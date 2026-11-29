@@ -164,10 +164,10 @@ export class MobileTimeService {
     const r = await this.ctx.mustFind(this.prisma.timeEditRequest.findFirst({ where: { id, employeeId: employee.id } }), 'Edit request');
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
       if (r.status !== 'NEEDS_CLARIFICATION') throw new ConflictException({ code: 'INVALID_STATE', message: 'No clarification was requested.' });
-      const attachmentUrl = await this.ctx.fileUrl('time-edit', dto.attachmentUrl, dto.attachment);
+      const attachmentUrl = await this.ctx.fileUrl('time-edit', undefined, dto.attachment);
       await this.prisma.timeEditRequest.update({
         where: { id },
-        data: { status: 'PENDING', needsClarification: false, technicianReason: `${r.technicianReason ?? ''}\nReply: ${dto.message}${attachmentUrl ? ` (attachment ${attachmentUrl})` : ''}`.trim() },
+        data: { status: 'PENDING', needsClarification: false, technicianReason: `${r.technicianReason ?? ''}\nReply: ${dto.message}${attachmentUrl ? ' (attachment saved)' : ''}`.trim() },
       });
       await this.syncOpenEditFlag(employee.id);
       return { data: { id, status: 'PENDING' } };
@@ -232,7 +232,7 @@ export class MobileTimeService {
         throw new UnprocessableEntityException({ code: 'INSUFFICIENT_BALANCE', message: 'Not enough balance for this request.' });
       }
       const created = await this.timeOff.create(body);
-      const signatureUrl = await this.ctx.fileUrl('time-off', dto.signatureUrl, dto.signature);
+      const signatureUrl = await this.ctx.fileUrl('time-off', undefined, dto.signature);
       if (signatureUrl) {
         await this.prisma.timeOffRequest.update({
           where: { id: created.data.id },

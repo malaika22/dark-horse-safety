@@ -214,7 +214,7 @@ export class MobileClockController {
   @MobileOp('CL-4 Replay offline events', {
     results: [
       { clientRequestId: 'uuid-1', ok: true },
-      { clientRequestId: 'uuid-2', ok: false, error: { code: 'ALREADY_PAUSED', message: 'Already paused.' } },
+      { clientRequestId: 'uuid-2', ok: false, permanent: true, error: { code: 'ALREADY_PAUSED', message: 'Already paused.' } },
     ],
   })
   sync(@CurrentUser() u: AuthUser, @Body() d: D.SyncDto) { return this.s.sync(u.id, d); }
@@ -287,7 +287,7 @@ export class MobileJobsController {
     ...jobCard,
     outcome: null,
     notes: 'Gate code 1234',
-    site: { name: 'Well 4', county: 'Midland', state: 'TX', lat: 31.99, lng: -102.07, accessNotes: 'North gate', musterPoint: 'Parking pad', siteContact: 'Pat 555-0100' },
+    site: { name: 'Well 4', county: 'Midland', state: 'TX', lat: 31.99, lng: -102.07, geofenceRadiusFeet: 500, geofenceRadiusMeters: 152.4, accessNotes: 'North gate', musterPoint: 'Parking pad', siteContact: 'Pat 555-0100' },
     h2sRequired: false,
     certificationWarning: null,
     distanceFromHomeMeters: 84000,
@@ -371,10 +371,21 @@ export class MobileFormsController {
     status: 'SUBMITTED',
     form: { id: 'uuid', title: 'Job Safety Analysis', definition: {} },
     values: { hazard: 'H2S' },
-    meta: { employee: 'Ada Lovelace', signatureUrl: null, capturedAt: '2026-11-07T18:00:00.000Z', gps: { lat: 32.78, lng: -96.8 }, source: 'MOBILE' },
+    meta: { employee: 'Ada Lovelace', hasSignature: false, capturedAt: '2026-11-07T18:00:00.000Z', gps: { lat: 32.78, lng: -96.8 }, source: 'MOBILE' },
     submittedAt: '2026-11-07T18:00:00.000Z',
   })
   sub(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.submission(u.id, id); }
+
+  @Get('forms/templates/:id')
+  @MobileOp('FM-2 alias. The canonical path is GET /mobile/v1/forms/{formId}/template.', {
+    formId: 'uuid',
+    code: 'JSA',
+    title: 'Job Safety Analysis',
+    version: 3,
+    fieldTypes: ['TEXT', 'NUMBER', 'DATE', 'TIME', 'CHECKBOX', 'SINGLE_CHOICE', 'MULTIPLE_CHOICES', 'DROPDOWN', 'GPS', 'PHOTO', 'SIGNATURE'],
+    definition: { schemaVersion: 1, sections: [{ id: 'job', title: 'Job details', fields: [{ key: 'site', type: 'TEXT', label: 'Site', required: true }] }] },
+  })
+  tplAlias(@Param('id') id: string) { return this.s.template(id); }
 
   @Get('forms/:formId/template')
   @MobileOp('FM-2 Form template. formId may be the id or the form code.', {
@@ -382,7 +393,8 @@ export class MobileFormsController {
     code: 'JSA',
     title: 'Job Safety Analysis',
     version: 3,
-    definition: {},
+    fieldTypes: ['TEXT', 'NUMBER', 'DATE', 'TIME', 'CHECKBOX', 'SINGLE_CHOICE', 'MULTIPLE_CHOICES', 'DROPDOWN', 'GPS', 'PHOTO', 'SIGNATURE'],
+    definition: { schemaVersion: 1, sections: [{ id: 'job', title: 'Job details', fields: [{ key: 'site', type: 'TEXT', label: 'Site', required: true }] }] },
   })
   tpl(@Param('formId') id: string) { return this.s.template(id); }
 

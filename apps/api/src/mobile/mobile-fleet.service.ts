@@ -125,9 +125,14 @@ export class MobileFleetService {
   /** Creates the inspection with source MOBILE_APP. The admin inspections list reads that same row. */
   async createInspection(userId: string, dto: MobileInspectionDto) {
     const { name, truckName } = await this.mine(userId);
+    const uploaded = await Promise.all((dto.photos ?? []).map((file) => this.ctx.fileUrl('inspections', undefined, file)));
+    const photoUrls = [...(dto.photoUrls ?? []), ...uploaded.filter((url): url is string => !!url)];
+    const { photos, ...rest } = dto;
+    void photos;
     return this.ctx.idempotent(userId, dto.clientRequestId, () =>
       this.inspections.createRecord({
-        ...dto,
+        ...rest,
+        photoUrls,
         parentTruck: dto.parentTruck || truckName || undefined,
         inspectorName: name,
         source: 'MOBILE_APP',
@@ -163,8 +168,10 @@ export class MobileFleetService {
 
   async calibrationFor(userId: string) {
     const { truckName } = await this.mine(userId);
-    const listed = await this.calibration.list({ page: 1, pageSize: 200, parentTruck: truckName || undefined });
-    return { data: { assignedTruck: truckName, ...listed.data } };
+    if (!truckName) return { data: { assignedTruck: null, items: [], total: 0, page: 1, pageSize: 0 } };
+    const listed = await this.calibration.list({ page: 1, pageSize: 200, parentTruck: truckName });
+    const items = listed.data.items.filter((row) => samePlace(row.parentTruck, truckName));
+    return { data: { assignedTruck: truckName, ...listed.data, items, total: items.length } };
   }
 
   repairDetail(userId: string, id: string) {

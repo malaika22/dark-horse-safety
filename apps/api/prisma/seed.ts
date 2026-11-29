@@ -319,17 +319,23 @@ async function seedMobileFixture(passwordHash: string) {
         cycleLabel,
         workOrderShort: 'ST-54321',
         workOrderCode: order?.code ?? 'WO-46005950',
-        category: back === 0 ? TimeEntryCategory.REGULAR : TimeEntryCategory.REGULAR,
+        category:
+          back === 1 || (mondayIndex === 0 && back === 0)
+            ? TimeEntryCategory.OVERTIME
+            : back >= 2
+              ? TimeEntryCategory.NON_BILLABLE
+              : TimeEntryCategory.REGULAR,
         clockIn: '07:00',
         clockOut: '15:30',
         source: TimeEntrySource.MOBILE,
         hours: 8.5,
         workHours: 7.5,
         travelHours: 1,
-        billable: true,
-        gpsFlagged: back === 1,
-        gpsLabel: back === 1 ? '2MIN' : 'CLEAR',
-        status: TimeEntryStatus.APPROVED,
+        billable: back < 2,
+        gpsFlagged: back === 1 || mondayIndex === 0,
+        gpsLabel: back === 1 || mondayIndex === 0 ? '2MIN' : 'CLEAR',
+        status: back === mondayIndex ? TimeEntryStatus.LOCKED : TimeEntryStatus.APPROVED,
+        locked: back === mondayIndex,
         customerName: order?.customer.name ?? 'Permian Basin Energy',
         jobLocation: order?.location?.name ?? 'Wolfcamp 12-4H',
         jobSiteLabel: 'MOBILE-SEED',
@@ -4780,7 +4786,7 @@ async function main() {
   );
 
   await seedMobileFixture(passwordHash);
-  await seedMobileDevFixture(prisma);
+  await seedMobileDevFixture(prisma, passwordHash);
 }
 
 main()

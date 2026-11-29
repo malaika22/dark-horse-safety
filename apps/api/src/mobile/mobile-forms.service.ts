@@ -88,7 +88,7 @@ export class MobileFormsService {
     }
 
     const wo = dto.workOrderId ? await this.prisma.workOrder.findUnique({ where: { id: dto.workOrderId }, include: { customer: true, location: true } }) : null;
-    const signatureUrl = (await this.ctx.fileUrl('forms', dto.signatureUrl, dto.signature)) ?? null;
+    const signatureUrl = (await this.ctx.fileUrl('forms', undefined, dto.signature)) ?? null;
     const meta = {
       employee: full(actor.employee),
       signatureUrl,
@@ -137,13 +137,32 @@ export class MobileFormsService {
     const snapshot = !isDraft && meta.definition ? (meta.definition as unknown) : current;
     const known = new Set(current.sections.flatMap((x) => x.fields.map((f) => f.key)));
     const droppedKeys = isDraft ? Object.keys((s.values ?? {}) as object).filter((k) => !known.has(k)) : [];
+    const rawMeta: Record<string, unknown> = s.meta && typeof s.meta === 'object' && !Array.isArray(s.meta) ? { ...(s.meta as Record<string, unknown>) } : {};
+    const hasSignature = typeof rawMeta.signatureUrl === 'string' && rawMeta.signatureUrl.length > 0;
+    delete rawMeta.signatureUrl;
+    delete rawMeta.definition;
+    const values = { ...((s.values ?? {}) as Record<string, unknown>) };
+    const snapshotSections = snapshot && typeof snapshot === 'object' && Array.isArray((snapshot as { sections?: unknown }).sections)
+      ? (snapshot as { sections: { fields?: { key?: string; type?: string }[] }[] }).sections
+      : null;
+    const fileKeys = new Set(
+      snapshotSections
+        ? snapshotSections.flatMap((section) => (section.fields ?? []).filter((field) => field.type === 'PHOTO' || field.type === 'SIGNATURE' || field.type === 'DRAWING').map((field) => field.key).filter((key): key is string => !!key))
+        : fileFieldKeys(normalizeDefinition(snapshot)),
+    );
+    for (const key of Object.keys(values)) {
+      const value = values[key];
+      if (fileKeys.has(key) && typeof value === 'string' && (value.startsWith('/uploads') || value.startsWith('http://') || value.startsWith('https://'))) {
+        values[key] = null;
+      }
+    }
     return {
       data: {
         submissionId: s.id, code: s.code, status: s.status,
         form: { id: s.formId, title: s.form.title, version: isDraft ? s.form.version : (meta.formVersion ?? s.form.version), definition: snapshot },
         outdated: isDraft && !!meta.formVersion && meta.formVersion !== s.form.version,
         droppedKeys,
-        values: s.values, meta: { ...meta, definition: undefined }, submittedAt: s.submittedAt,
+        values, meta: { ...rawMeta, hasSignature }, submittedAt: s.submittedAt,
       },
     };
   }
@@ -180,7 +199,7 @@ export class MobileFormsService {
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
       const wo = await this.ctx.mustFind(this.prisma.workOrder.findUnique({ where: { id: dto.workOrderId }, include: { customer: true, location: true } }), 'Work order');
       const stopped = dto.urgency === 'HIGH_WORK_STOPPED';
-      const photoUrl = await this.ctx.fileUrl('scope', dto.photoUrl, dto.photo);
+      const photoUrl = await this.ctx.fileUrl('scope', undefined, dto.photo);
       const now = new Date().toISOString();
       const row = await this.prisma.additionalFormRequest.create({
         data: {
@@ -190,7 +209,7 @@ export class MobileFormsService {
           reasonShort: dto.reason.slice(0, 120), reason: dto.scopeChangeDescription,
           urgency: stopped ? 'HIGH' : (dto.urgency as 'LOW' | 'MEDIUM' | 'HIGH'),
           rule: 'Mobile scope change',
-          history: [{ when: now, text: `Requested by ${full(employee)}${stopped ? ' — WORK STOPPED' : ''}: ${dto.reason}` }, ...(photoUrl ? [{ when: now, text: `Photo: ${photoUrl}` }] : [])] as Prisma.InputJsonValue,
+          history: [{ when: now, text: `Requested by ${full(employee)}${stopped ? ' — WORK STOPPED' : ''}: ${dto.reason}` }, ...(photoUrl ? [{ when: now, text: 'Photo attached' }] : [])] as Prisma.InputJsonValue,
         },
       });
       return { data: { id: row.id, code: row.code, status: row.status } };
@@ -220,8 +239,8 @@ export class MobileFormsService {
     const r = await this.ownRequest(userId, id);
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
       if (r.status !== 'NEEDS_INFO') throw new BadRequestException({ code: 'INVALID_STATE', message: 'This request is not waiting for more information.' });
-      const attachmentUrl = await this.ctx.fileUrl('scope', dto.attachmentUrl, dto.attachment);
-      const history = [...((r.history as Hist) ?? []), { when: new Date().toISOString(), text: `Technician replied: ${dto.message}${attachmentUrl ? ` (attachment ${attachmentUrl})` : ''}` }];
+      const attachmentUrl = await this.ctx.fileUrl('scope', undefined, dto.attachment);
+      const history = [...((r.history as Hist) ?? []), { when: new Date().toISOString(), text: `Technician replied: ${dto.message}${attachmentUrl ? ' (attachment saved)' : ''}` }];
       await this.prisma.additionalFormRequest.update({ where: { id }, data: { status: 'PENDING', history: history as unknown as Prisma.InputJsonValue } });
       await this.prisma.mobileNotification.updateMany({ where: { userId, dedupeKey: `afr:${id}:NEEDS_INFO` }, data: { resolved: true } });
       return { data: { id, status: 'PENDING' } };

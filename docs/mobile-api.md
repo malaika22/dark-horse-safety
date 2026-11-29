@@ -77,6 +77,16 @@ Writes that accept `clientRequestId` (string, max 100) store the **successful** 
 
 Send `capturedAt` as ISO-8601 when replaying an action that happened offline. If you omit it, the server uses “now”.
 
+### Files
+
+The mobile app sends files inline. It does not call `POST /crm/uploads` and it does not send a public URL.
+
+```json
+{ "fileName": "signature.png", "mimeType": "image/png", "contentBase64": "<raw base64 or a data URL>" }
+```
+
+`fileName` and `contentBase64` are required. `mimeType` is optional. The payload is about 5 MB at most. Request fields named `signatureUrl`, `photoUrl`, and `attachmentUrl` are not accepted.
+
 ### Password rules
 
 7–128 characters, at least one letter and one number. Special characters are allowed.
@@ -497,6 +507,8 @@ Call this before clock-in if you want to warn the user. Clock-in itself is not b
 
 `withinGeofence` and `distanceMeters` are `null` when the job site has no coordinates. Default radius is 500 feet when the location has none.
 
+`workOrderId`, `lat`, and `lng` are required. A missing or non-numeric value returns **400** `VALIDATION_ERROR` with `details.workOrderId`, `details.lat`, and `details.lng`. It does not return 500.
+
 ### `POST /clock/in`
 
 Idempotent. `409 ALREADY_CLOCKED_IN` if a shift is already open.
@@ -590,11 +602,13 @@ Idempotent. `409 NOT_CLOCKED_IN` or `409 ALREADY_PAUSED`.
 {
   "reason": "BREAK",
   "note": "required when reason is OTHER, max 500",
-  "photoUrl": "optional url, max 500",
+  "photo": { "fileName": "pause.jpg", "mimeType": "image/jpeg", "contentBase64": "<base64>" },
   "capturedAt": "2026-11-07T16:00:00.000Z",
   "clientRequestId": "uuid"
 }
 ```
+
+`photo` is optional. See Files in section 1.
 
 `reason` (required), one of:
 
@@ -644,13 +658,23 @@ Send events in the order they happened. Each event is applied with its own `clie
   "data": {
     "results": [
       { "clientRequestId": "uuid-1", "ok": true },
-      { "clientRequestId": "uuid-2", "ok": false, "error": { "code": "ALREADY_PAUSED", "message": "Already paused." } }
+      {
+        "clientRequestId": "uuid-2",
+        "ok": false,
+        "permanent": true,
+        "error": { "code": "ALREADY_PAUSED", "message": "Already paused.", "status": 409 }
+      }
     ]
   }
 }
 ```
 
-Drop `ok: true` events from the local queue. Keep `ok: false` events and surface `error.message`.
+Drop `ok: true` events from the local queue. When `ok` is false, `permanent` tells the app what to do with the event:
+
+| `permanent` | HTTP status on the replayed call | What the app does |
+|---|---|---|
+| `true` | 400, 403, 404, 409, 422 | Drop the event. Retrying will not succeed |
+| `false` | anything else, including 500 | Keep the event and retry later |
 
 ### `GET /sync/status`
 
@@ -668,7 +692,7 @@ Idempotent. Resolves the GPS-flag notification.
 {
   "gpsFlagId": "uuid",
   "text": "required, max 500",
-  "attachmentUrl": "optional, max 500",
+  "attachment": { "fileName": "note.jpg", "mimeType": "image/jpeg", "contentBase64": "<base64>" },
   "clientRequestId": "uuid"
 }
 ```
@@ -788,6 +812,9 @@ Card fields above, plus:
       "state": "TX",
       "lat": 31.99,
       "lng": -102.07,
+      "geofenceRadiusFeet": 500,
+      "geofenceRadiusMeters": 152,
+      "gpsRequired": true,
       "accessNotes": "North gate",
       "musterPoint": "Parking pad",
       "siteContact": "Pat 555-0100"
@@ -803,7 +830,9 @@ Card fields above, plus:
 
 `outcome`: `null` while the job is still open and not past its date. Otherwise `EXPIRED` (still `POSTED` but the scheduled date is before today), `ACCEPTED`, `DECLINED`, or `REASSIGNED`.
 
-`h2sRequired` is true when the title or notes contain “h2s”. `certificationWarning` is a string when dispatch flagged a cert conflict, otherwise `null`. `respondBy` is the scheduled date while status is `POSTED`, otherwise `null`. `site` and `supervisor` may be `null`.
+`h2sRequired` is true when the work-order title, the work-order notes, or the assignment notes contain “h2s”. `certificationWarning` is a string when dispatch flagged a cert conflict, otherwise `null`. `respondBy` is the scheduled date while status is `POSTED`, otherwise `null`. `site` and `supervisor` may be `null`.
+
+`geofenceRadiusFeet` comes from the location. When that value is missing or not a positive number, the API uses 500 feet. `geofenceRadiusMeters` is that radius converted to meters. `distanceFromHomeMeters` is null until `GET /me` has a `homeLocation` with coordinates.
 
 ### `POST /jobs/:id/accept`
 
@@ -875,10 +904,12 @@ Idempotent. `422 CLOSEOUT_INCOMPLETE` with `details.items` equal to `flaggedItem
 ```json
 {
   "notes": "optional, max 1000",
-  "signatureUrl": "optional url, max 500",
+  "signature": { "fileName": "signature.png", "mimeType": "image/png", "contentBase64": "<base64>" },
   "clientRequestId": "uuid"
 }
 ```
+
+`signature` is optional. See Files in section 1.
 
 ```json
 { "data": { "id": "review-uuid", "status": "SUBMITTED" } }
@@ -963,21 +994,52 @@ Bearer required.
 
 ### `GET /forms/:formId/template`
 
-`:formId` may be the form id **or** the form code (`JSA`).
+Canonical path. `:formId` may be the form id **or** the form code (`SF-MOBILE-JSA`).
+
+`GET /forms/templates/:id` is the same handler. Wire the Forms module to the canonical path. The alias stays so an older client does not 404.
 
 ```json
 {
   "data": {
     "formId": "uuid",
-    "code": "JSA",
+    "code": "SF-MOBILE-JSA",
     "title": "Job Safety Analysis",
-    "version": 3,
-    "definition": {}
+    "version": "V1.0",
+    "fieldTypes": ["TEXT", "NUMBER", "DATE", "TIME", "CHECKBOX", "SINGLE_CHOICE", "MULTIPLE_CHOICES", "DROPDOWN", "GPS", "PHOTO", "SIGNATURE"],
+    "definition": {
+      "schemaVersion": 1,
+      "sections": [
+        {
+          "key": "job",
+          "title": "Job details",
+          "required": true,
+          "order": 1,
+          "fields": [
+            {
+              "key": "site",
+              "label": "Site",
+              "type": "TEXT",
+              "required": true,
+              "order": 1,
+              "placeholder": "Well or pad name",
+              "options": [],
+              "displayOnly": false,
+              "collectsFile": false,
+              "defaultValue": null,
+              "validation": {},
+              "visibleWhen": null
+            }
+          ]
+        }
+      ]
+    }
   }
 }
 ```
 
-`definition` is the form builder JSON stored by admin. Render fields from that object. The app posts answers back as a free-form `values` object keyed however `definition` describes them.
+`fieldTypes` is the full set the app should know how to render: `TEXT`, `NUMBER`, `STATIC_TEXT`, `CALCULATOR`, `RATING`, `DROPDOWN`, `SINGLE_CHOICE`, `MULTIPLE_CHOICES`, `PHOTO`, `SIGNATURE`, `DRAWING`, `STATIC_IMAGE`, `DATE`, `TIME`, `GPS`, `CHECKBOX`, `LINK`, `MIRROR`, `BARCODE`.
+
+Render `definition.sections` in `order`. Post `values` keyed by each field’s `key`. A form whose stored definition is empty returns `sections: []`, not an error. `PHOTO`, `SIGNATURE`, and `DRAWING` set `collectsFile` to true. Send those answers as a FileInput object inside `values`, or use the top-level `signature` field for the form signature.
 
 ### `PUT /forms/:formId/draft`
 
@@ -986,8 +1048,8 @@ Idempotent. Creates a draft or updates the existing draft for this employee + fo
 ```json
 {
   "workOrderId": "optional uuid",
-  "values": { "hazard": "H2S", "controls": "Monitor" },
-  "signatureUrl": "optional",
+  "values": { "site": "Wolfcamp 12-4H", "h2s": true },
+  "signature": { "fileName": "signature.png", "mimeType": "image/png", "contentBase64": "<base64>" },
   "capturedAt": "2026-11-07T18:00:00.000Z",
   "lat": 32.78,
   "lng": -96.8,
@@ -1015,11 +1077,16 @@ Same body as save-draft. Same response, with `status: "SUBMITTED"`. If a draft e
     "submissionId": "uuid",
     "code": "SFS-M-…",
     "status": "SUBMITTED",
-    "form": { "id": "uuid", "title": "Job Safety Analysis", "definition": {} },
-    "values": {},
+    "form": {
+      "id": "uuid",
+      "title": "Job Safety Analysis",
+      "version": "V1.0",
+      "definition": { "schemaVersion": 1, "sections": [] }
+    },
+    "values": { "site": "Wolfcamp 12-4H", "h2s": true },
     "meta": {
       "employee": "Ada Lovelace",
-      "signatureUrl": null,
+      "hasSignature": false,
       "capturedAt": "2026-11-07T18:00:00.000Z",
       "gps": { "lat": 32.78, "lng": -96.8 },
       "source": "MOBILE"
@@ -1028,6 +1095,8 @@ Same body as save-draft. Same response, with `status: "SUBMITTED"`. If a draft e
   }
 }
 ```
+
+`meta.hasSignature` is true when a signature file was stored. The response does not include `signatureUrl` or any `/uploads` path. File-field values that were stored as a URL come back as `null`.
 
 ### `GET /forms/corrections`
 
@@ -1080,7 +1149,7 @@ Scope change: ask admin to add a form that was not on the job. Idempotent.
   "reason": "required, max 300",
   "scopeChangeDescription": "required, max 500",
   "urgency": "HIGH",
-  "photoUrl": "optional",
+  "photo": { "fileName": "scope.jpg", "mimeType": "image/jpeg", "contentBase64": "<base64>" },
   "clientRequestId": "uuid"
 }
 ```
@@ -1138,7 +1207,7 @@ Idempotent. Only when status is `NEEDS_INFO`. Otherwise `400 INVALID_STATE`.
 ```json
 {
   "message": "required, max 500",
-  "attachmentUrl": "optional",
+  "attachment": { "fileName": "reply.jpg", "mimeType": "image/jpeg", "contentBase64": "<base64>" },
   "clientRequestId": "uuid"
 }
 ```
@@ -1343,7 +1412,7 @@ Idempotent. Only when status is `NEEDS_CLARIFICATION`. Otherwise `409 INVALID_ST
 ```json
 {
   "message": "required, max 500",
-  "attachmentUrl": "optional",
+  "attachment": { "fileName": "reply.jpg", "mimeType": "image/jpeg", "contentBase64": "<base64>" },
   "clientRequestId": "uuid"
 }
 ```
@@ -1432,7 +1501,7 @@ Idempotent. Same body as preview, plus:
   "endAt": "2026-11-21",
   "partialDay": false,
   "reason": "optional, max 500",
-  "signatureUrl": "optional",
+  "signature": { "fileName": "signature.png", "mimeType": "image/png", "contentBase64": "<base64>" },
   "clientRequestId": "uuid"
 }
 ```
@@ -1568,9 +1637,9 @@ These routes call the admin fleet services. A row created or changed here is the
 | `POST` | `/fleet/assets/:code/missing` | A locating row on Unaccounted Equipment |
 | `GET` | `/fleet/inspections` | Inspections for the assigned truck |
 | `GET` | `/fleet/inspections/form-options` | Assets, checklists, and types for a new record |
-| `POST` | `/fleet/inspections` | A new inspection. Body matches the admin create-record fields (`assetCode`, `inspectedAt`, `type`, `checklistItems`). `inspectorName` and `source` are set by the server |
+| `POST` | `/fleet/inspections` | A new inspection. Body matches the admin create-record fields (`assetCode`, `inspectedAt`, `type`, `checklistItems`). Send new photos as `photos`: an array of FileInput. `photoUrls` is only for paths the server already stored. `inspectorName` and `source` are set by the server |
 | `GET` | `/fleet/inspections/:id` | Inspection detail |
-| `GET` | `/fleet/calibration` | Calibration rows for the assigned truck |
+| `GET` | `/fleet/calibration` | Calibration rows whose truck matches the employee’s `assignedTruck`. No truck assigned returns `items: []`. The list is not the whole fleet |
 | `POST` | `/fleet/calibration` | A new calibration row. Body: `assetCode`, optional `result` (`PASS`, `PASS_WITH_ADJUSTMENT`, `FAILED`, `NOT_DONE`), `lastCalAt`, `frequencyDays`, `calType`, `lot`, `notes`. Technician and parent truck are taken from the signed-in employee |
 | `GET` | `/fleet/calibration/:id` | Calibration detail |
 | `GET` | `/fleet/repairs` | Repair requests for the assigned truck |

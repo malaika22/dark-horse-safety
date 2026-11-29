@@ -155,9 +155,7 @@ export class PauseDto extends Idem {
   reason!: string;
   @ApiPropertyOptional({ example: 'Lunch', description: 'Required when reason is OTHER.' })
   @IsOptional() @IsString() @MaxLength(500) note?: string;
-  @ApiPropertyOptional({ example: 'https://cdn.example/photo.jpg' })
-  @IsOptional() @IsString() @MaxLength(500) photoUrl?: string;
-  @ApiPropertyOptional({ type: () => FileInput, description: 'Send the file inline instead of a URL.' })
+  @ApiPropertyOptional({ type: () => FileInput, description: 'Send the photo inline.' })
   @IsOptional() @ValidateNested() @Type(() => FileInput) photo?: FileInput;
   @ApiPropertyOptional({ example: '2026-11-07T16:00:00.000Z' })
   @IsOptional() @IsDateString() capturedAt?: string;
@@ -185,8 +183,6 @@ export class GpsExplanationDto extends Idem {
   @IsString() @IsNotEmpty() gpsFlagId!: string;
   @ApiProperty({ example: 'Clocked in from the yard gate, job pin is on the pad.' })
   @IsString() @IsNotEmpty() @MaxLength(500) text!: string;
-  @ApiPropertyOptional({ example: 'https://cdn.example/photo.jpg' })
-  @IsOptional() @IsString() @MaxLength(500) attachmentUrl?: string;
   @ApiPropertyOptional({ type: () => FileInput, description: 'Send the file inline instead of a URL.' })
   @IsOptional() @ValidateNested() @Type(() => FileInput) attachment?: FileInput;
 }
@@ -208,9 +204,7 @@ export class DeclineDto extends Idem {
 export class CloseoutDto extends Idem {
   @ApiPropertyOptional({ example: 'Job complete, customer signed.' })
   @IsOptional() @IsString() @MaxLength(1000) notes?: string;
-  @ApiPropertyOptional({ example: 'https://cdn.example/signature.png' })
-  @IsOptional() @IsString() @MaxLength(500) signatureUrl?: string;
-  @ApiPropertyOptional({ type: () => FileInput, description: 'Send the file inline instead of a URL.' })
+  @ApiPropertyOptional({ type: () => FileInput, description: 'Send the signature inline.' })
   @IsOptional() @ValidateNested() @Type(() => FileInput) signature?: FileInput;
 }
 export class SalesLineDto {
@@ -239,9 +233,7 @@ export class FormSubmitDto extends Idem {
   @IsOptional() @IsString() workOrderId?: string;
   @ApiProperty({ example: { hazard: 'H2S', controls: 'Monitor' } })
   @IsObject() values!: Record<string, unknown>;
-  @ApiPropertyOptional({ example: 'https://cdn.example/signature.png' })
-  @IsOptional() @IsString() @MaxLength(500) signatureUrl?: string;
-  @ApiPropertyOptional({ type: () => FileInput, description: 'Send the file inline instead of a URL.' })
+  @ApiPropertyOptional({ type: () => FileInput, description: 'Send the signature inline.' })
   @IsOptional() @ValidateNested() @Type(() => FileInput) signature?: FileInput;
   @ApiPropertyOptional({ example: '2026-11-07T18:00:00.000Z' })
   @IsOptional() @IsDateString() capturedAt?: string;
@@ -267,17 +259,13 @@ export class AdditionalFormDto extends Idem {
   @IsString() @IsNotEmpty() @MaxLength(500) scopeChangeDescription!: string;
   @ApiProperty({ enum: ['LOW', 'MEDIUM', 'HIGH', 'HIGH_WORK_STOPPED'], example: 'HIGH' })
   @IsIn(['LOW', 'MEDIUM', 'HIGH', 'HIGH_WORK_STOPPED']) urgency!: string;
-  @ApiPropertyOptional({ example: 'https://cdn.example/photo.jpg' })
-  @IsOptional() @IsString() @MaxLength(500) photoUrl?: string;
-  @ApiPropertyOptional({ type: () => FileInput, description: 'Send the file inline instead of a URL.' })
+  @ApiPropertyOptional({ type: () => FileInput, description: 'Send the photo inline.' })
   @IsOptional() @ValidateNested() @Type(() => FileInput) photo?: FileInput;
 }
 export class AdditionalFormRespondDto extends Idem {
   @ApiProperty({ example: 'Vessel is the west separator.' })
   @IsString() @IsNotEmpty() @MaxLength(500) message!: string;
-  @ApiPropertyOptional({ example: 'https://cdn.example/photo.jpg' })
-  @IsOptional() @IsString() @MaxLength(500) attachmentUrl?: string;
-  @ApiPropertyOptional({ type: () => FileInput, description: 'Send the file inline instead of a URL.' })
+  @ApiPropertyOptional({ type: () => FileInput, description: 'Send the attachment inline.' })
   @IsOptional() @ValidateNested() @Type(() => FileInput) attachment?: FileInput;
 }
 
@@ -304,9 +292,7 @@ export class EditRequestDto extends Idem {
 export class EditRespondDto extends Idem {
   @ApiProperty({ example: 'Arrived at 07:00, radio was dead.' })
   @IsString() @IsNotEmpty() @MaxLength(500) message!: string;
-  @ApiPropertyOptional({ example: 'https://cdn.example/photo.jpg' })
-  @IsOptional() @IsString() @MaxLength(500) attachmentUrl?: string;
-  @ApiPropertyOptional({ type: () => FileInput, description: 'Send the file inline instead of a URL.' })
+  @ApiPropertyOptional({ type: () => FileInput, description: 'Send the attachment inline.' })
   @IsOptional() @ValidateNested() @Type(() => FileInput) attachment?: FileInput;
 }
 export class EntryNotesDto {
@@ -331,9 +317,7 @@ export class TimeOffCreateDto extends TimeOffPreviewDto {
   @IsOptional() @IsString() clientRequestId?: string;
   @ApiPropertyOptional({ example: 'Family' })
   @IsOptional() @IsString() @MaxLength(500) reason?: string;
-  @ApiPropertyOptional({ example: 'https://cdn.example/signature.png' })
-  @IsOptional() @IsString() @MaxLength(500) signatureUrl?: string;
-  @ApiPropertyOptional({ type: () => FileInput, description: 'Send the file inline instead of a URL.' })
+  @ApiPropertyOptional({ type: () => FileInput, description: 'Send the signature inline.' })
   @IsOptional() @ValidateNested() @Type(() => FileInput) signature?: FileInput;
 }
 
@@ -368,8 +352,10 @@ export class MobileInspectionDto {
   @IsArray() @ValidateNested({ each: true }) @Type(() => MobileChecklistItemDto) checklistItems!: MobileChecklistItemDto[];
   @ApiPropertyOptional()
   @IsOptional() @IsString() @MaxLength(4000) findingsSummary?: string;
-  @ApiPropertyOptional({ type: [String] })
+  @ApiPropertyOptional({ type: [String], description: 'Already-stored photo paths. Prefer photos for new uploads.' })
   @IsOptional() @IsArray() @IsString({ each: true }) photoUrls?: string[];
+  @ApiPropertyOptional({ type: () => [FileInput], description: 'Send inspection photos inline.' })
+  @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => FileInput) photos?: FileInput[];
   @ApiPropertyOptional()
   @IsOptional() @IsBoolean() createRepair?: boolean;
   @ApiPropertyOptional()

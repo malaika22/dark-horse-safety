@@ -48,6 +48,13 @@ export class MobileClockService {
 
   /** CL-6 */
   async geofenceCheck(userId: string, workOrderId: string, lat: number, lng: number) {
+    const details: Record<string, string> = {};
+    if (!workOrderId?.trim()) details.workOrderId = 'workOrderId is required.';
+    if (!Number.isFinite(lat)) details.lat = 'lat is required.';
+    if (!Number.isFinite(lng)) details.lng = 'lng is required.';
+    if (Object.keys(details).length) {
+      throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'workOrderId, lat, and lng are required.', details });
+    }
     await this.ctx.actor(userId);
     const wo = await this.ctx.mustFind(this.prisma.workOrder.findUnique({ where: { id: workOrderId }, include: { location: true } }), 'Work order');
     const loc = wo.location;
@@ -210,7 +217,7 @@ export class MobileClockService {
         throw new ConflictException({ code: 'ALREADY_PAUSED', message: 'Already paused.' });
       }
       const row = await this.prisma.timeEntryPause.create({
-        data: { timeEntryId: entry.id, employeeId: e.id, reason: dto.reason, note: dto.note, photoUrl: await this.ctx.fileUrl('pause', dto.photoUrl, dto.photo), startedAt: dto.capturedAt ? new Date(dto.capturedAt) : new Date() },
+        data: { timeEntryId: entry.id, employeeId: e.id, reason: dto.reason, note: dto.note, photoUrl: await this.ctx.fileUrl('pause', undefined, dto.photo), startedAt: dto.capturedAt ? new Date(dto.capturedAt) : new Date() },
       });
       return { data: { pauseId: row.id, startedAt: row.startedAt } };
     });
@@ -269,7 +276,7 @@ export class MobileClockService {
     const { employee: e } = await this.ctx.actor(userId);
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
       const flag = await this.ctx.mustFind(this.prisma.hrGpsFlag.findFirst({ where: { id: dto.gpsFlagId, employeeId: e.id } }), 'GPS flag');
-      await this.prisma.hrGpsFlag.update({ where: { id: flag.id }, data: { explanation: dto.text, photoLabel: (await this.ctx.fileUrl('gps', dto.attachmentUrl, dto.attachment)) ?? flag.photoLabel } });
+      await this.prisma.hrGpsFlag.update({ where: { id: flag.id }, data: { explanation: dto.text, photoLabel: (await this.ctx.fileUrl('gps', undefined, dto.attachment)) ?? flag.photoLabel } });
       await this.prisma.mobileNotification.updateMany({ where: { userId, dedupeKey: `gps:${flag.id}` }, data: { resolved: true } });
       return { data: { id: flag.id, status: 'EXPLAINED' } };
     });

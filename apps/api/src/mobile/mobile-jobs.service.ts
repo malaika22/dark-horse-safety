@@ -74,7 +74,7 @@ export class MobileJobsService {
         outcome: expired ? 'EXPIRED' : a.status === 'ACCEPTED' ? 'ACCEPTED' : a.status === 'DECLINED' ? 'DECLINED' : a.status === 'REASSIGNED' ? 'REASSIGNED' : null,
         notes: a.notes ?? a.workOrder.notes,
         site: loc ? { name: loc.name, county: loc.county, state: loc.state, lat: loc.latitude, lng: loc.longitude, geofenceRadiusFeet: geoFt, geofenceRadiusMeters: Math.round(geoFt / 3.28084), gpsRequired: loc.gpsRequired, accessNotes: loc.accessNotes, musterPoint: loc.musterPoint, siteContact: loc.siteContact } : null,
-        h2sRequired: /h2s/i.test(`${a.workOrder.title ?? ''} ${a.notes ?? ''}`),
+        h2sRequired: /h2s/i.test(`${a.workOrder.title ?? ''} ${a.workOrder.notes ?? ''} ${a.notes ?? ''}`),
         certificationWarning: a.conflictKind === 'CERT' ? a.conflictLabel : null,
         distanceFromHomeMeters: dist,
         supervisor: supervisor ? { name: `${supervisor.firstName} ${supervisor.lastName}`, phone: supervisor.phone } : null,
@@ -165,7 +165,7 @@ export class MobileJobsService {
       if (!summary.canSubmit) {
         throw new UnprocessableEntityException({ code: 'CLOSEOUT_INCOMPLETE', message: 'Closeout has blocking items.', details: { items: summary.flaggedItems } });
       }
-      const signatureUrl = await this.ctx.fileUrl('closeout', dto.signatureUrl, dto.signature);
+      const signatureUrl = await this.ctx.fileUrl('closeout', undefined, dto.signature);
       const ticket = await this.ticketFor(a.workOrderId, employee.id);
       const data = {
         customerId: a.workOrder.customerId,

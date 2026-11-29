@@ -266,7 +266,14 @@ export class MobileSettingsLink {
       this.prisma.settingsFormRule.findMany({ where: { active: 'ACTIVE' } }),
     ]);
     const hay = `${wo?.category ?? ''} ${wo?.title ?? ''} ${wo?.customer.name ?? ''}`.toUpperCase();
-    const required = crmRules.map((rule) => rule.formTemplate);
+    const matchesJob = (scope?: string | null) => {
+      const text = (scope ?? '').toUpperCase();
+      if (!text || text.includes('ALL')) return true;
+      return hay.includes(text);
+    };
+    const required = crmRules
+      .filter((rule) => matchesJob(rule.appliesTo) || matchesJob(rule.jobType))
+      .map((rule) => rule.formTemplate);
     for (const rule of settingsRules) {
       const token = (rule.appliesTo.split('·').pop() ?? rule.appliesTo).trim().toUpperCase();
       if (!token || !hay.includes(token)) continue;
@@ -283,7 +290,11 @@ export class MobileSettingsLink {
         include: { form: true },
       }),
     ]);
-    const done = new Set(subs.flatMap((row) => [row.form.title.toLowerCase(), row.form.code.toLowerCase()]));
-    return required.filter((name) => !done.has(name.toLowerCase()));
+    const done = subs.flatMap((row) => [row.form.title.toLowerCase(), row.form.code.toLowerCase()]);
+    const covered = (name: string) => {
+      const token = name.toLowerCase();
+      return done.some((have) => have === token || have.includes(token) || token.includes(have));
+    };
+    return required.filter((name) => !covered(name));
   }
 }
