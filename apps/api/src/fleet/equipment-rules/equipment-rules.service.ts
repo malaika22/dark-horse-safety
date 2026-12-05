@@ -173,6 +173,7 @@ export class EquipmentRulesService {
   constructor(private readonly prisma: PrismaService) {}
 
   private async ensureSeed() {
+    return;
     const count = await this.prisma.equipmentRule.count();
     if (count > 0) return;
 

@@ -49,7 +49,7 @@ export class MobileTimeService {
     const { employee: e } = await this.ctx.actor(userId);
     const { from, to } = this.range(q);
     const [rows, sick, edits, config] = await Promise.all([
-      this.prisma.timeEntry.findMany({ where: { employeeId: e.id, archivedAt: null, workDate: { gte: from, lte: to } }, orderBy: [{ workDate: 'desc' }, { clockIn: 'desc' }] }),
+      this.prisma.timeEntry.findMany({ where: { employeeId: e.id, archivedAt: null, OR: [{ jobSiteLabel: null }, { jobSiteLabel: { not: 'HANDOFF' } }], workDate: { gte: from, lte: to } }, orderBy: [{ workDate: 'desc' }, { clockIn: 'desc' }] }),
       this.prisma.timeOffRequest.findMany({ where: { employeeId: e.id, type: 'SICK', status: 'APPROVED', archivedAt: null, startDate: { lte: to }, endDate: { gte: from } } }),
       this.prisma.timeEditRequest.findMany({ where: { employeeId: e.id, status: { in: ['PENDING', 'NEEDS_CLARIFICATION'] } }, select: { timeEntryId: true, status: true } }),
       this.link.snapshot(),
@@ -79,7 +79,7 @@ export class MobileTimeService {
 
   private async entry(userId: string, id: string) {
     const { employee } = await this.ctx.actor(userId);
-    const t = await this.ctx.mustFind(this.prisma.timeEntry.findFirst({ where: { id, employeeId: employee.id } }), 'Time entry');
+    const t = await this.ctx.mustFind(this.prisma.timeEntry.findFirst({ where: { id, employeeId: employee.id, OR: [{ jobSiteLabel: null }, { jobSiteLabel: { not: 'HANDOFF' } }] } }), 'Time entry');
     return { employee, t };
   }
 

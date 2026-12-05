@@ -308,6 +308,7 @@ export class RecurringSeriesService {
 
   /** Seed Figma-style demo rows when the table is empty. */
   async ensureDemoSeries() {
+    return { created: 0 };
     const existing = await this.prisma.recurringWorkOrderSeries.count({
       where: { archivedAt: null },
     });

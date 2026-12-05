@@ -104,6 +104,89 @@ async function removeDemo(prisma) {
   await prisma.customer.deleteMany({ where: { code: 'CUST-M-4602' } }).catch(() => {});
 }
 
+function keptAsset(row) {
+  return Boolean(row.asset_number) && row.asset_number !== 'DHS-4055' && row.in_asset_register !== false;
+}
+
+function doubtfulPayrollNames(root) {
+  const file = path.join(root, 'seeds', 'dhs_payroll_name_aliases.json');
+  if (!fs.existsSync(file)) return new Set();
+  const rows = JSON.parse(fs.readFileSync(file, 'utf8'));
+  return new Set(rows.filter((row) => row.confidence === 'medium').map((row) => String(row.ticket_name || '').toLowerCase()));
+}
+
+async function removeExcluded(prisma) {
+  await removeDemo(prisma);
+  await prisma.mobileNotification.deleteMany({
+    where: {
+      OR: [
+        { body: { contains: 'WO-4600' } },
+        { body: { contains: 'AFR-M-' } },
+        { body: { contains: 'SF-MOBILE' } },
+        { title: { contains: 'WO-4600' } },
+      ],
+    },
+  }).catch(() => {});
+  await prisma.additionalFormRequest.deleteMany({ where: { code: { startsWith: 'AFR-M' } } }).catch(() => {});
+  const notClientAsset = { NOT: { assetCode: { startsWith: 'DHS-' } } };
+  await prisma.fleetCorrectiveAction.deleteMany({ where: { inspection: notClientAsset } }).catch(() => {});
+  await prisma.fleetCalibration.deleteMany({ where: notClientAsset }).catch(() => {});
+  await prisma.fleetInspection.deleteMany({ where: notClientAsset }).catch(() => {});
+  await prisma.fleetRepairRequest.deleteMany({ where: notClientAsset }).catch(() => {});
+  await prisma.unaccountedAsset.deleteMany({ where: notClientAsset }).catch(() => {});
+  await prisma.fleetLocation.deleteMany({ where: { name: { in: ['MAIN YARD', 'REPAIR BAY'] } } }).catch(() => {});
+  await prisma.fleetTruckProfile.deleteMany({ where: { name: { in: ['TRK-42', 'TRUCK 101', 'TRUCK 204', 'TRUCK 318', 'TRUCK 422', 'MAIN YARD', 'REPAIR BAY'] } } }).catch(() => {});
+  await prisma.hrGpsFlag.deleteMany({
+    where: {
+      explanation: {
+        in: [
+          'Parked at lease road entrance; gate locked on arrival.',
+          'Job pin outdated after pad move overnight.',
+          'No GPS fix inside metal building; manual clock-in.',
+          'Traffic delay on Hwy 191; arrived 22 min late.',
+          'Clocked in at wrong well pad (adjacent lease).',
+          'Staging area outside 500 ft geofence while waiting HSE.',
+        ],
+      },
+    },
+  }).catch(() => {});
+  await prisma.customerOwnedEquipment.deleteMany({ where: { serial: { startsWith: 'COE-' } } }).catch(() => {});
+  await prisma.fleetAssetProfile.deleteMany({ where: { assetCode: 'DHS-4055' } }).catch(() => {});
+  await prisma.$executeRawUnsafe(`DELETE FROM "FleetAssetProfile" WHERE profile->>'in_asset_register' = 'false'`).catch(() => {});
+  await prisma.handoffRecord.deleteMany({ where: { dataset: 'fleet_asset', recordKey: 'DHS-4055' } }).catch(() => {});
+  await prisma.dispatchAssignment.deleteMany({ where: { workOrder: { OR: [{ code: { startsWith: 'WO-' } }, { customer: { code: { startsWith: 'CUST-' } } }] } } }).catch(() => {});
+  await prisma.salesTicket.deleteMany({ where: { workOrder: { OR: [{ code: { startsWith: 'WO-' } }, { customer: { code: { startsWith: 'CUST-' } } }] } } }).catch(() => {});
+  await prisma.closeoutReview.deleteMany({ where: { workOrder: { OR: [{ code: { startsWith: 'WO-' } }, { customer: { code: { startsWith: 'CUST-' } } }] } } }).catch(() => {});
+  await prisma.workOrder.deleteMany({ where: { OR: [{ code: { startsWith: 'WO-' } }, { customer: { code: { startsWith: 'CUST-' } } }] } }).catch(() => {});
+  await prisma.customer.deleteMany({ where: { code: { startsWith: 'CUST-' } } }).catch(() => {});
+
+  const demoEmployees = await prisma.employee.findMany({
+    where: {
+      NOT: { code: { startsWith: 'PAY-' } },
+      OR: [
+        { code: { in: DEMO_EMPLOYEES } },
+        { AND: [{ firstName: 'Jose' }, { lastName: 'Martinez' }] },
+        { AND: [{ lastName: 'Rivera' }, { code: { startsWith: 'EMP-' } }] },
+        { assignedTruck: { in: ['TRK-14', 'TRK-42', 'TRUCK 12', 'TRUCK 15'] } },
+      ],
+    },
+    select: { id: true, userId: true },
+  });
+  const ids = demoEmployees.map((row) => row.id);
+  const userIds = demoEmployees.map((row) => row.userId).filter(Boolean);
+  if (ids.length) {
+    await prisma.employee.updateMany({ where: { supervisorId: { in: ids } }, data: { supervisorId: null } }).catch(() => {});
+    await prisma.salesTicket.deleteMany({ where: { employeeId: { in: ids } } }).catch(() => {});
+    await prisma.dispatchAssignment.deleteMany({ where: { employeeId: { in: ids } } }).catch(() => {});
+    await prisma.employee.deleteMany({ where: { id: { in: ids } } }).catch(() => {});
+  }
+  if (userIds.length) {
+    await prisma.mobileNotification.deleteMany({ where: { userId: { in: userIds } } }).catch(() => {});
+    await prisma.mobileProfile.deleteMany({ where: { userId: { in: userIds } } }).catch(() => {});
+    await prisma.homeLocationChangeRequest.deleteMany({ where: { userId: { in: userIds } } }).catch(() => {});
+  }
+}
+
 async function main() {
   if (process.env.LOAD_HANDOFF === 'false') {
     console.log('LOAD_HANDOFF=false, skipping client handoff');
@@ -117,13 +200,14 @@ async function main() {
   const prisma = new PrismaClient();
   const counts = {};
   try {
+    await removeExcluded(prisma);
     const done = await prisma.handoffLoad.findUnique({ where: { id: 'handoff' } });
     if (done?.version === VERSION) {
       console.log(`Handoff ${VERSION} already loaded`);
       return;
     }
     console.log(`Loading DHS handoff ${VERSION} from ${root}`);
-    await removeDemo(prisma);
+    console.log('Leaving out photo files, CSV copies, docs, the checksum file, the ledger, DHS-4055, and unconfirmed aliases');
 
     const payroll = readJson(root, 'seeds/dhs_employee_payroll_seed.json');
     const people = new Map();
@@ -203,12 +287,12 @@ async function main() {
     }
     counts.locations = locationRows.length;
 
-    const fleet = readJson(root, 'seeds/dhs_fleet_seed.json');
-    await batches(fleet.filter((row) => row.asset_number), 50, (chunk) => prisma.fleetAssetProfile.createMany({
+    const fleet = readJson(root, 'seeds/dhs_fleet_seed.json').filter(keptAsset);
+    await batches(fleet, 50, (chunk) => prisma.fleetAssetProfile.createMany({
       data: chunk.map((row) => ({ assetCode: row.asset_number, profile: row })),
       skipDuplicates: true,
     }));
-    await insertRecords(prisma, 'fleet_asset', fleet.filter((row) => row.asset_number).map((row) => ({ recordKey: row.asset_number, payload: row })));
+    await insertRecords(prisma, 'fleet_asset', fleet.map((row) => ({ recordKey: row.asset_number, payload: row })));
     counts.fleet = fleet.length;
 
     const workRows = [];
@@ -245,6 +329,7 @@ async function main() {
     await prisma.dispatchAssignment.deleteMany({ where: { workOrder: { code: { in: [...seenCodes] } } } });
     const tickets = [];
     const assignments = [];
+    const doubtful = doubtfulPayrollNames(root);
     const nameMap = new Map();
     const names = readJson(root, 'seeds/dhs_person_name_map.json');
     for (const row of names.names || []) {
@@ -266,7 +351,8 @@ async function main() {
           submittedValue: order.total_revenue_amount,
         });
       }
-      const techKey = nameMap.get(String(order.tech_name || '').toLowerCase());
+      const techName = String(order.tech_name || '').toLowerCase();
+      const techKey = doubtful.has(techName) ? null : nameMap.get(techName);
       const employeeId = techKey ? employeeIds.get(techKey) : null;
       const scheduled = day(order.job_date || order.wo_date);
       if (employeeId && scheduled) {
@@ -387,14 +473,16 @@ async function main() {
       const media = JSON.parse(fs.readFileSync(mediaPath, 'utf8'));
       const mediaRows = Object.entries(media).map(([wo, items]) => ({
         recordKey: wo,
-        payload: (items || []).map((item) => ({
-          link_id: item.link_id,
-          storage_key: item.storage_key,
-          kind: item.kind,
-          form_name: item.form_name,
-          column_name: item.column_name,
-          tie_method: item.tie_method,
-        })),
+        payload: (items || [])
+          .filter((item) => item.storage_key && !String(item.storage_key).startsWith('media-restricted/'))
+          .map((item) => ({
+            link_id: item.link_id,
+            storage_key: item.storage_key,
+            kind: item.kind,
+            form_name: item.form_name,
+            column_name: item.column_name,
+            tie_method: item.tie_method,
+          })),
       }));
       await insertRecords(prisma, 'media_wo', mediaRows);
       counts.mediaWorkOrders = mediaRows.length;

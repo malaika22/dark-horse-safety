@@ -12,6 +12,7 @@ export class TrucksService {
 
   private async ensureLocations() {
     await ensureFleetTables(this.prisma);
+    return;
     const count = await this.prisma.fleetLocation.count();
     if (count > 0) return;
     await this.prisma.fleetLocation.createMany({

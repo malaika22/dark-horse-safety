@@ -56,6 +56,7 @@ export class CalibrationService {
   constructor(private readonly prisma: PrismaService) {}
 
   private async ensureSeed() {
+    return;
     const count = await this.prisma.fleetCalibration.count();
     if (count > 0) return;
 

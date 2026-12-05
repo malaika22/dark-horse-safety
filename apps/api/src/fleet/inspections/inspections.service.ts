@@ -211,6 +211,7 @@ export class InspectionsService {
   }
 
   private async ensureSeed() {
+    return;
     const count = await this.prisma.fleetInspection.count();
     if (count > 0) {
       await this.ensureDetailFields();

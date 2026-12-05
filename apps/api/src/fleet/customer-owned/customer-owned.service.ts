@@ -43,6 +43,7 @@ export class CustomerOwnedService {
   constructor(private readonly prisma: PrismaService) {}
 
   private async ensureSeed() {
+    return;
     const count = await this.prisma.customerOwnedEquipment.count();
     if (count > 0) return;
 

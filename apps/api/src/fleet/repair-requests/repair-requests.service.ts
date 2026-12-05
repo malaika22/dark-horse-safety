@@ -94,6 +94,7 @@ export class RepairRequestsService {
   constructor(private readonly prisma: PrismaService) {}
 
   private async ensureSeed() {
+    return;
     const count = await this.prisma.fleetRepairRequest.count();
     if (count > 0) return;
 

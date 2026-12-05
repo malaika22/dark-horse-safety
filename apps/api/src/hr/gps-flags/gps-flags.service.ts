@@ -70,6 +70,7 @@ export class GpsFlagsService implements OnModuleInit {
 
   /** Seed open HR GPS flags from live employees when queue is empty. */
   async ensureDemo() {
+    return { created: 0 };
     const count = await this.prisma.hrGpsFlag.count({
       where: {
         decision: {

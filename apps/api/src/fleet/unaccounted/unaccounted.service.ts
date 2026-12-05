@@ -28,6 +28,7 @@ export class UnaccountedService {
 
   private async ensureSeed() {
     await ensureUnaccountedTable(this.prisma);
+    return;
     const count = await this.prisma.unaccountedAsset.count();
     if (count > 0) return;
     const now = Date.now();

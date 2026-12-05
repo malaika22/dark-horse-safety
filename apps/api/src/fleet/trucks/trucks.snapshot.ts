@@ -112,8 +112,6 @@ export async function loadFleetPlaces(prisma: PrismaService) {
     if (truck) names.add(asciiSafe(truck.toUpperCase()));
   }
   for (const location of savedLocations) names.add(asciiSafe(location.name.toUpperCase()));
-  if (![...names].some((name) => /YARD/i.test(name))) names.add('MAIN YARD');
-  if (![...names].some((name) => /BAY/i.test(name))) names.add('REPAIR BAY');
 
   const now = Date.now();
   const cards: FleetPlaceCard[] = [...names].sort().map((name) => {
