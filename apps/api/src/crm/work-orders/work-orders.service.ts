@@ -22,6 +22,7 @@ import {
   parsePage,
 } from '../../common/utils/pagination.util';
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
+import { linkedWorkOrderPhotos } from '../../common/r2-media';
 import { PrismaService } from '../../prisma/prisma.service';
 import { openWorkOrderWhere } from '../common/open-jobs.util';
 import type { ConvertQuoteToWorkOrderDto } from '../quotes/dto/quote.dto';
@@ -1900,9 +1901,18 @@ export class WorkOrdersService {
           { name: 'BBS Stop Card', status: 'NOT SUBMITTED' },
         ];
 
-    const photos = Array.isArray(closeout?.photos)
-      ? (closeout!.photos as Array<{ label?: string; locked?: boolean }>)
+    const closeoutPhotos = Array.isArray(closeout?.photos)
+      ? (closeout!.photos as Array<{ label?: string; url?: string }>)
       : [];
+    const linkedPhotos = await linkedWorkOrderPhotos(this.prisma, wo.code);
+    const photos = [
+      ...linkedPhotos,
+      ...closeoutPhotos.flatMap((photo) => {
+        const url = typeof photo.url === 'string' ? photo.url : '';
+        if (!url.startsWith('https://')) return [];
+        return [{ url, kind: null, formName: photo.label ?? null, columnName: null }];
+      }),
+    ];
     const timeRows = Array.isArray(closeout?.timeRows)
       ? (closeout!.timeRows as Array<{
           technician?: string;
@@ -2051,18 +2061,16 @@ export class WorkOrdersService {
           status: (f.status ?? 'PENDING').toUpperCase(),
         })),
         photos: {
-          count: photos.length || (wo.formsCompletedAt ? 6 : 0),
-          label:
-            photos.length > 0
-              ? `${photos.length} job photos captured · GPS + timestamp on each`
-              : wo.formsCompletedAt
-                ? '6 job photos captured · GPS + timestamp on each'
-                : 'No photos yet',
+          count: photos.length,
+          label: photos.length
+            ? `${photos.length} photo${photos.length === 1 ? '' : 's'} linked from the job file`
+            : 'No photos yet',
+          items: photos,
         },
         signatures: {
           technician: uniqueTechs[0]?.name ?? '—',
           customer: wo.customer.name,
-          captured: Boolean(wo.formsCompletedAt),
+          captured: Boolean(wo.formsCompletedAt) || photos.some((photo) => photo.kind === 'signature'),
         },
         gpsTrail: {
           entered: 'Geofence entered',

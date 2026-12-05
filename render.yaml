@@ -127,6 +127,15 @@ services:
       - key: ADMIN_EMAIL
         sync: false
 
+      # Job photos live in Cloudflare R2 bucket dhs-gocanvas-media.
+      # This URL is public and not a secret. The API only links keys under media/.
+      - key: R2_ACCOUNT_ID
+        value: 47debcd474e19d57ee7e3b4334125123
+      - key: R2_BUCKET
+        value: dhs-gocanvas-media
+      - key: R2_PUBLIC_BASE_URL
+        value: https://pub-d677afd744524026bd18943715cd39ed.r2.dev
+
       # PORT is injected by Render — do not set it here.
       #
       # UPLOADS_DIR is left unset, so uploads.service.ts defaults to

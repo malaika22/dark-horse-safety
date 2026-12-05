@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { linkedWorkOrderPhotos } from '../common/r2-media';
 import { PrismaService } from '../prisma/prisma.service';
 import { CloseoutDto, DeclineDto, JobsQuery, NoteDto, SalesTicketDto } from './dto/mobile.dto';
 import { MobileContext, dateOnly, haversineMeters, isoDate, num } from './mobile-context.service';
@@ -68,9 +69,11 @@ export class MobileJobsService {
     const parsedRadius = parseFloat(loc?.geofenceRadius ?? '');
     const geoFt = Number.isFinite(parsedRadius) && parsedRadius > 0 ? parsedRadius : 500;
     const expired = a.status === 'POSTED' && a.scheduledDate < dateOnly(new Date());
+    const photos = await linkedWorkOrderPhotos(this.prisma, a.workOrder.code);
     return {
       data: {
         ...this.card(a),
+        photos,
         outcome: expired ? 'EXPIRED' : a.status === 'ACCEPTED' ? 'ACCEPTED' : a.status === 'DECLINED' ? 'DECLINED' : a.status === 'REASSIGNED' ? 'REASSIGNED' : null,
         notes: a.notes ?? a.workOrder.notes,
         site: loc ? { name: loc.name, county: loc.county, state: loc.state, lat: loc.latitude, lng: loc.longitude, geofenceRadiusFeet: geoFt, geofenceRadiusMeters: Math.round(geoFt / 3.28084), gpsRequired: loc.gpsRequired, accessNotes: loc.accessNotes, musterPoint: loc.musterPoint, siteContact: loc.siteContact } : null,

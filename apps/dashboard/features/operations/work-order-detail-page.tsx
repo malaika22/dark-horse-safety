@@ -312,6 +312,25 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                 <p className="mt-3 font-sans text-[11px] uppercase text-[#C8C8C8]">
                   {packet.photos.label}
                 </p>
+                {packet.photos.items?.length ? (
+                  <div className="mt-3 grid grid-cols-3 gap-2">
+                    {packet.photos.items.slice(0, 12).map((photo, index) => (
+                      <a
+                        key={`${photo.url}-${index}`}
+                        href={photo.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block overflow-hidden rounded-md border border-[#2A2A2A] bg-[#161616]"
+                      >
+                        <img
+                          src={photo.url}
+                          alt={photo.formName || photo.kind || "Job photo"}
+                          className="aspect-square w-full object-cover"
+                        />
+                      </a>
+                    ))}
+                  </div>
+                ) : null}
                 <p className="mt-2 font-sans text-[11px] uppercase text-[#959597]">
                   Tech {packet.signatures.technician} · Customer{" "}
                   {packet.signatures.customer}
@@ -467,7 +486,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
         open={exportOpen}
         workOrderId={workOrderId}
         formCount={packet?.complianceForms.length ?? 6}
-        photoCount={packet?.photos.count ?? 6}
+        photoCount={packet?.photos.count ?? 0}
         onClose={() => setExportOpen(false)}
         onPreview={(payload) => {
           setPreview(payload);

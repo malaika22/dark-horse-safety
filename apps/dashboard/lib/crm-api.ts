@@ -2153,7 +2153,16 @@ export type CrmJobPacket = {
     phone?: string | null;
   };
   complianceForms: Array<{ id: string; name: string; status: string }>;
-  photos: { count: number; label: string };
+  photos: {
+    count: number;
+    label: string;
+    items?: Array<{
+      url: string;
+      kind: string | null;
+      formName: string | null;
+      columnName: string | null;
+    }>;
+  };
   signatures: { technician: string; customer: string; captured: boolean };
   gpsTrail: { entered: string; arrived: string; departed: string };
   timeSummary: {
