@@ -98,8 +98,36 @@ export async function ensureMobileTesterData(prisma: PrismaClient) {
       console.log('Mobile tester data seeded');
     }
     await fillRemainingGets(prisma);
+    await seedEveryMobileUser(prisma);
   } catch (error) {
     console.error('Mobile tester seed failed', error);
+  }
+}
+
+const seededUsers = new Set<string>();
+
+/** Give this login the same mobile GET records, whichever account it is. */
+export async function ensureUserMobileGets(prisma: PrismaClient, userId: string) {
+  if (seededUsers.has(userId)) return;
+  try {
+    const done = await seedOneUser(prisma, userId);
+    if (done) seededUsers.add(userId);
+  } catch (error) {
+    throw error;
+  }
+}
+
+async function seedEveryMobileUser(prisma: PrismaClient) {
+  const users = await prisma.user.findMany({
+    where: { status: { not: AccountStatus.DISABLED } },
+    select: { id: true },
+  });
+  for (const user of users) {
+    try {
+      await ensureUserMobileGets(prisma, user.id);
+    } catch (error) {
+      console.error('Mobile seed skipped a user', user.id, error);
+    }
   }
 }
 
@@ -821,4 +849,384 @@ async function fillRemainingGets(prisma: PrismaClient) {
       ],
     });
   }
+}
+
+const SAMPLE_JOBS = [
+  { code: 'WO-46005950', offset: 0, status: DispatchAssignmentStatus.ACCEPTED },
+  { code: 'WO-46005951', offset: 1, status: DispatchAssignmentStatus.POSTED },
+  { code: 'WO-46005952', offset: -1, status: DispatchAssignmentStatus.ACCEPTED },
+  { code: 'WO-46005953', offset: -2, status: DispatchAssignmentStatus.ACCEPTED },
+];
+
+async function nextEmpCode(prisma: PrismaClient) {
+  const rows = await prisma.employee.findMany({ where: { code: { startsWith: 'EMP-' } }, select: { code: true } });
+  let max = 2000;
+  for (const row of rows) {
+    const n = Number(row.code.slice(4));
+    if (Number.isFinite(n) && n > max) max = n;
+  }
+  return `EMP-${max + 1}`;
+}
+
+function personLabel(employee: { firstName: string; lastName: string; displayName: string | null }) {
+  return employee.displayName?.trim() || `${employee.firstName} ${employee.lastName}`.trim();
+}
+
+/** Copy the mobile GET sample onto one account. Existing rows are left in place. */
+async function seedOneUser(prisma: PrismaClient, userId: string) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user || user.status === AccountStatus.DISABLED) return true;
+
+  let employee = await prisma.employee.findUnique({ where: { userId: user.id } });
+  if (!employee && user.email) {
+    const byEmail = await prisma.employee.findFirst({
+      where: { email: { equals: user.email, mode: 'insensitive' }, archivedAt: null },
+    });
+    if (byEmail && (!byEmail.userId || byEmail.userId === user.id)) employee = byEmail;
+  }
+  if (!employee) {
+    const firstName = user.firstName?.trim() || 'Field';
+    const lastName = user.lastName?.trim() || 'User';
+    employee = await prisma.employee.create({
+      data: {
+        code: await nextEmpCode(prisma),
+        firstName,
+        lastName,
+        displayName: `${firstName} ${lastName}`,
+        roleTitle: 'Field Technician',
+        email: user.email,
+        phone: user.phone,
+        userId: user.id,
+        mobileAppAccess: true,
+        status: EmployeeStatus.ACTIVE,
+      },
+    });
+  }
+
+  const supervisor = await prisma.employee.findUnique({ where: { code: 'EMP-1001' }, select: { id: true } });
+  const truck = employee.assignedTruck?.trim();
+  const gear = truck
+    ? await prisma.fleetCalibration.count({ where: { parentTruck: { equals: truck, mode: 'insensitive' }, archivedAt: null } })
+    : 0;
+  const ppe = Array.isArray(employee.ppeIssued) ? employee.ppeIssued : [];
+  const held = Array.isArray(employee.assignedEquipment) ? employee.assignedEquipment : [];
+  employee = await prisma.employee.update({
+    where: { id: employee.id },
+    data: {
+      userId: user.id,
+      mobileAppAccess: true,
+      archivedAt: null,
+      email: employee.email ?? user.email,
+      crew: employee.crew ?? 'Permian North Crew',
+      supervisorId: employee.supervisorId ?? supervisor?.id,
+      assignedTruck: gear > 0 ? truck : 'TRK-42',
+      ppeIssued: ppe.length ? undefined : ['HARD HAT', 'FR COVERALLS', 'STEEL TOES'],
+      assignedEquipment: held.length ? undefined : ['4-GAS MONITOR', 'H2S MONITOR'],
+      ptoBalance: 40,
+      ptoAnnual: 80,
+      ptoUsed: 24,
+      ptoScheduled: 16,
+      sickBalance: 16,
+      sickAnnual: 40,
+      sickUsed: 8,
+      holidayBalance: 8,
+      holidayObserved: 8,
+      holidayTaken: 0,
+      emergencyContactName: employee.emergencyContactName ?? 'Site desk',
+      emergencyContactPhone: employee.emergencyContactPhone ?? '(432) 555-0190',
+    },
+  });
+
+  await prisma.mobileProfile.upsert({
+    where: { userId: user.id },
+    update: {},
+    create: {
+      userId: user.id,
+      homeAddress: '410 W Texas Ave, Midland, TX 79701',
+      homeLat: 31.8973,
+      homeLng: -102.0779,
+      homeLocationSetAt: utcDay(0),
+      notificationsEnabled: true,
+    },
+  });
+
+  const orders = await prisma.workOrder.findMany({
+    where: { code: { in: SAMPLE_JOBS.map((job) => job.code) } },
+    select: { id: true, code: true },
+  });
+  if (orders.length < SAMPLE_JOBS.length) return false;
+  const orderByCode = new Map(orders.map((order) => [order.code, order]));
+  let postedId: string | null = null;
+  for (const job of SAMPLE_JOBS) {
+    const order = orderByCode.get(job.code);
+    if (!order) continue;
+    const existing = await prisma.dispatchAssignment.findFirst({
+      where: { employeeId: employee.id, workOrderId: order.id },
+      select: { id: true, status: true },
+    });
+    if (existing) {
+      if (existing.status === DispatchAssignmentStatus.POSTED) postedId = existing.id;
+      continue;
+    }
+    const row = await prisma.dispatchAssignment.create({
+      data: {
+        workOrderId: order.id,
+        employeeId: employee.id,
+        scheduledDate: utcDay(job.offset),
+        startTime: '07:00',
+        endTime: '15:30',
+        jobType: DispatchJobType.VISIT,
+        status: job.status,
+        postedAt: utcDay(0),
+        notes: 'H2S monitor required. Gate code 4412.',
+        acceptedAt: job.status === DispatchAssignmentStatus.ACCEPTED ? utcDay(0) : null,
+      },
+    });
+    if (job.status === DispatchAssignmentStatus.POSTED) postedId = row.id;
+  }
+
+  const entryCount = await prisma.timeEntry.count({ where: { employeeId: employee.id, jobSiteLabel: 'MOBILE-SEED-4602' } });
+  if (entryCount === 0) {
+    const mondayIndex = (utcDay(0).getUTCDay() + 6) % 7;
+    for (let back = 0; back <= Math.min(mondayIndex, 2); back += 1) {
+      await prisma.timeEntry.create({
+        data: {
+          employeeId: employee.id,
+          workDate: utcDay(-back),
+          cycleLabel: 'MOBILE-OPEN',
+          workOrderCode: 'WO-46005950',
+          customerName: 'Permian Basin Energy',
+          category: back === 1 ? TimeEntryCategory.OVERTIME : TimeEntryCategory.REGULAR,
+          clockIn: '07:00',
+          clockOut: '15:30',
+          source: TimeEntrySource.MOBILE,
+          hours: 8.5,
+          workHours: 7.5,
+          travelHours: 1,
+          billable: true,
+          gpsFlagged: back === 1,
+          gpsLabel: back === 1 ? '2MIN' : 'CLEAR',
+          status: back === 2 ? TimeEntryStatus.LOCKED : TimeEntryStatus.APPROVED,
+          locked: back === 2,
+          jobSiteLabel: 'MOBILE-SEED-4602',
+        },
+      });
+    }
+  }
+  const pendingEdit = await prisma.timeEditRequest.findFirst({ where: { employeeId: employee.id, status: 'PENDING' }, select: { id: true } });
+  const entryForEdit = await prisma.timeEntry.findFirst({
+    where: { employeeId: employee.id, jobSiteLabel: 'MOBILE-SEED-4602' },
+    select: { id: true, workDate: true, workOrderCode: true, customerName: true },
+  });
+  if (!pendingEdit && entryForEdit) {
+    await prisma.timeEditRequest.create({
+      data: {
+        employeeId: employee.id,
+        timeEntryId: entryForEdit.id,
+        workDate: entryForEdit.workDate,
+        dateLabel: utcDay(0).toISOString().slice(0, 10),
+        cycleLabel: 'MOBILE-OPEN',
+        workOrderCode: entryForEdit.workOrderCode,
+        customerName: entryForEdit.customerName,
+        type: TimeEditRequestType.CLOCK_OUT_CHANGE,
+        status: TimeEditRequestStatus.PENDING,
+        deltaHours: 0.5,
+        deltaLabel: '+0.5h',
+        originalClockIn: '07:00',
+        originalClockOut: '15:30',
+        originalHours: 8.5,
+        requestedClockIn: '07:00',
+        requestedClockOut: '16:00',
+        requestedHours: 9,
+        technicianReason: 'Forgot to clock out at the pad gate',
+      },
+    });
+  }
+
+  const name = personLabel(employee);
+  const safe = employee.code.replace(/[^A-Za-z0-9]/g, '');
+  const form = await prisma.safetyForm.findUnique({ where: { code: 'SF-MOBILE-JSA' }, select: { id: true } });
+  const filed = orderByCode.get('WO-46005953');
+  if (form && filed) {
+    const submission = await prisma.safetyFormSubmission.findFirst({ where: { submittedById: employee.id, status: 'SUBMITTED' }, select: { id: true } });
+    if (!submission) {
+      await prisma.safetyFormSubmission.create({
+        data: {
+          code: `SFS-${safe}`,
+          formId: form.id,
+          workOrderId: filed.id,
+          workOrderCode: filed.code,
+          customerName: 'Permian Basin Energy',
+          locationLabel: 'Delaware',
+          status: SafetySubmissionStatus.SUBMITTED,
+          submittedById: employee.id,
+          submittedByName: name,
+          values: { site: 'Delaware', h2s: true, crew_size: 2 },
+          submittedAt: utcDay(-2),
+        },
+      });
+    }
+  }
+  const correction = await prisma.formCorrectionRequest.findFirst({ where: { submittedBy: { equals: name, mode: 'insensitive' }, status: 'OPEN' }, select: { id: true } });
+  if (!correction && filed) {
+    await prisma.formCorrectionRequest.create({
+      data: {
+        code: `FCR-${safe}`,
+        formLabel: 'JSA',
+        formTitle: 'Job Safety Analysis',
+        workOrderId: filed.id,
+        customerName: 'Permian Basin Energy',
+        locationLabel: 'Delaware',
+        reasonShort: 'Signature missing',
+        requestedBy: 'J. Martinez',
+        status: FormCorrectionStatus.OPEN,
+        issueFlagged: 'Technician signature was not captured.',
+        correctionInstruction: 'Re-sign the JSA and resubmit.',
+        rule: 'JSA required before closeout',
+        submittedBy: name,
+      },
+    });
+  }
+  const extraForm = await prisma.additionalFormRequest.findFirst({ where: { technicianName: { equals: name, mode: 'insensitive' } }, select: { id: true } });
+  if (!extraForm && filed) {
+    await prisma.additionalFormRequest.create({
+      data: {
+        code: `AFR-${safe}`,
+        workOrderId: filed.id,
+        customerName: 'Permian Basin Energy',
+        locationLabel: 'Delaware',
+        technicianName: name,
+        formRequested: 'Hot Work Permit',
+        reasonShort: 'Hot work started',
+        reason: 'Hot work was required after the JSA.',
+        urgency: AdditionalFormUrgency.HIGH,
+        status: AdditionalFormStatus.NEEDS_INFO,
+        history: [{ when: utcDay(0).toISOString(), text: 'Reviewer asked for a photo of the permit board.' }],
+        rule: 'Hot work requires a permit',
+      },
+    });
+  }
+
+  if ((await prisma.trainingCertificate.count({ where: { employeeId: employee.id } })) === 0) {
+    await prisma.trainingCertificate.createMany({
+      data: [
+        { employeeId: employee.id, label: 'H2S Awareness', issuingBody: 'SafeLand', expiryAt: utcDay(365), verification: TrainingVerification.VERIFIED },
+        { employeeId: employee.id, label: 'First Aid / CPR', issuingBody: 'National Safety Council', expiryAt: utcDay(20), verification: TrainingVerification.VERIFIED },
+      ],
+    });
+  }
+  if ((await prisma.timeOffRequest.count({ where: { employeeId: employee.id, archivedAt: null } })) === 0) {
+    const start = utcDay(14);
+    const end = utcDay(15);
+    await prisma.timeOffRequest.create({
+      data: {
+        employeeId: employee.id,
+        type: TimeOffType.PTO,
+        status: TimeOffStatus.PENDING,
+        startDate: start,
+        endDate: end,
+        startLabel: start.toISOString().slice(0, 10),
+        endLabel: end.toISOString().slice(0, 10),
+        dayCount: 2,
+        hoursRequested: 16,
+        balanceAfter: 32,
+        requestedAt: utcDay(0),
+        requestedLabel: utcDay(0).toISOString().slice(0, 10),
+        reason: 'Family event',
+      },
+    });
+  }
+  if ((await prisma.hrGpsFlag.count({ where: { employeeId: employee.id, decision: 'PENDING' } })) === 0) {
+    const flag = await prisma.hrGpsFlag.create({
+      data: {
+        employeeId: employee.id,
+        type: HrGpsFlagType.OUTSIDE_GEOFENCE,
+        eventAt: new Date(),
+        distanceMi: 1.4,
+        geofenceFt: 500,
+        workOrder: 'WO-46005950',
+        customer: 'Permian Basin Energy',
+        eventType: 'CLOCK-IN',
+        decision: HrGpsFlagDecision.PENDING,
+        jobLat: 31.9973,
+        jobLng: -102.0779,
+        clockLat: 32.0173,
+        clockLng: -102.0579,
+      },
+    });
+    await prisma.mobileNotification.upsert({
+      where: { userId_dedupeKey: { userId: user.id, dedupeKey: `gps:${flag.id}` } },
+      update: {},
+      create: {
+        userId: user.id,
+        dedupeKey: `gps:${flag.id}`,
+        type: 'GPS_FLAG_NEEDS_EXPLANATION',
+        title: 'GPS flag needs an explanation',
+        body: 'Clock-in was outside the job geofence.',
+        actionLabel: 'Explain',
+        reference: { type: 'GPS_FLAG', id: flag.id },
+        requiresAction: true,
+        resolved: false,
+      },
+    });
+  }
+  if (postedId) {
+    await prisma.mobileNotification.upsert({
+      where: { userId_dedupeKey: { userId: user.id, dedupeKey: 'job-posted-seed' } },
+      update: {},
+      create: {
+        userId: user.id,
+        dedupeKey: 'job-posted-seed',
+        type: 'NEW_JOB_ASSIGNED',
+        title: 'New job assigned',
+        body: 'WO-46005951 needs your response.',
+        actionLabel: 'Respond',
+        reference: { type: 'JOB', id: postedId },
+        requiresAction: true,
+        resolved: false,
+      },
+    });
+  }
+  if ((await prisma.homeLocationChangeRequest.count({ where: { userId: user.id } })) === 0) {
+    await prisma.homeLocationChangeRequest.create({
+      data: {
+        userId: user.id,
+        employeeId: employee.id,
+        address: '2200 W Wall St, Midland, TX 79701',
+        lat: 31.9973,
+        lng: -102.0779,
+        reason: 'Moved closer to the yard',
+        status: 'PENDING_REVIEW',
+      },
+    });
+  }
+  if ((await prisma.locationAccessRequest.count({ where: { userId: user.id } })) === 0) {
+    await prisma.locationAccessRequest.create({
+      data: { userId: user.id, employeeId: employee.id, note: 'Need the gate code for Spraberry Pad 7', status: 'SENT' },
+    });
+  }
+  const upcoming = await prisma.onCallAssignment.findFirst({
+    where: { OR: [{ employeeId: employee.id }, { backupId: employee.id }], date: { gte: utcDay(0), lte: utcDay(30) } },
+    select: { id: true },
+  });
+  if (!upcoming) {
+    for (let day = 0; day <= 30; day += 1) {
+      const date = utcDay(day);
+      const taken = await prisma.onCallAssignment.findUnique({ where: { date }, select: { id: true } });
+      if (taken) continue;
+      await prisma.onCallAssignment.create({
+        data: {
+          date,
+          employeeId: employee.id,
+          backupId: supervisor?.id,
+          zone: OnCallZone.NORTH,
+          status: OnCallStatus.CONFIRMED,
+          notes: 'Call the supervisor before rolling a unit',
+          published: true,
+        },
+      });
+      break;
+    }
+  }
+  return true;
 }
