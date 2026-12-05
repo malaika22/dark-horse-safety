@@ -34,7 +34,7 @@ export class MobileProfileService {
         id: userId,
         employeeId: e.id,
         employeeCode: e.code,
-        name: e.displayName ?? `${e.firstName} ${e.lastName}`,
+        name: [e.firstName, e.lastName].filter(Boolean).join(' ') || e.displayName,
         firstName: e.firstName,
         lastName: e.lastName,
         roleTitle: e.roleTitle,

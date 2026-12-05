@@ -25,6 +25,7 @@
     "prisma:deploy": "prisma migrate deploy",
     "prisma:studio": "prisma studio",
     "db:seed": "prisma db seed",
+    "db:seed:if-empty": "node scripts/seed-if-empty.cjs",
     "db:embedded": "node scripts/start-embedded-db.mjs"
   },
   "prisma": {

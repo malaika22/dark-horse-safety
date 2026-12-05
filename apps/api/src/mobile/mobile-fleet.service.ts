@@ -168,7 +168,7 @@ export class MobileFleetService {
 
   async calibrationFor(userId: string) {
     const { truckName } = await this.mine(userId);
-    if (!truckName) return { data: { assignedTruck: null, items: [], total: 0, page: 1, pageSize: 0 } };
+    if (!truckName) return { data: { assignedTruck: null, items: [], total: 0, page: 1, pageSize: 25 } };
     const listed = await this.calibration.list({ page: 1, pageSize: 200, parentTruck: truckName });
     const items = listed.data.items.filter((row) => samePlace(row.parentTruck, truckName));
     return { data: { assignedTruck: truckName, ...listed.data, items, total: items.length } };

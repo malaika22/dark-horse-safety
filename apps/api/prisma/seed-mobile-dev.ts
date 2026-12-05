@@ -438,13 +438,15 @@ async function seedIssuesAccount(prisma: PrismaClient, passwordHash: string) {
   if (returnedAssignment) {
     await prisma.mobileNotification.upsert({
       where: { userId_dedupeKey: { userId: user.id, dedupeKey: 'closeout-seed' } },
-      update: { type: 'CLOSEOUT_NEEDS_REVIEW', title: 'Closeout needs review', body: 'Closeout returned. Correct the sales ticket and JSA.', actionLabel: 'Review', reference: { type: 'CLOSEOUT', id: returnedAssignment.workOrderId, assignmentId: returnedAssignment.id }, requiresAction: true, resolved: false, readAt: null },
-      create: { userId: user.id, dedupeKey: 'closeout-seed', type: 'CLOSEOUT_NEEDS_REVIEW', title: 'Closeout needs review', body: 'Closeout returned. Correct the sales ticket and JSA.', actionLabel: 'Review', reference: { type: 'CLOSEOUT', id: returnedAssignment.workOrderId, assignmentId: returnedAssignment.id }, requiresAction: true, resolved: false },
+      update: { type: 'CLOSEOUT_NEEDS_REVIEW', title: 'Closeout needs review', body: 'Closeout returned. Correct the sales ticket and JSA.', actionLabel: 'Review', reference: { type: 'CLOSEOUT', id: returnedAssignment.workOrderId, workOrderId: returnedAssignment.workOrderId, assignmentId: returnedAssignment.id }, requiresAction: true, resolved: false, readAt: null },
+      create: { userId: user.id, dedupeKey: 'closeout-seed', type: 'CLOSEOUT_NEEDS_REVIEW', title: 'Closeout needs review', body: 'Closeout returned. Correct the sales ticket and JSA.', actionLabel: 'Review', reference: { type: 'CLOSEOUT', id: returnedAssignment.workOrderId, workOrderId: returnedAssignment.workOrderId, assignmentId: returnedAssignment.id }, requiresAction: true, resolved: false },
     });
+    const returnedTicket = await prisma.salesTicket.findUnique({ where: { code: 'ST-M-4602' } });
+    const ticketRef = { type: 'SALES_TICKET', id: returnedTicket?.id ?? null, workOrderId: returnedAssignment.workOrderId, assignmentId: returnedAssignment.id };
     await prisma.mobileNotification.upsert({
       where: { userId_dedupeKey: { userId: user.id, dedupeKey: 'ticket-seed' } },
-      update: { type: 'SALES_TICKET_NEEDS_CORRECTION', title: 'Sales ticket needs correction', body: 'Hours do not match the clock record. Please correct.', actionLabel: 'Correct', reference: { type: 'SALES_TICKET', assignmentId: returnedAssignment.id }, requiresAction: true, resolved: false, readAt: null },
-      create: { userId: user.id, dedupeKey: 'ticket-seed', type: 'SALES_TICKET_NEEDS_CORRECTION', title: 'Sales ticket needs correction', body: 'Hours do not match the clock record. Please correct.', actionLabel: 'Correct', reference: { type: 'SALES_TICKET', assignmentId: returnedAssignment.id }, requiresAction: true, resolved: false },
+      update: { type: 'SALES_TICKET_NEEDS_CORRECTION', title: 'Sales ticket needs correction', body: 'Hours do not match the clock record. Please correct.', actionLabel: 'Correct', reference: ticketRef, requiresAction: true, resolved: false, readAt: null },
+      create: { userId: user.id, dedupeKey: 'ticket-seed', type: 'SALES_TICKET_NEEDS_CORRECTION', title: 'Sales ticket needs correction', body: 'Hours do not match the clock record. Please correct.', actionLabel: 'Correct', reference: ticketRef, requiresAction: true, resolved: false },
     });
   }
 }

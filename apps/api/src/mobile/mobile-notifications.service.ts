@@ -55,6 +55,17 @@ export class MobileNotificationsService {
         await this.prisma.mobileNotification.updateMany({ where: { userId, dedupeKey: n.key }, data: { reference: n.ref as Prisma.InputJsonValue } });
       }
     }
+    // Older sales-ticket alerts were stored with a null work order and assignment, so a tap could not open the job.
+    const ticketNote = c.find((n) => n.type === 'SALES_TICKET_NEEDS_CORRECTION' && n.ref.workOrderId && n.ref.assignmentId);
+    if (ticketNote) {
+      const stored = await this.prisma.mobileNotification.findMany({ where: { userId, type: 'SALES_TICKET_NEEDS_CORRECTION' } });
+      for (const row of stored) {
+        const ref = (row.reference ?? {}) as Record<string, unknown>;
+        if (!ref.workOrderId || !ref.assignmentId) {
+          await this.prisma.mobileNotification.update({ where: { id: row.id }, data: { reference: ticketNote.ref as Prisma.InputJsonValue } });
+        }
+      }
+    }
   }
 
   private shape(n: Prisma.MobileNotificationGetPayload<object>) {
