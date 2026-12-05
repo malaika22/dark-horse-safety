@@ -1,0 +1,94 @@
+"use client";
+
+import * as React from "react";
+import { useParams } from "next/navigation";
+import { DashboardBadge, DashboardDataTable, DashboardPanel, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
+import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
+import { safetyRecordsApi, type ToolboxTalk } from "@/lib/safety-records-api";
+import { toastApiError } from "@/lib/toast";
+
+function roleTone(role: string): DashboardBadgeVariant {
+  if (role === "MISSING") return "error";
+  if (role === "FACILITATOR") return "success";
+  return "operations";
+}
+
+export function ToolboxTalkDetailPage() {
+  const params = useParams<{ id: string }>();
+  const [talk, setTalk] = React.useState<ToolboxTalk | null>(null);
+  const [name, setName] = React.useState("");
+  const load = React.useCallback(() => {
+    if (!params.id) return;
+    safetyRecordsApi.talk(params.id).then((res) => setTalk(res.data)).catch((error) => toastApiError(error));
+  }, [params.id]);
+  React.useEffect(() => { load(); }, [load]);
+  useSetHeaderActions(
+    talk ? (
+      <div className="flex gap-2">
+        <DashboardToolbarButton onClick={() => window.print()}>More</DashboardToolbarButton>
+        <DashboardToolbarButton onClick={() => window.print()}>Export sign-in sheet</DashboardToolbarButton>
+        <DashboardToolbarButton onClick={() => safetyRecordsApi.addAttendee(talk.id, name || "P. GRANT").then((res) => setTalk(res.data)).catch((error) => toastApiError(error))}>Add attendee</DashboardToolbarButton>
+        <DashboardToolbarButton variant="primary" onClick={() => safetyRecordsApi.completeTalk(talk.id).then((res) => setTalk(res.data)).catch((error) => toastApiError(error))}>Mark complete</DashboardToolbarButton>
+      </div>
+    ) : null,
+    [talk, name],
+  );
+  if (!talk) return <p className="text-sm text-[#959597]">Loading toolbox talk...</p>;
+  const columns: DashboardDataTableColumn<(typeof talk.attendance)[number]>[] = [
+    { id: "name", header: "Employee", cell: (row) => row.name },
+    { id: "signed", header: "Signed in", cell: (row) => row.signed ? "Yes" : "No" },
+    { id: "time", header: "Time", cell: (row) => row.time },
+    { id: "gps", header: "GPS", cell: (row) => row.gps },
+    { id: "method", header: "Method", cell: (row) => row.method },
+    { id: "role", header: "Role", cell: (row) => <DashboardBadge variant={roleTone(row.role)}>{row.role}</DashboardBadge> },
+  ];
+  return (
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-xl font-semibold text-white">{talk.id} · {talk.topic}</h1>
+        <p className="text-xs uppercase text-[#959597]">{talk.date}, 2026 · 07:30 · {talk.location} · facilitator {talk.facilitator}</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <DashboardBadge variant={talk.missing ? "warning" : "success"}>{talk.status}</DashboardBadge>
+          <span className="text-xs text-[#959597]">{talk.signed} / {talk.expected} signed</span>
+          {talk.missing ? <DashboardBadge variant="error">Missing 1 · T. Whitlock</DashboardBadge> : null}
+        </div>
+      </div>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="space-y-4">
+          <DashboardPanel className="space-y-2 p-4">
+            <h3 className="text-xs uppercase text-white">Topic and content</h3>
+            <p className="text-sm text-white">{talk.topic}</p>
+            {talk.agenda.map((line, index) => <p key={line} className="text-sm text-[#FDFDFF]">{index + 1}. {line}</p>)}
+            {talk.notes ? <p className="text-xs uppercase text-[#E6D7A2]">{talk.notes}</p> : null}
+          </DashboardPanel>
+          <DashboardPanel className="space-y-3 p-4">
+            <h3 className="text-xs uppercase text-white">Attendance sign-in · {talk.signed} of {talk.expected}</h3>
+            <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); safetyRecordsApi.addAttendee(talk.id, name).then((res) => { setTalk(res.data); setName(""); }).catch((error) => toastApiError(error)); }}>
+              <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Add attendee name" className="flex-1 rounded-md border border-[#3E3E3E] bg-[#1A1A1A] px-3 py-2 text-sm text-white" />
+              <DashboardToolbarButton type="submit">Add attendance</DashboardToolbarButton>
+            </form>
+            {talk.attendance.length ? <DashboardDataTable columns={columns} rows={talk.attendance} getRowId={(row) => row.name} /> : <p className="text-sm text-[#959597]">Sign-in sheet is stored with this meeting.</p>}
+          </DashboardPanel>
+        </div>
+        <div className="space-y-4">
+          <DashboardPanel className="space-y-2 p-4">
+            <h3 className="text-xs uppercase text-white">Mobile flow · facilitator in the field</h3>
+            {["Open the meeting on mobile", "Share the QR code or tap each attendee", "Attendee signs on the facilitator device or their own after a push", "GPS and time recorded with every signature", "Meeting completes when the facilitator submits"].map((step, index) => (
+              <p key={step} className="text-sm text-[#FDFDFF]">{index + 1}. {step}</p>
+            ))}
+            {talk.missing ? <p className="text-[11px] uppercase text-[#E0B15A]">Waiting · 1 signature missing</p> : <DashboardBadge variant="success">Done</DashboardBadge>}
+          </DashboardPanel>
+          <DashboardPanel className="space-y-2 p-4">
+            <h3 className="text-xs uppercase text-white">Linked</h3>
+            <p className="text-sm text-white">WO 46006011 · tank washout</p>
+            <p className="text-[11px] text-[#959597]">Permian Basin · {talk.location}</p>
+            <p className="text-sm text-white">JSA-6611 · T. Whitlock</p>
+            <DashboardBadge variant="error">Hard-gate</DashboardBadge>
+            <p className="text-sm text-white">H2S emergency response plan V3.2 covered in this talk</p>
+            <DashboardBadge variant="operations">In packet</DashboardBadge>
+          </DashboardPanel>
+        </div>
+      </div>
+    </div>
+  );
+}

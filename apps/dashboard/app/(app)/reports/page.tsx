@@ -1,5 +1,5 @@
-﻿import { ModulePlaceholder } from "@/features/app-shell/module-placeholder";
+﻿import { ReportsHubPage } from "@/features/reports/reports-hub-page";
 
 export default function Page() {
-  return <ModulePlaceholder title="Reports Hub" />;
+  return <ReportsHubPage />;
 }

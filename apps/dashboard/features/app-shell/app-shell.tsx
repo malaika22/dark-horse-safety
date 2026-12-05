@@ -293,6 +293,46 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   { path: "/operations", breadcrumb: "Operations", pageTitle: "Operations Dashboard" },
   {
+    path: "/safety/toolbox-talks",
+    breadcrumb: "Safety & Compliance / Toolbox Talks",
+    pageTitle: "Toolbox Talks",
+  },
+  {
+    path: "/safety/permits",
+    breadcrumb: "Safety & Compliance / JSA / PTW Review",
+    pageTitle: "JSA / PTW Review",
+  },
+  {
+    path: "/safety/audits",
+    breadcrumb: "Safety & Compliance / Audit Findings",
+    pageTitle: "Audit Findings",
+  },
+  {
+    path: "/safety/corrective-actions",
+    breadcrumb: "Safety & Compliance / Corrective Actions",
+    pageTitle: "Corrective Actions",
+  },
+  {
+    path: "/safety/policies",
+    breadcrumb: "Safety & Compliance / Safety Policies",
+    pageTitle: "Safety Policies",
+  },
+  {
+    path: "/safety/osha",
+    breadcrumb: "Safety & Compliance / OSHA Log",
+    pageTitle: "OSHA Log",
+  },
+  {
+    path: "/safety/compliance-documents",
+    breadcrumb: "Safety & Compliance / Compliance Documents",
+    pageTitle: "Compliance Documents",
+  },
+  {
+    path: "/safety/bbs",
+    breadcrumb: "Safety & Compliance / BBS",
+    pageTitle: "BBS",
+  },
+  {
     path: "/safety/forms",
     breadcrumb: "Safety & Comp.",
     pageTitle: "Forms",
@@ -304,10 +344,10 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   {
     path: "/safety/incidents",
-    breadcrumb: "Safety & Comp.",
-    pageTitle: "Incidents",
+    breadcrumb: "Safety & Compliance / Incident Investigation",
+    pageTitle: "Incident Investigation",
   },
-  { path: "/safety", breadcrumb: "Safety & Comp.", pageTitle: "Safety Hub" },
+  { path: "/safety", breadcrumb: "Safety & Compliance", pageTitle: "Safety Dashboard" },
   {
     path: "/reports/quote-variance",
     breadcrumb: "Report",
@@ -323,7 +363,9 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     breadcrumb: "Report",
     pageTitle: "Payroll-Ready Report",
   },
-  { path: "/reports", breadcrumb: "Report", pageTitle: "Reports Hub" },
+  { path: "/reports/build", breadcrumb: "Reports / Reports Hub / Build Custom Report", pageTitle: "Build Custom Report" },
+  { path: "/reports/runs", breadcrumb: "Reports / Run History", pageTitle: "Run History" },
+  { path: "/reports", breadcrumb: "Reports / Reports Hub", pageTitle: "Reports Hub" },
   { path: "/settings/mobile-sync", breadcrumb: "Settings", pageTitle: "Mobile Sync" },
   { path: "/settings/access-control/users/invite", breadcrumb: "Settings", pageTitle: "Invite User" },
   { path: "/settings/access-control/users", breadcrumb: "Settings", pageTitle: "Access Control" },
@@ -580,6 +622,63 @@ function headerMetaForPath(pathname: string): HeaderMeta {
     return { breadcrumb: "Settings", pageTitle: "Sync Error" };
   }
 
+  const rootCause = pathname.match(/^\/safety\/incidents\/([^/]+)\/root-cause$/);
+  if (rootCause) {
+    const code = decodeURIComponent(rootCause[1] ?? "").toUpperCase();
+    return { breadcrumb: `Safety & Compliance / Incident Investigation / ${code} / Root Cause Analysis`, pageTitle: null };
+  }
+  const acknowledgements = pathname.match(/^\/safety\/policies\/([^/]+)\/acknowledgements$/);
+  if (acknowledgements) {
+    return { breadcrumb: "Safety & Compliance / Safety Policies", pageTitle: null };
+  }
+  const action = pathname.match(/^\/safety\/corrective-actions\/([^/]+)$/);
+  if (action) {
+    const code = decodeURIComponent(action[1] ?? "").toUpperCase();
+    return { breadcrumb: `Safety & Compliance / Corrective Actions / ${code}`, pageTitle: null };
+  }
+  const permit = pathname.match(/^\/safety\/permits\/([^/]+)$/);
+  if (permit) {
+    const code = decodeURIComponent(permit[1] ?? "").toUpperCase();
+    return { breadcrumb: `Safety & Compliance / JSA / PTW Review / ${code}`, pageTitle: null };
+  }
+  const audit = pathname.match(/^\/safety\/audits\/([^/]+)$/);
+  if (audit) {
+    const code = decodeURIComponent(audit[1] ?? "").replace(/-/g, " ").toUpperCase();
+    return { breadcrumb: `Safety & Compliance / Audit Findings / ${code}`, pageTitle: null };
+  }
+  const talk = pathname.match(/^\/safety\/toolbox-talks\/([^/]+)$/);
+  if (talk) {
+    const code = decodeURIComponent(talk[1] ?? "").toUpperCase();
+    return { breadcrumb: `Safety & Compliance / Toolbox Talks / ${code}`, pageTitle: null };
+  }
+  const policy = pathname.match(/^\/safety\/policies\/([^/]+)$/);
+  if (policy) {
+    return { breadcrumb: "Safety & Compliance / Safety Policies", pageTitle: null };
+  }
+  const complianceDoc = pathname.match(/^\/safety\/compliance-documents\/([^/]+)$/);
+  if (complianceDoc) {
+    const code = decodeURIComponent(complianceDoc[1] ?? "").toUpperCase();
+    return { breadcrumb: `Safety & Compliance / Compliance Documents / ${code}`, pageTitle: null };
+  }
+  const incident = pathname.match(/^\/safety\/incidents\/([^/]+)$/);
+  if (incident) {
+    const code = decodeURIComponent(incident[1] ?? "").toUpperCase();
+    return { breadcrumb: `Safety & Compliance / Incident Investigation / ${code}`, pageTitle: null };
+  }
+  const observation = pathname.match(/^\/safety\/bbs\/([^/]+)$/);
+  if (observation) {
+    const code = decodeURIComponent(observation[1] ?? "").toUpperCase();
+    return { breadcrumb: `Safety & Compliance / BBS / ${code}`, pageTitle: null };
+  }
+
+  const reportDoc = pathname.match(/^\/reports\/r\/([^/]+)$/);
+  if (reportDoc) {
+    return { breadcrumb: `Reports / Reports Hub / ${decodeURIComponent(reportDoc[1] ?? "").toUpperCase()}`, pageTitle: null };
+  }
+  const reportRun = pathname.match(/^\/reports\/runs\/([^/]+)$/);
+  if (reportRun) {
+    return { breadcrumb: "Reports / Run History / Failure Detail", pageTitle: "Failure Detail" };
+  }
   const exact = HEADER_TITLES.find((entry) => entry.path === pathname);
   if (exact) {
     return { breadcrumb: exact.breadcrumb, pageTitle: exact.pageTitle };

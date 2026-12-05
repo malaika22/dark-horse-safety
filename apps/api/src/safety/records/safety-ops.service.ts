@@ -1,0 +1,530 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  CorrectiveAction,
+  acknowledgementSeed,
+  auditSeed,
+  correctiveSeed,
+  rootCauseSeed,
+  safetyDashboardSeed,
+  talkSeed,
+} from './safety-ops.data';
+import { permitSeed, type PermitRecord } from './permits.data';
+import { handoffAudits, handoffPermits } from './handoff-safety.loader';
+
+let actions = correctiveSeed();
+let permits = [...permitSeed(), ...handoffPermits()];
+let audits = [...auditSeed(), ...handoffAudits()];
+let talks = talkSeed();
+let acks = acknowledgementSeed();
+let root = rootCauseSeed();
+const notes: Record<string, string[]> = {};
+let reportCatalogue: {
+  summary: { catalogue: number; groups: number; delivered: number; due: number; failed: number };
+  groups: Array<{ name: string; rows: Array<{ id: string; name: string; cadence: string; lastRun: string; to: string; status: string }> }>;
+  attention: Array<{ name: string; meta: string; status: string }>;
+  scheduled: Array<{ name: string; meta: string }>;
+} | null = null;
+
+function text(value: string | null | undefined) {
+  return (value ?? '').toLowerCase();
+}
+
+@Injectable()
+export class SafetyOpsService {
+  dashboard() {
+    const open = actions.filter((row) => row.open);
+    return {
+      ...safetyDashboardSeed(),
+      actions: open.map((row) => ({
+        id: row.id,
+        description: row.description,
+        source: row.source,
+        owner: row.owner,
+        due: row.due,
+        overdue: row.overdueDays ? `${row.overdueDays}D` : '—',
+        status: row.status,
+      })),
+    };
+  }
+
+  actions(query: Record<string, string | undefined>) {
+    const q = text(query.q);
+    const sort = query.sort ?? 'overdue';
+    let items = actions.filter((row) => {
+      if (query.view === 'closed') return !row.open;
+      if (!row.open && query.view !== 'all') return false;
+      if (query.chip === 'overdue' && row.overdueDays < 1) return false;
+      if (query.chip === 'week' && !row.dueThisWeek) return false;
+      if (query.chip === 'pending' && row.status !== 'PENDING CLOSURE') return false;
+      if (query.chip === 'bbs' && row.source !== 'BBS') return false;
+      if (query.source && query.source !== 'ALL' && row.source !== query.source) return false;
+      if (query.status && query.status !== 'ALL' && row.status !== query.status) return false;
+      if (query.owner && query.owner !== 'ALL' && row.owner !== query.owner) return false;
+      if (query.verify === 'yes' && row.verification === '—') return false;
+      if (!q) return true;
+      return [row.id, row.description, row.owner, row.source, row.sourceRef].some((part) => text(part).includes(q));
+    });
+    items = [...items].sort((a, b) => {
+      if (sort === 'due') return a.dueOn.localeCompare(b.dueOn);
+      if (sort === 'assigned') return a.assigned.localeCompare(b.assigned);
+      if (sort === 'owner') return a.owner.localeCompare(b.owner);
+      if (sort === 'source') return a.source.localeCompare(b.source);
+      return b.overdueDays - a.overdueDays || a.dueOn.localeCompare(b.dueOn);
+    });
+    const open = actions.filter((row) => row.open);
+    return {
+      summary: {
+        open: open.length,
+        pending: open.filter((row) => row.status === 'PENDING CLOSURE').length,
+        week: open.filter((row) => row.dueThisWeek).length,
+        weekMeta: 'JUN 14 · JUN 16 · JUN 17',
+        overdue: open.filter((row) => row.overdueDays > 0).length,
+        overdueMeta: open.find((row) => row.overdueDays > 0)?.id ?? '—',
+        closed: 9,
+        closedMeta: 'AVG CLOSURE 9 DAYS',
+        bbs: open.filter((row) => row.source === 'BBS').length,
+      },
+      items,
+      total: items.length,
+    };
+  }
+
+  action(id: string) {
+    const row = actions.find((item) => item.id === id);
+    if (!row) throw new NotFoundException('Corrective action not found');
+    return row;
+  }
+
+  verify(id: string, body: { verifier?: string; note?: string }) {
+    const row = this.action(id);
+    const verifier = body.verifier?.trim() || '';
+    if (!verifier || verifier.startsWith(row.owner)) {
+      return { ...row, blocked: true, message: `YOU OWN ${row.id} · THIS WOULDN'T BE VERIFIED. A CORRECTIVE ACTION CLOSED BY THE PERSON WHO OWNS IT IS NOT VERIFIED.` };
+    }
+    row.open = false;
+    row.status = 'CLOSED';
+    row.verification = 'VERIFIED';
+    row.history.push({ text: `VERIFIED BY ${verifier}`, meta: body.note?.trim() || 'CLOSURE VERIFIED' });
+    return { ...row, blocked: false, message: null };
+  }
+
+  extend(id: string) {
+    const row = this.action(id);
+    row.due = 'JUN 21';
+    row.dueOn = '2026-06-21';
+    row.overdueDays = 0;
+    row.history.push({ text: 'DUE DATE EXTENDED', meta: 'JUN 21' });
+    return row;
+  }
+
+  reassign(id: string, owner?: string) {
+    const row = this.action(id);
+    row.owner = owner?.trim() || 'S. NGUYEN';
+    row.history.push({ text: `REASSIGNED TO ${row.owner}`, meta: 'JUST NOW' });
+    return row;
+  }
+
+  createAction(body: { description?: string; owner?: string; source?: string; sourceRef?: string }) {
+    const id = `CA-${2100 + actions.length}`;
+    const row: CorrectiveAction = {
+      id,
+      source: body.source || 'INCIDENT',
+      sourceRef: body.sourceRef || 'INC-4403',
+      description: body.description?.trim() || 'NEW CORRECTIVE ACTION',
+      owner: body.owner?.trim() || 'S. NGUYEN',
+      assigned: 'TODAY',
+      due: 'JUN 20',
+      dueOn: '2026-06-20',
+      overdueDays: 0,
+      dueThisWeek: true,
+      verification: '—',
+      status: 'OPEN',
+      open: true,
+      summary: body.description?.trim() || 'NEW CORRECTIVE ACTION',
+      equipment: '—',
+      evidence: [],
+      note: '',
+      history: [{ text: 'CREATED FROM ROOT CAUSE', meta: 'JUST NOW' }],
+    };
+    actions.unshift(row);
+    return row;
+  }
+
+  audits(query: Record<string, string | undefined>) {
+    const q = text(query.q);
+    const sort = query.sort ?? 'overdue';
+    let items = audits.filter((row) => {
+      if (query.chip === 'open' && row.open < 1) return false;
+      if (query.chip === 'overdue' && !row.overdue) return false;
+      if (query.chip && ['CUSTOMER', 'REGULATORY', 'INTERNAL'].includes(query.chip) && row.type !== query.chip) return false;
+      if (query.type && query.type !== 'ALL' && row.type !== query.type) return false;
+      if (query.status && query.status !== 'ALL' && row.status !== query.status) return false;
+      if (query.auditor && query.auditor !== 'ALL' && row.auditor !== query.auditor) return false;
+      if (!q) return true;
+      return [row.name, row.auditor, row.scope, row.type].some((part) => text(part).includes(q));
+    });
+    items = [...items].sort((a, b) => {
+      if (sort === 'date') return b.dateOn.localeCompare(a.dateOn);
+      if (sort === 'type') return a.type.localeCompare(b.type);
+      if (sort === 'findings') return b.open - a.open;
+      return Number(b.overdue) - Number(a.overdue) || a.dateOn.localeCompare(b.dateOn);
+    });
+    return {
+      summary: { openFindings: 3, overdue: 1, closed: 7, audits: 4, linked: 1 },
+      items,
+      total: items.length,
+    };
+  }
+
+  audit(id: string) {
+    const row = audits.find((item) => item.id === id);
+    if (!row) throw new NotFoundException('Audit not found');
+    return row;
+  }
+
+  talks(query: Record<string, string | undefined>) {
+    const q = text(query.q);
+    const sort = query.sort ?? 'newest';
+    let items = talks.filter((row) => {
+      if (query.chip === 'missing' && !row.missing) return false;
+      if (query.chip === 'absences' && row.absences < 1) return false;
+      if (query.chip === 'operator' && !row.requiredByOperator) return false;
+      if (query.chip === 'packet' && !row.inPacket) return false;
+      if (query.topic && query.topic !== 'ALL' && !text(row.topic).includes(text(query.topic))) return false;
+      if (query.facilitator && query.facilitator !== 'ALL' && row.facilitator !== query.facilitator) return false;
+      if (query.sign && query.sign === 'MISSING' && !row.missing) return false;
+      if (query.sign === 'ABSENT' && row.absences < 1) return false;
+      if (query.sign === 'COMPLETE' && row.status !== 'COMPLETE') return false;
+      if (!q) return true;
+      return [row.id, row.topic, row.location, row.facilitator].some((part) => text(part).includes(q));
+    });
+    items = [...items].sort((a, b) => {
+      if (sort === 'oldest') return a.dateOn.localeCompare(b.dateOn);
+      if (sort === 'attendance') return a.signed / a.expected - b.signed / b.expected;
+      if (sort === 'topic') return a.topic.localeCompare(b.topic);
+      return b.dateOn.localeCompare(a.dateOn);
+    });
+    const signed = talks.reduce((sum, row) => sum + row.signed, 0);
+    const expected = talks.reduce((sum, row) => sum + row.expected, 0);
+    return {
+      summary: { month: talks.length, rate: Math.round((signed / expected) * 100), signed, expected, topics: 5, missing: talks.filter((row) => row.missing).length, absences: talks.filter((row) => row.absences > 0).length, operator: talks.filter((row) => row.requiredByOperator).length, packet: talks.filter((row) => row.inPacket).length },
+      items,
+    };
+  }
+
+  talk(id: string) {
+    const row = talks.find((item) => item.id === id);
+    if (!row) throw new NotFoundException('Toolbox talk not found');
+    return row;
+  }
+
+  addAttendee(id: string, name?: string) {
+    const row = this.talk(id);
+    row.attendance.push({ name: name?.trim() || 'NEW ATTENDEE', signed: true, time: 'NOW', gps: row.location, method: 'ADDED BY ADMIN', role: 'ATTENDEE' });
+    row.signed += 1;
+    row.expected += 1;
+    return row;
+  }
+
+  completeTalk(id: string) {
+    const row = this.talk(id);
+    row.status = 'COMPLETE';
+    row.missing = false;
+    return row;
+  }
+
+  acknowledgements(query: Record<string, string | undefined>) {
+    const q = text(query.q);
+    const sort = query.sort ?? 'outstanding';
+    let items = acks.filter((row) => {
+      if (query.chip === 'outstanding' && row.status !== 'OUTSTANDING' && row.status !== 'NOT VIEWED') return false;
+      if (query.chip === 'viewed' && row.status !== 'VIEWED') return false;
+      if (query.chip === 'unopened' && row.status !== 'NOT VIEWED') return false;
+      if (query.chip === 'acked' && row.status !== 'ACKNOWLEDGED') return false;
+      if (query.status && query.status !== 'ALL' && row.status !== query.status) return false;
+      if (!q) return true;
+      return text(row.name).includes(q);
+    });
+    items = [...items].sort((a, b) => {
+      if (sort === 'employee') return a.name.localeCompare(b.name);
+      if (sort === 'sent') return a.sent.localeCompare(b.sent);
+      if (sort === 'acked') return a.acknowledged.localeCompare(b.acknowledged);
+      return b.outstandingDays - a.outstandingDays;
+    });
+    return {
+      policy: 'H2S EMERGENCY RESPONSE PLAN · V3.2',
+      published: 'JUN 1, 2026',
+      deadline: 'JUN 8, 2026',
+      summary: { sent: 11, viewed: 10, acknowledged: 9, outstanding: items.filter((row) => row.outstandingDays > 0).length || 2 },
+      items,
+    };
+  }
+
+  remind() {
+    return { sent: acks.filter((row) => row.outstandingDays > 0).map((row) => row.name) };
+  }
+
+  rootCause() {
+    return root;
+  }
+
+  saveRoot(body: { statement?: string; whys?: Array<{ q: string; a: string }>; complete?: boolean }) {
+    if (body.statement != null) root.statement = body.statement;
+    if (body.whys) root.whys = body.whys;
+    if (body.complete) root.complete = true;
+    return root;
+  }
+
+  addNote(incidentId: string, note?: string) {
+    const list = notes[incidentId] ?? [];
+    list.unshift(note?.trim() || 'NOTE ADDED');
+    notes[incidentId] = list;
+    return { incidentId, notes: list };
+  }
+
+  notesFor(incidentId: string) {
+    return notes[incidentId] ?? [];
+  }
+
+  reject(id: string) {
+    const row = this.action(id);
+    row.status = 'OPEN';
+    row.verification = 'REJECTED';
+    row.history.push({ text: 'VERIFICATION REJECTED', meta: 'JUST NOW' });
+    return row;
+  }
+
+  complete(id: string) {
+    const row = this.action(id);
+    row.status = 'PENDING CLOSURE';
+    row.verification = 'PENDING';
+    row.history.push({ text: 'MARKED COMPLETE', meta: 'AWAITING VERIFICATION' });
+    return row;
+  }
+
+  addFinding(id: string) {
+    const row = this.audit(id);
+    const finding = { id: `F-0${row.items.length + 1}`, text: 'NEW FINDING', clause: '', severity: 'MINOR', owner: row.auditor, due: 'JUN 20', status: 'OPEN' };
+    row.items.push(finding);
+    row.findings += 1;
+    row.open += 1;
+    row.status = 'OPEN';
+    return row;
+  }
+
+  closeFinding(id: string, findingId: string) {
+    const row = this.audit(id);
+    const finding = row.items.find((item) => item.id === findingId);
+    if (!finding) throw new NotFoundException('Finding not found');
+    if (finding.status !== 'CLOSED') {
+      finding.status = 'CLOSED';
+      row.open = Math.max(0, row.open - 1);
+    }
+    return row;
+  }
+
+  addEvidence(id: string, findingId: string) {
+    const row = this.audit(id);
+    const finding = row.items.find((item) => item.id === findingId);
+    if (!finding) throw new NotFoundException('Finding not found');
+    finding.evidence = 'EVIDENCE ADDED';
+    return row;
+  }
+
+  closeAudit(id: string) {
+    const row = this.audit(id);
+    if (row.open === 0) row.status = 'CLOSED';
+    return row;
+  }
+
+  reports() {
+    if (reportCatalogue) return reportCatalogue;
+    reportCatalogue = {
+      summary: { catalogue: 8, groups: 3, delivered: 5, due: 2, failed: 1 },
+      groups: [
+        { name: 'PAYROLL & BILLING', rows: [
+          { id: 'payroll', name: 'PAYROLL-READY', cadence: 'BI-WEEKLY', lastRun: 'MAY 31', to: 'ADP ENTRY', status: 'DELIVERED' },
+          { id: 'billing', name: 'BILLING RECONCILIATION', cadence: 'WEEKLY', lastRun: 'JUN 10', to: 'FINANCE', status: 'DELIVERED' },
+        ] },
+        { name: 'COMPLIANCE · EXTERNAL SUBMISSION', rows: [
+          { id: 'bbs-report', name: 'SAFETY OBSERVATION (BBS)', cadence: 'MONTHLY', lastRun: 'NEVER', to: 'ISN · VERIFORCE', status: 'DUE JUL 5' },
+          { id: 'trir', name: 'SAFETY STATISTICS · TRIR', cadence: 'QUARTERLY', lastRun: 'NEVER', to: 'ISN · VERIFORCE', status: 'NOT BUILT' },
+          { id: 'docs', name: 'COMPLIANCE DOCUMENTS', cadence: 'MONTHLY', lastRun: 'JUN 13', to: 'INTERNAL', status: 'FAILED' },
+        ] },
+        { name: 'OPERATIONS & PEOPLE', rows: [
+          { id: 'ops', name: 'OPERATIONAL SUMMARY', cadence: 'DAILY', lastRun: 'JUN 13', to: 'LEADERSHIP', status: 'DELIVERED' },
+          { id: 'hours', name: 'EMPLOYEE HOURS', cadence: 'BI-WEEKLY', lastRun: 'MAY 31', to: 'HR', status: 'DELIVERED' },
+          { id: 'fleet', name: 'FLEET READINESS', cadence: 'WEEKLY', lastRun: 'JUN 13', to: 'FLEET OPS', status: 'DELIVERED' },
+        ] },
+      ],
+      attention: [
+        { name: 'SAFETY OBSERVATION · JUN', meta: 'NEVER GENERATED · DUE JUL 5 · 22 DAYS', status: 'DUE' },
+        { name: 'COMPLIANCE DOCS · MAY', meta: 'FAILED JUN 13 · SOURCE DATA INCOMPLETE', status: 'FAILED' },
+      ],
+      scheduled: [
+        { name: 'OPERATIONAL SUMMARY · DAILY', meta: 'JUN 14 · 6:00 AM · TO LEADERSHIP' },
+        { name: 'PAYROLL-READY · BI-WEEKLY', meta: 'JUN 15 · 6:00 AM · TO C. RUIZ' },
+        { name: 'BILLING RECONCILIATION · WEEKLY', meta: 'JUN 17 · 6:00 AM · TO FINANCE' },
+      ],
+    };
+    return reportCatalogue;
+  }
+
+  permitsList(query: Record<string, string | undefined>) {
+    const q = text(query.q);
+    const chip = query.chip ?? '';
+    const pendingStatus = (row: PermitRecord) => ['IN QUEUE', 'PENDING', 'HARD-GATE'].includes(row.status);
+    const blocking = (row: PermitRecord) => row.hardGate && row.status !== 'REJECTED' && !row.overridden;
+    let items = permits.filter((row) => {
+      if (chip === 'pending') return pendingStatus(row);
+      if (chip === 'hard-gate') return blocking(row);
+      if (chip === 'expiring') return row.expiring;
+      if (chip === 'rejected') return row.status === 'REJECTED';
+      if (q || query.type || query.status || query.customer || query.reviewer) return true;
+      return row.active;
+    });
+    if (query.type) items = items.filter((row) => row.type === query.type);
+    if (query.status) items = items.filter((row) => row.status === query.status);
+    if (query.customer) items = items.filter((row) => row.customer === query.customer);
+    if (query.reviewer) items = items.filter((row) => row.reviewer === query.reviewer);
+    if (q) {
+      items = items.filter((row) => text([row.id, row.wo, row.customer, row.submittedBy, row.location, row.reviewer].join(' ')).includes(q));
+    }
+    const total = items.length;
+    const review = items.filter((row) => row.source !== 'handoff');
+    const live = items.filter((row) => row.source === 'handoff').sort((a, b) => b.dateOn.localeCompare(a.dateOn) || a.id.localeCompare(b.id));
+    const cap = q || chip || query.type || query.status || query.customer || query.reviewer ? 200 : 60;
+    items = [...live.slice(0, cap), ...review];
+    const summary = {
+      pending: permits.filter(pendingStatus).length,
+      pendingBlocking: permits.filter(blocking).length,
+      approved: permits.filter((row) => row.status === 'APPROVED' || row.status === 'EXTEND').length,
+      rejected: permits.filter((row) => row.status === 'REJECTED').length,
+      expiring: permits.filter((row) => row.expiring).length,
+      hardGate: permits.filter(blocking).length,
+    };
+    return { summary, items, total };
+  }
+
+  permit(id: string) {
+    const row = permits.find((item) => item.id === id);
+    if (!row) throw new NotFoundException('Permit not found');
+    const queue = permits.filter((item) => ['IN QUEUE', 'PENDING', 'HARD-GATE'].includes(item.status) && !item.overridden);
+    const index = queue.findIndex((item) => item.id === id);
+    const next = index >= 0 ? queue[index + 1] : undefined;
+    return {
+      ...row,
+      queueIndex: index >= 0 ? index + 1 : 0,
+      queueTotal: queue.length,
+      nextId: next?.id ?? null,
+      nextTechnician: next?.technician ?? null,
+      canExtend: row.type === 'PTW',
+    };
+  }
+
+  approvePermit(id: string, actor = 'R. CROWFORD') {
+    const row = permits.find((item) => item.id === id);
+    if (!row) throw new NotFoundException('Permit not found');
+    row.status = 'APPROVED';
+    row.hardGate = false;
+    row.reviewer = actor;
+    row.reviewerMeta = 'JUST NOW';
+    row.history.unshift({ title: `APPROVED · ${row.version || 'V1'}`, meta: `${actor} · JUST NOW`, badge: 'APPROVED' });
+    return this.permit(id);
+  }
+
+  rejectPermit(id: string, reason: string, actor = 'R. CROWFORD') {
+    if (!reason?.trim()) throw new BadRequestException('A reason is required');
+    const row = permits.find((item) => item.id === id);
+    if (!row) throw new NotFoundException('Permit not found');
+    row.status = 'REJECTED';
+    row.active = false;
+    row.reviewer = actor;
+    row.history.unshift({ title: 'REJECTED', meta: `${reason.trim()} · SENT TO ${row.technician}`, badge: 'REJECTED' });
+    return this.permit(id);
+  }
+
+  returnPermit(id: string, reason: string) {
+    const row = permits.find((item) => item.id === id);
+    if (!row) throw new NotFoundException('Permit not found');
+    row.version = row.version === 'V1' || !row.version ? 'V2' : 'V3';
+    row.reviewerMeta = 'RETURNED';
+    row.history.unshift({ title: `RETURNED FOR CORRECTION · ${row.version}`, meta: reason?.trim() || `SENT BACK TO ${row.technician}`, badge: 'RETURNED' });
+    return this.permit(id);
+  }
+
+  extendPermit(id: string, expiry: string, reason: string) {
+    const row = permits.find((item) => item.id === id);
+    if (!row) throw new NotFoundException('Permit not found');
+    if (row.type !== 'PTW') throw new BadRequestException('Only a permit to work can be extended');
+    if (!expiry?.trim() || !reason?.trim()) throw new BadRequestException('A new expiry and a reason are required');
+    row.expiry = expiry.trim();
+    row.expiring = false;
+    row.status = 'APPROVED';
+    row.history.unshift({ title: 'PERMIT EXTENDED', meta: `${expiry.trim()} · ${reason.trim()} · SENT TO ${row.technician} AND THE SUPERVISOR`, badge: 'EXTENDED' });
+    return this.permit(id);
+  }
+
+  overridePermit(id: string, reason: string, role: string, actor = 'R. CROWFORD') {
+    const row = permits.find((item) => item.id === id);
+    if (!row) throw new NotFoundException('Permit not found');
+    const allowed = ['ADMIN', 'SUPERVISOR', 'CEO'].includes(role);
+    if (!allowed) {
+      return { ...this.permit(id), denied: true as const };
+    }
+    if (!reason?.trim()) throw new BadRequestException('A reason is required');
+    row.overridden = true;
+    row.nonCompliant = true;
+    row.overrideReason = reason.trim();
+    row.hardGate = false;
+    row.history.unshift(
+      { title: `GATE OVERRIDDEN · ${row.technician} UNBLOCKED`, meta: `${actor} · JUST NOW · REASON: ${reason.trim()}`, badge: 'OVERRIDE' },
+      { title: 'NOTIFICATION SENT · SAFETY ADMIN + LEADERSHIP', meta: 'IMMEDIATE', badge: 'SENT' },
+      { title: `WO ${row.wo} FLAGGED NON-COMPLIANT`, meta: 'ALSO WRITTEN TO THE WORK ORDER AUDIT LOG', badge: 'NON-COMPLIANT' },
+    );
+    return { ...this.permit(id), denied: false as const };
+  }
+
+  createPermit(type: 'JSA' | 'PTW' = 'JSA') {
+    const numbers = permits.map((row) => Number(row.id.replace(/\D/g, ''))).filter((value) => Number.isFinite(value));
+    const id = `${type}-${Math.max(6600, ...numbers) + 1}`;
+    const sample = permits[0];
+    if (!sample) throw new NotFoundException('Permit seed is empty');
+    permits.unshift({
+      ...sample,
+      id,
+      type,
+      status: 'IN QUEUE',
+      hardGate: true,
+      active: true,
+      expiring: false,
+      expiry: '',
+      overridden: false,
+      nonCompliant: false,
+      overrideReason: '',
+      version: '',
+      reviewer: 'UNASSIGNED',
+      reviewerMeta: 'IN QUEUE',
+      submittedBy: 'A. COOK',
+      technician: 'A. COOK',
+      job: type === 'PTW' ? 'NEW PERMIT · AWAITING REVIEW' : 'NEW JSA · AWAITING REVIEW',
+      fields: [{ label: type === 'PTW' ? 'PERMIT TYPE AND WORK' : 'JOB DESCRIPTION', value: type === 'PTW' ? 'NEW PERMIT · AWAITING REVIEW' : 'NEW JSA · AWAITING REVIEW' }],
+      sections: [{ title: type === 'PTW' ? 'PERMIT CONDITIONS' : 'LIFE SAVING RULES', items: [{ title: 'WORK AUTHORIZATION', note: 'NOT REVIEWED YET', status: 'PENDING' }] }],
+      history: [{ title: 'CREATED FOR REVIEW', meta: 'JUST NOW', badge: '' }],
+      signoffs: [{ name: 'A. COOK', role: 'TECHNICIAN', meta: 'NOT SIGNED YET', status: 'PENDING' }],
+    });
+    return this.permit(id);
+  }
+
+  runReport(id: string) {
+    const catalogue = this.reports();
+    for (const group of catalogue.groups) {
+      const row = group.rows.find((item) => item.id === id);
+      if (row) {
+        row.lastRun = 'TODAY';
+        row.status = 'DELIVERED';
+      }
+    }
+    return catalogue;
+  }
+}

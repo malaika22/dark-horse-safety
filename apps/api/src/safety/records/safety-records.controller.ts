@@ -1,0 +1,341 @@
+import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../../auth/guards/auth.guards';
+import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
+import { SafetyOpsService } from './safety-ops.service';
+import { SafetyRecordsService, type IncidentReportBody } from './safety-records.service';
+import { ReportsHubService } from './reports-hub.service';
+
+@ApiTags('safety-records')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard)
+@Controller('safety')
+export class SafetyRecordsController {
+  constructor(
+    private readonly service: SafetyRecordsService,
+    private readonly ops: SafetyOpsService,
+    private readonly hub: ReportsHubService,
+  ) {}
+
+  @Get('reports-hub')
+  reportsHub(@Query() query: Record<string, string | undefined>) {
+    return { data: this.hub.hub(query) };
+  }
+
+  @Get('reports-hub/runs')
+  reportRuns(@Query() query: Record<string, string | undefined>) {
+    return { data: this.hub.runs(query) };
+  }
+
+  @Get('reports-hub/runs/:id')
+  reportRun(@Param('id') id: string) {
+    return { data: this.hub.run(id) };
+  }
+
+  @Post('reports-hub/custom')
+  saveCustomReport(@Body() body: { name?: string; category?: string; base?: string }) {
+    return { data: this.hub.saveCustom(body) };
+  }
+
+  @Get('reports-hub/:id')
+  hubReport(@Param('id') id: string, @Query('scope') scope?: string) {
+    return { data: this.hub.report(id, scope) };
+  }
+
+  @Post('reports-hub/:id/run')
+  runHubReport(@Param('id') id: string) {
+    return { data: this.hub.generate(id) };
+  }
+
+  @Post('reports-hub/:id/schedule')
+  scheduleHubReport(@Param('id') id: string, @Body() body: { recipients?: string[]; cadence?: string; format?: string; paused?: boolean }) {
+    return { data: this.hub.schedule(id, body) };
+  }
+
+  @Get('permits')
+  permits(@Query() query: Record<string, string | undefined>) {
+    return { data: this.ops.permitsList(query) };
+  }
+
+  @Post('permits')
+  createPermit(@Body() body: { type?: 'JSA' | 'PTW' }) {
+    return { data: this.ops.createPermit(body.type === 'PTW' ? 'PTW' : 'JSA') };
+  }
+
+  @Get('permits/:id')
+  permit(@Param('id') id: string) {
+    return { data: this.ops.permit(id) };
+  }
+
+  @Post('permits/:id/approve')
+  approvePermit(@Param('id') id: string) {
+    return { data: this.ops.approvePermit(id) };
+  }
+
+  @Post('permits/:id/reject')
+  rejectPermit(@Param('id') id: string, @Body() body: { reason?: string }) {
+    return { data: this.ops.rejectPermit(id, body.reason ?? '') };
+  }
+
+  @Post('permits/:id/return')
+  returnPermit(@Param('id') id: string, @Body() body: { reason?: string }) {
+    return { data: this.ops.returnPermit(id, body.reason ?? '') };
+  }
+
+  @Post('permits/:id/extend')
+  extendPermit(@Param('id') id: string, @Body() body: { expiry?: string; reason?: string }) {
+    return { data: this.ops.extendPermit(id, body.expiry ?? '', body.reason ?? '') };
+  }
+
+  @Post('permits/:id/override')
+  overridePermit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { reason?: string }) {
+    return { data: this.ops.overridePermit(id, body.reason ?? '', user.role) };
+  }
+
+  @Get('report-catalogue')
+  reportCatalogue() {
+    return { data: this.ops.reports() };
+  }
+
+  @Post('report-catalogue/:id/run')
+  runReport(@Param('id') id: string) {
+    return { data: this.ops.runReport(id) };
+  }
+
+  @Post('audits/:id/findings')
+  addFinding(@Param('id') id: string) {
+    return { data: this.ops.addFinding(id) };
+  }
+
+  @Post('audits/:id/findings/:findingId/close')
+  closeFinding(@Param('id') id: string, @Param('findingId') findingId: string) {
+    return { data: this.ops.closeFinding(id, findingId) };
+  }
+
+  @Post('audits/:id/findings/:findingId/evidence')
+  addEvidence(@Param('id') id: string, @Param('findingId') findingId: string) {
+    return { data: this.ops.addEvidence(id, findingId) };
+  }
+
+  @Post('audits/:id/close')
+  closeAudit(@Param('id') id: string) {
+    return { data: this.ops.closeAudit(id) };
+  }
+
+  @Post('corrective-actions/:id/reject')
+  reject(@Param('id') id: string) {
+    return { data: this.ops.reject(id) };
+  }
+
+  @Post('corrective-actions/:id/complete')
+  complete(@Param('id') id: string) {
+    return { data: this.ops.complete(id) };
+  }
+
+  @Get('dashboard')
+  dashboard() {
+    return { data: this.ops.dashboard() };
+  }
+
+  @Get('corrective-actions')
+  actions(@Query() query: Record<string, string | undefined>) {
+    return { data: this.ops.actions(query) };
+  }
+
+  @Post('corrective-actions')
+  createAction(@Body() body: { description?: string; owner?: string; source?: string; sourceRef?: string }) {
+    return { data: this.ops.createAction(body) };
+  }
+
+  @Get('corrective-actions/:id')
+  correctiveAction(@Param('id') id: string) {
+    return { data: this.ops.action(id) };
+  }
+
+  @Post('corrective-actions/:id/verify')
+  verify(@Param('id') id: string, @Body() body: { verifier?: string; note?: string }) {
+    return { data: this.ops.verify(id, body) };
+  }
+
+  @Post('corrective-actions/:id/extend')
+  extend(@Param('id') id: string) {
+    return { data: this.ops.extend(id) };
+  }
+
+  @Post('corrective-actions/:id/reassign')
+  reassign(@Param('id') id: string, @Body() body: { owner?: string }) {
+    return { data: this.ops.reassign(id, body.owner) };
+  }
+
+  @Get('audits')
+  audits(@Query() query: Record<string, string | undefined>) {
+    return { data: this.ops.audits(query) };
+  }
+
+  @Get('audits/:id')
+  audit(@Param('id') id: string) {
+    return { data: this.ops.audit(id) };
+  }
+
+  @Get('toolbox-talks')
+  talks(@Query() query: Record<string, string | undefined>) {
+    return { data: this.ops.talks(query) };
+  }
+
+  @Get('toolbox-talks/:id')
+  talk(@Param('id') id: string) {
+    return { data: this.ops.talk(id) };
+  }
+
+  @Post('toolbox-talks/:id/attendees')
+  attendee(@Param('id') id: string, @Body() body: { name?: string }) {
+    return { data: this.ops.addAttendee(id, body.name) };
+  }
+
+  @Post('toolbox-talks/:id/complete')
+  completeTalk(@Param('id') id: string) {
+    return { data: this.ops.completeTalk(id) };
+  }
+
+  @Get('policies/:id/acknowledgements')
+  acknowledgements(@Query() query: Record<string, string | undefined>) {
+    return { data: this.ops.acknowledgements(query) };
+  }
+
+  @Post('policies/:id/reminders')
+  remind() {
+    return { data: this.ops.remind() };
+  }
+
+  @Get('incidents/:id/root-cause')
+  root() {
+    return { data: this.ops.rootCause() };
+  }
+
+  @Post('incidents/:id/root-cause')
+  saveRoot(@Body() body: { statement?: string; whys?: Array<{ q: string; a: string }>; complete?: boolean }) {
+    return { data: this.ops.saveRoot(body) };
+  }
+
+  @Post('incidents/:id/notes')
+  note(@Param('id') id: string, @Body() body: { note?: string }) {
+    return { data: this.ops.addNote(id, body.note) };
+  }
+
+  @Get('compliance-documents')
+  documents(@Query() query: Record<string, string | undefined>) {
+    return { data: this.service.documents(query) };
+  }
+
+  @Get('compliance-documents/:id')
+  document(@Param('id') id: string) {
+    return { data: this.service.document(id) };
+  }
+
+  @Post('compliance-documents/:id/resolve')
+  resolve(@Param('id') id: string, @Body() body: { resolution?: string; reason?: string }) {
+    return { data: this.service.resolveMismatch(id, body) };
+  }
+
+  @Post('compliance-documents/:id/request')
+  request(@Param('id') id: string) {
+    return { data: this.service.requestDocument(id) };
+  }
+
+  @Post('compliance-documents/:id/waive')
+  waive(@Param('id') id: string, @Body() body: { reason?: string }) {
+    return { data: this.service.waiveDocument(id, body.reason) };
+  }
+
+  @Get('policies')
+  policies(@Query() query: Record<string, string | undefined>) {
+    return { data: this.service.policies(query) };
+  }
+
+  @Get('policies/:id')
+  policy(@Param('id') id: string) {
+    return { data: this.service.policy(id) };
+  }
+
+  @Post('policies/:id/archive')
+  archive(@Param('id') id: string) {
+    return { data: this.service.archivePolicy(id) };
+  }
+
+  @Post('policies/:id/publish')
+  publish(@Param('id') id: string) {
+    return { data: this.service.publishPolicy(id) };
+  }
+
+  @Post('policies/:id/settings')
+  settings(@Param('id') id: string, @Body() body: { audience?: string; reack?: boolean; deadline?: string }) {
+    return { data: this.service.updatePolicy(id, body) };
+  }
+
+  @Get('osha')
+  osha(@Query() query: Record<string, string | undefined>) {
+    return { data: this.service.osha(query) };
+  }
+
+  @Post('osha/:id/privacy')
+  privacy(@Param('id') id: string) {
+    return { data: this.service.markPrivacy(id) };
+  }
+
+  @Post('incidents/drafts')
+  draft(@Body() body: IncidentReportBody) {
+    return { data: this.service.saveDraft(body) };
+  }
+
+  @Post('incidents')
+  report(@Body() body: IncidentReportBody) {
+    const incident = this.service.reportIncident(body);
+    const actions = (body.actions ?? [])
+      .filter((action) => action.text?.trim())
+      .map((action) => this.ops.createAction({ description: action.text, owner: action.owner, source: 'INCIDENT', sourceRef: incident.id }));
+    return { data: { incident, actions } };
+  }
+
+  @Get('incidents')
+  incidents(@Query() query: Record<string, string | undefined>) {
+    return { data: this.service.incidents(query) };
+  }
+
+  @Get('incidents/:id')
+  incident(@Param('id') id: string) {
+    return { data: this.service.incident(id) };
+  }
+
+  @Post('incidents/:id/witnesses')
+  witness(@Param('id') id: string, @Body() body: { name?: string; statement?: string }) {
+    return { data: this.service.addWitness(id, body) };
+  }
+
+  @Post('incidents/:id/corrective-actions')
+  action(@Param('id') id: string, @Body() body: { text?: string; owner?: string }) {
+    return { data: this.service.addCorrective(id, body) };
+  }
+
+  @Post('incidents/:id/close')
+  close(@Param('id') id: string) {
+    return { data: this.service.closeIncident(id) };
+  }
+
+  @Get('bbs')
+  bbs(@Query() query: Record<string, string | undefined>) {
+    return { data: this.service.observations(query) };
+  }
+
+  @Get('bbs/:id')
+  observation(@Param('id') id: string) {
+    return { data: this.service.observation(id) };
+  }
+
+  @Post('bbs/:id/follow-up')
+  followUp(
+    @Param('id') id: string,
+    @Body() body: { type?: 'COACHING' | 'RETRAIN' | 'WORK ORDER' | 'NONE'; assignedTo?: string; dueDate?: string },
+  ) {
+    return { data: this.service.assignFollowUp(id, body) };
+  }
+}

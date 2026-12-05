@@ -1,0 +1,133 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardExportMenu, DashboardRowActionMenu, DashboardSearchInput, DashboardSelectField, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
+import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
+import { safetyRecordsApi, type PermitRecord, type PermitSummary } from "@/lib/safety-records-api";
+import { toastApiError } from "@/lib/toast";
+
+function statusVariant(status: string): DashboardBadgeVariant {
+  if (status === "APPROVED" || status === "EXTEND") return "success";
+  if (status === "HARD-GATE" || status === "REJECTED") return "error";
+  return "warning";
+}
+
+export function PermitsPage() {
+  const router = useRouter();
+  const [items, setItems] = React.useState<PermitRecord[]>([]);
+  const [total, setTotal] = React.useState(0);
+  const [summary, setSummary] = React.useState<PermitSummary | null>(null);
+  const [query, setQuery] = React.useState("");
+  const [chip, setChip] = React.useState("");
+  const [filtersOpen, setFiltersOpen] = React.useState(false);
+  const [type, setType] = React.useState("");
+  const [status, setStatus] = React.useState("");
+  const [customer, setCustomer] = React.useState("");
+  const [reviewer, setReviewer] = React.useState("");
+  const [menu, setMenu] = React.useState(false);
+
+  const load = React.useCallback(() => {
+    safetyRecordsApi.permits({ q: query || undefined, chip: chip || undefined, type: type || undefined, status: status || undefined, customer: customer || undefined, reviewer: reviewer || undefined })
+      .then((res) => { setItems(res.data.items); setSummary(res.data.summary); setTotal(res.data.total); })
+      .catch((error) => toastApiError(error));
+  }, [query, chip, type, status, customer, reviewer]);
+
+  React.useEffect(() => { load(); }, [load]);
+
+  const create = (kind: "JSA" | "PTW") => {
+    setMenu(false);
+    safetyRecordsApi.createPermit(kind).then((res) => router.push(`/safety/permits/${encodeURIComponent(res.data.id)}`)).catch((error) => toastApiError(error));
+  };
+
+  useSetHeaderActions(
+    <div className="relative">
+      <DashboardToolbarButton variant="primary" showChevron onClick={() => setMenu((open) => !open)}>New review</DashboardToolbarButton>
+      {menu ? (
+        <div className="absolute right-0 z-30 mt-2 w-40 rounded-md border border-[#3E3E3E] bg-[#161618] p-1">
+          <button type="button" className="block w-full rounded px-3 py-2 text-left text-xs uppercase text-white hover:bg-white/5" onClick={() => create("JSA")}>New JSA</button>
+          <button type="button" className="block w-full rounded px-3 py-2 text-left text-xs uppercase text-white hover:bg-white/5" onClick={() => create("PTW")}>New PTW</button>
+        </div>
+      ) : null}
+    </div>,
+    [menu],
+  );
+
+  const columns: DashboardDataTableColumn<PermitRecord>[] = [
+    { id: "id", header: "Doc ID", cell: (row) => <div><p className="text-white">{row.id}</p><p className="text-[11px] text-[#959597]">{row.date}</p></div> },
+    { id: "type", header: "Type", cell: (row) => row.type },
+    { id: "wo", header: "WO / job", cell: (row) => row.wo },
+    { id: "customer", header: "Customer", cell: (row) => row.customer },
+    { id: "by", header: "Submitted by", cell: (row) => <div><p>{row.submittedBy}</p><p className="text-[11px] text-[#959597]">{row.submittedMeta}</p></div> },
+    { id: "reviewer", header: "Reviewer", cell: (row) => <div><p>{row.reviewer}</p><p className="text-[11px] text-[#959597]">{row.reviewerMeta}</p></div> },
+    { id: "date", header: "Date", cell: (row) => row.expiring ? <DashboardBadge variant="error">{row.expiry}</DashboardBadge> : <span className="underline">{row.date}</span> },
+    { id: "hazards", header: "Hazards", cell: (row) => <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#3A1C1C] text-xs text-[#F3C7C7]">{row.hazards}</span> },
+    { id: "version", header: "Version", cell: (row) => row.version ? <DashboardBadge variant={row.version === "V1" ? "success" : "operations"}>{row.version}</DashboardBadge> : <span className="text-[#959597]">—</span> },
+    { id: "status", header: "Status", cell: (row) => row.status === "IN QUEUE" ? (
+      <span className="flex gap-2">
+        <button type="button" className="rounded-md bg-white px-2 py-1 text-[11px] uppercase text-black" onClick={(event) => { event.stopPropagation(); safetyRecordsApi.approvePermit(row.id).then(() => load()).catch((error) => toastApiError(error)); }}>Approve</button>
+        <button type="button" className="rounded-md border border-[#6B3030] px-2 py-1 text-[11px] uppercase text-[#F3C7C7]" onClick={(event) => { event.stopPropagation(); router.push("/safety/permits/" + encodeURIComponent(row.id) + "?reject=1"); }}>Reject</button>
+      </span>
+    ) : <DashboardBadge variant={statusVariant(row.status)}>{row.status}</DashboardBadge> },
+    { id: "more", header: "", cell: (row) => (
+      <DashboardRowActionMenu items={[
+        { id: "open", label: "Open", onSelect: () => router.push(`/safety/permits/${encodeURIComponent(row.id)}`) },
+        { id: "approve", label: "Approve", onSelect: () => safetyRecordsApi.approvePermit(row.id).then(() => load()).catch((error) => toastApiError(error)) },
+        { id: "reject", label: "Reject", onSelect: () => router.push(`/safety/permits/${encodeURIComponent(row.id)}?reject=1`) },
+        { id: "override", label: "Override hard gate", onSelect: () => router.push(`/safety/permits/${encodeURIComponent(row.id)}?override=1`) },
+        { id: "extend", label: "Extend permit", onSelect: () => router.push(`/safety/permits/${encodeURIComponent(row.id)}?extend=1`) },
+        { id: "wo", label: "View work order", onSelect: () => router.push(`/operations/work-orders?q=${row.wo}`) },
+      ]} />
+    ) },
+  ];
+
+  const chips = [
+    ["pending", `Pending · ${summary?.pending ?? 0}`],
+    ["hard-gate", `Hard-gate blocking · ${summary?.hardGate ?? 0}`],
+    ["expiring", `Expiring within 24h · ${summary?.expiring ?? 0}`],
+    ["rejected", `Rejected · ${summary?.rejected ?? 0}`],
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-xl font-semibold text-white">JSA / PTW review</h1>
+        <p className="text-[11px] uppercase text-[#959597]">JSA / PTW review · pending {summary?.pending ?? 0} · hard-gate blocking {summary?.hardGate ?? 0} · expiring within 24h {summary?.expiring ?? 0} · showing {items.length} of {total}</p>
+      </div>
+      <DashboardStatGrid>
+        <DashboardStatRow columns={5}>
+          <DashboardStatCell title="Pending" value={String(summary?.pending ?? 0)} meta={`${summary?.hardGate ?? 0} blocking the gate`} />
+          <DashboardStatCell title="Approved" value={String(summary?.approved ?? 0)} meta="Last 7 days" />
+          <DashboardStatCell title="Rejected" value={String(summary?.rejected ?? 0)} meta="Last 7 days" />
+          <DashboardStatCell title="Expiring" value={String(summary?.expiring ?? 0)} meta="PTW · within 24 hours" />
+          <DashboardStatCell title="Hard-gate" value={String(summary?.hardGate ?? 0)} meta="Technicians blocked right now" />
+        </DashboardStatRow>
+      </DashboardStatGrid>
+      <div className="flex flex-wrap items-center gap-2">
+        <DashboardSearchInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search form #, WO, customer, technician, location..." className="min-w-[280px] flex-1" />
+        <DashboardToolbarButton onClick={() => setFiltersOpen(true)}>Filter</DashboardToolbarButton>
+        <span className="ml-auto text-[11px] uppercase text-[#959597]">Sort: oldest pending first</span>
+        <DashboardExportMenu />
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {chips.map(([id, label]) => (
+          <button key={id} type="button" onClick={() => setChip(chip === id ? "" : id)} className={`rounded-full px-3 py-1 text-[11px] uppercase ${chip === id ? "bg-white text-black" : "bg-[#2A2A2A] text-[#FDFDFF]"}`}>{label}</button>
+        ))}
+      </div>
+      <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => router.push("/safety/permits/" + encodeURIComponent(row.id))} emptyMessage="No JSA or PTW records match these filters." />
+      <DashboardDrawer
+        open={filtersOpen}
+        onClose={() => setFiltersOpen(false)}
+        title="Filters"
+        footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => { setType(""); setStatus(""); setCustomer(""); setReviewer(""); }}>Reset</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => setFiltersOpen(false)}>Apply</DashboardToolbarButton></div>}
+      >
+        <div className="space-y-3">
+          <DashboardSelectField label="Type" value={type} onChange={(event) => setType(event.target.value)} options={[{ value: "JSA", label: "JSA" }, { value: "PTW", label: "PTW" }]} />
+          <DashboardSelectField label="Status" value={status} onChange={(event) => setStatus(event.target.value)} options={["IN QUEUE", "HARD-GATE", "PENDING", "APPROVED", "EXTEND", "REJECTED"].map((value) => ({ value, label: value }))} />
+          <DashboardSelectField label="Customer" value={customer} onChange={(event) => setCustomer(event.target.value)} options={["PERMIAN BASIN", "LONESTAR", "CACTUS", "RIO GRANDE", "DELAWARE", "VAQUERO"].map((value) => ({ value, label: value }))} />
+          <DashboardSelectField label="Reviewer" value={reviewer} onChange={(event) => setReviewer(event.target.value)} options={["UNASSIGNED", "D. REED", "S. NGUYEN"].map((value) => ({ value, label: value }))} />
+        </div>
+      </DashboardDrawer>
+    </div>
+  );
+}

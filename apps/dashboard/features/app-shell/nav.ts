@@ -302,24 +302,27 @@ export const APP_NAV: NavItem[] = [
     label: "Safety & Compliance",
     icon: "safety",
     children: [
+      { id: "safety-dashboard", label: "Safety Dashboard", href: "/safety" },
+      { id: "safety-bbs", label: "BBS", href: "/safety/bbs" },
+      { id: "safety-incidents", label: "Incident Investigation", href: "/safety/incidents" },
+      { id: "safety-permits", label: "JSA / PTW Review", href: "/safety/permits" },
+      { id: "safety-actions", label: "Corrective Actions", href: "/safety/corrective-actions" },
+      { id: "safety-audits", label: "Audit Findings", href: "/safety/audits" },
+      { id: "safety-compliance", label: "Compliance Documents", href: "/safety/compliance-documents" },
+      { id: "safety-policies", label: "Safety Policies", href: "/safety/policies" },
+      { id: "safety-talks", label: "Toolbox Talks", href: "/safety/toolbox-talks" },
+      { id: "safety-osha", label: "OSHA Log", href: "/safety/osha" },
       { id: "safety-forms", label: "Forms", href: "/safety/forms" },
     ],
   },
   {
     id: "report",
-    label: "Report",
+    label: "Reports",
     icon: "report",
     children: [
-      {
-        id: "reports-quote-variance",
-        label: "Quote Variance Report",
-        href: "/reports/quote-variance",
-      },
-      {
-        id: "reports-rate-adjustments",
-        label: "Rate Adjustments Report",
-        href: "/reports/rate-adjustments",
-      },
+      { id: "reports-hub", label: "Reports Hub", href: "/reports" },
+      { id: "reports-payroll", label: "Payroll-ready Report", href: "/reports/r/RPT-01" },
+      { id: "reports-history", label: "Run History", href: "/reports/runs" },
     ],
   },
   {

@@ -1,0 +1,135 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import {
+  DashboardBadge,
+  DashboardExportMenu,
+  DashboardMenuPopover,
+  DashboardSearchInput,
+  DashboardSortMenu,
+  DashboardStatCell,
+  DashboardStatGrid,
+  DashboardStatRow,
+  DashboardToolbarButton,
+  type DashboardSortDirection,
+} from "@dark-horse-safety/ui";
+import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
+import { safetyRecordsApi, type BbsRecord } from "@/lib/safety-records-api";
+import { toastApiError } from "@/lib/toast";
+
+const SORTS = [
+  { id: "newest", label: "Date (newest first)" },
+  { id: "oldest", label: "Date (oldest first)" },
+  { id: "at-risk", label: "At-risk first" },
+  { id: "observer", label: "By observer" },
+  { id: "behavior", label: "By behaviour category" },
+];
+
+const VIEWS = [
+  { id: "", label: "All observations" },
+  { id: "follow-ups", label: "Open follow-ups" },
+  { id: "at-risk", label: "At-risk this month" },
+  { id: "retrains", label: "Retrains outstanding" },
+  { id: "behavior", label: "By behaviour category" },
+];
+
+export function BbsPage() {
+  const router = useRouter();
+  const [query, setQuery] = React.useState("");
+  const [sort, setSort] = React.useState("newest");
+  const [direction, setDirection] = React.useState<DashboardSortDirection>("desc");
+  const [chip, setChip] = React.useState("");
+  const [view, setView] = React.useState("");
+  const [viewsOpen, setViewsOpen] = React.useState(false);
+  const viewRef = React.useRef<HTMLButtonElement>(null);
+  const [rows, setRows] = React.useState<BbsRecord[]>([]);
+  const [summary, setSummary] = React.useState({ thisWeek: 0, safe: 0, atRisk: 0, retrains: 0, closed: 0, thisWeekMeta: "", safeMeta: "", atRiskMeta: "", retrainsMeta: "", closedMeta: "" });
+
+  useSetHeaderActions(
+    <DashboardToolbarButton variant="primary" showChevron onClick={() => router.push("/safety/bbs/BBS-5507")}>
+      Log observation
+    </DashboardToolbarButton>,
+  );
+
+  React.useEffect(() => {
+    safetyRecordsApi
+      .bbs({ q: query || undefined, sort, chip: chip || undefined, view: view === "behavior" ? undefined : view || undefined })
+      .then((res) => {
+        const items = view === "behavior" ? [...res.data.items].sort((a, b) => a.behavior.localeCompare(b.behavior)) : res.data.items;
+        setRows(items);
+        setSummary(res.data.summary);
+      })
+      .catch((error) => toastApiError(error));
+  }, [query, sort, chip, view]);
+
+  const chips = [
+    { id: "safe", label: `SAFE · ${summary.safe}` },
+    { id: "at-risk", label: `AT-RISK · ${summary.atRisk}` },
+    { id: "follow-up", label: "OPEN FOLLOW-UP · 3" },
+    { id: "retrain", label: `RETRAIN · ${summary.retrains}` },
+    { id: "closed", label: `CLOSED · ${summary.closed}` },
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-lg font-semibold tracking-wide text-white">BBS OBSERVATIONS</h1>
+        <p className="text-xs uppercase tracking-wide text-[#959597]">BBS · safe {summary.safe} · at-risk {summary.atRisk} · {summary.retrains} retrains outstanding</p>
+      </div>
+      <DashboardStatGrid>
+        <DashboardStatRow columns={5}>
+          <DashboardStatCell title="THIS WEEK" value={String(summary.thisWeek)} meta={summary.thisWeekMeta} />
+          <DashboardStatCell title="SAFE" value={String(summary.safe)} meta={summary.safeMeta} />
+          <DashboardStatCell title="AT-RISK" value={String(summary.atRisk)} meta={summary.atRiskMeta} />
+          <DashboardStatCell title="RETRAINS OPEN" value={String(summary.retrains)} meta={summary.retrainsMeta} />
+          <DashboardStatCell title="CLOSED" value={String(summary.closed)} meta={summary.closedMeta} />
+        </DashboardStatRow>
+      </DashboardStatGrid>
+      <div className="flex flex-wrap items-center gap-2">
+        <DashboardSearchInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search BBS #, observer, technician, well..." className="min-w-[240px] flex-1" />
+        <DashboardSortMenu options={SORTS} field={sort} direction={direction} onFieldChange={setSort} onDirectionChange={setDirection} showDirectionInTrigger={false} />
+        <DashboardToolbarButton ref={viewRef} onClick={() => setViewsOpen((value) => !value)}>Saved views</DashboardToolbarButton>
+        <DashboardMenuPopover open={viewsOpen} onClose={() => setViewsOpen(false)} anchorRef={viewRef} items={VIEWS.map((item) => ({ id: item.id || "all", label: item.label, onSelect: () => setView(item.id) }))} />
+        <DashboardExportMenu items={[{ id: "csv", label: "Export current view • CSV", onSelect: () => exportCsv(rows) }]} />
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {chips.map((item) => (
+          <button key={item.id} type="button" onClick={() => setChip(chip === item.id ? "" : item.id)} className={`rounded-md border px-3 py-1 text-[11px] uppercase tracking-wide ${chip === item.id ? "border-white bg-white text-black" : "border-[#3E3E3E] text-[#FDFDFF]"}`}>
+            {item.label}
+          </button>
+        ))}
+      </div>
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {rows.map((row) => (
+          <button key={row.id} type="button" onClick={() => router.push("/safety/bbs/" + encodeURIComponent(row.id))} className="rounded-xl border border-[#2A2A2A] bg-[#1C1C1C] p-4 text-left">
+            <div className="flex items-start justify-between">
+              <div>
+                <p className="text-sm font-semibold text-white">{row.id}</p>
+                <p className="text-xs text-[#959597]">{row.technician} · {row.date}</p>
+                <p className="text-xs uppercase text-[#C8C8C8]">{row.well}</p>
+              </div>
+              <DashboardBadge variant={row.atRisk ? "warning" : "success"}>{row.status}</DashboardBadge>
+            </div>
+            <div className="mt-4 grid grid-cols-3 gap-2 text-[11px] uppercase">
+              <div><p className="text-[#959597]">Behavior</p><p className="text-white">{row.behavior}</p></div>
+              <div><p className="text-[#959597]">Follow-up</p><p className="text-white">{row.followUp}</p></div>
+              <div><p className="text-[#959597]">{row.followStatus}</p></div>
+            </div>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function exportCsv(rows: BbsRecord[]) {
+  const lines = ["ID,Technician,Well,Behavior,Follow-up,Status", ...rows.map((row) => [row.id, row.technician, row.well, row.behavior, row.followUp, row.status].join(","))];
+  const blob = new Blob([lines.join("\n")], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "bbs.csv";
+  link.click();
+  URL.revokeObjectURL(url);
+}

@@ -1,0 +1,97 @@
+"use client";
+
+import * as React from "react";
+import { useParams } from "next/navigation";
+import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardExportMenu, DashboardPanel, DashboardSearchInput, DashboardSelectField, DashboardSortMenu, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, type DashboardDataTableColumn, type DashboardSortDirection } from "@dark-horse-safety/ui";
+import { useSetHeaderActions, useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
+import { safetyRecordsApi, type AckLog } from "@/lib/safety-records-api";
+import { toastApiError } from "@/lib/toast";
+
+const SORTS = [
+  { id: "outstanding", label: "Outstanding first" },
+  { id: "employee", label: "Employee" },
+  { id: "sent", label: "Sent" },
+  { id: "acked", label: "Acknowledged" },
+];
+
+export function PolicyAcknowledgementsPage() {
+  const params = useParams<{ id: string }>();
+  const [log, setLog] = React.useState<AckLog | null>(null);
+  const [q, setQ] = React.useState("");
+  const [sort, setSort] = React.useState("outstanding");
+  const [direction, setDirection] = React.useState<DashboardSortDirection>("asc");
+  const [chip, setChip] = React.useState("");
+  const [open, setOpen] = React.useState(false);
+  const [status, setStatus] = React.useState("");
+  const [sent, setSent] = React.useState<string[]>([]);
+
+  const load = React.useCallback(() => {
+    if (!params.id) return;
+    safetyRecordsApi.acknowledgements(params.id, { q, sort, chip, status }).then((res) => setLog(res.data)).catch((error) => toastApiError(error));
+  }, [params.id, q, sort, chip, status]);
+  React.useEffect(() => { load(); }, [load]);
+  useSetHeaderBreadcrumb(log ? `Safety & Compliance / Safety Policies / ${log.policy}` : null);
+  useSetHeaderActions(
+    <div className="flex gap-2">
+      <DashboardExportMenu />
+      <DashboardToolbarButton variant="primary" onClick={() => params.id && safetyRecordsApi.remind(params.id).then((res) => setSent(res.data.sent)).catch((error) => toastApiError(error))}>Send reminder to all outstanding · {log?.summary.outstanding ?? 2}</DashboardToolbarButton>
+    </div>,
+    [log, params.id],
+  );
+  if (!log) return <p className="text-sm text-[#959597]">Loading acknowledgements...</p>;
+  const columns: DashboardDataTableColumn<(typeof log.items)[number]>[] = [
+    { id: "name", header: "Employee", cell: (row) => row.name },
+    { id: "sent", header: "Sent", cell: (row) => row.sent },
+    { id: "viewed", header: "Viewed", cell: (row) => row.viewed },
+    { id: "acked", header: "Acknowledged", cell: (row) => row.acknowledged },
+    { id: "days", header: "Outstanding days", cell: (row) => row.outstandingDays ? <DashboardBadge variant="error">{row.outstandingDays} days outstanding</DashboardBadge> : "—" },
+  ];
+  return (
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-xl font-semibold text-white">{log.policy}</h1>
+        <p className="text-xs uppercase text-[#959597]">Published {log.published} · deadline {log.deadline}</p>
+      </div>
+      <DashboardStatGrid>
+        <DashboardStatRow columns={4}>
+          <DashboardStatCell title="Sent" value={String(log.summary.sent)} meta="Jun 1 · all employees" />
+          <DashboardStatCell title="Viewed" value={String(log.summary.viewed)} meta="K. Osei hasn't opened it" />
+          <DashboardStatCell title="Acknowledged" value={String(log.summary.acknowledged)} meta="82%" />
+          <DashboardStatCell title="Outstanding" value={String(log.summary.outstanding)} meta="5 days past deadline" />
+        </DashboardStatRow>
+      </DashboardStatGrid>
+      <div className="flex flex-wrap items-center gap-2">
+        <DashboardSearchInput value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search employee..." />
+        <DashboardToolbarButton onClick={() => setOpen(true)}>Filter</DashboardToolbarButton>
+        <div className="ml-auto"><DashboardSortMenu options={SORTS} field={sort} direction={direction} onFieldChange={setSort} onDirectionChange={setDirection} showDirectionInTrigger={false} /></div>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {[["", "All"], ["outstanding", "Outstanding · 2"], ["viewed", "Viewed, not signed · 1"], ["unopened", "Not viewed · 1"], ["acked", "Acknowledged · 9"]].map(([id, label]) => (
+          <button key={label} type="button" onClick={() => setChip(id)} className={`rounded-full px-3 py-1 text-[11px] uppercase ${chip === id ? "bg-white text-black" : "bg-[#2A2A2A] text-[#FDFDFF]"}`}>{label}</button>
+        ))}
+      </div>
+      <DashboardDataTable columns={columns} rows={log.items} getRowId={(row) => row.name} />
+      <p className="text-[11px] uppercase text-[#959597]">Each acknowledgement stores the employee, version, signed name, timestamp and GPS</p>
+      {sent.length ? <p className="text-xs uppercase text-[#3DDC97]">Reminder sent to {sent.join(", ")}</p> : null}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <DashboardPanel className="space-y-2 p-4">
+          <h3 className="text-xs uppercase text-white">Mobile flow · technician</h3>
+          <p className="text-sm text-[#FDFDFF]">1. Push notification — new version of H2S emergency response plan · sign by Jun 8</p>
+          <p className="text-sm text-[#FDFDFF]">2. Open the policy — must scroll to the end before the sign button unlocks</p>
+          <p className="text-sm text-[#FDFDFF]">3. Sign with name and timestamp — typed name, time stamped on the device</p>
+          <p className="text-sm text-[#FDFDFF]">4. Submit — GPS recorded at the moment of acknowledgement</p>
+        </DashboardPanel>
+        <DashboardPanel className="space-y-2 p-4">
+          <h3 className="text-xs uppercase text-white">Reminders</h3>
+          <p className="text-sm text-white">Deadline reminder · 2 employees <DashboardBadge variant="success">Sent</DashboardBadge></p>
+          <p className="text-sm text-white">Overdue reminder · T. Whitlock, K. Osei <DashboardBadge variant="success">Sent</DashboardBadge></p>
+          <p className="text-sm text-[#E6D7A2]">Both are also blocked at the gate today · JSA-6611 · JSA-6612 <DashboardBadge variant="error">Hard-gate</DashboardBadge></p>
+        </DashboardPanel>
+      </div>
+      <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setStatus("")}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => setOpen(false)}>Apply</DashboardToolbarButton></div>}>
+        <DashboardSelectField label="Status" value={status} onChange={(event) => setStatus(event.target.value)} placeholder="ALL" hint="Acknowledged · viewed, not signed · not viewed." options={["ACKNOWLEDGED", "VIEWED", "NOT VIEWED", "OUTSTANDING"].map((value) => ({ value, label: value }))} />
+        <DashboardSelectField label="Crew" value="" onChange={() => undefined} placeholder="ALL" options={[{ value: "permian", label: "PERMIAN NORTH" }]} />
+      </DashboardDrawer>
+    </div>
+  );
+}

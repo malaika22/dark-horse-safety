@@ -1,0 +1,102 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardExportMenu, DashboardRowActionMenu, DashboardSearchInput, DashboardSelectField, DashboardSortMenu, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardSortDirection } from "@dark-horse-safety/ui";
+import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
+import { safetyRecordsApi, type TalkSummary, type ToolboxTalk } from "@/lib/safety-records-api";
+import { toastApiError } from "@/lib/toast";
+
+const SORTS = [
+  { id: "newest", label: "Date (newest)" },
+  { id: "oldest", label: "Date (oldest)" },
+  { id: "attendance", label: "Attendance" },
+  { id: "topic", label: "Topic" },
+];
+
+function tone(status: string): DashboardBadgeVariant {
+  if (status.startsWith("MISSING")) return "error";
+  if (status.includes("ABSENT")) return "warning";
+  return "success";
+}
+
+export function ToolboxTalksPage() {
+  const router = useRouter();
+  const [items, setItems] = React.useState<ToolboxTalk[]>([]);
+  const [summary, setSummary] = React.useState<TalkSummary | null>(null);
+  const [q, setQ] = React.useState("");
+  const [sort, setSort] = React.useState("newest");
+  const [direction, setDirection] = React.useState<DashboardSortDirection>("desc");
+  const [chip, setChip] = React.useState("");
+  const [open, setOpen] = React.useState(false);
+  const [draft, setDraft] = React.useState({ topic: "", facilitator: "", sign: "" });
+  const [applied, setApplied] = React.useState(draft);
+
+  const load = React.useCallback(() => {
+    safetyRecordsApi.talks({ q, sort, chip, topic: applied.topic, facilitator: applied.facilitator, sign: applied.sign })
+      .then((res) => { setItems(res.data.items); setSummary(res.data.summary); })
+      .catch((error) => toastApiError(error));
+  }, [q, sort, chip, applied]);
+  React.useEffect(() => { load(); }, [load]);
+  useSetHeaderActions(<DashboardToolbarButton variant="primary">New meeting</DashboardToolbarButton>, []);
+
+  const columns: DashboardDataTableColumn<ToolboxTalk>[] = [
+    { id: "id", header: "Meeting #", cell: (row) => row.id },
+    { id: "date", header: "Date", cell: (row) => row.date },
+    { id: "topic", header: "Topic", cell: (row) => row.topic },
+    { id: "location", header: "Location", cell: (row) => row.location },
+    { id: "facilitator", header: "Facilitator", cell: (row) => row.facilitator },
+    { id: "attendees", header: "Attendees", cell: (row) => `${row.signed} / ${row.expected}` },
+    { id: "status", header: "Sign-in status", cell: (row) => <DashboardBadge variant={tone(row.status)}>{row.status}</DashboardBadge> },
+    { id: "menu", header: "", cell: (row) => (
+      <DashboardRowActionMenu items={[
+        { id: "open", label: "Open", onSelect: () => router.push(`/safety/toolbox-talks/${row.id}`) },
+        { id: "add", label: "Add attendance", onSelect: () => router.push(`/safety/toolbox-talks/${row.id}`) },
+        { id: "export", label: "Export sign-in sheet", onSelect: () => window.print() },
+      ]} />
+    ) },
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-xl font-semibold text-white">Toolbox talks</h1>
+        <p className="text-xs uppercase text-[#959597]">{summary?.month ?? 0} this month · attendance {summary?.rate ?? 0}% · {summary?.topics ?? 0} topics · {summary?.missing ?? 0} missing attendance</p>
+      </div>
+      {summary ? (
+        <DashboardStatGrid>
+          <DashboardStatRow columns={4}>
+            <DashboardStatCell title="This month" value={String(summary.month)} meta="Jun 1 – Jun 13" />
+            <DashboardStatCell title="Attendance rate" value={`${summary.rate}%`} meta={`${summary.signed} of ${summary.expected} sign-ins`} />
+            <DashboardStatCell title="Topics covered" value={String(summary.topics)} meta="Across 8 meetings" />
+            <DashboardStatCell title="Missing attendance" value={String(summary.missing)} meta="T. Whitlock · today" />
+          </DashboardStatRow>
+        </DashboardStatGrid>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-2">
+        <DashboardSearchInput value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search meeting, topic, location, facilitator..." />
+        <DashboardToolbarButton onClick={() => setOpen(true)}>Filter</DashboardToolbarButton>
+        <div className="ml-auto flex gap-2">
+          <DashboardSortMenu options={SORTS} field={sort} direction={direction} onFieldChange={setSort} onDirectionChange={setDirection} showDirectionInTrigger={false} />
+          <DashboardExportMenu />
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {[["", "All"], ["missing", `Missing attendance · ${summary?.missing ?? 0}`], ["absences", `With absences · ${summary?.absences ?? 0}`], ["operator", `Required by operator · ${summary?.operator ?? 0}`], ["packet", `In compliance packet · ${summary?.packet ?? 0}`]].map(([id, label]) => (
+          <button key={label} type="button" onClick={() => setChip(id)} className={`rounded-full px-3 py-1 text-[11px] uppercase ${chip === id ? "bg-white text-black" : "bg-[#2A2A2A] text-[#FDFDFF]"}`}>{label}</button>
+        ))}
+      </div>
+      <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => router.push(`/safety/toolbox-talks/${row.id}`)} />
+      <p className="text-[11px] uppercase text-[#959597]">Attendance feeds the customer compliance packet and the monthly safety report automatically</p>
+      <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setDraft({ topic: "", facilitator: "", sign: "" })}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => { setApplied(draft); setOpen(false); }}>Apply</DashboardToolbarButton></div>}>
+        <div className="space-y-3">
+          <DashboardSelectField label="Topic" value={draft.topic} onChange={(event) => setDraft({ ...draft, topic: event.target.value })} placeholder="ALL" hint="H2S · confined space · PPE · hot work · monthly." options={["H2S", "CONFINED", "PPE", "HOT WORK", "MONTHLY"].map((value) => ({ value, label: value }))} />
+          <DashboardSelectField label="Facilitator" value={draft.facilitator} onChange={(event) => setDraft({ ...draft, facilitator: event.target.value })} placeholder="ALL" options={["J. MARTINEZ", "S. NGUYEN", "A. COOK", "T. WHITLOCK", "D. REED", "C. HOLLIS", "L. ORTEGA"].map((value) => ({ value, label: value }))} />
+          <DashboardSelectField label="Location" value="" onChange={() => undefined} placeholder="ALL" options={[{ value: "yard", label: "MAIN YARD" }]} />
+          <DashboardSelectField label="Sign-in status" value={draft.sign} onChange={(event) => setDraft({ ...draft, sign: event.target.value })} placeholder="ALL" hint="Complete · missing · complete with absences." options={[{ value: "COMPLETE", label: "COMPLETE" }, { value: "MISSING", label: "MISSING" }, { value: "ABSENT", label: "COMPLETE WITH ABSENCES" }]} />
+          <DashboardSelectField label="Date range" value="" onChange={() => undefined} placeholder="ALL" options={[{ value: "month", label: "THIS MONTH" }]} />
+        </div>
+      </DashboardDrawer>
+    </div>
+  );
+}

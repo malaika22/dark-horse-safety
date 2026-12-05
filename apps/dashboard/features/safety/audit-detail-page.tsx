@@ -1,0 +1,96 @@
+"use client";
+
+import * as React from "react";
+import { useParams, useRouter } from "next/navigation";
+import { DashboardBadge, DashboardDataTable, DashboardPanel, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
+import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
+import { safetyRecordsApi, type AuditRecord } from "@/lib/safety-records-api";
+import { toastApiError } from "@/lib/toast";
+
+function tone(value: string): DashboardBadgeVariant {
+  if (value === "MAJOR" || value === "OPEN") return "error";
+  if (value === "MINOR") return "warning";
+  if (value === "CLOSED") return "success";
+  return "operations";
+}
+
+export function AuditDetailPage() {
+  const params = useParams<{ id: string }>();
+  const router = useRouter();
+  const [audit, setAudit] = React.useState<AuditRecord | null>(null);
+  const [selected, setSelected] = React.useState(0);
+  React.useEffect(() => {
+    if (!params.id) return;
+    safetyRecordsApi.audit(params.id).then((res) => setAudit(res.data)).catch((error) => toastApiError(error));
+  }, [params.id]);
+  useSetHeaderActions(
+    <div className="flex gap-2">
+      <DashboardToolbarButton onClick={() => audit && safetyRecordsApi.addFinding(audit.id).then((res) => setAudit(res.data)).catch((error) => toastApiError(error))}>Add finding</DashboardToolbarButton>
+      <DashboardToolbarButton variant="primary" disabled={Boolean(audit && audit.open > 0)} onClick={() => audit && safetyRecordsApi.closeAudit(audit.id).then((res) => setAudit(res.data)).catch((error) => toastApiError(error))}>Close audit</DashboardToolbarButton>
+    </div>,
+    [audit],
+  );
+  if (!audit) return <p className="text-sm text-[#959597]">Loading audit...</p>;
+  const finding = audit.items[selected];
+  const columns: DashboardDataTableColumn<(typeof audit.items)[number]>[] = [
+    { id: "id", header: "#", cell: (row) => row.id },
+    { id: "text", header: "Finding", cell: (row) => <div><p>{row.text}</p>{row.clause ? <p className="text-[11px] text-[#959597]">{row.clause}</p> : null}</div> },
+    { id: "severity", header: "Severity", cell: (row) => <DashboardBadge variant={tone(row.severity)}>{row.severity}</DashboardBadge> },
+    { id: "owner", header: "Owner", cell: (row) => row.owner },
+    { id: "due", header: "Due", cell: (row) => row.due },
+    { id: "status", header: "Status", cell: (row) => <DashboardBadge variant={tone(row.status)}>{row.status}</DashboardBadge> },
+  ];
+  return (
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-xl font-semibold text-white">{audit.name}</h1>
+        <p className="text-xs uppercase text-[#959597]">{audit.type} · auditor {audit.auditor} · {audit.date} · scope {audit.scope}</p>
+        <div className="mt-2 flex gap-2">
+          <DashboardBadge variant={tone(audit.status)}>{audit.status}</DashboardBadge>
+          <span className="text-xs text-[#959597]">{audit.findings} findings · {audit.open} open</span>
+        </div>
+      </div>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="space-y-3">
+          <DashboardDataTable columns={columns} rows={audit.items} getRowId={(row) => row.id} onRowClick={(row) => setSelected(audit.items.findIndex((item) => item.id === row.id))} />
+          <p className="text-[11px] uppercase text-[#E6D7A2]">Closing the audit needs every finding closed with evidence</p>
+        </div>
+        {finding ? (
+          <div className="space-y-4">
+            <DashboardPanel className="space-y-2 p-4">
+              <h3 className="text-xs uppercase text-white">Finding {finding.id}</h3>
+              <p className="text-sm text-white">{finding.text}</p>
+              {finding.clause ? <p className="text-[11px] text-[#959597]">{finding.clause}</p> : null}
+              <DashboardBadge variant={tone(finding.severity)}>{finding.severity}</DashboardBadge>
+              <p className="text-sm text-white">{finding.owner} · due {finding.due}</p>
+              {finding.action ? <button type="button" className="text-xs uppercase text-[#E6D7A2]" onClick={() => router.push(`/safety/corrective-actions/${finding.action}`)}>{finding.action} · open</button> : <p className="text-xs text-[#959597]">None yet · required to close</p>}
+              <p className="text-[11px] uppercase text-[#959597]">Evidence of closure · {finding.evidence ?? "None yet"}</p>
+              <div className="flex gap-2">
+                <DashboardToolbarButton onClick={() => safetyRecordsApi.addFindingEvidence(audit.id, finding.id).then((res) => setAudit(res.data)).catch((error) => toastApiError(error))}>Add evidence</DashboardToolbarButton>
+                <DashboardToolbarButton disabled={finding.status === "CLOSED"} onClick={() => safetyRecordsApi.closeFinding(audit.id, finding.id).then((res) => setAudit(res.data)).catch((error) => toastApiError(error))}>Close finding</DashboardToolbarButton>
+              </div>
+            </DashboardPanel>
+            {audit.photos?.length ? (
+              <DashboardPanel className="space-y-2 p-4">
+                <h3 className="text-xs uppercase text-white">Photos · {audit.photos.length}</h3>
+                {audit.photos.map((photo) => (
+                  <a key={photo.url} href={photo.url} target="_blank" rel="noreferrer" className="block">
+                    <img src={photo.url} alt={photo.name} className="h-28 w-full rounded-md object-cover" />
+                    <p className="mt-1 text-[11px] uppercase text-[#959597]">{photo.name}</p>
+                  </a>
+                ))}
+              </DashboardPanel>
+            ) : null}
+            <DashboardPanel className="space-y-2 p-4">
+              <h3 className="text-xs uppercase text-white">Finding history</h3>
+              <p className="text-sm text-white">Finding logged</p>
+              <p className="text-[11px] text-[#959597]">{audit.auditor} · {audit.date}</p>
+              <p className="text-sm text-white">Assigned to {finding.owner} · due {finding.due}</p>
+              {finding.action ? <p className="text-sm text-white">Linked to {finding.action}</p> : null}
+            </DashboardPanel>
+          </div>
+        ) : <p className="text-sm text-[#959597]">This audit has no open finding detail.</p>}
+      </div>
+    </div>
+  );
+}

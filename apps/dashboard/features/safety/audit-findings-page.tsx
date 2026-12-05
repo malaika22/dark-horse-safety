@@ -1,0 +1,108 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardExportMenu, DashboardRowActionMenu, DashboardSearchInput, DashboardSelectField, DashboardSortMenu, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardSortDirection } from "@dark-horse-safety/ui";
+import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
+import { safetyRecordsApi, type AuditRecord, type AuditSummary } from "@/lib/safety-records-api";
+import { toastApiError } from "@/lib/toast";
+
+const SORTS = [
+  { id: "overdue", label: "Overdue first, then audit date" },
+  { id: "date", label: "Audit date" },
+  { id: "type", label: "Type" },
+  { id: "findings", label: "Open findings" },
+];
+
+function tone(value: string): DashboardBadgeVariant {
+  if (value === "OVERDUE") return "error";
+  if (value === "OPEN") return "warning";
+  if (value === "CUSTOMER") return "operations";
+  if (value === "REGULATORY") return "error";
+  return "success";
+}
+
+export function AuditFindingsPage() {
+  const router = useRouter();
+  const [items, setItems] = React.useState<AuditRecord[]>([]);
+  const [summary, setSummary] = React.useState<AuditSummary | null>(null);
+  const [q, setQ] = React.useState("");
+  const [sort, setSort] = React.useState("overdue");
+  const [direction, setDirection] = React.useState<DashboardSortDirection>("asc");
+  const [chip, setChip] = React.useState("");
+  const [open, setOpen] = React.useState(false);
+  const [draft, setDraft] = React.useState({ type: "", status: "", auditor: "" });
+  const [applied, setApplied] = React.useState(draft);
+
+  const load = React.useCallback(() => {
+    safetyRecordsApi.audits({ q, sort, chip, type: applied.type, status: applied.status, auditor: applied.auditor })
+      .then((res) => { setItems(res.data.items); setSummary(res.data.summary); })
+      .catch((error) => toastApiError(error));
+  }, [q, sort, chip, applied]);
+  React.useEffect(() => { load(); }, [load]);
+  useSetHeaderActions(<div className="flex gap-2"><DashboardExportMenu /><DashboardToolbarButton variant="primary">New audit</DashboardToolbarButton></div>, []);
+
+  const columns: DashboardDataTableColumn<AuditRecord>[] = [
+    { id: "name", header: "Audit", cell: (row) => <div><p>{row.name}</p><p className="text-[11px] text-[#959597]">{row.findings} finding{row.open ? ` · ${row.open} open` : ""}</p></div> },
+    { id: "type", header: "Type", cell: (row) => <DashboardBadge variant={tone(row.type)}>{row.type}</DashboardBadge> },
+    { id: "auditor", header: "Auditor", cell: (row) => row.auditor },
+    { id: "date", header: "Date", cell: (row) => row.date },
+    { id: "scope", header: "Scope", cell: (row) => row.scope },
+    { id: "findings", header: "Findings", cell: (row) => row.findings },
+    { id: "open", header: "Open", cell: (row) => row.open },
+    { id: "status", header: "Status", cell: (row) => <DashboardBadge variant={tone(row.status)}>{row.status}</DashboardBadge> },
+    { id: "menu", header: "", cell: (row) => (
+      <DashboardRowActionMenu items={[
+        { id: "open", label: "Open", onSelect: () => router.push(`/safety/audits/${encodeURIComponent(row.id)}`) },
+        { id: "add", label: "Add finding", onSelect: () => safetyRecordsApi.addFinding(row.id).then(() => router.push(`/safety/audits/${encodeURIComponent(row.id)}`)).catch((error) => toastApiError(error)) },
+        { id: "assign", label: "Assign finding", onSelect: () => router.push(`/safety/audits/${encodeURIComponent(row.id)}`) },
+        { id: "link", label: "Link corrective action", onSelect: () => router.push("/safety/corrective-actions/CA-2044") },
+        { id: "close", label: "Close audit", onSelect: () => safetyRecordsApi.closeAudit(row.id).then(() => load()).catch((error) => toastApiError(error)) },
+        { id: "export", label: "Export audit report", onSelect: () => window.print() },
+      ]} />
+    ) },
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-xl font-semibold text-white">Audit findings</h1>
+        <p className="text-xs uppercase text-[#959597]">Open findings {summary?.openFindings ?? 0} · overdue {summary?.overdue ?? 0} · closed this quarter {summary?.closed ?? 0}</p>
+      </div>
+      {summary ? (
+        <DashboardStatGrid>
+          <DashboardStatRow columns={5}>
+            <DashboardStatCell title="Open findings" value={String(summary.openFindings)} meta="Across 2 audits" />
+            <DashboardStatCell title="Overdue" value={String(summary.overdue)} meta="OSHA site visit · Jun 3" />
+            <DashboardStatCell title="Closed · Q2" value={String(summary.closed)} meta="Across 3 audits" />
+            <DashboardStatCell title="Audits · Q2" value={String(summary.audits)} meta="2 internal · 2 external" />
+            <DashboardStatCell title="Linked CAs" value={String(summary.linked)} meta="CA-2044 open" />
+          </DashboardStatRow>
+        </DashboardStatGrid>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-2">
+        <DashboardSearchInput value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search audit, auditor, scope..." />
+        <DashboardToolbarButton onClick={() => setOpen(true)}>Filter</DashboardToolbarButton>
+        <div className="ml-auto flex gap-2">
+          <DashboardSortMenu options={SORTS} field={sort} direction={direction} onFieldChange={setSort} onDirectionChange={setDirection} showDirectionInTrigger={false} />
+          <DashboardExportMenu />
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {[["", "All"], ["open", "Open · 2"], ["overdue", "Overdue · 1"], ["CUSTOMER", "Customer · 1"], ["REGULATORY", "Regulatory · 1"]].map(([id, label]) => (
+          <button key={label} type="button" onClick={() => setChip(id)} className={`rounded-full px-3 py-1 text-[11px] uppercase ${chip === id ? "bg-white text-black" : "bg-[#2A2A2A] text-[#FDFDFF]"}`}>{label}</button>
+        ))}
+      </div>
+      <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => router.push("/safety/audits/" + encodeURIComponent(row.id))} />
+      <p className="text-[11px] uppercase text-[#959597]">Findings · {items.reduce((sum, row) => sum + row.findings, 0)} total · {summary?.openFindings ?? 0} open · {summary?.closed ?? 0} closed this quarter</p>
+      <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setDraft({ type: "", status: "", auditor: "" })}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => { setApplied(draft); setOpen(false); }}>Apply</DashboardToolbarButton></div>}>
+        <div className="space-y-3">
+          <DashboardSelectField label="Type" value={draft.type} onChange={(event) => setDraft({ ...draft, type: event.target.value })} placeholder="ALL" hint="Internal · customer · regulatory." options={["INTERNAL", "CUSTOMER", "REGULATORY"].map((value) => ({ value, label: value }))} />
+          <DashboardSelectField label="Status" value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value })} placeholder="ALL" hint="Open · overdue · closed." options={["OPEN", "OVERDUE", "CLOSED"].map((value) => ({ value, label: value }))} />
+          <DashboardSelectField label="Auditor" value={draft.auditor} onChange={(event) => setDraft({ ...draft, auditor: event.target.value })} placeholder="ALL" options={["OSHA", "C. RUIZ", "J. ALVAREZ"].map((value) => ({ value, label: value }))} />
+          <DashboardSelectField label="Date range" value="" onChange={() => undefined} placeholder="ALL" options={[{ value: "q2", label: "THIS QUARTER" }]} />
+        </div>
+      </DashboardDrawer>
+    </div>
+  );
+}

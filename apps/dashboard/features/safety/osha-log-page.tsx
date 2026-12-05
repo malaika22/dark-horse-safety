@@ -1,0 +1,225 @@
+"use client";
+
+import * as React from "react";
+import {
+  DashboardBadge,
+  DashboardDataTable,
+  DashboardDrawer,
+  DashboardExportMenu,
+  DashboardMenuPopover,
+  DashboardPanel,
+  DashboardRowActionMenu,
+  DashboardSearchInput,
+  DashboardSelectField,
+  DashboardStatCell,
+  DashboardStatGrid,
+  DashboardStatRow,
+  DashboardToolbarButton,
+  type DashboardBadgeVariant,
+  type DashboardDataTableColumn,
+} from "@dark-horse-safety/ui";
+import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
+import { safetyRecordsApi, type OshaCase, type OshaLog } from "@/lib/safety-records-api";
+import { toastApiError } from "@/lib/toast";
+
+function classTone(value: string): DashboardBadgeVariant {
+  return value === "DAYS AWAY" ? "error" : "warning";
+}
+
+export function OshaLogPage() {
+  const [tab, setTab] = React.useState<"300" | "300A">("300");
+  const [year, setYear] = React.useState("2026");
+  const [yearOpen, setYearOpen] = React.useState(false);
+  const yearRef = React.useRef<HTMLButtonElement>(null);
+  const [query, setQuery] = React.useState("");
+  const [chip, setChip] = React.useState("");
+  const [log, setLog] = React.useState<OshaLog | null>(null);
+  const [formula, setFormula] = React.useState(false);
+  const [open, setOpen] = React.useState(false);
+  const [draft, setDraft] = React.useState({ classification: "", injury: "", location: "", privacy: "" });
+  const [applied, setApplied] = React.useState(draft);
+
+  const load = React.useCallback(() => {
+    safetyRecordsApi.osha({
+      year,
+      q: query || undefined,
+      chip: chip || undefined,
+      classification: applied.classification || undefined,
+      injury: applied.injury || undefined,
+      location: applied.location || undefined,
+      privacy: applied.privacy || undefined,
+    }).then((res) => setLog(res.data)).catch((error) => toastApiError(error));
+  }, [year, query, chip, applied]);
+
+  React.useEffect(() => { load(); }, [load]);
+
+  useSetHeaderActions(
+    tab === "300" ? (
+      <div className="flex gap-2">
+        <DashboardToolbarButton onClick={() => window.print()}>Export 300 log</DashboardToolbarButton>
+        <DashboardToolbarButton variant="primary">Add case from incident</DashboardToolbarButton>
+      </div>
+    ) : (
+      <div className="flex gap-2">
+        <DashboardToolbarButton onClick={() => window.print()}>Export 300A</DashboardToolbarButton>
+        <DashboardToolbarButton onClick={() => window.print()}>Print for posting</DashboardToolbarButton>
+        <DashboardToolbarButton variant="primary">Certify</DashboardToolbarButton>
+      </div>
+    ),
+    [tab],
+  );
+
+  if (!log) return <p className="text-sm text-[#959597]">Loading OSHA log...</p>;
+  const summary = log.summary;
+  const columns: DashboardDataTableColumn<OshaCase>[] = [
+    { id: "case", header: "CASE #", cell: (row) => <div><p>{row.id}</p><p className="text-[11px] text-[#959597]">{row.incidentId}</p></div> },
+    { id: "employee", header: "EMPLOYEE", cell: (row) => row.employee },
+    { id: "title", header: "JOB TITLE", cell: (row) => row.title },
+    { id: "date", header: "DATE", cell: (row) => row.date },
+    { id: "where", header: "WHERE OCCURRED", cell: (row) => row.where },
+    { id: "description", header: "DESCRIPTION", cell: (row) => row.description },
+    { id: "class", header: "CLASSIFY", cell: (row) => <DashboardBadge variant={classTone(row.classification)}>{row.classification}</DashboardBadge> },
+    { id: "away", header: "DAYS AWAY", cell: (row) => row.daysAway },
+    { id: "restr", header: "DAYS RESTR", cell: (row) => row.daysRestricted },
+    { id: "injury", header: "INJURY TYPE", cell: (row) => row.injuryType },
+    { id: "privacy", header: "PRIVACY", cell: (row) => row.privacy ? "YES" : "NO" },
+    { id: "menu", header: "", cell: (row) => (
+      <DashboardRowActionMenu items={[
+        { id: "edit", label: "Edit case", onSelect: () => undefined },
+        { id: "export", label: "Export entry", onSelect: () => window.print() },
+        { id: "privacy", label: "Mark privacy case", onSelect: () => safetyRecordsApi.markPrivacy(row.id).then(() => load()).catch((error) => toastApiError(error)) },
+      ]} />
+    ) },
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-lg font-semibold text-white">OSHA LOG</h1>
+        <p className="text-xs uppercase tracking-wide text-[#959597]">
+          {tab === "300"
+            ? `FORM 300 · LOG OF WORK-RELATED INJURIES AND ILLNESSES · ${summary.recordables} RECORDABLE CASES`
+            : `FORM 300A · SUMMARY · ${log.year} · POST ${log.company.postWindow}`}
+        </p>
+        <div className="mt-2 flex gap-2">
+          <button type="button" onClick={() => setTab("300")} className={`rounded-md px-3 py-1 text-[11px] uppercase ${tab === "300" ? "bg-white text-black" : "bg-[#2A2A2A] text-white"}`}>300 log</button>
+          <button type="button" onClick={() => setTab("300A")} className={`rounded-md px-3 py-1 text-[11px] uppercase ${tab === "300A" ? "bg-white text-black" : "bg-[#2A2A2A] text-white"}`}>300A summary</button>
+        </div>
+      </div>
+      {tab === "300" ? (
+        <>
+          <DashboardStatGrid>
+            <DashboardStatRow columns={4}>
+              <DashboardStatCell title="TRIR" value={summary.trir.toFixed(1)} meta="ROLLING 12 MONTHS" />
+              <DashboardStatCell title="DART" value={summary.dart.toFixed(1)} meta={`${summary.daysAwayCases} DAYS-AWAY CASES`} />
+              <DashboardStatCell title="RECORDABLES YTD" value={String(summary.recordables)} meta={String(log.year)} />
+              <DashboardStatCell title="DAYS SINCE LAST" value={String(summary.daysSince ?? "—")} meta={summary.lastCase ? `RECORDABLE · ${summary.lastCase}` : "NONE"} />
+            </DashboardStatRow>
+          </DashboardStatGrid>
+          <button type="button" onMouseEnter={() => setFormula(true)} onMouseLeave={() => setFormula(false)} onClick={() => setFormula((value) => !value)} className="text-left text-[11px] uppercase tracking-wide text-[#959597]">TRIR = (recordables × 200,000) ÷ hours worked</button>
+          {formula ? <div className="whitespace-pre-line rounded-lg border border-[#2A2A2A] bg-[#1C1C1C] p-4 text-xs uppercase text-[#FDFDFF]">{summary.formula}</div> : null}
+          <div className="flex flex-wrap items-center gap-2">
+            <DashboardSearchInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search case #, employee, location..." className="min-w-[240px] flex-1" />
+            <DashboardToolbarButton onClick={() => { setDraft(applied); setOpen(true); }}>Filter</DashboardToolbarButton>
+            <DashboardToolbarButton ref={yearRef} onClick={() => setYearOpen((value) => !value)}>Year: {year}</DashboardToolbarButton>
+            <DashboardMenuPopover open={yearOpen} onClose={() => setYearOpen(false)} anchorRef={yearRef} items={log.years.map((item) => ({ id: String(item), label: String(item), onSelect: () => setYear(String(item)) }))} />
+            <DashboardExportMenu items={[{ id: "csv", label: "Export current view • CSV", onSelect: () => exportCsv(log.items) }]} />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {[
+              { id: "days-away", label: `DAYS AWAY · ${summary.chips.daysAway}` },
+              { id: "other", label: `OTHER RECORDABLE · ${summary.chips.other}` },
+              { id: "restricted", label: `RESTRICTED / TRANSFER · ${summary.chips.restricted}` },
+              { id: "privacy", label: `PRIVACY CASES · ${summary.chips.privacy}` },
+            ].map((item) => (
+              <button key={item.id} type="button" onClick={() => setChip(chip === item.id ? "" : item.id)} className={`rounded-md border px-3 py-1 text-[11px] uppercase ${chip === item.id ? "border-white bg-white text-black" : "border-[#3E3E3E] text-white"}`}>{item.label}</button>
+            ))}
+          </div>
+          <DashboardDataTable columns={columns} rows={log.items} getRowId={(row) => row.id} emptyMessage="No cases for this year." />
+          <p className="text-[11px] uppercase text-[#959597]">Statutory columns (A)–(M) · cases added from incidents marked OSHA recordable · hours worked from payroll review</p>
+        </>
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="space-y-4">
+            <DashboardPanel className="space-y-2 p-4">
+              <h3 className="text-xs uppercase text-white">Totals by classification</h3>
+              <Metric label="(G) DEATHS" value={log.form300a.deaths} />
+              <Metric label="(H) DAYS AWAY FROM WORK" value={log.form300a.daysAwayCases.length} note={log.form300a.daysAwayCases.join(" · ")} />
+              <Metric label="(I) JOB TRANSFER OR RESTRICTION" value={log.form300a.transferCases.length} />
+              <Metric label="(J) OTHER RECORDABLE CASES" value={log.form300a.otherCases.length} note={log.form300a.otherCases.join(" · ")} />
+              <Metric label="TOTAL RECORDABLE CASES" value={log.form300a.total} />
+            </DashboardPanel>
+            <DashboardPanel className="space-y-2 p-4">
+              <h3 className="text-xs uppercase text-white">Number of days and injury types</h3>
+              <Metric label="(K) DAYS AWAY FROM WORK" value={log.form300a.daysAway} />
+              <Metric label="(L) DAYS OF JOB TRANSFER OR RESTRICTION" value={log.form300a.daysRestricted} />
+              <Metric label="(M1) INJURIES" value={log.form300a.injuries} />
+              <Metric label="(M2–M6) SKIN, RESPIRATORY, POISONING, HEARING LOSS, OTHER ILLNESS" value={log.form300a.otherIllness} />
+            </DashboardPanel>
+          </div>
+          <div className="space-y-4">
+            <DashboardPanel className="space-y-3 p-4">
+              <h3 className="text-xs uppercase text-white">Company details · from company profile</h3>
+              <Field label="ESTABLISHMENT NAME" value={log.company.name} />
+              <Field label="ADDRESS" value={log.company.address} />
+              <Field label="NAICS CODE" value={log.company.naics} />
+              <Field label="AVERAGE EMPLOYEE COUNT" value={String(log.company.employees)} />
+              <Field label="HOURS WORKED · 2026 YTD · FROM PAYROLL REVIEW" value={`${log.company.hoursYtd.toLocaleString("en-US")} H`} badge="READY" />
+            </DashboardPanel>
+            <DashboardPanel className="space-y-2 p-4">
+              <h3 className="text-xs uppercase text-white">Certification and posting</h3>
+              <p className="text-sm text-white">CERTIFY BY {log.company.certifyBy}</p>
+              <DashboardBadge variant="operations">YEAR IN PROGRESS</DashboardBadge>
+              <p className="text-xs text-[#959597]">{log.company.certifier}</p>
+              <p className="text-sm text-white">POST {log.company.postWindow}</p>
+              <p className="text-xs text-[#959597]">WHERE EMPLOYEES CAN SEE IT</p>
+            </DashboardPanel>
+          </div>
+        </div>
+      )}
+      <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setDraft({ classification: "", injury: "", location: "", privacy: "" })}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => { setApplied(draft); setOpen(false); }}>Apply</DashboardToolbarButton></div>}>
+        <div className="space-y-3">
+          <DashboardSelectField label="CLASSIFICATION" placeholder="ALL" value={draft.classification} onChange={(event) => setDraft({ ...draft, classification: event.target.value })} hint="Days away · job transfer or restriction · other recordable · death." options={["DAYS AWAY", "OTHER RECORDABLE", "RESTRICTED / TRANSFER", "DEATH"].map((item) => ({ value: item, label: item }))} />
+          <DashboardSelectField label="INJURY TYPE" placeholder="ALL" value={draft.injury} onChange={(event) => setDraft({ ...draft, injury: event.target.value })} hint="Injury · skin · respiratory · poisoning · hearing loss · other illness." options={["INJURY", "SKIN", "RESPIRATORY", "POISONING", "HEARING LOSS", "OTHER ILLNESS"].map((item) => ({ value: item, label: item }))} />
+          <DashboardSelectField label="LOCATION" placeholder="ALL" value={draft.location} onChange={(event) => setDraft({ ...draft, location: event.target.value })} options={["BONE SPRING", "LEONARD", "AVALON", "WOLFCAMP"].map((item) => ({ value: item, label: item }))} />
+          <DashboardSelectField label="PRIVACY CASE" placeholder="ALL" value={draft.privacy} onChange={(event) => setDraft({ ...draft, privacy: event.target.value })} hint="Yes · no." options={[{ value: "yes", label: "YES" }, { value: "no", label: "NO" }]} />
+        </div>
+      </DashboardDrawer>
+    </div>
+  );
+}
+
+function Metric({ label, value, note }: { label: string; value: number; note?: string }) {
+  return (
+    <div className="flex items-center justify-between border-b border-[#2A2A2A] py-2">
+      <div>
+        <p className="text-sm text-white">{label}</p>
+        {note ? <p className="text-[11px] text-[#959597]">{note}</p> : null}
+      </div>
+      <DashboardBadge variant={value > 0 ? "error" : "success"}>{value}</DashboardBadge>
+    </div>
+  );
+}
+
+function Field({ label, value, badge }: { label: string; value: string; badge?: string }) {
+  return (
+    <div>
+      <p className="text-[10px] uppercase text-[#959597]">{label}</p>
+      <div className="mt-1 flex items-center justify-between gap-2">
+        <p className="text-sm text-white">{value}</p>
+        {badge ? <DashboardBadge variant="success">{badge}</DashboardBadge> : <DashboardBadge variant="success">FROM PROFILE</DashboardBadge>}
+      </div>
+    </div>
+  );
+}
+
+function exportCsv(rows: OshaCase[]) {
+  const lines = ["Case,Employee,Date,Where,Classification", ...rows.map((row) => [row.id, row.employee, row.date, row.where, row.classification].join(","))];
+  const blob = new Blob([lines.join("\n")], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "osha-300.csv";
+  link.click();
+  URL.revokeObjectURL(url);
+}

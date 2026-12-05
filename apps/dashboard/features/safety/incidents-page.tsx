@@ -1,0 +1,173 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import {
+  DashboardBadge,
+  DashboardDataTable,
+  DashboardDrawer,
+  DashboardExportMenu,
+  DashboardSearchInput,
+  DashboardSelectField,
+  DashboardSortMenu,
+  DashboardStatCell,
+  DashboardStatGrid,
+  DashboardStatRow,
+  DashboardToggle,
+  DashboardToolbarButton,
+  type DashboardBadgeVariant,
+  type DashboardDataTableColumn,
+  type DashboardSortDirection,
+} from "@dark-horse-safety/ui";
+import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
+import { safetyRecordsApi, type IncidentRecord } from "@/lib/safety-records-api";
+import { LogIncidentDialog } from "./log-incident-dialog";
+import { toastApiError } from "@/lib/toast";
+
+const SORTS = [
+  { id: "newest", label: "Date (newest)" },
+  { id: "oldest", label: "Date (oldest)" },
+  { id: "severity", label: "Severity" },
+  { id: "days", label: "Days open" },
+  { id: "overdue", label: "Overdue first" },
+];
+
+function tone(value: string): DashboardBadgeVariant {
+  const text = value.toUpperCase();
+  if (text === "CLOSED" || text === "LOW") return "success";
+  if (text === "HIGH" || text === "CRITICAL" || text.includes("RECORD")) return "error";
+  if (text === "OPEN" || text.includes("INVESTIGAT") || text === "MEDIUM") return "warning";
+  return "operations";
+}
+
+export function IncidentsPage() {
+  const router = useRouter();
+  const [query, setQuery] = React.useState("");
+  const [sort, setSort] = React.useState("newest");
+  const [direction, setDirection] = React.useState<DashboardSortDirection>("desc");
+  const [chip, setChip] = React.useState("");
+  const [rows, setRows] = React.useState<IncidentRecord[]>([]);
+  const [summary, setSummary] = React.useState({ open: 0, nearMiss: 0, recordable: 0, daysSince: 0, overdue: 0, openMeta: "", nearMissMeta: "", recordableMeta: "", daysMeta: "", overdueMeta: "" });
+  const [drafts, setDrafts] = React.useState(0);
+  const [logOpen, setLogOpen] = React.useState(false);
+  const [refresh, setRefresh] = React.useState(0);
+  const [open, setOpen] = React.useState(false);
+  const [draft, setDraft] = React.useState({ type: "", severity: "", osha: "", status: "", employee: "", lostTime: false, openActions: false });
+  const [applied, setApplied] = React.useState(draft);
+
+  useSetHeaderActions(
+    <DashboardToolbarButton variant="primary" showChevron onClick={() => setLogOpen(true)}>
+      Log incident
+    </DashboardToolbarButton>,
+  );
+
+  React.useEffect(() => {
+    safetyRecordsApi
+      .incidents({
+        q: query || undefined,
+        sort,
+        chip: chip || undefined,
+        type: applied.type || undefined,
+        severity: applied.severity || undefined,
+        osha: applied.osha || undefined,
+        status: applied.status || undefined,
+        employee: applied.employee || undefined,
+        lostTime: applied.lostTime ? "yes" : undefined,
+        openActions: applied.openActions ? "yes" : undefined,
+      })
+      .then((res) => {
+        setRows(res.data.items);
+        setSummary(res.data.summary);
+        setDrafts(res.data.drafts);
+      })
+      .catch((error) => toastApiError(error));
+  }, [query, sort, chip, applied, refresh]);
+
+  const columns: DashboardDataTableColumn<IncidentRecord>[] = [
+    { id: "id", header: "INCIDENT ID", cell: (row) => <span className="underline">{row.id}<br />{row.date}</span> },
+    { id: "location", header: "LOCATION / WELL", cell: (row) => <>{row.location}<br />{row.well}</> },
+    { id: "customer", header: "CUSTOMER", cell: (row) => row.customer },
+    { id: "type", header: "TYPE", cell: (row) => row.type },
+    { id: "date", header: "DATE", cell: (row) => <>{row.date}<br />{row.daysOpen} DAYS</> },
+    { id: "severity", header: "SEVERITY", cell: (row) => <DashboardBadge variant={tone(row.severity)}>{row.severity} RATED</DashboardBadge> },
+    { id: "investigator", header: "INVESTIGATOR", cell: (row) => row.investigator },
+    { id: "cause", header: "ROOT CAUSE", cell: (row) => <DashboardBadge variant="operations">{row.rootCause}</DashboardBadge> },
+    { id: "action", header: "CORRECTIVE ACTION", cell: (row) => <DashboardBadge variant="warning">{row.action}</DashboardBadge> },
+    { id: "status", header: "STATUS", cell: (row) => <DashboardBadge variant={tone(row.status)}>{row.status}</DashboardBadge> },
+  ];
+
+  const chips = [
+    { id: "open", label: `OPEN · ${summary.open}` },
+    { id: "near-miss", label: `NEAR MISS · ${summary.nearMiss}` },
+    { id: "recordable", label: `RECORDABLE · ${summary.recordable}` },
+    { id: "overdue", label: "OVERDUE CORRECTIVE ACTION" },
+    { id: "drafts", label: `DRAFTS · ${drafts}` },
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-lg font-semibold tracking-wide text-white">INCIDENT INVESTIGATION</h1>
+        <p className="text-xs uppercase tracking-wide text-[#959597]">Incident investigation · open {summary.open} · under investigation 5 · recordable {summary.recordable}</p>
+      </div>
+      <DashboardStatGrid>
+        <DashboardStatRow columns={5}>
+          <DashboardStatCell title="OPEN" value={String(summary.open)} meta={summary.openMeta} />
+          <DashboardStatCell title="NEAR MISS" value={String(summary.nearMiss)} meta={summary.nearMissMeta} />
+          <DashboardStatCell title="RECORDABLE" value={String(summary.recordable)} meta={summary.recordableMeta} />
+          <DashboardStatCell title="DAYS SINCE" value={String(summary.daysSince)} meta={summary.daysMeta} />
+          <DashboardStatCell title="OVERDUE" value={String(summary.overdue)} meta={summary.overdueMeta} />
+        </DashboardStatRow>
+      </DashboardStatGrid>
+      <div className="flex flex-wrap items-center gap-2">
+        <DashboardSearchInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search INC#, employee, location, description, OSHA case number..." className="min-w-[240px] flex-1" />
+        <DashboardToolbarButton onClick={() => { setDraft(applied); setOpen(true); }}>Filter</DashboardToolbarButton>
+        <DashboardSortMenu options={SORTS} field={sort} direction={direction} onFieldChange={setSort} onDirectionChange={setDirection} showDirectionInTrigger={false} />
+        <DashboardExportMenu items={[{ id: "csv", label: "Export current view • CSV", onSelect: () => exportCsv(rows) }]} />
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {chips.map((item) => (
+          <button key={item.id} type="button" onClick={() => setChip(chip === item.id ? "" : item.id)} className={`rounded-md border px-3 py-1 text-[11px] uppercase tracking-wide ${chip === item.id ? "border-white bg-white text-black" : "border-[#3E3E3E] text-[#FDFDFF]"}`}>
+            {item.label}
+          </button>
+        ))}
+      </div>
+      <DashboardDataTable columns={columns} rows={rows} getRowId={(row) => row.id} onRowClick={(row) => router.push("/safety/incidents/" + encodeURIComponent(row.id))} emptyMessage="No incidents match these filters." />
+      <DashboardDrawer
+        open={open}
+        title="FILTERS"
+        onClose={() => setOpen(false)}
+        footer={
+          <div className="flex justify-end gap-2">
+            <DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton>
+            <DashboardToolbarButton onClick={() => setDraft({ type: "", severity: "", osha: "", status: "", employee: "", lostTime: false, openActions: false })}>Clear all</DashboardToolbarButton>
+            <DashboardToolbarButton variant="primary" onClick={() => { setApplied(draft); setOpen(false); }}>Apply</DashboardToolbarButton>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <DashboardSelectField label="TYPE" value={draft.type} onChange={(event) => setDraft({ ...draft, type: event.target.value })} hint="Injury · illness · near miss · property · environmental · vehicle · fire." options={["", "NEAR MISS", "FIRST AID", "RECORDABLE", "PROPERTY"].map((item) => ({ value: item, label: item || "ALL TYPES" }))} />
+          <DashboardSelectField label="SEVERITY" value={draft.severity} onChange={(event) => setDraft({ ...draft, severity: event.target.value })} hint="Low · medium · high · critical." options={["", "LOW", "MEDIUM", "HIGH", "CRITICAL"].map((item) => ({ value: item, label: item || "ALL SEVERITIES" }))} />
+          <DashboardSelectField label="OSHA RECORDABLE" value={draft.osha} onChange={(event) => setDraft({ ...draft, osha: event.target.value })} options={[{ value: "", label: "YES OR NO" }, { value: "yes", label: "YES" }, { value: "no", label: "NO" }]} />
+          <DashboardSelectField label="STATUS" value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value })} hint="Open · under investigation · closed." options={["", "OPEN", "INVESTIGATING", "CLOSED"].map((item) => ({ value: item, label: item || "ANY STATUS" }))} />
+          <DashboardSelectField label="EMPLOYEE" value={draft.employee} onChange={(event) => setDraft({ ...draft, employee: event.target.value })} options={["", "D. REED", "J. MARTINEZ", "S. NGUYEN"].map((item) => ({ value: item, label: item || "ALL EMPLOYEES" }))} />
+          <DashboardSelectField label="LOCATION" value="" onChange={() => undefined} options={[{ value: "", label: "ALL LOCATIONS" }]} hint="Wells and pads from the incident log." />
+          <DashboardToggle label="LOST TIME?" checked={draft.lostTime} onCheckedChange={(checked) => setDraft({ ...draft, lostTime: checked })} />
+          <DashboardToggle label="HAS OPEN CORRECTIVE ACTIONS?" checked={draft.openActions} onCheckedChange={(checked) => setDraft({ ...draft, openActions: checked })} />
+        </div>
+      </DashboardDrawer>
+      <LogIncidentDialog open={logOpen} onClose={() => { setLogOpen(false); setRefresh((value) => value + 1); }} />
+    </div>
+  );
+}
+
+function exportCsv(rows: IncidentRecord[]) {
+  const lines = ["ID,Location,Customer,Type,Date,Severity,Status", ...rows.map((row) => [row.id, row.location, row.customer, row.type, row.date, row.severity, row.status].join(","))];
+  const blob = new Blob([lines.join("\n")], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "incidents.csv";
+  link.click();
+  URL.revokeObjectURL(url);
+}

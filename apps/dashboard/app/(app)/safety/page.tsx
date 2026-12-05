@@ -1,5 +1,5 @@
-﻿import { ModulePlaceholder } from "@/features/app-shell/module-placeholder";
+﻿import { SafetyDashboardPage } from "@/features/safety/safety-dashboard-page";
 
 export default function Page() {
-  return <ModulePlaceholder title="Safety Hub" />;
+  return <SafetyDashboardPage />;
 }

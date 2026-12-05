@@ -1,5 +1,5 @@
-﻿import { ModulePlaceholder } from "@/features/app-shell/module-placeholder";
+﻿import { IncidentsPage } from "@/features/safety/incidents-page";
 
 export default function Page() {
-  return <ModulePlaceholder title="Incidents" />;
+  return <IncidentsPage />;
 }

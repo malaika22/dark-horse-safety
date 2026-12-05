@@ -1,0 +1,121 @@
+"use client";
+
+import * as React from "react";
+import { useParams } from "next/navigation";
+import { DashboardBadge, DashboardMenuPopover, DashboardPanel, DashboardSelectField, DashboardToolbarButton, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
+import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
+import { safetyRecordsApi, type BbsRecord } from "@/lib/safety-records-api";
+import { toastApiError } from "@/lib/toast";
+
+function resultTone(result: string): DashboardBadgeVariant {
+  if (result === "PASS") return "success";
+  if (result === "AT-RISK") return "warning";
+  return "operations";
+}
+
+export function BbsDetailPage() {
+  const params = useParams<{ id: string }>();
+  const [row, setRow] = React.useState<BbsRecord | null>(null);
+  const [more, setMore] = React.useState(false);
+  const moreRef = React.useRef<HTMLButtonElement>(null);
+
+  const load = React.useCallback(() => {
+    if (!params.id) return;
+    safetyRecordsApi.observation(params.id).then((res) => setRow(res.data)).catch((error) => toastApiError(error));
+  }, [params.id]);
+
+  React.useEffect(() => { load(); }, [load]);
+
+  function follow(type: BbsRecord["follow"]["type"]) {
+    if (!row) return;
+    safetyRecordsApi.followUp(row.id, { type, assignedTo: row.follow.assignedTo || "S. NGUYEN", dueDate: row.follow.dueDate || "JUN 20, 2026" }).then((res) => setRow(res.data)).catch((error) => toastApiError(error));
+  }
+
+  useSetHeaderActions(
+    row ? (
+      <div className="flex flex-wrap gap-2">
+        <DashboardToolbarButton ref={moreRef} onClick={() => setMore((value) => !value)}>More</DashboardToolbarButton>
+        <DashboardMenuPopover
+          open={more}
+          onClose={() => setMore(false)}
+          anchorRef={moreRef}
+          items={[
+            { id: "wo", label: "View linked work order", onSelect: () => undefined },
+            { id: "observer", label: "Contact observer", onSelect: () => undefined },
+            { id: "pdf", label: "Export PDF", onSelect: () => window.print() },
+          ]}
+        />
+        <DashboardToolbarButton>Close observation</DashboardToolbarButton>
+        <DashboardToolbarButton onClick={() => follow("RETRAIN")}>Create training assignment</DashboardToolbarButton>
+        <DashboardToolbarButton variant="primary" onClick={() => follow("COACHING")}>Assign coaching</DashboardToolbarButton>
+      </div>
+    ) : null,
+    [row, more],
+  );
+
+  if (!row) return <p className="text-sm text-[#959597]">Loading observation...</p>;
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <div className="flex items-center gap-2">
+          <h1 className="text-xl font-semibold text-white">{row.id}</h1>
+          <DashboardBadge variant={row.atRisk ? "warning" : "success"}>{row.status}</DashboardBadge>
+        </div>
+        <p className="text-xs uppercase tracking-wide text-[#959597]">Observed technician {row.technician} · {row.truck}<br />Observer {row.observer} · {row.date} · {row.well}</p>
+      </div>
+      <div className="grid gap-3 md:grid-cols-4">
+        <DashboardPanel className="p-4"><p className="text-[10px] uppercase text-[#959597]">Items</p><p className="text-2xl text-white">{row.items}</p><p className="text-[11px] uppercase text-[#959597]">Full mobile scorecard</p></DashboardPanel>
+        <DashboardPanel className="p-4"><p className="text-[10px] uppercase text-[#959597]">Pass</p><p className="text-2xl text-white">{row.pass}</p><p className="text-[11px] uppercase text-[#959597]">Observed safe</p></DashboardPanel>
+        <DashboardPanel className="p-4"><p className="text-[10px] uppercase text-[#959597]">At-risk</p><p className="text-2xl text-white">{row.atRiskCount}</p><p className="text-[11px] uppercase text-[#959597]">Both line of fire</p></DashboardPanel>
+        <DashboardPanel className="p-4"><p className="text-[10px] uppercase text-[#959597]">N/A</p><p className="text-2xl text-white">{row.na}</p><p className="text-[11px] uppercase text-[#959597]">Not part of this task</p></DashboardPanel>
+      </div>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <DashboardPanel className="p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="text-xs uppercase text-white">Scorecard · {row.items} items</h3>
+            <DashboardBadge variant="warning">{row.behavior}</DashboardBadge>
+          </div>
+          <p className="mb-3 text-[11px] uppercase text-[#959597]">Behaviour category · {row.behavior}. Derived automatically from the at-risk items.</p>
+          {row.scorecard.map((group) => (
+            <div key={group.group} className="mb-3">
+              <p className="mb-1 text-[11px] uppercase text-[#C8C8C8]">{group.group}</p>
+              {group.rows.map((item) => (
+                <div key={item.label} className="flex items-center justify-between border-b border-[#2A2A2A] py-2">
+                  <span className="text-sm text-white">{item.label}</span>
+                  <DashboardBadge variant={resultTone(item.result)}>{item.result}</DashboardBadge>
+                </div>
+              ))}
+            </div>
+          ))}
+        </DashboardPanel>
+        <div className="space-y-4">
+          <DashboardPanel className="space-y-3 p-4">
+            <h3 className="text-xs uppercase text-white">Follow-up</h3>
+            <div className="flex flex-wrap gap-2">
+              {(["COACHING", "RETRAIN", "WORK ORDER", "NONE"] as const).map((type) => (
+                <button key={type} type="button" onClick={() => follow(type)} className={`rounded-md px-2 py-1 text-[11px] uppercase ${row.follow.type === type ? "bg-white text-black" : "bg-[#2A2A2A] text-white"}`}>{type}</button>
+              ))}
+            </div>
+            <DashboardSelectField label="ASSIGNED TO" value={row.follow.assignedTo} onChange={(event) => setRow({ ...row, follow: { ...row.follow, assignedTo: event.target.value } })} options={["S. NGUYEN", "D. REED", "J. MARTINEZ"].map((name) => ({ value: name, label: name }))} />
+            <p className="text-[10px] uppercase text-[#959597]">Due date</p>
+            <p className="text-sm text-white">{row.follow.dueDate}</p>
+            <div className="rounded-md border border-[#2F5A38] bg-[#17301E] p-3 text-xs uppercase text-[#CDE8D2]">{row.follow.note}</div>
+          </DashboardPanel>
+          <DashboardPanel className="space-y-2 p-4">
+            <h3 className="text-xs uppercase text-white">Linked records</h3>
+            {row.linked.length === 0 ? <p className="text-sm text-[#959597]">None yet</p> : row.linked.map((item) => (
+              <div key={item.label} className="flex justify-between gap-2"><div><p className="text-sm text-white">{item.label}</p><p className="text-xs text-[#959597]">{item.meta}</p></div><DashboardBadge variant={item.badge === "OPEN" ? "warning" : "operations"}>{item.badge}</DashboardBadge></div>
+            ))}
+          </DashboardPanel>
+          <DashboardPanel className="space-y-2 p-4">
+            <h3 className="text-xs uppercase text-white">Photos · GPS · comments</h3>
+            {row.photos.map((item) => <div key={item.url || item.name}>{item.url ? <img src={item.url} alt={item.name} className="mb-2 h-32 w-full rounded-md object-cover" /> : null}<p className="text-sm text-white">{item.name}</p><p className="text-xs text-[#959597]">{item.meta}</p></div>)}
+            <p className="text-sm text-white">{row.gps}</p>
+            <p className="text-sm text-[#FDFDFF]">{row.comment}</p>
+          </DashboardPanel>
+        </div>
+      </div>
+    </div>
+  );
+}

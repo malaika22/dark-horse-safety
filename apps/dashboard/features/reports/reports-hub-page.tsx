@@ -1,0 +1,145 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardRowActionMenu, DashboardSearchInput, DashboardSelectField, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
+import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
+import { safetyRecordsApi, type HubReport, type HubSummary } from "@/lib/safety-records-api";
+import { toastApiError, toastSuccess } from "@/lib/toast";
+
+function tone(status: string): DashboardBadgeVariant {
+  if (status === "FAILED" || status === "NEEDS MODULE") return "error";
+  if (status === "DUE THIS CYCLE" || status === "DRAFT") return "warning";
+  if (status === "STATUTORY") return "operations";
+  return "success";
+}
+
+export function ReportsHubPage() {
+  const router = useRouter();
+  const [items, setItems] = React.useState<HubReport[]>([]);
+  const [summary, setSummary] = React.useState<HubSummary | null>(null);
+  const [query, setQuery] = React.useState("");
+  const [sort, setSort] = React.useState("next");
+  const [filtersOpen, setFiltersOpen] = React.useState(false);
+  const [sortOpen, setSortOpen] = React.useState(false);
+  const [newOpen, setNewOpen] = React.useState(false);
+  const [category, setCategory] = React.useState("");
+  const [cadence, setCadence] = React.useState("");
+  const [status, setStatus] = React.useState("");
+  const [recipients, setRecipients] = React.useState("");
+  const [schedule, setSchedule] = React.useState<HubReport | null>(null);
+  const [generate, setGenerate] = React.useState<HubReport | null>(null);
+  const [generating, setGenerating] = React.useState(false);
+  const [people, setPeople] = React.useState("");
+
+  const load = React.useCallback(() => {
+    safetyRecordsApi.reportsHub({
+      q: query || undefined,
+      sort,
+      category: category || undefined,
+      cadence: cadence || undefined,
+      status: status || undefined,
+      recipients: recipients || undefined,
+    }).then((res) => { setItems(res.data.items); setSummary(res.data.summary); }).catch((error) => toastApiError(error));
+  }, [query, sort, category, cadence, status, recipients]);
+
+  React.useEffect(() => { load(); }, [load]);
+
+  useSetHeaderActions(
+    <div className="relative flex gap-2">
+      <DashboardToolbarButton onClick={() => router.push("/reports/runs")}>Run history</DashboardToolbarButton>
+      <DashboardToolbarButton variant="primary" showChevron onClick={() => setNewOpen((open) => !open)}>New report</DashboardToolbarButton>
+      {newOpen ? (
+        <div className="absolute right-0 top-11 z-30 w-64 rounded-md border border-[#3E3E3E] bg-[#161618] p-1">
+          <button type="button" className="block w-full rounded px-3 py-2 text-left text-xs uppercase text-white hover:bg-white/5" onClick={() => { setNewOpen(false); setGenerate(items[0] ?? null); }}>Generate a report · one-off</button>
+          <button type="button" className="block w-full rounded px-3 py-2 text-left text-xs uppercase text-white hover:bg-white/5" onClick={() => router.push("/reports/build")}>Build custom report</button>
+        </div>
+      ) : null}
+    </div>,
+    [newOpen, items],
+  );
+
+  const columns: DashboardDataTableColumn<HubReport>[] = [
+    { id: "name", header: "Report", cell: (row) => <div><p className="text-white">{row.name}</p><p className="text-[11px] text-[#959597]">{row.id}</p></div> },
+    { id: "category", header: "Category", cell: (row) => row.category },
+    { id: "cadence", header: "Cadence", cell: (row) => <div><p>{row.cadence}</p>{row.recipients.length === 0 ? <p className="text-[11px] text-[#E6D7A2]">No recipients</p> : null}</div> },
+    { id: "last", header: "Last run", cell: (row) => row.lastRun },
+    { id: "next", header: "Next run", cell: (row) => row.nextRun },
+    { id: "goes", header: "Goes to", cell: (row) => row.goesTo },
+    { id: "format", header: "Format", cell: (row) => row.format },
+    { id: "status", header: "Status", cell: (row) => <DashboardBadge variant={tone(row.status)}>{row.status}</DashboardBadge> },
+    { id: "more", header: "", cell: (row) => (
+      <DashboardRowActionMenu items={[
+        { id: "run", label: "Run now", onSelect: () => safetyRecordsApi.generateHubReport(row.id).then(() => { toastSuccess("We'll notify you when it's ready"); load(); }).catch((error) => toastApiError(error)) },
+        { id: "options", label: "Generate with options", onSelect: () => setGenerate(row) },
+        { id: "schedule", label: "Edit schedule", onSelect: () => { setSchedule(row); setPeople(row.recipients.join(", ")); } },
+        { id: "preview", label: "Preview last run", onSelect: () => router.push("/reports/r/" + row.id) },
+        { id: "history", label: "View run history", onSelect: () => router.push("/reports/runs?report=" + row.id) },
+        { id: "pause", label: row.paused ? "Resume auto-run" : "Pause auto-run", onSelect: () => safetyRecordsApi.scheduleHubReport(row.id, { paused: !row.paused }).then(() => load()).catch((error) => toastApiError(error)) },
+      ]} />
+    ) },
+  ];
+
+  return (
+    <div className="space-y-4">
+      <h1 className="text-xl font-semibold text-white">Reports hub</h1>
+      <DashboardStatGrid>
+        <DashboardStatRow columns={4}>
+          <DashboardStatCell title="In catalogue" value={String(summary?.catalogue ?? 0)} meta={`${summary?.operational ?? 0} operational · ${summary?.compliance ?? 0} compliance`} />
+          <DashboardStatCell title="Due this cycle" value={String(summary?.due ?? 0)} meta={summary?.dueMeta ?? ""} />
+          <DashboardStatCell title="Failed" value={String(summary?.failed ?? 0)} meta={summary?.failedMeta ?? ""} />
+          <DashboardStatCell title="Last run" value={summary?.lastRun ?? "—"} meta={summary?.lastRunMeta ?? ""} />
+        </DashboardStatRow>
+      </DashboardStatGrid>
+      <div className="flex flex-wrap items-center gap-2">
+        <DashboardSearchInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search reports..." className="min-w-[240px] flex-1" />
+        <DashboardToolbarButton onClick={() => setFiltersOpen(true)}>Filter</DashboardToolbarButton>
+        <div className="relative">
+          <DashboardToolbarButton onClick={() => setSortOpen((open) => !open)}>Sort: {sort === "next" ? "Next run" : sort}</DashboardToolbarButton>
+          {sortOpen ? (
+            <div className="absolute right-0 z-30 mt-2 w-44 rounded-md border border-[#3E3E3E] bg-[#161618] p-1">
+              {[["next", "Next run"], ["last", "Last run"], ["name", "Name"], ["category", "Category"], ["status", "Status"]].map(([id, label]) => (
+                <button key={id} type="button" className="block w-full rounded px-3 py-2 text-left text-xs uppercase text-white hover:bg-white/5" onClick={() => { setSort(id); setSortOpen(false); }}>{label}</button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      </div>
+      <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => router.push("/reports/r/" + row.id)} emptyMessage="No reports match these filters." />
+      <p className="text-[11px] uppercase text-[#959597]">{items.length} reports · recipients are set in each report's schedule · a mark means the auto-run has nowhere to go</p>
+
+      <DashboardDrawer open={filtersOpen} onClose={() => setFiltersOpen(false)} title="Filters" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => { setCategory(""); setCadence(""); setStatus(""); setRecipients(""); }}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => setFiltersOpen(false)}>Apply</DashboardToolbarButton></div>}>
+        <div className="space-y-3">
+          <DashboardSelectField label="Category" value={category} onChange={(event) => setCategory(event.target.value)} options={["PAYROLL", "BILLING", "SAFETY", "OPERATIONS", "CRM", "HR", "FLEET", "FINANCE"].map((value) => ({ value, label: value }))} />
+          <DashboardSelectField label="Cadence" value={cadence} onChange={(event) => setCadence(event.target.value)} options={["DAILY", "WEEKLY", "BI-WEEKLY", "MONTHLY", "QUARTERLY", "ANNUAL", "ON DEMAND", "PER PAY CYCLE"].map((value) => ({ value, label: value }))} />
+          <DashboardSelectField label="Status" value={status} onChange={(event) => setStatus(event.target.value)} options={["ACTIVE", "DUE THIS CYCLE", "FAILED", "STATUTORY", "DRAFT", "NEEDS MODULE"].map((value) => ({ value, label: value }))} />
+          <DashboardSelectField label="Has recipients" value={recipients} onChange={(event) => setRecipients(event.target.value)} options={[{ value: "SET", label: "Has recipients" }, { value: "NONE", label: "No recipients" }]} />
+        </div>
+      </DashboardDrawer>
+
+      <DashboardDrawer open={Boolean(schedule)} onClose={() => setSchedule(null)} title={schedule ? `Schedule · ${schedule.name}` : "Schedule"} footer={<div className="flex justify-between"><DashboardToolbarButton onClick={() => schedule && safetyRecordsApi.scheduleHubReport(schedule.id, { paused: true }).then(() => { setSchedule(null); load(); }).catch((error) => toastApiError(error))}>Pause schedule</DashboardToolbarButton><DashboardToolbarButton variant="primary" disabled={people.toUpperCase().includes("J. MARTINEZ")} onClick={() => schedule && safetyRecordsApi.scheduleHubReport(schedule.id, { recipients: people.split(",").map((item) => item.trim()).filter(Boolean) }).then(() => { setSchedule(null); load(); toastSuccess("Schedule saved"); }).catch((error) => toastApiError(error))}>Save schedule</DashboardToolbarButton></div>}>
+        {schedule ? (
+          <div className="space-y-3 text-sm">
+            <p className="text-[11px] uppercase text-[#959597]">{schedule.id} · {schedule.category}</p>
+            <p className="text-white">Cadence · {schedule.cadence}</p>
+            <p className="text-white">Format · {schedule.format}</p>
+            <label className="block text-[11px] uppercase text-[#959597]">Recipients<textarea value={people} onChange={(event) => setPeople(event.target.value)} className="mt-1 w-full rounded-md border border-[#3E3E3E] bg-[#1A1A1A] px-3 py-2 text-sm text-white" /></label>
+            {people.toUpperCase().includes("J. MARTINEZ") ? <p className="rounded-md border border-[#6B3030] bg-[#3A1C1C] px-3 py-2 text-[11px] uppercase text-[#F3C7C7]">J. Martinez can't view payroll reports. Remove him or adjust his access first.</p> : null}
+            {schedule.recipients.length === 0 ? <p className="rounded-md border border-[#6B5520] bg-[#3A3018] px-3 py-2 text-[11px] uppercase text-[#E6D7A2]">No recipients · this report runs but goes nowhere</p> : null}
+          </div>
+        ) : null}
+      </DashboardDrawer>
+
+      <DashboardDrawer open={Boolean(generate)} onClose={() => { setGenerate(null); setGenerating(false); }} title="Generate report" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setGenerate(null)}>Cancel</DashboardToolbarButton><DashboardToolbarButton variant="primary" disabled={generating} onClick={() => { if (!generate) return; setGenerating(true); safetyRecordsApi.generateHubReport(generate.id).then(() => { toastSuccess("Billing recon · running in the background · find it in run history"); setGenerating(false); setGenerate(null); }).catch((error) => { setGenerating(false); toastApiError(error); }); }}>{generating ? "Generating" : "Generate"}</DashboardToolbarButton></div>}>
+        {generate ? (
+          <div className="space-y-3 text-sm text-white">
+            <p>{generate.name} · {generate.id}</p>
+            <p className="text-[11px] uppercase text-[#959597]">Pay period · Jun 1, 2026 → Jun 14, 2026</p>
+            <p className="text-[11px] uppercase text-[#959597]">Format · {generate.format} · delivery · download now</p>
+            {generating ? <p className="rounded-md border border-[#2F4A6B] bg-[#17304A] px-3 py-2 text-[11px] uppercase text-[#D5E6F7]">Generating · approved entries only · opens the report preview when ready</p> : null}
+          </div>
+        ) : null}
+      </DashboardDrawer>
+    </div>
+  );
+}

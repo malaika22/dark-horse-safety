@@ -1,0 +1,121 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import { DashboardSelectField, DashboardToolbarButton } from "@dark-horse-safety/ui";
+import { safetyRecordsApi } from "@/lib/safety-records-api";
+import { toastApiError } from "@/lib/toast";
+
+const BASES = [
+  ["RPT-01", "Payroll-ready", "Payroll · bi-weekly"],
+  ["RPT-02", "Billing recon", "Billing · weekly"],
+  ["RPT-03", "Compliance", "Safety · monthly"],
+  ["RPT-04", "Ops summary", "Operations · daily"],
+  ["RPT-05", "Cust activity", "CRM · monthly"],
+  ["RPT-06", "Employee hours", "HR · bi-weekly"],
+  ["RPT-07", "Fleet ready", "Fleet · weekly"],
+  ["RPT-08", "Safety metrics", "Safety · monthly"],
+];
+
+const FIELDS = ["EMPLOYEE NAME", "CODE", "REGULAR HRS", "OVERTIME HRS", "HOLIDAY", "SICK", "VACATION", "TOTAL", "CREW", "LOCATION"];
+
+export function ReportBuilderPage() {
+  const router = useRouter();
+  const [step, setStep] = React.useState(1);
+  const [base, setBase] = React.useState("RPT-01");
+  const [columns, setColumns] = React.useState(["EMPLOYEE NAME", "CODE", "REGULAR HRS", "OVERTIME HRS", "TOTAL", "CREW"]);
+  const [crew, setCrew] = React.useState("CREW A");
+  const [location, setLocation] = React.useState("MIDLAND");
+  const [name, setName] = React.useState("CREW A PAYROLL · MIDLAND");
+  const [category, setCategory] = React.useState("PAYROLL & BILLING");
+  const [access, setAccess] = React.useState("ADMIN ONLY");
+  const [schedule, setSchedule] = React.useState("skip");
+
+  const save = () => {
+    safetyRecordsApi.saveCustomReport({ name, category, base }).then((res) => router.push("/reports/r/" + res.data.id)).catch((error) => toastApiError(error));
+  };
+
+  return (
+    <div className="space-y-4">
+      <h1 className="text-xl font-semibold text-white">Build custom report</h1>
+      <p className="text-[11px] uppercase text-[#959597]">Phase 1 · start from an existing report and adjust it</p>
+      <ol className="flex flex-wrap gap-2 text-[11px] uppercase">
+        {["Base report", "Columns", "Filters", "Name & access", "Schedule"].map((label, index) => (
+          <li key={label} className={`rounded-full px-3 py-1 ${step === index + 1 ? "bg-white text-black" : step > index + 1 ? "bg-[#17301E] text-[#CDE8D2]" : "bg-[#2A2A2A] text-[#959597]"}`}>{index + 1} {label}</li>
+        ))}
+      </ol>
+      {step === 1 ? (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {BASES.map(([id, title, meta]) => (
+            <button key={id} type="button" onClick={() => setBase(id)} className={`rounded-lg border p-3 text-left ${base === id ? "border-white" : "border-[#2A2A2A]"}`}>
+              <p className="text-sm text-white">{title}</p>
+              <p className="text-[11px] uppercase text-[#959597]">{id} · {meta}</p>
+              {base === id ? <p className="mt-2 text-[11px] uppercase text-[#7DCEA0]">Selected</p> : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {step === 2 ? (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="rounded-lg border border-[#2A2A2A] p-3">
+            <p className="text-xs uppercase text-white">Available fields</p>
+            {FIELDS.map((field) => (
+              <div key={field} className="mt-2 flex items-center justify-between text-sm text-white">
+                <span>{field}</span>
+                <button type="button" className="text-[11px] uppercase text-[#E6D7A2]" onClick={() => setColumns((current) => current.includes(field) ? current : [...current, field])}>{columns.includes(field) ? "Added" : "Add"}</button>
+              </div>
+            ))}
+          </div>
+          <div className="rounded-lg border border-[#2A2A2A] p-3">
+            <p className="text-xs uppercase text-white">Report columns · {columns.length}</p>
+            {columns.map((field) => (
+              <div key={field} className="mt-2 flex items-center justify-between text-sm text-white">
+                <span>{field}</span>
+                <button type="button" onClick={() => setColumns((current) => current.filter((item) => item !== field))}>×</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {step === 3 ? (
+        <div className="max-w-3xl space-y-3">
+          <div className="grid gap-2 md:grid-cols-3">
+            <DashboardSelectField label="Field" value="CREW" onChange={() => undefined} options={[{ value: "CREW", label: "Crew" }]} />
+            <DashboardSelectField label="Operator" value="IS" onChange={() => undefined} options={[{ value: "IS", label: "Is" }]} />
+            <DashboardSelectField label="Value" value={crew} onChange={(event) => setCrew(event.target.value)} options={["CREW A", "CREW B", "CREW C"].map((value) => ({ value, label: value }))} />
+          </div>
+          <div className="grid gap-2 md:grid-cols-3">
+            <DashboardSelectField label="Field" value="LOCATION" onChange={() => undefined} options={[{ value: "LOCATION", label: "Location" }]} />
+            <DashboardSelectField label="Operator" value="IS" onChange={() => undefined} options={[{ value: "IS", label: "Is" }]} />
+            <DashboardSelectField label="Value" value={location} onChange={(event) => setLocation(event.target.value)} options={["MIDLAND", "ODESSA", "PECOS"].map((value) => ({ value, label: value }))} />
+          </div>
+          <p className="rounded-md border border-[#2F4A6B] bg-[#17304A] px-3 py-2 text-[11px] uppercase text-[#D5E6F7]">This will return 3 employees · J. Martinez · R. Salinas · L. Ortega · {crew} · {location}</p>
+        </div>
+      ) : null}
+      {step === 4 ? (
+        <div className="max-w-xl space-y-3">
+          <label className="block text-[11px] uppercase text-[#959597]">Report name<input value={name} onChange={(event) => setName(event.target.value)} className="mt-1 w-full rounded-md border border-[#3E3E3E] bg-[#1A1A1A] px-3 py-2 text-sm uppercase text-white" /></label>
+          <DashboardSelectField label="Category" value={category} onChange={(event) => setCategory(event.target.value)} options={["PAYROLL & BILLING", "SAFETY", "OPERATIONS", "HR"].map((value) => ({ value, label: value }))} />
+          <p className="text-[11px] uppercase text-[#959597]">Access</p>
+          {["ADMIN ONLY", "ADMIN + LEADERSHIP", "ALL ROLES"].map((item) => (
+            <label key={item} className="flex items-center gap-2 text-sm text-white"><input type="radio" checked={access === item} onChange={() => setAccess(item)} />{item}</label>
+          ))}
+          <p className="text-[11px] uppercase text-[#959597]">Payroll reports default to admin only · technicians never see other people's hours</p>
+        </div>
+      ) : null}
+      {step === 5 ? (
+        <div className="max-w-xl space-y-3 rounded-lg border border-[#2A2A2A] p-4">
+          <p className="text-sm text-white">Set up a schedule now?</p>
+          <label className="flex items-center gap-2 text-sm text-white"><input type="radio" checked={schedule === "yes"} onChange={() => setSchedule("yes")} />Yes</label>
+          <label className="flex items-center gap-2 text-sm text-white"><input type="radio" checked={schedule === "skip"} onChange={() => setSchedule("skip")} />Skip for now</label>
+          <p className="text-[11px] uppercase text-[#959597]">Base · {base} · columns · {columns.join(", ")} · filters · crew is {crew} · location is {location} · name · {name} · {access}</p>
+        </div>
+      ) : null}
+      <div className="flex items-center justify-between">
+        <DashboardToolbarButton onClick={() => (step === 1 ? router.push("/reports") : setStep(step - 1))}>{step === 1 ? "Cancel" : "Back"}</DashboardToolbarButton>
+        <span className="text-[11px] uppercase text-[#959597]">Step {step} of 5</span>
+        {step < 5 ? <DashboardToolbarButton variant="primary" onClick={() => setStep(step + 1)}>Next</DashboardToolbarButton> : <DashboardToolbarButton variant="primary" onClick={save}>Save report</DashboardToolbarButton>}
+      </div>
+    </div>
+  );
+}
