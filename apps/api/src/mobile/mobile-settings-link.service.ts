@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Employee } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { handoffCoverageForWorkOrder, handoffCoversForm } from '../settings/form-handoff.filings';
 
 const SYNC_FAILED = 'MOBILE SYNC FAILED';
 
@@ -283,17 +284,19 @@ export class MobileSettingsLink {
   }
 
   async missingFormNames(workOrderId: string, customerId: string) {
-    const [required, subs] = await Promise.all([
+    const [required, subs, wo] = await Promise.all([
       this.requiredFormNames(workOrderId, customerId),
       this.prisma.safetyFormSubmission.findMany({
         where: { workOrderId, status: { in: ['SUBMITTED', 'LOCKED'] } },
         include: { form: true },
       }),
+      this.prisma.workOrder.findUnique({ where: { id: workOrderId }, select: { code: true } }),
     ]);
+    const handoff = wo ? await handoffCoverageForWorkOrder(this.prisma, wo.code) : { kinds: [] };
     const done = subs.flatMap((row) => [row.form.title.toLowerCase(), row.form.code.toLowerCase()]);
     const covered = (name: string) => {
       const token = name.toLowerCase();
-      return done.some((have) => have === token || have.includes(token) || token.includes(have));
+      return done.some((have) => have === token || have.includes(token) || token.includes(have)) || handoffCoversForm(name, handoff.kinds);
     };
     return required.filter((name) => !covered(name));
   }

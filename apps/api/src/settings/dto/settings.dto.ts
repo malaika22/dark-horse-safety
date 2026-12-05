@@ -164,14 +164,18 @@ export class OnCallRulesDto {
 export class FormFieldDto {
   @IsString() @MaxLength(40) id!: string;
   @IsString() @MaxLength(120) label!: string;
-  @IsString() @MaxLength(20) kind!: string;
+  @IsString() @MaxLength(32) kind!: string;
   @IsString() @MaxLength(120) placeholder!: string;
+  /** Field-setting panel: style, choices, conditions, and the advance toggles. */
+  @IsOptional() @IsString() @MaxLength(4000) config?: string;
 }
 
 export class FormSectionDto {
   @IsString() @MaxLength(40) id!: string;
   @IsString() @MaxLength(120) title!: string;
   @IsBoolean() required!: boolean;
+  /** Screen-setting panel: style, visibility, page break, and conditions. */
+  @IsOptional() @IsString() @MaxLength(4000) config?: string;
   @IsArray() @ValidateNested({ each: true }) @Type(() => FormFieldDto) fields!: FormFieldDto[];
 }
 

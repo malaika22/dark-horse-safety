@@ -386,10 +386,28 @@ export class SettingsController {
     return this.settings.formLibrary(category);
   }
 
+  @Get('forms/templates/:id')
+  @ApiOperation({ summary: 'Form template detail, with its rules, submissions, and mobile copies' })
+  formTemplate(@Param('id') id: string) {
+    return this.settings.formTemplate(id);
+  }
+
   @Get('forms/submissions')
   @ApiOperation({ summary: 'Form submissions' })
   formSubmissions(@Query('q') q?: string, @Query('review') review?: string) {
     return this.settings.formSubmissions(q, review);
+  }
+
+  @Get('forms/documents')
+  @ApiOperation({ summary: 'Printed form documents' })
+  formDocuments() {
+    return this.settings.formDocuments();
+  }
+
+  @Get('forms/documents/:id')
+  @ApiOperation({ summary: 'One printed form, including a mobile submission when the id matches' })
+  formDocument(@Param('id') id: string) {
+    return this.settings.formDocument(id);
   }
 
   @Post('forms/submissions/mark-reviewed')

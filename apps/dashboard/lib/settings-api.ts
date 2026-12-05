@@ -205,7 +205,10 @@ export const settingsApi = {
   onCallRules: () => api.get<{ data: OnCallRules }>("/settings/on-call-rules"),
   saveOnCallRules: (body: OnCallRules) => api.put<{ data: OnCallRules }>("/settings/on-call-rules", body),
   formLibrary: (category?: string) => api.get<{ data: FormLibraryPage }>(`/settings/forms/library${query({ category })}`),
+  formTemplate: (id: string) => api.get<{ data: FormTemplateDetail }>(`/settings/forms/templates/${encodeURIComponent(id)}`),
   formSubmissions: (params: { q?: string; review?: string }) => api.get<{ data: FormSubmissionsPage }>(`/settings/forms/submissions${query(params)}`),
+  formDocuments: () => api.get<{ data: { items: Array<{ id: string; title: string; kicker: string }> } }>("/settings/forms/documents"),
+  formDocument: (id: string) => api.get<{ data: FormDocument }>(`/settings/forms/documents/${encodeURIComponent(id)}`),
   markSubmissionsReviewed: () => api.post<{ data: FormSubmissionsPage }>("/settings/forms/submissions/mark-reviewed", {}),
   formRules: (params: { q?: string; windows?: string }) => api.get<{ data: { items: FormRule[] } }>(`/settings/forms/rules${query(params)}`),
   archivedForms: (params: { q?: string; windows?: string }) => api.get<{ data: { items: ArchivedForm[] } }>(`/settings/forms/archived${query(params)}`),
@@ -531,7 +534,80 @@ export type OnCallRules = {
   notifyBeforeShift: boolean;
 };
 
-export type FormTemplate = { id: string; name: string; category: string; submissions: number };
+export type FormDocumentField = { label: string; value: string };
+export type FormDocumentSection =
+  | { kind: "fields"; title?: string; columns?: 2 | 3; fields: FormDocumentField[] }
+  | { kind: "table"; title?: string; columns: string[]; rows: string[][] }
+  | { kind: "pictures"; title?: string; count: number }
+  | { kind: "signature"; name: string; role: string; extra?: FormDocumentField[] }
+  | { kind: "checks"; title: string; columns: Array<{ title: string; status?: string; items: string[] }> }
+  | { kind: "note"; label: string; value: string };
+export type FormDocument = { id: string; title: string; kicker: string; sections: FormDocumentSection[] };
+
+const FORM_PRINTS: Record<string, string> = {
+  "JOB SAFETY ANALYSIS": "job-safety-analysis",
+  "PERMIT TO WORK": "permit-to-work",
+  "AIR QUALITY TESTING": "gas-sampling",
+  "BBS STOP CARD": "bbs-stop-card",
+  "INCIDENT INVESTIGATION": "incident-investigation",
+  "NOISE EXPOSURE MONITORING": "noise-exposure",
+  "RENTAL EQUIPMENT REPORT": "rental-equipment",
+  "RIG INSPECTION": "rig-inspection",
+  "FIRE EXTINGUISHER INSPECTION": "fire-extinguisher",
+  "CUSTOMER OWNED EQUIPMENT INSPECTION": "customer-equipment",
+  "SALES TICKET": "sales-ticket",
+  "VENDOR PURCHASE ORDER": "vendor-po",
+  "MONITOR INSPECTION": "monitor-inspection",
+  "GAS SAMPLING & MONITORING REPORT": "gas-sampling",
+  "AIR QUALITY TESTING REPORT": "gas-sampling",
+  "CALIBRATION REPORT": "calibration-report",
+};
+
+export function formPrintPath(nameOrNumber: string) {
+  const known = FORM_PRINTS[nameOrNumber.trim().toUpperCase()];
+  return `/settings/forms/builder/print/${encodeURIComponent(known ?? nameOrNumber)}`;
+}
+
+export function formTemplatePath(name: string) {
+  const known = FORM_PRINTS[name.trim().toUpperCase()];
+  const slug = known ?? name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+  return `/settings/forms/builder/template/${slug}`;
+}
+
+export function formTemplateImage(name: string) {
+  const known = FORM_PRINTS[name.trim().toUpperCase()];
+  return known ? `/form-templates/${known}.png` : null;
+}
+
+export type FormTemplate = { id: string; name: string; category: string; submissions: number; image?: string | null; templateId?: string | null };
+
+export type FormTemplateDetail = {
+  id: string;
+  name: string;
+  title: string;
+  category: string;
+  version: string;
+  source: string;
+  status: string;
+  ownerModule: string;
+  jobTypes: string;
+  mobileEnabled: string;
+  payrollBlocking: string;
+  approvalRequired: string;
+  billingImpact: string;
+  submissionsThisCycle: number;
+  filingsNote: string | null;
+  autoUpdates: string;
+  flow: string;
+  image: string | null;
+  whereUsed: string;
+  rules: FormRule[];
+  versions: Array<{ version: string; note: string; when: string; current: boolean }>;
+  permissions: Array<{ action: string; who: string }>;
+  filings: Array<{ id: string; submittedLabel: string; formNumber: string; workOrder: string; customer: string; submittedBy: string; review: string; source: string }>;
+  submissions: FormSubmission[];
+  mobile: Array<{ id: string; code: string; formType: string; customer: string; submittedBy: string; submittedLabel: string; review: string; source: string }>;
+};
 export type FormLibraryPage = {
   items: FormTemplate[];
   summary: { activeTemplates: number; submissions: number; missingRequired: number; failedImports: number; pendingReview: number };
@@ -571,9 +647,9 @@ export type ArchivedForm = {
   reason: string;
   window: string;
 };
-export type FormField = { id: string; label: string; kind: string; placeholder: string };
-export type FormSection = { id: string; title: string; required: boolean; fields: FormField[] };
-export type FormDraft = { title: string; sections: FormSection[] };
+export type FormField = { id: string; label: string; kind: string; placeholder: string; config?: string };
+export type FormSection = { id: string; title: string; required: boolean; config?: string; fields: FormField[] };
+export type FormDraft = { title: string; sections: FormSection[]; mobileCode?: string };
 
 export type NotificationPreference = {
   id: string;

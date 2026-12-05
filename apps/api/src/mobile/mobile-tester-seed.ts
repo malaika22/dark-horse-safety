@@ -19,6 +19,7 @@ import {
   OnCallStatus,
   OnCallZone,
   PayCycleStatus,
+  Prisma,
   PrismaClient,
   SafetyFormStatus,
   SafetySubmissionStatus,
@@ -872,6 +873,45 @@ function personLabel(employee: { firstName: string; lastName: string; displayNam
   return employee.displayName?.trim() || `${employee.firstName} ${employee.lastName}`.trim();
 }
 
+function prismaCode(error: unknown) {
+  return error instanceof Prisma.PrismaClientKnownRequestError ? error.code : '';
+}
+
+async function createEmployeeForUser(prisma: PrismaClient, user: { id: string; email: string | null; phone: string | null; firstName: string | null; lastName: string | null }) {
+  const firstName = user.firstName?.trim() || 'Field';
+  const lastName = user.lastName?.trim() || 'User';
+  return prisma.employee.create({
+    data: {
+      code: await nextEmpCode(prisma),
+      firstName,
+      lastName,
+      displayName: `${firstName} ${lastName}`,
+      roleTitle: 'Field Technician',
+      email: user.email,
+      phone: user.phone,
+      userId: user.id,
+      mobileAppAccess: true,
+      status: EmployeeStatus.ACTIVE,
+    },
+  });
+}
+
+/** The handoff cleanup can remove a demo employee while this seed is linking it. */
+async function employeeStillThere(prisma: PrismaClient, user: { id: string; email: string | null; phone: string | null; firstName: string | null; lastName: string | null }, employeeId: string | null) {
+  const row = employeeId ? await prisma.employee.findUnique({ where: { id: employeeId } }) : null;
+  if (row) return row;
+  const linked = await prisma.employee.findUnique({ where: { userId: user.id } });
+  if (linked) return linked;
+  try {
+    return await createEmployeeForUser(prisma, user);
+  } catch (error) {
+    if (prismaCode(error) !== 'P2002') throw error;
+    const again = await prisma.employee.findUnique({ where: { userId: user.id } });
+    if (again) return again;
+    throw error;
+  }
+}
+
 /** Copy the mobile GET sample onto one account. Existing rows are left in place. */
 async function seedOneUser(prisma: PrismaClient, userId: string) {
   const user = await prisma.user.findUnique({ where: { id: userId } });
@@ -884,58 +924,49 @@ async function seedOneUser(prisma: PrismaClient, userId: string) {
     });
     if (byEmail && (!byEmail.userId || byEmail.userId === user.id)) employee = byEmail;
   }
-  if (!employee) {
-    const firstName = user.firstName?.trim() || 'Field';
-    const lastName = user.lastName?.trim() || 'User';
-    employee = await prisma.employee.create({
-      data: {
-        code: await nextEmpCode(prisma),
-        firstName,
-        lastName,
-        displayName: `${firstName} ${lastName}`,
-        roleTitle: 'Field Technician',
-        email: user.email,
-        phone: user.phone,
-        userId: user.id,
-        mobileAppAccess: true,
-        status: EmployeeStatus.ACTIVE,
-      },
-    });
-  }
+  if (!employee) employee = await createEmployeeForUser(prisma, user);
 
   const supervisor = await prisma.employee.findUnique({ where: { code: 'EMP-1001' }, select: { id: true } });
+  const currentBoss = employee.supervisorId
+    ? await prisma.employee.findUnique({ where: { id: employee.supervisorId }, select: { id: true } })
+    : null;
   const truck = employee.assignedTruck?.trim();
   const gear = truck
     ? await prisma.fleetCalibration.count({ where: { parentTruck: { equals: truck, mode: 'insensitive' }, archivedAt: null } })
     : 0;
   const ppe = Array.isArray(employee.ppeIssued) ? employee.ppeIssued : [];
   const held = Array.isArray(employee.assignedEquipment) ? employee.assignedEquipment : [];
-  employee = await prisma.employee.update({
-    where: { id: employee.id },
-    data: {
-      userId: user.id,
-      mobileAppAccess: true,
-      archivedAt: null,
-      email: employee.email ?? user.email,
-      crew: employee.crew ?? 'Permian North Crew',
-      supervisorId: employee.supervisorId ?? supervisor?.id,
-      assignedTruck: gear > 0 ? truck : 'TRK-42',
-      ppeIssued: ppe.length ? undefined : ['HARD HAT', 'FR COVERALLS', 'STEEL TOES'],
-      assignedEquipment: held.length ? undefined : ['4-GAS MONITOR', 'H2S MONITOR'],
-      ptoBalance: 40,
-      ptoAnnual: 80,
-      ptoUsed: 24,
-      ptoScheduled: 16,
-      sickBalance: 16,
-      sickAnnual: 40,
-      sickUsed: 8,
-      holidayBalance: 8,
-      holidayObserved: 8,
-      holidayTaken: 0,
-      emergencyContactName: employee.emergencyContactName ?? 'Site desk',
-      emergencyContactPhone: employee.emergencyContactPhone ?? '(432) 555-0190',
-    },
-  });
+  const patch = {
+    userId: user.id,
+    mobileAppAccess: true,
+    archivedAt: null,
+    email: employee.email ?? user.email,
+    crew: employee.crew ?? 'Permian North Crew',
+    supervisorId: currentBoss?.id ?? supervisor?.id ?? null,
+    assignedTruck: gear > 0 ? truck : 'TRK-42',
+    ppeIssued: ppe.length ? undefined : ['HARD HAT', 'FR COVERALLS', 'STEEL TOES'],
+    assignedEquipment: held.length ? undefined : ['4-GAS MONITOR', 'H2S MONITOR'],
+    ptoBalance: 40,
+    ptoAnnual: 80,
+    ptoUsed: 24,
+    ptoScheduled: 16,
+    sickBalance: 16,
+    sickAnnual: 40,
+    sickUsed: 8,
+    holidayBalance: 8,
+    holidayObserved: 8,
+    holidayTaken: 0,
+    emergencyContactName: employee.emergencyContactName ?? 'Site desk',
+    emergencyContactPhone: employee.emergencyContactPhone ?? '(432) 555-0190',
+  };
+  const target = await employeeStillThere(prisma, user, employee.id);
+  try {
+    employee = await prisma.employee.update({ where: { id: target.id }, data: patch });
+  } catch (error) {
+    if (prismaCode(error) !== 'P2025') throw error;
+    const replaced = await employeeStillThere(prisma, user, null);
+    employee = await prisma.employee.update({ where: { id: replaced.id }, data: patch });
+  }
 
   await prisma.mobileProfile.upsert({
     where: { userId: user.id },

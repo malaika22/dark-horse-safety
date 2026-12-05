@@ -3,6 +3,9 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ACCESS_ROLE_DEFS, ACCESS_TEAMS, ACCESS_USERS, ROLE_CHANGED_DRAWER, TEAM_PROFILES, buildAuditEvents } from './access.defaults';
 import { ARCHIVED_CANVASES, DATA_INTEGRATIONS, FORM_DRAFT, FORM_LIBRARY_STAT, FORM_RULES, FORM_SUBMISSIONS, FORM_TEMPLATES, NOTIFICATION_PREFERENCES, ON_CALL_RULES } from './forms.defaults';
+import { FORM_DOCUMENTS, documentFromSubmission, emptyFormDocument, formDocumentById, scalarFields } from './form-documents.data';
+import { handoffFilingsFor, handoffTemplateCounts } from './form-handoff.filings';
+import { FORM_TEMPLATE_PROFILES, TEMPLATE_FILINGS, TEMPLATE_PERMISSIONS, TEMPLATE_VERSIONS, formTemplateById, ruleMatchesTemplate } from './form-templates.data';
 import {
   DEVICE_EXTRAS,
   MARTINEZ_QUEUE,
@@ -1230,8 +1233,129 @@ export class SettingsService {
       where: category && category !== 'ALL' ? { category } : undefined,
       orderBy: { sortOrder: 'asc' },
     });
-    const activeTemplates = await this.prisma.formTemplate.count();
-    return { data: { items, summary: { activeTemplates, submissions: stat?.submissions ?? 0, missingRequired: stat?.missingRequired ?? 0, failedImports: stat?.failedImports ?? 0, pendingReview: stat?.pendingReview ?? 0 } } };
+    for (const profile of FORM_TEMPLATE_PROFILES) {
+      if (items.some((row) => row.name.toUpperCase() === profile.name)) continue;
+      if (category && category !== 'ALL' && category !== profile.category) continue;
+      items.push({
+        id: profile.id,
+        name: profile.name,
+        category: profile.category,
+        submissions: profile.submissionsThisCycle,
+        sortOrder: 100 + items.length,
+      });
+    }
+    const activeTemplates = items.length;
+    const seededCounts = await handoffTemplateCounts(this.prisma);
+    return {
+      data: {
+        items: items.map((row) => {
+          const profile = formTemplateById(row.name);
+          const seeded = profile ? seededCounts.get(profile.id) : undefined;
+          return {
+            ...row,
+            submissions: seeded ? seeded : row.submissions,
+            image: profile?.image ?? null,
+            templateId: profile?.id ?? null,
+          };
+        }),
+        summary: { activeTemplates, submissions: stat?.submissions ?? 0, missingRequired: stat?.missingRequired ?? 0, failedImports: stat?.failedImports ?? 0, pendingReview: stat?.pendingReview ?? 0 },
+      },
+    };
+  }
+
+  async formTemplate(id: string) {
+    await this.ensure();
+    const profile = formTemplateById(id);
+    const stored = profile
+      ? await this.prisma.formTemplate.findFirst({ where: { name: { equals: profile.name, mode: 'insensitive' } } })
+      : await this.prisma.formTemplate.findFirst({ where: { name: { equals: decodeURIComponent(id).replace(/-/g, ' '), mode: 'insensitive' } } });
+    if (!profile && !stored) throw new NotFoundException('Form template not found');
+    const name = profile?.name ?? stored!.name;
+    const title = profile?.title ?? stored!.name;
+    const tokens = profile?.tokens ?? [name];
+    const names = [...new Set([name, title])];
+    const [submissions, rules, mobile] = await Promise.all([
+      this.prisma.formSubmission.findMany({
+        where: { OR: names.map((formType) => ({ formType: { equals: formType, mode: 'insensitive' } })) },
+        orderBy: { sortOrder: 'asc' },
+      }),
+      this.prisma.settingsFormRule.findMany({ orderBy: { sortOrder: 'asc' } }),
+      this.prisma.safetyFormSubmission.findMany({
+        where: { OR: tokens.map((token) => ({ form: { OR: [{ title: { contains: token, mode: 'insensitive' } }, { code: { contains: token, mode: 'insensitive' } }] } })) },
+        include: { form: { select: { title: true, code: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 25,
+      }),
+    ]);
+    const seeded = profile ? await handoffFilingsFor(this.prisma, profile.id) : null;
+    const designed = TEMPLATE_FILINGS[profile?.id ?? ''] ?? submissions.map((row) => ({
+      id: row.id,
+      submittedLabel: row.submittedLabel,
+      formNumber: row.formNumber,
+      workOrder: row.linked,
+      customer: row.customer,
+      submittedBy: row.submittedBy,
+      review: row.review,
+      source: row.source,
+    }));
+    const filed = seeded?.filings.length ? seeded.filings : designed;
+    const filings = [
+      ...filed,
+      ...mobile
+        .filter((row) => !filed.some((item) => item.formNumber === row.code))
+        .map((row) => ({
+          id: row.id,
+          submittedLabel: (row.submittedAt ?? row.createdAt).toISOString().slice(0, 10),
+          formNumber: row.code,
+          workOrder: row.workOrderCode || '—',
+          customer: row.customerName || '—',
+          submittedBy: row.submittedByName || '—',
+          review: row.status,
+          source: 'MOBILE',
+        })),
+    ];
+    return {
+      data: {
+        id: profile?.id ?? stored!.id,
+        name,
+        title,
+        category: profile?.category ?? stored!.category,
+        version: profile?.version ?? 'V1.0',
+        source: profile?.source ?? 'INTERNAL',
+        status: profile?.status ?? 'PUBLISHED',
+        ownerModule: profile?.ownerModule ?? stored!.category,
+        jobTypes: profile?.jobTypes ?? stored!.category,
+        mobileEnabled: profile?.mobileEnabled ?? 'YES',
+        payrollBlocking: profile?.payrollBlocking ?? 'NO',
+        approvalRequired: profile?.approvalRequired ?? 'NO',
+        billingImpact: profile?.billingImpact ?? 'NO',
+        submissionsThisCycle: seeded?.count || profile?.submissionsThisCycle || stored!.submissions,
+        filingsNote: seeded?.count
+          ? `${seeded.count.toLocaleString('en-US')} ON FILE FROM THE HANDOFF · SHOWING THE ${seeded.filings.length} MOST RECENT`
+          : null,
+        autoUpdates: profile?.autoUpdates ?? stored!.category,
+        flow: profile?.flow ?? stored!.category,
+        image: profile?.image ?? null,
+        whereUsed: `ATTACHED AUTOMATICALLY THROUGH REQUIRED FORM RULES AND SHOWN ON THE TECHNICIAN'S WORK ORDER. SUBMISSIONS FLOW INTO ${profile?.flow ?? stored!.category}.`,
+        rules: profile?.showAllRules ? rules : rules.filter((rule) => ruleMatchesTemplate(rule.forms, tokens)),
+        versions: TEMPLATE_VERSIONS[profile?.id ?? ''] ?? [
+          { version: profile?.version ?? 'V1.0', note: `CURRENT — ${profile?.status ?? 'PUBLISHED'}`, when: 'JUN 1, 2026 · C. HOLLIS', current: true },
+        ],
+        permissions: TEMPLATE_PERMISSIONS,
+        filings,
+        submissions,
+        mobile: mobile.map((row) => ({
+          id: row.id,
+          code: row.code,
+          formType: row.form.title,
+          customer: row.customerName || '—',
+          submittedBy: row.submittedByName || '—',
+          submittedLabel: (row.submittedAt ?? row.createdAt).toISOString().slice(0, 10),
+          review: row.status,
+          source: 'MOBILE',
+        })),
+      },
+    };
   }
 
   async formSubmissions(q?: string, review?: string) {
@@ -1250,6 +1374,51 @@ export class SettingsService {
     const items = await this.prisma.formSubmission.findMany({ where, orderBy: { sortOrder: 'asc' } });
     const rejected = await this.prisma.formSubmission.count({ where: { review: 'REJECTED' } });
     return { data: { items, rejected } };
+  }
+
+  formDocuments() {
+    return { data: { items: FORM_DOCUMENTS.map((row) => ({ id: row.id, title: row.title, kicker: row.kicker })) } };
+  }
+
+  async formDocument(id: string) {
+    const known = formDocumentById(decodeURIComponent(id));
+    if (known) return { data: known };
+    await this.ensure();
+    const submission = await this.prisma.formSubmission.findFirst({
+      where: {
+        OR: [
+          { formNumber: { equals: id, mode: 'insensitive' } },
+          { formType: { equals: id.replace(/-/g, ' '), mode: 'insensitive' } },
+        ],
+      },
+    });
+    if (submission) return { data: documentFromSubmission(submission) };
+    const mobile = await this.prisma.safetyFormSubmission.findFirst({
+      where: { OR: [{ id }, { code: { equals: id, mode: 'insensitive' } }] },
+      include: { form: { select: { title: true } } },
+    });
+    if (mobile) {
+      const extra = [
+        ...scalarFields(mobile.meta),
+        ...scalarFields(mobile.values),
+        ...(mobile.workOrderCode ? [{ label: 'WORK ORDER', value: mobile.workOrderCode }] : []),
+        ...(mobile.locationLabel ? [{ label: 'LOCATION', value: mobile.locationLabel }] : []),
+      ];
+      return {
+        data: documentFromSubmission(
+          {
+            formType: mobile.form.title,
+            formNumber: mobile.code,
+            customer: mobile.customerName || '—',
+            submittedBy: mobile.submittedByName || '—',
+            submittedLabel: (mobile.submittedAt ?? mobile.createdAt).toISOString().slice(0, 10),
+            review: mobile.status,
+          },
+          extra,
+        ),
+      };
+    }
+    return { data: emptyFormDocument(id) };
   }
 
   async markSubmissionsReviewed() {
@@ -1321,11 +1490,54 @@ export class SettingsService {
       update: { title: dto.title, sectionsJson: JSON.stringify(dto.sections) },
       create: { id: 'current', title: dto.title, sectionsJson: JSON.stringify(dto.sections) },
     });
-    const count = await this.prisma.formTemplate.count();
-    await this.prisma.formTemplate.create({
-      data: { name: dto.title.trim().toUpperCase() || 'UNTITLED FORM', category: 'OPERATIONS', submissions: 0, sortOrder: count + 1 },
+    const name = dto.title.trim().toUpperCase() || 'UNTITLED FORM';
+    const existing = await this.prisma.formTemplate.findFirst({ where: { name } });
+    if (!existing) {
+      const count = await this.prisma.formTemplate.count();
+      await this.prisma.formTemplate.create({ data: { name, category: 'OPERATIONS', submissions: 0, sortOrder: count + 1 } });
+    }
+    const mobileCode = await this.publishBuilderForm(name, dto.sections);
+    return { data: { ...row, sections: dto.sections, mobileCode } };
+  }
+
+  /** The generated canvas becomes a mobile form the technician can open. */
+  private async publishBuilderForm(title: string, sections: FormDraftDto['sections']) {
+    const slug = title.replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'FORM';
+    const code = `SF-${slug}`;
+    const definition = sections.map((section) => {
+      const screen = readBuilderConfig(section.config);
+      return {
+        id: section.id,
+        title: section.title,
+        required: section.required,
+        style: screen.style,
+        showFieldsOnPdf: screen.showFieldsOnPdf,
+        showFieldsOnWeb: screen.showFieldsOnWeb,
+        showScreenName: screen.showScreenName,
+        pageBreakAfter: screen.pageBreakAfter,
+        conditions: screen.conditions,
+        fields: section.fields.map((field) => {
+          const settings = readBuilderConfig(field.config);
+          return {
+            id: field.id,
+            type: MOBILE_FIELD_TYPE[field.kind] ?? 'TEXT',
+            label: field.label,
+            placeholder: field.placeholder,
+            required: Boolean(settings.required),
+            options: Array.isArray(settings.choices) ? settings.choices : [],
+            style: settings.style,
+            conditions: settings.conditions,
+          };
+        }),
+      };
     });
-    return { data: { ...row, sections: dto.sections } };
+    const payload = definition as Prisma.InputJsonValue;
+    await this.prisma.safetyForm.upsert({
+      where: { code },
+      update: { title, status: 'ACTIVE', definition: payload },
+      create: { code, title, status: 'ACTIVE', version: 'V1.0', definition: payload },
+    });
+    return code;
   }
 
   private async writeAudit(entry: { actor: string; action: string; target: string; detail: string; type: string; result: string; severity: string }) {
@@ -1339,5 +1551,39 @@ export class SettingsService {
         sortOrder: 0,
       },
     });
+  }
+}
+
+const MOBILE_FIELD_TYPE: Record<string, string> = {
+  TEXT: 'TEXT',
+  NUMBER: 'NUMBER',
+  'STATIC TEXT': 'STATIC_TEXT',
+  CALCULATOR: 'CALCULATOR',
+  RATING: 'RATING',
+  DROPDOWNS: 'DROPDOWN',
+  DROPDOWN: 'DROPDOWN',
+  'SINGLE CHOICE': 'SINGLE_CHOICE',
+  CHOICE: 'SINGLE_CHOICE',
+  'MULTIPLE CHOICES': 'MULTIPLE_CHOICES',
+  PHOTO: 'PHOTO',
+  SIGNATURE: 'SIGNATURE',
+  DRAWING: 'DRAWING',
+  'STATIC IMAGE': 'STATIC_IMAGE',
+  DATE: 'DATE',
+  TIME: 'TIME',
+  GPS: 'GPS',
+  CHECKBOX: 'CHECKBOX',
+  LINK: 'LINK',
+  MIRROR: 'MIRROR',
+  BARCODE: 'BARCODE',
+};
+
+function readBuilderConfig(raw?: string): Record<string, unknown> {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {};
+  } catch {
+    return {};
   }
 }

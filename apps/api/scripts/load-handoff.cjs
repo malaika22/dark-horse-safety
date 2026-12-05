@@ -82,9 +82,24 @@ async function batches(rows, size, write) {
   }
 }
 
+/** This local database is WIN1252, so drop characters it cannot store. */
+function storable(value) {
+  if (typeof value === 'string') return value.replace(/[^\u0000-\u00FF]/g, '');
+  if (Array.isArray(value)) return value.map(storable);
+  if (value && typeof value === 'object' && !(value instanceof Date)) {
+    const out = {};
+    for (const [key, item] of Object.entries(value)) out[key] = storable(item);
+    return out;
+  }
+  return value;
+}
+
 async function insertRecords(prisma, dataset, rows, size = 20) {
   await batches(rows, size, async (chunk) => {
-    await prisma.handoffRecord.createMany({ data: chunk.map((row) => ({ dataset, recordKey: row.recordKey, payload: row.payload })), skipDuplicates: true });
+    await prisma.handoffRecord.createMany({
+      data: chunk.map((row) => ({ dataset, recordKey: storable(String(row.recordKey)), payload: storable(row.payload) })),
+      skipDuplicates: true,
+    });
   });
 }
 
@@ -196,7 +211,11 @@ async function main() {
   const prisma = new PrismaClient();
   const counts = {};
   try {
-    await removeExcluded(prisma);
+    if (process.env.HANDOFF_FILL_GAPS === '1') {
+      console.log('Filling missing handoff rows and leaving the rows already loaded');
+    } else {
+      await removeExcluded(prisma);
+    }
     const done = await prisma.handoffLoad.findUnique({ where: { id: 'handoff' } });
     if (done?.version === VERSION) {
       console.log(`Handoff ${VERSION} already loaded`);
@@ -205,6 +224,7 @@ async function main() {
     console.log(`Loading DHS handoff ${VERSION} from ${root}`);
     console.log('Leaving out photo files, CSV copies, docs, the checksum file, the ledger, DHS-4055, and unconfirmed aliases');
 
+    console.log('Employees and payroll checks');
     const payroll = readJson(root, 'seeds/dhs_employee_payroll_seed.json');
     const people = new Map();
     for (const row of payroll) {
@@ -224,7 +244,7 @@ async function main() {
         mobileAppAccess: true,
       };
     });
-    await prisma.employee.createMany({ data: employeeRows, skipDuplicates: true });
+    await prisma.employee.createMany({ data: employeeRows.map(storable), skipDuplicates: true });
     const employeeIds = new Map();
     for (const row of await prisma.employee.findMany({ where: { code: { startsWith: 'PAY-' } }, select: { id: true, displayName: true } })) {
       if (row.displayName) employeeIds.set(row.displayName, row.id);
@@ -236,6 +256,7 @@ async function main() {
     counts.employees = employeeRows.length;
     counts.payrollChecks = payroll.length;
 
+    console.log('Customers, locations, fleet, and work orders');
     let orders = readJson(root, 'seeds/dhs_seed.json');
     const customers = new Map();
     customers.set('UNASSIGNED', { code: 'UNASSIGNED', name: 'Unassigned customer', status: 'ACTIVE' });
@@ -253,7 +274,7 @@ async function main() {
         });
       }
     }
-    await prisma.customer.createMany({ data: [...customers.values()], skipDuplicates: true });
+    await prisma.customer.createMany({ data: [...customers.values()].map(storable), skipDuplicates: true });
     const customerIds = new Map();
     for (const row of await prisma.customer.findMany({ select: { id: true, code: true } })) customerIds.set(row.code, row.id);
     counts.customers = customers.size;
@@ -276,7 +297,7 @@ async function main() {
         status: 'ACTIVE',
       });
     }
-    await batches(locationRows, 200, (chunk) => prisma.location.createMany({ data: chunk, skipDuplicates: true }));
+    await batches(locationRows, 200, (chunk) => prisma.location.createMany({ data: chunk.map(storable), skipDuplicates: true }));
     const locationIds = new Map();
     for (const row of await prisma.location.findMany({ where: { code: { startsWith: 'LOC-' } }, select: { id: true, code: true } })) {
       locationIds.set(row.code, row.id);
@@ -284,8 +305,11 @@ async function main() {
     counts.locations = locationRows.length;
 
     const fleet = readJson(root, 'seeds/dhs_fleet_seed.json').filter(keptAsset);
+    if (process.env.HANDOFF_FILL_GAPS === '1') {
+      await prisma.handoffRecord.deleteMany({ where: { dataset: 'fleet_asset' } });
+    }
     await batches(fleet, 50, (chunk) => prisma.fleetAssetProfile.createMany({
-      data: chunk.map((row) => ({ assetCode: row.asset_number, profile: row })),
+      data: chunk.map((row) => ({ assetCode: storable(row.asset_number), profile: storable(row) })),
       skipDuplicates: true,
     }));
     await insertRecords(prisma, 'fleet_asset', fleet.map((row) => ({ recordKey: row.asset_number, payload: row })));
@@ -313,7 +337,7 @@ async function main() {
       });
       handoffOrders.push({ recordKey: String(order.submission_number), payload: order });
     }
-    await batches(workRows, 200, (chunk) => prisma.workOrder.createMany({ data: chunk, skipDuplicates: true }));
+    await batches(workRows, 200, (chunk) => prisma.workOrder.createMany({ data: chunk.map(storable), skipDuplicates: true }));
     await insertRecords(prisma, 'work_order', handoffOrders);
     counts.workOrders = workRows.length;
 
@@ -363,12 +387,13 @@ async function main() {
         });
       }
     }
-    await batches(tickets, 200, (chunk) => prisma.salesTicket.createMany({ data: chunk, skipDuplicates: true }));
-    await batches(assignments, 200, (chunk) => prisma.dispatchAssignment.createMany({ data: chunk }));
+    await batches(tickets, 200, (chunk) => prisma.salesTicket.createMany({ data: chunk.map(storable), skipDuplicates: true }));
+    await batches(assignments, 200, (chunk) => prisma.dispatchAssignment.createMany({ data: chunk.map(storable) }));
     counts.salesTickets = tickets.length;
     counts.assignments = assignments.length;
     orders = null;
 
+    console.log('Safety, compliance, training, time, and media');
     const safety = readJson(root, 'seeds/dhs_safety_seed.json');
     await insertRecords(prisma, 'incident', (safety.incidents || []).map((row) => ({ recordKey: String(row.incident_id), payload: row })));
     await insertRecords(prisma, 'bbs', (safety.bbs_observations || []).map((row) => ({ recordKey: String(row.observation_id), payload: row })));
@@ -400,7 +425,7 @@ async function main() {
         });
       }
     }
-    await batches(certs, 200, (chunk) => prisma.trainingCertificate.createMany({ data: chunk }));
+    await batches(certs, 200, (chunk) => prisma.trainingCertificate.createMany({ data: chunk.map(storable) }));
     counts.trainingPeople = training.length;
     counts.certifications = certs.length;
 
@@ -426,7 +451,7 @@ async function main() {
         adminNote: 'HANDOFF',
       });
     }
-    await batches(offRows, 200, (chunk) => prisma.timeOffRequest.createMany({ data: chunk }));
+    await batches(offRows, 200, (chunk) => prisma.timeOffRequest.createMany({ data: chunk.map(storable) }));
     await insertRecords(prisma, 'time_off', timeOff.map((row) => ({ recordKey: `${row.submission_number}|${row.start_date}`, payload: row })));
     counts.timeOff = offRows.length;
 
@@ -460,7 +485,7 @@ async function main() {
         jobSiteLabel: 'HANDOFF',
       });
     }
-    await batches(entryRows, 200, (chunk) => prisma.timeEntry.createMany({ data: chunk }));
+    await batches(entryRows, 200, (chunk) => prisma.timeEntry.createMany({ data: chunk.map(storable) }));
     await insertRecords(prisma, 'timesheet', sheets.map((row) => ({ recordKey: String(row.entry_id), payload: row })));
     counts.timesheets = entryRows.length;
 

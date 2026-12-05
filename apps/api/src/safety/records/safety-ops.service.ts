@@ -7,6 +7,7 @@ import {
   rootCauseSeed,
   safetyDashboardSeed,
   talkSeed,
+  type AuditRecord,
 } from './safety-ops.data';
 import { permitSeed, type PermitRecord } from './permits.data';
 import { handoffAudits, handoffPermits } from './handoff-safety.loader';
@@ -14,6 +15,15 @@ import { handoffAudits, handoffPermits } from './handoff-safety.loader';
 let actions = correctiveSeed();
 let permits = [...permitSeed(), ...handoffPermits()];
 let audits = [...auditSeed(), ...handoffAudits()];
+let liveAudits = false;
+
+export function applyLiveSafetyOps(next: { permits?: PermitRecord[]; audits?: AuditRecord[] }) {
+  if (next.permits?.length) permits = next.permits;
+  if (next.audits?.length) {
+    audits = next.audits;
+    liveAudits = true;
+  }
+}
 let talks = talkSeed();
 let acks = acknowledgementSeed();
 let root = rootCauseSeed();
@@ -169,8 +179,17 @@ export class SafetyOpsService {
       if (sort === 'findings') return b.open - a.open;
       return Number(b.overdue) - Number(a.overdue) || a.dateOn.localeCompare(b.dateOn);
     });
+    const summary = liveAudits
+      ? {
+          openFindings: audits.reduce((sum, row) => sum + row.open, 0),
+          overdue: audits.filter((row) => row.overdue).length,
+          closed: audits.filter((row) => row.status === 'CLOSED').length,
+          audits: audits.length,
+          linked: audits.filter((row) => row.items.some((item) => item.action)).length,
+        }
+      : { openFindings: 3, overdue: 1, closed: 7, audits: 4, linked: 1 };
     return {
-      summary: { openFindings: 3, overdue: 1, closed: 7, audits: 4, linked: 1 },
+      summary,
       items,
       total: items.length,
     };
@@ -391,8 +410,9 @@ export class SafetyOpsService {
       items = items.filter((row) => text([row.id, row.wo, row.customer, row.submittedBy, row.location, row.reviewer].join(' ')).includes(q));
     }
     const total = items.length;
-    const review = items.filter((row) => row.source !== 'handoff');
-    const live = items.filter((row) => row.source === 'handoff').sort((a, b) => b.dateOn.localeCompare(a.dateOn) || a.id.localeCompare(b.id));
+    const liveSource = (row: PermitRecord) => row.source === 'handoff' || row.source === 'mobile';
+    const review = items.filter((row) => !liveSource(row));
+    const live = items.filter(liveSource).sort((a, b) => b.dateOn.localeCompare(a.dateOn) || a.id.localeCompare(b.id));
     const cap = q || chip || query.type || query.status || query.customer || query.reviewer ? 200 : 60;
     items = [...live.slice(0, cap), ...review];
     const summary = {

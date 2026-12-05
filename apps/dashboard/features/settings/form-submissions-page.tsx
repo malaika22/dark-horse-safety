@@ -1,13 +1,15 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { cn } from "@dark-horse-safety/ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { settingsApi, type FormSubmissionsPage } from "@/lib/settings-api";
+import { formPrintPath, settingsApi, type FormSubmissionsPage } from "@/lib/settings-api";
 import { fieldClass, SettingsPanel } from "./settings-frame";
 import { FormsShell } from "./forms-shell";
 
 export function FormSubmissionsPage() {
+  const router = useRouter();
   const [query, setQuery] = React.useState("");
   const [review, setReview] = React.useState("ALL");
   const [data, setData] = React.useState<FormSubmissionsPage | null>(null);
@@ -58,7 +60,7 @@ export function FormSubmissionsPage() {
           <span>Submitted</span><span>Form type</span><span>Form #</span><span>Customer / location</span><span>Submitted by</span><span>Att</span><span>Review</span><span>Source</span><span>Linked</span>
         </div>
         {data?.items.map((row) => (
-          <div key={row.id} className="grid min-w-[980px] grid-cols-[120px_1.2fr_110px_1.3fr_120px_50px_140px_90px_100px] items-center gap-2 border-b border-white/5 px-4 py-3 font-sans text-[11px] uppercase text-[#C8C8CC]">
+          <button key={row.id} type="button" onClick={() => router.push(formPrintPath(row.formNumber))} className="grid min-w-[980px] grid-cols-[120px_1.2fr_110px_1.3fr_120px_50px_140px_90px_100px] items-center gap-2 border-b border-white/5 px-4 py-3 text-left font-sans text-[11px] uppercase text-[#C8C8CC] hover:bg-white/5">
             <span>{row.submittedLabel}</span>
             <span className="text-[#FDFDFF]">{row.formType}</span>
             <span>{row.formNumber}</span>
@@ -68,7 +70,7 @@ export function FormSubmissionsPage() {
             <Review value={row.review} />
             <span className="w-fit rounded-full bg-[#14532D] px-2 py-1 text-[10px] text-[#86EFAC]">{row.source}</span>
             <span>{row.linked}</span>
-          </div>
+          </button>
         ))}
       </SettingsPanel>
     </FormsShell>

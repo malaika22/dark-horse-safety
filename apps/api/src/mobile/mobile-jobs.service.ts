@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, UnprocessableEntity
 import { Prisma } from '@prisma/client';
 import { linkedWorkOrderPhotos, linkedWorkOrderPhotosMap } from '../common/r2-media';
 import { PrismaService } from '../prisma/prisma.service';
+import { handoffCoverageForWorkOrder } from '../settings/form-handoff.filings';
 import { CloseoutDto, DeclineDto, JobsQuery, NoteDto, SalesTicketDto } from './dto/mobile.dto';
 import { MobileContext, dateOnly, haversineMeters, isoDate, num } from './mobile-context.service';
 import { MobileSettingsLink } from './mobile-settings-link.service';
@@ -145,22 +146,28 @@ export class MobileJobsService {
   /** CO-1 */
   async closeout(userId: string, id: string) {
     const { employee, a } = await this.own(userId, id);
-    const [entries, ticket, review, missing] = await Promise.all([
+    const [entries, ticket, review, missing, coverage] = await Promise.all([
       this.prisma.timeEntry.findMany({ where: { employeeId: employee.id, workOrderCode: a.workOrder.code } }),
       this.ticketFor(a.workOrderId, employee.id),
       this.prisma.closeoutReview.findUnique({ where: { workOrderId: a.workOrderId } }),
       this.requiredFormsMissing(a.workOrderId, a.workOrder.customerId),
+      handoffCoverageForWorkOrder(this.prisma, a.workOrder.code),
     ]);
+    const salesTicket = ticket
+      ? { id: ticket.id, code: ticket.code, status: ticket.status, amount: num(ticket.submittedValue) }
+      : coverage.salesTicket
+        ? { id: coverage.salesTicket.code, code: coverage.salesTicket.code, status: 'SUBMITTED', amount: null }
+        : null;
     const flagged = [
       ...missing.map((m) => ({ code: 'FORM_MISSING', message: `${m} not submitted` })),
-      ...(ticket ? [] : [{ code: 'SALES_TICKET_MISSING', message: 'Sales ticket not created' }]),
+      ...(salesTicket ? [] : [{ code: 'SALES_TICKET_MISSING', message: 'Sales ticket not created' }]),
     ];
     return {
       data: {
         workOrderCode: a.workOrder.code,
         status: review ? review.status : 'NOT_SUBMITTED',
         hoursWorked: entries.reduce((s, t) => s + num(t.hours), 0),
-        salesTicket: ticket ? { id: ticket.id, code: ticket.code, status: ticket.status, amount: num(ticket.submittedValue) } : null,
+        salesTicket,
         formsMissing: missing,
         flaggedItems: flagged,
         canSubmit: flagged.length === 0,

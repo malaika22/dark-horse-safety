@@ -1,7 +1,8 @@
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { isLinkedPhotoUrl, linkedWorkOrderPhotos, photosForForm } from '../common/r2-media';
 import { PrismaService } from '../prisma/prisma.service';
+import { handoffCoverageForWorkOrder, handoffCoversForm, handoffFilingById, woMatchKeys, type HandoffJobFiling } from '../settings/form-handoff.filings';
 import { MOBILE_FIELD_TYPES, fileFieldKeys, normalizeDefinition, validateValues } from './mobile-form-schema';
 import { AdditionalFormDto, AdditionalFormRespondDto, CorrectionResubmitDto, FormSubmitDto, FormsQuery } from './dto/mobile.dto';
 import { MobileContext, MobileActor } from './mobile-context.service';
@@ -24,6 +25,13 @@ export class MobileFormsService {
       orderBy: { updatedAt: 'desc' },
       take: 200,
     });
+    const owned = q.workOrderId
+      ? await this.prisma.workOrder.findFirst({
+          where: { id: q.workOrderId, dispatchAssignments: { some: { employeeId: e.id } } },
+          select: { code: true },
+        })
+      : null;
+    const handoff = owned ? await handoffCoverageForWorkOrder(this.prisma, owned.code) : { kinds: [] as string[], filings: [] as HandoffJobFiling[] };
     const required = new Set<string>();
     if (q.workOrderId) {
       const wo = await this.prisma.workOrder.findUnique({ where: { id: q.workOrderId } });
@@ -54,11 +62,25 @@ export class MobileFormsService {
 
     if (tab === 'SUBMITTED' || tab === 'DRAFT') {
       const want = subs.filter((s) => (tab === 'DRAFT' ? s.status === 'DRAFT' : s.status !== 'DRAFT'));
-      return {
-        data: { items: want.map((s) => ({ submissionId: s.id, code: s.code, formId: s.formId, status: s.status, workOrderCode: s.workOrderCode, submittedAt: s.submittedAt, updatedAt: s.updatedAt })) },
-      };
+      const mine = want.map((s) => ({ submissionId: s.id, code: s.code, formId: s.formId, status: s.status, workOrderCode: s.workOrderCode, submittedAt: s.submittedAt, updatedAt: s.updatedAt, source: 'MOBILE' }));
+      const filed = tab === 'SUBMITTED'
+        ? handoff.filings
+            .filter((row) => !mine.some((item) => item.code === row.code))
+            .map((row) => ({
+              submissionId: row.id,
+              code: row.code,
+              formId: forms.find((item) => handoffCoversForm(item.title, [row.kind]) || handoffCoversForm(item.code, [row.kind]))?.id ?? row.kind,
+              status: 'SUBMITTED',
+              workOrderCode: owned?.code ?? row.workOrderCode,
+              submittedAt: row.submittedAt,
+              updatedAt: row.submittedAt,
+              source: 'HANDOFF',
+            }))
+        : [];
+      return { data: { items: [...mine, ...filed] } };
     }
-    const pool = forms.filter((f) => !doneIds.has(f.id) && !draftIds.has(f.id));
+    const alreadyFiled = (item: (typeof forms)[number]) => handoff.kinds.length > 0 && (handoffCoversForm(item.title, handoff.kinds) || handoffCoversForm(item.code, handoff.kinds));
+    const pool = forms.filter((f) => !doneIds.has(f.id) && !draftIds.has(f.id) && !alreadyFiled(f));
     const items = pool.filter((f) => (tab === 'REQUIRED' ? isReq(f) : !isReq(f))).map(form);
     return { data: { items } };
   }
@@ -138,6 +160,7 @@ export class MobileFormsService {
    */
   async submission(userId: string, id: string) {
     const { employee } = await this.ctx.actor(userId);
+    if (id.startsWith('hf-')) return this.handoffSubmission(employee, id);
     const s = await this.ctx.mustFind(this.prisma.safetyFormSubmission.findFirst({ where: { id, submittedById: employee.id }, include: { form: true } }), 'Submission');
     const meta = (s.meta ?? {}) as { definition?: unknown; formVersion?: string };
     const current = normalizeDefinition(s.form.definition);
@@ -173,6 +196,81 @@ export class MobileFormsService {
         droppedKeys,
         values, meta: { ...rawMeta, hasSignature }, submittedAt: s.submittedAt,
         photos: photosForForm(jobPhotos, s.form.title),
+      },
+    };
+  }
+
+  private samePerson(employee: { firstName: string; lastName: string; displayName: string | null }, submittedBy: string | null) {
+    const raw = (submittedBy || '').toUpperCase();
+    if (!raw) return false;
+    const display = (employee.displayName || '').trim().toUpperCase();
+    const first = employee.firstName.trim().toUpperCase();
+    const last = employee.lastName.trim().toUpperCase();
+    if (display && (raw === display || raw.includes(display))) return true;
+    return Boolean(last && first && raw.includes(last) && (raw.includes(first) || raw.startsWith(`${first[0]}.`) || raw.startsWith(`${first[0]} `)));
+  }
+
+  /** A handoff filing on a job assigned to this technician, or one they submitted. */
+  private async handoffSubmission(employee: { id: string; firstName: string; lastName: string; displayName: string | null }, id: string) {
+    const row = await handoffFilingById(this.prisma, id);
+    if (!row) throw new NotFoundException('Submission');
+    const keys = woMatchKeys(row.workOrderCode);
+    const assigned = keys.length
+      ? await this.prisma.dispatchAssignment.findFirst({
+          where: { employeeId: employee.id, workOrder: { code: { in: keys } } },
+          select: { id: true },
+        })
+      : null;
+    if (!assigned && !this.samePerson(employee, row.submittedBy)) throw new NotFoundException('Submission');
+    const linked = await this.prisma.safetyForm.findFirst({
+      where: {
+        status: 'ACTIVE',
+        OR: [
+          { title: { contains: row.kind === 'JSA' ? 'Job Safety' : row.kind === 'PTW' ? 'Permit' : row.kind === 'BBS' ? 'Behavior' : row.title, mode: 'insensitive' } },
+          { code: { contains: row.kind, mode: 'insensitive' } },
+        ],
+      },
+      select: { id: true, version: true },
+    });
+    return {
+      data: {
+        submissionId: row.id,
+        code: row.code,
+        status: 'SUBMITTED',
+        form: {
+          id: linked?.id ?? row.kind,
+          title: row.title,
+          version: linked?.version ?? 'HANDOFF',
+          definition: {
+            schemaVersion: 1,
+            sections: [{
+              key: 'handoff',
+              title: row.title,
+              required: false,
+              order: 1,
+              fields: Object.entries(row.values).map(([key, value], index) => ({
+                key,
+                label: key.replace(/_/g, ' '),
+                type: 'TEXT',
+                required: false,
+                order: index + 1,
+                placeholder: null,
+                options: [],
+                displayOnly: false,
+                collectsFile: false,
+                defaultValue: value,
+                validation: {},
+                visibleWhen: null,
+              })),
+            }],
+          },
+        },
+        outdated: false,
+        droppedKeys: [],
+        values: row.values,
+        meta: { employee: row.submittedBy, hasSignature: false, source: 'HANDOFF', customer: row.customer, location: row.location },
+        submittedAt: row.submittedAt,
+        photos: [],
       },
     };
   }

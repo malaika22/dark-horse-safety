@@ -55,6 +55,28 @@ let incidents = [...incidentSeed(), ...handoffIncidents()];
 let observations = [...bbsSeed(), ...handoffObservations()];
 let policies = policySeed();
 let oshaCases = oshaSeed();
+let liveIncidents = false;
+let liveObservations = false;
+let liveDocuments = false;
+
+export function applyLiveSafetyRecords(next: {
+  incidents?: IncidentRecord[];
+  observations?: BbsRecord[];
+  documents?: ComplianceDoc[];
+}) {
+  if (next.incidents?.length) {
+    incidents = next.incidents;
+    liveIncidents = true;
+  }
+  if (next.observations?.length) {
+    observations = next.observations;
+    liveObservations = true;
+  }
+  if (next.documents?.length) {
+    documents = next.documents;
+    liveDocuments = true;
+  }
+}
 
 function text(value: string | null | undefined) {
   return (value ?? '').toLowerCase();
@@ -86,8 +108,23 @@ export class SafetyRecordsService {
       if (sort === 'customer') return a.customer.localeCompare(b.customer);
       return (a.expiresOn ?? '9999-99-99').localeCompare(b.expiresOn ?? '9999-99-99');
     });
+    const summary = liveDocuments
+      ? {
+          submittedPct: documents.length ? 100 : 0,
+          required: documents.length,
+          requiredMeta: 'FROM THE HANDOFF AND MOBILE FORMS',
+          blocksPayroll: documents.filter((row) => row.blocksPayroll).length,
+          blocksMeta: 'PAYROLL HOLD',
+          missing: documents.filter((row) => row.missing).length,
+          missingMeta: 'NOT ON FILE',
+          expired: documents.filter((row) => row.expiring).length,
+          expiredMeta: 'EXPIRY NOT ON THE FORM',
+          mismatch: documents.filter((row) => row.mismatch).length,
+          mismatchMeta: 'WO MISMATCH',
+        }
+      : COMPLIANCE_SUMMARY;
     return {
-      summary: COMPLIANCE_SUMMARY,
+      summary,
       items,
       total: items.length,
       filters: {
@@ -166,7 +203,21 @@ export class SafetyRecordsService {
       if (sort === 'overdue') return Number(b.overdue) - Number(a.overdue);
       return b.date.localeCompare(a.date);
     });
-    return { summary: INCIDENT_SUMMARY, items, total: items.length, drafts: incidents.filter((row) => row.status === 'DRAFT').length, ids: incidents.map((row) => row.id) };
+    const summary = liveIncidents
+      ? {
+          open: incidents.filter((row) => row.open).length,
+          openMeta: 'RECORDED ON THE SOURCE FORM',
+          nearMiss: incidents.filter((row) => row.nearMiss).length,
+          nearMissMeta: 'MARKED NEAR MISS',
+          recordable: incidents.filter((row) => row.recordable).length,
+          recordableMeta: 'OSHA FLAG WAS NOT ON THE FORM',
+          daysSince: 0,
+          daysMeta: 'NO OSHA RECORDABLE DATE',
+          overdue: incidents.filter((row) => row.overdue).length,
+          overdueMeta: 'PAST DUE',
+        }
+      : INCIDENT_SUMMARY;
+    return { summary, items, total: items.length, drafts: incidents.filter((row) => row.status === 'DRAFT').length, ids: incidents.map((row) => row.id) };
   }
 
   incident(id: string) {
@@ -325,7 +376,22 @@ export class SafetyRecordsService {
       if (sort === 'behavior') return a.behavior.localeCompare(b.behavior);
       return b.date.localeCompare(a.date);
     });
-    return { summary: BBS_SUMMARY, items, total: items.length };
+    const atRisk = observations.filter((row) => row.atRisk);
+    const summary = liveObservations
+      ? {
+          thisWeek: observations.length,
+          thisWeekMeta: 'FROM THE HANDOFF',
+          safe: observations.filter((row) => !row.atRisk).length,
+          safeMeta: 'SAFE OBSERVATIONS',
+          atRisk: atRisk.length,
+          atRiskMeta: 'AT-RISK',
+          retrains: observations.filter((row) => row.retrain).length,
+          retrainsMeta: 'RETRAIN NOT ON THE CARD',
+          closed: observations.filter((row) => row.closed).length,
+          closedMeta: 'NO FOLLOW-UP NEEDED',
+        }
+      : BBS_SUMMARY;
+    return { summary, items, total: items.length };
   }
 
   observation(id: string) {

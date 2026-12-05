@@ -12,23 +12,35 @@ import { ApiExceptionFilter } from './common/filters/api-exception.filter';
 import { UploadsService } from './common/services/uploads.service';
 import { formatValidationErrors } from './common/validators/validation.util';
 
-function scheduleHandoffLoad() {
-  if (process.env.LOAD_HANDOFF === 'false') return;
-  const script = [
-    join(__dirname, '..', 'scripts', 'load-handoff.cjs'),
-    join(__dirname, '..', '..', 'scripts', 'load-handoff.cjs'),
-  ].find((file) => existsSync(file));
-  if (!script) {
-    console.warn('load-handoff.cjs was not found');
-    return;
-  }
-  const child = spawn(process.execPath, [script], {
-    cwd: join(script, '..', '..'),
-    stdio: 'inherit',
-    env: process.env,
+function runHandoffLoad() {
+  return new Promise<void>((resolve) => {
+    if (process.env.LOAD_HANDOFF === 'false') {
+      resolve();
+      return;
+    }
+    const script = [
+      join(__dirname, '..', 'scripts', 'load-handoff.cjs'),
+      join(__dirname, '..', '..', 'scripts', 'load-handoff.cjs'),
+    ].find((file) => existsSync(file));
+    if (!script) {
+      console.warn('load-handoff.cjs was not found');
+      resolve();
+      return;
+    }
+    const child = spawn(process.execPath, [script], {
+      cwd: join(script, '..', '..'),
+      stdio: 'inherit',
+      env: process.env,
+    });
+    child.on('exit', (code) => {
+      console.log(`Handoff load exited ${code}`);
+      resolve();
+    });
+    child.on('error', (error) => {
+      console.error('Handoff load failed to start', error);
+      resolve();
+    });
   });
-  child.on('exit', (code) => console.log(`Handoff load exited ${code}`));
-  child.on('error', (error) => console.error('Handoff load failed to start', error));
 }
 
 async function bootstrap() {
@@ -47,6 +59,13 @@ async function bootstrap() {
   app.useStaticAssets(uploads.root(), {
     prefix: '/uploads/',
   });
+  const templateImages = [
+    join(process.cwd(), 'assets', 'form-templates'),
+    join(__dirname, '..', '..', 'assets', 'form-templates'),
+  ].find((dir) => existsSync(dir));
+  if (templateImages) {
+    app.useStaticAssets(templateImages, { prefix: '/form-templates/' });
+  }
 
   app.useGlobalPipes(
     new ValidationPipe({
@@ -108,14 +127,14 @@ async function bootstrap() {
     customSiteTitle: 'Dark Horse Safety API Docs',
   });
 
-  const port = process.env.PORT ?? 3002;
-  await app.listen(port);
-  scheduleHandoffLoad();
+  const port = Number(process.env.PORT ?? 3002);
+  await app.listen(port, '0.0.0.0');
+  console.log(`API running on http://0.0.0.0:${port}`);
+  await runHandoffLoad();
   const tester = new PrismaClient();
   void ensureMobileTesterData(tester).finally(() => {
     void tester.$disconnect();
   });
-  console.log(`API running on http://localhost:${port}`);
   console.log(`Swagger docs: http://localhost:${port}/docs`);
   console.log(`Uploads dir: ${uploads.root()} (served at /uploads/)`);
 }

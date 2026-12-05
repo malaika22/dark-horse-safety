@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { cn } from "@dark-horse-safety/ui";
 import { settingsPageClass } from "./settings-frame";
 import { toastApiError } from "@/lib/toast";
-import { settingsApi, type FormLibraryPage } from "@/lib/settings-api";
+import { formTemplatePath, settingsApi, type FormLibraryPage } from "@/lib/settings-api";
 
 const TABS = [
   { id: "library", href: "/settings/forms", label: "Form library" },
@@ -72,10 +72,14 @@ export function FormLibraryPage() {
         </div>
         <div className="mt-5 grid gap-6 sm:grid-cols-3 lg:grid-cols-5">
           {data?.items.map((item) => (
-            <button key={item.id} type="button" onClick={() => router.push("/settings/forms/builder")} className="text-left">
-              <FolderIcon />
+            <button key={item.id} type="button" onClick={() => router.push(formTemplatePath(item.name))} className="text-left">
+              {item.image ? (
+                <img src={item.image} alt="" className="h-24 w-full rounded-md border border-white/10 object-cover object-left-top" />
+              ) : (
+                <FolderIcon />
+              )}
               <p className="mt-2 truncate font-sans text-[12px] font-[590] uppercase text-[#FDFDFF]">{item.name}</p>
-              <p className="font-sans text-[10px] uppercase text-[#959597]">{item.submissions} submissions</p>
+              <p className="font-sans text-[10px] uppercase text-[#959597]">{item.submissions.toLocaleString("en-US")} submissions</p>
             </button>
           ))}
         </div>
