@@ -72,10 +72,9 @@ export function BbsPage() {
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
       <div>
-        <h1 className="text-lg font-semibold tracking-wide text-white">BBS OBSERVATIONS</h1>
-        <p className="text-xs uppercase tracking-wide text-[#959597]">BBS · safe {summary.safe} · at-risk {summary.atRisk} · {summary.retrains} retrains outstanding</p>
+        <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">BBS · safe {summary.safe} · at-risk {summary.atRisk} · {summary.retrains} retrains outstanding</p>
       </div>
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>

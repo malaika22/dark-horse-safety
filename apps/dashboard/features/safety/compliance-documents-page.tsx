@@ -110,10 +110,9 @@ export function ComplianceDocumentsPage() {
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
       <div>
-        <h1 className="text-lg font-semibold tracking-wide text-white">COMPLIANCE DOCUMENTS</h1>
-        <p className="text-xs uppercase tracking-wide text-[#959597]">
+        <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">
           Compliance documents · submitted {summary.submittedPct}% · missing {summary.missing} · blocks payroll {summary.blocksPayroll} · wo mismatch {summary.mismatch}
         </p>
       </div>

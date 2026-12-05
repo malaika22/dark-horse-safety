@@ -11,6 +11,7 @@ import {
   DashboardSearchInput,
   DashboardSelectField,
   DashboardSortMenu,
+  DashboardStatCell,
   DashboardStatGrid,
   DashboardStatRow,
   DashboardToolbarButton,
@@ -88,18 +89,15 @@ export function CorrectiveActionsPage() {
   ];
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold text-white">Corrective actions</h1>
-        <p className="text-xs uppercase text-[#959597]">Open {summary?.open ?? 0} · due this week {summary?.week ?? 0} · overdue {summary?.overdue ?? 0} · pending closure {summary?.pending ?? 0}</p>
-      </div>
+    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+      <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">Open {summary?.open ?? 0} · due this week {summary?.week ?? 0} · overdue {summary?.overdue ?? 0} · pending closure {summary?.pending ?? 0}</p>
       {summary ? (
         <DashboardStatGrid>
           <DashboardStatRow columns={4}>
-            <div><p className="text-[11px] uppercase text-[#959597]">Open</p><p className="text-2xl text-white">{summary.open}</p><p className="text-[11px] text-[#959597]">{summary.pending} pending closure</p></div>
-            <div><p className="text-[11px] uppercase text-[#959597]">Due this week</p><p className="text-2xl text-white">{summary.week}</p><p className="text-[11px] text-[#959597]">{summary.weekMeta}</p></div>
-            <div><p className="text-[11px] uppercase text-[#959597]">Overdue</p><p className="text-2xl text-[#D45B5B]">{summary.overdue}</p><p className="text-[11px] text-[#D45B5B]">{summary.overdueMeta} · 2 days past due</p></div>
-            <div><p className="text-[11px] uppercase text-[#959597]">Closed · Q2</p><p className="text-2xl text-white">{summary.closed}</p><p className="text-[11px] text-[#959597]">{summary.closedMeta}</p></div>
+            <DashboardStatCell title="Open" value={String(summary.open)} meta={`${summary.pending} pending closure`} />
+            <DashboardStatCell title="Due this week" value={String(summary.week)} meta={summary.weekMeta} />
+            <DashboardStatCell title="Overdue" value={String(summary.overdue)} meta={`${summary.overdueMeta} · 2 days past due`} valueClassName="text-[#D45B5B]" />
+            <DashboardStatCell title="Closed · Q2" value={String(summary.closed)} meta={summary.closedMeta} />
           </DashboardStatRow>
         </DashboardStatGrid>
       ) : null}

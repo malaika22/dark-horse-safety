@@ -677,7 +677,7 @@ function headerMetaForPath(pathname: string): HeaderMeta {
   }
   const reportRun = pathname.match(/^\/reports\/runs\/([^/]+)$/);
   if (reportRun) {
-    return { breadcrumb: "Reports / Run History / Failure Detail", pageTitle: "Failure Detail" };
+    return { breadcrumb: "Reports / Run History / Failure Detail", pageTitle: null };
   }
   const exact = HEADER_TITLES.find((entry) => entry.path === pathname);
   if (exact) {

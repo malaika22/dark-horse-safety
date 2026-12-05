@@ -105,10 +105,9 @@ export function IncidentsPage() {
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
       <div>
-        <h1 className="text-lg font-semibold tracking-wide text-white">INCIDENT INVESTIGATION</h1>
-        <p className="text-xs uppercase tracking-wide text-[#959597]">Incident investigation · open {summary.open} · under investigation 5 · recordable {summary.recordable}</p>
+        <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">Incident investigation · open {summary.open} · under investigation 5 · recordable {summary.recordable}</p>
       </div>
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>

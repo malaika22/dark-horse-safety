@@ -24,10 +24,16 @@ export function ReportDocumentPage() {
     safetyRecordsApi.hubReport(params.id, scope || undefined).then((res) => setDoc(res.data)).catch((error) => toastApiError(error));
   }, [params.id, scope]);
 
-  if (!doc) return <p className="text-sm text-[#959597]">Loading report...</p>;
+  if (!doc) {
+    return (
+      <div className="overflow-x-hidden bg-shell p-3 sm:p-6">
+        <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">Loading report...</p>
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
       <div className="flex flex-wrap items-center gap-2">
         <DashboardToolbarButton onClick={() => router.push("/reports")}>Back</DashboardToolbarButton>
         <div className="ml-auto flex gap-2">
@@ -39,7 +45,7 @@ export function ReportDocumentPage() {
       </div>
       <section className="rounded-xl border border-[#2A2A2A] bg-[#141416] p-5">
         <p className="text-[11px] uppercase text-[#959597]">Dark Horse Display</p>
-        <h1 className="text-xl font-semibold text-white">{doc.title}</h1>
+        <h1 className="mt-2 font-sans text-[18px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[22px]">{doc.title}</h1>
         <p className="text-xs uppercase text-[#959597]">{doc.kicker}</p>
         <p className="text-[11px] uppercase text-[#959597]">{doc.period} · {doc.generated} · {doc.code}</p>
         <div className="mt-3 flex flex-wrap gap-2">

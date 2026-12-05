@@ -14,12 +14,18 @@ export function ReportFailurePage() {
     if (!params.id) return;
     safetyRecordsApi.reportRun(params.id).then((res) => setRow(res.data)).catch((error) => toastApiError(error));
   }, [params.id]);
-  if (!row) return <p className="text-sm text-[#959597]">Loading failure...</p>;
+  if (!row) {
+    return (
+      <div className="overflow-x-hidden bg-shell p-3 sm:p-6">
+        <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">Loading failure...</p>
+      </div>
+    );
+  }
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-white">{row.title}</h1>
+          <h1 className="font-sans text-[18px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[22px]">{row.title}</h1>
           <p className="text-[11px] uppercase text-[#E07A7A]">{row.meta}</p>
         </div>
         <div className="flex gap-2">

@@ -30,7 +30,13 @@ export function AuditDetailPage() {
     </div>,
     [audit],
   );
-  if (!audit) return <p className="text-sm text-[#959597]">Loading audit...</p>;
+  if (!audit) {
+    return (
+      <div className="overflow-x-hidden bg-shell p-3 sm:p-6">
+        <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">Loading audit...</p>
+      </div>
+    );
+  }
   const finding = audit.items[selected];
   const columns: DashboardDataTableColumn<(typeof audit.items)[number]>[] = [
     { id: "id", header: "#", cell: (row) => row.id },
@@ -41,9 +47,9 @@ export function AuditDetailPage() {
     { id: "status", header: "Status", cell: (row) => <DashboardBadge variant={tone(row.status)}>{row.status}</DashboardBadge> },
   ];
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
       <div>
-        <h1 className="text-xl font-semibold text-white">{audit.name}</h1>
+        <h1 className="font-sans text-[18px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[22px]">{audit.name}</h1>
         <p className="text-xs uppercase text-[#959597]">{audit.type} · auditor {audit.auditor} · {audit.date} · scope {audit.scope}</p>
         <div className="mt-2 flex gap-2">
           <DashboardBadge variant={tone(audit.status)}>{audit.status}</DashboardBadge>

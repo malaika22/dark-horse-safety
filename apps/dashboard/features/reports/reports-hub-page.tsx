@@ -81,8 +81,7 @@ export function ReportsHubPage() {
   ];
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-xl font-semibold text-white">Reports hub</h1>
+    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
           <DashboardStatCell title="In catalogue" value={String(summary?.catalogue ?? 0)} meta={`${summary?.operational ?? 0} operational · ${summary?.compliance ?? 0} compliance`} />

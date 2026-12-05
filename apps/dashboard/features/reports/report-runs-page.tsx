@@ -43,8 +43,7 @@ export function ReportRunsPage() {
   ];
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-xl font-semibold text-white">Run history</h1>
+    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
           <DashboardStatCell title="Total runs" value={String(summary.total)} meta="Last 30 days" />

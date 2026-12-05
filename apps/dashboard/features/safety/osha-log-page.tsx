@@ -69,7 +69,13 @@ export function OshaLogPage() {
     [tab],
   );
 
-  if (!log) return <p className="text-sm text-[#959597]">Loading OSHA log...</p>;
+  if (!log) {
+    return (
+      <div className="overflow-x-hidden bg-shell p-3 sm:p-6">
+        <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">Loading OSHA log...</p>
+      </div>
+    );
+  }
   const summary = log.summary;
   const columns: DashboardDataTableColumn<OshaCase>[] = [
     { id: "case", header: "CASE #", cell: (row) => <div><p>{row.id}</p><p className="text-[11px] text-[#959597]">{row.incidentId}</p></div> },
@@ -93,10 +99,9 @@ export function OshaLogPage() {
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
       <div>
-        <h1 className="text-lg font-semibold text-white">OSHA LOG</h1>
-        <p className="text-xs uppercase tracking-wide text-[#959597]">
+        <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">
           {tab === "300"
             ? `FORM 300 · LOG OF WORK-RELATED INJURIES AND ILLNESSES · ${summary.recordables} RECORDABLE CASES`
             : `FORM 300A · SUMMARY · ${log.year} · POST ${log.company.postWindow}`}

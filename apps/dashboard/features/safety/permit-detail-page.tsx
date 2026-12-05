@@ -84,13 +84,19 @@ export function PermitDetailPage() {
     [row, more],
   );
 
-  if (!row) return <p className="text-sm text-[#959597]">Loading review...</p>;
+  if (!row) {
+    return (
+      <div className="overflow-x-hidden bg-shell p-3 sm:p-6">
+        <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">Loading review...</p>
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-white">{row.id}</h1>
+          <h1 className="font-sans text-[18px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[22px]">{row.id}</h1>
           <p className="text-xs uppercase text-[#959597]">{row.type} · {row.job} · WO {row.wo} · {row.customer} · {row.location}</p>
         </div>
       </div>

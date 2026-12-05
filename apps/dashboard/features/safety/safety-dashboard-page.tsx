@@ -17,12 +17,18 @@ export function SafetyDashboardPage() {
     safetyRecordsApi.dashboard().then((res) => setData(res.data)).catch((error) => toastApiError(error));
   }, []);
   useSetHeaderActions(<DashboardToolbarButton variant="primary" showChevron onClick={() => setLogOpen(true)}>Log incident</DashboardToolbarButton>, []);
-  if (!data) return <p className="text-sm text-[#959597]">Loading safety dashboard...</p>;
+  if (!data) {
+    return (
+      <div className="overflow-x-hidden bg-shell p-3 sm:p-6">
+        <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">Loading safety dashboard...</p>
+      </div>
+    );
+  }
   const pending = data.actions.filter((row) => row.status.includes("PENDING")).length;
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between rounded-lg border border-[#6B3030] bg-[#3A1C1C] px-4 py-3">
+    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+      <div className="flex flex-col gap-3 rounded-lg border border-[#6B3030] bg-[#3A1C1C] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-sm font-semibold uppercase text-[#F3C7C7]">{data.blocked.length} technicians blocked at the gate right now</p>
           <p className="text-[11px] uppercase text-[#E7B4B4]">JSA or permit incomplete · cannot clock in · {data.blocked.map((person) => person.name).join(" · ")}</p>
@@ -40,8 +46,6 @@ export function SafetyDashboardPage() {
           <DashboardStatCell title="Docs expiring" value={String(data.documents.expiring)} meta="1 calibration · 2 permits" action="View docs" onAction={() => router.push("/safety/compliance-documents")} />
           <DashboardStatCell title="CST. packets due" value="4" meta="This cycle" action="Build packets" onAction={() => router.push("/safety/compliance-documents")} />
         </DashboardStatRow>
-      </DashboardStatGrid>
-      <DashboardStatGrid>
         <DashboardStatRow columns={4}>
           <DashboardStatCell title="Under investigation" value={String(data.incidents.investigating)} meta="In progress" action="View" onAction={() => router.push("/safety/incidents")} />
           <DashboardStatCell title="Training enrollment" value={data.leading.training} meta="Enrolled · 1 cert expired" action="View" onAction={() => router.push("/safety/policies")} />
@@ -49,7 +53,7 @@ export function SafetyDashboardPage() {
           <DashboardStatCell title="Corrective actions" value={String(pending || 1)} meta="Pending closure" action="Resolve" onAction={() => router.push("/safety/corrective-actions")} />
         </DashboardStatRow>
       </DashboardStatGrid>
-      <div className="flex items-center justify-between rounded-lg border border-[#6B5520] bg-[#3A3018] px-4 py-3">
+      <div className="flex flex-col gap-3 rounded-lg border border-[#6B5520] bg-[#3A3018] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-[11px] uppercase text-[#E6D7A2]">Compliance documents · toolbox talk missing 1 sign-in</p>
           <p className="text-[11px] uppercase text-[#C7B27A]">TT-2026-0041 · H2S emergency procedures · T. Whitlock · required for the Permian Basin June packet</p>

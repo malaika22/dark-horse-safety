@@ -53,13 +53,19 @@ export function BbsDetailPage() {
     [row, more],
   );
 
-  if (!row) return <p className="text-sm text-[#959597]">Loading observation...</p>;
+  if (!row) {
+    return (
+      <div className="overflow-x-hidden bg-shell p-3 sm:p-6">
+        <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">Loading observation...</p>
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
       <div>
         <div className="flex items-center gap-2">
-          <h1 className="text-xl font-semibold text-white">{row.id}</h1>
+          <h1 className="font-sans text-[18px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[22px]">{row.id}</h1>
           <DashboardBadge variant={row.atRisk ? "warning" : "success"}>{row.status}</DashboardBadge>
         </div>
         <p className="text-xs uppercase tracking-wide text-[#959597]">Observed technician {row.technician} · {row.truck}<br />Observer {row.observer} · {row.date} · {row.well}</p>

@@ -89,11 +89,8 @@ export function PermitsPage() {
   ];
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold text-white">JSA / PTW review</h1>
-        <p className="text-[11px] uppercase text-[#959597]">JSA / PTW review · pending {summary?.pending ?? 0} · hard-gate blocking {summary?.hardGate ?? 0} · expiring within 24h {summary?.expiring ?? 0} · showing {items.length} of {total}</p>
-      </div>
+    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+      <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">Pending {summary?.pending ?? 0} · hard-gate blocking {summary?.hardGate ?? 0} · expiring within 24h {summary?.expiring ?? 0} · showing {items.length} of {total}</p>
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>
           <DashboardStatCell title="Pending" value={String(summary?.pending ?? 0)} meta={`${summary?.hardGate ?? 0} blocking the gate`} />

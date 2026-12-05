@@ -36,9 +36,8 @@ export function ReportBuilderPage() {
   };
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-xl font-semibold text-white">Build custom report</h1>
-      <p className="text-[11px] uppercase text-[#959597]">Phase 1 · start from an existing report and adjust it</p>
+    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+      <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">Phase 1 · start from an existing report and adjust it</p>
       <ol className="flex flex-wrap gap-2 text-[11px] uppercase">
         {["Base report", "Columns", "Filters", "Name & access", "Schedule"].map((label, index) => (
           <li key={label} className={`rounded-full px-3 py-1 ${step === index + 1 ? "bg-white text-black" : step > index + 1 ? "bg-[#17301E] text-[#CDE8D2]" : "bg-[#2A2A2A] text-[#959597]"}`}>{index + 1} {label}</li>

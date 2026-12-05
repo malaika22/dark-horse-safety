@@ -33,7 +33,13 @@ export function ToolboxTalkDetailPage() {
     ) : null,
     [talk, name],
   );
-  if (!talk) return <p className="text-sm text-[#959597]">Loading toolbox talk...</p>;
+  if (!talk) {
+    return (
+      <div className="overflow-x-hidden bg-shell p-3 sm:p-6">
+        <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">Loading toolbox talk...</p>
+      </div>
+    );
+  }
   const columns: DashboardDataTableColumn<(typeof talk.attendance)[number]>[] = [
     { id: "name", header: "Employee", cell: (row) => row.name },
     { id: "signed", header: "Signed in", cell: (row) => row.signed ? "Yes" : "No" },
@@ -43,9 +49,9 @@ export function ToolboxTalkDetailPage() {
     { id: "role", header: "Role", cell: (row) => <DashboardBadge variant={roleTone(row.role)}>{row.role}</DashboardBadge> },
   ];
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
       <div>
-        <h1 className="text-xl font-semibold text-white">{talk.id} · {talk.topic}</h1>
+        <h1 className="font-sans text-[18px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[22px]">{talk.id} · {talk.topic}</h1>
         <p className="text-xs uppercase text-[#959597]">{talk.date}, 2026 · 07:30 · {talk.location} · facilitator {talk.facilitator}</p>
         <div className="mt-2 flex flex-wrap gap-2">
           <DashboardBadge variant={talk.missing ? "warning" : "success"}>{talk.status}</DashboardBadge>

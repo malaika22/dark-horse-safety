@@ -38,7 +38,13 @@ export function PolicyAcknowledgementsPage() {
     </div>,
     [log, params.id],
   );
-  if (!log) return <p className="text-sm text-[#959597]">Loading acknowledgements...</p>;
+  if (!log) {
+    return (
+      <div className="overflow-x-hidden bg-shell p-3 sm:p-6">
+        <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">Loading acknowledgements...</p>
+      </div>
+    );
+  }
   const columns: DashboardDataTableColumn<(typeof log.items)[number]>[] = [
     { id: "name", header: "Employee", cell: (row) => row.name },
     { id: "sent", header: "Sent", cell: (row) => row.sent },
@@ -47,9 +53,9 @@ export function PolicyAcknowledgementsPage() {
     { id: "days", header: "Outstanding days", cell: (row) => row.outstandingDays ? <DashboardBadge variant="error">{row.outstandingDays} days outstanding</DashboardBadge> : "—" },
   ];
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
       <div>
-        <h1 className="text-xl font-semibold text-white">{log.policy}</h1>
+        <h1 className="font-sans text-[18px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[22px]">{log.policy}</h1>
         <p className="text-xs uppercase text-[#959597]">Published {log.published} · deadline {log.deadline}</p>
       </div>
       <DashboardStatGrid>

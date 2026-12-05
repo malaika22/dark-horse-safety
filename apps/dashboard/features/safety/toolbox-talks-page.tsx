@@ -58,11 +58,8 @@ export function ToolboxTalksPage() {
   ];
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold text-white">Toolbox talks</h1>
-        <p className="text-xs uppercase text-[#959597]">{summary?.month ?? 0} this month · attendance {summary?.rate ?? 0}% · {summary?.topics ?? 0} topics · {summary?.missing ?? 0} missing attendance</p>
-      </div>
+    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+      <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">{summary?.month ?? 0} this month · attendance {summary?.rate ?? 0}% · {summary?.topics ?? 0} topics · {summary?.missing ?? 0} missing attendance</p>
       {summary ? (
         <DashboardStatGrid>
           <DashboardStatRow columns={4}>

@@ -101,10 +101,9 @@ export function SafetyPoliciesPage() {
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
       <div>
-        <h1 className="text-lg font-semibold tracking-wide text-white">SAFETY POLICIES</h1>
-        <p className="text-xs uppercase tracking-wide text-[#959597]">Safety policies · {summary.active} active · {summary.pending} pending acknowledgement · {summary.updated} updated this month</p>
+        <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">Safety policies · {summary.active} active · {summary.pending} pending acknowledgement · {summary.updated} updated this month</p>
       </div>
       <DashboardStatGrid>
         <DashboardStatRow columns={3}>

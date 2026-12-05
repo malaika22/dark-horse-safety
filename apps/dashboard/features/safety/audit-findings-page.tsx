@@ -64,11 +64,8 @@ export function AuditFindingsPage() {
   ];
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold text-white">Audit findings</h1>
-        <p className="text-xs uppercase text-[#959597]">Open findings {summary?.openFindings ?? 0} · overdue {summary?.overdue ?? 0} · closed this quarter {summary?.closed ?? 0}</p>
-      </div>
+    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+      <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">Open findings {summary?.openFindings ?? 0} · overdue {summary?.overdue ?? 0} · closed this quarter {summary?.closed ?? 0}</p>
       {summary ? (
         <DashboardStatGrid>
           <DashboardStatRow columns={5}>
