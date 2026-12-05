@@ -302,14 +302,7 @@ export const APP_NAV: NavItem[] = [
     label: "Safety & Compliance",
     icon: "safety",
     children: [
-      { id: "safety-hub", label: "Safety Hub", href: "/safety" },
       { id: "safety-forms", label: "Forms", href: "/safety/forms" },
-      { id: "safety-incidents", label: "Incidents", href: "/safety/incidents" },
-      {
-        id: "safety-certs",
-        label: "Certifications",
-        href: "/safety/certifications",
-      },
     ],
   },
   {
@@ -317,7 +310,6 @@ export const APP_NAV: NavItem[] = [
     label: "Report",
     icon: "report",
     children: [
-      { id: "reports-hub", label: "Reports Hub", href: "/reports" },
       {
         id: "reports-quote-variance",
         label: "Quote Variance Report",
@@ -327,11 +319,6 @@ export const APP_NAV: NavItem[] = [
         id: "reports-rate-adjustments",
         label: "Rate Adjustments Report",
         href: "/reports/rate-adjustments",
-      },
-      {
-        id: "reports-payroll",
-        label: "Payroll-Ready Report",
-        href: "/reports/payroll-ready",
       },
     ],
   },
