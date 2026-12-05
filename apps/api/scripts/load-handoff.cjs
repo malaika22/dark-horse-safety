@@ -1,5 +1,6 @@
 /**
- * Load the DHS v7.11 client handoff into Postgres and drop the demo mobile fixture.
+ * Load the DHS v7.11 client handoff into Postgres.
+ * The mobile tester account (EMP-4602 / WO-46005950–53) is kept so the app screens have data.
  * Reads seeds from DHS_HANDOFF_DIR, apps/api/data/handoff, or the Downloads package.
  * Safe to run again: a finished load is skipped, and inserts use the natural keys.
  */
@@ -10,7 +11,6 @@ const { PrismaClient } = require('@prisma/client');
 
 const VERSION = 'v7.11';
 const DEMO_WORK_ORDERS = ['WO-46005950', 'WO-46005951', 'WO-46005952', 'WO-46005953'];
-const DEMO_EMPLOYEES = ['EMP-4602', 'EMP-1042'];
 
 function handoffDir() {
   const candidates = [
@@ -89,19 +89,14 @@ async function insertRecords(prisma, dataset, rows, size = 20) {
 }
 
 async function removeDemo(prisma) {
-  await prisma.dispatchAssignment.deleteMany({ where: { workOrder: { code: { in: DEMO_WORK_ORDERS } } } }).catch(() => {});
-  await prisma.salesTicket.deleteMany({ where: { workOrder: { code: { in: DEMO_WORK_ORDERS } } } }).catch(() => {});
-  await prisma.closeoutReview.deleteMany({ where: { workOrder: { code: { in: DEMO_WORK_ORDERS } } } }).catch(() => {});
-  await prisma.workOrder.deleteMany({ where: { code: { in: DEMO_WORK_ORDERS } } }).catch(() => {});
-  await prisma.timeEntry.deleteMany({ where: { employee: { code: { in: DEMO_EMPLOYEES } } } }).catch(() => {});
-  await prisma.timeOffRequest.deleteMany({ where: { employee: { code: { in: DEMO_EMPLOYEES } } } }).catch(() => {});
-  await prisma.hrGpsFlag.deleteMany({ where: { employee: { code: { in: DEMO_EMPLOYEES } } } }).catch(() => {});
-  await prisma.dispatchAssignment.deleteMany({ where: { employee: { code: { in: DEMO_EMPLOYEES } } } }).catch(() => {});
-  await prisma.employee.updateMany({ where: { supervisor: { code: { in: DEMO_EMPLOYEES } } }, data: { supervisorId: null } }).catch(() => {});
-  await prisma.employee.deleteMany({ where: { code: { in: DEMO_EMPLOYEES } } }).catch(() => {});
-  await prisma.safetyForm.deleteMany({ where: { code: { startsWith: 'SF-MOBILE' } } }).catch(() => {});
-  await prisma.payCycle.deleteMany({ where: { code: { in: ['MOBILE-OPEN', 'MOBILE-CLOSED'] } } }).catch(() => {});
-  await prisma.customer.deleteMany({ where: { code: 'CUST-M-4602' } }).catch(() => {});
+  // EMP-4602, WO-46005950–53, SF-MOBILE, and MOBILE pay cycles stay.
+  // Those rows are the mobile tester account the app uses to open every screen.
+  await prisma.timeEntry.deleteMany({ where: { employee: { code: 'EMP-1042' } } }).catch(() => {});
+  await prisma.timeOffRequest.deleteMany({ where: { employee: { code: 'EMP-1042' } } }).catch(() => {});
+  await prisma.hrGpsFlag.deleteMany({ where: { employee: { code: 'EMP-1042' } } }).catch(() => {});
+  await prisma.dispatchAssignment.deleteMany({ where: { employee: { code: 'EMP-1042' } } }).catch(() => {});
+  await prisma.employee.updateMany({ where: { supervisor: { code: 'EMP-1042' } }, data: { supervisorId: null } }).catch(() => {});
+  await prisma.employee.deleteMany({ where: { code: 'EMP-1042' } }).catch(() => {});
 }
 
 function keptAsset(row) {
@@ -117,23 +112,21 @@ function doubtfulPayrollNames(root) {
 
 async function removeExcluded(prisma) {
   await removeDemo(prisma);
-  await prisma.mobileNotification.deleteMany({
-    where: {
-      OR: [
-        { body: { contains: 'WO-4600' } },
-        { body: { contains: 'AFR-M-' } },
-        { body: { contains: 'SF-MOBILE' } },
-        { title: { contains: 'WO-4600' } },
-      ],
-    },
+  await prisma.additionalFormRequest.deleteMany({
+    where: { code: { startsWith: 'AFR-M' }, NOT: { code: 'AFR-M-4602' } },
   }).catch(() => {});
-  await prisma.additionalFormRequest.deleteMany({ where: { code: { startsWith: 'AFR-M' } } }).catch(() => {});
-  const notClientAsset = { NOT: { assetCode: { startsWith: 'DHS-' } } };
-  await prisma.fleetCorrectiveAction.deleteMany({ where: { inspection: notClientAsset } }).catch(() => {});
-  await prisma.fleetCalibration.deleteMany({ where: notClientAsset }).catch(() => {});
-  await prisma.fleetInspection.deleteMany({ where: notClientAsset }).catch(() => {});
-  await prisma.fleetRepairRequest.deleteMany({ where: notClientAsset }).catch(() => {});
-  await prisma.unaccountedAsset.deleteMany({ where: notClientAsset }).catch(() => {});
+  const demoGear = { NOT: { assetCode: { startsWith: 'DHS-' } } };
+  const demoGearExceptTester = {
+    AND: [
+      demoGear,
+      { NOT: { code: { in: ['CAL-M-4602', 'INS-M-4602', 'REP-M-4602'] } } },
+    ],
+  };
+  await prisma.fleetCorrectiveAction.deleteMany({ where: { inspection: demoGear } }).catch(() => {});
+  await prisma.fleetCalibration.deleteMany({ where: demoGearExceptTester }).catch(() => {});
+  await prisma.fleetInspection.deleteMany({ where: demoGearExceptTester }).catch(() => {});
+  await prisma.fleetRepairRequest.deleteMany({ where: demoGearExceptTester }).catch(() => {});
+  await prisma.unaccountedAsset.deleteMany({ where: demoGear }).catch(() => {});
   await prisma.fleetLocation.deleteMany({ where: { name: { in: ['MAIN YARD', 'REPAIR BAY'] } } }).catch(() => {});
   await prisma.fleetTruckProfile.deleteMany({ where: { name: { in: ['TRK-42', 'TRUCK 101', 'TRUCK 204', 'TRUCK 318', 'TRUCK 422', 'MAIN YARD', 'REPAIR BAY'] } } }).catch(() => {});
   await prisma.hrGpsFlag.deleteMany({
@@ -154,20 +147,23 @@ async function removeExcluded(prisma) {
   await prisma.fleetAssetProfile.deleteMany({ where: { assetCode: 'DHS-4055' } }).catch(() => {});
   await prisma.$executeRawUnsafe(`DELETE FROM "FleetAssetProfile" WHERE profile->>'in_asset_register' = 'false'`).catch(() => {});
   await prisma.handoffRecord.deleteMany({ where: { dataset: 'fleet_asset', recordKey: 'DHS-4055' } }).catch(() => {});
-  await prisma.dispatchAssignment.deleteMany({ where: { workOrder: { OR: [{ code: { startsWith: 'WO-' } }, { customer: { code: { startsWith: 'CUST-' } } }] } } }).catch(() => {});
-  await prisma.salesTicket.deleteMany({ where: { workOrder: { OR: [{ code: { startsWith: 'WO-' } }, { customer: { code: { startsWith: 'CUST-' } } }] } } }).catch(() => {});
-  await prisma.closeoutReview.deleteMany({ where: { workOrder: { OR: [{ code: { startsWith: 'WO-' } }, { customer: { code: { startsWith: 'CUST-' } } }] } } }).catch(() => {});
-  await prisma.workOrder.deleteMany({ where: { OR: [{ code: { startsWith: 'WO-' } }, { customer: { code: { startsWith: 'CUST-' } } }] } }).catch(() => {});
-  await prisma.customer.deleteMany({ where: { code: { startsWith: 'CUST-' } } }).catch(() => {});
+  const leftoverDemoWorkOrder = {
+    OR: [{ code: { startsWith: 'WO-' } }, { customer: { code: { startsWith: 'CUST-' } } }],
+    NOT: { code: { in: DEMO_WORK_ORDERS } },
+  };
+  await prisma.dispatchAssignment.deleteMany({ where: { workOrder: leftoverDemoWorkOrder } }).catch(() => {});
+  await prisma.salesTicket.deleteMany({ where: { workOrder: leftoverDemoWorkOrder } }).catch(() => {});
+  await prisma.closeoutReview.deleteMany({ where: { workOrder: leftoverDemoWorkOrder } }).catch(() => {});
+  await prisma.workOrder.deleteMany({ where: leftoverDemoWorkOrder }).catch(() => {});
+  await prisma.customer.deleteMany({ where: { code: { startsWith: 'CUST-' }, NOT: { code: 'CUST-M-4602' } } }).catch(() => {});
 
   const demoEmployees = await prisma.employee.findMany({
     where: {
-      NOT: { code: { startsWith: 'PAY-' } },
+      NOT: { OR: [{ code: { startsWith: 'PAY-' } }, { code: { in: ['EMP-4602', 'EMP-1001'] } }] },
       OR: [
-        { code: { in: DEMO_EMPLOYEES } },
-        { AND: [{ firstName: 'Jose' }, { lastName: 'Martinez' }] },
+        { code: 'EMP-1042' },
         { AND: [{ lastName: 'Rivera' }, { code: { startsWith: 'EMP-' } }] },
-        { assignedTruck: { in: ['TRK-14', 'TRK-42', 'TRUCK 12', 'TRUCK 15'] } },
+        { assignedTruck: { in: ['TRK-14', 'TRUCK 12', 'TRUCK 15'] } },
       ],
     },
     select: { id: true, userId: true },

@@ -569,6 +569,19 @@ async function seed(prisma: PrismaClient) {
     create: { code: 'REP-M-4602', assetCode: 'GAS-4602', assetLabel: '4-Gas Monitor', issue: 'Sensor drift', priority: FleetRepairPriority.MEDIUM, status: FleetRepairStatus.OPEN, parentTruck: 'TRK-42', assignedName: 'Sabih SK' },
   });
 
+  const todayShift = utcDay(0);
+  const shiftToday = await prisma.onCallAssignment.findUnique({ where: { date: todayShift } });
+  if (!shiftToday) {
+    await prisma.onCallAssignment.create({
+      data: { date: todayShift, employeeId: employee.id, backupId: supervisor.id, zone: OnCallZone.NORTH, status: OnCallStatus.CONFIRMED, notes: 'Call the supervisor before rolling a unit', published: true },
+    });
+  } else if (shiftToday.employeeId === employee.id || !shiftToday.employeeId) {
+    await prisma.onCallAssignment.update({
+      where: { id: shiftToday.id },
+      data: { employeeId: employee.id, backupId: supervisor.id, zone: OnCallZone.NORTH, status: OnCallStatus.CONFIRMED, published: true },
+    });
+  }
+
   const shiftDate = utcDay(2);
   const existingShift = await prisma.onCallAssignment.findUnique({ where: { date: shiftDate } });
   if (!existingShift) {
