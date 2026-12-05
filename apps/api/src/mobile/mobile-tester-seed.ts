@@ -92,11 +92,12 @@ export async function ensureMobileTesterData(prisma: PrismaClient) {
   try {
     if (await ready(prisma)) {
       console.log('Mobile tester data already present');
-      return;
+    } else {
+      console.log('Seeding mobile tester data for sabih.sk1@gmail.com');
+      await seed(prisma);
+      console.log('Mobile tester data seeded');
     }
-    console.log('Seeding mobile tester data for sabih.sk1@gmail.com');
-    await seed(prisma);
-    console.log('Mobile tester data seeded');
+    await fillRemainingGets(prisma);
   } catch (error) {
     console.error('Mobile tester seed failed', error);
   }
@@ -654,5 +655,170 @@ async function seed(prisma: PrismaClient) {
     if (!ref.workOrderId || !ref.assignmentId) {
       await prisma.mobileNotification.update({ where: { id: row.id }, data: { reference: ticketRef } });
     }
+  }
+}
+
+/** Lists that stay empty after the job and timesheet seed. Safe to run on every boot. */
+async function fillRemainingGets(prisma: PrismaClient) {
+  const user = await prisma.user.findUnique({ where: { email: 'sabih.sk1@gmail.com' } });
+  const employee = await prisma.employee.findUnique({ where: { code: 'EMP-4602' } });
+  if (!user || !employee) return;
+
+  await prisma.employee.update({
+    where: { id: employee.id },
+    data: {
+      ptoBalance: 40,
+      ptoAnnual: 80,
+      ptoUsed: 24,
+      ptoScheduled: 16,
+      sickBalance: 16,
+      sickAnnual: 40,
+      sickUsed: 8,
+      holidayBalance: 8,
+      holidayObserved: 8,
+      holidayTaken: 0,
+    },
+  });
+
+  const homeChanges = await prisma.homeLocationChangeRequest.count({ where: { userId: user.id } });
+  if (homeChanges === 0) {
+    await prisma.homeLocationChangeRequest.create({
+      data: {
+        userId: user.id,
+        employeeId: employee.id,
+        address: '2200 W Wall St, Midland, TX 79701',
+        lat: 31.9973,
+        lng: -102.0779,
+        reason: 'Moved closer to the yard',
+        status: 'PENDING_REVIEW',
+      },
+    });
+  }
+
+  const access = await prisma.locationAccessRequest.count({ where: { userId: user.id } });
+  if (access === 0) {
+    await prisma.locationAccessRequest.create({
+      data: { userId: user.id, employeeId: employee.id, note: 'Need the gate code for Spraberry Pad 7', status: 'SENT' },
+    });
+  }
+
+  const approvedOff = await prisma.timeOffRequest.findFirst({ where: { employeeId: employee.id, status: 'APPROVED', archivedAt: null } });
+  if (!approvedOff) {
+    const start = utcDay(-10);
+    const end = utcDay(-9);
+    await prisma.timeOffRequest.create({
+      data: {
+        employeeId: employee.id,
+        type: 'SICK',
+        status: 'APPROVED',
+        startDate: start,
+        endDate: end,
+        startLabel: start.toISOString().slice(0, 10),
+        endLabel: end.toISOString().slice(0, 10),
+        dayCount: 2,
+        hoursRequested: 16,
+        balanceAfter: 16,
+        requestedAt: utcDay(-12),
+        requestedLabel: utcDay(-12).toISOString().slice(0, 10),
+        reason: 'Clinic visit',
+        adminNote: 'Approved by J. Martinez',
+      },
+    });
+  }
+
+  const clarification = await prisma.timeEditRequest.findFirst({ where: { employeeId: employee.id, status: 'NEEDS_CLARIFICATION' } });
+  if (!clarification) {
+    const entry = await prisma.timeEntry.findFirst({ where: { employeeId: employee.id, jobSiteLabel: 'MOBILE-SEED-4602' }, orderBy: { workDate: 'asc' } });
+    if (entry) {
+      await prisma.timeEditRequest.create({
+        data: {
+          employeeId: employee.id,
+          timeEntryId: entry.id,
+          workDate: entry.workDate,
+          dateLabel: entry.workDate.toISOString().slice(0, 10),
+          cycleLabel: 'MOBILE-OPEN',
+          workOrderCode: entry.workOrderCode,
+          customerName: entry.customerName,
+          type: 'CLOCK_OUT_CHANGE',
+          status: 'NEEDS_CLARIFICATION',
+          deltaHours: 1,
+          deltaLabel: '+1h',
+          originalClockIn: '07:00',
+          originalClockOut: '15:30',
+          originalHours: 8.5,
+          requestedClockIn: '07:00',
+          requestedClockOut: '16:30',
+          requestedHours: 9.5,
+          technicianReason: 'Stayed for the pressure test',
+          adminNote: 'Which pad was the pressure test on?',
+        },
+      });
+    }
+  }
+
+  const flag = await prisma.hrGpsFlag.findFirst({ where: { employeeId: employee.id, decision: 'PENDING' }, orderBy: { eventAt: 'desc' } });
+  if (flag) {
+    await prisma.mobileNotification.upsert({
+      where: { userId_dedupeKey: { userId: user.id, dedupeKey: `gps:${flag.id}` } },
+      update: { resolved: false, requiresAction: true },
+      create: {
+        userId: user.id,
+        dedupeKey: `gps:${flag.id}`,
+        type: 'GPS_FLAG_NEEDS_EXPLANATION',
+        title: 'GPS flag needs an explanation',
+        body: 'Clock-in was outside the job geofence.',
+        actionLabel: 'Explain',
+        reference: { type: 'GPS_FLAG', id: flag.id },
+        requiresAction: true,
+        resolved: false,
+      },
+    });
+  }
+
+  const categories = await prisma.timeCategory.count();
+  if (categories === 0) {
+    await prisma.timeCategory.createMany({
+      data: [
+        { code: 'REGULAR', name: 'Regular', paid: true, billable: true, countsToOt: true, payrollCode: 'REG', sortOrder: 1 },
+        { code: 'OVERTIME', name: 'Overtime', paid: true, billable: true, countsToOt: false, payrollCode: 'OT', sortOrder: 2 },
+        { code: 'NON_BILLABLE', name: 'Non-billable', paid: true, billable: false, countsToOt: false, payrollCode: 'NB', sortOrder: 3 },
+        { code: 'SICK', name: 'Sick', paid: true, billable: false, countsToOt: false, payrollCode: 'SICK', sortOrder: 4 },
+        { code: 'PTO', name: 'PTO', paid: true, billable: false, countsToOt: false, payrollCode: 'PTO', sortOrder: 5 },
+      ],
+    });
+  }
+  await prisma.onCallRules.upsert({
+    where: { id: 'default' },
+    update: {},
+    create: { id: 'default', maxConsecutiveDays: 5, minRestDays: 2, leadHours: 24, balanceEvenly: true, requireBackup: true, notifyBeforeShift: true },
+  });
+  await prisma.payrollRules.upsert({
+    where: { id: 'default' },
+    update: {},
+    create: {
+      id: 'default',
+      payCycleLength: '14 DAYS',
+      currentCycleStart: utcDay(-6).toISOString().slice(0, 10),
+      overtimeThreshold: '40 HOURS',
+      longShiftFlag: '12 HOURS',
+      seventhDayRule: true,
+      roundClockEntries: '15 MIN',
+      gracePeriod: '5 MIN',
+      minimumShift: '2 HOURS',
+      exportTo: 'ADP',
+      lastExportLabel: 'NOT EXPORTED',
+      lastExportDate: '—',
+      nextCloseLabel: 'CURRENT CYCLE',
+      nextCloseDate: utcDay(7).toISOString().slice(0, 10),
+    },
+  });
+  const notes = await prisma.notificationPreference.count();
+  if (notes === 0) {
+    await prisma.notificationPreference.createMany({
+      data: [
+        { code: 'NP-04', event: 'MOBILE SYNC FAILED', detail: 'A field sync did not land', inApp: true, email: false, sms: false, sortOrder: 1 },
+        { code: 'NP-01', event: 'NEW JOB ASSIGNED', detail: 'A posted job is waiting', inApp: true, email: false, sms: false, sortOrder: 2 },
+      ],
+    });
   }
 }
