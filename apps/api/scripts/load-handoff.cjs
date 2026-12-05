@@ -82,8 +82,8 @@ async function batches(rows, size, write) {
   }
 }
 
-async function insertRecords(prisma, dataset, rows) {
-  await batches(rows, 80, async (chunk) => {
+async function insertRecords(prisma, dataset, rows, size = 20) {
+  await batches(rows, size, async (chunk) => {
     await prisma.handoffRecord.createMany({ data: chunk.map((row) => ({ dataset, recordKey: row.recordKey, payload: row.payload })), skipDuplicates: true });
   });
 }
