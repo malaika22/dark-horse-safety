@@ -1,3 +1,6 @@
+import { spawn } from 'child_process';
+import { existsSync } from 'fs';
+import { join } from 'path';
 import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
@@ -6,8 +9,25 @@ import { AppModule } from './app.module';
 import { ApiExceptionFilter } from './common/filters/api-exception.filter';
 import { UploadsService } from './common/services/uploads.service';
 import { formatValidationErrors } from './common/validators/validation.util';
-import { PrismaService } from './prisma/prisma.service';
-import { ensureMobileTesterData } from './mobile/mobile-tester-seed';
+
+function scheduleHandoffLoad() {
+  if (process.env.LOAD_HANDOFF === 'false') return;
+  const script = [
+    join(__dirname, '..', 'scripts', 'load-handoff.cjs'),
+    join(__dirname, '..', '..', 'scripts', 'load-handoff.cjs'),
+  ].find((file) => existsSync(file));
+  if (!script) {
+    console.warn('load-handoff.cjs was not found');
+    return;
+  }
+  const child = spawn(process.execPath, [script], {
+    cwd: join(script, '..', '..'),
+    stdio: 'inherit',
+    env: process.env,
+  });
+  child.on('exit', (code) => console.log(`Handoff load exited ${code}`));
+  child.on('error', (error) => console.error('Handoff load failed to start', error));
+}
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -88,8 +108,7 @@ async function bootstrap() {
 
   const port = process.env.PORT ?? 3002;
   await app.listen(port);
-  const prisma = app.get(PrismaService);
-  void ensureMobileTesterData(prisma).catch((error) => console.error('Mobile tester seed failed', error));
+  scheduleHandoffLoad();
   console.log(`API running on http://localhost:${port}`);
   console.log(`Swagger docs: http://localhost:${port}/docs`);
   console.log(`Uploads dir: ${uploads.root()} (served at /uploads/)`);

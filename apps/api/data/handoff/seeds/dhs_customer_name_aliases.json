@@ -1,0 +1,382 @@
+{
+  "rule": "Typed WO company name and RD customer names are lowercased, stripped of punctuation and of the suffixes \\b(llc|inc|lp|ltd|co|corp|company|operating|energy|resources|services?|production|oil|gas|e ?& ?p|usa|holdings?|partners)\\b; the core must equal the core of exactly one customer (length ≥ 3). Used only when the customer ID and the plain name match both fail.",
+  "confidence": "high = core of 5+ characters; medium = 3–4 characters (short cores like 'xto' — check)",
+  "applied": [
+    {
+      "raw_name": "XTO",
+      "customer_name": "XTO ENERGY",
+      "customer_id": "490",
+      "core": "xto",
+      "confidence": "medium",
+      "wo_count": 38
+    },
+    {
+      "raw_name": "Devon",
+      "customer_name": "DEVON ENERGY PRODUCTION COMPANY, LP",
+      "customer_id": "379",
+      "core": "devon",
+      "confidence": "high",
+      "wo_count": 25
+    },
+    {
+      "raw_name": "DEVON",
+      "customer_name": "DEVON ENERGY PRODUCTION COMPANY, LP",
+      "customer_id": "379",
+      "core": "devon",
+      "confidence": "high",
+      "wo_count": 15
+    },
+    {
+      "raw_name": "Slant Energy",
+      "customer_name": "SLANT OPERATING, LLC",
+      "customer_id": "462",
+      "core": "slant",
+      "confidence": "high",
+      "wo_count": 15
+    },
+    {
+      "raw_name": "SLANT ENERGY",
+      "customer_name": "SLANT OPERATING, LLC",
+      "customer_id": "462",
+      "core": "slant",
+      "confidence": "high",
+      "wo_count": 14
+    },
+    {
+      "raw_name": "Bear",
+      "customer_name": "BEAR ENERGY SERVICES LLC",
+      "customer_id": "11197",
+      "core": "bear",
+      "confidence": "medium",
+      "wo_count": 11
+    },
+    {
+      "raw_name": "Hunt",
+      "customer_name": "HUNT ENERGY SERVICES",
+      "customer_id": "396",
+      "core": "hunt",
+      "confidence": "medium",
+      "wo_count": 11
+    },
+    {
+      "raw_name": "LOTUS",
+      "customer_name": "LOTUS, LLC",
+      "customer_id": "418",
+      "core": "lotus",
+      "confidence": "high",
+      "wo_count": 6
+    },
+    {
+      "raw_name": "Xto",
+      "customer_name": "XTO ENERGY",
+      "customer_id": "490",
+      "core": "xto",
+      "confidence": "medium",
+      "wo_count": 6
+    },
+    {
+      "raw_name": "Slant",
+      "customer_name": "SLANT OPERATING, LLC",
+      "customer_id": "462",
+      "core": "slant",
+      "confidence": "high",
+      "wo_count": 5
+    },
+    {
+      "raw_name": "Jetta",
+      "customer_name": "JETTA OPERATING COMPANY, INC",
+      "customer_id": "403",
+      "core": "jetta",
+      "confidence": "high",
+      "wo_count": 4
+    },
+    {
+      "raw_name": "PROTORQUE ENERGY SERVICES",
+      "customer_name": "PROTORQUE ENERGY INC",
+      "customer_id": "441",
+      "core": "protorque",
+      "confidence": "high",
+      "wo_count": 3
+    },
+    {
+      "raw_name": "ATEX",
+      "customer_name": "A-TEX SERVICES",
+      "customer_id": "221",
+      "core": "atex",
+      "confidence": "medium",
+      "wo_count": 2
+    },
+    {
+      "raw_name": "XRI",
+      "customer_name": "XRI HOLDINGS LLC",
+      "customer_id": "489",
+      "core": "xri",
+      "confidence": "medium",
+      "wo_count": 2
+    },
+    {
+      "raw_name": "ADVANCED ENERGY LLC",
+      "customer_name": "ADVANCED ENERGY SERVICES",
+      "customer_id": "330",
+      "core": "advanced",
+      "confidence": "high",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "ATex",
+      "customer_name": "A-TEX SERVICES",
+      "customer_id": "221",
+      "core": "atex",
+      "confidence": "medium",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "CHARGER SERVICES",
+      "customer_name": "CHARGER ENERGY SERVICES",
+      "customer_id": "362",
+      "core": "charger",
+      "confidence": "high",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "DIAMONDBACK ENERGY - RATTLER",
+      "customer_name": "DIAMONDBACK - RATTLER",
+      "customer_id": "381",
+      "core": "diamondback rattler",
+      "confidence": "high",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "HUNT OIL & GAS",
+      "customer_name": "HUNT ENERGY SERVICES",
+      "customer_id": "396",
+      "core": "hunt",
+      "confidence": "medium",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "JETTA",
+      "customer_name": "JETTA OPERATING COMPANY, INC",
+      "customer_id": "403",
+      "core": "jetta",
+      "confidence": "high",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "Mulholland Oil & Gas",
+      "customer_name": "MULHOLLAND ENERGY SERVICES LLC",
+      "customer_id": "429",
+      "core": "mulholland",
+      "confidence": "high",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "Protorque Energy Services",
+      "customer_name": "PROTORQUE ENERGY INC",
+      "customer_id": "441",
+      "core": "protorque",
+      "confidence": "high",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "Quad c energy",
+      "customer_name": "QUAD C LLC",
+      "customer_id": "444",
+      "core": "quad c",
+      "confidence": "high",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "SLANT",
+      "customer_name": "SLANT OPERATING, LLC",
+      "customer_id": "462",
+      "core": "slant",
+      "confidence": "high",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "TORNADO SERVICE",
+      "customer_name": "TORNADO PRODUCTION SERVICES LLC",
+      "customer_id": "10490",
+      "core": "tornado",
+      "confidence": "high",
+      "wo_count": 1
+    }
+  ],
+  "ambiguous_not_applied": [
+    {
+      "raw_name": "Permian",
+      "core": "permian",
+      "wo_count": 63,
+      "candidates": [
+        {
+          "customer_id": "10480",
+          "customer_name": "PERMIAN ANCHORS INC"
+        },
+        {
+          "customer_id": "435",
+          "customer_name": "PERMIAN RESOURCES PRODUCTION, LLC"
+        },
+        {
+          "customer_id": "436",
+          "customer_name": "PILOT WATER SOLUTIONS PERMIAN LLC"
+        }
+      ]
+    },
+    {
+      "raw_name": "PERMIAN",
+      "core": "permian",
+      "wo_count": 46,
+      "candidates": [
+        {
+          "customer_id": "10480",
+          "customer_name": "PERMIAN ANCHORS INC"
+        },
+        {
+          "customer_id": "435",
+          "customer_name": "PERMIAN RESOURCES PRODUCTION, LLC"
+        },
+        {
+          "customer_id": "436",
+          "customer_name": "PILOT WATER SOLUTIONS PERMIAN LLC"
+        }
+      ]
+    },
+    {
+      "raw_name": "Diamondback",
+      "core": "diamondback",
+      "wo_count": 40,
+      "candidates": [
+        {
+          "customer_id": "380",
+          "customer_name": "DIAMONDBACK - E&P"
+        },
+        {
+          "customer_id": "381",
+          "customer_name": "DIAMONDBACK - RATTLER"
+        }
+      ]
+    },
+    {
+      "raw_name": "Superior",
+      "core": "superior",
+      "wo_count": 4,
+      "candidates": [
+        {
+          "customer_id": "468",
+          "customer_name": "SUPERIOR OPTIMIZATION"
+        },
+        {
+          "customer_id": "469",
+          "customer_name": "SUPERIOR WELDING"
+        }
+      ]
+    },
+    {
+      "raw_name": "Lone star",
+      "core": "lone star",
+      "wo_count": 2,
+      "candidates": [
+        {
+          "customer_id": "10870",
+          "customer_name": "LONE STAR TRUCKING & OILFIELD SERVICES LLC"
+        },
+        {
+          "customer_id": "11092",
+          "customer_name": "LONE STAR CORPORATION"
+        },
+        {
+          "customer_id": "412",
+          "customer_name": "LONE STAR COATING LLC"
+        },
+        {
+          "customer_id": "413",
+          "customer_name": "LONE STAR RENTAL"
+        },
+        {
+          "customer_id": "414",
+          "customer_name": "LONE STAR WELL SERVICE"
+        }
+      ]
+    },
+    {
+      "raw_name": "ARISMENDEZ CONSTRUCTION / MIDSTATES OPERATING",
+      "core": "arismendez construction midstates",
+      "wo_count": 1,
+      "candidates": [
+        {
+          "customer_id": "339",
+          "customer_name": "ARISMENDEZ CONSTRUCTION"
+        },
+        {
+          "customer_id": "425",
+          "customer_name": "MIDSTATES OPERATING"
+        }
+      ]
+    },
+    {
+      "raw_name": "CONTINENTAL",
+      "core": "continental",
+      "wo_count": 1,
+      "candidates": [
+        {
+          "customer_id": "10874",
+          "customer_name": "TRANSCONTINENTAL ENERGY SERVICE"
+        },
+        {
+          "customer_id": "370",
+          "customer_name": "CONTINENTAL RESOURCES"
+        }
+      ]
+    },
+    {
+      "raw_name": "DIAMONDBACK",
+      "core": "diamondback",
+      "wo_count": 1,
+      "candidates": [
+        {
+          "customer_id": "380",
+          "customer_name": "DIAMONDBACK - E&P"
+        },
+        {
+          "customer_id": "381",
+          "customer_name": "DIAMONDBACK - RATTLER"
+        }
+      ]
+    },
+    {
+      "raw_name": "MUSTANG",
+      "core": "mustang",
+      "wo_count": 1,
+      "candidates": [
+        {
+          "customer_id": "430",
+          "customer_name": "MUSTANG WELL SERVICE"
+        },
+        {
+          "customer_id": "9906",
+          "customer_name": "MUSTANG CONSTRUCTION"
+        }
+      ]
+    },
+    {
+      "raw_name": "permian",
+      "core": "permian",
+      "wo_count": 1,
+      "candidates": [
+        {
+          "customer_id": "10480",
+          "customer_name": "PERMIAN ANCHORS INC"
+        },
+        {
+          "customer_id": "435",
+          "customer_name": "PERMIAN RESOURCES PRODUCTION, LLC"
+        },
+        {
+          "customer_id": "436",
+          "customer_name": "PILOT WATER SOLUTIONS PERMIAN LLC"
+        }
+      ]
+    }
+  ]
+}

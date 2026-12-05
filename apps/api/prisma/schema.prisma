@@ -3131,3 +3131,23 @@ model DataIntegration {
   href        String
   sortOrder   Int    @default(0)
 }
+
+/// One client handoff row (v7.11). The payload is the seed object.
+model HandoffRecord {
+  id        String   @id @default(cuid())
+  dataset   String
+  recordKey String
+  payload   Json
+  createdAt DateTime @default(now())
+
+  @@unique([dataset, recordKey])
+  @@index([dataset])
+}
+
+/// Set when a handoff version has finished loading, so the next boot does not load it again.
+model HandoffLoad {
+  id       String   @id
+  version  String
+  loadedAt DateTime @default(now())
+  counts   Json
+}

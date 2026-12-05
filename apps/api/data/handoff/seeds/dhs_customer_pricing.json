@@ -1,0 +1,157 @@
+[
+  {
+    "price_column": "PERMIAN RESOURCES",
+    "customer_name": "PERMIAN RESOURCES PRODUCTION, LLC",
+    "customer_internal_id": "435",
+    "match_source": "Customers_RD",
+    "item_count": 23,
+    "items": [
+      {
+        "item_internal_id": "622",
+        "item_name": "DHS-1002 AIR TRUCK (RENTAL PER DAY) A",
+        "base_price": 150.0,
+        "customer_specific_price": 120.0
+      },
+      {
+        "item_internal_id": "627",
+        "item_name": "DHS-1003 AIR TRUCK (RENTAL PER DAY) A",
+        "base_price": 150.0,
+        "customer_specific_price": 120.0
+      },
+      {
+        "item_internal_id": "621",
+        "item_name": "DHS-1009 AIR TRUCK (RENTAL PER DAY) A",
+        "base_price": 150.0,
+        "customer_specific_price": 120.0
+      },
+      {
+        "item_internal_id": "626",
+        "item_name": "DHS-1010 AIR TRUCK (RENTAL PER DAY) A",
+        "base_price": 150.0,
+        "customer_specific_price": 120.0
+      },
+      {
+        "item_internal_id": "648",
+        "item_name": "DHS-1011 AIR TRUCK (RENTAL PER DAY)",
+        "base_price": 150.0,
+        "customer_specific_price": 120.0
+      },
+      {
+        "item_internal_id": "649",
+        "item_name": "DHS-1012 AIR TRUCK (RENTAL PER DAY)",
+        "base_price": 150.0,
+        "customer_specific_price": 120.0
+      },
+      {
+        "item_internal_id": "630",
+        "item_name": "DHS-1013 AIR TRUCK (RENTAL PER DAY) A",
+        "base_price": 150.0,
+        "customer_specific_price": 120.0
+      },
+      {
+        "item_internal_id": "624",
+        "item_name": "DHS-1014 AIR TRUCK (RENTAL PER DAY) A",
+        "base_price": 150.0,
+        "customer_specific_price": 120.0
+      },
+      {
+        "item_internal_id": "623",
+        "item_name": "DHS-1015 AIR TRUCK (RENTAL PER DAY) A",
+        "base_price": 150.0,
+        "customer_specific_price": 120.0
+      },
+      {
+        "item_internal_id": "636",
+        "item_name": "DHS-1017 AIR TRUCK (RENTAL PER DAY)",
+        "base_price": 150.0,
+        "customer_specific_price": 120.0
+      },
+      {
+        "item_internal_id": "637",
+        "item_name": "DHS-1018 AIR TRUCK (RENTAL PER DAY)",
+        "base_price": 150.0,
+        "customer_specific_price": 120.0
+      },
+      {
+        "item_internal_id": "640",
+        "item_name": "DHS-1019 AIR TRUCK (RENTAL PER DAY)",
+        "base_price": 150.0,
+        "customer_specific_price": 120.0
+      },
+      {
+        "item_internal_id": "641",
+        "item_name": "DHS-1020 AIR TRUCK (RENTAL PER DAY)",
+        "base_price": 150.0,
+        "customer_specific_price": 120.0
+      },
+      {
+        "item_internal_id": "642",
+        "item_name": "DHS-1021 AIR TRUCK (RENTAL PER DAY)",
+        "base_price": 150.0,
+        "customer_specific_price": 120.0
+      },
+      {
+        "item_internal_id": "643",
+        "item_name": "DHS-1022 AIR TRUCK (RENTAL PER DAY)",
+        "base_price": 150.0,
+        "customer_specific_price": 120.0
+      },
+      {
+        "item_internal_id": "644",
+        "item_name": "DHS-1023 AIR TRUCK (RENTAL PER DAY)",
+        "base_price": 150.0,
+        "customer_specific_price": 120.0
+      },
+      {
+        "item_internal_id": "645",
+        "item_name": "DHS-1024 AIR TRUCK (RENTAL PER DAY)",
+        "base_price": 150.0,
+        "customer_specific_price": 120.0
+      },
+      {
+        "item_internal_id": "646",
+        "item_name": "DHS-1025 AIR TRUCK (RENTAL PER DAY)",
+        "base_price": 150.0,
+        "customer_specific_price": 120.0
+      },
+      {
+        "item_internal_id": "647",
+        "item_name": "DHS-1026 AIR TRUCK (RENTAL PER DAY)",
+        "base_price": 150.0,
+        "customer_specific_price": 120.0
+      },
+      {
+        "item_internal_id": "393",
+        "item_name": "RESCUE TECHNICIAN TIME (PER HOUR)",
+        "base_price": 75.0,
+        "customer_specific_price": 65.0
+      },
+      {
+        "item_internal_id": "404",
+        "item_name": "ROUND TRIP MILEAGE",
+        "base_price": 1.5,
+        "customer_specific_price": 1.2
+      },
+      {
+        "item_internal_id": "389",
+        "item_name": "SITE SAFETY & TECHNICIAN (PER HOUR)",
+        "base_price": 75.0,
+        "customer_specific_price": 65.0
+      },
+      {
+        "item_internal_id": "405",
+        "item_name": "TECHNICIAN - SERVICE CALL",
+        "base_price": 75.0,
+        "customer_specific_price": 65.0
+      }
+    ]
+  },
+  {
+    "price_column": "RED DIAMOND",
+    "customer_name": "RED DIAMOND ENERGY SERVICES",
+    "customer_internal_id": "447",
+    "match_source": "Customers_RD",
+    "item_count": 0,
+    "items": []
+  }
+]

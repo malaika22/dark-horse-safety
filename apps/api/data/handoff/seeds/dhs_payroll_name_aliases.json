@@ -1,0 +1,22 @@
+[
+  {"ticket_name": "zeke morales", "adp_name": "MORALES, EZEKIEL", "confidence": "high",
+   "basis": "Surname match; Zeke is a common nickname for Ezekiel."},
+  {"ticket_name": "bill ward", "adp_name": "WARD, WILLIAM", "confidence": "high",
+   "basis": "Surname match; Bill is a common nickname for William."},
+  {"ticket_name": "zach arnold", "adp_name": "ARNOLD, ZACHARY", "confidence": "high",
+   "basis": "Surname match; Zach is a common short form of Zachary."},
+  {"ticket_name": "osiel", "adp_name": "INFANTE, OSIEL", "confidence": "high",
+   "basis": "First name only on the ticket; Osiel Infante is the only ADP employee with that first name."},
+  {"ticket_name": "dom mojica", "adp_name": "MOJICA, JASON", "confidence": "medium",
+   "basis": "Surname match, different first name; only evidence is that ADP pay dates line up with the WO dates."},
+  {"ticket_name": "cain smith", "adp_name": "SMITH, JOSHUA", "confidence": "medium",
+   "basis": "Surname match, different first name; only evidence is that ADP pay dates line up with the WO dates."},
+  {"ticket_name": "tony salvador", "adp_name": "SALVADOR, JOSE", "confidence": "medium",
+   "basis": "Surname match, different first name; only evidence is that ADP pay dates line up with the WO dates."},
+  {"ticket_name": "jorge morales jr", "adp_name": "MORALES, JORGE", "confidence": "medium",
+   "basis": "Surname and first-name match without the 'Jr' suffix; only evidence is that ADP pay dates line up with the WO dates."},
+  {"ticket_name": "nicole valenzuela", "adp_name": "VALENZUELA, LIZ MARI", "confidence": "confirmed", "confirmed_by": "client", "confirmed_date": "2026-11-30",
+   "basis": "Surname match only, different first name; NOT independently confirmed. Applied per explicit instruction; verify with Candis."},
+  {"ticket_name": "colin archer-pauchet", "adp_name": "ARCHER-PAUCHET, MICHAEL", "confidence": "confirmed", "confirmed_by": "client", "confirmed_date": "2026-11-30",
+   "basis": "Surname match only, different first name; NOT independently confirmed. Applied per explicit instruction; verify with Candis."}
+]
