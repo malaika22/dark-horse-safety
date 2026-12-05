@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { linkedWorkOrderPhotos } from '../common/r2-media';
+import { linkedWorkOrderPhotos, linkedWorkOrderPhotosMap } from '../common/r2-media';
 import { PrismaService } from '../prisma/prisma.service';
 import { CloseoutDto, DeclineDto, JobsQuery, NoteDto, SalesTicketDto } from './dto/mobile.dto';
 import { MobileContext, dateOnly, haversineMeters, isoDate, num } from './mobile-context.service';
@@ -47,7 +47,15 @@ export class MobileJobsService {
       this.prisma.dispatchAssignment.findMany({ where, include, orderBy: { scheduledDate: tab === 'ASSIGNED' || tab === 'ACCEPTED' ? 'asc' : 'desc' }, skip: (page - 1) * pageSize, take: pageSize }),
       this.prisma.dispatchAssignment.count({ where }),
     ]);
-    return { data: { items: rows.map((r) => this.card(r)), page, pageSize, total } };
+    const photos = await linkedWorkOrderPhotosMap(this.prisma, rows.map((row) => row.workOrder.code));
+    return {
+      data: {
+        items: rows.map((row) => ({ ...this.card(row), photos: photos.get(row.workOrder.code) ?? [] })),
+        page,
+        pageSize,
+        total,
+      },
+    };
   }
 
   private async own(userId: string, id: string) {
@@ -156,6 +164,7 @@ export class MobileJobsService {
         formsMissing: missing,
         flaggedItems: flagged,
         canSubmit: flagged.length === 0,
+        photos: await linkedWorkOrderPhotos(this.prisma, a.workOrder.code),
       },
     };
   }

@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { isLinkedPhotoUrl, linkedWorkOrderPhotos, photosForForm } from '../common/r2-media';
 import { PrismaService } from '../prisma/prisma.service';
 import { MOBILE_FIELD_TYPES, fileFieldKeys, normalizeDefinition, validateValues } from './mobile-form-schema';
 import { AdditionalFormDto, AdditionalFormRespondDto, CorrectionResubmitDto, FormSubmitDto, FormsQuery } from './dto/mobile.dto';
@@ -30,6 +31,12 @@ export class MobileFormsService {
         const names = await this.link.requiredFormNames(wo.id, wo.customerId);
         for (const name of names) required.add(name.toLowerCase());
       }
+    } else {
+      const rules = await this.prisma.formRule.findMany({ where: { status: 'ACTIVE', required: true } });
+      for (const rule of rules) {
+        const scope = `${rule.appliesTo ?? ''} ${rule.jobType ?? ''}`.trim().toUpperCase();
+        if (!scope || scope.includes('ALL')) required.add(rule.formTemplate.toLowerCase());
+      }
     }
     const isReq = (f: { title: string; code: string }) => {
       const title = f.title.toLowerCase();
@@ -40,8 +47,9 @@ export class MobileFormsService {
       }
       return false;
     };
-    const doneIds = new Set(subs.filter((s) => s.status !== 'DRAFT').map((s) => s.formId));
-    const draftIds = new Set(subs.filter((s) => s.status === 'DRAFT').map((s) => s.formId));
+    const onThisJob = (workOrderId: string | null) => Boolean(q.workOrderId) && workOrderId === q.workOrderId;
+    const doneIds = new Set(subs.filter((s) => s.status !== 'DRAFT' && onThisJob(s.workOrderId)).map((s) => s.formId));
+    const draftIds = new Set(subs.filter((s) => s.status === 'DRAFT' && onThisJob(s.workOrderId)).map((s) => s.formId));
     const form = (f: (typeof forms)[number]) => ({ formId: f.id, code: f.code, title: f.title, version: f.version, required: isReq(f) });
 
     if (tab === 'SUBMITTED' || tab === 'DRAFT') {
@@ -152,10 +160,11 @@ export class MobileFormsService {
     );
     for (const key of Object.keys(values)) {
       const value = values[key];
-      if (fileKeys.has(key) && typeof value === 'string' && (value.startsWith('/uploads') || value.startsWith('http://') || value.startsWith('https://'))) {
+      if (fileKeys.has(key) && typeof value === 'string' && !isLinkedPhotoUrl(value) && (value.startsWith('/uploads') || value.startsWith('http://') || value.startsWith('https://'))) {
         values[key] = null;
       }
     }
+    const jobPhotos = s.workOrderCode ? await linkedWorkOrderPhotos(this.prisma, s.workOrderCode) : [];
     return {
       data: {
         submissionId: s.id, code: s.code, status: s.status,
@@ -163,6 +172,7 @@ export class MobileFormsService {
         outdated: isDraft && !!meta.formVersion && meta.formVersion !== s.form.version,
         droppedKeys,
         values, meta: { ...rawMeta, hasSignature }, submittedAt: s.submittedAt,
+        photos: photosForForm(jobPhotos, s.form.title),
       },
     };
   }

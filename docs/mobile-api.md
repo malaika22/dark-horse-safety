@@ -774,7 +774,15 @@ Bearer required. `:id` on these routes is the **assignment id** (`assignmentId`)
         "startTime": "08:00",
         "endTime": "16:00",
         "status": "POSTED",
-        "jobType": "VISIT"
+        "jobType": "VISIT",
+        "photos": [
+          {
+            "url": "https://pub-d677afd744524026bd18943715cd39ed.r2.dev/media/9335812228.jpg",
+            "kind": "photo",
+            "formName": "Job Safety Analysis",
+            "columnName": "Site photo"
+          }
+        ]
       }
     ],
     "page": 1,
@@ -823,7 +831,15 @@ Card fields above, plus:
     "certificationWarning": null,
     "distanceFromHomeMeters": 84000,
     "supervisor": { "name": "Grace Hopper", "phone": "15550108888" },
-    "respondBy": "2026-11-08"
+    "respondBy": "2026-11-08",
+    "photos": [
+      {
+        "url": "https://pub-d677afd744524026bd18943715cd39ed.r2.dev/media/9335812228.jpg",
+        "kind": "photo",
+        "formName": "Job Safety Analysis",
+        "columnName": "Site photo"
+      }
+    ]
   }
 }
 ```
@@ -831,6 +847,8 @@ Card fields above, plus:
 `outcome`: `null` while the job is still open and not past its date. Otherwise `EXPIRED` (still `POSTED` but the scheduled date is before today), `ACCEPTED`, `DECLINED`, or `REASSIGNED`.
 
 `h2sRequired` is true when the work-order title, the work-order notes, or the assignment notes contain “h2s”. `certificationWarning` is a string when dispatch flagged a cert conflict, otherwise `null`. `respondBy` is the scheduled date while status is `POSTED`, otherwise `null`. `site` and `supervisor` may be `null`.
+
+`photos` is the same list on the job list, job detail, and closeout. Each `url` is a standard file in the `dhs-gocanvas-media` bucket. Restricted files are not included. A job with no indexed photos returns `photos: []`. A form submission returns only the photos whose form name matches that form.
 
 `geofenceRadiusFeet` comes from the location. When that value is missing or not a positive number, the API uses 500 feet. `geofenceRadiusMeters` is that radius converted to meters. `distanceFromHomeMeters` is null until `GET /me` has a `homeLocation` with coordinates.
 
@@ -890,7 +908,15 @@ Idempotent. Sends a message to the supervisor about this job.
       { "code": "FORM_MISSING", "message": "JSA not submitted" },
       { "code": "SALES_TICKET_MISSING", "message": "Sales ticket not created" }
     ],
-    "canSubmit": false
+    "canSubmit": false,
+    "photos": [
+      {
+        "url": "https://pub-d677afd744524026bd18943715cd39ed.r2.dev/media/9335812228.jpg",
+        "kind": "photo",
+        "formName": "Job Safety Analysis",
+        "columnName": "Site photo"
+      }
+    ]
   }
 }
 ```
@@ -1091,12 +1117,20 @@ Same body as save-draft. Same response, with `status: "SUBMITTED"`. If a draft e
       "gps": { "lat": 32.78, "lng": -96.8 },
       "source": "MOBILE"
     },
-    "submittedAt": "2026-11-07T18:00:00.000Z"
+    "submittedAt": "2026-11-07T18:00:00.000Z",
+    "photos": [
+      {
+        "url": "https://pub-d677afd744524026bd18943715cd39ed.r2.dev/media/9335812228.jpg",
+        "kind": "photo",
+        "formName": "Job Safety Analysis",
+        "columnName": "Site photo"
+      }
+    ]
   }
 }
 ```
 
-`meta.hasSignature` is true when a signature file was stored. The response does not include `signatureUrl` or any `/uploads` path. File-field values that were stored as a URL come back as `null`.
+`meta.hasSignature` is true when a signature file was stored. The response does not include `signatureUrl` or any `/uploads` path. A file-field value stored as `/uploads`, or as a URL outside the photo bucket, comes back as `null`. A bucket photo URL is returned as stored. `photos` lists that job’s bucket photos whose form name matches this form.
 
 ### `GET /forms/corrections`
 

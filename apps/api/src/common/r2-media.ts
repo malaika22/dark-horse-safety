@@ -30,19 +30,14 @@ function text(value: unknown): string | null {
   return trimmed || null;
 }
 
-/** Photos already indexed for this work order code. The index stores keys, not files. */
-export async function linkedWorkOrderPhotos(
-  prisma: PrismaService,
-  workOrderCode: string,
-): Promise<LinkedPhoto[]> {
-  const code = workOrderCode.trim();
-  if (!code) return [];
-  const row = await prisma.handoffRecord.findUnique({
-    where: { dataset_recordKey: { dataset: 'media_wo', recordKey: code } },
-  });
-  if (!row || !Array.isArray(row.payload)) return [];
+export function isLinkedPhotoUrl(url: string): boolean {
+  return url.startsWith(`${publicBase()}/media/`);
+}
+
+function photosFromPayload(payload: unknown): LinkedPhoto[] {
+  if (!Array.isArray(payload)) return [];
   const photos: LinkedPhoto[] = [];
-  for (const item of row.payload) {
+  for (const item of payload) {
     if (!item || typeof item !== 'object') continue;
     const record = item as Record<string, unknown>;
     const url = r2ObjectUrl(text(record.storage_key));
@@ -55,4 +50,38 @@ export async function linkedWorkOrderPhotos(
     });
   }
   return photos;
+}
+
+/** Photos already indexed for these work order codes. The index stores keys, not files. */
+export async function linkedWorkOrderPhotosMap(
+  prisma: PrismaService,
+  workOrderCodes: string[],
+): Promise<Map<string, LinkedPhoto[]>> {
+  const keys = [...new Set(workOrderCodes.map((code) => code.trim()).filter(Boolean))];
+  const map = new Map<string, LinkedPhoto[]>();
+  if (!keys.length) return map;
+  const rows = await prisma.handoffRecord.findMany({
+    where: { dataset: 'media_wo', recordKey: { in: keys } },
+  });
+  for (const row of rows) map.set(row.recordKey, photosFromPayload(row.payload));
+  return map;
+}
+
+/** Photos already indexed for this work order code. */
+export async function linkedWorkOrderPhotos(
+  prisma: PrismaService,
+  workOrderCode: string,
+): Promise<LinkedPhoto[]> {
+  const map = await linkedWorkOrderPhotosMap(prisma, [workOrderCode]);
+  return map.get(workOrderCode.trim()) ?? [];
+}
+
+/** Photos captured on one form. A form with no named match gets none of the job's other photos. */
+export function photosForForm(photos: LinkedPhoto[], formTitle: string): LinkedPhoto[] {
+  const title = formTitle.trim().toLowerCase();
+  if (!title) return [];
+  return photos.filter((photo) => {
+    const name = (photo.formName ?? '').trim().toLowerCase();
+    return Boolean(name) && (name.includes(title) || title.includes(name));
+  });
 }
