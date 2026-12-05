@@ -1,0 +1,645 @@
+import {
+  AccountStatus,
+  AdditionalFormStatus,
+  AdditionalFormUrgency,
+  CloseoutStatus,
+  CrmRecordStatus,
+  DispatchAssignmentStatus,
+  DispatchJobType,
+  EmployeeStatus,
+  FleetCalibrationResult,
+  FleetCalibrationStatus,
+  FleetInspectionResult,
+  FleetInspectionStatus,
+  FleetRepairPriority,
+  FleetRepairStatus,
+  FormCorrectionStatus,
+  HrGpsFlagDecision,
+  HrGpsFlagType,
+  OnCallStatus,
+  OnCallZone,
+  PayCycleStatus,
+  PrismaClient,
+  SafetyFormStatus,
+  SafetySubmissionStatus,
+  SalesTicketStatus,
+  TimeEditRequestStatus,
+  TimeEditRequestType,
+  TimeEntryCategory,
+  TimeEntrySource,
+  TimeEntryStatus,
+  TimeOffStatus,
+  TimeOffType,
+  TrainingVerification,
+  UserRole,
+} from '@prisma/client';
+
+/**
+ * Puts the mobile tester records on whatever database this API is connected to.
+ * Runs in the API process (no second Node process) and does nothing once the rows exist.
+ * Set SEED_ON_BOOT=false to skip.
+ */
+
+const section = (id: string, title: string, fields: object[]) => ({ id, title, required: true, fields });
+
+const JSA = [
+  section('job', 'Job details', [
+    { id: 'site', type: 'TEXT', label: 'Site', placeholder: 'Well or pad name', required: true },
+    { id: 'job_date', type: 'DATE', label: 'Date', required: true },
+    { id: 'start_time', type: 'TIME', label: 'Start time', required: true },
+    { id: 'location', type: 'GPS', label: 'Location', required: true },
+    { id: 'h2s', type: 'CHECKBOX', label: 'H2S present' },
+    { id: 'crew_size', type: 'NUMBER', label: 'Crew on site', required: true },
+  ]),
+  section('hazards', 'Hazards', [
+    { id: 'hazard_types', type: 'MULTIPLE_CHOICES', label: 'Hazards identified', required: true, options: ['H2S', 'Pinch points', 'Overhead loads'] },
+    { id: 'risk_level', type: 'SINGLE_CHOICE', label: 'Overall risk', required: true, options: ['Low', 'Medium', 'High'] },
+    { id: 'controls', type: 'TEXT', label: 'Controls and notes' },
+  ]),
+  section('signoff', 'Sign off', [
+    { id: 'site_photo', type: 'PHOTO', label: 'Site photo' },
+    { id: 'technician_signature', type: 'SIGNATURE', label: 'Technician signature', required: true },
+  ]),
+];
+
+const PERMIT = [
+  section('permit', 'Permit', [
+    { id: 'site', type: 'TEXT', label: 'Site', required: true },
+    { id: 'work_type', type: 'DROPDOWN', label: 'Work type', required: true, options: ['Hot work', 'Confined space', 'Line break'] },
+    { id: 'issuer_signature', type: 'SIGNATURE', label: 'Issuer signature', required: true },
+  ]),
+];
+
+const BBS = [
+  section('observation', 'Observation', [
+    { id: 'site', type: 'TEXT', label: 'Site', required: true },
+    { id: 'observed_behaviour', type: 'SINGLE_CHOICE', label: 'Behaviour observed', required: true, options: ['Safe', 'At risk'] },
+  ]),
+];
+
+function utcDay(offset: number) {
+  const d = new Date();
+  d.setUTCHours(0, 0, 0, 0);
+  d.setUTCDate(d.getUTCDate() + offset);
+  return d;
+}
+
+let started = false;
+
+export async function ensureMobileTesterData(prisma: PrismaClient) {
+  if (started || process.env.SEED_ON_BOOT === 'false') return;
+  started = true;
+  try {
+    if (await ready(prisma)) {
+      console.log('Mobile tester data already present');
+      return;
+    }
+    console.log('Seeding mobile tester data for sabih.sk1@gmail.com');
+    await seed(prisma);
+    console.log('Mobile tester data seeded');
+  } catch (error) {
+    console.error('Mobile tester seed failed', error);
+  }
+}
+
+async function ready(prisma: PrismaClient) {
+  const emp = await prisma.employee.findUnique({ where: { code: 'EMP-4602' }, select: { id: true, assignedTruck: true } });
+  if (!emp?.assignedTruck) return false;
+  const today = utcDay(0);
+  const [posted, accepted, forms, openCycle, closedCycle, edits] = await Promise.all([
+    prisma.dispatchAssignment.count({ where: { employeeId: emp.id, status: 'POSTED' } }),
+    prisma.dispatchAssignment.count({ where: { employeeId: emp.id, status: 'ACCEPTED', scheduledDate: { gte: today } } }),
+    prisma.safetyForm.count({ where: { code: 'SF-MOBILE-JSA', status: 'ACTIVE' } }),
+    prisma.payCycle.count({ where: { status: 'OPEN', startDate: { lte: today }, endDate: { gte: today } } }),
+    prisma.payCycle.count({ where: { status: 'CLOSED' } }),
+    prisma.timeEditRequest.count({ where: { employeeId: emp.id, status: 'PENDING' } }),
+  ]);
+  return posted > 0 && accepted > 0 && forms > 0 && openCycle > 0 && closedCycle > 0 && edits > 0;
+}
+
+async function seed(prisma: PrismaClient) {
+  const supervisor = await prisma.employee.upsert({
+    where: { code: 'EMP-1001' },
+    update: {
+      firstName: 'Jose',
+      lastName: 'Martinez',
+      displayName: 'J. Martinez',
+      roleTitle: 'Tech II · Lead',
+      phone: '(701) 555-0142',
+      status: EmployeeStatus.ACTIVE,
+      archivedAt: null,
+    },
+    create: {
+      code: 'EMP-1001',
+      firstName: 'Jose',
+      lastName: 'Martinez',
+      displayName: 'J. Martinez',
+      roleTitle: 'Tech II · Lead',
+      phone: '(701) 555-0142',
+      status: EmployeeStatus.ACTIVE,
+      email: 'jmartinez@dhs.com',
+    },
+  });
+
+  const user = await prisma.user.upsert({
+    where: { email: 'sabih.sk1@gmail.com' },
+    update: { status: AccountStatus.ACTIVE, role: UserRole.TECHNICIAN, firstName: 'Sabih', lastName: 'SK' },
+    create: {
+      email: 'sabih.sk1@gmail.com',
+      firstName: 'Sabih',
+      lastName: 'SK',
+      role: UserRole.TECHNICIAN,
+      status: AccountStatus.ACTIVE,
+      phone: '14325554602',
+    },
+  });
+
+  await prisma.employee.updateMany({ where: { userId: user.id, NOT: { code: 'EMP-4602' } }, data: { userId: null } });
+  const employee = await prisma.employee.upsert({
+    where: { code: 'EMP-4602' },
+    update: {
+      firstName: 'Sabih',
+      lastName: 'SK',
+      displayName: 'Sabih SK',
+      roleTitle: 'Field Technician',
+      status: EmployeeStatus.ACTIVE,
+      email: user.email,
+      phone: '(432) 555-4602',
+      homeAddress: '410 W Texas Ave, Midland, TX 79701',
+      assignedTruck: 'TRK-42',
+      crew: 'Permian North Crew',
+      supervisorId: supervisor.id,
+      mobileAppAccess: true,
+      userId: user.id,
+      archivedAt: null,
+      emergencyContactName: 'Site desk',
+      emergencyContactPhone: '(432) 555-0190',
+      ppeIssued: ['HARD HAT', 'FR COVERALLS', 'STEEL TOES'],
+      assignedEquipment: ['4-GAS MONITOR', 'H2S MONITOR'],
+    },
+    create: {
+      code: 'EMP-4602',
+      firstName: 'Sabih',
+      lastName: 'SK',
+      displayName: 'Sabih SK',
+      roleTitle: 'Field Technician',
+      status: EmployeeStatus.ACTIVE,
+      email: user.email,
+      phone: '(432) 555-4602',
+      homeAddress: '410 W Texas Ave, Midland, TX 79701',
+      hireDate: new Date('2024-06-01T12:00:00.000Z'),
+      assignedTruck: 'TRK-42',
+      crew: 'Permian North Crew',
+      supervisorId: supervisor.id,
+      mobileAppAccess: true,
+      userId: user.id,
+      emergencyContactName: 'Site desk',
+      emergencyContactPhone: '(432) 555-0190',
+      ppeIssued: ['HARD HAT', 'FR COVERALLS', 'STEEL TOES'],
+      assignedEquipment: ['4-GAS MONITOR', 'H2S MONITOR'],
+      jobTitle: 'Field Technician',
+      payRate: 32,
+    },
+  });
+
+  await prisma.mobileProfile.upsert({
+    where: { userId: user.id },
+    update: {
+      homeAddress: '410 W Texas Ave, Midland, TX 79701',
+      homeLat: 31.8973,
+      homeLng: -102.0779,
+      homeLocationSetAt: utcDay(0),
+      notificationsEnabled: true,
+    },
+    create: {
+      userId: user.id,
+      homeAddress: '410 W Texas Ave, Midland, TX 79701',
+      homeLat: 31.8973,
+      homeLng: -102.0779,
+      homeLocationSetAt: utcDay(0),
+      notificationsEnabled: true,
+    },
+  });
+
+  const customer = await prisma.customer.upsert({
+    where: { code: 'CUST-M-4602' },
+    update: { name: 'Permian Basin Energy', status: CrmRecordStatus.ACTIVE },
+    create: { code: 'CUST-M-4602', name: 'Permian Basin Energy', status: CrmRecordStatus.ACTIVE, industry: 'Oil & Gas' },
+  });
+
+  const sites = [
+    { code: 'LOC-M-4602-A', name: 'Wolfcamp 12-4H', lat: 31.9973, lng: -102.0779, radius: '500' },
+    { code: 'LOC-M-4602-B', name: 'Spraberry Pad 7', lat: 31.8457, lng: -102.3676, radius: '1000' },
+    { code: 'LOC-M-4602-C', name: 'Avalon 9H', lat: 31.99, lng: -102.1, radius: '500' },
+    { code: 'LOC-M-4602-D', name: 'Delaware', lat: 31.42, lng: -103.49, radius: '500' },
+  ];
+  const locations: Record<string, string> = {};
+  for (const site of sites) {
+    const row = await prisma.location.upsert({
+      where: { code: site.code },
+      update: {
+        name: site.name,
+        latitude: site.lat,
+        longitude: site.lng,
+        geofenceRadius: site.radius,
+        county: 'Midland',
+        state: 'TX',
+        accessNotes: 'North gate. Call the board before entering.',
+        musterPoint: 'Parking pad',
+        siteContact: 'Site desk (432) 555-0190',
+        gpsRequired: true,
+        customerId: customer.id,
+      },
+      create: {
+        code: site.code,
+        name: site.name,
+        latitude: site.lat,
+        longitude: site.lng,
+        geofenceRadius: site.radius,
+        county: 'Midland',
+        state: 'TX',
+        accessNotes: 'North gate. Call the board before entering.',
+        musterPoint: 'Parking pad',
+        siteContact: 'Site desk (432) 555-0190',
+        gpsRequired: true,
+        customerId: customer.id,
+      },
+    });
+    locations[site.code] = row.id;
+  }
+
+  const jobs = [
+    { code: 'WO-46005950', title: 'Wireline logging – Wolfcamp 12-4H', category: 'Wireline', location: 'LOC-M-4602-A', offset: 0, status: DispatchAssignmentStatus.ACCEPTED },
+    { code: 'WO-46005951', title: 'Pump down – Spraberry Pad 7', category: 'Pump Down', location: 'LOC-M-4602-B', offset: 1, status: DispatchAssignmentStatus.POSTED },
+    { code: 'WO-46005952', title: 'Perforating – Avalon 9H', category: 'Perforating', location: 'LOC-M-4602-C', offset: -1, status: DispatchAssignmentStatus.ACCEPTED },
+    { code: 'WO-46005953', title: 'H2S site prep – Delaware', category: 'H2S', location: 'LOC-M-4602-D', offset: -2, status: DispatchAssignmentStatus.ACCEPTED },
+  ];
+  const orders: Record<string, { id: string }> = {};
+  for (const job of jobs) {
+    const order = await prisma.workOrder.upsert({
+      where: { code: job.code },
+      update: {
+        title: job.title,
+        category: job.category,
+        status: CrmRecordStatus.IN_PROGRESS,
+        customerId: customer.id,
+        locationId: locations[job.location],
+        notes: 'H2S monitor required. Gate code 4412.',
+      },
+      create: {
+        code: job.code,
+        title: job.title,
+        category: job.category,
+        status: CrmRecordStatus.IN_PROGRESS,
+        customerId: customer.id,
+        locationId: locations[job.location],
+        notes: 'H2S monitor required. Gate code 4412.',
+        serviceDate: utcDay(job.offset),
+      },
+    });
+    orders[job.code] = order;
+  }
+
+  await prisma.formRule.upsert({
+    where: { code: 'FR-M-4602' },
+    update: { formTemplate: 'JSA', required: true, status: CrmRecordStatus.ACTIVE, appliesTo: 'ALL', customerId: customer.id },
+    create: { code: 'FR-M-4602', formTemplate: 'JSA', required: true, status: CrmRecordStatus.ACTIVE, appliesTo: 'ALL', customerId: customer.id, due: 'Before Closeout', version: 'V1' },
+  });
+
+  await prisma.dispatchAssignment.deleteMany({ where: { employeeId: employee.id, workOrder: { code: { in: jobs.map((job) => job.code) } } } });
+  let postedId: string | null = null;
+  const assignmentByCode: Record<string, string> = {};
+  for (const job of jobs) {
+    const row = await prisma.dispatchAssignment.create({
+      data: {
+        workOrderId: orders[job.code].id,
+        employeeId: employee.id,
+        scheduledDate: utcDay(job.offset),
+        startTime: '07:00',
+        endTime: '15:30',
+        jobType: DispatchJobType.VISIT,
+        status: job.status,
+        postedAt: utcDay(0),
+        notes: 'H2S monitor required. Gate code 4412.',
+        acceptedAt: job.status === DispatchAssignmentStatus.ACCEPTED ? utcDay(0) : null,
+      },
+    });
+    assignmentByCode[job.code] = row.id;
+    if (job.status === DispatchAssignmentStatus.POSTED) postedId = row.id;
+  }
+
+  const openStart = utcDay(-6);
+  const openEnd = utcDay(7);
+  const closedEnd = utcDay(-7);
+  const closedStart = utcDay(-20);
+  await prisma.payCycle.upsert({
+    where: { code: 'MOBILE-OPEN' },
+    update: { label: 'Current cycle', cycleNumber: 9002, startDate: openStart, endDate: openEnd, status: PayCycleStatus.OPEN },
+    create: { code: 'MOBILE-OPEN', label: 'Current cycle', cycleNumber: 9002, startDate: openStart, endDate: openEnd, status: PayCycleStatus.OPEN },
+  });
+  await prisma.payCycle.upsert({
+    where: { code: 'MOBILE-CLOSED' },
+    update: { label: 'Previous cycle', cycleNumber: 9001, startDate: closedStart, endDate: closedEnd, status: PayCycleStatus.CLOSED, closedAt: closedEnd },
+    create: { code: 'MOBILE-CLOSED', label: 'Previous cycle', cycleNumber: 9001, startDate: closedStart, endDate: closedEnd, status: PayCycleStatus.CLOSED, closedAt: closedEnd },
+  });
+
+  await prisma.timeEntry.deleteMany({ where: { employeeId: employee.id, jobSiteLabel: 'MOBILE-SEED-4602' } });
+  const mondayIndex = (utcDay(0).getUTCDay() + 6) % 7;
+  const entryIds: string[] = [];
+  for (let back = 0; back <= mondayIndex; back += 1) {
+    const overtime = back === 1 || (mondayIndex === 0 && back === 0);
+    const created = await prisma.timeEntry.create({
+      data: {
+        employeeId: employee.id,
+        workDate: utcDay(-back),
+        cycleLabel: 'MOBILE-OPEN',
+        workOrderCode: 'WO-46005950',
+        customerName: customer.name,
+        category: overtime ? TimeEntryCategory.OVERTIME : back >= 2 ? TimeEntryCategory.NON_BILLABLE : TimeEntryCategory.REGULAR,
+        clockIn: '07:00',
+        clockOut: '15:30',
+        source: TimeEntrySource.MOBILE,
+        hours: 8.5,
+        workHours: 7.5,
+        travelHours: 1,
+        billable: back < 2,
+        gpsFlagged: overtime,
+        gpsLabel: overtime ? '2MIN' : 'CLEAR',
+        status: back === mondayIndex ? TimeEntryStatus.LOCKED : TimeEntryStatus.APPROVED,
+        locked: back === mondayIndex,
+        jobSiteLabel: 'MOBILE-SEED-4602',
+      },
+    });
+    entryIds.push(created.id);
+  }
+  await prisma.timeEditRequest.deleteMany({ where: { employeeId: employee.id, workOrderCode: 'WO-46005950' } });
+  if (entryIds[0]) {
+    await prisma.timeEditRequest.create({
+      data: {
+        employeeId: employee.id,
+        timeEntryId: entryIds[0],
+        workDate: utcDay(0),
+        dateLabel: utcDay(0).toISOString().slice(0, 10),
+        cycleLabel: 'MOBILE-OPEN',
+        workOrderCode: 'WO-46005950',
+        customerName: customer.name,
+        type: TimeEditRequestType.CLOCK_OUT_CHANGE,
+        status: TimeEditRequestStatus.PENDING,
+        deltaHours: 0.5,
+        deltaLabel: '+0.5h',
+        originalClockIn: '07:00',
+        originalClockOut: '15:30',
+        originalHours: 8.5,
+        requestedClockIn: '07:00',
+        requestedClockOut: '16:00',
+        requestedHours: 9,
+        technicianReason: 'Forgot to clock out at the pad gate',
+      },
+    });
+  }
+
+  await prisma.hrGpsFlag.deleteMany({ where: { employeeId: employee.id } });
+  await prisma.hrGpsFlag.create({
+    data: {
+      employeeId: employee.id,
+      type: HrGpsFlagType.OUTSIDE_GEOFENCE,
+      eventAt: new Date(),
+      distanceMi: 1.4,
+      geofenceFt: 500,
+      workOrder: 'WO-46005950',
+      customer: customer.name,
+      eventType: 'CLOCK-IN',
+      decision: HrGpsFlagDecision.PENDING,
+      jobLat: 31.9973,
+      jobLng: -102.0779,
+      clockLat: 32.0173,
+      clockLng: -102.0579,
+    },
+  });
+
+  const forms = [
+    { code: 'SF-MOBILE-JSA', title: 'Job Safety Analysis', definition: JSA },
+    { code: 'SF-MOBILE-PERMIT', title: 'Permit to Work', definition: PERMIT },
+    { code: 'SF-MOBILE-BBS', title: 'Behavior Based Safety', definition: BBS },
+  ];
+  const formIds: Record<string, string> = {};
+  for (const form of forms) {
+    const row = await prisma.safetyForm.upsert({
+      where: { code: form.code },
+      update: { title: form.title, status: SafetyFormStatus.ACTIVE, definition: form.definition },
+      create: { code: form.code, title: form.title, status: SafetyFormStatus.ACTIVE, version: 'V1.0', definition: form.definition },
+    });
+    formIds[form.code] = row.id;
+  }
+
+  const filed = orders['WO-46005953'];
+  await prisma.safetyFormSubmission.upsert({
+    where: { code: 'SFS-M-4602' },
+    update: {
+      formId: formIds['SF-MOBILE-JSA'],
+      workOrderId: filed.id,
+      workOrderCode: 'WO-46005953',
+      status: SafetySubmissionStatus.SUBMITTED,
+      submittedById: employee.id,
+      submittedByName: 'Sabih SK',
+      values: { site: 'Delaware', h2s: true, crew_size: 2 },
+      submittedAt: utcDay(-2),
+    },
+    create: {
+      code: 'SFS-M-4602',
+      formId: formIds['SF-MOBILE-JSA'],
+      workOrderId: filed.id,
+      workOrderCode: 'WO-46005953',
+      customerName: customer.name,
+      locationLabel: 'Delaware',
+      status: SafetySubmissionStatus.SUBMITTED,
+      submittedById: employee.id,
+      submittedByName: 'Sabih SK',
+      values: { site: 'Delaware', h2s: true, crew_size: 2 },
+      submittedAt: utcDay(-2),
+    },
+  });
+  await prisma.safetyFormSubmission.upsert({
+    where: { code: 'SFS-M-4602-DRAFT' },
+    update: { formId: formIds['SF-MOBILE-PERMIT'], status: SafetySubmissionStatus.DRAFT, submittedById: employee.id, submittedByName: 'Sabih SK', values: { site: 'Wolfcamp 12-4H', work_type: 'Hot work' } },
+    create: { code: 'SFS-M-4602-DRAFT', formId: formIds['SF-MOBILE-PERMIT'], status: SafetySubmissionStatus.DRAFT, submittedById: employee.id, submittedByName: 'Sabih SK', values: { site: 'Wolfcamp 12-4H', work_type: 'Hot work' } },
+  });
+  await prisma.safetyFormSubmission.upsert({
+    where: { code: 'SFS-M-4602-JSA-DONE' },
+    update: { formId: formIds['SF-MOBILE-JSA'], workOrderId: orders['WO-46005952'].id, workOrderCode: 'WO-46005952', status: SafetySubmissionStatus.SUBMITTED, submittedById: employee.id },
+    create: { code: 'SFS-M-4602-JSA-DONE', formId: formIds['SF-MOBILE-JSA'], workOrderId: orders['WO-46005952'].id, workOrderCode: 'WO-46005952', customerName: customer.name, status: SafetySubmissionStatus.SUBMITTED, submittedById: employee.id, submittedByName: 'Sabih SK', values: { site: 'Avalon 9H' }, submittedAt: utcDay(-1) },
+  });
+
+  await prisma.formCorrectionRequest.upsert({
+    where: { code: 'FCR-M-4602' },
+    update: { workOrderId: filed.id, status: FormCorrectionStatus.OPEN, issueFlagged: 'Technician signature was not captured.', correctionInstruction: 'Re-sign the JSA and resubmit.' },
+    create: {
+      code: 'FCR-M-4602',
+      formLabel: 'JSA',
+      formTitle: 'Job Safety Analysis',
+      workOrderId: filed.id,
+      customerName: customer.name,
+      locationLabel: 'Delaware',
+      reasonShort: 'Signature missing',
+      requestedBy: 'J. Martinez',
+      status: FormCorrectionStatus.OPEN,
+      issueFlagged: 'Technician signature was not captured.',
+      correctionInstruction: 'Re-sign the JSA and resubmit.',
+      rule: 'JSA required before closeout',
+      submittedBy: 'Sabih SK',
+    },
+  });
+  await prisma.additionalFormRequest.upsert({
+    where: { code: 'AFR-M-4602' },
+    update: { workOrderId: filed.id, technicianName: 'Sabih SK', status: AdditionalFormStatus.NEEDS_INFO },
+    create: {
+      code: 'AFR-M-4602',
+      workOrderId: filed.id,
+      customerName: customer.name,
+      locationLabel: 'Delaware',
+      technicianName: 'Sabih SK',
+      formRequested: 'Hot Work Permit',
+      reasonShort: 'Hot work started',
+      reason: 'Hot work was required after the JSA.',
+      urgency: AdditionalFormUrgency.HIGH,
+      status: AdditionalFormStatus.NEEDS_INFO,
+      history: [{ when: utcDay(0).toISOString(), text: 'Reviewer asked for a photo of the permit board.' }],
+      rule: 'Hot work requires a permit',
+    },
+  });
+
+  const returnedTicket = await prisma.salesTicket.upsert({
+    where: { code: 'ST-M-4602' },
+    update: { workOrderId: filed.id, customerId: customer.id, employeeId: employee.id, status: SalesTicketStatus.RETURNED, returnNote: 'Hours do not match the clock record. Please correct.', returnedAt: utcDay(0) },
+    create: {
+      code: 'ST-M-4602',
+      workOrderId: filed.id,
+      customerId: customer.id,
+      employeeId: employee.id,
+      serviceItem: 'H2S site prep',
+      status: SalesTicketStatus.RETURNED,
+      submittedRate: 185,
+      submittedHours: 8,
+      submittedValue: 1480,
+      returnNote: 'Hours do not match the clock record. Please correct.',
+      returnedAt: utcDay(0),
+    },
+  });
+  await prisma.salesTicket.upsert({
+    where: { code: 'ST-M-4602-OK' },
+    update: { workOrderId: orders['WO-46005952'].id, customerId: customer.id, employeeId: employee.id, status: SalesTicketStatus.SUBMITTED },
+    create: {
+      code: 'ST-M-4602-OK',
+      workOrderId: orders['WO-46005952'].id,
+      customerId: customer.id,
+      employeeId: employee.id,
+      serviceItem: 'Field service',
+      status: SalesTicketStatus.SUBMITTED,
+      submittedRate: 185,
+      submittedHours: 8,
+      submittedValue: 1480,
+    },
+  });
+
+  await prisma.closeoutReview.upsert({
+    where: { workOrderId: orders['WO-46005952'].id },
+    update: { status: CloseoutStatus.ACCEPTED, submittedById: employee.id, customerId: customer.id, decisionNote: 'Closeout accepted.' },
+    create: { workOrderId: orders['WO-46005952'].id, customerId: customer.id, submittedById: employee.id, status: CloseoutStatus.ACCEPTED, serviceDate: utcDay(-1), decisionNote: 'Closeout accepted.' },
+  });
+  await prisma.closeoutReview.upsert({
+    where: { workOrderId: filed.id },
+    update: { status: CloseoutStatus.RETURNED, submittedById: employee.id, customerId: customer.id, salesTicketId: returnedTicket.id, decisionNote: 'Closeout returned. Correct the sales ticket and JSA.' },
+    create: { workOrderId: filed.id, customerId: customer.id, submittedById: employee.id, status: CloseoutStatus.RETURNED, serviceDate: utcDay(-2), salesTicketId: returnedTicket.id, decisionNote: 'Closeout returned. Correct the sales ticket and JSA.' },
+  });
+
+  const day = utcDay(0);
+  await prisma.fleetCalibration.upsert({
+    where: { code: 'CAL-M-4602' },
+    update: { parentTruck: 'TRK-42', result: FleetCalibrationResult.PASS, status: FleetCalibrationStatus.CURRENT, lastCalAt: day },
+    create: { code: 'CAL-M-4602', assetCode: 'GAS-4602', assetLabel: '4-Gas Monitor', model: 'GX-3R', parentTruck: 'TRK-42', lastCalAt: day, nextDueAt: utcDay(180), result: FleetCalibrationResult.PASS, status: FleetCalibrationStatus.CURRENT },
+  });
+  await prisma.fleetInspection.upsert({
+    where: { code: 'INS-M-4602' },
+    update: { parentTruck: 'TRK-42', result: FleetInspectionResult.PASS, status: FleetInspectionStatus.COMPLETE },
+    create: { code: 'INS-M-4602', assetCode: 'GAS-4602', assetLabel: '4-Gas Monitor', parentTruck: 'TRK-42', inspectorName: 'Sabih SK', inspectedAt: day, result: FleetInspectionResult.PASS, status: FleetInspectionStatus.COMPLETE, type: 'DAILY', source: 'MOBILE_APP' },
+  });
+  await prisma.fleetRepairRequest.upsert({
+    where: { code: 'REP-M-4602' },
+    update: { parentTruck: 'TRK-42', status: FleetRepairStatus.OPEN },
+    create: { code: 'REP-M-4602', assetCode: 'GAS-4602', assetLabel: '4-Gas Monitor', issue: 'Sensor drift', priority: FleetRepairPriority.MEDIUM, status: FleetRepairStatus.OPEN, parentTruck: 'TRK-42', assignedName: 'Sabih SK' },
+  });
+
+  const shiftDate = utcDay(2);
+  const existingShift = await prisma.onCallAssignment.findUnique({ where: { date: shiftDate } });
+  if (!existingShift) {
+    await prisma.onCallAssignment.create({
+      data: { date: shiftDate, employeeId: employee.id, backupId: supervisor.id, zone: OnCallZone.NORTH, status: OnCallStatus.CONFIRMED, notes: 'Call the supervisor before rolling a unit', published: true },
+    });
+  } else if (existingShift.employeeId === employee.id || !existingShift.employeeId) {
+    await prisma.onCallAssignment.update({
+      where: { id: existingShift.id },
+      data: { employeeId: employee.id, zone: OnCallZone.NORTH, status: OnCallStatus.CONFIRMED, published: true },
+    });
+  }
+
+  const offStart = utcDay(14);
+  const offEnd = utcDay(15);
+  const timeOff = await prisma.timeOffRequest.findFirst({ where: { employeeId: employee.id, reason: 'Family event' } });
+  const timeOffData = {
+    type: TimeOffType.PTO,
+    status: TimeOffStatus.PENDING,
+    startDate: offStart,
+    endDate: offEnd,
+    startLabel: offStart.toISOString().slice(0, 10),
+    endLabel: offEnd.toISOString().slice(0, 10),
+    dayCount: 2,
+    hoursRequested: 16,
+    balanceAfter: 32,
+    requestedAt: utcDay(0),
+    requestedLabel: utcDay(0).toISOString().slice(0, 10),
+    reason: 'Family event',
+  };
+  if (timeOff) await prisma.timeOffRequest.update({ where: { id: timeOff.id }, data: timeOffData });
+  else await prisma.timeOffRequest.create({ data: { employeeId: employee.id, ...timeOffData } });
+
+  const certs = [
+    { label: 'H2S Awareness', issuingBody: 'SafeLand', expiryAt: new Date(Date.UTC(utcDay(0).getUTCFullYear() + 1, 5, 1)), verification: TrainingVerification.VERIFIED },
+    { label: 'First Aid / CPR', issuingBody: 'National Safety Council', expiryAt: utcDay(20), verification: TrainingVerification.VERIFIED },
+  ];
+  for (const cert of certs) {
+    const row = await prisma.trainingCertificate.findFirst({ where: { employeeId: employee.id, label: cert.label } });
+    if (row) await prisma.trainingCertificate.update({ where: { id: row.id }, data: cert });
+    else await prisma.trainingCertificate.create({ data: { employeeId: employee.id, ...cert } });
+  }
+
+  const ticketRef = {
+    type: 'SALES_TICKET',
+    id: returnedTicket.id,
+    workOrderId: filed.id,
+    assignmentId: assignmentByCode['WO-46005953'],
+  };
+  if (postedId) {
+    await prisma.mobileNotification.upsert({
+      where: { userId_dedupeKey: { userId: user.id, dedupeKey: 'job-posted-seed' } },
+      update: { type: 'NEW_JOB_ASSIGNED', title: 'New job assigned', body: 'WO-46005951 needs your response.', actionLabel: 'Respond', reference: { type: 'JOB', id: postedId }, requiresAction: true, resolved: false, readAt: null },
+      create: { userId: user.id, dedupeKey: 'job-posted-seed', type: 'NEW_JOB_ASSIGNED', title: 'New job assigned', body: 'WO-46005951 needs your response.', actionLabel: 'Respond', reference: { type: 'JOB', id: postedId }, requiresAction: true, resolved: false },
+    });
+  }
+  await prisma.mobileNotification.upsert({
+    where: { userId_dedupeKey: { userId: user.id, dedupeKey: 'closeout-seed' } },
+    update: { type: 'CLOSEOUT_NEEDS_REVIEW', title: 'Closeout needs review', body: 'Closeout returned. Correct the sales ticket and JSA.', actionLabel: 'Review', reference: { type: 'CLOSEOUT', id: filed.id, workOrderId: filed.id, assignmentId: assignmentByCode['WO-46005953'] }, requiresAction: true, resolved: false, readAt: null },
+    create: { userId: user.id, dedupeKey: 'closeout-seed', type: 'CLOSEOUT_NEEDS_REVIEW', title: 'Closeout needs review', body: 'Closeout returned. Correct the sales ticket and JSA.', actionLabel: 'Review', reference: { type: 'CLOSEOUT', id: filed.id, workOrderId: filed.id, assignmentId: assignmentByCode['WO-46005953'] }, requiresAction: true, resolved: false },
+  });
+  await prisma.mobileNotification.upsert({
+    where: { userId_dedupeKey: { userId: user.id, dedupeKey: 'ticket-seed' } },
+    update: { type: 'SALES_TICKET_NEEDS_CORRECTION', title: 'Sales ticket needs correction', body: 'Hours do not match the clock record. Please correct.', actionLabel: 'Correct', reference: ticketRef, requiresAction: true, resolved: false, readAt: null },
+    create: { userId: user.id, dedupeKey: 'ticket-seed', type: 'SALES_TICKET_NEEDS_CORRECTION', title: 'Sales ticket needs correction', body: 'Hours do not match the clock record. Please correct.', actionLabel: 'Correct', reference: ticketRef, requiresAction: true, resolved: false },
+  });
+  const broken = await prisma.mobileNotification.findMany({ where: { userId: user.id, type: 'SALES_TICKET_NEEDS_CORRECTION' } });
+  for (const row of broken) {
+    const ref = (row.reference ?? {}) as Record<string, unknown>;
+    if (!ref.workOrderId || !ref.assignmentId) {
+      await prisma.mobileNotification.update({ where: { id: row.id }, data: { reference: ticketRef } });
+    }
+  }
+}
