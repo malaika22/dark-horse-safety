@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { cn } from "@dark-horse-safety/ui";
+import { cn, DashboardDataTable, DashboardRowActionMenu, DashboardTablePrimaryCell, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardMenuItem } from "@dark-horse-safety/ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import {
   settingsApi,
@@ -10,7 +10,8 @@ import {
   type FieldDevice,
   type MobileSyncPage,
 } from "@/lib/settings-api";
-import { fieldClass, SettingsPanel, settingsPageClass } from "./settings-frame";
+import { fieldClass, SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
+import { useRouter } from "next/navigation";
 
 const STATUS_OPTIONS = [
   { value: "ALL", label: "All" },
@@ -28,16 +29,13 @@ const SORTS = [
   { value: "DEVICE_ID", label: "Device ID" },
 ];
 
-const STATUS_TONE: Record<string, string> = {
-  OFFLINE: "bg-[#3A3A3C] text-[#E4E4E7]",
-  ITEM_FAILED: "bg-[#3B0A0D] text-[#FB2C36]",
-  SYNCING: "bg-[#1E3A5F] text-[#9CC7FF]",
-  UP_TO_DATE: "bg-[#032E15] text-[#05DF72]",
-  QUEUED: "bg-[#352E1B] text-[#CAC897]",
-  FAILED: "bg-[#3B0A0D] text-[#FB2C36]",
-  SYNCED: "bg-[#032E15] text-[#05DF72]",
-  UPDATED: "bg-[#352E1B] text-[#CAC897]",
-};
+function deviceVariant(status: string): DashboardBadgeVariant {
+  if (status === "UP_TO_DATE" || status === "SYNCED") return "success";
+  if (status === "ITEM_FAILED" || status === "FAILED") return "error";
+  if (status === "SYNCING") return "info";
+  if (status === "OFFLINE") return "offline";
+  return "warning";
+}
 
 const emptyFilters = { status: "ALL", crew: "ALL", version: "ALL" };
 
@@ -49,7 +47,6 @@ export function MobileSyncPage() {
   const [page, setPage] = React.useState(1);
   const [data, setData] = React.useState<MobileSyncPage | null>(null);
   const [openId, setOpenId] = React.useState<string | null>(null);
-  const [menuId, setMenuId] = React.useState<string | null>(null);
   const [banner, setBanner] = React.useState(true);
   const [sortOpen, setSortOpen] = React.useState(false);
   const [filterOpen, setFilterOpen] = React.useState(false);
@@ -84,7 +81,6 @@ export function MobileSyncPage() {
 
   function refresh(message?: string) {
     if (message) toastSuccess(message);
-    setMenuId(null);
     load(page);
   }
 
@@ -95,23 +91,15 @@ export function MobileSyncPage() {
   const selectedRows = Object.values(selected);
   const filtersOn = filters.status !== "ALL" || filters.crew !== "ALL" || filters.version !== "ALL";
   const allClear = summary ? summary.attention === 0 && summary.failed === 0 && summary.queued === 0 : false;
-  const pageIds = data?.items.map((row) => row.id) ?? [];
-  const pageSelected = pageIds.length > 0 && pageIds.every((id) => selected[id]);
+  const openRow = data?.items.find((row) => row.id === openId) ?? null;
 
-  function toggle(row: FieldDevice) {
+  function changeSelection(ids: string[]) {
     setSelected((current) => {
-      const next = { ...current };
-      if (next[row.id]) delete next[row.id];
-      else next[row.id] = row;
-      return next;
-    });
-  }
-
-  function togglePage() {
-    setSelected((current) => {
-      const next = { ...current };
-      if (pageSelected) pageIds.forEach((id) => delete next[id]);
-      else data?.items.forEach((row) => { next[row.id] = row; });
+      const next: Record<string, FieldDevice> = {};
+      for (const id of ids) {
+        const row = data?.items.find((item) => item.id === id) ?? current[id];
+        if (row) next[id] = row;
+      }
       return next;
     });
   }
@@ -148,7 +136,6 @@ export function MobileSyncPage() {
   }
 
   function askForce(row: FieldDevice) {
-    setMenuId(null);
     if (row.status === "OFFLINE") {
       setForcing(row);
       return;
@@ -189,7 +176,6 @@ export function MobileSyncPage() {
   }
 
   async function openHistory(row: FieldDevice) {
-    setMenuId(null);
     try {
       const res = await settingsApi.deviceHistory(row.id);
       setHistory(res.data);
@@ -319,35 +305,25 @@ export function MobileSyncPage() {
       ) : null}
 
       <SettingsPanel>
-        <div className="grid grid-cols-[28px_1.2fr_110px_56px_56px_1fr_90px_130px_28px] gap-2 border-b-[0.5px] border-[#27272A] px-4 py-2 font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">
-          <input type="checkbox" checked={pageSelected} onChange={togglePage} aria-label="Select page" />
-          <span>Technician</span>
-          <span>Status</span>
-          <span>Failed</span>
-          <span>Queued</span>
-          <span>Last sync</span>
-          <span>App version</span>
-          <span>Device ID</span>
-          <span />
-        </div>
-        {data?.items.map((row) => (
-          <DeviceRow
-            key={row.id}
-            row={row}
-            checked={Boolean(selected[row.id])}
-            open={openId === row.id}
-            menu={menuId === row.id}
-            latest={data.latestVersion}
-            onCheck={() => toggle(row)}
-            onToggle={() => setOpenId(openId === row.id ? null : row.id)}
-            onMenu={() => setMenuId(menuId === row.id ? null : row.id)}
-            onViewQueue={() => { setOpenId(row.id); setMenuId(null); }}
-            onHistory={() => void openHistory(row)}
-            onForce={() => askForce(row)}
-            onReset={() => { setMenuId(null); setReason(""); setResetting(row); }}
-            onContact={() => { setMenuId(null); setContact(row); }}
-          />
-        ))}
+        <DashboardDataTable
+          embedded
+          selectable
+          selectedIds={Object.keys(selected)}
+          onSelectedIdsChange={changeSelection}
+          columns={deviceColumns({
+            latest: data?.latestVersion ?? "",
+            onViewQueue: (row) => setOpenId(row.id),
+            onHistory: (row) => void openHistory(row),
+            onForce: askForce,
+            onReset: (row) => { setReason(""); setResetting(row); },
+            onContact: setContact,
+          })}
+          rows={data?.items ?? []}
+          getRowId={(row) => row.id}
+          onRowClick={(row) => setOpenId((current) => current === row.id ? null : row.id)}
+          emptyMessage="No devices match these filters."
+        />
+        {openRow ? <DeviceQueue row={openRow} /> : null}
         <p className="px-4 py-3 font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">
           Showing {from}–{to} of {data?.total ?? 0} devices · page {data?.page ?? 1} of {pages} · offline threshold 6h · set in settings › integrations
         </p>
@@ -380,7 +356,7 @@ export function MobileSyncPage() {
                   <p className="mt-1 font-sans text-[13px] uppercase text-[#E4E4E7]">{event.title}</p>
                   {event.detail ? <p className="font-sans text-[12px] uppercase text-[#71717B]">{event.detail}</p> : null}
                 </div>
-                <span className={cn("rounded-full px-2 py-1 font-sans text-[12px] uppercase", STATUS_TONE[event.status] ?? STATUS_TONE.QUEUED)}>{event.status}</span>
+                <SettingsStatusBadge value={event.status} variant={deviceVariant(event.status)} />
               </div>
             ))}
             {history.events.length === 0 ? <p className="font-sans text-[12px] uppercase text-[#71717B]">No history for this device.</p> : null}
@@ -450,86 +426,108 @@ export function MobileSyncPage() {
   );
 }
 
-function DeviceRow({
-  row, checked, open, menu, latest, onCheck, onToggle, onMenu, onViewQueue, onHistory, onForce, onReset, onContact,
-}: {
-  row: FieldDevice;
-  checked: boolean;
-  open: boolean;
-  menu: boolean;
+function deviceColumns(actions: {
   latest: string;
-  onCheck: () => void;
-  onToggle: () => void;
-  onMenu: () => void;
-  onViewQueue: () => void;
-  onHistory: () => void;
-  onForce: () => void;
-  onReset: () => void;
-  onContact: () => void;
-}) {
+  onViewQueue: (row: FieldDevice) => void;
+  onHistory: (row: FieldDevice) => void;
+  onForce: (row: FieldDevice) => void;
+  onReset: (row: FieldDevice) => void;
+  onContact: (row: FieldDevice) => void;
+}): DashboardDataTableColumn<FieldDevice>[] {
+  return [
+    { id: "tech", header: "Technician", cell: (row) => <DashboardTablePrimaryCell title={row.technician} subtitle={row.truck} /> },
+    { id: "status", header: "Status", cell: (row) => <SettingsStatusBadge value={row.statusLabel} variant={deviceVariant(row.status)} /> },
+    { id: "failed", header: "Failed", cell: (row) => String(row.failed) },
+    { id: "queued", header: "Queued", cell: (row) => String(row.queued) },
+    {
+      id: "sync",
+      header: "Last sync",
+      cell: (row) => (
+        <DashboardTablePrimaryCell
+          title={row.lastSyncLabel}
+          subtitle={row.lastSyncDetail || undefined}
+          className={row.status === "OFFLINE" ? "[&_span:first-child]:text-[#FB2C36]" : undefined}
+        />
+      ),
+    },
+    {
+      id: "version",
+      header: "App version",
+      cell: (row) => (
+        <DashboardTablePrimaryCell
+          title={row.appVersion}
+          subtitle={row.versionNote && row.appVersion !== actions.latest ? "Update available" : undefined}
+        />
+      ),
+    },
+    { id: "device", header: "Device ID", cell: (row) => row.deviceId },
+    {
+      id: "actions",
+      header: "",
+      cell: (row) => (
+        <DeviceActions
+          row={row}
+          onViewQueue={() => actions.onViewQueue(row)}
+          onHistory={() => actions.onHistory(row)}
+          onForce={() => actions.onForce(row)}
+          onReset={() => actions.onReset(row)}
+          onContact={() => actions.onContact(row)}
+        />
+      ),
+    },
+  ];
+}
+
+function DeviceActions({ row, onViewQueue, onHistory, onForce, onReset, onContact }: { row: FieldDevice; onViewQueue: () => void; onHistory: () => void; onForce: () => void; onReset: () => void; onContact: () => void }) {
+  const router = useRouter();
+  const items: DashboardMenuItem[] = [
+    { id: "queue", label: "View queue", onSelect: onViewQueue },
+    { id: "history", label: "View device history", onSelect: onHistory },
+    ...(row.incidents[0] ? [{ id: "error", label: "View sync error", onSelect: () => router.push(`/settings/mobile-sync/errors/${row.incidents[0].code}`) }] : []),
+    { id: "force", label: "Force sync", onSelect: onForce },
+    { id: "contact", label: "Contact technician", onSelect: onContact },
+    { id: "reset", label: "Reset device", destructive: true, onSelect: onReset },
+  ];
+  return <DashboardRowActionMenu items={items} />;
+}
+
+function DeviceQueue({ row }: { row: FieldDevice }) {
   return (
-    <div className={cn("border-b-[0.5px] border-[#27272A]", row.status === "OFFLINE" && "bg-[#2A1618]")}>
-      <div className="grid grid-cols-[28px_1.2fr_110px_56px_56px_1fr_90px_130px_28px] items-center gap-2 px-4 py-3">
-        <input type="checkbox" checked={checked} onChange={onCheck} aria-label={`Select ${row.technician}`} />
-        <button type="button" onClick={onToggle} className="text-left">
-          <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">{row.technician}</p>
-          <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.truck}</p>
-        </button>
-        <span className={cn("w-fit rounded-full px-2 py-1 font-sans text-[12px] uppercase", STATUS_TONE[row.status] ?? STATUS_TONE.UP_TO_DATE)}>{row.statusLabel}</span>
-        <span className="font-sans text-[13px] text-[#E4E4E7]">{row.failed}</span>
-        <span className="font-sans text-[13px] text-[#E4E4E7]">{row.queued}</span>
-        <div>
-          <p className={cn("font-sans text-[12px] uppercase", row.status === "OFFLINE" ? "text-[#FB2C36]" : "text-[#E4E4E7]")}>{row.lastSyncLabel}</p>
-          {row.lastSyncDetail ? <p className="font-sans text-[12px] uppercase text-[#CAC897]">{row.lastSyncDetail}</p> : null}
-        </div>
-        <div>
-          <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">{row.appVersion}</p>
-          {row.versionNote && row.appVersion !== latest ? <p className="font-sans text-[12px] uppercase text-[#CAC897]">Update available</p> : null}
-        </div>
-        <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">{row.deviceId}</span>
-        <button type="button" aria-label={`Actions for ${row.technician}`} onClick={onMenu} className="text-[#E4E4E7]">⋮</button>
-      </div>
-      {menu ? (
-        <div className="relative">
-          <div className="absolute right-4 top-0 z-10 w-52 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] py-1 text-[12px] uppercase">
-            <MenuButton label="View queue" onClick={onViewQueue} />
-            <MenuButton label="View device history" onClick={onHistory} />
-            {row.incidents[0] ? <MenuButton label="View sync error" href={`/settings/mobile-sync/errors/${row.incidents[0].code}`} /> : null}
-            <MenuButton label="Force sync" onClick={onForce} />
-            <MenuButton label="Contact technician" onClick={onContact} />
-            <MenuButton label="Reset device" onClick={onReset} danger />
-          </div>
-        </div>
-      ) : null}
-      {open && row.queueItems.length > 0 ? (
-        <div className="mx-4 mb-3 rounded-lg border-[0.5px] border-[#27272A] bg-black/20">
-          <p className="px-3 py-2 font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">
-            Device queue · {row.deviceId} · {row.queued} queued · {row.failed} failed · uploads when the device reconnects
-          </p>
-          <div className="grid grid-cols-[120px_1.4fr_80px_80px_160px] gap-2 px-3 py-1 font-sans text-[12px] uppercase text-[#6E6E73]">
-            <span>Item type</span><span>Detail</span><span>Created at</span><span>Size</span><span>Status</span>
-          </div>
-          {row.queueItems.map((item) => (
-            <div key={item.id} className="grid grid-cols-[120px_1.4fr_80px_80px_160px] gap-2 border-t-[0.5px] border-[#27272A] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">
-              <span>{item.itemType}</span>
-              <span>{item.detail}</span>
-              <span>{item.createdLabel}</span>
-              <span>{item.sizeLabel}</span>
-              {item.errorCode ? (
-                <Link href={`/settings/mobile-sync/errors/${item.errorCode}`} className="text-[#FB2C36] underline">
-                  {item.status} · {item.errorCode}
-                </Link>
-              ) : (
-                <span className={item.status === "FAILED" ? "text-[#FB2C36]" : "text-[#CAC897]"}>{item.status}</span>
-              )}
-            </div>
-          ))}
-        </div>
-      ) : null}
-      {open && row.queueItems.length === 0 ? <p className="px-4 pb-3 font-sans text-[12px] uppercase text-[#71717B]">No items in the device queue.</p> : null}
+    <div className="border-t-[0.5px] border-[#27272A] px-4 py-3">
+      <p className="mb-2 font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">
+        Device queue · {row.deviceId} · {row.queued} queued · {row.failed} failed · uploads when the device reconnects
+      </p>
+      {row.queueItems.length === 0 ? (
+        <p className="font-sans text-[12px] uppercase text-[#71717B]">No items in the device queue.</p>
+      ) : (
+        <DashboardDataTable
+          embedded
+          columns={queueColumns}
+          rows={row.queueItems}
+          getRowId={(item) => item.id}
+        />
+      )}
     </div>
   );
 }
+
+const queueColumns: DashboardDataTableColumn<FieldDevice["queueItems"][number]>[] = [
+  { id: "type", header: "Item type", cell: (item) => item.itemType },
+  { id: "detail", header: "Detail", cell: (item) => item.detail },
+  { id: "created", header: "Created at", cell: (item) => item.createdLabel },
+  { id: "size", header: "Size", cell: (item) => item.sizeLabel },
+  {
+    id: "status",
+    header: "Status",
+    cell: (item) => item.errorCode ? (
+      <Link href={`/settings/mobile-sync/errors/${item.errorCode}`} className="text-[#FB2C36] underline" onClick={(event) => event.stopPropagation()}>
+        {item.status} · {item.errorCode}
+      </Link>
+    ) : (
+      <SettingsStatusBadge value={item.status} variant={deviceVariant(item.status)} />
+    ),
+  },
+];
 
 function Stat({ value, label, tone, caption }: { value: number; label: string; tone: string; caption?: string }) {
   return (
@@ -539,12 +537,6 @@ function Stat({ value, label, tone, caption }: { value: number; label: string; t
       <p className="font-sans text-[12px] uppercase tracking-[0.06em] text-white/70">{label}</p>
     </div>
   );
-}
-
-function MenuButton({ label, onClick, href, danger }: { label: string; onClick?: () => void; href?: string; danger?: boolean }) {
-  const className = cn("block w-full px-3 py-2 text-left hover:bg-[#27272A]", danger ? "text-[#FF8A8A]" : "text-[#E4E4E7]");
-  if (href) return <Link href={href} className={className}>{label}</Link>;
-  return <button type="button" onClick={onClick} className={className}>{label}</button>;
 }
 
 function Drawer({ title, subtitle, onClose, children }: { title: string; subtitle?: string; onClose: () => void; children: React.ReactNode }) {

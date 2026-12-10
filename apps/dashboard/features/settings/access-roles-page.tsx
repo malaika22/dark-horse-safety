@@ -3,7 +3,7 @@
 import * as React from "react";
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type AccessRole, type AccessRoleInput } from "@/lib/settings-api";
-import { AccessSectionLinks, fieldClass, labelClass, SettingsPanel, settingsPageClass } from "./settings-frame";
+import { AccessSectionLinks, fieldClass, labelClass, SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
 
 const blank = (): AccessRoleInput => ({
   name: "",
@@ -75,7 +75,7 @@ export function AccessRolesPage() {
           <SettingsPanel key={role.id} className="flex flex-col gap-3 p-4">
             <div className="flex items-start justify-between gap-2">
               <p className="font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">{role.name}</p>
-              <span className={`rounded-full px-2 py-0.5 font-sans text-[12px] uppercase ${role.kind === "CUSTOM" ? "bg-[#352E1B] text-[#CAC897]" : "bg-[#032E15] text-[#05DF72]"}`}>{role.kind}</span>
+              <SettingsStatusBadge value={role.kind} variant={role.kind === "CUSTOM" ? "warning" : "success"} />
             </div>
             <p className="font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]">{role.description}</p>
             <div className="grid grid-cols-2 gap-2 font-sans text-[12px] uppercase text-[#71717B]">

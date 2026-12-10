@@ -1,10 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { cn } from "@dark-horse-safety/ui";
+import { cn, DashboardDataTable, DashboardTablePrimaryCell, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type AccessTeam, type AccessTeamInput, type AccessTeamsPage, type TeamProfile } from "@/lib/settings-api";
-import { AccessSectionLinks, fieldClass, SettingsPanel, settingsPageClass } from "./settings-frame";
+import { AccessSectionLinks, fieldClass, SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
 
 const SORTS = [
   { value: "RECENT", label: "Recent" },
@@ -15,6 +15,18 @@ const SORTS = [
 ];
 
 const emptyFilters = { region: "ALL", access: "ALL", owner: "ALL" };
+
+const teamColumns: DashboardDataTableColumn<AccessTeam>[] = [
+  { id: "team", header: "Team", cell: (row) => <DashboardTablePrimaryCell title={row.name} subtitle={row.code} /> },
+  { id: "lead", header: "Lead", cell: (row) => row.lead },
+  { id: "members", header: "Members", cell: (row) => String(row.members) },
+  { id: "region", header: "Region", cell: (row) => row.region },
+  { id: "modules", header: "Modules", cell: (row) => row.modules },
+  { id: "dashboards", header: "Dashboards", cell: (row) => row.dashboards },
+  { id: "owner", header: "Owner", cell: (row) => <span className="text-[#7DD3FC]">{row.owner}</span> },
+  { id: "access", header: "Access", cell: (row) => <SettingsStatusBadge value={row.access} variant={row.access === "CUSTOM" ? "warning" : "offline"} /> },
+  { id: "status", header: "Status", cell: (row) => <SettingsStatusBadge value={row.status} /> },
+];
 const blankTeam = (): AccessTeamInput => ({
   name: "",
   lead: "",
@@ -162,25 +174,14 @@ export function AccessTeamsPage() {
       </div>
 
       <SettingsPanel>
-        <div className="grid grid-cols-[1.1fr_1fr_70px_80px_1.1fr_90px_1fr_90px_80px] gap-2 border-b-[0.5px] border-[#27272A] px-4 py-2 font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">
-          <span>Team</span><span>Lead</span><span>Members</span><span>Region</span><span>Modules</span><span>Dashboards</span><span>Owner</span><span>Access</span><span>Status</span>
-        </div>
-        {data?.items.map((row) => (
-          <button key={row.id} type="button" onClick={() => setOpenTeam(row)} className="grid w-full grid-cols-[1.1fr_1fr_70px_80px_1.1fr_90px_1fr_90px_80px] items-center gap-2 border-b-[0.5px] border-[#27272A] px-4 py-3 text-left font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#27272A]">
-            <div>
-              <p className="font-[590]">{row.name}</p>
-              <p className="text-[12px] text-[#71717B]">{row.code}</p>
-            </div>
-            <span>{row.lead}</span>
-            <span>{row.members}</span>
-            <span>{row.region}</span>
-            <span className="text-[#E4E4E7]">{row.modules}</span>
-            <span>{row.dashboards}</span>
-            <span className="text-[#7DD3FC]">{row.owner}</span>
-            <span className={cn("w-fit rounded-full px-2 py-1 text-[12px]", row.access === "CUSTOM" ? "bg-[#352E1B] text-[#CAC897]" : "bg-[#312E81] text-[#C7D2FE]")}>{row.access}</span>
-            <span className="w-fit rounded-full bg-[#032E15] px-2 py-1 text-[12px] text-[#05DF72]">{row.status}</span>
-          </button>
-        ))}
+        <DashboardDataTable
+          embedded
+          columns={teamColumns}
+          rows={data?.items ?? []}
+          getRowId={(row) => row.id}
+          onRowClick={setOpenTeam}
+          emptyMessage="No teams match these filters."
+        />
       </SettingsPanel>
 
       {filterOpen ? (

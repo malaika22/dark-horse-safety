@@ -1,10 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { cn } from "@dark-horse-safety/ui";
+import { cn, DashboardBadge, DashboardDataTable, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { toastApiError } from "@/lib/toast";
 import { settingsApi, type FormRule } from "@/lib/settings-api";
-import { fieldClass, SettingsPanel } from "./settings-frame";
+import { fieldClass, SettingsStatusBadge } from "./settings-frame";
 import { FormsShell } from "./forms-shell";
 
 const WINDOWS = ["ACTIVE", "CURRENT", "FUTURE"];
@@ -47,26 +47,33 @@ export function FormRulesPage() {
         ))}
         <button type="button" onClick={() => setWindows(WINDOWS)} className="font-sans text-[12px] uppercase text-[#71717B]">× Clear all</button>
       </div>
-      <SettingsPanel className="overflow-x-auto">
-        <div className="grid min-w-[980px] grid-cols-[1.2fr_1.2fr_1.6fr_90px_80px_80px_80px] gap-2 border-b-[0.5px] border-[#27272A] px-4 py-2 font-sans text-[12px] uppercase text-[#71717B]">
-          <span>Rule name</span><span>Applies to</span><span>Required forms</span><span>Payroll bloc</span><span>Billing</span><span>Active</span><span>Updated</span>
-        </div>
-        {items.map((row) => (
-          <div key={row.id} className="grid min-w-[980px] grid-cols-[1.2fr_1.2fr_1.6fr_90px_80px_80px_80px] items-center gap-2 border-b-[0.5px] border-[#27272A] px-4 py-3 font-sans text-[12px] uppercase text-[#E4E4E7]">
-            <span className="text-[#E4E4E7]">{row.name}</span>
-            <span>{row.appliesTo}</span>
-            <span className="flex flex-wrap gap-1">{row.forms.split(",").map((form) => <span key={form} className="rounded-[4px] bg-[#27272A] px-1.5 py-1 text-[12px]">{form.trim()}</span>)}</span>
-            <YesNo value={row.payrollBloc} />
-            <YesNo value={row.billing} />
-            <span className={cn("w-fit rounded-[4px] px-1.5 py-0.5 text-[12px]", row.active === "ACTIVE" ? "bg-[#032E15] text-[#05DF72]" : "bg-[#27272A] text-[#E4E4E7]")}>{row.active}</span>
-            <span>{row.updatedLabel}</span>
-          </div>
-        ))}
-      </SettingsPanel>
+      <DashboardDataTable
+        columns={columns}
+        rows={items}
+        getRowId={(row) => row.id}
+        emptyMessage="No rules match these filters."
+      />
     </FormsShell>
   );
 }
 
-function YesNo({ value }: { value: string }) {
-  return <span className={cn("w-fit rounded-[4px] px-1.5 py-0.5 text-[12px]", value === "YES" ? "bg-[#032E15] text-[#05DF72]" : "bg-[#3A2A22] text-[#D6B08A]")}>{value}</span>;
-}
+const columns: DashboardDataTableColumn<FormRule>[] = [
+  { id: "name", header: "Rule name", cell: (row) => row.name },
+  { id: "applies", header: "Applies to", cell: (row) => row.appliesTo },
+  {
+    id: "forms",
+    header: "Required forms",
+    className: "min-w-[220px]",
+    cell: (row) => (
+      <div className="flex flex-nowrap gap-1">
+        {row.forms.split(",").filter((form) => form.trim()).map((form) => (
+          <DashboardBadge key={form} variant="neutral">{form.trim()}</DashboardBadge>
+        ))}
+      </div>
+    ),
+  },
+  { id: "payroll", header: "Payroll bloc", cell: (row) => <SettingsStatusBadge value={row.payrollBloc} /> },
+  { id: "billing", header: "Billing", cell: (row) => <SettingsStatusBadge value={row.billing} /> },
+  { id: "active", header: "Active", cell: (row) => <SettingsStatusBadge value={row.active} /> },
+  { id: "updated", header: "Updated", cell: (row) => row.updatedLabel },
+];

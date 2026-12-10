@@ -1,10 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { cn } from "@dark-horse-safety/ui";
+import { cn, DashboardDataTable, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { toastApiError } from "@/lib/toast";
 import { settingsApi, type AccessAuditEvent, type AccessAuditPage } from "@/lib/settings-api";
-import { AccessSectionLinks, fieldClass, labelClass, SettingsPanel, settingsPageClass } from "./settings-frame";
+import { AccessSectionLinks, fieldClass, labelClass, SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
 
 const emptyFilters = { type: "ALL", result: "ALL", severity: "ALL", actor: "ALL", range: "ALL" };
 
@@ -123,24 +123,15 @@ export function AccessAuditPage() {
         ))}
       </div>
 
-      <SettingsPanel className="overflow-x-auto">
-        <div className="grid min-w-[980px] grid-cols-[110px_120px_140px_130px_1.2fr_110px_80px_100px_90px_80px] gap-2 border-b-[0.5px] border-[#27272A] px-4 py-2 font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">
-          <span>Timestamp</span><span>Actor</span><span>Action</span><span>Target</span><span>Detail</span><span>IP</span><span>Method</span><span>Type</span><span>Result</span><span>Severity</span>
-        </div>
-        {data?.items.map((row) => (
-          <button key={row.id} type="button" onClick={() => setSelected(row)} className="grid min-w-[980px] grid-cols-[110px_120px_140px_130px_1.2fr_110px_80px_100px_90px_80px] items-center gap-2 border-b-[0.5px] border-[#27272A] px-4 py-3 text-left font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#27272A]">
-            <span className="text-[#E4E4E7]">{row.timeLabel}</span>
-            <span>{row.actor}</span>
-            <span>{row.action}</span>
-            <span>{row.target}</span>
-            <span>{row.detail}</span>
-            <span>{row.ip}</span>
-            <span>{row.method}</span>
-            <Tone value={row.type} />
-            <Tone value={row.result} />
-            <Tone value={row.severity} />
-          </button>
-        ))}
+      <SettingsPanel>
+        <DashboardDataTable
+          embedded
+          columns={auditColumns}
+          rows={data?.items ?? []}
+          getRowId={(row) => row.id}
+          onRowClick={setSelected}
+          emptyMessage="No audit events match these filters."
+        />
         <div className="flex justify-end gap-2 px-4 py-3">
           <button type="button" disabled={page <= 1} onClick={() => setPage((value) => value - 1)} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-1 text-[12px] uppercase text-[#E4E4E7] disabled:opacity-40">Previous</button>
           <button type="button" disabled={page >= pages} onClick={() => setPage((value) => value + 1)} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-1 text-[12px] uppercase text-[#E4E4E7] disabled:opacity-40">Next</button>
@@ -208,18 +199,18 @@ function AuditDrawer({ event, onClose }: { event: AccessAuditEvent; onClose: () 
   );
 }
 
-function Tone({ value }: { value: string }) {
-  const tone = value === "SUCCESS" || value === "INFO"
-    ? "bg-[#032E15] text-[#05DF72]"
-    : value === "FAILED"
-      ? "bg-[#3B0A0D] text-[#FB2C36]"
-      : value === "WARN" || value === "USER"
-        ? "bg-[#352E1B] text-[#CAC897]"
-        : value === "PERMISSION"
-          ? "bg-[#312E81] text-[#C4B5FD]"
-          : "bg-[#3A3A3C] text-[#E4E4E7]";
-  return <span className={cn("w-fit rounded-full px-2 py-1 font-sans text-[12px] uppercase", tone)}>{value}</span>;
-}
+const auditColumns: DashboardDataTableColumn<AccessAuditEvent>[] = [
+  { id: "time", header: "Timestamp", cell: (row) => row.timeLabel },
+  { id: "actor", header: "Actor", cell: (row) => row.actor },
+  { id: "action", header: "Action", cell: (row) => row.action },
+  { id: "target", header: "Target", cell: (row) => row.target },
+  { id: "detail", header: "Detail", cell: (row) => row.detail },
+  { id: "ip", header: "IP", cell: (row) => row.ip },
+  { id: "method", header: "Method", cell: (row) => row.method },
+  { id: "type", header: "Type", cell: (row) => <SettingsStatusBadge value={row.type} /> },
+  { id: "result", header: "Result", cell: (row) => <SettingsStatusBadge value={row.result} /> },
+  { id: "severity", header: "Severity", cell: (row) => <SettingsStatusBadge value={row.severity} /> },
+];
 
 function Stat({ value, label, caption }: { value: number; label: string; caption: string }) {
   return (

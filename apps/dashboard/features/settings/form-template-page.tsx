@@ -2,10 +2,10 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { cn } from "@dark-horse-safety/ui";
-import { formPrintPath, settingsApi, type FormTemplateDetail } from "@/lib/settings-api";
+import { cn, DashboardBadge, DashboardDataTable, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
+import { formPrintPath, settingsApi, type FormRule, type FormTemplateDetail } from "@/lib/settings-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { fieldClass, settingsPageClass } from "./settings-frame";
+import { fieldClass, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
 import { useSetHeaderBreadcrumb, useSetHeaderPageTitle } from "@/features/app-shell/header-actions-context";
 
 const TABS = ["OVERVIEW", "RULES", "SUBMISSIONS", "VERSION & PERMISSIONS"] as const;
@@ -49,7 +49,7 @@ export function FormTemplatePage({ id }: { id: string }) {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="max-w-md font-sans text-[16px] font-[590] uppercase leading-tight text-[#E4E4E7]">{doc.title}</h2>
-                <span className={cn("rounded-full px-2 py-0.5 font-sans text-[12px] uppercase", doc.status === "PUBLISHED" ? "bg-[#032E15] text-[#05DF72]" : "bg-[#352E1B] text-[#CAC897]")}>{doc.status}</span>
+                <DashboardBadge variant={doc.status === "PUBLISHED" ? "success" : "warning"}>{doc.status}</DashboardBadge>
               </div>
               <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">{doc.category} · {doc.version} · {doc.source}</p>
             </div>
@@ -157,45 +157,58 @@ function Rules({ doc }: { doc: FormTemplateDetail }) {
         ))}
         <button type="button" onClick={() => { setWindows(WINDOWS); setQuery(""); }} className="font-sans text-[12px] uppercase text-[#71717B]">× Clear all</button>
       </div>
-      <section className="overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B]">
-        <div className="grid min-w-[860px] grid-cols-[1.1fr_1.1fr_1.6fr_110px_90px_90px] gap-2 border-b-[0.5px] border-[#27272A] px-4 py-2 font-sans text-[12px] uppercase text-[#71717B]">
-          <span>Rule name</span><span>Applies to</span><span>Required forms</span><span>Payroll bloc</span><span>Billing</span><span>Active</span>
-        </div>
-        {rows.map((rule) => (
-          <div key={rule.id} className="grid min-w-[860px] grid-cols-[1.1fr_1.1fr_1.6fr_110px_90px_90px] items-center gap-2 border-b-[0.5px] border-[#27272A] px-4 py-3 font-sans text-[12px] uppercase text-[#E4E4E7]">
-            <span className="text-[#E4E4E7]">{rule.name}</span>
-            <span>{rule.appliesTo}</span>
-            <span className="flex flex-wrap gap-1">{rule.forms.split(",").map((form) => <span key={form} className="rounded-md bg-[#27272A] px-2 py-1 text-[12px] text-[#E4E4E7]">{form.trim()}</span>)}</span>
-            <Tone value={rule.payrollBloc} />
-            <Tone value={rule.billing} />
-            <Tone value={rule.active} />
-          </div>
-        ))}
-      </section>
+      <DashboardDataTable
+        columns={ruleColumns}
+        rows={rows}
+        getRowId={(rule) => rule.id}
+        emptyMessage="No rules match these filters."
+      />
     </div>
   );
 }
 
-function Submissions({ rows, note, onOpen }: { rows: FormTemplateDetail["filings"]; note: string | null; onOpen: (id: string) => void }) {
-  const columns = "grid min-w-[980px] grid-cols-[140px_minmax(150px,1fr)_130px_1.3fr_110px_140px_100px] gap-2";
-  return (
-    <section className="overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B]">
-      {note ? <p className="border-b-[0.5px] border-[#27272A] px-4 py-2 font-sans text-[12px] uppercase tracking-[0.04em] text-[#71717B]">{note}</p> : null}
-      <div className={`${columns} border-b-[0.5px] border-[#27272A] px-4 py-2 font-sans text-[12px] uppercase text-[#71717B]`}>
-        <span>Submitted</span><span>Form #</span><span>WO number</span><span>Customer / location</span><span>Submitted by</span><span>Review</span><span>Source</span>
+const ruleColumns: DashboardDataTableColumn<FormRule>[] = [
+  { id: "name", header: "Rule name", cell: (rule) => rule.name },
+  { id: "applies", header: "Applies to", cell: (rule) => rule.appliesTo },
+  {
+    id: "forms",
+    header: "Required forms",
+    className: "min-w-[220px]",
+    cell: (rule) => (
+      <div className="flex flex-nowrap gap-1">
+        {rule.forms.split(",").filter((form) => form.trim()).map((form) => (
+          <DashboardBadge key={form} variant="neutral">{form.trim()}</DashboardBadge>
+        ))}
       </div>
-      {rows.map((row) => (
-        <button key={row.id} type="button" onClick={() => onOpen(row.formNumber)} className={`${columns} items-center border-b-[0.5px] border-[#27272A] px-4 py-3 text-left font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#27272A]`}>
-          <span>{row.submittedLabel}</span>
-          <span className="break-all text-[#E4E4E7]">{row.formNumber}</span>
-          <span className="text-[#E4E4E7] underline decoration-white/30">{row.workOrder}</span>
-          <span>{row.customer}</span>
-          <span>{row.submittedBy}</span>
-          <Tone value={row.review} />
-          <Tone value={row.source} />
-        </button>
-      ))}
-    </section>
+    ),
+  },
+  { id: "payroll", header: "Payroll bloc", cell: (rule) => <SettingsStatusBadge value={rule.payrollBloc} /> },
+  { id: "billing", header: "Billing", cell: (rule) => <SettingsStatusBadge value={rule.billing} /> },
+  { id: "active", header: "Active", cell: (rule) => <SettingsStatusBadge value={rule.active} /> },
+];
+
+const filingColumns: DashboardDataTableColumn<FormTemplateDetail["filings"][number]>[] = [
+  { id: "submitted", header: "Submitted", cell: (row) => row.submittedLabel },
+  { id: "form", header: "Form #", cell: (row) => row.formNumber },
+  { id: "wo", header: "WO number", cell: (row) => <span className="underline decoration-white/30">{row.workOrder}</span> },
+  { id: "customer", header: "Customer / location", cell: (row) => row.customer },
+  { id: "by", header: "Submitted by", cell: (row) => row.submittedBy },
+  { id: "review", header: "Review", cell: (row) => <SettingsStatusBadge value={row.review} /> },
+  { id: "source", header: "Source", cell: (row) => <SettingsStatusBadge value={row.source} /> },
+];
+
+function Submissions({ rows, note, onOpen }: { rows: FormTemplateDetail["filings"]; note: string | null; onOpen: (id: string) => void }) {
+  return (
+    <div className="space-y-2">
+      {note ? <p className="font-sans text-[12px] uppercase tracking-[0.04em] text-[#71717B]">{note}</p> : null}
+      <DashboardDataTable
+        columns={filingColumns}
+        rows={rows}
+        getRowId={(row) => row.id}
+        onRowClick={(row) => onOpen(row.formNumber)}
+        emptyMessage="No submissions in this cycle."
+      />
+    </div>
   );
 }
 
@@ -229,26 +242,6 @@ function Version({ doc }: { doc: FormTemplateDetail }) {
       </section>
     </div>
   );
-}
-
-function Tone({ value }: { value: string }) {
-  const green = value === "YES" || value === "ACTIVE" || value === "APPROVED" || value === "GOCANVAS" || value === "SAFE" || value === "GOOD";
-  const brown = value === "NO" || value === "DRAFT";
-  const red = value === "REJECTED" || value === "NEEDS CORRECTION" || value === "MISSING LINK" || value === "WO MISMATCH";
-  const pending = value === "PENDING REVIEW" || value === "AT-RISK";
-  const internal = value === "INTERNAL";
-  const tone = green
-    ? "bg-[#032E15] text-[#05DF72]"
-    : brown
-      ? "bg-[#3A2A22] text-[#E7B7A4]"
-      : red
-        ? "bg-[#3B0A0D] text-[#FB2C36]"
-        : pending
-          ? "bg-[#352E1B] text-[#CAC897]"
-          : internal
-            ? "bg-[#312E81] text-[#C4B5FD]"
-            : "bg-[#27272A] text-[#E4E4E7]";
-  return <span className={cn("w-fit rounded-full px-2 py-1 text-[12px]", tone)}>{value}</span>;
 }
 
 function Field({ label, value, inline }: { label: string; value: string; inline?: boolean }) {

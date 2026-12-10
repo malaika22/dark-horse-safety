@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { cn } from "@dark-horse-safety/ui";
+import { cn, DashboardBadge, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
 
 /** Same full-width body shell the operations screens use. */
 export const settingsPageClass = "space-y-5 overflow-x-hidden bg-[#09090B] p-5";
@@ -73,3 +73,30 @@ export const fieldClass =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase tracking-[-0.01em] text-[#E4E4E7] outline-none focus:border-white/30";
 
 export const labelClass = "mb-1.5 block font-sans text-[12px] font-normal uppercase tracking-[0.08em] text-[#71717B]";
+
+const SUCCESS_BADGES = new Set([
+  "YES", "ACTIVE", "APPROVED", "GOCANVAS", "SAFE", "GOOD", "SUCCESS", "INFO",
+  "ON", "ACCEPTED", "PUBLISHED", "LIVE", "ENABLED", "UP TO DATE", "UP_TO_DATE", "SYNCED",
+]);
+const WARNING_BADGES = new Set([
+  "NO", "DRAFT", "PENDING", "PENDING REVIEW", "AT-RISK", "WARN", "USER",
+  "INVITED", "EXPIRES", "CUSTOM", "QUEUED", "UPDATED",
+]);
+const ERROR_BADGES = new Set([
+  "REJECTED", "NEEDS CORRECTION", "MISSING LINK", "WO MISMATCH", "FAILED",
+  "SUSPENDED", "ITEM FAILED", "ITEM_FAILED",
+]);
+
+export function settingsBadgeVariant(value: string): DashboardBadgeVariant {
+  const key = value.trim().toUpperCase();
+  if (SUCCESS_BADGES.has(key)) return "success";
+  if (ERROR_BADGES.has(key)) return "error";
+  if (key === "SYNCING") return "info";
+  if (key === "INTERNAL" || key === "PERMISSION" || key === "OFFLINE") return "offline";
+  if (WARNING_BADGES.has(key)) return "warning";
+  return "neutral";
+}
+
+export function SettingsStatusBadge({ value, variant }: { value: string; variant?: DashboardBadgeVariant }) {
+  return <DashboardBadge variant={variant ?? settingsBadgeVariant(value)}>{value}</DashboardBadge>;
+}
