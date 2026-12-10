@@ -47,7 +47,7 @@ export class OpsCockpitService {
     const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
     const tomorrow = new Date(today.getTime() + 86_400_000);
 
-    const billedStatuses = [SalesTicketStatus.APPROVED, SalesTicketStatus.ADJUSTED];
+    const billedStatuses: SalesTicketStatus[] = [SalesTicketStatus.APPROVED, SalesTicketStatus.ADJUSTED];
 
     const [
       cycleTotal,
