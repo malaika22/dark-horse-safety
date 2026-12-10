@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { cn } from "@dark-horse-safety/ui";
+import { cn, DashboardBadge } from "@dark-horse-safety/ui";
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type PayrollRules, type TimeCategory, type TimeCategoryInput } from "@/lib/settings-api";
 import { fieldClass, SettingsPanel, settingsPageClass } from "./settings-frame";
@@ -171,7 +171,7 @@ export function TimeCategoriesPage() {
               <Dot on={row.paid} />
               <Dot on={row.billable} />
               <Dot on={row.countsToOt} />
-              <span className="w-fit rounded-full bg-[#5B4B8A] px-2 py-1 font-sans text-[12px] uppercase text-[#E4E4E7]">{row.payrollCode}</span>
+              <DashboardBadge variant="offline">{row.payrollCode}</DashboardBadge>
               <div className="relative flex justify-end gap-2" onClick={(event) => event.stopPropagation()}>
                 <button type="button" aria-label={`Edit ${row.name}`} onClick={() => beginEdit(row)} className="text-[#E4E4E7]">✎</button>
                 <button

@@ -2,10 +2,11 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { cn } from "@dark-horse-safety/ui";
+import { useRouter } from "next/navigation";
+import { cn, DashboardDataTable, DashboardRowActionMenu, DashboardTablePrimaryCell, type DashboardDataTableColumn, type DashboardMenuItem } from "@dark-horse-safety/ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type AccessUser, type AccessUsersPage } from "@/lib/settings-api";
-import { AccessSectionLinks, fieldClass, labelClass, SettingsPanel, settingsPageClass } from "./settings-frame";
+import { AccessSectionLinks, fieldClass, labelClass, SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
 
 const SORTS = [
   { value: "RECENT", label: "Recent" },
@@ -24,7 +25,6 @@ export function AccessUsersPage() {
   const [sort, setSort] = React.useState("RECENT");
   const [page, setPage] = React.useState(1);
   const [data, setData] = React.useState<AccessUsersPage | null>(null);
-  const [menuId, setMenuId] = React.useState<string | null>(null);
   const [sortOpen, setSortOpen] = React.useState(false);
   const [filterOpen, setFilterOpen] = React.useState(false);
   const [resetUser, setResetUser] = React.useState<AccessUser | null>(null);
@@ -87,7 +87,6 @@ export function AccessUsersPage() {
       const payload = res.data;
       const message = payload && typeof payload === "object" && "message" in payload && typeof payload.message === "string" ? payload.message : fallback;
       toastSuccess(message);
-      setMenuId(null);
       load(page);
     }).catch(toastApiError);
   }
@@ -141,51 +140,24 @@ export function AccessUsersPage() {
       </div>
 
       <SettingsPanel>
-        <div className="grid grid-cols-[1.3fr_90px_90px_110px_90px_110px_70px_70px_80px_80px_28px] gap-2 border-b-[0.5px] border-[#27272A] px-4 py-2 font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">
-          <span>User</span><span>Role</span><span>Team</span><span>Phone</span><span>Last login</span><span>Mobile</span><span>MFA</span><span>Admin</span><span>Invite</span><span>Status</span><span />
-        </div>
-        {data?.items.map((row) => (
-          <div key={row.id} className="relative grid grid-cols-[1.3fr_90px_90px_110px_90px_110px_70px_70px_80px_80px_28px] items-center gap-2 border-b-[0.5px] border-[#27272A] px-4 py-3">
-            <div>
-              <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">{row.name}</p>
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.email}</p>
-            </div>
-            <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">{row.role}</span>
-            <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">{row.team}</span>
-            <span className="font-sans text-[12px] text-[#E4E4E7]">{row.phone}</span>
-            <div>
-              <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">{row.lastLoginLabel}</p>
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.lastLoginDetail}</p>
-            </div>
-            <div>
-              <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">{row.mobileLabel}</p>
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.mobileDetail}</p>
-            </div>
-            <Pill value={row.mfa} />
-            <Pill value={row.adminAccess ? "YES" : "NO"} />
-            <Pill value={row.inviteStatus} />
-            <Pill value={row.status} />
-            <button type="button" aria-label={`Actions for ${row.name}`} onClick={() => setMenuId(menuId === row.id ? null : row.id)} className="text-[#E4E4E7]">⋮</button>
-            {menuId === row.id ? (
-              <RowMenu
-                row={row}
-                onClose={() => setMenuId(null)}
-                onRun={run}
-                onDelete={() => { setMenuId(null); load(page); }}
-                onReset={() => { setMenuId(null); setResetUser(row); }}
-                onDeactivate={() => { setMenuId(null); setReason(""); setDeactivateUser(row); }}
-                onReactivate={() => { setMenuId(null); setReactivateReason("RETURNED FROM LEAVE"); setReactivateUser(row); }}
-                onResend={() => {
-                  setMenuId(null);
-                  void settingsApi.resendAccessInvite(row.id).then((res) => {
-                    setResentEmail(res.data.email);
-                    load(page);
-                  }).catch(toastApiError);
-                }}
-              />
-            ) : null}
-          </div>
-        ))}
+        <DashboardDataTable
+          embedded
+          columns={userColumns({
+            onReset: (row) => setResetUser(row),
+            onDeactivate: (row) => { setReason(""); setDeactivateUser(row); },
+            onReactivate: (row) => { setReactivateReason("RETURNED FROM LEAVE"); setReactivateUser(row); },
+            onResend: (row) => {
+              void settingsApi.resendAccessInvite(row.id).then((res) => {
+                setResentEmail(res.data.email);
+                load(page);
+              }).catch(toastApiError);
+            },
+            onDelete: () => load(page),
+          })}
+          rows={data?.items ?? []}
+          getRowId={(row) => row.id}
+          emptyMessage="No users match these filters."
+        />
         <p className="px-4 py-3 font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">Showing {from}–{to} of {data?.total ?? 0} users · page {data?.page ?? 1} of {pages}</p>
         <div className="flex justify-end gap-2 px-4 pb-4">
           <button type="button" disabled={page <= 1} onClick={() => setPage((value) => value - 1)} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-1 text-[12px] uppercase text-[#E4E4E7] disabled:opacity-40">Previous</button>
@@ -310,43 +282,62 @@ export function AccessUsersPage() {
   );
 }
 
-function RowMenu({ row, onClose, onRun, onDelete, onReset, onDeactivate, onReactivate, onResend }: { row: AccessUser; onClose: () => void; onRun: (action: Promise<{ data: unknown }>, fallback: string) => void; onDelete: () => void; onReset: () => void; onDeactivate: () => void; onReactivate: () => void; onResend: () => void }) {
-  return (
-    <div className="absolute right-8 top-10 z-10 w-48 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] py-1 text-[12px] uppercase">
-      {row.status === "SUSPENDED" ? (
-        <>
-          <Link href={`/settings/access-control/users/${row.id}`} className="block px-3 py-2 text-[#E4E4E7] hover:bg-[#27272A]" onClick={onClose}>View user</Link>
-          <button type="button" className="block w-full px-3 py-2 text-left text-[#E4E4E7] hover:bg-[#27272A]" onClick={onReactivate}>Reactivate</button>
-          <button type="button" className="block w-full px-3 py-2 text-left text-[#FF8A8A] hover:bg-[#27272A]" onClick={() => void settingsApi.deleteAccessUser(row.id).then(() => { toastSuccess("User deleted"); onDelete(); }).catch(toastApiError)}>Delete user</button>
-        </>
-      ) : row.status === "INVITED" ? (
-        <>
-          <Link href={`/settings/access-control/users/${row.id}`} className="block px-3 py-2 text-[#E4E4E7] hover:bg-[#27272A]" onClick={onClose}>Edit user</Link>
-          <button type="button" className="block w-full px-3 py-2 text-left text-[#E4E4E7] hover:bg-[#27272A]" onClick={onResend}>Resend invite</button>
-          <button type="button" className="block w-full px-3 py-2 text-left text-[#FF8A8A] hover:bg-[#27272A]" onClick={() => void settingsApi.cancelAccessInvite(row.id).then(() => { toastSuccess("Invite cancelled"); onDelete(); }).catch(toastApiError)}>Cancel invite</button>
-        </>
-      ) : (
-        <>
-          <Link href={`/settings/access-control/users/${row.id}`} className="block px-3 py-2 text-[#E4E4E7] hover:bg-[#27272A]" onClick={onClose}>Edit user</Link>
-          <button type="button" className="block w-full px-3 py-2 text-left text-[#E4E4E7] hover:bg-[#27272A]" onClick={onReset}>Reset password</button>
-          <Link href={`/settings/access-control/preview?role=${encodeURIComponent(row.role)}`} className="block px-3 py-2 text-[#E4E4E7] hover:bg-[#27272A]" onClick={onClose}>Preview as user</Link>
-          <button type="button" className="block w-full px-3 py-2 text-left text-[#FF8A8A] hover:bg-[#27272A]" onClick={onDeactivate}>Deactivate</button>
-        </>
-      )}
-    </div>
-  );
+function userColumns(actions: {
+  onReset: (row: AccessUser) => void;
+  onDeactivate: (row: AccessUser) => void;
+  onReactivate: (row: AccessUser) => void;
+  onResend: (row: AccessUser) => void;
+  onDelete: () => void;
+}): DashboardDataTableColumn<AccessUser>[] {
+  return [
+    { id: "user", header: "User", cell: (row) => <DashboardTablePrimaryCell title={row.name} subtitle={row.email} /> },
+    { id: "role", header: "Role", cell: (row) => row.role },
+    { id: "team", header: "Team", cell: (row) => row.team },
+    { id: "phone", header: "Phone", cell: (row) => row.phone },
+    { id: "login", header: "Last login", cell: (row) => <DashboardTablePrimaryCell title={row.lastLoginLabel} subtitle={row.lastLoginDetail} /> },
+    { id: "mobile", header: "Mobile", cell: (row) => <DashboardTablePrimaryCell title={row.mobileLabel} subtitle={row.mobileDetail} /> },
+    { id: "mfa", header: "MFA", cell: (row) => <SettingsStatusBadge value={row.mfa} variant={row.mfa === "OFF" || row.mfa === "NO" ? "neutral" : undefined} /> },
+    { id: "admin", header: "Admin", cell: (row) => <SettingsStatusBadge value={row.adminAccess ? "YES" : "NO"} variant={row.adminAccess ? "success" : "neutral"} /> },
+    { id: "invite", header: "Invite", cell: (row) => <SettingsStatusBadge value={row.inviteStatus} /> },
+    { id: "status", header: "Status", cell: (row) => <SettingsStatusBadge value={row.status} /> },
+    {
+      id: "actions",
+      header: "",
+      cell: (row) => (
+        <UserActions
+          row={row}
+          onReset={() => actions.onReset(row)}
+          onDeactivate={() => actions.onDeactivate(row)}
+          onReactivate={() => actions.onReactivate(row)}
+          onResend={() => actions.onResend(row)}
+          onDelete={actions.onDelete}
+        />
+      ),
+    },
+  ];
 }
 
-function Pill({ value }: { value: string }) {
-  const tone = value === "ACTIVE" || value === "ON" || value === "YES" || value === "ACCEPTED"
-    ? "bg-[#032E15] text-[#05DF72]"
-    : value === "SUSPENDED" || value === "OFF" || value === "NO"
-      ? "bg-[#3A3A3C] text-[#E4E4E7]"
-      : value === "INVITED" || value === "PENDING"
-        ? "bg-[#352E1B] text-[#CAC897]"
-        : "bg-[#3A3A3C] text-[#E4E4E7]";
-  if (value === "SUSPENDED") return <span className="w-fit rounded-full bg-[#3B0A0D] px-2 py-1 font-sans text-[12px] uppercase text-[#FB2C36]">{value}</span>;
-  return <span className={cn("w-fit rounded-full px-2 py-1 font-sans text-[12px] uppercase", tone)}>{value}</span>;
+function UserActions({ row, onReset, onDeactivate, onReactivate, onResend, onDelete }: { row: AccessUser; onReset: () => void; onDeactivate: () => void; onReactivate: () => void; onResend: () => void; onDelete: () => void }) {
+  const router = useRouter();
+  const items: DashboardMenuItem[] = row.status === "SUSPENDED"
+    ? [
+        { id: "view", label: "View user", onSelect: () => router.push(`/settings/access-control/users/${row.id}`) },
+        { id: "reactivate", label: "Reactivate", onSelect: onReactivate },
+        { id: "delete", label: "Delete user", destructive: true, onSelect: () => void settingsApi.deleteAccessUser(row.id).then(() => { toastSuccess("User deleted"); onDelete(); }).catch(toastApiError) },
+      ]
+    : row.status === "INVITED"
+      ? [
+          { id: "edit", label: "Edit user", onSelect: () => router.push(`/settings/access-control/users/${row.id}`) },
+          { id: "resend", label: "Resend invite", onSelect: onResend },
+          { id: "cancel", label: "Cancel invite", destructive: true, onSelect: () => void settingsApi.cancelAccessInvite(row.id).then(() => { toastSuccess("Invite cancelled"); onDelete(); }).catch(toastApiError) },
+        ]
+      : [
+          { id: "edit", label: "Edit user", onSelect: () => router.push(`/settings/access-control/users/${row.id}`) },
+          { id: "reset", label: "Reset password", onSelect: onReset },
+          { id: "preview", label: "Preview as user", onSelect: () => router.push(`/settings/access-control/preview?role=${encodeURIComponent(row.role)}`) },
+          { id: "deactivate", label: "Deactivate", destructive: true, onSelect: onDeactivate },
+        ];
+  return <DashboardRowActionMenu items={items} />;
 }
 
 function Stat({ value, label, caption }: { value: number; label: string; caption: string }) {

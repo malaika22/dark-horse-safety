@@ -1,10 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { cn } from "@dark-horse-safety/ui";
+import { cn, DashboardDataTable, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type ArchivedForm } from "@/lib/settings-api";
-import { fieldClass, SettingsPanel } from "./settings-frame";
+import { fieldClass } from "./settings-frame";
 import { FormsShell } from "./forms-shell";
 
 const WINDOWS = ["ACTIVE", "CURRENT", "FUTURE"];
@@ -46,22 +46,39 @@ export function FormArchivedPage() {
         ))}
         <button type="button" onClick={() => setWindows(WINDOWS)} className="font-sans text-[12px] uppercase text-[#71717B]">× Clear all</button>
       </div>
-      <SettingsPanel className="overflow-x-auto">
-        <div className="grid min-w-[900px] grid-cols-[1.4fr_110px_90px_70px_80px_1.4fr_90px] gap-2 border-b-[0.5px] border-[#27272A] px-4 py-2 font-sans text-[12px] uppercase text-[#71717B]">
-          <span>Form name</span><span>Category</span><span>GC version</span><span>Subs</span><span>Last</span><span>Archived reason</span><span>Action</span>
-        </div>
-        {items.map((row) => (
-          <div key={row.id} className="grid min-w-[900px] grid-cols-[1.4fr_110px_90px_70px_80px_1.4fr_90px] items-center gap-2 border-b-[0.5px] border-[#27272A] px-4 py-3 font-sans text-[12px] uppercase text-[#E4E4E7]">
-            <span className="text-[#E4E4E7]">{row.name}</span>
-            <span>{row.category}</span>
-            <span>{row.version}</span>
-            <span>{row.subs}</span>
-            <span>{row.lastLabel}</span>
-            <span>{row.reason}</span>
-            <button type="button" onClick={() => void restore(row.id)} className="rounded-lg bg-[#27272A] px-3 py-1 text-[12px] text-[#E4E4E7]">Restore</button>
-          </div>
-        ))}
-      </SettingsPanel>
+      <DashboardDataTable
+        columns={archivedColumns(restore)}
+        rows={items}
+        getRowId={(row) => row.id}
+        emptyMessage="No archived forms match these filters."
+      />
     </FormsShell>
   );
+}
+
+function archivedColumns(restore: (id: string) => Promise<void>): DashboardDataTableColumn<ArchivedForm>[] {
+  return [
+    { id: "name", header: "Form name", cell: (row) => row.name },
+    { id: "category", header: "Category", cell: (row) => row.category },
+    { id: "version", header: "GC version", cell: (row) => row.version },
+    { id: "subs", header: "Subs", cell: (row) => String(row.subs) },
+    { id: "last", header: "Last", cell: (row) => row.lastLabel },
+    { id: "reason", header: "Archived reason", cell: (row) => row.reason },
+    {
+      id: "action",
+      header: "Action",
+      cell: (row) => (
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            void restore(row.id);
+          }}
+          className="rounded-md border-[0.5px] border-[#27272A] px-2.5 py-1 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#27272A]"
+        >
+          Restore
+        </button>
+      ),
+    },
+  ];
 }

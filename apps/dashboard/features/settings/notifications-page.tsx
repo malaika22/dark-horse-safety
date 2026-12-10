@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { DashboardDataTable, DashboardTablePrimaryCell, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { toastApiError } from "@/lib/toast";
 import { settingsApi, type NotificationPreference } from "@/lib/settings-api";
 import { SettingsPanel, settingsPageClass } from "./settings-frame";
@@ -29,29 +30,29 @@ export function NotificationsPage() {
       <SettingsPanel className="p-4">
         <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">Notify me about</p>
         <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">Choose which events generate an alert and where it&apos;s delivered.</p>
-        <div className="mt-4 grid grid-cols-[1fr_80px_80px_80px] gap-2 border-b-[0.5px] border-[#27272A] pb-2 font-sans text-[12px] uppercase text-[#71717B]">
-          <span>Event</span><span className="text-center">In-app</span><span className="text-center">Email</span><span className="text-center">SMS</span>
+        <div className="mt-4">
+          <DashboardDataTable embedded columns={notificationColumns(toggle)} rows={items} getRowId={(row) => row.id} emptyMessage="No notification events." />
         </div>
-        {items.map((row) => (
-          <div key={row.id} className="grid grid-cols-[1fr_80px_80px_80px] items-center gap-2 border-b-[0.5px] border-[#27272A] py-3">
-            <div>
-              <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.event}</p>
-              {row.detail ? <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.detail}</p> : null}
-            </div>
-            <Channel on={row.inApp} label={`${row.event} in-app`} onClick={() => void toggle(row, "inApp")} />
-            <Channel on={row.email} label={`${row.event} email`} onClick={() => void toggle(row, "email")} />
-            <Channel on={row.sms} label={`${row.event} sms`} onClick={() => void toggle(row, "sms")} />
-          </div>
-        ))}
       </SettingsPanel>
     </div>
   );
 }
 
+function notificationColumns(
+  toggle: (row: NotificationPreference, key: "inApp" | "email" | "sms") => Promise<void>,
+): DashboardDataTableColumn<NotificationPreference>[] {
+  return [
+    { id: "event", header: "Event", cell: (row) => <DashboardTablePrimaryCell title={row.event} subtitle={row.detail || undefined} /> },
+    { id: "inApp", header: "In-app", align: "center", cell: (row) => <Channel on={row.inApp} label={`${row.event} in-app`} onClick={() => void toggle(row, "inApp")} /> },
+    { id: "email", header: "Email", align: "center", cell: (row) => <Channel on={row.email} label={`${row.event} email`} onClick={() => void toggle(row, "email")} /> },
+    { id: "sms", header: "SMS", align: "center", cell: (row) => <Channel on={row.sms} label={`${row.event} sms`} onClick={() => void toggle(row, "sms")} /> },
+  ];
+}
+
 function Channel({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
   return (
-    <button type="button" aria-label={label} aria-pressed={on} onClick={onClick} className={`mx-auto h-6 w-11 rounded-full ${on ? "bg-[#3DDC84]" : "bg-[#3A3A3C]"}`}>
-      <span className={`block h-5 w-5 rounded-full bg-white ${on ? "ml-5" : "ml-0.5"}`} />
+    <button type="button" aria-label={label} aria-pressed={on} onClick={(event) => { event.stopPropagation(); onClick(); }} className={`mx-auto block h-4 w-7 rounded-full ${on ? "bg-[#3DDC84]" : "bg-[#3A3A3C]"}`}>
+      <span className={`block h-3 w-3 rounded-full bg-white ${on ? "ml-3.5" : "ml-0.5"}`} />
     </button>
   );
 }
