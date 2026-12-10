@@ -92,14 +92,14 @@ function StatusPill({
     tone === "success"
       ? "bg-[#203B2C] text-[#ACEBCE]"
       : tone === "warning"
-        ? "bg-[#2A2618] text-[#C4A35A]"
+        ? "bg-[#2A2618] text-[#CAC897]"
         : tone === "danger"
           ? "bg-[#3B2020] text-[#E8A0A0]"
-          : "bg-[#2A2A2A] text-[#C8C8C8]";
+          : "bg-[#18181B] text-[#C8C8C8]";
   return (
     <span
       className={cn(
-        "inline-flex rounded-full px-2.5 py-1 font-sans text-[10px] font-[510] uppercase tracking-[-0.01em]",
+        "inline-flex rounded-full px-2.5 py-1 font-sans text-[12px] font-normal uppercase tracking-[-0.01em]",
         cls,
       )}
     >
@@ -119,10 +119,10 @@ function OutlineChip({
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 rounded-md border px-2.5 py-1 font-sans text-[10px] font-[510] uppercase tracking-[-0.01em]",
+        "inline-flex shrink-0 rounded-md border-[0.5px] px-2.5 py-1 font-sans text-[12px] font-normal uppercase tracking-[-0.01em]",
         tone === "renew" || tone === "missing"
           ? "border-[#6B3030] text-[#E8A0A0]"
-          : "border-[#5A4A28] text-[#C4A35A]",
+          : "border-[#5A4A28] text-[#CAC897]",
       )}
     >
       {label.replace(/_/g, " ")}
@@ -163,13 +163,13 @@ function WidgetCard({
   footer?: React.ReactNode;
 }) {
   return (
-    <section className="flex min-h-0 flex-col rounded-xl border border-[#2D2D30] bg-panel">
-      <div className="border-b border-[#2A2A2A] px-4 py-3">
-        <DashboardPanelTitle icon="lightning" title={title} titleClassName="text-[12px] md:text-[13px]" />
+    <section className="flex min-h-0 flex-col rounded-lg border-[0.5px] border-[#27272A] bg-panel">
+      <div className="border-b-[0.5px] border-[#18181B] px-4 py-3">
+        <DashboardPanelTitle icon="lightning" title={title} titleClassName="text-[13px] md:text-[13px]" />
       </div>
       <div className="flex-1 px-4 py-2">{children}</div>
       {footer ? (
-        <div className="border-t border-[#2A2A2A] px-4 py-3">{footer}</div>
+        <div className="border-t-[0.5px] border-[#18181B] px-4 py-3">{footer}</div>
       ) : null}
     </section>
   );
@@ -187,20 +187,20 @@ function WidgetRow({
   right?: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 border-b border-[#222] py-3 last:border-b-0">
+    <div className="flex items-center justify-between gap-3 border-b-[0.5px] border-[#27272A] py-3 last:border-b-0">
       <div className="min-w-0 flex-1">
-        <p className="truncate font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+        <p className="truncate font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
           {title}
         </p>
         {subtitle ? (
           <p
             className={cn(
-              "mt-0.5 truncate font-sans text-[10px] uppercase tracking-[-0.01em]",
+              "mt-0.5 truncate font-sans text-[12px] uppercase tracking-[-0.01em]",
               subtitleTone === "warn"
-                ? "text-[#C4A35A]"
+                ? "text-[#CAC897]"
                 : subtitleTone === "danger"
                   ? "text-[#E8A0A0]"
-                  : "text-[#959597]",
+                  : "text-[#71717B]",
             )}
           >
             {subtitle}
@@ -282,7 +282,7 @@ export function TrainingPage() {
         id: "employee",
         header: "Employee",
         cell: (row) => (
-          <span className="font-sans text-[11px] font-[510] uppercase text-[#FDFDFF]">
+          <span className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
             {row.employee}
           </span>
         ),
@@ -291,7 +291,7 @@ export function TrainingPage() {
         id: "user",
         header: "User",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.user}
           </span>
         ),
@@ -301,11 +301,11 @@ export function TrainingPage() {
         header: "Topic",
         cell: (row) => (
           <div className="min-w-0">
-            <p className="truncate font-sans text-[11px] uppercase text-[#FDFDFF]">
+            <p className="truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
               {row.topic}
             </p>
             {row.topicCode ? (
-              <p className="truncate font-sans text-[10px] uppercase text-[#959597]">
+              <p className="truncate font-sans text-[12px] uppercase text-[#71717B]">
                 {row.topicCode}
               </p>
             ) : null}
@@ -316,7 +316,7 @@ export function TrainingPage() {
         id: "date",
         header: "Date",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.date || "—"}
           </span>
         ),
@@ -325,7 +325,7 @@ export function TrainingPage() {
         id: "mentor",
         header: "Mentor",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.mentor || "—"}
           </span>
         ),
@@ -334,7 +334,7 @@ export function TrainingPage() {
         id: "score",
         header: "Score",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+          <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
             {row.score || "—"}
           </span>
         ),
@@ -371,7 +371,7 @@ export function TrainingPage() {
   const { kpis, widgets } = dash;
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={3}>
           <DashboardStatCell
@@ -395,8 +395,8 @@ export function TrainingPage() {
         </DashboardStatRow>
       </DashboardStatGrid>
 
-      <section className="rounded-xl border border-[#2D2D30] bg-panel">
-        <div className="border-b border-[#2A2A2A] px-4 py-3">
+      <section className="rounded-lg border-[0.5px] border-[#27272A] bg-panel">
+        <div className="border-b-[0.5px] border-[#18181B] px-4 py-3">
           <DashboardPanelTitle
             icon="lightning"
             title="Training Records"
@@ -461,15 +461,15 @@ export function TrainingPage() {
               </DashboardToolbarButton>
             }
           >
-            <div className="border-b border-[#222] py-3">
-              <p className="font-sans text-[28px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF]">
+            <div className="border-b-[0.5px] border-[#27272A] py-3">
+              <p className="font-sans text-[28px] font-[590] uppercase leading-none text-[#E4E4E7]">
                 {widgets.assignments.completed} / {widgets.assignments.total}
               </p>
-              <p className="mt-1.5 font-sans text-[10px] uppercase text-[#959597]">
+              <p className="mt-1.5 font-sans text-[12px] uppercase text-[#71717B]">
                 {widgets.assignments.summaryLabel}
               </p>
             </div>
-            <p className="pt-3 pb-1 font-sans text-[10px] uppercase text-[#959597]">
+            <p className="pt-3 pb-1 font-sans text-[12px] uppercase text-[#71717B]">
               {widgets.assignments.overdueLabel}
             </p>
             {widgets.assignments.rows.map((row) => (

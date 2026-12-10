@@ -96,7 +96,7 @@ function GlassBtn({
   className?: string;
 }) {
   const cls =
-    `inline-flex h-8 items-center rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3.5 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] transition-colors hover:bg-white/5 disabled:pointer-events-none disabled:opacity-40 ${className ?? ""}`;
+    `inline-flex h-8 items-center rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3.5 font-sans text-[12px] font-normal uppercase text-[#E4E4E7] transition-colors hover:bg-[#27272A] disabled:pointer-events-none disabled:opacity-40 ${className ?? ""}`;
   if (href) return <Link href={href} className={cls}>{children}</Link>;
   return (
     <button type="button" onClick={onClick} className={cls}>
@@ -116,10 +116,10 @@ function DetailPair({
 }) {
   return (
     <div className="min-w-0">
-      <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+      <p className="font-sans text-[12px] uppercase text-[#71717B]">
         {label}
       </p>
-      <div className="mt-1.5 flex min-w-0 items-center gap-2 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <div className="mt-1.5 flex min-w-0 items-center gap-2 font-sans text-[13px] uppercase text-[#E4E4E7]">
         <span className="min-w-0 truncate">{value}</span>
         {trailing}
       </div>
@@ -138,12 +138,12 @@ function RelatedRow({
 }) {
   return (
     <div className="flex items-start justify-between gap-4 py-2.5">
-      <span className="shrink-0 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+      <span className="shrink-0 font-sans text-[12px] uppercase text-[#71717B]">
         {label}
       </span>
       <span
-        className={`min-w-0 text-right font-sans text-[11px] uppercase tracking-[-0.02em] ${
-          valueClassName ?? "text-[#FDFDFF]"
+        className={`min-w-0 text-right font-sans text-[12px] uppercase ${
+          valueClassName ?? "text-[#E4E4E7]"
         }`}
       >
         {value}
@@ -165,16 +165,16 @@ function SectionCard({
 }) {
   return (
     <div
-      className={`flex flex-col overflow-hidden rounded-xl border border-[#2D2D30] bg-panel ${className ?? ""}`}
+      className={`flex flex-col overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-panel ${className ?? ""}`}
     >
       <div className="px-4 py-3.5 sm:px-5">
-        <p className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#959597]">
+        <p className="font-sans text-[12px] font-normal uppercase text-[#71717B]">
           {title}
         </p>
       </div>
       <div className="flex-1 px-4 pb-4 sm:px-5">{children}</div>
       {footer ? (
-        <div className="border-t border-[#2D2D30] px-4 py-3 sm:px-5">{footer}</div>
+        <div className="border-t-[0.5px] border-[#27272A] px-4 py-3 sm:px-5">{footer}</div>
       ) : null}
     </div>
   );
@@ -327,17 +327,17 @@ function FilterSelect({
   options: { value: string; label: string }[];
 }) {
   return (
-    <label className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-2.5">
-      <span className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+    <label className="inline-flex h-8 items-center gap-1.5 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-2.5">
+      <span className="font-sans text-[12px] uppercase text-[#71717B]">
         {label}:
       </span>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="bg-transparent font-sans text-[10px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none"
+        className="bg-transparent font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
       >
         {options.map((o) => (
-          <option key={o.value} value={o.value} className="bg-[#1A1A1A]">
+          <option key={o.value} value={o.value} className="bg-[#18181B]">
             {o.label}
           </option>
         ))}
@@ -361,7 +361,7 @@ function TabTable({
             {columns.map((col) => (
               <th
                 key={col}
-                className="px-3 py-2.5 text-left font-sans text-[10px] font-[510] uppercase tracking-[-0.01em] text-[#959597]"
+                className="px-3 py-2.5 text-left font-sans text-[12px] font-normal uppercase tracking-[-0.01em] text-[#71717B]"
               >
                 {col}
               </th>
@@ -394,10 +394,10 @@ function TabRow({
           router.push(href);
         }
       }}
-      className="group cursor-pointer border-t border-[#2D2D30] transition-colors hover:bg-white/[0.03]"
+      className="group cursor-pointer border-t-[0.5px] border-[#27272A] transition-colors hover:bg-white/[0.03]"
     >
       {children}
-      <td className="px-2 py-3 text-[#6F6F72] group-hover:text-[#FDFDFF]">
+      <td className="px-2 py-3 text-[#71717B] group-hover:text-[#E4E4E7]">
         <ChevronRightIcon />
       </td>
     </tr>
@@ -416,8 +416,8 @@ function Cell({
   return (
     <td className={`px-3 py-3 ${className ?? ""}`}>
       <span
-        className={`font-sans text-[11px] uppercase tracking-[-0.02em] ${
-          muted ? "text-[#959597]" : "text-[#FDFDFF]"
+        className={`font-sans text-[12px] uppercase ${
+          muted ? "text-[#71717B]" : "text-[#E4E4E7]"
         }`}
       >
         {children}
@@ -699,7 +699,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
       onRetry={() => setReloadKey((k) => k + 1)}
     >
       {contact ? (
-        <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:p-5">
+        <div className="space-y-4 overflow-x-hidden bg-shell p-5">
           {/* Prev / Showing / Next — Figma top controls */}
           <div className="flex flex-wrap items-center gap-2">
             <GlassBtn
@@ -711,7 +711,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
               Previous Contact
             </GlassBtn>
             {showingLabel ? (
-              <span className="inline-flex h-8 items-center rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3.5 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+              <span className="inline-flex h-8 items-center rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3.5 font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
                 {showingLabel}
               </span>
             ) : null}
@@ -728,7 +728,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
           {/* Title + primary actions */}
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <h1 className="font-sans text-[18px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[22px]">
+              <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">
                 Contact · {shortDisplayName(contact.fullName)}
               </h1>
               <button
@@ -736,7 +736,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                 type="button"
                 aria-label="Contact actions"
                 onClick={() => setTitleMenuOpen((o) => !o)}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#959597] transition-colors hover:bg-white/5 hover:text-[#FDFDFF]"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#71717B] transition-colors hover:bg-[#27272A] hover:text-[#E4E4E7]"
               >
                 <ChevronDownIcon />
               </button>
@@ -823,10 +823,10 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                   key={t.id}
                   type="button"
                   onClick={() => setTab(t.id)}
-                  className={`rounded-lg px-3.5 py-2 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] transition-colors ${
+                  className={`rounded-lg px-3.5 py-2 font-sans text-[12px] font-normal uppercase transition-colors ${
                     active
-                      ? "bg-[#FDFDFF] text-[#0D0D0D]"
-                      : "border border-[#2D2D30] bg-[#1A1A1A] text-[#959597] hover:bg-white/5 hover:text-[#FDFDFF]"
+                      ? "bg-[#E4E4E7] text-[#0D0D0D]"
+                      : "border-[0.5px] border-[#27272A] bg-[#18181B] text-[#71717B] hover:bg-[#27272A] hover:text-[#E4E4E7]"
                   }`}
                 >
                   {t.label}
@@ -843,7 +843,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                 Primary Contact
               </DashboardBadge>
             ) : null}
-            <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
               {contact.primaryCustomer?.name ?? "—"}
               <span aria-hidden> - </span>
               {statusLabel(contact.status)}
@@ -856,14 +856,14 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
               <div className="space-y-4">
                 <SectionCard title="Contact Details">
                   <div className="mb-5 flex items-center gap-3">
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#2A2A2A] font-sans text-[13px] font-[510] text-[#FDFDFF]">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#18181B] font-sans text-[13px] font-normal text-[#E4E4E7]">
                       {initials(contact.fullName)}
                     </div>
                     <div className="min-w-0">
-                      <p className="font-sans text-[14px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                      <p className="font-sans text-[14px] font-normal uppercase text-[#E4E4E7]">
                         {shortDisplayName(contact.fullName)}
                       </p>
-                      <p className="mt-1 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+                      <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                         {linkedCustomers.length > 1
                           ? `Multiple roles across ${linkedCustomers.length} customers`
                           : contact.roleTitle ?? "—"}
@@ -884,7 +884,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                             type="button"
                             aria-label="Copy email"
                             onClick={() => void copyEmail(contact.email!)}
-                            className="text-[#959597] transition-colors hover:text-[#FDFDFF]"
+                            className="text-[#71717B] transition-colors hover:text-[#E4E4E7]"
                           >
                             <CopyIcon />
                           </button>
@@ -915,7 +915,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                         <>
                           {formatFullDate(contact.lastActivityAt)}
                           {relativeDaysAgo(contact.lastActivityAt) ? (
-                            <span className="text-[#959597]">
+                            <span className="text-[#71717B]">
                               {" "}
                               - {relativeDaysAgo(contact.lastActivityAt)}
                             </span>
@@ -934,7 +934,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                         <button
                           type="button"
                           onClick={() => setTab("activity")}
-                          className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] hover:opacity-70"
+                          className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7] hover:opacity-70"
                         >
                           + {moreActivityCount} More
                         </button>
@@ -942,7 +942,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                         <button
                           type="button"
                           onClick={() => setTab("activity")}
-                          className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#959597] hover:text-[#FDFDFF]"
+                          className="font-sans text-[12px] font-normal uppercase text-[#71717B] hover:text-[#E4E4E7]"
                         >
                           View Activity
                         </button>
@@ -950,7 +950,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                     }
                   >
                     {recentPreview.length === 0 ? (
-                      <p className="font-sans text-[11px] uppercase text-[#959597]">
+                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
                         No activity logged yet
                       </p>
                     ) : (
@@ -967,7 +967,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                             <li key={a.id}>
                               <Link
                                 href={`/crm/sales/${a.id}`}
-                                className="block font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] transition-opacity hover:opacity-70"
+                                className="block font-sans text-[12px] uppercase text-[#E4E4E7] transition-opacity hover:opacity-70"
                               >
                                 {bits.join(" · ")}
                               </Link>
@@ -989,14 +989,14 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                             rows={3}
                             autoFocus
                             placeholder="Add a note…"
-                            className="w-full resize-none rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2 font-sans text-[12px] uppercase text-[#FDFDFF] outline-none placeholder:text-[#6F6F72] focus:border-[#5A5A5A]"
+                            className="w-full resize-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#71717B] focus:border-[#3F3F46]"
                           />
                           <div className="flex flex-wrap items-center gap-3">
                             <button
                               type="button"
                               disabled={noteBusy || !noteDraft.trim()}
                               onClick={() => void handleAddNote()}
-                              className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] transition-opacity hover:opacity-70 disabled:opacity-40"
+                              className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7] transition-opacity hover:opacity-70 disabled:opacity-40"
                             >
                               Save Note
                             </button>
@@ -1007,7 +1007,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                                 setAddingNote(false);
                                 setNoteDraft("");
                               }}
-                              className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#959597] hover:text-[#FDFDFF]"
+                              className="font-sans text-[12px] font-normal uppercase text-[#71717B] hover:text-[#E4E4E7]"
                             >
                               Cancel
                             </button>
@@ -1017,14 +1017,14 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                         <button
                           type="button"
                           onClick={() => setAddingNote(true)}
-                          className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] transition-opacity hover:opacity-70"
+                          className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7] transition-opacity hover:opacity-70"
                         >
                           + Add Note
                         </button>
                       )
                     }
                   >
-                    <p className="whitespace-pre-wrap font-sans text-[12px] uppercase leading-relaxed tracking-[-0.02em] text-[#FDFDFF]">
+                    <p className="whitespace-pre-wrap font-sans text-[13px] uppercase leading-relaxed text-[#E4E4E7]">
                       {contact.notes?.trim() || "No notes yet"}
                     </p>
                   </SectionCard>
@@ -1034,7 +1034,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
               {/* Right column */}
               <div className="space-y-4">
                 <SectionCard title="Related">
-                  <div className="divide-y divide-[#2D2D30]">
+                  <div className="divide-y divide-[#27272A]">
                     <RelatedRow
                       label="Open Quotes"
                       value={
@@ -1111,7 +1111,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                       value={
                         lifetimeValue > 0 ? formatMoney(lifetimeValue) : "—"
                       }
-                      valueClassName="font-[510] text-[#4ADE80]"
+                      valueClassName="font-normal text-[#4ADE80]"
                     />
                     <RelatedRow
                       label="Open Opportunities"
@@ -1138,14 +1138,14 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                   footer={
                     <Link
                       href={`/crm/contacts/${contact.id}/edit`}
-                      className="inline-flex h-9 w-full items-center justify-center rounded-md border border-[#2D2D30] bg-[#1A1A1A] font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] transition-colors hover:bg-white/5"
+                      className="inline-flex h-9 w-full items-center justify-center rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] font-sans text-[12px] font-normal uppercase text-[#E4E4E7] transition-colors hover:bg-[#27272A]"
                     >
                       Add New Customer
                     </Link>
                   }
                 >
                   {linkedCustomers.length === 0 ? (
-                    <p className="font-sans text-[11px] uppercase text-[#959597]">
+                    <p className="font-sans text-[12px] uppercase text-[#71717B]">
                       No customers linked
                     </p>
                   ) : (
@@ -1160,7 +1160,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                             className="min-w-0 flex-1"
                           >
                             <div className="flex flex-wrap items-center gap-2">
-                              <p className="truncate font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                              <p className="truncate font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
                                 {c.name}
                               </p>
                               {c.isPrimary ? (
@@ -1169,7 +1169,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                                 </DashboardBadge>
                               ) : null}
                             </div>
-                            <p className="mt-1 font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+                            <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                               {c.role ?? contact.roleTitle ?? "—"}
                             </p>
                           </Link>
@@ -1186,7 +1186,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                                 prev === c.id ? null : c.id,
                               );
                             }}
-                            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#959597] hover:bg-white/5 hover:text-[#FDFDFF]"
+                            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#71717B] hover:bg-[#27272A] hover:text-[#E4E4E7]"
                           >
                             <KebabIcon />
                           </button>

@@ -23,11 +23,11 @@ export function DashboardMetaRow({
       )}
     >
       <div className="min-w-0 flex-1">
-        <p className="font-sans text-[12px] font-normal uppercase leading-snug tracking-[-0.02em] text-[#FDFDFF]">
+        <p className="font-sans text-[13px] font-normal uppercase leading-snug text-[#E4E4E7]">
           {title}
         </p>
         {subtitle ? (
-          <p className="mt-1 font-sans text-[11px] font-normal uppercase leading-snug tracking-[-0.02em] text-[#959597]">
+          <p className="mt-1 font-sans text-[12px] font-normal uppercase leading-snug text-[#71717B]">
             {subtitle}
           </p>
         ) : null}
@@ -76,12 +76,12 @@ export function DashboardMetricGrid({
       {items.map((item) => (
         <div
           key={item.label}
-          className="rounded-lg border border-divider bg-[#1A1A1A] px-3 py-3"
+          className="rounded-lg border-[0.5px] border-divider bg-[#18181B] px-3 py-3"
         >
-          <p className="font-sans text-[10px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597]">
+          <p className="font-sans text-[12px] font-normal uppercase leading-none text-[#71717B]">
             {item.label}
           </p>
-          <p className="mt-2 font-sans text-[16px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[18px]">
+          <p className="mt-2 font-sans text-[16px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[18px]">
             {item.value}
           </p>
         </div>
@@ -115,11 +115,11 @@ export function DashboardPageHeader({
     >
       <div className="min-w-0">
         {leading}
-        <h2 className="font-sans text-[18px] font-normal uppercase leading-none tracking-[-0.02em] text-foreground md:text-[24px]">
+        <h2 className="font-sans text-[18px] font-normal uppercase leading-none text-foreground md:text-[24px]">
           {title}
         </h2>
         {subtitle ? (
-          <p className="mt-2 font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[12px]">
+          <p className="mt-2 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
             {subtitle}
           </p>
         ) : null}

@@ -34,10 +34,10 @@ function ChipToggle({
             type="button"
             onClick={() => onChange(o.value)}
             className={cn(
-              "rounded-full border px-3 py-1.5 font-sans text-[10px] font-[510] uppercase tracking-[-0.01em]",
+              "rounded-full border-[0.5px] px-3 py-1.5 font-sans text-[12px] font-normal uppercase tracking-[-0.01em]",
               active
-                ? "border-[#FDFDFF] bg-[#FDFDFF] text-[#0B0B0C]"
-                : "border-[#3E3E3E] bg-transparent text-[#959597]",
+                ? "border-[#E4E4E7] bg-[#E4E4E7] text-[#0B0B0C]"
+                : "border-[#27272A] bg-transparent text-[#71717B]",
             )}
           >
             {o.label}
@@ -63,7 +63,7 @@ function ToggleSwitch({
       onClick={() => onChange(!checked)}
       className={cn(
         "relative h-6 w-11 shrink-0 rounded-full transition-colors",
-        checked ? "bg-[#34C759]" : "bg-[#3E3E3E]",
+        checked ? "bg-[#34C759]" : "bg-[#27272A]",
       )}
     >
       <span
@@ -78,7 +78,7 @@ function ToggleSwitch({
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
   return (
-    <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+    <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
       {children}
     </span>
   );
@@ -162,7 +162,7 @@ export function SwapRequestModal({
           <button
             type="button"
             onClick={onClose}
-            className="font-sans text-[11px] uppercase text-[#959597]"
+            className="font-sans text-[12px] uppercase text-[#71717B]"
           >
             Cancel
           </button>
@@ -299,7 +299,7 @@ export function AssignmentDetailModal({
           <button
             type="button"
             onClick={onRequestSwap}
-            className="font-sans text-[11px] uppercase text-[#959597]"
+            className="font-sans text-[12px] uppercase text-[#71717B]"
           >
             Request Swap
           </button>
@@ -507,7 +507,7 @@ export function GenerateRotationModal({
             <button
               type="button"
               onClick={onClose}
-              className="font-sans text-[11px] uppercase text-[#959597]"
+              className="font-sans text-[12px] uppercase text-[#71717B]"
             >
               Cancel
             </button>
@@ -515,7 +515,7 @@ export function GenerateRotationModal({
             <button
               type="button"
               onClick={() => setStep((s) => Math.max(0, s - 1))}
-              className="font-sans text-[11px] uppercase text-[#959597]"
+              className="font-sans text-[12px] uppercase text-[#71717B]"
             >
               Back
             </button>
@@ -528,7 +528,7 @@ export function GenerateRotationModal({
     >
       <div className="space-y-4">
         <div>
-          <p className="mb-2 font-sans text-[10px] uppercase text-[#959597]">
+          <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
             {stepLabel}
           </p>
           <div className="flex gap-1">
@@ -537,7 +537,7 @@ export function GenerateRotationModal({
                 key={STEPS[i]}
                 className={cn(
                   "h-1 flex-1 rounded-full",
-                  i <= step ? "bg-[#FDFDFF]" : "bg-[#2A2A2A]",
+                  i <= step ? "bg-[#E4E4E7]" : "bg-[#18181B]",
                 )}
               />
             ))}
@@ -590,10 +590,10 @@ export function GenerateRotationModal({
                         setSelectedTechs((list) => toggleId(list, t.id))
                       }
                       className={cn(
-                        "rounded-full px-3 py-1.5 font-sans text-[10px] font-[510] uppercase",
+                        "rounded-full px-3 py-1.5 font-sans text-[12px] font-normal uppercase",
                         on
-                          ? "bg-[#FDFDFF] text-[#0B0B0C] ring-1 ring-[#FDFDFF]"
-                          : "bg-[#2A2A2A] text-[#C8C8C8]",
+                          ? "bg-[#E4E4E7] text-[#0B0B0C] ring-1 ring-[#E4E4E7]"
+                          : "bg-[#18181B] text-[#C8C8C8]",
                       )}
                     >
                       {t.name}
@@ -615,10 +615,10 @@ export function GenerateRotationModal({
                         setSelectedCerts((list) => toggleId(list, c))
                       }
                       className={cn(
-                        "rounded-full px-3 py-1.5 font-sans text-[10px] font-[510] uppercase",
+                        "rounded-full px-3 py-1.5 font-sans text-[12px] font-normal uppercase",
                         on
-                          ? "bg-[#FDFDFF] text-[#0B0B0C] ring-1 ring-[#FDFDFF]"
-                          : "bg-[#2A2A2A] text-[#C8C8C8]",
+                          ? "bg-[#E4E4E7] text-[#0B0B0C] ring-1 ring-[#E4E4E7]"
+                          : "bg-[#18181B] text-[#C8C8C8]",
                       )}
                     >
                       {c}
@@ -649,7 +649,7 @@ export function GenerateRotationModal({
             </div>
             <div>
               <FieldLabel>Notes</FieldLabel>
-              <div className="rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-3 font-sans text-[11px] uppercase leading-relaxed text-[#959597]">
+              <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-3 font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
                 {PATTERN_NOTES[pattern] ||
                   "Select a rotation pattern to see how assignments will be generated."}
               </div>
@@ -692,34 +692,34 @@ export function GenerateRotationModal({
           <div className="space-y-3">
             {preview ? (
               <>
-                <p className="font-sans text-[11px] uppercase text-[#D88C51]">
+                <p className="font-sans text-[12px] uppercase text-[#D88C51]">
                   {preview.summary.label}
                 </p>
-                <div className="max-h-64 overflow-auto rounded-xl border border-[#2D2D30] bg-[#1A1A1A]">
+                <div className="max-h-64 overflow-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B]">
                   {preview.assignments.slice(0, 12).map((row) => (
                     <div
                       key={row.date}
-                      className="flex items-center gap-3 border-b border-[#222] px-3 py-2.5 last:border-b-0"
+                      className="flex items-center gap-3 border-b-[0.5px] border-[#27272A] px-3 py-2.5 last:border-b-0"
                     >
-                      <span className="w-14 shrink-0 font-sans text-[11px] uppercase text-[#C8C8C8]">
+                      <span className="w-14 shrink-0 font-sans text-[12px] uppercase text-[#C8C8C8]">
                         {row.dateLabel}
                       </span>
                       <span
                         className={cn(
-                          "min-w-0 flex-1 truncate font-sans text-[11px] uppercase",
+                          "min-w-0 flex-1 truncate font-sans text-[12px] uppercase",
                           row.status === "CONFLICT"
-                            ? "text-[#5A5A5A]"
-                            : "text-[#FDFDFF]",
+                            ? "text-[#3F3F46]"
+                            : "text-[#E4E4E7]",
                         )}
                       >
                         {row.name || "—"}
                       </span>
-                      <span className="w-16 shrink-0 font-sans text-[10px] uppercase text-[#959597]">
+                      <span className="w-16 shrink-0 font-sans text-[12px] uppercase text-[#71717B]">
                         {row.zone || "—"}
                       </span>
                       <span
                         className={cn(
-                          "shrink-0 rounded-full px-2.5 py-1 font-sans text-[10px] font-[510] uppercase",
+                          "shrink-0 rounded-full px-2.5 py-1 font-sans text-[12px] font-normal uppercase",
                           row.status === "OK"
                             ? "bg-[#203B2C] text-[#ACEBCE]"
                             : "bg-[#3B2020] text-[#E8A0A0]",
@@ -732,7 +732,7 @@ export function GenerateRotationModal({
                 </div>
               </>
             ) : (
-              <p className="font-sans text-[11px] uppercase text-[#959597]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 Loading preview…
               </p>
             )}
@@ -741,7 +741,7 @@ export function GenerateRotationModal({
 
         {step === 5 ? (
           <div className="space-y-4">
-            <div className="space-y-3 rounded-xl border border-[#2D2D30] bg-[#1A1A1A] px-4 py-3">
+            <div className="space-y-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 py-3">
               {[
                 {
                   label: "Period",
@@ -780,17 +780,17 @@ export function GenerateRotationModal({
                   key={row.label}
                   className="flex items-start justify-between gap-4"
                 >
-                  <span className="shrink-0 font-sans text-[10px] uppercase text-[#959597]">
+                  <span className="shrink-0 font-sans text-[12px] uppercase text-[#71717B]">
                     {row.label}
                   </span>
-                  <span className="min-w-0 text-right font-sans text-[11px] uppercase text-[#FDFDFF]">
+                  <span className="min-w-0 text-right font-sans text-[12px] uppercase text-[#E4E4E7]">
                     {row.value}
                   </span>
                 </div>
               ))}
             </div>
             <div className="flex items-center justify-between gap-4">
-              <span className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+              <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                 Notify technicians on publish
               </span>
               <ToggleSwitch checked={notify} onChange={setNotify} />

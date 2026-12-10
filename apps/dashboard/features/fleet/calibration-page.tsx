@@ -179,7 +179,7 @@ export function CalibrationPage() {
         id: "asset",
         header: "Asset",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+          <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
             {row.assetLabel}
           </span>
         ),
@@ -188,7 +188,7 @@ export function CalibrationPage() {
         id: "model",
         header: "Model",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.model}
           </span>
         ),
@@ -197,7 +197,7 @@ export function CalibrationPage() {
         id: "lastCal",
         header: "Last Cal",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.dateLabel ?? "—"}
           </span>
         ),
@@ -206,8 +206,8 @@ export function CalibrationPage() {
         id: "nextDue",
         header: "Next Due",
         cell: (row) => (
-          <div className="font-sans text-[10px] uppercase">
-            <div className="text-[#FDFDFF]">{row.dueLabel ?? "—"}</div>
+          <div className="font-sans text-[12px] uppercase">
+            <div className="text-[#E4E4E7]">{row.dueLabel ?? "—"}</div>
           </div>
         ),
       },
@@ -311,7 +311,7 @@ export function CalibrationPage() {
     return (
       <div className="space-y-2">
         {title ? (
-          <p className="font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#959597]">
+          <p className="font-sans text-[13px] font-normal uppercase text-[#71717B]">
             {title}
           </p>
         ) : null}
@@ -335,7 +335,7 @@ export function CalibrationPage() {
   const grouped = !statusFilter && needsAction.length && currentRows.length;
 
   return (
-    <div className="space-y-4 bg-shell p-3 sm:space-y-5 sm:p-5">
+    <div className="space-y-5 bg-[#09090B] p-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
           {kpi.map((cell) => {
@@ -348,7 +348,7 @@ export function CalibrationPage() {
                 onClick={() => key && applyStatusFilter(key)}
                 className={cn(
                   "text-left transition-colors",
-                  active && "border-b-2 border-[#FDFDFF]",
+                  active && "border-b-2 border-[#E4E4E7]",
                 )}
               >
                 <DashboardStatCell {...cell} />
@@ -385,10 +385,10 @@ export function CalibrationPage() {
                 key={chip.id}
                 type="button"
                 onClick={() => applyStatusFilter(chip.id)}
-                className={`rounded-md border px-2.5 py-1 font-sans text-[10px] uppercase transition-colors ${
+                className={`rounded-md border-[0.5px] px-2.5 py-1 font-sans text-[12px] uppercase transition-colors ${
                   statusFilter === chip.id
                     ? "border-[#3B82F6] bg-[#1E3A5F] text-[#93C5FD]"
-                    : "border-[#2D2D30] text-[#959597] hover:text-[#FDFDFF]"
+                    : "border-[#27272A] text-[#71717B] hover:text-[#E4E4E7]"
                 }`}
               >
                 {chip.label}
@@ -406,7 +406,7 @@ export function CalibrationPage() {
               onDirectionChange={setSortDirection}
               showDirectionInTrigger={false}
             />
-            <span className="hidden font-sans text-[10px] uppercase text-[#959597] sm:inline">
+            <span className="hidden font-sans text-[12px] uppercase text-[#71717B] sm:inline">
               Overdue rows stay pinned
             </span>
             <DashboardExportMenu
@@ -428,9 +428,9 @@ export function CalibrationPage() {
       />
 
       {statusFilter ? (
-        <div className="flex flex-wrap items-center gap-2 font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+        <div className="flex flex-wrap items-center gap-2 font-sans text-[12px] uppercase text-[#71717B]">
           <span>Filtered by:</span>
-          <span className="inline-flex items-center gap-1.5 rounded-md border border-[#3E3E3E] bg-[#1A1A1A] px-2 py-1 text-[#FDFDFF]">
+          <span className="inline-flex items-center gap-1.5 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2 py-1 text-[#E4E4E7]">
             {statusFilter.replace(/_/g, " ")}
             <button type="button" onClick={clearStatusFilter} aria-label="Clear">
               ×
@@ -438,7 +438,7 @@ export function CalibrationPage() {
           </span>
           <button
             type="button"
-            className="text-[#8B9BB4] underline underline-offset-2"
+            className="text-[#A1A1AA] underline underline-offset-2"
             onClick={clearStatusFilter}
           >
             Clear Filter
@@ -517,7 +517,7 @@ export function CalibrationPage() {
         }
       >
         <label className="block">
-          <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+          <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
             Frequency (Days)
           </span>
           <input
@@ -525,11 +525,11 @@ export function CalibrationPage() {
             min={1}
             value={freqDays}
             onChange={(e) => setFreqDays(Number(e.target.value) || 1)}
-            className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] text-[#FDFDFF] outline-none"
+            className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] text-[#E4E4E7] outline-none"
           />
         </label>
         {freqRow ? (
-          <p className="mt-3 font-sans text-[10px] uppercase text-[#959597]">
+          <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">
             Asset: {freqRow.assetLabel}
           </p>
         ) : null}

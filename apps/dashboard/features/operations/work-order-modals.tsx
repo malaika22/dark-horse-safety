@@ -17,10 +17,10 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
 
 const fieldClass =
-  "w-full rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 py-2.5 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none placeholder:text-[#5A5A5A]";
+  "w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]";
 
 const labelClass =
-  "font-sans text-[10px] font-[510] uppercase tracking-[-0.02em] text-[#959597]";
+  "font-sans text-[12px] font-normal uppercase text-[#71717B]";
 
 function GhostBtn({
   children,
@@ -39,7 +39,7 @@ function GhostBtn({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "rounded-lg px-3 py-2 font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#959597] transition-colors hover:text-[#FDFDFF] disabled:opacity-50",
+        "rounded-lg px-3 py-2 font-sans text-[13px] font-normal uppercase text-[#71717B] transition-colors hover:text-[#E4E4E7] disabled:opacity-50",
         className,
       )}
     >
@@ -216,11 +216,11 @@ export function CloseRuleModal({
           </div>
         }
       >
-        <p className="font-sans text-[12px] uppercase leading-relaxed tracking-[-0.02em] text-[#959597]">
+        <p className="font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">
           {result.message}
         </p>
-        <div className="mt-4 rounded-lg border border-[#2A2A2A] bg-[#1A1A1A] px-4 py-3 text-center">
-          <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#5ECF8E]">
+        <div className="mt-4 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] px-4 py-3 text-center">
+          <p className="font-sans text-[12px] uppercase text-[#5ECF8E]">
             {result.banner}
           </p>
         </div>
@@ -253,11 +253,11 @@ export function CloseRuleModal({
           </div>
         }
       >
-        <p className="font-sans text-[12px] uppercase leading-relaxed tracking-[-0.02em] text-[#959597]">
+        <p className="font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">
           {result.message}
         </p>
-        <div className="mt-4 rounded-lg border border-[#2A2A2A] bg-[#1A1A1A] px-4 py-3 text-center">
-          <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#E86A6A]">
+        <div className="mt-4 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] px-4 py-3 text-center">
+          <p className="font-sans text-[12px] uppercase text-[#E86A6A]">
             {result.banner}
           </p>
         </div>
@@ -286,7 +286,7 @@ export function CloseRuleModal({
       }
     >
       <div className="space-y-4">
-        <p className="font-sans text-[12px] uppercase leading-relaxed tracking-[-0.02em] text-[#959597]">
+        <p className="font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">
           Work orders close only through sales ticket approval / billing. Hold
           or cancel require a reason.
         </p>
@@ -311,7 +311,7 @@ export function CloseRuleModal({
           type="button"
           disabled={busy}
           onClick={() => void cancelInstead()}
-          className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#E86A6A] hover:underline disabled:opacity-50"
+          className="font-sans text-[12px] font-normal uppercase text-[#E86A6A] hover:underline disabled:opacity-50"
         >
           Cancel Work Order Instead
         </button>
@@ -320,9 +320,9 @@ export function CloseRuleModal({
             type="checkbox"
             checked={forceFail}
             onChange={(e) => setForceFail(e.target.checked)}
-            className="rounded border-[#3E3E3E]"
+            className="rounded border-[#27272A]"
           />
-          <span className="font-sans text-[10px] uppercase text-[#6F6F72]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Simulate hold failure
           </span>
         </label>
@@ -473,11 +473,11 @@ export function CancelWorkOrderModal({
           </div>
         }
       >
-        <p className="font-sans text-[12px] uppercase leading-relaxed tracking-[-0.02em] text-[#959597]">
+        <p className="font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">
           {result.message}
         </p>
-        <div className="mt-4 rounded-lg border border-[#2A2A2A] bg-[#1A1A1A] px-4 py-3 text-center">
-          <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#5ECF8E]">
+        <div className="mt-4 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] px-4 py-3 text-center">
+          <p className="font-sans text-[12px] uppercase text-[#5ECF8E]">
             {result.banner}
           </p>
         </div>
@@ -505,11 +505,11 @@ export function CancelWorkOrderModal({
           </div>
         }
       >
-        <p className="font-sans text-[12px] uppercase leading-relaxed tracking-[-0.02em] text-[#959597]">
+        <p className="font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">
           {result.message}
         </p>
-        <div className="mt-4 rounded-lg border border-[#3A1C1C] bg-[#1A1A1A] px-4 py-3 text-center">
-          <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#E86A6A]">
+        <div className="mt-4 rounded-lg border-[0.5px] border-[#3A1C1C] bg-[#18181B] px-4 py-3 text-center">
+          <p className="font-sans text-[12px] uppercase text-[#E86A6A]">
             {result.banner}
           </p>
         </div>
@@ -532,14 +532,14 @@ export function CancelWorkOrderModal({
             type="button"
             disabled={busy || !reason.trim()}
             onClick={() => void confirmCancel()}
-            className="inline-flex h-8 items-center justify-center rounded-lg bg-[#8B2E2E] px-3 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] disabled:opacity-50"
+            className="inline-flex h-8 items-center justify-center rounded-lg bg-[#8B2E2E] px-3 font-sans text-[12px] font-normal uppercase text-[#E4E4E7] disabled:opacity-50"
           >
             Cancel Work Order
           </button>
         </div>
       }
     >
-      <p className="mb-4 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">
+      <p className="mb-4 font-sans text-[13px] uppercase text-[#71717B]">
         {preview?.subtitle ?? "Loading…"}
       </p>
 
@@ -561,13 +561,13 @@ export function CancelWorkOrderModal({
           </select>
         </label>
 
-        <div className="space-y-3 rounded-lg border border-[#2A2A2A] bg-[#1A1A1A] p-3">
-          <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+        <div className="space-y-3 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] p-3">
+          <p className="font-sans text-[12px] uppercase text-[#71717B]">
             What Happens To Logged Work
           </p>
 
           <div className="space-y-2">
-            <p className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+            <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
               {preview?.hoursRowLabel ?? "Time Entries"}
             </p>
             <div className="flex flex-wrap gap-3">
@@ -588,7 +588,7 @@ export function CancelWorkOrderModal({
                     checked={timeHandling === value}
                     onChange={() => setTimeHandling(value)}
                   />
-                  <span className="font-sans text-[10px] uppercase text-[#C8C8C8]">
+                  <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
                     {label}
                   </span>
                 </label>
@@ -596,17 +596,17 @@ export function CancelWorkOrderModal({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#2A2A2A] pt-3">
-            <p className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t-[0.5px] border-[#18181B] pt-3">
+            <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
               Forms
             </p>
-            <p className="font-sans text-[10px] uppercase text-[#6F6F72]">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
               {preview?.formsLabel ?? "RETAINED · LOCKED · READ-ONLY"}
             </p>
           </div>
 
-          <div className="space-y-2 border-t border-[#2A2A2A] pt-3">
-            <p className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+          <div className="space-y-2 border-t-[0.5px] border-[#18181B] pt-3">
+            <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
               Purchase Orders
             </p>
             {(preview?.purchaseOrders ?? []).map((po) => (
@@ -614,7 +614,7 @@ export function CancelWorkOrderModal({
                 key={po.code}
                 className="flex flex-wrap items-center justify-between gap-2"
               >
-                <p className="font-sans text-[11px] uppercase text-[#C8C8C8]">
+                <p className="font-sans text-[12px] uppercase text-[#C8C8C8]">
                   {po.code} · {po.vendor} · {po.amountLabel}
                 </p>
                 <div className="flex gap-3">
@@ -634,7 +634,7 @@ export function CancelWorkOrderModal({
                           }))
                         }
                       />
-                      <span className="font-sans text-[10px] uppercase text-[#C8C8C8]">
+                      <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
                         {action === "KEEP" ? "Keep" : "Cancel"}
                       </span>
                     </label>
@@ -645,25 +645,25 @@ export function CancelWorkOrderModal({
           </div>
         </div>
 
-        <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-[#2A2A2A] bg-[#1A1A1A] px-3 py-3">
+        <label className="flex cursor-pointer items-center gap-3 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] px-3 py-3">
           <input
             type="checkbox"
             checked={notify}
             onChange={(e) => setNotify(e.target.checked)}
             className="accent-[#5ECF8E]"
           />
-          <span className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+          <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
             {preview?.notifyLabel ?? "Notify And Unassign Technicians"}
           </span>
         </label>
 
-        <div className="rounded-lg border border-[#5A4A1A] bg-[#2A2410] px-3 py-3">
-          <p className="font-sans text-[11px] uppercase leading-relaxed tracking-[-0.02em] text-[#E8C547]">
+        <div className="rounded-lg border-[0.5px] border-[#5A4A1A] bg-[#2A2410] px-3 py-3">
+          <p className="font-sans text-[12px] uppercase leading-relaxed text-[#E8C547]">
             ⚠ {preview?.warningLabel ?? "Technicians have logged time."}
           </p>
         </div>
 
-        <p className="text-center font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+        <p className="text-center font-sans text-[12px] uppercase text-[#71717B]">
           {preview?.ruleLabel ??
             "Cancellation is blocked after a sales ticket is submitted."}
         </p>
@@ -804,11 +804,11 @@ export function PoRequiredGateModal({
           </div>
         }
       >
-        <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">
           Sent to {sentTo}.
         </p>
-        <div className="mt-4 rounded-lg border border-[#2A2A2A] bg-[#1A1A1A] px-4 py-3 text-center">
-          <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#5ECF8E]">
+        <div className="mt-4 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] px-4 py-3 text-center">
+          <p className="font-sans text-[12px] uppercase text-[#5ECF8E]">
             {sentBanner}
           </p>
         </div>
@@ -837,7 +837,7 @@ export function PoRequiredGateModal({
           </div>
         }
       >
-        <p className="mb-4 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">
+        <p className="mb-4 font-sans text-[13px] uppercase text-[#71717B]">
           {status.customerName} · {status.code}
         </p>
         <div className="space-y-3">
@@ -918,12 +918,12 @@ export function PoRequiredGateModal({
         </div>
       }
     >
-      <p className="font-sans text-[12px] uppercase leading-relaxed tracking-[-0.02em] text-[#959597]">
+      <p className="font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">
         This customer requires a purchase order before invoice / NetSuite
         handoff. Attach a PO or mark it received before continuing.
       </p>
-      <div className="mt-4 rounded-lg border border-[#2A2A2A] bg-[#1A1A1A] px-4 py-3">
-        <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <div className="mt-4 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] px-4 py-3">
+        <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
           {status?.summaryLine ?? "Loading…"}
         </p>
       </div>
@@ -1024,7 +1024,7 @@ export function ExportJobPacketModal({
           <button
             type="button"
             onClick={onClose}
-            className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597] hover:text-[#FDFDFF]"
+            className="font-sans text-[13px] uppercase text-[#71717B] hover:text-[#E4E4E7]"
           >
             Cancel
           </button>
@@ -1036,7 +1036,7 @@ export function ExportJobPacketModal({
     >
       <div className="space-y-5 px-1">
         <div>
-          <p className="mb-3 font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+          <p className="mb-3 font-sans text-[12px] uppercase text-[#71717B]">
             Include
           </p>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -1049,10 +1049,10 @@ export function ExportJobPacketModal({
                 >
                   <span
                     className={cn(
-                      "inline-flex h-4 w-4 items-center justify-center rounded-[3px] border",
+                      "inline-flex h-4 w-4 items-center justify-center rounded-[3px] border-[0.5px]",
                       checked
                         ? "border-[#3B82F6] bg-[#3B82F6]"
-                        : "border-[#3E3E3E] bg-transparent",
+                        : "border-[#27272A] bg-transparent",
                     )}
                   >
                     {checked ? (
@@ -1074,10 +1074,10 @@ export function ExportJobPacketModal({
                   />
                   <span
                     className={cn(
-                      "font-sans text-[11px] uppercase tracking-[-0.02em]",
+                      "font-sans text-[12px] uppercase",
                       "gold" in item && item.gold
-                        ? "text-[#C4A35A]"
-                        : "text-[#FDFDFF]",
+                        ? "text-[#CAC897]"
+                        : "text-[#E4E4E7]",
                     )}
                   >
                     {item.label}
@@ -1089,7 +1089,7 @@ export function ExportJobPacketModal({
         </div>
 
         <div>
-          <p className="mb-3 font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+          <p className="mb-3 font-sans text-[12px] uppercase text-[#71717B]">
             Watermark
           </p>
           <div className="flex flex-wrap gap-4">
@@ -1097,12 +1097,12 @@ export function ExportJobPacketModal({
               <label key={w} className="flex cursor-pointer items-center gap-2">
                 <span
                   className={cn(
-                    "inline-flex h-4 w-4 items-center justify-center rounded-full border",
-                    watermark === w ? "border-[#FDFDFF]" : "border-[#959597]",
+                    "inline-flex h-4 w-4 items-center justify-center rounded-full border-[0.5px]",
+                    watermark === w ? "border-[#E4E4E7]" : "border-[#71717B]",
                   )}
                 >
                   {watermark === w ? (
-                    <span className="h-2 w-2 rounded-full bg-[#FDFDFF]" />
+                    <span className="h-2 w-2 rounded-full bg-[#E4E4E7]" />
                   ) : null}
                 </span>
                 <input
@@ -1111,7 +1111,7 @@ export function ExportJobPacketModal({
                   checked={watermark === w}
                   onChange={() => setWatermark(w)}
                 />
-                <span className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+                <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                   {w}
                 </span>
               </label>
@@ -1138,21 +1138,21 @@ export function JobPacketPrintPreview({
 
   return (
     <div className="fixed inset-0 z-[80] flex flex-col bg-[#0A0A0A]">
-      <div className="flex items-center justify-between border-b border-[#2A2A2A] px-4 py-3">
+      <div className="flex items-center justify-between border-b-[0.5px] border-[#18181B] px-4 py-3">
         <div className="flex items-center gap-3">
           <button
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="text-[#FDFDFF] hover:opacity-80"
+            className="text-[#E4E4E7] hover:opacity-80"
           >
             ✕
           </button>
-          <p className="font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
             Print Preview — Job Packet
           </p>
         </div>
-        <div className="flex items-center gap-3 text-[#FDFDFF]">
+        <div className="flex items-center gap-3 text-[#E4E4E7]">
           <button type="button" className="opacity-80 hover:opacity-100" title="Print" onClick={() => window.print()}>
             ⎙
           </button>
@@ -1163,40 +1163,40 @@ export function JobPacketPrintPreview({
       </div>
 
       <div className="flex-1 overflow-y-auto p-4 sm:p-8">
-        <div className="mx-auto max-w-3xl rounded-xl border border-[#2D2D30] bg-[#1C1C1C] p-5 sm:p-8">
+        <div className="mx-auto max-w-3xl rounded-lg border-[0.5px] border-[#27272A] bg-[#1C1C1C] p-5 sm:p-8">
           {payload.watermark !== "NONE" ? (
-            <p className="mb-4 text-center font-sans text-[11px] uppercase tracking-[0.2em] text-[#C4A35A]">
+            <p className="mb-4 text-center font-sans text-[12px] uppercase tracking-[0.2em] text-[#CAC897]">
               {payload.watermark}
             </p>
           ) : null}
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-center gap-2">
               <span className="inline-block h-6 w-6 rounded-sm bg-[#E31C23]" />
-              <p className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+              <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                 {p.brand}
               </p>
             </div>
             <div className="text-right">
-              <p className="font-sans text-[10px] uppercase text-[#959597]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 {p.workOrderLabel}
               </p>
-              <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+              <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                 {p.workOrderCode}
               </p>
-              <p className="mt-1 font-sans text-[10px] uppercase text-[#6F6F72]">
+              <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                 {p.locationLine}
               </p>
             </div>
           </div>
 
-          <h1 className="mt-6 font-sans text-[28px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <h1 className="mt-6 font-sans text-[28px] font-[590] uppercase text-[#E4E4E7]">
             {p.title}
           </h1>
-          <p className="mt-2 max-w-xl font-sans text-[11px] uppercase leading-relaxed text-[#959597]">
+          <p className="mt-2 max-w-xl font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
             {p.subtitle}
           </p>
 
-          <div className="my-5 h-px bg-[#2A2A2A]" />
+          <div className="my-5 h-px bg-[#18181B]" />
 
           <div className="space-y-3">
             {p.sections.map((s) => (
@@ -1204,34 +1204,34 @@ export function JobPacketPrintPreview({
                 key={s.key}
                 className="rounded-lg bg-[#262626] px-4 py-3"
               >
-                <p className="font-sans text-[12px] font-[510] uppercase text-[#FDFDFF]">
+                <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
                   {s.title}
                 </p>
-                <p className="mt-1 font-sans text-[11px] uppercase leading-relaxed text-[#959597]">
+                <p className="mt-1 font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
                   {s.body}
                 </p>
               </div>
             ))}
           </div>
 
-          <div className="my-5 h-px bg-[#2A2A2A]" />
+          <div className="my-5 h-px bg-[#18181B]" />
 
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="space-y-1">
               {p.footerLeft.map((line) => (
                 <p
                   key={line}
-                  className="font-sans text-[10px] uppercase text-[#6F6F72]"
+                  className="font-sans text-[12px] uppercase text-[#71717B]"
                 >
                   {line}
                 </p>
               ))}
             </div>
             <div className="text-right">
-              <p className="font-sans text-[16px] font-[590] uppercase text-[#FDFDFF]">
+              <p className="font-sans text-[16px] font-[590] uppercase text-[#E4E4E7]">
                 {p.approvedBy}
               </p>
-              <p className="mt-1 font-sans text-[10px] uppercase text-[#959597]">
+              <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                 Approved By
               </p>
             </div>
@@ -1303,19 +1303,19 @@ export function RequestDocumentModal({
       <div className="space-y-4 px-1">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="font-sans text-[13px] font-[510] uppercase text-[#FDFDFF]">
+            <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
               {documentName}
             </p>
-            <p className="mt-1 font-sans text-[11px] uppercase text-[#959597]">
+            <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
               {documentStatus}
             </p>
           </div>
-          <span className="inline-flex rounded-full bg-[#3A1515] px-2.5 py-1 font-sans text-[10px] uppercase text-[#FF6B6B]">
+          <span className="inline-flex rounded-full bg-[#3A1515] px-2.5 py-1 font-sans text-[12px] uppercase text-[#FF6B6B]">
             {badge}
           </span>
         </div>
         <label className="block space-y-2">
-          <span className="font-sans text-[11px] uppercase text-[#959597]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Descripton
           </span>
           <textarea

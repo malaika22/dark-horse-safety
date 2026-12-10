@@ -103,9 +103,9 @@ export function NewTrainingRecordPage() {
   }
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
-      <section className="rounded-xl border border-[#2D2D30] bg-panel">
-        <div className="border-b border-[#2A2A2A] px-4 py-3">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
+      <section className="rounded-lg border-[0.5px] border-[#27272A] bg-panel">
+        <div className="border-b-[0.5px] border-[#18181B] px-4 py-3">
           <DashboardPanelTitle icon="lightning" title="Training Details" />
         </div>
         <div className="grid gap-4 p-4 sm:grid-cols-2">
@@ -188,8 +188,8 @@ export function NewTrainingRecordPage() {
         </div>
       </section>
 
-      <section className="rounded-xl border border-[#2D2D30] bg-panel">
-        <div className="border-b border-[#2A2A2A] px-4 py-3">
+      <section className="rounded-lg border-[0.5px] border-[#27272A] bg-panel">
+        <div className="border-b-[0.5px] border-[#18181B] px-4 py-3">
           <DashboardPanelTitle
             icon="lightning"
             title="Certificate & Reminders"
@@ -197,15 +197,15 @@ export function NewTrainingRecordPage() {
         </div>
         <div className="space-y-4 p-4">
           <div>
-            <span className="mb-2 block font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[12px]">
+            <span className="mb-2 block font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
               Certificate Upload
             </span>
             {form.certificateName ? (
-              <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 py-2.5">
-                <p className="min-w-0 truncate font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+              <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5">
+                <p className="min-w-0 truncate font-sans text-[13px] uppercase text-[#E4E4E7]">
                   {form.certificateName}
                   {form.certificateSize ? (
-                    <span className="ml-2 text-[#959597]">
+                    <span className="ml-2 text-[#71717B]">
                       {form.certificateSize}
                     </span>
                   ) : null}
@@ -219,7 +219,7 @@ export function NewTrainingRecordPage() {
                       certificateSize: "",
                     }))
                   }
-                  className="shrink-0 font-sans text-[14px] text-[#959597] hover:text-[#FDFDFF]"
+                  className="shrink-0 font-sans text-[14px] text-[#71717B] hover:text-[#E4E4E7]"
                   aria-label="Remove file"
                 >
                   ×

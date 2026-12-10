@@ -2068,6 +2068,8 @@ export type CrmWorkOrderOpsKpi = {
   activeMeta: string;
   multiDayJobs: number;
   multiDayMeta: string;
+  missingStLink: number;
+  missingStLinkMeta: string;
   closeoutNotSubmitted: number;
   closeoutMeta: string;
   missingReqDocs: number;
@@ -2093,6 +2095,8 @@ export type CrmOpsWorkOrderRow = {
   techStatus: string;
   closeoutAge: string;
   closeoutTone: string;
+  salesTicketId?: string | null;
+  salesTicketCode?: string | null;
   docsLabel: string;
   docsTone: string;
   billLabel: string;

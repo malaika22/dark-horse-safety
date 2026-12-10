@@ -200,3 +200,20 @@ export class AccessTeamDto {
   @IsString() @MaxLength(20) access!: string;
   @IsString() @MaxLength(20) kind!: string;
 }
+
+export const RECORD_STATUS_TYPES = ['Work Order', 'Sales Ticket', 'Compliance Doc', 'Time Entry'] as const;
+
+export class RecordStatusMappingDto {
+  @IsIn([...RECORD_STATUS_TYPES]) recordType!: string;
+  @IsString() @MaxLength(120) sourceValue!: string;
+  @IsString() @MaxLength(80) internalStatus!: string;
+}
+
+export class CalendarSettingsDto {
+  @IsBoolean() outlookConnected!: boolean;
+  @IsBoolean() googleConnected!: boolean;
+  @IsBoolean() twoWaySync!: boolean;
+  @IsBoolean() showSalesActivities!: boolean;
+  @IsBoolean() includeFollowUps!: boolean;
+  @IsIn(['5 min before', '15 min before', '30 min before', '1 hour before']) defaultReminder!: string;
+}

@@ -1,5 +1,5 @@
-import { DashboardOverview } from "@/features/dashboard/dashboard-overview";
+import { MainDashboardPage } from "@/features/dashboard/main-dashboard-page";
 
 export default function DashboardPage() {
-  return <DashboardOverview />;
+  return <MainDashboardPage />;
 }

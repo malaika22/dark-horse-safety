@@ -150,6 +150,15 @@ export const settingsApi = {
     api.get<{ data: { items: NotificationRecipient[]; scope: string } }>("/settings/notification-recipients"),
   saveRecipients: (items: Pick<NotificationRecipient, "id" | "primary" | "ccEscalate" | "channel" | "trigger">[]) =>
     api.put<{ data: { items: NotificationRecipient[]; scope: string } }>("/settings/notification-recipients", { items }),
+  recordStatuses: () => api.get<{ data: { items: RecordStatusMapping[] } }>("/settings/record-statuses"),
+  createRecordStatus: (body: RecordStatusMappingInput) =>
+    api.post<{ data: RecordStatusMapping }>("/settings/record-statuses", body),
+  updateRecordStatus: (id: string, body: RecordStatusMappingInput) =>
+    api.patch<{ data: RecordStatusMapping }>(`/settings/record-statuses/${id}`, body),
+  deleteRecordStatus: (id: string) => api.delete<{ data: { id: string } }>(`/settings/record-statuses/${id}`),
+  calendarSettings: () => api.get<{ data: CalendarSettings }>("/settings/calendar"),
+  saveCalendarSettings: (body: CalendarSettingsInput) =>
+    api.put<{ data: CalendarSettings }>("/settings/calendar", body),
   timeCategories: () => api.get<{ data: { items: TimeCategory[] } }>("/settings/time-categories"),
   createTimeCategory: (body: TimeCategoryInput) =>
     api.post<{ data: TimeCategory }>("/settings/time-categories", body),
@@ -690,3 +699,16 @@ export type AccessAuditPage = {
   pageSize: number;
   total: number;
 };
+
+export type RecordStatusMappingInput = { recordType: string; sourceValue: string; internalStatus: string };
+export type RecordStatusMapping = RecordStatusMappingInput & { id: string; sortOrder: number };
+
+export type CalendarSettingsInput = {
+  outlookConnected: boolean;
+  googleConnected: boolean;
+  twoWaySync: boolean;
+  showSalesActivities: boolean;
+  includeFollowUps: boolean;
+  defaultReminder: string;
+};
+export type CalendarSettings = CalendarSettingsInput & { id: string };

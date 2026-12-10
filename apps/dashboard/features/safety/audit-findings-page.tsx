@@ -43,7 +43,7 @@ export function AuditFindingsPage() {
   useSetHeaderActions(<div className="flex gap-2"><DashboardExportMenu /><DashboardToolbarButton variant="primary">New audit</DashboardToolbarButton></div>, []);
 
   const columns: DashboardDataTableColumn<AuditRecord>[] = [
-    { id: "name", header: "Audit", cell: (row) => <div><p>{row.name}</p><p className="text-[11px] text-[#959597]">{row.findings} finding{row.open ? ` · ${row.open} open` : ""}</p></div> },
+    { id: "name", header: "Audit", cell: (row) => <div><p>{row.name}</p><p className="text-[12px] text-[#71717B]">{row.findings} finding{row.open ? ` · ${row.open} open` : ""}</p></div> },
     { id: "type", header: "Type", cell: (row) => <DashboardBadge variant={tone(row.type)}>{row.type}</DashboardBadge> },
     { id: "auditor", header: "Auditor", cell: (row) => row.auditor },
     { id: "date", header: "Date", cell: (row) => row.date },
@@ -64,8 +64,8 @@ export function AuditFindingsPage() {
   ];
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
-      <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">Open findings {summary?.openFindings ?? 0} · overdue {summary?.overdue ?? 0} · closed this quarter {summary?.closed ?? 0}</p>
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
+      <p className="font-sans text-[13px] uppercase text-[#71717B]">Open findings {summary?.openFindings ?? 0} · overdue {summary?.overdue ?? 0} · closed this quarter {summary?.closed ?? 0}</p>
       {summary ? (
         <DashboardStatGrid>
           <DashboardStatRow columns={5}>
@@ -87,11 +87,11 @@ export function AuditFindingsPage() {
       </div>
       <div className="flex flex-wrap gap-2">
         {[["", "All"], ["open", "Open · 2"], ["overdue", "Overdue · 1"], ["CUSTOMER", "Customer · 1"], ["REGULATORY", "Regulatory · 1"]].map(([id, label]) => (
-          <button key={label} type="button" onClick={() => setChip(id)} className={`rounded-full px-3 py-1 text-[11px] uppercase ${chip === id ? "bg-white text-black" : "bg-[#2A2A2A] text-[#FDFDFF]"}`}>{label}</button>
+          <button key={label} type="button" onClick={() => setChip(id)} className={`rounded-full px-3 py-1 text-[12px] uppercase ${chip === id ? "bg-white text-black" : "bg-[#18181B] text-[#E4E4E7]"}`}>{label}</button>
         ))}
       </div>
       <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => router.push("/safety/audits/" + encodeURIComponent(row.id))} />
-      <p className="text-[11px] uppercase text-[#959597]">Findings · {items.reduce((sum, row) => sum + row.findings, 0)} total · {summary?.openFindings ?? 0} open · {summary?.closed ?? 0} closed this quarter</p>
+      <p className="text-[12px] uppercase text-[#71717B]">Findings · {items.reduce((sum, row) => sum + row.findings, 0)} total · {summary?.openFindings ?? 0} open · {summary?.closed ?? 0} closed this quarter</p>
       <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setDraft({ type: "", status: "", auditor: "" })}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => { setApplied(draft); setOpen(false); }}>Apply</DashboardToolbarButton></div>}>
         <div className="space-y-3">
           <DashboardSelectField label="Type" value={draft.type} onChange={(event) => setDraft({ ...draft, type: event.target.value })} placeholder="ALL" hint="Internal · customer · regulatory." options={["INTERNAL", "CUSTOMER", "REGULATORY"].map((value) => ({ value, label: value }))} />

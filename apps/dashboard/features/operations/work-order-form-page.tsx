@@ -397,7 +397,7 @@ export function WorkOrderFormPage() {
             <div className="space-y-4">
               <div className="flex items-center justify-end">
                 <label className="flex items-center gap-3">
-                  <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                  <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                     Monthly
                   </span>
                   <button
@@ -407,7 +407,7 @@ export function WorkOrderFormPage() {
                     onClick={() => setRecurring((v) => !v)}
                     className={cn(
                       "relative h-6 w-11 rounded-full transition-colors",
-                      recurring ? "bg-[#3D8B6E]" : "bg-[#3E3E3E]",
+                      recurring ? "bg-[#3D8B6E]" : "bg-[#27272A]",
                     )}
                   >
                     <span
@@ -451,20 +451,20 @@ export function WorkOrderFormPage() {
                   </DashboardFormGrid>
 
                   <div>
-                    <p className="mb-2 font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+                    <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
                       Next Runs
                     </p>
                     <div className="flex flex-wrap items-center gap-2">
                       {nextRuns.slice(0, 3).map((label) => (
                         <span
                           key={label}
-                          className="rounded-md border border-[#3E3E3E] bg-[#2A2A2A] px-2.5 py-1.5 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]"
+                          className="rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2.5 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]"
                         >
                           {label}
                         </span>
                       ))}
                       {nextRuns.length > 3 ? (
-                        <span className="font-sans text-[11px] uppercase text-[#959597]">
+                        <span className="font-sans text-[12px] uppercase text-[#71717B]">
                           + {nextRuns.length - 3} MORE
                         </span>
                       ) : null}
@@ -474,13 +474,13 @@ export function WorkOrderFormPage() {
                   <div className="flex flex-wrap gap-4 pt-1">
                     <Link
                       href="/operations/recurring-series"
-                      className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#8B9BB4] hover:text-[#FDFDFF]"
+                      className="font-sans text-[12px] uppercase text-[#A1A1AA] hover:text-[#E4E4E7]"
                     >
                       Open Series List
                     </Link>
                     <button
                       type="button"
-                      className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#8B9BB4] hover:text-[#FDFDFF]"
+                      className="font-sans text-[12px] uppercase text-[#A1A1AA] hover:text-[#E4E4E7]"
                       onClick={() =>
                         toastSuccess("Edit schedule after series is created")
                       }
@@ -489,7 +489,7 @@ export function WorkOrderFormPage() {
                     </button>
                     <button
                       type="button"
-                      className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#6F6F72] hover:text-[#959597]"
+                      className="font-sans text-[12px] uppercase text-[#71717B] hover:text-[#71717B]"
                       onClick={() => setRecurring(false)}
                     >
                       Cancel Recurrence
@@ -497,7 +497,7 @@ export function WorkOrderFormPage() {
                   </div>
                 </>
               ) : (
-                <p className="font-sans text-[11px] uppercase text-[#6F6F72]">
+                <p className="font-sans text-[12px] uppercase text-[#71717B]">
                   Turn on Monthly to generate a recurring series with this work
                   order.
                 </p>
@@ -525,13 +525,13 @@ export function WorkOrderFormPage() {
                   containerClassName="md:col-span-2"
                 />
               </DashboardFormGrid>
-              <div className="space-y-2 rounded-xl border border-[#2A2A2A] bg-[#161616] p-3">
+              <div className="space-y-2 rounded-lg border-[0.5px] border-[#18181B] bg-[#161616] p-3">
                 {assetRows.map((a) => (
                   <div
                     key={a.name}
-                    className="flex items-center justify-between gap-2 border-b border-[#222] py-2 last:border-0"
+                    className="flex items-center justify-between gap-2 border-b-[0.5px] border-[#27272A] py-2 last:border-0"
                   >
-                    <span className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                    <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                       {a.name}
                     </span>
                     <DashboardBadge variant={assetTone(a.tone)} pill>
@@ -548,20 +548,20 @@ export function WorkOrderFormPage() {
           content: (
             <div className="space-y-5">
               <div>
-                <p className="mb-2 font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+                <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
                   Assign Technicians
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
                   {selectedTechs.map((t) => (
                     <span
                       key={t.value}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[#3E3E3E] bg-[#2A2A2A] px-2.5 py-1 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]"
+                      className="inline-flex items-center gap-1.5 rounded-full border-[0.5px] border-[#27272A] bg-[#18181B] px-2.5 py-1 font-sans text-[12px] uppercase text-[#E4E4E7]"
                     >
                       {t.label}
                       <button
                         type="button"
                         aria-label={`Remove ${t.label}`}
-                        className="text-[#6F6F72] hover:text-[#FDFDFF]"
+                        className="text-[#71717B] hover:text-[#E4E4E7]"
                         onClick={() => toggleTech(t.value)}
                       >
                         ×
@@ -575,8 +575,8 @@ export function WorkOrderFormPage() {
               </div>
 
               {selectedTechs.length > 0 ? (
-                <div className="rounded-xl border border-[#2A2A2A] bg-[#161616] p-3">
-                  <p className="mb-2 font-sans text-[10px] uppercase text-[#6F6F72]">
+                <div className="rounded-lg border-[0.5px] border-[#18181B] bg-[#161616] p-3">
+                  <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
                     Eligibility Check
                   </p>
                   <div className="space-y-2">
@@ -586,10 +586,10 @@ export function WorkOrderFormPage() {
                         className="flex items-center justify-between gap-2"
                       >
                         <div className="flex items-center gap-2">
-                          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#2A2A2A] font-sans text-[10px] text-[#FDFDFF]">
+                          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#18181B] font-sans text-[12px] text-[#E4E4E7]">
                             {t.label.slice(0, 1)}
                           </span>
-                          <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+                          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                             {t.label}
                           </span>
                         </div>
@@ -610,10 +610,10 @@ export function WorkOrderFormPage() {
 
               <div>
                 <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-                  <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     Required Forms
                   </p>
-                  <p className="font-sans text-[9px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     From Required Form Rules - Customer + Job Type
                   </p>
                 </div>
@@ -621,12 +621,12 @@ export function WorkOrderFormPage() {
                   {(options?.requiredForms ?? []).map((f) => (
                     <li
                       key={f.id}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-[#2A2A2A] bg-[#1A1A1A] px-3 py-2.5"
+                      className="flex items-center justify-between gap-2 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] px-3 py-2.5"
                     >
                       <label className="flex items-center gap-2">
                         <input
                           type="checkbox"
-                          className="h-4 w-4 accent-[#FDFDFF]"
+                          className="h-4 w-4 accent-[#E4E4E7]"
                           checked={forms[f.id] ?? f.defaultChecked}
                           onChange={(e) =>
                             setForms((prev) => ({
@@ -635,20 +635,20 @@ export function WorkOrderFormPage() {
                             }))
                           }
                         />
-                        <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+                        <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                           {f.label}
                         </span>
                       </label>
-                      <span className="font-sans text-[10px] uppercase text-[#6F6F72]">
+                      <span className="font-sans text-[12px] uppercase text-[#71717B]">
                         {f.gate}
                       </span>
                     </li>
                   ))}
-                  <li className="flex items-center justify-between gap-2 rounded-lg border border-dashed border-[#3E3E3E] px-3 py-2.5">
-                    <span className="font-sans text-[12px] uppercase text-[#6F6F72]">
+                  <li className="flex items-center justify-between gap-2 rounded-lg border-[0.5px] border-dashed border-[#27272A] px-3 py-2.5">
+                    <span className="font-sans text-[13px] uppercase text-[#71717B]">
                       Add Another Form…
                     </span>
-                    <span className="font-sans text-[10px] uppercase text-[#6F6F72]">
+                    <span className="font-sans text-[12px] uppercase text-[#71717B]">
                       Optional
                     </span>
                   </li>
@@ -656,11 +656,11 @@ export function WorkOrderFormPage() {
               </div>
 
               <div>
-                <p className="mb-2 font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+                <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
                   Job Details / Scope
                 </p>
                 <textarea
-                  className="min-h-[110px] w-full rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 py-2.5 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none placeholder:text-[#6F6F72]"
+                  className="min-h-[110px] w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#71717B]"
                   value={scope}
                   onChange={(e) => setScope(e.target.value)}
                   placeholder="DESCRIBE THE STANDBY SCOPE, HAZARDS, CLIENT PTW REQUIREMENTS...."

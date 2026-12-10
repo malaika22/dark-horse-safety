@@ -250,22 +250,22 @@ export function FormBuilderPage() {
     }
   }
 
-  if (!ready) return <p className="p-6 font-sans text-[12px] uppercase text-[#959597]">Loading form...</p>;
+  if (!ready) return <p className="p-6 font-sans text-[13px] uppercase text-[#71717B]">Loading form...</p>;
 
   return (
     <div className="flex min-h-[calc(100dvh-88px)] items-start">
       <div className="min-w-0 flex-1 space-y-4 p-4">
         <div className="flex items-center justify-between">
-          <button type="button" onClick={() => router.push("/settings/forms")} className="rounded-full bg-[#2A2A2C] px-3 py-1.5 font-sans text-[11px] uppercase text-[#FDFDFF]">← Cancel</button>
-          <button type="button" onClick={() => void generate()} className="rounded-full bg-white px-4 py-1.5 font-sans text-[11px] font-[590] uppercase text-black">Generate</button>
+          <button type="button" onClick={() => router.push("/settings/forms")} className="rounded-[8px] bg-[#27272A] px-3 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]">← Cancel</button>
+          <button type="button" onClick={() => void generate()} className="rounded-[8px] bg-white px-4 py-1.5 font-sans text-[12px] font-[590] uppercase text-black">Generate</button>
         </div>
 
-        <section className="rounded-xl border border-white/10 bg-[#1A1A1C] p-4">
+        <section className="rounded-lg border-[0.5px] border-[#27272A] bg-[#1A1A1C] p-4">
           <div className="flex items-start gap-3">
             <LockIcon />
             <div className="min-w-0 flex-1">
-              <p className="font-sans text-[10px] uppercase text-[#8E8E93]">Title</p>
-              <input value={title} onChange={(event) => setTitle(event.target.value.toUpperCase())} className="mt-1 w-full bg-transparent font-sans text-[18px] font-[590] uppercase text-[#FDFDFF] outline-none" />
+              <p className="font-sans text-[12px] uppercase text-[#8E8E93]">Title</p>
+              <input value={title} onChange={(event) => setTitle(event.target.value.toUpperCase())} className="mt-1 w-full bg-transparent font-sans text-[18px] font-[590] uppercase text-[#E4E4E7] outline-none" />
             </div>
           </div>
         </section>
@@ -303,16 +303,16 @@ export function FormBuilderPage() {
             setSelection({ sectionId: section.id, fieldId: null });
             setTab("SCREEN");
           }}
-          className="mx-auto block rounded-full border border-white/15 px-4 py-2 font-sans text-[11px] uppercase text-[#FDFDFF]"
+          className="mx-auto block rounded-[8px] border-[0.5px] border-[#27272A] px-4 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]"
         >
           + Add another section
         </button>
       </div>
 
-      <aside className="sticky top-0 flex h-[calc(100dvh-88px)] w-[300px] shrink-0 flex-col overflow-y-auto border-l border-white/10 bg-[#121214]">
-        <div className="flex gap-1 border-b border-white/10 px-2 py-2">
+      <aside className="sticky top-0 flex h-[calc(100dvh-88px)] w-[300px] shrink-0 flex-col overflow-y-auto border-l-[0.5px] border-[#27272A] bg-[#121214]">
+        <div className="flex gap-1 border-b-[0.5px] border-[#27272A] px-2 py-2">
           {(["LIBRARY", "FIELD", "SCREEN"] as const).map((item) => (
-            <button key={item} type="button" onClick={() => setTab(item)} className={cn("min-w-0 flex-1 truncate rounded-full px-1.5 py-1 font-sans text-[9px] uppercase", tab === item ? "bg-white text-black" : "text-[#C8C8CC]")}>
+            <button key={item} type="button" onClick={() => setTab(item)} className={cn("min-w-0 flex-1 truncate rounded-[8px] px-1.5 py-1 font-sans text-[12px] uppercase", tab === item ? "bg-white text-black" : "text-[#E4E4E7]")}>
               {item === "LIBRARY" ? "Field library" : item === "FIELD" ? "Field setting" : "Screen setting"}
             </button>
           ))}
@@ -342,15 +342,15 @@ function ScreenCard({ section, employees, selected, onSelectSection, onSelectFie
   onAdd: () => void;
 }) {
   return (
-    <section className="rounded-xl border border-white/10 bg-[#1A1A1C] p-4">
+    <section className="rounded-lg border-[0.5px] border-[#27272A] bg-[#1A1A1C] p-4">
       <div className="mb-3 flex items-start gap-3">
         <Grip />
         <button type="button" onClick={onSelectSection} className="min-w-0 flex-1 text-left">
-          <p className="font-sans text-[10px] uppercase text-[#8E8E93]">Title</p>
-          <input value={section.title} onChange={(event) => onTitle(event.target.value)} onClick={(event) => event.stopPropagation()} className="mt-0.5 w-full bg-transparent font-sans text-[13px] font-[590] uppercase text-[#FDFDFF] outline-none" />
+          <p className="font-sans text-[12px] uppercase text-[#8E8E93]">Title</p>
+          <input value={section.title} onChange={(event) => onTitle(event.target.value)} onClick={(event) => event.stopPropagation()} className="mt-0.5 w-full bg-transparent font-sans text-[13px] font-[590] uppercase text-[#E4E4E7] outline-none" />
         </button>
         <div className="flex items-center gap-2">
-          <span className="font-sans text-[10px] uppercase text-[#8E8E93]">Required</span>
+          <span className="font-sans text-[12px] uppercase text-[#8E8E93]">Required</span>
           <Toggle on={section.required} onClick={onRequired} />
         </div>
       </div>
@@ -358,27 +358,27 @@ function ScreenCard({ section, employees, selected, onSelectSection, onSelectFie
         {section.fields.map((field) => (
           <div key={field.id} className={cn("rounded-lg p-1", selected === field.id && "ring-1 ring-white/40")}>
             <div className="mb-1 flex items-center justify-between gap-2">
-              <button type="button" onClick={() => onSelectField(field.id)} className="font-sans text-[10px] uppercase text-[#C8C8CC]">{field.label}</button>
+              <button type="button" onClick={() => onSelectField(field.id)} className="font-sans text-[12px] uppercase text-[#E4E4E7]">{field.label}</button>
               <button type="button" onClick={() => onRemoveField(field.id)} className="text-[#8E8E93]" aria-label="Remove field"><Trash /></button>
             </div>
             <FieldPreview field={field} employees={employees} onRemoveChoice={(choice) => onRemoveChoice(field.id, choice)} />
           </div>
         ))}
       </div>
-      <button type="button" onClick={onAdd} className="mt-3 w-full font-sans text-[11px] uppercase text-[#FDFDFF]">+ Add another field</button>
+      <button type="button" onClick={onAdd} className="mt-3 w-full font-sans text-[12px] uppercase text-[#E4E4E7]">+ Add another field</button>
     </section>
   );
 }
 
 function FieldPreview({ field, employees, onRemoveChoice }: { field: BuilderField; employees: string[]; onRemoveChoice: (choice: string) => void }) {
-  const box = "h-9 w-full rounded-md border border-white/10 bg-[#2A2A2C] px-3 font-sans text-[11px] uppercase text-[#8E8E93]";
+  const box = "h-9 w-full rounded-md border-[0.5px] border-[#27272A] bg-[#27272A] px-3 font-sans text-[12px] uppercase text-[#8E8E93]";
   const employeeList = field.settings.referenceSource === "EMPLOYEES" || field.label.includes("EMPLOYEE");
   if (field.kind === "SINGLE CHOICE" || field.kind === "MULTIPLE CHOICES" || field.kind === "CHOICE") {
     return (
       <div className="space-y-1">
         {field.settings.choices.map((choice) => (
-          <div key={choice} className="flex items-center justify-between gap-2 font-sans text-[12px] uppercase text-[#FDFDFF]">
-            <span className="flex items-center gap-2"><span className="inline-block h-3.5 w-3.5 rounded-full border border-white/40" />{choice}</span>
+          <div key={choice} className="flex items-center justify-between gap-2 font-sans text-[13px] uppercase text-[#E4E4E7]">
+            <span className="flex items-center gap-2"><span className="inline-block h-3.5 w-3.5 rounded-full border-[0.5px] border-white/40" />{choice}</span>
             <button type="button" onClick={() => onRemoveChoice(choice)} className="text-[#8E8E93]">–</button>
           </div>
         ))}
@@ -395,16 +395,16 @@ function FieldPreview({ field, employees, onRemoveChoice }: { field: BuilderFiel
     );
   }
   if (field.kind === "RATING") {
-    return <p className="font-sans text-[16px] tracking-[0.2em] text-[#FDFDFF]">☆ ☆ ☆ ☆ ☆</p>;
+    return <p className="font-sans text-[16px] tracking-[0.2em] text-[#E4E4E7]">☆ ☆ ☆ ☆ ☆</p>;
   }
   if (field.kind === "SIGNATURE") {
     return (
-      <div className="rounded-lg border border-white/10 bg-black p-3">
-        <div className="flex items-center justify-between text-[10px] uppercase text-[#C8C8CC]"><span>✎</span><span>Clear</span></div>
+      <div className="rounded-lg border-[0.5px] border-[#27272A] bg-black p-3">
+        <div className="flex items-center justify-between text-[12px] uppercase text-[#E4E4E7]"><span>✎</span><span>Clear</span></div>
         <div className="h-14" />
         <div className="flex items-center justify-between">
-          <span className="rounded-md border border-white/15 px-2 py-1 text-[10px] uppercase text-[#FDFDFF]">↑ Upload image</span>
-          <span className="rounded-md bg-[#2A2A2C] px-2 py-1 text-[10px] uppercase text-[#FDFDFF]">Submit →</span>
+          <span className="rounded-md border-[0.5px] border-[#27272A] px-2 py-1 text-[12px] uppercase text-[#E4E4E7]">↑ Upload image</span>
+          <span className="rounded-md bg-[#27272A] px-2 py-1 text-[12px] uppercase text-[#E4E4E7]">Submit →</span>
         </div>
       </div>
     );
@@ -413,10 +413,10 @@ function FieldPreview({ field, employees, onRemoveChoice }: { field: BuilderFiel
     return <div className={`${box} flex items-center justify-center`}>↑ Upload image</div>;
   }
   if (field.kind === "CHECKBOX") {
-    return <span className="inline-block h-4 w-4 rounded border border-white/30" />;
+    return <span className="inline-block h-4 w-4 rounded border-[0.5px] border-white/30" />;
   }
   if (field.kind === "STATIC TEXT") {
-    return <p className="font-sans text-[12px] uppercase text-[#C8C8CC]">{field.label}</p>;
+    return <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{field.label}</p>;
   }
   return <input readOnly className={box} placeholder={field.placeholder || field.label} />;
 }
@@ -426,10 +426,10 @@ function Library({ onAdd }: { onAdd: (kind: string) => void }) {
     <div className="space-y-4 p-3">
       {LIBRARY.map((group) => (
         <div key={group.title}>
-          <p className="mb-2 font-sans text-[10px] uppercase tracking-[0.08em] text-[#8E8E93]">{group.title}</p>
+          <p className="mb-2 font-sans text-[12px] uppercase tracking-[0.08em] text-[#8E8E93]">{group.title}</p>
           <div className="space-y-1.5">
             {group.items.map((item) => (
-              <button key={item} type="button" onClick={() => onAdd(item)} className="flex w-full items-center gap-2 rounded-md bg-[#2A2A2C] px-3 py-2 text-left font-sans text-[11px] uppercase text-[#FDFDFF] hover:bg-[#343438]">
+              <button key={item} type="button" onClick={() => onAdd(item)} className="flex w-full items-center gap-2 rounded-md bg-[#27272A] px-3 py-2 text-left font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#343438]">
                 <FieldGlyph kind={item} /> {item}
               </button>
             ))}
@@ -625,7 +625,7 @@ function ConditionGroup({ label, conditions, fields, onChange }: { label: string
   const names = fields.map((field) => field.label);
   return (
     <Group title="Condition">
-      <p className="font-sans text-[10px] uppercase text-[#8E8E93]">{label}</p>
+      <p className="font-sans text-[12px] uppercase text-[#8E8E93]">{label}</p>
       {conditions.map((condition, index) => (
         <div key={`${condition.fieldId}-${index}`} className="flex items-center gap-1">
           <select className={railInput} value={condition.fieldId} onChange={(event) => onChange(conditions.map((item, itemIndex) => itemIndex === index ? { ...item, fieldId: event.target.value } : item))}>
@@ -639,7 +639,7 @@ function ConditionGroup({ label, conditions, fields, onChange }: { label: string
           <button type="button" onClick={() => onChange(conditions.filter((_, itemIndex) => itemIndex !== index))} className="text-[#8E8E93]" aria-label="Remove condition"><Trash /></button>
         </div>
       ))}
-      <button type="button" onClick={() => onChange([...conditions, { fieldId: "", operator: "IS", value: "" }])} className="w-full rounded-md border border-white/10 py-1.5 font-sans text-[10px] uppercase text-[#FDFDFF]">+ Add condition</button>
+      <button type="button" onClick={() => onChange([...conditions, { fieldId: "", operator: "IS", value: "" }])} className="w-full rounded-md border-[0.5px] border-[#27272A] py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]">+ Add condition</button>
     </Group>
   );
 }
@@ -647,8 +647,8 @@ function ConditionGroup({ label, conditions, fields, onChange }: { label: string
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   const [open, setOpen] = React.useState(true);
   return (
-    <section className="border-b border-white/10">
-      <button type="button" onClick={() => setOpen((value) => !value)} className="flex w-full items-center justify-between px-3 py-2 font-sans text-[11px] uppercase text-[#FDFDFF]">
+    <section className="border-b-[0.5px] border-[#27272A]">
+      <button type="button" onClick={() => setOpen((value) => !value)} className="flex w-full items-center justify-between px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">
         {title} <span className="text-[#8E8E93]">{open ? "⌃" : "⌄"}</span>
       </button>
       {open ? <div className="space-y-2 px-3 pb-3">{children}</div> : null}
@@ -659,7 +659,7 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="grid grid-cols-[92px_1fr] items-center gap-2">
-      <span className="font-sans text-[9px] uppercase leading-tight text-[#8E8E93]">{label}</span>
+      <span className="font-sans text-[12px] uppercase leading-tight text-[#8E8E93]">{label}</span>
       {children}
     </label>
   );
@@ -675,9 +675,9 @@ function Select({ value, options, onChange }: { value: string; options: string[]
 
 function Segment({ value, options, onChange }: { value: string; options: string[]; onChange: (value: string) => void }) {
   return (
-    <div className="flex overflow-hidden rounded-md bg-[#2A2A2C]">
+    <div className="flex overflow-hidden rounded-md bg-[#27272A]">
       {options.map((option) => (
-        <button key={option} type="button" onClick={() => onChange(option)} className={cn("flex-1 px-1 py-1 font-sans text-[9px] uppercase", value === option ? "bg-white text-black" : "text-[#C8C8CC]")}>{option}</button>
+        <button key={option} type="button" onClick={() => onChange(option)} className={cn("flex-1 px-1 py-1 font-sans text-[12px] uppercase", value === option ? "bg-white text-black" : "text-[#E4E4E7]")}>{option}</button>
       ))}
     </div>
   );
@@ -685,32 +685,32 @@ function Segment({ value, options, onChange }: { value: string; options: string[
 
 function Toggle({ on, onClick }: { on: boolean; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className={cn("h-5 w-9 rounded-full", on ? "bg-white" : "bg-[#3A3A3C]")} aria-pressed={on}>
+    <button type="button" onClick={onClick} className={cn("h-5 w-9 rounded-full", on ? "bg-white" : "bg-[#27272A]")} aria-pressed={on}>
       <span className={cn("block h-4 w-4 rounded-full bg-black", on ? "ml-4" : "ml-0.5")} />
     </button>
   );
 }
 
 function Empty({ note }: { note: string }) {
-  return <p className="p-4 font-sans text-[11px] uppercase text-[#8E8E93]">{note}</p>;
+  return <p className="p-4 font-sans text-[12px] uppercase text-[#8E8E93]">{note}</p>;
 }
 
-const railInput = "h-8 w-full rounded-md border border-white/10 bg-[#2A2A2C] px-2 font-sans text-[10px] uppercase text-[#FDFDFF] outline-none";
+const railInput = "h-8 w-full rounded-md border-[0.5px] border-[#27272A] bg-[#27272A] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none";
 
 function LockIcon() {
   return (
-    <span className="mt-1 inline-flex h-7 w-7 items-center justify-center rounded-md bg-[#2A2A2C] text-[#C8C8CC]">
+    <span className="mt-1 inline-flex h-7 w-7 items-center justify-center rounded-md bg-[#27272A] text-[#E4E4E7]">
       <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.4" /><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>
     </span>
   );
 }
 function Grip() {
-  return <span className="mt-2 grid grid-cols-2 gap-0.5 text-[#6F6F72]" aria-hidden="true">{Array.from({ length: 6 }, (_, index) => <span key={index} className="h-1 w-1 rounded-full bg-current" />)}</span>;
+  return <span className="mt-2 grid grid-cols-2 gap-0.5 text-[#71717B]" aria-hidden="true">{Array.from({ length: 6 }, (_, index) => <span key={index} className="h-1 w-1 rounded-full bg-current" />)}</span>;
 }
 function Trash() {
   return <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden="true"><path d="M3 4h10M6 4V3h4v1M5 4l.5 9h5L11 4" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg>;
 }
 function FieldGlyph({ kind }: { kind: string }) {
   const mark = kind === "TEXT" ? "T" : kind === "NUMBER" ? "#" : kind === "RATING" ? "★" : kind === "PHOTO" ? "▣" : kind === "SIGNATURE" ? "✎" : kind === "GPS" ? "⌖" : kind === "DATE" ? "▦" : kind === "CHECKBOX" ? "☑" : "•";
-  return <span className="inline-flex h-4 w-4 items-center justify-center text-[10px] text-[#C8C8CC]">{mark}</span>;
+  return <span className="inline-flex h-4 w-4 items-center justify-center text-[12px] text-[#E4E4E7]">{mark}</span>;
 }

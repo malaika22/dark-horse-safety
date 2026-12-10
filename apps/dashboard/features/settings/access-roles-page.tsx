@@ -67,44 +67,44 @@ export function AccessRolesPage() {
     <div className={settingsPageClass}>
       <div className="flex items-end justify-between gap-3">
         <AccessSectionLinks current="roles" />
-        <button type="button" onClick={openCreate} className="rounded-lg bg-white px-4 py-2 text-[11px] font-[590] uppercase text-black">New role</button>
+        <button type="button" onClick={openCreate} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">New role</button>
       </div>
 
       <div className="grid gap-3 lg:grid-cols-3">
         {items.map((role) => (
           <SettingsPanel key={role.id} className="flex flex-col gap-3 p-4">
             <div className="flex items-start justify-between gap-2">
-              <p className="font-sans text-[14px] font-[590] uppercase text-[#FDFDFF]">{role.name}</p>
-              <span className={`rounded-full px-2 py-0.5 font-sans text-[10px] uppercase ${role.kind === "CUSTOM" ? "bg-[#3F3514] text-[#F5C451]" : "bg-[#14532D] text-[#86EFAC]"}`}>{role.kind}</span>
+              <p className="font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">{role.name}</p>
+              <span className={`rounded-full px-2 py-0.5 font-sans text-[12px] uppercase ${role.kind === "CUSTOM" ? "bg-[#352E1B] text-[#CAC897]" : "bg-[#032E15] text-[#05DF72]"}`}>{role.kind}</span>
             </div>
-            <p className="font-sans text-[11px] uppercase leading-relaxed text-[#C8C8CC]">{role.description}</p>
-            <div className="grid grid-cols-2 gap-2 font-sans text-[10px] uppercase text-[#959597]">
-              <span>Users</span><span className="text-right text-[#FDFDFF]">{role.users}</span>
-              <span>Modules</span><span className="text-right text-[#FDFDFF]">{role.modules}</span>
-              <span>Access</span><span className="text-right text-[#FDFDFF]">{role.accessLabel}</span>
+            <p className="font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]">{role.description}</p>
+            <div className="grid grid-cols-2 gap-2 font-sans text-[12px] uppercase text-[#71717B]">
+              <span>Users</span><span className="text-right text-[#E4E4E7]">{role.users}</span>
+              <span>Modules</span><span className="text-right text-[#E4E4E7]">{role.modules}</span>
+              <span>Access</span><span className="text-right text-[#E4E4E7]">{role.accessLabel}</span>
             </div>
-            <button type="button" onClick={() => openEdit(role)} className="mt-auto rounded-lg bg-[#3A3A3C] px-3 py-2 font-sans text-[11px] uppercase text-[#FDFDFF]">Edit role</button>
+            <button type="button" onClick={() => openEdit(role)} className="mt-auto rounded-lg bg-[#3A3A3C] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">Edit role</button>
           </SettingsPanel>
         ))}
         <SettingsPanel className="flex flex-col gap-3 p-4">
           <div className="flex items-start justify-between gap-2">
-            <p className="font-sans text-[14px] font-[590] uppercase text-[#FDFDFF]">Custom role</p>
-            <span className="rounded-full bg-[#3F3514] px-2 py-0.5 font-sans text-[10px] uppercase text-[#F5C451]">Custom</span>
+            <p className="font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">Custom role</p>
+            <span className="rounded-full bg-[#352E1B] px-2 py-0.5 font-sans text-[12px] uppercase text-[#CAC897]">Custom</span>
           </div>
-          <p className="font-sans text-[11px] uppercase leading-relaxed text-[#C8C8CC]">Build a role from scratch</p>
-          <div className="grid grid-cols-2 gap-2 font-sans text-[10px] uppercase text-[#959597]">
-            <span>Users</span><span className="text-right text-[#FDFDFF]">0</span>
-            <span>Modules</span><span className="text-right text-[#FDFDFF]">Choose modules</span>
-            <span>Access</span><span className="text-right text-[#FDFDFF]">Custom</span>
+          <p className="font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]">Build a role from scratch</p>
+          <div className="grid grid-cols-2 gap-2 font-sans text-[12px] uppercase text-[#71717B]">
+            <span>Users</span><span className="text-right text-[#E4E4E7]">0</span>
+            <span>Modules</span><span className="text-right text-[#E4E4E7]">Choose modules</span>
+            <span>Access</span><span className="text-right text-[#E4E4E7]">Custom</span>
           </div>
-          <button type="button" onClick={openCreate} className="mt-auto rounded-lg bg-[#3A3A3C] px-3 py-2 font-sans text-[11px] uppercase text-[#FDFDFF]">Create role</button>
+          <button type="button" onClick={openCreate} className="mt-auto rounded-lg bg-[#3A3A3C] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">Create role</button>
         </SettingsPanel>
       </div>
 
       {editing || creating ? (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 px-4">
-          <div className="w-full max-w-lg rounded-xl border border-white/10 bg-[#1C1C1E] p-5">
-            <p className="font-sans text-[13px] font-[590] uppercase text-[#FDFDFF]">{editing ? "Edit role" : "New role"}</p>
+          <div className="w-full max-w-lg rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-5">
+            <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">{editing ? "Edit role" : "New role"}</p>
             <div className="mt-4 grid gap-3">
               <label className={labelClass}>Name<input className={`${fieldClass} mt-1`} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
               <label className={labelClass}>Description<input className={`${fieldClass} mt-1`} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
@@ -114,8 +114,8 @@ export function AccessRolesPage() {
               <label className={labelClass}>Access<input className={`${fieldClass} mt-1`} value={form.accessLabel} onChange={(event) => setForm({ ...form, accessLabel: event.target.value })} /></label>
             </div>
             <div className="mt-4 flex justify-end gap-2">
-              <button type="button" onClick={() => { setEditing(null); setCreating(false); }} className="rounded-lg border border-white/15 px-4 py-2 text-[11px] uppercase text-[#FDFDFF]">Cancel</button>
-              <button type="button" onClick={() => void save()} className="rounded-lg bg-white px-4 py-2 text-[11px] font-[590] uppercase text-black">{editing ? "Save role" : "Create role"}</button>
+              <button type="button" onClick={() => { setEditing(null); setCreating(false); }} className="rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 text-[12px] uppercase text-[#E4E4E7]">Cancel</button>
+              <button type="button" onClick={() => void save()} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">{editing ? "Save role" : "Create role"}</button>
             </div>
           </div>
         </div>

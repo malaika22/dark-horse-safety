@@ -365,7 +365,8 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   { path: "/reports/build", breadcrumb: "Reports / Reports Hub / Build Custom Report", pageTitle: "Build Custom Report" },
   { path: "/reports/runs", breadcrumb: "Reports / Run History", pageTitle: "Run History" },
-  { path: "/reports", breadcrumb: "Reports / Reports Hub", pageTitle: "Reports Hub" },
+  { path: "/reports", breadcrumb: "Reports / Reports Overview", pageTitle: "Reports Overview" },
+  { path: "/reports/catalogue", breadcrumb: "Reports / Report Catalogue", pageTitle: "Report Catalogue" },
   { path: "/settings/mobile-sync", breadcrumb: "Settings", pageTitle: "Mobile Sync" },
   { path: "/settings/access-control/users/invite", breadcrumb: "Settings", pageTitle: "Invite User" },
   { path: "/settings/access-control/users", breadcrumb: "Settings", pageTitle: "Access Control" },
@@ -769,7 +770,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-shell text-foreground">
+    <div data-app-root className="flex h-dvh overflow-hidden bg-shell text-foreground">
       <AppSidebar
         mobileOpen={mobileOpen}
         onClose={() => setMobileMenuPath(null)}

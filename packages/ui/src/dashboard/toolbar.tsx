@@ -124,10 +124,10 @@ export const DashboardToolbarButton = React.forwardRef<
       ref={ref}
       type="button"
       className={cn(
-        "btn-base inline-flex h-8 shrink-0 flex-row flex-nowrap items-center justify-center gap-1.5 overflow-visible whitespace-nowrap font-sans text-[12px] font-[510] uppercase leading-none tracking-[-0.02em]",
+        "btn-base inline-flex h-8 shrink-0 flex-row flex-nowrap items-center justify-center gap-1.5 overflow-visible whitespace-nowrap font-sans text-[13px] font-normal uppercase leading-none",
         variant === "glass" && "btn-glass-surface text-white",
         variant === "muted" &&
-          "border border-[#3E3E3E] bg-[#353535] text-foreground-muted hover:bg-[#3D3D3D] hover:text-foreground-muted",
+          "border-[0.5px] border-[#27272A] bg-[#18181B] text-foreground-muted hover:bg-[#27272A] hover:text-foreground-muted",
         variant === "primary" && "btn-primary-surface",
         className,
       )}
@@ -181,10 +181,10 @@ export function DashboardFilterChips({
           key={chip.id}
           type="button"
           onClick={() => onRemove?.(chip.id)}
-          className="inline-flex h-7 items-center gap-1.5 rounded-[6px] border border-[#3E3E3E] bg-[#353535] px-2.5 font-sans text-[11px] font-[510] uppercase leading-none tracking-[-0.02em] text-white transition-colors hover:bg-[#3D3D3D]"
+          className="inline-flex h-7 items-center gap-1.5 rounded-[6px] border-[0.5px] border-[#27272A] bg-[#27272A] px-2.5 font-sans text-[12px] font-normal uppercase leading-none text-white transition-colors hover:bg-[#3D3D3D]"
         >
           {chip.label}
-          <span aria-hidden className="text-[#959597]">
+          <span aria-hidden className="text-[#71717B]">
             ×
           </span>
         </button>
@@ -193,7 +193,7 @@ export function DashboardFilterChips({
         <button
           type="button"
           onClick={onClearAll}
-          className="inline-flex h-7 items-center gap-1 px-1 font-sans text-[11px] font-[510] uppercase leading-none tracking-[-0.02em] text-[#959597] transition-colors hover:text-white"
+          className="inline-flex h-7 items-center gap-1 px-1 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] transition-colors hover:text-white"
         >
           <span aria-hidden>×</span>
           {clearAllLabel}

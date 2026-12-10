@@ -34,6 +34,11 @@ export function isLinkedPhotoUrl(url: string): boolean {
   return url.startsWith(`${publicBase()}/media/`);
 }
 
+/** Files uploaded through UploadsService when R2 is configured (uploads/ prefix). */
+export function isStoredUploadUrl(url: string): boolean {
+  return url.startsWith(`${publicBase()}/uploads/`);
+}
+
 function photosFromPayload(payload: unknown): LinkedPhoto[] {
   if (!Array.isArray(payload)) return [];
   const photos: LinkedPhoto[] = [];
@@ -84,4 +89,16 @@ export function photosForForm(photos: LinkedPhoto[], formTitle: string): LinkedP
     const name = (photo.formName ?? '').trim().toLowerCase();
     return Boolean(name) && (name.includes(title) || title.includes(name));
   });
+}
+
+/** Photos tied to a non-work-order record (fleet asset, incident, audit, ...). Key: `<target_table>|<target_id>`. */
+export async function linkedRecordPhotos(
+  prisma: PrismaService,
+  targetTable: string,
+  targetId: string,
+): Promise<LinkedPhoto[]> {
+  const row = await prisma.handoffRecord.findFirst({
+    where: { dataset: 'media_record', recordKey: `${targetTable}|${targetId}` },
+  });
+  return photosFromPayload(row?.payload);
 }

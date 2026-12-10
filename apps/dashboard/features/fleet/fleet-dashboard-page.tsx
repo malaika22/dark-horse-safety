@@ -47,7 +47,7 @@ function ViewAllButton({
     <button
       type="button"
       onClick={onClick}
-      className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-4 py-2.5 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] transition-colors hover:border-[#3E3E3E] hover:bg-[#222222] md:text-[12px]"
+      className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 py-2.5 font-sans text-[12px] font-normal uppercase text-[#E4E4E7] transition-colors hover:border-[#27272A] hover:bg-[#27272A] md:text-[13px]"
     >
       {label}
       <span aria-hidden>→</span>
@@ -88,13 +88,13 @@ function ReadinessBar({
         : "bg-[#FF4D4D]";
   return (
     <div className="flex items-center gap-3">
-      <div className="h-2 min-w-0 flex-1 overflow-hidden rounded-[2px] bg-[#2A2A2A]">
+      <div className="h-2 min-w-0 flex-1 overflow-hidden rounded-[2px] bg-[#18181B]">
         <div
           className={cn("h-full rounded-[2px] transition-all", fill)}
           style={{ width: `${Math.min(100, Math.max(0, percent))}%` }}
         />
       </div>
-      <span className="w-10 shrink-0 text-right font-sans text-[11px] font-[510] tabular-nums text-[#FDFDFF]">
+      <span className="w-10 shrink-0 text-right font-sans text-[12px] font-normal tabular-nums text-[#E4E4E7]">
         {percent}%
       </span>
     </div>
@@ -110,7 +110,7 @@ export function FleetDashboardPage() {
   useSetHeaderActions(
     <div className="flex flex-wrap items-center gap-2">
       {data?.updatedAtLabel ? (
-        <span className="hidden font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597] lg:inline">
+        <span className="hidden font-sans text-[12px] uppercase text-[#71717B] lg:inline">
           {data.updatedAtLabel}
         </span>
       ) : null}
@@ -157,8 +157,8 @@ export function FleetDashboardPage() {
 
   if (!data) {
     return (
-      <div className="overflow-x-hidden bg-shell p-3 sm:p-6">
-        <p className="mb-3 font-sans text-[12px] uppercase text-[#959597]">
+      <div className="overflow-x-hidden bg-[#09090B] p-5">
+        <p className="mb-3 font-sans text-[13px] uppercase text-[#71717B]">
           Failed to load fleet dashboard.
         </p>
         <DashboardToolbarButton onClick={() => setReloadKey((k) => k + 1)}>
@@ -182,8 +182,8 @@ export function FleetDashboardPage() {
   );
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
-      <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597] lg:hidden">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
+      <p className="font-sans text-[12px] uppercase text-[#71717B] lg:hidden">
         {data.updatedAtLabel}
       </p>
 
@@ -197,23 +197,23 @@ export function FleetDashboardPage() {
           <DashboardPanelTitle icon="activity" title="Open Repair Requests" />
           <ul className="mt-4 flex-1 list-none space-y-0">
             {data.openRepairs.length === 0 ? (
-              <li className="py-6 font-sans text-[11px] uppercase text-[#959597]">
+              <li className="py-6 font-sans text-[12px] uppercase text-[#71717B]">
                 No open repairs
               </li>
             ) : (
               data.openRepairs.map((row) => (
                 <li
                   key={row.id}
-                  className="flex items-start justify-between gap-3 border-b border-[#2A2A2A] py-3 last:border-b-0"
+                  className="flex items-start justify-between gap-3 border-b-[0.5px] border-[#18181B] py-3 last:border-b-0"
                 >
                   <div className="min-w-0">
-                    <p className="font-sans text-[12px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                    <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
                       {row.code}
                     </p>
-                    <p className="mt-1 truncate font-sans text-[11px] uppercase text-[#959597]">
+                    <p className="mt-1 truncate font-sans text-[12px] uppercase text-[#71717B]">
                       {row.assetLabel} · {row.truck}
                     </p>
-                    <p className="mt-0.5 font-sans text-[10px] uppercase text-[#6B6B6D]">
+                    <p className="mt-0.5 font-sans text-[12px] uppercase text-[#6B6B6D]">
                       {row.ageLabel}
                     </p>
                   </div>
@@ -236,20 +236,20 @@ export function FleetDashboardPage() {
           />
           <ul className="mt-4 flex-1 list-none space-y-0">
             {data.calibrationExpiring.length === 0 ? (
-              <li className="py-6 font-sans text-[11px] uppercase text-[#959597]">
+              <li className="py-6 font-sans text-[12px] uppercase text-[#71717B]">
                 No calibrations due
               </li>
             ) : (
               data.calibrationExpiring.map((row) => (
                 <li
                   key={row.id}
-                  className="flex items-start justify-between gap-3 border-b border-[#2A2A2A] py-3 last:border-b-0"
+                  className="flex items-start justify-between gap-3 border-b-[0.5px] border-[#18181B] py-3 last:border-b-0"
                 >
                   <div className="min-w-0">
-                    <p className="truncate font-sans text-[12px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                    <p className="truncate font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
                       {row.assetLabel}
                     </p>
-                    <p className="mt-1 font-sans text-[11px] uppercase text-[#959597]">
+                    <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                       {row.assetCode}
                     </p>
                   </div>
@@ -267,23 +267,23 @@ export function FleetDashboardPage() {
           <DashboardPanelTitle icon="document" title="Failed Inspections" />
           <ul className="mt-4 flex-1 list-none space-y-0">
             {data.failedInspections.length === 0 ? (
-              <li className="py-6 font-sans text-[11px] uppercase text-[#959597]">
+              <li className="py-6 font-sans text-[12px] uppercase text-[#71717B]">
                 No failed inspections
               </li>
             ) : (
               data.failedInspections.map((row) => (
                 <li
                   key={row.id}
-                  className="flex items-start justify-between gap-3 border-b border-[#2A2A2A] py-3 last:border-b-0"
+                  className="flex items-start justify-between gap-3 border-b-[0.5px] border-[#18181B] py-3 last:border-b-0"
                 >
                   <div className="min-w-0">
-                    <p className="font-sans text-[12px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                    <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
                       {row.code}
                     </p>
-                    <p className="mt-1 truncate font-sans text-[11px] uppercase text-[#959597]">
+                    <p className="mt-1 truncate font-sans text-[12px] uppercase text-[#71717B]">
                       {row.assetLabel} · {row.truck}
                     </p>
-                    <p className="mt-0.5 font-sans text-[10px] uppercase text-[#6B6B6D]">
+                    <p className="mt-0.5 font-sans text-[12px] uppercase text-[#6B6B6D]">
                       {row.type} · {row.ageLabel}
                     </p>
                   </div>
@@ -303,13 +303,13 @@ export function FleetDashboardPage() {
           <DashboardPanelTitle icon="chart" title="Truck Readiness Overview" />
           <ul className="mt-4 flex-1 list-none space-y-4">
             {data.truckReadiness.length === 0 ? (
-              <li className="py-6 font-sans text-[11px] uppercase text-[#959597]">
+              <li className="py-6 font-sans text-[12px] uppercase text-[#71717B]">
                 No trucks assigned
               </li>
             ) : (
               data.truckReadiness.map((row) => (
                 <li key={`${row.truck}-${row.driver}`}>
-                  <p className="mb-2 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                  <p className="mb-2 font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
                     {row.truck} — {row.driver}
                   </p>
                   <ReadinessBar percent={row.percent} tone={row.tone} />
@@ -325,15 +325,15 @@ export function FleetDashboardPage() {
             {data.recentMovement.map((row) => (
               <li
                 key={row.id}
-                className="border-b border-[#2A2A2A] py-3 last:border-b-0"
+                className="border-b-[0.5px] border-[#18181B] py-3 last:border-b-0"
               >
-                <p className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                <p className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
                   {row.text}
                 </p>
-                <p className="mt-1 font-sans text-[10px] uppercase text-[#959597]">
+                <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                   {row.meta}
                 </p>
-                <p className="mt-0.5 font-sans text-[10px] uppercase text-[#6B6B6D]">
+                <p className="mt-0.5 font-sans text-[12px] uppercase text-[#6B6B6D]">
                   {row.when}
                 </p>
               </li>
@@ -347,13 +347,13 @@ export function FleetDashboardPage() {
             {data.lowInventory.map((row) => (
               <li
                 key={row.id}
-                className="flex items-start justify-between gap-3 border-b border-[#2A2A2A] py-3 last:border-b-0"
+                className="flex items-start justify-between gap-3 border-b-[0.5px] border-[#18181B] py-3 last:border-b-0"
               >
                 <div className="min-w-0">
-                  <p className="truncate font-sans text-[12px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                  <p className="truncate font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
                     {row.name}
                   </p>
-                  <p className="mt-1 font-sans text-[11px] uppercase text-[#959597]">
+                  <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                     {row.location}
                   </p>
                 </div>
@@ -371,13 +371,13 @@ export function FleetDashboardPage() {
             {data.assetHealth.map((row) => (
               <li
                 key={row.id}
-                className="flex items-center justify-between gap-3 border-b border-[#2A2A2A] py-3 last:border-b-0"
+                className="flex items-center justify-between gap-3 border-b-[0.5px] border-[#18181B] py-3 last:border-b-0"
               >
                 <div className="min-w-0">
-                  <p className="font-sans text-[12px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                  <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
                     {row.label}
                   </p>
-                  <p className="mt-1 font-sans text-[18px] font-[590] tabular-nums text-[#FDFDFF]">
+                  <p className="mt-1 font-sans text-[18px] font-[590] tabular-nums text-[#E4E4E7]">
                     {row.value}
                   </p>
                 </div>

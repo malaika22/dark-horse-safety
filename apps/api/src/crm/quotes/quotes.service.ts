@@ -1,6 +1,5 @@
 import { Injectable, BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { CrmRecordStatus, Prisma, QuoteApprovalStatus } from '@prisma/client';
-import { promises as fs } from 'fs';
 import { MailService } from '../../auth/mail.service';
 import { CodeGeneratorService } from '../../common/services/code-generator.service';
 import {
@@ -810,9 +809,7 @@ export class QuotesService {
         });
       }
       for (const row of rows) {
-        const content = await fs.readFile(
-          this.uploads.absolute(row.storagePath),
-        );
+        const content = await this.uploads.read(row.storagePath);
         mailAttachments.push({
           filename: row.fileName,
           content,

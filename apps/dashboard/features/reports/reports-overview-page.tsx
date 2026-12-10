@@ -1,74 +1,130 @@
 "use client";
 
 import * as React from "react";
-import { DashboardBadge, DashboardPanel, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
+import { useRouter } from "next/navigation";
+import { DashboardPanel, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type ReportCatalogue } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
+import { AMBER, GREEN, Pill, RED, SectionHead, StatCard } from "@/features/dashboard/cockpit-ui";
 
-function tone(status: string): DashboardBadgeVariant {
-  if (status === "FAILED" || status === "NOT BUILT") return "error";
-  if (status.startsWith("DUE")) return "warning";
-  return "success";
+/** Reports → Reports Overview (Figma "Reports · Dashboard", 98038:113127). */
+
+function tone(status: string): "green" | "amber" | "red" | "grey" {
+  if (status === "FAILED" || status === "NOT BUILT") return "red";
+  if (status.startsWith("DUE")) return "amber";
+  if (status === "DELIVERED") return "green";
+  return "grey";
 }
 
 export function ReportsOverviewPage() {
+  const router = useRouter();
   const [data, setData] = React.useState<ReportCatalogue | null>(null);
   const load = React.useCallback(() => {
     safetyRecordsApi.reportCatalogue().then((res) => setData(res.data)).catch((error) => toastApiError(error));
   }, []);
-  React.useEffect(() => { load(); }, [load]);
+  React.useEffect(() => {
+    load();
+  }, [load]);
+
+  const firstAttention = data?.groups.flatMap((g) => g.rows).find((r) => r.status === "FAILED" || r.status.startsWith("DUE"));
   useSetHeaderActions(
     <div className="flex gap-2">
-      <DashboardToolbarButton>New report</DashboardToolbarButton>
-      <DashboardToolbarButton variant="primary" onClick={() => data && safetyRecordsApi.runReport(data.groups[2]?.rows[0]?.id ?? "ops").then((res) => setData(res.data)).catch((error) => toastApiError(error))}>Run now</DashboardToolbarButton>
+      <DashboardToolbarButton onClick={() => router.push("/reports/build")}>New report</DashboardToolbarButton>
+      <DashboardToolbarButton
+        variant="primary"
+        onClick={() => {
+          if (!firstAttention) return router.push("/reports/catalogue");
+          safetyRecordsApi.runReport(firstAttention.id).then((res) => setData(res.data)).catch((error) => toastApiError(error));
+        }}
+      >
+        Run now
+      </DashboardToolbarButton>
     </div>,
-    [data],
+    [firstAttention, router],
   );
-  if (!data) return <p className="text-sm text-[#959597]">Loading reports...</p>;
+
+  if (!data) {
+    return (
+      <div className="bg-[#09090B] p-5">
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">Loading reports...</p>
+      </div>
+    );
+  }
+  const s = data.summary;
 
   return (
-    <div className="space-y-4">
-      <p className="text-[11px] uppercase text-[#959597]">This cycle · 02 of 15</p>
-      <DashboardStatGrid>
-        <DashboardStatRow columns={4}>
-          <DashboardStatCell title="In catalogue" value={String(data.summary.catalogue)} meta={`${data.summary.groups} groups`} />
-          <DashboardStatCell title="Delivered" value={String(data.summary.delivered)} meta="On schedule" />
-          <DashboardStatCell title="Due" value={String(data.summary.due)} meta="Jul 5 · Jul 10" />
-          <DashboardStatCell title="Failed" value={String(data.summary.failed)} meta="Compliance docs · May" />
-        </DashboardStatRow>
-      </DashboardStatGrid>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="space-y-4">
-          {data.groups.map((group) => (
-            <DashboardPanel key={group.name} className="p-4">
-              <h3 className="mb-3 text-xs uppercase text-white">{group.name}</h3>
-              {group.rows.map((row) => (
-                <div key={row.id} className="grid grid-cols-5 gap-2 border-t border-[#2A2A2A] py-2 text-xs uppercase">
-                  <span className="text-white">{row.name}</span>
-                  <span className="text-[#959597]">{row.cadence}</span>
-                  <span className={row.lastRun === "NEVER" ? "text-[#D45B5B]" : "text-[#959597]"}>{row.lastRun}</span>
-                  <span className="text-[#959597]">{row.to}</span>
-                  <DashboardBadge variant={tone(row.status)}>{row.status}</DashboardBadge>
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
+      <section>
+        <SectionHead title="This cycle · 02 of 15" href="/reports/runs" action="Run history" />
+        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard title="In catalogue" value={s.catalogue} meta={`${s.groups} groups`} />
+          <StatCard title="Delivered" value={s.delivered} tone={GREEN} meta="On schedule" />
+          <StatCard title="Due" value={s.due} tone={AMBER} meta="Jul 5 · Jul 10" />
+          <StatCard title="Failed" value={s.failed} tone={RED} meta="Compliance docs · May" />
+        </div>
+      </section>
+
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
+        <section>
+          <SectionHead title="Report catalogue · grouped by purpose" href="/reports/catalogue" action="Open catalogue" />
+          <DashboardPanel className="overflow-x-auto">
+            <table className="w-full min-w-[620px] border-collapse text-left font-sans text-[12px] uppercase">
+              <thead>
+                <tr className="text-[#E4E4E7]">
+                  {["Report", "Cadence", "Last run", "Goes to", "Status"].map((h, i) => (
+                    <th key={h} className={`px-4 py-3 font-normal ${i === 1 || i === 2 || i === 3 ? "text-right" : ""}`}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {data.groups.map((g) => (
+                  <React.Fragment key={g.name}>
+                    <tr className="bg-[#27272A]/30">
+                      <td colSpan={5} className="px-4 py-2 text-[11px] text-[#71717B]">{g.name}</td>
+                    </tr>
+                    {g.rows.map((r) => (
+                      <tr key={r.id} className="cursor-pointer border-b-[0.5px] border-[#27272A] hover:bg-[#27272A]/40" onClick={() => router.push(`/reports/r/${r.id}`)}>
+                        <td className="px-4 py-2.5 text-[#E4E4E7]">{r.name}</td>
+                        <td className="px-4 py-2.5 text-right text-[#71717B]">{r.cadence}</td>
+                        <td className="px-4 py-2.5 text-right" style={{ color: r.lastRun === "NEVER" ? RED : "#71717B" }}>{r.lastRun}</td>
+                        <td className="px-4 py-2.5 text-right text-[#71717B]">{r.to}</td>
+                        <td className="px-4 py-2.5"><Pill tone={tone(r.status)}>{r.status}</Pill></td>
+                      </tr>
+                    ))}
+                  </React.Fragment>
+                ))}
+              </tbody>
+            </table>
+          </DashboardPanel>
+        </section>
+
+        <div className="space-y-5">
+          <section>
+            <SectionHead title={`Needs attention · ${data.attention.length} reports`} href="/reports/catalogue" action="Run now" />
+            <DashboardPanel className="divide-y-[0.5px] divide-[#27272A]">
+              {data.attention.map((a) => (
+                <div key={a.name} className="flex items-start justify-between gap-3 p-4">
+                  <div className="min-w-0">
+                    <p className="font-sans text-[13px] uppercase leading-5 text-[#E4E4E7]">{a.name}</p>
+                    <p className="font-sans text-[12px] uppercase leading-4 text-[#71717B]">{a.meta}</p>
+                  </div>
+                  <Pill tone={tone(a.status)}>{a.status}</Pill>
                 </div>
               ))}
             </DashboardPanel>
-          ))}
-        </div>
-        <div className="space-y-4">
-          <DashboardPanel className="space-y-3 p-4">
-            <h3 className="text-xs uppercase text-white">Needs attention · {data.attention.length} reports</h3>
-            {data.attention.map((item) => (
-              <div key={item.name}>
-                <div className="flex items-center justify-between"><span className="text-sm text-white">{item.name}</span><DashboardBadge variant={tone(item.status)}>{item.status}</DashboardBadge></div>
-                <p className="text-[11px] text-[#959597]">{item.meta}</p>
-              </div>
-            ))}
-          </DashboardPanel>
-          <DashboardPanel className="space-y-3 p-4">
-            <h3 className="text-xs uppercase text-white">Next scheduled runs</h3>
-            {data.scheduled.map((item) => <div key={item.name}><p className="text-sm text-white">{item.name}</p><p className="text-[11px] text-[#959597]">{item.meta}</p></div>)}
-          </DashboardPanel>
+          </section>
+          <section>
+            <SectionHead title="Next scheduled runs" href="/reports/runs" action="Scheduled runs" />
+            <DashboardPanel className="divide-y-[0.5px] divide-[#27272A]">
+              {data.scheduled.map((a) => (
+                <div key={a.name} className="p-4">
+                  <p className="font-sans text-[13px] uppercase leading-5 text-[#E4E4E7]">{a.name}</p>
+                  <p className="font-sans text-[12px] uppercase leading-4 text-[#71717B]">{a.meta}</p>
+                </div>
+              ))}
+            </DashboardPanel>
+          </section>
         </div>
       </div>
     </div>

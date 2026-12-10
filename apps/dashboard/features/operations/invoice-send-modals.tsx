@@ -11,10 +11,10 @@ import { toastApiError } from "@/lib/toast";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
 
 const fieldClass =
-  "h-10 w-full appearance-none rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none placeholder:text-[#5A5A5A]";
+  "h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]";
 
 const labelClass =
-  "font-sans text-[10px] font-[510] uppercase tracking-[-0.02em] text-[#959597]";
+  "font-sans text-[12px] font-normal uppercase text-[#71717B]";
 
 function GhostBtn({
   children,
@@ -30,7 +30,7 @@ function GhostBtn({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="rounded-lg px-3 py-2 font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#959597] transition-colors hover:text-[#FDFDFF] disabled:opacity-50"
+      className="rounded-lg px-3 py-2 font-sans text-[13px] font-normal uppercase text-[#71717B] transition-colors hover:text-[#E4E4E7] disabled:opacity-50"
     >
       {children}
     </button>
@@ -132,7 +132,7 @@ export function SendInvoiceModal({
         }
         widthClassName="max-w-md"
       >
-        <div className="space-y-2 rounded-xl border border-[#2A2A2A] bg-[#141414] p-4">
+        <div className="space-y-2 rounded-lg border-[0.5px] border-[#18181B] bg-[#141414] p-4">
           <Row label="To" value={result.recipient} />
           <Row label="Cc" value={result.cc ?? "—"} />
           <Row label="Sent At" value={result.sentAtLabel ?? "—"} />
@@ -144,7 +144,7 @@ export function SendInvoiceModal({
         <button
           type="button"
           onClick={handleClose}
-          className="mt-5 w-full rounded-lg bg-[#2A2A2A] py-2.5 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] hover:bg-[#333]"
+          className="mt-5 w-full rounded-lg bg-[#18181B] py-2.5 font-sans text-[13px] uppercase text-[#E4E4E7] hover:bg-[#333]"
         >
           Done
         </button>
@@ -159,21 +159,21 @@ export function SendInvoiceModal({
         onClose={handleClose}
         title="Delivery Failed"
         titleLeading={
-          <span className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#E86A6A] font-sans text-[14px] font-bold text-[#FDFDFF]">
+          <span className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#E86A6A] font-sans text-[14px] font-bold text-[#E4E4E7]">
             !
           </span>
         }
         widthClassName="max-w-md"
       >
-        <div className="rounded-xl border border-[#5A2A2A] bg-[#2A1414] px-3 py-3">
-          <p className="font-sans text-[11px] uppercase leading-relaxed text-[#F0A0A0]">
+        <div className="rounded-lg border-[0.5px] border-[#5A2A2A] bg-[#2A1414] px-3 py-3">
+          <p className="font-sans text-[12px] uppercase leading-relaxed text-[#F0A0A0]">
             Email not delivered to {result.recipientEmail ?? result.recipient}
           </p>
-          <p className="mt-1 font-sans text-[11px] uppercase text-[#E86A6A]">
+          <p className="mt-1 font-sans text-[12px] uppercase text-[#E86A6A]">
             Reason: {result.reason ?? "Delivery failed."}
           </p>
         </div>
-        <div className="mt-3 space-y-2 rounded-xl border border-[#2A2A2A] bg-[#141414] p-4">
+        <div className="mt-3 space-y-2 rounded-lg border-[0.5px] border-[#18181B] bg-[#141414] p-4">
           <Row label="Tried At" value={result.triedAtLabel ?? "—"} />
           <Row
             label="Invoice"
@@ -185,7 +185,7 @@ export function SendInvoiceModal({
           <button
             type="button"
             onClick={() => setPhase("compose")}
-            className="rounded-lg bg-[#2A2A2A] px-3 py-2 font-sans text-[12px] uppercase text-[#FDFDFF]"
+            className="rounded-lg bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
           >
             Edit & Resend
           </button>
@@ -247,25 +247,25 @@ export function SendInvoiceModal({
 
         <div>
           <p className={cn(labelClass, "mb-2")}>Attachments</p>
-          <div className="flex items-center justify-between gap-2 rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 py-2.5">
+          <div className="flex items-center justify-between gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5">
             <div className="flex items-center gap-2">
-              <span className="flex h-7 w-7 items-center justify-center rounded bg-[#1A1A1A] font-sans text-[9px] text-[#959597]">
+              <span className="flex h-7 w-7 items-center justify-center rounded bg-[#18181B] font-sans text-[12px] text-[#71717B]">
                 PDF
               </span>
               <div>
-                <p className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+                <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                   {preview.compose.attachmentName}
                 </p>
-                <p className="font-sans text-[10px] uppercase text-[#6F6F72]">
+                <p className="font-sans text-[12px] uppercase text-[#71717B]">
                   {preview.compose.attachmentSize}
                 </p>
               </div>
             </div>
-            <span className="font-sans text-[12px] text-[#6F6F72]">×</span>
+            <span className="font-sans text-[13px] text-[#71717B]">×</span>
           </div>
           <button
             type="button"
-            className="mt-2 rounded-lg border border-[#3E3E3E] px-3 py-2 font-sans text-[11px] uppercase text-[#959597]"
+            className="mt-2 rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 font-sans text-[12px] uppercase text-[#71717B]"
           >
             + Add Attachment
           </button>
@@ -281,7 +281,7 @@ export function SendInvoiceModal({
                 onChange={() => setScheduleMode("NOW")}
                 className="accent-[#3D8B6E]"
               />
-              <span className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+              <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                 Send Now
               </span>
             </label>
@@ -292,7 +292,7 @@ export function SendInvoiceModal({
                 onChange={() => setScheduleMode("LATER")}
                 className="accent-[#3D8B6E]"
               />
-              <span className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+              <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                 Schedule for Later
               </span>
             </label>
@@ -316,18 +316,18 @@ export function SendInvoiceModal({
             onChange={(e) => setForceFail(e.target.checked)}
             className="accent-[#E86A6A]"
           />
-          <span className="font-sans text-[10px] uppercase text-[#6F6F72]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Simulate delivery failure (demo)
           </span>
         </label>
 
-        <div className="flex flex-wrap justify-end gap-2 border-t border-[#2A2A2A] pt-4">
+        <div className="flex flex-wrap justify-end gap-2 border-t-[0.5px] border-[#18181B] pt-4">
           <GhostBtn onClick={handleClose} disabled={busy}>
             Cancel
           </GhostBtn>
           <button
             type="button"
-            className="rounded-lg bg-[#2A2A2A] px-3 py-2 font-sans text-[12px] uppercase text-[#FDFDFF]"
+            className="rounded-lg bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
             onClick={() => {
               /* preview stays on page behind modal */
             }}
@@ -349,10 +349,10 @@ export function SendInvoiceModal({
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex gap-2">
-      <span className="w-24 shrink-0 font-sans text-[10px] uppercase text-[#6F6F72]">
+      <span className="w-24 shrink-0 font-sans text-[12px] uppercase text-[#71717B]">
         {label}:
       </span>
-      <span className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+      <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
         {value}
       </span>
     </div>

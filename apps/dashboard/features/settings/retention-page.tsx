@@ -65,7 +65,7 @@ export function RetentionPage() {
     {
       id: "period",
       header: "Proposed period",
-      cell: (row) => <span className={row.periodTone === "floor" ? "text-[#C4A35A]" : undefined}>{row.proposedPeriod}</span>,
+      cell: (row) => <span className={row.periodTone === "floor" ? "text-[#CAC897]" : undefined}>{row.proposedPeriod}</span>,
     },
     { id: "after", header: "After expiry", cell: (row) => row.afterExpiry },
     { id: "hold", header: "Legal hold", cell: (row) => <span className={row.locked ? "text-[#22C55E]" : undefined}>{row.legalHold}</span> },
@@ -73,8 +73,8 @@ export function RetentionPage() {
     {
       id: "edit",
       header: "Edit",
-      cell: (row) => row.locked ? <span className="text-[#C4A35A]">Locked</span> : (
-        <button type="button" className="uppercase text-[#FDFDFF]" onClick={() => setEditing(row)}>Edit</button>
+      cell: (row) => row.locked ? <span className="text-[#CAC897]">Locked</span> : (
+        <button type="button" className="uppercase text-[#E4E4E7]" onClick={() => setEditing(row)}>Edit</button>
       ),
     },
   ];
@@ -82,41 +82,41 @@ export function RetentionPage() {
   return (
     <SettingsFrame>
       <SettingsPanel className="p-5">
-        <p className="font-sans text-[11px] font-[510] uppercase tracking-[0.12em] text-[#FDFDFF]">Draft policy · All customers · {status}</p>
-        <p className="mt-2 font-sans text-[13px] text-[#959597]">{note}</p>
+        <p className="font-sans text-[12px] font-normal uppercase tracking-[0.12em] text-[#E4E4E7]">Draft policy · All customers · {status}</p>
+        <p className="mt-2 font-sans text-[13px] text-[#71717B]">{note}</p>
       </SettingsPanel>
       <SettingsPanel className="p-4">
         <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} embedded emptyMessage="No retention classes." />
       </SettingsPanel>
       {editing ? (
         <SettingsPanel className="grid gap-3 p-5 sm:grid-cols-2">
-          <label className="font-sans text-[11px] uppercase text-[#959597]">Proposed period
+          <label className="font-sans text-[12px] uppercase text-[#71717B]">Proposed period
             <input className={fieldClass} value={editing.proposedPeriod} onChange={(event) => setEditing({ ...editing, proposedPeriod: event.target.value })} />
           </label>
-          <label className="font-sans text-[11px] uppercase text-[#959597]">After expiry
+          <label className="font-sans text-[12px] uppercase text-[#71717B]">After expiry
             <input className={fieldClass} value={editing.afterExpiry} onChange={(event) => setEditing({ ...editing, afterExpiry: event.target.value })} />
           </label>
-          <label className="font-sans text-[11px] uppercase text-[#959597]">Legal hold
+          <label className="font-sans text-[12px] uppercase text-[#71717B]">Legal hold
             <input className={fieldClass} value={editing.legalHold} onChange={(event) => setEditing({ ...editing, legalHold: event.target.value })} />
           </label>
-          <label className="font-sans text-[11px] uppercase text-[#959597]">Owner
+          <label className="font-sans text-[12px] uppercase text-[#71717B]">Owner
             <input className={fieldClass} value={editing.owner} onChange={(event) => setEditing({ ...editing, owner: event.target.value })} />
           </label>
           <div className="flex gap-2 sm:col-span-2">
-            <button type="button" onClick={() => void saveClass()} className="rounded-lg bg-white px-4 py-2 text-[11px] font-[590] uppercase text-black">Save class</button>
-            <button type="button" onClick={() => setEditing(null)} className="rounded-lg border border-white/15 px-4 py-2 text-[11px] uppercase text-[#FDFDFF]">Cancel</button>
+            <button type="button" onClick={() => void saveClass()} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">Save class</button>
+            <button type="button" onClick={() => setEditing(null)} className="rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 text-[12px] uppercase text-[#E4E4E7]">Cancel</button>
           </div>
         </SettingsPanel>
       ) : null}
       <SettingsPanel className="p-5">
-        <p className="font-sans text-[11px] font-[510] uppercase tracking-[0.12em] text-[#FDFDFF]">Deletion controls</p>
-        <p className="mt-2 max-w-3xl font-sans text-[13px] text-[#959597]">
+        <p className="font-sans text-[12px] font-normal uppercase tracking-[0.12em] text-[#E4E4E7]">Deletion controls</p>
+        <p className="mt-2 max-w-3xl font-sans text-[13px] text-[#71717B]">
           A policy change affects future expiry calculations. Records under legal hold remain locked until the hold is released. Changes require admin approval and create an audit event.
         </p>
-        {preview ? <p className="mt-3 font-sans text-[13px] text-[#C4A35A]">{preview}</p> : null}
+        {preview ? <p className="mt-3 font-sans text-[13px] text-[#CAC897]">{preview}</p> : null}
         <div className="mt-4 flex flex-wrap justify-between gap-3">
-          <button type="button" onClick={() => void previewImpact()} className="rounded-lg border border-white/15 px-4 py-2 text-[11px] uppercase text-[#FDFDFF]">Preview impact</button>
-          <button type="button" onClick={() => void publish()} className="rounded-lg bg-white px-4 py-2 text-[11px] font-[590] uppercase text-black">Save policy</button>
+          <button type="button" onClick={() => void previewImpact()} className="rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 text-[12px] uppercase text-[#E4E4E7]">Preview impact</button>
+          <button type="button" onClick={() => void publish()} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">Save policy</button>
         </div>
       </SettingsPanel>
     </SettingsFrame>

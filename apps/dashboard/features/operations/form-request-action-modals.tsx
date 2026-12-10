@@ -10,10 +10,10 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
 
 const fieldClass =
-  "w-full rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 py-2.5 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none placeholder:text-[#5A5A5A]";
+  "w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]";
 
 const labelClass =
-  "font-sans text-[10px] font-[510] uppercase tracking-[-0.02em] text-[#959597]";
+  "font-sans text-[12px] font-normal uppercase text-[#71717B]";
 
 function GhostBtn({
   children,
@@ -29,7 +29,7 @@ function GhostBtn({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="rounded-lg px-3 py-2 font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#959597] transition-colors hover:text-[#FDFDFF] disabled:opacity-50"
+      className="rounded-lg px-3 py-2 font-sans text-[13px] font-normal uppercase text-[#71717B] transition-colors hover:text-[#E4E4E7] disabled:opacity-50"
     >
       {children}
     </button>
@@ -40,7 +40,7 @@ function FailCircle() {
   return (
     <span
       aria-hidden
-      className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#B84A4A] font-sans text-[10px] font-bold text-white"
+      className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#B84A4A] font-sans text-[12px] font-bold text-white"
     >
       X
     </span>
@@ -49,8 +49,8 @@ function FailCircle() {
 
 function ContextBar({ text }: { text: string }) {
   return (
-    <div className="rounded-lg border border-[#2A2A2A] bg-[#141414] px-4 py-3">
-      <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+    <div className="rounded-lg border-[0.5px] border-[#18181B] bg-[#141414] px-4 py-3">
+      <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
         {text}
       </p>
     </div>
@@ -65,14 +65,14 @@ function ErrorBanner({
   savedNote?: string | null;
 }) {
   return (
-    <div className="flex gap-3 rounded-lg border border-[#B84A4A]/60 bg-[#2A1212] px-4 py-3">
+    <div className="flex gap-3 rounded-lg border-[0.5px] border-[#B84A4A]/60 bg-[#2A1212] px-4 py-3">
       <FailCircle />
       <div className="min-w-0 space-y-1">
-        <p className="font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#E86A6A]">
+        <p className="font-sans text-[13px] font-normal uppercase text-[#E86A6A]">
           {message}
         </p>
         {savedNote ? (
-          <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+          <p className="font-sans text-[12px] uppercase text-[#71717B]">
             {savedNote}
           </p>
         ) : null}
@@ -180,7 +180,7 @@ export function ApproveAdditionalFormRequestModal({
       }
     >
       <div className="space-y-4">
-        <p className="font-sans text-[12px] uppercase leading-relaxed tracking-[-0.02em] text-[#959597]">
+        <p className="font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">
           This adds the requested form to {woCode || "the work order"} and
           notifies the technician.
         </p>
@@ -193,9 +193,9 @@ export function ApproveAdditionalFormRequestModal({
               type="checkbox"
               checked={forceFail}
               onChange={(e) => setForceFail(e.target.checked)}
-              className="rounded border-[#3E3E3E]"
+              className="rounded border-[#27272A]"
             />
-            <span className="font-sans text-[10px] uppercase text-[#6F6F72]">
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Simulate attach failure
             </span>
           </label>
@@ -300,7 +300,7 @@ export function DenyAdditionalFormRequestModal({
       }
     >
       <div className="space-y-4">
-        <p className="font-sans text-[12px] uppercase leading-relaxed tracking-[-0.02em] text-[#959597]">
+        <p className="font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">
           Deny this additional form request. The technician is notified with
           your reason.
         </p>
@@ -325,9 +325,9 @@ export function DenyAdditionalFormRequestModal({
                 type="checkbox"
                 checked={forceFail}
                 onChange={(e) => setForceFail(e.target.checked)}
-                className="rounded border-[#3E3E3E]"
+                className="rounded border-[#27272A]"
               />
-              <span className="font-sans text-[10px] uppercase text-[#6F6F72]">
+              <span className="font-sans text-[12px] uppercase text-[#71717B]">
                 Simulate notification failure
               </span>
             </label>
@@ -433,7 +433,7 @@ export function MoreInfoAdditionalFormRequestModal({
       }
     >
       <div className="space-y-4">
-        <p className="font-sans text-[12px] uppercase leading-relaxed tracking-[-0.02em] text-[#959597]">
+        <p className="font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">
           Send this request back to the technician for more detail before
           deciding.
         </p>
@@ -458,9 +458,9 @@ export function MoreInfoAdditionalFormRequestModal({
                 type="checkbox"
                 checked={forceFail}
                 onChange={(e) => setForceFail(e.target.checked)}
-                className="rounded border-[#3E3E3E]"
+                className="rounded border-[#27272A]"
               />
-              <span className="font-sans text-[10px] uppercase text-[#6F6F72]">
+              <span className="font-sans text-[12px] uppercase text-[#71717B]">
                 Simulate delivery failure
               </span>
             </label>

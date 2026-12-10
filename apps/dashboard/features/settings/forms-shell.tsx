@@ -38,15 +38,24 @@ export function FormsShell({ tab, children }: { tab: (typeof TABS)[number]["id"]
   return (
     <div className={settingsPageClass}>
       <div className="flex flex-wrap items-center justify-end gap-3">
-        <button type="button" onClick={() => void payrollReport()} className="rounded-lg bg-white px-4 py-2 text-[11px] font-[590] uppercase text-black">Generate payroll report</button>
+        <button type="button" onClick={() => void payrollReport()} className="btn-primary-surface h-8 rounded-[8px] px-4 font-sans text-[12px] uppercase">Generate payroll report</button>
       </div>
-      <div className="flex flex-wrap gap-2">
-        {TABS.map((item) => (
-          <Link key={item.id} href={item.href} className={cn("rounded-full px-3 py-1 font-sans text-[11px] uppercase", item.id === tab ? "bg-white text-black" : "bg-[#2A2A2C] text-[#C8C8CC]")}>
-            {item.label}
-          </Link>
-        ))}
-        <button type="button" onClick={() => router.push("/settings/forms/builder")} className="rounded-full bg-[#2A2A2C] px-3 py-1 font-sans text-[11px] uppercase text-[#C8C8CC]">Form builder</button>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="inline-flex items-center gap-0.5 rounded-[8px] border-[0.5px] border-[#27272A] bg-[#18181B] p-1">
+          {TABS.map((item) => (
+            <Link
+              key={item.id}
+              href={item.href}
+              className={cn(
+                "rounded-[6px] px-3 py-1 font-sans text-[12px] uppercase leading-4",
+                item.id === tab ? "bg-white text-black" : "text-[#71717B] hover:text-[#E4E4E7]",
+              )}
+            >
+              {item.label}
+            </Link>
+          ))}
+        </div>
+        <button type="button" onClick={() => router.push("/settings/forms/builder")} className="btn-glass-surface h-8 rounded-[8px] px-3 font-sans text-[12px] uppercase">Form builder</button>
       </div>
       {children}
     </div>

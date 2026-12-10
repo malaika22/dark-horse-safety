@@ -220,7 +220,7 @@ export function InspectionsPage() {
         cell: (row) => (
           <button
             type="button"
-            className="font-sans text-[11px] uppercase text-[#8B9BB4] underline underline-offset-2"
+            className="font-sans text-[12px] uppercase text-[#A1A1AA] underline underline-offset-2"
             onClick={(e) => {
               e.stopPropagation();
               void openRecord(row);
@@ -234,7 +234,7 @@ export function InspectionsPage() {
         id: "asset",
         header: "Asset",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+          <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
             {row.assetLabel}
           </span>
         ),
@@ -243,7 +243,7 @@ export function InspectionsPage() {
         id: "inspector",
         header: "Inspector",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.inspectorName}
           </span>
         ),
@@ -252,10 +252,10 @@ export function InspectionsPage() {
         id: "date",
         header: "Date/Due",
         cell: (row) => (
-          <div className="font-sans text-[10px] uppercase">
-            <div className="text-[#FDFDFF]">{row.dateLabel ?? "—"}</div>
+          <div className="font-sans text-[12px] uppercase">
+            <div className="text-[#E4E4E7]">{row.dateLabel ?? "—"}</div>
             {row.dueLabel ? (
-              <div className="text-[#959597]">{row.dueLabel}</div>
+              <div className="text-[#71717B]">{row.dueLabel}</div>
             ) : null}
           </div>
         ),
@@ -341,7 +341,7 @@ export function InspectionsPage() {
   }
 
   return (
-    <div className="space-y-4 bg-shell p-3 sm:space-y-5 sm:p-5">
+    <div className="space-y-5 bg-[#09090B] p-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
           {kpi.map((cell) => {
@@ -354,7 +354,7 @@ export function InspectionsPage() {
                 onClick={() => key && applyStatusFilter(key)}
                 className={cn(
                   "text-left transition-colors",
-                  active && "border-b-2 border-[#FDFDFF]",
+                  active && "border-b-2 border-[#E4E4E7]",
                 )}
               >
                 <DashboardStatCell {...cell} />
@@ -416,7 +416,7 @@ export function InspectionsPage() {
               onDirectionChange={setSortDirection}
               showDirectionInTrigger={false}
             />
-            <span className="hidden font-sans text-[10px] uppercase text-[#959597] lg:inline">
+            <span className="hidden font-sans text-[12px] uppercase text-[#71717B] lg:inline">
               Failed rows stay pinned to top
             </span>
             <div className="group relative">
@@ -427,21 +427,21 @@ export function InspectionsPage() {
                 Mark Selected as Reviewed
               </DashboardToolbarButton>
               {selectedIds.length === 0 ? (
-                <div className="pointer-events-none absolute right-0 top-full z-30 mt-2 hidden w-72 rounded-lg border border-[#3E3E3E] bg-[#1A1A1A] p-3 shadow-xl group-hover:block">
-                  <p className="font-sans text-[11px] font-[590] uppercase text-[#FDFDFF]">
+                <div className="pointer-events-none absolute right-0 top-full z-30 mt-2 hidden w-72 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-3 shadow-xl group-hover:block">
+                  <p className="font-sans text-[12px] font-[590] uppercase text-[#E4E4E7]">
                     Select Rows First
                   </p>
-                  <p className="mt-1 font-sans text-[10px] uppercase text-[#959597]">
+                  <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                     Available to Safety Manager and Fleet Manager
                   </p>
-                  <p className="mt-1 font-sans text-[10px] uppercase text-[#959597]">
+                  <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                     Reviewing clears the Needs Review flag — status becomes
                     Reviewed
                   </p>
-                  <p className="mt-2 font-sans text-[10px] uppercase text-[#5ECF8E]">
+                  <p className="mt-2 font-sans text-[12px] uppercase text-[#5ECF8E]">
                     Recorded: Reviewed by R. Crawford · Jun 15, 2:40 PM CT
                   </p>
-                  <p className="mt-2 font-sans text-[10px] uppercase text-[#E8C547]">
+                  <p className="mt-2 font-sans text-[12px] uppercase text-[#E8C547]">
                     Failed items still require a repair request or corrective
                     action
                   </p>
@@ -493,9 +493,9 @@ export function InspectionsPage() {
       />
 
       {statusFilter ? (
-        <div className="flex flex-wrap items-center gap-2 font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+        <div className="flex flex-wrap items-center gap-2 font-sans text-[12px] uppercase text-[#71717B]">
           <span>Filtered by:</span>
-          <span className="inline-flex items-center gap-1.5 rounded-md border border-[#3E3E3E] bg-[#1A1A1A] px-2 py-1 text-[#FDFDFF]">
+          <span className="inline-flex items-center gap-1.5 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2 py-1 text-[#E4E4E7]">
             {statusFilter.replace(/_/g, " ")}
             <button type="button" onClick={clearStatusFilter} aria-label="Clear">
               ×
@@ -503,7 +503,7 @@ export function InspectionsPage() {
           </span>
           <button
             type="button"
-            className="text-[#8B9BB4] underline underline-offset-2"
+            className="text-[#A1A1AA] underline underline-offset-2"
             onClick={clearStatusFilter}
           >
             Clear Filter
@@ -596,12 +596,12 @@ export function InspectionsPage() {
       >
         {caInspection ? (
           <div className="space-y-4">
-            <p className="font-sans text-[11px] uppercase text-[#959597]">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
               Source: {caInspection.code} · {caInspection.assetLabel}
             </p>
             {caInspection.findings.filter((f) => f.failed).length ? (
               <div>
-                <p className="mb-2 font-sans text-[10px] uppercase text-[#959597]">
+                <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
                   Findings
                 </p>
                 <div className="space-y-2">
@@ -621,7 +621,7 @@ export function InspectionsPage() {
                           }}
                           className="h-4 w-4"
                         />
-                        <span className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+                        <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                           {f.label}
                         </span>
                       </label>
@@ -637,36 +637,36 @@ export function InspectionsPage() {
               ] as const
             ).map(([label, value, setter]) => (
               <label key={label} className="block">
-                <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+                <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
                   {label}
                 </span>
                 <input
                   value={value}
                   onChange={(e) => setter(e.target.value)}
-                  className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+                  className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
                 />
               </label>
             ))}
             <div className="grid grid-cols-2 gap-3">
               <label className="block">
-                <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+                <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
                   Due Date
                 </span>
                 <input
                   type="date"
                   value={caDueDate}
                   onChange={(e) => setCaDueDate(e.target.value)}
-                  className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] text-[#FDFDFF] outline-none"
+                  className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] text-[#E4E4E7] outline-none"
                 />
               </label>
               <label className="block">
-                <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+                <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
                   Priority
                 </span>
                 <select
                   value={caPriority}
                   onChange={(e) => setCaPriority(e.target.value)}
-                  className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+                  className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
                 >
                   {["LOW", "NORMAL", "HIGH", "URGENT"].map((p) => (
                     <option key={p} value={p}>

@@ -138,7 +138,7 @@ export function InspectionDetailPage() {
   if (!data) {
     return (
       <div className="bg-shell p-5">
-        <p className="font-sans text-[12px] uppercase text-[#959597]">
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">
           Inspection not found.
         </p>
         <DashboardToolbarButton
@@ -158,23 +158,23 @@ export function InspectionDetailPage() {
   const failItems = checklist.filter((c) => c.result === "FAIL");
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="font-sans text-[18px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF] md:text-[22px]">
+            <h1 className="font-sans text-[18px] font-[590] uppercase text-[#E4E4E7] md:text-[22px]">
               {data.code} · {data.assetLabel}
             </h1>
             <DashboardBadge variant={fleetBadgeTone(data.resultTone)}>
               {data.resultLabel}
             </DashboardBadge>
           </div>
-          <p className="mt-1 font-sans text-[11px] uppercase text-[#959597]">
+          <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
             {data.parentTruck ?? "—"} · {data.inspectorName} ·{" "}
             {data.dateLabel ?? "—"}
           </p>
           {data.nav ? (
-            <div className="mt-2 flex flex-wrap items-center gap-2 font-sans text-[10px] uppercase text-[#959597]">
+            <div className="mt-2 flex flex-wrap items-center gap-2 font-sans text-[12px] uppercase text-[#71717B]">
               <button
                 type="button"
                 disabled={!data.nav.prevId}
@@ -214,7 +214,7 @@ export function InspectionDetailPage() {
               <KebabIcon />
             </DashboardToolbarButton>
             {menuOpen ? (
-              <div className="absolute right-0 z-40 mt-2 w-64 rounded-xl border border-[#2A2A2A] bg-[#121212] py-2 shadow-xl">
+              <div className="absolute right-0 z-40 mt-2 w-64 rounded-lg border-[0.5px] border-[#18181B] bg-[#09090B] py-2 shadow-xl">
                 {[
                   {
                     label: "Create Repair Request",
@@ -275,23 +275,23 @@ export function InspectionDetailPage() {
                   <button
                     key={item.label}
                     type="button"
-                    className="block w-full px-4 py-2.5 text-left font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] hover:bg-[#1A1A1A]"
+                    className="block w-full px-4 py-2.5 text-left font-sans text-[12px] font-normal uppercase text-[#E4E4E7] hover:bg-[#18181B]"
                     onClick={item.onClick}
                   >
                     {item.label}
                   </button>
                 ))}
-                <div className="my-2 border-t border-[#2A2A2A]" />
+                <div className="my-2 border-t-[0.5px] border-[#18181B]" />
                 <button
                   type="button"
-                  className="block w-full px-4 py-2.5 text-left font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#E8C547] hover:bg-[#1A1A1A]"
+                  className="block w-full px-4 py-2.5 text-left font-sans text-[12px] font-normal uppercase text-[#E8C547] hover:bg-[#18181B]"
                   onClick={() => {
                     setMenuOpen(false);
                     router.push(`/fleet/inspections/${data.id}/edit`);
                   }}
                 >
                   Edit Inspection
-                  <span className="mt-1 block text-[9px] text-[#959597]">
+                  <span className="mt-1 block text-[12px] text-[#71717B]">
                     Admin only · Reason required · Logged
                   </span>
                 </button>
@@ -384,17 +384,17 @@ export function InspectionDetailPage() {
               return (
                 <li
                   key={item.label}
-                  className="border-b border-[#2A2A2A] py-3 last:border-b-0"
+                  className="border-b-[0.5px] border-[#18181B] py-3 last:border-b-0"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="font-sans text-[12px] font-[590] uppercase text-[#FDFDFF]">
+                      <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
                         {item.label}
                       </p>
                       <p
                         className={cn(
-                          "mt-1 font-sans text-[11px] uppercase leading-relaxed",
-                          fail ? "text-[#FF6B6B]" : "text-[#959597]",
+                          "mt-1 font-sans text-[12px] uppercase leading-relaxed",
+                          fail ? "text-[#FF6B6B]" : "text-[#71717B]",
                         )}
                       >
                         {item.note || item.detail}
@@ -421,47 +421,47 @@ export function InspectionDetailPage() {
         <div className="space-y-4">
           <DashboardPanel className="p-4 sm:p-5">
             <DashboardPanelTitle icon="document" title="Inspection Info" />
-            <dl className="mt-4 space-y-3 font-sans text-[11px] uppercase">
+            <dl className="mt-4 space-y-3 font-sans text-[12px] uppercase">
               <div>
-                <dt className="text-[#959597]">Asset</dt>
-                <dd className="mt-0.5 text-[#FDFDFF]">
+                <dt className="text-[#71717B]">Asset</dt>
+                <dd className="mt-0.5 text-[#E4E4E7]">
                   {data.assetLabel} - {data.assetCode}
                 </dd>
               </div>
               <div>
-                <dt className="text-[#959597]">Serial</dt>
-                <dd className="mt-0.5 text-[#FDFDFF]">{data.serial ?? "—"}</dd>
+                <dt className="text-[#71717B]">Serial</dt>
+                <dd className="mt-0.5 text-[#E4E4E7]">{data.serial ?? "—"}</dd>
               </div>
               <div>
-                <dt className="text-[#959597]">Source</dt>
-                <dd className="mt-0.5 text-[#FDFDFF]">
+                <dt className="text-[#71717B]">Source</dt>
+                <dd className="mt-0.5 text-[#E4E4E7]">
                   {data.sourceLabel ?? data.source ?? "—"}
                 </dd>
               </div>
               <div>
-                <dt className="text-[#959597]">Inspection Type</dt>
-                <dd className="mt-0.5 text-[#FDFDFF]">{data.type ?? "—"}</dd>
+                <dt className="text-[#71717B]">Inspection Type</dt>
+                <dd className="mt-0.5 text-[#E4E4E7]">{data.type ?? "—"}</dd>
               </div>
             </dl>
           </DashboardPanel>
 
           <DashboardPanel className="p-4 sm:p-5">
             <DashboardPanelTitle icon="activity" title="Findings & Linked Records" />
-            <p className="mt-4 font-sans text-[11px] uppercase leading-relaxed text-[#FF6B6B]">
+            <p className="mt-4 font-sans text-[12px] uppercase leading-relaxed text-[#FF6B6B]">
               {data.findingsSummary ??
                 (failItems.map((f) => f.detail).join(" ") ||
                   "No findings recorded.")}
             </p>
             {data.actionsTaken?.length ? (
-              <ul className="mt-3 list-none space-y-1 font-sans text-[10px] uppercase text-[#959597]">
+              <ul className="mt-3 list-none space-y-1 font-sans text-[12px] uppercase text-[#71717B]">
                 {data.actionsTaken.map((a) => (
                   <li key={a}>{a}</li>
                 ))}
               </ul>
             ) : null}
-            <dl className="mt-4 space-y-3 font-sans text-[11px] uppercase">
+            <dl className="mt-4 space-y-3 font-sans text-[12px] uppercase">
               <div className="flex items-start justify-between gap-3">
-                <dt className="text-[#959597]">Linked Repair Request</dt>
+                <dt className="text-[#71717B]">Linked Repair Request</dt>
                 <dd>
                   {data.linkedRepair ? (
                     <button
@@ -477,7 +477,7 @@ export function InspectionDetailPage() {
                 </dd>
               </div>
               <div className="flex items-start justify-between gap-3">
-                <dt className="text-[#959597]">Re-Inspection</dt>
+                <dt className="text-[#71717B]">Re-Inspection</dt>
                 <dd>
                   {data.reInspection ? (
                     <button
@@ -495,7 +495,7 @@ export function InspectionDetailPage() {
                 </dd>
               </div>
               <div className="flex items-start justify-between gap-3">
-                <dt className="text-[#959597]">Corrective Action</dt>
+                <dt className="text-[#71717B]">Corrective Action</dt>
                 <dd className="text-[#E8C547]">
                   {data.correctiveActionRaised
                     ? data.correctiveActions[0]?.code
@@ -503,7 +503,7 @@ export function InspectionDetailPage() {
                 </dd>
               </div>
               <div className="flex items-start justify-between gap-3">
-                <dt className="text-[#959597]">Asset</dt>
+                <dt className="text-[#71717B]">Asset</dt>
                 <dd>
                   <button
                     type="button"
@@ -516,8 +516,8 @@ export function InspectionDetailPage() {
                 </dd>
               </div>
               <div className="flex items-start justify-between gap-3">
-                <dt className="text-[#959597]">Source</dt>
-                <dd className="text-[#FDFDFF]">
+                <dt className="text-[#71717B]">Source</dt>
+                <dd className="text-[#E4E4E7]">
                   {data.sourceLabel ?? data.source ?? "—"}
                   {data.type ? ` · ${data.type}` : ""}
                 </dd>
@@ -528,8 +528,8 @@ export function InspectionDetailPage() {
       </div>
 
       {successMsg ? (
-        <div className="fixed bottom-6 right-6 z-50 max-w-md rounded-xl border border-[#22C55E]/40 bg-[#14201A] p-4 shadow-xl">
-          <p className="font-sans text-[11px] uppercase text-[#ACEBCE]">
+        <div className="fixed bottom-6 right-6 z-50 max-w-md rounded-lg border-[0.5px] border-[#22C55E]/40 bg-[#14201A] p-4 shadow-xl">
+          <p className="font-sans text-[12px] uppercase text-[#ACEBCE]">
             {successMsg}
           </p>
           <div className="mt-3 flex gap-2">
@@ -571,18 +571,18 @@ export function InspectionDetailPage() {
         }
       >
         <div className="space-y-4">
-          <p className="font-sans text-[11px] uppercase text-[#959597]">
+          <p className="font-sans text-[12px] uppercase text-[#71717B]">
             Creating a new inspection for: {data.assetLabel} · {data.assetCode}{" "}
             · SN {data.serial ?? "—"} · {data.parentTruck ?? "—"}
           </p>
-          <p className="font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <p className="font-sans text-[12px] uppercase text-[#C8C8C8]">
             Based on {data.code}{" "}
             <DashboardBadge variant="error">{data.resultLabel}</DashboardBadge>{" "}
             {data.dateLabel}
           </p>
 
           <div>
-            <p className="mb-2 font-sans text-[10px] uppercase text-[#959597]">
+            <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
               Failed Items Being Re-Checked
             </p>
             <div className="space-y-2">
@@ -602,10 +602,10 @@ export function InspectionDetailPage() {
                     className="mt-0.5 h-4 w-4"
                   />
                   <span>
-                    <span className="block font-sans text-[11px] uppercase text-[#FDFDFF]">
+                    <span className="block font-sans text-[12px] uppercase text-[#E4E4E7]">
                       {item.label}
                     </span>
-                    <span className="block font-sans text-[10px] uppercase text-[#959597]">
+                    <span className="block font-sans text-[12px] uppercase text-[#71717B]">
                       From failed item
                     </span>
                   </span>
@@ -619,10 +619,10 @@ export function InspectionDetailPage() {
                   className="mt-0.5 h-4 w-4"
                 />
                 <span>
-                  <span className="block font-sans text-[11px] uppercase text-[#FDFDFF]">
+                  <span className="block font-sans text-[12px] uppercase text-[#E4E4E7]">
                     Include All {totalItems} Items
                   </span>
-                  <span className="block font-sans text-[10px] uppercase text-[#959597]">
+                  <span className="block font-sans text-[12px] uppercase text-[#71717B]">
                     Optional
                   </span>
                 </span>
@@ -631,46 +631,46 @@ export function InspectionDetailPage() {
           </div>
 
           <label className="block">
-            <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
               Inspector *
             </span>
             <input
               value={inspector}
               onChange={(e) => setInspector(e.target.value)}
-              className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+              className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
             />
-            <span className="mt-1 block font-sans text-[10px] uppercase text-[#6B6B6D]">
+            <span className="mt-1 block font-sans text-[12px] uppercase text-[#6B6B6D]">
               Same as {data.code}
             </span>
           </label>
 
           <label className="block">
-            <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
               Date & Time *
             </span>
             <input
               type="datetime-local"
               value={dueAt}
               onChange={(e) => setDueAt(e.target.value)}
-              className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] text-[#FDFDFF] outline-none"
+              className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] text-[#E4E4E7] outline-none"
             />
           </label>
 
           <div>
-            <p className="mb-1.5 font-sans text-[10px] uppercase text-[#959597]">
+            <p className="mb-1.5 font-sans text-[12px] uppercase text-[#71717B]">
               Source
             </p>
-            <div className="inline-flex rounded-lg border border-[#2D2D30] p-0.5">
+            <div className="inline-flex rounded-lg border-[0.5px] border-[#27272A] p-0.5">
               {["MOBILE_APP", "WEB"].map((s) => (
                 <button
                   key={s}
                   type="button"
                   onClick={() => setSource(s)}
                   className={cn(
-                    "rounded-md px-3 py-1.5 font-sans text-[10px] uppercase",
+                    "rounded-md px-3 py-1.5 font-sans text-[12px] uppercase",
                     source === s
-                      ? "bg-[#FDFDFF] text-[#111]"
-                      : "text-[#959597]",
+                      ? "bg-[#E4E4E7] text-[#111]"
+                      : "text-[#71717B]",
                   )}
                 >
                   {s.replace("_", " ")}
@@ -680,7 +680,7 @@ export function InspectionDetailPage() {
           </div>
 
           <label className="block">
-            <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
               Notes
             </span>
             <textarea
@@ -688,13 +688,13 @@ export function InspectionDetailPage() {
               onChange={(e) => setNotes(e.target.value)}
               rows={3}
               placeholder="Optional note for the inspector"
-              className="w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+              className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
             />
           </label>
 
           {errorBanner ? (
-            <div className="flex items-center justify-between gap-3 rounded-lg border border-[#FF4D4D]/50 bg-[#3A1515] px-3 py-2">
-              <p className="font-sans text-[10px] uppercase text-[#FFBBCA]">
+            <div className="flex items-center justify-between gap-3 rounded-lg border-[0.5px] border-[#FF4D4D]/50 bg-[#3A1515] px-3 py-2">
+              <p className="font-sans text-[12px] uppercase text-[#FFBBCA]">
                 {errorBanner}
               </p>
               <DashboardToolbarButton
@@ -735,30 +735,30 @@ export function InspectionDetailPage() {
           </>
         }
       >
-        <div className="space-y-2 rounded-lg border border-[#2A2A2A] bg-[#141820] p-4 font-sans text-[11px] uppercase text-[#C8C8C8]">
+        <div className="space-y-2 rounded-lg border-[0.5px] border-[#18181B] bg-[#141820] p-4 font-sans text-[12px] uppercase text-[#C8C8C8]">
           <p>
-            <span className="text-[#959597]">Asset:</span> {data.assetLabel} ·{" "}
+            <span className="text-[#71717B]">Asset:</span> {data.assetLabel} ·{" "}
             {data.assetCode} · {data.parentTruck}
           </p>
           <p>
-            <span className="text-[#959597]">Type:</span> RE-INSPECTION
+            <span className="text-[#71717B]">Type:</span> RE-INSPECTION
           </p>
           <p>
-            <span className="text-[#959597]">Based on:</span> {data.code} ·{" "}
+            <span className="text-[#71717B]">Based on:</span> {data.code} ·{" "}
             {data.resultLabel} {data.dateLabel}
           </p>
           <p>
-            <span className="text-[#959597]">Re-checks:</span>{" "}
+            <span className="text-[#71717B]">Re-checks:</span>{" "}
             {(includeAll ? checklist.map((c) => c.label) : recheck).join(" · ")}
           </p>
           <p>
-            <span className="text-[#959597]">Inspector:</span> {inspector}
+            <span className="text-[#71717B]">Inspector:</span> {inspector}
           </p>
           <p>
-            <span className="text-[#959597]">Source:</span>{" "}
+            <span className="text-[#71717B]">Source:</span>{" "}
             {source.replace("_", " ")}
           </p>
-          <p className="pt-2 text-[10px] text-[#6B6B6D]">
+          <p className="pt-2 text-[12px] text-[#6B6B6D]">
             Draft opens on the mobile app for {inspector}, or complete it here
             on web.
           </p>

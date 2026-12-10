@@ -162,14 +162,14 @@ function StatusPill({ status }: { status: string }) {
     s === "READY"
       ? "bg-[#203B2C] text-[#ACEBCE]"
       : s === "REVIEW"
-        ? "bg-[#2A2618] text-[#C4A35A]"
+        ? "bg-[#2A2618] text-[#CAC897]"
         : s === "BLOCK"
           ? "bg-[#3A1515] text-[#FF6B6B]"
-          : "bg-[#2A2A2A] text-[#959597]";
+          : "bg-[#18181B] text-[#71717B]";
   return (
     <span
       className={cn(
-        "inline-flex rounded-full px-2.5 py-1 font-sans text-[10px] font-[510] uppercase tracking-[-0.01em]",
+        "inline-flex rounded-full px-2.5 py-1 font-sans text-[12px] font-normal uppercase tracking-[-0.01em]",
         tone,
       )}
     >
@@ -192,13 +192,13 @@ function ExceptionChip({
       ? "bg-[#3A1515] text-[#FF6B6B]"
       : tone === "info"
         ? "bg-[#1A2744] text-[#8BB4FF]"
-        : "bg-[#2A2618] text-[#C4A35A]";
+        : "bg-[#2A2618] text-[#CAC897]";
   return (
     <button
       type="button"
       onClick={onClick}
       className={cn(
-        "inline-flex shrink-0 items-center rounded-full px-2 py-0.5 font-sans text-[10px] font-[510] uppercase tracking-[-0.01em]",
+        "inline-flex shrink-0 items-center rounded-full px-2 py-0.5 font-sans text-[12px] font-normal uppercase tracking-[-0.01em]",
         colors,
       )}
     >
@@ -483,10 +483,10 @@ export function PayrollReviewPage() {
         className: "min-w-[140px]",
         cell: (row) => (
           <div className="min-w-0">
-            <p className="truncate font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+            <p className="truncate font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
               {row.name}
             </p>
-            <p className="mt-0.5 font-sans text-[10px] uppercase tracking-[-0.01em] text-[#959597]">
+            <p className="mt-0.5 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
               {row.code}
             </p>
           </div>
@@ -542,7 +542,7 @@ export function PayrollReviewPage() {
         className: "min-w-[160px]",
         cell: (row) =>
           row.exceptions.length === 0 ? (
-            <span className="text-[#959597]">—</span>
+            <span className="text-[#71717B]">—</span>
           ) : (
             <div className="flex flex-wrap gap-1">
               {row.exceptions.map((ex) => (
@@ -578,9 +578,9 @@ export function PayrollReviewPage() {
 
   return (
     <>
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
-      <div className="rounded-xl border border-divider bg-panel px-4 py-3 sm:px-5">
-        <p className="font-sans text-[11px] uppercase leading-relaxed tracking-[-0.02em] text-[#FDFDFF]">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
+      <div className="rounded-lg border-[0.5px] border-divider bg-panel px-4 py-3 sm:px-5">
+        <p className="font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]">
           {kpi.banner}
         </p>
       </div>
@@ -622,14 +622,14 @@ export function PayrollReviewPage() {
 
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="relative min-w-0 flex-1 sm:max-w-[360px]">
-          <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#959597]">
+          <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#71717B]">
             <SearchIcon />
           </span>
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search critical dates"
-            className="h-9 w-full rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] pr-3 pl-9 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none placeholder:text-[#5A5A5A]"
+            className="h-9 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] pr-3 pl-9 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]"
           />
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -782,7 +782,7 @@ export function PayrollReviewPage() {
       >
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block min-w-0">
-            <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
               Status
             </span>
             <select
@@ -790,7 +790,7 @@ export function PayrollReviewPage() {
               onChange={(e) =>
                 setDraftFilters((f) => ({ ...f, status: e.target.value }))
               }
-              className="h-10 w-full appearance-none rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+              className="h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
             >
               <option value="ANY">Any</option>
               <option value="READY">Ready</option>
@@ -799,7 +799,7 @@ export function PayrollReviewPage() {
             </select>
           </label>
           <label className="block min-w-0">
-            <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
               Exceptions
             </span>
             <select
@@ -810,7 +810,7 @@ export function PayrollReviewPage() {
                   hasExceptions: e.target.value,
                 }))
               }
-              className="h-10 w-full appearance-none rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+              className="h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
             >
               <option value="ANY">Any</option>
               <option value="YES">Has Exceptions</option>

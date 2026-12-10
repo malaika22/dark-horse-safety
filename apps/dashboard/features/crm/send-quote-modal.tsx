@@ -10,10 +10,10 @@ import {
 } from "@dark-horse-safety/ui";
 
 const inputClass =
-  "h-10 w-full rounded-lg border-0 bg-[#2A2A2A] px-3 font-sans text-[12px] font-normal uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none placeholder:text-[#959597] md:text-[13px]";
+  "h-10 w-full rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[13px] font-normal uppercase text-[#E4E4E7] outline-none placeholder:text-[#71717B] md:text-[13px]";
 
 const textareaClass =
-  "min-h-[120px] w-full resize-y rounded-lg border-0 bg-[#2A2A2A] px-3 py-2.5 font-sans text-[12px] font-normal uppercase leading-relaxed tracking-[-0.02em] text-[#FDFDFF] outline-none transition-colors placeholder:text-[#959597] md:text-[13px]";
+  "min-h-[120px] w-full resize-y rounded-lg border-0 bg-[#18181B] px-3 py-2.5 font-sans text-[13px] font-normal uppercase leading-relaxed text-[#E4E4E7] outline-none transition-colors placeholder:text-[#71717B] md:text-[13px]";
 
 export type SendQuotePayload = {
   recipient: string;
@@ -35,7 +35,7 @@ function FieldLabel({
   required?: boolean;
 }) {
   return (
-    <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+    <span className="font-sans text-[12px] uppercase text-[#71717B]">
       {children}
       {required ? <span className="text-[#FF6B6B]"> *</span> : null}
     </span>
@@ -106,7 +106,7 @@ export function SendQuoteModal({
           <button
             type="button"
             onClick={onClose}
-            className="font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#959597] hover:text-[#FDFDFF]"
+            className="font-sans text-[13px] font-normal uppercase text-[#71717B] hover:text-[#E4E4E7]"
           >
             Cancel
           </button>
@@ -186,16 +186,16 @@ export function SendQuoteModal({
         <div className="space-y-2">
           <FieldLabel>Attachments</FieldLabel>
           {includePdf && defaultPdfName ? (
-            <div className="flex items-center gap-3 rounded-lg bg-[#2A2A2A] px-3 py-2.5">
-              <span className="text-[#959597]" aria-hidden>
+            <div className="flex items-center gap-3 rounded-lg bg-[#18181B] px-3 py-2.5">
+              <span className="text-[#71717B]" aria-hidden>
                 ▣
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                <p className="truncate font-sans text-[13px] uppercase text-[#E4E4E7]">
                   {defaultPdfName}
                 </p>
                 {defaultPdfSizeLabel ? (
-                  <p className="mt-0.5 font-sans text-[10px] uppercase text-[#959597]">
+                  <p className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]">
                     {defaultPdfSizeLabel}
                   </p>
                 ) : null}
@@ -204,7 +204,7 @@ export function SendQuoteModal({
                 type="button"
                 aria-label="Remove PDF"
                 onClick={() => setIncludePdf(false)}
-                className="text-[#959597] hover:text-[#FDFDFF]"
+                className="text-[#71717B] hover:text-[#E4E4E7]"
               >
                 ×
               </button>
@@ -213,16 +213,16 @@ export function SendQuoteModal({
           {files.map((file, idx) => (
             <div
               key={`${file.name}-${idx}`}
-              className="flex items-center gap-3 rounded-lg bg-[#2A2A2A] px-3 py-2.5"
+              className="flex items-center gap-3 rounded-lg bg-[#18181B] px-3 py-2.5"
             >
-              <span className="text-[#959597]" aria-hidden>
+              <span className="text-[#71717B]" aria-hidden>
                 ▣
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                <p className="truncate font-sans text-[13px] uppercase text-[#E4E4E7]">
                   {file.name}
                 </p>
-                <p className="mt-0.5 font-sans text-[10px] uppercase text-[#959597]">
+                <p className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]">
                   {formatBytes(file.size)}
                 </p>
               </div>
@@ -232,7 +232,7 @@ export function SendQuoteModal({
                 onClick={() =>
                   setFiles((prev) => prev.filter((_, i) => i !== idx))
                 }
-                className="text-[#959597] hover:text-[#FDFDFF]"
+                className="text-[#71717B] hover:text-[#E4E4E7]"
               >
                 ×
               </button>
@@ -267,19 +267,19 @@ export function SendQuoteModal({
                 key={value}
                 type="button"
                 onClick={() => setSchedule(value)}
-                className="inline-flex items-center gap-2 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]"
+                className="inline-flex items-center gap-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
               >
                 <span
                   className={cn(
-                    "inline-flex h-4 w-4 items-center justify-center rounded-full border",
+                    "inline-flex h-4 w-4 items-center justify-center rounded-full border-[0.5px]",
                     schedule === value
                       ? "border-[#4ADE80] bg-[#4ADE80]"
-                      : "border-[#6F6F72] bg-transparent",
+                      : "border-[#71717B] bg-transparent",
                   )}
                   aria-hidden
                 >
                   {schedule === value ? (
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#121212]" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#09090B]" />
                   ) : null}
                 </span>
                 {label}
@@ -287,8 +287,8 @@ export function SendQuoteModal({
             ))}
             <span
               className={cn(
-                "inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase tracking-[-0.02em]",
-                schedule === "later" ? "text-[#FDFDFF]" : "text-[#6F6F72]",
+                "inline-flex h-8 items-center gap-1.5 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase",
+                schedule === "later" ? "text-[#E4E4E7]" : "text-[#71717B]",
               )}
             >
               {scheduledAt || "—"}

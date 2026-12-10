@@ -47,7 +47,7 @@ function GhostBtn({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="rounded-lg px-3 py-2 font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#959597] transition-colors hover:text-[#FDFDFF] disabled:opacity-50"
+      className="rounded-lg px-3 py-2 font-sans text-[13px] font-normal uppercase text-[#71717B] transition-colors hover:text-[#E4E4E7] disabled:opacity-50"
     >
       {children}
     </button>
@@ -297,14 +297,14 @@ export function RequiredEquipmentRulesPage() {
     : [{ jobType: "All Rules", count: flatRules.length, rules: flatRules }];
 
   const fieldClass =
-    "w-full rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 py-2.5 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none";
+    "w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
   const labelClass =
-    "font-sans text-[10px] font-[510] uppercase tracking-[-0.02em] text-[#959597]";
+    "font-sans text-[12px] font-normal uppercase text-[#71717B]";
 
   return (
-    <div className="space-y-4 bg-shell p-3 sm:p-5">
+    <div className="space-y-4 bg-shell p-5">
       {error ? (
-        <div className="rounded-lg border border-[#B84A4A]/50 bg-[#2A1212] px-4 py-3 font-sans text-[12px] uppercase text-[#E86A6A]">
+        <div className="rounded-lg border-[0.5px] border-[#B84A4A]/50 bg-[#2A1212] px-4 py-3 font-sans text-[13px] uppercase text-[#E86A6A]">
           {error}{" "}
           <button type="button" className="underline" onClick={() => void reload()}>
             Retry
@@ -363,8 +363,8 @@ export function RequiredEquipmentRulesPage() {
             }
           />
 
-          <div className="overflow-hidden rounded-xl border border-[#2A2A2A] bg-[#1A1A1A]">
-            <div className="hidden grid-cols-[minmax(140px,1.4fr)_48px_88px_140px_minmax(120px,1fr)_minmax(110px,1fr)_minmax(100px,1fr)_88px_40px] gap-2 border-b border-[#2A2A2A] px-3 py-2 text-[10px] uppercase text-[#6F6F72] lg:grid">
+          <div className="overflow-hidden rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B]">
+            <div className="hidden grid-cols-[minmax(140px,1.4fr)_48px_88px_140px_minmax(120px,1fr)_minmax(110px,1fr)_minmax(100px,1fr)_88px_40px] gap-2 border-b-[0.5px] border-[#18181B] px-3 py-2 text-[12px] uppercase text-[#71717B] lg:grid">
               <span>Equipment</span>
               <span>Qty</span>
               <span>Per</span>
@@ -377,13 +377,13 @@ export function RequiredEquipmentRulesPage() {
             </div>
 
             {loading && !groups.length ? (
-              <p className="px-4 py-8 text-center font-sans text-[12px] uppercase text-[#6F6F72]">
+              <p className="px-4 py-8 text-center font-sans text-[13px] uppercase text-[#71717B]">
                 Loading rules…
               </p>
             ) : null}
 
             {!loading && !displayGroups.length ? (
-              <p className="px-4 py-8 text-center font-sans text-[12px] uppercase text-[#6F6F72]">
+              <p className="px-4 py-8 text-center font-sans text-[13px] uppercase text-[#71717B]">
                 No equipment rules found
               </p>
             ) : null}
@@ -391,7 +391,7 @@ export function RequiredEquipmentRulesPage() {
             {displayGroups.map((group) => {
               const isCollapsed = collapsed[group.jobType] === true;
               return (
-                <div key={group.jobType} className="border-b border-[#2A2A2A] last:border-b-0">
+                <div key={group.jobType} className="border-b-[0.5px] border-[#18181B] last:border-b-0">
                   {groupByJobType ? (
                     <button
                       type="button"
@@ -403,11 +403,11 @@ export function RequiredEquipmentRulesPage() {
                       }
                       className="flex w-full items-center justify-between bg-[#141414] px-3 py-2.5 text-left"
                     >
-                      <span className="font-sans text-[12px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                      <span className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
                         {group.jobType}{" "}
-                        <span className="text-[#6F6F72]">({group.count})</span>
+                        <span className="text-[#71717B]">({group.count})</span>
                       </span>
-                      <span className="text-[#6F6F72]">
+                      <span className="text-[#71717B]">
                         {isCollapsed ? "▸" : "▾"}
                       </span>
                     </button>
@@ -417,20 +417,20 @@ export function RequiredEquipmentRulesPage() {
                     ? group.rules.map((rule) => (
                         <div
                           key={rule.id}
-                          className="grid grid-cols-1 gap-2 border-t border-[#222] px-3 py-3 lg:grid-cols-[minmax(140px,1.4fr)_48px_88px_140px_minmax(120px,1fr)_minmax(110px,1fr)_minmax(100px,1fr)_88px_40px] lg:items-center"
+                          className="grid grid-cols-1 gap-2 border-t-[0.5px] border-[#27272A] px-3 py-3 lg:grid-cols-[minmax(140px,1.4fr)_48px_88px_140px_minmax(120px,1fr)_minmax(110px,1fr)_minmax(100px,1fr)_88px_40px] lg:items-center"
                         >
                           <div>
-                            <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+                            <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                               {rule.equipment}
                             </p>
-                            <p className="mt-0.5 font-sans text-[10px] uppercase text-[#6F6F72]">
+                            <p className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]">
                               {rule.code}
                             </p>
                           </div>
-                          <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+                          <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                             {rule.qty}
                           </p>
-                          <p className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+                          <p className="font-sans text-[13px] uppercase text-[#C8C8C8]">
                             {rule.perLabel}
                           </p>
                           <div>
@@ -441,7 +441,7 @@ export function RequiredEquipmentRulesPage() {
                               {rule.enforcementLabel}
                             </DashboardBadge>
                           </div>
-                          <p className="font-sans text-[11px] uppercase text-[#959597]">
+                          <p className="font-sans text-[12px] uppercase text-[#71717B]">
                             {rule.substitutes ?? "—"}
                           </p>
                           <div>
@@ -449,36 +449,36 @@ export function RequiredEquipmentRulesPage() {
                               <div className="group relative">
                                 <button
                                   type="button"
-                                  className="font-sans text-[11px] uppercase text-[#6BA3FF] hover:underline"
+                                  className="font-sans text-[12px] uppercase text-[#6BA3FF] hover:underline"
                                 >
                                   {rule.overrides[0].customerName.split(" ")[0]}{" "}
                                   <span className="text-[#3E7BDB]">
                                     Override +
                                   </span>
                                 </button>
-                                <div className="pointer-events-none absolute left-0 top-full z-20 mt-1 hidden w-64 rounded-lg border border-[#3E3E3E] bg-[#1A1A1A] p-3 shadow-xl group-hover:block">
-                                  <p className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+                                <div className="pointer-events-none absolute left-0 top-full z-20 mt-1 hidden w-64 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-3 shadow-xl group-hover:block">
+                                  <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                                     {rule.overrides[0].customerName}
                                   </p>
-                                  <p className="mt-1 font-sans text-[10px] uppercase text-[#959597]">
+                                  <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                                     Qty {rule.overrides[0].qty} (Standard:{" "}
                                     {rule.overrides[0].standardQty})
                                   </p>
                                   <Link
-                                    href={`/crm/customers/${rule.overrides[0].customerId}`}
-                                    className="mt-2 inline-block font-sans text-[10px] uppercase text-[#6BA3FF]"
+                                    href={`/crm/accounts/${rule.overrides[0].customerId}`}
+                                    className="mt-2 inline-block font-sans text-[12px] uppercase text-[#6BA3FF]"
                                   >
                                     View in CRM → Customer Requirements
                                   </Link>
                                 </div>
                               </div>
                             ) : (
-                              <p className="font-sans text-[11px] uppercase text-[#959597]">
+                              <p className="font-sans text-[12px] uppercase text-[#71717B]">
                                 {rule.appliesTo}
                               </p>
                             )}
                           </div>
-                          <p className="font-sans text-[11px] uppercase text-[#959597]">
+                          <p className="font-sans text-[12px] uppercase text-[#71717B]">
                             {rule.condition ?? "—"}
                           </p>
                           <div>
@@ -545,7 +545,7 @@ export function RequiredEquipmentRulesPage() {
                     <button
                       type="button"
                       onClick={() => openAdd(group.jobType)}
-                      className="w-full border-t border-[#222] px-3 py-2 text-left font-sans text-[11px] uppercase tracking-[-0.02em] text-[#6BA3FF] hover:bg-[#141414]"
+                      className="w-full border-t-[0.5px] border-[#27272A] px-3 py-2 text-left font-sans text-[12px] uppercase text-[#6BA3FF] hover:bg-[#141414]"
                     >
                       + Add Rule to {group.jobType}
                     </button>
@@ -570,10 +570,10 @@ export function RequiredEquipmentRulesPage() {
         <aside className="space-y-4">
           <DashboardPanel className="p-4">
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="font-sans text-[12px] font-[590] uppercase text-[#FDFDFF]">
+              <h3 className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
                 Currently Blocking
               </h3>
-              <span className="rounded-md bg-[#3A1C1C] px-2 py-0.5 font-sans text-[10px] uppercase text-[#E86A6A]">
+              <span className="rounded-md bg-[#3A1C1C] px-2 py-0.5 font-sans text-[12px] uppercase text-[#E86A6A]">
                 {insights?.currentlyBlocking.count ?? 0} WOs
               </span>
             </div>
@@ -582,21 +582,21 @@ export function RequiredEquipmentRulesPage() {
                 <li key={item.id}>
                   <Link
                     href={`/operations/work-orders/${item.id}`}
-                    className="font-sans text-[12px] uppercase text-[#FDFDFF] hover:underline"
+                    className="font-sans text-[13px] uppercase text-[#E4E4E7] hover:underline"
                   >
                     {item.code}
                   </Link>
-                  <p className="mt-0.5 font-sans text-[10px] uppercase text-[#E86A6A]">
+                  <p className="mt-0.5 font-sans text-[12px] uppercase text-[#E86A6A]">
                     {item.missing}
                   </p>
-                  <p className="font-sans text-[10px] uppercase text-[#6F6F72]">
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     {item.dateLabel} · {item.customerName}
                   </p>
                 </li>
               ))}
             </ul>
             {insights?.currentlyBlocking.inventoryNote ? (
-              <div className="mt-3 rounded-lg border border-[#E8C547]/40 bg-[#3A3218] px-3 py-2 font-sans text-[10px] uppercase leading-relaxed text-[#E8C547]">
+              <div className="mt-3 rounded-lg border-[0.5px] border-[#E8C547]/40 bg-[#3A3218] px-3 py-2 font-sans text-[12px] uppercase leading-relaxed text-[#E8C547]">
                 {insights.currentlyBlocking.inventoryNote}
               </div>
             ) : null}
@@ -604,51 +604,51 @@ export function RequiredEquipmentRulesPage() {
 
           <DashboardPanel className="p-4">
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="font-sans text-[12px] font-[590] uppercase text-[#FDFDFF]">
+              <h3 className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
                 Coverage Gaps
               </h3>
-              <span className="rounded-md bg-[#3A3218] px-2 py-0.5 font-sans text-[10px] uppercase text-[#E8C547]">
+              <span className="rounded-md bg-[#3A3218] px-2 py-0.5 font-sans text-[12px] uppercase text-[#E8C547]">
                 {insights?.coverageGaps.count ?? 0} Uncovered
               </span>
             </div>
             {(insights?.coverageGaps.items ?? []).map((gap) => (
               <div key={gap.jobType} className="mb-3">
-                <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+                <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                   {gap.jobType}
                 </p>
-                <p className="mt-1 font-sans text-[10px] uppercase text-[#959597]">
+                <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                   {gap.message}
                 </p>
                 <button
                   type="button"
                   onClick={() => openAdd(gap.jobType)}
-                  className="mt-2 font-sans text-[11px] uppercase text-[#6BA3FF] hover:underline"
+                  className="mt-2 font-sans text-[12px] uppercase text-[#6BA3FF] hover:underline"
                 >
                   + Add Rules
                 </button>
               </div>
             ))}
             {!insights?.coverageGaps.items?.length ? (
-              <p className="font-sans text-[11px] uppercase text-[#6F6F72]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 All job types covered
               </p>
             ) : null}
           </DashboardPanel>
 
           <DashboardPanel className="p-4">
-            <h3 className="mb-3 font-sans text-[12px] font-[590] uppercase text-[#FDFDFF]">
+            <h3 className="mb-3 font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
               {insights?.mostMissed.title ?? "Most-Missed by Truck"}
             </h3>
             <ul className="space-y-3">
               {(insights?.mostMissed.items ?? []).map((row) => (
                 <li key={`${row.truck}-${row.driver}`}>
-                  <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+                  <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                     {row.truck} — {row.driver}
                   </p>
                   {row.items.map((it) => (
                     <p
                       key={it.equipment}
-                      className="mt-0.5 font-sans text-[10px] uppercase text-[#959597]"
+                      className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]"
                     >
                       {it.equipment} ({it.absences} Absences)
                     </p>
@@ -849,30 +849,30 @@ export function RequiredEquipmentRulesPage() {
           </div>
         }
       >
-        <p className="mb-3 font-sans text-[11px] uppercase text-[#959597]">
+        <p className="mb-3 font-sans text-[12px] uppercase text-[#71717B]">
           {affectedRule?.equipment} · {affectedRule?.jobType}
         </p>
         <ul className="space-y-2">
           {affectedItems.map((item) => (
             <li
               key={item.id}
-              className="rounded-lg border border-[#2A2A2A] bg-[#141414] px-3 py-2"
+              className="rounded-lg border-[0.5px] border-[#18181B] bg-[#141414] px-3 py-2"
             >
               <Link
                 href={`/operations/work-orders/${item.id}`}
                 className={cn(
-                  "font-sans text-[12px] uppercase text-[#FDFDFF] hover:underline",
+                  "font-sans text-[13px] uppercase text-[#E4E4E7] hover:underline",
                 )}
               >
                 {item.code}
               </Link>
-              <p className="mt-0.5 font-sans text-[10px] uppercase text-[#959597]">
+              <p className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]">
                 {item.customerName} · {item.title}
               </p>
             </li>
           ))}
           {!affectedItems.length ? (
-            <p className="font-sans text-[11px] uppercase text-[#6F6F72]">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
               No affected work orders
             </p>
           ) : null}

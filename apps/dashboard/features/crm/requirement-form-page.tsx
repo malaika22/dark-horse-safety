@@ -359,7 +359,7 @@ export function RequirementFormPage({
 
   if (!ready) {
     return (
-      <div className="bg-shell p-6 font-sans text-[12px] uppercase text-[#959597]">
+      <div className="bg-shell p-6 font-sans text-[13px] uppercase text-[#71717B]">
         Loading requirement…
       </div>
     );
@@ -404,14 +404,14 @@ export function RequirementFormPage({
                   options={sourceOptions}
                   placeholder="Select source"
                 />
-                <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+                <p className="font-sans text-[12px] uppercase text-[#71717B]">
                   Who requires this — customer contract, regulation, or internal
                   policy.
                 </p>
               </div>
 
-              <div className="space-y-2 rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-3">
-                <p className="font-sans text-[10px] font-[510] uppercase tracking-[-0.02em] text-[#959597]">
+              <div className="space-y-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-3">
+                <p className="font-sans text-[12px] font-normal uppercase text-[#71717B]">
                   Checked on Save
                 </p>
                 {checksOnSave.length ? (
@@ -419,8 +419,8 @@ export function RequirementFormPage({
                     {checksOnSave.map((check, i) => (
                       <li
                         key={i}
-                        className={`font-sans text-[10px] uppercase tracking-[-0.02em] ${
-                          check.ok ? "text-[#86EFAC]" : "text-[#E5484D]"
+                        className={`font-sans text-[12px] uppercase ${
+                          check.ok ? "text-[#05DF72]" : "text-[#E5484D]"
                         }`}
                       >
                         · {check.message}
@@ -428,7 +428,7 @@ export function RequirementFormPage({
                     ))}
                   </ul>
                 ) : (
-                  <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     {customerId
                       ? "Running live checks…"
                       : "Select a customer to run live save checks."}
@@ -436,11 +436,11 @@ export function RequirementFormPage({
                 )}
               </div>
 
-              <div className="rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-3">
-                <p className="font-sans text-[10px] font-[510] uppercase tracking-[-0.02em] text-[#959597]">
+              <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-3">
+                <p className="font-sans text-[12px] font-normal uppercase text-[#71717B]">
                   Fields below depend on type
                 </p>
-                <p className="mt-1 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+                <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                   Certification shows issuing body &amp; grade · Training shows
                   course library · Document / Equipment adjust evidence
                   defaults.
@@ -488,7 +488,7 @@ export function RequirementFormPage({
                   <button
                     type="button"
                     onClick={startCustom}
-                    className="inline-flex items-center rounded-md border border-dashed border-[#3E3E3E] px-2.5 py-1.5 font-sans text-[11px] uppercase text-[#959597] hover:border-[#5A5A5A] hover:text-[#FDFDFF]"
+                    className="inline-flex items-center rounded-md border-[0.5px] border-dashed border-[#27272A] px-2.5 py-1.5 font-sans text-[12px] uppercase text-[#71717B] hover:border-[#3F3F46] hover:text-[#E4E4E7]"
                   >
                     + Add custom
                   </button>
@@ -499,15 +499,15 @@ export function RequirementFormPage({
                         setCustomMode(false);
                         setAutoCheckable(true);
                       }}
-                      className="font-sans text-[11px] uppercase text-[#60A5FA] hover:underline"
+                      className="font-sans text-[12px] uppercase text-[#60A5FA] hover:underline"
                     >
                       Use library instead
                     </button>
                   ) : null}
                 </div>
                 {!autoCheckable ? (
-                  <div className="rounded-lg border border-[#5C4A1F] bg-[#2A2410] px-3 py-2">
-                    <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#E8B84A]">
+                  <div className="rounded-lg border-[0.5px] border-[#5C4A1F] bg-[#2A2410] px-3 py-2">
+                    <p className="font-sans text-[12px] uppercase text-[#E8B84A]">
                       Cannot be auto-checked against technician records. Manual
                       evidence review will be required.
                     </p>
@@ -561,7 +561,7 @@ export function RequirementFormPage({
                   />
 
                   <div className="space-y-2">
-                    <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+                    <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
                       Upload Sample / Evidence
                     </span>
                     <input
@@ -579,16 +579,16 @@ export function RequirementFormPage({
                       type="button"
                       disabled={uploading}
                       onClick={() => fileInputRef.current?.click()}
-                      className="flex w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-[#3E3E3E] px-4 py-8 text-center hover:border-[#5A5A5A]"
+                      className="flex w-full flex-col items-center justify-center gap-2 rounded-lg border-[0.5px] border-dashed border-[#27272A] px-4 py-8 text-center hover:border-[#3F3F46]"
                     >
-                      <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+                      <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                         {uploading
                           ? "Uploading…"
                           : evidenceFileName
                             ? evidenceFileName
                             : "Drop file or click to upload"}
                       </span>
-                      <span className="font-sans text-[10px] uppercase text-[#6F6F72]">
+                      <span className="font-sans text-[12px] uppercase text-[#71717B]">
                         PDF, PNG, or JPG
                       </span>
                     </button>
@@ -599,7 +599,7 @@ export function RequirementFormPage({
                           setEvidenceUrl(null);
                           setEvidenceFileName(null);
                         }}
-                        className="font-sans text-[11px] uppercase text-[#E5484D] hover:underline"
+                        className="font-sans text-[12px] uppercase text-[#E5484D] hover:underline"
                       >
                         Remove file
                       </button>
@@ -622,9 +622,9 @@ export function RequirementFormPage({
                     onChange={(e) =>
                       setRequireOverrideReason(e.target.checked)
                     }
-                    className="h-4 w-4 rounded border-[#3E3E3E] bg-[#2A2A2A]"
+                    className="h-4 w-4 rounded border-[#27272A] bg-[#18181B]"
                   />
-                  <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                  <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                     Require a reason when overriding
                   </span>
                 </label>
@@ -662,14 +662,14 @@ export function RequirementFormPage({
               </DashboardFormGrid>
 
               <div className="space-y-2">
-                <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+                <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
                   Rollout
                 </span>
                 <div className="space-y-2">
                   {rolloutOptions.map((opt) => (
                     <label
                       key={opt.value}
-                      className="flex cursor-pointer items-start gap-2 rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 py-2.5"
+                      className="flex cursor-pointer items-start gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5"
                     >
                       <input
                         type="radio"
@@ -678,7 +678,7 @@ export function RequirementFormPage({
                         onChange={() => setRolloutMode(opt.value)}
                         className="mt-0.5"
                       />
-                      <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                      <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                         {opt.label}
                       </span>
                     </label>
@@ -693,12 +693,12 @@ export function RequirementFormPage({
                 placeholder="Internal notes"
                 rows={3}
               />
-              <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 {notes.length} / 1000
               </p>
 
               {showImpactBanner || (impactCount > 0 && !isEdit && impactAck) ? (
-                <div className="flex flex-col gap-3 rounded-lg border border-[#8B7355] bg-[#3A2E1C] px-3 py-3">
+                <div className="flex flex-col gap-3 rounded-lg border-[0.5px] border-[#8B7355] bg-[#3A2E1C] px-3 py-3">
                   <div className="flex min-w-0 items-start gap-2.5">
                     <svg
                       width="16"
@@ -721,7 +721,7 @@ export function RequirementFormPage({
                         strokeLinecap="round"
                       />
                     </svg>
-                    <p className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                    <p className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
                       {impactCount} technician
                       {impactCount === 1 ? "" : "s"}
                       {previewCustomerName
@@ -758,7 +758,7 @@ export function RequirementFormPage({
                       </DashboardToolbarButton>
                     </div>
                   ) : (
-                    <p className="font-sans text-[10px] uppercase text-[#86EFAC]">
+                    <p className="font-sans text-[12px] uppercase text-[#05DF72]">
                       Impact acknowledged — you can save.
                     </p>
                   )}

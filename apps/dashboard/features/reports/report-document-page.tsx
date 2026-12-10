@@ -26,14 +26,14 @@ export function ReportDocumentPage() {
 
   if (!doc) {
     return (
-      <div className="overflow-x-hidden bg-shell p-3 sm:p-6">
-        <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">Loading report...</p>
+      <div className="overflow-x-hidden bg-[#09090B] p-5">
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">Loading report...</p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div className="flex flex-wrap items-center gap-2">
         <DashboardToolbarButton onClick={() => router.push("/reports")}>Back</DashboardToolbarButton>
         <div className="ml-auto flex gap-2">
@@ -43,38 +43,38 @@ export function ReportDocumentPage() {
           <DashboardToolbarButton onClick={() => window.print()}>Print</DashboardToolbarButton>
         </div>
       </div>
-      <section className="rounded-xl border border-[#2A2A2A] bg-[#141416] p-5">
-        <p className="text-[11px] uppercase text-[#959597]">Dark Horse Display</p>
-        <h1 className="mt-2 font-sans text-[18px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[22px]">{doc.title}</h1>
-        <p className="text-xs uppercase text-[#959597]">{doc.kicker}</p>
-        <p className="text-[11px] uppercase text-[#959597]">{doc.period} · {doc.generated} · {doc.code}</p>
+      <section className="rounded-lg border-[0.5px] border-[#18181B] bg-[#141416] p-5">
+        <p className="text-[12px] uppercase text-[#71717B]">Dark Horse Display</p>
+        <h1 className="mt-2 font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">{doc.title}</h1>
+        <p className="text-xs uppercase text-[#71717B]">{doc.kicker}</p>
+        <p className="text-[12px] uppercase text-[#71717B]">{doc.period} · {doc.generated} · {doc.code}</p>
         <div className="mt-3 flex flex-wrap gap-2">
           {doc.scopes.map((item) => (
-            <button key={item} type="button" onClick={() => setScope(item.includes("CUSTOMER") ? "customer" : item.includes("EMPTY") ? "empty" : "")} className={`rounded-full px-3 py-1 text-[11px] uppercase ${scope && item.includes("CUSTOMER") ? "bg-white text-black" : "bg-[#2A2A2A] text-white"}`}>{item}</button>
+            <button key={item} type="button" onClick={() => setScope(item.includes("CUSTOMER") ? "customer" : item.includes("EMPTY") ? "empty" : "")} className={`rounded-full px-3 py-1 text-[12px] uppercase ${scope && item.includes("CUSTOMER") ? "bg-white text-black" : "bg-[#18181B] text-white"}`}>{item}</button>
           ))}
-          {doc.id === "RPT-13" ? <button type="button" className="rounded-full bg-[#2A2A2A] px-3 py-1 text-[11px] uppercase text-white" onClick={() => setScope(scope === "customer" ? "" : "customer")}>{scope === "customer" ? "Internal · with owners" : "Customer copy"}</button> : null}
+          {doc.id === "RPT-13" ? <button type="button" className="rounded-full bg-[#18181B] px-3 py-1 text-[12px] uppercase text-white" onClick={() => setScope(scope === "customer" ? "" : "customer")}>{scope === "customer" ? "Internal · with owners" : "Customer copy"}</button> : null}
         </div>
         <div className="mt-4 flex flex-wrap items-end gap-8">
           {doc.kpis.map((item) => (
             <div key={item.label}>
               <p className={`text-2xl font-semibold ${item.tone === "bad" ? "text-[#E07A7A]" : item.tone === "good" ? "text-[#7DCEA0]" : "text-white"}`}>{item.value}</p>
-              <p className="text-[11px] uppercase text-[#959597]">{item.label}</p>
+              <p className="text-[12px] uppercase text-[#71717B]">{item.label}</p>
             </div>
           ))}
-          {doc.aside ? <p className="ml-auto max-w-xs rounded-md border border-[#6B5520] bg-[#3A3018] px-3 py-2 text-[11px] uppercase text-[#E6D7A2]">{doc.aside}</p> : null}
+          {doc.aside ? <p className="ml-auto max-w-xs rounded-md border-[0.5px] border-[#6B5520] bg-[#3A3018] px-3 py-2 text-[12px] uppercase text-[#E6D7A2]">{doc.aside}</p> : null}
         </div>
-        {doc.notice ? <p className="mt-4 rounded-md border border-[#6B5520] bg-[#3A3018] px-3 py-2 text-[11px] uppercase text-[#E6D7A2]">{doc.notice}</p> : null}
+        {doc.notice ? <p className="mt-4 rounded-md border-[0.5px] border-[#6B5520] bg-[#3A3018] px-3 py-2 text-[12px] uppercase text-[#E6D7A2]">{doc.notice}</p> : null}
         {doc.layout === "osha300" ? <Osha300 empty={doc.kpis[0]?.value === "0"} /> : null}
         {doc.layout === "osha300a" ? <Osha300A /> : null}
         {doc.columns.length ? (
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-xs uppercase">
-              <thead><tr>{doc.columns.map((column) => <th key={column} className="border-b border-[#2A2A2A] py-2 pr-3 text-[#959597]">{column}</th>)}</tr></thead>
+              <thead><tr>{doc.columns.map((column) => <th key={column} className="border-b-[0.5px] border-[#18181B] py-2 pr-3 text-[#71717B]">{column}</th>)}</tr></thead>
               <tbody>
                 {doc.rows.map((line, index) => (
-                  <tr key={index} className={line.tone === "bad" ? "bg-[#3A1C1C]" : line.tone === "warn" ? "bg-[#2A2618]" : line.tone === "sub" ? "bg-[#1A1A1A]" : ""}>
+                  <tr key={index} className={line.tone === "bad" ? "bg-[#3A1C1C]" : line.tone === "warn" ? "bg-[#2A2618]" : line.tone === "sub" ? "bg-[#18181B]" : ""}>
                     {line.cells.map((cell, cellIndex) => (
-                      <td key={cellIndex} className="border-b border-[#2A2A2A] py-2 pr-3 text-white">
+                      <td key={cellIndex} className="border-b-[0.5px] border-[#18181B] py-2 pr-3 text-white">
                         {cell.tone ? <DashboardBadge variant={tone(cell.tone)}>{cell.text}</DashboardBadge> : cell.text}
                       </td>
                     ))}
@@ -84,9 +84,9 @@ export function ReportDocumentPage() {
             </table>
           </div>
         ) : null}
-        {doc.footnote ? <p className="mt-3 text-[11px] uppercase text-[#959597]">{doc.footnote}</p> : null}
-        <p className="mt-4 text-[11px] uppercase text-[#6F6F72]">{doc.source}</p>
-        <p className="text-[11px] uppercase text-[#6F6F72]">Confidential · Dark Horse Display · page 1 of 1</p>
+        {doc.footnote ? <p className="mt-3 text-[12px] uppercase text-[#71717B]">{doc.footnote}</p> : null}
+        <p className="mt-4 text-[12px] uppercase text-[#71717B]">{doc.source}</p>
+        <p className="text-[12px] uppercase text-[#71717B]">Confidential · Dark Horse Display · page 1 of 1</p>
       </section>
     </div>
   );
@@ -100,11 +100,11 @@ function Osha300({ empty }: { empty: boolean }) {
     ["2026-004", "R. Salinas", "Field technician", "06/10", "Bone Spring 8-2H", "Left hand crushed between flange and chain sling", "✓", "", "", "", "2", "3", "1"],
   ];
   return (
-    <div className="mt-4 overflow-x-auto text-[11px] uppercase text-white">
+    <div className="mt-4 overflow-x-auto text-[12px] uppercase text-white">
       <p className="mb-2 text-sm">OSHA's Form 300 · Log of Work-Related Injuries and Illnesses · 2026 · Dark Horse Display · Midland, TX</p>
-      <table className="w-full border border-[#2A2A2A]">
+      <table className="w-full border-[0.5px] border-[#18181B]">
         <tbody>
-          {rows.map((line) => <tr key={line[0]}>{line.map((cell, index) => <td key={index} className="border border-[#2A2A2A] px-2 py-1">{cell}</td>)}</tr>)}
+          {rows.map((line) => <tr key={line[0]}>{line.map((cell, index) => <td key={index} className="border-[0.5px] border-[#18181B] px-2 py-1">{cell}</td>)}</tr>)}
           {empty ? <tr><td colSpan={8} className="px-2 py-3 text-[#E6D7A2]">No recordable incidents for this establishment this year.</td></tr> : null}
         </tbody>
       </table>

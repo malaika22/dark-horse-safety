@@ -18,7 +18,7 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
 
 const fieldClass =
-  "h-10 w-full appearance-none rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none placeholder:text-[#5A5A5A]";
+  "h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]";
 
 function GhostBtn({
   children,
@@ -34,7 +34,7 @@ function GhostBtn({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="rounded-lg px-3 py-2 font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#959597] transition-colors hover:text-[#FDFDFF] disabled:opacity-50"
+      className="rounded-lg px-3 py-2 font-sans text-[13px] font-normal uppercase text-[#71717B] transition-colors hover:text-[#E4E4E7] disabled:opacity-50"
     >
       {children}
     </button>
@@ -60,7 +60,7 @@ function SecondaryBtn({
 function gateTone(status: string) {
   const s = status.toUpperCase();
   if (s === "MET") return "text-[#ACEBCE]";
-  if (s === "WARNING") return "text-[#C4A35A]";
+  if (s === "WARNING") return "text-[#CAC897]";
   return "text-[#E8A0A0]";
 }
 
@@ -119,28 +119,28 @@ export function DispatchWorkOrderCardModal({
       <div className="space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="font-sans text-[13px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+            <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
               {card.customerName || "—"}
             </p>
-            <p className="mt-2 font-sans text-[11px] uppercase text-[#C8C8C8]">
+            <p className="mt-2 font-sans text-[12px] uppercase text-[#C8C8C8]">
               {schedule || "—"}
             </p>
-            <p className="mt-1 font-sans text-[11px] uppercase text-[#C8C8C8]">
+            <p className="mt-1 font-sans text-[12px] uppercase text-[#C8C8C8]">
               {location || "—"}
             </p>
           </div>
-          <span className="inline-flex rounded-full bg-[#203B2C] px-2.5 py-1 font-sans text-[10px] font-[510] uppercase text-[#ACEBCE]">
+          <span className="inline-flex rounded-full bg-[#203B2C] px-2.5 py-1 font-sans text-[12px] font-normal uppercase text-[#ACEBCE]">
             {card.status.replace(/_/g, " ")}
           </span>
         </div>
-        <div className="flex flex-wrap gap-3 border-t border-[#2A2A2A] pt-3">
-          <span className="inline-flex items-center gap-1.5 font-sans text-[11px] uppercase text-[#FDFDFF]">
+        <div className="flex flex-wrap gap-3 border-t-[0.5px] border-[#18181B] pt-3">
+          <span className="inline-flex items-center gap-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
             {card.employeeName}
             <span className="text-[#22C55E]">✓</span>
           </span>
         </div>
         {card.conflictLabel ? (
-          <p className="font-sans text-[11px] uppercase text-[#E8A0A0]">
+          <p className="font-sans text-[12px] uppercase text-[#E8A0A0]">
             {card.conflictLabel}
           </p>
         ) : null}
@@ -213,29 +213,29 @@ export function EligibilityCheckModal({
       }
     >
       {loading || !data ? (
-        <p className="font-sans text-[12px] uppercase text-[#959597]">
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">
           {loading ? "Loading…" : "No eligibility data"}
         </p>
       ) : (
         <div className="space-y-4">
-          <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+          <p className="font-sans text-[12px] uppercase text-[#71717B]">
             {data.workOrderCode} · {data.customerName} · {data.locationName}
           </p>
-          <div className="rounded-lg bg-[#2A2A2A] px-3 py-2.5 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <div className="rounded-lg bg-[#18181B] px-3 py-2.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
             {data.banner}
           </div>
           <div>
-            <p className="mb-2 font-sans text-[11px] font-[510] uppercase text-[#959597]">
+            <p className="mb-2 font-sans text-[12px] font-normal uppercase text-[#71717B]">
               Gates
             </p>
             <ul className="space-y-2">
               {data.gates.map((g) => (
                 <li
                   key={g.key}
-                  className="flex items-center justify-between gap-3 font-sans text-[12px] uppercase"
+                  className="flex items-center justify-between gap-3 font-sans text-[13px] uppercase"
                 >
                   <span className="text-[#C8C8C8]">{g.label}</span>
-                  <span className={cn("font-[510]", gateTone(g.status))}>
+                  <span className={cn("font-normal", gateTone(g.status))}>
                     {g.status === "MET" ? "Met" : g.detail}
                   </span>
                 </li>
@@ -243,24 +243,24 @@ export function EligibilityCheckModal({
             </ul>
           </div>
           <div>
-            <p className="mb-2 font-sans text-[11px] font-[510] uppercase text-[#959597]">
+            <p className="mb-2 font-sans text-[12px] font-normal uppercase text-[#71717B]">
               Technician Eligibility
             </p>
             <ul className="space-y-2">
               {data.technicians.length === 0 ? (
-                <li className="font-sans text-[12px] uppercase text-[#959597]">
+                <li className="font-sans text-[13px] uppercase text-[#71717B]">
                   No technicians assigned
                 </li>
               ) : (
                 data.technicians.map((t) => (
                   <li
                     key={t.employeeId}
-                    className="flex items-center justify-between gap-3 font-sans text-[12px] uppercase"
+                    className="flex items-center justify-between gap-3 font-sans text-[13px] uppercase"
                   >
-                    <span className="text-[#FDFDFF]">{t.name}</span>
+                    <span className="text-[#E4E4E7]">{t.name}</span>
                     <span
                       className={cn(
-                        "font-[510]",
+                        "font-normal",
                         t.eligible ? "text-[#ACEBCE]" : "text-[#E8A0A0]",
                       )}
                     >
@@ -326,7 +326,7 @@ export function HardGateOverrideModal({
             type="button"
             disabled={busy}
             onClick={() => void submit()}
-            className="btn-base inline-flex h-8 items-center justify-center rounded-lg bg-[#FF4D4D] px-3 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-white disabled:opacity-50"
+            className="btn-base inline-flex h-8 items-center justify-center rounded-lg bg-[#FF4D4D] px-3 font-sans text-[12px] font-normal uppercase text-white disabled:opacity-50"
           >
             Override and Dispatch
           </button>
@@ -334,13 +334,13 @@ export function HardGateOverrideModal({
       }
     >
       <div className="space-y-4">
-        <div className="rounded-lg border border-[#7F1D1D] bg-[#3B2020] px-3 py-3 font-sans text-[11px] uppercase leading-relaxed tracking-[-0.02em] text-[#FDFDFF]">
+        <div className="rounded-lg border-[0.5px] border-[#7F1D1D] bg-[#3B2020] px-3 py-3 font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]">
           Overriding dispatches <strong>{techName}</strong> without the{" "}
           <strong>{requirement}</strong>. The job will be flagged non-compliant
           and this override recorded against your name.
         </div>
         <label className="flex flex-col gap-2">
-          <span className="font-sans text-[11px] uppercase text-[#959597]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Reason *
           </span>
           <textarea
@@ -392,25 +392,25 @@ export function ConfirmRescheduleModal({
     >
       <div className="space-y-3">
         <div>
-          <p className="font-sans text-[10px] uppercase text-[#959597]">Job</p>
-          <p className="mt-1 font-sans text-[12px] uppercase text-[#FDFDFF]">
+          <p className="font-sans text-[12px] uppercase text-[#71717B]">Job</p>
+          <p className="mt-1 font-sans text-[13px] uppercase text-[#E4E4E7]">
             {jobLabel}
           </p>
         </div>
         <div>
-          <p className="font-sans text-[10px] uppercase text-[#959597]">From</p>
-          <p className="mt-1 font-sans text-[12px] uppercase text-[#FDFDFF]">
+          <p className="font-sans text-[12px] uppercase text-[#71717B]">From</p>
+          <p className="mt-1 font-sans text-[13px] uppercase text-[#E4E4E7]">
             {fromLabel}
           </p>
         </div>
         <div>
-          <p className="font-sans text-[10px] uppercase text-[#959597]">To</p>
-          <p className="mt-1 font-sans text-[12px] uppercase text-[#FDFDFF]">
+          <p className="font-sans text-[12px] uppercase text-[#71717B]">To</p>
+          <p className="mt-1 font-sans text-[13px] uppercase text-[#E4E4E7]">
             {toLabel}
           </p>
         </div>
         {conflictMessage ? (
-          <div className="rounded-lg border border-[#C4A35A]/40 bg-[#2A2618] px-3 py-2.5 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#C4A35A]">
+          <div className="rounded-lg border-[0.5px] border-[#CAC897]/40 bg-[#2A2618] px-3 py-2.5 font-sans text-[12px] uppercase text-[#CAC897]">
             {conflictMessage}
           </div>
         ) : null}
@@ -492,7 +492,7 @@ export function AssignJobModal({
     >
       <div className="space-y-3">
         <label className="flex flex-col gap-2">
-          <span className="font-sans text-[11px] uppercase text-[#959597]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Technician
           </span>
           <select
@@ -509,7 +509,7 @@ export function AssignJobModal({
           </select>
         </label>
         <label className="flex flex-col gap-2">
-          <span className="font-sans text-[11px] uppercase text-[#959597]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Date
           </span>
           <input
@@ -520,7 +520,7 @@ export function AssignJobModal({
           />
         </label>
         <div>
-          <p className="mb-2 font-sans text-[11px] uppercase text-[#959597]">
+          <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
             Job Type
           </p>
           <div className="flex flex-wrap gap-2">
@@ -530,10 +530,10 @@ export function AssignJobModal({
                 type="button"
                 onClick={() => setJobType(t)}
                 className={cn(
-                  "rounded-lg px-3 py-2 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em]",
+                  "rounded-lg px-3 py-2 font-sans text-[12px] font-normal uppercase",
                   jobType === t
-                    ? "bg-[#FDFDFF] text-[#111111]"
-                    : "bg-[#2A2A2A] text-[#FDFDFF]",
+                    ? "bg-[#E4E4E7] text-[#111111]"
+                    : "bg-[#18181B] text-[#E4E4E7]",
                 )}
               >
                 {t}
@@ -542,7 +542,7 @@ export function AssignJobModal({
           </div>
         </div>
         <label className="flex flex-col gap-2">
-          <span className="font-sans text-[11px] uppercase text-[#959597]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Work Order
           </span>
           <select
@@ -559,7 +559,7 @@ export function AssignJobModal({
           </select>
         </label>
         <label className="flex flex-col gap-2">
-          <span className="font-sans text-[11px] uppercase text-[#959597]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Notes
           </span>
           <textarea
@@ -742,11 +742,11 @@ export function ReassignAfterDeclineModal({
           </div>
         }
       >
-        <p className="font-sans text-[12px] uppercase leading-relaxed text-[#959597]">
+        <p className="font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">
           {result.message}
         </p>
-        <div className="mt-4 rounded-lg border border-[#2A2A2A] bg-[#1A1A1A] px-4 py-3 text-center">
-          <p className="font-sans text-[11px] uppercase text-[#5ECF8E]">
+        <div className="mt-4 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] px-4 py-3 text-center">
+          <p className="font-sans text-[12px] uppercase text-[#5ECF8E]">
             {result.banner}
           </p>
         </div>
@@ -782,11 +782,11 @@ export function ReassignAfterDeclineModal({
           </div>
         }
       >
-        <p className="font-sans text-[12px] uppercase leading-relaxed text-[#959597]">
+        <p className="font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">
           {result.message}
         </p>
-        <div className="mt-4 rounded-lg border border-[#3A1C1C] bg-[#1A1A1A] px-4 py-3 text-center">
-          <p className="font-sans text-[11px] uppercase text-[#E86A6A]">
+        <div className="mt-4 rounded-lg border-[0.5px] border-[#3A1C1C] bg-[#18181B] px-4 py-3 text-center">
+          <p className="font-sans text-[12px] uppercase text-[#E86A6A]">
             {result.banner}
           </p>
         </div>
@@ -809,11 +809,11 @@ export function ReassignAfterDeclineModal({
           </div>
         }
       >
-        <p className="font-sans text-[12px] uppercase leading-relaxed text-[#959597]">
+        <p className="font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">
           {result.message}
         </p>
-        <div className="mt-4 rounded-lg border border-[#5A4A1A] bg-[#2A2410] px-4 py-3 text-center">
-          <p className="font-sans text-[11px] uppercase text-[#E8C547]">
+        <div className="mt-4 rounded-lg border-[0.5px] border-[#5A4A1A] bg-[#2A2410] px-4 py-3 text-center">
+          <p className="font-sans text-[12px] uppercase text-[#E8C547]">
             {result.banner}
           </p>
         </div>
@@ -849,13 +849,13 @@ export function ReassignAfterDeclineModal({
           </div>
         }
       >
-        <p className="mb-4 font-sans text-[12px] uppercase leading-relaxed text-[#959597]">
+        <p className="mb-4 font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">
           Admin or supervisor only. Select a blocked technician and document the
           exception for approval.
         </p>
         <div className="space-y-3">
           <label className="block space-y-1.5">
-            <span className="font-sans text-[10px] uppercase text-[#959597]">
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Technician
             </span>
             <select
@@ -872,7 +872,7 @@ export function ReassignAfterDeclineModal({
             </select>
           </label>
           <label className="block space-y-1.5">
-            <span className="font-sans text-[10px] uppercase text-[#959597]">
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Justification <span className="text-[#E86A6A]">*</span>
             </span>
             <textarea
@@ -883,7 +883,7 @@ export function ReassignAfterDeclineModal({
               onChange={(e) => setJustification(e.target.value)}
             />
           </label>
-          <p className="font-sans text-[11px] uppercase text-[#E8C547]">
+          <p className="font-sans text-[12px] uppercase text-[#E8C547]">
             No assignment changes until override is approved.
           </p>
         </div>
@@ -905,7 +905,7 @@ export function ReassignAfterDeclineModal({
               type="button"
               disabled={busy || loading}
               onClick={() => setPhase("override")}
-              className="inline-flex h-8 items-center justify-center rounded-lg border border-[#C4A35A] px-3 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#C4A35A] disabled:opacity-50"
+              className="inline-flex h-8 items-center justify-center rounded-lg border-[0.5px] border-[#CAC897] px-3 font-sans text-[12px] font-normal uppercase text-[#CAC897] disabled:opacity-50"
             >
               Override · Admin
             </button>
@@ -913,54 +913,54 @@ export function ReassignAfterDeclineModal({
         }
       >
         {loading || !data ? (
-          <p className="font-sans text-[12px] uppercase text-[#959597]">
+          <p className="font-sans text-[13px] uppercase text-[#71717B]">
             Loading…
           </p>
         ) : (
           <div className="space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+                <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                   {data.summaryLine}
                 </p>
-                <p className="mt-1 font-sans text-[11px] uppercase text-[#959597]">
+                <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                   {data.scheduleLine}
                 </p>
               </div>
-              <p className="font-sans text-[10px] uppercase text-[#959597]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 {countsLabel}
               </p>
             </div>
 
-            <div className="rounded-lg border border-[#7F1D1D]/40 bg-[#3B2020] px-3 py-2.5">
-              <p className="font-sans text-[11px] uppercase text-[#E8A0A0]">
+            <div className="rounded-lg border-[0.5px] border-[#7F1D1D]/40 bg-[#3B2020] px-3 py-2.5">
+              <p className="font-sans text-[12px] uppercase text-[#E8A0A0]">
                 {data.currentBanner}
               </p>
-              <p className="mt-1 font-sans text-[10px] uppercase text-[#E8A0A0]/80">
+              <p className="mt-1 font-sans text-[12px] uppercase text-[#E8A0A0]/80">
                 Reason: &apos;{data.declineReason}&apos;
               </p>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-sans text-[10px] uppercase text-[#6F6F72]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 Eligibility Result
               </p>
-              <p className="font-sans text-[10px] uppercase text-[#6F6F72]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 Recheck Or Request Override
               </p>
             </div>
-            <div className="rounded-lg border border-[#5A4A1A] bg-[#2A2410] px-3 py-3">
-              <p className="font-sans text-[11px] uppercase text-[#E8C547]">
+            <div className="rounded-lg border-[0.5px] border-[#5A4A1A] bg-[#2A2410] px-3 py-3">
+              <p className="font-sans text-[12px] uppercase text-[#E8C547]">
                 No technician meets the requirements for this job.
               </p>
-              <p className="mt-1 font-sans text-[10px] uppercase text-[#C4A35A]">
+              <p className="mt-1 font-sans text-[12px] uppercase text-[#CAC897]">
                 Review blocking reasons below. Override requires admin
                 permission.
               </p>
             </div>
 
             <div>
-              <p className="mb-2 font-sans text-[10px] uppercase text-[#6F6F72]">
+              <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
                 Not Eligible · Shown With Blocking Reason
               </p>
               <ul className="space-y-1">
@@ -971,10 +971,10 @@ export function ReassignAfterDeclineModal({
                   >
                     <span className="text-[#E86A6A]">✕</span>
                     <div>
-                      <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+                      <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                         {c.name}
                       </p>
-                      <p className="mt-0.5 font-sans text-[10px] uppercase text-[#E86A6A]">
+                      <p className="mt-0.5 font-sans text-[12px] uppercase text-[#E86A6A]">
                         {c.meta ?? c.detail}
                       </p>
                     </div>
@@ -1002,7 +1002,7 @@ export function ReassignAfterDeclineModal({
               type="button"
               disabled={busy || loading}
               onClick={() => setPhase("override")}
-              className="inline-flex h-8 items-center justify-center rounded-lg border border-[#C4A35A] px-3 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#C4A35A] disabled:opacity-50"
+              className="inline-flex h-8 items-center justify-center rounded-lg border-[0.5px] border-[#CAC897] px-3 font-sans text-[12px] font-normal uppercase text-[#CAC897] disabled:opacity-50"
             >
               Override · Admin
             </button>
@@ -1017,40 +1017,40 @@ export function ReassignAfterDeclineModal({
       }
     >
       {loading || !data ? (
-        <p className="font-sans text-[12px] uppercase text-[#959597]">
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">
           Loading…
         </p>
       ) : (
         <div className="space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+              <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                 {data.summaryLine}
               </p>
-              <p className="mt-1 font-sans text-[11px] uppercase text-[#959597]">
+              <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                 {data.scheduleLine}
               </p>
             </div>
-            <p className="font-sans text-[10px] uppercase text-[#959597]">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
               {countsLabel}
             </p>
           </div>
 
-          <div className="rounded-lg border border-[#7F1D1D]/40 bg-[#3B2020] px-3 py-2.5">
-            <p className="font-sans text-[11px] uppercase text-[#E8A0A0]">
+          <div className="rounded-lg border-[0.5px] border-[#7F1D1D]/40 bg-[#3B2020] px-3 py-2.5">
+            <p className="font-sans text-[12px] uppercase text-[#E8A0A0]">
               {data.currentBanner}
             </p>
-            <p className="mt-1 font-sans text-[10px] uppercase text-[#E8A0A0]/80">
+            <p className="mt-1 font-sans text-[12px] uppercase text-[#E8A0A0]/80">
               Reason: &apos;{data.declineReason}&apos;
             </p>
           </div>
 
           <div>
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <p className="font-sans text-[10px] uppercase text-[#6F6F72]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 Eligible
               </p>
-              <p className="font-sans text-[10px] uppercase text-[#6F6F72]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 Certified · Available · Equipment Ready
               </p>
             </div>
@@ -1066,15 +1066,15 @@ export function ReassignAfterDeclineModal({
                         "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors",
                         active
                           ? "bg-[#1C3A2A]"
-                          : "bg-[#161616] hover:bg-[#1A1A1A]",
+                          : "bg-[#161616] hover:bg-[#18181B]",
                       )}
                     >
                       <span
                         className={cn(
-                          "inline-flex h-4 w-4 items-center justify-center rounded-full border",
+                          "inline-flex h-4 w-4 items-center justify-center rounded-full border-[0.5px]",
                           active
                             ? "border-[#5ECF8E] bg-[#5ECF8E]"
-                            : "border-[#6F6F72]",
+                            : "border-[#71717B]",
                         )}
                       >
                         {active ? (
@@ -1082,13 +1082,13 @@ export function ReassignAfterDeclineModal({
                         ) : null}
                       </span>
                       <div>
-                        <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+                        <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                           {c.name}
                         </p>
                         <p
                           className={cn(
-                            "mt-0.5 font-sans text-[10px] uppercase",
-                            active ? "text-[#5ECF8E]" : "text-[#959597]",
+                            "mt-0.5 font-sans text-[12px] uppercase",
+                            active ? "text-[#5ECF8E]" : "text-[#71717B]",
                           )}
                         >
                           {c.meta ?? c.detail}
@@ -1102,7 +1102,7 @@ export function ReassignAfterDeclineModal({
           </div>
 
           <div>
-            <p className="mb-2 font-sans text-[10px] uppercase text-[#6F6F72]">
+            <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
               Not Eligible · Shown With Blocking Reason
             </p>
             <ul className="space-y-1">
@@ -1113,10 +1113,10 @@ export function ReassignAfterDeclineModal({
                 >
                   <span className="text-[#E86A6A]">✕</span>
                   <div>
-                    <p className="font-sans text-[12px] uppercase text-[#959597]">
+                    <p className="font-sans text-[13px] uppercase text-[#71717B]">
                       {c.name}
                     </p>
-                    <p className="mt-0.5 font-sans text-[10px] uppercase text-[#E86A6A]">
+                    <p className="mt-0.5 font-sans text-[12px] uppercase text-[#E86A6A]">
                       {c.meta ?? c.detail}
                     </p>
                   </div>
@@ -1133,7 +1133,7 @@ export function ReassignAfterDeclineModal({
                 onChange={(e) => setNotifyNew(e.target.checked)}
                 className="accent-[#5ECF8E]"
               />
-              <span className="font-sans text-[10px] uppercase text-[#C8C8C8]">
+              <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
                 Notify New Technician
               </span>
             </label>
@@ -1144,14 +1144,14 @@ export function ReassignAfterDeclineModal({
                 onChange={(e) => setNotifyOld(e.target.checked)}
                 className="accent-[#5ECF8E]"
               />
-              <span className="font-sans text-[10px] uppercase text-[#C8C8C8]">
+              <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
                 Notify {data.originally} Of Removal
               </span>
             </label>
           </div>
 
           <label className="block space-y-1.5">
-            <span className="font-sans text-[10px] uppercase text-[#959597]">
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Note To New Technician
             </span>
             <input
@@ -1168,7 +1168,7 @@ export function ReassignAfterDeclineModal({
               checked={forceFail}
               onChange={(e) => setForceFail(e.target.checked)}
             />
-            <span className="font-sans text-[10px] uppercase text-[#6F6F72]">
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Simulate reassignment failure
             </span>
           </label>
@@ -1186,7 +1186,7 @@ function DeliveryTechList({
   technicians: Array<{ name: string; status: "DELIVERED" | "NOT_RECEIVED" }>;
 }) {
   return (
-    <ul className="divide-y divide-[#2A2A2A]">
+    <ul className="divide-y divide-[#18181B]">
       {technicians.map((t) => {
         const ok = t.status === "DELIVERED";
         return (
@@ -1201,13 +1201,13 @@ function DeliveryTechList({
                   ok ? "bg-[#5ECF8E]" : "bg-[#E86A6A]",
                 )}
               />
-              <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+              <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                 {t.name}
               </span>
             </div>
             <span
               className={cn(
-                "rounded-full px-2.5 py-0.5 font-sans text-[10px] uppercase",
+                "rounded-full px-2.5 py-0.5 font-sans text-[12px] uppercase",
                 ok
                   ? "bg-[#1C3A2A] text-[#5ECF8E]"
                   : "bg-[#3A1C1C] text-[#E86A6A]",
@@ -1324,11 +1324,11 @@ export function PostScheduleModal({
           </div>
         }
       >
-        <p className="font-sans text-[12px] uppercase text-[#959597]">
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">
           {result.message}
         </p>
-        <div className="mt-4 rounded-lg border border-[#1C3A2A] bg-[#14241C] px-3 py-2.5">
-          <p className="font-sans text-[11px] uppercase text-[#5ECF8E]">
+        <div className="mt-4 rounded-lg border-[0.5px] border-[#1C3A2A] bg-[#14241C] px-3 py-2.5">
+          <p className="font-sans text-[12px] uppercase text-[#5ECF8E]">
             {result.banner}
           </p>
         </div>
@@ -1370,11 +1370,11 @@ export function PostScheduleModal({
           </div>
         }
       >
-        <p className="font-sans text-[12px] uppercase text-[#959597]">
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">
           {result.message}
         </p>
-        <div className="mt-4 rounded-lg border border-[#5A4A1A] bg-[#2A2410] px-3 py-2.5">
-          <p className="font-sans text-[11px] uppercase text-[#E8C547]">
+        <div className="mt-4 rounded-lg border-[0.5px] border-[#5A4A1A] bg-[#2A2410] px-3 py-2.5">
+          <p className="font-sans text-[12px] uppercase text-[#E8C547]">
             {result.banner}
           </p>
         </div>
@@ -1407,11 +1407,11 @@ export function PostScheduleModal({
           </div>
         }
       >
-        <p className="font-sans text-[12px] uppercase text-[#959597]">
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">
           {result.message}
         </p>
-        <div className="mt-4 rounded-lg border border-[#3A1C1C] bg-[#1A1A1A] px-4 py-3 text-center">
-          <p className="font-sans text-[11px] uppercase text-[#E86A6A]">
+        <div className="mt-4 rounded-lg border-[0.5px] border-[#3A1C1C] bg-[#18181B] px-4 py-3 text-center">
+          <p className="font-sans text-[12px] uppercase text-[#E86A6A]">
             {result.banner}
           </p>
         </div>
@@ -1439,12 +1439,12 @@ export function PostScheduleModal({
         </div>
       }
     >
-      <p className="font-sans text-[12px] uppercase leading-relaxed text-[#959597]">
+      <p className="font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">
         This posts the assigned jobs to the technicians&apos; mobile apps for
         the selected day. Techs can then accept or decline.
       </p>
-      <div className="mt-4 rounded-lg border border-[#2A2A2A] bg-[#1A1A1A] px-4 py-3 text-center">
-        <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+      <div className="mt-4 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] px-4 py-3 text-center">
+        <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
           {preview?.summaryLine ?? "Loading…"}
         </p>
       </div>
@@ -1458,7 +1458,7 @@ export function PostScheduleModal({
               if (e.target.checked) setForceFail(false);
             }}
           />
-          <span className="font-sans text-[10px] uppercase text-[#6F6F72]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Simulate partial failure
           </span>
         </label>
@@ -1471,7 +1471,7 @@ export function PostScheduleModal({
               if (e.target.checked) setForcePartial(false);
             }}
           />
-          <span className="font-sans text-[10px] uppercase text-[#6F6F72]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Simulate total failure
           </span>
         </label>
@@ -1579,11 +1579,11 @@ export function NotifyTechsModal({
           </div>
         }
       >
-        <p className="font-sans text-[12px] uppercase text-[#959597]">
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">
           {result.message}
         </p>
-        <div className="mt-4 rounded-lg border border-[#1C3A2A] bg-[#14241C] px-3 py-2.5">
-          <p className="font-sans text-[11px] uppercase text-[#5ECF8E]">
+        <div className="mt-4 rounded-lg border-[0.5px] border-[#1C3A2A] bg-[#14241C] px-3 py-2.5">
+          <p className="font-sans text-[12px] uppercase text-[#5ECF8E]">
             {result.banner}
           </p>
         </div>
@@ -1625,11 +1625,11 @@ export function NotifyTechsModal({
           </div>
         }
       >
-        <p className="font-sans text-[12px] uppercase text-[#959597]">
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">
           {result.message}
         </p>
-        <div className="mt-4 rounded-lg border border-[#5A4A1A] bg-[#2A2410] px-3 py-2.5">
-          <p className="font-sans text-[11px] uppercase text-[#E8C547]">
+        <div className="mt-4 rounded-lg border-[0.5px] border-[#5A4A1A] bg-[#2A2410] px-3 py-2.5">
+          <p className="font-sans text-[12px] uppercase text-[#E8C547]">
             {result.banner}
           </p>
         </div>
@@ -1662,11 +1662,11 @@ export function NotifyTechsModal({
           </div>
         }
       >
-        <p className="font-sans text-[12px] uppercase text-[#959597]">
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">
           {result.message}
         </p>
-        <div className="mt-4 rounded-lg border border-[#3A1C1C] bg-[#1A1A1A] px-4 py-3 text-center">
-          <p className="font-sans text-[11px] uppercase text-[#E86A6A]">
+        <div className="mt-4 rounded-lg border-[0.5px] border-[#3A1C1C] bg-[#18181B] px-4 py-3 text-center">
+          <p className="font-sans text-[12px] uppercase text-[#E86A6A]">
             {result.banner}
           </p>
         </div>
@@ -1694,12 +1694,12 @@ export function NotifyTechsModal({
         </div>
       }
     >
-      <p className="font-sans text-[12px] uppercase leading-relaxed text-[#959597]">
+      <p className="font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">
         Send a push notification to the assigned technicians about their
         schedule and any changes.
       </p>
-      <div className="mt-4 rounded-lg border border-[#2A2A2A] bg-[#1A1A1A] px-4 py-3 text-center">
-        <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+      <div className="mt-4 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] px-4 py-3 text-center">
+        <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
           {preview?.summaryLine ?? "Loading…"}
         </p>
       </div>
@@ -1713,7 +1713,7 @@ export function NotifyTechsModal({
               if (e.target.checked) setForceFail(false);
             }}
           />
-          <span className="font-sans text-[10px] uppercase text-[#6F6F72]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Simulate partial failure
           </span>
         </label>
@@ -1726,7 +1726,7 @@ export function NotifyTechsModal({
               if (e.target.checked) setForcePartial(false);
             }}
           />
-          <span className="font-sans text-[10px] uppercase text-[#6F6F72]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Simulate total failure
           </span>
         </label>

@@ -28,20 +28,20 @@ import {
 
 function statusTone(status: string) {
   const s = status.toUpperCase();
-  if (s === "PENDING") return "border border-[#FDFDFF] text-[#FDFDFF] bg-transparent";
+  if (s === "PENDING") return "border-[0.5px] border-[#E4E4E7] text-[#E4E4E7] bg-transparent";
   if (s === "APPROVED" || s === "FORM_ADDED")
     return "bg-[#1C3A2A] text-[#5ECF8E]";
-  if (s === "DENIED") return "border border-[#B84A4A] text-[#E86A6A] bg-transparent";
+  if (s === "DENIED") return "border-[0.5px] border-[#B84A4A] text-[#E86A6A] bg-transparent";
   if (s === "NEEDS_INFO") return "bg-[#3A3218] text-[#E8C547]";
-  return "border border-[#3E3E3E] text-[#959597]";
+  return "border-[0.5px] border-[#27272A] text-[#71717B]";
 }
 
 function urgencyTone(urgency: string) {
   const s = urgency.toUpperCase();
   if (s === "HIGH") return "bg-[#3A1C1C] text-[#E86A6A]";
-  if (s === "MEDIUM") return "border border-[#FDFDFF] text-[#FDFDFF] bg-transparent";
-  if (s === "LOW") return "bg-[#2A2A2A] text-[#959597]";
-  return "border border-[#3E3E3E] text-[#959597]";
+  if (s === "MEDIUM") return "border-[0.5px] border-[#E4E4E7] text-[#E4E4E7] bg-transparent";
+  if (s === "LOW") return "bg-[#18181B] text-[#71717B]";
+  return "border-[0.5px] border-[#27272A] text-[#71717B]";
 }
 
 const EMPTY_KPI: AdditionalFormKpi = {
@@ -128,7 +128,7 @@ export function AdditionalFormRequestsPage() {
         cell: (row) => (
           <Link
             href={`/operations/additional-form-requests/${row.id}`}
-            className="font-sans text-[12px] uppercase text-[#8B9BB4] underline"
+            className="font-sans text-[13px] uppercase text-[#A1A1AA] underline"
             onClick={(e) => e.stopPropagation()}
           >
             {row.code}
@@ -139,7 +139,7 @@ export function AdditionalFormRequestsPage() {
         id: "wo",
         header: "Work Or",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.workOrderCode ?? "—"}
           </span>
         ),
@@ -148,7 +148,7 @@ export function AdditionalFormRequestsPage() {
         id: "cust",
         header: "Customer",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.customerName}
           </span>
         ),
@@ -157,7 +157,7 @@ export function AdditionalFormRequestsPage() {
         id: "tech",
         header: "Tech",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.technicianName}
           </span>
         ),
@@ -166,7 +166,7 @@ export function AdditionalFormRequestsPage() {
         id: "form",
         header: "Form Requested",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.formRequested}
           </span>
         ),
@@ -175,7 +175,7 @@ export function AdditionalFormRequestsPage() {
         id: "reason",
         header: "Reason",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.reasonShort}
           </span>
         ),
@@ -186,7 +186,7 @@ export function AdditionalFormRequestsPage() {
         cell: (row) => (
           <span
             className={cn(
-              "inline-flex rounded-md px-2 py-1 font-sans text-[10px] uppercase",
+              "inline-flex rounded-md px-2 py-1 font-sans text-[12px] uppercase",
               urgencyTone(row.urgency),
             )}
           >
@@ -200,7 +200,7 @@ export function AdditionalFormRequestsPage() {
         cell: (row) => (
           <span
             className={cn(
-              "inline-flex rounded-md px-2 py-1 font-sans text-[10px] uppercase",
+              "inline-flex rounded-md px-2 py-1 font-sans text-[12px] uppercase",
               statusTone(row.status),
             )}
           >
@@ -212,7 +212,7 @@ export function AdditionalFormRequestsPage() {
         id: "age",
         header: "Age",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.ageLabel}
           </span>
         ),
@@ -221,7 +221,7 @@ export function AdditionalFormRequestsPage() {
         id: "review",
         header: "Review",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.reviewer}
           </span>
         ),
@@ -235,14 +235,14 @@ export function AdditionalFormRequestsPage() {
     return <OpsLoadFailedState description={error} onRetry={load} />;
   if (items.length === 0) {
     return (
-      <div className="bg-shell p-3 sm:p-6">
+      <div className="bg-[#09090B] p-5">
         <OpsNoOpenRequestsState />
       </div>
     );
   }
 
   return (
-    <div className="space-y-4 bg-shell p-3 sm:p-6">
+    <div className="space-y-5 bg-[#09090B] p-5">
       <DashboardStatGrid>
         <DashboardStatRow>
           <DashboardStatCell
@@ -280,7 +280,7 @@ export function AdditionalFormRequestsPage() {
 
       {alert ? (
         <div
-          className="rounded-xl border border-[#B84A4A]/60 bg-[#3A1C1C]/40 px-4 py-3 font-sans text-[12px] uppercase leading-relaxed text-[#E86A6A]"
+          className="rounded-lg border-[0.5px] border-[#B84A4A]/60 bg-[#3A1C1C]/40 px-4 py-3 font-sans text-[13px] uppercase leading-relaxed text-[#E86A6A]"
           role="alert"
         >
           {alert}

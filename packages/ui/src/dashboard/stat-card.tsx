@@ -38,8 +38,8 @@ function MetricBlock({
       {showValue ? (
         <p
           className={cn(
-            "font-sans text-[24px] font-[590] uppercase leading-none tracking-[-0.02em] md:text-[32px]",
-            valueClassName ?? "text-[#FDFDFF]",
+            "font-sans text-[20px] font-[450] uppercase leading-7 tracking-[-0.01em]",
+            valueClassName ?? "text-[#E4E4E7]",
           )}
         >
           {value}
@@ -49,9 +49,9 @@ function MetricBlock({
         <p
           title={meta}
           className={cn(
-            "font-sans text-[13px] font-normal uppercase leading-snug tracking-[-0.02em] md:text-[16px]",
-            showValue ? "mt-2 truncate leading-none" : "mt-1",
-            metaTone === "success" ? "text-[#22C55E]" : "text-[#959597]",
+            "font-sans text-[12px] font-normal uppercase leading-4",
+            showValue ? "mt-0 truncate" : "mt-1",
+            metaTone === "success" ? "text-[#05DF72]" : "text-[#71717B]",
           )}
         >
           {meta}
@@ -90,19 +90,19 @@ export function DashboardStatCell({
     >
       <div
         className={cn(
-          "flex min-w-0 flex-col p-4",
+          "flex min-w-0 flex-col px-4 py-3.5",
           action ? "flex-1" : null,
         )}
       >
         <div className="flex items-center justify-between gap-3">
           <p
             title={title}
-            className="min-w-0 flex-1 truncate font-sans text-[13px] font-normal uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[16px]"
+            className="min-w-0 flex-1 truncate font-sans text-[13px] font-normal uppercase leading-5 text-[#E4E4E7]"
           >
             {title}
           </p>
           {icon ? (
-            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[#2A2A2A] text-[#959597]">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[#27272A] text-[#71717B]">
               <StatIcon name={icon} className="h-4 w-4" />
             </span>
           ) : null}
@@ -110,7 +110,7 @@ export function DashboardStatCell({
 
         <div
           className={cn(
-            "mt-4 min-w-0",
+            "mt-1.5 min-w-0",
             items.length > 1 && "grid grid-cols-2 gap-3",
           )}
         >
@@ -133,10 +133,10 @@ export function DashboardStatCell({
             type="button"
             title={action}
             onClick={onAction}
-            className="flex w-full min-w-0 items-center justify-between gap-3 px-4 py-3 font-sans text-[12px] font-normal uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] transition-colors hover:bg-white/[0.03] md:text-[14px]"
+            className="flex w-full min-w-0 items-center justify-between gap-3 px-4 py-3 font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] transition-colors hover:bg-white/[0.03]"
           >
             <span className="truncate">{action}</span>
-            <ArrowRightIcon className="shrink-0 text-[#FDFDFF]" />
+            <ArrowRightIcon className="shrink-0 text-[#E4E4E7]" />
           </button>
         </>
       ) : null}
@@ -150,7 +150,7 @@ export type DashboardStatCardProps = DashboardStatCellProps;
 /** @deprecated Use DashboardStatCell inside DashboardStatGrid */
 export function DashboardStatCard(props: DashboardStatCellProps) {
   return (
-    <div className="overflow-hidden rounded-xl border border-divider">
+    <div className="overflow-hidden rounded-lg border-[0.5px] border-divider">
       <DashboardStatCell {...props} />
     </div>
   );
@@ -169,7 +169,7 @@ export function DashboardStatGrid({ children, className }: DashboardStatGridProp
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-xl border border-divider bg-panel",
+        "overflow-hidden rounded-lg border-[0.5px] border-divider bg-panel",
         className,
       )}
     >

@@ -157,7 +157,7 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
     : "—";
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:p-5">
+    <div className="space-y-4 overflow-x-hidden bg-shell p-5">
       <div className="flex flex-wrap items-center gap-2">
         <DashboardBadge
           variant={
@@ -171,13 +171,13 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
         >
           {status}
         </DashboardBadge>
-        <span className="font-sans text-[11px] uppercase text-[#959597]">
+        <span className="font-sans text-[12px] uppercase text-[#71717B]">
           {task.code} · {task.taskType} · {task.priority}
         </span>
       </div>
 
       <DashboardPanel className="overflow-hidden p-4 sm:p-5">
-        <h1 className="font-sans text-[16px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+        <h1 className="font-sans text-[16px] font-[590] uppercase text-[#E4E4E7]">
           {task.title}
         </h1>
         <div className="mt-5 space-y-0">
@@ -194,22 +194,22 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
           ).map(([label, value]) => (
             <div
               key={label}
-              className="flex items-start justify-between gap-4 border-b border-divider py-3 last:border-b-0"
+              className="flex items-start justify-between gap-4 border-b-[0.5px] border-divider py-3 last:border-b-0"
             >
-              <p className="font-sans text-[10px] uppercase text-[#959597]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 {label}
               </p>
               <div className="max-w-[65%] text-right">
-                <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+                <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                   {value}
                 </p>
                 {label === "Due" && overdueHint ? (
-                  <p className="mt-1 font-sans text-[10px] uppercase text-[#FF6B6B]">
+                  <p className="mt-1 font-sans text-[12px] uppercase text-[#FF6B6B]">
                     {overdueHint}
                   </p>
                 ) : null}
                 {label === "Linked Quote" && task.quote ? (
-                  <p className="mt-1 font-sans text-[9px] uppercase leading-snug text-[#959597]">
+                  <p className="mt-1 font-sans text-[12px] uppercase leading-snug text-[#71717B]">
                     Pinned to V{task.quote.revision ?? 1}. If the quote is
                     revised, this task keeps referencing that version unless
                     re-pinned.
@@ -221,10 +221,10 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
         </div>
         {task.notes ? (
           <div className="mt-5">
-            <p className="font-sans text-[10px] uppercase text-[#959597]">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
               Notes
             </p>
-            <p className="mt-1.5 font-sans text-[12px] uppercase leading-relaxed text-[#FDFDFF]">
+            <p className="mt-1.5 font-sans text-[13px] uppercase leading-relaxed text-[#E4E4E7]">
               {task.notes}
             </p>
           </div>
@@ -235,7 +235,7 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
               href={task.attachmentUrl}
               target="_blank"
               rel="noreferrer"
-              className="font-sans text-[12px] uppercase text-[#FDFDFF] underline"
+              className="font-sans text-[13px] uppercase text-[#E4E4E7] underline"
             >
               {task.attachmentFileName || "Attachment"}
             </a>
@@ -243,12 +243,12 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
         ) : null}
         {task.salesActivityId ? (
           <div className="mt-5">
-            <p className="font-sans text-[10px] uppercase text-[#959597]">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
               Created From
             </p>
             <Link
               href={`/crm/sales/${task.salesActivityId}`}
-              className="mt-1.5 inline-block font-sans text-[12px] uppercase text-[#7EB6FF] underline underline-offset-2"
+              className="mt-1.5 inline-block font-sans text-[13px] uppercase text-[#7EB6FF] underline underline-offset-2"
             >
               {task.salesActivity?.activityCode ?? "Sales Activity"}
               {task.salesActivity?.type

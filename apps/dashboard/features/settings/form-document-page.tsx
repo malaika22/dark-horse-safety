@@ -18,24 +18,24 @@ export function FormDocumentPage({ id }: { id: string }) {
 
   if (!doc) {
     return (
-      <div className="overflow-x-hidden bg-shell p-3 sm:p-6">
-        <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">Loading form...</p>
+      <div className="overflow-x-hidden bg-[#09090B] p-5">
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">Loading form...</p>
       </div>
     );
   }
 
   return (
-    <div className="overflow-x-hidden bg-shell p-3 sm:p-6">
-      <button type="button" onClick={() => router.back()} className="mb-4 rounded-md bg-[#2A2A2A] px-3 py-1.5 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+    <div className="overflow-x-hidden bg-[#09090B] p-5">
+      <button type="button" onClick={() => router.back()} className="mb-4 rounded-md bg-[#18181B] px-3 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
         ← Back
       </button>
-      <article className="rounded-xl border border-[#2A2A2A] bg-[#141416] p-5 sm:p-8">
+      <article className="rounded-lg border-[0.5px] border-[#18181B] bg-[#141416] p-5 sm:p-8">
         <div className="mb-4 flex items-center gap-2">
-          <span className="inline-flex h-7 w-7 items-center justify-center rounded bg-[#8B1E1E] font-sans text-[10px] font-[590] text-white">DH</span>
-          <p className="font-sans text-[11px] uppercase tracking-[0.08em] text-[#FDFDFF]">Dark Horse Display</p>
+          <span className="inline-flex h-7 w-7 items-center justify-center rounded bg-[#8B1E1E] font-sans text-[12px] font-[590] text-white">DH</span>
+          <p className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#E4E4E7]">Dark Horse Display</p>
         </div>
-        <h1 className="font-sans text-[20px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">{doc.title}</h1>
-        <p className="mt-1 font-sans text-[12px] text-[#959597]">{doc.kicker}</p>
+        <h1 className="font-sans text-[20px] font-[590] uppercase text-[#E4E4E7]">{doc.title}</h1>
+        <p className="mt-1 font-sans text-[13px] text-[#71717B]">{doc.kicker}</p>
         <div className="mt-6 space-y-6">
           {doc.sections.map((section, index) => (
             <SectionView key={`${section.kind}-${index}`} section={section} />
@@ -50,13 +50,13 @@ function SectionView({ section }: { section: FormDocument["sections"][number] })
   if (section.kind === "fields") {
     const columns = section.columns === 2 ? "sm:grid-cols-2" : "sm:grid-cols-2 lg:grid-cols-3";
     return (
-      <section className="border-t border-[#2A2A2A] pt-4">
-        {section.title ? <p className="mb-4 font-sans text-[12px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">{section.title}</p> : null}
+      <section className="border-t-[0.5px] border-[#18181B] pt-4">
+        {section.title ? <p className="mb-4 font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">{section.title}</p> : null}
         <div className={`grid gap-x-8 gap-y-4 ${columns}`}>
           {section.fields.map((field, fieldIndex) => (
             <div key={`${field.label}-${fieldIndex}`}>
-              <p className="font-sans text-[10px] uppercase tracking-[0.04em] text-[#6F6F72]">{field.label}</p>
-              <p className="mt-1 font-sans text-[13px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">{field.value}</p>
+              <p className="font-sans text-[12px] uppercase tracking-[0.04em] text-[#71717B]">{field.label}</p>
+              <p className="mt-1 font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">{field.value}</p>
             </div>
           ))}
         </div>
@@ -65,14 +65,14 @@ function SectionView({ section }: { section: FormDocument["sections"][number] })
   }
   if (section.kind === "table") {
     return (
-      <section className="border-t border-[#2A2A2A] pt-4">
-        {section.title ? <p className="mb-3 font-sans text-[12px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">{section.title}</p> : null}
+      <section className="border-t-[0.5px] border-[#18181B] pt-4">
+        {section.title ? <p className="mb-3 font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">{section.title}</p> : null}
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] border-collapse text-left">
             <thead>
               <tr>
                 {section.columns.map((column, columnIndex) => (
-                  <th key={`${column}-${columnIndex}`} className="border-b border-[#2A2A2A] px-2 py-2 font-sans text-[10px] font-normal uppercase text-[#959597]">{column}</th>
+                  <th key={`${column}-${columnIndex}`} className="border-b-[0.5px] border-[#18181B] px-2 py-2 font-sans text-[12px] font-normal uppercase text-[#71717B]">{column}</th>
                 ))}
               </tr>
             </thead>
@@ -80,7 +80,7 @@ function SectionView({ section }: { section: FormDocument["sections"][number] })
               {section.rows.map((row, rowIndex) => (
                 <tr key={rowIndex}>
                   {row.map((cell, cellIndex) => (
-                    <td key={cellIndex} className="border-b border-[#2A2A2A] px-2 py-2 font-sans text-[12px] uppercase text-[#FDFDFF] whitespace-pre-line">{cell}</td>
+                    <td key={cellIndex} className="border-b-[0.5px] border-[#18181B] px-2 py-2 font-sans text-[13px] uppercase text-[#E4E4E7] whitespace-pre-line">{cell}</td>
                   ))}
                 </tr>
               ))}
@@ -92,11 +92,11 @@ function SectionView({ section }: { section: FormDocument["sections"][number] })
   }
   if (section.kind === "pictures") {
     return (
-      <section className="border-t border-[#2A2A2A] pt-4">
-        {section.title ? <p className="mb-3 font-sans text-[12px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">{section.title}</p> : null}
+      <section className="border-t-[0.5px] border-[#18181B] pt-4">
+        {section.title ? <p className="mb-3 font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">{section.title}</p> : null}
         <div className="flex flex-wrap gap-3">
           {Array.from({ length: section.count }, (_, index) => (
-            <div key={index} className="flex h-16 w-16 items-center justify-center rounded-md bg-[#2A2A2A] text-center font-sans text-[9px] uppercase text-[#959597]">
+            <div key={index} className="flex h-16 w-16 items-center justify-center rounded-md bg-[#18181B] text-center font-sans text-[12px] uppercase text-[#71717B]">
               Picture #{index + 1}
             </div>
           ))}
@@ -106,16 +106,16 @@ function SectionView({ section }: { section: FormDocument["sections"][number] })
   }
   if (section.kind === "checks") {
     return (
-      <section className="border-t border-[#2A2A2A] pt-4">
-        <p className="mb-3 font-sans text-[12px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">{section.title}</p>
+      <section className="border-t-[0.5px] border-[#18181B] pt-4">
+        <p className="mb-3 font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">{section.title}</p>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {section.columns.map((column) => (
             <div key={column.title}>
-              <p className="font-sans text-[11px] font-[590] uppercase text-[#FDFDFF]">{column.title}</p>
-              {column.status ? <p className="font-sans text-[10px] uppercase text-[#86EFAC]">{column.status}</p> : null}
+              <p className="font-sans text-[12px] font-[590] uppercase text-[#E4E4E7]">{column.title}</p>
+              {column.status ? <p className="font-sans text-[12px] uppercase text-[#05DF72]">{column.status}</p> : null}
               <ul className="mt-2 space-y-1">
                 {column.items.map((item) => (
-                  <li key={item} className="font-sans text-[11px] uppercase text-[#C8C8CC]">{item}</li>
+                  <li key={item} className="font-sans text-[12px] uppercase text-[#E4E4E7]">{item}</li>
                 ))}
               </ul>
             </div>
@@ -126,17 +126,17 @@ function SectionView({ section }: { section: FormDocument["sections"][number] })
   }
   if (section.kind === "note") {
     return (
-      <section className="border-t border-[#2A2A2A] pt-4">
-        {section.label ? <p className="font-sans text-[10px] uppercase tracking-[0.04em] text-[#6F6F72]">{section.label}</p> : null}
-        <p className={`mt-1 max-w-3xl font-sans uppercase leading-relaxed text-[#FDFDFF] ${section.label ? "text-[12px]" : "ml-auto text-right text-[18px] font-[590]"}`}>{section.value}</p>
+      <section className="border-t-[0.5px] border-[#18181B] pt-4">
+        {section.label ? <p className="font-sans text-[12px] uppercase tracking-[0.04em] text-[#71717B]">{section.label}</p> : null}
+        <p className={`mt-1 max-w-3xl font-sans uppercase leading-relaxed text-[#E4E4E7] ${section.label ? "text-[13px]" : "ml-auto text-right text-[18px] font-[590]"}`}>{section.value}</p>
       </section>
     );
   }
   return (
-    <div className="flex justify-end border-t border-[#2A2A2A] pt-4">
+    <div className="flex justify-end border-t-[0.5px] border-[#18181B] pt-4">
       <div className="text-right">
-        <p className="font-serif text-[28px] italic text-[#FDFDFF]">{section.name}</p>
-        <p className="font-sans text-[10px] uppercase tracking-[0.04em] text-[#959597]">{section.role}</p>
+        <p className="font-serif text-[28px] italic text-[#E4E4E7]">{section.name}</p>
+        <p className="font-sans text-[12px] uppercase tracking-[0.04em] text-[#71717B]">{section.role}</p>
       </div>
     </div>
   );

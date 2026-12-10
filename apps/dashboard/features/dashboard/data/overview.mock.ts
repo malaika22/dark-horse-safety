@@ -93,7 +93,7 @@ export const CREW_STATUS_LEGEND: {
   { status: "blocked", label: "Blocked", color: "#FF4D4D" },
   { status: "offline", label: "Offline", color: "#FF9500" },
   { status: "on-call", label: "On call", color: "#3B82F6" },
-  { status: "off", label: "Off", color: "#959597" },
+  { status: "off", label: "Off", color: "#71717B" },
 ];
 
 export const LIVE_CREW: {
@@ -236,7 +236,7 @@ const fleetStatusColor: Record<FleetVehicleStatus, string> = {
   active: "#22C55E",
   blocked: "#FF4D4D",
   offline: "#FF9500",
-  off: "#959597",
+  off: "#71717B",
 };
 
 export function fleetVehicleColor(status: FleetVehicleStatus) {
@@ -265,7 +265,7 @@ export const MOBILE_SYNC_SUMMARY: {
   { label: "Up to date", count: 8, kind: "uptodate", color: "#22C55E" },
   { label: "Failed", count: 2, kind: "failed", color: "#FF4D4D" },
   { label: "Queued", count: 4, kind: "queued", color: "#FF9500" },
-  { label: "Offline", count: 1, kind: "offline", color: "#959597" },
+  { label: "Offline", count: 1, kind: "offline", color: "#71717B" },
 ];
 
 export const MOBILE_SYNC_ROWS = [

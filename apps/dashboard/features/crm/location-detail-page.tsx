@@ -126,7 +126,7 @@ function GlassBtn({
   href?: string;
   className?: string;
 }) {
-  const cls = `inline-flex h-8 items-center rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3.5 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] transition-colors hover:bg-white/5 disabled:pointer-events-none disabled:opacity-40 ${className ?? ""}`;
+  const cls = `inline-flex h-8 items-center rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3.5 font-sans text-[12px] font-normal uppercase text-[#E4E4E7] transition-colors hover:bg-[#27272A] disabled:pointer-events-none disabled:opacity-40 ${className ?? ""}`;
   if (href)
     return (
       <Link href={href} className={cls}>
@@ -151,10 +151,10 @@ function DetailPair({
 }) {
   return (
     <div className="min-w-0">
-      <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+      <p className="font-sans text-[12px] uppercase text-[#71717B]">
         {label}
       </p>
-      <div className="mt-1.5 flex min-w-0 items-center gap-2 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <div className="mt-1.5 flex min-w-0 items-center gap-2 font-sans text-[13px] uppercase text-[#E4E4E7]">
         <span className="min-w-0 truncate">{value}</span>
         {trailing}
       </div>
@@ -173,12 +173,12 @@ function RelatedRow({
 }) {
   return (
     <div className="flex items-start justify-between gap-4 py-2">
-      <span className="shrink-0 font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+      <span className="shrink-0 font-sans text-[12px] uppercase text-[#71717B]">
         {label}
       </span>
       <span
-        className={`min-w-0 text-right font-sans text-[11px] uppercase tracking-[-0.02em] ${
-          valueClassName ?? "text-[#FDFDFF]"
+        className={`min-w-0 text-right font-sans text-[12px] uppercase ${
+          valueClassName ?? "text-[#E4E4E7]"
         }`}
       >
         {value}
@@ -202,17 +202,17 @@ function SectionCard({
 }) {
   return (
     <div
-      className={`flex flex-col overflow-hidden rounded-xl border border-[#2D2D30] bg-panel ${className ?? ""}`}
+      className={`flex flex-col overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-panel ${className ?? ""}`}
     >
       <div className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
-        <p className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#959597]">
+        <p className="font-sans text-[12px] font-normal uppercase text-[#71717B]">
           {title}
         </p>
         {trailing}
       </div>
       <div className="flex-1 px-4 pb-4 sm:px-5">{children}</div>
       {footer ? (
-        <div className="border-t border-[#2D2D30] px-4 py-3 sm:px-5">{footer}</div>
+        <div className="border-t-[0.5px] border-[#27272A] px-4 py-3 sm:px-5">{footer}</div>
       ) : null}
     </div>
   );
@@ -278,7 +278,7 @@ function SiteLocationMap({
   const top = pin ? `${pin.y}%` : "48%";
 
   return (
-    <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg border border-[#2D2D30] bg-[#141414]">
+    <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#141414]">
       <div
         className="absolute inset-0 opacity-40"
         style={{
@@ -288,7 +288,7 @@ function SiteLocationMap({
         }}
       />
       <div
-        className="absolute h-[42%] w-[42%] -translate-x-1/2 -translate-y-1/2 rounded-full border border-dashed border-[#3B82F6]/80"
+        className="absolute h-[42%] w-[42%] -translate-x-1/2 -translate-y-1/2 rounded-full border-[0.5px] border-dashed border-[#3B82F6]/80"
         style={{ left, top }}
       />
       <div
@@ -296,7 +296,7 @@ function SiteLocationMap({
         style={{ left, top }}
       />
       <span
-        className="absolute -translate-x-1/2 font-sans text-[9px] font-[510] uppercase tracking-[-0.02em] text-[#93C5FD]"
+        className="absolute -translate-x-1/2 font-sans text-[12px] font-normal uppercase text-[#93C5FD]"
         style={{ left: `calc(${left} + 18%)`, top: `calc(${top} - 18%)` }}
       >
         {radiusLabel} Geofence
@@ -652,7 +652,7 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
       ? { label: "Site Override", className: "bg-[#1E3A5F] text-[#93C5FD]" }
       : ruleSource === "CUSTOMER_DEFAULT"
         ? { label: "Customer Default", className: "bg-[#3B1F5C] text-[#D8B4FE]" }
-        : { label: "System Default", className: "bg-[#2A2A2A] text-[#A1A1AA]" };
+        : { label: "System Default", className: "bg-[#18181B] text-[#A1A1AA]" };
 
   return (
     <CrmDetailStateGate
@@ -665,7 +665,7 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
       onRetry={() => setReloadKey((k) => k + 1)}
     >
       {location ? (
-        <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:p-5">
+        <div className="space-y-4 overflow-x-hidden bg-shell p-5">
           <div className="flex flex-wrap items-center gap-2">
             <GlassBtn
               className={!prevId ? "pointer-events-none opacity-40" : undefined}
@@ -676,7 +676,7 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
               Previous
             </GlassBtn>
             {showingLabel ? (
-              <span className="inline-flex h-8 items-center rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3.5 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+              <span className="inline-flex h-8 items-center rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3.5 font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
                 {showingLabel}
               </span>
             ) : null}
@@ -692,7 +692,7 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
 
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <h1 className="font-sans text-[18px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[22px]">
+              <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">
                 {location.name}
               </h1>
               <button
@@ -700,7 +700,7 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
                 type="button"
                 aria-label="Site actions"
                 onClick={() => setTitleMenuOpen((o) => !o)}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#959597] transition-colors hover:bg-white/5 hover:text-[#FDFDFF]"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#71717B] transition-colors hover:bg-[#27272A] hover:text-[#E4E4E7]"
               >
                 <ChevronDownIcon />
               </button>
@@ -774,10 +774,10 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
                   key={t.id}
                   type="button"
                   onClick={() => setTab(t.id)}
-                  className={`rounded-lg px-3.5 py-2 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] transition-colors ${
+                  className={`rounded-lg px-3.5 py-2 font-sans text-[12px] font-normal uppercase transition-colors ${
                     active
-                      ? "bg-[#FDFDFF] text-[#0D0D0D]"
-                      : "border border-[#2D2D30] bg-[#1A1A1A] text-[#959597] hover:bg-white/5 hover:text-[#FDFDFF]"
+                      ? "bg-[#E4E4E7] text-[#0D0D0D]"
+                      : "border-[0.5px] border-[#27272A] bg-[#18181B] text-[#71717B] hover:bg-[#27272A] hover:text-[#E4E4E7]"
                   }`}
                 >
                   {t.label}
@@ -794,7 +794,7 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
             >
               {statusLabel(location.status)}
             </DashboardBadge>
-            <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
               {location.customer?.name ?? "—"}
               <span aria-hidden> (Customer)</span>
             </p>
@@ -805,14 +805,14 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
               <div className="space-y-4">
                 <SectionCard title="Site Details">
                   <div className="mb-5 flex items-center gap-3">
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#2A2A2A] font-sans text-[13px] font-[510] text-[#FDFDFF]">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#18181B] font-sans text-[13px] font-normal text-[#E4E4E7]">
                       {initials(location.name)}
                     </div>
                     <div className="min-w-0">
-                      <p className="font-sans text-[14px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                      <p className="font-sans text-[14px] font-normal uppercase text-[#E4E4E7]">
                         {location.name}
                       </p>
-                      <p className="mt-1 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+                      <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                         {padSubtitle}
                       </p>
                     </div>
@@ -831,7 +831,7 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
                             type="button"
                             aria-label="Copy API number"
                             onClick={() => void copyApiNumber(location.apiNumber!)}
-                            className="text-[#959597] transition-colors hover:text-[#FDFDFF]"
+                            className="text-[#71717B] transition-colors hover:text-[#E4E4E7]"
                           >
                             <CopyIcon />
                           </button>
@@ -883,7 +883,7 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
                         <button
                           type="button"
                           onClick={() => setTab("activity")}
-                          className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] hover:opacity-70"
+                          className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7] hover:opacity-70"
                         >
                           + {moreActivityCount} More
                         </button>
@@ -891,7 +891,7 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
                         <button
                           type="button"
                           onClick={() => setTab("activity")}
-                          className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#959597] hover:text-[#FDFDFF]"
+                          className="font-sans text-[12px] font-normal uppercase text-[#71717B] hover:text-[#E4E4E7]"
                         >
                           View Activity
                         </button>
@@ -899,7 +899,7 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
                     }
                   >
                     {recentPreview.length === 0 ? (
-                      <p className="font-sans text-[11px] uppercase text-[#959597]">
+                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
                         No activity logged yet
                       </p>
                     ) : (
@@ -916,7 +916,7 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
                             <li key={a.id}>
                               <Link
                                 href={`/crm/sales/${a.id}`}
-                                className="font-sans text-[11px] uppercase leading-relaxed tracking-[-0.02em] text-[#959597] transition-colors hover:text-[#FDFDFF]"
+                                className="font-sans text-[12px] uppercase leading-relaxed text-[#71717B] transition-colors hover:text-[#E4E4E7]"
                               >
                                 {bits.join(" · ")}
                               </Link>
@@ -936,7 +936,7 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
                             value={noteDraft}
                             onChange={(e) => setNoteDraft(e.target.value)}
                             rows={3}
-                            className="w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none focus:border-[#3E3E3E]"
+                            className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none focus:border-[#27272A]"
                             placeholder="Add a note…"
                           />
                           <div className="flex gap-2">
@@ -960,7 +960,7 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
                         <button
                           type="button"
                           onClick={() => setAddingNote(true)}
-                          className="inline-flex h-8 items-center rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3.5 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] transition-colors hover:bg-white/5"
+                          className="inline-flex h-8 items-center rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3.5 font-sans text-[12px] font-normal uppercase text-[#E4E4E7] transition-colors hover:bg-[#27272A]"
                         >
                           + Add Note
                         </button>
@@ -968,11 +968,11 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
                     }
                   >
                     {location.accessNotes?.trim() ? (
-                      <p className="whitespace-pre-wrap font-sans text-[11px] uppercase leading-relaxed tracking-[-0.02em] text-[#FDFDFF]">
+                      <p className="whitespace-pre-wrap font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]">
                         {location.accessNotes}
                       </p>
                     ) : (
-                      <p className="font-sans text-[11px] uppercase text-[#959597]">
+                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
                         No notes on file
                       </p>
                     )}
@@ -988,7 +988,7 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
                     longitude={location.longitude}
                     radiusLabel={radiusLabel}
                   />
-                  <div className="mt-4 space-y-1 border-t border-[#2D2D30] pt-3">
+                  <div className="mt-4 space-y-1 border-t-[0.5px] border-[#27272A] pt-3">
                     <RelatedRow
                       label="Coordinates"
                       value={
@@ -1016,7 +1016,7 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
                   title="GPS Rule · Resolved"
                   trailing={
                     <span
-                      className={`inline-flex rounded-md px-2 py-0.5 font-sans text-[10px] font-[510] uppercase tracking-[-0.02em] ${sourceBadge.className}`}
+                      className={`inline-flex rounded-md px-2 py-0.5 font-sans text-[12px] font-normal uppercase ${sourceBadge.className}`}
                     >
                       {sourceBadge.label}
                     </span>
@@ -1059,21 +1059,21 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
                   {routeRule?.id ? (
                     <Link
                       href={`/crm/route-rules/${routeRule.id}/edit`}
-                      className="mt-4 inline-flex items-center gap-1 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#4ADE80] hover:opacity-80"
+                      className="mt-4 inline-flex items-center gap-1 font-sans text-[12px] font-normal uppercase text-[#4ADE80] hover:opacity-80"
                     >
                       Edit Rule <ChevronRightIcon />
                     </Link>
                   ) : (
                     <Link
                       href="/crm/route-rules/new"
-                      className="mt-4 inline-flex items-center gap-1 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#4ADE80] hover:opacity-80"
+                      className="mt-4 inline-flex items-center gap-1 font-sans text-[12px] font-normal uppercase text-[#4ADE80] hover:opacity-80"
                     >
                       Create Rule <ChevronRightIcon />
                     </Link>
                   )}
                   {flagInsight ? (
-                    <div className="mt-4 rounded-lg border border-[#8B6914]/60 bg-[#1C160C] px-3 py-3">
-                      <p className="font-sans text-[11px] uppercase leading-relaxed tracking-[-0.02em] text-[#E8C07A]">
+                    <div className="mt-4 rounded-lg border-[0.5px] border-[#8B6914]/60 bg-[#1C160C] px-3 py-3">
+                      <p className="font-sans text-[12px] uppercase leading-relaxed text-[#E8C07A]">
                         {flagInsight.message}
                       </p>
                       <DashboardToolbarButton
@@ -1105,12 +1105,12 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
               <CrmEmptyTabState title="No Activity" description="No sales activity for this customer yet." />
             ) : (
               <SectionCard title={`Activity · ${activityTotal} Entries`}>
-                <ul className="divide-y divide-[#2D2D30]">
+                <ul className="divide-y divide-[#27272A]">
                   {activities.map((a) => (
                     <li key={a.id} className="py-3">
                       <Link
                         href={`/crm/sales/${a.id}`}
-                        className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] hover:opacity-80"
+                        className="font-sans text-[12px] uppercase text-[#E4E4E7] hover:opacity-80"
                       >
                         {[
                           a.activityCode,
@@ -1136,12 +1136,12 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
               <CrmEmptyTabState title="No Quotes" description="No quotes for this customer yet." />
             ) : (
               <SectionCard title={`Quotes · ${quotes.length}`}>
-                <ul className="divide-y divide-[#2D2D30]">
+                <ul className="divide-y divide-[#27272A]">
                   {quotes.map((q) => (
                     <li key={q.id} className="py-3">
                       <Link
                         href={`/crm/quotes/${q.id}`}
-                        className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] hover:opacity-80"
+                        className="font-sans text-[12px] uppercase text-[#E4E4E7] hover:opacity-80"
                       >
                         {[q.quoteNumber, q.status, q.customer?.name]
                           .filter(Boolean)
@@ -1164,12 +1164,12 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
               />
             ) : (
               <SectionCard title={`Work Orders · ${workOrders.length}`}>
-                <ul className="divide-y divide-[#2D2D30]">
+                <ul className="divide-y divide-[#27272A]">
                   {workOrders.map((w) => (
                     <li key={w.id} className="py-3">
                       <Link
                         href={`/operations/work-orders/${w.id}`}
-                        className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] hover:opacity-80"
+                        className="font-sans text-[12px] uppercase text-[#E4E4E7] hover:opacity-80"
                       >
                         {[
                           w.code,

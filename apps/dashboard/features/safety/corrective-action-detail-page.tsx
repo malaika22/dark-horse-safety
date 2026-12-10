@@ -47,17 +47,17 @@ export function CorrectiveActionDetailPage() {
 
   if (!row) {
     return (
-      <div className="overflow-x-hidden bg-shell p-3 sm:p-6">
-        <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">Loading corrective action...</p>
+      <div className="overflow-x-hidden bg-[#09090B] p-5">
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">Loading corrective action...</p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
-        <h1 className="font-sans text-[18px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[22px]">{row.id} · {row.description}</h1>
-        <p className="text-xs uppercase text-[#959597]">Incident {row.sourceRef} · {row.equipment} · owner {row.owner}</p>
+        <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">{row.id} · {row.description}</h1>
+        <p className="text-xs uppercase text-[#71717B]">Incident {row.sourceRef} · {row.equipment} · owner {row.owner}</p>
         <div className="mt-2 flex gap-2">
           <DashboardBadge variant={row.status === "CLOSED" ? "success" : "warning"}>{row.status}</DashboardBadge>
           {row.status !== "CLOSED" ? <DashboardBadge variant="operations">Awaiting verification</DashboardBadge> : null}
@@ -67,8 +67,8 @@ export function CorrectiveActionDetailPage() {
         <div className="space-y-4">
           <DashboardPanel className="space-y-2 p-4">
             <h3 className="text-xs uppercase text-white">Summary</h3>
-            <p className="text-sm text-[#FDFDFF]">{row.summary}</p>
-            <p className="text-xs text-[#959597]">{row.sourceRef} · source record</p>
+            <p className="text-sm text-[#E4E4E7]">{row.summary}</p>
+            <p className="text-xs text-[#71717B]">{row.sourceRef} · source record</p>
             <button type="button" className="text-xs uppercase text-[#E6D7A2]" onClick={() => router.push("/safety/incidents/INC-4403")}>View incident</button>
             <p className="text-sm text-white">{row.equipment}</p>
             <p className="text-sm text-white">{row.owner} · owner</p>
@@ -76,21 +76,21 @@ export function CorrectiveActionDetailPage() {
           </DashboardPanel>
           <DashboardPanel className="space-y-2 p-4">
             <h3 className="text-xs uppercase text-white">Completion evidence · Jun 13</h3>
-            <p className="text-sm text-[#FDFDFF]">{row.note || "No completion note yet."}</p>
-            {row.evidence.map((file) => <div key={file.name}><p className="text-sm text-white">{file.name}</p><p className="text-[11px] text-[#959597]">{file.meta}</p></div>)}
+            <p className="text-sm text-[#E4E4E7]">{row.note || "No completion note yet."}</p>
+            {row.evidence.map((file) => <div key={file.name}><p className="text-sm text-white">{file.name}</p><p className="text-[12px] text-[#71717B]">{file.meta}</p></div>)}
           </DashboardPanel>
           <DashboardPanel className="p-4">
             <h3 className="text-xs uppercase text-white">Effectiveness review · after closure</h3>
             <p className="mt-2 text-sm text-white">30 days after closure</p>
             <DashboardBadge variant="operations">Not started</DashboardBadge>
-            <p className="mt-2 text-xs text-[#959597]">No repeat sensor faults on {row.equipment.split("·")[0]} and no related incidents</p>
+            <p className="mt-2 text-xs text-[#71717B]">No repeat sensor faults on {row.equipment.split("·")[0]} and no related incidents</p>
           </DashboardPanel>
         </div>
         <div className="space-y-4">
           <DashboardPanel className="space-y-2 p-4">
             <h3 className="text-xs uppercase text-white">Verification · second person</h3>
-            <div className="rounded-md border border-[#6B5520] bg-[#3A3018] px-3 py-2 text-[11px] uppercase text-[#E6D7A2]">A corrective action closed by its owner is not verified. {row.owner} can't verify {row.id}</div>
-            <p className="text-[11px] uppercase text-[#959597]">Eligible: S. Nguyen · D. Reed · R. Crowford</p>
+            <div className="rounded-md border-[0.5px] border-[#6B5520] bg-[#3A3018] px-3 py-2 text-[12px] uppercase text-[#E6D7A2]">A corrective action closed by its owner is not verified. {row.owner} can't verify {row.id}</div>
+            <p className="text-[12px] uppercase text-[#71717B]">Eligible: S. Nguyen · D. Reed · R. Crowford</p>
             <DashboardSelectField label="Verifier" placeholder="CHOOSE VERIFIER" value={verifier} onChange={(event) => setVerifier(event.target.value)} options={VERIFIERS.filter((value) => !value.startsWith(row.owner)).map((value) => ({ value, label: value }))} />
             <div className="flex gap-2">
               <DashboardToolbarButton onClick={() => safetyRecordsApi.rejectAction(row.id).then((res) => setRow(res.data)).catch((error) => toastApiError(error))}>Reject</DashboardToolbarButton>
@@ -99,13 +99,13 @@ export function CorrectiveActionDetailPage() {
           </DashboardPanel>
           <DashboardPanel className="p-4">
             <h3 className="text-xs uppercase text-white">Closure</h3>
-            <p className="mt-2 text-sm text-[#959597]">{row.status === "CLOSED" ? row.due : "— closure date · set when verified"}</p>
-            <p className="text-sm text-[#959597]">{row.status === "CLOSED" ? row.owner : "— closed by"}</p>
+            <p className="mt-2 text-sm text-[#71717B]">{row.status === "CLOSED" ? row.due : "— closure date · set when verified"}</p>
+            <p className="text-sm text-[#71717B]">{row.status === "CLOSED" ? row.owner : "— closed by"}</p>
           </DashboardPanel>
           <DashboardPanel className="space-y-2 p-4">
             <h3 className="text-xs uppercase text-white">History</h3>
-            {row.history.map((item) => <div key={item.text}><p className="text-sm text-white">{item.text}</p><p className="text-[11px] text-[#959597]">{item.meta}</p></div>)}
-            <p className="text-[11px] uppercase text-[#E0B15A]">Awaiting second-person verification</p>
+            {row.history.map((item) => <div key={item.text}><p className="text-sm text-white">{item.text}</p><p className="text-[12px] text-[#71717B]">{item.meta}</p></div>)}
+            <p className="text-[12px] uppercase text-[#E0B15A]">Awaiting second-person verification</p>
           </DashboardPanel>
         </div>
       </div>
@@ -115,14 +115,14 @@ export function CorrectiveActionDetailPage() {
         title={`VERIFY CLOSURE · ${row.id}`}
         footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setVerifyOpen(false)}>Cancel</DashboardToolbarButton><DashboardToolbarButton variant="primary" disabled={!verifier || ownerBlocked} onClick={verify}>Verify closure</DashboardToolbarButton></div>}
       >
-        <p className="mb-3 text-[11px] uppercase text-[#959597]">Verification needs a second person</p>
-        <label className="text-[11px] uppercase text-[#959597]">Owner</label>
-        <p className="mb-3 rounded-md bg-[#2A2A2A] px-3 py-2 text-sm text-white">{row.owner}</p>
+        <p className="mb-3 text-[12px] uppercase text-[#71717B]">Verification needs a second person</p>
+        <label className="text-[12px] uppercase text-[#71717B]">Owner</label>
+        <p className="mb-3 rounded-md bg-[#18181B] px-3 py-2 text-sm text-white">{row.owner}</p>
         <DashboardSelectField label="Verifier" value={verifier} onChange={(event) => setVerifier(event.target.value)} options={VERIFIERS.map((value) => ({ value, label: value }))} />
-        {ownerBlocked || warning ? <div className="my-3 rounded-md border border-[#6B3030] bg-[#3A1C1C] px-3 py-2 text-[11px] uppercase text-[#F3C7C7]">You own {row.id} · this wouldn't be verified. A corrective action closed by the person who owns it is not verified. Ask S. Nguyen, D. Reed or R. Crowford to verify.</div> : null}
-        <label className="text-[11px] uppercase text-[#959597]">Verification note</label>
-        <textarea value={note} onChange={(event) => setNote(event.target.value)} className="mt-1 w-full rounded-md border border-[#3E3E3E] bg-[#1A1A1A] px-3 py-2 text-sm text-white" />
-        <p className="mt-2 text-[11px] uppercase text-[#959597]">On verification the closure date is set automatically and the effectiveness review is scheduled for 30 days later.</p>
+        {ownerBlocked || warning ? <div className="my-3 rounded-md border-[0.5px] border-[#6B3030] bg-[#3A1C1C] px-3 py-2 text-[12px] uppercase text-[#F3C7C7]">You own {row.id} · this wouldn't be verified. A corrective action closed by the person who owns it is not verified. Ask S. Nguyen, D. Reed or R. Crowford to verify.</div> : null}
+        <label className="text-[12px] uppercase text-[#71717B]">Verification note</label>
+        <textarea value={note} onChange={(event) => setNote(event.target.value)} className="mt-1 w-full rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 text-sm text-white" />
+        <p className="mt-2 text-[12px] uppercase text-[#71717B]">On verification the closure date is set automatically and the effectiveness review is scheduled for 30 days later.</p>
       </DashboardModal>
     </div>
   );

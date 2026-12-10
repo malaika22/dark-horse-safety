@@ -83,7 +83,7 @@ function FilterCheckMarkIcon({ className }: { className?: string }) {
 
 function countTrailing(label: string) {
   return (
-    <span className="font-sans text-[11px] font-normal uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+    <span className="font-sans text-[12px] font-normal uppercase text-[#71717B] md:text-[13px]">
       {label}
     </span>
   );
@@ -116,14 +116,14 @@ function FilterSelectRow({
 }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <p className="min-w-0 shrink truncate font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <p className="min-w-0 shrink truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
         {label}
       </p>
       <div className="relative min-w-0 max-w-[200px] flex-1">
         <select
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="h-8 w-full appearance-none rounded-md border-0 bg-[#2A2A2A] py-0 pl-2.5 pr-8 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none"
+          className="h-8 w-full appearance-none rounded-md border-0 bg-[#18181B] py-0 pl-2.5 pr-8 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
         >
           <option value="" />
           {options.map((o) => (
@@ -132,7 +132,7 @@ function FilterSelectRow({
             </option>
           ))}
         </select>
-        <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[#FDFDFF]">
+        <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[#E4E4E7]">
           <FilterChevronIcon />
         </span>
       </div>
@@ -155,7 +155,7 @@ function FilterRangeRow({
 }) {
   return (
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-      <p className="min-w-0 shrink truncate font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <p className="min-w-0 shrink truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
         {label}
       </p>
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -163,16 +163,16 @@ function FilterRangeRow({
           type="date"
           value={from}
           onChange={(e) => onFromChange(e.target.value)}
-          className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#2A2A2A] px-2 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none sm:w-[118px] sm:flex-none"
+          className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none sm:w-[118px] sm:flex-none"
         />
-        <span className="font-sans text-[11px] text-[#FDFDFF]" aria-hidden>
+        <span className="font-sans text-[12px] text-[#E4E4E7]" aria-hidden>
           -
         </span>
         <input
           type="date"
           value={to}
           onChange={(e) => onToChange(e.target.value)}
-          className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#2A2A2A] px-2 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none sm:w-[118px] sm:flex-none"
+          className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none sm:w-[118px] sm:flex-none"
         />
       </div>
     </div>
@@ -232,17 +232,17 @@ function PricingFiltersDrawer({
         role="dialog"
         aria-modal="true"
         aria-label="Filters"
-        className="absolute inset-y-0 right-0 flex w-full max-w-[360px] flex-col border-l border-[#2D2D30] bg-[#0D0D0D] shadow-2xl"
+        className="absolute inset-y-0 right-0 flex w-full max-w-[360px] flex-col border-l-[0.5px] border-[#27272A] bg-[#0D0D0D] shadow-2xl"
       >
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#2D2D30] px-5 py-4">
-          <h2 className="font-sans text-[12px] font-[510] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[13px]">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b-[0.5px] border-[#27272A] px-5 py-4">
+          <h2 className="font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] md:text-[13px]">
             Filters
           </h2>
           <button
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#FDFDFF] transition-colors hover:bg-white/5"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#E4E4E7] transition-colors hover:bg-[#27272A]"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
               <path
@@ -289,7 +289,7 @@ function PricingFiltersDrawer({
           />
         </div>
 
-        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-[#2D2D30] px-5 py-4">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-t-[0.5px] border-[#27272A] px-5 py-4">
           <DashboardToolbarButton onClick={onClose}>
             Close
           </DashboardToolbarButton>
@@ -745,7 +745,7 @@ export function PricingRulesPage() {
       onRetry={reload}
       kpiCount={4}
     >
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-5">
+    <div className="space-y-5 overflow-x-hidden bg-shell p-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
           {kpiCells.map((cell) => (
@@ -826,7 +826,7 @@ export function PricingRulesPage() {
             <DashboardToolbarButton
               leftIcon={<DashboardToolbarIcons.Filter className="shrink-0" />}
               rightIcon={
-                <FilterCheckMarkIcon className="shrink-0 text-[#959597]" />
+                <FilterCheckMarkIcon className="shrink-0 text-[#71717B]" />
               }
               onClick={() => {
                 setDraftFilters(appliedFilters);
@@ -915,25 +915,25 @@ export function PricingRulesPage() {
               )}
             />
           </div>
-          <div className="divide-y divide-[#2D2D30] pb-1">
+          <div className="divide-y divide-[#27272A] pb-1">
             {sidePanels.rateChanges.length === 0 ? (
-              <p className="px-4 py-3 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] sm:px-5">
+              <p className="px-4 py-3 font-sans text-[12px] uppercase text-[#71717B] sm:px-5">
                 No rate changes yet
               </p>
             ) : (
               sidePanels.rateChanges.map((item) => (
                 <div key={item.id} className="px-4 py-3.5 sm:px-5">
                   <div className="flex flex-wrap items-start justify-between gap-2">
-                    <p className="min-w-0 font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                    <p className="min-w-0 font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
                       {item.label}
                     </p>
-                    <p className="shrink-0 font-sans text-[12px] uppercase tracking-[-0.02em]">
-                      <span className="text-[#959597] line-through">{item.from}</span>
-                      <span className="mx-1.5 text-[#959597]">→</span>
-                      <span className="font-[510] text-[#F5A623]">{item.to}</span>
+                    <p className="shrink-0 font-sans text-[13px] uppercase">
+                      <span className="text-[#71717B] line-through">{item.from}</span>
+                      <span className="mx-1.5 text-[#71717B]">→</span>
+                      <span className="font-normal text-[#F5A623]">{item.to}</span>
                     </p>
                   </div>
-                  <p className="mt-2 font-sans text-[10px] uppercase leading-relaxed tracking-[-0.02em] text-[#959597]">
+                  <p className="mt-2 font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
                     {[
                       item.cycle,
                       item.changedBy ? `Changed by ${item.changedBy}` : null,
@@ -959,9 +959,9 @@ export function PricingRulesPage() {
               )}
             />
           </div>
-          <div className="divide-y divide-[#2D2D30] pb-1">
+          <div className="divide-y divide-[#27272A] pb-1">
             {sidePanels.scheduleChanges.length === 0 ? (
-              <p className="px-4 py-3 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] sm:px-5">
+              <p className="px-4 py-3 font-sans text-[12px] uppercase text-[#71717B] sm:px-5">
                 No scheduled changes
               </p>
             ) : (
@@ -972,26 +972,26 @@ export function PricingRulesPage() {
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-start justify-between gap-2">
-                      <p className="min-w-0 font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                      <p className="min-w-0 font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
                         {item.customer}
                       </p>
                       {item.from && item.to ? (
-                        <p className="shrink-0 font-sans text-[12px] uppercase tracking-[-0.02em]">
-                          <span className="text-[#959597] line-through">
+                        <p className="shrink-0 font-sans text-[13px] uppercase">
+                          <span className="text-[#71717B] line-through">
                             {item.from}
                           </span>
-                          <span className="mx-1.5 text-[#959597]">→</span>
-                          <span className="font-[510] text-[#4ADE80]">
+                          <span className="mx-1.5 text-[#71717B]">→</span>
+                          <span className="font-normal text-[#4ADE80]">
                             {item.to}
                           </span>
                         </p>
                       ) : (
-                        <p className="shrink-0 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                        <p className="shrink-0 font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
                           Effective {item.effective}
                         </p>
                       )}
                     </div>
-                    <p className="mt-2 font-sans text-[10px] uppercase leading-relaxed tracking-[-0.02em] text-[#959597]">
+                    <p className="mt-2 font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
                       {[
                         item.cycle,
                         item.scheduledBy

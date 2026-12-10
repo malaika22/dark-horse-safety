@@ -48,7 +48,7 @@ export function QuotePreviewPage({ quoteId }: { quoteId: string }) {
   if (!quote) {
     return (
       <div className="space-y-4 bg-shell p-6">
-        <p className="text-sm text-[#959597]">Quote not found</p>
+        <p className="text-sm text-[#71717B]">Quote not found</p>
         <Link href="/crm/quotes">
           <DashboardToolbarButton>Back to Quotes</DashboardToolbarButton>
         </Link>

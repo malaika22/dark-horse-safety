@@ -22,7 +22,7 @@ import { downloadCsv, fleetBadgeTone } from "./fleet-ui";
 import { OpsLoadFailedState, OpsLoadingListState } from "@/features/operations/operations-states";
 
 const fieldClass =
-  "h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none";
+  "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none";
 
 export function UnaccountedPage() {
   const router = useRouter();
@@ -138,36 +138,36 @@ export function UnaccountedPage() {
         header: "Asset",
         cell: (row) => (
           <div>
-            <div className="font-sans text-[11px] uppercase text-[#FDFDFF]">{row.assetLabel}</div>
-            <div className="font-sans text-[10px] uppercase text-[#8EB4FF]">{row.assetCode}</div>
+            <div className="font-sans text-[12px] uppercase text-[#E4E4E7]">{row.assetLabel}</div>
+            <div className="font-sans text-[12px] uppercase text-[#8EB4FF]">{row.assetCode}</div>
           </div>
         ),
       },
       {
         id: "value",
         header: "Replacement Value",
-        cell: (row) => <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">{row.valueLabel}</span>,
+        cell: (row) => <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">{row.valueLabel}</span>,
       },
       {
         id: "truck",
         header: "Last Known Truck",
-        cell: (row) => <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">{row.lastTruck ?? "—"}</span>,
+        cell: (row) => <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">{row.lastTruck ?? "—"}</span>,
       },
       {
         id: "holder",
         header: "Last Holder",
-        cell: (row) => <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">{row.lastHolder ?? "—"}</span>,
+        cell: (row) => <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">{row.lastHolder ?? "—"}</span>,
       },
       {
         id: "marked",
         header: "Marked Missing On",
-        cell: (row) => <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">{row.markedOn ?? "—"}</span>,
+        cell: (row) => <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">{row.markedOn ?? "—"}</span>,
       },
       {
         id: "window",
         header: "Locate Window",
         cell: (row) => (
-          <span className={row.daysLeft < 0 ? "font-sans text-[11px] uppercase text-[#FF8A9A]" : "font-sans text-[11px] uppercase text-[#E8C547]"}>
+          <span className={row.daysLeft < 0 ? "font-sans text-[12px] uppercase text-[#FF8A9A]" : "font-sans text-[12px] uppercase text-[#E8C547]"}>
             {row.locateLabel}
           </span>
         ),
@@ -239,9 +239,9 @@ export function UnaccountedPage() {
   const quarter = `Q${Math.floor(new Date().getMonth() / 3) + 1}`;
 
   return (
-    <div className="space-y-4 bg-shell p-3 sm:space-y-5 sm:p-5">
+    <div className="space-y-5 bg-[#09090B] p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-sans text-[18px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF] md:text-[22px]">
+        <h1 className="font-sans text-[18px] font-[590] uppercase text-[#E4E4E7] md:text-[22px]">
           Unaccounted Equipment
         </h1>
         <DashboardToolbarButton variant="primary" onClick={() => setReportOpen(true)}>
@@ -281,7 +281,7 @@ export function UnaccountedPage() {
         widthClassName="max-w-lg"
         footer={
           <div className="flex items-center justify-between">
-            <button type="button" className="font-sans text-[11px] uppercase text-[#959597]" onClick={() => setChargeRow(null)}>
+            <button type="button" className="font-sans text-[12px] uppercase text-[#71717B]" onClick={() => setChargeRow(null)}>
               Cancel
             </button>
             <DashboardToolbarButton variant="primary" disabled={busy} onClick={() => void submitCharge()}>
@@ -292,11 +292,11 @@ export function UnaccountedPage() {
       >
         {chargeRow ? (
           <div className="space-y-4">
-            <p className="font-sans text-[11px] uppercase text-[#959597]">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
               {chargeRow.assetCode} · {chargeRow.assetLabel} · {chargeRow.valueLabel} · {chargeRow.lastHolder ?? "Unassigned"}
             </p>
             <label className="block">
-              <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">Asset / Value / Technician</span>
+              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Asset / Value / Technician</span>
               <input
                 readOnly
                 className={fieldClass}
@@ -304,19 +304,19 @@ export function UnaccountedPage() {
               />
             </label>
             <div>
-              <p className="mb-1.5 font-sans text-[10px] uppercase text-[#959597]">Deduction method</p>
+              <p className="mb-1.5 font-sans text-[12px] uppercase text-[#71717B]">Deduction method</p>
               {([
                 ["BONUS", `Deduct from ${quarter} bonus`],
                 ["PAY", "Deduct from pay"],
               ] as const).map(([value, label]) => (
-                <label key={value} className="mb-2 flex items-center gap-2 rounded-lg border border-[#2D2D30] px-3 py-2 font-sans text-[11px] uppercase text-[#FDFDFF]">
+                <label key={value} className="mb-2 flex items-center gap-2 rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">
                   <input type="checkbox" checked={method === value} onChange={() => setMethod(value)} />
                   {label}
                 </label>
               ))}
             </div>
             <label className="block">
-              <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">Reason *</span>
+              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Reason *</span>
               <input
                 className={fieldClass}
                 placeholder="Enter reason for charge"
@@ -324,11 +324,11 @@ export function UnaccountedPage() {
                 onChange={(e) => setReason(e.target.value)}
               />
             </label>
-            <label className="flex items-center gap-2 font-sans text-[11px] uppercase text-[#FDFDFF]">
+            <label className="flex items-center gap-2 font-sans text-[12px] uppercase text-[#E4E4E7]">
               <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />
               Notify technician
             </label>
-            <p className="rounded-lg bg-[#3A3418] px-3 py-2 font-sans text-[11px] uppercase text-[#E8C547]">
+            <p className="rounded-lg bg-[#3A3418] px-3 py-2 font-sans text-[12px] uppercase text-[#E8C547]">
               This records a {chargeRow.valueLabel} deduction against {chargeRow.lastHolder ?? "the technician"} {method === "BONUS" ? `${quarter} bonus` : "pay"}
               {notify ? " and notifies them" : ""}.
             </p>
@@ -360,7 +360,7 @@ export function UnaccountedPage() {
             ] as const
           ).map(([key, label]) => (
             <label key={key} className="block">
-              <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">{label}</span>
+              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">{label}</span>
               <input
                 className={fieldClass}
                 value={report[key]}

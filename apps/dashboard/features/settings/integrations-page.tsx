@@ -17,16 +17,16 @@ export function IntegrationsPage() {
   return (
     <div className={settingsPageClass}>
       <SettingsPanel className="p-4">
-        <p className="font-sans text-[13px] font-[590] uppercase text-[#FDFDFF]">Data integrations</p>
+        <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">Data integrations</p>
         {items.map((row) => (
-          <div key={row.id} className="mt-4 flex items-center justify-between gap-4 border-b border-white/10 pb-4">
+          <div key={row.id} className="mt-4 flex items-center justify-between gap-4 border-b-[0.5px] border-[#27272A] pb-4">
             <div>
-              <p className="font-sans text-[12px] font-[590] uppercase text-[#FDFDFF]">{row.name}</p>
-              <p className="mt-1 max-w-xl font-sans text-[10px] uppercase leading-relaxed text-[#959597]">{row.summary}</p>
+              <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">{row.name}</p>
+              <p className="mt-1 max-w-xl font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">{row.summary}</p>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <span className={`rounded-full px-2 py-1 font-sans text-[10px] uppercase ${row.badge === "LIVE" ? "bg-[#14532D] text-[#86EFAC]" : "bg-[#3A3A3C] text-[#C8C8CC]"}`}>{row.badge}</span>
-              <button type="button" onClick={() => router.push(row.href)} className="rounded-lg bg-[#3A3A3C] px-3 py-2 font-sans text-[11px] uppercase text-[#FDFDFF]">
+              <span className={`rounded-full px-2 py-1 font-sans text-[12px] uppercase ${row.badge === "LIVE" ? "bg-[#032E15] text-[#05DF72]" : "bg-[#3A3A3C] text-[#E4E4E7]"}`}>{row.badge}</span>
+              <button type="button" onClick={() => router.push(row.href)} className="rounded-lg bg-[#3A3A3C] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">
                 {row.actionLabel}{row.actionLabel === "EXPORT SETTINGS" ? " →" : ""}
               </button>
             </div>

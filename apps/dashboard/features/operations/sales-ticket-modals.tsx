@@ -14,10 +14,10 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
 
 const fieldClass =
-  "h-10 w-full appearance-none rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none placeholder:text-[#5A5A5A]";
+  "h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]";
 
 const labelClass =
-  "font-sans text-[10px] font-[510] uppercase tracking-[-0.02em] text-[#959597]";
+  "font-sans text-[12px] font-normal uppercase text-[#71717B]";
 
 function GhostBtn({
   children,
@@ -33,7 +33,7 @@ function GhostBtn({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="rounded-lg px-3 py-2 font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#959597] transition-colors hover:text-[#FDFDFF] disabled:opacity-50"
+      className="rounded-lg px-3 py-2 font-sans text-[13px] font-normal uppercase text-[#71717B] transition-colors hover:text-[#E4E4E7] disabled:opacity-50"
     >
       {children}
     </button>
@@ -51,7 +51,7 @@ function InfoRow({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex items-start gap-2">
       <span className="mt-0.5 inline-flex h-3.5 w-3.5 shrink-0 rounded-[3px] bg-[#3B6EA5]/80" />
-      <p className="font-sans text-[11px] leading-relaxed tracking-[-0.02em] text-[#8B9BB4]">
+      <p className="font-sans text-[12px] leading-relaxed text-[#A1A1AA]">
         {children}
       </p>
     </div>
@@ -138,35 +138,35 @@ export function AdjustRateModal({
         </div>
       }
     >
-      <p className="mb-4 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#C8C8C8]">
+      <p className="mb-4 font-sans text-[12px] uppercase text-[#C8C8C8]">
         {ticket.headerLabel}
       </p>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-3 rounded-lg border border-[#2A2A2A] bg-[#141414] p-3">
-          <p className="font-sans text-[10px] font-[510] uppercase text-[#6F6F72]">
+        <div className="space-y-3 rounded-lg border-[0.5px] border-[#18181B] bg-[#141414] p-3">
+          <p className="font-sans text-[12px] font-normal uppercase text-[#71717B]">
             Submitted
           </p>
           <div>
             <p className={labelClass}>Rate</p>
-            <p className="mt-1 font-sans text-[13px] uppercase text-[#FDFDFF]">
+            <p className="mt-1 font-sans text-[13px] uppercase text-[#E4E4E7]">
               {ticket.submittedRateLabel}
             </p>
           </div>
           <div>
             <p className={labelClass}>Source</p>
-            <p className="mt-1 font-sans text-[12px] uppercase text-[#FDFDFF]">
+            <p className="mt-1 font-sans text-[13px] uppercase text-[#E4E4E7]">
               {ticket.rateSource}
             </p>
           </div>
           <div>
             <p className={labelClass}>Hours</p>
             <div className="mt-1 flex items-center gap-2">
-              <p className="font-sans text-[13px] uppercase text-[#FDFDFF]">
+              <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                 {hours.toFixed(1)}
               </p>
               {ticket.hoursLocked ? (
-                <span className="inline-flex items-center gap-1 rounded-md border border-[#C4A35A]/40 bg-[#2A2618] px-1.5 py-0.5 font-sans text-[9px] font-[510] uppercase text-[#C4A35A]">
+                <span className="inline-flex items-center gap-1 rounded-md border-[0.5px] border-[#CAC897]/40 bg-[#2A2618] px-1.5 py-0.5 font-sans text-[12px] font-normal uppercase text-[#CAC897]">
                   <span aria-hidden>🔒</span> Locked
                 </span>
               ) : null}
@@ -174,14 +174,14 @@ export function AdjustRateModal({
           </div>
           <div>
             <p className={labelClass}>Value</p>
-            <p className="mt-1 font-sans text-[13px] uppercase text-[#FDFDFF]">
+            <p className="mt-1 font-sans text-[13px] uppercase text-[#E4E4E7]">
               {ticket.submittedValueLabel}
             </p>
           </div>
         </div>
 
-        <div className="space-y-3 rounded-lg border border-[#2A2A2A] bg-[#141414] p-3">
-          <p className="font-sans text-[10px] font-[510] uppercase text-[#6F6F72]">
+        <div className="space-y-3 rounded-lg border-[0.5px] border-[#18181B] bg-[#141414] p-3">
+          <p className="font-sans text-[12px] font-normal uppercase text-[#71717B]">
             Adjusted
           </p>
           <div>
@@ -194,25 +194,25 @@ export function AdjustRateModal({
                 inputMode="decimal"
                 placeholder="0.00"
               />
-              <span className="shrink-0 font-sans text-[11px] uppercase text-[#959597]">
+              <span className="shrink-0 font-sans text-[12px] uppercase text-[#71717B]">
                 /HR
               </span>
             </div>
           </div>
           <div>
             <p className={labelClass}>Hours</p>
-            <p className="mt-1 font-sans text-[12px] uppercase text-[#C8C8C8]">
+            <p className="mt-1 font-sans text-[13px] uppercase text-[#C8C8C8]">
               {hours.toFixed(1)} (Unchanged)
             </p>
           </div>
           <div>
             <p className={labelClass}>Value</p>
-            <p className="mt-1 font-sans text-[13px] uppercase text-[#FDFDFF]">
+            <p className="mt-1 font-sans text-[13px] uppercase text-[#E4E4E7]">
               ${moneyFmt(adjustedValue)}
             </p>
           </div>
           <div>
-            <p className="font-sans text-[10px] font-[510] uppercase text-[#ACEBCE]">
+            <p className="font-sans text-[12px] font-normal uppercase text-[#ACEBCE]">
               Difference
             </p>
             <p className="mt-1 font-sans text-[13px] uppercase text-[#ACEBCE]">
@@ -365,10 +365,10 @@ export function ReturnTicketForCorrectionModal({
         </div>
       }
     >
-      <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#C8C8C8]">
+      <p className="font-sans text-[12px] uppercase text-[#C8C8C8]">
         {ticket.returnHeaderLabel}
       </p>
-      <p className="mt-1 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+      <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
         Returning to: {ticket.employeeName || "Unassigned"}
       </p>
 
@@ -376,13 +376,13 @@ export function ReturnTicketForCorrectionModal({
         {corrections.map((c) => (
           <div
             key={c.key}
-            className="relative space-y-2.5 rounded-lg border border-[#2A2A2A] bg-[#1A1A1A] p-3"
+            className="relative space-y-2.5 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] p-3"
           >
             {corrections.length > 1 ? (
               <button
                 type="button"
                 aria-label="Remove correction"
-                className="absolute right-2 top-2 text-[#6F6F72] hover:text-[#FDFDFF]"
+                className="absolute right-2 top-2 text-[#71717B] hover:text-[#E4E4E7]"
                 onClick={() =>
                   setCorrections((prev) => prev.filter((x) => x.key !== c.key))
                 }
@@ -432,7 +432,7 @@ export function ReturnTicketForCorrectionModal({
 
         <button
           type="button"
-          className="flex h-10 w-full items-center justify-center rounded-lg border border-dashed border-[#3E3E3E] font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#959597] hover:border-[#5A5A5A] hover:text-[#FDFDFF]"
+          className="flex h-10 w-full items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] font-sans text-[12px] font-normal uppercase text-[#71717B] hover:border-[#3F3F46] hover:text-[#E4E4E7]"
           onClick={() =>
             setCorrections((prev) => [
               ...prev,
@@ -462,7 +462,7 @@ export function ReturnTicketForCorrectionModal({
       <div className="mt-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className={labelClass}>Due Back By</p>
-          <span className="font-sans text-[10px] uppercase text-[#6F6F72]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             (Defaults +24 hrs)
           </span>
         </div>
@@ -477,7 +477,7 @@ export function ReturnTicketForCorrectionModal({
       <div className="mt-4">
         <p className={labelClass}>Notify</p>
         <div className="mt-2 flex flex-wrap gap-4">
-          <label className="inline-flex items-center gap-2 font-sans text-[11px] uppercase text-[#FDFDFF]">
+          <label className="inline-flex items-center gap-2 font-sans text-[12px] uppercase text-[#E4E4E7]">
             <input
               type="checkbox"
               checked={notifyPush}
@@ -486,7 +486,7 @@ export function ReturnTicketForCorrectionModal({
             />
             Push
           </label>
-          <label className="inline-flex items-center gap-2 font-sans text-[11px] uppercase text-[#FDFDFF]">
+          <label className="inline-flex items-center gap-2 font-sans text-[12px] uppercase text-[#E4E4E7]">
             <input
               type="checkbox"
               checked={notifyEmail}

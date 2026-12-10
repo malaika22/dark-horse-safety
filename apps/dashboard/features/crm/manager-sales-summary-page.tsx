@@ -300,7 +300,7 @@ function MetricBar({
   const color = barColor(target > 0 ? value / target : 0);
 
   return (
-    <div className="relative mt-2 h-[4px] w-full overflow-visible rounded-full bg-[#2A2A2A]">
+    <div className="relative mt-2 h-[4px] w-full overflow-visible rounded-full bg-[#18181B]">
       <div
         className="h-full rounded-full transition-[width]"
         style={{ width: `${width}%`, backgroundColor: color }}
@@ -308,7 +308,7 @@ function MetricBar({
       {avgLeft != null ? (
         <span
           aria-hidden
-          className="absolute top-1/2 h-3 w-px -translate-y-1/2 bg-[#959597]"
+          className="absolute top-1/2 h-3 w-px -translate-y-1/2 bg-[#71717B]"
           style={{ left: `${avgLeft}%` }}
           title="Team average"
         />
@@ -367,19 +367,19 @@ function CompareToggle({
       onClick={() => onCheckedChange(!checked)}
       className="inline-flex items-center gap-3"
     >
-      <span className="font-sans text-[11px] font-normal uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+      <span className="font-sans text-[12px] font-normal uppercase text-[#71717B] md:text-[13px]">
         Compare to team avg
       </span>
       <span
         className={cn(
           "relative h-5 w-9 shrink-0 rounded-full transition-colors",
-          checked ? "bg-[#FDFDFF]" : "bg-[#3E3E3E]",
+          checked ? "bg-[#E4E4E7]" : "bg-[#27272A]",
         )}
       >
         <span
           className={cn(
             "absolute top-0.5 left-0.5 h-4 w-4 rounded-full transition-transform",
-            checked ? "translate-x-4 bg-[#1A1A1A]" : "bg-[#959597]",
+            checked ? "translate-x-4 bg-[#18181B]" : "bg-[#71717B]",
           )}
         />
       </span>
@@ -428,7 +428,7 @@ function DateRangePicker({
 
 function OutcomePill({ label }: { label: string }) {
   const u = label.trim().toUpperCase() || "—";
-  let tone = "bg-[#2A2A2A] text-[#959597]";
+  let tone = "bg-[#18181B] text-[#71717B]";
   if (
     u.includes("POSITIVE") ||
     u.includes("REPLIED") ||
@@ -444,16 +444,16 @@ function OutcomePill({ label }: { label: string }) {
   ) {
     tone = "bg-[#3A2E1A] text-[#E8C47C]";
   } else if (u.includes("CALLBACK")) {
-    tone = "border border-[#3B82F6]/50 bg-transparent text-[#93C5FD]";
+    tone = "border-[0.5px] border-[#3B82F6]/50 bg-transparent text-[#93C5FD]";
   } else if (u.includes("SENT") || u.includes("OPEN") || u.includes("APPROVED")) {
     tone = "bg-[#163A3A] text-[#5EEAD4]";
   } else if (u.includes("NEUTRAL")) {
-    tone = "bg-[#2A2A2A] text-[#959597]";
+    tone = "bg-[#18181B] text-[#71717B]";
   }
   return (
     <span
       className={cn(
-        "inline-flex max-w-full truncate rounded-full px-2.5 py-1 font-sans text-[10px] font-[510] uppercase tracking-[-0.02em]",
+        "inline-flex max-w-full truncate rounded-full px-2.5 py-1 font-sans text-[12px] font-normal uppercase",
         tone,
       )}
     >
@@ -813,7 +813,7 @@ export function ManagerSalesSummaryPage() {
   ];
 
   return (
-    <div className="space-y-5 overflow-x-hidden bg-shell p-3 sm:space-y-6 sm:p-5">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={3}>
           <DashboardStatCell
@@ -876,14 +876,14 @@ export function ManagerSalesSummaryPage() {
               onCheckedChange={setCompareAvg}
             />
             <div className="relative min-w-[180px] flex-1 sm:max-w-[280px]">
-              <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#959597]">
+              <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#71717B]">
                 <SearchIcon />
               </span>
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search WO, customer, loca…"
-                className="h-9 w-full rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] pr-3 pl-9 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none placeholder:text-[#5A5A5A] focus:border-[#5A5A5A]"
+                className="h-9 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] pr-3 pl-9 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46] focus:border-[#3F3F46]"
               />
             </div>
             <div className="relative">
@@ -944,17 +944,17 @@ export function ManagerSalesSummaryPage() {
       </div>
 
       {drill ? (
-        <section className="overflow-hidden rounded-xl border border-divider bg-panel">
-          <div className="flex flex-wrap items-center gap-3 border-b border-divider px-4 py-4 sm:px-5">
+        <section className="overflow-hidden rounded-lg border-[0.5px] border-divider bg-panel">
+          <div className="flex flex-wrap items-center gap-3 border-b-[0.5px] border-divider px-4 py-4 sm:px-5">
             <DashboardToolbarButton
               leftIcon={<BackChevronIcon />}
               onClick={() => setDrill(null)}
             >
               Back to Summary
             </DashboardToolbarButton>
-            <p className="min-w-0 flex-1 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] md:text-[12px]">
+            <p className="min-w-0 flex-1 font-sans text-[12px] font-normal uppercase text-[#E4E4E7] md:text-[13px]">
               {drill.repName} · {metricLabel}
-              <span className="font-normal text-[#959597]">
+              <span className="font-normal text-[#71717B]">
                 {" "}
                 · Filtered from {metricLabel} metric ·{" "}
                 {drillLoading ? "…" : `${drillRows.length} records`} ·{" "}
@@ -971,13 +971,13 @@ export function ManagerSalesSummaryPage() {
             ) : (
               <table className="w-full min-w-[720px] border-collapse text-left">
                 <thead>
-                  <tr className="border-b border-divider">
+                  <tr className="border-b-[0.5px] border-divider">
                     {["Date", "Type", "Customer", "Subject", "Outcome"].map(
                       (h) => (
                         <th
                           key={h}
                           scope="col"
-                          className="px-4 py-3 font-sans text-[11px] font-normal uppercase tracking-[-0.02em] text-[#959597] sm:px-5"
+                          className="px-4 py-3 font-sans text-[12px] font-normal uppercase text-[#71717B] sm:px-5"
                         >
                           {h}
                         </th>
@@ -990,7 +990,7 @@ export function ManagerSalesSummaryPage() {
                     <tr>
                       <td
                         colSpan={5}
-                        className="px-5 py-10 text-center font-sans text-[12px] uppercase text-[#959597]"
+                        className="px-5 py-10 text-center font-sans text-[13px] uppercase text-[#71717B]"
                       >
                         No records for this metric in the selected range
                       </td>
@@ -999,21 +999,21 @@ export function ManagerSalesSummaryPage() {
                     paginatedDrillRows.map((row) => (
                       <tr
                         key={row.id}
-                        className="cursor-pointer border-b border-divider last:border-b-0 transition-colors hover:bg-white/[0.02]"
+                        className="cursor-pointer border-b-[0.5px] border-divider last:border-b-0 transition-colors hover:bg-white/[0.02]"
                         onClick={() => {
                           if (row.href) router.push(row.href);
                         }}
                       >
-                        <td className="px-4 py-4 font-sans text-[12px] uppercase tabular-nums tracking-[-0.02em] text-[#FDFDFF] sm:px-5">
+                        <td className="px-4 py-4 font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7] sm:px-5">
                           {row.date}
                         </td>
-                        <td className="px-4 py-4 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] sm:px-5">
+                        <td className="px-4 py-4 font-sans text-[13px] uppercase text-[#E4E4E7] sm:px-5">
                           {row.type}
                         </td>
-                        <td className="px-4 py-4 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] sm:px-5">
+                        <td className="px-4 py-4 font-sans text-[13px] uppercase text-[#E4E4E7] sm:px-5">
                           {row.customer}
                         </td>
-                        <td className="max-w-[280px] truncate px-4 py-4 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] sm:px-5">
+                        <td className="max-w-[280px] truncate px-4 py-4 font-sans text-[13px] uppercase text-[#E4E4E7] sm:px-5">
                           {row.subject}
                         </td>
                         <td className="px-4 py-4 sm:px-5">
@@ -1028,7 +1028,7 @@ export function ManagerSalesSummaryPage() {
           </div>
 
           {!drillLoading && drillRows.length > 0 ? (
-            <div className="border-t border-divider px-4 py-3 sm:px-5">
+            <div className="border-t-[0.5px] border-divider px-4 py-3 sm:px-5">
               <DashboardPagination
                 page={drillPage}
                 pageSize={drillPageSize}
@@ -1043,26 +1043,26 @@ export function ManagerSalesSummaryPage() {
           ) : null}
         </section>
       ) : (
-        <section className="overflow-hidden rounded-xl border border-divider bg-panel">
-          <div className="space-y-2 border-b border-divider px-4 py-4 sm:px-5">
+        <section className="overflow-hidden rounded-lg border-[0.5px] border-divider bg-panel">
+          <div className="space-y-2 border-b-[0.5px] border-divider px-4 py-4 sm:px-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-sans text-[13px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+              <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
                 Rep performance{" "}
-                <span className="font-normal text-[#959597]">
+                <span className="font-normal text-[#71717B]">
                   · {visibleReps.length} reps · {formatRangeShort(from, to)}
                 </span>
               </p>
-              <p className="font-sans text-[10px] font-normal uppercase tracking-[-0.02em] text-[#959597] md:text-[11px]">
+              <p className="font-sans text-[12px] font-normal uppercase text-[#71717B] md:text-[12px]">
                 Click any metric to drill into its source list →
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 Targets set per role in Settings &gt; Rep Targets.
               </p>
               {compareAvg ? (
-                <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
-                  <span className="text-[#FDFDFF]">|</span> = Team avg for that
+                <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                  <span className="text-[#E4E4E7]">|</span> = Team avg for that
                   metric
                 </p>
               ) : null}
@@ -1072,7 +1072,7 @@ export function ManagerSalesSummaryPage() {
           <div className="overflow-x-auto [-ms-overflow-style:auto] [scrollbar-width:thin]">
             <table className="w-full min-w-[900px] border-collapse text-left">
               <thead>
-                <tr className="border-b border-divider">
+                <tr className="border-b-[0.5px] border-divider">
                   {[
                     "Rep",
                     "Activities",
@@ -1086,7 +1086,7 @@ export function ManagerSalesSummaryPage() {
                     <th
                       key={h || "actions"}
                       scope="col"
-                      className="px-3 py-3 font-sans text-[11px] font-normal uppercase tracking-[-0.02em] text-[#959597] sm:px-4"
+                      className="px-3 py-3 font-sans text-[12px] font-normal uppercase text-[#71717B] sm:px-4"
                     >
                       {h}
                     </th>
@@ -1098,7 +1098,7 @@ export function ManagerSalesSummaryPage() {
                   <tr>
                     <td
                       colSpan={8}
-                      className="px-5 py-10 text-center font-sans text-[12px] uppercase text-[#959597]"
+                      className="px-5 py-10 text-center font-sans text-[13px] uppercase text-[#71717B]"
                     >
                       No rep activity in this date range
                     </td>
@@ -1109,7 +1109,7 @@ export function ManagerSalesSummaryPage() {
                     return (
                       <tr
                         key={row.id}
-                        className="border-b border-divider last:border-b-0 transition-colors hover:bg-white/[0.02]"
+                        className="border-b-[0.5px] border-divider last:border-b-0 transition-colors hover:bg-white/[0.02]"
                       >
                         <td className="px-3 py-4 sm:px-4">
                           <button
@@ -1117,7 +1117,7 @@ export function ManagerSalesSummaryPage() {
                             onClick={() =>
                               openDrill(row.id, row.name, "activities")
                             }
-                            className="font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] hover:opacity-80"
+                            className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7] hover:opacity-80"
                           >
                             {row.name}
                           </button>
@@ -1131,7 +1131,7 @@ export function ManagerSalesSummaryPage() {
                               }
                               className="block w-full min-w-[88px] text-left"
                             >
-                              <span className="font-sans text-[12px] font-[510] uppercase tabular-nums tracking-[-0.02em] text-[#FDFDFF]">
+                              <span className="font-sans text-[13px] font-normal uppercase tabular-nums text-[#E4E4E7]">
                                 {col.label(row, t)}
                               </span>
                               <MetricBar
@@ -1143,14 +1143,14 @@ export function ManagerSalesSummaryPage() {
                             </button>
                           </td>
                         ))}
-                        <td className="px-3 py-4 text-[#959597] sm:px-4">
+                        <td className="px-3 py-4 text-[#71717B] sm:px-4">
                           <button
                             type="button"
                             aria-label={`Open ${row.name}`}
                             onClick={() =>
                               openDrill(row.id, row.name, "activities")
                             }
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-white/5 hover:text-[#FDFDFF]"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-[#27272A] hover:text-[#E4E4E7]"
                           >
                             <ChevronRightIcon />
                           </button>

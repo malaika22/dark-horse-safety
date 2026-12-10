@@ -132,9 +132,9 @@ export function OpsStateButton({
   variant?: "muted" | "ghost-blue";
 }) {
   const className = cn(
-    "inline-flex h-8 items-center justify-center rounded-lg px-3 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] disabled:opacity-50",
+    "inline-flex h-8 items-center justify-center rounded-lg px-3 font-sans text-[12px] font-normal uppercase disabled:opacity-50",
     variant === "muted" &&
-      "border border-[#3E3E3E] bg-[#2A2A2A] text-[#FDFDFF] hover:bg-[#333]",
+      "border-[0.5px] border-[#27272A] bg-[#18181B] text-[#E4E4E7] hover:bg-[#333]",
     variant === "ghost-blue" && "text-[#6EA8FE] hover:underline",
   );
   if (href) {
@@ -158,7 +158,7 @@ export function OpsStateButton({
 function Bone({ className }: { className?: string }) {
   return (
     <div
-      className={cn("animate-pulse rounded-md bg-[#2A2A2A]", className)}
+      className={cn("animate-pulse rounded-md bg-[#18181B]", className)}
       aria-hidden
     />
   );
@@ -175,12 +175,12 @@ function IconSquare({
     <span
       className={cn(
         "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
-        tone === "neutral" && "bg-[#2A2A2A] text-[#959597]",
-        tone === "muted" && "bg-[#2A2A2A] text-[#6F6F72]",
+        tone === "neutral" && "bg-[#18181B] text-[#71717B]",
+        tone === "muted" && "bg-[#18181B] text-[#71717B]",
         tone === "success" && "bg-[#203B2C] text-[#ACEBCE]",
         tone === "danger" && "rounded-full bg-[#7F1D1D] text-[#FFBBCA]",
         tone === "dangerSoft" && "rounded-full bg-[#3A2020] text-[#E8A0A0]",
-        tone === "gold" && "bg-[#2A2618] text-[#C4A35A]",
+        tone === "gold" && "bg-[#2A2618] text-[#CAC897]",
         tone === "blue" && "rounded-full bg-[#152033] text-[#6EA8FE]",
       )}
     >
@@ -211,10 +211,10 @@ export function OpsStatePanel({
   return (
     <div
       className={cn(
-        "flex w-full flex-col rounded-xl border bg-[#161616] p-4 sm:p-5",
-        tone === "neutral" && "border-[#2D2D30]",
-        tone === "danger" && "border-[#2D2D30]",
-        tone === "gold" && "border-[#C4A35A]/50 bg-[#1C160C]",
+        "flex w-full flex-col rounded-lg border-[0.5px] bg-[#161616] p-4 sm:p-5",
+        tone === "neutral" && "border-[#27272A]",
+        tone === "danger" && "border-[#27272A]",
+        tone === "gold" && "border-[#CAC897]/50 bg-[#1C160C]",
         tone === "blue" && "border-[#3B6EA5]/50 bg-[#101820]",
         className,
       )}
@@ -225,11 +225,11 @@ export function OpsStatePanel({
         <div className="min-w-0 flex-1">
           <h3
             className={cn(
-              "font-sans text-[13px] font-[590] uppercase tracking-[-0.02em]",
+              "font-sans text-[13px] font-[590] uppercase",
               tone === "danger" && "text-[#E8A0A0]",
-              tone === "gold" && "text-[#C4A35A]",
+              tone === "gold" && "text-[#CAC897]",
               tone === "blue" && "text-[#6EA8FE]",
-              tone === "neutral" && "text-[#FDFDFF]",
+              tone === "neutral" && "text-[#E4E4E7]",
               titleClassName,
             )}
           >
@@ -237,11 +237,11 @@ export function OpsStatePanel({
           </h3>
           <p
             className={cn(
-              "mt-1.5 font-sans text-[11px] uppercase leading-relaxed tracking-[-0.02em]",
-              tone === "gold" && "text-[#C4A35A]/90",
+              "mt-1.5 font-sans text-[12px] uppercase leading-relaxed",
+              tone === "gold" && "text-[#CAC897]/90",
               tone === "blue" && "text-[#6EA8FE]/90",
-              tone === "danger" && "text-[#959597]",
-              tone === "neutral" && "text-[#959597]",
+              tone === "danger" && "text-[#71717B]",
+              tone === "neutral" && "text-[#71717B]",
               descriptionClassName,
             )}
           >
@@ -417,7 +417,7 @@ export function OpsAllCloseoutsReviewedState({
   return (
     <div
       className={cn(
-        "flex w-full flex-col rounded-xl border border-[#2D2D30] bg-[#161616] p-5 sm:p-6",
+        "flex w-full flex-col rounded-lg border-[0.5px] border-[#27272A] bg-[#161616] p-5 sm:p-6",
         className,
       )}
       role="status"
@@ -425,10 +425,10 @@ export function OpsAllCloseoutsReviewedState({
       <IconSquare tone="success">
         <CheckIcon />
       </IconSquare>
-      <h3 className="mt-4 font-sans text-[13px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <h3 className="mt-4 font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
         All Closeouts Reviewed
       </h3>
-      <p className="mt-1.5 font-sans text-[11px] uppercase leading-relaxed tracking-[-0.02em] text-[#959597]">
+      <p className="mt-1.5 font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
         Nothing waiting in the queue. Nice work.
       </p>
     </div>
@@ -450,7 +450,7 @@ export function OpsAlreadyActionedState({
   return (
     <div
       className={cn(
-        "flex w-full flex-col rounded-xl border border-[#C4A35A]/50 bg-[#1C160C] p-5 sm:p-6",
+        "flex w-full flex-col rounded-lg border-[0.5px] border-[#CAC897]/50 bg-[#1C160C] p-5 sm:p-6",
         className,
       )}
       role="status"
@@ -458,10 +458,10 @@ export function OpsAlreadyActionedState({
       <IconSquare tone="gold">
         <WarnTriangleIcon />
       </IconSquare>
-      <h3 className="mt-4 font-sans text-[13px] font-[590] uppercase tracking-[-0.02em] text-[#E8D5A8]">
+      <h3 className="mt-4 font-sans text-[13px] font-[590] uppercase text-[#E8D5A8]">
         Already Actioned
       </h3>
-      <p className="mt-1.5 font-sans text-[11px] uppercase leading-relaxed tracking-[-0.02em] text-[#C4A35A]">
+      <p className="mt-1.5 font-sans text-[12px] uppercase leading-relaxed text-[#CAC897]">
         {who} actioned this closeout {when}.
       </p>
     </div>
@@ -510,14 +510,14 @@ export function OpsLoadingListState({
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-xl border border-[#2D2D30] bg-[#161616] p-4",
+        "overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#161616] p-4",
         className,
       )}
       aria-busy
       aria-label="Loading list"
     >
       {showLabel ? (
-        <p className="mb-4 font-sans text-[10px] font-[510] uppercase tracking-[-0.02em] text-[#6F6F72]">
+        <p className="mb-4 font-sans text-[12px] font-normal uppercase text-[#71717B]">
           Loading — List View
         </p>
       ) : null}
@@ -548,20 +548,20 @@ export function OpsLoadingJobPacketState({
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-xl border border-[#2D2D30] bg-[#161616] p-4",
+        "overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#161616] p-4",
         className,
       )}
       aria-busy
       aria-label="Loading job packet"
     >
       {showLabel ? (
-        <p className="mb-4 font-sans text-[10px] font-[510] uppercase tracking-[-0.02em] text-[#6F6F72]">
+        <p className="mb-4 font-sans text-[12px] font-normal uppercase text-[#71717B]">
           Loading — Job Packet
         </p>
       ) : null}
       <div className="space-y-3">
         <Bone className="h-16 w-full rounded-lg" />
-        <div className="border-t border-[#2A2A2A] pt-3">
+        <div className="border-t-[0.5px] border-[#18181B] pt-3">
           <Bone className="h-8 w-full rounded-md" />
         </div>
         <div className="grid grid-cols-2 gap-3 pt-1">
@@ -787,14 +787,14 @@ export function OpsDetailStateGate({
 }) {
   if (loading) {
     return (
-      <div className={cn("bg-shell p-3 sm:p-5", className)}>
+      <div className={cn("bg-shell p-5", className)}>
         <OpsLoadingJobPacketState />
       </div>
     );
   }
   if (error) {
     return (
-      <div className={cn("bg-shell p-3 sm:p-5", className)}>
+      <div className={cn("bg-shell p-5", className)}>
         <OpsLoadFailedState description={error} onRetry={onRetry} />
       </div>
     );

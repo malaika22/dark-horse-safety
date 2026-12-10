@@ -26,7 +26,7 @@ export function DashboardSectionHeader({
       <div>
         <h2 className="text-xs font-bold uppercase tracking-[0.1em]">{title}</h2>
         {subtitle ? (
-          <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-foreground-muted">
+          <p className="mt-1 text-[12px] font-semibold uppercase tracking-[0.08em] text-foreground-muted">
             {subtitle}
           </p>
         ) : null}

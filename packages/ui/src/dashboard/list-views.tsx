@@ -172,7 +172,7 @@ export function DashboardFiltersDrawer({
 }
 
 const filterControlClass =
-  "h-8 w-full max-w-[200px] rounded-md border-0 bg-[#2A2A2A] px-2.5 font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] outline-none";
+  "h-8 w-full max-w-[200px] rounded-md border-0 bg-[#18181B] px-2.5 font-sans text-[12px] font-normal uppercase leading-none text-[#E4E4E7] outline-none";
 
 function FilterChevronIcon() {
   return (
@@ -210,7 +210,7 @@ function FilterSelect({
           </option>
         ))}
       </select>
-      <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[#FDFDFF]">
+      <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[#E4E4E7]">
         <FilterChevronIcon />
       </span>
     </div>
@@ -226,7 +226,7 @@ function FilterRow({
 }) {
   return (
     <div className="flex items-center justify-between gap-4">
-      <span className="shrink-0 font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] text-[#FDFDFF]">
+      <span className="shrink-0 font-sans text-[12px] font-normal uppercase leading-none text-[#E4E4E7]">
         {label}
       </span>
       <div className="flex min-w-0 flex-1 justify-end">{children}</div>
@@ -249,13 +249,13 @@ function InlineToggle({
       onClick={() => onCheckedChange(!checked)}
       className={cn(
         "relative h-5 w-9 shrink-0 rounded-full transition-colors",
-        checked ? "bg-[#FDFDFF]" : "bg-[#3E3E3E]",
+        checked ? "bg-[#E4E4E7]" : "bg-[#27272A]",
       )}
     >
       <span
         className={cn(
           "absolute top-0.5 left-0.5 h-4 w-4 rounded-full transition-transform",
-          checked ? "translate-x-4 bg-[#1A1A1A]" : "bg-[#959597]",
+          checked ? "translate-x-4 bg-[#18181B]" : "bg-[#71717B]",
         )}
       />
     </button>
@@ -280,16 +280,16 @@ function FilterRadioRow({
             key={option}
             type="button"
             onClick={() => onChange(option)}
-            className="inline-flex items-center gap-1.5 font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] text-[#FDFDFF]"
+            className="inline-flex items-center gap-1.5 font-sans text-[12px] font-normal uppercase leading-none text-[#E4E4E7]"
           >
             <span
               className={cn(
-                "inline-flex h-4 w-4 items-center justify-center rounded-full border",
-                value === option ? "border-[#FDFDFF]" : "border-[#959597]",
+                "inline-flex h-4 w-4 items-center justify-center rounded-full border-[0.5px]",
+                value === option ? "border-[#E4E4E7]" : "border-[#71717B]",
               )}
             >
               {value === option ? (
-                <span className="h-2 w-2 rounded-full bg-[#FDFDFF]" />
+                <span className="h-2 w-2 rounded-full bg-[#E4E4E7]" />
               ) : null}
             </span>
             {option}
@@ -384,7 +384,7 @@ export function DashboardSaveViewsModal({
             <button
               type="button"
               onClick={onClose}
-              className="font-sans text-[12px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] transition-colors hover:text-[#FDFDFF]"
+              className="font-sans text-[13px] font-normal uppercase leading-none text-[#71717B] transition-colors hover:text-[#E4E4E7]"
             >
               Cancel
             </button>
@@ -400,11 +400,11 @@ export function DashboardSaveViewsModal({
           </>
         }
       >
-        <p className="mb-4 font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597]">
+        <p className="mb-4 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B]">
           Current saved views
         </p>
         {views.length === 0 ? (
-          <p className="py-6 text-center font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">
+          <p className="py-6 text-center font-sans text-[13px] uppercase text-[#71717B]">
             No saved views yet
           </p>
         ) : (
@@ -419,7 +419,7 @@ export function DashboardSaveViewsModal({
                   <button
                     type="button"
                     onClick={() => onSelectView(view.id)}
-                    className="inline-flex min-w-0 flex-1 items-center gap-2.5 text-left font-sans text-[13px] font-normal uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] transition-opacity hover:opacity-80"
+                    className="inline-flex min-w-0 flex-1 items-center gap-2.5 text-left font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] transition-opacity hover:opacity-80"
                   >
                     <span className="truncate">{view.label}</span>
                     {active ? <CheckGlyph /> : null}
@@ -436,7 +436,7 @@ export function DashboardSaveViewsModal({
                       menuAnchorRef.current = node;
                       setMenuFor((prev) => (prev === view.id ? null : view.id));
                     }}
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#959597] transition-colors hover:bg-white/5 hover:text-[#FDFDFF]"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#71717B] transition-colors hover:bg-white/5 hover:text-[#E4E4E7]"
                   >
                     <KebabIcon />
                   </button>
@@ -491,7 +491,7 @@ export function DashboardSaveNewViewModal({
           <button
             type="button"
             onClick={onClose}
-            className="font-sans text-[12px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] transition-colors hover:text-[#FDFDFF]"
+            className="font-sans text-[13px] font-normal uppercase leading-none text-[#71717B] transition-colors hover:text-[#E4E4E7]"
           >
             Cancel
           </button>
@@ -515,7 +515,7 @@ export function DashboardSaveNewViewModal({
           onChange={(e) => setName(e.target.value)}
         />
         <div className="flex items-center justify-between gap-3">
-          <span className="font-sans text-[12px] font-normal uppercase leading-none tracking-[-0.02em] text-[#FDFDFF]">
+          <span className="font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7]">
             Share with team
           </span>
           <InlineToggle

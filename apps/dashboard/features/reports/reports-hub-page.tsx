@@ -50,9 +50,9 @@ export function ReportsHubPage() {
       <DashboardToolbarButton onClick={() => router.push("/reports/runs")}>Run history</DashboardToolbarButton>
       <DashboardToolbarButton variant="primary" showChevron onClick={() => setNewOpen((open) => !open)}>New report</DashboardToolbarButton>
       {newOpen ? (
-        <div className="absolute right-0 top-11 z-30 w-64 rounded-md border border-[#3E3E3E] bg-[#161618] p-1">
-          <button type="button" className="block w-full rounded px-3 py-2 text-left text-xs uppercase text-white hover:bg-white/5" onClick={() => { setNewOpen(false); setGenerate(items[0] ?? null); }}>Generate a report · one-off</button>
-          <button type="button" className="block w-full rounded px-3 py-2 text-left text-xs uppercase text-white hover:bg-white/5" onClick={() => router.push("/reports/build")}>Build custom report</button>
+        <div className="absolute right-0 top-11 z-30 w-64 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] p-1">
+          <button type="button" className="block w-full rounded px-3 py-2 text-left text-xs uppercase text-white hover:bg-[#27272A]" onClick={() => { setNewOpen(false); setGenerate(items[0] ?? null); }}>Generate a report · one-off</button>
+          <button type="button" className="block w-full rounded px-3 py-2 text-left text-xs uppercase text-white hover:bg-[#27272A]" onClick={() => router.push("/reports/build")}>Build custom report</button>
         </div>
       ) : null}
     </div>,
@@ -60,9 +60,9 @@ export function ReportsHubPage() {
   );
 
   const columns: DashboardDataTableColumn<HubReport>[] = [
-    { id: "name", header: "Report", cell: (row) => <div><p className="text-white">{row.name}</p><p className="text-[11px] text-[#959597]">{row.id}</p></div> },
+    { id: "name", header: "Report", cell: (row) => <div><p className="text-white">{row.name}</p><p className="text-[12px] text-[#71717B]">{row.id}</p></div> },
     { id: "category", header: "Category", cell: (row) => row.category },
-    { id: "cadence", header: "Cadence", cell: (row) => <div><p>{row.cadence}</p>{row.recipients.length === 0 ? <p className="text-[11px] text-[#E6D7A2]">No recipients</p> : null}</div> },
+    { id: "cadence", header: "Cadence", cell: (row) => <div><p>{row.cadence}</p>{row.recipients.length === 0 ? <p className="text-[12px] text-[#E6D7A2]">No recipients</p> : null}</div> },
     { id: "last", header: "Last run", cell: (row) => row.lastRun },
     { id: "next", header: "Next run", cell: (row) => row.nextRun },
     { id: "goes", header: "Goes to", cell: (row) => row.goesTo },
@@ -81,7 +81,7 @@ export function ReportsHubPage() {
   ];
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
           <DashboardStatCell title="In catalogue" value={String(summary?.catalogue ?? 0)} meta={`${summary?.operational ?? 0} operational · ${summary?.compliance ?? 0} compliance`} />
@@ -96,16 +96,16 @@ export function ReportsHubPage() {
         <div className="relative">
           <DashboardToolbarButton onClick={() => setSortOpen((open) => !open)}>Sort: {sort === "next" ? "Next run" : sort}</DashboardToolbarButton>
           {sortOpen ? (
-            <div className="absolute right-0 z-30 mt-2 w-44 rounded-md border border-[#3E3E3E] bg-[#161618] p-1">
+            <div className="absolute right-0 z-30 mt-2 w-44 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] p-1">
               {[["next", "Next run"], ["last", "Last run"], ["name", "Name"], ["category", "Category"], ["status", "Status"]].map(([id, label]) => (
-                <button key={id} type="button" className="block w-full rounded px-3 py-2 text-left text-xs uppercase text-white hover:bg-white/5" onClick={() => { setSort(id); setSortOpen(false); }}>{label}</button>
+                <button key={id} type="button" className="block w-full rounded px-3 py-2 text-left text-xs uppercase text-white hover:bg-[#27272A]" onClick={() => { setSort(id); setSortOpen(false); }}>{label}</button>
               ))}
             </div>
           ) : null}
         </div>
       </div>
       <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => router.push("/reports/r/" + row.id)} emptyMessage="No reports match these filters." />
-      <p className="text-[11px] uppercase text-[#959597]">{items.length} reports · recipients are set in each report's schedule · a mark means the auto-run has nowhere to go</p>
+      <p className="text-[12px] uppercase text-[#71717B]">{items.length} reports · recipients are set in each report's schedule · a mark means the auto-run has nowhere to go</p>
 
       <DashboardDrawer open={filtersOpen} onClose={() => setFiltersOpen(false)} title="Filters" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => { setCategory(""); setCadence(""); setStatus(""); setRecipients(""); }}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => setFiltersOpen(false)}>Apply</DashboardToolbarButton></div>}>
         <div className="space-y-3">
@@ -119,12 +119,12 @@ export function ReportsHubPage() {
       <DashboardDrawer open={Boolean(schedule)} onClose={() => setSchedule(null)} title={schedule ? `Schedule · ${schedule.name}` : "Schedule"} footer={<div className="flex justify-between"><DashboardToolbarButton onClick={() => schedule && safetyRecordsApi.scheduleHubReport(schedule.id, { paused: true }).then(() => { setSchedule(null); load(); }).catch((error) => toastApiError(error))}>Pause schedule</DashboardToolbarButton><DashboardToolbarButton variant="primary" disabled={people.toUpperCase().includes("J. MARTINEZ")} onClick={() => schedule && safetyRecordsApi.scheduleHubReport(schedule.id, { recipients: people.split(",").map((item) => item.trim()).filter(Boolean) }).then(() => { setSchedule(null); load(); toastSuccess("Schedule saved"); }).catch((error) => toastApiError(error))}>Save schedule</DashboardToolbarButton></div>}>
         {schedule ? (
           <div className="space-y-3 text-sm">
-            <p className="text-[11px] uppercase text-[#959597]">{schedule.id} · {schedule.category}</p>
+            <p className="text-[12px] uppercase text-[#71717B]">{schedule.id} · {schedule.category}</p>
             <p className="text-white">Cadence · {schedule.cadence}</p>
             <p className="text-white">Format · {schedule.format}</p>
-            <label className="block text-[11px] uppercase text-[#959597]">Recipients<textarea value={people} onChange={(event) => setPeople(event.target.value)} className="mt-1 w-full rounded-md border border-[#3E3E3E] bg-[#1A1A1A] px-3 py-2 text-sm text-white" /></label>
-            {people.toUpperCase().includes("J. MARTINEZ") ? <p className="rounded-md border border-[#6B3030] bg-[#3A1C1C] px-3 py-2 text-[11px] uppercase text-[#F3C7C7]">J. Martinez can't view payroll reports. Remove him or adjust his access first.</p> : null}
-            {schedule.recipients.length === 0 ? <p className="rounded-md border border-[#6B5520] bg-[#3A3018] px-3 py-2 text-[11px] uppercase text-[#E6D7A2]">No recipients · this report runs but goes nowhere</p> : null}
+            <label className="block text-[12px] uppercase text-[#71717B]">Recipients<textarea value={people} onChange={(event) => setPeople(event.target.value)} className="mt-1 w-full rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 text-sm text-white" /></label>
+            {people.toUpperCase().includes("J. MARTINEZ") ? <p className="rounded-md border-[0.5px] border-[#6B3030] bg-[#3A1C1C] px-3 py-2 text-[12px] uppercase text-[#F3C7C7]">J. Martinez can't view payroll reports. Remove him or adjust his access first.</p> : null}
+            {schedule.recipients.length === 0 ? <p className="rounded-md border-[0.5px] border-[#6B5520] bg-[#3A3018] px-3 py-2 text-[12px] uppercase text-[#E6D7A2]">No recipients · this report runs but goes nowhere</p> : null}
           </div>
         ) : null}
       </DashboardDrawer>
@@ -133,9 +133,9 @@ export function ReportsHubPage() {
         {generate ? (
           <div className="space-y-3 text-sm text-white">
             <p>{generate.name} · {generate.id}</p>
-            <p className="text-[11px] uppercase text-[#959597]">Pay period · Jun 1, 2026 → Jun 14, 2026</p>
-            <p className="text-[11px] uppercase text-[#959597]">Format · {generate.format} · delivery · download now</p>
-            {generating ? <p className="rounded-md border border-[#2F4A6B] bg-[#17304A] px-3 py-2 text-[11px] uppercase text-[#D5E6F7]">Generating · approved entries only · opens the report preview when ready</p> : null}
+            <p className="text-[12px] uppercase text-[#71717B]">Pay period · Jun 1, 2026 → Jun 14, 2026</p>
+            <p className="text-[12px] uppercase text-[#71717B]">Format · {generate.format} · delivery · download now</p>
+            {generating ? <p className="rounded-md border-[0.5px] border-[#2F4A6B] bg-[#17304A] px-3 py-2 text-[12px] uppercase text-[#D5E6F7]">Generating · approved entries only · opens the report preview when ready</p> : null}
           </div>
         ) : null}
       </DashboardDrawer>

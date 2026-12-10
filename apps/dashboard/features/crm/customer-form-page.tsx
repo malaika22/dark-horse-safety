@@ -719,7 +719,7 @@ export function CustomerFormPage({
 
   if (!ready) {
     return (
-      <div className="bg-shell p-6 font-sans text-sm text-[#959597]">
+      <div className="bg-shell p-6 font-sans text-sm text-[#71717B]">
         Loading…
       </div>
     );
@@ -762,7 +762,7 @@ export function CustomerFormPage({
                   className={cn(
                     "flex h-[88px] w-[88px] items-center justify-center overflow-hidden rounded-full border-2 transition-colors",
                     logoDragOver
-                      ? "border-[#FDFDFF] bg-[#1E3A5F]"
+                      ? "border-[#E4E4E7] bg-[#1E3A5F]"
                       : "border-transparent bg-[#1E3A5F]",
                   )}
                   aria-label="Upload company logo"
@@ -775,7 +775,7 @@ export function CustomerFormPage({
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    <span className="font-sans text-[22px] font-[590] tracking-[-0.02em] text-[#7EB6FF]">
+                    <span className="font-sans text-[22px] font-[590] text-[#7EB6FF]">
                       {initialsFromName(name || "CU")}
                     </span>
                   )}
@@ -783,20 +783,20 @@ export function CustomerFormPage({
                 <button
                   type="button"
                   onClick={() => logoInputRef.current?.click()}
-                  className="font-sans text-[10px] font-[510] uppercase tracking-[-0.02em] text-[#959597] hover:text-[#FDFDFF]"
+                  className="font-sans text-[12px] font-normal uppercase text-[#71717B] hover:text-[#E4E4E7]"
                 >
                   Click or drag to upload
                 </button>
               </div>
 
               <div className="min-w-0 flex-1 space-y-3">
-                <p className="font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] md:text-[13px]">
+                <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7] md:text-[13px]">
                   {logoMeta ||
                     (logoPending
                       ? `${logoPending.name.toUpperCase()} · ${logoPending.sizeLabel}`
                       : "No logo uploaded")}
                 </p>
-                <p className="max-w-xl font-sans text-[10px] uppercase leading-relaxed tracking-[-0.02em] text-[#6F6F72]">
+                <p className="max-w-xl font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
                   New uploads open a crop tool before saving. PNG, JPG or SVG —
                   square works best.
                 </p>
@@ -838,12 +838,12 @@ export function CustomerFormPage({
                   />
                 </div>
                 {cropOpen && (logoPending || logoUrl) ? (
-                  <div className="rounded-lg border border-[#2D2D30] bg-[#1A1A1A] p-3">
-                    <p className="mb-3 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+                  <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-3">
+                    <p className="mb-3 font-sans text-[12px] uppercase text-[#71717B]">
                       Crop to square center · {logoDims || "image"}
                     </p>
                     <div className="mb-3 flex justify-center">
-                      <div className="h-28 w-28 overflow-hidden rounded-full border border-[#3E3E3E] bg-[#121212]">
+                      <div className="h-28 w-28 overflow-hidden rounded-full border-[0.5px] border-[#27272A] bg-[#09090B]">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={logoPending?.contentBase64 || logoUrl || ""}
@@ -888,7 +888,7 @@ export function CustomerFormPage({
                   {existingDuplicateId ? (
                     <Link
                       href={`/crm/accounts/${existingDuplicateId}`}
-                      className="font-sans text-[11px] uppercase text-[#E5484D] underline"
+                      className="font-sans text-[12px] uppercase text-[#E5484D] underline"
                     >
                       Open existing record →
                     </Link>
@@ -998,7 +998,7 @@ export function CustomerFormPage({
               </DashboardFormGrid>
 
               <div className="space-y-3">
-                <p className="font-sans text-[12px] font-normal tracking-[-0.02em] text-[#C47A7A]">
+                <p className="font-sans text-[13px] font-normal text-[#C47A7A]">
                   Billing address{" "}
                   <span className="text-[#E5484D]">*</span>
                 </p>
@@ -1074,11 +1074,11 @@ export function CustomerFormPage({
 
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="font-sans text-[11px] font-normal uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+                  <p className="font-sans text-[12px] font-normal uppercase text-[#71717B] md:text-[13px]">
                     Mailing Address
                   </p>
                   <div className="flex items-center gap-2.5">
-                    <span className="font-sans text-[11px] font-normal uppercase tracking-[-0.02em] text-[#FDFDFF] md:text-[12px]">
+                    <span className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7] md:text-[13px]">
                       Same As Billing
                     </span>
                     <button
@@ -1092,7 +1092,7 @@ export function CustomerFormPage({
                       }}
                       className={cn(
                         "relative h-5 w-9 shrink-0 rounded-full transition-colors",
-                        sameAsBilling ? "bg-[#22C55E]" : "bg-[#3E3E3E]",
+                        sameAsBilling ? "bg-[#22C55E]" : "bg-[#27272A]",
                       )}
                     >
                       <span
@@ -1105,7 +1105,7 @@ export function CustomerFormPage({
                   </div>
                 </div>
                 {sameAsBilling ? (
-                  <div className="rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 py-3 font-sans text-[12px] font-normal uppercase leading-relaxed tracking-[-0.02em] text-[#959597] md:text-[13px]">
+                  <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-3 font-sans text-[13px] font-normal uppercase leading-relaxed text-[#71717B] md:text-[13px]">
                     Using Billing Address — {addressSummary(billing)}
                   </div>
                 ) : (
@@ -1201,7 +1201,7 @@ export function CustomerFormPage({
                 placeholder="$50,000.00"
               />
               <div className="flex flex-col gap-2">
-                <span className="font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[12px]">
+                <span className="font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
                   Tax Exempt?
                 </span>
                 <div className="flex h-10 items-center">
@@ -1212,15 +1212,15 @@ export function CustomerFormPage({
                     onClick={() => setTaxExempt(!taxExempt)}
                     className={cn(
                       "relative h-5 w-9 shrink-0 rounded-full transition-colors",
-                      taxExempt ? "bg-[#FDFDFF]" : "bg-[#3E3E3E]",
+                      taxExempt ? "bg-[#E4E4E7]" : "bg-[#27272A]",
                     )}
                   >
                     <span
                       className={cn(
                         "absolute top-0.5 left-0.5 h-4 w-4 rounded-full transition-transform",
                         taxExempt
-                          ? "translate-x-4 bg-[#1A1A1A]"
-                          : "bg-[#959597]",
+                          ? "translate-x-4 bg-[#18181B]"
+                          : "bg-[#71717B]",
                       )}
                     />
                   </button>
@@ -1287,7 +1287,7 @@ export function CustomerFormPage({
           content: (
             <div className="space-y-5">
               <div className="space-y-3">
-                <span className="font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[12px]">
+                <span className="font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
                   MSA On File
                 </span>
                 <ComplianceOnFileToggle
@@ -1367,7 +1367,7 @@ export function CustomerFormPage({
               </div>
 
               <div className="space-y-2">
-                <span className="font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[12px]">
+                <span className="font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
                   W-9 On File
                 </span>
                 <div className="flex flex-wrap items-center gap-3">
@@ -1412,7 +1412,7 @@ export function CustomerFormPage({
             <div className="space-y-6">
               <div className="flex flex-col gap-3 xl:flex-row xl:items-end">
                 <div className="min-w-0 flex-1 space-y-2">
-                  <span className="font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[12px]">
+                  <span className="font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
                     Default Clock-in Radius
                   </span>
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -1424,7 +1424,7 @@ export function CustomerFormPage({
                       }}
                       disabled={!radiusOverride}
                       className={cn(
-                        "h-10 min-w-0 flex-1 rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 font-sans text-[12px] font-normal uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] outline-none transition-colors focus:border-[#5A5A5A] disabled:cursor-not-allowed disabled:opacity-60 md:text-[13px]",
+                        "h-10 min-w-0 flex-1 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] outline-none transition-colors focus:border-[#3F3F46] disabled:cursor-not-allowed disabled:opacity-60 md:text-[13px]",
                       )}
                     />
                     <div className="flex shrink-0 flex-wrap gap-2">
@@ -1435,10 +1435,10 @@ export function CustomerFormPage({
                           setRadiusOverride(false);
                         }}
                         className={cn(
-                          "h-10 rounded-lg border border-[#3E3E3E] px-3 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] transition-colors",
+                          "h-10 rounded-lg border-[0.5px] border-[#27272A] px-3 font-sans text-[12px] font-normal uppercase transition-colors",
                           !radiusOverride
-                            ? "bg-[#2A2A2A] text-[#959597]"
-                            : "bg-[#1F1F1F] text-[#6F6F72] hover:text-[#959597]",
+                            ? "bg-[#18181B] text-[#71717B]"
+                            : "bg-[#18181B] text-[#71717B] hover:text-[#71717B]",
                         )}
                       >
                         System Default
@@ -1447,10 +1447,10 @@ export function CustomerFormPage({
                         type="button"
                         onClick={() => setRadiusOverride(true)}
                         className={cn(
-                          "h-10 rounded-lg border border-[#3E3E3E] px-3 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] transition-colors",
+                          "h-10 rounded-lg border-[0.5px] border-[#27272A] px-3 font-sans text-[12px] font-normal uppercase transition-colors",
                           radiusOverride
-                            ? "bg-[#353535] text-[#FDFDFF]"
-                            : "bg-[#2A2A2A] text-[#959597] hover:text-[#FDFDFF]",
+                            ? "bg-[#27272A] text-[#E4E4E7]"
+                            : "bg-[#18181B] text-[#71717B] hover:text-[#E4E4E7]",
                         )}
                       >
                         Set Override
@@ -1458,28 +1458,28 @@ export function CustomerFormPage({
                     </div>
                   </div>
                 </div>
-                <div className="relative flex h-[88px] w-full max-w-[140px] shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#2D2D30] bg-[#141414]">
+                <div className="relative flex h-[88px] w-full max-w-[140px] shrink-0 items-center justify-center overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#141414]">
                   <div
                     className="absolute inset-0 opacity-40"
                     style={{
                       backgroundImage:
-                        "linear-gradient(#2A2A2A 1px, transparent 1px), linear-gradient(90deg, #2A2A2A 1px, transparent 1px)",
+                        "linear-gradient(#18181B 1px, transparent 1px), linear-gradient(90deg, #18181B 1px, transparent 1px)",
                       backgroundSize: "14px 14px",
                     }}
                   />
                   <div className="relative flex h-[62px] w-[62px] items-center justify-center">
-                    <span className="absolute inset-0 rounded-full border border-dashed border-[#3B82F6]/70" />
-                    <span className="absolute inset-2 rounded-full border border-[#3B82F6]/35" />
+                    <span className="absolute inset-0 rounded-full border-[0.5px] border-dashed border-[#3B82F6]/70" />
+                    <span className="absolute inset-2 rounded-full border-[0.5px] border-[#3B82F6]/35" />
                     <span className="h-2 w-2 rounded-full bg-[#E5484D] shadow-[0_0_0_3px_rgba(229,72,77,0.25)]" />
                   </div>
-                  <span className="absolute bottom-1.5 left-1.5 rounded bg-[#1A1A1A]/90 px-1.5 py-0.5 font-sans text-[9px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                  <span className="absolute bottom-1.5 left-1.5 rounded bg-[#18181B]/90 px-1.5 py-0.5 font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
                     {clockInRadius.trim() || "1000 FT"}
                   </span>
                 </div>
               </div>
 
               <div className="flex items-center justify-between gap-4 py-1">
-                <span className="font-sans text-[12px] font-normal uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                <span className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
                   Requires PO Before Invoice?
                 </span>
                 <button
@@ -1489,29 +1489,29 @@ export function CustomerFormPage({
                   onClick={() => setRequiresPo(!requiresPo)}
                   className={cn(
                     "relative h-5 w-9 shrink-0 rounded-full transition-colors",
-                    requiresPo ? "bg-[#FDFDFF]" : "bg-[#3E3E3E]",
+                    requiresPo ? "bg-[#E4E4E7]" : "bg-[#27272A]",
                   )}
                 >
                   <span
                     className={cn(
                       "absolute top-0.5 left-0.5 h-4 w-4 rounded-full transition-transform",
                       requiresPo
-                        ? "translate-x-4 bg-[#1A1A1A]"
-                        : "bg-[#959597]",
+                        ? "translate-x-4 bg-[#18181B]"
+                        : "bg-[#71717B]",
                     )}
                   />
                 </button>
               </div>
 
               <div className="space-y-2">
-                <span className="font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[12px]">
+                <span className="font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
                   Default Required Forms
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
                   {requiredForms.map((form) => (
                     <span
                       key={form}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-[#3E3E3E] bg-[#2A2A2A] px-2.5 py-1.5 font-sans text-[11px] font-[510] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF]"
+                      className="inline-flex items-center gap-1.5 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2.5 py-1.5 font-sans text-[12px] font-normal uppercase leading-none text-[#E4E4E7]"
                     >
                       {form}
                       <button
@@ -1522,7 +1522,7 @@ export function CustomerFormPage({
                             prev.filter((f) => f !== form),
                           )
                         }
-                        className="text-[#959597] hover:text-[#FDFDFF]"
+                        className="text-[#71717B] hover:text-[#E4E4E7]"
                       >
                         ×
                       </button>
@@ -1531,15 +1531,15 @@ export function CustomerFormPage({
                   <button
                     type="button"
                     onClick={() => setAddingForm((v) => !v)}
-                    className="inline-flex items-center gap-1 rounded-md border border-dashed border-[#3E3E3E] bg-transparent px-2.5 py-1.5 font-sans text-[11px] font-[510] uppercase leading-none tracking-[-0.02em] text-[#959597] transition-colors hover:border-[#5A5A5A] hover:text-[#FDFDFF]"
+                    className="inline-flex items-center gap-1 rounded-md border-[0.5px] border-dashed border-[#27272A] bg-transparent px-2.5 py-1.5 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] transition-colors hover:border-[#3F3F46] hover:text-[#E4E4E7]"
                   >
                     + Add Form
                   </button>
                 </div>
                 {addingForm ? (
-                  <div className="flex flex-wrap gap-2 rounded-lg border border-[#2D2D30] bg-[#1A1A1A] p-2">
+                  <div className="flex flex-wrap gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-2">
                     {formChipOptions.length === 0 ? (
-                      <span className="px-1 font-sans text-[10px] uppercase text-[#6F6F72]">
+                      <span className="px-1 font-sans text-[12px] uppercase text-[#71717B]">
                         No form templates available
                       </span>
                     ) : (
@@ -1553,7 +1553,7 @@ export function CustomerFormPage({
                               setRequiredForms((prev) => [...prev, opt.id]);
                               setAddingForm(false);
                             }}
-                            className="rounded-md border border-[#3E3E3E] bg-[#2A2A2A] px-2.5 py-1.5 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] hover:bg-[#353535]"
+                            className="rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2.5 py-1.5 font-sans text-[12px] font-normal uppercase text-[#E4E4E7] hover:bg-[#27272A]"
                           >
                             {opt.label}
                           </button>
@@ -1563,13 +1563,13 @@ export function CustomerFormPage({
                     formChipOptions.every((o) =>
                       requiredForms.includes(o.id),
                     ) ? (
-                      <span className="px-1 font-sans text-[10px] uppercase text-[#6F6F72]">
+                      <span className="px-1 font-sans text-[12px] uppercase text-[#71717B]">
                         All forms added
                       </span>
                     ) : null}
                   </div>
                 ) : null}
-                <p className="max-w-3xl font-sans text-[10px] uppercase leading-relaxed tracking-[-0.02em] text-[#6F6F72]">
+                <p className="max-w-3xl font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
                   Automatically required on every new work order for this
                   customer. Techs cannot complete a work order until these forms
                   are submitted.
@@ -1599,7 +1599,7 @@ function ComplianceOnFileToggle({
         onClick={() => onCheckedChange(!checked)}
         className={cn(
           "relative h-5 w-9 shrink-0 rounded-full transition-colors",
-          checked ? "bg-[#22C55E]" : "bg-[#3E3E3E]",
+          checked ? "bg-[#22C55E]" : "bg-[#27272A]",
         )}
       >
         <span
@@ -1609,7 +1609,7 @@ function ComplianceOnFileToggle({
           )}
         />
       </button>
-      <span className="font-sans text-[12px] font-normal uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <span className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
         On File
       </span>
     </div>
@@ -1640,14 +1640,14 @@ function ComplianceFileRow({
       )}
     >
       {hasFile ? (
-        <span className="inline-flex max-w-full items-center gap-2 rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-2.5 py-1.5">
+        <span className="inline-flex max-w-full items-center gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-2.5 py-1.5">
           <svg
             width="14"
             height="14"
             viewBox="0 0 16 16"
             fill="none"
             aria-hidden
-            className="shrink-0 text-[#959597]"
+            className="shrink-0 text-[#71717B]"
           >
             <path
               d="M4.5 1.5h5.086L13.5 5.414V13.5a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1Z"
@@ -1660,11 +1660,11 @@ function ComplianceFileRow({
               strokeWidth="1.2"
             />
           </svg>
-          <span className="truncate font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <span className="truncate font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
             {name}
           </span>
           {size ? (
-            <span className="shrink-0 font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+            <span className="shrink-0 font-sans text-[12px] uppercase text-[#71717B]">
               {size}
             </span>
           ) : null}
@@ -1672,27 +1672,27 @@ function ComplianceFileRow({
             type="button"
             aria-label={`Remove ${name}`}
             onClick={onClear}
-            className="shrink-0 text-[#959597] hover:text-[#FDFDFF]"
+            className="shrink-0 text-[#71717B] hover:text-[#E4E4E7]"
           >
             ×
           </button>
         </span>
       ) : (
-        <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+        <span className="font-sans text-[12px] uppercase text-[#71717B]">
           No file attached
         </span>
       )}
       <button
         type="button"
         onClick={onUpload}
-        className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] underline underline-offset-2 hover:text-white"
+        className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7] underline underline-offset-2 hover:text-white"
       >
         Upload
       </button>
       <button
         type="button"
         onClick={onReplace}
-        className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] underline underline-offset-2 hover:text-white"
+        className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7] underline underline-offset-2 hover:text-white"
       >
         Replace
       </button>

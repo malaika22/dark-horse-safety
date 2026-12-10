@@ -159,10 +159,10 @@ function DetailRow({
 }) {
   return (
     <div className="space-y-1">
-      <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+      <p className="font-sans text-[12px] uppercase text-[#71717B]">
         {label}
       </p>
-      <div className="font-sans text-[13px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <div className="font-sans text-[13px] uppercase text-[#E4E4E7]">
         {children}
       </div>
     </div>
@@ -290,7 +290,7 @@ export function ExpenseDetailsModal({
       footer={
         expense ? (
           <div className="flex w-full flex-col gap-4">
-            <p className="font-sans text-[11px] uppercase leading-relaxed tracking-[-0.02em] text-[#959597]">
+            <p className="font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
               Flag for review sends this expense to a manager for a closer look
               and pauses approval until it&apos;s resolved.
             </p>
@@ -324,7 +324,7 @@ export function ExpenseDetailsModal({
         </div>
       ) : error ? (
         <div className="space-y-3 py-8 text-center">
-          <p className="font-sans text-[13px] uppercase tracking-[-0.02em] text-[#FF6B6B]">
+          <p className="font-sans text-[13px] uppercase text-[#FF6B6B]">
             {error}
           </p>
           {expenseId ? (
@@ -336,7 +336,7 @@ export function ExpenseDetailsModal({
       ) : expense ? (
         <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
           <div className="space-y-3">
-            <div className="flex aspect-[4/5] max-h-[420px] items-center justify-center overflow-hidden rounded-xl bg-[#1A1A1A]">
+            <div className="flex aspect-[4/5] max-h-[420px] items-center justify-center overflow-hidden rounded-lg bg-[#18181B]">
               {expense.receiptUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -351,12 +351,12 @@ export function ExpenseDetailsModal({
             {(fileLine || captureLine) && (
               <div className="space-y-1.5">
                 {fileLine ? (
-                  <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     {fileLine}
                   </p>
                 ) : null}
                 {captureLine ? (
-                  <p className="font-sans text-[10px] uppercase leading-relaxed tracking-[-0.02em] text-[#6F6F72]">
+                  <p className="font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
                     {captureLine}
                   </p>
                 ) : null}

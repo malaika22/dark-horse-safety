@@ -14,7 +14,7 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { fleetBadgeTone } from "./fleet-ui";
 
 const fieldClass =
-  "w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2 font-sans text-[12px] uppercase text-[#FDFDFF] outline-none";
+  "w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
 
 function stamp(iso?: string | null) {
   if (!iso) return "—";
@@ -78,7 +78,7 @@ export function RepairDetailPage({ code }: { code: string }) {
     return <p className="p-6 font-sans text-[13px] uppercase text-[#FF8A9A]">{error}</p>;
   }
   if (!repair) {
-    return <p className="p-6 font-sans text-[13px] uppercase text-[#959597]">Loading repair request…</p>;
+    return <p className="p-6 font-sans text-[13px] uppercase text-[#71717B]">Loading repair request…</p>;
   }
 
   const peers = repair.peers ?? [];
@@ -101,29 +101,29 @@ export function RepairDetailPage({ code }: { code: string }) {
   }
 
   return (
-    <div className="space-y-4 bg-shell p-3 sm:p-5">
+    <div className="space-y-4 bg-shell p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="font-sans text-[18px] font-[590] uppercase text-[#FDFDFF] md:text-[22px]">
+          <h1 className="font-sans text-[18px] font-[590] uppercase text-[#E4E4E7] md:text-[22px]">
             {repair.code} · {repair.assetLabel}
           </h1>
           <div className="flex items-center gap-1">
-            <button type="button" disabled={!prev} onClick={() => prev && router.push(`/fleet/repair-requests/${prev}`)} className="rounded-md border border-[#2D2D30] px-2 py-1 font-sans text-[11px] text-[#FDFDFF] disabled:opacity-40">‹</button>
-            <span className="font-sans text-[11px] uppercase text-[#959597]">{index >= 0 ? `${index + 1} of ${peers.length}` : "—"}</span>
-            <button type="button" disabled={!next} onClick={() => next && router.push(`/fleet/repair-requests/${next}`)} className="rounded-md border border-[#2D2D30] px-2 py-1 font-sans text-[11px] text-[#FDFDFF] disabled:opacity-40">›</button>
+            <button type="button" disabled={!prev} onClick={() => prev && router.push(`/fleet/repair-requests/${prev}`)} className="rounded-md border-[0.5px] border-[#27272A] px-2 py-1 font-sans text-[12px] text-[#E4E4E7] disabled:opacity-40">‹</button>
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">{index >= 0 ? `${index + 1} of ${peers.length}` : "—"}</span>
+            <button type="button" disabled={!next} onClick={() => next && router.push(`/fleet/repair-requests/${next}`)} className="rounded-md border-[0.5px] border-[#27272A] px-2 py-1 font-sans text-[12px] text-[#E4E4E7] disabled:opacity-40">›</button>
           </div>
         </div>
         <DashboardToolbarButton onClick={() => setEditOpen(true)}>Edit request</DashboardToolbarButton>
       </div>
 
-      <section className="rounded-xl border border-[#2D2D30] bg-[#141414] p-4">
+      <section className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-sans text-[16px] uppercase text-[#FDFDFF]">{repair.code} · {repair.assetLabel}</h2>
+              <h2 className="font-sans text-[16px] uppercase text-[#E4E4E7]">{repair.code} · {repair.assetLabel}</h2>
               <DashboardBadge variant={fleetBadgeTone(repair.priorityTone)}>{repair.priorityLabel}</DashboardBadge>
             </div>
-            <p className="mt-1 font-sans text-[11px] uppercase text-[#959597]">
+            <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
               {[repair.parentTruck, repair.reportedBy ? `Reported by ${repair.reportedBy}` : null, repair.dateLabel].filter(Boolean).join(" · ")}
             </p>
           </div>
@@ -157,13 +157,13 @@ export function RepairDetailPage({ code }: { code: string }) {
           </Panel>
           <Panel title="Activity timeline">
             {repair.timeline.length === 0 ? (
-              <p className="font-sans text-[12px] uppercase text-[#959597]">No activity yet.</p>
+              <p className="font-sans text-[13px] uppercase text-[#71717B]">No activity yet.</p>
             ) : (
               <ul className="space-y-2">
                 {repair.timeline.map((event) => (
-                  <li key={event.id} className="flex items-start justify-between gap-3 border-b border-[#2D2D30] py-2">
-                    <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">{event.label}</span>
-                    <span className="text-right font-sans text-[11px] uppercase text-[#959597]">
+                  <li key={event.id} className="flex items-start justify-between gap-3 border-b-[0.5px] border-[#27272A] py-2">
+                    <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{event.label}</span>
+                    <span className="text-right font-sans text-[12px] uppercase text-[#71717B]">
                       {[event.by, stamp(event.at)].filter(Boolean).join(" · ")}
                     </span>
                   </li>
@@ -173,32 +173,32 @@ export function RepairDetailPage({ code }: { code: string }) {
           </Panel>
           <Panel title="Parts">
             {repair.parts.length === 0 ? (
-              <p className="font-sans text-[12px] uppercase text-[#959597]">No parts are recorded on this request.</p>
+              <p className="font-sans text-[13px] uppercase text-[#71717B]">No parts are recorded on this request.</p>
             ) : (
               <ul className="space-y-3">
                 {repair.parts.map((part) => (
-                  <li key={part.id} className="grid gap-2 border-b border-[#2D2D30] py-2 sm:grid-cols-[1.4fr_1fr_auto]">
+                  <li key={part.id} className="grid gap-2 border-b-[0.5px] border-[#27272A] py-2 sm:grid-cols-[1.4fr_1fr_auto]">
                     <div>
-                      <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">{part.name}{part.sku ? ` · ${part.sku}` : ""}</p>
-                      <p className="font-sans text-[11px] uppercase text-[#959597]">
+                      <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{part.name}{part.sku ? ` · ${part.sku}` : ""}</p>
+                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
                         {part.orderedAt ? `Ordered ${stamp(part.orderedAt)}` : "Ordered"}
                         {part.vendor ? ` · ${part.vendor}` : ""}
                         {part.cost != null ? ` · ${money(part.cost)}` : ""}
                       </p>
                     </div>
-                    <div className="font-sans text-[11px] uppercase text-[#C8C8C8]">
+                    <div className="font-sans text-[12px] uppercase text-[#C8C8C8]">
                       {part.po ? <div>PO {part.po}</div> : null}
                       {part.workOrder ? <div>WO {part.workOrder}</div> : null}
                       {part.customer ? <div>{part.customer}</div> : null}
                       <div>{part.billable ? "Billable" : "Not billable"}</div>
                     </div>
-                    <div className="font-sans text-[13px] text-[#FDFDFF]">{money(part.cost) ?? "—"}</div>
+                    <div className="font-sans text-[13px] text-[#E4E4E7]">{money(part.cost) ?? "—"}</div>
                   </li>
                 ))}
               </ul>
             )}
             {partTotal > 0 ? (
-              <p className="mt-3 text-right font-sans text-[13px] text-[#FDFDFF]">{money(partTotal)}</p>
+              <p className="mt-3 text-right font-sans text-[13px] text-[#E4E4E7]">{money(partTotal)}</p>
             ) : null}
           </Panel>
         </div>
@@ -353,9 +353,9 @@ export function RepairDetailPage({ code }: { code: string }) {
 
 function Panel({ title, extra, children }: { title: string; extra?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="rounded-xl border border-[#2D2D30] bg-[#141414] p-4">
+    <section className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <h3 className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">{title}</h3>
+        <h3 className="font-sans text-[13px] uppercase text-[#71717B]">{title}</h3>
         {extra}
       </div>
       {children}
@@ -366,8 +366,8 @@ function Panel({ title, extra, children }: { title: string; extra?: React.ReactN
 function Fact({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div>
-      <dt className="font-sans text-[10px] uppercase text-[#959597]">{label}</dt>
-      <dd className="mt-1 font-sans text-[12px] uppercase text-[#FDFDFF]">{value || "—"}</dd>
+      <dt className="font-sans text-[12px] uppercase text-[#71717B]">{label}</dt>
+      <dd className="mt-1 font-sans text-[13px] uppercase text-[#E4E4E7]">{value || "—"}</dd>
     </div>
   );
 }
@@ -375,8 +375,8 @@ function Fact({ label, value }: { label: string; value: React.ReactNode }) {
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <dt className="font-sans text-[11px] uppercase text-[#959597]">{label}</dt>
-      <dd className="text-right font-sans text-[12px] uppercase text-[#FDFDFF]">{value || "—"}</dd>
+      <dt className="font-sans text-[12px] uppercase text-[#71717B]">{label}</dt>
+      <dd className="text-right font-sans text-[13px] uppercase text-[#E4E4E7]">{value || "—"}</dd>
     </div>
   );
 }
@@ -421,14 +421,14 @@ function EditModal({
       }
     >
       <div className="grid gap-3">
-        <label className="font-sans text-[11px] uppercase text-[#959597]">Issue<textarea className={fieldClass} rows={3} value={issue} onChange={(e) => setIssue(e.target.value)} /></label>
+        <label className="font-sans text-[12px] uppercase text-[#71717B]">Issue<textarea className={fieldClass} rows={3} value={issue} onChange={(e) => setIssue(e.target.value)} /></label>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="font-sans text-[11px] uppercase text-[#959597]">Priority<select className={fieldClass} value={priority} onChange={(e) => setPriority(e.target.value)}>{["URGENT", "HIGH", "MEDIUM", "LOW"].map((item) => <option key={item}>{item}</option>)}</select></label>
-          <label className="font-sans text-[11px] uppercase text-[#959597]">Status<select className={fieldClass} value={status} onChange={(e) => setStatus(e.target.value)}>{["OPEN", "IN_REPAIR", "AWAITING_PARTS", "CLOSED", "CANCELLED"].map((item) => <option key={item}>{item}</option>)}</select></label>
-          <label className="font-sans text-[11px] uppercase text-[#959597]">Vendor<input className={fieldClass} value={vendor} onChange={(e) => setVendor(e.target.value)} /></label>
-          <label className="font-sans text-[11px] uppercase text-[#959597]">ETA<input className={fieldClass} value={eta} onChange={(e) => setEta(e.target.value)} /></label>
-          <label className="font-sans text-[11px] uppercase text-[#959597]">Assigned<input className={fieldClass} value={assigned} onChange={(e) => setAssigned(e.target.value)} /></label>
-          <label className="font-sans text-[11px] uppercase text-[#959597]">Location<input className={fieldClass} value={location} onChange={(e) => setLocation(e.target.value)} /></label>
+          <label className="font-sans text-[12px] uppercase text-[#71717B]">Priority<select className={fieldClass} value={priority} onChange={(e) => setPriority(e.target.value)}>{["URGENT", "HIGH", "MEDIUM", "LOW"].map((item) => <option key={item}>{item}</option>)}</select></label>
+          <label className="font-sans text-[12px] uppercase text-[#71717B]">Status<select className={fieldClass} value={status} onChange={(e) => setStatus(e.target.value)}>{["OPEN", "IN_REPAIR", "AWAITING_PARTS", "CLOSED", "CANCELLED"].map((item) => <option key={item}>{item}</option>)}</select></label>
+          <label className="font-sans text-[12px] uppercase text-[#71717B]">Vendor<input className={fieldClass} value={vendor} onChange={(e) => setVendor(e.target.value)} /></label>
+          <label className="font-sans text-[12px] uppercase text-[#71717B]">ETA<input className={fieldClass} value={eta} onChange={(e) => setEta(e.target.value)} /></label>
+          <label className="font-sans text-[12px] uppercase text-[#71717B]">Assigned<input className={fieldClass} value={assigned} onChange={(e) => setAssigned(e.target.value)} /></label>
+          <label className="font-sans text-[12px] uppercase text-[#71717B]">Location<input className={fieldClass} value={location} onChange={(e) => setLocation(e.target.value)} /></label>
         </div>
       </div>
     </DashboardModal>
@@ -575,24 +575,24 @@ function ResolveModal({
         </div>
       }
     >
-      <p className="mb-4 font-sans text-[11px] uppercase text-[#959597]">Confirm the repair outcome and return location.</p>
+      <p className="mb-4 font-sans text-[12px] uppercase text-[#71717B]">Confirm the repair outcome and return location.</p>
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="font-sans text-[11px] uppercase text-[#959597]">Resolution
+        <label className="font-sans text-[12px] uppercase text-[#71717B]">Resolution
           <select className={fieldClass} value={resolution} onChange={(e) => setResolution(e.target.value)}>
             {["REPAIRED", "REPLACED", "NO FAULT FOUND", "WRITTEN OFF"].map((item) => <option key={item}>{item}</option>)}
           </select>
         </label>
-        <label className="font-sans text-[11px] uppercase text-[#959597]">Resolved by
+        <label className="font-sans text-[12px] uppercase text-[#71717B]">Resolved by
           <input className={fieldClass} list="resolve-people" value={resolvedBy} onChange={(e) => setResolvedBy(e.target.value)} />
           <datalist id="resolve-people">{people.map((person) => <option key={person} value={person} />)}</datalist>
         </label>
-        <label className="font-sans text-[11px] uppercase text-[#959597]">Actual cost
+        <label className="font-sans text-[12px] uppercase text-[#71717B]">Actual cost
           <input className={fieldClass} value={cost} onChange={(e) => setCost(e.target.value)} placeholder={repair.parts.some((part) => part.cost != null) ? "Confirm vs parts" : ""} />
         </label>
-        <label className="font-sans text-[11px] uppercase text-[#959597]">Parts used
+        <label className="font-sans text-[12px] uppercase text-[#71717B]">Parts used
           <input className={fieldClass} value={partsUsed} onChange={(e) => setPartsUsed(e.target.value)} />
         </label>
-        <label className="font-sans text-[11px] uppercase text-[#959597] sm:col-span-2">Return asset to
+        <label className="font-sans text-[12px] uppercase text-[#71717B] sm:col-span-2">Return asset to
           <select className={fieldClass} value={returnTo} onChange={(e) => setReturnTo(e.target.value)}>
             <option value="">Select a truck or location</option>
             {trucks.map((place) => <option key={place.id} value={place.name}>{place.name}</option>)}
@@ -600,21 +600,21 @@ function ResolveModal({
           </select>
         </label>
       </div>
-      <label className="mt-3 flex items-center gap-2 font-sans text-[12px] uppercase text-[#FDFDFF]">
+      <label className="mt-3 flex items-center gap-2 font-sans text-[13px] uppercase text-[#E4E4E7]">
         <input type="checkbox" checked={reinspect} onChange={(e) => setReinspect(e.target.checked)} />
         Requires re-inspection
       </label>
-      <label className="mt-2 flex items-center gap-2 font-sans text-[12px] uppercase text-[#FDFDFF]">
+      <label className="mt-2 flex items-center gap-2 font-sans text-[13px] uppercase text-[#E4E4E7]">
         <input type="checkbox" checked={closeFollowUp} onChange={(e) => setCloseFollowUp(e.target.checked)} />
         {repair.inspectionCode ? `Close ${repair.inspectionCode} re-inspection follow-up` : "Close re-inspection follow-up"}
       </label>
-      <div className="mt-4 rounded-lg border border-[#2D2D30] bg-[#101010] p-3">
-        <p className="font-sans text-[10px] uppercase text-[#959597]">What will happen</p>
-        <p className="mt-1 font-sans text-[12px] uppercase leading-relaxed text-[#C8C8C8]">{happen.join(" ")}</p>
+      <div className="mt-4 rounded-lg border-[0.5px] border-[#27272A] bg-[#101010] p-3">
+        <p className="font-sans text-[12px] uppercase text-[#71717B]">What will happen</p>
+        <p className="mt-1 font-sans text-[13px] uppercase leading-relaxed text-[#C8C8C8]">{happen.join(" ")}</p>
       </div>
       {error ? (
-        <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-[#FF4D4D] bg-[#3A1717] px-3 py-2">
-          <p className="font-sans text-[12px] uppercase text-[#FF8A9A]">{error}</p>
+        <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border-[0.5px] border-[#FF4D4D] bg-[#3A1717] px-3 py-2">
+          <p className="font-sans text-[13px] uppercase text-[#FF8A9A]">{error}</p>
           <DashboardToolbarButton
             disabled={busy || !resolvedBy.trim() || !returnTo.trim()}
             onClick={() => {

@@ -17,7 +17,7 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { BrandLoader } from "@/features/loading/brand-loader";
 
 const field =
-  "h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[12px] uppercase text-[#FDFDFF] outline-none";
+  "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
 
 function lateDays(due?: string | null) {
   if (!due) return 0;
@@ -105,9 +105,9 @@ export function CheckoutPage() {
   if (loading) return <BrandLoader />;
 
   return (
-    <div className="space-y-4 bg-shell p-3 sm:p-5">
+    <div className="space-y-4 bg-shell p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-sans text-[18px] font-semibold uppercase tracking-wide text-[#FDFDFF]">
+        <h1 className="font-sans text-[18px] font-semibold uppercase tracking-wide text-[#E4E4E7]">
           Checkout & check-in
         </h1>
         <DashboardToolbarButton
@@ -169,7 +169,7 @@ export function CheckoutPage() {
                 </DashboardToolbarButton>
                 <button
                   type="button"
-                  className="font-sans text-[11px] uppercase text-[#8EB4FF]"
+                  className="font-sans text-[12px] uppercase text-[#8EB4FF]"
                   onClick={() => {
                     setTarget(row);
                     setTechnician(row.holder ?? "");
@@ -192,7 +192,7 @@ export function CheckoutPage() {
                 </DashboardToolbarButton>
                 <button
                   type="button"
-                  className="font-sans text-[11px] uppercase text-[#FF8A9A]"
+                  className="font-sans text-[12px] uppercase text-[#FF8A9A]"
                   onClick={() =>
                     void fleetApi
                       .reportMissing({
@@ -228,7 +228,7 @@ export function CheckoutPage() {
                 </DashboardToolbarButton>
                 <button
                   type="button"
-                  className="font-sans text-[11px] uppercase text-[#8EB4FF]"
+                  className="font-sans text-[12px] uppercase text-[#8EB4FF]"
                   onClick={() => router.push(`/fleet/assets/${row.assetCode}`)}
                 >
                   View
@@ -250,11 +250,11 @@ export function CheckoutPage() {
         }
       >
         <div className="space-y-3">
-          <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+          <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {target?.assetCode} · {target?.assetLabel}
           </p>
           <label className="block space-y-1">
-            <span className="font-sans text-[10px] uppercase text-[#959597]">Technician</span>
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">Technician</span>
             <input className={field} list="checkout-people" value={technician} onChange={(e) => setTechnician(e.target.value)} />
             <datalist id="checkout-people">
               {people.map((name) => (
@@ -263,11 +263,11 @@ export function CheckoutPage() {
             </datalist>
           </label>
           <label className="block space-y-1">
-            <span className="font-sans text-[10px] uppercase text-[#959597]">Return due</span>
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">Return due</span>
             <input className={field} type="date" value={due} onChange={(e) => setDue(e.target.value)} />
           </label>
           <label className="block space-y-1">
-            <span className="font-sans text-[10px] uppercase text-[#959597]">Work order or reference</span>
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">Work order or reference</span>
             <input className={field} value={reference} onChange={(e) => setReference(e.target.value)} />
           </label>
         </div>
@@ -279,7 +279,7 @@ export function CheckoutPage() {
 function Column({ title, count, children }: { title: string; count: number; children: React.ReactNode }) {
   return (
     <section className="space-y-2">
-      <h2 className="font-sans text-[11px] uppercase tracking-wide text-[#959597]">
+      <h2 className="font-sans text-[12px] uppercase tracking-wide text-[#71717B]">
         {title} · {count}
       </h2>
       <div className="space-y-2">{children}</div>
@@ -289,29 +289,29 @@ function Column({ title, count, children }: { title: string; count: number; chil
 
 function Card({ row, late, children }: { row: FleetAsset; late?: number; children: React.ReactNode }) {
   return (
-    <article className="space-y-2 rounded-xl border border-[#2D2D30] bg-[#141416] p-3">
+    <article className="space-y-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#141416] p-3">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <p className="font-sans text-[12px] font-semibold uppercase text-[#FDFDFF]">{row.assetLabel}</p>
-          <p className="font-sans text-[10px] uppercase text-[#959597]">{row.assetCode}</p>
+          <p className="font-sans text-[13px] font-semibold uppercase text-[#E4E4E7]">{row.assetLabel}</p>
+          <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.assetCode}</p>
         </div>
         <DashboardBadge variant={fleetBadgeTone(late ? "danger" : row.status === "CHECKED_OUT" ? "warning" : "success")}>
           {late ? "OVERDUE" : row.statusLabel}
         </DashboardBadge>
       </div>
-      <p className="font-sans text-[10px] uppercase text-[#959597]">
+      <p className="font-sans text-[12px] uppercase text-[#71717B]">
         {[row.parentTruck, row.holder, row.equipmentType].filter(Boolean).join(" · ")}
       </p>
       {row.checkoutRef ? (
-        <p className="font-sans text-[10px] uppercase text-[#8EB4FF]">{row.checkoutRef}</p>
+        <p className="font-sans text-[12px] uppercase text-[#8EB4FF]">{row.checkoutRef}</p>
       ) : null}
       {row.dailyRate != null ? (
-        <p className="font-sans text-[10px] uppercase text-[#E8C547]">
+        <p className="font-sans text-[12px] uppercase text-[#E8C547]">
           {row.rentalVendor || "RENTAL"} · ${row.dailyRate}/DAY
         </p>
       ) : null}
       {late ? (
-        <p className="font-sans text-[10px] uppercase text-[#FF8A9A]">
+        <p className="font-sans text-[12px] uppercase text-[#FF8A9A]">
           DUE {row.checkoutDue} · {late} DAYS LATE
         </p>
       ) : null}

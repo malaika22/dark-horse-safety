@@ -192,7 +192,7 @@ export function DashboardMenuPopover({
       onClick={(event) => event.stopPropagation()}
       onPointerDown={(event) => event.stopPropagation()}
       className={cn(
-        "fixed z-[80] min-w-[140px] overflow-y-auto overscroll-contain rounded-xl border border-[#2D2D30] bg-[#121212] px-4 py-3 shadow-xl [scrollbar-width:thin]",
+        "fixed z-[80] min-w-[140px] overflow-y-auto overscroll-contain rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] px-4 py-3 shadow-xl [scrollbar-width:thin]",
         className,
       )}
       style={
@@ -211,7 +211,7 @@ export function DashboardMenuPopover({
             <li
               key={item.id}
               className={cn(
-                item.destructive && index > 0 && "mt-1 border-t border-[#2D2D30] pt-3",
+                item.destructive && index > 0 && "mt-1 border-t-[0.5px] border-[#27272A] pt-3",
               )}
             >
               <button
@@ -225,13 +225,13 @@ export function DashboardMenuPopover({
                   onClose();
                 }}
                 className={cn(
-                  "w-full text-left font-sans text-[12px] font-normal uppercase leading-none tracking-[-0.02em] transition-opacity hover:opacity-80",
-                  item.destructive ? "text-[#FF4D4D]" : "text-[#FDFDFF]",
+                  "w-full text-left font-sans text-[13px] font-normal uppercase leading-none transition-opacity hover:opacity-80",
+                  item.destructive ? "text-[#FF4D4D]" : "text-[#E4E4E7]",
                 )}
               >
                 {item.label}
                 {item.hint ? (
-                  <span className="mt-1 block font-sans text-[10px] normal-case leading-snug tracking-normal text-[#959597]">
+                  <span className="mt-1 block font-sans text-[12px] normal-case leading-snug tracking-normal text-[#71717B]">
                     {item.hint}
                   </span>
                 ) : null}
@@ -286,7 +286,7 @@ export function DashboardModal({
         aria-modal="true"
         aria-label={title}
         className={cn(
-          "relative z-[1] max-h-[min(92vh,900px)] w-full overflow-y-auto overscroll-contain rounded-xl border border-[#2D2D30] bg-[#121212] p-5 shadow-2xl scrollbar-hidden sm:p-6",
+          "relative z-[1] max-h-[min(92vh,900px)] w-full overflow-y-auto overscroll-contain rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] p-5 shadow-2xl scrollbar-hidden sm:p-6",
           widthClassName,
           className,
         )}
@@ -294,7 +294,7 @@ export function DashboardModal({
         <div className="mb-5 flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">
             {titleLeading}
-            <h2 className="font-sans text-[16px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[18px]">
+            <h2 className="font-sans text-[16px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[18px]">
               {title}
             </h2>
           </div>
@@ -302,7 +302,7 @@ export function DashboardModal({
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#959597] transition-colors hover:bg-white/5 hover:text-[#FDFDFF]"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#71717B] transition-colors hover:bg-white/5 hover:text-[#E4E4E7]"
           >
             <CloseIcon />
           </button>
@@ -353,20 +353,20 @@ export function DashboardDrawer({
         aria-modal="true"
         aria-label={title}
         className={cn(
-          "absolute inset-y-0 right-0 flex w-full flex-col border-l border-[#2D2D30] bg-[#0D0D0D] shadow-2xl",
+          "absolute inset-y-0 right-0 flex w-full flex-col border-l-[0.5px] border-[#27272A] bg-[#0D0D0D] shadow-2xl",
           widthClassName,
           className,
         )}
       >
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#2D2D30] px-5 py-4">
-          <h2 className="font-sans text-[16px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF]">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b-[0.5px] border-[#27272A] px-5 py-4">
+          <h2 className="font-sans text-[16px] font-[590] uppercase leading-none text-[#E4E4E7]">
             {title}
           </h2>
           <button
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#959597] transition-colors hover:bg-white/5 hover:text-[#FDFDFF]"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#71717B] transition-colors hover:bg-white/5 hover:text-[#E4E4E7]"
           >
             <CloseIcon />
           </button>
@@ -375,7 +375,7 @@ export function DashboardDrawer({
           {children}
         </div>
         {footer ? (
-          <div className="shrink-0 border-t border-[#2D2D30] px-5 py-4">
+          <div className="shrink-0 border-t-[0.5px] border-[#27272A] px-5 py-4">
             {footer}
           </div>
         ) : null}

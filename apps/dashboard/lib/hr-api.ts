@@ -649,9 +649,35 @@ export type HrDashboardOverview = {
   activityTypes: Array<{ id: string; label: string }>;
 };
 
+export type HrCockpit = {
+  syncedAt: string;
+  cycle: { number: number; count: number; day: number; totalDays: number; lockIn: string };
+  kpis: {
+    technicians: number; blockedAtGate: number; leaving: number;
+    docsPct: number; docsSubmitted: number; docsRequired: number;
+    decisions: number; queues: number; blocking: number;
+  };
+  gross: {
+    total: number; hours: number; techs: number;
+    regular: { hours: number; value: number }; overtime: { hours: number; value: number }; pto: { hours: number; value: number };
+  };
+  timeEntry: { pct: number; approved: number; total: number; pending: number; gps: number; blocked: number };
+  decisionsDetail: {
+    timeEdits: { count: number; clarify: number };
+    timeOff: { count: number; needsCoverage: number };
+    gpsFlags: { count: number; explained: number; awaiting: number };
+    onboarding: { count: number };
+  };
+  bonus: { quarter: number; billingPct: number; docPct: number; deductionCount: number; deductionTotal: number };
+  certs: { expiring: Array<{ label: string; who: string; days: number }>; assignmentsDue: number; sseOpen: number };
+  crew: Array<{ name: string; hours: number; docs: string; docsOk: boolean; certs: string; bonus: string }>;
+  onCall: { weekends: Array<{ date: string; label: string; person: string | null }>; unassigned: string[]; weekendsLeft: number };
+};
+
 export const hrApi = {
   dashboardOverview: () =>
     api.get<ApiData<HrDashboardOverview>>("/hr/dashboard"),
+  dashboardCockpit: () => api.get<ApiData<HrCockpit>>("/hr/dashboard/cockpit"),
   dashboardSync: () =>
     api.post<ApiData<{ syncedAt: string; lastSyncLabel: string }>>(
       "/hr/dashboard/sync",

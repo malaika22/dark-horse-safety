@@ -71,14 +71,14 @@ export function OshaLogPage() {
 
   if (!log) {
     return (
-      <div className="overflow-x-hidden bg-shell p-3 sm:p-6">
-        <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">Loading OSHA log...</p>
+      <div className="overflow-x-hidden bg-[#09090B] p-5">
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">Loading OSHA log...</p>
       </div>
     );
   }
   const summary = log.summary;
   const columns: DashboardDataTableColumn<OshaCase>[] = [
-    { id: "case", header: "CASE #", cell: (row) => <div><p>{row.id}</p><p className="text-[11px] text-[#959597]">{row.incidentId}</p></div> },
+    { id: "case", header: "CASE #", cell: (row) => <div><p>{row.id}</p><p className="text-[12px] text-[#71717B]">{row.incidentId}</p></div> },
     { id: "employee", header: "EMPLOYEE", cell: (row) => row.employee },
     { id: "title", header: "JOB TITLE", cell: (row) => row.title },
     { id: "date", header: "DATE", cell: (row) => row.date },
@@ -99,16 +99,16 @@ export function OshaLogPage() {
   ];
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
-        <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">
           {tab === "300"
             ? `FORM 300 · LOG OF WORK-RELATED INJURIES AND ILLNESSES · ${summary.recordables} RECORDABLE CASES`
             : `FORM 300A · SUMMARY · ${log.year} · POST ${log.company.postWindow}`}
         </p>
         <div className="mt-2 flex gap-2">
-          <button type="button" onClick={() => setTab("300")} className={`rounded-md px-3 py-1 text-[11px] uppercase ${tab === "300" ? "bg-white text-black" : "bg-[#2A2A2A] text-white"}`}>300 log</button>
-          <button type="button" onClick={() => setTab("300A")} className={`rounded-md px-3 py-1 text-[11px] uppercase ${tab === "300A" ? "bg-white text-black" : "bg-[#2A2A2A] text-white"}`}>300A summary</button>
+          <button type="button" onClick={() => setTab("300")} className={`rounded-md px-3 py-1 text-[12px] uppercase ${tab === "300" ? "bg-white text-black" : "bg-[#18181B] text-white"}`}>300 log</button>
+          <button type="button" onClick={() => setTab("300A")} className={`rounded-md px-3 py-1 text-[12px] uppercase ${tab === "300A" ? "bg-white text-black" : "bg-[#18181B] text-white"}`}>300A summary</button>
         </div>
       </div>
       {tab === "300" ? (
@@ -121,8 +121,8 @@ export function OshaLogPage() {
               <DashboardStatCell title="DAYS SINCE LAST" value={String(summary.daysSince ?? "—")} meta={summary.lastCase ? `RECORDABLE · ${summary.lastCase}` : "NONE"} />
             </DashboardStatRow>
           </DashboardStatGrid>
-          <button type="button" onMouseEnter={() => setFormula(true)} onMouseLeave={() => setFormula(false)} onClick={() => setFormula((value) => !value)} className="text-left text-[11px] uppercase tracking-wide text-[#959597]">TRIR = (recordables × 200,000) ÷ hours worked</button>
-          {formula ? <div className="whitespace-pre-line rounded-lg border border-[#2A2A2A] bg-[#1C1C1C] p-4 text-xs uppercase text-[#FDFDFF]">{summary.formula}</div> : null}
+          <button type="button" onMouseEnter={() => setFormula(true)} onMouseLeave={() => setFormula(false)} onClick={() => setFormula((value) => !value)} className="text-left text-[12px] uppercase tracking-wide text-[#71717B]">TRIR = (recordables × 200,000) ÷ hours worked</button>
+          {formula ? <div className="whitespace-pre-line rounded-lg border-[0.5px] border-[#18181B] bg-[#1C1C1C] p-4 text-xs uppercase text-[#E4E4E7]">{summary.formula}</div> : null}
           <div className="flex flex-wrap items-center gap-2">
             <DashboardSearchInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search case #, employee, location..." className="min-w-[240px] flex-1" />
             <DashboardToolbarButton onClick={() => { setDraft(applied); setOpen(true); }}>Filter</DashboardToolbarButton>
@@ -137,11 +137,11 @@ export function OshaLogPage() {
               { id: "restricted", label: `RESTRICTED / TRANSFER · ${summary.chips.restricted}` },
               { id: "privacy", label: `PRIVACY CASES · ${summary.chips.privacy}` },
             ].map((item) => (
-              <button key={item.id} type="button" onClick={() => setChip(chip === item.id ? "" : item.id)} className={`rounded-md border px-3 py-1 text-[11px] uppercase ${chip === item.id ? "border-white bg-white text-black" : "border-[#3E3E3E] text-white"}`}>{item.label}</button>
+              <button key={item.id} type="button" onClick={() => setChip(chip === item.id ? "" : item.id)} className={`rounded-md border-[0.5px] px-3 py-1 text-[12px] uppercase ${chip === item.id ? "border-white bg-white text-black" : "border-[#27272A] text-white"}`}>{item.label}</button>
             ))}
           </div>
           <DashboardDataTable columns={columns} rows={log.items} getRowId={(row) => row.id} emptyMessage="No cases for this year." />
-          <p className="text-[11px] uppercase text-[#959597]">Statutory columns (A)–(M) · cases added from incidents marked OSHA recordable · hours worked from payroll review</p>
+          <p className="text-[12px] uppercase text-[#71717B]">Statutory columns (A)–(M) · cases added from incidents marked OSHA recordable · hours worked from payroll review</p>
         </>
       ) : (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -175,9 +175,9 @@ export function OshaLogPage() {
               <h3 className="text-xs uppercase text-white">Certification and posting</h3>
               <p className="text-sm text-white">CERTIFY BY {log.company.certifyBy}</p>
               <DashboardBadge variant="operations">YEAR IN PROGRESS</DashboardBadge>
-              <p className="text-xs text-[#959597]">{log.company.certifier}</p>
+              <p className="text-xs text-[#71717B]">{log.company.certifier}</p>
               <p className="text-sm text-white">POST {log.company.postWindow}</p>
-              <p className="text-xs text-[#959597]">WHERE EMPLOYEES CAN SEE IT</p>
+              <p className="text-xs text-[#71717B]">WHERE EMPLOYEES CAN SEE IT</p>
             </DashboardPanel>
           </div>
         </div>
@@ -196,10 +196,10 @@ export function OshaLogPage() {
 
 function Metric({ label, value, note }: { label: string; value: number; note?: string }) {
   return (
-    <div className="flex items-center justify-between border-b border-[#2A2A2A] py-2">
+    <div className="flex items-center justify-between border-b-[0.5px] border-[#18181B] py-2">
       <div>
         <p className="text-sm text-white">{label}</p>
-        {note ? <p className="text-[11px] text-[#959597]">{note}</p> : null}
+        {note ? <p className="text-[12px] text-[#71717B]">{note}</p> : null}
       </div>
       <DashboardBadge variant={value > 0 ? "error" : "success"}>{value}</DashboardBadge>
     </div>
@@ -209,7 +209,7 @@ function Metric({ label, value, note }: { label: string; value: number; note?: s
 function Field({ label, value, badge }: { label: string; value: string; badge?: string }) {
   return (
     <div>
-      <p className="text-[10px] uppercase text-[#959597]">{label}</p>
+      <p className="text-[12px] uppercase text-[#71717B]">{label}</p>
       <div className="mt-1 flex items-center justify-between gap-2">
         <p className="text-sm text-white">{value}</p>
         {badge ? <DashboardBadge variant="success">{badge}</DashboardBadge> : <DashboardBadge variant="success">FROM PROFILE</DashboardBadge>}

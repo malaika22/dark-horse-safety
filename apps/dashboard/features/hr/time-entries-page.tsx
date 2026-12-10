@@ -160,7 +160,7 @@ function Toggle({
       onClick={() => onChange(!checked)}
       className={cn(
         "relative h-6 w-11 rounded-full transition-colors",
-        checked ? "bg-[#22C55E]" : "bg-[#3E3E3E]",
+        checked ? "bg-[#22C55E]" : "bg-[#27272A]",
       )}
     >
       <span
@@ -182,7 +182,7 @@ function FilterRow({
 }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <span className="shrink-0 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <span className="shrink-0 font-sans text-[12px] uppercase text-[#E4E4E7]">
         {label}
       </span>
       <div className="min-w-0 flex-1">{children}</div>
@@ -220,8 +220,8 @@ function statusTone(status: string) {
   if (s === "MISSING_CO")
     return "border-[#F59E0B]/50 bg-transparent text-[#F59E0B]";
   if (s === "LOCKED")
-    return "border-[#5A5A5A] bg-[#2A2A2A] text-[#959597]";
-  return "border-[#5A5A5A] text-[#959597]";
+    return "border-[#3F3F46] bg-[#18181B] text-[#71717B]";
+  return "border-[#3F3F46] text-[#71717B]";
 }
 
 function statusLabel(status: string) {
@@ -475,10 +475,10 @@ export function TimeEntriesPage() {
         className: "min-w-[120px]",
         cell: (row) => (
           <div className="min-w-0">
-            <p className="font-sans text-[12px] font-[510] uppercase text-[#FDFDFF]">
+            <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
               {row.dateLabel}
             </p>
-            <p className="mt-0.5 truncate font-sans text-[10px] uppercase text-[#959597]">
+            <p className="mt-0.5 truncate font-sans text-[12px] uppercase text-[#71717B]">
               {row.cycleLabel}
             </p>
           </div>
@@ -490,10 +490,10 @@ export function TimeEntriesPage() {
         className: "min-w-[120px]",
         cell: (row) => (
           <div className="min-w-0">
-            <p className="truncate font-sans text-[12px] font-[510] uppercase text-[#FDFDFF]">
+            <p className="truncate font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
               {row.technician.name}
             </p>
-            <p className="mt-0.5 font-sans text-[10px] uppercase text-[#959597]">
+            <p className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]">
               {row.technician.code}
             </p>
           </div>
@@ -507,18 +507,18 @@ export function TimeEntriesPage() {
           row.workOrderShort || row.workOrderCode ? (
             <div className="min-w-0">
               {row.workOrderShort ? (
-                <p className="truncate font-sans text-[12px] uppercase text-[#60A5FA] underline">
+                <p className="truncate font-sans text-[13px] uppercase text-[#60A5FA] underline">
                   {row.workOrderShort}
                 </p>
               ) : null}
               {row.workOrderCode ? (
-                <p className="mt-0.5 truncate font-sans text-[10px] uppercase text-[#60A5FA] underline">
+                <p className="mt-0.5 truncate font-sans text-[12px] uppercase text-[#60A5FA] underline">
                   {row.workOrderCode}
                 </p>
               ) : null}
             </div>
           ) : (
-            <span className="font-sans text-[12px] uppercase text-[#FF6B6B]">
+            <span className="font-sans text-[13px] uppercase text-[#FF6B6B]">
               Missing
             </span>
           ),
@@ -530,7 +530,7 @@ export function TimeEntriesPage() {
         cell: (row) => (
           <span
             className={cn(
-              "font-sans text-[11px] font-[510] uppercase",
+              "font-sans text-[12px] font-normal uppercase",
               categoryTone(row.category),
             )}
           >
@@ -544,13 +544,13 @@ export function TimeEntriesPage() {
         className: "min-w-[120px]",
         cell: (row) => (
           <div className="min-w-0">
-            <p className="font-sans text-[12px] uppercase tabular-nums text-[#FDFDFF]">
+            <p className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
               {row.clockIn ?? "—"}
               {row.clockOut ? ` - ${row.clockOut}` : ""}
             </p>
             <p
               className={cn(
-                "mt-0.5 font-sans text-[10px] uppercase",
+                "mt-0.5 font-sans text-[12px] uppercase",
                 sourceTone(row.source),
               )}
             >
@@ -565,11 +565,11 @@ export function TimeEntriesPage() {
         className: "min-w-[90px]",
         cell: (row) => (
           <div className="min-w-0">
-            <p className="font-sans text-[12px] uppercase tabular-nums text-[#FDFDFF]">
+            <p className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
               {Number(row.hours).toFixed(1)}H
             </p>
             {row.workHours != null || row.travelHours != null ? (
-              <p className="mt-0.5 font-sans text-[10px] uppercase text-[#959597]">
+              <p className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]">
                 W {Number(row.workHours ?? 0).toFixed(1)} T{" "}
                 {Number(row.travelHours ?? 0).toFixed(1)}
               </p>
@@ -584,8 +584,8 @@ export function TimeEntriesPage() {
         cell: (row) => (
           <span
             className={cn(
-              "font-sans text-[11px] uppercase",
-              row.billable ? "text-[#7DD3FC]" : "text-[#959597]",
+              "font-sans text-[12px] uppercase",
+              row.billable ? "text-[#7DD3FC]" : "text-[#71717B]",
             )}
           >
             {row.billable ? "Billable" : "Non-Billable"}
@@ -599,7 +599,7 @@ export function TimeEntriesPage() {
         cell: (row) => (
           <span
             className={cn(
-              "font-sans text-[11px] font-[510] uppercase",
+              "font-sans text-[12px] font-normal uppercase",
               row.gpsFlagged ? "text-[#FF6B6B]" : "text-[#22C55E]",
             )}
           >
@@ -614,7 +614,7 @@ export function TimeEntriesPage() {
         cell: (row) => (
           <span
             className={cn(
-              "inline-flex rounded-full border px-2.5 py-1 font-sans text-[10px] font-[510] uppercase",
+              "inline-flex rounded-full border-[0.5px] px-2.5 py-1 font-sans text-[12px] font-normal uppercase",
               statusTone(row.status),
             )}
           >
@@ -630,7 +630,7 @@ export function TimeEntriesPage() {
           <button
             type="button"
             aria-label="Row actions"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#959597] hover:bg-white/5 hover:text-[#FDFDFF]"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#71717B] hover:bg-[#27272A] hover:text-[#E4E4E7]"
             onClick={(e) => {
               e.stopPropagation();
               rowMenuRef.current = e.currentTarget;
@@ -648,13 +648,13 @@ export function TimeEntriesPage() {
   const rowMenu = rows.find((r) => r.id === rowMenuId) ?? null;
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
-      <div className="rounded-xl border border-divider bg-panel px-4 py-3 sm:px-5">
-        <p className="font-sans text-[11px] uppercase leading-relaxed tracking-[-0.02em] text-[#959597]">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
+      <div className="rounded-lg border-[0.5px] border-divider bg-panel px-4 py-3 sm:px-5">
+        <p className="font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
           Clock-in categories:{" "}
-          <span className="text-[#FDFDFF]">Regular</span>,{" "}
-          <span className="text-[#FDFDFF]">On-Job Training</span>,{" "}
-          <span className="text-[#FDFDFF]">Non-Billable</span>. GPS flags when
+          <span className="text-[#E4E4E7]">Regular</span>,{" "}
+          <span className="text-[#E4E4E7]">On-Job Training</span>,{" "}
+          <span className="text-[#E4E4E7]">Non-Billable</span>. GPS flags when
           clock-in is outside the job geofence.
         </p>
       </div>
@@ -725,14 +725,14 @@ export function TimeEntriesPage() {
 
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="relative min-w-0 flex-1 sm:max-w-[360px]">
-          <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#959597]">
+          <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#71717B]">
             <SearchIcon />
           </span>
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search technician, work or..."
-            className="h-9 w-full rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] pr-3 pl-9 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none placeholder:text-[#5A5A5A]"
+            className="h-9 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] pr-3 pl-9 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]"
           />
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -896,7 +896,7 @@ export function TimeEntriesPage() {
               onChange={(e) =>
                 setDraftFilters((p) => ({ ...p, status: e.target.value }))
               }
-              className="h-9 w-full appearance-none rounded-lg border-0 bg-[#2A2A2A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+              className="h-9 w-full appearance-none rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
             >
               {(options?.statuses ?? [{ value: "ANY", label: "Any" }]).map(
                 (o) => (
@@ -916,7 +916,7 @@ export function TimeEntriesPage() {
                   technicianId: e.target.value,
                 }))
               }
-              className="h-9 w-full appearance-none rounded-lg border-0 bg-[#2A2A2A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+              className="h-9 w-full appearance-none rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
             >
               {(options?.technicians ?? [{ value: "ANY", label: "Any" }]).map(
                 (o) => (
@@ -935,7 +935,7 @@ export function TimeEntriesPage() {
                 onChange={(e) =>
                   setDraftFilters((p) => ({ ...p, dateFrom: e.target.value }))
                 }
-                className="h-9 w-full rounded-lg border-0 bg-[#2A2A2A] px-2 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+                className="h-9 w-full rounded-lg border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
               />
               <input
                 type="date"
@@ -943,7 +943,7 @@ export function TimeEntriesPage() {
                 onChange={(e) =>
                   setDraftFilters((p) => ({ ...p, dateTo: e.target.value }))
                 }
-                className="h-9 w-full rounded-lg border-0 bg-[#2A2A2A] px-2 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+                className="h-9 w-full rounded-lg border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
               />
             </div>
           </FilterRow>
@@ -953,7 +953,7 @@ export function TimeEntriesPage() {
               onChange={(e) =>
                 setDraftFilters((p) => ({ ...p, category: e.target.value }))
               }
-              className="h-9 w-full appearance-none rounded-lg border-0 bg-[#2A2A2A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+              className="h-9 w-full appearance-none rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
             >
               {(options?.categories ?? [{ value: "ANY", label: "Any" }]).map(
                 (o) => (
@@ -990,7 +990,7 @@ export function TimeEntriesPage() {
               onChange={(e) =>
                 setDraftFilters((p) => ({ ...p, billable: e.target.value }))
               }
-              className="h-9 w-full appearance-none rounded-lg border-0 bg-[#2A2A2A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+              className="h-9 w-full appearance-none rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
             >
               {(options?.billable ?? [{ value: "ANY", label: "Any" }]).map(
                 (o) => (
@@ -1007,7 +1007,7 @@ export function TimeEntriesPage() {
               onChange={(e) =>
                 setDraftFilters((p) => ({ ...p, locked: e.target.value }))
               }
-              className="h-9 w-full appearance-none rounded-lg border-0 bg-[#2A2A2A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+              className="h-9 w-full appearance-none rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
             >
               {(options?.locked ?? [{ value: "ANY", label: "Any" }]).map(
                 (o) => (
@@ -1118,12 +1118,12 @@ export function TimeEntriesPage() {
       >
         {gpsOpen ? (
           <div className="space-y-3 px-1 py-2">
-            <p className="font-sans text-[11px] uppercase text-[#959597]">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
               {gpsOpen.technician.name} · {gpsOpen.dateLabel} ·{" "}
               {gpsOpen.gpsLabel}
             </p>
             {(gpsOpen.gpsTrail ?? []).length === 0 ? (
-              <p className="py-6 text-center font-sans text-[11px] uppercase text-[#959597]">
+              <p className="py-6 text-center font-sans text-[12px] uppercase text-[#71717B]">
                 No GPS trail points recorded
               </p>
             ) : (
@@ -1131,12 +1131,12 @@ export function TimeEntriesPage() {
                 {(gpsOpen.gpsTrail ?? []).map((p, idx) => (
                   <li
                     key={`${p.at}-${idx}`}
-                    className="rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2"
+                    className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2"
                   >
-                    <p className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+                    <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                       {p.lat.toFixed(5)}, {p.lng.toFixed(5)}
                     </p>
-                    <p className="mt-0.5 font-sans text-[10px] uppercase text-[#959597]">
+                    <p className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]">
                       {p.at}
                     </p>
                   </li>
@@ -1145,7 +1145,7 @@ export function TimeEntriesPage() {
             )}
             <Link
               href={`/hr/time-entries/${gpsOpen.id}`}
-              className="inline-flex font-sans text-[11px] uppercase text-[#60A5FA] underline"
+              className="inline-flex font-sans text-[12px] uppercase text-[#60A5FA] underline"
             >
               Open full detail
             </Link>

@@ -16,12 +16,12 @@ function RadioMark({ checked }: { checked: boolean }) {
   return (
     <span
       className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
-        checked ? "border-[#FDFDFF]" : "border-[#959597]"
+        checked ? "border-[#E4E4E7]" : "border-[#71717B]"
       }`}
       aria-hidden
     >
       {checked ? (
-        <span className="h-2.5 w-2.5 rounded-full bg-[#FDFDFF]" />
+        <span className="h-2.5 w-2.5 rounded-full bg-[#E4E4E7]" />
       ) : null}
     </span>
   );
@@ -57,7 +57,7 @@ export function LinkToExistingContactModal({
           <button
             type="button"
             onClick={onClose}
-            className="font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#959597] transition-colors hover:text-[#FDFDFF]"
+            className="font-sans text-[13px] font-normal uppercase text-[#71717B] transition-colors hover:text-[#E4E4E7]"
           >
             Cancel
           </button>
@@ -75,7 +75,7 @@ export function LinkToExistingContactModal({
       }
     >
       {list.length === 0 ? (
-        <p className="py-6 text-center font-sans text-[12px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+        <p className="py-6 text-center font-sans text-[13px] uppercase text-[#71717B]">
           No contacts found
         </p>
       ) : (
@@ -99,7 +99,7 @@ export function LinkToExistingContactModal({
                       className="h-10 w-10 shrink-0 rounded-full object-cover"
                     />
                   ) : (
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#2A2A2A] font-sans text-[12px] font-[590] uppercase text-[#FDFDFF]">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#18181B] font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
                       {contact.name
                         .split(/\s+/)
                         .filter(Boolean)
@@ -109,7 +109,7 @@ export function LinkToExistingContactModal({
                         .toUpperCase() || "?"}
                     </span>
                   )}
-                  <span className="min-w-0 flex-1 truncate font-sans text-[13px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] md:text-[14px]">
+                  <span className="min-w-0 flex-1 truncate font-sans text-[13px] font-normal uppercase text-[#E4E4E7] md:text-[14px]">
                     {contact.name}
                   </span>
                   <RadioMark checked={checked} />

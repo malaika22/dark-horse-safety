@@ -118,7 +118,7 @@ function approvalTone(status?: string | null) {
   if (s === "PENDING") return "text-[#E8A54B]";
   if (s === "APPROVED") return "text-[#4ADE80]";
   if (s === "REJECTED") return "text-[#FF6B6B]";
-  return "text-[#FDFDFF]";
+  return "text-[#E4E4E7]";
 }
 
 function approvalLabel(status?: string | null) {
@@ -150,7 +150,7 @@ function GlassBtn({
   className?: string;
 }) {
   const cls = cn(
-    "inline-flex h-8 items-center rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3.5 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] transition-colors hover:bg-white/5",
+    "inline-flex h-8 items-center rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3.5 font-sans text-[12px] font-normal uppercase text-[#E4E4E7] transition-colors hover:bg-[#27272A]",
     className,
   );
   if (href)
@@ -176,9 +176,9 @@ function SectionCard({
   children: React.ReactNode;
 }) {
   return (
-    <div className="overflow-hidden rounded-xl border border-[#2D2D30] bg-panel">
+    <div className="overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-panel">
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4 pb-3 sm:px-5">
-        <p className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#959597]">
+        <p className="font-sans text-[12px] font-normal uppercase text-[#71717B]">
           {title}
         </p>
         {trailing}
@@ -199,12 +199,12 @@ function MetaPair({
 }) {
   return (
     <div className="min-w-0">
-      <p className="font-sans text-[10px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597]">
+      <p className="font-sans text-[12px] font-normal uppercase leading-none text-[#71717B]">
         {label}
       </p>
       <div
         className={cn(
-          "mt-2 font-sans text-[12px] font-[510] uppercase leading-snug tracking-[-0.02em] text-[#FDFDFF]",
+          "mt-2 font-sans text-[13px] font-normal uppercase leading-snug text-[#E4E4E7]",
           valueClassName,
         )}
       >
@@ -226,12 +226,12 @@ function DetailPair({
 }) {
   return (
     <div className="flex items-baseline justify-between gap-3 py-1.5">
-      <span className="shrink-0 font-sans text-[10px] font-normal uppercase tracking-[-0.02em] text-[#959597]">
+      <span className="shrink-0 font-sans text-[12px] font-normal uppercase text-[#71717B]">
         {label}
       </span>
       <div
         className={cn(
-          "min-w-0 text-right font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]",
+          "min-w-0 text-right font-sans text-[13px] font-normal uppercase text-[#E4E4E7]",
           valueClassName,
         )}
       >
@@ -313,10 +313,10 @@ function QuoteGridIcon({ className }: { className?: string }) {
 function TermRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-6 py-2.5 first:pt-0 last:pb-0">
-      <span className="shrink-0 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+      <span className="shrink-0 font-sans text-[12px] uppercase text-[#71717B]">
         {label}
       </span>
-      <span className="min-w-0 text-right font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <span className="min-w-0 text-right font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
         {value}
       </span>
     </div>
@@ -378,7 +378,7 @@ function CellBox({
   return (
     <span
       className={cn(
-        "inline-flex h-9 min-w-[3.25rem] items-center justify-center rounded-md border border-[#2D2D30] bg-[#1A1A1A] px-2.5 font-sans text-[11px] uppercase tabular-nums tracking-[-0.02em] text-[#FDFDFF]",
+        "inline-flex h-9 min-w-[3.25rem] items-center justify-center rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2.5 font-sans text-[12px] uppercase tabular-nums text-[#E4E4E7]",
         className,
       )}
     >
@@ -1063,12 +1063,12 @@ ${ownerName !== "—" ? ownerName : sessionDisplayName(user)} · Dark Horse Safe
   const rowMenuLine = lines.find((l) => l.id === rowMenuId);
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-5">
+    <div className="space-y-5 overflow-x-hidden bg-shell p-5">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
-          <h1 className="font-sans text-[18px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[22px]">
+          <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">
             Quote · {quote.quoteNumber} ·{" "}
-            <span className="underline decoration-[#FDFDFF]/55 underline-offset-[5px]">
+            <span className="underline decoration-[#E4E4E7]/55 underline-offset-[5px]">
               V{revision}
             </span>
           </h1>
@@ -1082,7 +1082,7 @@ ${ownerName !== "—" ? ownerName : sessionDisplayName(user)} · Dark Horse Safe
             type="button"
             aria-label="Quote actions"
             onClick={() => setMenuOpen((o) => !o)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#2D2D30] bg-[#1A1A1A] text-[#FDFDFF] transition-colors hover:bg-white/5"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] text-[#E4E4E7] transition-colors hover:bg-[#27272A]"
           >
             <ChevronDownIcon />
           </button>
@@ -1171,10 +1171,10 @@ ${ownerName !== "—" ? ownerName : sessionDisplayName(user)} · Dark Horse Safe
       </div>
 
       {viewingOlder ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 py-2.5">
           <div className="flex min-w-0 items-center gap-2.5 text-[#C8C8C8]">
             <WarningTriangleIcon className="shrink-0 text-[#C8C8C8]" />
-            <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#C8C8C8]">
+            <p className="font-sans text-[12px] uppercase text-[#C8C8C8]">
               You&apos;re viewing V{revision}. The current version is V
               {currentRevision}.
             </p>
@@ -1182,7 +1182,7 @@ ${ownerName !== "—" ? ownerName : sessionDisplayName(user)} · Dark Horse Safe
           <button
             type="button"
             onClick={() => setReloadKey((k) => k + 1)}
-            className="shrink-0 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] underline underline-offset-2 hover:opacity-80"
+            className="shrink-0 font-sans text-[12px] font-normal uppercase text-[#E4E4E7] underline underline-offset-2 hover:opacity-80"
           >
             Go to Latest Quote
           </button>
@@ -1192,14 +1192,14 @@ ${ownerName !== "—" ? ownerName : sessionDisplayName(user)} · Dark Horse Safe
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <SectionCard title="Customer & Contact">
           <div className="mb-5 flex items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#2A2A2A] font-sans text-[12px] font-[510] text-[#FDFDFF] ring-1 ring-[#2D2D30]">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#18181B] font-sans text-[13px] font-normal text-[#E4E4E7] ring-1 ring-[#27272A]">
               {initials(quote.contact?.fullName ?? quote.customer?.name)}
             </div>
             <div className="min-w-0">
-              <p className="font-sans text-[13px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF]">
+              <p className="font-sans text-[13px] font-[590] uppercase leading-none text-[#E4E4E7]">
                 {contactName}
               </p>
-              <p className="mt-1.5 font-sans text-[11px] font-normal uppercase tracking-[-0.02em] text-[#959597]">
+              <p className="mt-1.5 font-sans text-[12px] font-normal uppercase text-[#71717B]">
                 {contactRole}
               </p>
             </div>
@@ -1248,7 +1248,7 @@ ${ownerName !== "—" ? ownerName : sessionDisplayName(user)} · Dark Horse Safe
                     <button
                       type="button"
                       onClick={() => void openHistory()}
-                      className="font-[510] text-[#4ADE80] hover:opacity-80"
+                      className="font-normal text-[#4ADE80] hover:opacity-80"
                     >
                       · View History →
                     </button>
@@ -1313,7 +1313,7 @@ ${ownerName !== "—" ? ownerName : sessionDisplayName(user)} · Dark Horse Safe
               type="button"
               aria-label="Line item bulk actions"
               onClick={() => setLineMenuOpen((o) => !o)}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#2D2D30] bg-[#1A1A1A] text-[#FDFDFF] hover:bg-white/5"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] text-[#E4E4E7] hover:bg-[#27272A]"
             >
               <ChevronDownIcon />
             </button>
@@ -1357,7 +1357,7 @@ ${ownerName !== "—" ? ownerName : sessionDisplayName(user)} · Dark Horse Safe
         }
       >
         {lines.length === 0 ? (
-          <p className="font-sans text-[11px] uppercase text-[#959597]">
+          <p className="font-sans text-[12px] uppercase text-[#71717B]">
             No line items
           </p>
         ) : (
@@ -1366,16 +1366,16 @@ ${ownerName !== "—" ? ownerName : sessionDisplayName(user)} · Dark Horse Safe
               <thead>
                 <tr>
                   <th className="w-8 pb-2.5 pr-1" aria-hidden />
-                  <th className="pb-2.5 pr-3 font-sans text-[10px] font-normal uppercase tracking-[-0.02em] text-[#959597]">
+                  <th className="pb-2.5 pr-3 font-sans text-[12px] font-normal uppercase text-[#71717B]">
                     Item
                   </th>
-                  <th className="w-[72px] pb-2.5 px-1 text-center font-sans text-[10px] font-normal uppercase tracking-[-0.02em] text-[#959597]">
+                  <th className="w-[72px] pb-2.5 px-1 text-center font-sans text-[12px] font-normal uppercase text-[#71717B]">
                     Qty
                   </th>
-                  <th className="w-[120px] pb-2.5 px-1 text-center font-sans text-[10px] font-normal uppercase tracking-[-0.02em] text-[#959597]">
+                  <th className="w-[120px] pb-2.5 px-1 text-center font-sans text-[12px] font-normal uppercase text-[#71717B]">
                     Rate
                   </th>
-                  <th className="w-[120px] pb-2.5 pl-1 text-right font-sans text-[10px] font-normal uppercase tracking-[-0.02em] text-[#959597]">
+                  <th className="w-[120px] pb-2.5 pl-1 text-right font-sans text-[12px] font-normal uppercase text-[#71717B]">
                     Amount
                   </th>
                   <th className="w-8 pb-2.5" aria-hidden />
@@ -1392,7 +1392,7 @@ ${ownerName !== "—" ? ownerName : sessionDisplayName(user)} · Dark Horse Safe
                   const label = lineItemLabel(line.item) || line.item;
                   return (
                     <tr key={line.id} className="group">
-                      <td className="py-2.5 pr-1 align-middle text-[#6F6F72]">
+                      <td className="py-2.5 pr-1 align-middle text-[#71717B]">
                         <button
                           type="button"
                           aria-label="Line actions"
@@ -1409,11 +1409,11 @@ ${ownerName !== "—" ? ownerName : sessionDisplayName(user)} · Dark Horse Safe
                       </td>
                       <td className="py-2.5 pr-3 align-middle">
                         <div className="min-w-0">
-                          <p className="font-sans text-[11px] font-[510] uppercase leading-snug tracking-[-0.02em] text-[#FDFDFF]">
+                          <p className="font-sans text-[12px] font-normal uppercase leading-snug text-[#E4E4E7]">
                             {label}
                           </p>
                           {manual ? (
-                            <p className="mt-0.5 font-sans text-[10px] font-[510] uppercase tracking-[-0.02em] text-[#E8A54B]">
+                            <p className="mt-0.5 font-sans text-[12px] font-normal uppercase text-[#E8A54B]">
                               Manual Override
                             </p>
                           ) : null}
@@ -1430,7 +1430,7 @@ ${ownerName !== "—" ? ownerName : sessionDisplayName(user)} · Dark Horse Safe
                         </CellBox>
                       </td>
                       <td className="py-2.5 pl-2 text-right align-middle">
-                        <span className="font-sans text-[12px] font-[510] uppercase tabular-nums tracking-[-0.02em] text-[#FDFDFF]">
+                        <span className="font-sans text-[13px] font-normal uppercase tabular-nums text-[#E4E4E7]">
                           {money(line.amount)}
                         </span>
                       </td>
@@ -1445,7 +1445,7 @@ ${ownerName !== "—" ? ownerName : sessionDisplayName(user)} · Dark Horse Safe
                               id === line.id ? null : line.id,
                             );
                           }}
-                          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[#6F6F72] opacity-0 transition-opacity hover:bg-white/5 hover:text-[#FDFDFF] group-hover:opacity-100 focus-visible:opacity-100"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[#71717B] opacity-0 transition-opacity hover:bg-[#27272A] hover:text-[#E4E4E7] group-hover:opacity-100 focus-visible:opacity-100"
                         >
                           <ChevronDownIcon />
                         </button>
@@ -1499,17 +1499,17 @@ ${ownerName !== "—" ? ownerName : sessionDisplayName(user)} · Dark Horse Safe
         />
         <div className="mt-5 flex justify-end">
           <div className="w-full max-w-[220px] space-y-2">
-            <div className="flex items-center justify-between gap-8 font-sans text-[11px] uppercase tracking-[-0.02em]">
-              <span className="text-[#959597]">Subtotal</span>
-              <span className="tabular-nums text-[#FDFDFF]">
+            <div className="flex items-center justify-between gap-8 font-sans text-[12px] uppercase">
+              <span className="text-[#71717B]">Subtotal</span>
+              <span className="tabular-nums text-[#E4E4E7]">
                 {money(subtotal)}
               </span>
             </div>
-            <div className="flex items-center justify-between gap-8 font-sans text-[11px] uppercase tracking-[-0.02em]">
-              <span className="text-[#959597]">Tax (0%)</span>
-              <span className="tabular-nums text-[#FDFDFF]">{money(tax)}</span>
+            <div className="flex items-center justify-between gap-8 font-sans text-[12px] uppercase">
+              <span className="text-[#71717B]">Tax (0%)</span>
+              <span className="tabular-nums text-[#E4E4E7]">{money(tax)}</span>
             </div>
-            <div className="flex items-center justify-between gap-8 font-sans text-[13px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+            <div className="flex items-center justify-between gap-8 font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
               <span>Total</span>
               <span className="tabular-nums">{money(total)}</span>
             </div>
@@ -1648,7 +1648,7 @@ ${ownerName !== "—" ? ownerName : sessionDisplayName(user)} · Dark Horse Safe
         eligibility={eligibility}
         onViewCustomer={() => {
           const cid = quote.customer?.id ?? eligibility?.customer?.id;
-          if (cid) router.push(`/crm/customers/${cid}`);
+          if (cid) router.push(`/crm/accounts/${cid}`);
         }}
         onOverride={async (reason) => {
           setPendingOverrideReason(reason);

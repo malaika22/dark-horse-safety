@@ -252,13 +252,13 @@ function RequestTimeOffModal({
     >
       <div className="space-y-3">
         <label className="block">
-          <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+          <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
             Employee
           </span>
           <select
             value={employeeId}
             onChange={(e) => setEmployeeId(e.target.value)}
-            className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+            className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
           >
             <option value="">Select employee</option>
             {employees.map((e) => (
@@ -269,13 +269,13 @@ function RequestTimeOffModal({
           </select>
         </label>
         <label className="block">
-          <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+          <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
             Type
           </span>
           <select
             value={type}
             onChange={(e) => setType(e.target.value)}
-            className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+            className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
           >
             <option value="">Select type</option>
             {["PTO", "SICK", "UNPAID", "BEREAVEMENT", "HOLIDAY"].map((t) => (
@@ -287,37 +287,37 @@ function RequestTimeOffModal({
         </label>
         <div className="grid grid-cols-2 gap-3">
           <label className="block">
-            <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
               From
             </span>
             <input
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
-              className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+              className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
             />
           </label>
           <label className="block">
-            <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
               To
             </span>
             <input
               type="date"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
-              className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+              className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
             />
           </label>
         </div>
         <label className="block">
-          <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+          <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
             Reason (Optional)
           </span>
           <textarea
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             rows={3}
-            className="w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2.5 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+            className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
           />
         </label>
       </div>
@@ -444,7 +444,7 @@ export function TimeOffPage() {
         header: "Employee",
         className: "min-w-[120px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <span className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
             {row.employee.name}
           </span>
         ),
@@ -453,7 +453,7 @@ export function TimeOffPage() {
         id: "type",
         header: "Type",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             {row.type}
           </span>
         ),
@@ -462,7 +462,7 @@ export function TimeOffPage() {
         id: "from",
         header: "From",
         cell: (row) => (
-          <span className="font-sans text-[13px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <span className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
             {row.startLabel}
           </span>
         ),
@@ -472,10 +472,10 @@ export function TimeOffPage() {
         header: "To",
         cell: (row) => (
           <div>
-            <p className="font-sans text-[13px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+            <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
               {row.endLabel}
             </p>
-            <p className="mt-0.5 font-sans text-[10px] uppercase tracking-[-0.01em] text-[#6B6B6B]">
+            <p className="mt-0.5 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#6B6B6B]">
               {row.dayCount} day{row.dayCount === 1 ? "" : "s"}
             </p>
           </div>
@@ -486,10 +486,10 @@ export function TimeOffPage() {
         header: "Hours / Days",
         cell: (row) => (
           <div>
-            <p className="font-sans text-[13px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+            <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
               {Number(row.hoursRequested).toFixed(1)}
             </p>
-            <p className="mt-0.5 font-sans text-[10px] uppercase tracking-[-0.01em] text-[#6B6B6B]">
+            <p className="mt-0.5 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#6B6B6B]">
               Requested
             </p>
           </div>
@@ -500,12 +500,12 @@ export function TimeOffPage() {
         header: "Balance After",
         cell: (row) => (
           <div>
-            <p className="font-sans text-[13px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+            <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
               {row.balanceAfter != null
                 ? Number(row.balanceAfter).toFixed(1)
                 : "—"}
             </p>
-            <p className="mt-0.5 font-sans text-[10px] uppercase tracking-[-0.01em] text-[#6B6B6B]">
+            <p className="mt-0.5 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#6B6B6B]">
               Remaining
             </p>
           </div>
@@ -517,7 +517,7 @@ export function TimeOffPage() {
         cell: (row) => (
           <span
             className={cn(
-              "font-sans text-[11px] font-[510] uppercase tracking-[-0.02em]",
+              "font-sans text-[12px] font-normal uppercase",
               row.coverage === "COVERED" ? "text-[#7A9E8C]" : "text-[#E8A0A0]",
             )}
           >
@@ -529,7 +529,7 @@ export function TimeOffPage() {
         id: "requested",
         header: "Requested Date",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             {row.requestedLabel}
           </span>
         ),
@@ -589,8 +589,8 @@ export function TimeOffPage() {
 
   if (error && rows.length === 0) {
     return (
-      <div className="space-y-3 bg-shell p-3 sm:p-6">
-        <p className="font-sans text-[12px] uppercase text-[#FF6B6B]">{error}</p>
+      <div className="space-y-5 bg-[#09090B] p-5">
+        <p className="font-sans text-[13px] uppercase text-[#FF6B6B]">{error}</p>
         <DashboardToolbarButton onClick={() => setReloadKey((k) => k + 1)}>
           Retry
         </DashboardToolbarButton>
@@ -600,7 +600,7 @@ export function TimeOffPage() {
 
   return (
     <>
-      <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+      <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
         <DashboardStatGrid>
           <DashboardStatRow columns={5}>
             <DashboardStatCell
@@ -637,17 +637,17 @@ export function TimeOffPage() {
         </DashboardStatGrid>
 
         <div className="flex flex-col gap-3">
-          <div className="inline-flex w-fit rounded-lg bg-[#2A2A2A] p-0.5">
+          <div className="inline-flex w-fit rounded-lg bg-[#18181B] p-0.5">
             {(["list", "calendar"] as ViewMode[]).map((mode) => (
               <button
                 key={mode}
                 type="button"
                 onClick={() => setView(mode)}
                 className={cn(
-                  "h-8 rounded-md px-3.5 font-sans text-[10px] font-[510] uppercase tracking-[-0.02em] transition-colors",
+                  "h-8 rounded-md px-3.5 font-sans text-[12px] font-normal uppercase transition-colors",
                   view === mode
-                    ? "bg-[#3A3A3A] text-[#FDFDFF]"
-                    : "text-[#959597] hover:text-[#C8C8C8]",
+                    ? "bg-[#3A3A3A] text-[#E4E4E7]"
+                    : "text-[#71717B] hover:text-[#C8C8C8]",
                 )}
               >
                 {mode}
@@ -658,7 +658,7 @@ export function TimeOffPage() {
           <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between lg:gap-3">
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
               <div className="relative min-w-0 w-full max-w-[360px] flex-1">
-                <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#959597]">
+                <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#71717B]">
                   <SearchIcon />
                 </span>
                 <input
@@ -668,7 +668,7 @@ export function TimeOffPage() {
                     setPage(1);
                   }}
                   placeholder="Search employee, date, or r..."
-                  className="h-8 w-full rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] pr-3 pl-9 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none placeholder:text-[#5A5A5A]"
+                  className="h-8 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] pr-3 pl-9 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]"
                 />
               </div>
 
@@ -885,7 +885,7 @@ export function TimeOffPage() {
             ] as const
           ).map(([key, label, options]) => (
             <label key={key} className="block">
-              <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
                 {label}
               </span>
               <select
@@ -893,7 +893,7 @@ export function TimeOffPage() {
                 onChange={(e) =>
                   setDraftFilters((f) => ({ ...f, [key]: e.target.value }))
                 }
-                className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+                className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
               >
                 {options.map((o) => (
                   <option key={o} value={o}>

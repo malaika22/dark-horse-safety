@@ -63,22 +63,22 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
     <div className={settingsPageClass}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="font-sans text-[13px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
             {device.technician} · {device.deviceId}
           </p>
-          <p className="mt-2 font-sans text-[11px] uppercase text-[#FFB4B4]">
-            <span className="mr-2 rounded-full bg-[#6B2430] px-2 py-1">{incident.discarded ? "DISCARDED" : "FAILED"}</span>
+          <p className="mt-2 font-sans text-[12px] uppercase text-[#FB2C36]">
+            <span className="mr-2 rounded-full bg-[#3B0A0D] px-2 py-1">{incident.discarded ? "DISCARDED" : "FAILED"}</span>
             {incident.occurredLabel} · {incident.statusNote}
           </p>
         </div>
         <div className="flex gap-2">
-          <button type="button" onClick={() => setContactOpen(true)} className="rounded-lg border border-white/15 px-3 py-2 text-[11px] uppercase text-[#FDFDFF]">Contact technician</button>
+          <button type="button" onClick={() => setContactOpen(true)} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] uppercase text-[#E4E4E7]">Contact technician</button>
           <button
             type="button"
             onClick={() => void settingsApi.forceSyncDevice(device.id).then((res) => {
               toastSuccess(res.data.deferred ? `Force sync queued for ${res.data.deviceId}` : `Sync started · ${res.data.technician} · ${res.data.deviceId}`);
             }).catch(toastApiError)}
-            className="rounded-lg border border-white/15 px-3 py-2 text-[11px] uppercase text-[#FDFDFF]"
+            className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] uppercase text-[#E4E4E7]"
           >
             Retry sync
           </button>
@@ -86,7 +86,7 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
             type="button"
             disabled={waiting || incident.discarded}
             onClick={() => void retry()}
-            className="rounded-lg bg-white px-3 py-2 text-[11px] font-[590] uppercase text-black disabled:bg-[#2A2A2A] disabled:text-[#959597]"
+            className="rounded-lg bg-white px-3 py-2 text-[12px] font-[590] uppercase text-black disabled:bg-[#18181B] disabled:text-[#71717B]"
           >
             {waiting ? "Waiting for sign-in" : "Retry this item"}
           </button>
@@ -96,43 +96,43 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
       <div className="grid gap-4 lg:grid-cols-[1.4fr_0.8fr]">
         <div className="flex flex-col gap-4">
           <SettingsPanel className="p-5">
-            <p className="font-sans text-[12px] font-[590] uppercase tracking-[0.08em] text-[#FDFDFF]">Error details</p>
+            <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">Error details</p>
             <Detail label="Error code" value={`${incident.code} · ${incident.cases.find((item) => item.code === incident.code)?.title ?? ""}`} danger />
             <Detail label="Message" value={incident.message} />
             <Detail label="Technician" value={`${device.technician} · ${device.truck}`} />
             <Detail label="Device" value={incident.deviceLine} />
-            <p className="mt-4 font-sans text-[10px] uppercase tracking-[0.08em] text-[#959597]">Affected items</p>
+            <p className="mt-4 font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">Affected items</p>
             {incident.items.map((item) => (
-              <div key={item.id} className="mt-2 flex items-center justify-between rounded-lg border border-[#6B2430]/60 bg-[#2A1618] px-3 py-2">
-                <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">{item.itemType} <span className="text-[#C8C8CC]">{item.detail}</span></p>
-                <p className="font-sans text-[11px] uppercase text-[#959597]">{item.createdLabel} · {item.sizeLabel}</p>
+              <div key={item.id} className="mt-2 flex items-center justify-between rounded-lg border-[0.5px] border-[#3B0A0D]/60 bg-[#2A1618] px-3 py-2">
+                <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{item.itemType} <span className="text-[#E4E4E7]">{item.detail}</span></p>
+                <p className="font-sans text-[12px] uppercase text-[#71717B]">{item.createdLabel} · {item.sizeLabel}</p>
               </div>
             ))}
           </SettingsPanel>
 
           <SettingsPanel className="p-5">
-            <p className="font-sans text-[12px] font-[590] uppercase tracking-[0.08em] text-[#FDFDFF]">Resolution steps</p>
+            <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">Resolution steps</p>
             <div className="mt-3 flex flex-col gap-2">
               {incident.steps.map((step) => (
-                <label key={step.id} className={cn("flex gap-3 rounded-lg border border-white/10 px-3 py-3", step.done && "border-[#14532D]")}>
+                <label key={step.id} className={cn("flex gap-3 rounded-lg border-[0.5px] border-[#27272A] px-3 py-3", step.done && "border-[#032E15]")}>
                   <input type="checkbox" checked={step.done} onChange={(event) => void toggleStep(step.id, event.target.checked)} className="mt-1" />
-                  <span className="font-sans text-[12px] uppercase leading-relaxed text-[#FDFDFF]"><span className="mr-2 text-[#959597]">{step.number}</span>{step.text}</span>
+                  <span className="font-sans text-[13px] uppercase leading-relaxed text-[#E4E4E7]"><span className="mr-2 text-[#71717B]">{step.number}</span>{step.text}</span>
                 </label>
               ))}
             </div>
           </SettingsPanel>
 
           <SettingsPanel className="p-5">
-            <p className="font-sans text-[12px] font-[590] uppercase tracking-[0.08em] text-[#FDFDFF]">Error cases · mobile sync</p>
+            <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">Error cases · mobile sync</p>
             <div className="mt-3">
               {incident.cases.map((item) => {
                 const current = item.code === incident.code;
                 return (
-                  <Link key={item.code} href={`/settings/mobile-sync/errors/${item.code}`} className={cn("grid grid-cols-[90px_1fr_1.2fr_90px] gap-2 border-t border-white/5 px-2 py-3", current && "bg-white/[0.04]")}>
-                    <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">{item.code}</span>
-                    <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">{item.title}</span>
-                    <span className="font-sans text-[11px] uppercase text-[#959597]">{item.guidance}</span>
-                    <span className="text-right font-sans text-[10px] uppercase text-[#7DD3FC]">{current ? "This error" : ""}</span>
+                  <Link key={item.code} href={`/settings/mobile-sync/errors/${item.code}`} className={cn("grid grid-cols-[90px_1fr_1.2fr_90px] gap-2 border-t-[0.5px] border-[#27272A] px-2 py-3", current && "bg-white/[0.04]")}>
+                    <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{item.code}</span>
+                    <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{item.title}</span>
+                    <span className="font-sans text-[12px] uppercase text-[#71717B]">{item.guidance}</span>
+                    <span className="text-right font-sans text-[12px] uppercase text-[#7DD3FC]">{current ? "This error" : ""}</span>
                   </Link>
                 );
               })}
@@ -142,19 +142,19 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
 
         <div className="flex flex-col gap-4">
           <SettingsPanel className="p-5">
-            <p className="font-sans text-[12px] font-[590] uppercase tracking-[0.08em] text-[#FDFDFF]">Attempt log</p>
+            <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">Attempt log</p>
             <div className="mt-3 flex flex-col gap-3">
               {incident.attempts.map((attempt) => (
                 <div key={attempt.id}>
-                  <p className="font-sans text-[10px] uppercase text-[#959597]">{attempt.timeLabel}</p>
-                  <p className={cn("font-sans text-[12px] uppercase", attempt.tone === "danger" ? "text-[#FFB4B4]" : "text-[#FDFDFF]")}>{attempt.message}</p>
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">{attempt.timeLabel}</p>
+                  <p className={cn("font-sans text-[13px] uppercase", attempt.tone === "danger" ? "text-[#FB2C36]" : "text-[#E4E4E7]")}>{attempt.message}</p>
                 </div>
               ))}
             </div>
           </SettingsPanel>
 
           <SettingsPanel className="p-5">
-            <p className="font-sans text-[12px] font-[590] uppercase tracking-[0.08em] text-[#FDFDFF]">Related records</p>
+            <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">Related records</p>
             <Detail label="Work order" value={`${incident.workOrder}${incident.workOrderNote ? ` · ${incident.workOrderNote}` : ""}`} href="/operations/work-orders" />
             <Detail label="Queued with it" value={incident.queuedWith} />
             <Detail label="Device" value={`${device.deviceId} · view queue`} href={`/settings/mobile-sync?open=${device.id}`} />
@@ -162,13 +162,13 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
           </SettingsPanel>
 
           <SettingsPanel className="p-5">
-            <button type="button" onClick={() => setAdvanced((open) => !open)} className="font-sans text-[12px] uppercase text-[#FDFDFF]">▸ Advanced · admin only</button>
-            <p className="mt-2 font-sans text-[10px] uppercase text-[#959597]">Discard item · reason required · collapsed by default</p>
+            <button type="button" onClick={() => setAdvanced((open) => !open)} className="font-sans text-[13px] uppercase text-[#E4E4E7]">▸ Advanced · admin only</button>
+            <p className="mt-2 font-sans text-[12px] uppercase text-[#71717B]">Discard item · reason required · collapsed by default</p>
             {advanced ? (
               <div className="mt-3">
                 <textarea className={`${fieldClass} h-20 py-2 normal-case`} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Reason" />
-                <button type="button" onClick={() => void discard()} className="mt-3 rounded-lg bg-[#8F2D2D] px-3 py-2 text-[11px] uppercase text-white">Discard item</button>
-                {incident.discardReason ? <p className="mt-2 font-sans text-[10px] uppercase text-[#FFB4B4]">Last reason · {incident.discardReason}</p> : null}
+                <button type="button" onClick={() => void discard()} className="mt-3 rounded-lg bg-[#8F2D2D] px-3 py-2 text-[12px] uppercase text-white">Discard item</button>
+                {incident.discardReason ? <p className="mt-2 font-sans text-[12px] uppercase text-[#FB2C36]">Last reason · {incident.discardReason}</p> : null}
               </div>
             ) : null}
           </SettingsPanel>
@@ -177,18 +177,18 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
 
       {contactOpen ? (
         <div className="fixed inset-0 z-30 flex items-start justify-center bg-black/50 px-4 pt-24" onClick={() => setContactOpen(false)}>
-          <div className="w-full max-w-sm rounded-xl border border-white/10 bg-[#1C1C1E] p-4" onClick={(event) => event.stopPropagation()}>
-            <p className="font-sans text-[14px] font-[590] uppercase text-[#FDFDFF]">{device.technician} · {device.truck}</p>
-            <p className="mt-3 font-sans text-[10px] uppercase text-[#959597]">Call</p>
-            <a href={device.phone ? `tel:${device.phone}` : undefined} className="font-sans text-[12px] uppercase text-[#FDFDFF]">{device.phone ?? "—"}</a>
-            <p className="mt-3 font-sans text-[10px] uppercase text-[#959597]">Email</p>
-            <a href={device.email ? `mailto:${device.email}` : undefined} className="font-sans text-[12px] uppercase text-[#FDFDFF]">{device.email ?? "—"}</a>
-            <p className="mt-3 font-sans text-[10px] uppercase text-[#959597]">Last location</p>
-            <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">{device.lastLocation ?? "—"}</p>
+          <div className="w-full max-w-sm rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4" onClick={(event) => event.stopPropagation()}>
+            <p className="font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">{device.technician} · {device.truck}</p>
+            <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">Call</p>
+            <a href={device.phone ? `tel:${device.phone}` : undefined} className="font-sans text-[13px] uppercase text-[#E4E4E7]">{device.phone ?? "—"}</a>
+            <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">Email</p>
+            <a href={device.email ? `mailto:${device.email}` : undefined} className="font-sans text-[13px] uppercase text-[#E4E4E7]">{device.email ?? "—"}</a>
+            <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">Last location</p>
+            <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{device.lastLocation ?? "—"}</p>
             <button
               type="button"
               onClick={() => void settingsApi.contactTechnician(device.id).then((res) => { toastSuccess(res.data.message); setContactOpen(false); }).catch(toastApiError)}
-              className="mt-4 rounded-lg bg-white px-3 py-2 text-[11px] font-[590] uppercase text-black"
+              className="mt-4 rounded-lg bg-white px-3 py-2 text-[12px] font-[590] uppercase text-black"
             >
               Message
             </button>
@@ -205,12 +205,12 @@ function Detail({ label, value, danger, href, onClick }: { label: string; value:
   ) : onClick ? (
     <button type="button" onClick={onClick} className="text-[#7DD3FC]">{value} →</button>
   ) : (
-    <span className={danger ? "text-[#FFB4B4]" : "text-[#FDFDFF]"}>{value}</span>
+    <span className={danger ? "text-[#FB2C36]" : "text-[#E4E4E7]"}>{value}</span>
   );
   return (
     <div className="mt-3 grid grid-cols-[120px_1fr] gap-3">
-      <p className="font-sans text-[10px] uppercase tracking-[0.08em] text-[#959597]">{label}</p>
-      <p className="font-sans text-[12px] uppercase">{text}</p>
+      <p className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">{label}</p>
+      <p className="font-sans text-[13px] uppercase">{text}</p>
     </div>
   );
 }

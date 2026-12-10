@@ -122,7 +122,7 @@ export function DashboardOverview() {
   if (!data) {
     return (
       <div className="bg-shell p-5">
-        <p className="font-sans text-[12px] uppercase text-[#959597]">
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">
           Unable to load live dashboard data.
         </p>
       </div>
@@ -159,7 +159,7 @@ export function DashboardOverview() {
   ];
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-5">
+    <div className="space-y-5 overflow-x-hidden bg-shell p-5">
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <DashboardSectionLabel>This cycle</DashboardSectionLabel>
@@ -182,7 +182,7 @@ export function DashboardOverview() {
             onAction={() => router.push("/crm/accounts")}
           >
             {exceptions.length === 0 ? (
-              <p className="px-1 py-2 font-sans text-[11px] uppercase text-[#959597]">
+              <p className="px-1 py-2 font-sans text-[12px] uppercase text-[#71717B]">
                 No exceptions
               </p>
             ) : (
@@ -206,17 +206,17 @@ export function DashboardOverview() {
             onAction={() => router.push("/crm/sales")}
           >
             {data.recentSales.length === 0 ? (
-              <p className="px-1 py-2 font-sans text-[11px] uppercase text-[#959597]">
+              <p className="px-1 py-2 font-sans text-[12px] uppercase text-[#71717B]">
                 No recent activity
               </p>
             ) : (
-              <ul className="list-none divide-y divide-[#2D2D30]">
+              <ul className="list-none divide-y divide-[#27272A]">
                 {data.recentSales.slice(0, 6).map((row) => (
                   <li key={row.id} className="py-2.5">
-                    <p className="font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                    <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
                       {row.subject || row.type} · {row.customer || "—"}
                     </p>
-                    <p className="mt-0.5 font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+                    <p className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]">
                       {row.rep || "—"} · {row.code} · {row.outcome || row.status}
                     </p>
                   </li>
@@ -231,20 +231,20 @@ export function DashboardOverview() {
             onAction={() => router.push("/crm/sales-summary")}
           >
             {data.repPerformance.length === 0 ? (
-              <p className="px-1 py-2 font-sans text-[11px] uppercase text-[#959597]">
+              <p className="px-1 py-2 font-sans text-[12px] uppercase text-[#71717B]">
                 No rep activity this week
               </p>
             ) : (
-              <ul className="list-none divide-y divide-[#2D2D30]">
+              <ul className="list-none divide-y divide-[#27272A]">
                 {data.repPerformance.slice(0, 6).map((rep) => (
                   <li
                     key={rep.id}
                     className="flex items-center justify-between gap-3 py-2.5"
                   >
-                    <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+                    <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                       {rep.name}
                     </span>
-                    <span className="font-sans text-[10px] uppercase tabular-nums text-[#959597]">
+                    <span className="font-sans text-[12px] uppercase tabular-nums text-[#71717B]">
                       {rep.activities} act · {rep.calls} calls · {rep.visits}{" "}
                       visits
                     </span>
@@ -278,17 +278,17 @@ export function DashboardOverview() {
             onAction={() => router.push("/crm/accounts")}
           >
             {data.msaRenewals.length === 0 ? (
-              <p className="px-1 py-2 font-sans text-[11px] uppercase text-[#959597]">
+              <p className="px-1 py-2 font-sans text-[12px] uppercase text-[#71717B]">
                 No upcoming MSA renewals
               </p>
             ) : (
-              <ul className="list-none divide-y divide-[#2D2D30]">
+              <ul className="list-none divide-y divide-[#27272A]">
                 {data.msaRenewals.slice(0, 5).map((m) => (
                   <li key={m.id} className="py-2.5">
-                    <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+                    <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                       {m.customer}
                     </p>
-                    <p className="mt-0.5 font-sans text-[10px] uppercase text-[#959597]">
+                    <p className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]">
                       {m.code} · {m.detail || m.status} ·{" "}
                       {m.expiresAt.slice(0, 10)}
                     </p>

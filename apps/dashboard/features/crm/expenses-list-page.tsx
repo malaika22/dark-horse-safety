@@ -151,7 +151,7 @@ export function ExpensesListPage({ customerId }: { customerId: string }) {
         header: "Date",
         className: "min-w-[88px]",
         cell: (row) => (
-          <span className="font-sans text-[13px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {formatDateShort(row.expenseDate)}
           </span>
         ),
@@ -161,7 +161,7 @@ export function ExpensesListPage({ customerId }: { customerId: string }) {
         header: "Merchant",
         className: "min-w-[140px]",
         cell: (row) => (
-          <span className="font-sans text-[13px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.merchant}
           </span>
         ),
@@ -171,7 +171,7 @@ export function ExpensesListPage({ customerId }: { customerId: string }) {
         header: "Category",
         className: "min-w-[100px]",
         cell: (row) => (
-          <span className="font-sans text-[13px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.category}
           </span>
         ),
@@ -181,7 +181,7 @@ export function ExpensesListPage({ customerId }: { customerId: string }) {
         header: "Job",
         className: "min-w-[140px]",
         cell: (row) => (
-          <span className="font-sans text-[13px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.location?.name ?? "—"}
           </span>
         ),
@@ -191,7 +191,7 @@ export function ExpensesListPage({ customerId }: { customerId: string }) {
         header: "Method",
         className: "min-w-[120px]",
         cell: (row) => (
-          <span className="font-sans text-[13px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.paymentMethod || "—"}
           </span>
         ),
@@ -202,7 +202,7 @@ export function ExpensesListPage({ customerId }: { customerId: string }) {
         className: "min-w-[96px]",
         align: "right",
         cell: (row) => (
-          <span className="font-sans text-[13px] tracking-[-0.02em] text-[#FDFDFF]">
+          <span className="font-sans text-[13px] text-[#E4E4E7]">
             {formatMoney(Number(row.amount) || 0)}
           </span>
         ),
@@ -226,7 +226,7 @@ export function ExpensesListPage({ customerId }: { customerId: string }) {
         className: "w-10",
         align: "right",
         cell: () => (
-          <ChevronRightIcon className="ml-auto shrink-0 text-[#959597]" />
+          <ChevronRightIcon className="ml-auto shrink-0 text-[#71717B]" />
         ),
       },
     ],
@@ -245,17 +245,17 @@ export function ExpensesListPage({ customerId }: { customerId: string }) {
 
   if (error && items.length === 0) {
     return (
-      <div className="bg-shell p-3 sm:p-6">
+      <div className="bg-[#09090B] p-5">
         <CrmLoadFailedState onRetry={() => void load()} />
       </div>
     );
   }
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:p-6">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <DashboardPanel className="overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 pb-3">
-          <h2 className="min-w-0 font-sans text-[13px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[14px]">
+          <h2 className="min-w-0 font-sans text-[13px] font-normal uppercase leading-none text-[#71717B] md:text-[14px]">
             {panelTitle}
           </h2>
           <div className="flex flex-wrap items-center gap-2">
@@ -263,14 +263,14 @@ export function ExpensesListPage({ customerId }: { customerId: string }) {
               type="date"
               value={from}
               onChange={(e) => setFrom(e.target.value)}
-              className="h-9 rounded-md border-0 bg-[#2A2A2A] px-2 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+              className="h-9 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
               aria-label="From date"
             />
             <input
               type="date"
               value={to}
               onChange={(e) => setTo(e.target.value)}
-              className="h-9 rounded-md border-0 bg-[#2A2A2A] px-2 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+              className="h-9 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
               aria-label="To date"
             />
             <DashboardToolbarButton onClick={() => setNewOpen(true)}>
@@ -299,7 +299,7 @@ export function ExpensesListPage({ customerId }: { customerId: string }) {
         )}
         <div className="divider-line-full w-full" aria-hidden />
         <div className="flex justify-end px-4 py-4">
-          <p className="font-sans text-[13px] uppercase tracking-[-0.02em] text-[#FDFDFF] md:text-[14px]">
+          <p className="font-sans text-[13px] uppercase text-[#E4E4E7] md:text-[14px]">
             Total{" "}
             <span className="font-medium">{formatMoney(totalAmount)}</span>
           </p>

@@ -201,7 +201,7 @@ export function ExpenseFormPage({
 
   if (loading) {
     return (
-      <div className="bg-shell p-6 font-sans text-sm text-[#959597]">
+      <div className="bg-shell p-6 font-sans text-sm text-[#71717B]">
         Loading…
       </div>
     );

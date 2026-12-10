@@ -132,11 +132,11 @@ export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
       onRetry={() => void reload()}
     >
       {preview ? (
-        <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+        <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-sans text-[22px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                <h1 className="font-sans text-[22px] font-[590] uppercase text-[#E4E4E7]">
                   Invoice Preview · {preview.invoiceCode}
                 </h1>
                 <DashboardBadge variant={badgeVariant(preview.badgeTone)} pill>
@@ -150,10 +150,10 @@ export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
                     <span
                       key={step}
                       className={cn(
-                        "rounded-full px-2.5 py-1 font-sans text-[9px] uppercase",
+                        "rounded-full px-2.5 py-1 font-sans text-[12px] uppercase",
                         active
-                          ? "bg-[#FDFDFF] text-[#121212]"
-                          : "border border-[#2A2A2A] text-[#5A5A5A]",
+                          ? "bg-[#E4E4E7] text-[#09090B]"
+                          : "border-[0.5px] border-[#18181B] text-[#3F3F46]",
                       )}
                     >
                       {step}
@@ -161,10 +161,10 @@ export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
                   );
                 })}
               </div>
-              <p className="mt-2 font-sans text-[11px] uppercase text-[#6F6F72]">
+              <p className="mt-2 font-sans text-[12px] uppercase text-[#71717B]">
                 {preview.stepperMeta}
               </p>
-              <p className="mt-2 font-sans text-[12px] uppercase text-[#959597]">
+              <p className="mt-2 font-sans text-[13px] uppercase text-[#71717B]">
                 {preview.jobRef.ticketCode} · {preview.jobRef.customer} ·{" "}
                 {preview.jobRef.location} · {preview.jobRef.dateRange}
               </p>
@@ -173,24 +173,24 @@ export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
 
           <div className="grid gap-4 lg:grid-cols-[1.45fr_1fr]">
             <div className="space-y-4">
-              <section className="rounded-xl border border-[#2A2A2A] bg-[#1A1A1A] p-4">
+              <section className="rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] p-4">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-sans text-[12px] font-[590] uppercase text-[#FDFDFF]">
+                  <h2 className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
                     Invoice
                   </h2>
-                  <span className="font-sans text-[11px] uppercase text-[#959597]">
+                  <span className="font-sans text-[12px] uppercase text-[#71717B]">
                     {preview.terms} · ${money(preview.subtotal)} Subtotal
                   </span>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[520px] text-left">
                     <thead>
-                      <tr className="border-b border-[#2A2A2A]">
+                      <tr className="border-b-[0.5px] border-[#18181B]">
                         {["Item", "Qty (Hrs)", "Rate", "Amount", "WO Link"].map(
                           (h) => (
                             <th
                               key={h}
-                              className="pb-2 font-sans text-[10px] font-normal uppercase text-[#6F6F72]"
+                              className="pb-2 font-sans text-[12px] font-normal uppercase text-[#71717B]"
                             >
                               {h}
                             </th>
@@ -202,17 +202,17 @@ export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
                       {preview.lineItems.map((line, i) => (
                         <tr
                           key={`${line.item}-${i}`}
-                          className="border-b border-[#222]"
+                          className="border-b-[0.5px] border-[#27272A]"
                         >
-                          <td className="py-2.5 font-sans text-[12px] uppercase text-[#FDFDFF]">
+                          <td className="py-2.5 font-sans text-[13px] uppercase text-[#E4E4E7]">
                             {line.item}
                             {line.note ? (
-                              <span className="mt-0.5 block text-[9px] text-[#6F6F72]">
+                              <span className="mt-0.5 block text-[12px] text-[#71717B]">
                                 {line.note}
                               </span>
                             ) : null}
                           </td>
-                          <td className="py-2.5 font-sans text-[12px] uppercase text-[#FDFDFF]">
+                          <td className="py-2.5 font-sans text-[13px] uppercase text-[#E4E4E7]">
                             {Number(line.qty).toFixed(1)}
                             {line.qtyDelta ? (
                               <span className="ml-1 text-[#E86A6A]">
@@ -221,13 +221,13 @@ export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
                               </span>
                             ) : null}
                           </td>
-                          <td className="py-2.5 font-sans text-[12px] uppercase text-[#C8C8C8]">
+                          <td className="py-2.5 font-sans text-[13px] uppercase text-[#C8C8C8]">
                             {line.rateLabel ??
                               (line.rate != null
                                 ? `$${money(line.rate)}`
                                 : "—")}
                           </td>
-                          <td className="py-2.5 font-sans text-[12px] uppercase text-[#FDFDFF]">
+                          <td className="py-2.5 font-sans text-[13px] uppercase text-[#E4E4E7]">
                             ${money(line.amount)}
                           </td>
                           <td className="py-2.5">
@@ -237,7 +237,7 @@ export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
                                   ? `/operations/work-orders/${preview.workOrderId}`
                                   : `/operations/sales-tickets/${preview.ticketId}`
                               }
-                              className="font-sans text-[11px] uppercase text-[#8B9BB4] underline"
+                              className="font-sans text-[12px] uppercase text-[#A1A1AA] underline"
                             >
                               {line.woLink ?? preview.workOrderCode ?? "—"}
                             </Link>
@@ -248,31 +248,31 @@ export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
                   </table>
                 </div>
                 <div className="mt-3 space-y-1 text-right">
-                  <p className="font-sans text-[11px] uppercase text-[#959597]">
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     Subtotal · ${money(preview.subtotal)}
                   </p>
-                  <p className="font-sans text-[11px] uppercase text-[#959597]">
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     Tax ({preview.taxPct}%) · ${money(preview.tax)}
                   </p>
-                  <p className="font-sans text-[13px] font-[590] uppercase text-[#FDFDFF]">
+                  <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
                     Total · {preview.totalLabel}
                   </p>
                 </div>
               </section>
 
-              <section className="rounded-xl border border-[#2A2A2A] bg-[#1A1A1A] p-4">
-                <h2 className="mb-3 font-sans text-[12px] font-[590] uppercase text-[#FDFDFF]">
+              <section className="rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] p-4">
+                <h2 className="mb-3 font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
                   Linked Technician Time
                 </h2>
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[480px]">
                     <thead>
-                      <tr className="border-b border-[#2A2A2A]">
+                      <tr className="border-b-[0.5px] border-[#18181B]">
                         {["Tech", "Date", "Clock In", "Clock Out", "Billable", "Status"].map(
                           (h) => (
                             <th
                               key={h}
-                              className="pb-2 text-left font-sans text-[10px] font-normal uppercase text-[#6F6F72]"
+                              className="pb-2 text-left font-sans text-[12px] font-normal uppercase text-[#71717B]"
                             >
                               {h}
                             </th>
@@ -302,20 +302,20 @@ export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
                             },
                           ]
                       ).map((t) => (
-                        <tr key={t.name} className="border-b border-[#222]">
-                          <td className="py-2 font-sans text-[12px] uppercase text-[#FDFDFF]">
+                        <tr key={t.name} className="border-b-[0.5px] border-[#27272A]">
+                          <td className="py-2 font-sans text-[13px] uppercase text-[#E4E4E7]">
                             {t.name}
                           </td>
-                          <td className="py-2 font-sans text-[12px] uppercase text-[#C8C8C8]">
+                          <td className="py-2 font-sans text-[13px] uppercase text-[#C8C8C8]">
                             {t.date ?? "JUN 15"}
                           </td>
-                          <td className="py-2 font-sans text-[12px] text-[#C8C8C8]">
+                          <td className="py-2 font-sans text-[13px] text-[#C8C8C8]">
                             {t.clockIn ?? "—"}
                           </td>
-                          <td className="py-2 font-sans text-[12px] text-[#C8C8C8]">
+                          <td className="py-2 font-sans text-[13px] text-[#C8C8C8]">
                             {t.clockOut ?? "—"}
                           </td>
-                          <td className="py-2 font-sans text-[12px] text-[#FDFDFF]">
+                          <td className="py-2 font-sans text-[13px] text-[#E4E4E7]">
                             {(t.hours ?? 0).toFixed(2)}
                           </td>
                           <td className="py-2">
@@ -337,8 +337,8 @@ export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
             </div>
 
             <div className="space-y-4">
-              <section className="rounded-xl border border-[#2A2A2A] bg-[#1A1A1A] p-4">
-                <h2 className="mb-3 font-sans text-[12px] font-[590] uppercase text-[#FDFDFF]">
+              <section className="rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] p-4">
+                <h2 className="mb-3 font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
                   Quote vs Invoice
                 </h2>
                 <div className="space-y-2">
@@ -360,31 +360,31 @@ export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
                 </div>
               </section>
 
-              <section className="rounded-xl border border-[#2A2A2A] bg-[#1A1A1A] p-4">
+              <section className="rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] p-4">
                 <div className="mb-3 flex items-center justify-between gap-2">
-                  <h2 className="font-sans text-[12px] font-[590] uppercase text-[#FDFDFF]">
+                  <h2 className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
                     Invoice Summary
                   </h2>
-                  <span className="rounded-md bg-[#3A1C1C] px-2 py-1 font-sans text-[10px] uppercase text-[#E86A6A]">
+                  <span className="rounded-md bg-[#3A1C1C] px-2 py-1 font-sans text-[12px] uppercase text-[#E86A6A]">
                     {preview.netsuite.statusLabel}
                   </span>
                 </div>
                 <label className="block space-y-1.5">
-                  <span className="font-sans text-[10px] uppercase text-[#6F6F72]">
+                  <span className="font-sans text-[12px] uppercase text-[#71717B]">
                     Invoice Notes
                   </span>
                   <textarea
-                    className="min-h-[90px] w-full rounded-lg border border-[#3E3E3E] bg-[#141414] px-3 py-2 font-sans text-[12px] text-[#FDFDFF] outline-none"
+                    className="min-h-[90px] w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] px-3 py-2 font-sans text-[13px] text-[#E4E4E7] outline-none"
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                   />
                 </label>
                 <label className="mt-3 block space-y-1.5">
-                  <span className="font-sans text-[10px] uppercase text-[#6F6F72]">
+                  <span className="font-sans text-[12px] uppercase text-[#71717B]">
                     NetSuite Invoice Ref
                   </span>
                   <input
-                    className="h-10 w-full rounded-lg border border-[#3E3E3E] bg-[#141414] px-3 font-sans text-[12px] uppercase text-[#FDFDFF] outline-none"
+                    className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
                     value={nsRef}
                     onChange={(e) => setNsRef(e.target.value)}
                   />
@@ -394,7 +394,7 @@ export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
                     type="button"
                     disabled={busy}
                     onClick={() => void saveSide()}
-                    className="rounded-lg border border-[#3E3E3E] py-2.5 font-sans text-[11px] uppercase text-[#FDFDFF] hover:bg-[#2A2A2A]"
+                    className="rounded-lg border-[0.5px] border-[#27272A] py-2.5 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#18181B]"
                   >
                     Save Notes
                   </button>
@@ -402,7 +402,7 @@ export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
                     type="button"
                     disabled={busy}
                     onClick={() => void sendToNetsuite()}
-                    className="rounded-lg bg-[#FDFDFF] py-2.5 font-sans text-[11px] font-[590] uppercase text-[#121212]"
+                    className="rounded-lg bg-[#E4E4E7] py-2.5 font-sans text-[12px] font-[590] uppercase text-[#09090B]"
                   >
                     Send to NetSuite
                   </button>
@@ -411,7 +411,7 @@ export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
 
               <Link
                 href={`/operations/sales-tickets/${preview.ticketId}`}
-                className="block font-sans text-[11px] uppercase text-[#8B9BB4] hover:text-[#FDFDFF]"
+                className="block font-sans text-[12px] uppercase text-[#A1A1AA] hover:text-[#E4E4E7]"
               >
                 ← Back to Sales Ticket
               </Link>
@@ -433,10 +433,10 @@ export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
 function KV({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between gap-3">
-      <span className="font-sans text-[11px] uppercase text-[#6F6F72]">
+      <span className="font-sans text-[12px] uppercase text-[#71717B]">
         {label}
       </span>
-      <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+      <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
         {value}
       </span>
     </div>

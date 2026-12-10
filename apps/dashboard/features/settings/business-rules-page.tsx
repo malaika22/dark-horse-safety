@@ -55,7 +55,7 @@ export function BusinessRulesPage() {
       id: "status",
       header: "Status",
       cell: (row) => (
-        <span className={row.status === "REVIEW" ? "text-[#C4A35A]" : "text-[#22C55E]"}>{row.statusLabel}</span>
+        <span className={row.status === "REVIEW" ? "text-[#CAC897]" : "text-[#22C55E]"}>{row.statusLabel}</span>
       ),
     },
   ];
@@ -77,19 +77,19 @@ export function BusinessRulesPage() {
           placeholder="Search rules, customers or workflows"
           containerClassName="min-w-0 flex-1"
         />
-        <select value={domain} onChange={(event) => setDomain(event.target.value)} className="h-10 rounded-lg border border-white/10 bg-[#2A2A2A] px-3 text-[11px] uppercase text-[#FDFDFF]">
+        <select value={domain} onChange={(event) => setDomain(event.target.value)} className="h-10 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 text-[12px] uppercase text-[#E4E4E7]">
           {domains.map((item) => (
             <option key={item} value={item}>{item === "ALL" ? "All domains" : item}</option>
           ))}
         </select>
-        <select value={status} onChange={(event) => setStatus(event.target.value)} className="h-10 rounded-lg border border-white/10 bg-[#2A2A2A] px-3 text-[11px] uppercase text-[#FDFDFF]">
+        <select value={status} onChange={(event) => setStatus(event.target.value)} className="h-10 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 text-[12px] uppercase text-[#E4E4E7]">
           <option value="ACTIVE">Active</option>
           <option value="REVIEW">Review</option>
           <option value="ALL">All statuses</option>
         </select>
       </div>
       <SettingsPanel className="p-4">
-        <p className="mb-3 font-sans text-[11px] font-[510] uppercase tracking-[0.12em] text-[#FDFDFF]">Rule registry</p>
+        <p className="mb-3 font-sans text-[12px] font-normal uppercase tracking-[0.12em] text-[#E4E4E7]">Rule registry</p>
         <DashboardDataTable
           columns={columns}
           rows={items}
@@ -104,20 +104,20 @@ export function BusinessRulesPage() {
       </SettingsPanel>
       {editing ? (
         <SettingsPanel className="p-5">
-          <p className="font-sans text-[11px] font-[510] uppercase tracking-[0.12em] text-[#FDFDFF]">Edit {editing.code}</p>
-          <p className="mt-1 font-sans text-[13px] text-[#959597]">{editing.area}</p>
+          <p className="font-sans text-[12px] font-normal uppercase tracking-[0.12em] text-[#E4E4E7]">Edit {editing.code}</p>
+          <p className="mt-1 font-sans text-[13px] text-[#71717B]">{editing.area}</p>
           <div className="mt-4 grid gap-3 md:grid-cols-3">
             <label className="block">
-              <span className="mb-1 block font-sans text-[11px] uppercase text-[#959597]">Owner</span>
-              <input value={draft.owner} onChange={(event) => setDraft((current) => ({ ...current, owner: event.target.value }))} className="h-10 w-full rounded-lg border border-white/10 bg-[#2A2A2A] px-3 text-[13px] text-[#FDFDFF]" />
+              <span className="mb-1 block font-sans text-[12px] uppercase text-[#71717B]">Owner</span>
+              <input value={draft.owner} onChange={(event) => setDraft((current) => ({ ...current, owner: event.target.value }))} className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 text-[13px] text-[#E4E4E7]" />
             </label>
             <label className="block">
-              <span className="mb-1 block font-sans text-[11px] uppercase text-[#959597]">Enforcement</span>
-              <input value={draft.enforcement} onChange={(event) => setDraft((current) => ({ ...current, enforcement: event.target.value }))} className="h-10 w-full rounded-lg border border-white/10 bg-[#2A2A2A] px-3 text-[13px] text-[#FDFDFF]" />
+              <span className="mb-1 block font-sans text-[12px] uppercase text-[#71717B]">Enforcement</span>
+              <input value={draft.enforcement} onChange={(event) => setDraft((current) => ({ ...current, enforcement: event.target.value }))} className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 text-[13px] text-[#E4E4E7]" />
             </label>
             <label className="block">
-              <span className="mb-1 block font-sans text-[11px] uppercase text-[#959597]">Status</span>
-              <select value={draft.status} onChange={(event) => setDraft((current) => ({ ...current, status: event.target.value }))} className="h-10 w-full rounded-lg border border-white/10 bg-[#2A2A2A] px-3 text-[11px] uppercase text-[#FDFDFF]">
+              <span className="mb-1 block font-sans text-[12px] uppercase text-[#71717B]">Status</span>
+              <select value={draft.status} onChange={(event) => setDraft((current) => ({ ...current, status: event.target.value }))} className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 text-[12px] uppercase text-[#E4E4E7]">
                 <option value="ACTIVE">Active</option>
                 <option value="REVIEW">Review</option>
               </select>
@@ -140,20 +140,20 @@ export function BusinessRulesPage() {
                   return load();
                 }).catch(toastApiError).finally(() => setSaving(false));
               }}
-              className="rounded-lg bg-white px-4 py-2 font-sans text-[11px] font-[590] uppercase text-black"
+              className="rounded-lg bg-white px-4 py-2 font-sans text-[12px] font-[590] uppercase text-black"
             >
               Save rule
             </button>
-            <button type="button" onClick={() => setEditing(null)} className="rounded-lg border border-white/15 px-4 py-2 font-sans text-[11px] uppercase text-[#FDFDFF]">Cancel</button>
+            <button type="button" onClick={() => setEditing(null)} className="rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">Cancel</button>
           </div>
         </SettingsPanel>
       ) : null}
       <SettingsPanel className="p-5">
-        <p className="font-sans text-[11px] font-[510] uppercase tracking-[0.12em] text-[#FDFDFF]">Rule precedence</p>
-        <p className="mt-2 font-sans text-[13px] text-[#959597]">
+        <p className="font-sans text-[12px] font-normal uppercase tracking-[0.12em] text-[#E4E4E7]">Rule precedence</p>
+        <p className="mt-2 font-sans text-[13px] text-[#71717B]">
           Customer-specific rule → MSA requirement → global default. Hard gates cannot be bypassed without an approved, logged override.
         </p>
-        <Link href="/settings/override-log" className="mt-3 inline-block font-sans text-[12px] uppercase tracking-[0.06em] text-[#7EB6FF]">
+        <Link href="/settings/override-log" className="mt-3 inline-block font-sans text-[13px] uppercase tracking-[0.06em] text-[#7EB6FF]">
           View business rule override log →
         </Link>
       </SettingsPanel>

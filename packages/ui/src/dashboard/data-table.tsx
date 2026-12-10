@@ -21,7 +21,7 @@ export interface DashboardDataTableProps<T> {
   className?: string;
   /** Optional click handler for entire row */
   onRowClick?: (row: T) => void;
-  /** Flush inside a parent panel (no outer border / radius) */
+  /** Flush inside a parent panel (no outer border-[0.5px] / radius) */
   embedded?: boolean;
   /** Controlled row selection */
   selectedIds?: string[];
@@ -60,7 +60,7 @@ function Checkbox({
       aria-label={ariaLabel}
       onChange={(event) => onChange(event.target.checked)}
       onClick={(event) => event.stopPropagation()}
-      className="h-4 w-4 cursor-pointer appearance-none rounded-[4px] border border-[#3E3E3E] bg-[#1A1A1A] checked:border-[#FDFDFF] checked:bg-[#FDFDFF] checked:bg-[length:12px_12px] checked:bg-center checked:bg-no-repeat"
+      className="h-4 w-4 cursor-pointer appearance-none rounded-[4px] border-[0.5px] border-[#27272A] bg-[#18181B] checked:border-[#E4E4E7] checked:bg-[#E4E4E7] checked:bg-[length:12px_12px] checked:bg-center checked:bg-no-repeat"
       style={
         checked
           ? {
@@ -113,7 +113,7 @@ export function DashboardDataTable<T>({
         "overflow-hidden bg-panel",
         embedded
           ? "rounded-none border-0"
-          : "rounded-xl border border-divider",
+          : "rounded-lg border-[0.5px] border-divider",
         className,
       )}
     >
@@ -124,7 +124,7 @@ export function DashboardDataTable<T>({
               {selectable ? (
                 <th
                   scope="col"
-                  className="h-12 w-12 bg-[rgba(28,28,30,0.8078)] px-4 align-middle"
+                  className="h-9 w-12 px-4 align-middle"
                 >
                   <Checkbox
                     checked={allSelected}
@@ -139,7 +139,7 @@ export function DashboardDataTable<T>({
                   key={col.id}
                   scope="col"
                   className={cn(
-                    "h-12 min-w-0 overflow-hidden bg-[rgba(28,28,30,0.8078)] px-4 align-middle font-sans text-[12px] font-[510] uppercase leading-none tracking-[-0.4px] text-foreground-muted",
+                    "h-9 min-w-0 overflow-hidden px-4 align-middle font-sans text-[13px] font-normal uppercase leading-5 text-foreground-muted",
                     alignClass(col.align),
                     col.className,
                   )}
@@ -161,7 +161,7 @@ export function DashboardDataTable<T>({
                 <td
                   colSpan={colSpan}
                   className={cn(
-                    "px-4 text-center font-sans text-[12px] font-normal uppercase tracking-[-0.02em] text-[#959597]",
+                    "px-4 text-center font-sans text-[13px] font-normal uppercase text-[#71717B]",
                     typeof emptyMessage === "string" ? "py-10" : "py-4",
                   )}
                 >
@@ -177,12 +177,12 @@ export function DashboardDataTable<T>({
                     key={id}
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
                     className={cn(
-                      onRowClick && "cursor-pointer hover:bg-white/[0.02]",
+                      onRowClick && "cursor-pointer hover:bg-[#27272A]/40",
                       isSelected && "bg-white/[0.02]",
                     )}
                   >
                     {selectable ? (
-                      <td className="box-border h-[60px] w-12 px-4 align-middle">
+                      <td className="box-border h-9 w-12 px-4 align-middle">
                         <Checkbox
                           checked={isSelected}
                           onChange={(checked) => toggleOne(id, checked)}
@@ -194,7 +194,7 @@ export function DashboardDataTable<T>({
                       <td
                         key={col.id}
                         className={cn(
-                          "box-border h-[60px] min-w-0 overflow-hidden px-4 py-4 align-middle font-sans text-[12px] font-normal uppercase leading-none tracking-[-0.02em] text-white",
+                          "box-border h-9 min-w-0 overflow-hidden px-4 py-2 align-middle font-sans text-[13px] font-normal uppercase leading-5 text-[#E4E4E7]",
                           alignClass(col.align),
                           col.className,
                         )}
@@ -281,7 +281,7 @@ export function DashboardTableTruncatedText({
         <span
           role="tooltip"
           className={cn(
-            "pointer-events-none fixed z-[80] max-w-[min(280px,70vw)] rounded-md border border-[#2E2E2E] bg-[#1A1A1A] px-2.5 py-1.5 font-sans text-[11px] font-normal uppercase leading-snug tracking-[-0.02em] text-[#FDFDFF] shadow-lg",
+            "pointer-events-none fixed z-[80] max-w-[min(280px,70vw)] rounded-md border-[0.5px] border-[#2E2E2E] bg-[#18181B] px-2.5 py-1.5 font-sans text-[12px] font-normal uppercase leading-snug text-[#E4E4E7] shadow-lg",
             tipClassName,
           )}
           style={{ top: tip.top, left: tip.left }}
@@ -328,14 +328,14 @@ export function DashboardTablePrimaryCell({
     >
       <DashboardTableTruncatedText
         className={cn(
-          "font-sans text-[12px] font-[510] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[13px]",
-          underline && "border-b border-[#FDFDFF]/75 pb-[3px]",
+          "font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] md:text-[13px]",
+          underline && "border-b-[0.5px] border-[#E4E4E7]/75 pb-[3px]",
         )}
       >
         {title}
       </DashboardTableTruncatedText>
       {subtitle ? (
-        <DashboardTableTruncatedText className="font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597]">
+        <DashboardTableTruncatedText className="font-sans text-[12px] font-normal uppercase leading-none text-[#71717B]">
           {subtitle}
         </DashboardTableTruncatedText>
       ) : null}

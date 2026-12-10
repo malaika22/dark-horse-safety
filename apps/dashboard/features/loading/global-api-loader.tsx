@@ -33,8 +33,8 @@ export function GlobalApiLoader() {
       aria-live="polite"
       aria-label="Loading"
     >
-      <div className="h-[2px] w-full overflow-hidden bg-[#1F1F1F]">
-        <div className="dhs-global-loader-bar h-full w-1/3 bg-[#FDFDFF]/80" />
+      <div className="h-[2px] w-full overflow-hidden bg-[#18181B]">
+        <div className="dhs-global-loader-bar h-full w-1/3 bg-[#E4E4E7]/80" />
       </div>
     </div>
   );

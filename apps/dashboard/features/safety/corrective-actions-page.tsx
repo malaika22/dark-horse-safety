@@ -68,7 +68,7 @@ export function CorrectiveActionsPage() {
 
   const columns: DashboardDataTableColumn<CorrectiveAction>[] = [
     { id: "id", header: "CA #", cell: (row) => row.id },
-    { id: "source", header: "Source", cell: (row) => <div><DashboardBadge variant="operations">{row.source}</DashboardBadge><p className="text-[11px] text-[#959597]">{row.sourceRef}</p></div> },
+    { id: "source", header: "Source", cell: (row) => <div><DashboardBadge variant="operations">{row.source}</DashboardBadge><p className="text-[12px] text-[#71717B]">{row.sourceRef}</p></div> },
     { id: "description", header: "Description", cell: (row) => row.description },
     { id: "owner", header: "Owner", cell: (row) => row.owner },
     { id: "assigned", header: "Assigned", cell: (row) => row.assigned },
@@ -89,8 +89,8 @@ export function CorrectiveActionsPage() {
   ];
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
-      <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">Open {summary?.open ?? 0} · due this week {summary?.week ?? 0} · overdue {summary?.overdue ?? 0} · pending closure {summary?.pending ?? 0}</p>
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
+      <p className="font-sans text-[13px] uppercase text-[#71717B]">Open {summary?.open ?? 0} · due this week {summary?.week ?? 0} · overdue {summary?.overdue ?? 0} · pending closure {summary?.pending ?? 0}</p>
       {summary ? (
         <DashboardStatGrid>
           <DashboardStatRow columns={4}>
@@ -115,25 +115,25 @@ export function CorrectiveActionsPage() {
           ["closed", `Closed · ${summary?.closed ?? 0}`],
           ["all", `All · ${(summary?.open ?? 0) + (summary?.closed ?? 0)}`],
         ].map(([id, label]) => (
-          <button key={id} type="button" onClick={() => { setChip(""); setView(id === "closed" ? "closed" : id === "all" ? "all" : ""); }} className={`rounded-full px-3 py-1 text-[11px] uppercase ${(id === "closed" ? view === "closed" : id === "all" ? view === "all" : view === "") ? "bg-white text-black" : "bg-[#2A2A2A] text-[#FDFDFF]"}`}>{label}</button>
+          <button key={id} type="button" onClick={() => { setChip(""); setView(id === "closed" ? "closed" : id === "all" ? "all" : ""); }} className={`rounded-full px-3 py-1 text-[12px] uppercase ${(id === "closed" ? view === "closed" : id === "all" ? view === "all" : view === "") ? "bg-white text-black" : "bg-[#18181B] text-[#E4E4E7]"}`}>{label}</button>
         ))}
       </div>
       {summary && summary.overdue > 0 && !view ? (
-        <div className="flex items-center justify-between rounded-lg border border-[#6B3030] bg-[#3A1C1C] px-4 py-3 text-xs uppercase text-[#F3C7C7]">
+        <div className="flex items-center justify-between rounded-lg border-[0.5px] border-[#6B3030] bg-[#3A1C1C] px-4 py-3 text-xs uppercase text-[#F3C7C7]">
           <span>{summary.overdue} corrective action is overdue — {summary.overdueMeta} · 2 days past due</span>
           <button type="button" onClick={() => router.push(`/safety/corrective-actions/${summary.overdueMeta}`)}>Open {summary.overdueMeta}</button>
         </div>
       ) : null}
       {items.length === 0 ? (
-        <div className="rounded-lg border border-[#2A2A2A] px-6 py-16 text-center">
+        <div className="rounded-lg border-[0.5px] border-[#18181B] px-6 py-16 text-center">
           <p className="text-sm uppercase text-white">No open corrective actions</p>
-          <p className="mt-2 text-[11px] uppercase text-[#959597]">New ones appear here from incidents, at-risk BBS cards, failed inspections, audits and customers</p>
+          <p className="mt-2 text-[12px] uppercase text-[#71717B]">New ones appear here from incidents, at-risk BBS cards, failed inspections, audits and customers</p>
           <DashboardToolbarButton className="mt-4" onClick={() => setView("closed")}>View closed · {summary?.closed ?? 9}</DashboardToolbarButton>
         </div>
       ) : (
         <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => router.push(`/safety/corrective-actions/${row.id}`)} />
       )}
-      <p className="text-[11px] uppercase text-[#959597]">Showing {items.length} open · {summary?.closed ?? 9} closed this quarter hidden by the open view</p>
+      <p className="text-[12px] uppercase text-[#71717B]">Showing {items.length} open · {summary?.closed ?? 9} closed this quarter hidden by the open view</p>
       <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setDraft({ source: "", status: "", owner: "", verify: "" })}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => { setApplied(draft); setOpen(false); }}>Apply</DashboardToolbarButton></div>}>
         <div className="space-y-3">
           <DashboardSelectField label="Source" value={draft.source} onChange={(event) => setDraft({ ...draft, source: event.target.value })} placeholder="ALL" hint="Incident · BBS · inspection · audit · customer." options={["INCIDENT", "BBS", "INSPECTION", "AUDIT", "CUSTOMER"].map((value) => ({ value, label: value }))} />

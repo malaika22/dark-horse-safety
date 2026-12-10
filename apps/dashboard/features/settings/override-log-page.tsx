@@ -8,7 +8,7 @@ import { SettingsFrame, SettingsPanel } from "./settings-frame";
 
 function statusClass(status: string) {
   if (status === "DENIED") return "text-[#FF4D4D]";
-  if (status === "EXPIRES") return "text-[#C4A35A]";
+  if (status === "EXPIRES") return "text-[#CAC897]";
   return "text-[#22C55E]";
 }
 
@@ -54,10 +54,10 @@ export function OverrideLogPage() {
     <SettingsFrame>
       <div className="flex flex-col gap-3 sm:flex-row">
         <DashboardSearchInput value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search record, rule or approver" containerClassName="min-w-0 flex-1" />
-        <select value={domain} onChange={(event) => setDomain(event.target.value)} className="h-10 rounded-lg border border-white/10 bg-[#2A2A2A] px-3 text-[11px] uppercase text-[#FDFDFF]">
+        <select value={domain} onChange={(event) => setDomain(event.target.value)} className="h-10 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 text-[12px] uppercase text-[#E4E4E7]">
           {domains.map((item) => <option key={item} value={item}>{item === "ALL" ? "All domains" : item}</option>)}
         </select>
-        <select value={days} onChange={(event) => setDays(event.target.value)} className="h-10 rounded-lg border border-white/10 bg-[#2A2A2A] px-3 text-[11px] uppercase text-[#FDFDFF]">
+        <select value={days} onChange={(event) => setDays(event.target.value)} className="h-10 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 text-[12px] uppercase text-[#E4E4E7]">
           <option value="7">Last 7 days</option>
           <option value="30">Last 30 days</option>
           <option value="90">Last 90 days</option>
@@ -69,13 +69,13 @@ export function OverrideLogPage() {
       </SettingsPanel>
       {selected ? (
         <SettingsPanel className="p-5">
-          <p className="font-sans text-[11px] font-[510] uppercase tracking-[0.12em] text-[#FDFDFF]">Selected event · {selected.record}</p>
-          <p className="mt-4 font-sans text-[10px] uppercase tracking-[0.08em] text-[#959597]">Reason</p>
-          <p className="mt-1 font-sans text-[14px] text-[#FDFDFF]">{selected.reason}</p>
-          <p className="mt-4 font-sans text-[12px] uppercase tracking-[0.04em] text-[#959597]">
+          <p className="font-sans text-[12px] font-normal uppercase tracking-[0.12em] text-[#E4E4E7]">Selected event · {selected.record}</p>
+          <p className="mt-4 font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">Reason</p>
+          <p className="mt-1 font-sans text-[14px] text-[#E4E4E7]">{selected.reason}</p>
+          <p className="mt-4 font-sans text-[13px] uppercase tracking-[0.04em] text-[#71717B]">
             Requested by {selected.requestedBy} · Approved by {selected.approvedBy} · Effective {selected.effectiveLabel}
           </p>
-          <p className="mt-3 font-sans text-[13px] text-[#C4A35A]">{selected.note}</p>
+          <p className="mt-3 font-sans text-[13px] text-[#CAC897]">{selected.note}</p>
         </SettingsPanel>
       ) : null}
     </SettingsFrame>

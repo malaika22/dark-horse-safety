@@ -51,7 +51,7 @@ function reconTone(v?: string | null) {
   if (s.includes("OVER") || s.includes("MISSING") || s.includes("NOT BILL"))
     return "bg-[#3A1C1C] text-[#E86A6A]";
   if (s.includes("BILLED")) return "bg-[#1C3A2A] text-[#5ECF8E]";
-  return "bg-[#2A2A2A] text-[#959597]";
+  return "bg-[#18181B] text-[#71717B]";
 }
 
 function approvalTone(v?: string | null) {
@@ -61,7 +61,7 @@ function approvalTone(v?: string | null) {
   if (s.includes("PENDING")) return "border-[#C4A83A] text-[#E8C547]";
   if (s.includes("REJECTED")) return "border-[#B84A4A] text-[#E86A6A]";
   if (s.includes("DRAFT")) return "border-[#7A5CA8] text-[#B794F4]";
-  return "border-[#3E3E3E] text-[#959597]";
+  return "border-[#27272A] text-[#71717B]";
 }
 
 function netsuiteTone(v?: string | null) {
@@ -155,13 +155,13 @@ export function SalesTicketsPage() {
             <div className="flex flex-wrap items-center gap-1.5">
               <Link
                 href={`/operations/sales-tickets/${row.id}`}
-                className="font-sans text-[12px] uppercase text-[#8B9BB4] underline underline-offset-2 hover:text-[#FDFDFF]"
+                className="font-sans text-[13px] uppercase text-[#A1A1AA] underline underline-offset-2 hover:text-[#E4E4E7]"
                 onClick={(e) => e.stopPropagation()}
               >
                 {row.code}
               </Link>
               {row.stMissing ? (
-                <span className="rounded bg-[#3A1C1C] px-1.5 py-0.5 font-sans text-[9px] uppercase text-[#E86A6A]">
+                <span className="rounded bg-[#3A1C1C] px-1.5 py-0.5 font-sans text-[12px] uppercase text-[#E86A6A]">
                   Missing
                 </span>
               ) : null}
@@ -173,7 +173,7 @@ export function SalesTicketsPage() {
                     ? `/operations/work-orders/${row.workOrderId}`
                     : `/operations/sales-tickets/${row.id}`
                 }
-                className="font-sans text-[11px] uppercase text-[#6F6F72] underline underline-offset-2 hover:text-[#FDFDFF]"
+                className="font-sans text-[12px] uppercase text-[#71717B] underline underline-offset-2 hover:text-[#E4E4E7]"
                 onClick={(e) => e.stopPropagation()}
               >
                 {row.workOrderCode}
@@ -187,7 +187,7 @@ export function SalesTicketsPage() {
         header: "Customer / Location",
         className: "min-w-[180px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.locationLabel ?? row.customerName}
           </span>
         ),
@@ -198,13 +198,13 @@ export function SalesTicketsPage() {
         className: "min-w-[130px]",
         cell: (row) => (
           <div>
-            <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+            <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
               {row.techName ?? row.employeeName ?? "—"}
               {(row.techExtraCount ?? 0) > 0 ? (
-                <span className="text-[#6F6F72]"> +{row.techExtraCount}</span>
+                <span className="text-[#71717B]"> +{row.techExtraCount}</span>
               ) : null}
             </p>
-            <p className="font-sans text-[10px] uppercase text-[#959597]">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
               {row.techStatus ?? "—"}
             </p>
           </div>
@@ -215,7 +215,7 @@ export function SalesTicketsPage() {
         header: "Job Date",
         className: "min-w-[90px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.jobDateLabel ?? "—"}
           </span>
         ),
@@ -225,7 +225,7 @@ export function SalesTicketsPage() {
         header: "Hours",
         className: "min-w-[70px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {(row.hours ?? row.submittedHours).toFixed(1)}
           </span>
         ),
@@ -235,7 +235,7 @@ export function SalesTicketsPage() {
         header: "Billed / D Hrs",
         className: "min-w-[110px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.billedDeltaLabel ?? "—"}
           </span>
         ),
@@ -247,7 +247,7 @@ export function SalesTicketsPage() {
         cell: (row) => (
           <span
             className={cn(
-              "inline-flex rounded-md px-2 py-1 font-sans text-[10px] uppercase tracking-[-0.02em]",
+              "inline-flex rounded-md px-2 py-1 font-sans text-[12px] uppercase",
               reconTone(row.reconciliation),
             )}
           >
@@ -260,7 +260,7 @@ export function SalesTicketsPage() {
         header: "Amount",
         className: "min-w-[90px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.amountLabel ?? row.submittedValueLabel}
           </span>
         ),
@@ -270,7 +270,7 @@ export function SalesTicketsPage() {
         header: "Issue",
         className: "min-w-[100px]",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#959597]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             {row.issueLabel ?? "—"}
           </span>
         ),
@@ -282,7 +282,7 @@ export function SalesTicketsPage() {
         cell: (row) => (
           <span
             className={cn(
-              "inline-flex rounded-full border px-2.5 py-1 font-sans text-[10px] uppercase tracking-[-0.02em]",
+              "inline-flex rounded-full border-[0.5px] px-2.5 py-1 font-sans text-[12px] uppercase",
               approvalTone(row.approvalStatus),
             )}
           >
@@ -297,7 +297,7 @@ export function SalesTicketsPage() {
         cell: (row) => (
           <span
             className={cn(
-              "inline-flex rounded-md px-2 py-1 font-sans text-[10px] uppercase tracking-[-0.02em]",
+              "inline-flex rounded-md px-2 py-1 font-sans text-[12px] uppercase",
               netsuiteTone(row.netsuiteStatus),
             )}
           >
@@ -319,7 +319,7 @@ export function SalesTicketsPage() {
   }
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <DashboardStatGrid>
         <DashboardStatRow>
           <DashboardStatCell

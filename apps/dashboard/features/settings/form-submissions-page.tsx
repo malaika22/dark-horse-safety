@@ -46,29 +46,29 @@ export function FormSubmissionsPage() {
   return (
     <FormsShell tab="submissions">
       <div className="flex flex-wrap items-center gap-2">
-        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search form, number or customer" className={`${fieldClass} max-w-sm`} />
-        <button type="button" onClick={markReviewed} className="ml-auto rounded-lg border border-white/15 px-3 py-2 text-[11px] uppercase text-[#FDFDFF]">Marked reviewed</button>
-        <button type="button" onClick={exportCsv} className="rounded-lg border border-white/15 px-3 py-2 text-[11px] uppercase text-[#FDFDFF]">Export</button>
+        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search form, number or customer" className="h-8 w-full max-w-[258px] rounded-[8px] border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#71717B]" />
+        <button type="button" onClick={markReviewed} className="ml-auto btn-glass-surface h-8 rounded-[8px] px-3 font-sans text-[12px] uppercase">Marked reviewed</button>
+        <button type="button" onClick={exportCsv} className="btn-glass-surface h-8 rounded-[8px] px-3 font-sans text-[12px] uppercase">Export</button>
       </div>
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => setReview("ALL")} className={cn("rounded-full border px-3 py-1 font-sans text-[10px] uppercase", review === "ALL" ? "border-white bg-white text-black" : "border-white/15 text-[#959597]")}>All</button>
-        <button type="button" onClick={() => setReview(review === "REJECTED" ? "ALL" : "REJECTED")} className={cn("rounded-full border px-3 py-1 font-sans text-[10px] uppercase", review === "REJECTED" ? "border-white bg-white text-black" : "border-white/15 text-[#959597]")}>Rejected · {data?.rejected ?? 0}</button>
-        <button type="button" onClick={() => { setReview("ALL"); setQuery(""); }} className="font-sans text-[10px] uppercase text-[#959597]">× Clear all</button>
+        <button type="button" onClick={() => setReview("ALL")} className={cn("rounded-[8px] border-[0.5px] px-3 py-1 font-sans text-[12px] uppercase", review === "ALL" ? "border-white bg-white text-black" : "border-[#27272A] text-[#71717B]")}>All</button>
+        <button type="button" onClick={() => setReview(review === "REJECTED" ? "ALL" : "REJECTED")} className={cn("rounded-[8px] border-[0.5px] px-3 py-1 font-sans text-[12px] uppercase", review === "REJECTED" ? "border-white bg-white text-black" : "border-[#27272A] text-[#71717B]")}>Rejected · {data?.rejected ?? 0}</button>
+        <button type="button" onClick={() => { setReview("ALL"); setQuery(""); }} className="font-sans text-[12px] uppercase text-[#71717B]">× Clear all</button>
       </div>
       <SettingsPanel className="overflow-x-auto">
-        <div className="grid min-w-[980px] grid-cols-[120px_1.2fr_110px_1.3fr_120px_50px_140px_90px_100px] gap-2 border-b border-white/10 px-4 py-2 font-sans text-[10px] uppercase text-[#959597]">
+        <div className="grid min-w-[980px] grid-cols-[120px_1.2fr_110px_1.3fr_120px_50px_140px_90px_100px] gap-2 border-b-[0.5px] border-[#27272A] px-4 py-2 font-sans text-[12px] uppercase text-[#71717B]">
           <span>Submitted</span><span>Form type</span><span>Form #</span><span>Customer / location</span><span>Submitted by</span><span>Att</span><span>Review</span><span>Source</span><span>Linked</span>
         </div>
         {data?.items.map((row) => (
-          <button key={row.id} type="button" onClick={() => router.push(formPrintPath(row.formNumber))} className="grid min-w-[980px] grid-cols-[120px_1.2fr_110px_1.3fr_120px_50px_140px_90px_100px] items-center gap-2 border-b border-white/5 px-4 py-3 text-left font-sans text-[11px] uppercase text-[#C8C8CC] hover:bg-white/5">
+          <button key={row.id} type="button" onClick={() => router.push(formPrintPath(row.formNumber))} className="grid min-w-[980px] grid-cols-[120px_1.2fr_110px_1.3fr_120px_50px_140px_90px_100px] items-center gap-2 border-b-[0.5px] border-[#27272A] px-4 py-3 text-left font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#27272A]">
             <span>{row.submittedLabel}</span>
-            <span className="text-[#FDFDFF]">{row.formType}</span>
+            <span className="text-[#E4E4E7]">{row.formType}</span>
             <span>{row.formNumber}</span>
             <span>{row.customer}</span>
             <span>{row.submittedBy}</span>
             <span>{row.attachments}</span>
             <Review value={row.review} />
-            <span className="w-fit rounded-full bg-[#14532D] px-2 py-1 text-[10px] text-[#86EFAC]">{row.source}</span>
+            <span className="w-fit rounded-[4px] bg-[#032E15] px-1.5 py-0.5 text-[12px] text-[#05DF72]">{row.source}</span>
             <span>{row.linked}</span>
           </button>
         ))}
@@ -78,6 +78,6 @@ export function FormSubmissionsPage() {
 }
 
 function Review({ value }: { value: string }) {
-  const tone = value === "APPROVED" ? "bg-[#14532D] text-[#86EFAC]" : value === "REJECTED" || value === "NEEDS CORRECTION" ? "bg-[#6B2430] text-[#FFB4B4]" : "bg-[#3F3514] text-[#F5C451]";
-  return <span className={cn("w-fit rounded-full px-2 py-1 text-[10px]", tone)}>{value}</span>;
+  const tone = value === "APPROVED" ? "bg-[#032E15] text-[#05DF72]" : value === "REJECTED" || value === "NEEDS CORRECTION" ? "bg-[#3B0A0D] text-[#FB2C36]" : "bg-[#352E1B] text-[#CAC897]";
+  return <span className={cn("w-fit rounded-[4px] px-1.5 py-0.5 text-[12px]", tone)}>{value}</span>;
 }

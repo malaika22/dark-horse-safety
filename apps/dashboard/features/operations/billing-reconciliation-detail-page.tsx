@@ -32,14 +32,14 @@ function Card({
   return (
     <section
       className={cn(
-        "rounded-xl border border-[#2A2A2A] bg-[#1A1A1A] p-4",
+        "rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] p-4",
         className,
       )}
     >
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="text-[#959597]">⚡</span>
-          <h2 className="font-sans text-[12px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <span className="text-[#71717B]">⚡</span>
+          <h2 className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
             {title}
           </h2>
         </div>
@@ -53,10 +53,10 @@ function Card({
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <p className="font-sans text-[9px] uppercase tracking-[0.04em] text-[#6F6F72]">
+      <p className="font-sans text-[12px] uppercase tracking-[0.04em] text-[#71717B]">
         {label}
       </p>
-      <p className="mt-1 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <p className="mt-1 font-sans text-[13px] uppercase text-[#E4E4E7]">
         {value ?? "—"}
       </p>
     </div>
@@ -174,18 +174,18 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
       onRetry={() => void reload()}
     >
       {detail ? (
-        <div className="space-y-4 bg-shell p-3 sm:p-6">
+        <div className="space-y-5 bg-[#09090B] p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-sans text-[22px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                <h1 className="font-sans text-[22px] font-[590] uppercase text-[#E4E4E7]">
                   {detail.title}
                 </h1>
-                <span className="rounded-md bg-[#3A1C1C] px-2.5 py-1 font-sans text-[10px] uppercase text-[#E86A6A]">
+                <span className="rounded-md bg-[#3A1C1C] px-2.5 py-1 font-sans text-[12px] uppercase text-[#E86A6A]">
                   {detail.statusLabel}
                 </span>
               </div>
-              <p className="mt-2 font-sans text-[12px] uppercase text-[#959597]">
+              <p className="mt-2 font-sans text-[13px] uppercase text-[#71717B]">
                 {detail.subtitle}
               </p>
             </div>
@@ -195,15 +195,15 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
             <div className="flex flex-wrap items-center gap-3">
               <Link
                 href="/operations/billing"
-                className="font-sans text-[11px] uppercase text-[#959597] hover:text-[#FDFDFF]"
+                className="font-sans text-[12px] uppercase text-[#71717B] hover:text-[#E4E4E7]"
               >
                 ← Billing Reconciliation
               </Link>
-              <span className="rounded-lg border border-[#3E3E3E] px-3 py-1.5 font-sans text-[11px] uppercase text-[#FDFDFF]">
+              <span className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
                 {detail.workOrder.code} ⌄
               </span>
             </div>
-            <div className="flex items-center gap-2 font-sans text-[11px] uppercase text-[#959597]">
+            <div className="flex items-center gap-2 font-sans text-[12px] uppercase text-[#71717B]">
               <button type="button" onClick={() => goException(-1)}>
                 &lt;
               </button>
@@ -218,10 +218,10 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
 
           <div className="grid gap-4 lg:grid-cols-[1.2fr_1.2fr_1fr]">
             <Card title="Work Order">
-              <p className="font-sans text-[14px] uppercase text-[#FDFDFF]">
+              <p className="font-sans text-[14px] uppercase text-[#E4E4E7]">
                 {detail.workOrder.code}
               </p>
-              <p className="mt-1 font-sans text-[11px] uppercase text-[#959597]">
+              <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                 {detail.workOrder.location}
               </p>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -237,10 +237,10 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
             </Card>
 
             <Card title="Sales Ticket">
-              <p className="font-sans text-[14px] uppercase text-[#FDFDFF]">
+              <p className="font-sans text-[14px] uppercase text-[#E4E4E7]">
                 {detail.salesTicket.linkedLabel}
               </p>
-              <p className="mt-1 font-sans text-[11px] uppercase text-[#959597]">
+              <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                 {detail.salesTicket.hoursLabel}
               </p>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -258,7 +258,7 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
               </div>
               <Link
                 href={`/operations/sales-tickets/${detail.salesTicket.id}`}
-                className="mt-4 inline-flex rounded-lg border border-[#3E3E3E] px-3 py-2 font-sans text-[11px] uppercase text-[#FDFDFF] hover:bg-[#2A2A2A]"
+                className="mt-4 inline-flex rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#18181B]"
               >
                 Review ST
               </Link>
@@ -277,19 +277,19 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
                 <Field label="Type" value={detail.netsuiteCorrection.type} />
                 <Field label="Action" value={detail.netsuiteCorrection.action} />
                 <div>
-                  <p className="font-sans text-[9px] uppercase text-[#6F6F72]">
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     Correction Reason
                   </p>
-                  <p className="mt-1 font-sans text-[11px] uppercase leading-relaxed text-[#C8C8C8]">
+                  <p className="mt-1 font-sans text-[12px] uppercase leading-relaxed text-[#C8C8C8]">
                     {detail.netsuiteCorrection.reason}
                   </p>
                 </div>
                 <label className="block space-y-1">
-                  <span className="font-sans text-[9px] uppercase text-[#6F6F72]">
+                  <span className="font-sans text-[12px] uppercase text-[#71717B]">
                     NetSuite Reference
                   </span>
                   <input
-                    className="h-10 w-full rounded-lg border border-[#3E3E3E] bg-[#1F1F1F] px-3 font-sans text-[12px] uppercase text-[#FDFDFF] outline-none"
+                    className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
                     value={nsRef}
                     onChange={(e) => setNsRef(e.target.value)}
                   />
@@ -314,7 +314,7 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
                       }
                     })();
                   }}
-                  className="w-full rounded-lg border border-[#3E3E3E] px-3 py-2.5 font-sans text-[11px] uppercase text-[#FDFDFF] hover:bg-[#2A2A2A]"
+                  className="w-full rounded-lg border-[0.5px] border-[#27272A] px-3 py-2.5 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#18181B]"
                 >
                   Mark Updated In NetSuite
                 </button>
@@ -327,54 +327,54 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
               <Card
                 title="Site Safety Comparison"
                 right={
-                  <span className="font-sans text-[11px] uppercase text-[#E86A6A]">
+                  <span className="font-sans text-[12px] uppercase text-[#E86A6A]">
                     {detail.comparison.deltaLabel}
                   </span>
                 }
               >
                 <div className="grid gap-4 sm:grid-cols-3">
                   <div>
-                    <p className="font-sans text-[10px] uppercase text-[#6F6F72]">
+                    <p className="font-sans text-[12px] uppercase text-[#71717B]">
                       Worked Hours
                     </p>
-                    <p className="mt-1 font-sans text-[18px] uppercase text-[#FDFDFF]">
+                    <p className="mt-1 font-sans text-[18px] uppercase text-[#E4E4E7]">
                       {detail.comparison.workedLabel}
                     </p>
-                    <p className="mt-1 font-sans text-[10px] uppercase text-[#6F6F72]">
+                    <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                       {detail.comparison.workedMeta}
                     </p>
                   </div>
                   <div>
-                    <p className="font-sans text-[10px] uppercase text-[#6F6F72]">
+                    <p className="font-sans text-[12px] uppercase text-[#71717B]">
                       Billed Hours
                     </p>
-                    <p className="mt-1 font-sans text-[18px] uppercase text-[#FDFDFF]">
+                    <p className="mt-1 font-sans text-[18px] uppercase text-[#E4E4E7]">
                       {detail.comparison.billedLabel}
                     </p>
-                    <p className="mt-1 font-sans text-[10px] uppercase text-[#6F6F72]">
+                    <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                       {detail.comparison.billedMeta}
                     </p>
                   </div>
                   <div>
-                    <p className="font-sans text-[10px] uppercase text-[#6F6F72]">
+                    <p className="font-sans text-[12px] uppercase text-[#71717B]">
                       Variance
                     </p>
                     <p className="mt-1 font-sans text-[18px] uppercase text-[#E86A6A]">
                       {detail.comparison.varianceLabel}
                     </p>
-                    <p className="mt-1 font-sans text-[10px] uppercase text-[#E86A6A]">
+                    <p className="mt-1 font-sans text-[12px] uppercase text-[#E86A6A]">
                       {detail.comparison.varianceMeta}
                     </p>
                   </div>
                 </div>
 
-                <p className="mt-5 mb-2 font-sans text-[10px] uppercase text-[#6F6F72]">
+                <p className="mt-5 mb-2 font-sans text-[12px] uppercase text-[#71717B]">
                   Selected Linked Technician Time
                 </p>
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[520px] text-left">
                     <thead>
-                      <tr className="border-b border-[#2A2A2A] text-[10px] uppercase text-[#6F6F72]">
+                      <tr className="border-b-[0.5px] border-[#18181B] text-[12px] uppercase text-[#71717B]">
                         <th className="py-2 pr-2">Tech</th>
                         <th className="py-2 pr-2">Date</th>
                         <th className="py-2 pr-2">Clock In</th>
@@ -387,7 +387,7 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
                       {detail.techTime.map((t, i) => (
                         <tr
                           key={`${t.name}-${i}`}
-                          className="border-b border-[#2A2A2A] text-[12px] uppercase text-[#FDFDFF]"
+                          className="border-b-[0.5px] border-[#18181B] text-[13px] uppercase text-[#E4E4E7]"
                         >
                           <td className="py-2 pr-2">{t.name}</td>
                           <td className="py-2 pr-2">{t.date ?? "—"}</td>
@@ -408,7 +408,7 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
               <Card
                 title="Compliance Documents"
                 right={
-                  <span className="font-sans text-[10px] uppercase text-[#959597]">
+                  <span className="font-sans text-[12px] uppercase text-[#71717B]">
                     {detail.compliance.submittedLabel}
                   </span>
                 }
@@ -419,12 +419,12 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
                       key={d.name}
                       className="flex items-center justify-between gap-3"
                     >
-                      <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+                      <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                         {d.name}
                       </span>
                       <span
                         className={cn(
-                          "rounded-md px-2 py-1 font-sans text-[10px] uppercase",
+                          "rounded-md px-2 py-1 font-sans text-[12px] uppercase",
                           docTone(d.status),
                         )}
                       >
@@ -440,20 +440,20 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
               <Card title="Admin Notes">
                 {detail.adminNotes.map((n, i) => (
                   <div key={i} className="mb-3">
-                    <p className="font-sans text-[10px] uppercase text-[#6F6F72]">
+                    <p className="font-sans text-[12px] uppercase text-[#71717B]">
                       Previous Note · {n.when}
                     </p>
-                    <p className="mt-1 font-sans text-[11px] uppercase leading-relaxed text-[#C8C8C8]">
+                    <p className="mt-1 font-sans text-[12px] uppercase leading-relaxed text-[#C8C8C8]">
                       {n.text}
                     </p>
                   </div>
                 ))}
                 <label className="mt-2 block space-y-1">
-                  <span className="font-sans text-[9px] uppercase text-[#6F6F72]">
+                  <span className="font-sans text-[12px] uppercase text-[#71717B]">
                     Add Note
                   </span>
                   <input
-                    className="h-10 w-full rounded-lg border border-[#3E3E3E] bg-[#1F1F1F] px-3 font-sans text-[12px] uppercase text-[#FDFDFF] outline-none placeholder:text-[#6F6F72]"
+                    className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#71717B]"
                     placeholder="Add a new note"
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
@@ -465,13 +465,13 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
                 <ul className="space-y-3">
                   {detail.auditHistory.map((a, i) => (
                     <li key={i}>
-                      <p className="font-sans text-[10px] uppercase text-[#6F6F72]">
+                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
                         {a.when}
                       </p>
-                      <p className="mt-0.5 font-sans text-[12px] uppercase text-[#FDFDFF]">
+                      <p className="mt-0.5 font-sans text-[13px] uppercase text-[#E4E4E7]">
                         {a.title}
                       </p>
-                      <p className="font-sans text-[11px] uppercase text-[#959597]">
+                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
                         {a.detail}
                       </p>
                     </li>

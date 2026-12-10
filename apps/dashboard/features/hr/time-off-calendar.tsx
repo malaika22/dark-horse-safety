@@ -9,7 +9,7 @@ const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 function typeTone(type: string) {
   const t = type.toUpperCase();
   if (t === "SICK") return "border-[#F59E0B]/60 bg-[#3F2E14] text-[#FBBF24]";
-  if (t === "UNPAID") return "border-[#6B6B6B] bg-[#2A2A2A] text-[#C4C4C4]";
+  if (t === "UNPAID") return "border-[#6B6B6B] bg-[#18181B] text-[#C4C4C4]";
   if (t === "BEREAVEMENT")
     return "border-[#22C55E]/50 bg-[#16351F] text-[#34D399]";
   return "border-[#3B82F6]/60 bg-[#0F1B2D] text-[#93C5FD]";
@@ -18,7 +18,7 @@ function typeTone(type: string) {
 function typeDot(type: string) {
   const t = type.toUpperCase();
   if (t === "SICK") return "bg-[#F59E0B]";
-  if (t === "UNPAID") return "bg-[#959597]";
+  if (t === "UNPAID") return "bg-[#71717B]";
   if (t === "BEREAVEMENT") return "bg-[#22C55E]";
   return "bg-[#3B82F6]";
 }
@@ -66,24 +66,24 @@ export function TimeOffCalendarView({
   while (cells.length % 7 !== 0) cells.push({ day: null });
 
   return (
-    <div className="overflow-hidden rounded-xl bg-panel">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2D2D30] px-4 py-3 sm:px-5">
+    <div className="overflow-hidden rounded-lg bg-panel">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b-[0.5px] border-[#27272A] px-4 py-3 sm:px-5">
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={onPrev}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#3E3E3E] text-[#FDFDFF]"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border-[0.5px] border-[#27272A] text-[#E4E4E7]"
             aria-label="Previous month"
           >
             ‹
           </button>
-          <p className="min-w-[140px] text-center font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <p className="min-w-[140px] text-center font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
             {monthLabel}
           </p>
           <button
             type="button"
             onClick={onNext}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#3E3E3E] text-[#FDFDFF]"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border-[0.5px] border-[#27272A] text-[#E4E4E7]"
             aria-label="Next month"
           >
             ›
@@ -98,7 +98,7 @@ export function TimeOffCalendarView({
           ].map(([type, label]) => (
             <span
               key={type}
-              className="inline-flex items-center gap-1.5 font-sans text-[10px] uppercase text-[#959597]"
+              className="inline-flex items-center gap-1.5 font-sans text-[12px] uppercase text-[#71717B]"
             >
               <span className={cn("h-2 w-2 rounded-full", typeDot(type))} />
               {label}
@@ -107,11 +107,11 @@ export function TimeOffCalendarView({
         </div>
       </div>
 
-      <div className="grid grid-cols-7 border-b border-[#2D2D30]">
+      <div className="grid grid-cols-7 border-b-[0.5px] border-[#27272A]">
         {WEEKDAYS.map((d) => (
           <div
             key={d}
-            className="px-2 py-2 text-center font-sans text-[10px] uppercase text-[#6B6B6B]"
+            className="px-2 py-2 text-center font-sans text-[12px] uppercase text-[#6B6B6B]"
           >
             {d}
           </div>
@@ -127,11 +127,11 @@ export function TimeOffCalendarView({
           return (
             <div
               key={idx}
-              className="min-h-[96px] border-b border-r border-[#2D2D30] p-1.5 last:border-r-0"
+              className="min-h-[96px] border-b-[0.5px] border-r-[0.5px] border-[#27272A] p-1.5 last:border-r-0"
             >
               {cell.day != null ? (
                 <>
-                  <p className="mb-1 font-sans text-[10px] uppercase text-[#959597]">
+                  <p className="mb-1 font-sans text-[12px] uppercase text-[#71717B]">
                     {cell.day}
                   </p>
                   <div className="space-y-1">
@@ -141,7 +141,7 @@ export function TimeOffCalendarView({
                         type="button"
                         onClick={() => onEventClick?.(ev.id)}
                         className={cn(
-                          "block w-full truncate rounded border px-1.5 py-0.5 text-left font-sans text-[9px] font-[510] uppercase tracking-[-0.01em]",
+                          "block w-full truncate rounded border-[0.5px] px-1.5 py-0.5 text-left font-sans text-[12px] font-normal uppercase tracking-[-0.01em]",
                           typeTone(ev.type),
                         )}
                         title={`${ev.employeeName} · ${ev.type}`}
@@ -150,7 +150,7 @@ export function TimeOffCalendarView({
                       </button>
                     ))}
                     {dayEvents.length > 3 ? (
-                      <p className="px-1 font-sans text-[9px] uppercase text-[#6B6B6B]">
+                      <p className="px-1 font-sans text-[12px] uppercase text-[#6B6B6B]">
                         +{dayEvents.length - 3} more
                       </p>
                     ) : null}

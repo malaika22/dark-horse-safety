@@ -29,7 +29,7 @@ export function DashboardPageSizeControl({
         ref={anchorRef}
         type="button"
         onClick={() => setOpen((prev) => !prev)}
-        className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] transition-colors hover:border-[#3E3E3E] hover:bg-[#2A2A2A] hover:text-[#FDFDFF] md:text-[12px]"
+        className="inline-flex h-8 items-center gap-1.5 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] transition-colors hover:border-[#27272A] hover:bg-[#18181B] hover:text-[#E4E4E7] md:text-[13px]"
       >
         Page size: {value}
         <ChevronDownIcon className="shrink-0 opacity-70" />
@@ -91,7 +91,7 @@ export function DashboardPagination({
         className,
       )}
     >
-      <p className="font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[12px]">
+      <p className="font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
         Showing {start}–{end} of {total}
       </p>
       <div className="flex w-full flex-wrap items-center justify-between gap-3 sm:w-auto sm:justify-end">
@@ -126,10 +126,10 @@ export function DashboardPagination({
               type="button"
               onClick={() => onPageChange(n)}
               className={cn(
-                "inline-flex h-8 min-w-8 items-center justify-center rounded-md border px-2 font-sans text-[12px] font-[510] uppercase tabular-nums leading-none tracking-[-0.02em] transition-colors",
+                "inline-flex h-8 min-w-8 items-center justify-center rounded-md border-[0.5px] px-2 font-sans text-[13px] font-normal uppercase tabular-nums leading-none transition-colors",
                 n === safePage
-                  ? "border-[#3E3E3E] bg-[#2A2A2A] text-[#FDFDFF]"
-                  : "border-[#2D2D30] bg-[#1A1A1A] text-[#959597] hover:border-[#3E3E3E] hover:bg-[#2A2A2A] hover:text-[#FDFDFF]",
+                  ? "border-[#27272A] bg-[#18181B] text-[#E4E4E7]"
+                  : "border-[#27272A] bg-[#18181B] text-[#71717B] hover:border-[#27272A] hover:bg-[#18181B] hover:text-[#E4E4E7]",
               )}
             >
               {n}
@@ -172,7 +172,7 @@ function PageNavButton({
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="inline-flex h-8 min-w-8 items-center justify-center px-1 font-sans text-[14px] leading-none text-[#959597] transition-colors hover:text-[#FDFDFF] disabled:cursor-not-allowed disabled:opacity-40"
+      className="inline-flex h-8 min-w-8 items-center justify-center px-1 font-sans text-[14px] leading-none text-[#71717B] transition-colors hover:text-[#E4E4E7] disabled:cursor-not-allowed disabled:opacity-40"
     >
       {children}
     </button>
@@ -196,11 +196,11 @@ export function DashboardBulkSelectBar({
   return (
     <div
       className={cn(
-        "flex flex-col gap-3 rounded-xl border border-divider bg-panel px-4 py-3 sm:flex-row sm:items-center sm:justify-between",
+        "flex flex-col gap-3 rounded-lg border-[0.5px] border-divider bg-panel px-4 py-3 sm:flex-row sm:items-center sm:justify-between",
         className,
       )}
     >
-      <p className="font-sans text-[12px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[13px]">
+      <p className="font-sans text-[13px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
         Bulk select • {selectedCount} rows selected
       </p>
       {actions ? (
@@ -358,7 +358,7 @@ export function DashboardSortMenu({
               onChange={() => onDirectionChange("desc")}
             />
           </div>
-          <div className="mx-4 h-px bg-[#2D2D30]" />
+          <div className="mx-4 h-px bg-[#27272A]" />
           <ul className="flex flex-col gap-1 px-2 py-2">
             {options.map((option) => {
               const active = option.id === field;
@@ -370,7 +370,7 @@ export function DashboardSortMenu({
                       onFieldChange(option.id);
                       setOpen(false);
                     }}
-                    className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-2 font-sans text-[12px] font-normal uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] transition-colors hover:bg-white/5"
+                    className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-2 font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] transition-colors hover:bg-white/5"
                   >
                     <span>{option.label}</span>
                     {active ? <CheckGlyph /> : null}
@@ -398,15 +398,15 @@ function SortRadio({
     <button
       type="button"
       onClick={onChange}
-      className="inline-flex items-center gap-2.5 font-sans text-[12px] font-normal uppercase leading-none tracking-[-0.02em] text-[#FDFDFF]"
+      className="inline-flex items-center gap-2.5 font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7]"
     >
       <span
         className={cn(
-          "inline-flex h-4 w-4 items-center justify-center rounded-full border",
-          checked ? "border-[#FDFDFF]" : "border-[#959597]",
+          "inline-flex h-4 w-4 items-center justify-center rounded-full border-[0.5px]",
+          checked ? "border-[#E4E4E7]" : "border-[#71717B]",
         )}
       >
-        {checked ? <span className="h-2 w-2 rounded-full bg-[#FDFDFF]" /> : null}
+        {checked ? <span className="h-2 w-2 rounded-full bg-[#E4E4E7]" /> : null}
       </span>
       {label}
     </button>
@@ -465,7 +465,7 @@ export function DashboardRowActionMenu({
           event.stopPropagation();
           setOpen((prev) => !prev);
         }}
-        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#959597] transition-colors hover:bg-white/5 hover:text-[#FDFDFF]"
+        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#71717B] transition-colors hover:bg-white/5 hover:text-[#E4E4E7]"
       >
         <span aria-hidden className="text-[16px] leading-none">
           ⋮

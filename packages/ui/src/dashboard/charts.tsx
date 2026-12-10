@@ -9,7 +9,7 @@ const PURPLE = "#8C52FF";
 const RED = "#FF4D4D";
 const GREEN = "#00C853";
 const GRID = "#2E2E2E";
-const MUTED = "#959597";
+const MUTED = "#71717B";
 
 const CHART_LEFT = 36;
 const CHART_RIGHT = 390;
@@ -239,7 +239,7 @@ export function DashboardBillingChart({ className }: DashboardBillingChartProps)
               y1={CHART_TOP}
               x2={activeX}
               y2={CHART_BOTTOM}
-              stroke="#3E3E3E"
+              stroke="#27272A"
               strokeWidth="1"
               strokeDasharray="3 3"
             />
@@ -248,7 +248,7 @@ export function DashboardBillingChart({ className }: DashboardBillingChartProps)
               cx={activeX}
               cy={activeY}
               r="4.5"
-              fill="#1A1A1A"
+              fill="#18181B"
               stroke={PURPLE}
               strokeWidth="2.5"
             />
@@ -266,41 +266,41 @@ export function DashboardBillingChart({ className }: DashboardBillingChartProps)
       {/* Floating tooltip — follows active chart point */}
       {active ? (
         <div
-          className="pointer-events-none absolute z-10 min-w-[120px] max-w-[min(160px,70vw)] -translate-x-1/2 -translate-y-[110%] rounded-lg border border-[#2E2E2E] bg-[#1A1A1A] px-3 py-2.5 shadow-lg"
+          className="pointer-events-none absolute z-10 min-w-[120px] max-w-[min(160px,70vw)] -translate-x-1/2 -translate-y-[110%] rounded-lg border-[0.5px] border-[#2E2E2E] bg-[#18181B] px-3 py-2.5 shadow-lg"
           style={{
             left: `${tooltipLeftPct}%`,
             top: `${tooltipTopPct}%`,
           }}
         >
-          <p className="text-center font-sans text-[9px] font-medium uppercase tracking-[0.02em] text-[#888888]">
+          <p className="text-center font-sans text-[12px] font-medium uppercase tracking-[0.02em] text-[#888888]">
             {active.label}
           </p>
           <div className="divider-line-full my-2 w-full" aria-hidden />
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-4">
-              <span className="font-sans text-[10px] text-[#E0E0E0]">{active.under}</span>
+              <span className="font-sans text-[12px] text-[#E0E0E0]">{active.under}</span>
               <span
-                className="font-sans text-[9px] uppercase tracking-[0.02em]"
+                className="font-sans text-[12px] uppercase tracking-[0.02em]"
                 style={{ color: YELLOW }}
               >
                 Underbilled
               </span>
             </div>
             <div className="flex items-center justify-between gap-4">
-              <span className="font-sans text-[10px] text-[#E0E0E0]">{active.over}</span>
+              <span className="font-sans text-[12px] text-[#E0E0E0]">{active.over}</span>
               <span
-                className="font-sans text-[9px] uppercase tracking-[0.02em]"
+                className="font-sans text-[12px] uppercase tracking-[0.02em]"
                 style={{ color: PURPLE }}
               >
                 Overbilled
               </span>
             </div>
             <div className="flex items-center justify-between gap-4">
-              <span className="font-sans text-[10px] text-[#E0E0E0]">
+              <span className="font-sans text-[12px] text-[#E0E0E0]">
                 {active.unresolved}
               </span>
               <span
-                className="font-sans text-[9px] uppercase tracking-[0.02em]"
+                className="font-sans text-[12px] uppercase tracking-[0.02em]"
                 style={{ color: RED }}
               >
                 Unresolved
@@ -354,10 +354,10 @@ export function DashboardGaugeChart({
           />
         </svg>
         <div className="absolute bottom-1 text-center">
-          <p className="font-sans text-[28px] font-[590] leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[40px]">
+          <p className="font-sans text-[28px] font-[590] leading-none text-[#E4E4E7] md:text-[40px]">
             {value}
           </p>
-          <p className="mt-1 font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[12px]">
+          <p className="mt-1 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
             {label}
           </p>
         </div>
@@ -482,14 +482,14 @@ export function DashboardRecordSparkline({
             className="h-7 w-7 shrink-0 rounded-md object-cover"
           />
         ) : (
-          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#2A2A2A] text-[#FDFDFF]">
+          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#18181B] text-[#E4E4E7]">
             {rowIcons[tone]}
           </span>
         )}
-        <p className="min-w-0 flex-1 font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[12px]">
+        <p className="min-w-0 flex-1 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
           {label}
         </p>
-        <span className="shrink-0 font-sans text-[14px] font-[510] uppercase tabular-nums leading-none tracking-[-0.02em] text-[#FDFDFF] lg:hidden">
+        <span className="shrink-0 font-sans text-[14px] font-normal uppercase tabular-nums leading-none text-[#E4E4E7] lg:hidden">
           {value}
         </span>
       </div>
@@ -498,7 +498,7 @@ export function DashboardRecordSparkline({
         color={sparklineColors[tone]}
         className="w-full min-w-0 lg:flex-1"
       />
-      <span className="hidden w-8 shrink-0 text-right font-sans text-[16px] font-[510] uppercase tabular-nums leading-none tracking-[-0.02em] text-[#FDFDFF] lg:block">
+      <span className="hidden w-8 shrink-0 text-right font-sans text-[16px] font-normal uppercase tabular-nums leading-none text-[#E4E4E7] lg:block">
         {value}
       </span>
     </li>
@@ -530,7 +530,7 @@ export function DashboardChartLegend({
           <i
             className={cn(
               "inline-block h-2 w-2 rounded-full",
-              item.dashed && "rounded-[2px] border border-dashed bg-transparent",
+              item.dashed && "rounded-[2px] border-[0.5px] border-dashed bg-transparent",
             )}
             style={{
               backgroundColor: item.dashed ? "transparent" : item.color,
@@ -572,7 +572,7 @@ export function DashboardMiniBarList({
   return (
     <ul
       className={cn(
-        "space-y-2 text-[10px] font-semibold uppercase tracking-[0.06em]",
+        "space-y-2 text-[12px] font-semibold uppercase tracking-[0.06em]",
         className,
       )}
     >
@@ -729,10 +729,10 @@ export function DashboardHorizontalBarChart({
         <li key={row.label} className="flex items-center gap-2.5">
           <span
             className={cn(
-              "flex w-[5.25rem] shrink-0 items-center gap-1.5 font-sans text-[10px] font-normal uppercase leading-none tracking-[-0.02em] sm:w-[6.75rem] md:w-[7.25rem] md:text-[11px]",
+              "flex w-[5.25rem] shrink-0 items-center gap-1.5 font-sans text-[12px] font-normal uppercase leading-none sm:w-[6.75rem] md:w-[7.25rem] md:text-[12px]",
               tone === "critical" && "text-[#FF4D4D]",
               tone === "success" && "text-[#22C55E]",
-              tone === "default" && "text-[#959597]",
+              tone === "default" && "text-[#71717B]",
             )}
           >
             {row.icon ? (
@@ -741,19 +741,19 @@ export function DashboardHorizontalBarChart({
                 className={cn(
                   tone === "critical" && "text-[#FF4D4D]",
                   tone === "success" && "text-[#22C55E]",
-                  tone === "default" && "text-[#959597]",
+                  tone === "default" && "text-[#71717B]",
                 )}
               />
             ) : null}
             <span className="truncate">{row.label}</span>
           </span>
-          <div className="h-[3px] min-w-0 flex-1 overflow-hidden rounded-full bg-[#2A2A2A]">
+          <div className="h-[3px] min-w-0 flex-1 overflow-hidden rounded-full bg-[#18181B]">
             <div
               className={cn(
                 "h-full rounded-full transition-all",
                 tone === "critical" && "bg-[#FF4D4D]",
                 tone === "success" && "bg-[#22C55E]",
-                tone === "default" && "bg-[#FDFDFF]",
+                tone === "default" && "bg-[#E4E4E7]",
               )}
               style={{
                 width: `${Math.max((row.value / max) * 100, row.value > 0 ? 3 : 0)}%`,
@@ -762,10 +762,10 @@ export function DashboardHorizontalBarChart({
           </div>
           <span
             className={cn(
-              "w-6 shrink-0 text-right font-sans text-[12px] font-[510] uppercase tabular-nums leading-none tracking-[-0.02em] md:text-[14px]",
+              "w-6 shrink-0 text-right font-sans text-[13px] font-normal uppercase tabular-nums leading-none md:text-[14px]",
               tone === "critical" && "text-[#FF4D4D]",
               tone === "success" && "text-[#22C55E]",
-              tone === "default" && "text-[#FDFDFF]",
+              tone === "default" && "text-[#E4E4E7]",
             )}
           >
             {row.value}
@@ -943,7 +943,7 @@ export function DashboardUnbilledHoursChart({
           y1={CHART_TOP}
           x2={activeX}
           y2={CHART_BOTTOM}
-          stroke="#3E3E3E"
+          stroke="#27272A"
           strokeWidth="1"
           strokeDasharray="3 3"
         />
@@ -952,7 +952,7 @@ export function DashboardUnbilledHoursChart({
           cx={activeX}
           cy={activeOverY}
           r="4.5"
-          fill="#1A1A1A"
+          fill="#18181B"
           stroke={ORANGE}
           strokeWidth="2.5"
         />
@@ -960,41 +960,41 @@ export function DashboardUnbilledHoursChart({
           cx={activeX}
           cy={activeUnderY}
           r="3.5"
-          fill="#1A1A1A"
+          fill="#18181B"
           stroke={RED}
           strokeWidth="2"
         />
       </svg>
 
       <div
-        className="pointer-events-none absolute z-10 min-w-[112px] max-w-[min(150px,70vw)] -translate-x-1/2 -translate-y-[110%] rounded-lg border border-[#2E2E2E] bg-[#1A1A1A] px-3 py-2.5 shadow-lg"
+        className="pointer-events-none absolute z-10 min-w-[112px] max-w-[min(150px,70vw)] -translate-x-1/2 -translate-y-[110%] rounded-lg border-[0.5px] border-[#2E2E2E] bg-[#18181B] px-3 py-2.5 shadow-lg"
         style={{
           left: `${tooltipLeftPct}%`,
           top: `${tooltipTopPct}%`,
         }}
       >
-        <p className="text-center font-sans text-[9px] font-medium uppercase tracking-[0.02em] text-[#888888]">
+        <p className="text-center font-sans text-[12px] font-medium uppercase tracking-[0.02em] text-[#888888]">
           {active.label}
         </p>
         <div className="divider-line-full my-2 w-full" aria-hidden />
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-4">
-            <span className="font-sans text-[10px] tabular-nums text-[#E0E0E0]">
+            <span className="font-sans text-[12px] tabular-nums text-[#E0E0E0]">
               {active.over}H
             </span>
             <span
-              className="font-sans text-[9px] uppercase tracking-[0.02em]"
+              className="font-sans text-[12px] uppercase tracking-[0.02em]"
               style={{ color: ORANGE }}
             >
               Overbilled
             </span>
           </div>
           <div className="flex items-center justify-between gap-4">
-            <span className="font-sans text-[10px] tabular-nums text-[#E0E0E0]">
+            <span className="font-sans text-[12px] tabular-nums text-[#E0E0E0]">
               {active.under}H
             </span>
             <span
-              className="font-sans text-[9px] uppercase tracking-[0.02em]"
+              className="font-sans text-[12px] uppercase tracking-[0.02em]"
               style={{ color: RED }}
             >
               Underbilled

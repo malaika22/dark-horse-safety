@@ -390,7 +390,7 @@ export function RouteRuleFormPage({
 
   if (!ready) {
     return (
-      <div className="bg-shell p-6 font-sans text-sm text-[#959597]">
+      <div className="bg-shell p-6 font-sans text-sm text-[#71717B]">
         Loading…
       </div>
     );
@@ -418,7 +418,7 @@ export function RouteRuleFormPage({
   }) {
     if (variant === "auto" && active) {
       return (
-        <span className="inline-flex shrink-0 items-center rounded-md bg-[#166534] px-2.5 py-1.5 font-sans text-[10px] font-[510] uppercase text-[#86EFAC]">
+        <span className="inline-flex shrink-0 items-center rounded-md bg-[#166534] px-2.5 py-1.5 font-sans text-[12px] font-normal uppercase text-[#05DF72]">
           {children}
         </span>
       );
@@ -428,10 +428,10 @@ export function RouteRuleFormPage({
         type="button"
         onClick={onClick}
         className={cn(
-          "shrink-0 rounded-md border px-2.5 py-1.5 font-sans text-[10px] uppercase tracking-[-0.02em]",
+          "shrink-0 rounded-md border-[0.5px] px-2.5 py-1.5 font-sans text-[12px] uppercase",
           active
             ? "border-[#1E3A5F] bg-[#1E3A5F] text-[#60A5FA]"
-            : "border-[#3E3E3E] bg-[#2A2A2A] text-[#959597] hover:text-[#FDFDFF]",
+            : "border-[#27272A] bg-[#18181B] text-[#71717B] hover:text-[#E4E4E7]",
         )}
       >
         {children}
@@ -483,10 +483,10 @@ export function RouteRuleFormPage({
 
                 {/* Row 2: Geofence | GPS Required */}
                 <div className="space-y-1.5">
-                  <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+                  <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
                     Geofence Radius <span className="text-[#E5484D]">*</span>
                   </span>
-                  <div className="flex h-10 items-center gap-2 rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3">
+                  <div className="flex h-10 items-center gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3">
                     <input
                       value={geofenceRadius}
                       onChange={(e) => {
@@ -494,13 +494,13 @@ export function RouteRuleFormPage({
                         setGeofenceIsOverride(true);
                       }}
                       placeholder="500 ft"
-                      className="min-w-0 flex-1 bg-transparent font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none md:text-[13px]"
+                      className="min-w-0 flex-1 bg-transparent font-sans text-[13px] uppercase text-[#E4E4E7] outline-none md:text-[13px]"
                     />
                     <button
                       type="button"
                       onClick={() => setGeofenceIsOverride(true)}
                       className={cn(
-                        "shrink-0 font-sans text-[10px] font-[510] uppercase tracking-[-0.02em]",
+                        "shrink-0 font-sans text-[12px] font-normal uppercase",
                         geofenceIsOverride
                           ? "text-[#60A5FA]"
                           : "text-[#60A5FA]/70 hover:text-[#60A5FA]",
@@ -511,12 +511,12 @@ export function RouteRuleFormPage({
                     <button
                       type="button"
                       onClick={resetGeofenceInherited}
-                      className="shrink-0 rounded-md border border-[#3E3E3E] px-2 py-1 font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597] hover:text-[#FDFDFF]"
+                      className="shrink-0 rounded-md border-[0.5px] border-[#27272A] px-2 py-1 font-sans text-[12px] uppercase text-[#71717B] hover:text-[#E4E4E7]"
                     >
                       Reset to Inherited
                     </button>
                   </div>
-                  <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     Inherited: {inheritedRadius} from{" "}
                     {customerName || "customer"}. System default:{" "}
                     {systemDefaultRadius}.
@@ -524,11 +524,11 @@ export function RouteRuleFormPage({
                 </div>
 
                 <div className="space-y-1.5">
-                  <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+                  <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
                     GPS Required
                   </span>
-                  <div className="flex h-10 items-center justify-between gap-3 rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3">
-                    <span className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                  <div className="flex h-10 items-center justify-between gap-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3">
+                    <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                       {gpsRequired ? "Yes" : "No"}
                     </span>
                     <button
@@ -538,7 +538,7 @@ export function RouteRuleFormPage({
                       onClick={() => setGpsRequired(!gpsRequired)}
                       className={cn(
                         "relative h-5 w-9 shrink-0 rounded-full transition-colors",
-                        gpsRequired ? "bg-[#3B82F6]" : "bg-[#3E3E3E]",
+                        gpsRequired ? "bg-[#3B82F6]" : "bg-[#27272A]",
                       )}
                     >
                       <span
@@ -549,7 +549,7 @@ export function RouteRuleFormPage({
                       />
                     </button>
                   </div>
-                  <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     A geofence cannot be enforced without GPS. On automatically
                     because a geofence radius is set.
                   </p>
@@ -557,12 +557,12 @@ export function RouteRuleFormPage({
 
                 {/* Row 3: Clock-in window | Origin type */}
                 <div className="space-y-2">
-                  <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+                  <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
                     Allowed Clock-in Window
                   </span>
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-sans text-[11px] uppercase text-[#959597]">
+                      <span className="font-sans text-[12px] uppercase text-[#71717B]">
                         Allowed from
                       </span>
                       <input
@@ -572,14 +572,14 @@ export function RouteRuleFormPage({
                             e.target.value.replace(/[^\d]/g, ""),
                           )
                         }
-                        className="h-9 w-14 rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-2 text-center font-sans text-[12px] uppercase text-[#FDFDFF] outline-none focus:border-[#5A5A5A]"
+                        className="h-9 w-14 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-2 text-center font-sans text-[13px] uppercase text-[#E4E4E7] outline-none focus:border-[#3F3F46]"
                       />
-                      <span className="font-sans text-[11px] uppercase text-[#959597]">
+                      <span className="font-sans text-[12px] uppercase text-[#71717B]">
                         min before
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-sans text-[11px] uppercase text-[#959597]">
+                      <span className="font-sans text-[12px] uppercase text-[#71717B]">
                         Until
                       </span>
                       <input
@@ -589,14 +589,14 @@ export function RouteRuleFormPage({
                             e.target.value.replace(/[^\d]/g, ""),
                           )
                         }
-                        className="h-9 w-14 rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-2 text-center font-sans text-[12px] uppercase text-[#FDFDFF] outline-none focus:border-[#5A5A5A]"
+                        className="h-9 w-14 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-2 text-center font-sans text-[13px] uppercase text-[#E4E4E7] outline-none focus:border-[#3F3F46]"
                       />
-                      <span className="font-sans text-[11px] uppercase text-[#959597]">
+                      <span className="font-sans text-[12px] uppercase text-[#71717B]">
                         min after
                       </span>
                     </div>
                   </div>
-                  <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     Reference point: the dispatched job start time (not shift
                     start, which isn&apos;t a defined moment in this product).
                   </p>
@@ -620,7 +620,7 @@ export function RouteRuleFormPage({
                           ]
                     }
                   />
-                  <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     Determines whether travel is billable. Home is usually a
                     commute; yard or previous job is usually billable. Feeds
                     time categories and billing.
@@ -644,7 +644,7 @@ export function RouteRuleFormPage({
                     onChange={(e) => setPreferredRoute(e.target.value)}
                     placeholder="Highway 349"
                   />
-                  <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     The way techs actually drive. Informational only — does not
                     affect billing.
                   </p>
@@ -652,10 +652,10 @@ export function RouteRuleFormPage({
 
                 {/* Row 5: Travel time | Mileage */}
                 <div className="space-y-1.5">
-                  <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+                  <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
                     Expected Travel Time
                   </span>
-                  <div className="flex h-10 items-center gap-2 rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3">
+                  <div className="flex h-10 items-center gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3">
                     <input
                       value={expectedTravelTime}
                       onChange={(e) => {
@@ -665,9 +665,9 @@ export function RouteRuleFormPage({
                         setTravelTimeAuto(false);
                       }}
                       placeholder="45"
-                      className="min-w-0 flex-1 bg-transparent font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none md:text-[13px]"
+                      className="min-w-0 flex-1 bg-transparent font-sans text-[13px] uppercase text-[#E4E4E7] outline-none md:text-[13px]"
                     />
-                    <span className="shrink-0 font-sans text-[11px] uppercase text-[#959597]">
+                    <span className="shrink-0 font-sans text-[12px] uppercase text-[#71717B]">
                       min
                     </span>
                     <ModeButton
@@ -689,17 +689,17 @@ export function RouteRuleFormPage({
                       Override
                     </ModeButton>
                   </div>
-                  <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     Calculated from route from and the site&apos;s coordinates.
                     Same pattern as hospital distance on Add Location.
                   </p>
                 </div>
 
                 <div className="space-y-1.5">
-                  <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+                  <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
                     Mileage Rate Override
                   </span>
-                  <div className="flex h-10 items-center gap-2 rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3">
+                  <div className="flex h-10 items-center gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3">
                     <input
                       value={mileageRate}
                       onChange={(e) => {
@@ -707,7 +707,7 @@ export function RouteRuleFormPage({
                         setMileageRateIsOverride(true);
                       }}
                       placeholder="$0.67/mi"
-                      className="min-w-0 flex-1 bg-transparent font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none md:text-[13px]"
+                      className="min-w-0 flex-1 bg-transparent font-sans text-[13px] uppercase text-[#E4E4E7] outline-none md:text-[13px]"
                     />
                     <ModeButton
                       active={!mileageRateIsOverride}
@@ -729,10 +729,10 @@ export function RouteRuleFormPage({
 
                 {/* Row 6: GPS accuracy | Behavior */}
                 <div className="space-y-1.5">
-                  <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+                  <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
                     GPS Accuracy Requirement
                   </span>
-                  <div className="flex h-10 items-center gap-2 rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3">
+                  <div className="flex h-10 items-center gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3">
                     <input
                       value={gpsAccuracy}
                       onChange={(e) => {
@@ -740,7 +740,7 @@ export function RouteRuleFormPage({
                         setGpsAccuracyIsOverride(true);
                       }}
                       placeholder="15 m"
-                      className="min-w-0 flex-1 bg-transparent font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none md:text-[13px]"
+                      className="min-w-0 flex-1 bg-transparent font-sans text-[13px] uppercase text-[#E4E4E7] outline-none md:text-[13px]"
                     />
                     <ModeButton
                       active={!gpsAccuracyIsOverride}
@@ -758,7 +758,7 @@ export function RouteRuleFormPage({
                       Override
                     </ModeButton>
                   </div>
-                  <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     Mobile flags a clock-in as &apos;accuracy too low&apos;
                     beyond this threshold.
                   </p>
@@ -784,7 +784,7 @@ export function RouteRuleFormPage({
                           ]
                     }
                   />
-                  <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     Options: Block Clock-In · Proceed With Flag. Inherited from
                     system default unless overridden.
                   </p>
@@ -798,7 +798,7 @@ export function RouteRuleFormPage({
                   onChange={(e) => setEffectiveFrom(e.target.value)}
                 />
                 <div className="space-y-1.5">
-                  <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+                  <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
                     Effective To
                   </span>
                   <div className="relative">
@@ -807,19 +807,19 @@ export function RouteRuleFormPage({
                       value={effectiveTo}
                       onChange={(e) => setEffectiveTo(e.target.value)}
                       className={cn(
-                        "h-10 w-full rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none focus:border-[#5A5A5A] md:text-[13px]",
+                        "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none focus:border-[#3F3F46] md:text-[13px]",
                         !effectiveTo && "text-transparent",
                       )}
                     />
                     {!effectiveTo ? (
-                      <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597] md:text-[13px]">
+                      <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 font-sans text-[13px] uppercase text-[#71717B] md:text-[13px]">
                         No end date
                       </span>
                     ) : (
                       <button
                         type="button"
                         onClick={() => setEffectiveTo("")}
-                        className="absolute top-1/2 right-3 -translate-y-1/2 font-sans text-[10px] uppercase text-[#60A5FA] hover:underline"
+                        className="absolute top-1/2 right-3 -translate-y-1/2 font-sans text-[12px] uppercase text-[#60A5FA] hover:underline"
                       >
                         Clear
                       </button>
@@ -838,7 +838,7 @@ export function RouteRuleFormPage({
                 ref={mapRef}
                 role="presentation"
                 onClick={onMapClick}
-                className="relative h-[300px] overflow-hidden rounded-xl border border-[#2D2D30] bg-[#0B1220] sm:h-[360px]"
+                className="relative h-[300px] overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#0B1220] sm:h-[360px]"
               >
                 <div
                   className="absolute inset-0"
@@ -861,8 +861,8 @@ export function RouteRuleFormPage({
 
                 {/* Origin pin */}
                 <div className="absolute top-[28%] left-[16%] z-10 flex flex-col items-center">
-                  <div className="h-3 w-3 rounded-full border-2 border-[#FDFDFF] bg-[#E8B84A]" />
-                  <span className="mt-1 max-w-[110px] truncate rounded bg-[#0D0D0D]/90 px-1.5 py-0.5 font-sans text-[9px] uppercase text-[#FDFDFF]">
+                  <div className="h-3 w-3 rounded-full border-2 border-[#E4E4E7] bg-[#E8B84A]" />
+                  <span className="mt-1 max-w-[110px] truncate rounded bg-[#0D0D0D]/90 px-1.5 py-0.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
                     {displayOrigin}
                   </span>
                 </div>
@@ -884,7 +884,7 @@ export function RouteRuleFormPage({
                     opacity="0.9"
                   />
                 </svg>
-                <span className="absolute top-[40%] left-[38%] rounded-md bg-[#3A2E1C] px-1.5 py-0.5 font-sans text-[9px] uppercase text-[#E8B84A]">
+                <span className="absolute top-[40%] left-[38%] rounded-md bg-[#3A2E1C] px-1.5 py-0.5 font-sans text-[12px] uppercase text-[#E8B84A]">
                   ≈{travelLabel}
                 </span>
 
@@ -918,8 +918,8 @@ export function RouteRuleFormPage({
                     window.addEventListener("mouseup", up);
                   }}
                 >
-                  <div className="absolute inset-0 rounded-full border border-dashed border-[#60A5FA] bg-[#3B82F6]/10" />
-                  <span className="absolute top-1/2 right-0 translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-md bg-[#0D0D0D]/95 px-1.5 py-0.5 font-sans text-[9px] uppercase text-[#FDFDFF]">
+                  <div className="absolute inset-0 rounded-full border-[0.5px] border-dashed border-[#60A5FA] bg-[#3B82F6]/10" />
+                  <span className="absolute top-1/2 right-0 translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-md bg-[#0D0D0D]/95 px-1.5 py-0.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
                     {formatRadius(radiusFt)}
                   </span>
                   <div className="absolute top-1/2 left-1/2 z-20 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center">
@@ -927,19 +927,19 @@ export function RouteRuleFormPage({
                       <span className="absolute h-4 w-4 rounded-full bg-[#EF4444]/35" />
                       <span className="relative h-2.5 w-2.5 rounded-full bg-[#EF4444] ring-2 ring-white" />
                     </span>
-                    <span className="mt-1 max-w-[120px] truncate rounded bg-[#0D0D0D]/90 px-1.5 py-0.5 font-sans text-[9px] uppercase text-[#FDFDFF]">
+                    <span className="mt-1 max-w-[120px] truncate rounded bg-[#0D0D0D]/90 px-1.5 py-0.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
                       {displaySite}
                     </span>
                   </div>
                 </div>
 
-                <div className="pointer-events-none absolute bottom-3 left-3 rounded-md bg-black/70 px-2 py-1.5 font-sans text-[9px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                <div className="pointer-events-none absolute bottom-3 left-3 rounded-md bg-black/70 px-2 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
                   Drag edge to resize — updates geofence radius above
                 </div>
-                <div className="absolute right-3 bottom-3 flex flex-col overflow-hidden rounded-lg border border-[#2D2D30] bg-black/80">
+                <div className="absolute right-3 bottom-3 flex flex-col overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-black/80">
                   <button
                     type="button"
-                    className="h-8 w-8 text-[#FDFDFF] hover:bg-white/10"
+                    className="h-8 w-8 text-[#E4E4E7] hover:bg-white/10"
                     onClick={(e) => {
                       e.stopPropagation();
                       setGeofenceRadius(
@@ -952,7 +952,7 @@ export function RouteRuleFormPage({
                   </button>
                   <button
                     type="button"
-                    className="h-8 w-8 border-t border-[#2D2D30] text-[#FDFDFF] hover:bg-white/10"
+                    className="h-8 w-8 border-t-[0.5px] border-[#27272A] text-[#E4E4E7] hover:bg-white/10"
                     onClick={(e) => {
                       e.stopPropagation();
                       setGeofenceRadius(
@@ -977,7 +977,7 @@ export function RouteRuleFormPage({
                   value={testCoords}
                   onChange={(e) => setTestCoords(e.target.value)}
                   placeholder="Drop a point on the map, or paste coordinates"
-                  className="h-10 min-w-0 flex-1 rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none placeholder:text-[#5A5A5A] focus:border-[#5A5A5A]"
+                  className="h-10 min-w-0 flex-1 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46] focus:border-[#3F3F46]"
                 />
                 <DashboardToolbarButton
                   variant="primary"
@@ -990,9 +990,9 @@ export function RouteRuleFormPage({
               {testResult ? (
                 <div
                   className={cn(
-                    "flex items-center gap-2 rounded-lg border px-3 py-2.5 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em]",
+                    "flex items-center gap-2 rounded-lg border-[0.5px] px-3 py-2.5 font-sans text-[12px] font-normal uppercase",
                     testResult.inside
-                      ? "border-[#166534] bg-[#0F2A1A] text-[#86EFAC]"
+                      ? "border-[#166534] bg-[#0F2A1A] text-[#05DF72]"
                       : "border-[#7F1D1D] bg-[#2A1212] text-[#FCA5A5]",
                   )}
                 >
@@ -1000,7 +1000,7 @@ export function RouteRuleFormPage({
                   {testResult.message}
                 </div>
               ) : (
-                <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+                <p className="font-sans text-[12px] uppercase text-[#71717B]">
                   Example shown. A point inside the radius instead reads:
                   &apos;✓ Inside geofence (312 ft from centre)&apos; in green.
                 </p>

@@ -111,15 +111,15 @@ export function TimeCategoriesPage() {
       {rules ? (
         <SettingsPanel className="flex items-center justify-between gap-4 px-5 py-4">
           <div>
-            <p className="font-sans text-[12px] font-[590] uppercase tracking-[0.08em] text-[#FDFDFF]">Payroll rules</p>
-            <p className="mt-2 font-sans text-[11px] uppercase tracking-[0.04em] text-[#C8C8CC]">
+            <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">Payroll rules</p>
+            <p className="mt-2 font-sans text-[12px] uppercase tracking-[0.04em] text-[#E4E4E7]">
               Pay cycle: {rules.payCycleLength} · OT {rules.overtimeThreshold} · Round: {rules.roundClockEntries}
             </p>
-            <p className="mt-1 font-sans text-[11px] uppercase tracking-[0.04em] text-[#C8C8CC]">
+            <p className="mt-1 font-sans text-[12px] uppercase tracking-[0.04em] text-[#E4E4E7]">
               {rules.seventhDayRule ? "7th-day rule on" : "7th-day rule off"} · Grace period {rules.gracePeriod} · Minimum shift {rules.minimumShift} · Export to ADP
             </p>
           </div>
-          <Link href="/settings/payroll-rules" className="shrink-0 rounded-lg border border-white/15 px-4 py-2 text-[11px] font-[590] uppercase text-[#FDFDFF]">
+          <Link href="/settings/payroll-rules" className="shrink-0 rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 text-[12px] font-[590] uppercase text-[#E4E4E7]">
             Edit →
           </Link>
         </SettingsPanel>
@@ -127,7 +127,7 @@ export function TimeCategoriesPage() {
 
       <SettingsPanel>
         <div className="flex items-center justify-between px-5 py-4">
-          <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#FDFDFF]">Time categories</p>
+          <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">Time categories</p>
           <button
             type="button"
             onClick={() => {
@@ -135,12 +135,12 @@ export function TimeCategoriesPage() {
               setAdding(true);
               setDraft(emptyDraft());
             }}
-            className="rounded-lg border border-white/15 px-3 py-2 text-[11px] font-[590] uppercase text-[#FDFDFF]"
+            className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] font-[590] uppercase text-[#E4E4E7]"
           >
             + Add category
           </button>
         </div>
-        <div className="grid grid-cols-[1.4fr_90px_90px_120px_140px_72px] gap-2 border-y border-white/10 px-5 py-2 font-sans text-[10px] uppercase tracking-[0.08em] text-[#959597]">
+        <div className="grid grid-cols-[1.4fr_90px_90px_120px_140px_72px] gap-2 border-y-[0.5px] border-[#27272A] px-5 py-2 font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">
           <span>Category</span>
           <span>Paid</span>
           <span>Billable</span>
@@ -159,32 +159,32 @@ export function TimeCategoriesPage() {
               onDragOver={(event) => event.preventDefault()}
               onDrop={() => void dropOn(row.id)}
               onClick={() => beginEdit(row)}
-              className="grid cursor-pointer grid-cols-[1.4fr_90px_90px_120px_140px_72px] items-center gap-2 border-b border-white/5 px-5 py-3 hover:bg-white/[0.03]"
+              className="grid cursor-pointer grid-cols-[1.4fr_90px_90px_120px_140px_72px] items-center gap-2 border-b-[0.5px] border-[#27272A] px-5 py-3 hover:bg-white/[0.03]"
             >
               <div className="flex items-center gap-3">
                 <span className="text-[#6E6E73]">⋮⋮</span>
                 <div>
-                  <p className="font-sans text-[12px] font-[590] uppercase text-[#FDFDFF]">{row.name}</p>
-                  <p className="font-sans text-[10px] uppercase tracking-[0.06em] text-[#959597]">{row.entryCount} entries</p>
+                  <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">{row.name}</p>
+                  <p className="font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">{row.entryCount} entries</p>
                 </div>
               </div>
               <Dot on={row.paid} />
               <Dot on={row.billable} />
               <Dot on={row.countsToOt} />
-              <span className="w-fit rounded-full bg-[#5B4B8A] px-2 py-1 font-sans text-[10px] uppercase text-[#FDFDFF]">{row.payrollCode}</span>
+              <span className="w-fit rounded-full bg-[#5B4B8A] px-2 py-1 font-sans text-[12px] uppercase text-[#E4E4E7]">{row.payrollCode}</span>
               <div className="relative flex justify-end gap-2" onClick={(event) => event.stopPropagation()}>
-                <button type="button" aria-label={`Edit ${row.name}`} onClick={() => beginEdit(row)} className="text-[#C8C8CC]">✎</button>
+                <button type="button" aria-label={`Edit ${row.name}`} onClick={() => beginEdit(row)} className="text-[#E4E4E7]">✎</button>
                 <button
                   type="button"
                   aria-label={`Delete ${row.name}`}
                   onClick={() => void remove(row)}
                   onMouseLeave={() => setBlocked(null)}
-                  className="text-[#C8C8CC]"
+                  className="text-[#E4E4E7]"
                 >
                   ⌫
                 </button>
                 {blocked === row.id ? (
-                  <span className="absolute right-0 top-6 z-10 w-56 rounded-md bg-[#2A2A2A] px-2 py-1 text-right font-sans text-[10px] uppercase text-[#FDFDFF]">
+                  <span className="absolute right-0 top-6 z-10 w-56 rounded-md bg-[#18181B] px-2 py-1 text-right font-sans text-[12px] uppercase text-[#E4E4E7]">
                     Cannot delete — {row.entryCount} entries use this category
                   </span>
                 ) : null}
@@ -195,7 +195,7 @@ export function TimeCategoriesPage() {
             ) : null}
           </div>
         ))}
-        <p className="px-5 py-3 font-sans text-[10px] uppercase tracking-[0.06em] text-[#959597]">
+        <p className="px-5 py-3 font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">
           Click a row to edit inline. Drag ⋮⋮ to reorder. A category with logged entries can’t be deleted.
         </p>
       </SettingsPanel>
@@ -204,7 +204,7 @@ export function TimeCategoriesPage() {
 }
 
 function Dot({ on }: { on: boolean }) {
-  return <span className={cn("inline-block h-2.5 w-2.5 rounded-full", on ? "bg-[#3DDC84]" : "border border-white/25")} />;
+  return <span className={cn("inline-block h-2.5 w-2.5 rounded-full", on ? "bg-[#3DDC84]" : "border-[0.5px] border-white/25")} />;
 }
 
 function Editor({
@@ -219,16 +219,16 @@ function Editor({
   onSave: () => void;
 }) {
   return (
-    <div className="border-b border-white/10 bg-[#161618] px-5 py-4">
+    <div className="border-b-[0.5px] border-[#27272A] bg-[#18181B] px-5 py-4">
       <div className="grid items-end gap-4 md:grid-cols-[1.4fr_90px_90px_120px_140px]">
-        <label className="font-sans text-[10px] uppercase tracking-[0.08em] text-[#959597]">
+        <label className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">
           Category name
           <input className={`${fieldClass} mt-1 normal-case`} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
         </label>
         <Switch label="Paid" on={draft.paid} onClick={() => setDraft({ ...draft, paid: !draft.paid })} />
         <Switch label="Billable" on={draft.billable} onClick={() => setDraft({ ...draft, billable: !draft.billable })} />
         <Switch label="Counts to OT" on={draft.countsToOt} onClick={() => setDraft({ ...draft, countsToOt: !draft.countsToOt })} />
-        <label className="font-sans text-[10px] uppercase tracking-[0.08em] text-[#959597]">
+        <label className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">
           ADP code
           <select className={`${fieldClass} mt-1`} value={draft.payrollCode} onChange={(event) => setDraft({ ...draft, payrollCode: event.target.value })}>
             {(CODES.includes(draft.payrollCode) ? CODES : [draft.payrollCode, ...CODES]).map((code) => (
@@ -237,10 +237,10 @@ function Editor({
           </select>
         </label>
       </div>
-      <p className="mt-3 font-sans text-[10px] uppercase tracking-[0.06em] text-[#959597]">Changes apply to new time entries. Existing entries keep their category.</p>
+      <p className="mt-3 font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">Changes apply to new time entries. Existing entries keep their category.</p>
       <div className="mt-3 flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className="rounded-lg border border-white/15 px-4 py-2 text-[11px] font-[590] uppercase text-[#FDFDFF]">Cancel</button>
-        <button type="button" onClick={onSave} className="rounded-lg bg-white px-4 py-2 text-[11px] font-[590] uppercase text-black">Save category</button>
+        <button type="button" onClick={onCancel} className="rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 text-[12px] font-[590] uppercase text-[#E4E4E7]">Cancel</button>
+        <button type="button" onClick={onSave} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">Save category</button>
       </div>
     </div>
   );
@@ -249,7 +249,7 @@ function Editor({
 function Switch({ label, on, onClick }: { label: string; on: boolean; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} className="flex flex-col items-start gap-2">
-      <span className="font-sans text-[10px] uppercase tracking-[0.08em] text-[#959597]">{label}</span>
+      <span className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">{label}</span>
       <span className={cn("relative h-6 w-11 rounded-full", on ? "bg-[#3DDC84]" : "bg-[#3A3A3C]")}>
         <span className={cn("absolute top-0.5 h-5 w-5 rounded-full bg-white", on ? "left-5" : "left-0.5")} />
       </span>

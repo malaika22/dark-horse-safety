@@ -3151,3 +3151,49 @@ model HandoffLoad {
   loadedAt DateTime @default(now())
   counts   Json
 }
+
+model RecordStatusMapping {
+  id             String   @id @default(uuid())
+  recordType     String
+  sourceValue    String
+  internalStatus String
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([recordType, sourceValue])
+  @@index([sortOrder])
+}
+
+model CalendarSettings {
+  id                  String   @id @default("default")
+  outlookConnected    Boolean  @default(true)
+  googleConnected     Boolean  @default(false)
+  twoWaySync          Boolean  @default(true)
+  showSalesActivities Boolean  @default(true)
+  includeFollowUps    Boolean  @default(true)
+  defaultReminder     String   @default("15 min before")
+  updatedAt           DateTime @updatedAt
+}
+
+model CompliancePacket {
+  id             String    @id @default(uuid())
+  customerId     String
+  customerName   String
+  packetType     String
+  periodLabel    String
+  periodStart    DateTime
+  periodEnd      DateTime
+  itemCount      Int       @default(0)
+  format         String    @default("PDF")
+  status         String    @default("PENDING")
+  recipientEmail String?
+  generatedAt    DateTime?
+  sentAt         DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([customerId, packetType, periodLabel])
+  @@index([status])
+  @@index([periodStart])
+}

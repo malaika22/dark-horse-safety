@@ -470,6 +470,14 @@ export function CustomersPage() {
                   ),
               },
               {
+                id: "create-wo",
+                label: "Create work order",
+                onSelect: () =>
+                  router.push(
+                    `/operations/work-orders/new?customerId=${encodeURIComponent(row.id)}`,
+                  ),
+              },
+              {
                 id: "view-wo",
                 label: "View work orders",
                 onSelect: () =>
@@ -499,7 +507,7 @@ export function CustomersPage() {
       onRetry={reload}
       kpiCount={4}
     >
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-5">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
           {kpiCells.map((cell) => (

@@ -63,7 +63,7 @@ function BlueToggle({
 }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <span className="font-sans text-[11px] font-normal uppercase tracking-[-0.02em] text-[#FDFDFF] md:text-[12px]">
+      <span className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7] md:text-[13px]">
         {label}
       </span>
       <button
@@ -73,7 +73,7 @@ function BlueToggle({
         onClick={() => onChange(!checked)}
         className={cn(
           "relative h-5 w-9 shrink-0 rounded-full transition-colors",
-          checked ? "bg-[#3B82F6]" : "bg-[#3E3E3E]",
+          checked ? "bg-[#3B82F6]" : "bg-[#27272A]",
         )}
       >
         <span
@@ -104,10 +104,10 @@ function BlueCheckbox({
     >
       <span
         className={cn(
-          "flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] border",
+          "flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] border-[0.5px]",
           checked
             ? "border-[#3B82F6] bg-[#3B82F6] text-white"
-            : "border-[#3E3E3E] bg-transparent",
+            : "border-[#27272A] bg-transparent",
         )}
       >
         {checked ? (
@@ -122,7 +122,7 @@ function BlueCheckbox({
           </svg>
         ) : null}
       </span>
-      <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
         {label}
       </span>
     </button>
@@ -146,15 +146,15 @@ function RadioOption({
     >
       <span
         className={cn(
-          "flex h-4 w-4 items-center justify-center rounded-full border",
-          selected ? "border-[#3B82F6]" : "border-[#3E3E3E]",
+          "flex h-4 w-4 items-center justify-center rounded-full border-[0.5px]",
+          selected ? "border-[#3B82F6]" : "border-[#27272A]",
         )}
       >
         {selected ? (
           <span className="h-2 w-2 rounded-full bg-[#3B82F6]" />
         ) : null}
       </span>
-      <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
         {label}
       </span>
     </button>
@@ -333,10 +333,10 @@ export function RequestTimeOffPage() {
   const afterNegative = Boolean(preview && preview.balanceAfter < 0);
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       {/* REQUEST DETAILS */}
-      <section className="rounded-xl border border-[#2D2D30] bg-panel">
-        <div className="border-b border-[#2A2A2A] px-4 py-3">
+      <section className="rounded-lg border-[0.5px] border-[#27272A] bg-panel">
+        <div className="border-b-[0.5px] border-[#18181B] px-4 py-3">
           <DashboardPanelTitle icon="lightning" title="Request Details" />
         </div>
         <div className="grid gap-4 p-4 sm:grid-cols-2">
@@ -383,7 +383,7 @@ export function RequestTimeOffPage() {
             />
           </div>
           <div>
-            <span className="mb-2 block font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[12px]">
+            <span className="mb-2 block font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
               All Day or Partial
             </span>
             <div className="flex flex-wrap items-center gap-5 pt-1">
@@ -432,8 +432,8 @@ export function RequestTimeOffPage() {
       </section>
 
       {/* BALANCE */}
-      <section className="rounded-xl border border-[#2D2D30] bg-panel">
-        <div className="border-b border-[#2A2A2A] px-4 py-3">
+      <section className="rounded-lg border-[0.5px] border-[#27272A] bg-panel">
+        <div className="border-b-[0.5px] border-[#18181B] px-4 py-3">
           <DashboardPanelTitle icon="lightning" title="Balance" />
         </div>
         <div className="space-y-4 p-4">
@@ -458,8 +458,8 @@ export function RequestTimeOffPage() {
           </div>
 
           {preview?.insufficient && preview.insufficientMessage ? (
-            <div className="rounded-lg border border-[#5A2020] bg-[#3B1515] px-4 py-3">
-              <p className="font-sans text-[11px] uppercase leading-relaxed tracking-[-0.01em] text-[#F0A0A0]">
+            <div className="rounded-lg border-[0.5px] border-[#5A2020] bg-[#3B1515] px-4 py-3">
+              <p className="font-sans text-[12px] uppercase leading-relaxed tracking-[-0.01em] text-[#F0A0A0]">
                 {preview.insufficientMessage}
               </p>
               <button
@@ -467,7 +467,7 @@ export function RequestTimeOffPage() {
                 onClick={() =>
                   toastSuccess("Balance history opens from employee profile")
                 }
-                className="mt-3 inline-flex h-8 items-center rounded-lg border border-[#8B4040] bg-[#4A1C1C] px-3 font-sans text-[10px] font-[510] uppercase tracking-[-0.01em] text-[#FDFDFF]"
+                className="mt-3 inline-flex h-8 items-center rounded-lg border-[0.5px] border-[#8B4040] bg-[#4A1C1C] px-3 font-sans text-[12px] font-normal uppercase tracking-[-0.01em] text-[#E4E4E7]"
               >
                 View Balance History
               </button>
@@ -482,20 +482,20 @@ export function RequestTimeOffPage() {
 
           {form.allowOverride ? (
             <div>
-              <span className="mb-2 block font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[12px]">
+              <span className="mb-2 block font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
                 Override Permitted By
               </span>
               <div className="flex flex-wrap items-center gap-2">
                 {form.overrideRoles.map((role) => (
                   <span
                     key={role}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-[#3E3E3E] bg-[#2A2A2A] px-2.5 py-1.5 font-sans text-[10px] font-[510] uppercase text-[#FDFDFF]"
+                    className="inline-flex items-center gap-1.5 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2.5 py-1.5 font-sans text-[12px] font-normal uppercase text-[#E4E4E7]"
                   >
                     {role}
                     <button
                       type="button"
                       onClick={() => removeRole(role)}
-                      className="text-[#959597] hover:text-white"
+                      className="text-[#71717B] hover:text-white"
                       aria-label={`Remove ${role}`}
                     >
                       ×
@@ -506,12 +506,12 @@ export function RequestTimeOffPage() {
                   <button
                     type="button"
                     onClick={() => setRoleMenuOpen((o) => !o)}
-                    className="inline-flex h-8 items-center rounded-lg border border-dashed border-[#3E3E3E] px-3 font-sans text-[10px] uppercase text-[#959597] hover:border-[#959597] hover:text-[#FDFDFF]"
+                    className="inline-flex h-8 items-center rounded-lg border-[0.5px] border-dashed border-[#27272A] px-3 font-sans text-[12px] uppercase text-[#71717B] hover:border-[#71717B] hover:text-[#E4E4E7]"
                   >
                     + Add Role
                   </button>
                   {roleMenuOpen ? (
-                    <div className="absolute left-0 top-full z-20 mt-1 min-w-[160px] overflow-hidden rounded-lg border border-[#2D2D30] bg-[#1A1A1A] shadow-lg">
+                    <div className="absolute left-0 top-full z-20 mt-1 min-w-[160px] overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] shadow-lg">
                       {ROLE_OPTIONS.filter(
                         (r) => !form.overrideRoles.includes(r),
                       ).map((role) => (
@@ -519,7 +519,7 @@ export function RequestTimeOffPage() {
                           key={role}
                           type="button"
                           onClick={() => addRole(role)}
-                          className="block w-full px-3 py-2 text-left font-sans text-[10px] uppercase text-[#C8C8C8] hover:bg-[#222] hover:text-white"
+                          className="block w-full px-3 py-2 text-left font-sans text-[12px] uppercase text-[#C8C8C8] hover:bg-[#27272A] hover:text-white"
                         >
                           {role}
                         </button>
@@ -527,7 +527,7 @@ export function RequestTimeOffPage() {
                       {ROLE_OPTIONS.every((r) =>
                         form.overrideRoles.includes(r),
                       ) ? (
-                        <p className="px-3 py-2 font-sans text-[10px] uppercase text-[#6F6F72]">
+                        <p className="px-3 py-2 font-sans text-[12px] uppercase text-[#71717B]">
                           All roles added
                         </p>
                       ) : null}
@@ -550,8 +550,8 @@ export function RequestTimeOffPage() {
       </section>
 
       {/* COVERAGE */}
-      <section className="rounded-xl border border-[#2D2D30] bg-panel">
-        <div className="border-b border-[#2A2A2A] px-4 py-3">
+      <section className="rounded-lg border-[0.5px] border-[#27272A] bg-panel">
+        <div className="border-b-[0.5px] border-[#18181B] px-4 py-3">
           <DashboardPanelTitle icon="lightning" title="Coverage" />
         </div>
         <div className="space-y-4 p-4">
@@ -569,14 +569,14 @@ export function RequestTimeOffPage() {
           />
 
           {preview?.coverageConflict ? (
-            <div className="rounded-lg border border-[#5A4520] bg-[#2A2314] px-4 py-3">
-              <p className="font-sans text-[11px] uppercase leading-relaxed tracking-[-0.01em] text-[#E8C98A]">
+            <div className="rounded-lg border-[0.5px] border-[#5A4520] bg-[#2A2314] px-4 py-3">
+              <p className="font-sans text-[12px] uppercase leading-relaxed tracking-[-0.01em] text-[#E8C98A]">
                 {preview.coverageConflict.message}
               </p>
               <button
                 type="button"
                 onClick={() => router.push("/hr/time-off")}
-                className="mt-3 inline-flex h-8 items-center rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 font-sans text-[10px] font-[510] uppercase tracking-[-0.01em] text-[#FDFDFF]"
+                className="mt-3 inline-flex h-8 items-center rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] font-normal uppercase tracking-[-0.01em] text-[#E4E4E7]"
               >
                 View Coverage Schedule
               </button>
@@ -584,18 +584,18 @@ export function RequestTimeOffPage() {
           ) : null}
 
           <div>
-            <span className="mb-2 block font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[12px]">
+            <span className="mb-2 block font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
               Attachment (E.G. Sick Note)
             </span>
             <div className="space-y-2">
               {attachments.map((file, idx) => (
                 <div
                   key={`${file.name}-${idx}`}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2.5"
+                  className="flex items-center justify-between gap-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5"
                 >
-                  <p className="min-w-0 truncate font-sans text-[11px] uppercase tracking-[-0.01em] text-[#C8C8C8]">
+                  <p className="min-w-0 truncate font-sans text-[12px] uppercase tracking-[-0.01em] text-[#C8C8C8]">
                     {file.name}{" "}
-                    <span className="text-[#6F6F72]">{file.size}</span>
+                    <span className="text-[#71717B]">{file.size}</span>
                   </p>
                   <button
                     type="button"
@@ -604,7 +604,7 @@ export function RequestTimeOffPage() {
                         prev.filter((_, i) => i !== idx),
                       )
                     }
-                    className="shrink-0 text-[#959597] hover:text-white"
+                    className="shrink-0 text-[#71717B] hover:text-white"
                     aria-label="Remove attachment"
                   >
                     ×

@@ -67,10 +67,10 @@ function SegmentTabs({
             type="button"
             onClick={() => onChange(tab.id)}
             className={cn(
-              "inline-flex h-7 shrink-0 items-center rounded-full px-3 font-sans text-[10px] font-[510] uppercase tracking-[-0.02em] transition-colors md:text-[11px]",
+              "inline-flex h-7 shrink-0 items-center rounded-full px-3 font-sans text-[12px] font-normal uppercase transition-colors md:text-[12px]",
               active
-                ? "bg-[#FDFDFF] text-[#111111]"
-                : "bg-[#2A2A2A] text-[#959597] hover:bg-[#333333] hover:text-[#FDFDFF]",
+                ? "bg-[#E4E4E7] text-[#111111]"
+                : "bg-[#18181B] text-[#71717B] hover:bg-[#333333] hover:text-[#E4E4E7]",
             )}
           >
             {tab.label}
@@ -92,7 +92,7 @@ function ViewAllButton({
     <button
       type="button"
       onClick={onClick}
-      className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-4 py-2.5 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] transition-colors hover:border-[#3E3E3E] hover:bg-[#222222] md:text-[12px]"
+      className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 py-2.5 font-sans text-[12px] font-normal uppercase text-[#E4E4E7] transition-colors hover:border-[#27272A] hover:bg-[#27272A] md:text-[13px]"
     >
       {label}
       <span aria-hidden>→</span>
@@ -158,7 +158,7 @@ export function HrDashboardPage() {
   useSetHeaderActions(
     <div className="flex flex-wrap items-center gap-2">
       {data?.lastSyncLabel ? (
-        <span className="hidden font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597] lg:inline">
+        <span className="hidden font-sans text-[12px] uppercase text-[#71717B] lg:inline">
           {data.lastSyncLabel}
         </span>
       ) : null}
@@ -217,8 +217,8 @@ export function HrDashboardPage() {
 
   if (!data) {
     return (
-      <div className="overflow-x-hidden bg-shell p-3 sm:p-6">
-        <p className="mb-3 font-sans text-[12px] uppercase text-[#959597]">
+      <div className="overflow-x-hidden bg-[#09090B] p-5">
+        <p className="mb-3 font-sans text-[13px] uppercase text-[#71717B]">
           Failed to load HR dashboard.
         </p>
         <DashboardToolbarButton onClick={() => setReloadKey((k) => k + 1)}>
@@ -231,8 +231,8 @@ export function HrDashboardPage() {
   const s = data.stats;
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
-      <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597] lg:hidden">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
+      <p className="font-sans text-[12px] uppercase text-[#71717B] lg:hidden">
         {data.lastSyncLabel}
       </p>
 
@@ -303,7 +303,7 @@ export function HrDashboardPage() {
           />
           <div className="mt-4 min-h-0 flex-1">
             {reviews.length === 0 ? (
-              <p className="py-6 font-sans text-[11px] uppercase text-[#959597]">
+              <p className="py-6 font-sans text-[12px] uppercase text-[#71717B]">
                 Nothing needs review
               </p>
             ) : (
@@ -340,7 +340,7 @@ export function HrDashboardPage() {
           />
           <div className="mt-4 min-h-0 flex-1">
             {activities.length === 0 ? (
-              <p className="py-6 font-sans text-[11px] uppercase text-[#959597]">
+              <p className="py-6 font-sans text-[12px] uppercase text-[#71717B]">
                 No recent activity
               </p>
             ) : (

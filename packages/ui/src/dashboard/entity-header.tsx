@@ -34,7 +34,7 @@ export function DashboardEntityHeader({
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-xl border border-divider bg-panel",
+        "overflow-hidden rounded-lg border-[0.5px] border-divider bg-panel",
         className,
       )}
     >
@@ -50,7 +50,7 @@ export function DashboardEntityHeader({
           ) : null}
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h3 className="font-sans text-[16px] font-[510] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[20px]">
+              <h3 className="font-sans text-[16px] font-normal uppercase leading-none text-[#E4E4E7] md:text-[20px]">
                 {title}
               </h3>
               {status ? (
@@ -68,11 +68,11 @@ export function DashboardEntityHeader({
                     title={`${item.label}: ${item.value}`}
                   >
                     {item.icon ? (
-                      <span className="inline-flex shrink-0 text-[#959597]">
+                      <span className="inline-flex shrink-0 text-[#71717B]">
                         {item.icon}
                       </span>
                     ) : null}
-                    <span className="truncate font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[12px]">
+                    <span className="truncate font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
                       {item.value}
                     </span>
                   </div>

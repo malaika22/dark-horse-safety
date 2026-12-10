@@ -45,13 +45,13 @@ function FieldBox({
 }) {
   return (
     <div className="space-y-1.5">
-      <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+      <p className="font-sans text-[12px] uppercase text-[#71717B]">
         {label}
         {hint ? (
-          <span className="text-[#6F6F72]"> · {hint}</span>
+          <span className="text-[#71717B]"> · {hint}</span>
         ) : null}
       </p>
-      <div className="rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 py-2.5 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[13px] uppercase text-[#E4E4E7]">
         {value}
       </div>
     </div>
@@ -60,11 +60,11 @@ function FieldBox({
 
 function TemplateRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex flex-col gap-1 border-b border-[#2A2A2A] py-3 last:border-0 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-      <p className="shrink-0 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+    <div className="flex flex-col gap-1 border-b-[0.5px] border-[#18181B] py-3 last:border-0 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+      <p className="shrink-0 font-sans text-[12px] uppercase text-[#71717B]">
         {label}
       </p>
-      <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] sm:text-right">
+      <p className="font-sans text-[13px] uppercase text-[#E4E4E7] sm:text-right">
         {value}
       </p>
     </div>
@@ -196,7 +196,7 @@ function EditSeriesModal({
               type="button"
               disabled={busy}
               onClick={handleClose}
-              className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597] hover:text-[#FDFDFF] disabled:opacity-50"
+              className="font-sans text-[13px] uppercase text-[#71717B] hover:text-[#E4E4E7] disabled:opacity-50"
             >
               Cancel
             </button>
@@ -204,7 +204,7 @@ function EditSeriesModal({
               type="button"
               disabled={!scope || busy}
               onClick={() => setStep("settings")}
-              className="btn-base inline-flex h-9 items-center justify-center rounded-lg bg-[#FDFDFF] px-5 font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#111111] disabled:opacity-50"
+              className="btn-base inline-flex h-9 items-center justify-center rounded-lg bg-[#E4E4E7] px-5 font-sans text-[13px] font-normal uppercase text-[#111111] disabled:opacity-50"
             >
               Continue
             </button>
@@ -212,7 +212,7 @@ function EditSeriesModal({
         }
       >
         <div className="space-y-4 px-1">
-          <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+          <p className="font-sans text-[12px] uppercase text-[#71717B]">
             Choose which work orders receive these changes
           </p>
 
@@ -227,10 +227,10 @@ function EditSeriesModal({
                   aria-checked={selected}
                   onClick={() => setScope(opt.value)}
                   className={cn(
-                    "flex w-full items-start gap-3 rounded-xl border px-4 py-3.5 text-left transition-colors",
+                    "flex w-full items-start gap-3 rounded-lg border-[0.5px] px-4 py-3.5 text-left transition-colors",
                     selected
                       ? "border-[#22C55E] bg-[#14261C]"
-                      : "border-[#3E3E3E] bg-[#1A1A1A] hover:border-[#5A5A5A]",
+                      : "border-[#27272A] bg-[#18181B] hover:border-[#3F3F46]",
                   )}
                 >
                   <span
@@ -238,7 +238,7 @@ function EditSeriesModal({
                       "mt-0.5 inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full",
                       selected
                         ? "bg-[#22C55E]"
-                        : "border border-[#6F6F72] bg-transparent",
+                        : "border-[0.5px] border-[#71717B] bg-transparent",
                     )}
                     aria-hidden
                   >
@@ -247,13 +247,13 @@ function EditSeriesModal({
                     ) : null}
                   </span>
                   <span className="min-w-0">
-                    <span className="block font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                    <span className="block font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
                       {opt.label}
                     </span>
                     <span
                       className={cn(
-                        "mt-1.5 block font-sans text-[11px] uppercase leading-relaxed tracking-[-0.02em]",
-                        selected ? "text-[#86EFAC]/80" : "text-[#959597]",
+                        "mt-1.5 block font-sans text-[12px] uppercase leading-relaxed",
+                        selected ? "text-[#05DF72]/80" : "text-[#71717B]",
                       )}
                     >
                       {opt.description}
@@ -264,8 +264,8 @@ function EditSeriesModal({
             })}
           </div>
 
-          <div className="rounded-lg border border-[#5C3B1E]/80 bg-[#2A1C12] px-3.5 py-3">
-            <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#E8B86D]">
+          <div className="rounded-lg border-[0.5px] border-[#5C3B1E]/80 bg-[#2A1C12] px-3.5 py-3">
+            <p className="font-sans text-[12px] uppercase text-[#E8B86D]">
               {warning}
             </p>
           </div>
@@ -295,14 +295,14 @@ function EditSeriesModal({
       }
     >
       <div className="space-y-4 px-1">
-        <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+        <p className="font-sans text-[12px] uppercase text-[#71717B]">
           Scope:{" "}
           {scope === "FUTURE_ONLY"
             ? "Future occurrences only"
             : "All unstarted occurrences"}
         </p>
         <div>
-          <p className="mb-2 font-sans text-[10px] uppercase text-[#959597]">
+          <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
             Frequency
           </p>
           <div className="flex flex-wrap gap-1">
@@ -312,10 +312,10 @@ function EditSeriesModal({
                 type="button"
                 onClick={() => setFrequency(f)}
                 className={cn(
-                  "rounded-md px-2.5 py-1.5 font-sans text-[10px] uppercase",
+                  "rounded-md px-2.5 py-1.5 font-sans text-[12px] uppercase",
                   frequency === f
-                    ? "bg-[#FDFDFF] text-[#111]"
-                    : "border border-[#3E3E3E] text-[#C8C8C8]",
+                    ? "bg-[#E4E4E7] text-[#111]"
+                    : "border-[0.5px] border-[#27272A] text-[#C8C8C8]",
                 )}
               >
                 {f}
@@ -324,23 +324,23 @@ function EditSeriesModal({
           </div>
         </div>
         <label className="block space-y-1">
-          <span className="font-sans text-[10px] uppercase text-[#959597]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Day rule
           </span>
           <input
-            className="w-full rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 py-2 font-sans text-[12px] uppercase text-[#FDFDFF]"
+            className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
             value={dayRule}
             onChange={(e) => setDayRule(e.target.value)}
           />
         </label>
         <div className="grid grid-cols-2 gap-3">
           <label className="block space-y-1">
-            <span className="font-sans text-[10px] uppercase text-[#959597]">
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Generate ahead (days)
             </span>
             <input
               type="number"
-              className="w-full rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 py-2 font-sans text-[12px] uppercase text-[#FDFDFF]"
+              className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
               value={generateAheadDays}
               onChange={(e) =>
                 setGenerateAheadDays(Number(e.target.value) || 14)
@@ -348,54 +348,54 @@ function EditSeriesModal({
             />
           </label>
           <label className="block space-y-1">
-            <span className="font-sans text-[10px] uppercase text-[#959597]">
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Ends after
             </span>
             <input
               type="number"
-              className="w-full rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 py-2 font-sans text-[12px] uppercase text-[#FDFDFF]"
+              className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
               value={endsAfter}
               onChange={(e) => setEndsAfter(Number(e.target.value) || 12)}
             />
           </label>
         </div>
         <label className="block space-y-1">
-          <span className="font-sans text-[10px] uppercase text-[#959597]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Crew template
           </span>
           <input
-            className="w-full rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 py-2 font-sans text-[12px] uppercase text-[#FDFDFF]"
+            className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
             value={crewTemplate}
             onChange={(e) => setCrewTemplate(e.target.value)}
           />
         </label>
         <label className="block space-y-1">
-          <span className="font-sans text-[10px] uppercase text-[#959597]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Estimated hours
           </span>
           <input
             type="number"
-            className="w-full rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 py-2 font-sans text-[12px] uppercase text-[#FDFDFF]"
+            className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
             value={duration}
             onChange={(e) => setDuration(e.target.value)}
           />
         </label>
         <label className="block space-y-1">
-          <span className="font-sans text-[10px] uppercase text-[#959597]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Required forms
           </span>
           <input
-            className="w-full rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 py-2 font-sans text-[12px] uppercase text-[#FDFDFF]"
+            className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
             value={forms}
             onChange={(e) => setForms(e.target.value)}
           />
         </label>
         <label className="block space-y-1">
-          <span className="font-sans text-[10px] uppercase text-[#959597]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Required equipment
           </span>
           <input
-            className="w-full rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 py-2 font-sans text-[12px] uppercase text-[#FDFDFF]"
+            className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
             value={equipment}
             onChange={(e) => setEquipment(e.target.value)}
           />
@@ -443,7 +443,7 @@ function CancelSeriesModal({
             type="button"
             disabled={busy}
             onClick={onConfirm}
-            className="btn-base inline-flex h-8 items-center justify-center rounded-lg bg-[#DC2626] px-3 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-white transition-colors hover:bg-[#B91C1C] disabled:opacity-50"
+            className="btn-base inline-flex h-8 items-center justify-center rounded-lg bg-[#DC2626] px-3 font-sans text-[12px] font-normal uppercase text-white transition-colors hover:bg-[#B91C1C] disabled:opacity-50"
           >
             {preview.confirmLabel}
           </button>
@@ -451,14 +451,14 @@ function CancelSeriesModal({
       }
     >
       <div className="space-y-4 px-1">
-        <p className="font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+        <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
           {preview.question}
         </p>
-        <div className="rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-4 py-3.5">
-          <p className="font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+        <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 py-3.5">
+          <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
             {preview.remainingHeadline}
           </p>
-          <p className="mt-2 font-sans text-[11px] uppercase leading-relaxed tracking-[-0.02em] text-[#959597]">
+          <p className="mt-2 font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
             {preview.intactNote}
           </p>
         </div>
@@ -527,7 +527,7 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
   useSetHeaderActions(
     detail ? (
       detail.status === "ENDED" || detail.isEnded ? (
-        <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+        <p className="font-sans text-[12px] uppercase text-[#71717B]">
           {detail.statusHeadline ?? "Ended · Future generation stopped"}
         </p>
       ) : (
@@ -559,7 +559,7 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
         header: "Occurrence",
         className: "min-w-[90px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.occurrenceLabel}
           </span>
         ),
@@ -569,7 +569,7 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
         header: "Work Order",
         className: "min-w-[140px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.workOrderCode}
           </span>
         ),
@@ -579,7 +579,7 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
         header: "Service Date",
         className: "min-w-[120px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.serviceDateLabel ?? "—"}
           </span>
         ),
@@ -589,7 +589,7 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
         header: "Crew",
         className: "min-w-[90px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.crewLabel}
           </span>
         ),
@@ -601,7 +601,7 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
         cell: (row) => (
           <span
             className={cn(
-              "font-sans text-[12px] uppercase",
+              "font-sans text-[13px] uppercase",
               row.status.toUpperCase() === "CLOSED" ||
                 row.status.toUpperCase() === "COMPLETE"
                 ? "text-[#3D8B6E]"
@@ -620,7 +620,7 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
           row.workOrderId ? (
             <button
               type="button"
-              className="font-sans text-[11px] uppercase text-[#8B9BB4] hover:text-[#FDFDFF]"
+              className="font-sans text-[12px] uppercase text-[#A1A1AA] hover:text-[#E4E4E7]"
               onClick={(e) => {
                 e.stopPropagation();
                 router.push(`/operations/work-orders/${row.workOrderId}`);
@@ -629,7 +629,7 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
               View Work Order ›
             </button>
           ) : (
-            <span className="font-sans text-[11px] uppercase text-[#6F6F72]">
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">
               View Work Order ›
             </span>
           ),
@@ -646,20 +646,20 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
       onRetry={() => void reload()}
     >
       {detail ? (
-        <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+        <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
           <div>
             <Link
               href="/operations/recurring-series"
-              className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] hover:text-[#FDFDFF]"
+              className="font-sans text-[12px] uppercase text-[#71717B] hover:text-[#E4E4E7]"
             >
               ← Recurring Series
             </Link>
             <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
-              <h1 className="font-sans text-[22px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+              <h1 className="font-sans text-[22px] font-[590] uppercase text-[#E4E4E7]">
                 {detail.code} · {detail.jobType}
               </h1>
               {detail.status === "ENDED" || detail.isEnded ? (
-                <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] lg:hidden">
+                <p className="font-sans text-[12px] uppercase text-[#71717B] lg:hidden">
                   {detail.statusHeadline ??
                     "Ended · Future generation stopped"}
                 </p>
@@ -682,7 +682,7 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 rounded-xl border border-[#2D2D30] bg-[#1C1C1C] p-4 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#1C1C1C] p-4 sm:grid-cols-3 lg:grid-cols-5">
             {(
               [
                 { label: "Customer", value: detail.customerName },
@@ -711,17 +711,17 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
               ] as const
             ).map((item) => (
               <div key={item.label}>
-                <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+                <p className="font-sans text-[12px] uppercase text-[#71717B]">
                   {item.label}
                 </p>
                 <p
                   className={cn(
-                    "mt-1 font-sans text-[12px] uppercase tracking-[-0.02em]",
+                    "mt-1 font-sans text-[13px] uppercase",
                     "green" in item && item.green
                       ? "text-[#3D8B6E]"
                       : "muted" in item && item.muted
-                        ? "text-[#959597]"
-                        : "text-[#FDFDFF]",
+                        ? "text-[#71717B]"
+                        : "text-[#E4E4E7]",
                   )}
                 >
                   {item.value}
@@ -733,7 +733,7 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
           <DashboardPanel className="p-4 sm:p-5">
             <DashboardPanelTitle icon="cycle" title="Series Settings" />
             <div className="mt-4">
-              <p className="mb-2 font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+              <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
                 Frequency
               </p>
               <div className="flex flex-wrap gap-1">
@@ -743,10 +743,10 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
                     <span
                       key={f}
                       className={cn(
-                        "rounded-md px-2.5 py-1.5 font-sans text-[10px] uppercase tracking-[-0.02em]",
+                        "rounded-md px-2.5 py-1.5 font-sans text-[12px] uppercase",
                         selected
-                          ? "bg-[#2A2A2A] text-[#FDFDFF] ring-1 ring-[#3E3E3E]"
-                          : "text-[#6F6F72]",
+                          ? "bg-[#18181B] text-[#E4E4E7] ring-1 ring-[#27272A]"
+                          : "text-[#71717B]",
                       )}
                     >
                       {f}
@@ -770,12 +770,12 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
             </div>
             <p
               className={cn(
-                "mt-4 font-sans text-[10px] uppercase tracking-[-0.02em]",
+                "mt-4 font-sans text-[12px] uppercase",
                 detail.settings.footerTone === "muted" ||
                   detail.status === "ENDED" ||
                   detail.isEnded
-                  ? "text-[#6F6F72]"
-                  : "text-[#C4A35A]",
+                  ? "text-[#71717B]"
+                  : "text-[#CAC897]",
               )}
             >
               {detail.settings.footerNote ??
@@ -813,7 +813,7 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
                 icon="document"
                 title="Generated Work Orders"
               />
-              <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 {detail.generatedOfLabel}
               </p>
             </div>

@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { isLinkedPhotoUrl, linkedWorkOrderPhotos, photosForForm } from '../common/r2-media';
+import { isLinkedPhotoUrl, isStoredUploadUrl, linkedWorkOrderPhotos, photosForForm } from '../common/r2-media';
 import { PrismaService } from '../prisma/prisma.service';
 import { handoffCoverageForWorkOrder, handoffCoversForm, handoffFilingById, woMatchKeys, type HandoffJobFiling } from '../settings/form-handoff.filings';
 import { MOBILE_FIELD_TYPES, fileFieldKeys, normalizeDefinition, validateValues } from './mobile-form-schema';
@@ -183,7 +183,7 @@ export class MobileFormsService {
     );
     for (const key of Object.keys(values)) {
       const value = values[key];
-      if (fileKeys.has(key) && typeof value === 'string' && !isLinkedPhotoUrl(value) && (value.startsWith('/uploads') || value.startsWith('http://') || value.startsWith('https://'))) {
+      if (fileKeys.has(key) && typeof value === 'string' && !isLinkedPhotoUrl(value) && !isStoredUploadUrl(value) && (value.startsWith('/uploads') || value.startsWith('http://') || value.startsWith('https://'))) {
         values[key] = null;
       }
     }

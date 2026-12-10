@@ -344,6 +344,10 @@ export class WorkOrdersService {
       }),
     ]);
 
+    const missingStLink = await this.prisma.workOrder.count({
+      where: openWorkOrderWhere({ salesTickets: { none: {} } }),
+    });
+
     const daysByWo = new Map<string, Set<string>>();
     for (const a of multiDayAssignments) {
       const set = daysByWo.get(a.workOrderId) ?? new Set<string>();
@@ -369,6 +373,8 @@ export class WorkOrdersService {
           crossed > 0
             ? `${Math.min(crossed, multiDay || crossed)} crossed pay cycles`
             : 'Multi-day schedules',
+        missingStLink,
+        missingStLinkMeta: missingStLink > 0 ? 'ST link not found' : 'All linked',
         closeoutNotSubmitted: closeoutPending,
         closeoutMeta:
           closeoutPending > 0
@@ -1356,6 +1362,8 @@ export class WorkOrdersService {
       techStatus,
       closeoutAge,
       closeoutTone,
+      salesTicketId: ticket?.id ?? null,
+      salesTicketCode: ticket?.code ?? null,
       docsLabel,
       docsTone: docsMissing ? ('neg' as const) : ('pos' as const),
       billLabel,

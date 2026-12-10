@@ -93,7 +93,7 @@ function statusToneClass(
   if (variant === "error") return "text-[#FF6B7A]";
   if (variant === "warning") return "text-[#F5A623]";
   if (variant === "offline") return "text-[#F87171]";
-  return "text-[#959597]";
+  return "text-[#71717B]";
 }
 
 function statusCountBadgeClass(
@@ -103,7 +103,7 @@ function statusCountBadgeClass(
   if (variant === "error") return "bg-[#3D1F24] text-[#FF6B7A]";
   if (variant === "warning") return "bg-[#3D2F14] text-[#F5A623]";
   if (variant === "offline") return "bg-[#3D1F24] text-[#F87171]";
-  return "bg-[#2A2A2A] text-[#959597]";
+  return "bg-[#18181B] text-[#71717B]";
 }
 
 function statusDotClass(
@@ -113,7 +113,7 @@ function statusDotClass(
   if (variant === "error") return "bg-[#FF6B7A]";
   if (variant === "warning") return "bg-[#F5A623]";
   if (variant === "offline") return "bg-[#F87171]";
-  return "bg-[#959597]";
+  return "bg-[#71717B]";
 }
 
 type RequirementFilters = {
@@ -178,14 +178,14 @@ function FilterSelectRow({
 }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <p className="min-w-0 shrink truncate font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <p className="min-w-0 shrink truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
         {label}
       </p>
       <div className="relative min-w-0 max-w-[200px] flex-1">
         <select
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="h-8 w-full appearance-none rounded-md border-0 bg-[#2A2A2A] py-0 pl-2.5 pr-8 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none"
+          className="h-8 w-full appearance-none rounded-md border-0 bg-[#18181B] py-0 pl-2.5 pr-8 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
         >
           <option value="" />
           {options.map((o) => (
@@ -194,7 +194,7 @@ function FilterSelectRow({
             </option>
           ))}
         </select>
-        <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[#FDFDFF]">
+        <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[#E4E4E7]">
           <FilterChevronIcon />
         </span>
       </div>
@@ -255,17 +255,17 @@ function RequirementsFiltersDrawer({
         role="dialog"
         aria-modal="true"
         aria-label="Filters"
-        className="absolute inset-y-0 right-0 flex w-full max-w-[360px] flex-col border-l border-[#2D2D30] bg-[#0D0D0D] shadow-2xl"
+        className="absolute inset-y-0 right-0 flex w-full max-w-[360px] flex-col border-l-[0.5px] border-[#27272A] bg-[#0D0D0D] shadow-2xl"
       >
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#2D2D30] px-5 py-4">
-          <h2 className="font-sans text-[12px] font-[510] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[13px]">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b-[0.5px] border-[#27272A] px-5 py-4">
+          <h2 className="font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] md:text-[13px]">
             Filters
           </h2>
           <button
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#FDFDFF] transition-colors hover:bg-white/5"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#E4E4E7] transition-colors hover:bg-[#27272A]"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
               <path
@@ -305,7 +305,7 @@ function RequirementsFiltersDrawer({
           />
         </div>
 
-        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-[#2D2D30] px-5 py-4">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-t-[0.5px] border-[#27272A] px-5 py-4">
           <DashboardToolbarButton onClick={onClose}>Close</DashboardToolbarButton>
           <div className="flex items-center gap-2">
             <DashboardToolbarButton onClick={onClearAll}>
@@ -370,7 +370,7 @@ function chipsFromFilters(
 
 function countTrailing(label: string) {
   return (
-    <span className="font-sans text-[11px] font-normal uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+    <span className="font-sans text-[12px] font-normal uppercase text-[#71717B] md:text-[13px]">
       {label}
     </span>
   );
@@ -961,7 +961,7 @@ export function RequirementsPage() {
       onRetry={reload}
       kpiCount={4}
     >
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-5">
+    <div className="space-y-5 overflow-x-hidden bg-shell p-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
           {kpiCells.map((cell) => (
@@ -1042,7 +1042,7 @@ export function RequirementsPage() {
             <DashboardToolbarButton
               leftIcon={<DashboardToolbarIcons.Filter className="shrink-0" />}
               rightIcon={
-                <FilterCheckMarkIcon className="shrink-0 text-[#959597]" />
+                <FilterCheckMarkIcon className="shrink-0 text-[#71717B]" />
               }
               onClick={() => {
                 setDraftFilters(appliedFilters);
@@ -1155,9 +1155,9 @@ export function RequirementsPage() {
               )}
             />
           </div>
-          <div className="divide-y divide-[#2D2D30] pb-1">
+          <div className="divide-y divide-[#27272A] pb-1">
             {affectedTechs.length === 0 ? (
-              <p className="px-4 py-3 font-sans text-[11px] uppercase text-[#959597] sm:px-5">
+              <p className="px-4 py-3 font-sans text-[12px] uppercase text-[#71717B] sm:px-5">
                 No affected technicians
               </p>
             ) : (
@@ -1166,12 +1166,12 @@ export function RequirementsPage() {
                   key={item.id}
                   className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5"
                 >
-                  <p className="min-w-0 truncate font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                  <p className="min-w-0 truncate font-sans text-[13px] uppercase text-[#E4E4E7]">
                     {item.name}
-                    <span className="text-[#959597]"> · {item.role}</span>
+                    <span className="text-[#71717B]"> · {item.role}</span>
                   </p>
                   <span
-                    className={`shrink-0 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] ${statusToneClass(item.status.variant)}`}
+                    className={`shrink-0 font-sans text-[12px] font-normal uppercase ${statusToneClass(item.status.variant)}`}
                   >
                     {item.status.label}
                   </span>
@@ -1193,23 +1193,23 @@ export function RequirementsPage() {
               )}
             />
           </div>
-          <div className="divide-y divide-[#2D2D30] pb-1">
+          <div className="divide-y divide-[#27272A] pb-1">
             {affectedWos.length === 0 ? (
-              <p className="px-4 py-3 font-sans text-[11px] uppercase text-[#959597] sm:px-5">
+              <p className="px-4 py-3 font-sans text-[12px] uppercase text-[#71717B] sm:px-5">
                 No affected work orders
               </p>
             ) : (
               affectedWos.map((item) => (
                 <div key={item.id} className="px-4 py-3.5 sm:px-5">
-                  <p className="font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                  <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
                     {item.workOrder}
                   </p>
-                  <p className="mt-1.5 font-sans text-[10px] uppercase leading-relaxed tracking-[-0.02em] text-[#959597]">
+                  <p className="mt-1.5 font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
                     {[item.subtitle].filter(Boolean).join(" · ")}
                     {item.blockedBy ? (
                       <>
                         {(item.subtitle ? " · " : "") + "Blocked by: "}
-                        <span className="font-[510] text-[#FF6B7A]">
+                        <span className="font-normal text-[#FF6B7A]">
                           {item.blockedBy}
                         </span>
                       </>
@@ -1231,9 +1231,9 @@ export function RequirementsPage() {
               )}
             />
           </div>
-          <div className="divide-y divide-[#2D2D30] pb-1">
+          <div className="divide-y divide-[#27272A] pb-1">
             {requirementStatusItems.length === 0 ? (
-              <p className="px-4 py-3 font-sans text-[11px] uppercase text-[#959597] sm:px-5">
+              <p className="px-4 py-3 font-sans text-[12px] uppercase text-[#71717B] sm:px-5">
                 No status data
               </p>
             ) : (
@@ -1242,11 +1242,11 @@ export function RequirementsPage() {
                   key={item.id}
                   className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5"
                 >
-                  <span className="min-w-0 truncate font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                  <span className="min-w-0 truncate font-sans text-[13px] uppercase text-[#E4E4E7]">
                     {item.label}
                   </span>
                   <span
-                    className={`inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full px-2 font-sans text-[11px] font-[510] tabular-nums tracking-[-0.02em] ${statusCountBadgeClass(item.variant)}`}
+                    className={`inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full px-2 font-sans text-[12px] font-normal tabular-nums ${statusCountBadgeClass(item.variant)}`}
                   >
                     {item.count}
                   </span>
@@ -1264,9 +1264,9 @@ export function RequirementsPage() {
               trailing={countTrailing("Per Requirement")}
             />
           </div>
-          <div className="divide-y divide-[#2D2D30] pb-1">
+          <div className="divide-y divide-[#27272A] pb-1">
             {enforcementItems.length === 0 ? (
-              <p className="px-4 py-3 font-sans text-[11px] uppercase text-[#959597] sm:px-5">
+              <p className="px-4 py-3 font-sans text-[12px] uppercase text-[#71717B] sm:px-5">
                 No enforcement data
               </p>
             ) : (
@@ -1275,11 +1275,11 @@ export function RequirementsPage() {
                   key={item.id}
                   className="flex items-center gap-3 px-4 py-3.5 sm:px-5"
                 >
-                  <span className="min-w-0 flex-1 truncate font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                  <span className="min-w-0 flex-1 truncate font-sans text-[13px] uppercase text-[#E4E4E7]">
                     {item.label}
                   </span>
                   <span
-                    className={`shrink-0 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] ${statusToneClass(item.enforcement.variant)}`}
+                    className={`shrink-0 font-sans text-[12px] font-normal uppercase ${statusToneClass(item.enforcement.variant)}`}
                   >
                     {item.enforcement.label}
                   </span>
@@ -1331,23 +1331,23 @@ export function RequirementsPage() {
             )}
           />
         </div>
-        <div className="grid grid-cols-1 gap-8 border-t border-[#2D2D30] px-4 py-4 sm:grid-cols-2 sm:px-5 sm:py-5">
+        <div className="grid grid-cols-1 gap-8 border-t-[0.5px] border-[#27272A] px-4 py-4 sm:grid-cols-2 sm:px-5 sm:py-5">
           <div>
-            <p className="mb-3 font-sans text-[10px] font-[510] uppercase tracking-[-0.02em] text-[#959597]">
+            <p className="mb-3 font-sans text-[12px] font-normal uppercase text-[#71717B]">
               Blocked Technicians · {blockedTechs.length}
             </p>
             <ul className="flex list-none flex-col gap-3.5">
               {blockedTechs.length === 0 ? (
-                <li className="font-sans text-[11px] uppercase text-[#959597]">
+                <li className="font-sans text-[12px] uppercase text-[#71717B]">
                   No technicians blocked
                 </li>
               ) : (
                 blockedTechs.map((person) => (
                   <li
                     key={person.id}
-                    className="font-sans text-[12px] uppercase tracking-[-0.02em]"
+                    className="font-sans text-[13px] uppercase"
                   >
-                    <span className="text-[#FDFDFF]">{person.name}</span>
+                    <span className="text-[#E4E4E7]">{person.name}</span>
                     <span className="text-[#FF6B7A]">
                       {" "}
                       — {person.fails.replace(/^FAILS:\s*/i, "Fails: ")}
@@ -1358,12 +1358,12 @@ export function RequirementsPage() {
             </ul>
           </div>
           <div>
-            <p className="mb-3 font-sans text-[10px] font-[510] uppercase tracking-[-0.02em] text-[#959597]">
+            <p className="mb-3 font-sans text-[12px] font-normal uppercase text-[#71717B]">
               Blocked Actions · Derived from enforcement level
             </p>
             <ul className="flex list-none flex-col gap-3.5">
               {blockedActions.length === 0 ? (
-                <li className="font-sans text-[11px] uppercase text-[#959597]">
+                <li className="font-sans text-[12px] uppercase text-[#71717B]">
                   No actions blocked
                 </li>
               ) : (
@@ -1375,9 +1375,9 @@ export function RequirementsPage() {
                     <span
                       className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDotClass(action.level.variant)}`}
                     />
-                    <p className="min-w-0 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                    <p className="min-w-0 font-sans text-[13px] uppercase text-[#E4E4E7]">
                       {action.label}
-                      <span className="text-[#959597]"> · </span>
+                      <span className="text-[#71717B]"> · </span>
                       <span className={statusToneClass(action.level.variant)}>
                         {action.level.label}
                       </span>

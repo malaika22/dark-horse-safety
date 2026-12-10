@@ -63,11 +63,11 @@ function StatusPill({ status }: { status: string }) {
   const tone =
     s === "ACTIVE"
       ? "bg-[#203B2C] text-[#ACEBCE]"
-      : "bg-[#2A2618] text-[#C4A35A]";
+      : "bg-[#2A2618] text-[#CAC897]";
   return (
     <span
       className={cn(
-        "inline-flex rounded-full px-2.5 py-1 font-sans text-[10px] font-[510] uppercase tracking-[-0.01em]",
+        "inline-flex rounded-full px-2.5 py-1 font-sans text-[12px] font-normal uppercase tracking-[-0.01em]",
         tone,
       )}
     >
@@ -89,14 +89,14 @@ function FieldInput({
 }) {
   return (
     <label className="block min-w-0">
-      <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+      <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
         {label}
       </span>
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none placeholder:text-[#5A5A5A]"
+        className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]"
       />
     </label>
   );
@@ -105,79 +105,79 @@ function FieldInput({
 function SupervisorCard({ route }: { route: HrSupervisorRoute }) {
   return (
     <div className="flex min-w-0 flex-col">
-      <div className="rounded-xl border border-[#2D2D30] bg-panel p-4">
+      <div className="rounded-lg border-[0.5px] border-[#27272A] bg-panel p-4">
         <div className="mb-3 flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="truncate font-sans text-[13px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+            <p className="truncate font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
               {route.name}
             </p>
-            <p className="mt-0.5 font-sans text-[10px] uppercase text-[#959597]">
+            <p className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]">
               {route.code}
             </p>
           </div>
           <StatusPill status={route.status} />
         </div>
-        <p className="mb-3 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#C8C8C8]">
+        <p className="mb-3 font-sans text-[12px] uppercase text-[#C8C8C8]">
           {route.locationLabel}
         </p>
-        <div className="space-y-1.5 border-t border-[#2A2A2A] pt-3">
+        <div className="space-y-1.5 border-t-[0.5px] border-[#18181B] pt-3">
           <div className="flex justify-between gap-2">
-            <span className="font-sans text-[10px] uppercase text-[#959597]">
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Escalates To
             </span>
-            <span className="text-right font-sans text-[10px] uppercase text-[#FDFDFF]">
+            <span className="text-right font-sans text-[12px] uppercase text-[#E4E4E7]">
               {route.escalateLabel}
             </span>
           </div>
           <div className="flex justify-between gap-2">
-            <span className="font-sans text-[10px] uppercase text-[#959597]">
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Backup When Absent
             </span>
-            <span className="text-right font-sans text-[10px] uppercase text-[#FDFDFF]">
+            <span className="text-right font-sans text-[12px] uppercase text-[#E4E4E7]">
               {route.backupName || "—"}
             </span>
           </div>
           <div className="flex justify-between gap-2">
-            <span className="font-sans text-[10px] uppercase text-[#959597]">
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Coverage Window
             </span>
-            <span className="text-right font-sans text-[10px] uppercase text-[#FDFDFF]">
+            <span className="text-right font-sans text-[12px] uppercase text-[#E4E4E7]">
               {route.coverageWindow || "—"}
             </span>
           </div>
           <div className="flex justify-between gap-2">
-            <span className="font-sans text-[10px] uppercase text-[#959597]">
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">
               On-Call
             </span>
-            <span className="text-right font-sans text-[10px] uppercase text-[#FDFDFF]">
+            <span className="text-right font-sans text-[12px] uppercase text-[#E4E4E7]">
               {route.onCall ? "YES" : "NO"}
             </span>
           </div>
         </div>
-        <div className="mt-3 border-t border-[#2A2A2A] pt-3">
-          <p className="mb-2 font-sans text-[10px] uppercase text-[#959597]">
+        <div className="mt-3 border-t-[0.5px] border-[#18181B] pt-3">
+          <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
             Approves
           </p>
           <div className="flex flex-wrap gap-1.5">
             {route.approvesTimeEdit ? (
-              <span className="rounded-md bg-[#1A2744] px-2 py-1 font-sans text-[10px] font-[510] uppercase text-[#6B9EFF]">
+              <span className="rounded-md bg-[#1A2744] px-2 py-1 font-sans text-[12px] font-normal uppercase text-[#6B9EFF]">
                 Time Edit
               </span>
             ) : null}
             {route.approvesTimeOff ? (
-              <span className="rounded-md bg-[#1A2744] px-2 py-1 font-sans text-[10px] font-[510] uppercase text-[#6B9EFF]">
+              <span className="rounded-md bg-[#1A2744] px-2 py-1 font-sans text-[12px] font-normal uppercase text-[#6B9EFF]">
                 Time Off
               </span>
             ) : null}
           </div>
         </div>
       </div>
-      <div className="mx-auto h-4 w-px bg-[#3E3E3E]" aria-hidden />
-      <div className="rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2.5 text-center">
-        <p className="font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <div className="mx-auto h-4 w-px bg-[#27272A]" aria-hidden />
+      <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 text-center">
+        <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
           {route.memberCount} Members
         </p>
-        <p className="mt-0.5 font-sans text-[10px] uppercase text-[#959597]">
+        <p className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]">
           {route.crew || "—"}
         </p>
       </div>
@@ -301,7 +301,7 @@ export function SupervisorRoutingPage() {
 
   return (
     <>
-      <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+      <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
         <DashboardStatGrid>
           <DashboardStatRow columns={5}>
             <DashboardStatCell
@@ -338,7 +338,7 @@ export function SupervisorRoutingPage() {
         </DashboardStatGrid>
 
         <div className="flex justify-center">
-          <div className="inline-flex rounded-full border border-[#2D2D30] bg-[#141414] p-1">
+          <div className="inline-flex rounded-full border-[0.5px] border-[#27272A] bg-[#141414] p-1">
             {(
               [
                 ["OPS_MGR", "Ops Mgr"],
@@ -350,10 +350,10 @@ export function SupervisorRoutingPage() {
                 type="button"
                 onClick={() => setTier(value)}
                 className={cn(
-                  "rounded-full px-5 py-2 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] transition-colors",
+                  "rounded-full px-5 py-2 font-sans text-[12px] font-normal uppercase transition-colors",
                   tier === value
                     ? "bg-[#1A2744] text-[#6B9EFF]"
-                    : "text-[#959597] hover:text-[#FDFDFF]",
+                    : "text-[#71717B] hover:text-[#E4E4E7]",
                 )}
               >
                 {label}
@@ -363,14 +363,14 @@ export function SupervisorRoutingPage() {
         </div>
 
         <div className="relative">
-          <div className="pointer-events-none absolute top-0 right-[12%] left-[12%] hidden h-px bg-[#3E3E3E] lg:block" />
+          <div className="pointer-events-none absolute top-0 right-[12%] left-[12%] hidden h-px bg-[#27272A] lg:block" />
           <div className="mb-2 hidden justify-center gap-[12%] lg:flex">
             {routes.map((r) => (
-              <div key={`line-${r.id}`} className="h-4 w-px bg-[#3E3E3E]" />
+              <div key={`line-${r.id}`} className="h-4 w-px bg-[#27272A]" />
             ))}
           </div>
           {routes.length === 0 ? (
-            <p className="py-10 text-center font-sans text-[12px] uppercase text-[#959597]">
+            <p className="py-10 text-center font-sans text-[13px] uppercase text-[#71717B]">
               No routes for this manager tier
             </p>
           ) : (
@@ -382,23 +382,23 @@ export function SupervisorRoutingPage() {
           )}
         </div>
 
-        <div className="rounded-xl border border-[#2D2D30] bg-panel px-4 py-4 sm:px-5">
-          <h2 className="mb-4 font-sans text-[12px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+        <div className="rounded-lg border-[0.5px] border-[#27272A] bg-panel px-4 py-4 sm:px-5">
+          <h2 className="mb-4 font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
             This Structure Drives
           </h2>
           <div className="space-y-3">
             {structureDrives.map((item) => (
               <div
                 key={item.id}
-                className="grid gap-2 border-b border-[#2A2A2A] pb-3 last:border-0 last:pb-0 sm:grid-cols-[minmax(180px,240px)_1fr] sm:gap-6"
+                className="grid gap-2 border-b-[0.5px] border-[#18181B] pb-3 last:border-0 last:pb-0 sm:grid-cols-[minmax(180px,240px)_1fr] sm:gap-6"
               >
                 <button
                   type="button"
-                  className="text-left font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#6B9EFF]"
+                  className="text-left font-sans text-[12px] font-normal uppercase text-[#6B9EFF]"
                 >
                   {item.label}
                 </button>
-                <p className="font-sans text-[11px] uppercase leading-relaxed tracking-[-0.02em] text-[#959597]">
+                <p className="font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
                   {item.description}
                 </p>
               </div>
@@ -479,7 +479,7 @@ export function SupervisorRoutingPage() {
             onChange={(v) => setForm((f) => ({ ...f, memberCount: v }))}
           />
           <label className="block min-w-0">
-            <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
               Status
             </span>
             <select
@@ -487,7 +487,7 @@ export function SupervisorRoutingPage() {
               onChange={(e) =>
                 setForm((f) => ({ ...f, status: e.target.value }))
               }
-              className="h-10 w-full appearance-none rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+              className="h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
             >
               <option value="">Select…</option>
               <option value="ACTIVE">Active</option>
@@ -501,9 +501,9 @@ export function SupervisorRoutingPage() {
               onChange={(e) =>
                 setForm((f) => ({ ...f, onCall: e.target.checked }))
               }
-              className="h-4 w-4 rounded border-[#3E3E3E] bg-[#1A1A1A]"
+              className="h-4 w-4 rounded border-[#27272A] bg-[#18181B]"
             />
-            <span className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+            <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
               On-Call
             </span>
           </label>

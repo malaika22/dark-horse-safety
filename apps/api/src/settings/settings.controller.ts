@@ -19,6 +19,8 @@ import {
   ResetDeviceDto,
   StepDoneDto,
   TimeCategoryDto,
+  RecordStatusMappingDto,
+  CalendarSettingsDto,
   UpdateBusinessRuleDto,
   UpdateRecipientsDto,
   UpdateRetentionClassDto,
@@ -108,6 +110,42 @@ export class SettingsController {
   @ApiOperation({ summary: 'Save notification recipient routes' })
   saveRecipients(@Body() dto: UpdateRecipientsDto) {
     return this.settings.saveRecipients(dto);
+  }
+
+  @Get('record-statuses')
+  @ApiOperation({ summary: 'Source value to internal status mappings' })
+  recordStatuses() {
+    return this.settings.recordStatusMappings();
+  }
+
+  @Post('record-statuses')
+  @ApiOperation({ summary: 'Add a status mapping' })
+  createRecordStatus(@Body() dto: RecordStatusMappingDto) {
+    return this.settings.createRecordStatusMapping(dto);
+  }
+
+  @Patch('record-statuses/:id')
+  @ApiOperation({ summary: 'Update a status mapping' })
+  updateRecordStatus(@Param('id') id: string, @Body() dto: RecordStatusMappingDto) {
+    return this.settings.updateRecordStatusMapping(id, dto);
+  }
+
+  @Delete('record-statuses/:id')
+  @ApiOperation({ summary: 'Delete a status mapping' })
+  deleteRecordStatus(@Param('id') id: string) {
+    return this.settings.deleteRecordStatusMapping(id);
+  }
+
+  @Get('calendar')
+  @ApiOperation({ summary: 'CRM connected calendar settings' })
+  calendar() {
+    return this.settings.calendarSettings();
+  }
+
+  @Put('calendar')
+  @ApiOperation({ summary: 'Save CRM connected calendar settings' })
+  saveCalendar(@Body() dto: CalendarSettingsDto) {
+    return this.settings.saveCalendarSettings(dto);
   }
 
   @Get('time-categories')

@@ -64,7 +64,7 @@ const SORT_OPTIONS = [
 ];
 
 const fieldClass =
-  "h-9 w-full min-w-[140px] appearance-none rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none";
+  "h-9 w-full min-w-[140px] appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
 
 function FilterCheckIcon() {
   return (
@@ -96,7 +96,7 @@ function PlusTicketIcon() {
 function deltaToneClass(tone: string) {
   if (tone === "neg") return "text-[#E8A0A0]";
   if (tone === "pos") return "text-[#ACEBCE]";
-  return "text-[#FDFDFF]";
+  return "text-[#E4E4E7]";
 }
 
 function reasonBadgeVariant(tone: string): DashboardBadgeVariant {
@@ -146,7 +146,7 @@ function RateAdjustmentsFiltersDrawer({
     >
       <div className="space-y-4 px-5 py-4">
         <div className="flex items-start justify-between gap-3">
-          <span className="shrink-0 pt-2 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <span className="shrink-0 pt-2 font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
             Date Range
           </span>
           <div className="flex w-full max-w-[220px] flex-col gap-2">
@@ -168,7 +168,7 @@ function RateAdjustmentsFiltersDrawer({
         </div>
 
         <label className="flex items-center justify-between gap-3">
-          <span className="shrink-0 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <span className="shrink-0 font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
             Customer
           </span>
           <select
@@ -187,7 +187,7 @@ function RateAdjustmentsFiltersDrawer({
         </label>
 
         <label className="flex items-center justify-between gap-3">
-          <span className="shrink-0 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <span className="shrink-0 font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
             Adjusted By
           </span>
           <select
@@ -208,7 +208,7 @@ function RateAdjustmentsFiltersDrawer({
         </label>
 
         <label className="flex items-center justify-between gap-3">
-          <span className="max-w-[120px] shrink-0 font-sans text-[11px] font-[510] uppercase leading-snug tracking-[-0.02em] text-[#FDFDFF]">
+          <span className="max-w-[120px] shrink-0 font-sans text-[12px] font-normal uppercase leading-snug text-[#E4E4E7]">
             Delta Above Threshold
           </span>
           <select
@@ -344,7 +344,7 @@ export function RateAdjustmentsReportPage() {
         id: "date",
         header: "Date",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.dateLabel}
           </span>
         ),
@@ -353,7 +353,7 @@ export function RateAdjustmentsReportPage() {
         id: "ticket",
         header: "Ticket",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#8B9BB4]">
+          <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
             {row.ticketCode}
           </span>
         ),
@@ -362,7 +362,7 @@ export function RateAdjustmentsReportPage() {
         id: "customer",
         header: "Customer",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+          <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
             {row.customerShort}
           </span>
         ),
@@ -371,7 +371,7 @@ export function RateAdjustmentsReportPage() {
         id: "tech",
         header: "Technician",
         cell: (row) => (
-          <span className="max-w-[100px] truncate font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <span className="max-w-[100px] truncate font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.technician}
           </span>
         ),
@@ -380,7 +380,7 @@ export function RateAdjustmentsReportPage() {
         id: "rate",
         header: "Rate Change",
         cell: (row) => (
-          <span className="whitespace-nowrap font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <span className="whitespace-nowrap font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.rateChangeLabel}
           </span>
         ),
@@ -389,7 +389,7 @@ export function RateAdjustmentsReportPage() {
         id: "hours",
         header: "Hours",
         cell: (row) => (
-          <span className="whitespace-nowrap font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <span className="whitespace-nowrap font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.hoursLabel}
           </span>
         ),
@@ -400,7 +400,7 @@ export function RateAdjustmentsReportPage() {
         cell: (row) => (
           <span
             className={cn(
-              "font-sans text-[11px] uppercase",
+              "font-sans text-[12px] uppercase",
               deltaToneClass(row.deltaTone),
             )}
           >
@@ -451,7 +451,7 @@ export function RateAdjustmentsReportPage() {
 
   if (loading && !report) {
     return (
-      <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+      <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
         <OpsLoadingListState rows={6} />
       </div>
     );
@@ -459,7 +459,7 @@ export function RateAdjustmentsReportPage() {
 
   if (loadError && !report) {
     return (
-      <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+      <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
         <OpsLoadFailedState description={loadError} onRetry={() => refresh()} />
       </div>
     );
@@ -470,7 +470,7 @@ export function RateAdjustmentsReportPage() {
   const kpis = report.kpis;
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
           <DashboardStatCell

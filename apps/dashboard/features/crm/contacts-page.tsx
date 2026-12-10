@@ -227,7 +227,7 @@ function ContactsFiltersDrawer({
           onChange={(v) => patch({ assignedRep: v })}
         />
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-          <p className="shrink-0 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <p className="shrink-0 font-sans text-[12px] uppercase text-[#E4E4E7]">
             Last Activity
           </p>
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -235,16 +235,16 @@ function ContactsFiltersDrawer({
               type="text"
               value={value.lastActivityFrom}
               onChange={(e) => patch({ lastActivityFrom: e.target.value })}
-              className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#2A2A2A] px-2 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none sm:w-[72px] sm:flex-none"
+              className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none sm:w-[72px] sm:flex-none"
             />
-            <span className="font-sans text-[11px] text-[#FDFDFF]" aria-hidden>
+            <span className="font-sans text-[12px] text-[#E4E4E7]" aria-hidden>
               -
             </span>
             <input
               type="text"
               value={value.lastActivityTo}
               onChange={(e) => patch({ lastActivityTo: e.target.value })}
-              className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#2A2A2A] px-2 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none sm:w-[72px] sm:flex-none"
+              className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none sm:w-[72px] sm:flex-none"
             />
           </div>
         </div>
@@ -280,14 +280,14 @@ function FilterSelectRow({
 }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <p className="shrink-0 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <p className="shrink-0 font-sans text-[12px] uppercase text-[#E4E4E7]">
         {label}
       </p>
       <div className="relative min-w-0 flex-1 max-w-[200px]">
         <select
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="h-8 w-full appearance-none rounded-md border-0 bg-[#2A2A2A] py-0 pl-2.5 pr-8 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none"
+          className="h-8 w-full appearance-none rounded-md border-0 bg-[#18181B] py-0 pl-2.5 pr-8 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
         >
           <option value="" />
           {options.map((o) => (
@@ -296,7 +296,7 @@ function FilterSelectRow({
             </option>
           ))}
         </select>
-        <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[#FDFDFF]">
+        <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[#E4E4E7]">
           <FilterChevronIcon />
         </span>
       </div>
@@ -315,7 +315,7 @@ function FilterToggleRow({
 }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
         {label}
       </p>
       <button
@@ -323,10 +323,10 @@ function FilterToggleRow({
         role="switch"
         aria-checked={checked}
         onClick={() => onChange(!checked)}
-        className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-[#FDFDFF] transition-colors"
+        className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-[#E4E4E7] transition-colors"
       >
         <span
-          className={`absolute h-3.5 w-3.5 rounded-full bg-[#3E3E3E] shadow transition-transform ${
+          className={`absolute h-3.5 w-3.5 rounded-full bg-[#27272A] shadow transition-transform ${
             checked ? "translate-x-[18px]" : "translate-x-1"
           }`}
         />
@@ -563,7 +563,7 @@ export function ContactsPage() {
       className: "min-w-[180px] max-w-[240px]",
       cell: (row) => (
         <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#3E3E3E] bg-[#1E3A5F] font-sans text-[10px] font-[590] text-[#7EB6FF]">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border-[0.5px] border-[#27272A] bg-[#1E3A5F] font-sans text-[12px] font-[590] text-[#7EB6FF]">
             {row.photoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -700,7 +700,7 @@ export function ContactsPage() {
       onRetry={reload}
       kpiCount={4}
     >
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-5">
+    <div className="space-y-5 overflow-x-hidden bg-shell p-5">
       {/* KPI strip */}
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>

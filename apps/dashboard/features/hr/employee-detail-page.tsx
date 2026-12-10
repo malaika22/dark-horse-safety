@@ -80,23 +80,23 @@ function SectionPanel({
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-xl bg-panel",
+        "overflow-hidden rounded-lg bg-panel",
         className,
       )}
     >
       <div className="flex items-center justify-between gap-3 px-4 pb-1 pt-3.5 sm:px-5">
         <div className="flex min-w-0 items-center gap-2.5">
           {icon ? (
-            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-[#2A2A2A] text-[#FDFDFF]">
+            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-[#18181B] text-[#E4E4E7]">
               {icon}
             </span>
           ) : null}
-          <span className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <span className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
             {title}
           </span>
         </div>
         {meta ? (
-          <span className="shrink-0 font-sans text-[10px] uppercase tracking-[-0.01em] text-[#959597]">
+          <span className="shrink-0 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
             {meta}
           </span>
         ) : null}
@@ -119,14 +119,14 @@ function Field({
 }) {
   return (
     <label className={cn("block min-w-0", className)}>
-      <span className="mb-1.5 block font-sans text-[10px] uppercase tracking-[-0.01em] text-[#959597]">
+      <span className="mb-1.5 block font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
         {label}
       </span>
       <input
         type={type}
         value={value}
         readOnly
-        className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none"
+        className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
       />
     </label>
   );
@@ -145,14 +145,14 @@ function SelectField({
 }) {
   return (
     <label className={cn("block min-w-0", className)}>
-      <span className="mb-1.5 block font-sans text-[10px] uppercase tracking-[-0.01em] text-[#959597]">
+      <span className="mb-1.5 block font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
         {label}
       </span>
       <div className="relative">
         <select
           value={value}
           disabled
-          className="h-10 w-full appearance-none rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 pr-8 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none disabled:opacity-100"
+          className="h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 pr-8 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none disabled:opacity-100"
         >
           {options.map((o) => (
             <option key={o} value={o}>
@@ -160,7 +160,7 @@ function SelectField({
             </option>
           ))}
         </select>
-        <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[#959597]">
+        <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[#71717B]">
           <ChevronDownIcon />
         </span>
       </div>
@@ -177,7 +177,7 @@ function Toggle({ checked }: { checked: boolean }) {
       disabled
       className={cn(
         "relative h-6 w-11 rounded-full transition-colors disabled:opacity-100",
-        checked ? "bg-[#22C55E]" : "bg-[#3E3E3E]",
+        checked ? "bg-[#22C55E]" : "bg-[#27272A]",
       )}
     >
       <span
@@ -208,11 +208,11 @@ function StatusPill({ status }: { status: string }) {
           ? "bg-[#352E1B] text-[#CAC897]"
           : s.includes("MISSING") || s.includes("OPEN") || s.includes("REJECT")
             ? "bg-[#3A1515] text-[#FF6B6B]"
-            : "bg-[#2A2A2A] text-[#959597]";
+            : "bg-[#18181B] text-[#71717B]";
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 rounded-full px-2.5 py-1 font-sans text-[10px] font-[510] uppercase tracking-[-0.01em]",
+        "inline-flex shrink-0 rounded-full px-2.5 py-1 font-sans text-[12px] font-normal uppercase tracking-[-0.01em]",
         tone,
       )}
     >
@@ -223,7 +223,7 @@ function StatusPill({ status }: { status: string }) {
 
 function EmptyBlock({ label }: { label: string }) {
   return (
-    <p className="py-5 text-center font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+    <p className="py-5 text-center font-sans text-[12px] uppercase text-[#71717B]">
       {label}
     </p>
   );
@@ -409,23 +409,23 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
         onRetry={() => setReloadKey((k) => k + 1)}
       >
         {d ? (
-          <div className="space-y-4 bg-shell p-3 sm:space-y-5 sm:p-6" data-print-root>
+          <div className="space-y-5 bg-[#09090B] p-5" data-print-root>
             {/* Identity header */}
-            <div className="flex flex-col gap-3 rounded-xl bg-panel px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+            <div className="flex flex-col gap-3 rounded-lg bg-panel px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
               <div className="flex min-w-0 items-start gap-3">
-                <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] bg-[#2A2A2A] text-[#FDFDFF]">
+                <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] bg-[#18181B] text-[#E4E4E7]">
                   <PersonIcon />
                 </span>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <h1 className="font-sans text-[16px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF] sm:text-[18px]">
+                    <h1 className="font-sans text-[16px] font-[590] uppercase text-[#E4E4E7] sm:text-[18px]">
                       {d.name}
                     </h1>
                     <DashboardBadge variant={statusBadgeVariant(d.status)} pill>
                       {d.status.replaceAll("_", " ")}
                     </DashboardBadge>
                   </div>
-                  <p className="mt-1.5 truncate font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+                  <p className="mt-1.5 truncate font-sans text-[12px] uppercase text-[#71717B]">
                     {[d.roleTitle, d.email, d.phone].filter(Boolean).join(" · ")}
                   </p>
                 </div>
@@ -440,7 +440,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                     type="button"
                     aria-label="Employee actions"
                     onClick={() => setHeaderMenuOpen((o) => !o)}
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] text-[#FDFDFF]"
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] text-[#E4E4E7]"
                   >
                     <ChevronDownIcon />
                   </button>
@@ -503,7 +503,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                 >
                   Previous
                 </DashboardToolbarButton>
-                <span className="px-1 font-sans text-[10px] uppercase text-[#959597]">
+                <span className="px-1 font-sans text-[12px] uppercase text-[#71717B]">
                   {neighborIndex >= 0
                     ? `${neighborIndex + 1} of ${neighborIds.length}`
                     : "—"}
@@ -604,8 +604,8 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                 </SectionPanel>
 
                 <SectionPanel icon={<LightningIcon />} title="Permissions">
-                  <div className="flex items-center justify-between gap-3 rounded-lg bg-[#1A1A1A] px-3 py-3">
-                    <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                  <div className="flex items-center justify-between gap-3 rounded-lg bg-[#18181B] px-3 py-3">
+                    <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                       Max Clock-In Radius
                     </span>
                     <Toggle checked={Boolean(d.maxClockInRadiusEnabled)} />
@@ -637,16 +637,16 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                   {timeEntries.length === 0 ? (
                     <EmptyBlock label="No time entries yet." />
                   ) : (
-                    <ul className="divide-y divide-[#2A2A2A]">
+                    <ul className="divide-y divide-[#18181B]">
                       {timeEntries.map((te) => (
                         <li
                           key={te.id}
                           className="flex items-center gap-3 py-3 first:pt-1 last:pb-1"
                         >
-                          <span className="min-w-0 flex-1 truncate font-sans text-[12px] uppercase tracking-[-0.02em] text-[#C8C8C8]">
+                          <span className="min-w-0 flex-1 truncate font-sans text-[13px] uppercase text-[#C8C8C8]">
                             {formatDateLabel(te.date)} — {te.client}
                           </span>
-                          <span className="shrink-0 font-sans text-[12px] uppercase tabular-nums text-[#FDFDFF]">
+                          <span className="shrink-0 font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
                             {Number(te.hours).toFixed(1)}H
                           </span>
                           <StatusPill status={te.status} />
@@ -672,13 +672,13 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                   {trainingCerts.length === 0 ? (
                     <EmptyBlock label="No training records yet." />
                   ) : (
-                    <ul className="divide-y divide-[#2A2A2A]">
+                    <ul className="divide-y divide-[#18181B]">
                       {trainingCerts.map((tr) => (
                         <li
                           key={tr.id}
                           className="flex items-center gap-3 py-3 first:pt-1 last:pb-1"
                         >
-                          <span className="min-w-0 flex-1 truncate font-sans text-[12px] uppercase tracking-[-0.02em] text-[#C8C8C8]">
+                          <span className="min-w-0 flex-1 truncate font-sans text-[13px] uppercase text-[#C8C8C8]">
                             {tr.name}
                             {tr.expiresAt
                               ? ` · Expires ${formatExpiryLabel(tr.expiresAt)}`
@@ -707,20 +707,20 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                   {equipment.length === 0 ? (
                     <EmptyBlock label="No equipment assigned." />
                   ) : (
-                    <ul className="divide-y divide-[#2A2A2A]">
+                    <ul className="divide-y divide-[#18181B]">
                       {equipment.map((eq) => (
                         <li
                           key={eq.id}
                           className="flex flex-wrap items-center gap-2 py-3 first:pt-1 last:pb-1"
                         >
-                          <span className="min-w-0 flex-1 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#C8C8C8]">
+                          <span className="min-w-0 flex-1 font-sans text-[13px] uppercase text-[#C8C8C8]">
                             {eq.label}
                             {eq.value ? ` · ${eq.value}` : ""}
                           </span>
                           {eq.action && eq.href ? (
                             <Link
                               href={eq.href}
-                              className="inline-flex items-center rounded-full bg-[#2563EB]/20 px-2.5 py-1 font-sans text-[10px] font-[510] uppercase tracking-[-0.01em] text-[#60A5FA]"
+                              className="inline-flex items-center rounded-full bg-[#2563EB]/20 px-2.5 py-1 font-sans text-[12px] font-normal uppercase tracking-[-0.01em] text-[#60A5FA]"
                             >
                               {eq.action} →
                             </Link>
@@ -805,13 +805,13 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                         key={label}
                         className={cn(
                           "min-w-0 py-3",
-                          idx < 2 ? "border-b border-[#2A2A2A]" : "",
+                          idx < 2 ? "border-b-[0.5px] border-[#18181B]" : "",
                         )}
                       >
-                        <p className="font-sans text-[10px] uppercase text-[#959597]">
+                        <p className="font-sans text-[12px] uppercase text-[#71717B]">
                           {label}
                         </p>
-                        <p className="mt-1 font-sans text-[16px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                        <p className="mt-1 font-sans text-[16px] font-normal uppercase text-[#E4E4E7]">
                           {Number(value ?? 0).toFixed(1)}H
                         </p>
                       </div>
@@ -823,7 +823,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                   {trainingCerts.length === 0 ? (
                     <EmptyBlock label="No training." />
                   ) : (
-                    <ul className="divide-y divide-[#2A2A2A]">
+                    <ul className="divide-y divide-[#18181B]">
                       {trainingCerts.map((tr) => {
                         const subtitle =
                           tr.subtitle ||
@@ -836,10 +836,10 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                             className="flex items-start justify-between gap-3 py-3 first:pt-1 last:pb-1"
                           >
                             <div className="min-w-0">
-                              <p className="truncate font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                              <p className="truncate font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
                                 {tr.name}
                               </p>
-                              <p className="mt-0.5 font-sans text-[10px] uppercase text-[#959597]">
+                              <p className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]">
                                 {subtitle}
                               </p>
                             </div>
@@ -855,17 +855,17 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                   {auditHistory.length === 0 ? (
                     <EmptyBlock label="No activity yet." />
                   ) : (
-                    <ul className="divide-y divide-[#2A2A2A]">
+                    <ul className="divide-y divide-[#18181B]">
                       {auditHistory.map((a) => (
                         <li key={a.id} className="py-3 first:pt-1 last:pb-1">
-                          <p className="font-sans text-[10px] uppercase tracking-[-0.01em] text-[#959597]">
+                          <p className="font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
                             {relativeWhen(a.when)}
                           </p>
-                          <p className="mt-1 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                          <p className="mt-1 font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
                             {a.label}
                           </p>
                           {a.detail ? (
-                            <p className="mt-1 font-sans text-[10px] uppercase tracking-[-0.01em] text-[#6B6B6B]">
+                            <p className="mt-1 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#6B6B6B]">
                               {a.detail}
                             </p>
                           ) : null}

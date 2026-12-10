@@ -34,12 +34,12 @@ function Card({
   return (
     <section
       className={cn(
-        "rounded-xl border border-[#2A2A2A] bg-[#1A1A1A] p-4",
+        "rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] p-4",
         className,
       )}
     >
       <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 className="font-sans text-[12px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+        <h2 className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
           {title}
         </h2>
         {right}
@@ -52,10 +52,10 @@ function Card({
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <p className="font-sans text-[9px] uppercase tracking-[0.04em] text-[#6F6F72]">
+      <p className="font-sans text-[12px] uppercase tracking-[0.04em] text-[#71717B]">
         {label}
       </p>
-      <p className="mt-1 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <p className="mt-1 font-sans text-[13px] uppercase text-[#E4E4E7]">
         {value ?? "—"}
       </p>
     </div>
@@ -64,20 +64,20 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
 
 function statusTone(status: string) {
   const s = status.toUpperCase();
-  if (s === "PENDING") return "border border-[#FDFDFF] text-[#FDFDFF]";
+  if (s === "PENDING") return "border-[0.5px] border-[#E4E4E7] text-[#E4E4E7]";
   if (s === "APPROVED" || s === "FORM_ADDED")
     return "bg-[#1C3A2A] text-[#5ECF8E]";
-  if (s === "DENIED") return "border border-[#B84A4A] text-[#E86A6A]";
+  if (s === "DENIED") return "border-[0.5px] border-[#B84A4A] text-[#E86A6A]";
   if (s === "NEEDS_INFO") return "bg-[#3A3218] text-[#E8C547]";
-  return "border border-[#3E3E3E] text-[#959597]";
+  return "border-[0.5px] border-[#27272A] text-[#71717B]";
 }
 
 function urgencyTone(urgency: string) {
   const s = urgency.toUpperCase();
   if (s === "HIGH") return "bg-[#3A1C1C] text-[#E86A6A]";
-  if (s === "MEDIUM") return "border border-[#FDFDFF] text-[#FDFDFF]";
-  if (s === "LOW") return "bg-[#2A2A2A] text-[#959597]";
-  return "border border-[#3E3E3E] text-[#959597]";
+  if (s === "MEDIUM") return "border-[0.5px] border-[#E4E4E7] text-[#E4E4E7]";
+  if (s === "LOW") return "bg-[#18181B] text-[#71717B]";
+  return "border-[0.5px] border-[#27272A] text-[#71717B]";
 }
 
 export function AdditionalFormRequestDetailPage({ id }: { id: string }) {
@@ -174,7 +174,7 @@ export function AdditionalFormRequestDetailPage({ id }: { id: string }) {
       onRetry={() => void reload()}
     >
       {detail ? (
-        <div className="space-y-4 bg-shell p-3 sm:p-6">
+        <div className="space-y-5 bg-[#09090B] p-5">
           <ApproveAdditionalFormRequestModal
             open={approveOpen}
             detail={detail}
@@ -202,12 +202,12 @@ export function AdditionalFormRequestDetailPage({ id }: { id: string }) {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-sans text-[22px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                <h1 className="font-sans text-[22px] font-[590] uppercase text-[#E4E4E7]">
                   {detail.title}
                 </h1>
                 <span
                   className={cn(
-                    "rounded-md px-2.5 py-1 font-sans text-[10px] uppercase",
+                    "rounded-md px-2.5 py-1 font-sans text-[12px] uppercase",
                     statusTone(detail.status),
                   )}
                 >
@@ -215,14 +215,14 @@ export function AdditionalFormRequestDetailPage({ id }: { id: string }) {
                 </span>
                 <span
                   className={cn(
-                    "rounded-md px-2.5 py-1 font-sans text-[10px] uppercase",
+                    "rounded-md px-2.5 py-1 font-sans text-[12px] uppercase",
                     urgencyTone(detail.urgency),
                   )}
                 >
                   {detail.urgency}
                 </span>
               </div>
-              <p className="mt-2 font-sans text-[12px] uppercase text-[#959597]">
+              <p className="mt-2 font-sans text-[13px] uppercase text-[#71717B]">
                 {detail.metaLabel}
               </p>
             </div>
@@ -232,7 +232,7 @@ export function AdditionalFormRequestDetailPage({ id }: { id: string }) {
             <div className="flex flex-wrap items-center gap-3">
               <Link
                 href="/operations/additional-form-requests"
-                className="font-sans text-[11px] uppercase text-[#959597] hover:text-[#FDFDFF]"
+                className="font-sans text-[12px] uppercase text-[#71717B] hover:text-[#E4E4E7]"
               >
                 ← Additional Form Requests
               </Link>
@@ -240,12 +240,12 @@ export function AdditionalFormRequestDetailPage({ id }: { id: string }) {
                 <button
                   type="button"
                   onClick={() => setCodeOpen((v) => !v)}
-                  className="rounded-lg border border-[#3E3E3E] px-3 py-1.5 font-sans text-[11px] uppercase text-[#FDFDFF]"
+                  className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]"
                 >
                   {detail.code} ⌄
                 </button>
                 {codeOpen ? (
-                  <div className="absolute left-0 z-20 mt-1 max-h-56 min-w-[200px] overflow-y-auto rounded-lg border border-[#2A2A2A] bg-[#1A1A1A] py-1 shadow-lg">
+                  <div className="absolute left-0 z-20 mt-1 max-h-56 min-w-[200px] overflow-y-auto rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] py-1 shadow-lg">
                     {detail.requests.map((r) => (
                       <button
                         key={r.id}
@@ -257,10 +257,10 @@ export function AdditionalFormRequestDetailPage({ id }: { id: string }) {
                           );
                         }}
                         className={cn(
-                          "block w-full px-3 py-2 text-left font-sans text-[11px] uppercase hover:bg-[#2A2A2A]",
+                          "block w-full px-3 py-2 text-left font-sans text-[12px] uppercase hover:bg-[#18181B]",
                           r.id === detail.id
-                            ? "text-[#FDFDFF]"
-                            : "text-[#959597]",
+                            ? "text-[#E4E4E7]"
+                            : "text-[#71717B]",
                         )}
                       >
                         {r.code}
@@ -270,7 +270,7 @@ export function AdditionalFormRequestDetailPage({ id }: { id: string }) {
                 ) : null}
               </div>
             </div>
-            <div className="flex items-center gap-2 font-sans text-[11px] uppercase text-[#959597]">
+            <div className="flex items-center gap-2 font-sans text-[12px] uppercase text-[#71717B]">
               <button type="button" onClick={() => go(-1)}>
                 &lt;
               </button>
@@ -299,13 +299,13 @@ export function AdditionalFormRequestDetailPage({ id }: { id: string }) {
                         }
                         className={cn(
                           "w-full rounded-lg px-3 py-2.5 text-left transition-colors",
-                          active ? "bg-[#2A2A2A]" : "hover:bg-[#222222]",
+                          active ? "bg-[#18181B]" : "hover:bg-[#27272A]",
                         )}
                       >
-                        <p className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+                        <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                           {r.label}
                         </p>
-                        <p className="mt-0.5 font-sans text-[10px] uppercase text-[#6F6F72]">
+                        <p className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]">
                           {r.pendingLabel}
                         </p>
                       </button>
@@ -349,10 +349,10 @@ export function AdditionalFormRequestDetailPage({ id }: { id: string }) {
                 <ul className="space-y-3">
                   {detail.history.map((h, i) => (
                     <li key={i}>
-                      <p className="font-sans text-[10px] uppercase text-[#6F6F72]">
+                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
                         {h.when}
                       </p>
-                      <p className="mt-0.5 font-sans text-[12px] uppercase text-[#FDFDFF]">
+                      <p className="mt-0.5 font-sans text-[13px] uppercase text-[#E4E4E7]">
                         {h.text}
                       </p>
                     </li>
@@ -361,13 +361,13 @@ export function AdditionalFormRequestDetailPage({ id }: { id: string }) {
               </Card>
 
               <Card title="Reason">
-                <p className="font-sans text-[11px] uppercase leading-relaxed text-[#C8C8C8]">
+                <p className="font-sans text-[12px] uppercase leading-relaxed text-[#C8C8C8]">
                   {detail.reason}
                 </p>
               </Card>
 
               <Card title="Rule">
-                <p className="font-sans text-[11px] uppercase leading-relaxed text-[#C8C8C8]">
+                <p className="font-sans text-[12px] uppercase leading-relaxed text-[#C8C8C8]">
                   {detail.rule}
                 </p>
               </Card>

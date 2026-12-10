@@ -13,15 +13,14 @@ import { crmApi } from "@/lib/crm-api";
 import { toastApiError } from "@/lib/toast";
 import {
   sessionDisplayName,
-  sessionRoleLabel,
   useSession,
 } from "./session-context";
 
 function BellIcon({ className }: { className?: string }) {
   return (
     <svg
-      width="18"
-      height="18"
+      width="14"
+      height="14"
       viewBox="0 0 24 24"
       fill="none"
       aria-hidden
@@ -73,6 +72,49 @@ function initials(name: string) {
   return name.slice(0, 2).toUpperCase();
 }
 
+function ChevronRightIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden
+      className={className}
+    >
+      <path
+        d="M9 6l6 6-6 6"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function UnfoldMoreIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden
+      className={className}
+    >
+      <path
+        d="M8 9l4-4 4 4M8 15l4 4 4-4"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/** Figma Header / Breadcrumb — 13px, zinc/500 trail, zinc/200 current page. */
 function BreadcrumbTrail({ breadcrumb }: { breadcrumb: string }) {
   const parts = breadcrumb
     .split(/\s*(?:>|\/)\s*/)
@@ -82,14 +124,26 @@ function BreadcrumbTrail({ breadcrumb }: { breadcrumb: string }) {
   if (parts.length === 0) return null;
 
   return (
-    <p className="min-w-0 truncate font-sans text-[15px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] sm:text-[18px] md:text-[22px]">
+    <nav
+      aria-label="Breadcrumb"
+      className="flex min-w-0 items-center gap-2 font-sans text-[13px] font-normal uppercase leading-5"
+    >
       {parts.map((part, i) => (
         <Fragment key={`${part}-${i}`}>
-          {i > 0 ? <span className="text-[#FDFDFF]"> / </span> : null}
-          <span className="text-[#FDFDFF]">{part}</span>
+          {i > 0 ? (
+            <ChevronRightIcon className="shrink-0 text-[#71717B]" />
+          ) : null}
+          <span
+            className={cn(
+              "truncate",
+              i === parts.length - 1 ? "text-[#E4E4E7]" : "text-[#71717B]",
+            )}
+          >
+            {part}
+          </span>
         </Fragment>
       ))}
-    </p>
+    </nav>
   );
 }
 
@@ -139,7 +193,7 @@ function HeaderNotifications() {
         type="button"
         aria-label="Notifications"
         onClick={() => void openNotifications()}
-        className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-[#3E3E3E] bg-[#2A2A2A] text-[#FDFDFF] transition-colors hover:bg-[#353535]"
+        className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border-[0.5px] border-[#27272A] bg-[#18181B] text-[#E4E4E7] transition-colors hover:bg-[#27272A]"
       >
         <BellIcon />
         {count > 0 ? (
@@ -159,11 +213,11 @@ function HeaderNotifications() {
         }
       >
         {loading ? (
-          <p className="font-sans text-[12px] uppercase text-[#959597]">
+          <p className="font-sans text-[13px] uppercase text-[#71717B]">
             Loading…
           </p>
         ) : items.length === 0 ? (
-          <p className="font-sans text-[12px] uppercase text-[#959597]">
+          <p className="font-sans text-[13px] uppercase text-[#71717B]">
             No notifications
           </p>
         ) : (
@@ -173,7 +227,7 @@ function HeaderNotifications() {
                 <Link
                   href={item.href}
                   onClick={() => setOpen(false)}
-                  className="block rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 py-2.5 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] transition-colors hover:border-[#5A5A5A]"
+                  className="block rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[13px] uppercase text-[#E4E4E7] transition-colors hover:bg-[#27272A]"
                 >
                   {item.title}
                 </Link>
@@ -186,10 +240,10 @@ function HeaderNotifications() {
   );
 }
 
-function HeaderUserMenu() {
+/** Figma Navigation / Bottom Nav / User Profile. */
+export function SidebarUserMenu() {
   const { user, logout } = useSession();
   const name = sessionDisplayName(user);
-  const role = sessionRoleLabel(user?.role);
   const [open, setOpen] = React.useState(false);
   const menuRef = React.useRef<HTMLDivElement>(null);
 
@@ -210,40 +264,35 @@ function HeaderUserMenu() {
   }, [open]);
 
   return (
-    <div ref={menuRef} className="relative shrink-0">
+    <div ref={menuRef} className="relative w-full">
       <button
         type="button"
         aria-expanded={open}
         aria-haspopup="menu"
         onClick={() => setOpen((v) => !v)}
-        className="flex max-w-[200px] items-center gap-2.5 rounded-lg py-1 pl-0.5 pr-1 text-left transition-colors hover:bg-white/[0.05] sm:max-w-[240px]"
+        className="flex w-full items-center justify-between gap-2 rounded-[8px] px-[10px] py-[6px] text-left transition-colors hover:bg-[#27272A]"
       >
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-[#2A2A2A] font-sans text-[10px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
-          {initials(name)}
-        </div>
-        <div className="hidden min-w-0 sm:block">
-          <p className="truncate font-sans text-[12px] font-[510] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF]">
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-[0.5px] border-[#27272A] bg-[#18181B] font-sans text-[8px] font-normal uppercase leading-none text-[#E4E4E7]">
+            {initials(name)}
+          </span>
+          <span className="min-w-0 truncate font-sans text-[13px] font-normal uppercase leading-5 text-[#E4E4E7]">
             {name}
-          </p>
-          {role ? (
-            <p className="mt-1 truncate font-sans text-[10px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597]">
-              {role}
-            </p>
-          ) : null}
-        </div>
-        <ChevronDownIcon className="hidden shrink-0 text-[#959597] sm:block" />
+          </span>
+        </span>
+        <UnfoldMoreIcon className="shrink-0 text-[#71717B]" />
       </button>
 
       {open ? (
         <div
           role="menu"
-          className="absolute right-0 top-[calc(100%+6px)] z-50 min-w-[160px] overflow-hidden rounded-lg border border-divider bg-[#1A1A1A] py-1 shadow-lg"
+          className="absolute bottom-[calc(100%+6px)] left-0 right-0 z-50 overflow-hidden rounded-[8px] border-[0.5px] border-[#27272A] bg-[#18181B] py-1 shadow-lg"
         >
           <Link
             href="/settings"
             role="menuitem"
             onClick={() => setOpen(false)}
-            className="flex w-full px-3 py-2.5 text-left font-sans text-[12px] font-normal uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] transition-colors hover:bg-white/[0.06]"
+            className="flex w-full px-[10px] py-1.5 text-left font-sans text-[13px] font-normal uppercase leading-5 text-[#E4E4E7] transition-colors hover:bg-[#27272A]"
           >
             Settings
           </Link>
@@ -254,7 +303,7 @@ function HeaderUserMenu() {
               setOpen(false);
               logout();
             }}
-            className="flex w-full px-3 py-2.5 text-left font-sans text-[12px] font-normal uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] transition-colors hover:bg-white/[0.06]"
+            className="flex w-full px-[10px] py-1.5 text-left font-sans text-[13px] font-normal uppercase leading-5 text-[#E4E4E7] transition-colors hover:bg-[#27272A]"
           >
             Sign out
           </button>
@@ -283,20 +332,20 @@ export function AppHeader({
     <header
       data-app-header
       className={cn(
-        "sticky top-0 z-30 shrink-0 bg-black print:hidden",
+        "sticky top-0 z-30 shrink-0 bg-[#09090B] print:hidden",
         className,
       )}
     >
-      <div className="flex items-center gap-2 px-3 py-3 sm:gap-4 sm:px-6 sm:py-3.5">
+      <div className="flex h-[72px] items-center gap-2 border-b-[0.5px] border-[#27272A] p-5 sm:gap-4">
         <button
           type="button"
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-border text-foreground transition-colors hover:bg-white/[0.05] lg:hidden"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border-[0.5px] border-[#27272A] bg-[#18181B] text-[#E4E4E7] transition-colors hover:bg-[#27272A] lg:hidden"
           aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
           aria-expanded={mobileMenuOpen}
           onClick={onMenuClick}
         >
           <span className="sr-only">Menu</span>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
             <path
               d="M4 7h16M4 12h16M4 17h16"
               stroke="currentColor"
@@ -310,12 +359,10 @@ export function AppHeader({
           {breadcrumb ? <BreadcrumbTrail breadcrumb={breadcrumb} /> : null}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+        <div className="flex shrink-0 items-center gap-2">
           <HeaderNotifications />
-          <HeaderUserMenu />
         </div>
       </div>
-      <div className="divider-line-full w-full" aria-hidden />
     </header>
   );
 }
@@ -338,7 +385,7 @@ export function AppPageToolbar({
       className="flex w-full flex-col gap-3 bg-shell px-3 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4 sm:px-6 sm:py-3.5 print:hidden"
     >
       {pageTitle ? (
-        <h1 className="min-w-0 flex-1 font-sans text-[18px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[22px]">
+        <h1 className="min-w-0 flex-1 font-sans text-[20px] font-[450] uppercase leading-7 tracking-[-0.01em] text-[#E4E4E7]">
           {pageTitle}
         </h1>
       ) : null}

@@ -54,7 +54,7 @@ export function collectNavHrefs(item: NavItem): string[] {
 
 /**
  * Admin sidebar — Figma Navigation / Config Access.
- * Accounts, Sales, and Configuration nest under CRM / Customer.
+ * CRM / Customer is a flat list (matches Figma); extra pages follow at the end.
  */
 export const APP_NAV: NavItem[] = [
   {
@@ -68,74 +68,54 @@ export const APP_NAV: NavItem[] = [
     label: "CRM / Customer",
     icon: "crm",
     children: [
-      { id: "crm-dashboard", label: "Dashboard", href: "/crm" },
+      { id: "crm-dashboard", label: "CRM Dashboard", href: "/crm" },
+      { id: "crm-customers", label: "Customers", href: "/crm/accounts" },
+      { id: "sales-eod", label: "EOD Reports", href: "/crm/eod-reports" },
+      { id: "sales-activity", label: "Sales", href: "/crm/sales" },
+      { id: "crm-contacts", label: "Contacts", href: "/crm/contacts" },
       {
-        id: "accounts",
-        label: "Accounts",
-        children: [
-          { id: "crm-customers", label: "Customers", href: "/crm/accounts" },
-          { id: "crm-contacts", label: "Contacts", href: "/crm/contacts" },
-          {
-            id: "crm-locations",
-            label: "Locations / Wells",
-            href: "/crm/locations",
-          },
-        ],
+        id: "crm-locations",
+        label: "Locations / Wells",
+        href: "/crm/locations",
+      },
+      { id: "crm-pricing", label: "Pricing Rules", href: "/crm/pricing-rules" },
+      {
+        id: "crm-requirements",
+        label: "Customer Requests",
+        href: "/crm/requirements",
+      },
+      { id: "crm-form-rules", label: "Req. Form Rules", href: "/crm/form-rules" },
+      {
+        id: "crm-route-rules",
+        label: "Route / Ops Rules",
+        href: "/crm/route-rules",
+      },
+      // Pages not in the Figma sidebar — kept reachable.
+      { id: "sales-quotes", label: "Quotes", href: "/crm/quotes" },
+      {
+        id: "sales-calendar",
+        label: "Sales Calendar",
+        href: "/crm/sales-calendar",
       },
       {
-        id: "sales",
-        label: "Sales",
-        children: [
-          { id: "sales-quotes", label: "Quotes", href: "/crm/quotes" },
-          { id: "sales-activity", label: "Sales Activity", href: "/crm/sales" },
-          { id: "sales-eod", label: "EOD Reports", href: "/crm/eod-reports" },
-          {
-            id: "sales-calendar",
-            label: "Sales Calendar",
-            href: "/crm/sales-calendar",
-          },
-        ],
+        id: "calendar-settings",
+        label: "Connected Calendar",
+        href: "/crm/calendar-settings",
       },
       {
-        id: "configuration",
-        label: "Configuration",
-        children: [
-          {
-            id: "crm-pricing",
-            label: "Pricing Rules",
-            href: "/crm/pricing-rules",
-          },
-          {
-            id: "crm-requirements",
-            label: "Customer Requirements",
-            href: "/crm/requirements",
-          },
-          {
-            id: "crm-form-rules",
-            label: "Form Rules",
-            href: "/crm/form-rules",
-          },
-          {
-            id: "crm-route-rules",
-            label: "Route / GPS Rules",
-            href: "/crm/route-rules",
-          },
-          {
-            id: "crm-ns-customer-mapping",
-            label: "NetSuite Customer Mapping",
-            href: "/crm/netsuite-customer-mapping",
-          },
-          {
-            id: "crm-ns-item-mapping",
-            label: "NetSuite Item Mapping",
-            href: "/crm/netsuite-item-mapping",
-          },
-          {
-            id: "crm-ns-item-rate-mapping",
-            label: "Item Rate Mapping",
-            href: "/crm/item-rate-mapping",
-          },
-        ],
+        id: "crm-ns-customer-mapping",
+        label: "NetSuite Customer Mapping",
+        href: "/crm/netsuite-customer-mapping",
+      },
+      {
+        id: "crm-ns-item-mapping",
+        label: "NetSuite Item Mapping",
+        href: "/crm/netsuite-item-mapping",
+      },
+      {
+        id: "crm-ns-item-rate-mapping",
+        label: "Item Rate Mapping",
+        href: "/crm/item-rate-mapping",
       },
     ],
   },
@@ -309,6 +289,7 @@ export const APP_NAV: NavItem[] = [
       { id: "safety-actions", label: "Corrective Actions", href: "/safety/corrective-actions" },
       { id: "safety-audits", label: "Audit Findings", href: "/safety/audits" },
       { id: "safety-compliance", label: "Compliance Documents", href: "/safety/compliance-documents" },
+      { id: "safety-packets", label: "Compliance Packets", href: "/safety/compliance-packets" },
       { id: "safety-policies", label: "Safety Policies", href: "/safety/policies" },
       { id: "safety-talks", label: "Toolbox Talks", href: "/safety/toolbox-talks" },
       { id: "safety-osha", label: "OSHA Log", href: "/safety/osha" },
@@ -320,7 +301,8 @@ export const APP_NAV: NavItem[] = [
     label: "Reports",
     icon: "report",
     children: [
-      { id: "reports-hub", label: "Reports Hub", href: "/reports" },
+      { id: "reports-hub", label: "Reports Overview", href: "/reports" },
+      { id: "reports-catalogue", label: "Report Catalogue", href: "/reports/catalogue" },
       { id: "reports-payroll", label: "Payroll-ready Report", href: "/reports/r/RPT-01" },
       { id: "reports-history", label: "Run History", href: "/reports/runs" },
     ],
@@ -348,6 +330,7 @@ export const APP_NAV: NavItem[] = [
       { id: "settings-forms", label: "Form Library", href: "/settings/forms" },
       { id: "settings-notifications", label: "Notifications", href: "/settings/notifications" },
       { id: "settings-integrations", label: "Integrations", href: "/settings/integrations" },
+      { id: "settings-record-statuses", label: "Record Statuses", href: "/settings/record-statuses" },
       { id: "settings-audit", label: "Audit Log", href: "/settings/access-control/audit" },
     ],
   },

@@ -8,7 +8,7 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { BrandLoader } from "@/features/loading/brand-loader";
 
 const field =
-  "h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[12px] uppercase text-[#FDFDFF] outline-none";
+  "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
 
 export function LocationFormPage({ id }: { id?: string }) {
   const router = useRouter();
@@ -130,15 +130,15 @@ export function LocationFormPage({ id }: { id?: string }) {
   }
 
   return (
-    <div className="space-y-4 bg-shell p-3 sm:p-5">
+    <div className="space-y-4 bg-shell p-5">
       <div className="flex items-center justify-between">
-        <h1 className="font-sans text-[20px] uppercase text-[#FDFDFF]">{id ? "Edit Location" : "Add Location"}</h1>
+        <h1 className="font-sans text-[20px] uppercase text-[#E4E4E7]">{id ? "Edit Location" : "Add Location"}</h1>
         <DashboardToolbarButton variant="primary" disabled={busy} onClick={() => void save()}>
           {id ? "Save Changes" : "Save Location"}
         </DashboardToolbarButton>
       </div>
-      <section className="rounded-xl border border-[#2D2D30] bg-[#141414] p-4">
-        <h2 className="mb-3 font-sans text-[12px] uppercase text-[#FDFDFF]">Location details</h2>
+      <section className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
+        <h2 className="mb-3 font-sans text-[13px] uppercase text-[#E4E4E7]">Location details</h2>
         <div className="grid gap-3 md:grid-cols-3">
           <Field label="Location name *"><input className={field} value={form.name} onChange={(e) => set("name", e.target.value)} /></Field>
           <Field label="Type *">
@@ -154,8 +154,8 @@ export function LocationFormPage({ id }: { id?: string }) {
           <Field label="State"><input className={field} value={form.state} onChange={(e) => set("state", e.target.value)} /></Field>
         </div>
       </section>
-      <section className="rounded-xl border border-[#2D2D30] bg-[#141414] p-4">
-        <h2 className="mb-3 font-sans text-[12px] uppercase text-[#FDFDFF]">Capacity and access</h2>
+      <section className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
+        <h2 className="mb-3 font-sans text-[13px] uppercase text-[#E4E4E7]">Capacity and access</h2>
         <div className="grid gap-3 md:grid-cols-3">
           <Field label="Maximum capacity"><input className={field} value={form.maxCapacity} onChange={(e) => set("maxCapacity", e.target.value)} /></Field>
           <Field label="Bay count"><input className={field} value={form.bayCount} onChange={(e) => set("bayCount", e.target.value)} /></Field>
@@ -169,28 +169,28 @@ export function LocationFormPage({ id }: { id?: string }) {
           </Field>
         </div>
       </section>
-      <section className="rounded-xl border border-[#2D2D30] bg-[#141414] p-4">
+      <section className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="font-sans text-[12px] uppercase text-[#FDFDFF]">Coordinates</h2>
-          <button type="button" className="font-sans text-[11px] uppercase text-[#8EB4FF]" onClick={useCurrent}>Use my current location</button>
+          <h2 className="font-sans text-[13px] uppercase text-[#E4E4E7]">Coordinates</h2>
+          <button type="button" className="font-sans text-[12px] uppercase text-[#8EB4FF]" onClick={useCurrent}>Use my current location</button>
         </div>
         <div className="grid gap-3 md:grid-cols-2">
           <Field label="Latitude"><input className={field} value={form.latitude} onChange={(e) => set("latitude", e.target.value)} /></Field>
           <Field label="Longitude"><input className={field} value={form.longitude} onChange={(e) => set("longitude", e.target.value)} /></Field>
         </div>
-        <button type="button" className="mt-3 font-sans text-[11px] uppercase text-[#FDFDFF]" onClick={() => setConfirm(true)}>
+        <button type="button" className="mt-3 font-sans text-[12px] uppercase text-[#E4E4E7]" onClick={() => setConfirm(true)}>
           Confirm coordinates
         </button>
       </section>
-      <section className="rounded-xl border border-[#2D2D30] bg-[#141414] p-4">
-        <h2 className="mb-3 font-sans text-[12px] uppercase text-[#FDFDFF]">Capacity notes</h2>
-        <textarea className="min-h-20 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2 font-sans text-[12px] uppercase text-[#FDFDFF]" value={form.notes} onChange={(e) => set("notes", e.target.value)} />
+      <section className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
+        <h2 className="mb-3 font-sans text-[13px] uppercase text-[#E4E4E7]">Capacity notes</h2>
+        <textarea className="min-h-20 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]" value={form.notes} onChange={(e) => set("notes", e.target.value)} />
       </section>
       {confirm ? (
         <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-md rounded-xl border border-[#2D2D30] bg-[#121212] p-5">
-            <h2 className="font-sans text-[14px] uppercase text-[#FDFDFF]">Confirm current location</h2>
-            <dl className="mt-4 space-y-2 font-sans text-[12px] uppercase">
+          <div className="w-full max-w-md rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] p-5">
+            <h2 className="font-sans text-[14px] uppercase text-[#E4E4E7]">Confirm current location</h2>
+            <dl className="mt-4 space-y-2 font-sans text-[13px] uppercase">
               <Row label="Address" value={[form.address, form.city, form.state].filter(Boolean).join(", ") || "—"} />
               <Row label="Coordinates" value={form.latitude && form.longitude ? `${form.latitude}, ${form.longitude}` : "—"} />
               <Row label="Access" value={form.accessHours || "—"} />
@@ -209,7 +209,7 @@ export function LocationFormPage({ id }: { id?: string }) {
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block font-sans text-[10px] uppercase text-[#959597]">{label}</span>
+      <span className="mb-1 block font-sans text-[12px] uppercase text-[#71717B]">{label}</span>
       {children}
     </label>
   );
@@ -218,8 +218,8 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between gap-3">
-      <dt className="text-[#959597]">{label}</dt>
-      <dd className="text-[#FDFDFF]">{value}</dd>
+      <dt className="text-[#71717B]">{label}</dt>
+      <dd className="text-[#E4E4E7]">{value}</dd>
     </div>
   );
 }

@@ -214,7 +214,7 @@ export function RepairRequestsPage() {
         id: "code",
         header: "RR#",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#8B9BB4]">
+          <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
             {row.code}
           </span>
         ),
@@ -224,10 +224,10 @@ export function RepairRequestsPage() {
         header: "Asset",
         cell: (row) => (
           <div className="max-w-[160px]">
-            <div className="truncate font-sans text-[11px] uppercase text-[#FDFDFF]">
+            <div className="truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
               {row.assetCode}
             </div>
-            <div className="truncate font-sans text-[10px] uppercase text-[#959597]">
+            <div className="truncate font-sans text-[12px] uppercase text-[#71717B]">
               {row.assetLabel}
             </div>
           </div>
@@ -237,7 +237,7 @@ export function RepairRequestsPage() {
         id: "truck",
         header: "Parent Truck",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.parentTruck ?? "—"}
           </span>
         ),
@@ -246,7 +246,7 @@ export function RepairRequestsPage() {
         id: "issue",
         header: "Issue",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.issue}
           </span>
         ),
@@ -264,7 +264,7 @@ export function RepairRequestsPage() {
         id: "vendor",
         header: "Vendor",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.vendor ?? "—"}
           </span>
         ),
@@ -273,7 +273,7 @@ export function RepairRequestsPage() {
         id: "reported",
         header: "Reported By",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.reportedBy ?? row.assignedName ?? "—"}
           </span>
         ),
@@ -284,7 +284,7 @@ export function RepairRequestsPage() {
         cell: (row) => (
           <span
             className={cn(
-              "font-sans text-[11px] uppercase",
+              "font-sans text-[12px] uppercase",
               row.overdueVsEta ? "text-[#FFBBCA]" : "text-[#C8C8C8]",
             )}
           >
@@ -296,7 +296,7 @@ export function RepairRequestsPage() {
         id: "days",
         header: "Days Open",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.daysOpen ?? "—"}
           </span>
         ),
@@ -398,7 +398,7 @@ export function RepairRequestsPage() {
   }
 
   return (
-    <div className="space-y-4 bg-shell p-3 sm:space-y-5 sm:p-5">
+    <div className="space-y-5 bg-[#09090B] p-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>
           {kpi.map((cell) => {
@@ -413,7 +413,7 @@ export function RepairRequestsPage() {
                 onClick={() => key && applyStatusFilter(key)}
                 className={cn(
                   "text-left transition-colors",
-                  active && "border-b-2 border-[#FDFDFF]",
+                  active && "border-b-2 border-[#E4E4E7]",
                 )}
               >
                 <DashboardStatCell {...cell} />
@@ -424,21 +424,21 @@ export function RepairRequestsPage() {
       </DashboardStatGrid>
 
       {workflow.length ? (
-        <section className="overflow-x-auto rounded-xl border border-[#2D2D30] bg-panel p-3 sm:p-4">
-          <p className="mb-3 font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#959597]">
+        <section className="overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-panel p-3 sm:p-4">
+          <p className="mb-3 font-sans text-[13px] font-normal uppercase text-[#71717B]">
             Workflow
           </p>
           <div className="flex min-w-max gap-3">
             {workflow.map((col) => (
               <div
                 key={col.status}
-                className="w-[160px] shrink-0 rounded-lg border border-[#2D2D30] bg-[#141414] p-2"
+                className="w-[160px] shrink-0 rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-2"
               >
                 <div className="mb-2 flex items-center justify-between">
-                  <span className="font-sans text-[10px] uppercase text-[#FDFDFF]">
+                  <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                     {col.statusLabel}
                   </span>
-                  <span className="font-sans text-[10px] uppercase text-[#959597]">
+                  <span className="font-sans text-[12px] uppercase text-[#71717B]">
                     {col.count}
                   </span>
                 </div>
@@ -446,12 +446,12 @@ export function RepairRequestsPage() {
                   {col.items.slice(0, 4).map((item) => (
                     <div
                       key={item.id}
-                      className="rounded border border-[#2D2D30] px-2 py-1.5"
+                      className="rounded border-[0.5px] border-[#27272A] px-2 py-1.5"
                     >
-                      <p className="font-sans text-[9px] uppercase text-[#8B9BB4]">
+                      <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                         {item.code}
                       </p>
-                      <p className="truncate font-sans text-[9px] uppercase text-[#C8C8C8]">
+                      <p className="truncate font-sans text-[12px] uppercase text-[#C8C8C8]">
                         {item.assetLabel}
                       </p>
                     </div>
@@ -506,7 +506,7 @@ export function RepairRequestsPage() {
               onDirectionChange={setSortDirection}
               showDirectionInTrigger={false}
             />
-            <span className="hidden font-sans text-[10px] uppercase text-[#959597] sm:inline">
+            <span className="hidden font-sans text-[12px] uppercase text-[#71717B] sm:inline">
               Urgent rows stay pinned
             </span>
             <DashboardExportMenu
@@ -528,9 +528,9 @@ export function RepairRequestsPage() {
       />
 
       {statusFilter ? (
-        <div className="flex flex-wrap items-center gap-2 font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+        <div className="flex flex-wrap items-center gap-2 font-sans text-[12px] uppercase text-[#71717B]">
           <span>Filtered by:</span>
-          <span className="inline-flex items-center gap-1.5 rounded-md border border-[#3E3E3E] bg-[#1A1A1A] px-2 py-1 text-[#FDFDFF]">
+          <span className="inline-flex items-center gap-1.5 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2 py-1 text-[#E4E4E7]">
             {statusFilter.replace(/_/g, " ")}
             <button type="button" onClick={clearStatusFilter} aria-label="Clear">
               ×
@@ -538,7 +538,7 @@ export function RepairRequestsPage() {
           </span>
           <button
             type="button"
-            className="text-[#8B9BB4] underline underline-offset-2"
+            className="text-[#A1A1AA] underline underline-offset-2"
             onClick={clearStatusFilter}
           >
             Clear Filter
@@ -649,7 +649,7 @@ export function RepairRequestsPage() {
           value={bulkValue}
           onChange={(event) => setBulkValue(event.target.value)}
           placeholder={bulkKind === "eta" ? "JUN 21" : "Vendor name"}
-          className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[12px] uppercase text-[#FDFDFF] outline-none"
+          className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
         />
       </DashboardModal>
       <DashboardModal
@@ -672,13 +672,13 @@ export function RepairRequestsPage() {
         }
       >
         <label className="block">
-          <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+          <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
             {modalTitle}
           </span>
           <input
             value={modalValue}
             onChange={(e) => setModalValue(e.target.value)}
-            className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+            className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
           />
         </label>
       </DashboardModal>

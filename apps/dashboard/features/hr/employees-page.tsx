@@ -196,7 +196,7 @@ function certTone(tone: string) {
   if (t === "none") return "border-[#22C55E]/50 text-[#22C55E]";
   if (t === "warning") return "border-[#E8C47C]/50 text-[#E8C47C]";
   if (t === "error") return "border-[#FF6B6B]/50 text-[#FF6B6B]";
-  return "border-[#5A5A5A] text-[#959597]";
+  return "border-[#3F3F46] text-[#71717B]";
 }
 
 function bbsTone(bbs: string) {
@@ -204,7 +204,7 @@ function bbsTone(bbs: string) {
   if (b === "SUBMITTED") return "border-[#22C55E]/50 text-[#22C55E]";
   if (b === "PENDING") return "border-[#E8C47C]/50 text-[#E8C47C]";
   if (b === "MISSING") return "border-[#FF6B6B]/50 text-[#FF6B6B]";
-  return "border-[#5A5A5A] text-[#959597]";
+  return "border-[#3F3F46] text-[#71717B]";
 }
 
 function Toggle({
@@ -222,7 +222,7 @@ function Toggle({
       onClick={() => onChange(!checked)}
       className={cn(
         "relative h-6 w-11 rounded-full transition-colors",
-        checked ? "bg-[#22C55E]" : "bg-[#3E3E3E]",
+        checked ? "bg-[#22C55E]" : "bg-[#27272A]",
       )}
     >
       <span
@@ -248,13 +248,13 @@ function FieldSelect({
 }) {
   return (
     <label className="flex items-center justify-between gap-3 py-2.5">
-      <span className="shrink-0 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <span className="shrink-0 font-sans text-[12px] uppercase text-[#E4E4E7]">
         {label}
       </span>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-9 min-w-[140px] max-w-[180px] appearance-none rounded-lg border-0 bg-[#2A2A2A] px-3 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none"
+        className="h-9 min-w-[140px] max-w-[180px] appearance-none rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
       >
         {options.map((o) => (
           <option key={o.value || o.label} value={o.value}>
@@ -569,10 +569,10 @@ export function EmployeesPage() {
             className="min-w-0 text-left"
             onClick={() => router.push(`/hr/employees/${row.id}`)}
           >
-            <p className="truncate font-sans text-[12px] font-[510] uppercase text-[#FDFDFF]">
+            <p className="truncate font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
               {row.name}
             </p>
-            <span className="mt-0.5 inline-block font-sans text-[11px] uppercase text-[#60A5FA] underline">
+            <span className="mt-0.5 inline-block font-sans text-[12px] uppercase text-[#60A5FA] underline">
               {row.code}
             </span>
           </button>
@@ -583,7 +583,7 @@ export function EmployeesPage() {
         header: "Role",
         className: "min-w-[120px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.roleTitle}
           </span>
         ),
@@ -595,7 +595,7 @@ export function EmployeesPage() {
         cell: (row) => (
           <span
             className={cn(
-              "inline-flex rounded-full border px-2.5 py-1 font-sans text-[10px] font-[510] uppercase",
+              "inline-flex rounded-full border-[0.5px] px-2.5 py-1 font-sans text-[12px] font-normal uppercase",
               statusTone(row.status),
             )}
           >
@@ -608,7 +608,7 @@ export function EmployeesPage() {
         header: "Supervisor",
         className: "min-w-[110px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.supervisor?.name ?? "—"}
           </span>
         ),
@@ -618,7 +618,7 @@ export function EmployeesPage() {
         header: "Assigned Truck",
         className: "min-w-[110px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.assignedTruck ?? "Unassigned"}
           </span>
         ),
@@ -628,7 +628,7 @@ export function EmployeesPage() {
         header: "Hours This Cycl",
         className: "min-w-[110px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase tabular-nums text-[#FDFDFF]">
+          <span className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
             {row.hoursThisCycle.toFixed(1)} Hrs
           </span>
         ),
@@ -640,7 +640,7 @@ export function EmployeesPage() {
         cell: (row) => (
           <span
             className={cn(
-              "inline-flex rounded-full border px-2.5 py-1 font-sans text-[10px] font-[510] uppercase",
+              "inline-flex rounded-full border-[0.5px] px-2.5 py-1 font-sans text-[12px] font-normal uppercase",
               certTone(row.certExpiringTone),
             )}
           >
@@ -655,7 +655,7 @@ export function EmployeesPage() {
         cell: (row) => (
           <span
             className={cn(
-              "inline-flex rounded-full border px-2.5 py-1 font-sans text-[10px] font-[510] uppercase",
+              "inline-flex rounded-full border-[0.5px] px-2.5 py-1 font-sans text-[12px] font-normal uppercase",
               bbsTone(row.bbsThisWeek),
             )}
           >
@@ -671,7 +671,7 @@ export function EmployeesPage() {
           <button
             type="button"
             aria-label="Row actions"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#959597] hover:bg-white/5 hover:text-[#FDFDFF]"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#71717B] hover:bg-[#27272A] hover:text-[#E4E4E7]"
             onClick={(e) => {
               e.stopPropagation();
               rowMenuRef.current = e.currentTarget;
@@ -689,7 +689,7 @@ export function EmployeesPage() {
   const rowMenu = rows.find((r) => r.id === rowMenuId) ?? null;
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
           <DashboardStatCell
@@ -754,14 +754,14 @@ export function EmployeesPage() {
       ) : (
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[200px] flex-1 sm:max-w-[280px]">
-          <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#959597]">
+          <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#71717B]">
             <SearchIcon />
           </span>
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search Name, Employee ID, E…"
-            className="h-9 w-full rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] pr-3 pl-9 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none placeholder:text-[#5A5A5A]"
+            className="h-9 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] pr-3 pl-9 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]"
           />
         </div>
         <DashboardToolbarButton
@@ -930,7 +930,7 @@ export function EmployeesPage() {
           </div>
         }
       >
-        <div className="divide-y divide-[#2D2D30] px-1">
+        <div className="divide-y divide-[#27272A] px-1">
           <FieldSelect
             label="Status"
             value={draftFilters.status}
@@ -976,7 +976,7 @@ export function EmployeesPage() {
             }
           />
           <label className="flex items-center justify-between gap-3 py-2.5">
-            <span className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+            <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
               Certification Expiring Within N Days
             </span>
             <input
@@ -987,11 +987,11 @@ export function EmployeesPage() {
                   certExpiringWithinDays: e.target.value,
                 }))
               }
-              className="h-9 w-[100px] rounded-lg border-0 bg-[#2A2A2A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+              className="h-9 w-[100px] rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
             />
           </label>
           <label className="flex items-center justify-between gap-3 py-2.5">
-            <span className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+            <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
               Available On A Date
             </span>
             <input
@@ -1003,11 +1003,11 @@ export function EmployeesPage() {
                   availableOnDate: e.target.value,
                 }))
               }
-              className="h-9 rounded-lg border-0 bg-[#2A2A2A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+              className="h-9 rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
             />
           </label>
           <label className="flex items-center justify-between gap-3 py-2.5">
-            <span className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+            <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
               Has Open Time Edit
             </span>
             <Toggle
@@ -1018,7 +1018,7 @@ export function EmployeesPage() {
             />
           </label>
           <label className="flex items-center justify-between gap-3 py-2.5">
-            <span className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+            <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
               Missing BBS
             </span>
             <Toggle

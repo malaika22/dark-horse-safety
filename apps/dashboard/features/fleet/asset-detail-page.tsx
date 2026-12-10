@@ -83,13 +83,13 @@ export function AssetDetailPage({ code }: { code: string }) {
   }
 
   return (
-    <div className="space-y-4 bg-shell p-3 sm:p-5">
+    <div className="space-y-4 bg-shell p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <span className="rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2 font-sans text-[12px] uppercase text-[#FDFDFF]">{asset.name} · {asset.assetCode}</span>
-          <button type="button" disabled={!prev} onClick={() => prev && router.push(`/fleet/assets/${encodeURIComponent(prev)}`)} className="rounded border border-[#2D2D30] px-2 py-1 text-[#FDFDFF] disabled:opacity-40">‹</button>
-          <span className="font-sans text-[11px] uppercase text-[#959597]">{index + 1} of {detail.peers.length}</span>
-          <button type="button" disabled={!next} onClick={() => next && router.push(`/fleet/assets/${encodeURIComponent(next)}`)} className="rounded border border-[#2D2D30] px-2 py-1 text-[#FDFDFF] disabled:opacity-40">›</button>
+          <span className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]">{asset.name} · {asset.assetCode}</span>
+          <button type="button" disabled={!prev} onClick={() => prev && router.push(`/fleet/assets/${encodeURIComponent(prev)}`)} className="rounded border-[0.5px] border-[#27272A] px-2 py-1 text-[#E4E4E7] disabled:opacity-40">‹</button>
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">{index + 1} of {detail.peers.length}</span>
+          <button type="button" disabled={!next} onClick={() => next && router.push(`/fleet/assets/${encodeURIComponent(next)}`)} className="rounded border-[0.5px] border-[#27272A] px-2 py-1 text-[#E4E4E7] disabled:opacity-40">›</button>
         </div>
         <div className="flex items-center gap-2">
           <DashboardRowActionMenu
@@ -113,10 +113,10 @@ export function AssetDetailPage({ code }: { code: string }) {
         </div>
       </div>
 
-      <section className="grid gap-4 rounded-xl border border-[#2D2D30] bg-[#141414] p-4 lg:grid-cols-[1fr_180px]">
+      <section className="grid gap-4 rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4 lg:grid-cols-[1fr_180px]">
         <div>
-          <h1 className="font-sans text-[20px] uppercase text-[#FDFDFF]">{asset.name}</h1>
-          <div className="mt-3 grid gap-3 font-sans text-[11px] uppercase text-[#C8C8C8] sm:grid-cols-4">
+          <h1 className="font-sans text-[20px] uppercase text-[#E4E4E7]">{asset.name}</h1>
+          <div className="mt-3 grid gap-3 font-sans text-[12px] uppercase text-[#C8C8C8] sm:grid-cols-4">
             <Info label="Serial" value={asset.serial || "—"} />
             <Info label="Location" value={asset.checkedOutTo ? `Checked out · ${asset.checkedOutTo}` : "On parent truck"} />
             <Info label="Home" value={asset.home || "—"} />
@@ -126,13 +126,13 @@ export function AssetDetailPage({ code }: { code: string }) {
         <div className="text-right">
           <div className="font-sans text-[28px] text-[#7DCEA0]">{score}%</div>
           <DashboardBadge variant={score >= 85 ? "success" : "warning"}>{asset.status || "READY"}</DashboardBadge>
-          <p className="mt-1 font-sans text-[10px] uppercase text-[#959597]">Equal-weight average</p>
+          <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">Equal-weight average</p>
         </div>
       </section>
 
       <div className="flex flex-wrap gap-2">
         {TABS.map((item) => (
-          <button key={item} type="button" onClick={() => setTab(item)} className={`rounded-full px-3 py-1 font-sans text-[10px] uppercase ${tab === item ? "bg-[#FDFDFF] text-[#121212]" : "bg-[#1A1A1A] text-[#C8C8C8]"}`}>
+          <button key={item} type="button" onClick={() => setTab(item)} className={`rounded-full px-3 py-1 font-sans text-[12px] uppercase ${tab === item ? "bg-[#E4E4E7] text-[#09090B]" : "bg-[#18181B] text-[#C8C8C8]"}`}>
             {item}
             {item === "HISTORY" ? ` ${record.history.length}` : ""}
             {item === "MOVEMENT" ? ` ${record.movements.length}` : ""}
@@ -144,9 +144,9 @@ export function AssetDetailPage({ code }: { code: string }) {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
-        <section className="rounded-xl border border-[#2D2D30] bg-[#141414] p-4">
+        <section className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
           {tab === "OVERVIEW" ? (
-            <div className="grid gap-4 font-sans text-[12px] uppercase text-[#C8C8C8] sm:grid-cols-3">
+            <div className="grid gap-4 font-sans text-[13px] uppercase text-[#C8C8C8] sm:grid-cols-3">
               <Info label="Category" value={asset.category || asset.equipmentType} />
               <Info label="Type" value={asset.kind} />
               <Info label="Status" value={asset.status} />
@@ -158,7 +158,7 @@ export function AssetDetailPage({ code }: { code: string }) {
             </div>
           ) : null}
           {tab === "CALIBRATION & DATES" ? (
-            <div className="grid gap-4 font-sans text-[12px] uppercase text-[#C8C8C8] sm:grid-cols-3">
+            <div className="grid gap-4 font-sans text-[13px] uppercase text-[#C8C8C8] sm:grid-cols-3">
               <Info label="Last calibration" value={shortDate(record.calibrationDate)} />
               <Info label="Next due" value={shortDate(record.nextCalibrationDue)} />
               <Info label="Result" value={asset.calibration} />
@@ -178,23 +178,23 @@ export function AssetDetailPage({ code }: { code: string }) {
             <div className="space-y-3">
               <Rows empty="No notes yet." rows={record.notes.map((row) => ({ title: row.text, meta: shortDate(row.at) }))} />
               <div className="flex gap-2">
-                <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="Add a note" className="h-10 flex-1 rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[12px] uppercase text-[#FDFDFF]" />
+                <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="Add a note" className="h-10 flex-1 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7]" />
                 <DashboardToolbarButton variant="primary" onClick={() => void saveNote()}>Save note</DashboardToolbarButton>
               </div>
             </div>
           ) : null}
         </section>
-        <aside className="rounded-xl border border-[#2D2D30] bg-[#141414] p-4">
-          <h2 className="mb-3 font-sans text-[12px] uppercase text-[#FDFDFF]">Health / readiness</h2>
+        <aside className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
+          <h2 className="mb-3 font-sans text-[13px] uppercase text-[#E4E4E7]">Health / readiness</h2>
           <div className="space-y-3">
             {record.health.map((row) => (
               <div key={row.label}>
-                <div className="mb-1 flex justify-between font-sans text-[10px] uppercase text-[#C8C8C8]"><span>{row.label}</span><span>{row.value}%</span></div>
-                <div className="h-1.5 overflow-hidden rounded-full bg-[#2A2A2A]"><div className="h-full bg-[#3DDC97]" style={{ width: `${row.value}%` }} /></div>
+                <div className="mb-1 flex justify-between font-sans text-[12px] uppercase text-[#C8C8C8]"><span>{row.label}</span><span>{row.value}%</span></div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-[#18181B]"><div className="h-full bg-[#3DDC97]" style={{ width: `${row.value}%` }} /></div>
               </div>
             ))}
           </div>
-          <p className="mt-3 font-sans text-[10px] uppercase text-[#959597]">Equal-weight average · {record.weighted}%</p>
+          <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">Equal-weight average · {record.weighted}%</p>
           <DashboardToolbarButton className="mt-4" onClick={() => setAction(asset.checkedOutTo ? "checkin" : "checkout")}>
             {asset.checkedOutTo ? `Check in from ${asset.checkedOutTo}` : "Check out"}
           </DashboardToolbarButton>
@@ -213,7 +213,7 @@ export function AssetDetailPage({ code }: { code: string }) {
   );
 }
 
-const fieldClass = "mt-1 h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[12px] uppercase text-[#FDFDFF]";
+const fieldClass = "mt-1 h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7]";
 
 function AssetActionModal({
   action, detail, people, places, onClose, onDone,
@@ -357,21 +357,21 @@ function AssetActionModal({
         </div>
       }
     >
-      <p className="mb-3 font-sans text-[12px] uppercase text-[#FDFDFF]">{asset.name} · {asset.assetCode}{asset.home ? ` · ${asset.home}` : ""}</p>
+      <p className="mb-3 font-sans text-[13px] uppercase text-[#E4E4E7]">{asset.name} · {asset.assetCode}{asset.home ? ` · ${asset.home}` : ""}</p>
       {action === "checkout" || action === "checkin" || action === "cal" ? (
-        <label className="mb-3 block font-sans text-[10px] uppercase text-[#959597]">{action === "checkin" ? "Returned by" : action === "cal" ? "Completed by" : "Checked out to"}
+        <label className="mb-3 block font-sans text-[12px] uppercase text-[#71717B]">{action === "checkin" ? "Returned by" : action === "cal" ? "Completed by" : "Checked out to"}
           <input className={fieldClass} list="asset-action-people" value={person} onChange={(e) => setPerson(e.target.value)} />
           <datalist id="asset-action-people">{people.map((name) => <option key={name} value={name} />)}</datalist>
         </label>
       ) : null}
       {action === "checkout" ? (
         <div className="mb-3 grid gap-3 sm:grid-cols-2">
-          <label className="font-sans text-[10px] uppercase text-[#959597]">Work order<input className={fieldClass} value={reference} onChange={(e) => setReference(e.target.value)} /></label>
-          <label className="font-sans text-[10px] uppercase text-[#959597]">Due back<input type="date" className={fieldClass} value={due} onChange={(e) => setDue(e.target.value)} /></label>
+          <label className="font-sans text-[12px] uppercase text-[#71717B]">Work order<input className={fieldClass} value={reference} onChange={(e) => setReference(e.target.value)} /></label>
+          <label className="font-sans text-[12px] uppercase text-[#71717B]">Due back<input type="date" className={fieldClass} value={due} onChange={(e) => setDue(e.target.value)} /></label>
         </div>
       ) : null}
       {action === "checkin" ? (
-        <label className="mb-3 block font-sans text-[10px] uppercase text-[#959597]">Return to
+        <label className="mb-3 block font-sans text-[12px] uppercase text-[#71717B]">Return to
           <select className={fieldClass} value={destination} onChange={(e) => setDestination(e.target.value)}>
             {places.map((place) => <option key={place} value={place}>{place}</option>)}
           </select>
@@ -379,8 +379,8 @@ function AssetActionModal({
       ) : null}
       {action === "cal" ? (
         <div className="mb-3 grid gap-3 sm:grid-cols-2">
-          <label className="font-sans text-[10px] uppercase text-[#959597]">Date and time<input type="datetime-local" className={fieldClass} value={when} onChange={(e) => setWhen(e.target.value)} /></label>
-          <label className="font-sans text-[10px] uppercase text-[#959597]">Result
+          <label className="font-sans text-[12px] uppercase text-[#71717B]">Date and time<input type="datetime-local" className={fieldClass} value={when} onChange={(e) => setWhen(e.target.value)} /></label>
+          <label className="font-sans text-[12px] uppercase text-[#71717B]">Result
             <select className={fieldClass} value={result} onChange={(e) => setResult(e.target.value)}>
               <option value="PASS">PASS</option>
               <option value="PASS_WITH_ADJUSTMENT">PASS WITH ADJUSTMENT</option>
@@ -390,34 +390,34 @@ function AssetActionModal({
         </div>
       ) : null}
       {action === "oos" || action === "missing" || action === "retire" || action === "checkin" ? (
-        <label className="mb-3 block font-sans text-[10px] uppercase text-[#959597]">{action === "checkin" ? "Condition on return" : "Reason"}
+        <label className="mb-3 block font-sans text-[12px] uppercase text-[#71717B]">{action === "checkin" ? "Condition on return" : "Reason"}
           <input className={fieldClass} value={reason} onChange={(e) => setReason(e.target.value)} />
         </label>
       ) : null}
       {action === "oos" ? (
-        <label className="mb-3 flex items-center gap-2 font-sans text-[12px] uppercase text-[#FDFDFF]">
+        <label className="mb-3 flex items-center gap-2 font-sans text-[13px] uppercase text-[#E4E4E7]">
           <input type="checkbox" checked={createRepair} onChange={(e) => setCreateRepair(e.target.checked)} />
           Create a repair request from this reason
         </label>
       ) : null}
       {action === "missing" ? (
-        <p className="mb-3 font-sans text-[11px] uppercase text-[#E8C547]">
+        <p className="mb-3 font-sans text-[12px] uppercase text-[#E8C547]">
           Replacement value on the asset record: {asset.replacementValue == null ? "not stored" : `$${asset.replacementValue.toLocaleString()}`}
         </p>
       ) : null}
       {action === "retire" ? (
-        <p className="mb-3 font-sans text-[11px] uppercase text-[#E8C547]">Admin only. This removes the asset from active inventory and cannot be reversed.</p>
+        <p className="mb-3 font-sans text-[12px] uppercase text-[#E8C547]">Admin only. This removes the asset from active inventory and cannot be reversed.</p>
       ) : null}
-      <label className="block font-sans text-[10px] uppercase text-[#959597]">Notes
+      <label className="block font-sans text-[12px] uppercase text-[#71717B]">Notes
         <textarea className={fieldClass} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
       </label>
       {error ? (
-        <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-[#FF4D4D] bg-[#3A1717] px-3 py-2">
-          <p className="font-sans text-[12px] uppercase text-[#FF8A9A]">{error}</p>
+        <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border-[0.5px] border-[#FF4D4D] bg-[#3A1717] px-3 py-2">
+          <p className="font-sans text-[13px] uppercase text-[#FF8A9A]">{error}</p>
           <DashboardToolbarButton disabled={busy} onClick={() => void submit()}>Retry</DashboardToolbarButton>
         </div>
       ) : null}
-      {success ? <p className="mt-3 rounded-lg border border-[#2F6B45] bg-[#13281C] px-3 py-2 font-sans text-[12px] uppercase text-[#7DCEA0]">{success}</p> : null}
+      {success ? <p className="mt-3 rounded-lg border-[0.5px] border-[#2F6B45] bg-[#13281C] px-3 py-2 font-sans text-[13px] uppercase text-[#7DCEA0]">{success}</p> : null}
     </DashboardModal>
   );
 }
@@ -425,23 +425,23 @@ function AssetActionModal({
 function Info({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <div className="text-[10px] text-[#959597]">{label}</div>
-      <div className="mt-1 text-[#FDFDFF]">{value}</div>
+      <div className="text-[12px] text-[#71717B]">{label}</div>
+      <div className="mt-1 text-[#E4E4E7]">{value}</div>
     </div>
   );
 }
 
 function Rows({ rows, empty }: { rows: Array<{ title: string; meta: string; href?: string }>; empty: string }) {
-  if (!rows.length) return <p className="font-sans text-[12px] uppercase text-[#959597]">{empty}</p>;
+  if (!rows.length) return <p className="font-sans text-[13px] uppercase text-[#71717B]">{empty}</p>;
   return (
-    <div className="divide-y divide-[#2D2D30]">
+    <div className="divide-y divide-[#27272A]">
       {rows.map((row) => (
         <div key={`${row.title}-${row.meta}`} className="flex items-center justify-between gap-3 py-2">
           <div>
-            <div className="font-sans text-[12px] uppercase text-[#FDFDFF]">{row.title}</div>
-            <div className="font-sans text-[10px] uppercase text-[#959597]">{row.meta}</div>
+            <div className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.title}</div>
+            <div className="font-sans text-[12px] uppercase text-[#71717B]">{row.meta}</div>
           </div>
-          {row.href ? <a className="font-sans text-[10px] uppercase text-[#8EB4FF]" href={row.href}>Open</a> : null}
+          {row.href ? <a className="font-sans text-[12px] uppercase text-[#8EB4FF]" href={row.href}>Open</a> : null}
         </div>
       ))}
     </div>

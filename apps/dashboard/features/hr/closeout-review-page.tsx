@@ -113,7 +113,7 @@ function LockIcon() {
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <p className="mb-2 font-sans text-[10px] font-[510] uppercase tracking-[-0.02em] text-[#959597]">
+    <p className="mb-2 font-sans text-[12px] font-normal uppercase text-[#71717B]">
       {children}
     </p>
   );
@@ -278,7 +278,7 @@ export function CloseoutReviewPage() {
 
   if (loading && overview.pending.length === 0) {
     return (
-      <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+      <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
         <OpsLoadingListState rows={5} />
       </div>
     );
@@ -286,16 +286,16 @@ export function CloseoutReviewPage() {
 
   if (loadError && overview.pending.length === 0) {
     return (
-      <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+      <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
         <OpsLoadFailedState description={loadError} onRetry={() => refresh()} />
       </div>
     );
   }
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="font-sans text-[18px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF] md:text-[22px]">
+        <h1 className="font-sans text-[18px] font-[590] uppercase text-[#E4E4E7] md:text-[22px]">
           Closeout Review
         </h1>
       </div>
@@ -327,9 +327,9 @@ export function CloseoutReviewPage() {
         <OpsAllCloseoutsReviewedState />
       ) : (
         <div className="grid gap-4 lg:grid-cols-[minmax(260px,320px)_minmax(0,1fr)]">
-          <aside className="rounded-xl border border-[#2D2D30] bg-panel">
-            <div className="border-b border-[#2A2A2A] px-3 py-3">
-              <p className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#959597]">
+          <aside className="rounded-lg border-[0.5px] border-[#27272A] bg-panel">
+            <div className="border-b-[0.5px] border-[#18181B] px-3 py-3">
+              <p className="font-sans text-[12px] font-normal uppercase text-[#71717B]">
                 {overview.pendingCount} Closeout
                 {overview.pendingCount === 1 ? "" : "s"} Pending Review
               </p>
@@ -349,7 +349,7 @@ export function CloseoutReviewPage() {
             </ul>
           </aside>
 
-          <section className="rounded-xl border border-[#2D2D30] bg-panel">
+          <section className="rounded-lg border-[0.5px] border-[#27272A] bg-panel">
             {alreadyActioned ? (
               <div className="p-4 sm:p-5">
                 <OpsAlreadyActionedState
@@ -396,26 +396,26 @@ function CloseoutListRow({
         type="button"
         onClick={onSelect}
         className={cn(
-          "flex w-full items-start gap-2 border-b border-[#2A2A2A] px-3 py-3 text-left transition-colors",
+          "flex w-full items-start gap-2 border-b-[0.5px] border-[#18181B] px-3 py-3 text-left transition-colors",
           selected
-            ? "border-l-2 border-l-[#C4A35A] bg-[#1A1814]"
+            ? "border-l-2 border-l-[#CAC897] bg-[#1A1814]"
             : "border-l-2 border-l-transparent hover:bg-[#161616]",
         )}
       >
         <div className="min-w-0 flex-1">
-          <p className="truncate font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <p className="truncate font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
             {item.workOrderCode} · {item.customerShort}
           </p>
-          <p className="mt-1 font-sans text-[10px] uppercase text-[#959597]">
+          <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
             {item.technician}
           </p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
-          <span className="font-sans text-[9px] uppercase text-[#6F6F72]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             {item.ageLabel}
           </span>
           {item.flagCount > 0 ? (
-            <span className="inline-flex items-center gap-1 rounded-md bg-[#3B2020] px-1.5 py-0.5 font-sans text-[9px] font-[510] text-[#E8A0A0]">
+            <span className="inline-flex items-center gap-1 rounded-md bg-[#3B2020] px-1.5 py-0.5 font-sans text-[12px] font-normal text-[#E8A0A0]">
               <WarnIcon />
               {item.flagCount}
             </span>
@@ -443,10 +443,10 @@ function CloseoutDetailPanel({
     <div className="flex min-h-full flex-col">
       <div className="space-y-5 p-4 sm:p-5">
         <div>
-          <h2 className="font-sans text-[14px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <h2 className="font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">
             {detail.headerLabel}
           </h2>
-          <p className="mt-2 font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+          <p className="mt-2 font-sans text-[12px] uppercase text-[#71717B]">
             Service date: {detail.serviceDateLabel} · Submitted by:{" "}
             {detail.submittedBy} · Submitted: {detail.submittedAtLabel}
           </p>
@@ -454,7 +454,7 @@ function CloseoutDetailPanel({
 
         {detail.flags.length > 0 ? (
           <div>
-            <div className="mb-2 flex items-center gap-2 text-[#C4A35A]">
+            <div className="mb-2 flex items-center gap-2 text-[#CAC897]">
               <WarnIcon />
               <SectionLabel>Auto-Flagged</SectionLabel>
             </div>
@@ -462,7 +462,7 @@ function CloseoutDetailPanel({
               {detail.flags.map((f) => (
                 <div
                   key={`${f.code}-${f.message}`}
-                  className="rounded-lg border border-[#C4A35A]/35 bg-[#2A2618] px-3 py-2.5 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#C4A35A]"
+                  className="rounded-lg border-[0.5px] border-[#CAC897]/35 bg-[#2A2618] px-3 py-2.5 font-sans text-[12px] uppercase text-[#CAC897]"
                 >
                   {f.message}
                 </div>
@@ -473,15 +473,15 @@ function CloseoutDetailPanel({
 
         <div>
           <SectionLabel>Time Summary</SectionLabel>
-          <div className="overflow-hidden rounded-lg border border-[#2A2A2A]">
+          <div className="overflow-hidden rounded-lg border-[0.5px] border-[#18181B]">
             <table className="w-full">
               <thead>
-                <tr className="border-b border-[#2A2A2A] bg-[#161616]">
+                <tr className="border-b-[0.5px] border-[#18181B] bg-[#161616]">
                   {["Technician", "Clocked", "Billable", "Non-Billable"].map(
                     (h) => (
                       <th
                         key={h}
-                        className="px-3 py-2 text-left font-sans text-[10px] font-[510] uppercase tracking-[-0.02em] text-[#6F6F72]"
+                        className="px-3 py-2 text-left font-sans text-[12px] font-normal uppercase text-[#71717B]"
                       >
                         {h}
                       </th>
@@ -493,18 +493,18 @@ function CloseoutDetailPanel({
                 {detail.timeRows.map((row) => (
                   <tr
                     key={row.technician}
-                    className="border-b border-[#2A2A2A] last:border-0"
+                    className="border-b-[0.5px] border-[#18181B] last:border-0"
                   >
-                    <td className="px-3 py-2 font-sans text-[11px] uppercase text-[#FDFDFF]">
+                    <td className="px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">
                       {row.technician}
                     </td>
-                    <td className="px-3 py-2 font-sans text-[11px] uppercase text-[#C8C8C8]">
+                    <td className="px-3 py-2 font-sans text-[12px] uppercase text-[#C8C8C8]">
                       {row.clocked.toFixed(1)} H
                     </td>
-                    <td className="px-3 py-2 font-sans text-[11px] uppercase text-[#C8C8C8]">
+                    <td className="px-3 py-2 font-sans text-[12px] uppercase text-[#C8C8C8]">
                       {row.billable.toFixed(1)} H
                     </td>
-                    <td className="px-3 py-2 font-sans text-[11px] uppercase text-[#C8C8C8]">
+                    <td className="px-3 py-2 font-sans text-[12px] uppercase text-[#C8C8C8]">
                       {row.nonBillable.toFixed(1)} H
                     </td>
                   </tr>
@@ -522,7 +522,7 @@ function CloseoutDetailPanel({
               return (
                 <div
                   key={form.name}
-                  className="flex items-center gap-2 rounded-lg border border-[#2A2A2A] bg-[#161616] px-3 py-2"
+                  className="flex items-center gap-2 rounded-lg border-[0.5px] border-[#18181B] bg-[#161616] px-3 py-2"
                 >
                   <span
                     className={cn(
@@ -530,7 +530,7 @@ function CloseoutDetailPanel({
                       ok ? "bg-[#22C55E]" : "bg-[#EF4444]",
                     )}
                   />
-                  <span className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+                  <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                     {form.name}
                   </span>
                 </div>
@@ -545,10 +545,10 @@ function CloseoutDetailPanel({
             {detail.photos.map((p) => (
               <div
                 key={p.label}
-                className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-lg border border-[#2A2A2A] bg-[#1A1A1A] text-[#6F6F72]"
+                className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] text-[#71717B]"
               >
                 <LockIcon />
-                <span className="font-sans text-[9px] uppercase">Locked</span>
+                <span className="font-sans text-[12px] uppercase">Locked</span>
               </div>
             ))}
           </div>
@@ -556,15 +556,15 @@ function CloseoutDetailPanel({
 
         <div>
           <SectionLabel>Sales Ticket</SectionLabel>
-          <div className="overflow-hidden rounded-lg border border-[#2A2A2A]">
+          <div className="overflow-hidden rounded-lg border-[0.5px] border-[#18181B]">
             <table className="w-full">
               <thead>
-                <tr className="border-b border-[#2A2A2A] bg-[#161616]">
+                <tr className="border-b-[0.5px] border-[#18181B] bg-[#161616]">
                   {["Line Item", "Hours", "Total"].map((h) => (
                     <th
                       key={h}
                       className={cn(
-                        "px-3 py-2 font-sans text-[10px] font-[510] uppercase tracking-[-0.02em] text-[#6F6F72]",
+                        "px-3 py-2 font-sans text-[12px] font-normal uppercase text-[#71717B]",
                         h === "Total" ? "text-right" : "text-left",
                       )}
                     >
@@ -577,15 +577,15 @@ function CloseoutDetailPanel({
                 {detail.salesLines.map((line) => (
                   <tr
                     key={line.item}
-                    className="border-b border-[#2A2A2A] last:border-0"
+                    className="border-b-[0.5px] border-[#18181B] last:border-0"
                   >
-                    <td className="px-3 py-2 font-sans text-[11px] uppercase text-[#FDFDFF]">
+                    <td className="px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">
                       {line.item}
                     </td>
-                    <td className="px-3 py-2 font-sans text-[11px] uppercase text-[#C8C8C8]">
+                    <td className="px-3 py-2 font-sans text-[12px] uppercase text-[#C8C8C8]">
                       {line.hoursLabel}
                     </td>
-                    <td className="px-3 py-2 text-right font-sans text-[11px] uppercase text-[#FDFDFF]">
+                    <td className="px-3 py-2 text-right font-sans text-[12px] uppercase text-[#E4E4E7]">
                       {line.totalLabel}
                     </td>
                   </tr>
@@ -593,11 +593,11 @@ function CloseoutDetailPanel({
                 <tr className="bg-[#161616]">
                   <td
                     colSpan={2}
-                    className="px-3 py-2 text-right font-sans text-[11px] font-[510] uppercase text-[#959597]"
+                    className="px-3 py-2 text-right font-sans text-[12px] font-normal uppercase text-[#71717B]"
                   >
                     Total
                   </td>
-                  <td className="px-3 py-2 text-right font-sans text-[11px] font-[590] uppercase text-[#FDFDFF]">
+                  <td className="px-3 py-2 text-right font-sans text-[12px] font-[590] uppercase text-[#E4E4E7]">
                     {detail.salesTotalLabel}
                   </td>
                 </tr>
@@ -612,20 +612,20 @@ function CloseoutDetailPanel({
             {detail.purchaseOrders.map((po) => (
               <li
                 key={po.code}
-                className="flex items-center justify-between gap-3 rounded-lg border border-[#2A2A2A] bg-[#161616] px-3 py-2.5"
+                className="flex items-center justify-between gap-3 rounded-lg border-[0.5px] border-[#18181B] bg-[#161616] px-3 py-2.5"
               >
                 <span
                   className={cn(
-                    "font-sans text-[11px] uppercase",
-                    po.overThreshold ? "text-[#C4A35A]" : "text-[#FDFDFF]",
+                    "font-sans text-[12px] uppercase",
+                    po.overThreshold ? "text-[#CAC897]" : "text-[#E4E4E7]",
                   )}
                 >
                   {po.code} · {po.label}
                 </span>
                 <span
                   className={cn(
-                    "shrink-0 font-sans text-[11px] uppercase",
-                    po.overThreshold ? "text-[#C4A35A]" : "text-[#C8C8C8]",
+                    "shrink-0 font-sans text-[12px] uppercase",
+                    po.overThreshold ? "text-[#CAC897]" : "text-[#C8C8C8]",
                   )}
                 >
                   {po.amountLabel}
@@ -636,8 +636,8 @@ function CloseoutDetailPanel({
         </div>
       </div>
 
-      <div className="mt-auto flex flex-col gap-3 border-t border-[#2A2A2A] px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-        <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+      <div className="mt-auto flex flex-col gap-3 border-t-[0.5px] border-[#18181B] px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+        <p className="font-sans text-[12px] uppercase text-[#71717B]">
           Keyboard: A = Accept · R = Return · H = Hold · ↑↓ to move
         </p>
         <div className="flex flex-wrap justify-end gap-2">

@@ -58,8 +58,8 @@ export function ToolboxTalksPage() {
   ];
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
-      <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">{summary?.month ?? 0} this month · attendance {summary?.rate ?? 0}% · {summary?.topics ?? 0} topics · {summary?.missing ?? 0} missing attendance</p>
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
+      <p className="font-sans text-[13px] uppercase text-[#71717B]">{summary?.month ?? 0} this month · attendance {summary?.rate ?? 0}% · {summary?.topics ?? 0} topics · {summary?.missing ?? 0} missing attendance</p>
       {summary ? (
         <DashboardStatGrid>
           <DashboardStatRow columns={4}>
@@ -80,11 +80,11 @@ export function ToolboxTalksPage() {
       </div>
       <div className="flex flex-wrap gap-2">
         {[["", "All"], ["missing", `Missing attendance · ${summary?.missing ?? 0}`], ["absences", `With absences · ${summary?.absences ?? 0}`], ["operator", `Required by operator · ${summary?.operator ?? 0}`], ["packet", `In compliance packet · ${summary?.packet ?? 0}`]].map(([id, label]) => (
-          <button key={label} type="button" onClick={() => setChip(id)} className={`rounded-full px-3 py-1 text-[11px] uppercase ${chip === id ? "bg-white text-black" : "bg-[#2A2A2A] text-[#FDFDFF]"}`}>{label}</button>
+          <button key={label} type="button" onClick={() => setChip(id)} className={`rounded-full px-3 py-1 text-[12px] uppercase ${chip === id ? "bg-white text-black" : "bg-[#18181B] text-[#E4E4E7]"}`}>{label}</button>
         ))}
       </div>
       <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => router.push(`/safety/toolbox-talks/${row.id}`)} />
-      <p className="text-[11px] uppercase text-[#959597]">Attendance feeds the customer compliance packet and the monthly safety report automatically</p>
+      <p className="text-[12px] uppercase text-[#71717B]">Attendance feeds the customer compliance packet and the monthly safety report automatically</p>
       <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setDraft({ topic: "", facilitator: "", sign: "" })}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => { setApplied(draft); setOpen(false); }}>Apply</DashboardToolbarButton></div>}>
         <div className="space-y-3">
           <DashboardSelectField label="Topic" value={draft.topic} onChange={(event) => setDraft({ ...draft, topic: event.target.value })} placeholder="ALL" hint="H2S · confined space · PPE · hot work · monthly." options={["H2S", "CONFINED", "PPE", "HOT WORK", "MONTHLY"].map((value) => ({ value, label: value }))} />

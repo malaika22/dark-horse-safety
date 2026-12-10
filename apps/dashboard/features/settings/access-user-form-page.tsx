@@ -84,9 +84,9 @@ export function AccessUserFormPage({ userId }: { userId?: string }) {
 
   return (
     <div className={settingsPageClass}>
-      <button type="button" onClick={() => router.push("/settings/access-control/users")} className="w-fit rounded-lg border border-white/15 px-3 py-2 text-[11px] uppercase text-[#FDFDFF]">← Cancel</button>
+      <button type="button" onClick={() => router.push("/settings/access-control/users")} className="w-fit rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] uppercase text-[#E4E4E7]">← Cancel</button>
       <SettingsPanel className="p-5">
-        <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#FDFDFF]">User details</p>
+        <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">User details</p>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           <label className={labelClass}>Full name<input className={`${fieldClass} mt-1`} value={form.name} onChange={(event) => set("name", event.target.value)} /></label>
           <label className={labelClass}>Email<input className={`${fieldClass} mt-1 normal-case`} value={form.email} onChange={(event) => set("email", event.target.value)} /></label>
@@ -109,7 +109,7 @@ export function AccessUserFormPage({ userId }: { userId?: string }) {
         </div>
       </SettingsPanel>
       <SettingsPanel className="p-5">
-        <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#FDFDFF]">Access</p>
+        <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">Access</p>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           <label className={labelClass}>Mobile app access
             <select className={`${fieldClass} mt-1`} value={form.mobileEnabled ? "ENABLED" : "DISABLED"} onChange={(event) => set("mobileEnabled", event.target.value === "ENABLED")}>
@@ -126,7 +126,7 @@ export function AccessUserFormPage({ userId }: { userId?: string }) {
           {MODULES.map((module) => {
             const on = form.modules.includes(module);
             return (
-              <button key={module} type="button" onClick={() => toggleModule(module)} className={`rounded-full px-3 py-1 font-sans text-[11px] uppercase ${on ? "bg-[#3A3A3C] text-white" : "border border-white/15 text-[#959597]"}`}>
+              <button key={module} type="button" onClick={() => toggleModule(module)} className={`rounded-full px-3 py-1 font-sans text-[12px] uppercase ${on ? "bg-[#3A3A3C] text-white" : "border-[0.5px] border-[#27272A] text-[#71717B]"}`}>
                 {module} {on ? "▾" : ""}
               </button>
             );
@@ -134,19 +134,19 @@ export function AccessUserFormPage({ userId }: { userId?: string }) {
         </div>
       </SettingsPanel>
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={() => router.push("/settings/access-control/users")} className="rounded-lg border border-white/15 px-4 py-2 text-[11px] uppercase text-[#FDFDFF]">Cancel</button>
-        <button type="button" onClick={() => void save()} className="rounded-lg bg-white px-4 py-2 text-[11px] font-[590] uppercase text-black">{editing ? "Save changes" : "Send invite"}</button>
+        <button type="button" onClick={() => router.push("/settings/access-control/users")} className="rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 text-[12px] uppercase text-[#E4E4E7]">Cancel</button>
+        <button type="button" onClick={() => void save()} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">{editing ? "Save changes" : "Send invite"}</button>
       </div>
       {sentTo ? (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 px-4">
-          <div className="w-full max-w-md rounded-xl border border-white/10 bg-[#2A2A2C] p-5">
+          <div className="w-full max-w-md rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] p-5">
             <p className="text-[#4ADE80]">✓</p>
-            <p className="mt-3 font-sans text-[13px] font-[590] uppercase tracking-[0.06em] text-[#FDFDFF]">Invite sent</p>
-            <p className="mt-3 font-sans text-[11px] uppercase leading-relaxed text-[#C8C8CC]">
+            <p className="mt-3 font-sans text-[13px] font-[590] uppercase tracking-[0.06em] text-[#E4E4E7]">Invite sent</p>
+            <p className="mt-3 font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]">
               An invite was emailed to {sentTo}. They&apos;ll set a password and MFA on first login.
             </p>
-            <div className="mt-4 flex justify-end border-t border-white/10 pt-4">
-              <button type="button" onClick={() => router.push("/settings/access-control/users")} className="rounded-full bg-white px-4 py-2 font-sans text-[11px] font-[590] uppercase text-black">Done</button>
+            <div className="mt-4 flex justify-end border-t-[0.5px] border-[#27272A] pt-4">
+              <button type="button" onClick={() => router.push("/settings/access-control/users")} className="rounded-full bg-white px-4 py-2 font-sans text-[12px] font-[590] uppercase text-black">Done</button>
             </div>
           </div>
         </div>

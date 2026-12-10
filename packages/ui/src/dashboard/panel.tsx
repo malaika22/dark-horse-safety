@@ -13,7 +13,7 @@ export function DashboardPanel({
   return (
     <div
       className={cn(
-        "rounded-xl border border-divider bg-panel",
+        "rounded-lg border-[0.5px] border-divider bg-panel",
         className,
       )}
       {...props}

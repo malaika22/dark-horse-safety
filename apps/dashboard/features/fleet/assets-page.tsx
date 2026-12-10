@@ -116,8 +116,8 @@ export function AssetsPage() {
         header: "Asset",
         cell: (row) => (
           <div>
-            <div className="text-[#FDFDFF]">{row.assetLabel}</div>
-            <div className="text-[10px] text-[#959597]">{row.assetCode}</div>
+            <div className="text-[#E4E4E7]">{row.assetLabel}</div>
+            <div className="text-[12px] text-[#71717B]">{row.assetCode}</div>
           </div>
         ),
       },
@@ -130,11 +130,11 @@ export function AssetsPage() {
         className: "min-w-[140px]",
         cell: (row) =>
           row.readiness == null ? (
-            <span className="text-[10px] uppercase text-[#959597]">Excluded</span>
+            <span className="text-[12px] uppercase text-[#71717B]">Excluded</span>
           ) : (
             <div className="flex items-center gap-2">
-              <span className="w-8 text-[#FDFDFF]">{row.readiness}%</span>
-              <span className="h-1.5 w-16 overflow-hidden rounded-full bg-[#2A2A2A]">
+              <span className="w-8 text-[#E4E4E7]">{row.readiness}%</span>
+              <span className="h-1.5 w-16 overflow-hidden rounded-full bg-[#18181B]">
                 <span className={`block h-full ${barColor(row.readiness)}`} style={{ width: `${row.readiness}%` }} />
               </span>
             </div>
@@ -230,12 +230,12 @@ export function AssetsPage() {
   }
 
   return (
-    <div className="space-y-4 bg-shell p-3 sm:space-y-5 sm:p-5">
+    <div className="space-y-5 bg-[#09090B] p-5">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="font-sans text-[18px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF] md:text-[22px]">Assets</h1>
+        <h1 className="font-sans text-[18px] font-[590] uppercase text-[#E4E4E7] md:text-[22px]">Assets</h1>
         <DashboardToolbarButton variant="primary" onClick={() => router.push("/fleet/assets/new")}>Add asset</DashboardToolbarButton>
       </div>
-      <div className="rounded-xl border border-[#2D2D30] bg-[#141414]">
+      <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414]">
         <DashboardStatRow columns={5}>
           {cells.map((cell) => {
             const key =
@@ -284,17 +284,17 @@ export function AssetsPage() {
       ) : (
         <div className="space-y-4">
           {[...groups.entries()].map(([name, rows]) => (
-            <section key={name} className="overflow-hidden rounded-xl border border-[#2D2D30]">
-              <div className="bg-[#1A1A1A] px-4 py-2 font-sans text-[11px] uppercase tracking-[0.08em] text-[#C8C8C8]">
+            <section key={name} className="overflow-hidden rounded-lg border-[0.5px] border-[#27272A]">
+              <div className="bg-[#18181B] px-4 py-2 font-sans text-[12px] uppercase tracking-[0.08em] text-[#C8C8C8]">
                 {name} · {rows.length}
               </div>
               <DashboardDataTable columns={columns} rows={rows} getRowId={(row) => row.assetCode} embedded emptyMessage="No assets" selectable selectedIds={selectedIds} onSelectedIdsChange={setSelectedIds} onRowClick={(row) => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}`)} />
             </section>
           ))}
-          {groups.size === 0 ? <p className="font-sans text-[12px] uppercase text-[#959597]">No assets match these filters.</p> : null}
+          {groups.size === 0 ? <p className="font-sans text-[13px] uppercase text-[#71717B]">No assets match these filters.</p> : null}
         </div>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-3 font-sans text-[11px] uppercase text-[#959597]">
+      <div className="flex flex-wrap items-center justify-between gap-3 font-sans text-[12px] uppercase text-[#71717B]">
         <span>
           Showing {filtered.length === 0 ? 0 : (safePage - 1) * pageSize + 1}-{Math.min(safePage * pageSize, filtered.length)} of {filtered.length}
         </span>
@@ -304,16 +304,16 @@ export function AssetsPage() {
             <select
               value={pageSize}
               onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }}
-              className="ml-2 rounded border border-[#2D2D30] bg-[#1A1A1A] px-2 py-1 text-[#FDFDFF]"
+              className="ml-2 rounded border-[0.5px] border-[#27272A] bg-[#18181B] px-2 py-1 text-[#E4E4E7]"
             >
               {[10, 25, 50].map((size) => (
                 <option key={size} value={size}>{size}</option>
               ))}
             </select>
           </label>
-          <button type="button" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)} className="rounded border border-[#2D2D30] px-2 py-1 disabled:opacity-40">Prev</button>
+          <button type="button" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)} className="rounded border-[0.5px] border-[#27272A] px-2 py-1 disabled:opacity-40">Prev</button>
           <span>{safePage} / {pages}</span>
-          <button type="button" disabled={safePage >= pages} onClick={() => setPage(safePage + 1)} className="rounded border border-[#2D2D30] px-2 py-1 disabled:opacity-40">Next</button>
+          <button type="button" disabled={safePage >= pages} onClick={() => setPage(safePage + 1)} className="rounded border-[0.5px] border-[#27272A] px-2 py-1 disabled:opacity-40">Next</button>
         </div>
       </div>
       <DashboardModal
@@ -321,12 +321,12 @@ export function AssetsPage() {
         onClose={() => setBulk(null)}
         title={bulk === "ASSIGN" ? "Assign to truck" : "Move to location"}
         footer={
-          <button type="button" disabled={!destination} onClick={() => void applyBulk()} className="rounded-lg bg-[#FDFDFF] px-4 py-2 font-sans text-[11px] uppercase text-[#121212] disabled:opacity-40">
+          <button type="button" disabled={!destination} onClick={() => void applyBulk()} className="rounded-lg bg-[#E4E4E7] px-4 py-2 font-sans text-[12px] uppercase text-[#09090B] disabled:opacity-40">
             Apply
           </button>
         }
       >
-        <select value={destination} onChange={(event) => setDestination(event.target.value)} className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[12px] uppercase text-[#FDFDFF]">
+        <select value={destination} onChange={(event) => setDestination(event.target.value)} className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7]">
           <option value="">Select</option>
           {places.filter((place) => (bulk === "ASSIGN" ? place.kind === "TRUCK" : place.kind === "LOCATION")).map((place) => (
             <option key={place.id} value={place.name}>{place.name}</option>

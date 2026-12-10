@@ -99,7 +99,7 @@ export function InspectionEditPage() {
   if (!data) {
     return (
       <div className="bg-shell p-5">
-        <p className="mb-3 font-sans text-[12px] uppercase text-[#959597]">
+        <p className="mb-3 font-sans text-[13px] uppercase text-[#71717B]">
           Inspection not found.
         </p>
         <DashboardToolbarButton onClick={() => router.push("/fleet/inspections")}>
@@ -112,8 +112,8 @@ export function InspectionEditPage() {
   const canSave = Boolean(reason.trim() && details.trim());
 
   return (
-    <div className="space-y-4 bg-shell p-3 sm:space-y-5 sm:p-6">
-      <div className="rounded-xl border border-[#E68A00]/40 bg-[#352E1B] px-4 py-3 font-sans text-[11px] uppercase leading-relaxed text-[#CAC897]">
+    <div className="space-y-5 bg-[#09090B] p-5">
+      <div className="rounded-lg border-[0.5px] border-[#E68A00]/40 bg-[#352E1B] px-4 py-3 font-sans text-[12px] uppercase leading-relaxed text-[#CAC897]">
         You are editing a submitted inspection. A reason is required. Every
         change will be logged against your name, with the time and original
         value.
@@ -133,10 +133,10 @@ export function InspectionEditPage() {
                 ["Inspection Type", data.type ?? "—"],
               ].map(([label, value]) => (
                 <div key={label}>
-                  <p className="font-sans text-[10px] uppercase text-[#959597]">
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     {label}
                   </p>
-                  <p className="mt-1 font-sans text-[11px] uppercase text-[#6B6B6D]">
+                  <p className="mt-1 font-sans text-[12px] uppercase text-[#6B6B6D]">
                     {value}
                   </p>
                 </div>
@@ -155,13 +155,13 @@ export function InspectionEditPage() {
                 return (
                   <li
                     key={item.label}
-                    className="rounded-lg border border-[#2A2A2A] p-3"
+                    className="rounded-lg border-[0.5px] border-[#18181B] p-3"
                   >
-                    <p className="font-sans text-[12px] font-[590] uppercase text-[#FDFDFF]">
+                    <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
                       {item.label}
                     </p>
                     <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <span className="font-sans text-[10px] uppercase text-[#959597]">
+                      <span className="font-sans text-[12px] uppercase text-[#71717B]">
                         Original
                       </span>
                       <DashboardBadge
@@ -172,12 +172,12 @@ export function InspectionEditPage() {
                         {item.result}
                       </DashboardBadge>
                     </div>
-                    <p className="mt-1 font-sans text-[10px] uppercase text-[#6B6B6D]">
+                    <p className="mt-1 font-sans text-[12px] uppercase text-[#6B6B6D]">
                       {item.detail}
                     </p>
                     <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <label className="block">
-                        <span className="mb-1 block font-sans text-[10px] uppercase text-[#959597]">
+                        <span className="mb-1 block font-sans text-[12px] uppercase text-[#71717B]">
                           Edit Result
                         </span>
                         <select
@@ -191,14 +191,14 @@ export function InspectionEditPage() {
                               },
                             }))
                           }
-                          className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF]"
+                          className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7]"
                         >
                           <option value="PASS">PASS</option>
                           <option value="FAIL">FAIL</option>
                         </select>
                       </label>
                       <label className="block">
-                        <span className="mb-1 block font-sans text-[10px] uppercase text-[#959597]">
+                        <span className="mb-1 block font-sans text-[12px] uppercase text-[#71717B]">
                           Edit Note
                         </span>
                         <input
@@ -212,7 +212,7 @@ export function InspectionEditPage() {
                               },
                             }))
                           }
-                          className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF]"
+                          className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7]"
                         />
                       </label>
                     </div>
@@ -224,21 +224,21 @@ export function InspectionEditPage() {
 
           <DashboardPanel className="p-4 sm:p-5">
             <DashboardPanelTitle icon="activity" title="Findings" />
-            <p className="mt-3 font-sans text-[10px] uppercase text-[#959597]">
+            <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">
               Original Findings
             </p>
-            <p className="mt-1 font-sans text-[11px] uppercase text-[#6B6B6D]">
+            <p className="mt-1 font-sans text-[12px] uppercase text-[#6B6B6D]">
               {data.findingsSummary ?? "—"}
             </p>
             <label className="mt-4 block">
-              <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
                 Edit Findings
               </span>
               <textarea
                 value={findingsSummary}
                 onChange={(e) => setFindingsSummary(e.target.value)}
                 rows={4}
-                className="w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2 font-sans text-[11px] uppercase text-[#FDFDFF]"
+                className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]"
               />
             </label>
           </DashboardPanel>
@@ -246,7 +246,7 @@ export function InspectionEditPage() {
           <DashboardPanel className="p-4 sm:p-5">
             <DashboardPanelTitle icon="cycle" title="Overall Result" />
             <div className="mt-3 flex flex-wrap items-center gap-3">
-              <span className="font-sans text-[11px] uppercase text-[#959597]">
+              <span className="font-sans text-[12px] uppercase text-[#71717B]">
                 Original
               </span>
               <DashboardBadge variant={fleetBadgeTone(data.resultTone)}>
@@ -255,7 +255,7 @@ export function InspectionEditPage() {
               <select
                 value={overrideResult}
                 onChange={(e) => setOverrideResult(e.target.value)}
-                className="h-10 rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF]"
+                className="h-10 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7]"
               >
                 <option value="">Computed from checklist</option>
                 <option value="PASS">PASS</option>
@@ -263,7 +263,7 @@ export function InspectionEditPage() {
                 <option value="PASS_WITH_FINDINGS">PASS WITH FINDINGS</option>
               </select>
             </div>
-            <p className="mt-2 font-sans text-[10px] uppercase text-[#6B6B6D]">
+            <p className="mt-2 font-sans text-[12px] uppercase text-[#6B6B6D]">
               Overrides require the reason below for the audit log.
             </p>
           </DashboardPanel>
@@ -271,13 +271,13 @@ export function InspectionEditPage() {
           <DashboardPanel className="p-4 sm:p-5">
             <DashboardPanelTitle icon="lightning" title="Reason for Edit" />
             <label className="mt-3 block">
-              <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
                 Reason *
               </span>
               <select
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF]"
+                className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7]"
               >
                 <option value="">Select reason</option>
                 {(data.editReasons ?? []).map((r) => (
@@ -288,7 +288,7 @@ export function InspectionEditPage() {
               </select>
             </label>
             <label className="mt-3 block">
-              <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
                 Details *
               </span>
               <textarea
@@ -296,7 +296,7 @@ export function InspectionEditPage() {
                 onChange={(e) => setDetails(e.target.value)}
                 rows={4}
                 placeholder="Explain what changed and why"
-                className="w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2 font-sans text-[11px] uppercase text-[#FDFDFF]"
+                className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]"
               />
             </label>
           </DashboardPanel>
@@ -305,10 +305,10 @@ export function InspectionEditPage() {
         <div className="space-y-4">
           <DashboardPanel className="p-4 sm:p-5">
             <DashboardPanelTitle icon="document" title="Original Submission" />
-            <p className="mt-3 font-sans text-[12px] uppercase text-[#FDFDFF]">
+            <p className="mt-3 font-sans text-[13px] uppercase text-[#E4E4E7]">
               {data.code} · V{data.version ?? 1}
             </p>
-            <p className="mt-1 font-sans text-[10px] uppercase text-[#959597]">
+            <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
               {data.dateLabel} · {data.inspectorName}
             </p>
             <ul className="mt-3 list-none space-y-1">
@@ -317,7 +317,7 @@ export function InspectionEditPage() {
                 .map((c) => (
                   <li
                     key={c.label}
-                    className="font-sans text-[10px] uppercase text-[#FF6B6B]"
+                    className="font-sans text-[12px] uppercase text-[#FF6B6B]"
                   >
                     {c.label}: FAIL
                   </li>
@@ -327,10 +327,10 @@ export function InspectionEditPage() {
 
           <DashboardPanel className="p-4 sm:p-5">
             <DashboardPanelTitle icon="sync" title="After Save" />
-            <p className="mt-3 font-sans text-[12px] uppercase text-[#FDFDFF]">
+            <p className="mt-3 font-sans text-[13px] uppercase text-[#E4E4E7]">
               {data.code} · V{(data.version ?? 1) + 1}
             </p>
-            <p className="mt-1 font-sans text-[10px] uppercase text-[#959597]">
+            <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
               Edited by R. Crawford
               {reason ? ` · ${reason}` : ""}
             </p>
@@ -338,7 +338,7 @@ export function InspectionEditPage() {
 
           <DashboardPanel className="p-4 sm:p-5">
             <DashboardPanelTitle icon="chart" title="Always Locked" />
-            <ul className="mt-3 list-none space-y-1 font-sans text-[10px] uppercase text-[#959597]">
+            <ul className="mt-3 list-none space-y-1 font-sans text-[12px] uppercase text-[#71717B]">
               {(data.lockedFields ?? []).map((f) => (
                 <li key={f}>{f}</li>
               ))}
@@ -348,16 +348,16 @@ export function InspectionEditPage() {
       </div>
 
       {saveMessage ? (
-        <p className="rounded-lg border border-[#2F6B45] bg-[#13281C] px-3 py-2 font-sans text-[12px] uppercase text-[#7DCEA0]">{saveMessage}</p>
+        <p className="rounded-lg border-[0.5px] border-[#2F6B45] bg-[#13281C] px-3 py-2 font-sans text-[13px] uppercase text-[#7DCEA0]">{saveMessage}</p>
       ) : null}
       {saveError ? (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-[#FF4D4D] bg-[#3A1717] px-3 py-2">
-          <p className="font-sans text-[12px] uppercase text-[#FF8A9A]">{saveError}</p>
+        <div className="flex items-center justify-between gap-3 rounded-lg border-[0.5px] border-[#FF4D4D] bg-[#3A1717] px-3 py-2">
+          <p className="font-sans text-[13px] uppercase text-[#FF8A9A]">{saveError}</p>
           <DashboardToolbarButton disabled={busy || !canSave} onClick={() => void save()}>Retry</DashboardToolbarButton>
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#2A2A2A] pt-4">
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t-[0.5px] border-[#18181B] pt-4">
         <DashboardToolbarButton
           onClick={() => router.push(`/fleet/inspections/${data.id}`)}
         >

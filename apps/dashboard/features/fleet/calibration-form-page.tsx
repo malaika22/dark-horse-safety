@@ -12,7 +12,7 @@ import {
 import { toastApiError } from "@/lib/toast";
 
 const fieldClass =
-  "h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[12px] uppercase text-[#FDFDFF]";
+  "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7]";
 
 type Reading = {
   gas: string;
@@ -301,7 +301,7 @@ export function CalibrationFormPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="font-sans text-[22px] uppercase text-[#FDFDFF]">Add calibration record</h1>
+      <h1 className="font-sans text-[22px] uppercase text-[#E4E4E7]">Add calibration record</h1>
 
       <Section title="Asset & truck">
         <div className="grid gap-3 md:grid-cols-3">
@@ -333,7 +333,7 @@ export function CalibrationFormPage() {
             <input type="datetime-local" className={fieldClass} value={when} onChange={(e) => setWhen(e.target.value)} />
           </Field>
         </div>
-        <p className="font-sans text-[11px] uppercase text-[#6B6B6E]">
+        <p className="font-sans text-[12px] uppercase text-[#6B6B6E]">
           {technician
             ? `Defaults to the asset technician${parentTruck ? ` on ${parentTruck}` : ""}. Techs and fleet mechanics can be typed over it.`
             : "No technician is stored on this asset. Enter who performed the calibration."}
@@ -367,8 +367,8 @@ export function CalibrationFormPage() {
             </select>
           </Field>
         </div>
-        <p className="font-sans text-[11px] uppercase text-[#8EB4FF]">{resultText}</p>
-        <label className="flex items-center gap-2 font-sans text-[11px] uppercase text-[#E8C547]">
+        <p className="font-sans text-[12px] uppercase text-[#8EB4FF]">{resultText}</p>
+        <label className="flex items-center gap-2 font-sans text-[12px] uppercase text-[#E8C547]">
           <input type="checkbox" checked={override} onChange={(e) => setOverride(e.target.checked)} />
           Override result · reason required · logged
         </label>
@@ -386,14 +386,14 @@ export function CalibrationFormPage() {
 
       {bump ? (
         <Section title="Bump test">
-          <p className="font-sans text-[11px] uppercase text-[#6B6B6E]">Daily check. A full calibration stays on its own interval.</p>
+          <p className="font-sans text-[12px] uppercase text-[#6B6B6E]">Daily check. A full calibration stays on its own interval.</p>
           <div className="grid gap-3 md:grid-cols-3">
             <Field label="Bump test gas"><input className={fieldClass} value={bumpGas} onChange={(e) => setBumpGas(e.target.value)} /></Field>
             <Field label="Response time"><input className={fieldClass} value={bumpResponse} onChange={(e) => setBumpResponse(e.target.value)} /></Field>
             <Field label="Response">
               <div className="flex h-10 items-center gap-4">
                 {["PASS", "FAIL"].map((item) => (
-                  <label key={item} className="flex items-center gap-2 font-sans text-[12px] uppercase text-[#FDFDFF]">
+                  <label key={item} className="flex items-center gap-2 font-sans text-[13px] uppercase text-[#E4E4E7]">
                     <input type="radio" name="bump-result" checked={bumpResult === item} onChange={() => setBumpResult(item)} />
                     {item}
                   </label>
@@ -407,29 +407,29 @@ export function CalibrationFormPage() {
         <Section title="Sensor readings">
           {readings.length ? (
             <div className="overflow-x-auto">
-              <div className="grid min-w-[640px] grid-cols-[1.2fr_1fr_1fr_auto] gap-3 font-sans text-[10px] uppercase text-[#959597]">
+              <div className="grid min-w-[640px] grid-cols-[1.2fr_1fr_1fr_auto] gap-3 font-sans text-[12px] uppercase text-[#71717B]">
                 <span>Gas</span><span>Span value</span><span>Reading</span><span>Result</span>
               </div>
               {readings.map((row, index) => (
                 <div key={`${row.gas}-${index}`} className={`mt-2 grid min-w-[640px] grid-cols-[1.2fr_1fr_1fr_auto] items-center gap-3 rounded-lg px-2 py-2 ${row.result === "FAIL" ? "bg-[#3A1717]" : ""}`}>
                   <div>
-                    <p className="font-sans text-[13px] text-[#FDFDFF]">{row.gas}</p>
+                    <p className="font-sans text-[13px] text-[#E4E4E7]">{row.gas}</p>
                     {row.alarmLow || row.alarmHigh ? (
-                      <p className="font-sans text-[10px] uppercase text-[#6B6B6E]" title={`Low alarm ${row.alarmLow || "—"} · High alarm ${row.alarmHigh || "—"} · From asset record · Sensors · ${assetCode}`}>
+                      <p className="font-sans text-[12px] uppercase text-[#6B6B6E]" title={`Low alarm ${row.alarmLow || "—"} · High alarm ${row.alarmHigh || "—"} · From asset record · Sensors · ${assetCode}`}>
                         Low {row.alarmLow || "—"} · High {row.alarmHigh || "—"}
                       </p>
                     ) : null}
                   </div>
                   <input className={fieldClass} value={row.span} onChange={(e) => updateReading(index, { span: e.target.value })} />
                   <input className={fieldClass} value={row.reading} onChange={(e) => updateReading(index, { reading: e.target.value })} />
-                  <span className={`font-sans text-[12px] uppercase ${row.result === "FAIL" ? "text-[#FF8A9A]" : row.result === "PASS" ? "text-[#7DCEA0]" : "text-[#959597]"}`}>
+                  <span className={`font-sans text-[13px] uppercase ${row.result === "FAIL" ? "text-[#FF8A9A]" : row.result === "PASS" ? "text-[#7DCEA0]" : "text-[#71717B]"}`}>
                     {row.result || "—"}
                   </span>
                 </div>
               ))}
             </div>
           ) : (
-            <p className="font-sans text-[12px] uppercase text-[#959597]">No sensors are stored on this asset, so no readings are prefilled.</p>
+            <p className="font-sans text-[13px] uppercase text-[#71717B]">No sensors are stored on this asset, so no readings are prefilled.</p>
           )}
         </Section>
       )}
@@ -437,8 +437,8 @@ export function CalibrationFormPage() {
       {!bump ? (
         <div className="grid gap-4 lg:grid-cols-2">
           <Section title="Certificate & readings photo">
-            <p className="font-sans text-[11px] uppercase text-[#6B6B6E]">The certificate number is assigned when this record is saved.</p>
-            <label className="flex min-h-24 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-[#2D2D30] font-sans text-[11px] uppercase text-[#959597]">
+            <p className="font-sans text-[12px] uppercase text-[#6B6B6E]">The certificate number is assigned when this record is saved.</p>
+            <label className="flex min-h-24 cursor-pointer flex-col items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] font-sans text-[12px] uppercase text-[#71717B]">
               {photoName || "Readings display photo · optional"}
               <input type="file" accept="image/png,image/jpeg" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; if (file) void onPhoto(file).catch(toastApiError); }} />
             </label>
@@ -464,14 +464,14 @@ export function CalibrationFormPage() {
           </>
         ) : null}
         {detail?.asset.repairCode ? (
-          <p className="font-sans text-[11px] uppercase text-[#8EB4FF]">Linked repair {detail.asset.repairCode}</p>
+          <p className="font-sans text-[12px] uppercase text-[#8EB4FF]">Linked repair {detail.asset.repairCode}</p>
         ) : null}
       </Section>
 
-      {draftNote ? <p className="font-sans text-[12px] uppercase text-[#E8C547]">{draftNote}</p> : null}
+      {draftNote ? <p className="font-sans text-[13px] uppercase text-[#E8C547]">{draftNote}</p> : null}
       {error ? (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-[#FF4D4D] bg-[#3A1717] px-3 py-2">
-          <p className="font-sans text-[12px] uppercase text-[#FF8A9A]">{error}</p>
+        <div className="flex items-center justify-between gap-3 rounded-lg border-[0.5px] border-[#FF4D4D] bg-[#3A1717] px-3 py-2">
+          <p className="font-sans text-[13px] uppercase text-[#FF8A9A]">{error}</p>
           <DashboardToolbarButton disabled={busy} onClick={() => void submit()}>Retry</DashboardToolbarButton>
         </div>
       ) : null}
@@ -483,8 +483,8 @@ export function CalibrationFormPage() {
       </div>
 
       {outcome ? (
-        <div className={`fixed bottom-6 right-6 z-40 w-[360px] rounded-xl border bg-[#161616] p-4 shadow-xl ${outcome.kind === "partial" ? "border-[#E8C547]" : "border-[#2F6B45]"}`}>
-          <p className="font-sans text-[13px] uppercase text-[#FDFDFF]">{outcome.detail}</p>
+        <div className={`fixed bottom-6 right-6 z-40 w-[360px] rounded-lg border-[0.5px] bg-[#161616] p-4 shadow-xl ${outcome.kind === "partial" ? "border-[#E8C547]" : "border-[#2F6B45]"}`}>
+          <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{outcome.detail}</p>
           <div className="mt-3 flex justify-end gap-2">
             <DashboardToolbarButton onClick={() => router.push(`/fleet/calibration/${outcome.code}`)}>View {outcome.code}</DashboardToolbarButton>
             {outcome.kind === "partial" ? (
@@ -501,8 +501,8 @@ export function CalibrationFormPage() {
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="space-y-3 rounded-xl border border-[#2D2D30] bg-[#141414] p-4">
-      <h2 className="font-sans text-[12px] uppercase text-[#959597]">{title}</h2>
+    <section className="space-y-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
+      <h2 className="font-sans text-[13px] uppercase text-[#71717B]">{title}</h2>
       {children}
     </section>
   );
@@ -510,7 +510,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <label className="block font-sans text-[10px] uppercase text-[#959597]">
+    <label className="block font-sans text-[12px] uppercase text-[#71717B]">
       {label}
       <div className="mt-1">{children}</div>
     </label>
@@ -522,8 +522,8 @@ function Check({ checked, onChange, label, hint }: { checked: boolean; onChange:
     <label className="flex items-start gap-2">
       <input type="checkbox" className="mt-1" checked={checked} onChange={(e) => onChange(e.target.checked)} />
       <span>
-        <span className="block font-sans text-[12px] uppercase text-[#FDFDFF]">{label}</span>
-        {hint ? <span className="block font-sans text-[11px] uppercase text-[#6B6B6E]">{hint}</span> : null}
+        <span className="block font-sans text-[13px] uppercase text-[#E4E4E7]">{label}</span>
+        {hint ? <span className="block font-sans text-[12px] uppercase text-[#6B6B6E]">{hint}</span> : null}
       </span>
     </label>
   );

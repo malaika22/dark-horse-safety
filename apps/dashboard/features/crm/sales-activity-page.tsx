@@ -125,14 +125,14 @@ function FilterSelectRow({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-3">
-        <p className="min-w-0 shrink truncate font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+        <p className="min-w-0 shrink truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
           {label}
         </p>
         <div className="relative min-w-0 max-w-[200px] flex-1">
           <select
             value={value}
             onChange={(e) => onChange(e.target.value)}
-            className="h-8 w-full appearance-none rounded-md border-0 bg-[#2A2A2A] py-0 pl-2.5 pr-8 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none"
+            className="h-8 w-full appearance-none rounded-md border-0 bg-[#18181B] py-0 pl-2.5 pr-8 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
           >
             <option value="">{placeholder ?? ""}</option>
             {options.map((o) => (
@@ -141,13 +141,13 @@ function FilterSelectRow({
               </option>
             ))}
           </select>
-          <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[#FDFDFF]">
+          <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[#E4E4E7]">
             <FilterChevronIcon />
           </span>
         </div>
       </div>
       {hint ? (
-        <p className="font-sans text-[9px] uppercase tracking-[-0.02em] text-[#959597]">
+        <p className="font-sans text-[12px] uppercase text-[#71717B]">
           {hint}
         </p>
       ) : null}
@@ -166,7 +166,7 @@ function FilterToggleRow({
 }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <p className="min-w-0 shrink truncate font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <p className="min-w-0 shrink truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
         {label}
       </p>
       <button
@@ -176,12 +176,12 @@ function FilterToggleRow({
         aria-label={label}
         onClick={() => onCheckedChange(!checked)}
         className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
-          checked ? "bg-[#FDFDFF]" : "bg-[#3E3E3E]"
+          checked ? "bg-[#E4E4E7]" : "bg-[#27272A]"
         }`}
       >
         <span
           className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full transition-transform ${
-            checked ? "translate-x-4 bg-[#1A1A1A]" : "bg-[#959597]"
+            checked ? "translate-x-4 bg-[#18181B]" : "bg-[#71717B]"
           }`}
         />
       </button>
@@ -201,10 +201,10 @@ function FilterDateRangeRow({
   onToChange: (v: string) => void;
 }) {
   const inputClass =
-    "h-8 w-full rounded-md border-0 bg-[#2A2A2A] px-2 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none";
+    "h-8 w-full rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none";
   return (
     <div className="space-y-1.5">
-      <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
         Date
       </p>
       <div className="flex items-center gap-2">
@@ -215,7 +215,7 @@ function FilterDateRangeRow({
           className={inputClass}
           aria-label="Start date"
         />
-        <span className="shrink-0 font-sans text-[12px] text-[#FDFDFF]" aria-hidden>
+        <span className="shrink-0 font-sans text-[13px] text-[#E4E4E7]" aria-hidden>
           –
         </span>
         <input
@@ -333,17 +333,17 @@ function SalesFiltersDrawer({
         role="dialog"
         aria-modal="true"
         aria-label="Filters"
-        className="absolute inset-y-0 right-0 flex w-full max-w-[360px] flex-col border-l border-[#2D2D30] bg-[#0D0D0D] shadow-2xl"
+        className="absolute inset-y-0 right-0 flex w-full max-w-[360px] flex-col border-l-[0.5px] border-[#27272A] bg-[#0D0D0D] shadow-2xl"
       >
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#2D2D30] px-5 py-4">
-          <h2 className="font-sans text-[12px] font-[510] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[13px]">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b-[0.5px] border-[#27272A] px-5 py-4">
+          <h2 className="font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] md:text-[13px]">
             Filters
           </h2>
           <button
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#FDFDFF] transition-colors hover:bg-white/5"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#E4E4E7] transition-colors hover:bg-[#27272A]"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
               <path
@@ -417,7 +417,7 @@ function SalesFiltersDrawer({
             onChange={(v) => patch({ locationId: v })}
           />
         </div>
-        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-[#2D2D30] px-5 py-4">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-t-[0.5px] border-[#27272A] px-5 py-4">
           <DashboardToolbarButton onClick={onClose}>Close</DashboardToolbarButton>
           <div className="flex items-center gap-2">
             <DashboardToolbarButton onClick={onClearAll}>Clear All</DashboardToolbarButton>
@@ -902,16 +902,16 @@ export function SalesActivityPage() {
   function renderTasksList() {
     return (
       <div className="space-y-3">
-        <div className="rounded-xl border border-divider bg-panel px-4 py-4 sm:px-5 sm:py-5">
-          <p className="mb-4 font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+        <div className="rounded-lg border-[0.5px] border-divider bg-panel px-4 py-4 sm:px-5 sm:py-5">
+          <p className="mb-4 font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
             Tasks List · {taskTotal}
           </p>
           {tasksLoading && openTasks.length === 0 ? (
-            <p className="font-sans text-[12px] uppercase text-[#959597]">
+            <p className="font-sans text-[13px] uppercase text-[#71717B]">
               Loading tasks…
             </p>
           ) : openTasks.length === 0 ? (
-            <p className="font-sans text-[12px] uppercase text-[#959597]">
+            <p className="font-sans text-[13px] uppercase text-[#71717B]">
               No open tasks
             </p>
           ) : (
@@ -925,7 +925,7 @@ export function SalesActivityPage() {
                       onClick={() => setTaskDrawerId(t.id)}
                       className="flex w-full items-center justify-between gap-4 py-3 text-left transition-opacity first:pt-0 last:pb-0 hover:opacity-80"
                     >
-                      <span className="min-w-0 truncate font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] underline underline-offset-2 md:text-[13px]">
+                      <span className="min-w-0 truncate font-sans text-[13px] uppercase text-[#E4E4E7] underline underline-offset-2 md:text-[13px]">
                         {taskListLabel(t)}
                       </span>
                       <DashboardBadge
@@ -1059,7 +1059,7 @@ export function SalesActivityPage() {
                 label: "Open Customer",
                 onSelect: () => {
                   if (row.customerId) {
-                    router.push(`/crm/customers/${row.customerId}`);
+                    router.push(`/crm/accounts/${row.customerId}`);
                   } else {
                     toastApiError(new Error("No customer on this activity"));
                   }
@@ -1087,7 +1087,7 @@ export function SalesActivityPage() {
       onRetry={reload}
       kpiCount={5}
     >
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-5">
+    <div className="space-y-5 overflow-x-hidden bg-shell p-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>
           {kpiCells.map((cell) => (
@@ -1107,10 +1107,10 @@ export function SalesActivityPage() {
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={`rounded-full px-3.5 py-1.5 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] transition-colors ${
+            className={`rounded-full px-3.5 py-1.5 font-sans text-[12px] font-normal uppercase transition-colors ${
               tab === t.id
-                ? "bg-[#FDFDFF] text-[#0D0D0D]"
-                : "bg-transparent text-[#959597] hover:text-[#FDFDFF]"
+                ? "bg-[#E4E4E7] text-[#0D0D0D]"
+                : "bg-transparent text-[#71717B] hover:text-[#E4E4E7]"
             }`}
           >
             {t.label}
@@ -1234,13 +1234,13 @@ export function SalesActivityPage() {
       ) : (
         <div className="space-y-4">
           {summaryLoading && !summary ? (
-            <p className="font-sans text-[12px] uppercase text-[#959597]">
+            <p className="font-sans text-[13px] uppercase text-[#71717B]">
               Loading summary…
             </p>
           ) : null}
 
-          <div className="rounded-xl border border-divider bg-panel p-4 sm:p-5">
-            <p className="mb-4 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+          <div className="rounded-lg border-[0.5px] border-divider bg-panel p-4 sm:p-5">
+            <p className="mb-4 font-sans text-[12px] font-normal uppercase text-[#71717B] md:text-[13px]">
               Activity by Rep & Type
             </p>
             <div className="overflow-x-auto">
@@ -1251,7 +1251,7 @@ export function SalesActivityPage() {
                       (h) => (
                         <th
                           key={h}
-                          className="pb-3 pr-3 font-sans text-[10px] font-normal uppercase tracking-[-0.02em] text-[#959597] first:pl-0"
+                          className="pb-3 pr-3 font-sans text-[12px] font-normal uppercase text-[#71717B] first:pl-0"
                         >
                           {h}
                         </th>
@@ -1264,7 +1264,7 @@ export function SalesActivityPage() {
                     <tr>
                       <td
                         colSpan={6}
-                        className="py-4 font-sans text-[12px] uppercase text-[#959597]"
+                        className="py-4 font-sans text-[13px] uppercase text-[#71717B]"
                       >
                         No activity this week
                       </td>
@@ -1272,22 +1272,22 @@ export function SalesActivityPage() {
                   ) : (
                     summary!.byRep.map((row) => (
                       <tr key={row.repId ?? row.repName}>
-                        <td className="py-2.5 pr-3 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                        <td className="py-2.5 pr-3 font-sans text-[13px] uppercase text-[#E4E4E7]">
                           {row.repName}
                         </td>
-                        <td className="py-2.5 pr-3 font-sans text-[12px] uppercase tabular-nums text-[#FDFDFF]">
+                        <td className="py-2.5 pr-3 font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
                           {row.calls}
                         </td>
-                        <td className="py-2.5 pr-3 font-sans text-[12px] uppercase tabular-nums text-[#FDFDFF]">
+                        <td className="py-2.5 pr-3 font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
                           {row.visits}
                         </td>
-                        <td className="py-2.5 pr-3 font-sans text-[12px] uppercase tabular-nums text-[#FDFDFF]">
+                        <td className="py-2.5 pr-3 font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
                           {row.emails}
                         </td>
-                        <td className="py-2.5 pr-3 font-sans text-[12px] uppercase tabular-nums text-[#FDFDFF]">
+                        <td className="py-2.5 pr-3 font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
                           {row.meetings}
                         </td>
-                        <td className="py-2.5 font-sans text-[12px] font-[510] uppercase tabular-nums text-[#FDFDFF]">
+                        <td className="py-2.5 font-sans text-[13px] font-normal uppercase tabular-nums text-[#E4E4E7]">
                           {row.total}
                         </td>
                       </tr>
@@ -1298,12 +1298,12 @@ export function SalesActivityPage() {
             </div>
           </div>
 
-          <div className="rounded-xl border border-divider bg-panel p-4 sm:p-5">
-            <p className="mb-4 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+          <div className="rounded-lg border-[0.5px] border-divider bg-panel p-4 sm:p-5">
+            <p className="mb-4 font-sans text-[12px] font-normal uppercase text-[#71717B] md:text-[13px]">
               Outcome Distribution
             </p>
             {(summary?.outcomes ?? []).length === 0 ? (
-              <p className="font-sans text-[12px] uppercase text-[#959597]">
+              <p className="font-sans text-[13px] uppercase text-[#71717B]">
                 No outcomes logged this week
               </p>
             ) : (
@@ -1328,14 +1328,14 @@ export function SalesActivityPage() {
                   return (
                     <div
                       key={o.label}
-                      className={`rounded-xl px-4 py-4 ${tone.box}`}
+                      className={`rounded-lg px-4 py-4 ${tone.box}`}
                     >
                       <p
-                        className={`font-sans text-[10px] uppercase tracking-[-0.02em] ${tone.label}`}
+                        className={`font-sans text-[12px] uppercase ${tone.label}`}
                       >
                         {o.label}
                       </p>
-                      <p className="mt-2 font-sans text-[18px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] md:text-[20px]">
+                      <p className="mt-2 font-sans text-[18px] font-normal uppercase text-[#E4E4E7] md:text-[20px]">
                         {o.count} · {o.percent}%
                       </p>
                     </div>
@@ -1345,20 +1345,20 @@ export function SalesActivityPage() {
             )}
           </div>
 
-          <div className="rounded-xl border border-divider bg-panel p-4 sm:p-5">
+          <div className="rounded-lg border-[0.5px] border-divider bg-panel p-4 sm:p-5">
             <div className="mb-2 flex flex-wrap items-center gap-2">
-              <p className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+              <p className="font-sans text-[12px] font-normal uppercase text-[#71717B] md:text-[13px]">
                 Follow-up Compliance
               </p>
               {summary ? (
-                <span className="rounded-full bg-[#3A3218] px-2.5 py-1 font-sans text-[10px] uppercase tracking-[-0.02em] text-[#E8C547]">
+                <span className="rounded-full bg-[#3A3218] px-2.5 py-1 font-sans text-[12px] uppercase text-[#E8C547]">
                   {summary.followUpCompliance.onTrack} of{" "}
                   {summary.followUpCompliance.total} on track ·{" "}
                   {summary.followUpCompliance.percent}%
                 </span>
               ) : null}
             </div>
-            <p className="mb-3 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+            <p className="mb-3 font-sans text-[12px] uppercase text-[#71717B]">
               {summary?.followUpCompliance.overdueCount
                 ? `${summary.followUpCompliance.overdueCount} overdue follow-ups`
                 : "No overdue follow-ups"}
@@ -1371,12 +1371,12 @@ export function SalesActivityPage() {
                     onClick={() => router.push(`/crm/sales/${item.id}`)}
                     className="flex w-full items-center justify-between gap-3 rounded-lg bg-[#161616] px-3 py-2.5 text-left transition-opacity hover:opacity-80"
                   >
-                    <span className="min-w-0 truncate font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] md:text-[12px]">
-                      <span className="font-[510]">{item.activityCode}</span>
+                    <span className="min-w-0 truncate font-sans text-[12px] uppercase text-[#E4E4E7] md:text-[13px]">
+                      <span className="font-normal">{item.activityCode}</span>
                       {item.customerName ? (
                         <>
                           {" "}
-                          <span className="text-[#959597]">
+                          <span className="text-[#71717B]">
                             {item.customerName}
                           </span>
                         </>
@@ -1384,7 +1384,7 @@ export function SalesActivityPage() {
                       {item.subject ? (
                         <>
                           {" — "}
-                          <span className="text-[#959597]">{item.subject}</span>
+                          <span className="text-[#71717B]">{item.subject}</span>
                         </>
                       ) : null}
                     </span>
@@ -1398,13 +1398,13 @@ export function SalesActivityPage() {
             </ul>
           </div>
 
-          <div className="rounded-xl border border-divider bg-panel p-4 sm:p-5">
-            <p className="mb-4 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+          <div className="rounded-lg border-[0.5px] border-divider bg-panel p-4 sm:p-5">
+            <p className="mb-4 font-sans text-[12px] font-normal uppercase text-[#71717B] md:text-[13px]">
               Tasks List · {(summary?.tasks ?? activityTasks).length}
             </p>
             <ul className="divide-y divide-divider">
               {(summary?.tasks ?? activityTasks).length === 0 ? (
-                <li className="font-sans text-[12px] uppercase text-[#959597]">
+                <li className="font-sans text-[13px] uppercase text-[#71717B]">
                   No open tasks
                 </li>
               ) : (
@@ -1417,7 +1417,7 @@ export function SalesActivityPage() {
                         onClick={() => setTaskDrawerId(t.id)}
                         className="flex w-full items-center justify-between gap-3 py-3 text-left transition-opacity first:pt-0 last:pb-0 hover:opacity-80"
                       >
-                        <span className="min-w-0 truncate font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] underline underline-offset-2">
+                        <span className="min-w-0 truncate font-sans text-[13px] uppercase text-[#E4E4E7] underline underline-offset-2">
                           {taskListLabel(t)}
                         </span>
                         <DashboardBadge

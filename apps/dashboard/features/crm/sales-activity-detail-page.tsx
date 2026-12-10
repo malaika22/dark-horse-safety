@@ -120,10 +120,10 @@ function statusVariant(status?: string | null) {
 function DetailPair({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <p className="font-sans text-[10px] font-normal uppercase tracking-[-0.02em] text-[#959597] md:text-[11px]">
+      <p className="font-sans text-[12px] font-normal uppercase text-[#71717B] md:text-[12px]">
         {label}
       </p>
-      <div className="mt-1.5 font-sans text-[12px] font-normal uppercase tracking-[-0.02em] text-[#FDFDFF] md:text-[13px]">
+      <div className="mt-1.5 font-sans text-[13px] font-normal uppercase text-[#E4E4E7] md:text-[13px]">
         {value}
       </div>
     </div>
@@ -132,11 +132,11 @@ function DetailPair({ label, value }: { label: string; value: React.ReactNode })
 
 function RowKV({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-4 border-b border-divider py-3 last:border-b-0">
-      <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+    <div className="flex items-center justify-between gap-4 border-b-[0.5px] border-divider py-3 last:border-b-0">
+      <span className="font-sans text-[12px] uppercase text-[#71717B]">
         {label}
       </span>
-      <div className="min-w-0 text-right font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <div className="min-w-0 text-right font-sans text-[13px] uppercase text-[#E4E4E7]">
         {value}
       </div>
     </div>
@@ -248,7 +248,7 @@ export function LogFollowUpModal({
       }
     >
       {(clientName || activityLabel) && (
-        <p className="mb-4 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+        <p className="mb-4 font-sans text-[12px] uppercase text-[#71717B]">
           {clientName || "—"}
           {activityLabel ? ` · ${activityLabel}` : ""}
         </p>
@@ -264,7 +264,7 @@ export function LogFollowUpModal({
             type="date"
             value={followUpDate}
             onChange={(e) => setFollowUpDate(e.target.value)}
-            className="h-10 w-full rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none"
+            className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
           />
         </DashboardField>
         <DashboardTextField
@@ -510,10 +510,10 @@ export function SalesActivityDetailPage({ activityId }: { activityId: string }) 
     (quote ? "Linked quote" : "");
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-5">
+    <div className="space-y-5 overflow-x-hidden bg-shell p-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-2.5">
-          <h1 className="font-sans text-[18px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[22px]">
+          <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">
             Sales Activity · {detail.activityCode}
           </h1>
           <div className="flex flex-wrap items-center gap-2">
@@ -527,7 +527,7 @@ export function SalesActivityDetailPage({ activityId }: { activityId: string }) 
             >
               {statusLabel}
             </DashboardBadge>
-            <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+            <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
               {detail.activityCode} · {detail.type} · {whenLabel}
             </span>
           </div>
@@ -550,12 +550,12 @@ export function SalesActivityDetailPage({ activityId }: { activityId: string }) 
         <div className="space-y-4">
           <DashboardPanel className="overflow-hidden">
             <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-3 sm:px-5">
-              <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
                 Activity Details
               </p>
               <Link
                 href={`/crm/sales/${activityId}/edit`}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#959597] hover:bg-white/5 hover:text-[#FDFDFF]"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#71717B] hover:bg-[#27272A] hover:text-[#E4E4E7]"
                 aria-label="Edit activity"
               >
                 <PencilIcon />
@@ -564,14 +564,14 @@ export function SalesActivityDetailPage({ activityId }: { activityId: string }) 
             <div className="divider-line-full w-full" aria-hidden />
             <div className="space-y-5 p-4 sm:p-5">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#2A2A2A] font-sans text-[12px] font-[510] text-[#FDFDFF]">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#18181B] font-sans text-[13px] font-normal text-[#E4E4E7]">
                   {(detail.customer?.name ?? "?").charAt(0).toUpperCase()}
                 </div>
                 <div className="min-w-0">
-                  <p className="truncate font-sans text-[13px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] md:text-[14px]">
+                  <p className="truncate font-sans text-[13px] font-normal uppercase text-[#E4E4E7] md:text-[14px]">
                     {detail.customer?.name ?? "—"}
                   </p>
-                  <p className="mt-1 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+                  <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                     {detail.type}
                   </p>
                 </div>
@@ -597,7 +597,7 @@ export function SalesActivityDetailPage({ activityId }: { activityId: string }) 
 
           <DashboardPanel className="overflow-hidden">
             <div className="px-4 pt-4 pb-3 sm:px-5">
-              <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
                 Outcome & Next Steps
               </p>
             </div>
@@ -628,14 +628,14 @@ export function SalesActivityDetailPage({ activityId }: { activityId: string }) 
 
           <DashboardPanel className="overflow-hidden">
             <div className="px-4 pt-4 pb-3 sm:px-5">
-              <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
                 Tasks From This Activity · {tasks.length}
               </p>
             </div>
             <div className="divider-line-full w-full" aria-hidden />
             <div className="divide-y divide-divider">
               {tasks.length === 0 ? (
-                <p className="px-4 py-4 font-sans text-[12px] uppercase text-[#959597] sm:px-5">
+                <p className="px-4 py-4 font-sans text-[13px] uppercase text-[#71717B] sm:px-5">
                   No tasks yet
                 </p>
               ) : (
@@ -649,7 +649,7 @@ export function SalesActivityDetailPage({ activityId }: { activityId: string }) 
                       onClick={() => setTaskDrawerId(t.id)}
                       className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-opacity hover:opacity-80 sm:px-5"
                     >
-                      <p className="min-w-0 truncate font-sans text-[12px] tracking-[-0.02em] text-[#7EB6FF] underline underline-offset-2">
+                      <p className="min-w-0 truncate font-sans text-[13px] text-[#7EB6FF] underline underline-offset-2">
                         <span className="uppercase">{t.code}</span>
                         {" · "}
                         {t.title}
@@ -676,24 +676,24 @@ export function SalesActivityDetailPage({ activityId }: { activityId: string }) 
             <div className="space-y-5 p-4 sm:p-5">
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                  <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     Previous Note
                   </p>
                   <div className="flex items-center gap-4">
-                    <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+                    <p className="font-sans text-[12px] uppercase text-[#71717B]">
                       {userShort(detail.rep)}
                     </p>
-                    <p className="font-sans text-[11px] uppercase tabular-nums tracking-[-0.02em] text-[#959597]">
+                    <p className="font-sans text-[12px] uppercase tabular-nums text-[#71717B]">
                       {formatShortDate(detail.activityAt)}
                     </p>
                   </div>
                 </div>
-                <p className="mt-2.5 whitespace-pre-wrap font-sans text-[12px] uppercase leading-relaxed tracking-[-0.02em] text-[#FDFDFF] md:text-[13px]">
+                <p className="mt-2.5 whitespace-pre-wrap font-sans text-[13px] uppercase leading-relaxed text-[#E4E4E7] md:text-[13px]">
                   {detail.notes?.trim() || "No notes yet."}
                 </p>
               </div>
               <div>
-                <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+                <p className="font-sans text-[12px] uppercase text-[#71717B]">
                   Add Note
                 </p>
                 <input
@@ -701,7 +701,7 @@ export function SalesActivityDetailPage({ activityId }: { activityId: string }) 
                   onChange={(e) => setNewNote(e.target.value)}
                   placeholder="Add a new note"
                   disabled={savingNote}
-                  className="mt-2 h-10 w-full rounded-lg border-0 bg-[#2A2A2A] px-3 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none placeholder:text-[#959597] disabled:opacity-60"
+                  className="mt-2 h-10 w-full rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#71717B] disabled:opacity-60"
                   onKeyDown={(e) => {
                     if (e.key === "Enter") void handleAddNote();
                   }}
@@ -724,10 +724,10 @@ export function SalesActivityDetailPage({ activityId }: { activityId: string }) 
                   className="flex items-start justify-between gap-3 transition-opacity hover:opacity-80"
                 >
                   <div className="min-w-0">
-                    <p className="font-sans text-[13px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                    <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
                       {quote.quoteNumber}
                     </p>
-                    <p className="mt-1.5 truncate font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+                    <p className="mt-1.5 truncate font-sans text-[12px] uppercase text-[#71717B]">
                       {quoteBlurb}
                     </p>
                   </div>
@@ -737,7 +737,7 @@ export function SalesActivityDetailPage({ activityId }: { activityId: string }) 
                 </Link>
               ) : (
                 <div className="space-y-3">
-                  <p className="font-sans text-[12px] uppercase text-[#959597]">
+                  <p className="font-sans text-[13px] uppercase text-[#71717B]">
                     No linked quote
                   </p>
                   <Link href="/crm/quotes/new">
@@ -750,13 +750,13 @@ export function SalesActivityDetailPage({ activityId }: { activityId: string }) 
 
           <DashboardPanel className="overflow-hidden">
             <div className="px-4 pt-4 pb-3 sm:px-5">
-              <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
                 Related
               </p>
             </div>
             <div className="divider-line-full w-full" aria-hidden />
             <div className="p-4 sm:p-5">
-              <p className="font-sans text-[11px] uppercase leading-relaxed tracking-[-0.02em] text-[#959597]">
+              <p className="font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
                 No separate opportunity object in this CRM — the linked quote
                 above is the deal record. Its stage is the quote&apos;s status.
               </p>
@@ -765,14 +765,14 @@ export function SalesActivityDetailPage({ activityId }: { activityId: string }) 
 
           <DashboardPanel className="overflow-hidden">
             <div className="px-4 pt-4 pb-3 sm:px-5">
-              <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
                 Expense
               </p>
             </div>
             <div className="divider-line-full w-full" aria-hidden />
             <div className="space-y-3 p-4 sm:p-5">
               {expenses.length === 0 ? (
-                <p className="font-sans text-[12px] uppercase text-[#959597]">
+                <p className="font-sans text-[13px] uppercase text-[#71717B]">
                   No expense logged for this activity.
                 </p>
               ) : (
@@ -780,12 +780,12 @@ export function SalesActivityDetailPage({ activityId }: { activityId: string }) 
                   {expenses.map((e) => (
                     <li
                       key={e.id}
-                      className="flex items-center justify-between gap-3 font-sans text-[12px] uppercase text-[#FDFDFF]"
+                      className="flex items-center justify-between gap-3 font-sans text-[13px] uppercase text-[#E4E4E7]"
                     >
                       <span className="truncate">
                         {e.code} · {e.merchant}
                       </span>
-                      <span className="text-[#959597]">
+                      <span className="text-[#71717B]">
                         {money(Number(e.amount))}
                       </span>
                     </li>

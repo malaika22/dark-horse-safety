@@ -34,21 +34,21 @@ export function LocationDetailPage({ id }: { id: string }) {
       </div>
     );
   }
-  if (!detail) return <p className="p-6 font-sans text-[12px] uppercase text-[#959597]">Location not found.</p>;
+  if (!detail) return <p className="p-6 font-sans text-[13px] uppercase text-[#71717B]">Location not found.</p>;
 
   const place = detail.location;
   const capacity = place?.maxCapacity ?? 0;
   const used = capacity ? Math.round((detail.children.length / capacity) * 100) : 0;
 
   return (
-    <div className="space-y-4 bg-shell p-3 sm:p-5">
+    <div className="space-y-4 bg-shell p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-sans text-[20px] uppercase text-[#FDFDFF]">
+          <h1 className="font-sans text-[20px] uppercase text-[#E4E4E7]">
             {detail.card.name}
             {place?.city ? ` · ${place.city}${place.state ? `, ${place.state}` : ""}` : ""}
           </h1>
-          <p className="font-sans text-[11px] uppercase text-[#959597]">
+          <p className="font-sans text-[12px] uppercase text-[#71717B]">
             {detail.children.length} assets
             {detail.card.lastAudit ? ` · audited ${detail.card.lastAudit}` : ""}
           </p>
@@ -62,7 +62,7 @@ export function LocationDetailPage({ id }: { id: string }) {
         <Stat label="Last audit" value={detail.card.lastAudit ?? "—"} meta={place?.address ?? ""} />
       </div>
       <div className="flex items-center justify-between">
-        <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">Assets here · {detail.children.length}</p>
+        <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">Assets here · {detail.children.length}</p>
         <div className="flex gap-2">
           <DashboardToolbarButton variant={view === "CARDS" ? "primary" : "glass"} onClick={() => setView("CARDS")}>Cards</DashboardToolbarButton>
           <DashboardToolbarButton variant={view === "LIST" ? "primary" : "glass"} onClick={() => setView("LIST")}>List</DashboardToolbarButton>
@@ -107,33 +107,33 @@ export function LocationDetailPage({ id }: { id: string }) {
         </div>
       </div>
       {detail.children.length === 0 ? (
-        <p className="font-sans text-[12px] uppercase text-[#959597]">No assets list this location as their parent truck.</p>
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">No assets list this location as their parent truck.</p>
       ) : view === "LIST" ? (
-        <div className="overflow-hidden rounded-xl border border-[#2D2D30]">
+        <div className="overflow-hidden rounded-lg border-[0.5px] border-[#27272A]">
           {detail.children.map((row) => (
-            <div key={row.id} className="grid grid-cols-4 items-center gap-3 border-b border-[#2D2D30] px-4 py-3 last:border-b-0">
+            <div key={row.id} className="grid grid-cols-4 items-center gap-3 border-b-[0.5px] border-[#27272A] px-4 py-3 last:border-b-0">
               <div>
-                <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">{row.assetLabel}</p>
-                <p className="font-sans text-[10px] uppercase text-[#959597]">{row.assetCode}</p>
+                <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.assetLabel}</p>
+                <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.assetCode}</p>
               </div>
-              <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">{row.equipmentType}</span>
+              <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">{row.equipmentType}</span>
               <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>
-              <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">Calib {row.calibration} · Repair {row.repair}</span>
+              <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">Calib {row.calibration} · Repair {row.repair}</span>
             </div>
           ))}
         </div>
       ) : (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {detail.children.map((row) => (
-            <article key={row.id} className="rounded-xl border border-[#2D2D30] bg-[#141414] p-4">
+            <article key={row.id} className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
               <div className="flex items-start justify-between">
                 <div>
-                  <p className="font-sans text-[13px] uppercase text-[#FDFDFF]">{row.assetLabel}</p>
-                  <p className="font-sans text-[10px] uppercase text-[#959597]">{row.equipmentType} · {row.assetCode}</p>
+                  <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.assetLabel}</p>
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.equipmentType} · {row.assetCode}</p>
                 </div>
                 <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>
               </div>
-              <p className="mt-3 font-sans text-[11px] uppercase text-[#C8C8C8]">Calib {row.calibration} · Repair {row.repair}</p>
+              <p className="mt-3 font-sans text-[12px] uppercase text-[#C8C8C8]">Calib {row.calibration} · Repair {row.repair}</p>
             </article>
           ))}
         </div>
@@ -144,10 +144,10 @@ export function LocationDetailPage({ id }: { id: string }) {
 
 function Stat({ label, value, meta }: { label: string; value: string; meta: string }) {
   return (
-    <div className="rounded-xl border border-[#2D2D30] bg-[#141414] p-4">
-      <p className="font-sans text-[10px] uppercase text-[#959597]">{label}</p>
-      <p className="mt-2 font-sans text-[22px] text-[#FDFDFF]">{value}</p>
-      <p className="font-sans text-[10px] uppercase text-[#6B6B6D]">{meta}</p>
+    <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
+      <p className="font-sans text-[12px] uppercase text-[#71717B]">{label}</p>
+      <p className="mt-2 font-sans text-[22px] text-[#E4E4E7]">{value}</p>
+      <p className="font-sans text-[12px] uppercase text-[#6B6B6D]">{meta}</p>
     </div>
   );
 }

@@ -32,7 +32,7 @@ function statusTone(v?: string | null) {
   if (s.includes("NEEDS") || s.includes("REVIEW"))
     return "bg-[#3A3218] text-[#E8C547]";
   if (s.includes("NOT")) return "bg-[#3A1C1C] text-[#E86A6A]";
-  return "bg-[#2A2A2A] text-[#959597]";
+  return "bg-[#18181B] text-[#71717B]";
 }
 
 const EMPTY_KPI: PurchaseOrderKpi = {
@@ -107,7 +107,7 @@ export function PurchaseOrdersPage() {
         cell: (row) => (
           <Link
             href={`/operations/sales-tickets/${row.ticketId}`}
-            className="font-sans text-[12px] uppercase text-[#FDFDFF] underline"
+            className="font-sans text-[13px] uppercase text-[#E4E4E7] underline"
           >
             {row.code}
           </Link>
@@ -117,7 +117,7 @@ export function PurchaseOrdersPage() {
         id: "vendor",
         header: "Vendor",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.vendor}
           </span>
         ),
@@ -126,7 +126,7 @@ export function PurchaseOrdersPage() {
         id: "type",
         header: "Type",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.type}
           </span>
         ),
@@ -136,10 +136,10 @@ export function PurchaseOrdersPage() {
         header: "Employs",
         cell: (row) => (
           <div className="space-y-0.5">
-            <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+            <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
               {row.employsName}
             </p>
-            <p className="font-sans text-[11px] uppercase text-[#6F6F72]">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
               {row.employsCompany}
             </p>
           </div>
@@ -149,7 +149,7 @@ export function PurchaseOrdersPage() {
         id: "total",
         header: "Total",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.amountLabel}
           </span>
         ),
@@ -158,7 +158,7 @@ export function PurchaseOrdersPage() {
         id: "approved",
         header: "Approved By",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.approvedBy}
           </span>
         ),
@@ -169,7 +169,7 @@ export function PurchaseOrdersPage() {
         cell: (row) => (
           <span
             className={cn(
-              "inline-flex rounded-md px-2 py-1 font-sans text-[10px] uppercase",
+              "inline-flex rounded-md px-2 py-1 font-sans text-[12px] uppercase",
               statusTone(row.statusLabel),
             )}
           >
@@ -186,14 +186,14 @@ export function PurchaseOrdersPage() {
     return <OpsLoadFailedState description={error} onRetry={load} />;
   if (items.length === 0) {
     return (
-      <div className="bg-shell p-3 sm:p-6">
+      <div className="bg-[#09090B] p-5">
         <OpsNoPurchaseOrdersState />
       </div>
     );
   }
 
   return (
-    <div className="space-y-4 bg-shell p-3 sm:p-6">
+    <div className="space-y-5 bg-[#09090B] p-5">
       <DashboardStatGrid>
         <DashboardStatRow>
           <DashboardStatCell

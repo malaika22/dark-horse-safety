@@ -34,12 +34,12 @@ function Card({
   return (
     <section
       className={cn(
-        "rounded-xl border border-[#2A2A2A] bg-[#1A1A1A] p-4",
+        "rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] p-4",
         className,
       )}
     >
       <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 className="font-sans text-[12px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+        <h2 className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
           {title}
         </h2>
         {right}
@@ -52,10 +52,10 @@ function Card({
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <p className="font-sans text-[9px] uppercase tracking-[0.04em] text-[#6F6F72]">
+      <p className="font-sans text-[12px] uppercase tracking-[0.04em] text-[#71717B]">
         {label}
       </p>
-      <p className="mt-1 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <p className="mt-1 font-sans text-[13px] uppercase text-[#E4E4E7]">
         {value ?? "—"}
       </p>
     </div>
@@ -64,12 +64,12 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
 
 function statusTone(status: string) {
   const s = status.toUpperCase();
-  if (s === "OPEN") return "border border-[#FDFDFF] text-[#FDFDFF]";
+  if (s === "OPEN") return "border-[0.5px] border-[#E4E4E7] text-[#E4E4E7]";
   if (s === "RESUBMITTED") return "bg-[#3A1C1C] text-[#E86A6A]";
   if (s === "APPROVED") return "bg-[#1C3A2A] text-[#5ECF8E]";
-  if (s === "REJECTED") return "border border-[#B84A4A] text-[#E86A6A]";
+  if (s === "REJECTED") return "border-[0.5px] border-[#B84A4A] text-[#E86A6A]";
   if (s === "NEEDS_INFO") return "bg-[#3A3218] text-[#E8C547]";
-  return "border border-[#3E3E3E] text-[#959597]";
+  return "border-[0.5px] border-[#27272A] text-[#71717B]";
 }
 
 export function FormCorrectionDetailPage({ id }: { id: string }) {
@@ -164,7 +164,7 @@ export function FormCorrectionDetailPage({ id }: { id: string }) {
       onRetry={() => void reload()}
     >
       {detail ? (
-        <div className="space-y-4 bg-shell p-3 sm:p-6">
+        <div className="space-y-5 bg-[#09090B] p-5">
           <ApproveFormCorrectionModal
             open={approveOpen}
             detail={detail}
@@ -192,19 +192,19 @@ export function FormCorrectionDetailPage({ id }: { id: string }) {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-sans text-[22px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                <h1 className="font-sans text-[22px] font-[590] uppercase text-[#E4E4E7]">
                   {detail.title}
                 </h1>
                 <span
                   className={cn(
-                    "rounded-md px-2.5 py-1 font-sans text-[10px] uppercase",
+                    "rounded-md px-2.5 py-1 font-sans text-[12px] uppercase",
                     statusTone(detail.status),
                   )}
                 >
                   {detail.statusLabel}
                 </span>
               </div>
-              <p className="mt-2 font-sans text-[12px] uppercase text-[#959597]">
+              <p className="mt-2 font-sans text-[13px] uppercase text-[#71717B]">
                 {detail.metaLabel}
               </p>
             </div>
@@ -214,7 +214,7 @@ export function FormCorrectionDetailPage({ id }: { id: string }) {
             <div className="flex flex-wrap items-center gap-3">
               <Link
                 href="/operations/form-corrections"
-                className="font-sans text-[11px] uppercase text-[#959597] hover:text-[#FDFDFF]"
+                className="font-sans text-[12px] uppercase text-[#71717B] hover:text-[#E4E4E7]"
               >
                 ← Form Corrections
               </Link>
@@ -222,12 +222,12 @@ export function FormCorrectionDetailPage({ id }: { id: string }) {
                 <button
                   type="button"
                   onClick={() => setCodeOpen((v) => !v)}
-                  className="rounded-lg border border-[#3E3E3E] px-3 py-1.5 font-sans text-[11px] uppercase text-[#FDFDFF]"
+                  className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]"
                 >
                   {detail.code} ⌄
                 </button>
                 {codeOpen ? (
-                  <div className="absolute left-0 z-20 mt-1 max-h-56 min-w-[200px] overflow-y-auto rounded-lg border border-[#2A2A2A] bg-[#1A1A1A] py-1 shadow-lg">
+                  <div className="absolute left-0 z-20 mt-1 max-h-56 min-w-[200px] overflow-y-auto rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] py-1 shadow-lg">
                     {detail.requests.map((r) => (
                       <button
                         key={r.id}
@@ -237,10 +237,10 @@ export function FormCorrectionDetailPage({ id }: { id: string }) {
                           router.push(`/operations/form-corrections/${r.id}`);
                         }}
                         className={cn(
-                          "block w-full px-3 py-2 text-left font-sans text-[11px] uppercase hover:bg-[#2A2A2A]",
+                          "block w-full px-3 py-2 text-left font-sans text-[12px] uppercase hover:bg-[#18181B]",
                           r.id === detail.id
-                            ? "text-[#FDFDFF]"
-                            : "text-[#959597]",
+                            ? "text-[#E4E4E7]"
+                            : "text-[#71717B]",
                         )}
                       >
                         {r.code}
@@ -250,7 +250,7 @@ export function FormCorrectionDetailPage({ id }: { id: string }) {
                 ) : null}
               </div>
             </div>
-            <div className="flex items-center gap-2 font-sans text-[11px] uppercase text-[#959597]">
+            <div className="flex items-center gap-2 font-sans text-[12px] uppercase text-[#71717B]">
               <button type="button" onClick={() => go(-1)}>
                 &lt;
               </button>
@@ -278,14 +278,14 @@ export function FormCorrectionDetailPage({ id }: { id: string }) {
                         className={cn(
                           "w-full rounded-lg px-3 py-2.5 text-left transition-colors",
                           active
-                            ? "bg-[#2A2A2A]"
-                            : "hover:bg-[#222222]",
+                            ? "bg-[#18181B]"
+                            : "hover:bg-[#27272A]",
                         )}
                       >
-                        <p className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+                        <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                           {r.label}
                         </p>
-                        <p className="mt-0.5 font-sans text-[10px] uppercase text-[#6F6F72]">
+                        <p className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]">
                           {r.pendingLabel}
                         </p>
                       </button>
@@ -299,7 +299,7 @@ export function FormCorrectionDetailPage({ id }: { id: string }) {
               <Card
                 title="Original Form"
                 right={
-                  <span className="font-sans text-[10px] uppercase text-[#E8A05C]">
+                  <span className="font-sans text-[12px] uppercase text-[#E8A05C]">
                     {detail.original.lockedLabel}
                   </span>
                 }
@@ -312,7 +312,7 @@ export function FormCorrectionDetailPage({ id }: { id: string }) {
                   />
                   <Field label="Submitted" value={detail.original.submitted} />
                 </div>
-                <p className="mt-4 font-sans text-[11px] uppercase leading-relaxed text-[#C8C8C8]">
+                <p className="mt-4 font-sans text-[12px] uppercase leading-relaxed text-[#C8C8C8]">
                   Issue Flagged: {detail.issueFlagged}
                 </p>
               </Card>
@@ -322,7 +322,7 @@ export function FormCorrectionDetailPage({ id }: { id: string }) {
                   label="Requested By"
                   value={detail.correction.requestedBy}
                 />
-                <p className="mt-3 font-sans text-[11px] uppercase leading-relaxed text-[#C8C8C8]">
+                <p className="mt-3 font-sans text-[12px] uppercase leading-relaxed text-[#C8C8C8]">
                   {detail.correction.instruction}
                 </p>
               </Card>
@@ -345,14 +345,14 @@ export function FormCorrectionDetailPage({ id }: { id: string }) {
                     <Field label="Status" value={detail.resubmission.status} />
                   </div>
                 ) : (
-                  <p className="font-sans text-[11px] uppercase text-[#6F6F72]">
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     No Resubmission Yet
                   </p>
                 )}
               </Card>
 
               <Card title="Rule">
-                <p className="font-sans text-[11px] uppercase leading-relaxed text-[#C8C8C8]">
+                <p className="font-sans text-[12px] uppercase leading-relaxed text-[#C8C8C8]">
                   {detail.rule}
                 </p>
               </Card>

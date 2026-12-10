@@ -30,11 +30,11 @@ export function BrandLoader({
         style={{ width: px, height: px }}
       >
         <span
-          className="pointer-events-none absolute inset-[-10px] animate-ping rounded-full bg-[#FDFDFF]/[0.06]"
+          className="pointer-events-none absolute inset-[-10px] animate-ping rounded-full bg-[#E4E4E7]/[0.06]"
           aria-hidden
         />
         <span
-          className="pointer-events-none absolute inset-[-4px] animate-pulse rounded-full border border-[#3E3E3E]"
+          className="pointer-events-none absolute inset-[-4px] animate-pulse rounded-full border-[0.5px] border-[#27272A]"
           aria-hidden
         />
         <BrandMark
@@ -43,7 +43,7 @@ export function BrandLoader({
         />
       </div>
       {size !== "sm" ? (
-        <p className="font-sans text-[11px] font-normal uppercase tracking-[-0.02em] text-[#959597]">
+        <p className="font-sans text-[12px] font-normal uppercase text-[#71717B]">
           {label}
         </p>
       ) : null}
@@ -65,7 +65,7 @@ export function BrandLoaderOverlay({
   return (
     <div
       className={cn(
-        "absolute inset-0 z-20 flex items-center justify-center bg-[#0C0C0C]/70 backdrop-blur-[2px]",
+        "absolute inset-0 z-20 flex items-center justify-center bg-[#09090B]/70 backdrop-blur-[2px]",
         className,
       )}
     >

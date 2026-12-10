@@ -26,6 +26,9 @@
     "prisma:studio": "prisma studio",
     "db:seed": "prisma db seed",
     "db:load-handoff": "node scripts/load-handoff.cjs",
+    "db:load-handoff-links": "node scripts/load-handoff-links.cjs",
+    "db:load-handoff-media": "node --max-old-space-size=4096 scripts/load-handoff-media-ties.cjs",
+    "media:upload-r2": "node scripts/upload-media-to-r2.cjs",
     "db:embedded": "node scripts/start-embedded-db.mjs"
   },
   "prisma": {
