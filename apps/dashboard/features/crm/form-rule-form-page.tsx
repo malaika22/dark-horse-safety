@@ -36,11 +36,11 @@ function BlueToggle({
   return (
     <div
       className={cn(
-        "flex h-10 items-center justify-between gap-3 rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3",
+        "flex h-10 items-center justify-between gap-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3",
         disabled && "opacity-40",
       )}
     >
-      <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] md:text-[12px]">
+      <span className="font-sans text-[12px] uppercase text-[#E4E4E7] md:text-[13px]">
         {label}
       </span>
       <button
@@ -51,7 +51,7 @@ function BlueToggle({
         onClick={() => onCheckedChange(!checked)}
         className={cn(
           "relative h-5 w-9 shrink-0 rounded-full transition-colors",
-          checked ? "bg-[#3B82F6]" : "bg-[#3E3E3E]",
+          checked ? "bg-[#3B82F6]" : "bg-[#27272A]",
         )}
       >
         <span
@@ -301,7 +301,7 @@ export function FormRuleFormPage({
 
   if (!ready) {
     return (
-      <div className="bg-shell p-6 font-sans text-sm text-[#959597]">
+      <div className="bg-shell p-6 font-sans text-sm text-[#71717B]">
         Loading…
       </div>
     );
@@ -321,8 +321,8 @@ export function FormRuleFormPage({
       onSaveAndAddAnother={() => handleSave(true)}
       preFooter={
         showImpactBanner ? (
-          <div className="flex flex-col gap-3 rounded-lg border border-[#8B7355] bg-[#3A2E1C] px-3 py-3">
-            <p className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <div className="flex flex-col gap-3 rounded-lg border-[0.5px] border-[#8B7355] bg-[#3A2E1C] px-3 py-3">
+            <p className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
               {openWorkOrders} open work order
               {openWorkOrders === 1 ? "" : "s"} for {customerLabel}
               {startedWorkOrders > 0
@@ -378,7 +378,7 @@ export function FormRuleFormPage({
               />
 
               <div className="space-y-2">
-                <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+                <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
                   Version
                 </span>
                 <div className="space-y-2.5 pt-0.5">
@@ -400,7 +400,7 @@ export function FormRuleFormPage({
                         <span
                           className={cn(
                             "mt-0.5 inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-2",
-                            selected ? "border-[#3B82F6]" : "border-[#959597]",
+                            selected ? "border-[#3B82F6]" : "border-[#71717B]",
                           )}
                           aria-hidden
                         >
@@ -415,7 +415,7 @@ export function FormRuleFormPage({
                           onChange={() => setVersionMode(opt.value)}
                           className="sr-only"
                         />
-                        <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                        <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                           {opt.label}
                         </span>
                       </label>
@@ -456,13 +456,13 @@ export function FormRuleFormPage({
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+                  <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
                     Override Roles
                   </span>
                   <button
                     type="button"
                     onClick={() => setAddingOverrideRole((v) => !v)}
-                    className="font-sans text-[11px] uppercase text-[#60A5FA] hover:underline"
+                    className="font-sans text-[12px] uppercase text-[#60A5FA] hover:underline"
                   >
                     {addingOverrideRole ? "Done" : "+ Add role"}
                   </button>
@@ -483,7 +483,7 @@ export function FormRuleFormPage({
                           onClick={() =>
                             setOverrideRoles((prev) => [...prev, o.id])
                           }
-                          className="rounded-md border border-[#3E3E3E] bg-[#2A2A2A] px-2.5 py-1.5 font-sans text-[11px] uppercase text-[#FDFDFF]"
+                          className="rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2.5 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]"
                         >
                           {o.label}
                         </button>
@@ -497,9 +497,9 @@ export function FormRuleFormPage({
                     onChange={(e) =>
                       setRequireOverrideReason(e.target.checked)
                     }
-                    className="h-4 w-4 rounded border-[#3E3E3E] bg-[#2A2A2A] accent-[#3B82F6]"
+                    className="h-4 w-4 rounded border-[#27272A] bg-[#18181B] accent-[#3B82F6]"
                   />
-                  <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                  <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                     Require a reason when overriding
                   </span>
                 </label>
@@ -549,7 +549,7 @@ export function FormRuleFormPage({
                   onChange={(e) => setAppliesToEnd(e.target.value)}
                 />
                 <div className="space-y-2">
-                  <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+                  <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
                     Rollout
                   </span>
                   <div className="space-y-2 pt-1">
@@ -576,7 +576,7 @@ export function FormRuleFormPage({
                               "mt-0.5 inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-2",
                               selected
                                 ? "border-[#3B82F6]"
-                                : "border-[#959597]",
+                                : "border-[#71717B]",
                             )}
                             aria-hidden
                           >
@@ -591,7 +591,7 @@ export function FormRuleFormPage({
                             onChange={() => setRolloutMode(opt.value)}
                             className="sr-only"
                           />
-                          <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                          <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                             {opt.label}
                           </span>
                         </label>

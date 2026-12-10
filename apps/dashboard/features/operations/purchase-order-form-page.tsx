@@ -37,7 +37,7 @@ function Toggle({
       <span
         className={cn(
           "relative h-5 w-9 rounded-full transition",
-          value ? "bg-[#52B788]" : "bg-[#3E3E3E]",
+          value ? "bg-[#52B788]" : "bg-[#27272A]",
         )}
       >
         <span
@@ -48,7 +48,7 @@ function Toggle({
         />
       </span>
       {label ? (
-        <span className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+        <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
           {label}
         </span>
       ) : null}
@@ -64,10 +64,10 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-xl border border-[#2A2A2A] bg-[#1A1A1A] p-4 sm:p-5">
+    <section className="rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] p-4 sm:p-5">
       <div className="mb-4 flex items-center gap-2">
-        <span className="text-[#959597]">⚡</span>
-        <h2 className="font-sans text-[13px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+        <span className="text-[#71717B]">⚡</span>
+        <h2 className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
           {title}
         </h2>
       </div>
@@ -222,7 +222,7 @@ export function PurchaseOrderFormPage() {
       error={error}
       onRetry={() => window.location.reload()}
     >
-      <div className="space-y-4 bg-shell p-3 sm:p-6">
+      <div className="space-y-5 bg-[#09090B] p-5">
         <Section title="Order Details">
           <div className="grid gap-3 sm:grid-cols-2">
             <DashboardTextField
@@ -289,7 +289,7 @@ export function PurchaseOrderFormPage() {
 
           <div className="mt-5">
             <div className="mb-2 flex items-center justify-between">
-              <p className="font-sans text-[11px] uppercase text-[#959597]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 Line Items
               </p>
               <button
@@ -300,15 +300,15 @@ export function PurchaseOrderFormPage() {
                     { item: "NEW ITEM", qty: 1, unitPrice: 0 },
                   ])
                 }
-                className="font-sans text-[11px] uppercase text-[#3B82F6]"
+                className="font-sans text-[12px] uppercase text-[#3B82F6]"
               >
                 + Add Line Item
               </button>
             </div>
-            <div className="overflow-x-auto rounded-lg border border-[#2A2A2A]">
+            <div className="overflow-x-auto rounded-lg border-[0.5px] border-[#18181B]">
               <table className="w-full min-w-[520px] text-left">
                 <thead>
-                  <tr className="border-b border-[#2A2A2A] text-[10px] uppercase text-[#6F6F72]">
+                  <tr className="border-b-[0.5px] border-[#18181B] text-[12px] uppercase text-[#71717B]">
                     <th className="px-3 py-2">Item *</th>
                     <th className="px-3 py-2">Qty *</th>
                     <th className="px-3 py-2">Unit Price *</th>
@@ -317,10 +317,10 @@ export function PurchaseOrderFormPage() {
                 </thead>
                 <tbody>
                   {lines.map((line, idx) => (
-                    <tr key={idx} className="border-b border-[#2A2A2A]">
+                    <tr key={idx} className="border-b-[0.5px] border-[#18181B]">
                       <td className="px-2 py-2">
                         <input
-                          className="h-9 w-full rounded border border-[#3E3E3E] bg-[#1F1F1F] px-2 font-sans text-[12px] uppercase text-[#FDFDFF] outline-none"
+                          className="h-9 w-full rounded border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
                           value={line.item}
                           onChange={(e) => {
                             const next = lines.slice();
@@ -332,7 +332,7 @@ export function PurchaseOrderFormPage() {
                       <td className="px-2 py-2">
                         <input
                           type="number"
-                          className="h-9 w-20 rounded border border-[#3E3E3E] bg-[#1F1F1F] px-2 font-sans text-[12px] text-[#FDFDFF] outline-none"
+                          className="h-9 w-20 rounded border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[13px] text-[#E4E4E7] outline-none"
                           value={line.qty}
                           onChange={(e) => {
                             const next = lines.slice();
@@ -347,7 +347,7 @@ export function PurchaseOrderFormPage() {
                       <td className="px-2 py-2">
                         <input
                           type="number"
-                          className="h-9 w-28 rounded border border-[#3E3E3E] bg-[#1F1F1F] px-2 font-sans text-[12px] text-[#FDFDFF] outline-none"
+                          className="h-9 w-28 rounded border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[13px] text-[#E4E4E7] outline-none"
                           value={line.unitPrice}
                           onChange={(e) => {
                             const next = lines.slice();
@@ -359,7 +359,7 @@ export function PurchaseOrderFormPage() {
                           }}
                         />
                       </td>
-                      <td className="px-3 py-2 font-sans text-[12px] uppercase text-[#FDFDFF]">
+                      <td className="px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]">
                         {money(line.qty * line.unitPrice)}
                       </td>
                     </tr>
@@ -367,15 +367,15 @@ export function PurchaseOrderFormPage() {
                 </tbody>
               </table>
             </div>
-            <div className="mt-3 space-y-1 text-right font-sans text-[12px] uppercase text-[#C8C8C8]">
+            <div className="mt-3 space-y-1 text-right font-sans text-[13px] uppercase text-[#C8C8C8]">
               <p>Subtotal: {money(subtotal)}</p>
               <p>Tax: $0.00</p>
-              <p className="text-[#FDFDFF]">Total *: {money(subtotal)}</p>
+              <p className="text-[#E4E4E7]">Total *: {money(subtotal)}</p>
             </div>
           </div>
 
           {overThreshold ? (
-            <div className="mt-4 rounded-lg border border-[#6B4E1E] bg-[#2A2418] px-4 py-3 font-sans text-[12px] uppercase text-[#E8C547]">
+            <div className="mt-4 rounded-lg border-[0.5px] border-[#6B4E1E] bg-[#2A2418] px-4 py-3 font-sans text-[13px] uppercase text-[#E8C547]">
               ⚠ Over Approval Threshold - Approval Required Before Ordering
             </div>
           ) : null}
@@ -395,7 +395,7 @@ export function PurchaseOrderFormPage() {
               onChange={(e) => setReceivedDate(e.target.value)}
             />
             <div className="space-y-1">
-              <p className="font-sans text-[10px] uppercase text-[#959597]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 Received
               </p>
               <Toggle
@@ -431,7 +431,7 @@ export function PurchaseOrderFormPage() {
         <Section title="Billing">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1 sm:col-span-2">
-              <p className="font-sans text-[10px] uppercase text-[#959597]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 Bill Back To Customer *
               </p>
               <div className="flex flex-wrap items-center gap-3">
@@ -440,7 +440,7 @@ export function PurchaseOrderFormPage() {
                   onChange={setBillBack}
                   label={billBack ? "Yes" : "No"}
                 />
-                <span className="font-sans text-[11px] uppercase text-[#959597]">
+                <span className="font-sans text-[12px] uppercase text-[#71717B]">
                   PO Total {money(subtotal)} - Markup {markupPct}%
                 </span>
               </div>
@@ -476,7 +476,7 @@ export function PurchaseOrderFormPage() {
               disabled
             />
             <div className="space-y-1 sm:col-span-2">
-              <p className="font-sans text-[10px] uppercase text-[#959597]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 Blocks Payroll If Unresolved
               </p>
               <div className="flex flex-wrap items-center gap-3">
@@ -485,7 +485,7 @@ export function PurchaseOrderFormPage() {
                   onChange={setBlocksPayroll}
                   label={blocksPayroll ? "Yes" : "No"}
                 />
-                <span className="font-sans text-[11px] uppercase text-[#959597]">
+                <span className="font-sans text-[12px] uppercase text-[#71717B]">
                   Until Required Receipt And Billing Link Are Complete
                 </span>
               </div>

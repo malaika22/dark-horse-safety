@@ -26,13 +26,13 @@ function Card({
   return (
     <section
       className={cn(
-        "rounded-xl border border-[#2A2A2A] bg-[#1A1A1A] p-4",
+        "rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] p-4",
         className,
       )}
     >
       <div className="mb-3 flex items-center gap-2">
-        <span className="text-[#959597]">⚡</span>
-        <h2 className="font-sans text-[12px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+        <span className="text-[#71717B]">⚡</span>
+        <h2 className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
           {title}
         </h2>
       </div>
@@ -44,10 +44,10 @@ function Card({
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <p className="font-sans text-[9px] uppercase tracking-[0.04em] text-[#6F6F72]">
+      <p className="font-sans text-[12px] uppercase tracking-[0.04em] text-[#71717B]">
         {label}
       </p>
-      <p className="mt-1 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <p className="mt-1 font-sans text-[13px] uppercase text-[#E4E4E7]">
         {value ?? "—"}
       </p>
     </div>
@@ -143,20 +143,20 @@ export function NetsuiteErrorDetailPage({ id }: { id: string }) {
       onRetry={() => void reload()}
     >
       {detail ? (
-        <div className="space-y-4 bg-shell p-3 sm:p-6">
+        <div className="space-y-5 bg-[#09090B] p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-sans text-[22px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                <h1 className="font-sans text-[22px] font-[590] uppercase text-[#E4E4E7]">
                   {detail.title.includes("·")
                     ? detail.title
                     : `NETSUITE ERROR · ${detail.code}`}
                 </h1>
-                <span className="rounded-md bg-[#3A1C1C] px-2.5 py-1 font-sans text-[10px] uppercase text-[#E86A6A]">
+                <span className="rounded-md bg-[#3A1C1C] px-2.5 py-1 font-sans text-[12px] uppercase text-[#E86A6A]">
                   {detail.status}
                 </span>
               </div>
-              <p className="mt-2 font-sans text-[12px] uppercase text-[#959597]">
+              <p className="mt-2 font-sans text-[13px] uppercase text-[#71717B]">
                 {detail.occurredLabel}
               </p>
             </div>
@@ -165,7 +165,7 @@ export function NetsuiteErrorDetailPage({ id }: { id: string }) {
           <div className="flex flex-wrap items-center gap-3">
             <Link
               href="/operations/netsuite"
-              className="font-sans text-[11px] uppercase text-[#959597] hover:text-[#FDFDFF]"
+              className="font-sans text-[12px] uppercase text-[#71717B] hover:text-[#E4E4E7]"
             >
               ← NetSuite Handoff
             </Link>
@@ -181,7 +181,7 @@ export function NetsuiteErrorDetailPage({ id }: { id: string }) {
                     detail.workOrderId ? (
                       <Link
                         href={`/operations/work-orders/${detail.workOrderId}`}
-                        className="text-[#8B9BB4] underline"
+                        className="text-[#A1A1AA] underline"
                       >
                         {detail.workOrder}
                       </Link>
@@ -194,10 +194,10 @@ export function NetsuiteErrorDetailPage({ id }: { id: string }) {
                 <Field label="Error Code" value={detail.errorCode} />
               </div>
               <div className="mt-4">
-                <p className="font-sans text-[9px] uppercase text-[#6F6F72]">
+                <p className="font-sans text-[12px] uppercase text-[#71717B]">
                   Message
                 </p>
-                <p className="mt-1 font-sans text-[12px] uppercase leading-relaxed text-[#E86A6A]">
+                <p className="mt-1 font-sans text-[13px] uppercase leading-relaxed text-[#E86A6A]">
                   {detail.message}
                 </p>
               </div>
@@ -207,10 +207,10 @@ export function NetsuiteErrorDetailPage({ id }: { id: string }) {
               <ul className="space-y-3">
                 {detail.syncLog.map((entry, i) => (
                   <li key={i} className="flex gap-3">
-                    <span className="shrink-0 font-sans text-[10px] uppercase text-[#6F6F72]">
+                    <span className="shrink-0 font-sans text-[12px] uppercase text-[#71717B]">
                       {entry.when}
                     </span>
-                    <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+                    <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                       {entry.text}
                     </span>
                   </li>
@@ -241,7 +241,7 @@ export function NetsuiteErrorDetailPage({ id }: { id: string }) {
                 {detail.resolution.map((step, i) => (
                   <li
                     key={i}
-                    className="font-sans text-[12px] uppercase leading-relaxed text-[#C8C8C8]"
+                    className="font-sans text-[13px] uppercase leading-relaxed text-[#C8C8C8]"
                   >
                     {step}
                   </li>

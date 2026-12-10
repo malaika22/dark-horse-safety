@@ -12,7 +12,7 @@ import {
 function Bone({ className }: { className?: string }) {
   return (
     <div
-      className={cn("animate-pulse rounded-md bg-[#2A2A2A]", className)}
+      className={cn("animate-pulse rounded-md bg-[#18181B]", className)}
       aria-hidden
     />
   );
@@ -22,13 +22,13 @@ function Bone({ className }: { className?: string }) {
 export function CrmKpiSkeleton({ count = 4 }: { count?: number }) {
   return (
     <div
-      className="grid gap-px overflow-hidden rounded-xl border border-[#2D2D30] bg-[#2D2D30]"
+      className="grid gap-px overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A]"
       style={{
         gridTemplateColumns: `repeat(${Math.min(count, 5)}, minmax(0, 1fr))`,
       }}
     >
       {Array.from({ length: count }).map((_, i) => (
-        <div key={i} className="bg-[#121212] p-4">
+        <div key={i} className="bg-[#09090B] p-4">
           <div className="flex items-center justify-between gap-3">
             <Bone className="h-3 w-24" />
             <Bone className="h-8 w-8 rounded-[8px]" />
@@ -65,7 +65,7 @@ export function CrmListSkeleton({
   return (
     <div
       className={cn(
-        "relative space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-5",
+        "relative space-y-5 overflow-x-hidden bg-shell p-5",
         className,
       )}
       aria-busy
@@ -80,7 +80,7 @@ export function CrmListSkeleton({
       </div>
       <div className="relative min-h-[320px]">
         <CrmLoadingListState rows={6} />
-        <div className="absolute inset-0 flex items-center justify-center bg-[#0C0C0C]/45">
+        <div className="absolute inset-0 flex items-center justify-center bg-[#09090B]/45">
           <BrandLoader label="Loading data" />
         </div>
       </div>
@@ -132,7 +132,7 @@ export function CrmListLoadGate({
     return (
       <div
         className={cn(
-          "overflow-x-hidden bg-shell p-3 sm:p-5",
+          "overflow-x-hidden bg-shell p-5",
           className,
         )}
       >
@@ -162,7 +162,7 @@ export function CrmListLoadGate({
       ) : null}
       {children}
       {loading && hasData ? (
-        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[#0C0C0C]/35">
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[#09090B]/35">
           <BrandLoader size="sm" label="Updating" />
         </div>
       ) : null}

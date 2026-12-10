@@ -76,8 +76,8 @@ export function PayrollRulesPage() {
     <div className={`${settingsPageClass} pb-24`}>
 
       <SettingsPanel className="p-5">
-        <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#FDFDFF]">Pay cycle & overtime</p>
-        <div className="mt-4 rounded-lg border border-[#2E4A7A] bg-[#1A2744] px-4 py-3 font-sans text-[11px] uppercase tracking-[0.04em] text-[#D6E4FF]">
+        <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">Pay cycle & overtime</p>
+        <div className="mt-4 rounded-lg border-[0.5px] border-[#2E4A7A] bg-[#1A2744] px-4 py-3 font-sans text-[12px] uppercase tracking-[0.04em] text-[#D6E4FF]">
           Changes apply to the current and all upcoming pay cycles
           <span className="mt-1 block text-[#8EA0C4]">Past cycles are not affected</span>
         </div>
@@ -87,17 +87,17 @@ export function PayrollRulesPage() {
           <Select label="Overtime threshold" value={form.overtimeThreshold} options={OT} onChange={(value) => set("overtimeThreshold", value)} />
           <Select label="Long-shift flag" value={form.longShiftFlag} options={LONG} onChange={(value) => set("longShiftFlag", value)} />
         </div>
-        <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-4">
+        <div className="mt-4 flex items-center justify-between border-t-[0.5px] border-[#27272A] pt-4">
           <div>
-            <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">7th-day rule</p>
-            <p className="font-sans text-[10px] uppercase tracking-[0.06em] text-[#959597]">Full OT rate on the 7th consecutive day</p>
+            <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">7th-day rule</p>
+            <p className="font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">Full OT rate on the 7th consecutive day</p>
           </div>
           <Toggle on={form.seventhDayRule} onClick={() => set("seventhDayRule", !form.seventhDayRule)} />
         </div>
       </SettingsPanel>
 
       <SettingsPanel className="p-5">
-        <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#FDFDFF]">Rounding & approval rules</p>
+        <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">Rounding & approval rules</p>
         <RuleRow title="Auto-approve clean entries" detail="No GPS/duration flags · within scheduled window">
           <Toggle on={form.autoApproveClean} onClick={() => set("autoApproveClean", !form.autoApproveClean)} />
         </RuleRow>
@@ -117,28 +117,28 @@ export function PayrollRulesPage() {
 
       <SettingsPanel className="p-5">
         <div className="flex items-center justify-between">
-          <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#FDFDFF]">Payroll export</p>
-          <button type="button" onClick={() => void exportAdp()} className="rounded-lg border border-white/15 px-3 py-2 text-[11px] font-[590] uppercase text-[#FDFDFF]">
+          <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">Payroll export</p>
+          <button type="button" onClick={() => void exportAdp()} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] font-[590] uppercase text-[#E4E4E7]">
             Export to ADP
           </button>
         </div>
         <div className="mt-4 grid gap-4 md:grid-cols-[1fr_220px] md:items-end">
           <div>
             <p className={labelClass}>Export to</p>
-            <p className="font-sans text-[10px] uppercase text-[#959597]">Payroll provider</p>
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">Payroll provider</p>
           </div>
           <Select label="" value={form.exportTo} options={EXPORTS} onChange={(value) => set("exportTo", value)} />
         </div>
         <Readout label="Last export" detail={saved.lastExportLabel} value={saved.lastExportDate} />
         <Readout label="Next pay period close" detail={saved.nextCloseLabel} value={saved.nextCloseDate} />
-        <div className="mt-4 rounded-lg border border-[#2E4A7A] bg-[#1A2744] px-4 py-3 font-sans text-[11px] uppercase tracking-[0.04em] text-[#D6E4FF]">
+        <div className="mt-4 rounded-lg border-[0.5px] border-[#2E4A7A] bg-[#1A2744] px-4 py-3 font-sans text-[12px] uppercase tracking-[0.04em] text-[#D6E4FF]">
           ADP is export-only. No two-way sync.
           <span className="mt-1 block text-[#8EA0C4]">Changes made in ADP don’t come back into Dark Horse</span>
         </div>
       </SettingsPanel>
 
-      <div className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-between border-t border-white/10 bg-[#121214]/95 px-6 py-3">
-        <p className="font-sans text-[10px] uppercase tracking-[0.08em] text-[#959597]">
+      <div className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-between border-t-[0.5px] border-[#27272A] bg-[#121214]/95 px-6 py-3">
+        <p className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">
           {dirty ? "Unsaved changes · applies to the current and upcoming cycles" : "Saved · applies to the current and upcoming cycles"}
         </p>
         <div className="flex gap-2">
@@ -146,11 +146,11 @@ export function PayrollRulesPage() {
             type="button"
             disabled={!dirty}
             onClick={() => saved && setForm(inputOf(saved))}
-            className="rounded-lg border border-white/15 px-4 py-2 text-[11px] font-[590] uppercase text-[#FDFDFF] disabled:opacity-40"
+            className="rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 text-[12px] font-[590] uppercase text-[#E4E4E7] disabled:opacity-40"
           >
             Discard changes
           </button>
-          <button type="button" disabled={!dirty} onClick={() => void save()} className="rounded-lg bg-white px-4 py-2 text-[11px] font-[590] uppercase text-black disabled:opacity-40">
+          <button type="button" disabled={!dirty} onClick={() => void save()} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black disabled:opacity-40">
             Save settings
           </button>
         </div>
@@ -208,10 +208,10 @@ function Toggle({ on, onClick }: { on: boolean; onClick: () => void }) {
 
 function RuleRow({ title, detail, children }: { title: string; detail: string; children: React.ReactNode }) {
   return (
-    <div className="mt-4 flex items-center justify-between gap-4 border-t border-white/10 pt-4">
+    <div className="mt-4 flex items-center justify-between gap-4 border-t-[0.5px] border-[#27272A] pt-4">
       <div>
-        <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">{title}</p>
-        <p className="font-sans text-[10px] uppercase tracking-[0.06em] text-[#959597]">{detail}</p>
+        <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{title}</p>
+        <p className="font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">{detail}</p>
       </div>
       {children}
     </div>
@@ -220,12 +220,12 @@ function RuleRow({ title, detail, children }: { title: string; detail: string; c
 
 function Readout({ label, detail, value }: { label: string; detail: string; value: string }) {
   return (
-    <div className="mt-4 grid gap-2 border-t border-white/10 pt-4 md:grid-cols-[1fr_220px] md:items-center">
+    <div className="mt-4 grid gap-2 border-t-[0.5px] border-[#27272A] pt-4 md:grid-cols-[1fr_220px] md:items-center">
       <div>
         <p className={labelClass}>{label}</p>
-        <p className="font-sans text-[10px] uppercase text-[#959597]">{detail}</p>
+        <p className="font-sans text-[12px] uppercase text-[#71717B]">{detail}</p>
       </div>
-      <div className="rounded-lg border border-white/10 bg-[#2A2A2A] px-3 py-2 text-right font-sans text-[12px] uppercase text-[#FDFDFF]">{value}</div>
+      <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 text-right font-sans text-[13px] uppercase text-[#E4E4E7]">{value}</div>
     </div>
   );
 }

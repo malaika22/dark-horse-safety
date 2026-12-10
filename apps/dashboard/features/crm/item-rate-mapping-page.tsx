@@ -132,12 +132,12 @@ function statusTone(status: string) {
   if (s === "MAPPED") return "bg-[#2A2240] text-[#C4B5FD]";
   if (s === "REVIEW") return "bg-[#1F3A2E] text-[#6EE7B7]";
   if (s === "UNMAPPED") return "bg-[#2A2240] text-[#A78BFA]";
-  return "bg-[#2A2A2A] text-[#959597]";
+  return "bg-[#18181B] text-[#71717B]";
 }
 
 function varianceTone(value?: number | null) {
-  if (value == null) return "text-[#959597]";
-  if (Math.abs(value) < 0.005) return "text-[#FDFDFF]";
+  if (value == null) return "text-[#71717B]";
+  if (Math.abs(value) < 0.005) return "text-[#E4E4E7]";
   if (value < 0) return "text-[#6EE7B7]";
   return "text-[#FF6B6B]";
 }
@@ -349,10 +349,10 @@ export function ItemRateMappingPage() {
         className: "min-w-[150px]",
         cell: (row) => (
           <div className="min-w-0">
-            <p className="truncate font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+            <p className="truncate font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
               {row.name}
             </p>
-            <span className="mt-0.5 inline-block font-sans text-[11px] uppercase tracking-[-0.02em] text-[#60A5FA] underline">
+            <span className="mt-0.5 inline-block font-sans text-[12px] uppercase text-[#60A5FA] underline">
               {row.code}
             </span>
           </div>
@@ -363,7 +363,7 @@ export function ItemRateMappingPage() {
         header: "DHS Rate",
         className: "min-w-[90px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase tabular-nums text-[#FDFDFF]">
+          <span className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
             {formatMoney(row.dhsRate)}
           </span>
         ),
@@ -374,13 +374,13 @@ export function ItemRateMappingPage() {
         className: "min-w-[110px]",
         cell: (row) =>
           row.netsuiteItemId ? (
-            <span className="font-sans text-[12px] uppercase tabular-nums text-[#FDFDFF]">
+            <span className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
               {row.netsuiteItemId}
             </span>
           ) : (
             <button
               type="button"
-              className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#60A5FA] hover:underline"
+              className="font-sans text-[12px] font-normal uppercase text-[#60A5FA] hover:underline"
               onClick={(e) => {
                 e.stopPropagation();
                 void openMap(row);
@@ -395,7 +395,7 @@ export function ItemRateMappingPage() {
         header: "NetSuite Rate",
         className: "min-w-[110px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase tabular-nums text-[#FDFDFF]">
+          <span className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
             {formatMoney(row.netsuiteRate)}
           </span>
         ),
@@ -405,7 +405,7 @@ export function ItemRateMappingPage() {
         header: "Unit",
         className: "min-w-[120px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {[row.unit, row.duration].filter(Boolean).join(" / ") || "—"}
           </span>
         ),
@@ -415,7 +415,7 @@ export function ItemRateMappingPage() {
         header: "Effective",
         className: "min-w-[140px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {[formatDate(row.effectiveFrom), row.effectiveDetail]
               .filter((v) => v && v !== "—")
               .join(" / ") || "—"}
@@ -428,11 +428,11 @@ export function ItemRateMappingPage() {
         className: "min-w-[90px]",
         cell: (row) =>
           row.owner?.name ? (
-            <span className="inline-flex rounded-md bg-[#3A1515] px-2 py-1 font-sans text-[10px] font-[510] uppercase tracking-[-0.02em] text-[#FF6B6B] underline">
+            <span className="inline-flex rounded-md bg-[#3A1515] px-2 py-1 font-sans text-[12px] font-normal uppercase text-[#FF6B6B] underline">
               {row.owner.name}
             </span>
           ) : (
-            <span className="text-[#959597]">—</span>
+            <span className="text-[#71717B]">—</span>
           ),
       },
       {
@@ -442,7 +442,7 @@ export function ItemRateMappingPage() {
         cell: (row) => (
           <span
             className={cn(
-              "font-sans text-[12px] uppercase tabular-nums",
+              "font-sans text-[13px] uppercase tabular-nums",
               varianceTone(row.variance),
             )}
           >
@@ -462,7 +462,7 @@ export function ItemRateMappingPage() {
               void toggleAutoSync(row);
             }}
             className={cn(
-              "inline-flex rounded-full px-3 py-1 font-sans text-[10px] font-[590] uppercase tracking-[-0.02em]",
+              "inline-flex rounded-full px-3 py-1 font-sans text-[12px] font-[590] uppercase",
               row.autoSync
                 ? "bg-[#1F3A2E] text-[#6EE7B7]"
                 : "bg-[#3A1515] text-[#FF6B6B]",
@@ -479,7 +479,7 @@ export function ItemRateMappingPage() {
         cell: (row) => (
           <span
             className={cn(
-              "inline-flex rounded-full px-2.5 py-1 font-sans text-[10px] font-[510] uppercase tracking-[-0.02em]",
+              "inline-flex rounded-full px-2.5 py-1 font-sans text-[12px] font-normal uppercase",
               statusTone(row.status),
             )}
           >
@@ -495,7 +495,7 @@ export function ItemRateMappingPage() {
           <button
             type="button"
             aria-label="Row actions"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#959597] hover:bg-white/5 hover:text-[#FDFDFF]"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#71717B] hover:bg-[#27272A] hover:text-[#E4E4E7]"
             onClick={(e) => {
               e.stopPropagation();
               rowMenuRef.current = e.currentTarget;
@@ -513,7 +513,7 @@ export function ItemRateMappingPage() {
   const rowMenu = rows.find((r) => r.id === rowMenuId) ?? null;
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-5">
+    <div className="space-y-5 overflow-x-hidden bg-shell p-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>
           <DashboardStatCell
@@ -551,14 +551,14 @@ export function ItemRateMappingPage() {
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[200px] flex-1 sm:max-w-[280px]">
-          <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#959597]">
+          <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#71717B]">
             <SearchIcon />
           </span>
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search item or NetSuite…"
-            className="h-9 w-full rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] pr-3 pl-9 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none placeholder:text-[#5A5A5A]"
+            className="h-9 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] pr-3 pl-9 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]"
           />
         </div>
         <div className="relative">
@@ -737,10 +737,10 @@ export function ItemRateMappingPage() {
               key={chip}
               type="button"
               onClick={() => removeWindow(chip)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#3E3E3E] bg-[#2A2A2A] px-3 py-1 font-sans text-[10px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] hover:border-[#5A5A5A]"
+              className="inline-flex items-center gap-1.5 rounded-full border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-1 font-sans text-[12px] font-normal uppercase text-[#E4E4E7] hover:border-[#3F3F46]"
             >
               {chip}
-              <span aria-hidden className="text-[#959597]">
+              <span aria-hidden className="text-[#71717B]">
                 ×
               </span>
             </button>
@@ -748,7 +748,7 @@ export function ItemRateMappingPage() {
           <button
             type="button"
             onClick={() => setWindows([])}
-            className="font-sans text-[10px] font-[510] uppercase tracking-[-0.02em] text-[#959597] hover:text-[#FDFDFF]"
+            className="font-sans text-[12px] font-normal uppercase text-[#71717B] hover:text-[#E4E4E7]"
           >
             Clear all
           </button>
@@ -760,7 +760,7 @@ export function ItemRateMappingPage() {
               key={chip}
               type="button"
               onClick={() => setWindows([chip])}
-              className="inline-flex items-center rounded-full border border-dashed border-[#3E3E3E] px-3 py-1 font-sans text-[10px] font-[510] uppercase tracking-[-0.02em] text-[#959597] hover:border-[#5A5A5A] hover:text-[#FDFDFF]"
+              className="inline-flex items-center rounded-full border-[0.5px] border-dashed border-[#27272A] px-3 py-1 font-sans text-[12px] font-normal uppercase text-[#71717B] hover:border-[#3F3F46] hover:text-[#E4E4E7]"
             >
               + {chip}
             </button>

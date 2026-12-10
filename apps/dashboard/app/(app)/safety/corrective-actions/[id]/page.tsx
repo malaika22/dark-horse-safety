@@ -3,7 +3,7 @@ import { CorrectiveActionDetailPage } from "@/features/safety/corrective-action-
 
 export default function Page() {
   return (
-    <Suspense fallback={<p className="text-sm text-[#959597]">Loading corrective action...</p>}>
+    <Suspense fallback={<p className="text-sm text-[#71717B]">Loading corrective action...</p>}>
       <CorrectiveActionDetailPage />
     </Suspense>
   );

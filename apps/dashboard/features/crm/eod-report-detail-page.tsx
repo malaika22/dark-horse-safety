@@ -179,13 +179,13 @@ function Card({
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-xl border border-[#2D2D30] bg-panel",
+        "overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-panel",
         className,
       )}
     >
       {title ? (
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 sm:px-5">
-          <p className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#959597]">
+          <p className="font-sans text-[12px] font-normal uppercase text-[#71717B]">
             {title}
           </p>
           {trailing}
@@ -201,10 +201,10 @@ function Card({
 function MetaPair({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+      <p className="font-sans text-[12px] uppercase text-[#71717B]">
         {label}
       </p>
-      <p className="mt-1.5 font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <p className="mt-1.5 font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
         {value}
       </p>
     </div>
@@ -230,20 +230,20 @@ function ChevronNav({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+      <span className="font-sans text-[12px] uppercase text-[#71717B]">
         {label}
       </span>
-      <div className="inline-flex h-8 items-center overflow-hidden rounded-lg border border-[#2D2D30] bg-[#1A1A1A]">
+      <div className="inline-flex h-8 items-center overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B]">
         <button
           type="button"
           aria-label={`Previous ${label}`}
           disabled={disablePrev}
           onClick={onPrev}
-          className="inline-flex h-full w-8 items-center justify-center text-[#FDFDFF] transition-colors hover:bg-white/5 disabled:opacity-30"
+          className="inline-flex h-full w-8 items-center justify-center text-[#E4E4E7] transition-colors hover:bg-[#27272A] disabled:opacity-30"
         >
           ‹
         </button>
-        <span className="min-w-[120px] px-2 text-center font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+        <span className="min-w-[120px] px-2 text-center font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
           {value}
         </span>
         <button
@@ -251,13 +251,13 @@ function ChevronNav({
           aria-label={`Next ${label}`}
           disabled={disableNext}
           onClick={onNext}
-          className="inline-flex h-full w-8 items-center justify-center text-[#FDFDFF] transition-colors hover:bg-white/5 disabled:opacity-30"
+          className="inline-flex h-full w-8 items-center justify-center text-[#E4E4E7] transition-colors hover:bg-[#27272A] disabled:opacity-30"
         >
           ›
         </button>
       </div>
       {hint ? (
-        <span className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+        <span className="font-sans text-[12px] uppercase text-[#71717B]">
           {hint}
         </span>
       ) : null}
@@ -267,11 +267,11 @@ function ChevronNav({
 
 function PipelineRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-start justify-between gap-3 border-b border-[#2D2D30] py-2.5 last:border-b-0">
-      <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+    <div className="flex items-start justify-between gap-3 border-b-[0.5px] border-[#27272A] py-2.5 last:border-b-0">
+      <span className="font-sans text-[12px] uppercase text-[#71717B]">
         {label}
       </span>
-      <span className="text-right font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <span className="text-right font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
         {value}
       </span>
     </div>
@@ -283,7 +283,7 @@ function avatarTone(seed: string) {
     "bg-[#5B4B8A] text-[#E8E0FF]",
     "bg-[#1F4B4B] text-[#B8F0F0]",
     "bg-[#4A3A1A] text-[#F5E6B8]",
-    "bg-[#3A1515] text-[#FFB4B4]",
+    "bg-[#3A1515] text-[#FB2C36]",
   ];
   let h = 0;
   for (let i = 0; i < seed.length; i++) h = (h + seed.charCodeAt(i) * 17) % tones.length;
@@ -739,10 +739,10 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
   ];
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-5">
+    <div className="space-y-5 overflow-x-hidden bg-shell p-5">
       {/* Title + actions */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <h1 className="font-sans text-[18px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[22px]">
+        <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">
           Eod Report · {detail.reportCode}
         </h1>
         <div className="flex flex-wrap items-center gap-2">
@@ -871,7 +871,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
         >
           {statusLabel}
         </DashboardBadge>
-        <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+        <span className="font-sans text-[12px] uppercase text-[#71717B]">
           {repName} · {fmtShortDate(detail.reportDate)} ·{" "}
           {fmtTime(detail.submittedAt)} ·{" "}
           {detail.submittedAt ? (onTime ? "On Time" : "Late") : "Not Submitted"}
@@ -915,7 +915,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
             <div className="mb-5 flex items-center gap-3">
               <div
                 className={cn(
-                  "flex h-12 w-12 shrink-0 items-center justify-center rounded-full font-sans text-[13px] font-[510]",
+                  "flex h-12 w-12 shrink-0 items-center justify-center rounded-full font-sans text-[13px] font-normal",
                   avatarTone(repName),
                 )}
               >
@@ -928,10 +928,10 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
                 )}
               </div>
               <div className="min-w-0">
-                <p className="font-sans text-[14px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                <p className="font-sans text-[14px] font-normal uppercase text-[#E4E4E7]">
                   {repName}
                 </p>
-                <p className="mt-1 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+                <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                   {fmtLongDate(detail.reportDate)}
                 </p>
               </div>
@@ -949,7 +949,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Card title="Activities Today">
               {activities.length === 0 ? (
-                <p className="font-sans text-[11px] uppercase text-[#959597]">
+                <p className="font-sans text-[12px] uppercase text-[#71717B]">
                   No activities logged
                 </p>
               ) : (
@@ -958,7 +958,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
                     <li key={a.id}>
                       <Link
                         href={`/crm/sales/${a.id}`}
-                        className="font-sans text-[11px] uppercase leading-relaxed tracking-[-0.02em] text-[#FDFDFF] underline underline-offset-2 hover:opacity-80"
+                        className="font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7] underline underline-offset-2 hover:opacity-80"
                       >
                         {activityLine(a)}
                       </Link>
@@ -974,14 +974,14 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
                   q.set("date", detail.reportDate.slice(0, 10));
                   router.push(`/crm/sales?${q.toString()}`);
                 }}
-                className="mt-4 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] underline underline-offset-2 hover:opacity-80"
+                className="mt-4 font-sans text-[12px] font-normal uppercase text-[#E4E4E7] underline underline-offset-2 hover:opacity-80"
               >
                 View All {totalActs || activities.length} Activities →
               </button>
             </Card>
 
             <Card title="End-Of-Day Notes">
-              <p className="font-sans text-[12px] uppercase leading-relaxed tracking-[-0.02em] text-[#FDFDFF]">
+              <p className="font-sans text-[13px] uppercase leading-relaxed text-[#E4E4E7]">
                 {eodNotes}
               </p>
             </Card>
@@ -997,7 +997,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
             }`}
           >
             {tasks.length === 0 ? (
-              <p className="font-sans text-[11px] uppercase text-[#959597]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 No follow-up tasks
               </p>
             ) : (
@@ -1018,14 +1018,14 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
                             ),
                           )
                         }
-                        className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#3E3E3E] bg-[#2A2A2A]"
+                        className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#27272A] bg-[#18181B]"
                       />
                       <span
                         className={cn(
-                          "font-sans text-[11px] uppercase leading-relaxed tracking-[-0.02em]",
+                          "font-sans text-[12px] uppercase leading-relaxed",
                           t.done
-                            ? "text-[#6F6F72] line-through"
-                            : "text-[#FDFDFF]",
+                            ? "text-[#71717B] line-through"
+                            : "text-[#E4E4E7]",
                         )}
                       >
                         {t.label}
@@ -1065,7 +1065,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
           <Card title="Notes">
             <ul className="space-y-4">
               {defaultComments.length === 0 ? (
-                <li className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+                <li className="font-sans text-[12px] uppercase text-[#71717B]">
                   No manager notes yet
                 </li>
               ) : null}
@@ -1073,7 +1073,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
                 <li key={c.id} className="flex gap-3">
                   <div
                     className={cn(
-                      "flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-sans text-[11px] font-[510]",
+                      "flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-sans text-[12px] font-normal",
                       avatarTone(c.author),
                     )}
                   >
@@ -1081,14 +1081,14 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-baseline gap-2">
-                      <span className="font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                      <span className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
                         {c.author}
                       </span>
-                      <span className="font-sans text-[10px] uppercase text-[#6F6F72]">
+                      <span className="font-sans text-[12px] uppercase text-[#71717B]">
                         {fmtStamp(c.at)}
                       </span>
                     </div>
-                    <p className="mt-1.5 font-sans text-[11px] uppercase leading-relaxed tracking-[-0.02em] text-[#C8C8C8]">
+                    <p className="mt-1.5 font-sans text-[12px] uppercase leading-relaxed text-[#C8C8C8]">
                       {c.text}
                     </p>
                     <button
@@ -1096,7 +1096,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
                       onClick={() =>
                         setReplyOpen((id) => (id === c.id ? null : c.id))
                       }
-                      className="mt-2 font-sans text-[10px] font-[510] uppercase tracking-[-0.02em] text-[#959597] hover:text-[#FDFDFF]"
+                      className="mt-2 font-sans text-[12px] font-normal uppercase text-[#71717B] hover:text-[#E4E4E7]"
                     >
                       Reply
                     </button>
@@ -1111,7 +1111,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
                             }))
                           }
                           rows={2}
-                          className="w-full rounded-lg border-0 bg-[#2A2A2A] px-3 py-2 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none placeholder:text-[#6F6F72]"
+                          className="w-full rounded-lg border-0 bg-[#18181B] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#71717B]"
                           placeholder="Write a reply…"
                         />
                         <DashboardToolbarButton
@@ -1136,7 +1136,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
             >
               {parsed.ack ? "Acknowledged" : "Acknowledge Report"}
             </DashboardToolbarButton>
-            <p className="mt-3 text-center font-sans text-[11px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+            <p className="mt-3 text-center font-sans text-[12px] uppercase text-[#71717B]">
               {parsed.ack
                 ? `Acknowledged by ${parsed.ack.by} · ${fmtStamp(parsed.ack.at)}`
                 : "Not Yet Acknowledged"}

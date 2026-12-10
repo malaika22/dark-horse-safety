@@ -39,16 +39,16 @@ export function DashboardSearchInput({
   return (
     <label
       className={cn(
-        "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[8px] border border-[#3E3E3E] bg-[#353535] px-3",
+        "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[8px] border-[0.5px] border-[#27272A] bg-[#18181B] px-3",
         containerClassName,
       )}
     >
-      <SearchIcon className="shrink-0 text-[#959597]" />
+      <SearchIcon className="shrink-0 text-[#71717B]" />
       <input
         type="search"
         placeholder={placeholder}
         className={cn(
-          "min-w-0 flex-1 bg-transparent font-sans text-[12px] font-[510] uppercase leading-none tracking-[-0.02em] text-white outline-none placeholder:text-[#959597]",
+          "min-w-0 flex-1 bg-transparent font-sans text-[13px] font-normal uppercase leading-none text-white outline-none placeholder:text-[#71717B]",
           className,
         )}
         {...props}

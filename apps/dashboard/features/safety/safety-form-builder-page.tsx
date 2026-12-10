@@ -25,7 +25,7 @@ function uid(prefix: string) {
 function DragHandle() {
   return (
     <span
-      className="mt-1 flex h-8 w-5 shrink-0 cursor-grab items-center justify-center text-[#6F6F72]"
+      className="mt-1 flex h-8 w-5 shrink-0 cursor-grab items-center justify-center text-[#71717B]"
       aria-hidden
     >
       <svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor">
@@ -45,7 +45,7 @@ function TrashBtn({ onClick }: { onClick: () => void }) {
     <button
       type="button"
       onClick={onClick}
-      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#6F6F72] transition hover:bg-[#2A2A2A] hover:text-[#FDFDFF]"
+      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#71717B] transition hover:bg-[#18181B] hover:text-[#E4E4E7]"
       aria-label="Delete"
     >
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
@@ -70,7 +70,7 @@ function RequiredToggle({
 }) {
   return (
     <label className="flex items-center gap-2">
-      <span className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+      <span className="font-sans text-[12px] uppercase text-[#71717B]">
         Required
       </span>
       <button
@@ -80,7 +80,7 @@ function RequiredToggle({
         onClick={() => onChange(!value)}
         className={cn(
           "relative h-5 w-9 rounded-full transition",
-          value ? "bg-[#A1A1A1]" : "bg-[#3E3E3E]",
+          value ? "bg-[#A1A1A1]" : "bg-[#27272A]",
         )}
       >
         <span
@@ -111,16 +111,16 @@ function FieldRow({
     return (
       <div
         className={cn(
-          "flex items-start gap-2 rounded-xl p-1",
+          "flex items-start gap-2 rounded-lg p-1",
           selected && "ring-1 ring-[#3B82F6]",
         )}
         onClick={onSelect}
       >
-        <div className="relative min-h-[160px] flex-1 rounded-xl border border-[#3E3E3E] bg-[#141414] p-4">
-          <p className="mb-3 font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+        <div className="relative min-h-[160px] flex-1 rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
+          <p className="mb-3 font-sans text-[12px] uppercase text-[#71717B]">
             {field.label || "Signature"}
           </p>
-          <div className="absolute left-4 top-10 text-[#6F6F72]">
+          <div className="absolute left-4 top-10 text-[#71717B]">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
               <path
                 d="M4 20l4.5-1.5L19 8l-3-3L5.5 15.5 4 20z"
@@ -132,21 +132,21 @@ function FieldRow({
           </div>
           <button
             type="button"
-            className="absolute right-4 top-4 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]"
+            className="absolute right-4 top-4 font-sans text-[12px] uppercase text-[#71717B]"
           >
             Clear
           </button>
           <div className="absolute bottom-4 left-4">
             <button
               type="button"
-              className="rounded-md border border-[#3E3E3E] bg-[#1F1F1F] px-3 py-1.5 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]"
+              className="rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]"
             >
               Upload Image
             </button>
           </div>
           <button
             type="button"
-            className="absolute bottom-4 right-4 rounded-md bg-[#2A2A2A] px-3 py-1.5 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]"
+            className="absolute bottom-4 right-4 rounded-md bg-[#18181B] px-3 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]"
           >
             Submit →
           </button>
@@ -164,18 +164,18 @@ function FieldRow({
     return (
       <div
         className={cn(
-          "flex items-start gap-2 rounded-xl p-1",
+          "flex items-start gap-2 rounded-lg p-1",
           selected && "ring-1 ring-[#3B82F6]",
         )}
         onClick={onSelect}
       >
         <div className="min-w-0 flex-1 space-y-1.5">
-          <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+          <p className="font-sans text-[12px] uppercase text-[#71717B]">
             {field.label || "Image"}
           </p>
           <button
             type="button"
-            className="flex h-14 w-full items-center justify-center rounded-xl border border-dashed border-[#3E3E3E] bg-[#1A1A1A] font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]"
+            className="flex h-14 w-full items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] bg-[#18181B] font-sans text-[13px] uppercase text-[#71717B]"
           >
             ↑ Upload Image
           </button>
@@ -196,13 +196,13 @@ function FieldRow({
   return (
     <div
       className={cn(
-        "space-y-1.5 rounded-xl p-1",
+        "space-y-1.5 rounded-lg p-1",
         selected && "ring-1 ring-[#3B82F6]",
       )}
       onClick={onSelect}
     >
       <input
-        className="w-full bg-transparent font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597] outline-none"
+        className="w-full bg-transparent font-sans text-[12px] uppercase text-[#71717B] outline-none"
         value={field.label}
         onChange={(e) => onChange({ ...field, label: e.target.value })}
         onClick={(e) => e.stopPropagation()}
@@ -211,7 +211,7 @@ function FieldRow({
         <div className="relative flex-1">
           {isDropdown ? (
             <select
-              className="h-11 w-full appearance-none rounded-lg border border-[#3E3E3E] bg-[#1F1F1F] px-3 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#6F6F72] outline-none"
+              className="h-11 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#71717B] outline-none"
               defaultValue=""
               disabled
             >
@@ -226,13 +226,13 @@ function FieldRow({
             </select>
           ) : isTextArea ? (
             <textarea
-              className="min-h-[72px] w-full resize-none rounded-lg border border-[#3E3E3E] bg-[#1F1F1F] px-3 py-2.5 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none placeholder:text-[#6F6F72]"
+              className="min-h-[72px] w-full resize-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#71717B]"
               placeholder={field.placeholder ?? "WRITE DESCRIPTION"}
               readOnly
             />
           ) : (
             <input
-              className="h-11 w-full rounded-lg border border-[#3E3E3E] bg-[#1F1F1F] px-3 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none placeholder:text-[#6F6F72]"
+              className="h-11 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#71717B]"
               placeholder={field.placeholder ?? "WRITE INFO"}
               readOnly
             />
@@ -288,12 +288,12 @@ function SectionCard({
   }
 
   return (
-    <div className="flex gap-2 rounded-2xl border border-[#2A2A2A] bg-[#1A1A1A] p-4">
+    <div className="flex gap-2 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] p-4">
       <DragHandle />
       <div className="min-w-0 flex-1 space-y-4">
         <div className="flex items-start justify-between gap-3">
           <input
-            className="w-full bg-transparent font-sans text-[13px] font-medium uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none"
+            className="w-full bg-transparent font-sans text-[13px] font-medium uppercase text-[#E4E4E7] outline-none"
             value={section.title}
             onChange={(e) => onChange({ ...section, title: e.target.value })}
           />
@@ -322,7 +322,7 @@ function SectionCard({
         <button
           type="button"
           onClick={addField}
-          className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#3B82F6] hover:text-[#60A5FA]"
+          className="font-sans text-[12px] uppercase text-[#3B82F6] hover:text-[#60A5FA]"
         >
           + Add Another Field
         </button>
@@ -351,8 +351,8 @@ function FieldLibraryPanel({
   }, [selectedField?.id]);
 
   return (
-    <aside className="flex w-full shrink-0 flex-col rounded-2xl border border-[#2A2A2A] bg-[#141414] lg:sticky lg:top-3 lg:w-[280px] lg:self-start">
-      <div className="flex border-b border-[#2A2A2A]">
+    <aside className="flex w-full shrink-0 flex-col rounded-lg border-[0.5px] border-[#18181B] bg-[#141414] lg:sticky lg:top-3 lg:w-[280px] lg:self-start">
+      <div className="flex border-b-[0.5px] border-[#18181B]">
         {(
           [
             ["library", "Field Library"],
@@ -365,10 +365,10 @@ function FieldLibraryPanel({
             type="button"
             onClick={() => setTab(id)}
             className={cn(
-              "flex-1 px-2 py-3 font-sans text-[10px] uppercase tracking-[-0.02em]",
+              "flex-1 px-2 py-3 font-sans text-[12px] uppercase",
               tab === id
-                ? "border-b-2 border-[#3B82F6] text-[#FDFDFF]"
-                : "text-[#6F6F72]",
+                ? "border-b-2 border-[#3B82F6] text-[#E4E4E7]"
+                : "text-[#71717B]",
             )}
           >
             {label}
@@ -380,7 +380,7 @@ function FieldLibraryPanel({
         <div className="max-h-[70vh] space-y-5 overflow-y-auto p-4">
           {library.map((cat) => (
             <div key={cat.category}>
-              <p className="mb-2 font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+              <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
                 {cat.category}
               </p>
               <div className="grid grid-cols-2 gap-2">
@@ -389,7 +389,7 @@ function FieldLibraryPanel({
                     key={item.type}
                     type="button"
                     onClick={() => onAdd(item.type, item.label)}
-                    className="rounded-lg border border-[#2A2A2A] bg-[#1A1A1A] px-2 py-2.5 text-left font-sans text-[10px] uppercase tracking-[-0.02em] text-[#FDFDFF] transition hover:border-[#3B82F6]"
+                    className="rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] px-2 py-2.5 text-left font-sans text-[12px] uppercase text-[#E4E4E7] transition hover:border-[#3B82F6]"
                   >
                     {item.label}
                   </button>
@@ -403,11 +403,11 @@ function FieldLibraryPanel({
           {selectedField ? (
             <>
               <label className="block space-y-1">
-                <span className="font-sans text-[10px] uppercase text-[#6F6F72]">
+                <span className="font-sans text-[12px] uppercase text-[#71717B]">
                   Label
                 </span>
                 <input
-                  className="h-10 w-full rounded-lg border border-[#3E3E3E] bg-[#1A1A1A] px-3 font-sans text-[12px] uppercase text-[#FDFDFF] outline-none"
+                  className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
                   value={selectedField.label}
                   onChange={(e) =>
                     onUpdateField({ ...selectedField, label: e.target.value })
@@ -415,11 +415,11 @@ function FieldLibraryPanel({
                 />
               </label>
               <label className="block space-y-1">
-                <span className="font-sans text-[10px] uppercase text-[#6F6F72]">
+                <span className="font-sans text-[12px] uppercase text-[#71717B]">
                   Placeholder
                 </span>
                 <input
-                  className="h-10 w-full rounded-lg border border-[#3E3E3E] bg-[#1A1A1A] px-3 font-sans text-[12px] uppercase text-[#FDFDFF] outline-none"
+                  className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
                   value={selectedField.placeholder ?? ""}
                   onChange={(e) =>
                     onUpdateField({
@@ -430,10 +430,10 @@ function FieldLibraryPanel({
                 />
               </label>
               <label className="block space-y-1">
-                <span className="font-sans text-[10px] uppercase text-[#6F6F72]">
+                <span className="font-sans text-[12px] uppercase text-[#71717B]">
                   Type
                 </span>
-                <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+                <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                   {selectedField.type}
                 </p>
               </label>
@@ -447,11 +447,11 @@ function FieldLibraryPanel({
                 selectedField.type === "SINGLE_CHOICE" ||
                 selectedField.type === "MULTIPLE_CHOICES") && (
                 <label className="block space-y-1">
-                  <span className="font-sans text-[10px] uppercase text-[#6F6F72]">
+                  <span className="font-sans text-[12px] uppercase text-[#71717B]">
                     Options (one per line)
                   </span>
                   <textarea
-                    className="min-h-[100px] w-full rounded-lg border border-[#3E3E3E] bg-[#1A1A1A] px-3 py-2 font-sans text-[12px] uppercase text-[#FDFDFF] outline-none"
+                    className="min-h-[100px] w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
                     value={(selectedField.options ?? []).join("\n")}
                     onChange={(e) =>
                       onUpdateField({
@@ -467,15 +467,15 @@ function FieldLibraryPanel({
               )}
             </>
           ) : (
-            <p className="font-sans text-[12px] text-[#6F6F72]">
+            <p className="font-sans text-[13px] text-[#71717B]">
               Select a field on the canvas to edit its settings.
             </p>
           )}
         </div>
       ) : (
-        <div className="space-y-3 p-4 font-sans text-[12px] text-[#6F6F72]">
+        <div className="space-y-3 p-4 font-sans text-[13px] text-[#71717B]">
           <p>Screen layout settings</p>
-          <p className="text-[11px] uppercase">
+          <p className="text-[12px] uppercase">
             Single column canvas · Dark theme · Mobile-ready
           </p>
         </div>
@@ -650,17 +650,17 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
       onRetry={() => void load()}
     >
       {form ? (
-        <div className="bg-shell p-3 sm:p-5">
+        <div className="bg-shell p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <button
               type="button"
               disabled={!dirty || saving}
               onClick={() => void save()}
               className={cn(
-                "font-sans text-[12px] font-medium uppercase tracking-[-0.02em]",
+                "font-sans text-[13px] font-medium uppercase",
                 dirty && !saving
-                  ? "text-[#FDFDFF] hover:text-[#3B82F6]"
-                  : "text-[#6F6F72]",
+                  ? "text-[#E4E4E7] hover:text-[#3B82F6]"
+                  : "text-[#71717B]",
               )}
             >
               {saving ? "← Saving…" : "← Save"}
@@ -668,7 +668,7 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
             <div className="flex items-center gap-2">
               <Link
                 href={`/safety/forms/${formId}/preview`}
-                className="rounded-lg border border-[#3E3E3E] px-3 py-2 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] hover:bg-[#2A2A2A]"
+                className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#18181B]"
               >
                 Print Preview
               </Link>
@@ -676,10 +676,10 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
                 type="button"
                 onClick={() => setAdvanced((v) => !v)}
                 className={cn(
-                  "rounded-lg px-3 py-2 font-sans text-[11px] uppercase tracking-[-0.02em]",
+                  "rounded-lg px-3 py-2 font-sans text-[12px] uppercase",
                   advanced
-                    ? "bg-[#2A2A2A] text-[#FDFDFF]"
-                    : "border border-[#3E3E3E] text-[#FDFDFF] hover:bg-[#2A2A2A]",
+                    ? "bg-[#18181B] text-[#E4E4E7]"
+                    : "border-[0.5px] border-[#27272A] text-[#E4E4E7] hover:bg-[#18181B]",
                 )}
               >
                 {advanced ? "Simple Edit" : "Advance Edit"}
@@ -687,7 +687,7 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
               <button
                 type="button"
                 onClick={() => router.push("/safety/forms")}
-                className="rounded-lg border border-[#3E3E3E] px-3 py-2 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] hover:bg-[#2A2A2A] hover:text-[#FDFDFF]"
+                className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 font-sans text-[12px] uppercase text-[#71717B] hover:bg-[#18181B] hover:text-[#E4E4E7]"
               >
                 Back
               </button>
@@ -696,8 +696,8 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
 
           <div className="flex flex-col gap-4 lg:flex-row">
             <div className="min-w-0 flex-1 space-y-4">
-              <div className="flex items-center gap-3 rounded-2xl border border-[#2A2A2A] bg-[#1A1A1A] px-4 py-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#2A2A2A] text-[#959597]">
+              <div className="flex items-center gap-3 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] px-4 py-3">
+                <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#18181B] text-[#71717B]">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
                     <path
                       d="M7 3h7l5 5v13a1 1 0 01-1 1H7a1 1 0 01-1-1V4a1 1 0 011-1z"
@@ -712,7 +712,7 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
                   </svg>
                 </span>
                 <input
-                  className="w-full bg-transparent font-sans text-[16px] font-medium uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none"
+                  className="w-full bg-transparent font-sans text-[16px] font-medium uppercase text-[#E4E4E7] outline-none"
                   value={title}
                   onChange={(e) => {
                     setTitle(e.target.value);
@@ -736,11 +736,11 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
                 <button
                   type="button"
                   onClick={addSection}
-                  className="rounded-lg border border-[#3E3E3E] px-4 py-2.5 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] hover:bg-[#2A2A2A]"
+                  className="rounded-lg border-[0.5px] border-[#27272A] px-4 py-2.5 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#18181B]"
                 >
                   + Add Section
                 </button>
-                <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+                <span className="font-sans text-[12px] uppercase text-[#71717B]">
                   {form.code} · {form.version} · {form.status}
                   {dirty ? " · Unsaved" : ""}
                 </span>

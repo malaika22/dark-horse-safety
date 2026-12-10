@@ -139,14 +139,14 @@ export function AssetReadinessPage() {
   };
 
   return (
-    <div className="space-y-4 bg-shell p-3 sm:space-y-5 sm:p-5">
+    <div className="space-y-5 bg-[#09090B] p-5">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="font-sans text-[18px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF] md:text-[22px]">Asset Readiness</h1>
+        <h1 className="font-sans text-[18px] font-[590] uppercase text-[#E4E4E7] md:text-[22px]">Asset Readiness</h1>
         <DashboardToolbarButton onClick={exportRows}>Export</DashboardToolbarButton>
       </div>
       <div className="space-y-3">
         {[cells.slice(0, 4), cells.slice(4, 8)].map((row, index) => (
-          <div key={index} className="rounded-xl border border-[#2D2D30] bg-[#141414]">
+          <div key={index} className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414]">
             <DashboardStatRow columns={4}>
               {row.map((cell) => (
                 <button
@@ -168,15 +168,15 @@ export function AssetReadinessPage() {
             key={item.id || "all"}
             type="button"
             onClick={() => setChip(item.id)}
-            className={`rounded-full px-3 py-1 font-sans text-[10px] uppercase ${chip === item.id ? "bg-[#FDFDFF] text-[#121212]" : "bg-[#2A2A2A] text-[#C8C8C8]"}`}
+            className={`rounded-full px-3 py-1 font-sans text-[12px] uppercase ${chip === item.id ? "bg-[#E4E4E7] text-[#09090B]" : "bg-[#18181B] text-[#C8C8C8]"}`}
           >
             {item.label}
           </button>
         ))}
         <DashboardToolbarButton onClick={() => setFiltersOpen(true)}>Filters</DashboardToolbarButton>
       </div>
-      <div className="overflow-hidden rounded-xl border border-[#2D2D30]">
-        <div className="grid grid-cols-[1.4fr_1fr_1fr_0.8fr_0.9fr_auto] gap-3 border-b border-[#2D2D30] px-4 py-2 font-sans text-[10px] uppercase tracking-[0.08em] text-[#959597]">
+      <div className="overflow-hidden rounded-lg border-[0.5px] border-[#27272A]">
+        <div className="grid grid-cols-[1.4fr_1fr_1fr_0.8fr_0.9fr_auto] gap-3 border-b-[0.5px] border-[#27272A] px-4 py-2 font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">
           <span>Asset</span>
           <span>Exception</span>
           <span>Readiness / stock</span>
@@ -185,15 +185,15 @@ export function AssetReadinessPage() {
           <span>Actions</span>
         </div>
         {visible.length === 0 ? (
-          <p className="px-4 py-8 font-sans text-[12px] uppercase text-[#959597]">
+          <p className="px-4 py-8 font-sans text-[13px] uppercase text-[#71717B]">
             {chip === "LOW_STOCK" ? "No consumable inventory is on file." : "No exceptions match these filters."}
           </p>
         ) : (
           visible.map((row) => (
-            <div key={row.id} className="grid grid-cols-[1.4fr_1fr_1fr_0.8fr_0.9fr_auto] items-center gap-3 border-b border-[#2D2D30] px-4 py-3 last:border-b-0">
+            <div key={row.id} className="grid grid-cols-[1.4fr_1fr_1fr_0.8fr_0.9fr_auto] items-center gap-3 border-b-[0.5px] border-[#27272A] px-4 py-3 last:border-b-0">
               <div>
-                <div className="font-sans text-[13px] uppercase text-[#FDFDFF]">{row.assetLabel}</div>
-                <div className="font-sans text-[10px] uppercase text-[#959597]">
+                <div className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.assetLabel}</div>
+                <div className="font-sans text-[12px] uppercase text-[#71717B]">
                   {[row.parentTruck, row.assetCode].filter(Boolean).join(" · ")}
                 </div>
               </div>
@@ -204,22 +204,22 @@ export function AssetReadinessPage() {
               </div>
               <div>
                 {row.readiness == null ? (
-                  <span className="font-sans text-[10px] uppercase text-[#959597]">Excluded from truck score</span>
+                  <span className="font-sans text-[12px] uppercase text-[#71717B]">Excluded from truck score</span>
                 ) : (
                   <div>
-                    <div className="font-sans text-[12px] text-[#FDFDFF]">{row.readiness}%</div>
-                    <div className="mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-[#2A2A2A]">
+                    <div className="font-sans text-[13px] text-[#E4E4E7]">{row.readiness}%</div>
+                    <div className="mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-[#18181B]">
                       <div className={`h-full ${barColor(row.readiness)}`} style={{ width: `${row.readiness}%` }} />
                     </div>
                   </div>
                 )}
               </div>
-              <div className="font-sans text-[12px] text-[#FDFDFF]">{row.valueLabel ?? "—"}</div>
-              <div className={`font-sans text-[12px] uppercase ${row.blockingDispatch ? "text-[#FF8A9A]" : "text-[#C8C8C8]"}`}>
+              <div className="font-sans text-[13px] text-[#E4E4E7]">{row.valueLabel ?? "—"}</div>
+              <div className={`font-sans text-[13px] uppercase ${row.blockingDispatch ? "text-[#FF8A9A]" : "text-[#C8C8C8]"}`}>
                 {row.blockingLabel}
               </div>
               <div className="flex gap-2">
-                <button type="button" onClick={() => view(row)} className="rounded-lg border border-[#2D2D30] px-3 py-1.5 font-sans text-[10px] uppercase text-[#FDFDFF]">
+                <button type="button" onClick={() => view(row)} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
                   View
                 </button>
                 {actionLabel(row) ? (
@@ -227,7 +227,7 @@ export function AssetReadinessPage() {
                     type="button"
                     disabled={busyId === row.id}
                     onClick={() => void runAction(row)}
-                    className="rounded-lg border border-[#2D2D30] px-3 py-1.5 font-sans text-[10px] uppercase text-[#FDFDFF] disabled:opacity-50"
+                    className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7] disabled:opacity-50"
                   >
                     {actionLabel(row)}
                   </button>

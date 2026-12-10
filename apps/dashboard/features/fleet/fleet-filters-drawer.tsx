@@ -50,9 +50,9 @@ export function countActiveFleetFilters(values: FleetFilterValues): number {
 }
 
 const inputClass =
-  "h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none";
+  "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none";
 const labelClass =
-  "mb-1.5 block font-sans text-[10px] uppercase text-[#959597]";
+  "mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]";
 
 type FleetFiltersDrawerProps = {
   open: boolean;
@@ -238,9 +238,9 @@ export function FleetFiltersDrawer({
                   hasLinkedRepair: e.target.checked,
                 })
               }
-              className="h-4 w-4 rounded border-[#2D2D30] bg-[#1A1A1A]"
+              className="h-4 w-4 rounded border-[#27272A] bg-[#18181B]"
             />
-            <span className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+            <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
               Has Linked Repair
             </span>
           </label>
@@ -257,9 +257,9 @@ export function FleetFiltersDrawer({
                   payrollBlocking: e.target.checked,
                 })
               }
-              className="h-4 w-4 rounded border-[#2D2D30] bg-[#1A1A1A]"
+              className="h-4 w-4 rounded border-[#27272A] bg-[#18181B]"
             />
-            <span className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+            <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
               Payroll Blocking
             </span>
           </label>

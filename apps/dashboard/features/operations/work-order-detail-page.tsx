@@ -130,11 +130,11 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
       onRetry={() => void reload()}
     >
       {packet ? (
-        <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+        <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-sans text-[22px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                <h1 className="font-sans text-[22px] font-[590] uppercase text-[#E4E4E7]">
                   Job Packet
                 </h1>
                 <DashboardBadge
@@ -150,10 +150,10 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                   {packet.status.replace(/_/g, " ")}
                 </DashboardBadge>
               </div>
-              <p className="mt-2 font-sans text-[12px] uppercase text-[#8B9BB4]">
+              <p className="mt-2 font-sans text-[13px] uppercase text-[#A1A1AA]">
                 {packet.code}
               </p>
-              <p className="mt-1 font-sans text-[11px] uppercase text-[#959597]">
+              <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                 {packet.customer.name}
                 {packet.locationLabel ? ` · ${packet.locationLabel}` : ""}
               </p>
@@ -186,7 +186,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
             </div>
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-[#2D2D30] bg-panel p-3">
+          <div className="overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-panel p-3">
             <div className="flex min-w-[640px] items-center gap-1">
               {packet.lifecycle.map((step, i) => {
                 const active = i === packet.lifecycleIndex;
@@ -198,16 +198,16 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                         className={cn(
                           "h-2.5 w-2.5 rounded-full",
                           active
-                            ? "bg-[#FDFDFF]"
+                            ? "bg-[#E4E4E7]"
                             : done
                               ? "bg-[#3D8B6E]"
-                              : "bg-[#3E3E3E]",
+                              : "bg-[#27272A]",
                         )}
                       />
                       <span
                         className={cn(
-                          "whitespace-nowrap font-sans text-[9px] uppercase",
-                          active ? "text-[#FDFDFF]" : "text-[#6F6F72]",
+                          "whitespace-nowrap font-sans text-[12px] uppercase",
+                          active ? "text-[#E4E4E7]" : "text-[#71717B]",
                         )}
                       >
                         {step.replace(/_/g, " ")}
@@ -217,7 +217,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                       <div
                         className={cn(
                           "mb-4 h-px flex-1",
-                          done ? "bg-[#3D8B6E]" : "bg-[#2A2A2A]",
+                          done ? "bg-[#3D8B6E]" : "bg-[#18181B]",
                         )}
                       />
                     ) : null}
@@ -231,7 +231,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
             <div className="space-y-4">
               <DashboardPanel className="p-4">
                 <DashboardPanelTitle icon="lightning" title="Job Information" />
-                <dl className="mt-3 space-y-2 font-sans text-[11px] uppercase">
+                <dl className="mt-3 space-y-2 font-sans text-[12px] uppercase">
                   <Row label="Job Type" value={packet.jobInfo.jobType} />
                   <Row label="Subcategory" value={packet.jobInfo.subcategory} />
                   <Row
@@ -258,7 +258,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                     >
                       <button
                         type="button"
-                        className="font-sans text-[11px] uppercase text-[#FDFDFF] underline-offset-2 hover:underline"
+                        className="font-sans text-[12px] uppercase text-[#E4E4E7] underline-offset-2 hover:underline"
                         onClick={() => {
                           if (
                             f.status.includes("NOT") ||
@@ -281,15 +281,15 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
 
               <DashboardPanel className="p-4">
                 <DashboardPanelTitle icon="chart" title="Billing Status" />
-                <p className="mt-3 font-sans text-[22px] font-[590] uppercase text-[#FDFDFF]">
+                <p className="mt-3 font-sans text-[22px] font-[590] uppercase text-[#E4E4E7]">
                   {packet.billing.totalHours.toFixed(1)} H
                 </p>
-                <p className="mt-1 font-sans text-[11px] uppercase text-[#959597]">
+                <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                   Total hours · billed {packet.billing.billedHours.toFixed(1)} h
                   on invoice
                 </p>
                 {packet.billing.exception ? (
-                  <p className="mt-3 inline-flex rounded-md bg-[#3A1515] px-2 py-1 font-sans text-[10px] uppercase text-[#FF6B6B]">
+                  <p className="mt-3 inline-flex rounded-md bg-[#3A1515] px-2 py-1 font-sans text-[12px] uppercase text-[#FF6B6B]">
                     {packet.billing.exception}
                   </p>
                 ) : null}
@@ -297,19 +297,19 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
 
               <DashboardPanel className="p-4">
                 <DashboardPanelTitle icon="cycle" title="Time Summary" />
-                <p className="mt-3 font-sans text-[11px] uppercase text-[#C8C8C8]">
+                <p className="mt-3 font-sans text-[12px] uppercase text-[#C8C8C8]">
                   Total {packet.timeSummary.total.toFixed(1)} h · Billable{" "}
                   {packet.timeSummary.billable.toFixed(1)} h · Non-billable{" "}
                   {packet.timeSummary.nonBillable.toFixed(1)} h
                 </p>
-                <p className="mt-2 font-sans text-[11px] uppercase text-[#959597]">
+                <p className="mt-2 font-sans text-[12px] uppercase text-[#71717B]">
                   {packet.timeSummary.technicians}
                 </p>
               </DashboardPanel>
 
               <DashboardPanel className="p-4">
                 <DashboardPanelTitle icon="activity" title="Photos & Signatures" />
-                <p className="mt-3 font-sans text-[11px] uppercase text-[#C8C8C8]">
+                <p className="mt-3 font-sans text-[12px] uppercase text-[#C8C8C8]">
                   {packet.photos.label}
                 </p>
                 {packet.photos.items?.length ? (
@@ -320,7 +320,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                         href={photo.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="block overflow-hidden rounded-md border border-[#2A2A2A] bg-[#161616]"
+                        className="block overflow-hidden rounded-md border-[0.5px] border-[#18181B] bg-[#161616]"
                       >
                         <img
                           src={photo.url}
@@ -331,7 +331,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                     ))}
                   </div>
                 ) : null}
-                <p className="mt-2 font-sans text-[11px] uppercase text-[#959597]">
+                <p className="mt-2 font-sans text-[12px] uppercase text-[#71717B]">
                   Tech {packet.signatures.technician} · Customer{" "}
                   {packet.signatures.customer}
                   {packet.signatures.captured ? " · both captured" : ""}
@@ -348,10 +348,10 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                     {packet.hoursByPayCycle.cycles.map((c) => (
                       <div key={c.id}>
                         <div className="flex justify-between gap-2">
-                          <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">
+                          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
                             {c.label}
                           </span>
-                          <span className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+                          <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                             {c.totalHours.toFixed(1)} HRS
                           </span>
                         </div>
@@ -359,7 +359,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                           {c.days.map((d) => (
                             <li
                               key={`${c.id}-${d.date}`}
-                              className="font-sans text-[10px] uppercase text-[#6F6F72]"
+                              className="font-sans text-[12px] uppercase text-[#71717B]"
                             >
                               {d.date} — {d.hours.toFixed(1)} hrs
                             </li>
@@ -387,7 +387,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                 </div>
                 <ul className="mt-3 space-y-2">
                   {packet.technicians.length === 0 ? (
-                    <li className="font-sans text-[11px] uppercase text-[#959597]">
+                    <li className="font-sans text-[12px] uppercase text-[#71717B]">
                       No technicians assigned
                     </li>
                   ) : (
@@ -397,10 +397,10 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                         className="flex items-center justify-between gap-2"
                       >
                         <div>
-                          <p className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+                          <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                             {t.name}
                           </p>
-                          <p className="font-sans text-[10px] uppercase text-[#6F6F72]">
+                          <p className="font-sans text-[12px] uppercase text-[#71717B]">
                             {t.role}
                             {t.rate != null ? ` · $${t.rate}/hr` : ""}
                           </p>
@@ -418,7 +418,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                 <DashboardPanelTitle icon="document" title="Linked Sales Tickets" />
                 <ul className="mt-3 space-y-2">
                   {packet.salesTickets.length === 0 ? (
-                    <li className="font-sans text-[11px] uppercase text-[#959597]">
+                    <li className="font-sans text-[12px] uppercase text-[#71717B]">
                       No sales tickets linked
                     </li>
                   ) : (
@@ -427,7 +427,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                         key={st.id}
                         className="flex items-center justify-between gap-2"
                       >
-                        <span className="font-sans text-[11px] uppercase text-[#8B9BB4]">
+                        <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                           {st.code} · {st.hours.toFixed(1)}h · $
                           {st.value.toLocaleString()}
                         </span>
@@ -445,10 +445,10 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                 <ul className="mt-3 space-y-2">
                   {packet.audit.map((a) => (
                     <li key={a.id}>
-                      <p className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+                      <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                         {a.label}
                       </p>
-                      <p className="font-sans text-[10px] uppercase text-[#6F6F72]">
+                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
                         {relative(a.at)}
                       </p>
                     </li>
@@ -458,14 +458,14 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
 
               <DashboardPanel className="p-4">
                 <DashboardPanelTitle icon="sync" title="NetSuite Status" />
-                <p className="mt-3 font-sans text-[12px] uppercase text-[#C4A35A]">
+                <p className="mt-3 font-sans text-[13px] uppercase text-[#CAC897]">
                   {packet.netsuiteStatus}
                 </p>
               </DashboardPanel>
 
               <DashboardPanel className="p-4">
                 <DashboardPanelTitle icon="clipboard" title="Close Rule" />
-                <p className="mt-3 font-sans text-[11px] uppercase leading-relaxed text-[#959597]">
+                <p className="mt-3 font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
                   {packet.closeRule}
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -524,8 +524,8 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between gap-3">
-      <dt className="text-[#6F6F72]">{label}</dt>
-      <dd className="text-right text-[#FDFDFF]">{value}</dd>
+      <dt className="text-[#71717B]">{label}</dt>
+      <dd className="text-right text-[#E4E4E7]">{value}</dd>
     </div>
   );
 }

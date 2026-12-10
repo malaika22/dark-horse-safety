@@ -17,7 +17,7 @@ type Check = { label: string; tag?: string };
 type Result = "" | "PASS" | "FAIL" | "N/A";
 
 const fieldClass =
-  "h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none";
+  "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none";
 
 function fileToBase64(file: File) {
   return new Promise<string>((resolve, reject) => {
@@ -218,9 +218,9 @@ export function InspectionAddPage() {
   }
 
   return (
-    <div className="space-y-4 bg-shell p-3 sm:space-y-5 sm:p-6">
+    <div className="space-y-5 bg-[#09090B] p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-sans text-[18px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF] md:text-[22px]">
+        <h1 className="font-sans text-[18px] font-[590] uppercase text-[#E4E4E7] md:text-[22px]">
           Add Inspection Record
         </h1>
         <div className="flex gap-2">
@@ -245,7 +245,7 @@ export function InspectionAddPage() {
         <DashboardPanelTitle icon="document" title="Asset & Inspection" />
         <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
           <label className="block">
-            <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">Asset *</span>
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Asset *</span>
             <select
               className={fieldClass}
               value={type === "RE-INSPECTION" && parent ? parent.assetCode : assetCode}
@@ -265,15 +265,15 @@ export function InspectionAddPage() {
             </select>
           </label>
           <label className="block">
-            <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">Serial (auto)</span>
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Serial (auto)</span>
             <input className={fieldClass} readOnly value={asset?.serial ?? "—"} />
           </label>
           <label className="block">
-            <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">Parent Truck (auto)</span>
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Parent Truck (auto)</span>
             <input className={fieldClass} readOnly value={asset?.parentTruck ?? "—"} />
           </label>
           <label className="block">
-            <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">Inspector *</span>
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Inspector *</span>
             <select className={fieldClass} value={inspector} onChange={(e) => setInspector(e.target.value)}>
               {inspectors.map((name) => (
                 <option key={name} value={name}>
@@ -284,7 +284,7 @@ export function InspectionAddPage() {
           </label>
           {type === "RE-INSPECTION" ? (
             <label className="block md:col-span-2">
-              <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">Based on</span>
+              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Based on</span>
               <select
                 className={fieldClass}
                 value={parentId}
@@ -300,7 +300,7 @@ export function InspectionAddPage() {
           ) : null}
           {type === "POST-INCIDENT" ? (
             <label className="block">
-              <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">Incident reference</span>
+              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Incident reference</span>
               <input
                 className={fieldClass}
                 value={incidentRef}
@@ -310,7 +310,7 @@ export function InspectionAddPage() {
             </label>
           ) : null}
           <label className="block md:col-span-2">
-            <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">Date & Time *</span>
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Date & Time *</span>
             <input
               type="datetime-local"
               className={fieldClass}
@@ -321,7 +321,7 @@ export function InspectionAddPage() {
         </div>
         <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="mb-1.5 font-sans text-[10px] uppercase text-[#959597]">Inspection Type *</p>
+            <p className="mb-1.5 font-sans text-[12px] uppercase text-[#71717B]">Inspection Type *</p>
             <div className="flex flex-wrap gap-2">
               {(types.length ? types : ["MONTHLY", "PRE-JOB", "ANNUAL", "POST-INCIDENT", "RE-INSPECTION"]).map((item) => (
                 <button
@@ -329,10 +329,10 @@ export function InspectionAddPage() {
                   type="button"
                   onClick={() => setType(item)}
                   className={cn(
-                    "rounded-lg border px-3 py-1.5 font-sans text-[10px] uppercase",
+                    "rounded-lg border-[0.5px] px-3 py-1.5 font-sans text-[12px] uppercase",
                     type === item
-                      ? "border-[#FDFDFF] bg-[#FDFDFF] text-[#111]"
-                      : "border-[#2D2D30] text-[#959597]",
+                      ? "border-[#E4E4E7] bg-[#E4E4E7] text-[#111]"
+                      : "border-[#27272A] text-[#71717B]",
                   )}
                 >
                   {item}
@@ -341,16 +341,16 @@ export function InspectionAddPage() {
             </div>
           </div>
           <div>
-            <p className="mb-1.5 font-sans text-[10px] uppercase text-[#959597]">Source</p>
-            <div className="inline-flex rounded-lg border border-[#2D2D30] p-0.5">
+            <p className="mb-1.5 font-sans text-[12px] uppercase text-[#71717B]">Source</p>
+            <div className="inline-flex rounded-lg border-[0.5px] border-[#27272A] p-0.5">
               {["MOBILE_APP", "WEB"].map((item) => (
                 <button
                   key={item}
                   type="button"
                   onClick={() => setSource(item)}
                   className={cn(
-                    "rounded-md px-3 py-1.5 font-sans text-[10px] uppercase",
-                    source === item ? "bg-[#FDFDFF] text-[#111]" : "text-[#959597]",
+                    "rounded-md px-3 py-1.5 font-sans text-[12px] uppercase",
+                    source === item ? "bg-[#E4E4E7] text-[#111]" : "text-[#71717B]",
                   )}
                 >
                   {item.replace("_", " ")}
@@ -363,7 +363,7 @@ export function InspectionAddPage() {
 
       <DashboardPanel className="p-4 sm:p-5">
         <DashboardPanelTitle icon="clipboard" title="Checklist" />
-        <p className="mt-2 font-sans text-[10px] uppercase text-[#959597]">
+        <p className="mt-2 font-sans text-[12px] uppercase text-[#71717B]">
           Gas monitor · {type} · {checks.length} items
           {type === "MONTHLY" ? " · includes pre-job" : ""}
           {type === "ANNUAL" ? " · includes monthly" : ""}
@@ -372,21 +372,21 @@ export function InspectionAddPage() {
             ? ` · failed items from ${parent.code}`
             : ""}
         </p>
-        <div className="mt-4 hidden grid-cols-[1fr_220px_1fr] gap-3 font-sans text-[10px] uppercase text-[#6B6B6D] md:grid">
+        <div className="mt-4 hidden grid-cols-[1fr_220px_1fr] gap-3 font-sans text-[12px] uppercase text-[#6B6B6D] md:grid">
           <span>Check</span>
           <span>Result</span>
           <span>Note</span>
         </div>
         <ul className="mt-2 list-none">
           {checks.map((item) => (
-            <li key={item.label} className="grid grid-cols-1 gap-2 border-b border-[#2A2A2A] py-3 md:grid-cols-[1fr_220px_1fr] md:items-center">
-              <p className="font-sans text-[12px] font-[590] uppercase text-[#FDFDFF]">
+            <li key={item.label} className="grid grid-cols-1 gap-2 border-b-[0.5px] border-[#18181B] py-3 md:grid-cols-[1fr_220px_1fr] md:items-center">
+              <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
                 {item.label}
                 {item.tag ? (
-                  <span className="ml-2 font-sans text-[9px] font-normal text-[#8EB4FF]">+ {item.tag}</span>
+                  <span className="ml-2 font-sans text-[12px] font-normal text-[#8EB4FF]">+ {item.tag}</span>
                 ) : null}
               </p>
-              <div className="flex gap-3 font-sans text-[10px] uppercase text-[#C8C8C8]">
+              <div className="flex gap-3 font-sans text-[12px] uppercase text-[#C8C8C8]">
                 {(["PASS", "FAIL", "N/A"] as const).map((value) => (
                   <label key={value} className="inline-flex items-center gap-1.5">
                     <input
@@ -394,7 +394,7 @@ export function InspectionAddPage() {
                       name={item.label}
                       checked={results[item.label] === value}
                       onChange={() => setResults((prev) => ({ ...prev, [item.label]: value }))}
-                      className="accent-[#FDFDFF]"
+                      className="accent-[#E4E4E7]"
                     />
                     <span className={value === "FAIL" && results[item.label] === "FAIL" ? "text-[#FF8A9A]" : undefined}>
                       {value}
@@ -417,28 +417,28 @@ export function InspectionAddPage() {
         <DashboardPanelTitle icon="activity" title="Findings" />
         <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
           <label className="block">
-            <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">Overall Result *</span>
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Overall Result *</span>
             <input className={fieldClass} readOnly value={overall} />
           </label>
           <label className="block">
-            <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">Items Passed (auto)</span>
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Items Passed (auto)</span>
             <input className={fieldClass} readOnly value={`${passed.length} of ${checks.length}`} />
           </label>
           <label className="block">
-            <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">Items Failed (auto)</span>
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Items Failed (auto)</span>
             <input className={fieldClass} readOnly value={`${failed.length} of ${checks.length}`} />
           </label>
           <label className="block md:col-span-2">
-            <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">Findings Narrative</span>
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Findings Narrative</span>
             <textarea
               value={findings}
               onChange={(e) => setFindings(e.target.value)}
               rows={3}
-              className="w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+              className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
             />
           </label>
           <label className="block">
-            <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">Photos</span>
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Photos</span>
             <input
               type="file"
               accept="image/png,image/jpeg"
@@ -449,12 +449,12 @@ export function InspectionAddPage() {
             />
             <label
               htmlFor="inspection-photos"
-              className="flex h-[74px] cursor-pointer items-center justify-center rounded-lg border border-dashed border-[#2D2D30] font-sans text-[10px] uppercase text-[#959597]"
+              className="flex h-[74px] cursor-pointer items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] font-sans text-[12px] uppercase text-[#71717B]"
             >
               + Add Photos · PNG / JPG
             </label>
             {photoNames.length ? (
-              <p className="mt-2 font-sans text-[10px] uppercase text-[#8EB4FF]">{photoNames.join(" · ")}</p>
+              <p className="mt-2 font-sans text-[12px] uppercase text-[#8EB4FF]">{photoNames.join(" · ")}</p>
             ) : null}
           </label>
         </div>
@@ -475,29 +475,29 @@ export function InspectionAddPage() {
                 className="mt-0.5"
               />
               <span>
-                <span className="block font-sans text-[11px] uppercase text-[#FDFDFF]">Create Repair Request</span>
+                <span className="block font-sans text-[12px] uppercase text-[#E4E4E7]">Create Repair Request</span>
                 {failed.length ? (
-                  <span className="block font-sans text-[10px] uppercase text-[#E8C547]">
+                  <span className="block font-sans text-[12px] uppercase text-[#E8C547]">
                     Default on because {failed.length} checklist item{failed.length === 1 ? "" : "s"} failed
                   </span>
                 ) : (
-                  <span className="block font-sans text-[10px] uppercase text-[#6B6B6D]">
+                  <span className="block font-sans text-[12px] uppercase text-[#6B6B6D]">
                     Off — no items failed on re-check
                   </span>
                 )}
               </span>
             </label>
-            <label className="flex items-center gap-2 font-sans text-[11px] uppercase text-[#FDFDFF]">
+            <label className="flex items-center gap-2 font-sans text-[12px] uppercase text-[#E4E4E7]">
               <input type="checkbox" checked={outOfService} onChange={(e) => setOutOfService(e.target.checked)} />
               Mark Out of Service
             </label>
-            <label className="flex items-center gap-2 font-sans text-[11px] uppercase text-[#FDFDFF]">
+            <label className="flex items-center gap-2 font-sans text-[12px] uppercase text-[#E4E4E7]">
               <input type="checkbox" checked={reinspect} onChange={(e) => setReinspect(e.target.checked)} />
               Re-Inspection Required
             </label>
           </div>
           <label className="block">
-            <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">Due Date</span>
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Due Date</span>
             <input
               type="date"
               disabled={!reinspect}

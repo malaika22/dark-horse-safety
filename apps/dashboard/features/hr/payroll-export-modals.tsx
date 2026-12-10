@@ -13,10 +13,10 @@ import {
 function KvRow({ label, value }: { label: string; value?: string }) {
   return (
     <div className="flex items-baseline justify-between gap-4 py-1.5">
-      <span className="shrink-0 font-sans text-[10px] uppercase tracking-[-0.01em] text-[#959597]">
+      <span className="shrink-0 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
         {label}
       </span>
-      <span className="min-w-0 text-right font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <span className="min-w-0 text-right font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
         {value?.trim() ? value : "—"}
       </span>
     </div>
@@ -35,7 +35,7 @@ function FooterCancel({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="px-2 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#959597] hover:text-[#FDFDFF] disabled:opacity-50"
+      className="px-2 font-sans text-[12px] font-normal uppercase text-[#71717B] hover:text-[#E4E4E7] disabled:opacity-50"
     >
       Cancel
     </button>
@@ -158,16 +158,16 @@ export function ConfirmPayrollExportModal({
       }
     >
       {warning ? (
-        <div className="mb-4 flex items-start gap-2 rounded-lg border border-[#5C4A1F] bg-[#2A2210] px-3 py-3 text-[#E8C47C]">
+        <div className="mb-4 flex items-start gap-2 rounded-lg border-[0.5px] border-[#5C4A1F] bg-[#2A2210] px-3 py-3 text-[#E8C47C]">
           <span className="mt-0.5 shrink-0">
             <WarnTriangle />
           </span>
-          <p className="font-sans text-[11px] uppercase leading-relaxed tracking-[-0.02em]">
+          <p className="font-sans text-[12px] uppercase leading-relaxed">
             {warning}
           </p>
         </div>
       ) : null}
-      <div className="rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-4 py-3">
+      <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 py-3">
         <KvRow label="Pay Cycle" value={payCycle} />
         <KvRow label="Employee Count" value={employeeCount} />
         <KvRow label="Total Hours" value={totalHours} />
@@ -231,16 +231,16 @@ export function ExportCreatedModal({
       }
     >
       {warning ? (
-        <div className="mb-4 flex items-start gap-2 rounded-lg border border-[#5C4A1F] bg-[#2A2210] px-3 py-3 text-[#E8C47C]">
+        <div className="mb-4 flex items-start gap-2 rounded-lg border-[0.5px] border-[#5C4A1F] bg-[#2A2210] px-3 py-3 text-[#E8C47C]">
           <span className="mt-0.5 shrink-0">
             <WarnTriangle />
           </span>
-          <p className="font-sans text-[11px] uppercase leading-relaxed tracking-[-0.02em]">
+          <p className="font-sans text-[12px] uppercase leading-relaxed">
             {warning}
           </p>
         </div>
       ) : null}
-      <div className="rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-4 py-3">
+      <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 py-3">
         <KvRow label="File" value={file} />
         <KvRow label="Pay Cycle" value={payCycle} />
         <KvRow label="Employees" value={String(employees || "—")} />
@@ -290,15 +290,15 @@ export function ExportFailedModal({
         </div>
       }
     >
-      <p className="mb-2 font-sans text-[10px] uppercase tracking-[-0.01em] text-[#959597]">
+      <p className="mb-2 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
         Error Reason
       </p>
       <div
         className={cn(
-          "rounded-lg border border-[#7F1D1D] bg-[#2A1212] px-4 py-3",
+          "rounded-lg border-[0.5px] border-[#7F1D1D] bg-[#2A1212] px-4 py-3",
         )}
       >
-        <p className="font-sans text-[11px] uppercase leading-relaxed tracking-[-0.02em] text-[#F87171]">
+        <p className="font-sans text-[12px] uppercase leading-relaxed text-[#F87171]">
           {errorReason?.trim()
             ? errorReason
             : "Export failed. Correct the issues and retry."}

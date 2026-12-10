@@ -38,27 +38,27 @@ export function FormRulesPage() {
     <FormsShell tab="rules">
       <div className="flex flex-wrap items-center gap-2">
         <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search critical dates" className={`${fieldClass} max-w-sm`} />
-        <span className="ml-auto font-sans text-[11px] uppercase text-[#959597]">Sort: notice start (nearest)</span>
-        <button type="button" onClick={exportCsv} className="rounded-lg border border-white/15 px-3 py-2 text-[11px] uppercase text-[#FDFDFF]">Export</button>
+        <span className="ml-auto font-sans text-[12px] uppercase text-[#71717B]">Sort: notice start (nearest)</span>
+        <button type="button" onClick={exportCsv} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] uppercase text-[#E4E4E7]">Export</button>
       </div>
       <div className="flex flex-wrap gap-2">
         {WINDOWS.map((window) => (
-          <button key={window} type="button" onClick={() => toggle(window)} className={cn("rounded-full border px-3 py-1 font-sans text-[10px] uppercase", windows.includes(window) ? "border-white bg-white text-black" : "border-white/15 text-[#959597]")}>{window}{windows.includes(window) ? " ×" : ""}</button>
+          <button key={window} type="button" onClick={() => toggle(window)} className={cn("rounded-[8px] border-[0.5px] px-3 py-1 font-sans text-[12px] uppercase", windows.includes(window) ? "border-white bg-white text-black" : "border-[#27272A] text-[#71717B]")}>{window}{windows.includes(window) ? " ×" : ""}</button>
         ))}
-        <button type="button" onClick={() => setWindows(WINDOWS)} className="font-sans text-[10px] uppercase text-[#959597]">× Clear all</button>
+        <button type="button" onClick={() => setWindows(WINDOWS)} className="font-sans text-[12px] uppercase text-[#71717B]">× Clear all</button>
       </div>
       <SettingsPanel className="overflow-x-auto">
-        <div className="grid min-w-[980px] grid-cols-[1.2fr_1.2fr_1.6fr_90px_80px_80px_80px] gap-2 border-b border-white/10 px-4 py-2 font-sans text-[10px] uppercase text-[#959597]">
+        <div className="grid min-w-[980px] grid-cols-[1.2fr_1.2fr_1.6fr_90px_80px_80px_80px] gap-2 border-b-[0.5px] border-[#27272A] px-4 py-2 font-sans text-[12px] uppercase text-[#71717B]">
           <span>Rule name</span><span>Applies to</span><span>Required forms</span><span>Payroll bloc</span><span>Billing</span><span>Active</span><span>Updated</span>
         </div>
         {items.map((row) => (
-          <div key={row.id} className="grid min-w-[980px] grid-cols-[1.2fr_1.2fr_1.6fr_90px_80px_80px_80px] items-center gap-2 border-b border-white/5 px-4 py-3 font-sans text-[11px] uppercase text-[#C8C8CC]">
-            <span className="text-[#FDFDFF]">{row.name}</span>
+          <div key={row.id} className="grid min-w-[980px] grid-cols-[1.2fr_1.2fr_1.6fr_90px_80px_80px_80px] items-center gap-2 border-b-[0.5px] border-[#27272A] px-4 py-3 font-sans text-[12px] uppercase text-[#E4E4E7]">
+            <span className="text-[#E4E4E7]">{row.name}</span>
             <span>{row.appliesTo}</span>
-            <span className="flex flex-wrap gap-1">{row.forms.split(",").map((form) => <span key={form} className="rounded-full bg-[#3A3A3C] px-2 py-1 text-[10px]">{form.trim()}</span>)}</span>
+            <span className="flex flex-wrap gap-1">{row.forms.split(",").map((form) => <span key={form} className="rounded-[4px] bg-[#27272A] px-1.5 py-1 text-[12px]">{form.trim()}</span>)}</span>
             <YesNo value={row.payrollBloc} />
             <YesNo value={row.billing} />
-            <span className={cn("w-fit rounded-full px-2 py-1 text-[10px]", row.active === "ACTIVE" ? "bg-[#14532D] text-[#86EFAC]" : "bg-[#3A3A3C] text-[#C8C8CC]")}>{row.active}</span>
+            <span className={cn("w-fit rounded-[4px] px-1.5 py-0.5 text-[12px]", row.active === "ACTIVE" ? "bg-[#032E15] text-[#05DF72]" : "bg-[#27272A] text-[#E4E4E7]")}>{row.active}</span>
             <span>{row.updatedLabel}</span>
           </div>
         ))}
@@ -68,5 +68,5 @@ export function FormRulesPage() {
 }
 
 function YesNo({ value }: { value: string }) {
-  return <span className={cn("w-fit rounded-full px-2 py-1 text-[10px]", value === "YES" ? "bg-[#14532D] text-[#86EFAC]" : "bg-[#3A2A22] text-[#D6B08A]")}>{value}</span>;
+  return <span className={cn("w-fit rounded-[4px] px-1.5 py-0.5 text-[12px]", value === "YES" ? "bg-[#032E15] text-[#05DF72]" : "bg-[#3A2A22] text-[#D6B08A]")}>{value}</span>;
 }

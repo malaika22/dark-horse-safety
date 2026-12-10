@@ -40,6 +40,8 @@ import {
   PayrollRulesDto,
   ReorderIdsDto,
   TimeCategoryDto,
+  RecordStatusMappingDto,
+  CalendarSettingsDto,
   UpdateBusinessRuleDto,
   UpdateRecipientsDto,
   UpdateRetentionClassDto,
@@ -366,6 +368,82 @@ export class SettingsService {
       ),
     );
     return this.recipients();
+  }
+
+  private static readonly DEFAULT_RECORD_STATUSES = [
+    { recordType: 'Work Order', sourceValue: 'Dispatched', internalStatus: 'Active' },
+    { recordType: 'Work Order', sourceValue: 'Job Complete', internalStatus: 'Completed' },
+    { recordType: 'Sales Ticket', sourceValue: 'Approved for Billing', internalStatus: 'Ready to bill' },
+    { recordType: 'Compliance Doc', sourceValue: 'Submitted', internalStatus: 'Complete' },
+    { recordType: 'Time Entry', sourceValue: 'Pending QC', internalStatus: 'Needs review' },
+  ];
+
+  async recordStatusMappings() {
+    if ((await this.prisma.recordStatusMapping.count()) === 0) {
+      await this.prisma.recordStatusMapping.createMany({
+        data: SettingsService.DEFAULT_RECORD_STATUSES.map((row, i) => ({ ...row, sortOrder: i + 1 })),
+      });
+    }
+    const items = await this.prisma.recordStatusMapping.findMany({ orderBy: { sortOrder: 'asc' } });
+    return { data: { items } };
+  }
+
+  async createRecordStatusMapping(dto: RecordStatusMappingDto) {
+    await this.recordStatusMappings();
+    const count = await this.prisma.recordStatusMapping.count();
+    const sourceValue = dto.sourceValue.trim();
+    if (!sourceValue) throw new BadRequestException('Source value is required');
+    const dup = await this.prisma.recordStatusMapping.findUnique({
+      where: { recordType_sourceValue: { recordType: dto.recordType, sourceValue } },
+    });
+    if (dup) throw new BadRequestException('A mapping for this record type and source value already exists');
+    const row = await this.prisma.recordStatusMapping.create({
+      data: { recordType: dto.recordType, sourceValue, internalStatus: dto.internalStatus, sortOrder: count + 1 },
+    });
+    return { data: row };
+  }
+
+  async updateRecordStatusMapping(id: string, dto: RecordStatusMappingDto) {
+    const existing = await this.prisma.recordStatusMapping.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Status mapping not found');
+    const sourceValue = dto.sourceValue.trim();
+    if (!sourceValue) throw new BadRequestException('Source value is required');
+    const dup = await this.prisma.recordStatusMapping.findUnique({
+      where: { recordType_sourceValue: { recordType: dto.recordType, sourceValue } },
+    });
+    if (dup && dup.id !== id) {
+      throw new BadRequestException('A mapping for this record type and source value already exists');
+    }
+    const row = await this.prisma.recordStatusMapping.update({
+      where: { id },
+      data: { recordType: dto.recordType, sourceValue, internalStatus: dto.internalStatus },
+    });
+    return { data: row };
+  }
+
+  async deleteRecordStatusMapping(id: string) {
+    const existing = await this.prisma.recordStatusMapping.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Status mapping not found');
+    await this.prisma.recordStatusMapping.delete({ where: { id } });
+    return { data: { id } };
+  }
+
+  async calendarSettings() {
+    const row = await this.prisma.calendarSettings.upsert({
+      where: { id: 'default' },
+      update: {},
+      create: { id: 'default' },
+    });
+    return { data: row };
+  }
+
+  async saveCalendarSettings(dto: CalendarSettingsDto) {
+    const row = await this.prisma.calendarSettings.upsert({
+      where: { id: 'default' },
+      update: dto,
+      create: { id: 'default', ...dto },
+    });
+    return { data: row };
   }
 
   async timeCategories() {

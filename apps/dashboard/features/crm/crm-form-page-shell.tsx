@@ -56,7 +56,7 @@ export function CrmFormPageShell({
   onDiscardSave?: () => void;
 }) {
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:p-6">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       {showTopCancel || topTrailing ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
           {showTopCancel ? (

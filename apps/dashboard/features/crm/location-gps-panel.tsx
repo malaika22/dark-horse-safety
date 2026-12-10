@@ -281,17 +281,17 @@ export function LocationGpsPanel({
   return (
     <div className="space-y-4">
       <div>
-        <p className="font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+        <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
           Add Coordinates
         </p>
-        <p className="mt-0.5 font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+        <p className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]">
           Coordinate format: Decimal Degrees (DD) · Pasted DMS accepted
         </p>
       </div>
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative min-w-0 flex-1">
-          <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#959597]">
+          <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#71717B]">
             ⌕
           </span>
           <input
@@ -306,16 +306,16 @@ export function LocationGpsPanel({
               }
             }}
             placeholder="Search address or paste coordinates (DD or DMS)"
-            className="h-10 w-full rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] pr-3 pl-9 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none placeholder:text-[#5A5A5A] focus:border-[#5A5A5A] disabled:opacity-60"
+            className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] pr-3 pl-9 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46] focus:border-[#3F3F46] disabled:opacity-60"
           />
         </div>
         <button
           type="button"
           disabled={busy}
           onClick={useCurrentLocation}
-          className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3.5 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] hover:bg-white/5 disabled:opacity-60"
+          className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3.5 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#27272A] disabled:opacity-60"
         >
-          <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#3B82F6]/30 text-[10px] text-[#93C5FD]">
+          <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#3B82F6]/30 text-[12px] text-[#93C5FD]">
             ●
           </span>
           Use My Current Location
@@ -324,7 +324,7 @@ export function LocationGpsPanel({
 
       <div
         ref={mapRef}
-        className="relative h-[280px] touch-none overflow-hidden rounded-xl border border-[#2D2D30] bg-[#0B1220] sm:h-[340px]"
+        className="relative h-[280px] touch-none overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#0B1220] sm:h-[340px]"
         onPointerDown={onMapPointerDown}
         onPointerMove={onMapPointerMove}
         onPointerUp={onMapPointerUp}
@@ -349,22 +349,22 @@ export function LocationGpsPanel({
           aria-hidden
         />
         <div
-          className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-dashed border-[#60A5FA]"
+          className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-[0.5px] border-dashed border-[#60A5FA]"
           style={{
             width: coords ? radiusPx * 2 : 0,
             height: coords ? radiusPx * 2 : 0,
             opacity: coords ? 1 : 0,
           }}
         >
-          <span className="absolute top-1/2 right-0 h-3.5 w-3.5 translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#93C5FD] bg-[#FDFDFF]" />
-          <span className="absolute top-1/2 -right-2 translate-x-full -translate-y-1/2 whitespace-nowrap rounded-md bg-[#0D0D0D]/90 px-2 py-1 font-sans text-[9px] uppercase text-[#E5E7EB]">
+          <span className="absolute top-1/2 right-0 h-3.5 w-3.5 translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#93C5FD] bg-[#E4E4E7]" />
+          <span className="absolute top-1/2 -right-2 translate-x-full -translate-y-1/2 whitespace-nowrap rounded-md bg-[#0D0D0D]/90 px-2 py-1 font-sans text-[12px] uppercase text-[#E5E7EB]">
             Radius {radiusLabel}
           </span>
         </div>
         {coords ? (
           <div className="pointer-events-none absolute top-1/2 left-1/2 z-10 -translate-x-1/2 -translate-y-1/2">
             <div className="relative flex flex-col items-center">
-              <span className="absolute -top-8 rounded-md bg-[#0D0D0D]/95 px-2 py-1 font-sans text-[9px] uppercase text-[#FDFDFF]">
+              <span className="absolute -top-8 rounded-md bg-[#0D0D0D]/95 px-2 py-1 font-sans text-[12px] uppercase text-[#E4E4E7]">
                 {coordLabel}
               </span>
               <span className="relative flex h-4 w-4 items-center justify-center">
@@ -375,27 +375,27 @@ export function LocationGpsPanel({
           </div>
         ) : (
           <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6">
-            <p className="text-center font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+            <p className="text-center font-sans text-[12px] uppercase text-[#71717B]">
               Search an address, paste coordinates, or use current location
             </p>
           </div>
         )}
-        <div className="pointer-events-none absolute bottom-3 left-3 rounded-md bg-black/70 px-2 py-1.5 font-sans text-[9px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+        <div className="pointer-events-none absolute bottom-3 left-3 rounded-md bg-black/70 px-2 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
           {coords
             ? "Drag pin to move · Drag edge to resize radius"
             : "No pin until coordinates are set"}
         </div>
-        <div className="absolute right-3 bottom-3 flex flex-col overflow-hidden rounded-lg border border-[#2D2D30] bg-black/80">
+        <div className="absolute right-3 bottom-3 flex flex-col overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-black/80">
           <button
             type="button"
-            className="h-8 w-8 text-[#FDFDFF] hover:bg-white/10"
+            className="h-8 w-8 text-[#E4E4E7] hover:bg-white/10"
             onClick={() => setZoom((z) => Math.min(2.5, z + 0.25))}
           >
             +
           </button>
           <button
             type="button"
-            className="h-8 w-8 border-t border-[#2D2D30] text-[#FDFDFF] hover:bg-white/10"
+            className="h-8 w-8 border-t-[0.5px] border-[#27272A] text-[#E4E4E7] hover:bg-white/10"
             onClick={() => setZoom((z) => Math.max(0.6, z - 0.25))}
           >
             −
@@ -405,41 +405,41 @@ export function LocationGpsPanel({
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <div className="space-y-1.5">
-          <span className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Location & Radius
           </span>
-          <div className="flex h-10 items-center gap-2 rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3">
+          <div className="flex h-10 items-center gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3">
             <span className="h-2 w-2 rounded-full bg-[#EF4444]" />
-            <span className="truncate font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+            <span className="truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
               {coordLabel} · {radiusLabel}
             </span>
           </div>
         </div>
         <div className="space-y-1.5">
-          <span className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             County
           </span>
-          <div className="relative flex h-10 items-center rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 pr-14">
-            <span className="truncate font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <div className="relative flex h-10 items-center rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 pr-14">
+            <span className="truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
               {county || "—"}
             </span>
             {autoCounty && county ? (
-              <span className="absolute top-1/2 right-2 -translate-y-1/2 rounded bg-[#166534] px-1.5 py-0.5 font-sans text-[9px] uppercase text-[#86EFAC]">
+              <span className="absolute top-1/2 right-2 -translate-y-1/2 rounded bg-[#166534] px-1.5 py-0.5 font-sans text-[12px] uppercase text-[#05DF72]">
                 Auto
               </span>
             ) : null}
           </div>
         </div>
         <div className="space-y-1.5">
-          <span className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             State
           </span>
-          <div className="relative flex h-10 items-center rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 pr-14">
-            <span className="truncate font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <div className="relative flex h-10 items-center rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 pr-14">
+            <span className="truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
               {state || "—"}
             </span>
             {autoState && state ? (
-              <span className="absolute top-1/2 right-2 -translate-y-1/2 rounded bg-[#166534] px-1.5 py-0.5 font-sans text-[9px] uppercase text-[#86EFAC]">
+              <span className="absolute top-1/2 right-2 -translate-y-1/2 rounded bg-[#166534] px-1.5 py-0.5 font-sans text-[12px] uppercase text-[#05DF72]">
                 Auto
               </span>
             ) : null}
@@ -455,7 +455,7 @@ export function AutoBadge({ show }: { show?: boolean }) {
   return (
     <span
       className={cn(
-        "rounded bg-[#166534] px-1.5 py-0.5 font-sans text-[9px] uppercase text-[#86EFAC]",
+        "rounded bg-[#166534] px-1.5 py-0.5 font-sans text-[12px] uppercase text-[#05DF72]",
       )}
     >
       Auto

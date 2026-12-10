@@ -1,5 +1,5 @@
-import { OpsDashboardPage } from "@/features/operations/ops-dashboard-page";
+import { OpsCockpitPage } from "@/features/operations/ops-cockpit-page";
 
 export default function Page() {
-  return <OpsDashboardPage />;
+  return <OpsCockpitPage />;
 }

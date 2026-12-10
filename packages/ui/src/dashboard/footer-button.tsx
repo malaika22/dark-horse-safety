@@ -16,7 +16,7 @@ export function DashboardFooterButton({
     <button
       type="button"
       className={cn(
-        "flex w-full items-center justify-center gap-2 rounded-lg bg-[#2A2A2A] px-3 py-3 font-sans text-[12px] font-normal uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] transition-colors hover:bg-[#333333] md:text-[14px]",
+        "flex w-full items-center justify-center gap-2 rounded-lg bg-[#18181B] px-3 py-3 font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] transition-colors hover:bg-[#333333] md:text-[14px]",
         className,
       )}
       {...props}

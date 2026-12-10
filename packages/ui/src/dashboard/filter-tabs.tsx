@@ -34,7 +34,7 @@ export function DashboardFilterTabs({
   return (
     <div
       className={cn(
-        "flex w-full max-w-full flex-nowrap items-center gap-[3.5px] overflow-x-auto rounded-[8px] bg-[#2A2A2A] p-1 scrollbar-hidden",
+        "flex w-full max-w-full flex-nowrap items-center gap-[3.5px] overflow-x-auto rounded-[8px] bg-[#18181B] p-1 scrollbar-hidden",
         className,
       )}
     >
@@ -46,10 +46,10 @@ export function DashboardFilterTabs({
             type="button"
             onClick={() => select(tab.id)}
             className={cn(
-              "inline-flex h-[24.5px] shrink-0 items-center justify-center px-[8.75px] py-[7px] font-sans text-[10px] font-normal uppercase leading-none tracking-[-0.02em] transition-colors md:text-[11px]",
+              "inline-flex h-[24.5px] shrink-0 items-center justify-center px-[8.75px] py-[7px] font-sans text-[12px] font-normal uppercase leading-none transition-colors md:text-[12px]",
               isActive
                 ? "rounded-[5.25px] border-[0.88px] border-white bg-white text-[#09090B]"
-                : "rounded-[5.25px] border-[0.88px] border-transparent text-[#959597] hover:text-[#FDFDFF]",
+                : "rounded-[5.25px] border-[0.88px] border-transparent text-[#71717B] hover:text-[#E4E4E7]",
             )}
           >
             {tab.label}

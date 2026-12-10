@@ -7,7 +7,7 @@ import { crmApi } from "@/lib/crm-api";
 import { toastApiError } from "@/lib/toast";
 
 const fieldClass =
-  "h-10 w-full appearance-none rounded-lg border-0 bg-[#2A2A2A] px-3 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none placeholder:text-[#5A5A5A]";
+  "h-10 w-full appearance-none rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]";
 
 function CloseX({ onClick }: { onClick: () => void }) {
   return (
@@ -15,7 +15,7 @@ function CloseX({ onClick }: { onClick: () => void }) {
       type="button"
       aria-label="Close"
       onClick={onClick}
-      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#959597] transition-colors hover:bg-white/5 hover:text-[#FDFDFF]"
+      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#71717B] transition-colors hover:bg-[#27272A] hover:text-[#E4E4E7]"
     >
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
         <path
@@ -57,7 +57,7 @@ function GhostBtn({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="px-2 py-2 font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#959597] transition-colors hover:text-[#FDFDFF] disabled:opacity-50"
+      className="px-2 py-2 font-sans text-[13px] font-normal uppercase text-[#71717B] transition-colors hover:text-[#E4E4E7] disabled:opacity-50"
     >
       {children}
     </button>
@@ -78,7 +78,7 @@ function SecondaryPill({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="rounded-lg bg-[#2A2A2A] px-4 py-2.5 font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] transition-colors hover:bg-[#353535] disabled:opacity-50"
+      className="rounded-lg bg-[#18181B] px-4 py-2.5 font-sans text-[13px] font-normal uppercase text-[#E4E4E7] transition-colors hover:bg-[#27272A] disabled:opacity-50"
     >
       {children}
     </button>
@@ -99,7 +99,7 @@ function PrimaryPill({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="rounded-lg bg-[#FDFDFF] px-4 py-2.5 font-sans text-[12px] font-[590] uppercase tracking-[-0.02em] text-[#0D0D0D] transition-opacity hover:opacity-90 disabled:opacity-50"
+      className="rounded-lg bg-[#E4E4E7] px-4 py-2.5 font-sans text-[13px] font-[590] uppercase text-[#0D0D0D] transition-opacity hover:opacity-90 disabled:opacity-50"
     >
       {children}
     </button>
@@ -276,14 +276,14 @@ export function NewActivityModal({
         role="dialog"
         aria-modal="true"
         aria-label="New activity"
-        className="absolute left-1/2 top-1/2 max-h-[92vh] w-[min(92vw,560px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto overscroll-contain rounded-2xl border border-[#2D2D30] bg-[#121212] p-5 shadow-2xl scrollbar-hidden sm:p-6"
+        className="absolute left-1/2 top-1/2 max-h-[92vh] w-[min(92vw,560px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto overscroll-contain rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] p-5 shadow-2xl scrollbar-hidden sm:p-6"
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="font-sans text-[16px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+            <h2 className="font-sans text-[16px] font-[590] uppercase text-[#E4E4E7]">
               New Activity
             </h2>
-            <p className="mt-1.5 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+            <p className="mt-1.5 font-sans text-[12px] uppercase text-[#71717B]">
               {prefill.slotLabel}
             </p>
           </div>
@@ -292,7 +292,7 @@ export function NewActivityModal({
 
         <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="space-y-1.5">
-            <span className="font-sans text-[11px] uppercase text-[#959597]">
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Activity Type
             </span>
             <select
@@ -309,7 +309,7 @@ export function NewActivityModal({
             </select>
           </label>
           <label className="space-y-1.5">
-            <span className="font-sans text-[11px] uppercase text-[#959597]">
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Customer
             </span>
             <select
@@ -330,7 +330,7 @@ export function NewActivityModal({
             </select>
           </label>
           <label className="space-y-1.5">
-            <span className="font-sans text-[11px] uppercase text-[#959597]">
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Contact
             </span>
             <select
@@ -348,7 +348,7 @@ export function NewActivityModal({
             </select>
           </label>
           <label className="space-y-1.5">
-            <span className="font-sans text-[11px] uppercase text-[#959597]">
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Location
             </span>
             <select
@@ -368,7 +368,7 @@ export function NewActivityModal({
         </div>
 
         <label className="mt-4 block space-y-1.5">
-          <span className="font-sans text-[11px] uppercase text-[#959597]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Subject
           </span>
           <input
@@ -381,7 +381,7 @@ export function NewActivityModal({
 
         <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="space-y-1.5">
-            <span className="font-sans text-[11px] uppercase text-[#959597]">
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Date
             </span>
             <input
@@ -392,7 +392,7 @@ export function NewActivityModal({
             />
           </label>
           <label className="space-y-1.5">
-            <span className="font-sans text-[11px] uppercase text-[#959597]">
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Time
             </span>
             <input
@@ -403,7 +403,7 @@ export function NewActivityModal({
             />
           </label>
           <label className="space-y-1.5">
-            <span className="font-sans text-[11px] uppercase text-[#959597]">
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Rep
             </span>
             <select
@@ -420,7 +420,7 @@ export function NewActivityModal({
             </select>
           </label>
           <label className="space-y-1.5">
-            <span className="font-sans text-[11px] uppercase text-[#959597]">
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Duration
             </span>
             <select
@@ -439,7 +439,7 @@ export function NewActivityModal({
         </div>
 
         <label className="mt-4 block space-y-1.5">
-          <span className="font-sans text-[11px] uppercase text-[#959597]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Recurring
           </span>
           <select
@@ -462,7 +462,7 @@ export function NewActivityModal({
         </label>
 
         <label className="mt-4 block space-y-1.5">
-          <span className="font-sans text-[11px] uppercase text-[#959597]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Notes
           </span>
           <textarea
@@ -474,7 +474,7 @@ export function NewActivityModal({
         </label>
 
         <div className="mt-4 space-y-1.5">
-          <span className="font-sans text-[11px] uppercase text-[#959597]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Upload Image or File
           </span>
           <input
@@ -487,21 +487,21 @@ export function NewActivityModal({
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
-            className="flex w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#3E3E3E] bg-[#1A1A1A] px-4 py-8 text-center transition-colors hover:border-[#5A5A5A]"
+            className="flex w-full flex-col items-center justify-center gap-2 rounded-lg border-[0.5px] border-dashed border-[#27272A] bg-[#18181B] px-4 py-8 text-center transition-colors hover:border-[#3F3F46]"
           >
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden>
               <path
                 d="M12 16V5M8 9l4-4 4 4M5 19h14"
-                stroke="#FDFDFF"
+                stroke="#E4E4E7"
                 strokeWidth="1.75"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
             </svg>
-            <span className="font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+            <span className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
               {file ? file.name : "Drop a file or click to upload"}
             </span>
-            <span className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Png · Jpg · Pdf · Max 10mb
             </span>
           </button>
@@ -579,14 +579,14 @@ export function EventDetailPopover({
       <div
         role="dialog"
         aria-modal="true"
-        className="absolute left-1/2 top-1/2 w-[min(92vw,400px)] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-[#2D2D30] bg-[#121212] p-5 shadow-2xl sm:p-6"
+        className="absolute left-1/2 top-1/2 w-[min(92vw,400px)] -translate-x-1/2 -translate-y-1/2 rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] p-5 shadow-2xl sm:p-6"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="truncate font-sans text-[15px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+            <h2 className="truncate font-sans text-[15px] font-[590] uppercase text-[#E4E4E7]">
               {data.customer}
             </h2>
-            <p className="mt-1.5 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+            <p className="mt-1.5 font-sans text-[12px] uppercase text-[#71717B]">
               {data.subtitle}
             </p>
           </div>
@@ -602,10 +602,10 @@ export function EventDetailPopover({
             ] as const
           ).map(([label, value]) => (
             <div key={label} className="grid grid-cols-[72px_1fr] gap-3">
-              <dt className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+              <dt className="font-sans text-[12px] uppercase text-[#71717B]">
                 {label}
               </dt>
-              <dd className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+              <dd className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                 {value}
               </dd>
             </div>
@@ -652,15 +652,15 @@ export function RescheduleConfirmModal({
         role="dialog"
         aria-modal="true"
         aria-label="Reschedule activity"
-        className="absolute left-1/2 top-1/2 w-[min(92vw,440px)] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-[#2D2D30] bg-[#121212] p-5 shadow-2xl sm:p-6"
+        className="absolute left-1/2 top-1/2 w-[min(92vw,440px)] -translate-x-1/2 -translate-y-1/2 rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] p-5 shadow-2xl sm:p-6"
       >
         <div className="flex items-start justify-between gap-3">
-          <h2 className="font-sans text-[15px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <h2 className="font-sans text-[15px] font-[590] uppercase text-[#E4E4E7]">
             Reschedule Activity?
           </h2>
           <CloseX onClick={onClose} />
         </div>
-        <p className="mt-4 font-sans text-[12px] uppercase leading-relaxed tracking-[-0.02em] text-[#959597]">
+        <p className="mt-4 font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">
           {description}
         </p>
         <div className="mt-6 flex items-center justify-end gap-2">
@@ -709,10 +709,10 @@ export function SchedulingConflictModal({
         role="dialog"
         aria-modal="true"
         aria-label="Scheduling conflict"
-        className="absolute left-1/2 top-1/2 w-[min(92vw,520px)] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-[#2D2D30] bg-[#121212] p-5 shadow-2xl sm:p-6"
+        className="absolute left-1/2 top-1/2 w-[min(92vw,520px)] -translate-x-1/2 -translate-y-1/2 rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] p-5 shadow-2xl sm:p-6"
       >
         <div className="flex items-start justify-between gap-3">
-          <h2 className="font-sans text-[15px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <h2 className="font-sans text-[15px] font-[590] uppercase text-[#E4E4E7]">
             Scheduling Conflict
           </h2>
           <CloseX onClick={onClose} />
@@ -721,7 +721,7 @@ export function SchedulingConflictModal({
           <span className="mt-0.5 shrink-0">
             <WarnTriangleIcon />
           </span>
-          <p className="font-sans text-[12px] uppercase leading-relaxed tracking-[-0.02em] text-[#959597]">
+          <p className="font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">
             {message}
           </p>
         </div>
@@ -770,10 +770,10 @@ export function RescheduleFailedModal({
         role="dialog"
         aria-modal="true"
         aria-label="Reschedule failed"
-        className="absolute left-1/2 top-1/2 w-[min(92vw,520px)] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-[#2D2D30] bg-[#121212] p-5 shadow-2xl sm:p-6"
+        className="absolute left-1/2 top-1/2 w-[min(92vw,520px)] -translate-x-1/2 -translate-y-1/2 rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] p-5 shadow-2xl sm:p-6"
       >
         <div className="flex items-start justify-between gap-3">
-          <h2 className="font-sans text-[15px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <h2 className="font-sans text-[15px] font-[590] uppercase text-[#E4E4E7]">
             Reschedule Failed
           </h2>
           <CloseX onClick={onClose} />
@@ -782,7 +782,7 @@ export function RescheduleFailedModal({
           <span className="mt-0.5 shrink-0">
             <ErrorXIcon />
           </span>
-          <p className="font-sans text-[12px] uppercase leading-relaxed tracking-[-0.02em] text-[#959597]">
+          <p className="font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">
             {message}
           </p>
         </div>
@@ -812,10 +812,10 @@ export function RescheduleHintBar({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#2D2D30] bg-[#1A1A1A] px-4 py-3",
+        "flex flex-wrap items-center justify-between gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 py-3",
       )}
     >
-      <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
         Select an empty slot to move this activity
       </p>
       <GhostBtn onClick={onCancel}>Cancel</GhostBtn>

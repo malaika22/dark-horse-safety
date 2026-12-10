@@ -41,13 +41,13 @@ function Card({
   return (
     <section
       className={cn(
-        "rounded-xl border border-[#2A2A2A] bg-[#1A1A1A] p-4",
+        "rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] p-4",
         className,
       )}
     >
       {title ? (
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="font-sans text-[12px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <h2 className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
             {title}
           </h2>
           {right}
@@ -61,10 +61,10 @@ function Card({
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <p className="font-sans text-[9px] uppercase tracking-[0.04em] text-[#6F6F72]">
+      <p className="font-sans text-[12px] uppercase tracking-[0.04em] text-[#71717B]">
         {label}
       </p>
-      <p className="mt-1 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <p className="mt-1 font-sans text-[13px] uppercase text-[#E4E4E7]">
         {value ?? "—"}
       </p>
     </div>
@@ -85,18 +85,18 @@ function Stepper({ steps, current }: { steps: string[]; current?: string | null 
           <div key={step} className="flex items-center gap-1">
             <span
               className={cn(
-                "rounded-full px-2.5 py-1 font-sans text-[9px] uppercase tracking-[-0.02em]",
+                "rounded-full px-2.5 py-1 font-sans text-[12px] uppercase",
                 active
-                  ? "bg-[#FDFDFF] text-[#121212]"
+                  ? "bg-[#E4E4E7] text-[#09090B]"
                   : done
-                    ? "bg-[#2A2A2A] text-[#959597]"
-                    : "border border-[#2A2A2A] text-[#5A5A5A]",
+                    ? "bg-[#18181B] text-[#71717B]"
+                    : "border-[0.5px] border-[#18181B] text-[#3F3F46]",
               )}
             >
               {step.replace(/_/g, " ")}
             </span>
             {i < steps.length - 1 ? (
-              <span className="text-[#3E3E3E]">›</span>
+              <span className="text-[#27272A]">›</span>
             ) : null}
           </div>
         );
@@ -230,11 +230,11 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
       onRetry={() => void reload()}
     >
       {detail ? (
-        <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+        <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
           <div>
             <Link
               href="/operations/sales-tickets"
-              className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] hover:text-[#FDFDFF]"
+              className="font-sans text-[12px] uppercase text-[#71717B] hover:text-[#E4E4E7]"
             >
               ← Review Queue
             </Link>
@@ -242,16 +242,16 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
               <Stepper steps={stepper} current={detail.workflowStep} />
             </div>
             <div className="mt-4 flex flex-wrap items-center gap-2">
-              <h1 className="font-sans text-[22px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+              <h1 className="font-sans text-[22px] font-[590] uppercase text-[#E4E4E7]">
                 Sales Ticket Detail
               </h1>
               {detail.billingFlag ? (
-                <span className="rounded-md bg-[#3A1C1C] px-2.5 py-1 font-sans text-[10px] uppercase text-[#E86A6A]">
+                <span className="rounded-md bg-[#3A1C1C] px-2.5 py-1 font-sans text-[12px] uppercase text-[#E86A6A]">
                   {detail.billingFlag}
                 </span>
               ) : null}
             </div>
-            <p className="mt-2 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">
+            <p className="mt-2 font-sans text-[13px] uppercase text-[#71717B]">
               {d?.summary?.ticketId ?? detail.code} ·{" "}
               {d?.summary?.customer ?? detail.customerName} ·{" "}
               {d?.summary?.location ?? detail.locationLabel} ·{" "}
@@ -290,7 +290,7 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
               <Card
                 title="Line Items"
                 right={
-                  <span className="font-sans text-[11px] uppercase text-[#959597]">
+                  <span className="font-sans text-[12px] uppercase text-[#71717B]">
                     {d?.summary?.paymentTerms ?? "NET 30"} — $
                     {money(d?.summary?.subtotal ?? detail.amount)} Subtotal
                   </span>
@@ -299,12 +299,12 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[480px] text-left">
                     <thead>
-                      <tr className="border-b border-[#2A2A2A]">
+                      <tr className="border-b-[0.5px] border-[#18181B]">
                         {["Item", "Qty (Hrs)", "Rate", "Amount", "WO Link"].map(
                           (h) => (
                             <th
                               key={h}
-                              className="pb-2 font-sans text-[10px] font-normal uppercase tracking-[-0.02em] text-[#6F6F72]"
+                              className="pb-2 font-sans text-[12px] font-normal uppercase text-[#71717B]"
                             >
                               {h}
                             </th>
@@ -316,12 +316,12 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
                       {(d?.lineItems ?? []).map((line, i) => (
                         <tr
                           key={`${line.item}-${i}`}
-                          className="border-b border-[#222]"
+                          className="border-b-[0.5px] border-[#27272A]"
                         >
-                          <td className="py-2.5 font-sans text-[12px] uppercase text-[#FDFDFF]">
+                          <td className="py-2.5 font-sans text-[13px] uppercase text-[#E4E4E7]">
                             {line.item}
                           </td>
-                          <td className="py-2.5 font-sans text-[12px] uppercase text-[#FDFDFF]">
+                          <td className="py-2.5 font-sans text-[13px] uppercase text-[#E4E4E7]">
                             {line.qty.toFixed(1)}
                             {line.qtyDelta ? (
                               <span className="ml-1 text-[#E86A6A]">
@@ -330,25 +330,25 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
                               </span>
                             ) : null}
                           </td>
-                          <td className="py-2.5 font-sans text-[12px] uppercase text-[#C8C8C8]">
+                          <td className="py-2.5 font-sans text-[13px] uppercase text-[#C8C8C8]">
                             {line.rateLabel ??
                               (line.rate != null
                                 ? `$${money(line.rate)}`
                                 : "—")}
                           </td>
-                          <td className="py-2.5 font-sans text-[12px] uppercase text-[#FDFDFF]">
+                          <td className="py-2.5 font-sans text-[13px] uppercase text-[#E4E4E7]">
                             ${money(line.amount)}
                           </td>
                           <td className="py-2.5">
                             {detail.workOrderId ? (
                               <Link
                                 href={`/operations/work-orders/${detail.workOrderId}`}
-                                className="font-sans text-[11px] uppercase text-[#8B9BB4] underline"
+                                className="font-sans text-[12px] uppercase text-[#A1A1AA] underline"
                               >
                                 {line.woLink ?? detail.workOrderCode}
                               </Link>
                             ) : (
-                              <span className="font-sans text-[11px] uppercase text-[#6F6F72]">
+                              <span className="font-sans text-[12px] uppercase text-[#71717B]">
                                 {line.woLink ?? "—"}
                               </span>
                             )}
@@ -360,14 +360,14 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
                 </div>
                 <div className="mt-3 flex justify-end">
                   <div className="space-y-1 text-right">
-                    <p className="font-sans text-[11px] uppercase text-[#959597]">
+                    <p className="font-sans text-[12px] uppercase text-[#71717B]">
                       Subtotal · ${money(d?.totals?.subtotal)}
                     </p>
-                    <p className="font-sans text-[11px] uppercase text-[#959597]">
+                    <p className="font-sans text-[12px] uppercase text-[#71717B]">
                       Tax ({d?.totals?.taxPct ?? 0}%) · $
                       {money(d?.totals?.tax)}
                     </p>
-                    <p className="font-sans text-[13px] font-[590] uppercase text-[#FDFDFF]">
+                    <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
                       Total · ${money(d?.totals?.total ?? detail.amount)}
                     </p>
                   </div>
@@ -377,17 +377,17 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
               <Card
                 title="Under Billed or Over Billed"
                 right={
-                  <span className="rounded-md bg-[#3A1C1C] px-2 py-1 font-sans text-[10px] uppercase text-[#E86A6A]">
+                  <span className="rounded-md bg-[#3A1C1C] px-2 py-1 font-sans text-[12px] uppercase text-[#E86A6A]">
                     {d?.variance?.deltaLabel ?? "D —"}
                   </span>
                 }
               >
                 <div className="grid grid-cols-3 gap-3">
                   <div>
-                    <p className="font-sans text-[9px] uppercase text-[#6F6F72]">
+                    <p className="font-sans text-[12px] uppercase text-[#71717B]">
                       Worked Hours
                     </p>
-                    <p className="mt-1 font-sans text-[20px] font-[590] uppercase text-[#FDFDFF]">
+                    <p className="mt-1 font-sans text-[20px] font-[590] uppercase text-[#E4E4E7]">
                       {(d?.variance?.workedHours ?? detail.hours ?? 0).toFixed(
                         1,
                       )}
@@ -395,10 +395,10 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
                     </p>
                   </div>
                   <div>
-                    <p className="font-sans text-[9px] uppercase text-[#6F6F72]">
+                    <p className="font-sans text-[12px] uppercase text-[#71717B]">
                       Billed Hours
                     </p>
-                    <p className="mt-1 font-sans text-[20px] font-[590] uppercase text-[#FDFDFF]">
+                    <p className="mt-1 font-sans text-[20px] font-[590] uppercase text-[#E4E4E7]">
                       {(
                         d?.variance?.billedHours ??
                         detail.billedHours ??
@@ -408,7 +408,7 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
                     </p>
                   </div>
                   <div>
-                    <p className="font-sans text-[9px] uppercase text-[#6F6F72]">
+                    <p className="font-sans text-[12px] uppercase text-[#71717B]">
                       Variance
                     </p>
                     <p className="mt-1 font-sans text-[20px] font-[590] uppercase text-[#E86A6A]">
@@ -419,23 +419,23 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
                       ).toFixed(1)}{" "}
                       H
                     </p>
-                    <p className="font-sans text-[10px] uppercase text-[#959597]">
+                    <p className="font-sans text-[12px] uppercase text-[#71717B]">
                       {d?.variance?.unbilledLabel}
                     </p>
                   </div>
                 </div>
 
                 <div className="mt-4 overflow-x-auto">
-                  <p className="mb-2 font-sans text-[10px] uppercase text-[#6F6F72]">
+                  <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
                     Linked Technician Time
                   </p>
                   <table className="w-full min-w-[420px]">
                     <thead>
-                      <tr className="border-b border-[#2A2A2A]">
+                      <tr className="border-b-[0.5px] border-[#18181B]">
                         {["Tech", "In", "Out", "Hours", "Status"].map((h) => (
                           <th
                             key={h}
-                            className="pb-2 text-left font-sans text-[10px] font-normal uppercase text-[#6F6F72]"
+                            className="pb-2 text-left font-sans text-[12px] font-normal uppercase text-[#71717B]"
                           >
                             {h}
                           </th>
@@ -444,23 +444,23 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
                     </thead>
                     <tbody>
                       {(d?.techTime ?? []).map((t) => (
-                        <tr key={t.name} className="border-b border-[#222]">
-                          <td className="py-2 font-sans text-[12px] uppercase text-[#FDFDFF]">
+                        <tr key={t.name} className="border-b-[0.5px] border-[#27272A]">
+                          <td className="py-2 font-sans text-[13px] uppercase text-[#E4E4E7]">
                             {t.name}
                           </td>
-                          <td className="py-2 font-sans text-[12px] text-[#C8C8C8]">
+                          <td className="py-2 font-sans text-[13px] text-[#C8C8C8]">
                             {t.clockIn}
                           </td>
-                          <td className="py-2 font-sans text-[12px] text-[#C8C8C8]">
+                          <td className="py-2 font-sans text-[13px] text-[#C8C8C8]">
                             {t.clockOut}
                           </td>
-                          <td className="py-2 font-sans text-[12px] text-[#FDFDFF]">
+                          <td className="py-2 font-sans text-[13px] text-[#E4E4E7]">
                             {t.hours.toFixed(2)}
                           </td>
                           <td className="py-2">
                             <span
                               className={cn(
-                                "rounded-md px-2 py-0.5 font-sans text-[10px] uppercase",
+                                "rounded-md px-2 py-0.5 font-sans text-[12px] uppercase",
                                 t.status === "APPROVED"
                                   ? "bg-[#1C3A2A] text-[#5ECF8E]"
                                   : "bg-[#3A3218] text-[#E8C547]",
@@ -481,19 +481,19 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
                   {(d?.routeCheck ?? []).map((r) => (
                     <div
                       key={r.label}
-                      className="flex flex-wrap items-center justify-between gap-2 border-b border-[#222] py-2 last:border-0"
+                      className="flex flex-wrap items-center justify-between gap-2 border-b-[0.5px] border-[#27272A] py-2 last:border-0"
                     >
-                      <p className="font-sans text-[11px] uppercase text-[#959597]">
+                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
                         {r.label}
                       </p>
                       <span
                         className={cn(
-                          "font-sans text-[11px] uppercase",
+                          "font-sans text-[12px] uppercase",
                           r.tone === "success"
                             ? "text-[#5ECF8E]"
                             : r.tone === "warning"
                               ? "text-[#E8C547]"
-                              : "text-[#FDFDFF]",
+                              : "text-[#E4E4E7]",
                           r.action ? "cursor-pointer underline" : "",
                         )}
                       >
@@ -511,17 +511,17 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
                       key={po.code}
                       className="flex items-center justify-between gap-2"
                     >
-                      <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+                      <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                         {po.code}
                       </span>
-                      <span className="font-sans text-[11px] uppercase text-[#959597]">
+                      <span className="font-sans text-[12px] uppercase text-[#71717B]">
                         {po.status}
                       </span>
                     </div>
                   ))}
                 </div>
                 {d?.vendorPos?.alert ? (
-                  <div className="mt-3 rounded-lg border border-[#3A3218] bg-[#2A2410] px-3 py-2 font-sans text-[11px] leading-relaxed text-[#E8C547]">
+                  <div className="mt-3 rounded-lg border-[0.5px] border-[#3A3218] bg-[#2A2410] px-3 py-2 font-sans text-[12px] leading-relaxed text-[#E8C547]">
                     {d.vendorPos.alert}
                   </div>
                 ) : null}
@@ -549,10 +549,10 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
                     value={d?.locationCard?.poNumber}
                   />
                   <div className="grid grid-cols-2 gap-2 pt-1">
-                    <div className="flex h-20 items-center justify-center rounded-lg border border-dashed border-[#3E3E3E] bg-[#141414] font-sans text-[10px] uppercase text-[#6F6F72]">
+                    <div className="flex h-20 items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] bg-[#141414] font-sans text-[12px] uppercase text-[#71717B]">
                       Map View
                     </div>
-                    <div className="flex h-20 items-center justify-center rounded-lg border border-dashed border-[#3E3E3E] bg-[#141414] font-sans text-[10px] uppercase text-[#6F6F72]">
+                    <div className="flex h-20 items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] bg-[#141414] font-sans text-[12px] uppercase text-[#71717B]">
                       Location Sign
                     </div>
                   </div>
@@ -562,28 +562,28 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
               <Card
                 title="NetSuite Correction"
                 right={
-                  <span className="rounded-md bg-[#3A1C1C] px-2 py-1 font-sans text-[10px] uppercase text-[#E86A6A]">
+                  <span className="rounded-md bg-[#3A1C1C] px-2 py-1 font-sans text-[12px] uppercase text-[#E86A6A]">
                     {d?.netsuiteCorrection?.status ?? "NEEDED"} ·{" "}
                     {d?.netsuiteCorrection?.valueLabel}
                   </span>
                 }
               >
                 <label className="block space-y-1.5">
-                  <span className="font-sans text-[10px] uppercase text-[#6F6F72]">
+                  <span className="font-sans text-[12px] uppercase text-[#71717B]">
                     Correction Reason
                   </span>
                   <textarea
-                    className="min-h-[88px] w-full rounded-lg border border-[#3E3E3E] bg-[#141414] px-3 py-2 font-sans text-[12px] text-[#FDFDFF] outline-none"
+                    className="min-h-[88px] w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] px-3 py-2 font-sans text-[13px] text-[#E4E4E7] outline-none"
                     value={nsReason}
                     onChange={(e) => setNsReason(e.target.value)}
                   />
                 </label>
                 <label className="mt-3 block space-y-1.5">
-                  <span className="font-sans text-[10px] uppercase text-[#6F6F72]">
+                  <span className="font-sans text-[12px] uppercase text-[#71717B]">
                     NetSuite Reference
                   </span>
                   <input
-                    className="h-10 w-full rounded-lg border border-[#3E3E3E] bg-[#141414] px-3 font-sans text-[12px] uppercase text-[#FDFDFF] outline-none"
+                    className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
                     value={nsRef}
                     onChange={(e) => setNsRef(e.target.value)}
                   />
@@ -591,7 +591,7 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
                 <button
                   type="button"
                   disabled={busy}
-                  className="mt-3 w-full rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] py-2.5 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] hover:bg-[#333]"
+                  className="mt-3 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] py-2.5 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#333]"
                   onClick={() => {
                     void (async () => {
                       setBusy(true);
@@ -620,12 +620,12 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
                   {(d?.auditNotes ?? []).map((n, i) => (
                     <div
                       key={`${n.title}-${i}`}
-                      className="border-l-2 border-[#3E3E3E] pl-3"
+                      className="border-l-2 border-[#27272A] pl-3"
                     >
-                      <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+                      <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                         {n.title}
                       </p>
-                      <p className="font-sans text-[10px] uppercase text-[#6F6F72]">
+                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
                         {n.when}
                         {n.detail ? ` · ${n.detail}` : ""}
                       </p>

@@ -96,7 +96,7 @@ export function CreateTaskModal({
             type="button"
             disabled={busy}
             onClick={onClose}
-            className="px-2 py-2 font-sans text-[12px] font-[510] uppercase text-[#959597] hover:text-[#FDFDFF] disabled:opacity-50"
+            className="px-2 py-2 font-sans text-[13px] font-normal uppercase text-[#71717B] hover:text-[#E4E4E7] disabled:opacity-50"
           >
             Cancel
           </button>
@@ -128,7 +128,7 @@ export function CreateTaskModal({
         </>
       }
     >
-      <p className="mb-4 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+      <p className="mb-4 font-sans text-[12px] uppercase text-[#71717B]">
         Create a follow-up task to do in the future
       </p>
       <div className="space-y-4">
@@ -198,7 +198,7 @@ export function CreateTaskModal({
           placeholder="Select reminder"
         />
         <div className="space-y-1.5">
-          <span className="font-sans text-[11px] uppercase text-[#959597]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Upload Image or File
           </span>
           <input
@@ -211,21 +211,21 @@ export function CreateTaskModal({
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
-            className="flex w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#3E3E3E] bg-[#1A1A1A] px-4 py-8 text-center hover:border-[#5A5A5A]"
+            className="flex w-full flex-col items-center justify-center gap-2 rounded-lg border-[0.5px] border-dashed border-[#27272A] bg-[#18181B] px-4 py-8 text-center hover:border-[#3F3F46]"
           >
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden>
               <path
                 d="M12 16V5M8 9l4-4 4 4M5 19h14"
-                stroke="#FDFDFF"
+                stroke="#E4E4E7"
                 strokeWidth="1.75"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
             </svg>
-            <span className="font-sans text-[12px] font-[510] uppercase text-[#FDFDFF]">
+            <span className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
               {file ? file.name : "Drop a file or click to upload"}
             </span>
-            <span className="font-sans text-[10px] uppercase text-[#959597]">
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Png · Jpg · Pdf · Max 10mb
             </span>
           </button>
@@ -302,20 +302,20 @@ export function TaskCreatedSuccessModal({
         </>
       }
     >
-      <p className="mb-4 font-sans text-[11px] uppercase leading-relaxed tracking-[-0.02em] text-[#959597]">
+      <p className="mb-4 font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
         {task.code} has been created and assigned to {assignee}.
       </p>
-      <div className="space-y-2.5 rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3.5 py-3">
+      <div className="space-y-2.5 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3.5 py-3">
         {[
           ["Related To", task.relatedLabel || "—"],
           ["Due", formatDueLabel(task.dueAt)],
           ["Assigned To", assignee],
         ].map(([label, value]) => (
           <div key={label} className="flex items-start justify-between gap-3">
-            <span className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">
               {label}
             </span>
-            <span className="max-w-[65%] text-right font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+            <span className="max-w-[65%] text-right font-sans text-[13px] uppercase text-[#E4E4E7]">
               {value}
             </span>
           </div>

@@ -12,7 +12,7 @@ import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
   return (
-    <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+    <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
       {children}
     </span>
   );
@@ -39,7 +39,7 @@ function TextInput({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none placeholder:text-[#5A5A5A]"
+        className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]"
       />
     </label>
   );
@@ -65,8 +65,8 @@ function SelectInput({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className={cn(
-          "h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase outline-none",
-          value ? "text-[#FDFDFF]" : "text-[#5A5A5A]",
+          "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase outline-none",
+          value ? "text-[#E4E4E7]" : "text-[#3F3F46]",
         )}
       >
         <option value="">{placeholder || "Select"}</option>
@@ -99,10 +99,10 @@ function ChipToggle({
             type="button"
             onClick={() => onChange(o.value)}
             className={cn(
-              "rounded-full border px-3 py-1.5 font-sans text-[10px] font-[510] uppercase tracking-[-0.01em] transition-colors",
+              "rounded-full border-[0.5px] px-3 py-1.5 font-sans text-[12px] font-normal uppercase tracking-[-0.01em] transition-colors",
               active
-                ? "border-[#FDFDFF] bg-[#FDFDFF] text-[#0B0B0C]"
-                : "border-[#3E3E3E] bg-transparent text-[#959597]",
+                ? "border-[#E4E4E7] bg-[#E4E4E7] text-[#0B0B0C]"
+                : "border-[#27272A] bg-transparent text-[#71717B]",
             )}
           >
             {o.label}
@@ -128,7 +128,7 @@ function ToggleSwitch({
       onClick={() => onChange(!checked)}
       className={cn(
         "relative h-6 w-11 shrink-0 rounded-full transition-colors",
-        checked ? "bg-[#34C759]" : "bg-[#3E3E3E]",
+        checked ? "bg-[#34C759]" : "bg-[#27272A]",
       )}
     >
       <span
@@ -240,7 +240,7 @@ export function AssignTrainingModal({
           <button
             type="button"
             onClick={onClose}
-            className="font-sans text-[11px] uppercase text-[#959597]"
+            className="font-sans text-[12px] uppercase text-[#71717B]"
           >
             Cancel
           </button>
@@ -279,7 +279,7 @@ export function AssignTrainingModal({
                     employeeIds: f.employeeIds.filter((id) => id !== e.id),
                   }))
                 }
-                className="rounded-full bg-[#FDFDFF] px-3 py-1.5 font-sans text-[10px] font-[510] uppercase text-[#0B0B0C]"
+                className="rounded-full bg-[#E4E4E7] px-3 py-1.5 font-sans text-[12px] font-normal uppercase text-[#0B0B0C]"
               >
                 {e.name} ×
               </button>
@@ -288,17 +288,17 @@ export function AssignTrainingModal({
               type="button"
               onClick={() => setPickerOpen((v) => !v)}
               className={cn(
-                "rounded-full border border-dashed px-3 py-1.5 font-sans text-[10px] font-[510] uppercase",
+                "rounded-full border-[0.5px] border-dashed px-3 py-1.5 font-sans text-[12px] font-normal uppercase",
                 selectedEmployees.length === 0
-                  ? "border-transparent bg-[#FDFDFF] text-[#0B0B0C]"
-                  : "border-[#3E3E3E] text-[#959597]",
+                  ? "border-transparent bg-[#E4E4E7] text-[#0B0B0C]"
+                  : "border-[#27272A] text-[#71717B]",
               )}
             >
               + Add Technician
             </button>
           </div>
           {pickerOpen ? (
-            <div className="mt-2 max-h-40 overflow-auto rounded-lg border border-[#2D2D30] bg-[#141414]">
+            <div className="mt-2 max-h-40 overflow-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#141414]">
               {employees.map((e) => {
                 const on = form.employeeIds.includes(e.id);
                 return (
@@ -314,12 +314,12 @@ export function AssignTrainingModal({
                       }))
                     }
                     className={cn(
-                      "flex w-full items-center justify-between px-3 py-2 text-left font-sans text-[11px] uppercase",
-                      on ? "bg-[#1F1F1F] text-[#FDFDFF]" : "text-[#C8C8C8]",
+                      "flex w-full items-center justify-between px-3 py-2 text-left font-sans text-[12px] uppercase",
+                      on ? "bg-[#18181B] text-[#E4E4E7]" : "text-[#C8C8C8]",
                     )}
                   >
                     <span>{e.name}</span>
-                    <span className="text-[#959597]">{e.code}</span>
+                    <span className="text-[#71717B]">{e.code}</span>
                   </button>
                 );
               })}
@@ -447,7 +447,7 @@ export function CertificateRecordModal({
           <button
             type="button"
             onClick={onClose}
-            className="font-sans text-[11px] uppercase text-[#959597]"
+            className="font-sans text-[12px] uppercase text-[#71717B]"
           >
             Cancel
           </button>
@@ -509,12 +509,12 @@ export function CertificateRecordModal({
         <div>
           <FieldLabel>Certificate Upload</FieldLabel>
           {form.fileName ? (
-            <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2.5">
+            <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5">
               <div className="min-w-0">
-                <p className="truncate font-sans text-[11px] uppercase text-[#FDFDFF]">
+                <p className="truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
                   {form.fileName}
                 </p>
-                <p className="font-sans text-[10px] text-[#959597]">
+                <p className="font-sans text-[12px] text-[#71717B]">
                   {form.fileSize || "—"}
                 </p>
               </div>
@@ -523,7 +523,7 @@ export function CertificateRecordModal({
                 onClick={() =>
                   setForm((f) => ({ ...f, fileName: "", fileSize: "" }))
                 }
-                className="text-[#959597]"
+                className="text-[#71717B]"
                 aria-label="Remove file"
               >
                 ×

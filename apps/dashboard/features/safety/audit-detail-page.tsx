@@ -32,45 +32,45 @@ export function AuditDetailPage() {
   );
   if (!audit) {
     return (
-      <div className="overflow-x-hidden bg-shell p-3 sm:p-6">
-        <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">Loading audit...</p>
+      <div className="overflow-x-hidden bg-[#09090B] p-5">
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">Loading audit...</p>
       </div>
     );
   }
   const finding = audit.items[selected];
   const columns: DashboardDataTableColumn<(typeof audit.items)[number]>[] = [
     { id: "id", header: "#", cell: (row) => row.id },
-    { id: "text", header: "Finding", cell: (row) => <div><p>{row.text}</p>{row.clause ? <p className="text-[11px] text-[#959597]">{row.clause}</p> : null}</div> },
+    { id: "text", header: "Finding", cell: (row) => <div><p>{row.text}</p>{row.clause ? <p className="text-[12px] text-[#71717B]">{row.clause}</p> : null}</div> },
     { id: "severity", header: "Severity", cell: (row) => <DashboardBadge variant={tone(row.severity)}>{row.severity}</DashboardBadge> },
     { id: "owner", header: "Owner", cell: (row) => row.owner },
     { id: "due", header: "Due", cell: (row) => row.due },
     { id: "status", header: "Status", cell: (row) => <DashboardBadge variant={tone(row.status)}>{row.status}</DashboardBadge> },
   ];
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
-        <h1 className="font-sans text-[18px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[22px]">{audit.name}</h1>
-        <p className="text-xs uppercase text-[#959597]">{audit.type} · auditor {audit.auditor} · {audit.date} · scope {audit.scope}</p>
+        <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">{audit.name}</h1>
+        <p className="text-xs uppercase text-[#71717B]">{audit.type} · auditor {audit.auditor} · {audit.date} · scope {audit.scope}</p>
         <div className="mt-2 flex gap-2">
           <DashboardBadge variant={tone(audit.status)}>{audit.status}</DashboardBadge>
-          <span className="text-xs text-[#959597]">{audit.findings} findings · {audit.open} open</span>
+          <span className="text-xs text-[#71717B]">{audit.findings} findings · {audit.open} open</span>
         </div>
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-3">
           <DashboardDataTable columns={columns} rows={audit.items} getRowId={(row) => row.id} onRowClick={(row) => setSelected(audit.items.findIndex((item) => item.id === row.id))} />
-          <p className="text-[11px] uppercase text-[#E6D7A2]">Closing the audit needs every finding closed with evidence</p>
+          <p className="text-[12px] uppercase text-[#E6D7A2]">Closing the audit needs every finding closed with evidence</p>
         </div>
         {finding ? (
           <div className="space-y-4">
             <DashboardPanel className="space-y-2 p-4">
               <h3 className="text-xs uppercase text-white">Finding {finding.id}</h3>
               <p className="text-sm text-white">{finding.text}</p>
-              {finding.clause ? <p className="text-[11px] text-[#959597]">{finding.clause}</p> : null}
+              {finding.clause ? <p className="text-[12px] text-[#71717B]">{finding.clause}</p> : null}
               <DashboardBadge variant={tone(finding.severity)}>{finding.severity}</DashboardBadge>
               <p className="text-sm text-white">{finding.owner} · due {finding.due}</p>
-              {finding.action ? <button type="button" className="text-xs uppercase text-[#E6D7A2]" onClick={() => router.push(`/safety/corrective-actions/${finding.action}`)}>{finding.action} · open</button> : <p className="text-xs text-[#959597]">None yet · required to close</p>}
-              <p className="text-[11px] uppercase text-[#959597]">Evidence of closure · {finding.evidence ?? "None yet"}</p>
+              {finding.action ? <button type="button" className="text-xs uppercase text-[#E6D7A2]" onClick={() => router.push(`/safety/corrective-actions/${finding.action}`)}>{finding.action} · open</button> : <p className="text-xs text-[#71717B]">None yet · required to close</p>}
+              <p className="text-[12px] uppercase text-[#71717B]">Evidence of closure · {finding.evidence ?? "None yet"}</p>
               <div className="flex gap-2">
                 <DashboardToolbarButton onClick={() => safetyRecordsApi.addFindingEvidence(audit.id, finding.id).then((res) => setAudit(res.data)).catch((error) => toastApiError(error))}>Add evidence</DashboardToolbarButton>
                 <DashboardToolbarButton disabled={finding.status === "CLOSED"} onClick={() => safetyRecordsApi.closeFinding(audit.id, finding.id).then((res) => setAudit(res.data)).catch((error) => toastApiError(error))}>Close finding</DashboardToolbarButton>
@@ -82,7 +82,7 @@ export function AuditDetailPage() {
                 {audit.photos.map((photo) => (
                   <a key={photo.url} href={photo.url} target="_blank" rel="noreferrer" className="block">
                     <img src={photo.url} alt={photo.name} className="h-28 w-full rounded-md object-cover" />
-                    <p className="mt-1 text-[11px] uppercase text-[#959597]">{photo.name}</p>
+                    <p className="mt-1 text-[12px] uppercase text-[#71717B]">{photo.name}</p>
                   </a>
                 ))}
               </DashboardPanel>
@@ -90,12 +90,12 @@ export function AuditDetailPage() {
             <DashboardPanel className="space-y-2 p-4">
               <h3 className="text-xs uppercase text-white">Finding history</h3>
               <p className="text-sm text-white">Finding logged</p>
-              <p className="text-[11px] text-[#959597]">{audit.auditor} · {audit.date}</p>
+              <p className="text-[12px] text-[#71717B]">{audit.auditor} · {audit.date}</p>
               <p className="text-sm text-white">Assigned to {finding.owner} · due {finding.due}</p>
               {finding.action ? <p className="text-sm text-white">Linked to {finding.action}</p> : null}
             </DashboardPanel>
           </div>
-        ) : <p className="text-sm text-[#959597]">This audit has no open finding detail.</p>}
+        ) : <p className="text-sm text-[#71717B]">This audit has no open finding detail.</p>}
       </div>
     </div>
   );

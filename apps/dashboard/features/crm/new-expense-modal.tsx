@@ -47,7 +47,7 @@ async function fileToBase64(file: File): Promise<string> {
 function DollarTitleIcon() {
   return (
     <span
-      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#3E3E3E] bg-[#2A2A2A] font-sans text-[14px] font-[510] text-[#FDFDFF]"
+      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-[0.5px] border-[#27272A] bg-[#18181B] font-sans text-[14px] font-normal text-[#E4E4E7]"
       aria-hidden
     >
       $
@@ -328,7 +328,7 @@ export function NewExpenseModal({
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-9 items-center px-3 font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] hover:text-white"
+            className="inline-flex h-9 items-center px-3 font-sans text-[13px] font-normal uppercase text-[#E4E4E7] hover:text-white"
           >
             Cancel
           </button>
@@ -365,7 +365,7 @@ export function NewExpenseModal({
               inputMode="decimal"
             />
             {overThreshold ? (
-              <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#C4A35A]">
+              <p className="font-sans text-[12px] uppercase text-[#CAC897]">
                 Requires approval — over the $
                 {EXPENSE_AUTO_APPROVAL_THRESHOLD} auto-approval threshold.
               </p>
@@ -403,14 +403,14 @@ export function NewExpenseModal({
         </div>
 
         <div className="space-y-2">
-          <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Attendees
           </span>
           <div className="flex flex-wrap items-center gap-2">
             {attendees.map((a) => (
               <span
                 key={a.id}
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#3E3E3E] bg-[#2A2A2A] px-2.5 py-1.5 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]"
+                className="inline-flex items-center gap-1.5 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2.5 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]"
               >
                 {a.label}
                 <button
@@ -419,7 +419,7 @@ export function NewExpenseModal({
                   onClick={() =>
                     setAttendees((prev) => prev.filter((x) => x.id !== a.id))
                   }
-                  className="text-[#959597] hover:text-[#FDFDFF]"
+                  className="text-[#71717B] hover:text-[#E4E4E7]"
                 >
                   ×
                 </button>
@@ -428,7 +428,7 @@ export function NewExpenseModal({
             <button
               type="button"
               onClick={() => setAddingAttendee((v) => !v)}
-              className="inline-flex items-center rounded-md border border-dashed border-[#3E3E3E] px-2.5 py-1.5 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] hover:border-[#5A5A5A] hover:text-[#FDFDFF]"
+              className="inline-flex items-center rounded-md border-[0.5px] border-dashed border-[#27272A] px-2.5 py-1.5 font-sans text-[12px] uppercase text-[#71717B] hover:border-[#3F3F46] hover:text-[#E4E4E7]"
             >
               + Add attendee
             </button>
@@ -444,38 +444,38 @@ export function NewExpenseModal({
                       setAttendees((prev) => [...prev, a]);
                       setAddingAttendee(false);
                     }}
-                    className="rounded-md border border-[#3E3E3E] bg-[#2A2A2A] px-2.5 py-1.5 font-sans text-[11px] uppercase text-[#FDFDFF] hover:bg-white/5"
+                    className="rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2.5 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#27272A]"
                   >
                     {a.label}
-                    <span className="ml-1 text-[#6F6F72]">
+                    <span className="ml-1 text-[#71717B]">
                       · {a.kind === "user" ? "DH" : "Customer"}
                     </span>
                   </button>
                 ))
               ) : (
-                <p className="font-sans text-[10px] uppercase text-[#6F6F72]">
+                <p className="font-sans text-[12px] uppercase text-[#71717B]">
                   No more attendees available.
                 </p>
               )}
             </div>
           ) : null}
           {showAttendeeHint ? (
-            <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
               Required for meals/entertainment for IRS substantiation.
             </p>
           ) : null}
         </div>
 
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 py-2.5">
-            <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <div className="flex items-center justify-between gap-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5">
+            <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
               Reimbursable
             </span>
-            <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">
               {reimbursable ? "YES · PERSONAL" : "NO · COMPANY CARD"}
             </span>
           </div>
-          <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+          <p className="font-sans text-[12px] uppercase text-[#71717B]">
             Derived from payment method. Company cards are never reimbursable.
           </p>
         </div>
@@ -489,7 +489,7 @@ export function NewExpenseModal({
         />
 
         <div className="space-y-2">
-          <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Receipt
           </span>
           <input
@@ -519,11 +519,11 @@ export function NewExpenseModal({
             }}
             className={
               dragOver
-                ? "flex min-h-[88px] w-full flex-col items-center justify-center rounded-lg border border-dashed border-[#C4A35A] bg-[#2A2618] px-4 py-6 text-center transition-colors disabled:opacity-40"
-                : "flex min-h-[88px] w-full flex-col items-center justify-center rounded-lg border border-dashed border-[#3E3E3E] bg-[#1A1A1A] px-4 py-6 text-center transition-colors hover:border-[#5A5A5A] disabled:opacity-40"
+                ? "flex min-h-[88px] w-full flex-col items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#CAC897] bg-[#2A2618] px-4 py-6 text-center transition-colors disabled:opacity-40"
+                : "flex min-h-[88px] w-full flex-col items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] bg-[#18181B] px-4 py-6 text-center transition-colors hover:border-[#3F3F46] disabled:opacity-40"
             }
           >
-            <span className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">
+            <span className="font-sans text-[13px] uppercase text-[#71717B]">
               {receiptFile
                 ? `${receiptFile.name} · ${
                     receiptFile.size >= 1024 * 1024
@@ -536,7 +536,7 @@ export function NewExpenseModal({
               <span
                 role="link"
                 tabIndex={0}
-                className="mt-2 font-sans text-[10px] uppercase text-[#C4A35A] hover:underline"
+                className="mt-2 font-sans text-[12px] uppercase text-[#CAC897] hover:underline"
                 onClick={(e) => {
                   e.stopPropagation();
                   setReceiptFile(null);
@@ -559,7 +559,7 @@ export function NewExpenseModal({
               type="checkbox"
               checked={noReceipt}
               onChange={(e) => setNoReceipt(e.target.checked)}
-              className="h-4 w-4 cursor-pointer appearance-none rounded-[4px] border border-[#3E3E3E] bg-[#1A1A1A] checked:border-[#FDFDFF] checked:bg-[#FDFDFF] checked:bg-[length:12px_12px] checked:bg-center checked:bg-no-repeat"
+              className="h-4 w-4 cursor-pointer appearance-none rounded-[4px] border-[0.5px] border-[#27272A] bg-[#18181B] checked:border-[#E4E4E7] checked:bg-[#E4E4E7] checked:bg-[length:12px_12px] checked:bg-center checked:bg-no-repeat"
               style={
                 noReceipt
                   ? {
@@ -569,7 +569,7 @@ export function NewExpenseModal({
                   : undefined
               }
             />
-            <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+            <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
               No Receipt
             </span>
           </label>
@@ -583,14 +583,14 @@ export function NewExpenseModal({
                 rows={2}
                 placeholder="E.g. receipt lost, faded beyond legibility, vendor did not provide one"
               />
-              <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 Shown when &apos;No Receipt&apos; is checked. Required to submit
                 without a receipt.
               </p>
             </div>
           ) : null}
 
-          <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+          <p className="font-sans text-[12px] uppercase text-[#71717B]">
             A receipt is required above the threshold unless marked missing with
             a reason.
           </p>

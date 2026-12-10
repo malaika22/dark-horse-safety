@@ -17,7 +17,7 @@ const columns: DashboardDataTableColumn<SafetyFormListItem>[] = [
     id: "code",
     header: "Code",
     cell: (row) => (
-      <span className="font-sans text-[12px] uppercase text-[#959597]">
+      <span className="font-sans text-[13px] uppercase text-[#71717B]">
         {row.code}
       </span>
     ),
@@ -28,7 +28,7 @@ const columns: DashboardDataTableColumn<SafetyFormListItem>[] = [
     cell: (row) => (
       <Link
         href={`/safety/forms/${row.id}`}
-        className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] hover:text-[#3B82F6]"
+        className="font-sans text-[13px] uppercase text-[#E4E4E7] hover:text-[#3B82F6]"
       >
         {row.title}
       </Link>
@@ -38,7 +38,7 @@ const columns: DashboardDataTableColumn<SafetyFormListItem>[] = [
     id: "version",
     header: "Version",
     cell: (row) => (
-      <span className="font-sans text-[12px] uppercase text-[#959597]">
+      <span className="font-sans text-[13px] uppercase text-[#71717B]">
         {row.version}
       </span>
     ),
@@ -47,7 +47,7 @@ const columns: DashboardDataTableColumn<SafetyFormListItem>[] = [
     id: "status",
     header: "Status",
     cell: (row) => (
-      <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+      <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
         {row.status}
       </span>
     ),
@@ -56,7 +56,7 @@ const columns: DashboardDataTableColumn<SafetyFormListItem>[] = [
     id: "subs",
     header: "Submissions",
     cell: (row) => (
-      <span className="font-sans text-[12px] uppercase text-[#959597]">
+      <span className="font-sans text-[13px] uppercase text-[#71717B]">
         {row.submissionCount}
       </span>
     ),
@@ -68,13 +68,13 @@ const columns: DashboardDataTableColumn<SafetyFormListItem>[] = [
       <div className="flex justify-end gap-2">
         <Link
           href={`/safety/forms/${row.id}`}
-          className="rounded-md border border-[#3E3E3E] px-2.5 py-1 font-sans text-[10px] uppercase text-[#FDFDFF] hover:bg-[#2A2A2A]"
+          className="rounded-md border-[0.5px] border-[#27272A] px-2.5 py-1 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#18181B]"
         >
           Edit
         </Link>
         <Link
           href={`/safety/forms/${row.id}/preview`}
-          className="rounded-md border border-[#3E3E3E] px-2.5 py-1 font-sans text-[10px] uppercase text-[#FDFDFF] hover:bg-[#2A2A2A]"
+          className="rounded-md border-[0.5px] border-[#27272A] px-2.5 py-1 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#18181B]"
         >
           Preview
         </Link>
@@ -110,7 +110,7 @@ export function SafetyFormsListPage() {
     return <OpsLoadFailedState description={error} onRetry={load} />;
 
   return (
-    <div className="space-y-4 bg-shell p-3 sm:p-5">
+    <div className="space-y-4 bg-shell p-5">
       <DashboardDataTable
         columns={columns}
         rows={items}

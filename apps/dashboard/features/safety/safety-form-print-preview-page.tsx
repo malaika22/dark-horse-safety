@@ -13,10 +13,10 @@ import { OpsDetailStateGate } from "@/features/operations/operations-states";
 function MetaCell({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <p className="font-sans text-[9px] uppercase tracking-[0.04em] text-[#6F6F72]">
+      <p className="font-sans text-[12px] uppercase tracking-[0.04em] text-[#71717B]">
         {label}
       </p>
-      <p className="mt-1 truncate font-sans text-[12px] font-medium uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <p className="mt-1 truncate font-sans text-[13px] font-medium uppercase text-[#E4E4E7]">
         {value}
       </p>
     </div>
@@ -33,8 +33,8 @@ function InfoBlock({
   const left = rows.filter((_, i) => i % 2 === 0);
   const right = rows.filter((_, i) => i % 2 === 1);
   return (
-    <div className="rounded-xl border border-[#2A2A2A] bg-[#1F1F1F] p-4">
-      <p className="mb-3 font-sans text-[11px] font-medium uppercase tracking-[-0.02em] text-[#959597]">
+    <div className="rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] p-4">
+      <p className="mb-3 font-sans text-[12px] font-medium uppercase text-[#71717B]">
         {title}
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -107,13 +107,13 @@ export function SafetyFormPrintPreviewPage({ formId }: { formId: string }) {
       onRetry={() => void load()}
     >
       {preview && meta ? (
-        <div className="mx-auto max-w-3xl bg-shell p-3 sm:p-5">
+        <div className="mx-auto max-w-3xl bg-shell p-5">
           {/* Figma chrome bar */}
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
             <div className="flex min-w-0 items-center gap-2">
               <Link
                 href={`/safety/forms/${formId}`}
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-[#959597] hover:bg-[#2A2A2A] hover:text-[#FDFDFF]"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-[#71717B] hover:bg-[#18181B] hover:text-[#E4E4E7]"
                 aria-label="Close"
               >
                 ✕
@@ -123,7 +123,7 @@ export function SafetyFormPrintPreviewPage({ formId }: { formId: string }) {
                   <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6zm1 7V3.5L18.5 9H15z" />
                 </svg>
               </span>
-              <p className="truncate font-sans text-[12px] font-medium uppercase tracking-[-0.02em] text-[#FDFDFF]">
+              <p className="truncate font-sans text-[13px] font-medium uppercase text-[#E4E4E7]">
                 {preview.printTitle}
               </p>
             </div>
@@ -131,7 +131,7 @@ export function SafetyFormPrintPreviewPage({ formId }: { formId: string }) {
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-[#959597] hover:bg-[#2A2A2A] hover:text-[#FDFDFF]"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-[#71717B] hover:bg-[#18181B] hover:text-[#E4E4E7]"
                 aria-label="Print"
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
@@ -151,7 +151,7 @@ export function SafetyFormPrintPreviewPage({ formId }: { formId: string }) {
               <button
                 type="button"
                 onClick={downloadJson}
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-[#959597] hover:bg-[#2A2A2A] hover:text-[#FDFDFF]"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-[#71717B] hover:bg-[#18181B] hover:text-[#E4E4E7]"
                 aria-label="Download"
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
@@ -167,36 +167,36 @@ export function SafetyFormPrintPreviewPage({ formId }: { formId: string }) {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-[#2A2A2A] bg-[#1A1A1A] p-5 sm:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#2A2A2A] pb-5">
+          <div className="rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] p-5 sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b-[0.5px] border-[#18181B] pb-5">
               <div className="flex gap-3">
-                <div className="h-12 w-12 shrink-0 rounded-md bg-[#FDFDFF]" />
+                <div className="h-12 w-12 shrink-0 rounded-md bg-[#E4E4E7]" />
                 <div>
-                  <p className="font-sans text-[13px] font-semibold uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                  <p className="font-sans text-[13px] font-semibold uppercase text-[#E4E4E7]">
                     {meta.company?.name ?? "DARK HORSE DISPLAY"}
                   </p>
-                  <p className="mt-1 font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+                  <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                     {meta.company?.address}
                   </p>
-                  <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     {meta.company?.phone} · {meta.company?.website}
                   </p>
                 </div>
               </div>
               <div className="text-right">
-                <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+                <p className="font-sans text-[12px] uppercase text-[#71717B]">
                   {meta.formLabel ?? "SAFETY FORM"}
                 </p>
-                <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                   {preview.form.version}
                 </p>
-                <p className="mt-1 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+                <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                   {meta.formDate ?? preview.previewDate}
                 </p>
               </div>
             </div>
 
-            <div className="mt-4 grid grid-cols-2 gap-3 border-b border-[#2A2A2A] pb-4 sm:grid-cols-4">
+            <div className="mt-4 grid grid-cols-2 gap-3 border-b-[0.5px] border-[#18181B] pb-4 sm:grid-cols-4">
               <MetaCell
                 label="Work Order"
                 value={meta.workOrder ?? preview.submission.workOrderCode ?? "—"}
@@ -288,11 +288,11 @@ export function SafetyFormPrintPreviewPage({ formId }: { formId: string }) {
             </div>
 
             <div className="mt-4">
-              <p className="mb-2 font-sans text-[11px] font-medium uppercase tracking-[-0.02em] text-[#959597]">
+              <p className="mb-2 font-sans text-[12px] font-medium uppercase text-[#71717B]">
                 {meta.signature?.title ?? "Title Name — Signature"}
               </p>
-              <div className="flex min-h-[100px] items-center justify-center rounded-xl border border-[#2A2A2A] bg-[#121212]">
-                <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+              <div className="flex min-h-[100px] items-center justify-center rounded-lg border-[0.5px] border-[#18181B] bg-[#09090B]">
+                <p className="font-sans text-[13px] uppercase text-[#71717B]">
                   {meta.signature?.onFile
                     ? "[SIGNATURE ON FILE]"
                     : "No signature"}
@@ -311,34 +311,34 @@ export function SafetyFormPrintPreviewPage({ formId }: { formId: string }) {
               </div>
             </div>
 
-            <div className="mt-6 flex flex-wrap items-end justify-between gap-4 border-t border-[#2A2A2A] pt-4">
+            <div className="mt-6 flex flex-wrap items-end justify-between gap-4 border-t-[0.5px] border-[#18181B] pt-4">
               <div className="space-y-1">
-                <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+                <p className="font-sans text-[12px] uppercase text-[#71717B]">
                   Submission ID:{" "}
-                  <span className="text-[#959597]">
+                  <span className="text-[#71717B]">
                     {meta.footer?.submissionId ?? preview.submission.code}
                   </span>
                 </p>
-                <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+                <p className="font-sans text-[12px] uppercase text-[#71717B]">
                   Submitted By:{" "}
-                  <span className="text-[#959597]">
+                  <span className="text-[#71717B]">
                     {meta.footer?.submittedBy ??
                       preview.submission.submittedByName}
                   </span>
                 </p>
-                <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+                <p className="font-sans text-[12px] uppercase text-[#71717B]">
                   Submitted At:{" "}
-                  <span className="text-[#959597]">
+                  <span className="text-[#71717B]">
                     {meta.footer?.submittedAt ?? meta.submittedLabel}
                   </span>
                 </p>
               </div>
               <span
                 className={cn(
-                  "rounded-full border px-4 py-2 font-sans text-[11px] uppercase tracking-[-0.02em]",
+                  "rounded-full border-[0.5px] px-4 py-2 font-sans text-[12px] uppercase",
                   locked
                     ? "border-[#3B82F6] text-[#3B82F6]"
-                    : "border-[#3E3E3E] text-[#959597]",
+                    : "border-[#27272A] text-[#71717B]",
                 )}
               >
                 {locked ? "Locked Submission" : preview.submission.status}

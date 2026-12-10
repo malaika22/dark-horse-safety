@@ -80,7 +80,7 @@ function MapLegend({ items }: { items: LegendItem[] }) {
                   : "h-2.5 w-2.5 rounded-full bg-[#6B6B6B]"
             }
           />
-          <span className="font-sans text-[10px] font-normal uppercase tracking-[-0.02em] text-[#959597] md:text-[11px]">
+          <span className="font-sans text-[12px] font-normal uppercase text-[#71717B] md:text-[12px]">
             {item.label}
           </span>
         </div>
@@ -103,7 +103,7 @@ function MapPinPopover({
 
   return (
     <div
-      className="absolute z-40 w-[min(240px,calc(100vw-2rem))] max-w-[calc(100%-1rem)] rounded-2xl border border-[#2D2D30] bg-[#161616] p-4 shadow-2xl"
+      className="absolute z-40 w-[min(240px,calc(100vw-2rem))] max-w-[calc(100%-1rem)] rounded-lg border-[0.5px] border-[#27272A] bg-[#161616] p-4 shadow-2xl"
       style={{
         left: `${leftPct}%`,
         top: placeBelow ? `${pin.y}%` : `${pin.y}%`,
@@ -114,24 +114,24 @@ function MapPinPopover({
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
     >
-      <p className="font-sans text-[13px] font-[590] uppercase leading-tight tracking-[-0.02em] text-[#FDFDFF]">
+      <p className="font-sans text-[13px] font-[590] uppercase leading-tight text-[#E4E4E7]">
         {pin.label}
       </p>
-      <p className="mt-1 font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+      <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
         {pin.customer?.trim() || "—"}
       </p>
 
-      <div className="mt-3 space-y-2.5 border-t border-[#2D2D30] pt-3">
+      <div className="mt-3 space-y-2.5 border-t-[0.5px] border-[#27272A] pt-3">
         <div className="flex items-center justify-between gap-3">
-          <span className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Open Jobs
           </span>
-          <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
             {pin.openJobs ?? 0}
           </span>
         </div>
         <div className="flex items-center justify-between gap-3">
-          <span className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             GPS Status
           </span>
           <DashboardBadge variant={gpsSet ? "success" : "error"} pill>
@@ -139,10 +139,10 @@ function MapPinPopover({
           </DashboardBadge>
         </div>
         <div className="flex items-center justify-between gap-3">
-          <span className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Geofence Radius
           </span>
-          <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
             {pin.geofenceRadius?.trim() || "—"}
           </span>
         </div>
@@ -151,7 +151,7 @@ function MapPinPopover({
       <button
         type="button"
         onClick={() => onOpenSite?.(pin.id)}
-        className="mt-4 inline-flex items-center gap-1.5 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#4ADE80] transition-opacity hover:opacity-80"
+        className="mt-4 inline-flex items-center gap-1.5 font-sans text-[12px] font-normal uppercase text-[#4ADE80] transition-opacity hover:opacity-80"
       >
         Open Site
         <span aria-hidden>→</span>
@@ -206,28 +206,28 @@ export function CrmMapPanel({
     <DashboardPanel className={cn("overflow-visible", className)}>
       <div className="relative z-10 px-4 pt-4 pb-3 sm:px-5">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[#2A2A2A] text-[#FDFDFF]">
+          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[#18181B] text-[#E4E4E7]">
             <MapPinIcon />
           </span>
           <div className="min-w-0">
-            <h2 className="font-sans text-[12px] font-[510] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[13px]">
+            <h2 className="font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] md:text-[13px]">
               {title}
             </h2>
-            <p className="mt-1.5 font-sans text-[10px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[11px]">
+            <p className="mt-1.5 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[12px]">
               {subtitle}
             </p>
           </div>
         </div>
       </div>
       <div
-        className={`relative z-20 overflow-visible border-t border-divider bg-[#121212] p-4 sm:p-5 ${mapMinH}`}
+        className={`relative z-20 overflow-visible border-t-[0.5px] border-divider bg-[#09090B] p-4 sm:p-5 ${mapMinH}`}
         onClick={() => onPinClick?.("")}
       >
         <div
           className="pointer-events-none absolute inset-4 rounded-md opacity-[0.22] sm:inset-5"
           style={{
             backgroundImage:
-              "linear-gradient(#3E3E3E 1px, transparent 1px), linear-gradient(90deg, #3E3E3E 1px, transparent 1px)",
+              "linear-gradient(#27272A 1px, transparent 1px), linear-gradient(90deg, #27272A 1px, transparent 1px)",
             backgroundSize: isFull ? "80px 80px" : "72px 72px",
           }}
           aria-hidden
@@ -235,7 +235,7 @@ export function CrmMapPanel({
 
         {pins.length === 0 ? (
           <div className="absolute inset-0 flex items-center justify-center">
-            <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
               No wells to plot
             </p>
           </div>
@@ -286,7 +286,7 @@ export function CrmMapPanel({
                 >
                   {showRing ? (
                     <span
-                      className={`absolute rounded-full border border-dashed border-[#60A5FA]/90 ${ringSize}`}
+                      className={`absolute rounded-full border-[0.5px] border-dashed border-[#60A5FA]/90 ${ringSize}`}
                     />
                   ) : null}
                   <span
@@ -296,8 +296,8 @@ export function CrmMapPanel({
                   />
                 </span>
                 <span
-                  className={`max-w-[140px] truncate whitespace-nowrap font-sans text-[9px] font-normal uppercase leading-none tracking-[-0.02em] md:text-[10px] ${
-                    selected ? "text-[#FDFDFF]" : "text-[#A3A3A3]"
+                  className={`max-w-[140px] truncate whitespace-nowrap font-sans text-[12px] font-normal uppercase leading-none md:text-[12px] ${
+                    selected ? "text-[#E4E4E7]" : "text-[#A3A3A3]"
                   }`}
                 >
                   {pin.label}
@@ -336,7 +336,7 @@ export function CrmLocationsListPanel({
 }) {
   return (
     <div className={`flex min-h-0 flex-col ${className ?? ""}`}>
-      <p className="mb-3 font-sans text-[12px] font-[510] uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[13px]">
+      <p className="mb-3 font-sans text-[13px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
         {countLabel}
       </p>
       <div className="max-h-[520px] space-y-3 overflow-y-auto pr-0.5 md:max-h-[560px]">
@@ -355,20 +355,20 @@ export function CrmLocationsListPanel({
                   onCardClick(card.id);
                 }
               }}
-              className={`flex w-full items-start justify-between gap-3 rounded-[12px] border px-4 py-3.5 text-left transition-colors ${
+              className={`flex w-full items-start justify-between gap-3 rounded-[12px] border-[0.5px] px-4 py-3.5 text-left transition-colors ${
                 selected
-                  ? "border-[#FDFDFF]/35 bg-[#242424]"
-                  : "border-transparent bg-[#1E1E1E] hover:bg-[#2A2A2A]/60"
+                  ? "border-[#E4E4E7]/35 bg-[#242424]"
+                  : "border-transparent bg-[#1E1E1E] hover:bg-[#18181B]/60"
               }`}
             >
               <div className="min-w-0 flex-1">
-                <p className="font-sans text-[13px] font-[510] uppercase leading-tight tracking-[-0.02em] text-[#FDFDFF] md:text-[14px]">
+                <p className="font-sans text-[13px] font-normal uppercase leading-tight text-[#E4E4E7] md:text-[14px]">
                   {card.name}
                 </p>
-                <p className="mt-1.5 font-sans text-[10px] font-normal uppercase leading-snug tracking-[-0.02em] text-[#959597] md:text-[11px]">
+                <p className="mt-1.5 font-sans text-[12px] font-normal uppercase leading-snug text-[#71717B] md:text-[12px]">
                   {card.customer} — {card.city}
                 </p>
-                <p className="mt-1 font-sans text-[10px] font-normal uppercase leading-snug tracking-[-0.02em] text-[#959597] md:text-[11px]">
+                <p className="mt-1 font-sans text-[12px] font-normal uppercase leading-snug text-[#71717B] md:text-[12px]">
                   {card.openJobs} Open Jobs · {card.gpsStatus}
                 </p>
               </div>
@@ -407,16 +407,16 @@ export function CrmViewModeToggle({
     { id: "map", label: "Map" },
   ];
   return (
-    <div className="inline-flex shrink-0 overflow-hidden rounded-lg border border-[#3E3E3E] bg-[#1A1A1A] p-0.5">
+    <div className="inline-flex shrink-0 overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-0.5">
       {modes.map((mode) => (
         <button
           key={mode.id}
           type="button"
           onClick={() => onChange(mode.id)}
-          className={`rounded-md px-4 py-2 font-sans text-[11px] font-[510] uppercase leading-none tracking-[-0.02em] transition-colors md:text-[12px] ${
+          className={`rounded-md px-4 py-2 font-sans text-[12px] font-normal uppercase leading-none transition-colors md:text-[13px] ${
             value === mode.id
-              ? "bg-[#FDFDFF] text-[#0D0D0D]"
-              : "bg-transparent text-[#959597] hover:text-[#FDFDFF]"
+              ? "bg-[#E4E4E7] text-[#0D0D0D]"
+              : "bg-transparent text-[#71717B] hover:text-[#E4E4E7]"
           }`}
         >
           {mode.label}

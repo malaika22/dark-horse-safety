@@ -50,7 +50,7 @@ export function IncidentDetailPage() {
         <DashboardToolbarButton onClick={() => setTab("CORRECTIVE ACTIONS")}>Add corrective action</DashboardToolbarButton>
         <DashboardToolbarButton variant="primary" onClick={() => safetyRecordsApi.closeIncident(row.id).then((res) => setRow(res.data)).catch((error) => toastApiError(error))}>Close investigation</DashboardToolbarButton>
         <DashboardToolbarButton disabled={!row.previousId} onClick={() => { if (row.previousId) router.push("/safety/incidents/" + encodeURIComponent(row.previousId)); }}>Previous</DashboardToolbarButton>
-        <span className="text-xs text-[#959597]">{row.position} OF {row.total}</span>
+        <span className="text-xs text-[#71717B]">{row.position} OF {row.total}</span>
         <DashboardToolbarButton disabled={!row.nextId} onClick={() => { if (row.nextId) router.push("/safety/incidents/" + encodeURIComponent(row.nextId)); }}>Next</DashboardToolbarButton>
       </div>
     ) : null,
@@ -59,29 +59,29 @@ export function IncidentDetailPage() {
 
   if (!row) {
     return (
-      <div className="overflow-x-hidden bg-shell p-3 sm:p-6">
-        <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">Loading incident...</p>
+      <div className="overflow-x-hidden bg-[#09090B] p-5">
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">Loading incident...</p>
       </div>
     );
   }
   const detail = row.detail;
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
-        <h1 className="font-sans text-[18px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[22px]">{row.id}</h1>
-        <p className="text-xs uppercase tracking-wide text-[#959597]">{detail.headline}</p>
+        <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">{row.id}</h1>
+        <p className="text-xs uppercase tracking-wide text-[#71717B]">{detail.headline}</p>
         <div className="mt-2 flex flex-wrap gap-2">
           <DashboardBadge variant="warning">INJURY</DashboardBadge>
           <DashboardBadge variant={tone(row.severity)}>{row.severity} SEVERITY</DashboardBadge>
           {row.recordable ? <DashboardBadge variant="error">OSHA RECORDABLE</DashboardBadge> : null}
           <DashboardBadge variant={tone(row.status)}>{row.status}</DashboardBadge>
-          <span className="text-xs text-[#959597]">DAY {row.daysOpen} · INVESTIGATION DUE {detail.summary.find((item) => item.label === "INVESTIGATOR")?.value.split("DUE ").pop() || "—"}</span>
+          <span className="text-xs text-[#71717B]">DAY {row.daysOpen} · INVESTIGATION DUE {detail.summary.find((item) => item.label === "INVESTIGATOR")?.value.split("DUE ").pop() || "—"}</span>
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
         {TABS.map((item) => (
-          <button key={item} type="button" onClick={() => setTab(item)} className={`rounded-md px-3 py-1.5 text-[11px] uppercase tracking-wide ${tab === item ? "bg-white text-black" : "bg-[#2A2A2A] text-[#FDFDFF]"}`}>{item}{item === "CORRECTIVE ACTIONS" ? ` (${detail.actions.length})` : ""}</button>
+          <button key={item} type="button" onClick={() => setTab(item)} className={`rounded-md px-3 py-1.5 text-[12px] uppercase tracking-wide ${tab === item ? "bg-white text-black" : "bg-[#18181B] text-[#E4E4E7]"}`}>{item}{item === "CORRECTIVE ACTIONS" ? ` (${detail.actions.length})` : ""}</button>
         ))}
       </div>
       {tab === "OVERVIEW" ? (
@@ -89,22 +89,22 @@ export function IncidentDetailPage() {
           <div className="space-y-4">
             <DashboardPanel className="space-y-3 p-4">
               <h3 className="text-xs uppercase text-white">What happened</h3>
-              <p className="text-sm text-[#FDFDFF]">{detail.what}</p>
-              <p className="text-xs text-[#959597]">{detail.when}<br />WHEN · REPORTED FROM MOBILE</p>
-              <p className="text-xs text-[#959597]">{detail.where}<br />WHERE</p>
-              <p className="text-xs text-[#959597]">{detail.who}<br />WHO · INJURED EMPLOYEE</p>
+              <p className="text-sm text-[#E4E4E7]">{detail.what}</p>
+              <p className="text-xs text-[#71717B]">{detail.when}<br />WHEN · REPORTED FROM MOBILE</p>
+              <p className="text-xs text-[#71717B]">{detail.where}<br />WHERE</p>
+              <p className="text-xs text-[#71717B]">{detail.who}<br />WHO · INJURED EMPLOYEE</p>
             </DashboardPanel>
             <DashboardPanel className="p-4">
               <h3 className="text-xs uppercase text-white">Immediate action taken</h3>
-              <p className="mt-2 text-sm text-[#FDFDFF]">{detail.immediateAction}</p>
+              <p className="mt-2 text-sm text-[#E4E4E7]">{detail.immediateAction}</p>
             </DashboardPanel>
           </div>
           <DashboardPanel className="space-y-3 p-4">
             <h3 className="text-xs uppercase text-white">Summary</h3>
             {detail.summary.map((item) => (
-              <div key={item.label} className="flex items-start justify-between gap-2 border-b border-[#2A2A2A] pb-2">
+              <div key={item.label} className="flex items-start justify-between gap-2 border-b-[0.5px] border-[#18181B] pb-2">
                 <div>
-                  <p className="text-[10px] uppercase text-[#959597]">{item.label}</p>
+                  <p className="text-[12px] uppercase text-[#71717B]">{item.label}</p>
                   <p className="text-sm text-white">{item.value}</p>
                 </div>
               </div>
@@ -118,26 +118,26 @@ export function IncidentDetailPage() {
             <DashboardPanel className="space-y-3 p-4">
               <h3 className="text-xs uppercase text-white">Employees involved</h3>
               {detail.people.map((person) => (
-                <div key={person.name} className="flex justify-between"><div><p className="text-sm text-white">{person.name}</p><p className="text-xs text-[#959597]">{person.role}</p></div>{person.badge ? <DashboardBadge variant="error">{person.badge}</DashboardBadge> : null}</div>
+                <div key={person.name} className="flex justify-between"><div><p className="text-sm text-white">{person.name}</p><p className="text-xs text-[#71717B]">{person.role}</p></div>{person.badge ? <DashboardBadge variant="error">{person.badge}</DashboardBadge> : null}</div>
               ))}
             </DashboardPanel>
             <DashboardPanel className="space-y-3 p-4">
               <h3 className="text-xs uppercase text-white">Witnesses · {detail.witnesses.length} statements</h3>
               {detail.witnesses.map((item) => (
-                <div key={item.meta} className="border-b border-[#2A2A2A] pb-2"><p className="text-sm text-white">“{item.quote}”</p><p className="text-xs text-[#959597]">{item.meta}</p></div>
+                <div key={item.meta} className="border-b-[0.5px] border-[#18181B] pb-2"><p className="text-sm text-white">“{item.quote}”</p><p className="text-xs text-[#71717B]">{item.meta}</p></div>
               ))}
               <form className="space-y-2" onSubmit={(event) => {
                 event.preventDefault();
                 safetyRecordsApi.addWitness(row.id, witness).then((res) => { setRow(res.data); setWitness({ name: "", statement: "" }); }).catch((error) => toastApiError(error));
               }}>
-                <input value={witness.name} onChange={(event) => setWitness({ ...witness, name: event.target.value })} placeholder="Witness name" className="w-full rounded-md border border-[#3E3E3E] bg-[#1A1A1A] px-3 py-2 text-sm text-white" />
-                <textarea value={witness.statement} onChange={(event) => setWitness({ ...witness, statement: event.target.value })} placeholder="Statement" className="w-full rounded-md border border-[#3E3E3E] bg-[#1A1A1A] px-3 py-2 text-sm text-white" />
+                <input value={witness.name} onChange={(event) => setWitness({ ...witness, name: event.target.value })} placeholder="Witness name" className="w-full rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 text-sm text-white" />
+                <textarea value={witness.statement} onChange={(event) => setWitness({ ...witness, statement: event.target.value })} placeholder="Statement" className="w-full rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 text-sm text-white" />
                 <DashboardToolbarButton type="submit">Save statement</DashboardToolbarButton>
               </form>
             </DashboardPanel>
           </div>
           <DashboardPanel className="space-y-3 p-4">
-            {detail.facility.map((item) => <div key={item.label}><p className="text-[10px] uppercase text-[#959597]">{item.label}</p><p className="text-sm text-white">{item.value}</p>{item.badge ? <DashboardBadge variant="error">{item.badge}</DashboardBadge> : null}</div>)}
+            {detail.facility.map((item) => <div key={item.label}><p className="text-[12px] uppercase text-[#71717B]">{item.label}</p><p className="text-sm text-white">{item.value}</p>{item.badge ? <DashboardBadge variant="error">{item.badge}</DashboardBadge> : null}</div>)}
           </DashboardPanel>
         </div>
       ) : null}
@@ -146,11 +146,11 @@ export function IncidentDetailPage() {
           <div className="space-y-4">
             <DashboardPanel className="space-y-3 p-4">
               <h3 className="text-xs uppercase text-white">Timeline of events</h3>
-              {detail.timeline.map((item) => <div key={item.time} className="border-b border-[#2A2A2A] pb-2"><p className="text-sm text-white">{item.time} · {item.text}</p></div>)}
+              {detail.timeline.map((item) => <div key={item.time} className="border-b-[0.5px] border-[#18181B] pb-2"><p className="text-sm text-white">{item.time} · {item.text}</p></div>)}
             </DashboardPanel>
             <DashboardPanel className="space-y-3 p-4">
               <h3 className="text-xs uppercase text-white">Findings</h3>
-              {detail.findings.map((item) => <div key={item.text} className="flex justify-between gap-2 border-b border-[#2A2A2A] pb-2"><div><p className="text-sm text-white">{item.text}</p><p className="text-xs text-[#959597]">{item.note}</p></div><DashboardBadge variant={tone(item.tone)}>{item.tone}</DashboardBadge></div>)}
+              {detail.findings.map((item) => <div key={item.text} className="flex justify-between gap-2 border-b-[0.5px] border-[#18181B] pb-2"><div><p className="text-sm text-white">{item.text}</p><p className="text-xs text-[#71717B]">{item.note}</p></div><DashboardBadge variant={tone(item.tone)}>{item.tone}</DashboardBadge></div>)}
             </DashboardPanel>
           </div>
           <div className="space-y-4">
@@ -163,13 +163,13 @@ export function IncidentDetailPage() {
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
           <DashboardPanel className="space-y-3 p-4">
             <h3 className="text-xs uppercase text-white">Corrective actions · {detail.actions.length}</h3>
-            {detail.actions.map((item) => <div key={item.code} className="flex justify-between gap-2 border-b border-[#2A2A2A] pb-2"><div><p className="text-sm text-white">{item.code} · {item.text}</p><p className="text-xs text-[#959597]">{item.meta}</p></div><DashboardBadge variant={tone(item.status)}>{item.status}</DashboardBadge></div>)}
+            {detail.actions.map((item) => <div key={item.code} className="flex justify-between gap-2 border-b-[0.5px] border-[#18181B] pb-2"><div><p className="text-sm text-white">{item.code} · {item.text}</p><p className="text-xs text-[#71717B]">{item.meta}</p></div><DashboardBadge variant={tone(item.status)}>{item.status}</DashboardBadge></div>)}
             <form className="space-y-2" onSubmit={(event) => {
               event.preventDefault();
               safetyRecordsApi.addCorrective(row.id, action).then((res) => { setRow(res.data); setAction({ text: "", owner: "" }); }).catch((error) => toastApiError(error));
             }}>
-              <input value={action.text} onChange={(event) => setAction({ ...action, text: event.target.value })} placeholder="Corrective action" className="w-full rounded-md border border-[#3E3E3E] bg-[#1A1A1A] px-3 py-2 text-sm text-white" />
-              <input value={action.owner} onChange={(event) => setAction({ ...action, owner: event.target.value })} placeholder="Owner" className="w-full rounded-md border border-[#3E3E3E] bg-[#1A1A1A] px-3 py-2 text-sm text-white" />
+              <input value={action.text} onChange={(event) => setAction({ ...action, text: event.target.value })} placeholder="Corrective action" className="w-full rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 text-sm text-white" />
+              <input value={action.owner} onChange={(event) => setAction({ ...action, owner: event.target.value })} placeholder="Owner" className="w-full rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 text-sm text-white" />
               <DashboardToolbarButton type="submit">Add action</DashboardToolbarButton>
             </form>
           </DashboardPanel>
@@ -179,11 +179,11 @@ export function IncidentDetailPage() {
       {tab === "EVIDENCE" ? (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="space-y-4">
-            <DashboardPanel className="space-y-2 p-4"><h3 className="text-xs uppercase text-white">Photos · {detail.photos.length}</h3>{detail.photos.map((item) => <div key={item.url || item.name}>{item.url ? <img src={item.url} alt={item.name} className="mb-2 h-32 w-full rounded-md object-cover" /> : null}<p className="text-sm text-white">{item.name}</p><p className="text-xs text-[#959597]">{item.meta}</p></div>)}</DashboardPanel>
-            <DashboardPanel className="space-y-2 p-4"><h3 className="text-xs uppercase text-white">Documents · {detail.documents.length}</h3>{detail.documents.map((item) => <div key={item.name}><p className="text-sm text-white">{item.name}</p><p className="text-xs text-[#959597]">{item.meta}</p></div>)}</DashboardPanel>
+            <DashboardPanel className="space-y-2 p-4"><h3 className="text-xs uppercase text-white">Photos · {detail.photos.length}</h3>{detail.photos.map((item) => <div key={item.url || item.name}>{item.url ? <img src={item.url} alt={item.name} className="mb-2 h-32 w-full rounded-md object-cover" /> : null}<p className="text-sm text-white">{item.name}</p><p className="text-xs text-[#71717B]">{item.meta}</p></div>)}</DashboardPanel>
+            <DashboardPanel className="space-y-2 p-4"><h3 className="text-xs uppercase text-white">Documents · {detail.documents.length}</h3>{detail.documents.map((item) => <div key={item.name}><p className="text-sm text-white">{item.name}</p><p className="text-xs text-[#71717B]">{item.meta}</p></div>)}</DashboardPanel>
           </div>
           <div className="space-y-4">
-            <DashboardPanel className="space-y-2 p-4"><h3 className="text-xs uppercase text-white">Equipment involved</h3>{detail.equipment.map((item) => <div key={item.name} className="flex justify-between"><div><p className="text-sm text-white">{item.name}</p><p className="text-xs text-[#959597]">{item.meta}</p></div><DashboardBadge variant={item.badge === "IN SERVICE" ? "success" : "error"}>{item.badge}</DashboardBadge></div>)}</DashboardPanel>
+            <DashboardPanel className="space-y-2 p-4"><h3 className="text-xs uppercase text-white">Equipment involved</h3>{detail.equipment.map((item) => <div key={item.name} className="flex justify-between"><div><p className="text-sm text-white">{item.name}</p><p className="text-xs text-[#71717B]">{item.meta}</p></div><DashboardBadge variant={item.badge === "IN SERVICE" ? "success" : "error"}>{item.badge}</DashboardBadge></div>)}</DashboardPanel>
             <DashboardPanel className="p-4"><h3 className="text-xs uppercase text-white">GPS</h3><p className="mt-2 text-sm text-white">{detail.gps}</p></DashboardPanel>
           </div>
         </div>
@@ -191,7 +191,7 @@ export function IncidentDetailPage() {
       {tab === "OSHA" ? (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="space-y-4">
-            {detail.osha.banner ? <div className="rounded-lg border border-[#6B3030] bg-[#3A1C1C] px-4 py-3 text-xs uppercase text-[#F3C7C7]">{detail.osha.banner}</div> : null}
+            {detail.osha.banner ? <div className="rounded-lg border-[0.5px] border-[#6B3030] bg-[#3A1C1C] px-4 py-3 text-xs uppercase text-[#F3C7C7]">{detail.osha.banner}</div> : null}
             <DashboardPanel className="space-y-2 p-4">
               <h3 className="text-xs uppercase text-white">Recordable classification</h3>
               <p className="text-sm text-white">OSHA recordable · {detail.osha.recordable}</p>
@@ -202,8 +202,8 @@ export function IncidentDetailPage() {
             <DashboardPanel className="space-y-2 p-4"><h3 className="text-xs uppercase text-white">300-log entry</h3>{detail.osha.log.map((line) => <p key={line} className="text-sm text-white">{line}</p>)}</DashboardPanel>
           </div>
           <div className="space-y-4">
-            <DashboardPanel className="space-y-2 p-4">{detail.osha.report.map((item) => <div key={item.label}><p className="text-[10px] uppercase text-[#959597]">{item.label}</p><p className="text-sm text-white">{item.value}</p>{item.badge ? <DashboardBadge variant={tone(item.badge)}>{item.badge}</DashboardBadge> : null}</div>)}</DashboardPanel>
-            <DashboardPanel className="space-y-2 p-4"><h3 className="text-xs uppercase text-white">Amendments · {detail.osha.amendments.length}</h3>{detail.osha.amendments.map((item) => <div key={item.text}><p className="text-sm text-white">{item.text}</p><p className="text-xs text-[#959597]">{item.meta}</p></div>)}</DashboardPanel>
+            <DashboardPanel className="space-y-2 p-4">{detail.osha.report.map((item) => <div key={item.label}><p className="text-[12px] uppercase text-[#71717B]">{item.label}</p><p className="text-sm text-white">{item.value}</p>{item.badge ? <DashboardBadge variant={tone(item.badge)}>{item.badge}</DashboardBadge> : null}</div>)}</DashboardPanel>
+            <DashboardPanel className="space-y-2 p-4"><h3 className="text-xs uppercase text-white">Amendments · {detail.osha.amendments.length}</h3>{detail.osha.amendments.map((item) => <div key={item.text}><p className="text-sm text-white">{item.text}</p><p className="text-xs text-[#71717B]">{item.meta}</p></div>)}</DashboardPanel>
           </div>
         </div>
       ) : null}
@@ -211,14 +211,14 @@ export function IncidentDetailPage() {
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
           <DashboardPanel className="space-y-3 p-4">
             <h3 className="text-xs uppercase text-white">Audit log · {detail.audit.length} changes</h3>
-            {detail.audit.map((item) => <div key={item.text} className="flex justify-between gap-2 border-b border-[#2A2A2A] pb-2"><div><p className="text-sm text-white">{item.text}</p><p className="text-xs text-[#959597]">{item.meta}</p></div>{item.badge ? <DashboardBadge variant={tone(item.badge)}>{item.badge}</DashboardBadge> : null}</div>)}
+            {detail.audit.map((item) => <div key={item.text} className="flex justify-between gap-2 border-b-[0.5px] border-[#18181B] pb-2"><div><p className="text-sm text-white">{item.text}</p><p className="text-xs text-[#71717B]">{item.meta}</p></div>{item.badge ? <DashboardBadge variant={tone(item.badge)}>{item.badge}</DashboardBadge> : null}</div>)}
           </DashboardPanel>
           <DashboardPanel className="space-y-2 p-4">
             <h3 className="text-xs uppercase text-white">Record</h3>
             <p className="text-sm text-white">Created by A. Cook · mobile · Jun 10, 2:51 PM</p>
             <p className="text-sm text-white">Last change by R. Crowford</p>
             <DashboardBadge variant="error">Admin only</DashboardBadge>
-            <p className="text-xs text-[#959597]">Locked fields · OSHA classification · case number · days counts</p>
+            <p className="text-xs text-[#71717B]">Locked fields · OSHA classification · case number · days counts</p>
           </DashboardPanel>
         </div>
       ) : null}
@@ -228,7 +228,7 @@ export function IncidentDetailPage() {
         title={`ADD NOTE · ${row.id}`}
         footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setNoteOpen(false)}>Cancel</DashboardToolbarButton><DashboardToolbarButton variant="primary" disabled={!note.trim()} onClick={() => safetyRecordsApi.addIncidentNote(row.id, note).then(() => { setNote(""); setNoteOpen(false); }).catch((error) => toastApiError(error))}>Save note</DashboardToolbarButton></div>}
       >
-        <textarea value={note} onChange={(event) => setNote(event.target.value)} placeholder="Note" className="w-full rounded-md border border-[#3E3E3E] bg-[#1A1A1A] px-3 py-2 text-sm text-white" />
+        <textarea value={note} onChange={(event) => setNote(event.target.value)} placeholder="Note" className="w-full rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 text-sm text-white" />
       </DashboardModal>
     </div>
   );

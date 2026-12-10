@@ -8,7 +8,7 @@ import { fleetApi, type FleetAsset, type FleetPlaceCard } from "@/lib/fleet-api"
 import { toastApiError, toastSuccess } from "@/lib/toast";
 
 const fieldClass =
-  "w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2 font-sans text-[12px] uppercase text-[#FDFDFF] outline-none";
+  "w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
 
 export function RepairCreatePage() {
   const router = useRouter();
@@ -174,10 +174,10 @@ export function RepairCreatePage() {
   }
 
   return (
-    <div className="space-y-4 bg-shell p-3 sm:p-5">
-      <h1 className="font-sans text-[18px] font-[590] uppercase text-[#FDFDFF] md:text-[22px]">Create repair request</h1>
+    <div className="space-y-4 bg-shell p-5">
+      <h1 className="font-sans text-[18px] font-[590] uppercase text-[#E4E4E7] md:text-[22px]">Create repair request</h1>
       {prefilled ? (
-        <div className="rounded-lg border border-[#2450A6] bg-[#16356B] px-3 py-2 font-sans text-[12px] uppercase text-[#D6E4FF]">
+        <div className="rounded-lg border-[0.5px] border-[#2450A6] bg-[#16356B] px-3 py-2 font-sans text-[13px] uppercase text-[#D6E4FF]">
           Pre-filled from check-in
           {selected ? ` · ${selected.assetLabel} ${selected.assetCode}` : assetCode ? ` · ${assetCode}` : ""}
           {dateLabel ? ` · ${dateLabel}` : ""}
@@ -242,11 +242,11 @@ export function RepairCreatePage() {
           <Field label="Vendor"><input className={fieldClass} value={vendorName} onChange={(e) => setVendorName(e.target.value)} /></Field>
           <Field label="ETA"><input className={fieldClass} value={etaLabel} onChange={(e) => setEtaLabel(e.target.value)} /></Field>
         </div>
-        <label className="flex items-start gap-2 font-sans text-[12px] uppercase text-[#FDFDFF]">
+        <label className="flex items-start gap-2 font-sans text-[13px] uppercase text-[#E4E4E7]">
           <input type="checkbox" checked={moveAsset} onChange={(e) => setMoveAsset(e.target.checked)} />
           <span>
             Move asset to the selected location
-            <span className="mt-1 block text-[11px] text-[#959597]">
+            <span className="mt-1 block text-[12px] text-[#71717B]">
               {location.trim()
                 ? `${selected?.assetLabel ?? "The asset"} will be moved to ${location.trim()} when the request is saved. Truck readiness is recalculated from the live record.`
                 : "Select a current location to move the asset when this request is saved."}
@@ -258,11 +258,11 @@ export function RepairCreatePage() {
 
       <div className="grid gap-4 md:grid-cols-2">
         <Section title="Photos">
-          <label className="flex min-h-28 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-[#2D2D30] font-sans text-[11px] uppercase text-[#959597]">
+          <label className="flex min-h-28 cursor-pointer flex-col items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] font-sans text-[12px] uppercase text-[#71717B]">
             Upload photo of the issue
             <input type="file" accept="image/png,image/jpeg" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; if (file) void onPhoto(file).catch(toastApiError); }} />
           </label>
-          {photos.length ? <p className="mt-2 font-sans text-[11px] uppercase text-[#8EB4FF]">{photos.length} photo{photos.length === 1 ? "" : "s"} attached</p> : null}
+          {photos.length ? <p className="mt-2 font-sans text-[12px] uppercase text-[#8EB4FF]">{photos.length} photo{photos.length === 1 ? "" : "s"} attached</p> : null}
         </Section>
         <Section title="Notes">
           <textarea className={fieldClass} rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} />
@@ -270,8 +270,8 @@ export function RepairCreatePage() {
       </div>
 
       {saveError ? (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-[#FF4D4D] bg-[#3A1717] px-3 py-2">
-          <p className="font-sans text-[12px] uppercase text-[#FF8A9A]">{saveError}</p>
+        <div className="flex items-center justify-between gap-3 rounded-lg border-[0.5px] border-[#FF4D4D] bg-[#3A1717] px-3 py-2">
+          <p className="font-sans text-[13px] uppercase text-[#FF8A9A]">{saveError}</p>
           <DashboardToolbarButton disabled={busy} onClick={() => void submit()}>Retry</DashboardToolbarButton>
         </div>
       ) : null}
@@ -303,8 +303,8 @@ export function RepairCreatePage() {
           </div>
         }
       >
-        <p className="font-sans text-[13px] uppercase text-[#FDFDFF]">{outcome?.detail}</p>
-        <p className={`mt-3 font-sans text-[11px] uppercase ${outcome?.kind === "partial" ? "text-[#E8C547]" : "text-[#7DCEA0]"}`}>
+        <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{outcome?.detail}</p>
+        <p className={`mt-3 font-sans text-[12px] uppercase ${outcome?.kind === "partial" ? "text-[#E8C547]" : "text-[#7DCEA0]"}`}>
           {outcome?.kind === "partial" ? "Request saved · asset move requires action" : "Request saved"}
         </p>
       </DashboardModal>
@@ -314,8 +314,8 @@ export function RepairCreatePage() {
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-xl border border-[#2D2D30] bg-[#141414] p-4">
-      <h2 className="mb-3 font-sans text-[12px] uppercase text-[#959597]">{title}</h2>
+    <section className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
+      <h2 className="mb-3 font-sans text-[13px] uppercase text-[#71717B]">{title}</h2>
       <div className="space-y-3">{children}</div>
     </section>
   );
@@ -323,7 +323,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <label className="block font-sans text-[10px] uppercase text-[#959597]">
+    <label className="block font-sans text-[12px] uppercase text-[#71717B]">
       {label}
       <div className="mt-1">{children}</div>
     </label>

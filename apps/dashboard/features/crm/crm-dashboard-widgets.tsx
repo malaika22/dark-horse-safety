@@ -90,10 +90,10 @@ export function CrmDashboardDataProvider({
   if (!data) {
     return (
       <div className="flex min-h-[40vh] flex-col items-center justify-center gap-2 bg-shell p-6">
-        <p className="font-sans text-[13px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+        <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
           Could not load CRM dashboard
         </p>
-        <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+        <p className="font-sans text-[12px] uppercase text-[#71717B]">
           Check API connection and try again
         </p>
       </div>
@@ -137,14 +137,14 @@ export function CrmEodComplianceCard() {
     <div>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="font-sans text-[12px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[13px]">
+          <p className="font-sans text-[13px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
             Compliance status
           </p>
-          <p className="mt-3 font-sans text-[28px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[32px]">
+          <p className="mt-3 font-sans text-[28px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[32px]">
             {hasData ? `${submitted}/${Math.max(today, submitted + pending)}` : "—"}
           </p>
         </div>
-        <p className="shrink-0 pt-0.5 font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[12px]">
+        <p className="shrink-0 pt-0.5 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
           Live
         </p>
       </div>
@@ -167,7 +167,7 @@ export function CrmEodComplianceCard() {
             showTotal={false}
           />
         ) : (
-          <p className="font-sans text-[12px] uppercase text-[#959597]">
+          <p className="font-sans text-[13px] uppercase text-[#71717B]">
             No EOD data yet
           </p>
         )}
@@ -175,10 +175,10 @@ export function CrmEodComplianceCard() {
       <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
         {cells.slice(0, 3).map((cell) => (
           <div key={cell.title} className="min-w-0">
-            <p className="truncate text-[10px] uppercase text-[#959597]">
+            <p className="truncate text-[12px] uppercase text-[#71717B]">
               {cell.title}
             </p>
-            <p className="mt-1 text-[13px] font-[590] text-[#FDFDFF]">
+            <p className="mt-1 text-[13px] font-[590] text-[#E4E4E7]">
               {cell.value}
             </p>
           </div>
@@ -194,7 +194,7 @@ export function CrmRepPerformanceTable() {
 
   if (reps.length === 0) {
     return (
-      <p className="py-3 font-sans text-[12px] uppercase text-[#959597]">
+      <p className="py-3 font-sans text-[13px] uppercase text-[#71717B]">
         No rep activity this week —
       </p>
     );
@@ -226,7 +226,7 @@ export function CrmRepPerformanceTable() {
                 key={header}
                 scope="col"
                 className={cn(
-                  "pb-3 pr-2 font-sans text-[10px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] last:pr-0 sm:pr-3 sm:text-[11px] md:text-[12px]",
+                  "pb-3 pr-2 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] last:pr-0 sm:pr-3 sm:text-[12px] md:text-[13px]",
                   header !== "Metric" && "text-right",
                 )}
               >
@@ -238,13 +238,13 @@ export function CrmRepPerformanceTable() {
         <tbody>
           {rows.map((row) => (
             <tr key={row.label} className="divider-row">
-              <td className="py-3 pr-2 font-sans text-[12px] uppercase text-[#FDFDFF]">
+              <td className="py-3 pr-2 font-sans text-[13px] uppercase text-[#E4E4E7]">
                 {row.label}
               </td>
               {row.values.map((value, idx) => (
                 <td
                   key={`${row.label}-${idx}`}
-                  className="py-3 pr-3 text-right font-sans text-[12px] tabular-nums text-[#FDFDFF] last:pr-0"
+                  className="py-3 pr-3 text-right font-sans text-[13px] tabular-nums text-[#E4E4E7] last:pr-0"
                 >
                   {value}
                 </td>
@@ -263,7 +263,7 @@ export function CrmSalesActivityList() {
 
   if (recent.length === 0) {
     return (
-      <p className="py-3 font-sans text-[12px] uppercase text-[#959597]">
+      <p className="py-3 font-sans text-[13px] uppercase text-[#71717B]">
         No recent sales activity —
       </p>
     );
@@ -277,14 +277,14 @@ export function CrmSalesActivityList() {
           className="flex items-center justify-between gap-3 divider-row py-3.5"
         >
           <div className="min-w-0 flex-1">
-            <p className="truncate font-sans text-[12px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[13px]">
+            <p className="truncate font-sans text-[13px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[13px]">
               {item.subject || item.type}
             </p>
-            <p className="mt-1.5 truncate font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[12px]">
+            <p className="mt-1.5 truncate font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
               {[item.customer, item.rep].filter(Boolean).join(" · ") || "—"}
             </p>
           </div>
-          <span className="shrink-0 font-sans text-[12px] font-[590] uppercase tabular-nums text-[#FDFDFF]">
+          <span className="shrink-0 font-sans text-[13px] font-[590] uppercase tabular-nums text-[#E4E4E7]">
             {item.code || "—"}
           </span>
         </li>
@@ -299,7 +299,7 @@ export function CrmMsaRenewalList() {
 
   if (renewals.length === 0) {
     return (
-      <p className="py-3 font-sans text-[12px] uppercase text-[#959597]">
+      <p className="py-3 font-sans text-[13px] uppercase text-[#71717B]">
         No MSA renewals in the next 90 days —
       </p>
     );
@@ -313,14 +313,14 @@ export function CrmMsaRenewalList() {
           className="flex items-center justify-between gap-3 divider-row py-3.5"
         >
           <div className="min-w-0 flex-1">
-            <p className="truncate font-sans text-[12px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[13px]">
+            <p className="truncate font-sans text-[13px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[13px]">
               {item.customer}
             </p>
-            <p className="mt-1.5 truncate font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[12px]">
+            <p className="mt-1.5 truncate font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
               {item.code} · {item.status}
             </p>
           </div>
-          <span className="shrink-0 font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[12px]">
+          <span className="shrink-0 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
             {item.detail}
           </span>
         </li>
@@ -344,10 +344,10 @@ export function CrmFieldEventsWeek() {
           key={item.label}
           className="flex items-center justify-between gap-3 divider-row py-3"
         >
-          <span className="font-sans text-[12px] font-normal uppercase text-[#959597]">
+          <span className="font-sans text-[13px] font-normal uppercase text-[#71717B]">
             {item.label}
           </span>
-          <span className="font-sans text-[12px] font-[590] uppercase tabular-nums text-[#FDFDFF]">
+          <span className="font-sans text-[13px] font-[590] uppercase tabular-nums text-[#E4E4E7]">
             {dash(item.count)}
           </span>
         </li>
@@ -383,15 +383,15 @@ export function CrmQuotePipelinePanel() {
       {hasBars ? (
         <DashboardHorizontalBarChart items={rawItems} />
       ) : (
-        <p className="py-2 font-sans text-[12px] uppercase text-[#959597]">
+        <p className="py-2 font-sans text-[13px] uppercase text-[#71717B]">
           No quote pipeline data —
         </p>
       )}
-      <div className="divider-section-top mt-4 grid grid-cols-2 gap-4 pt-4 font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] md:text-[12px]">
+      <div className="divider-section-top mt-4 grid grid-cols-2 gap-4 pt-4 font-sans text-[12px] font-normal uppercase leading-none md:text-[13px]">
         {cells.slice(0, 2).map((cell) => (
           <div key={cell.title}>
-            <p className="text-[#959597]">{cell.title}</p>
-            <p className="mt-1.5 font-[590] text-[#FDFDFF]">{cell.value}</p>
+            <p className="text-[#71717B]">{cell.title}</p>
+            <p className="mt-1.5 font-[590] text-[#E4E4E7]">{cell.value}</p>
           </div>
         ))}
       </div>
@@ -427,7 +427,7 @@ export function CrmAccountSetupHealth() {
 
   if (total === 0) {
     return (
-      <p className="py-2 font-sans text-[12px] uppercase text-[#959597]">
+      <p className="py-2 font-sans text-[13px] uppercase text-[#71717B]">
         No account setup data —
       </p>
     );
@@ -440,13 +440,13 @@ export function CrmAccountSetupHealth() {
           const pct = Math.round((row.value / Math.max(total, 1)) * 100);
           return (
             <li key={row.label}>
-              <div className="mb-2 flex items-center justify-between gap-3 font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] md:text-[12px]">
-                <span className="text-[#959597]">{row.label}</span>
-                <span className="font-[590] tabular-nums text-[#FDFDFF]">
+              <div className="mb-2 flex items-center justify-between gap-3 font-sans text-[12px] font-normal uppercase leading-none md:text-[13px]">
+                <span className="text-[#71717B]">{row.label}</span>
+                <span className="font-[590] tabular-nums text-[#E4E4E7]">
                   {dash(row.value)}/{dash(total)}
                 </span>
               </div>
-              <div className="h-3 overflow-hidden rounded-full bg-[#2A2A2A]">
+              <div className="h-3 overflow-hidden rounded-full bg-[#18181B]">
                 <div
                   className="h-full rounded-full transition-all"
                   style={{
@@ -509,11 +509,11 @@ export function CrmSalesKpiFallbackList() {
           className="flex items-center justify-between gap-3 divider-row py-3.5"
         >
           <div className="min-w-0 flex-1">
-            <p className="truncate font-sans text-[12px] font-[590] uppercase text-[#FDFDFF]">
+            <p className="truncate font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
               {cell.title}
             </p>
           </div>
-          <span className="shrink-0 font-sans text-[13px] font-[590] tabular-nums text-[#FDFDFF]">
+          <span className="shrink-0 font-sans text-[13px] font-[590] tabular-nums text-[#E4E4E7]">
             {cell.value}
           </span>
         </li>

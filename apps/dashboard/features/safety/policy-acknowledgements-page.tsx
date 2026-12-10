@@ -40,8 +40,8 @@ export function PolicyAcknowledgementsPage() {
   );
   if (!log) {
     return (
-      <div className="overflow-x-hidden bg-shell p-3 sm:p-6">
-        <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">Loading acknowledgements...</p>
+      <div className="overflow-x-hidden bg-[#09090B] p-5">
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">Loading acknowledgements...</p>
       </div>
     );
   }
@@ -53,10 +53,10 @@ export function PolicyAcknowledgementsPage() {
     { id: "days", header: "Outstanding days", cell: (row) => row.outstandingDays ? <DashboardBadge variant="error">{row.outstandingDays} days outstanding</DashboardBadge> : "—" },
   ];
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
-        <h1 className="font-sans text-[18px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[22px]">{log.policy}</h1>
-        <p className="text-xs uppercase text-[#959597]">Published {log.published} · deadline {log.deadline}</p>
+        <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">{log.policy}</h1>
+        <p className="text-xs uppercase text-[#71717B]">Published {log.published} · deadline {log.deadline}</p>
       </div>
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
@@ -73,19 +73,19 @@ export function PolicyAcknowledgementsPage() {
       </div>
       <div className="flex flex-wrap gap-2">
         {[["", "All"], ["outstanding", "Outstanding · 2"], ["viewed", "Viewed, not signed · 1"], ["unopened", "Not viewed · 1"], ["acked", "Acknowledged · 9"]].map(([id, label]) => (
-          <button key={label} type="button" onClick={() => setChip(id)} className={`rounded-full px-3 py-1 text-[11px] uppercase ${chip === id ? "bg-white text-black" : "bg-[#2A2A2A] text-[#FDFDFF]"}`}>{label}</button>
+          <button key={label} type="button" onClick={() => setChip(id)} className={`rounded-full px-3 py-1 text-[12px] uppercase ${chip === id ? "bg-white text-black" : "bg-[#18181B] text-[#E4E4E7]"}`}>{label}</button>
         ))}
       </div>
       <DashboardDataTable columns={columns} rows={log.items} getRowId={(row) => row.name} />
-      <p className="text-[11px] uppercase text-[#959597]">Each acknowledgement stores the employee, version, signed name, timestamp and GPS</p>
+      <p className="text-[12px] uppercase text-[#71717B]">Each acknowledgement stores the employee, version, signed name, timestamp and GPS</p>
       {sent.length ? <p className="text-xs uppercase text-[#3DDC97]">Reminder sent to {sent.join(", ")}</p> : null}
       <div className="grid gap-4 lg:grid-cols-2">
         <DashboardPanel className="space-y-2 p-4">
           <h3 className="text-xs uppercase text-white">Mobile flow · technician</h3>
-          <p className="text-sm text-[#FDFDFF]">1. Push notification — new version of H2S emergency response plan · sign by Jun 8</p>
-          <p className="text-sm text-[#FDFDFF]">2. Open the policy — must scroll to the end before the sign button unlocks</p>
-          <p className="text-sm text-[#FDFDFF]">3. Sign with name and timestamp — typed name, time stamped on the device</p>
-          <p className="text-sm text-[#FDFDFF]">4. Submit — GPS recorded at the moment of acknowledgement</p>
+          <p className="text-sm text-[#E4E4E7]">1. Push notification — new version of H2S emergency response plan · sign by Jun 8</p>
+          <p className="text-sm text-[#E4E4E7]">2. Open the policy — must scroll to the end before the sign button unlocks</p>
+          <p className="text-sm text-[#E4E4E7]">3. Sign with name and timestamp — typed name, time stamped on the device</p>
+          <p className="text-sm text-[#E4E4E7]">4. Submit — GPS recorded at the moment of acknowledgement</p>
         </DashboardPanel>
         <DashboardPanel className="space-y-2 p-4">
           <h3 className="text-xs uppercase text-white">Reminders</h3>

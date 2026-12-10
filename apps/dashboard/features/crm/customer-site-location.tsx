@@ -191,7 +191,7 @@ function ChevronDownIcon() {
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
   return (
-    <p className="mb-1 font-sans text-[10px] uppercase tracking-[-0.01em] text-[#959597]">
+    <p className="mb-1 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
       {children}
     </p>
   );
@@ -449,7 +449,7 @@ export function CustomerSiteLocationPanel({
                   (e.target as HTMLInputElement).blur();
                 }
               }}
-              className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none focus:border-[#3E3E3E]"
+              className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none focus:border-[#27272A]"
               placeholder="5 MI"
             />
           </div>
@@ -463,7 +463,7 @@ export function CustomerSiteLocationPanel({
                   minBillableBlock: minBillable.trim() || undefined,
                 });
               }}
-              className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none focus:border-[#3E3E3E]"
+              className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none focus:border-[#27272A]"
               placeholder="15 MIN"
             />
           </div>
@@ -477,15 +477,15 @@ export function CustomerSiteLocationPanel({
                   setAutoFlag(next);
                   void onMetricsChange?.({ autoFlagNoShow: next });
                 }}
-                className="h-10 w-full appearance-none rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 pr-8 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none focus:border-[#3E3E3E]"
+                className="h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 pr-8 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none focus:border-[#27272A]"
               >
                 {autoFlagOptions.map((o) => (
-                  <option key={o.value} value={o.value} className="bg-[#1A1A1A]">
+                  <option key={o.value} value={o.value} className="bg-[#18181B]">
                     {o.label}
                   </option>
                 ))}
               </select>
-              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#959597]">
+              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#71717B]">
                 <ChevronDownIcon />
               </span>
             </div>
@@ -496,13 +496,13 @@ export function CustomerSiteLocationPanel({
       {/* Site location */}
       <div>
         <FieldLabel>Site Location</FieldLabel>
-        <p className="mt-0.5 font-sans text-[10px] uppercase tracking-[-0.01em] text-[#6F6F72]">
+        <p className="mt-0.5 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
           Coordinate Format: Decimal Degrees (DD) · Pasted DMS Accepted
         </p>
 
         <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
           <div className="relative min-w-0 flex-1">
-            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#959597]">
+            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#71717B]">
               <SearchIcon />
             </span>
             <input
@@ -517,14 +517,14 @@ export function CustomerSiteLocationPanel({
                 }
               }}
               placeholder="Search Address Or Paste Coordinates (DD Or DMS)"
-              className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] pl-9 pr-3 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none placeholder:text-[#5A5A5A] focus:border-[#3E3E3E] disabled:opacity-60"
+              className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] pl-9 pr-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46] focus:border-[#27272A] disabled:opacity-60"
             />
           </div>
           <button
             type="button"
             disabled={busy}
             onClick={useCurrentLocation}
-            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3.5 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] transition-colors hover:bg-white/5 disabled:opacity-60"
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3.5 font-sans text-[12px] uppercase text-[#E4E4E7] transition-colors hover:bg-[#27272A] disabled:opacity-60"
           >
             <LocationDotIcon />
             Use My Current Location
@@ -533,7 +533,7 @@ export function CustomerSiteLocationPanel({
 
         <div
           ref={mapRef}
-          className="relative mt-3 h-[300px] touch-none overflow-hidden rounded-xl border border-[#2D2D30] bg-[#0B1220] sm:h-[360px]"
+          className="relative mt-3 h-[300px] touch-none overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#0B1220] sm:h-[360px]"
           onPointerDown={onMapPointerDown}
           onPointerMove={onMapPointerMove}
           onPointerUp={onMapPointerUp}
@@ -570,7 +570,7 @@ export function CustomerSiteLocationPanel({
 
           {/* Radius ring + handle */}
           <div
-            className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-dashed border-[#60A5FA]"
+            className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-[0.5px] border-dashed border-[#60A5FA]"
             style={{
               width: coords ? radiusPx * 2 : 0,
               height: coords ? radiusPx * 2 : 0,
@@ -581,8 +581,8 @@ export function CustomerSiteLocationPanel({
               className="absolute right-0 top-1/2 h-px w-[calc(50%)] origin-left bg-[#60A5FA]/70"
               style={{ transform: "translateY(-50%)" }}
             />
-            <span className="absolute right-0 top-1/2 h-3.5 w-3.5 -translate-y-1/2 translate-x-1/2 rounded-full border-2 border-[#93C5FD] bg-[#FDFDFF] shadow" />
-            <span className="absolute -right-2 top-1/2 translate-x-full -translate-y-1/2 whitespace-nowrap rounded-md bg-[#0D0D0D]/90 px-2 py-1 font-sans text-[9px] uppercase tracking-[-0.02em] text-[#E5E7EB]">
+            <span className="absolute right-0 top-1/2 h-3.5 w-3.5 -translate-y-1/2 translate-x-1/2 rounded-full border-2 border-[#93C5FD] bg-[#E4E4E7] shadow" />
+            <span className="absolute -right-2 top-1/2 translate-x-full -translate-y-1/2 whitespace-nowrap rounded-md bg-[#0D0D0D]/90 px-2 py-1 font-sans text-[12px] uppercase text-[#E5E7EB]">
               Radius {radiusLabel}
             </span>
           </div>
@@ -591,7 +591,7 @@ export function CustomerSiteLocationPanel({
           {coords ? (
             <div className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2">
               <div className="relative flex flex-col items-center">
-                <span className="absolute -top-8 rounded-md bg-[#0D0D0D]/95 px-2 py-1 font-sans text-[9px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                <span className="absolute -top-8 rounded-md bg-[#0D0D0D]/95 px-2 py-1 font-sans text-[12px] uppercase text-[#E4E4E7]">
                   {coordLabel}
                 </span>
                 <span className="relative flex h-4 w-4 items-center justify-center">
@@ -602,7 +602,7 @@ export function CustomerSiteLocationPanel({
             </div>
           ) : (
             <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6">
-              <p className="text-center font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+              <p className="text-center font-sans text-[12px] uppercase text-[#71717B]">
                 Search an address, paste coordinates, or use current location
               </p>
             </div>
@@ -610,7 +610,7 @@ export function CustomerSiteLocationPanel({
 
           <div
             data-map-ui
-            className="pointer-events-none absolute bottom-3 left-3 rounded-md bg-[#0D0D0D]/85 px-2.5 py-1.5 font-sans text-[9px] uppercase tracking-[-0.02em] text-[#C8C8C8]"
+            className="pointer-events-none absolute bottom-3 left-3 rounded-md bg-[#0D0D0D]/85 px-2.5 py-1.5 font-sans text-[12px] uppercase text-[#C8C8C8]"
           >
             {coords
               ? "Drag Pin To Move · Drag Edge To Resize Radius"
@@ -619,12 +619,12 @@ export function CustomerSiteLocationPanel({
 
           <div
             data-map-ui
-            className="absolute bottom-3 right-3 flex flex-col overflow-hidden rounded-md border border-[#2D2D30] bg-[#1A1A1A]"
+            className="absolute bottom-3 right-3 flex flex-col overflow-hidden rounded-md border-[0.5px] border-[#27272A] bg-[#18181B]"
           >
             <button
               type="button"
               aria-label="Zoom in"
-              className="flex h-8 w-8 items-center justify-center text-[#FDFDFF] hover:bg-white/5"
+              className="flex h-8 w-8 items-center justify-center text-[#E4E4E7] hover:bg-[#27272A]"
               onClick={(e) => {
                 e.stopPropagation();
                 setZoom((z) => Math.min(2.4, +(z + 0.2).toFixed(1)));
@@ -632,11 +632,11 @@ export function CustomerSiteLocationPanel({
             >
               +
             </button>
-            <div className="h-px bg-[#2D2D30]" />
+            <div className="h-px bg-[#27272A]" />
             <button
               type="button"
               aria-label="Zoom out"
-              className="flex h-8 w-8 items-center justify-center text-[#FDFDFF] hover:bg-white/5"
+              className="flex h-8 w-8 items-center justify-center text-[#E4E4E7] hover:bg-[#27272A]"
               onClick={(e) => {
                 e.stopPropagation();
                 setZoom((z) => Math.max(0.6, +(z - 0.2).toFixed(1)));
@@ -650,31 +650,31 @@ export function CustomerSiteLocationPanel({
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div>
             <FieldLabel>Location &amp; Radius</FieldLabel>
-            <div className="flex h-10 items-center gap-2 rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3">
+            <div className="flex h-10 items-center gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3">
               <span className="h-2 w-2 shrink-0 rounded-full bg-[#EF4444]" />
-              <span className="truncate font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+              <span className="truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
                 {coordLabel} · {radiusLabel}
               </span>
             </div>
           </div>
           <div>
             <FieldLabel>County</FieldLabel>
-            <div className="flex h-10 items-center justify-between gap-2 rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3">
-              <span className="truncate font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+            <div className="flex h-10 items-center justify-between gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3">
+              <span className="truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
                 {geoBusy ? "…" : county.trim() || "—"}
               </span>
-              <span className="shrink-0 rounded bg-[#166534]/35 px-1.5 py-0.5 font-sans text-[9px] font-[510] uppercase tracking-[-0.02em] text-[#4ADE80]">
+              <span className="shrink-0 rounded bg-[#166534]/35 px-1.5 py-0.5 font-sans text-[12px] font-normal uppercase text-[#4ADE80]">
                 Auto
               </span>
             </div>
           </div>
           <div>
             <FieldLabel>State</FieldLabel>
-            <div className="flex h-10 items-center justify-between gap-2 rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3">
-              <span className="truncate font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+            <div className="flex h-10 items-center justify-between gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3">
+              <span className="truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
                 {geoBusy ? "…" : state.trim() || "—"}
               </span>
-              <span className="shrink-0 rounded bg-[#166534]/35 px-1.5 py-0.5 font-sans text-[9px] font-[510] uppercase tracking-[-0.02em] text-[#4ADE80]">
+              <span className="shrink-0 rounded bg-[#166534]/35 px-1.5 py-0.5 font-sans text-[12px] font-normal uppercase text-[#4ADE80]">
                 Auto
               </span>
             </div>

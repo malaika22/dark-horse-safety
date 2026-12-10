@@ -16,7 +16,7 @@ import {
 import { toastApiError, toastSuccess } from "@/lib/toast";
 
 const fieldClass =
-  "h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[12px] uppercase text-[#FDFDFF]";
+  "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7]";
 
 export function CalibrationDetailPage({ code }: { code: string }) {
   const router = useRouter();
@@ -69,7 +69,7 @@ export function CalibrationDetailPage({ code }: { code: string }) {
   }
 
   if (error) return <p className="font-sans text-[13px] text-[#FF8A9A]">{error}</p>;
-  if (!row) return <p className="font-sans text-[13px] uppercase text-[#959597]">Loading calibration…</p>;
+  if (!row) return <p className="font-sans text-[13px] uppercase text-[#71717B]">Loading calibration…</p>;
 
   const readings = row.readings.length
     ? row.readings.map((reading) => ({
@@ -89,8 +89,8 @@ export function CalibrationDetailPage({ code }: { code: string }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="font-sans text-[11px] uppercase text-[#959597]">Fleet & Assets / Calibration / {row.code}</p>
-          <h1 className="mt-1 font-sans text-[22px] text-[#FDFDFF]">{row.code} · {row.assetLabel}</h1>
+          <p className="font-sans text-[12px] uppercase text-[#71717B]">Fleet & Assets / Calibration / {row.code}</p>
+          <h1 className="mt-1 font-sans text-[22px] text-[#E4E4E7]">{row.code} · {row.assetLabel}</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <DashboardToolbarButton
@@ -99,7 +99,7 @@ export function CalibrationDetailPage({ code }: { code: string }) {
           >
             Previous
           </DashboardToolbarButton>
-          <span className="font-sans text-[11px] uppercase text-[#959597]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             {row.nav.index} of {row.nav.total} · ordered by next due
           </span>
           <DashboardToolbarButton
@@ -142,11 +142,11 @@ export function CalibrationDetailPage({ code }: { code: string }) {
         ]}
       />
 
-      <section className="rounded-xl border border-[#2D2D30] bg-[#141414] p-4">
+      <section className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="font-sans text-[16px] text-[#FDFDFF]">{row.code} · {row.assetLabel}</p>
-            <p className="mt-1 font-sans text-[11px] uppercase text-[#959597]">
+            <p className="font-sans text-[16px] text-[#E4E4E7]">{row.code} · {row.assetLabel}</p>
+            <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
               {[row.parentTruck, row.technician ? `Calibrated by ${row.technician}` : null, row.dateLabel].filter(Boolean).join(" · ") || "No technician or date stored"}
             </p>
           </div>
@@ -158,8 +158,8 @@ export function CalibrationDetailPage({ code }: { code: string }) {
       </section>
 
       <div className="grid gap-4 lg:grid-cols-[1.4fr_0.8fr]">
-        <section className="rounded-xl border border-[#2D2D30] bg-[#141414] p-4">
-          <h2 className="mb-3 font-sans text-[12px] uppercase text-[#959597]">Calibration info</h2>
+        <section className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
+          <h2 className="mb-3 font-sans text-[13px] uppercase text-[#71717B]">Calibration info</h2>
           <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <Info label="Asset" value={row.assetLabel} />
             <Info label="Serial" value={row.serial || "—"} />
@@ -169,8 +169,8 @@ export function CalibrationDetailPage({ code }: { code: string }) {
             <Info label="Cal gas lot" value={row.lot || "—"} />
           </dl>
         </section>
-        <section className="rounded-xl border border-[#2D2D30] bg-[#141414] p-4">
-          <h2 className="mb-3 font-sans text-[12px] uppercase text-[#959597]">Dates</h2>
+        <section className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
+          <h2 className="mb-3 font-sans text-[13px] uppercase text-[#71717B]">Dates</h2>
           <dl className="grid grid-cols-2 gap-3">
             <Info label="Last calibration" value={row.dateLabel || "—"} />
             <Info label="Next due" value={row.dueLabel || "—"} />
@@ -180,15 +180,15 @@ export function CalibrationDetailPage({ code }: { code: string }) {
         </section>
       </div>
 
-      <section className="rounded-xl border border-[#2D2D30] bg-[#141414] p-4">
-        <h2 className="font-sans text-[12px] uppercase text-[#959597]">Sensor results</h2>
-        <p className="mb-3 mt-1 font-sans text-[11px] uppercase text-[#6B6B6E]">
+      <section className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
+        <h2 className="font-sans text-[13px] uppercase text-[#71717B]">Sensor results</h2>
+        <p className="mb-3 mt-1 font-sans text-[12px] uppercase text-[#6B6B6E]">
           Readings are shown only when they were saved with this calibration. Alarm thresholds come from the asset sensor record.
         </p>
         {readings.length ? readings.map((reading) => (
-          <div key={reading.gas} className="flex items-center justify-between gap-3 border-t border-[#2D2D30] py-3">
+          <div key={reading.gas} className="flex items-center justify-between gap-3 border-t-[0.5px] border-[#27272A] py-3">
             <div>
-              <p className="font-sans text-[13px] text-[#FDFDFF]">
+              <p className="font-sans text-[13px] text-[#E4E4E7]">
                 {reading.gas}
                 {reading.sensor && (reading.sensor.alarmLow || reading.sensor.alarmHigh) ? (
                   <span
@@ -199,34 +199,34 @@ export function CalibrationDetailPage({ code }: { code: string }) {
                   </span>
                 ) : null}
               </p>
-              <p className="font-sans text-[11px] uppercase text-[#959597]">{reading.text}</p>
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">{reading.text}</p>
             </div>
             {reading.result ? (
               <DashboardBadge variant={reading.result === "FAIL" || reading.result === "FAILED" ? "error" : "success"}>
                 {reading.result}
               </DashboardBadge>
             ) : (
-              <span className="font-sans text-[11px] uppercase text-[#959597]">Not recorded</span>
+              <span className="font-sans text-[12px] uppercase text-[#71717B]">Not recorded</span>
             )}
           </div>
         )) : (
-          <p className="font-sans text-[12px] uppercase text-[#959597]">No sensor readings or thresholds are stored for this asset.</p>
+          <p className="font-sans text-[13px] uppercase text-[#71717B]">No sensor readings or thresholds are stored for this asset.</p>
         )}
       </section>
 
-      <section className="rounded-xl border border-[#2D2D30] bg-[#141414] p-4">
+      <section className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="font-sans text-[12px] uppercase text-[#959597]">Certificate & history</h2>
+          <h2 className="font-sans text-[13px] uppercase text-[#71717B]">Certificate & history</h2>
           <DashboardToolbarButton onClick={downloadCertificate}>Download</DashboardToolbarButton>
         </div>
         {row.photoUrl ? (
-          <a href={row.photoUrl} target="_blank" rel="noreferrer" className="mb-3 inline-block font-sans text-[12px] uppercase text-[#8EB4FF]">
+          <a href={row.photoUrl} target="_blank" rel="noreferrer" className="mb-3 inline-block font-sans text-[13px] uppercase text-[#8EB4FF]">
             Readings photo
           </a>
         ) : null}
-        <p className="font-sans text-[13px] text-[#FDFDFF]">Certificate {row.code}</p>
-        {row.notes ? <p className="mt-2 font-sans text-[12px] uppercase text-[#C8C8C8]">{row.notes}</p> : null}
-        <p className="mt-1 font-sans text-[11px] uppercase text-[#959597]">
+        <p className="font-sans text-[13px] text-[#E4E4E7]">Certificate {row.code}</p>
+        {row.notes ? <p className="mt-2 font-sans text-[13px] uppercase text-[#C8C8C8]">{row.notes}</p> : null}
+        <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
           {[row.lot ? `Gas lot ${row.lot}` : null, row.dateLabel ? `Issued ${row.dateLabel}` : null].filter(Boolean).join(" · ") || "No lot or issue date stored"}
         </p>
         <div className="mt-4 space-y-2">
@@ -252,12 +252,12 @@ export function CalibrationDetailPage({ code }: { code: string }) {
             />
           ) : null}
           {row.linkedInspection?.afterCalibration ? (
-            <p className="font-sans text-[11px] uppercase text-[#E8C547]">
+            <p className="font-sans text-[12px] uppercase text-[#E8C547]">
               This calibration was current when {row.linkedInspection.code} failed on {row.linkedInspection.dateLabel}.
             </p>
           ) : null}
           {row.edits.map((edit) => (
-            <p key={edit.at} className="font-sans text-[11px] uppercase text-[#959597]">
+            <p key={edit.at} className="font-sans text-[12px] uppercase text-[#71717B]">
               Logged {edit.at.slice(0, 10)} · {edit.reason}
             </p>
           ))}
@@ -303,17 +303,17 @@ export function CalibrationDetailPage({ code }: { code: string }) {
 function Info({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <dt className="font-sans text-[10px] uppercase text-[#959597]">{label}</dt>
-      <dd className="mt-1 font-sans text-[13px] uppercase text-[#FDFDFF]">{value}</dd>
+      <dt className="font-sans text-[12px] uppercase text-[#71717B]">{label}</dt>
+      <dd className="mt-1 font-sans text-[13px] uppercase text-[#E4E4E7]">{value}</dd>
     </div>
   );
 }
 
 function History({ label, value, onOpen }: { label: string; value: string; onOpen: () => void }) {
   return (
-    <button type="button" onClick={onOpen} className="flex w-full items-center justify-between rounded-lg border border-[#2D2D30] px-3 py-2 text-left">
-      <span className="font-sans text-[11px] uppercase text-[#959597]">{label}</span>
-      <span className="font-sans text-[12px] uppercase text-[#8EB4FF]">{value}</span>
+    <button type="button" onClick={onOpen} className="flex w-full items-center justify-between rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-left">
+      <span className="font-sans text-[12px] uppercase text-[#71717B]">{label}</span>
+      <span className="font-sans text-[13px] uppercase text-[#8EB4FF]">{value}</span>
     </button>
   );
 }
@@ -341,7 +341,7 @@ function FrequencyModal({
         </div>
       }
     >
-      <label className="font-sans text-[11px] uppercase text-[#959597]">Frequency in days
+      <label className="font-sans text-[12px] uppercase text-[#71717B]">Frequency in days
         <input className={fieldClass} value={value} onChange={(e) => setValue(e.target.value)} />
       </label>
     </DashboardModal>
@@ -394,16 +394,16 @@ function EditModal({
       }
     >
       <div className="space-y-3">
-        <label className="block font-sans text-[11px] uppercase text-[#959597]">Reason
+        <label className="block font-sans text-[12px] uppercase text-[#71717B]">Reason
           <input className={fieldClass} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Required · this is logged" />
         </label>
-        <label className="block font-sans text-[11px] uppercase text-[#959597]">Method
+        <label className="block font-sans text-[12px] uppercase text-[#71717B]">Method
           <input className={fieldClass} value={method} onChange={(e) => setMethod(e.target.value)} />
         </label>
-        <label className="block font-sans text-[11px] uppercase text-[#959597]">Technician
+        <label className="block font-sans text-[12px] uppercase text-[#71717B]">Technician
           <input className={fieldClass} value={technician} onChange={(e) => setTechnician(e.target.value)} />
         </label>
-        <label className="block font-sans text-[11px] uppercase text-[#959597]">Cal gas lot
+        <label className="block font-sans text-[12px] uppercase text-[#71717B]">Cal gas lot
           <input className={fieldClass} value={lot} onChange={(e) => setLot(e.target.value)} />
         </label>
       </div>

@@ -46,46 +46,46 @@ export function SafetyPolicyDetailPage() {
 
   if (!policy) {
     return (
-      <div className="overflow-x-hidden bg-shell p-3 sm:p-6">
-        <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">Loading policy...</p>
+      <div className="overflow-x-hidden bg-[#09090B] p-5">
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">Loading policy...</p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
-        <h1 className="font-sans text-[18px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[22px]">{policy.name}</h1>
-        <p className="text-xs uppercase tracking-wide text-[#959597]">{policy.version} · {policy.status} · EFFECTIVE {policy.effectiveDate} · CATEGORY {policy.category}</p>
+        <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">{policy.name}</h1>
+        <p className="text-xs uppercase tracking-wide text-[#71717B]">{policy.version} · {policy.status} · EFFECTIVE {policy.effectiveDate} · CATEGORY {policy.category}</p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <DashboardBadge variant="success">{policy.status}</DashboardBadge>
           <DashboardBadge variant="operations">{policy.version}</DashboardBadge>
           <DashboardBadge variant={policy.acknowledged < policy.required ? "warning" : "success"}>{policy.acknowledged} / {policy.required} ACKNOWLEDGED</DashboardBadge>
           <DashboardBadge variant="error">{policy.category}</DashboardBadge>
-          <span className="text-xs text-[#959597]">{policy.code} · OWNER {policy.owner} · LAST REVISED {policy.lastRevised}</span>
+          <span className="text-xs text-[#71717B]">{policy.code} · OWNER {policy.owner} · LAST REVISED {policy.lastRevised}</span>
         </div>
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <DashboardPanel className="p-4">
           <h3 className="text-xs uppercase text-white">Content</h3>
           <div className="mt-3 flex items-center gap-2">
-            <button type="button" onClick={() => setMode("text")} className={`rounded-md px-2 py-1 text-[11px] uppercase ${mode === "text" ? "bg-white text-black" : "bg-[#2A2A2A] text-white"}`}>Rich text editor</button>
-            <button type="button" onClick={() => setMode("pdf")} className={`rounded-md px-2 py-1 text-[11px] uppercase ${mode === "pdf" ? "bg-white text-black" : "bg-[#2A2A2A] text-white"}`}>PDF upload</button>
-            <span className="text-[11px] uppercase text-[#959597]">Switching to PDF replaces the editor content with the upload</span>
+            <button type="button" onClick={() => setMode("text")} className={`rounded-md px-2 py-1 text-[12px] uppercase ${mode === "text" ? "bg-white text-black" : "bg-[#18181B] text-white"}`}>Rich text editor</button>
+            <button type="button" onClick={() => setMode("pdf")} className={`rounded-md px-2 py-1 text-[12px] uppercase ${mode === "pdf" ? "bg-white text-black" : "bg-[#18181B] text-white"}`}>PDF upload</button>
+            <span className="text-[12px] uppercase text-[#71717B]">Switching to PDF replaces the editor content with the upload</span>
           </div>
           {mode === "text" ? (
-            <div className="mt-3 rounded-lg border border-[#2A2A2A] bg-[#141414] p-4">
-              <p className="mb-3 text-[11px] uppercase text-[#959597]">B · I · U · H1 · H2 · List · Link · Image · Table</p>
+            <div className="mt-3 rounded-lg border-[0.5px] border-[#18181B] bg-[#141414] p-4">
+              <p className="mb-3 text-[12px] uppercase text-[#71717B]">B · I · U · H1 · H2 · List · Link · Image · Table</p>
               <h2 className="mb-3 text-lg text-white">{policy.name}</h2>
               {policy.content.map((section) => (
                 <div key={section.heading} className="mb-3">
                   <p className="text-sm font-semibold text-white">{section.heading}</p>
-                  <p className="text-sm text-[#FDFDFF]">{section.body}</p>
+                  <p className="text-sm text-[#E4E4E7]">{section.body}</p>
                 </div>
               ))}
             </div>
           ) : (
-            <div className="mt-3 rounded-lg border border-dashed border-[#3E3E3E] p-8 text-center text-sm uppercase text-[#959597]">Drop a PDF to replace the editor content</div>
+            <div className="mt-3 rounded-lg border-[0.5px] border-dashed border-[#27272A] p-8 text-center text-sm uppercase text-[#71717B]">Drop a PDF to replace the editor content</div>
           )}
         </DashboardPanel>
         <div className="space-y-4">
@@ -93,16 +93,16 @@ export function SafetyPolicyDetailPage() {
             <h3 className="text-xs uppercase text-white">Acknowledgement settings</h3>
             <DashboardSelectField label="WHO MUST ACKNOWLEDGE" value={policy.audience} onChange={(event) => safetyRecordsApi.updatePolicy(policy.id, { audience: event.target.value }).then((res) => setPolicy(res.data)).catch((error) => toastApiError(error))} options={["ALL EMPLOYEES · 11", "FIELD TECHNICIANS", "SUPERVISORS"].map((item) => ({ value: item, label: item }))} />
             <DashboardToggle label="RE-ACKNOWLEDGEMENT REQUIRED ON REVISION" checked={policy.reack} onCheckedChange={(checked) => safetyRecordsApi.updatePolicy(policy.id, { reack: checked }).then((res) => setPolicy(res.data)).catch((error) => toastApiError(error))} />
-            <p className="text-[11px] uppercase text-[#959597]">Everyone signs again when a new version is published</p>
+            <p className="text-[12px] uppercase text-[#71717B]">Everyone signs again when a new version is published</p>
             <DashboardSelectField label="ACKNOWLEDGEMENT DEADLINE" value={policy.deadline} onChange={(event) => safetyRecordsApi.updatePolicy(policy.id, { deadline: event.target.value }).then((res) => setPolicy(res.data)).catch((error) => toastApiError(error))} options={["7 DAYS FROM PUBLISH", "14 DAYS FROM PUBLISH", "30 DAYS FROM PUBLISH"].map((item) => ({ value: item, label: item }))} />
           </DashboardPanel>
           <DashboardPanel className="space-y-3 p-4">
             <h3 className="text-xs uppercase text-white">Version history</h3>
             {policy.versions.map((version) => (
-              <div key={`${version.version}-${version.date}`} className="flex items-start justify-between gap-2 border-b border-[#2A2A2A] pb-2">
+              <div key={`${version.version}-${version.date}`} className="flex items-start justify-between gap-2 border-b-[0.5px] border-[#18181B] pb-2">
                 <div>
                   <p className="text-sm text-white">{version.version} · {version.date}</p>
-                  <p className="text-[11px] text-[#959597]">{version.owner} · {version.state} · {version.ack}</p>
+                  <p className="text-[12px] text-[#71717B]">{version.owner} · {version.state} · {version.ack}</p>
                 </div>
                 <DashboardBadge variant={stateTone(version.state)}>{version.state}</DashboardBadge>
               </div>

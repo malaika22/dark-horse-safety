@@ -32,8 +32,8 @@ export function ReportRunsPage() {
   }, [query, status, triggered, sort]);
 
   const columns: DashboardDataTableColumn<HubRun>[] = [
-    { id: "date", header: "Date", cell: (row) => <div><p>{row.date}</p><p className="text-[11px] text-[#959597]">{row.time}</p></div> },
-    { id: "report", header: "Report", cell: (row) => <div><p className="text-white">{row.report}</p><p className="text-[11px] text-[#959597]">{row.reportId}</p></div> },
+    { id: "date", header: "Date", cell: (row) => <div><p>{row.date}</p><p className="text-[12px] text-[#71717B]">{row.time}</p></div> },
+    { id: "report", header: "Report", cell: (row) => <div><p className="text-white">{row.report}</p><p className="text-[12px] text-[#71717B]">{row.reportId}</p></div> },
     { id: "period", header: "Period", cell: (row) => row.period },
     { id: "by", header: "Triggered by", cell: (row) => row.triggeredBy },
     { id: "format", header: "Format", cell: (row) => row.format },
@@ -43,7 +43,7 @@ export function ReportRunsPage() {
   ];
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
           <DashboardStatCell title="Total runs" value={String(summary.total)} meta="Last 30 days" />
@@ -58,7 +58,7 @@ export function ReportRunsPage() {
         <div className="relative">
           <DashboardToolbarButton onClick={() => setSortOpen((open) => !open)}>Sort: date ({sort})</DashboardToolbarButton>
           {sortOpen ? (
-            <div className="absolute right-0 z-30 mt-2 w-44 rounded-md border border-[#3E3E3E] bg-[#161618] p-1">
+            <div className="absolute right-0 z-30 mt-2 w-44 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] p-1">
               <button type="button" className="block w-full rounded px-3 py-2 text-left text-xs uppercase text-white" onClick={() => { setSort("newest"); setSortOpen(false); }}>Date (newest)</button>
               <button type="button" className="block w-full rounded px-3 py-2 text-left text-xs uppercase text-white" onClick={() => { setSort("oldest"); setSortOpen(false); }}>Date (oldest)</button>
             </div>

@@ -103,20 +103,20 @@ function TypeBadge({
   const unavailable = isUnavailable(type, label);
   if (solid && !unavailable) {
     return (
-      <span className="inline-flex rounded-md bg-[#C4A35A] px-2.5 py-1 font-sans text-[9px] font-[590] uppercase tracking-[-0.01em] text-[#111111]">
+      <span className="inline-flex rounded-md bg-[#CAC897] px-2.5 py-1 font-sans text-[12px] font-[590] uppercase tracking-[-0.01em] text-[#111111]">
         {label}
       </span>
     );
   }
   if (unavailable) {
     return (
-      <span className="inline-flex rounded-md border border-[#3E3E3E] bg-[#2A2A2A] px-2 py-1 font-sans text-[9px] font-[510] uppercase tracking-[-0.01em] text-[#959597]">
+      <span className="inline-flex rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2 py-1 font-sans text-[12px] font-normal uppercase tracking-[-0.01em] text-[#71717B]">
         {label}
       </span>
     );
   }
   return (
-    <span className="inline-flex rounded-md bg-[#3A2A14] px-2 py-1 font-sans text-[9px] font-[510] uppercase tracking-[-0.01em] text-[#D4A35A]">
+    <span className="inline-flex rounded-md bg-[#3A2A14] px-2 py-1 font-sans text-[12px] font-normal uppercase tracking-[-0.01em] text-[#D4A35A]">
       {label}
     </span>
   );
@@ -124,7 +124,7 @@ function TypeBadge({
 
 function PendingBadge() {
   return (
-    <span className="inline-flex rounded-full bg-[#2A2A2A] px-2.5 py-1 font-sans text-[10px] font-[510] uppercase tracking-[-0.01em] text-[#C8C8C8]">
+    <span className="inline-flex rounded-full bg-[#18181B] px-2.5 py-1 font-sans text-[12px] font-normal uppercase tracking-[-0.01em] text-[#C8C8C8]">
       Pending
     </span>
   );
@@ -164,7 +164,7 @@ function FlagMap({ flag }: { flag: HrGpsFlagDetail }) {
     : "M130 95 C170 102, 210 128, 268 152";
 
   return (
-    <div className="relative overflow-hidden rounded-xl border border-[#2D2D30] bg-[#14181E]">
+    <div className="relative overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#14181E]">
       <div
         className="absolute inset-0 opacity-35"
         style={{
@@ -182,10 +182,10 @@ function FlagMap({ flag }: { flag: HrGpsFlagDetail }) {
             <div className="absolute inset-0 rounded-full border-2 border-dashed border-[#3B82F6]/85 bg-[#1A2744]/35" />
             <div className="relative h-2.5 w-2.5 rounded-full bg-[#3B82F6] shadow-[0_0_0_4px_rgba(59,130,246,0.28)]" />
           </div>
-          <span className="mt-1.5 font-sans text-[9px] font-[510] uppercase tracking-[-0.01em] text-[#6B9EFF]">
+          <span className="mt-1.5 font-sans text-[12px] font-normal uppercase tracking-[-0.01em] text-[#6B9EFF]">
             Job Site
             {hasJob ? (
-              <span className="block text-center text-[8px] text-[#6F6F72]">
+              <span className="block text-center text-[12px] text-[#71717B]">
                 {jobLat!.toFixed(4)}, {jobLng!.toFixed(4)}
               </span>
             ) : null}
@@ -216,18 +216,18 @@ function FlagMap({ flag }: { flag: HrGpsFlagDetail }) {
           <div
             className={cn(
               "h-3.5 w-3.5 rounded-full shadow-[0_0_0_5px_rgba(239,68,68,0.22)]",
-              unavailable ? "bg-[#959597]" : "bg-[#EF4444]",
+              unavailable ? "bg-[#71717B]" : "bg-[#EF4444]",
             )}
           />
           <span
             className={cn(
-              "mt-1.5 font-sans text-[9px] font-[510] uppercase tracking-[-0.01em]",
-              unavailable ? "text-[#959597]" : "text-[#F87171]",
+              "mt-1.5 font-sans text-[12px] font-normal uppercase tracking-[-0.01em]",
+              unavailable ? "text-[#71717B]" : "text-[#F87171]",
             )}
           >
             Clock-In
             {hasClock ? (
-              <span className="block text-center text-[8px] text-[#6F6F72]">
+              <span className="block text-center text-[12px] text-[#71717B]">
                 {clockLat!.toFixed(4)}, {clockLng!.toFixed(4)}
               </span>
             ) : null}
@@ -235,19 +235,19 @@ function FlagMap({ flag }: { flag: HrGpsFlagDetail }) {
         </div>
       </div>
 
-      <div className="relative flex flex-wrap items-center gap-4 border-t border-[#2A2A2A] bg-[#12161C]/90 px-3 py-2.5">
-        <span className="inline-flex items-center gap-1.5 font-sans text-[9px] uppercase tracking-[-0.01em] text-[#959597]">
+      <div className="relative flex flex-wrap items-center gap-4 border-t-[0.5px] border-[#18181B] bg-[#12161C]/90 px-3 py-2.5">
+        <span className="inline-flex items-center gap-1.5 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
           <span className="h-2 w-2 rounded-full bg-[#3B82F6]" /> Job Site
         </span>
-        <span className="inline-flex items-center gap-1.5 font-sans text-[9px] uppercase tracking-[-0.01em] text-[#959597]">
+        <span className="inline-flex items-center gap-1.5 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
           <span className="h-2 w-2 rounded-full bg-[#EF4444]" /> Clock-In
         </span>
-        <span className="inline-flex items-center gap-1.5 font-sans text-[9px] uppercase tracking-[-0.01em] text-[#959597]">
-          <span className="h-0.5 w-4 border-t border-dashed border-[#A1A1AA]" />{" "}
+        <span className="inline-flex items-center gap-1.5 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
+          <span className="h-0.5 w-4 border-t-[0.5px] border-dashed border-[#A1A1AA]" />{" "}
           GPS Trail
         </span>
         {flag.distanceLabel && flag.distanceLabel !== "-" ? (
-          <span className="ml-auto font-sans text-[9px] uppercase text-[#E8C547]">
+          <span className="ml-auto font-sans text-[12px] uppercase text-[#E8C547]">
             {flag.distanceLabel} offset
           </span>
         ) : null}
@@ -348,7 +348,7 @@ export function GpsFlagReviewPage() {
   }
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={3}>
           <DashboardStatCell
@@ -374,9 +374,9 @@ export function GpsFlagReviewPage() {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(260px,0.9fr)_minmax(0,2.1fr)]">
         {/* Left: flag list */}
-        <section className="overflow-hidden rounded-xl border border-[#2D2D30] bg-panel">
-          <div className="border-b border-[#2A2A2A] px-4 py-3">
-            <p className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#C4A35A]">
+        <section className="overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-panel">
+          <div className="border-b-[0.5px] border-[#18181B] px-4 py-3">
+            <p className="font-sans text-[12px] font-normal uppercase text-[#CAC897]">
               {overview.flags.length} Open GPS Flags
             </p>
           </div>
@@ -389,27 +389,27 @@ export function GpsFlagReviewPage() {
                   type="button"
                   onClick={() => setSelectedId(flag.id)}
                   className={cn(
-                    "relative flex w-full flex-col gap-1.5 border-b border-[#222] px-4 py-3.5 text-left transition-colors",
+                    "relative flex w-full flex-col gap-1.5 border-b-[0.5px] border-[#27272A] px-4 py-3.5 text-left transition-colors",
                     active ? "bg-[#1F1C16]" : "hover:bg-[#171717]",
                   )}
                 >
                   {active ? (
-                    <span className="absolute inset-y-0 left-0 w-[3px] bg-[#C4A35A]" />
+                    <span className="absolute inset-y-0 left-0 w-[3px] bg-[#CAC897]" />
                   ) : null}
                   <div className="flex items-start justify-between gap-2">
-                    <p className="font-sans text-[12px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                    <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
                       {flag.employee}
                     </p>
-                    <span className="shrink-0 font-sans text-[10px] uppercase tracking-[-0.01em] text-[#C4A35A]">
+                    <span className="shrink-0 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#CAC897]">
                       {flag.ageLabel}
                     </span>
                   </div>
-                  <p className="font-sans text-[10px] uppercase tracking-[-0.01em] text-[#959597]">
+                  <p className="font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
                     {flag.eventAtLabel}
                   </p>
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                     <TypeBadge type={flag.type} label={flag.typeLabel} />
-                    <span className="font-sans text-[10px] font-[510] uppercase tracking-[-0.01em] text-[#959597]">
+                    <span className="font-sans text-[12px] font-normal uppercase tracking-[-0.01em] text-[#71717B]">
                       {flag.distanceLabel}
                     </span>
                   </div>
@@ -417,7 +417,7 @@ export function GpsFlagReviewPage() {
               );
             })}
             {overview.flags.length === 0 ? (
-              <p className="px-4 py-8 text-center font-sans text-[11px] uppercase text-[#959597]">
+              <p className="px-4 py-8 text-center font-sans text-[12px] uppercase text-[#71717B]">
                 No open GPS flags
               </p>
             ) : null}
@@ -425,7 +425,7 @@ export function GpsFlagReviewPage() {
         </section>
 
         {/* Right: detail */}
-        <section className="rounded-xl border border-[#2D2D30] bg-panel">
+        <section className="rounded-lg border-[0.5px] border-[#27272A] bg-panel">
           {detailLoading && !detail ? (
             <div className="flex min-h-[40vh] items-center justify-center">
               <BrandLoader />
@@ -438,15 +438,15 @@ export function GpsFlagReviewPage() {
                   label={detail.typeLabel}
                   solid
                 />
-                <p className="font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#C8C8C8]">
+                <p className="font-sans text-[13px] font-normal uppercase text-[#C8C8C8]">
                   {detail.title}
                 </p>
               </div>
 
               <FlagMap flag={detail} />
 
-              <div className="rounded-lg border border-[#5A2020] bg-[#3B1515] px-4 py-2.5">
-                <p className="font-sans text-[11px] font-[510] uppercase tracking-[-0.01em] text-[#F0A0A0]">
+              <div className="rounded-lg border-[0.5px] border-[#5A2020] bg-[#3B1515] px-4 py-2.5">
+                <p className="font-sans text-[12px] font-normal uppercase tracking-[-0.01em] text-[#F0A0A0]">
                   {detail.alertBanner}
                 </p>
               </div>
@@ -459,10 +459,10 @@ export function GpsFlagReviewPage() {
                   { label: "Flag Age", value: detail.flagAge },
                 ].map((row) => (
                   <div key={row.label}>
-                    <p className="mb-1 font-sans text-[9px] uppercase tracking-[-0.01em] text-[#959597]">
+                    <p className="mb-1 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
                       {row.label}
                     </p>
-                    <p className="font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                    <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
                       {row.value}
                     </p>
                   </div>
@@ -470,33 +470,33 @@ export function GpsFlagReviewPage() {
               </div>
 
               <div>
-                <p className="mb-1.5 font-sans text-[10px] uppercase tracking-[-0.01em] text-[#959597]">
+                <p className="mb-1.5 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
                   Technician Explanation
                 </p>
-                <div className="rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-3 font-sans text-[11px] uppercase leading-relaxed tracking-[-0.01em] text-[#C8C8C8]">
+                <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-3 font-sans text-[12px] uppercase leading-relaxed tracking-[-0.01em] text-[#C8C8C8]">
                   {detail.explanation || "No explanation submitted."}
                 </div>
               </div>
 
               {detail.photoMeta || detail.photoLabel ? (
                 <div>
-                  <p className="mb-1.5 font-sans text-[10px] uppercase tracking-[-0.01em] text-[#959597]">
+                  <p className="mb-1.5 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
                     Attached Photo
                   </p>
                   <div className="flex items-center gap-3">
-                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-[#2D2D30] bg-[#222] text-[#6F6F72]">
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] text-[#71717B]">
                       <CameraIcon />
                     </div>
-                    <p className="min-w-0 font-sans text-[11px] uppercase leading-relaxed tracking-[-0.01em] text-[#C8C8C8]">
+                    <p className="min-w-0 font-sans text-[12px] uppercase leading-relaxed tracking-[-0.01em] text-[#C8C8C8]">
                       {detail.photoMeta || detail.photoLabel}
                     </p>
                   </div>
                 </div>
               ) : null}
 
-              <div className="space-y-3 border-t border-[#2A2A2A] pt-4">
+              <div className="space-y-3 border-t-[0.5px] border-[#18181B] pt-4">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="font-sans text-[10px] uppercase tracking-[-0.01em] text-[#959597]">
+                  <span className="font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
                     Supervisor Decision
                   </span>
                   <PendingBadge />
@@ -519,7 +519,7 @@ export function GpsFlagReviewPage() {
             </div>
           ) : (
             <div className="flex min-h-[40vh] items-center justify-center px-4">
-              <p className="font-sans text-[11px] uppercase text-[#959597]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 Select a flag to review
               </p>
             </div>

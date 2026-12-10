@@ -13,13 +13,14 @@ export class UploadsController {
 
   @Post()
   @ApiOperation({
-    summary: 'Upload a file to local storage and return a public /uploads URL',
+    summary: 'Upload a file to Cloudflare R2 (local disk if R2 is not configured) and return its public URL',
   })
   async create(@Body() dto: CreateUploadDto) {
     const saved = await this.uploads.saveBase64({
       folder: dto.folder,
       fileName: dto.fileName,
       contentBase64: dto.contentBase64,
+      mimeType: dto.mimeType,
     });
     return {
       data: {

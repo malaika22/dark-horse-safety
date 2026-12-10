@@ -21,13 +21,13 @@ function ExceptionTitle({ title, className }: { title: string; className?: strin
   return (
     <span
       className={cn(
-        "font-sans text-[11px] font-normal uppercase leading-snug tracking-[-0.02em] text-[#959597] md:text-[12px]",
+        "font-sans text-[12px] font-normal uppercase leading-snug text-[#71717B] md:text-[13px]",
         className,
       )}
     >
       {parts.map((part, index) =>
         /^WO\s+\d+$/i.test(part) ? (
-          <span key={index} className="text-[#FDFDFF]">
+          <span key={index} className="text-[#E4E4E7]">
             {part}
           </span>
         ) : (
@@ -63,7 +63,7 @@ export function DashboardExceptionRow({
       >
         {tagBadge}
         <ExceptionTitle title={title} className="min-w-0 flex-1" />
-        <ChevronRightIcon className="shrink-0 text-[#959597]" />
+        <ChevronRightIcon className="shrink-0 text-[#71717B]" />
       </li>
     );
   }
@@ -80,7 +80,7 @@ export function DashboardExceptionRow({
           <ExceptionTitle title={title} />
           {tagBadge}
         </div>
-        <ChevronRightIcon className="shrink-0 text-[#959597]" />
+        <ChevronRightIcon className="shrink-0 text-[#71717B]" />
       </li>
     );
   }
@@ -94,15 +94,15 @@ export function DashboardExceptionRow({
     >
       <div className="min-w-0 flex-1">
         {tagBadge}
-        <p className="mt-2 font-sans text-[12px] font-normal uppercase leading-snug tracking-[-0.02em] text-[#FDFDFF] md:text-[14px]">
-          <ExceptionTitle title={title} className="text-[#FDFDFF] md:text-[14px] [&_span]:text-inherit" />
+        <p className="mt-2 font-sans text-[13px] font-normal uppercase leading-snug text-[#E4E4E7] md:text-[14px]">
+          <ExceptionTitle title={title} className="text-[#E4E4E7] md:text-[14px] [&_span]:text-inherit" />
         </p>
       </div>
       {action ? (
         <button
           type="button"
           onClick={onAction}
-          className="shrink-0 self-start font-sans text-[12px] font-normal uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] underline decoration-[#FDFDFF]/70 underline-offset-4 transition-opacity hover:opacity-80 md:self-auto md:text-[14px]"
+          className="shrink-0 self-start font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] underline decoration-[#E4E4E7]/70 underline-offset-4 transition-opacity hover:opacity-80 md:self-auto md:text-[14px]"
         >
           {action}
         </button>
@@ -132,15 +132,15 @@ export function DashboardStatList({ items, className }: DashboardStatListProps) 
         >
           <span className="inline-flex min-w-0 items-center gap-2.5">
             {item.icon ? (
-              <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] bg-[#2A2A2A]">
+              <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] bg-[#18181B]">
                 {item.icon}
               </span>
             ) : null}
-            <span className="truncate font-sans text-[12px] font-normal uppercase leading-snug tracking-[-0.02em] text-[#959597] md:text-[13px]">
+            <span className="truncate font-sans text-[13px] font-normal uppercase leading-snug text-[#71717B] md:text-[13px]">
               {item.label}
             </span>
           </span>
-          <span className="shrink-0 font-sans text-[12px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[14px]">
+          <span className="shrink-0 font-sans text-[13px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[14px]">
             {item.value}
           </span>
         </li>

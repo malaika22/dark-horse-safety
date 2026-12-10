@@ -32,14 +32,14 @@ function statusTone(v?: string | null) {
   if (s.includes("UNDER") || s.includes("OVER"))
     return "border-[#B84A4A] text-[#E86A6A]";
   if (s.includes("MISSING")) return "border-[#C47A3A] text-[#E8A05C]";
-  return "border-[#3E3E3E] text-[#959597]";
+  return "border-[#27272A] text-[#71717B]";
 }
 
 function nsTone(v?: string | null) {
   const s = (v ?? "").toUpperCase();
   if (s.includes("MATCHED")) return "border-[#3D8B6E] text-[#5ECF8E]";
   if (s.includes("NEEDED")) return "bg-[#3A3218] text-[#E8C547]";
-  return "text-[#6F6F72]";
+  return "text-[#71717B]";
 }
 
 const EMPTY_KPI: BillingKpi = {
@@ -128,20 +128,20 @@ export function BillingReconciliationPage() {
         header: "WO Number",
         cell: (row) => (
           <div className="space-y-0.5">
-            <p className="font-sans text-[11px] uppercase text-[#6F6F72]">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
               {row.workOrderYear ?? "2026"}
             </p>
             {row.workOrderId ? (
               <Link
                 href={`/operations/billing/${row.id}`}
-                className="font-sans text-[12px] uppercase text-[#8B9BB4] underline"
+                className="font-sans text-[13px] uppercase text-[#A1A1AA] underline"
               >
                 {row.workOrderCode}
               </Link>
             ) : (
               <Link
                 href={`/operations/billing/${row.id}`}
-                className="font-sans text-[12px] uppercase text-[#8B9BB4] underline"
+                className="font-sans text-[13px] uppercase text-[#A1A1AA] underline"
               >
                 {row.code}
               </Link>
@@ -154,13 +154,13 @@ export function BillingReconciliationPage() {
         header: "Sales Ticket",
         cell: (row) =>
           row.stMissing ? (
-            <span className="rounded-full bg-[#3A1C1C] px-2 py-0.5 font-sans text-[10px] uppercase text-[#E86A6A]">
+            <span className="rounded-full bg-[#3A1C1C] px-2 py-0.5 font-sans text-[12px] uppercase text-[#E86A6A]">
               Missing
             </span>
           ) : (
             <Link
               href={`/operations/sales-tickets/${row.id}`}
-              className="font-sans text-[12px] uppercase text-[#8B9BB4] underline"
+              className="font-sans text-[13px] uppercase text-[#A1A1AA] underline"
             >
               {row.code}
             </Link>
@@ -170,7 +170,7 @@ export function BillingReconciliationPage() {
         id: "sub",
         header: "Submitted By",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.submittedBy ?? row.customerName}
           </span>
         ),
@@ -180,10 +180,10 @@ export function BillingReconciliationPage() {
         header: "Employs",
         cell: (row) => (
           <div className="space-y-0.5">
-            <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+            <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
               {row.employsName ?? row.employs}
             </p>
-            <p className="font-sans text-[11px] uppercase text-[#6F6F72]">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
               {row.employsCompany}
             </p>
           </div>
@@ -193,7 +193,7 @@ export function BillingReconciliationPage() {
         id: "worked",
         header: "Worked",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.workedLabel ?? `${row.workedHours.toFixed(1)}H`}
           </span>
         ),
@@ -202,7 +202,7 @@ export function BillingReconciliationPage() {
         id: "billed",
         header: "Billed",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.billedLabel ?? `${row.billedHours.toFixed(1)}H`}
           </span>
         ),
@@ -213,7 +213,7 @@ export function BillingReconciliationPage() {
         cell: (row) => (
           <span
             className={cn(
-              "font-sans text-[12px] uppercase",
+              "font-sans text-[13px] uppercase",
               row.deltaHours < 0 ? "text-[#E86A6A]" : "text-[#C8C8C8]",
             )}
           >
@@ -227,11 +227,11 @@ export function BillingReconciliationPage() {
         header: "NetSuite",
         cell: (row) =>
           row.netsuiteStatus === "—" ? (
-            <span className="font-sans text-[12px] text-[#6F6F72]">—</span>
+            <span className="font-sans text-[13px] text-[#71717B]">—</span>
           ) : (
             <span
               className={cn(
-                "inline-flex rounded-md border px-2 py-1 font-sans text-[10px] uppercase",
+                "inline-flex rounded-md border-[0.5px] px-2 py-1 font-sans text-[12px] uppercase",
                 nsTone(row.netsuiteStatus),
               )}
             >
@@ -245,7 +245,7 @@ export function BillingReconciliationPage() {
         cell: (row) => (
           <span
             className={cn(
-              "inline-flex rounded-md border px-2 py-1 font-sans text-[10px] uppercase",
+              "inline-flex rounded-md border-[0.5px] px-2 py-1 font-sans text-[12px] uppercase",
               statusTone(row.reconciliationLabel),
             )}
           >
@@ -262,14 +262,14 @@ export function BillingReconciliationPage() {
     return <OpsLoadFailedState description={error} onRetry={load} />;
   if (items.length === 0) {
     return (
-      <div className="bg-shell p-3 sm:p-6">
+      <div className="bg-[#09090B] p-5">
         <OpsNoVariancesState />
       </div>
     );
   }
 
   return (
-    <div className="space-y-4 bg-shell p-3 sm:p-6">
+    <div className="space-y-5 bg-[#09090B] p-5">
       <DashboardStatGrid>
         <DashboardStatRow>
           <DashboardStatCell

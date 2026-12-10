@@ -253,23 +253,23 @@ function KpiCard({
   progressColor?: string;
 }) {
   return (
-    <div className="rounded-xl border border-[#2D2D30] bg-[#121212] p-4">
+    <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] p-4">
       <div className="flex items-start justify-between gap-3">
-        <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+        <p className="font-sans text-[12px] uppercase text-[#71717B]">
           {title}
         </p>
-        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[#2A2A2A] text-[#FDFDFF]">
+        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[#18181B] text-[#E4E4E7]">
           {icon}
         </span>
       </div>
-      <p className="mt-5 font-sans text-[28px] font-[590] uppercase leading-none tracking-[-0.03em] text-[#FDFDFF]">
+      <p className="mt-5 font-sans text-[28px] font-[590] uppercase leading-none tracking-[-0.03em] text-[#E4E4E7]">
         {value}
       </p>
-      <div className="mt-2 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+      <div className="mt-2 font-sans text-[12px] uppercase text-[#71717B]">
         {meta}
       </div>
       {progressPct != null ? (
-        <div className="mt-3 h-[4px] w-full overflow-hidden rounded-full bg-[#2A2A2A]">
+        <div className="mt-3 h-[4px] w-full overflow-hidden rounded-full bg-[#18181B]">
           <div
             className="h-full rounded-full transition-[width]"
             style={{
@@ -293,13 +293,13 @@ function Panel({
   children: React.ReactNode;
 }) {
   return (
-    <section className="overflow-hidden rounded-xl border border-[#2D2D30] bg-[#121212]">
-      <div className="flex flex-col gap-1 border-b border-[#2D2D30] px-4 py-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:px-5">
-        <div className="min-w-0 font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+    <section className="overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B]">
+      <div className="flex flex-col gap-1 border-b-[0.5px] border-[#27272A] px-4 py-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:px-5">
+        <div className="min-w-0 font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
           {title}
         </div>
         {trailing ? (
-          <div className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+          <div className="font-sans text-[12px] uppercase text-[#71717B]">
             {trailing}
           </div>
         ) : null}
@@ -360,7 +360,7 @@ export function CrmRepDashboardPage() {
 
   if (error && !data) {
     return (
-      <div className="bg-shell p-3 sm:p-5">
+      <div className="bg-shell p-5">
         <CrmLoadFailedState
           description={error}
           onRetry={() => setReloadKey((k) => k + 1)}
@@ -383,7 +383,7 @@ export function CrmRepDashboardPage() {
   };
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-5">
+    <div className="space-y-5 overflow-x-hidden bg-shell p-5">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <KpiCard
           title="My Pipeline"
@@ -439,7 +439,7 @@ export function CrmRepDashboardPage() {
           ref={rangeRef}
           type="button"
           onClick={() => setRangeOpen((v) => !v)}
-          className="inline-flex h-9 max-w-full items-center gap-2 truncate rounded-lg border border-[#3E3E3E] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] hover:bg-[#222]"
+          className="inline-flex h-9 max-w-full items-center gap-2 truncate rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#27272A]"
         >
           <span className="min-w-0 truncate">{formatRangeLabel(from, to)}</span>
           <ChevronDown />
@@ -462,7 +462,7 @@ export function CrmRepDashboardPage() {
           <span>
             Team Leaderboard
             {data.rank ? (
-              <span className="text-[#959597]">
+              <span className="text-[#71717B]">
                 {" "}
                 — You&apos;re Ranked #{data.rank}
               </span>
@@ -479,7 +479,7 @@ export function CrmRepDashboardPage() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] border-collapse text-left">
               <thead>
-                <tr className="border-b border-[#2D2D30]">
+                <tr className="border-b-[0.5px] border-[#27272A]">
                   {[
                     "Rep",
                     "Activities",
@@ -491,7 +491,7 @@ export function CrmRepDashboardPage() {
                   ].map((h) => (
                     <th
                       key={h}
-                      className="px-4 py-3 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#959597] sm:px-5"
+                      className="px-4 py-3 font-sans text-[12px] font-normal uppercase text-[#71717B] sm:px-5"
                     >
                       {h}
                     </th>
@@ -506,36 +506,36 @@ export function CrmRepDashboardPage() {
                     <tr
                       key={row.id}
                       className={cn(
-                        "border-b border-[#2D2D30] last:border-b-0",
+                        "border-b-[0.5px] border-[#27272A] last:border-b-0",
                         isMe && "bg-[#14352C]/70",
                       )}
                     >
                       <td
                         className={cn(
-                          "px-4 py-3.5 font-sans text-[12px] uppercase tracking-[-0.02em] sm:px-5",
-                          isMe ? "font-[510] text-[#4ADE80]" : "text-[#FDFDFF]",
+                          "px-4 py-3.5 font-sans text-[13px] uppercase sm:px-5",
+                          isMe ? "font-normal text-[#4ADE80]" : "text-[#E4E4E7]",
                         )}
                       >
                         {row.name}
                         {isMe ? " — You" : ""}
                       </td>
-                      <td className="px-4 py-3.5 font-sans text-[12px] uppercase tabular-nums text-[#FDFDFF] sm:px-5">
+                      <td className="px-4 py-3.5 font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7] sm:px-5">
                         {row.activities}
                       </td>
-                      <td className="px-4 py-3.5 font-sans text-[12px] uppercase tabular-nums text-[#FDFDFF] sm:px-5">
+                      <td className="px-4 py-3.5 font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7] sm:px-5">
                         {row.calls}
                       </td>
-                      <td className="px-4 py-3.5 font-sans text-[12px] uppercase tabular-nums text-[#FDFDFF] sm:px-5">
+                      <td className="px-4 py-3.5 font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7] sm:px-5">
                         {row.visits}
                       </td>
-                      <td className="px-4 py-3.5 font-sans text-[12px] uppercase tabular-nums text-[#FDFDFF] sm:px-5">
+                      <td className="px-4 py-3.5 font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7] sm:px-5">
                         {row.quotes}
                       </td>
                       <td className="min-w-[120px] px-4 py-3.5 sm:px-5">
-                        <p className="font-sans text-[12px] uppercase tabular-nums text-[#FDFDFF]">
+                        <p className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
                           {formatPipeline(row.pipeline)}
                         </p>
-                        <div className="mt-2 h-[3px] w-full overflow-hidden rounded-full bg-[#2A2A2A]">
+                        <div className="mt-2 h-[3px] w-full overflow-hidden rounded-full bg-[#18181B]">
                           <div
                             className="h-full rounded-full"
                             style={{
@@ -546,10 +546,10 @@ export function CrmRepDashboardPage() {
                         </div>
                       </td>
                       <td className="min-w-[100px] px-4 py-3.5 sm:px-5">
-                        <p className="font-sans text-[12px] uppercase tabular-nums text-[#FDFDFF]">
+                        <p className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
                           {row.eodPct}%
                         </p>
-                        <div className="mt-2 h-[3px] w-full overflow-hidden rounded-full bg-[#2A2A2A]">
+                        <div className="mt-2 h-[3px] w-full overflow-hidden rounded-full bg-[#18181B]">
                           <div
                             className="h-full rounded-full"
                             style={{
@@ -573,7 +573,7 @@ export function CrmRepDashboardPage() {
           title={
             <span>
               My Tasks
-              <span className="text-[#959597]">
+              <span className="text-[#71717B]">
                 {" "}
                 — {data.kpis.tasksToday} Today — {data.kpis.overdue} Overdue
               </span>
@@ -582,26 +582,26 @@ export function CrmRepDashboardPage() {
         >
           <div className="space-y-4 p-4 sm:p-5">
             <div>
-              <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 Today
               </p>
               {data.tasks.today.length === 0 ? (
-                <p className="mt-2 font-sans text-[12px] uppercase text-[#959597]">
+                <p className="mt-2 font-sans text-[13px] uppercase text-[#71717B]">
                   No tasks due today
                 </p>
               ) : (
-                <ul className="mt-2 divide-y divide-[#2D2D30]">
+                <ul className="mt-2 divide-y divide-[#27272A]">
                   {data.tasks.today.map((t) => (
                     <li key={t.id}>
                       <Link
                         href={`/crm/sales/${t.id}`}
                         className="flex items-center justify-between gap-3 py-2.5 transition-opacity hover:opacity-80"
                       >
-                        <span className="min-w-0 truncate font-sans text-[12px] uppercase text-[#FDFDFF]">
+                        <span className="min-w-0 truncate font-sans text-[13px] uppercase text-[#E4E4E7]">
                           {t.title}
                           {t.customer ? ` — ${t.customer}` : ""}
                         </span>
-                        <span className="shrink-0 font-sans text-[11px] uppercase tabular-nums text-[#959597]">
+                        <span className="shrink-0 font-sans text-[12px] uppercase tabular-nums text-[#71717B]">
                           {formatClock(t.dueAt)}
                         </span>
                       </Link>
@@ -611,26 +611,26 @@ export function CrmRepDashboardPage() {
               )}
             </div>
             <div>
-              <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#FF8F9B]">
+              <p className="font-sans text-[12px] uppercase text-[#FF8F9B]">
                 Overdue
               </p>
               {data.tasks.overdue.length === 0 ? (
-                <p className="mt-2 font-sans text-[12px] uppercase text-[#959597]">
+                <p className="mt-2 font-sans text-[13px] uppercase text-[#71717B]">
                   No overdue tasks
                 </p>
               ) : (
-                <ul className="mt-2 divide-y divide-[#2D2D30]">
+                <ul className="mt-2 divide-y divide-[#27272A]">
                   {data.tasks.overdue.map((t) => (
                     <li key={t.id}>
                       <Link
                         href={`/crm/sales/${t.id}`}
                         className="flex items-center justify-between gap-3 py-2.5 transition-opacity hover:opacity-80"
                       >
-                        <span className="min-w-0 truncate font-sans text-[12px] uppercase text-[#FF8F9B]">
+                        <span className="min-w-0 truncate font-sans text-[13px] uppercase text-[#FF8F9B]">
                           {t.title}
                           {t.customer ? ` — ${t.customer}` : ""}
                         </span>
-                        <span className="shrink-0 font-sans text-[11px] uppercase tabular-nums text-[#FF8F9B]">
+                        <span className="shrink-0 font-sans text-[12px] uppercase tabular-nums text-[#FF8F9B]">
                           Due {formatShortDate(t.dueAt)}
                         </span>
                       </Link>
@@ -646,7 +646,7 @@ export function CrmRepDashboardPage() {
           title={
             <span>
               My Calendar
-              <span className="text-[#959597]"> — Today — {todayLabel}</span>
+              <span className="text-[#71717B]"> — Today — {todayLabel}</span>
             </span>
           }
         >
@@ -658,7 +658,7 @@ export function CrmRepDashboardPage() {
                 onAdd={() => router.push("/crm/sales/new")}
               />
             ) : (
-              <ul className="divide-y divide-[#2D2D30]">
+              <ul className="divide-y divide-[#27272A]">
                 {data.calendar.map((item) => {
                   const kind = calendarKind(item.type, item.hasFollowUp);
                   return (
@@ -667,18 +667,18 @@ export function CrmRepDashboardPage() {
                         href={`/crm/sales/${item.id}`}
                         className="flex flex-wrap items-center gap-3 py-2.5 transition-opacity hover:opacity-80"
                       >
-                        <span className="w-[4.5rem] shrink-0 font-sans text-[11px] uppercase tabular-nums text-[#959597]">
+                        <span className="w-[4.5rem] shrink-0 font-sans text-[12px] uppercase tabular-nums text-[#71717B]">
                           {formatClockLong(item.activityAt)}
                         </span>
                         <span
                           className={cn(
-                            "inline-flex rounded-full px-2 py-0.5 font-sans text-[10px] font-[510] uppercase tracking-[-0.02em]",
+                            "inline-flex rounded-full px-2 py-0.5 font-sans text-[12px] font-normal uppercase",
                             kindBadgeClass(kind),
                           )}
                         >
                           {kind}
                         </span>
-                        <span className="min-w-0 truncate font-sans text-[12px] uppercase text-[#FDFDFF]">
+                        <span className="min-w-0 truncate font-sans text-[13px] uppercase text-[#E4E4E7]">
                           {item.customer ?? item.subject ?? item.type}
                         </span>
                       </Link>
@@ -691,7 +691,7 @@ export function CrmRepDashboardPage() {
         </Panel>
 
         <Panel title="My Expenses">
-          <div className="divide-y divide-[#2D2D30] px-4 sm:px-5">
+          <div className="divide-y divide-[#27272A] px-4 sm:px-5">
             {[
               {
                 label: "Submitted This Cycle",
@@ -710,10 +710,10 @@ export function CrmRepDashboardPage() {
                 key={row.label}
                 className="flex items-center justify-between gap-3 py-3.5"
               >
-                <span className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">
+                <span className="font-sans text-[13px] uppercase text-[#71717B]">
                   {row.label}
                 </span>
-                <span className="font-sans text-[12px] font-[510] uppercase tabular-nums tracking-[-0.02em] text-[#FDFDFF]">
+                <span className="font-sans text-[13px] font-normal uppercase tabular-nums text-[#E4E4E7]">
                   {row.value}
                 </span>
               </div>
@@ -726,7 +726,7 @@ export function CrmRepDashboardPage() {
         title={
           <span>
             My Accounts
-            <span className="text-[#959597]">
+            <span className="text-[#71717B]">
               {" "}
               — {data.accounts.length} Accounts Assigned To You
             </span>
@@ -745,12 +745,12 @@ export function CrmRepDashboardPage() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px] border-collapse text-left">
               <thead>
-                <tr className="border-b border-[#2D2D30]">
+                <tr className="border-b-[0.5px] border-[#27272A]">
                   {["Account", "Status", "Pipeline", "Last Activity"].map(
                     (h) => (
                       <th
                         key={h}
-                        className="px-4 py-3 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#959597] sm:px-5"
+                        className="px-4 py-3 font-sans text-[12px] font-normal uppercase text-[#71717B] sm:px-5"
                       >
                         {h}
                       </th>
@@ -762,10 +762,10 @@ export function CrmRepDashboardPage() {
                 {data.accounts.map((row) => (
                   <tr
                     key={row.id}
-                    className="cursor-pointer border-b border-[#2D2D30] last:border-b-0 hover:bg-white/[0.02]"
+                    className="cursor-pointer border-b-[0.5px] border-[#27272A] last:border-b-0 hover:bg-white/[0.02]"
                     onClick={() => router.push(`/crm/accounts/${row.id}`)}
                   >
-                    <td className="px-4 py-3.5 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] sm:px-5">
+                    <td className="px-4 py-3.5 font-sans text-[13px] uppercase text-[#E4E4E7] sm:px-5">
                       {row.name}
                     </td>
                     <td className="px-4 py-3.5 sm:px-5">
@@ -776,10 +776,10 @@ export function CrmRepDashboardPage() {
                         {accountStatusLabel(row.status)}
                       </DashboardBadge>
                     </td>
-                    <td className="px-4 py-3.5 font-sans text-[12px] uppercase tabular-nums text-[#FDFDFF] sm:px-5">
+                    <td className="px-4 py-3.5 font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7] sm:px-5">
                       {formatPipeline(row.pipeline)}
                     </td>
-                    <td className="px-4 py-3.5 font-sans text-[12px] uppercase tabular-nums text-[#959597] sm:px-5">
+                    <td className="px-4 py-3.5 font-sans text-[13px] uppercase tabular-nums text-[#71717B] sm:px-5">
                       {formatShortDate(row.lastActivityAt)}
                     </td>
                   </tr>

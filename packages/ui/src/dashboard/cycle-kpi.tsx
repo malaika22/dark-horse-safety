@@ -14,7 +14,7 @@ function CycleKpiIcon({
   name: CycleKpiIconName;
   className?: string;
 }) {
-  const iconClass = cn("h-5 w-5 shrink-0 text-[#959597]", className);
+  const iconClass = cn("h-5 w-5 shrink-0 text-[#71717B]", className);
 
   switch (name) {
     case "unbilled":
@@ -151,37 +151,37 @@ export function DashboardCycleKpiCard({
   return (
     <div
       className={cn(
-        "flex min-w-0 flex-col rounded-lg border border-[#2D2D30] bg-[#1A1A1A] p-3.5 sm:p-4",
+        "flex min-w-0 flex-col rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-3.5 sm:p-4",
         className,
       )}
     >
       <div className="flex items-start justify-between gap-3">
         <p
           title={title}
-          className="min-w-0 flex-1 truncate font-sans text-[12px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[13px]"
+          className="min-w-0 flex-1 truncate font-sans text-[13px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]"
         >
           {title}
         </p>
         <CycleKpiIcon name={icon} />
       </div>
 
-      <p className="mt-3 font-sans text-[28px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[32px]">
+      <p className="mt-3 font-sans text-[28px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[32px]">
         {value}
       </p>
 
       <p
         title={metaText}
-        className="mt-2.5 truncate font-sans text-[12px] font-normal uppercase leading-none tracking-[-0.02em] md:text-[13px]"
+        className="mt-2.5 truncate font-sans text-[13px] font-normal uppercase leading-none md:text-[13px]"
       >
         {metaHighlight ? (
           <>
             {metaPrefix ? (
-              <span className="text-[#959597]">{metaPrefix}</span>
+              <span className="text-[#71717B]">{metaPrefix}</span>
             ) : null}
             <span className="text-[#22C55E]">{metaHighlight}</span>
           </>
         ) : (
-          <span className="text-[#959597]">{meta}</span>
+          <span className="text-[#71717B]">{meta}</span>
         )}
       </p>
     </div>

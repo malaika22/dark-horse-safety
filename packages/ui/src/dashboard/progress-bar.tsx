@@ -27,14 +27,14 @@ export function DashboardSegmentedProgress({
       {label || sublabel ? (
         <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1.5">
           {label ? (
-            <span className="font-sans text-[12px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[14px]">
+            <span className="font-sans text-[13px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[14px]">
               {label}
             </span>
           ) : (
             <span />
           )}
           {sublabel ? (
-            <span className="min-w-0 break-words text-right font-sans text-[11px] font-normal uppercase leading-snug tracking-[-0.02em] text-[#959597] md:text-[12px] md:leading-none">
+            <span className="min-w-0 break-words text-right font-sans text-[12px] font-normal uppercase leading-snug text-[#71717B] md:text-[13px] md:leading-none">
               {sublabel}
             </span>
           ) : null}
@@ -61,14 +61,14 @@ export function DashboardSegmentedProgress({
       </div>
 
       {startLabel || todayLabel || endLabel ? (
-        <div className="mt-2.5 flex justify-between gap-2 font-sans text-[10px] font-normal uppercase leading-none tracking-[-0.02em] sm:text-[11px]">
-          <span className="min-w-0 truncate text-[#959597]">{startLabel}</span>
+        <div className="mt-2.5 flex justify-between gap-2 font-sans text-[12px] font-normal uppercase leading-none sm:text-[12px]">
+          <span className="min-w-0 truncate text-[#71717B]">{startLabel}</span>
           {todayLabel ? (
             <span className="shrink-0 text-[#22C55E]">{todayLabel}</span>
           ) : (
             <span />
           )}
-          <span className="min-w-0 truncate text-right text-[#959597]">{endLabel}</span>
+          <span className="min-w-0 truncate text-right text-[#71717B]">{endLabel}</span>
         </div>
       ) : null}
     </div>
@@ -135,14 +135,14 @@ export function DashboardWorkloadBar({
             : null}
         </div>
         {trailingLabel ? (
-          <span className="shrink-0 font-sans text-[10px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[11px]">
+          <span className="shrink-0 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[12px]">
             {trailingLabel}
           </span>
         ) : null}
       </div>
       <div
         className={cn(
-          "mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 font-sans text-[10px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[11px]",
+          "mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[12px]",
           showTotal && "justify-between",
         )}
       >
@@ -162,7 +162,7 @@ export function DashboardWorkloadBar({
           ))}
         </div>
         {showTotal ? (
-          <span className="shrink-0 text-[#959597]">
+          <span className="shrink-0 text-[#71717B]">
             {total} total
           </span>
         ) : null}
@@ -192,7 +192,7 @@ export function DashboardProgressBar({
   return (
     <div className={className}>
       {label || sublabel ? (
-        <div className="mb-2 flex justify-between text-[10px] font-semibold uppercase tracking-[0.08em] text-foreground-muted">
+        <div className="mb-2 flex justify-between text-[12px] font-semibold uppercase tracking-[0.08em] text-foreground-muted">
           {label ? <span>{label}</span> : <span />}
           {sublabel ? <span>{sublabel}</span> : null}
         </div>
@@ -234,7 +234,7 @@ export function DashboardTimeline({
           style={{ left: `${progressPct}%` }}
         />
       </div>
-      <div className="mt-2 flex justify-between text-[9px] font-bold uppercase tracking-[0.08em] text-foreground-subtle">
+      <div className="mt-2 flex justify-between text-[12px] font-bold uppercase tracking-[0.08em] text-foreground-subtle">
         <span>{start}</span>
         <span className="text-emerald-300">{today}</span>
         <span>{end}</span>

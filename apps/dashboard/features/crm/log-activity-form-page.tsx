@@ -312,7 +312,7 @@ export function LogActivityFormPage({
 
   if (!ready) {
     return (
-      <div className="bg-shell p-6 font-sans text-sm text-[#959597]">
+      <div className="bg-shell p-6 font-sans text-sm text-[#71717B]">
         Loading activity…
       </div>
     );
@@ -364,7 +364,7 @@ export function LogActivityFormPage({
                     placeholder="Select duration"
                     emptyMessage="No durations found"
                   />
-                  <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     Options:{" "}
                     {durationOptions.length
                       ? durationOptions.map((o) => o.label).join(" · ")
@@ -405,28 +405,28 @@ export function LogActivityFormPage({
                     }
                     emptyMessage="No locations for this customer"
                   />
-                  <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     This customer&apos;s locations only.
                   </p>
                 </div>
               </DashboardFormGrid>
 
               <div className="space-y-2">
-                  <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+                  <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
                     Attendees
                   </span>
                   <div className="flex flex-wrap items-center gap-2">
                     {attendees.map((a) => (
                       <span
                         key={a.id}
-                        className="inline-flex items-center gap-1.5 rounded-md border border-[#3E3E3E] bg-[#2A2A2A] px-2.5 py-1.5 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]"
+                        className="inline-flex items-center gap-1.5 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2.5 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]"
                       >
                         {a.label}
                         <button
                           type="button"
                           aria-label={`Remove ${a.label}`}
                           onClick={() => removeAttendee(a.id)}
-                          className="text-[#959597] hover:text-[#FDFDFF]"
+                          className="text-[#71717B] hover:text-[#E4E4E7]"
                         >
                           ×
                         </button>
@@ -436,7 +436,7 @@ export function LogActivityFormPage({
                       type="button"
                       onClick={() => setAddingAttendee((v) => !v)}
                       disabled={!customerId}
-                      className="inline-flex items-center rounded-md border border-dashed border-[#3E3E3E] px-2.5 py-1.5 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] hover:border-[#5A5A5A] hover:text-[#FDFDFF] disabled:opacity-40"
+                      className="inline-flex items-center rounded-md border-[0.5px] border-dashed border-[#27272A] px-2.5 py-1.5 font-sans text-[12px] uppercase text-[#71717B] hover:border-[#3F3F46] hover:text-[#E4E4E7] disabled:opacity-40"
                     >
                       + Add attendee
                     </button>
@@ -449,22 +449,22 @@ export function LogActivityFormPage({
                             key={`${a.kind}-${a.id}`}
                             type="button"
                             onClick={() => addAttendee(a.id)}
-                            className="rounded-md border border-[#3E3E3E] bg-[#2A2A2A] px-2.5 py-1.5 font-sans text-[11px] uppercase text-[#FDFDFF] hover:bg-white/5"
+                            className="rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2.5 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#27272A]"
                           >
                             {a.label}
-                            <span className="ml-1 text-[#6F6F72]">
+                            <span className="ml-1 text-[#71717B]">
                               · {a.kind === "user" ? "DH" : "Customer"}
                             </span>
                           </button>
                         ))
                       ) : (
-                        <p className="font-sans text-[10px] uppercase text-[#6F6F72]">
+                        <p className="font-sans text-[12px] uppercase text-[#71717B]">
                           No more attendees available for this customer.
                         </p>
                       )}
                     </div>
                   ) : null}
-                  <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     Shown for meetings. Add anyone from this customer or Dark
                     Horse who was present.
                   </p>

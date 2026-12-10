@@ -200,8 +200,8 @@ export function TimeEditRequestsPage() {
 
   if (error) {
     return (
-      <div className="space-y-3 bg-shell p-3 sm:p-6">
-        <p className="font-sans text-[12px] uppercase text-[#FF6B6B]">{error}</p>
+      <div className="space-y-5 bg-[#09090B] p-5">
+        <p className="font-sans text-[13px] uppercase text-[#FF6B6B]">{error}</p>
         <DashboardToolbarButton onClick={() => setReloadKey((k) => k + 1)}>
           Retry
         </DashboardToolbarButton>
@@ -211,7 +211,7 @@ export function TimeEditRequestsPage() {
 
   return (
     <>
-      <div className="space-y-4 bg-shell p-3 sm:p-6">
+      <div className="space-y-5 bg-[#09090B] p-5">
         <DashboardStatGrid>
           <DashboardStatRow>
             <DashboardStatCell
@@ -236,15 +236,15 @@ export function TimeEditRequestsPage() {
         </DashboardStatGrid>
 
         <div className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
-          <div className="overflow-hidden rounded-xl bg-panel">
+          <div className="overflow-hidden rounded-lg bg-panel">
             <div className="px-4 pb-1 pt-4 sm:px-5">
-              <p className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+              <p className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
                 Requests ({rows.length})
               </p>
             </div>
             <ul className="px-2 pb-3 sm:px-3">
               {rows.length === 0 ? (
-                <li className="px-3 py-8 text-center font-sans text-[11px] uppercase text-[#959597]">
+                <li className="px-3 py-8 text-center font-sans text-[12px] uppercase text-[#71717B]">
                   No open requests
                 </li>
               ) : (
@@ -256,35 +256,35 @@ export function TimeEditRequestsPage() {
                         type="button"
                         onClick={() => setSelectedId(row.id)}
                         className={cn(
-                          "mt-2 w-full rounded-lg border px-3 py-3 text-left transition-colors",
+                          "mt-2 w-full rounded-lg border-[0.5px] px-3 py-3 text-left transition-colors",
                           active
-                            ? "border-[#3B82F6] bg-[#1A1A1A]"
-                            : "border-transparent bg-transparent hover:bg-[#1A1A1A]",
+                            ? "border-[#3B82F6] bg-[#18181B]"
+                            : "border-transparent bg-transparent hover:bg-[#18181B]",
                         )}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <p className="font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                            <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
                               {row.technician.name}
                             </p>
-                            <p className="mt-1 font-sans text-[10px] uppercase text-[#959597]">
+                            <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                               {row.dateLabel}
                             </p>
                           </div>
                           <div className="shrink-0 text-right">
-                            <p className="font-sans text-[11px] font-[510] uppercase text-[#FDFDFF]">
+                            <p className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
                               {isLockedOverride(row)
                                 ? "Override Req."
                                 : row.deltaLabel}
                             </p>
-                            <p className="mt-1 font-sans text-[9px] uppercase text-[#6B6B6B]">
+                            <p className="mt-1 font-sans text-[12px] uppercase text-[#6B6B6B]">
                               {row.relativeTime ?? "—"}
                             </p>
                           </div>
                         </div>
                         <span
                           className={cn(
-                            "mt-2 inline-flex rounded-full px-2 py-0.5 font-sans text-[9px] font-[510] uppercase",
+                            "mt-2 inline-flex rounded-full px-2 py-0.5 font-sans text-[12px] font-normal uppercase",
                             typeBadgeClass(row.type),
                           )}
                         >
@@ -298,15 +298,15 @@ export function TimeEditRequestsPage() {
             </ul>
           </div>
 
-          <div className="overflow-hidden rounded-xl bg-panel">
+          <div className="overflow-hidden rounded-lg bg-panel">
             {selected ? (
               <div className="flex h-full flex-col px-4 py-4 sm:px-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <h2 className="font-sans text-[18px] font-[590] uppercase tracking-[-0.03em] text-[#FDFDFF]">
+                    <h2 className="font-sans text-[18px] font-[590] uppercase tracking-[-0.03em] text-[#E4E4E7]">
                       {selected.technician.name}
                     </h2>
-                    <p className="mt-1 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+                    <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                       {[
                         selected.workOrderCode,
                         selected.dateLabel,
@@ -318,7 +318,7 @@ export function TimeEditRequestsPage() {
                   </div>
                   <span
                     className={cn(
-                      "rounded-full px-2.5 py-1 font-sans text-[9px] font-[510] uppercase",
+                      "rounded-full px-2.5 py-1 font-sans text-[12px] font-normal uppercase",
                       typeBadgeClass(selected.type),
                     )}
                   >
@@ -327,79 +327,79 @@ export function TimeEditRequestsPage() {
                 </div>
 
                 {locked ? (
-                  <div className="mt-5 grid gap-4 border-y border-[#2D2D30] py-4 sm:grid-cols-3">
+                  <div className="mt-5 grid gap-4 border-y-[0.5px] border-[#27272A] py-4 sm:grid-cols-3">
                     <div>
-                      <p className="font-sans text-[10px] uppercase text-[#959597]">
+                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
                         Original Value
                       </p>
-                      <p className="mt-1.5 font-sans text-[22px] font-[590] uppercase tracking-[-0.03em] text-[#FDFDFF]">
+                      <p className="mt-1.5 font-sans text-[22px] font-[590] uppercase tracking-[-0.03em] text-[#E4E4E7]">
                         {hoursLabel(selected.originalHours)}
                       </p>
-                      <p className="mt-1 font-sans text-[10px] uppercase text-[#6B6B6B]">
+                      <p className="mt-1 font-sans text-[12px] uppercase text-[#6B6B6B]">
                         {selected.payrollCycleLabel ?? "—"}
                       </p>
                     </div>
                     <div>
-                      <p className="font-sans text-[10px] uppercase text-[#959597]">
+                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
                         Requested Value
                       </p>
-                      <p className="mt-1.5 font-sans text-[22px] font-[590] uppercase tracking-[-0.03em] text-[#FDFDFF]">
+                      <p className="mt-1.5 font-sans text-[22px] font-[590] uppercase tracking-[-0.03em] text-[#E4E4E7]">
                         {hoursLabel(selected.requestedHours)}
                       </p>
-                      <p className="mt-1 font-sans text-[10px] uppercase text-[#6B6B6B]">
+                      <p className="mt-1 font-sans text-[12px] uppercase text-[#6B6B6B]">
                         {selected.cycleClosedLabel ?? "—"}
                       </p>
                     </div>
                     <div>
-                      <p className="font-sans text-[10px] uppercase text-[#959597]">
+                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
                         Difference
                       </p>
-                      <p className="mt-1.5 font-sans text-[22px] font-[590] uppercase tracking-[-0.03em] text-[#FDFDFF]">
+                      <p className="mt-1.5 font-sans text-[22px] font-[590] uppercase tracking-[-0.03em] text-[#E4E4E7]">
                         {selected.deltaLabel}
                       </p>
-                      <p className="mt-1 font-sans text-[10px] uppercase text-[#6B6B6B]">
+                      <p className="mt-1 font-sans text-[12px] uppercase text-[#6B6B6B]">
                         {selected.dollarDeltaLabel ?? "—"}
                       </p>
                     </div>
                   </div>
                 ) : (
-                  <div className="mt-5 grid gap-4 border-y border-[#2D2D30] py-4 sm:grid-cols-3">
+                  <div className="mt-5 grid gap-4 border-y-[0.5px] border-[#27272A] py-4 sm:grid-cols-3">
                     <div>
-                      <p className="font-sans text-[10px] uppercase text-[#959597]">
+                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
                         Original Value
                       </p>
-                      <p className="mt-1.5 font-sans text-[13px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                      <p className="mt-1.5 font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
                         {formatRange(
                           selected.originalClockIn,
                           selected.originalClockOut,
                         )}
                       </p>
-                      <p className="mt-1 font-sans text-[10px] uppercase text-[#6B6B6B]">
+                      <p className="mt-1 font-sans text-[12px] uppercase text-[#6B6B6B]">
                         {hoursLabel(selected.originalHours)}
                       </p>
                     </div>
                     <div>
-                      <p className="font-sans text-[10px] uppercase text-[#959597]">
+                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
                         Requested Value
                       </p>
-                      <p className="mt-1.5 font-sans text-[13px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                      <p className="mt-1.5 font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
                         {formatRange(
                           selected.requestedClockIn,
                           selected.requestedClockOut,
                         )}
                       </p>
-                      <p className="mt-1 font-sans text-[10px] uppercase text-[#6B6B6B]">
+                      <p className="mt-1 font-sans text-[12px] uppercase text-[#6B6B6B]">
                         {hoursLabel(selected.requestedHours)}
                       </p>
                     </div>
                     <div>
-                      <p className="font-sans text-[10px] uppercase text-[#959597]">
+                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
                         Difference
                       </p>
-                      <p className="mt-1.5 font-sans text-[20px] font-[590] uppercase tracking-[-0.03em] text-[#FDFDFF]">
+                      <p className="mt-1.5 font-sans text-[20px] font-[590] uppercase tracking-[-0.03em] text-[#E4E4E7]">
                         {selected.deltaLabel}
                       </p>
-                      <p className="mt-1 font-sans text-[10px] uppercase text-[#6B6B6B]">
+                      <p className="mt-1 font-sans text-[12px] uppercase text-[#6B6B6B]">
                         {selected.differenceKind}
                       </p>
                     </div>
@@ -408,11 +408,11 @@ export function TimeEditRequestsPage() {
 
                 <div className="mt-4 space-y-4">
                   <div>
-                    <p className="mb-1.5 font-sans text-[10px] uppercase text-[#959597]">
+                    <p className="mb-1.5 font-sans text-[12px] uppercase text-[#71717B]">
                       Reason from Technician
                     </p>
-                    <div className="rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-3">
-                      <p className="font-sans text-[11px] uppercase leading-relaxed tracking-[-0.02em] text-[#FDFDFF]">
+                    <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-3">
+                      <p className="font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]">
                         {selected.technicianReason ?? "—"}
                       </p>
                     </div>
@@ -420,11 +420,11 @@ export function TimeEditRequestsPage() {
 
                   {locked && selected.auditWarning ? (
                     <div>
-                      <p className="mb-1.5 font-sans text-[10px] uppercase text-[#959597]">
+                      <p className="mb-1.5 font-sans text-[12px] uppercase text-[#71717B]">
                         Audit Warning
                       </p>
-                      <div className="rounded-lg border border-[#7F1D1D] bg-[#2A1212] px-3 py-3">
-                        <p className="font-sans text-[11px] uppercase leading-relaxed tracking-[-0.02em] text-[#F87171]">
+                      <div className="rounded-lg border-[0.5px] border-[#7F1D1D] bg-[#2A1212] px-3 py-3">
+                        <p className="font-sans text-[12px] uppercase leading-relaxed text-[#F87171]">
                           {selected.auditWarning}
                         </p>
                       </div>
@@ -433,11 +433,11 @@ export function TimeEditRequestsPage() {
 
                   {!locked && selected.gpsContext ? (
                     <div>
-                      <p className="mb-1.5 font-sans text-[10px] uppercase text-[#959597]">
+                      <p className="mb-1.5 font-sans text-[12px] uppercase text-[#71717B]">
                         GPS Context
                       </p>
-                      <div className="rounded-lg border border-[#1E3A5F] bg-[#0F1B2D] px-3 py-3">
-                        <p className="font-sans text-[11px] uppercase leading-relaxed tracking-[-0.02em] text-[#93C5FD]">
+                      <div className="rounded-lg border-[0.5px] border-[#1E3A5F] bg-[#0F1B2D] px-3 py-3">
+                        <p className="font-sans text-[12px] uppercase leading-relaxed text-[#93C5FD]">
                           {selected.gpsContext}
                         </p>
                       </div>
@@ -445,7 +445,7 @@ export function TimeEditRequestsPage() {
                   ) : null}
 
                   <div>
-                    <p className="mb-1.5 font-sans text-[10px] uppercase text-[#959597]">
+                    <p className="mb-1.5 font-sans text-[12px] uppercase text-[#71717B]">
                       Admin Note (Optional)
                     </p>
                     <textarea
@@ -453,7 +453,7 @@ export function TimeEditRequestsPage() {
                       onChange={(e) => setAdminNote(e.target.value)}
                       rows={3}
                       placeholder="INTERNAL NOTE FOR THIS REQUEST..."
-                      className="w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2.5 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none placeholder:text-[#6B6B6B]"
+                      className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#6B6B6B]"
                     />
                   </div>
                 </div>
@@ -480,7 +480,7 @@ export function TimeEditRequestsPage() {
                       type="button"
                       disabled={busy}
                       onClick={() => setModal("override")}
-                      className="inline-flex h-8 min-h-8 w-full items-center justify-center rounded-lg bg-[#DC2626] px-4 font-sans text-[12px] font-[510] uppercase leading-none tracking-[-0.02em] text-white transition-opacity disabled:opacity-50 sm:ml-auto sm:w-[min(100%,45%)]"
+                      className="inline-flex h-8 min-h-8 w-full items-center justify-center rounded-lg bg-[#DC2626] px-4 font-sans text-[13px] font-normal uppercase leading-none text-white transition-opacity disabled:opacity-50 sm:ml-auto sm:w-[min(100%,45%)]"
                     >
                       Admin Override
                     </button>
@@ -498,7 +498,7 @@ export function TimeEditRequestsPage() {
               </div>
             ) : (
               <div className="flex min-h-[320px] items-center justify-center px-4 py-8">
-                <p className="font-sans text-[11px] uppercase text-[#959597]">
+                <p className="font-sans text-[12px] uppercase text-[#71717B]">
                   Select a request to review
                 </p>
               </div>

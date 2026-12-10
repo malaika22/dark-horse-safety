@@ -100,10 +100,10 @@ function ActionChip({
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 rounded-md px-2.5 py-1 font-sans text-[10px] font-[510] uppercase tracking-[-0.01em]",
+        "inline-flex shrink-0 rounded-md px-2.5 py-1 font-sans text-[12px] font-normal uppercase tracking-[-0.01em]",
         tone === "renew"
           ? "bg-[#3B2020] text-[#E8A0A0]"
-          : "bg-[#2A2618] text-[#C4A35A]",
+          : "bg-[#2A2618] text-[#CAC897]",
       )}
     >
       {label}
@@ -118,10 +118,10 @@ function EvalBadge({ status }: { status: string }) {
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 rounded-full px-2.5 py-1 font-sans text-[10px] font-[510] uppercase tracking-[-0.01em]",
+        "inline-flex shrink-0 rounded-full px-2.5 py-1 font-sans text-[12px] font-normal uppercase tracking-[-0.01em]",
         submitted
           ? "bg-[#203B2C] text-[#ACEBCE]"
-          : "bg-[#2A2618] text-[#C4A35A]",
+          : "bg-[#2A2618] text-[#CAC897]",
       )}
     >
       {s}
@@ -139,17 +139,17 @@ function WidgetCard({
   footer?: React.ReactNode;
 }) {
   return (
-    <section className="flex min-h-0 flex-col rounded-xl border border-[#2D2D30] bg-panel">
-      <div className="border-b border-[#2A2A2A] px-4 py-3">
+    <section className="flex min-h-0 flex-col rounded-lg border-[0.5px] border-[#27272A] bg-panel">
+      <div className="border-b-[0.5px] border-[#18181B] px-4 py-3">
         <DashboardPanelTitle
           icon="lightning"
           title={title}
-          titleClassName="text-[12px] md:text-[13px]"
+          titleClassName="text-[13px] md:text-[13px]"
         />
       </div>
       <div className="flex-1 px-4 py-2">{children}</div>
       {footer ? (
-        <div className="border-t border-[#2A2A2A] px-4 py-3">{footer}</div>
+        <div className="border-t-[0.5px] border-[#18181B] px-4 py-3">{footer}</div>
       ) : null}
     </section>
   );
@@ -165,13 +165,13 @@ function WidgetRow({
   right?: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 border-b border-[#222] py-3 last:border-b-0">
+    <div className="flex items-center justify-between gap-3 border-b-[0.5px] border-[#27272A] py-3 last:border-b-0">
       <div className="min-w-0 flex-1">
-        <p className="truncate font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+        <p className="truncate font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
           {title}
         </p>
         {subtitle ? (
-          <p className="mt-0.5 truncate font-sans text-[10px] uppercase tracking-[-0.01em] text-[#959597]">
+          <p className="mt-0.5 truncate font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
             {subtitle}
           </p>
         ) : null}
@@ -281,7 +281,7 @@ export function SseProgrammePage() {
   const { kpis, widgets } = dash;
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={3}>
           <DashboardStatCell
@@ -371,16 +371,16 @@ export function SseProgrammePage() {
               </DashboardToolbarButton>
             }
           >
-            <div className="border-b border-[#222] py-3">
-              <p className="font-sans text-[22px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[24px]">
+            <div className="border-b-[0.5px] border-[#27272A] py-3">
+              <p className="font-sans text-[22px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[24px]">
                 {widgets.evaluationsDue.completed} /{" "}
                 {widgets.evaluationsDue.total}
               </p>
-              <p className="mt-1.5 font-sans text-[10px] uppercase text-[#959597]">
+              <p className="mt-1.5 font-sans text-[12px] uppercase text-[#71717B]">
                 {widgets.evaluationsDue.summaryLabel}
               </p>
             </div>
-            <p className="pt-3 pb-1 font-sans text-[10px] uppercase text-[#959597]">
+            <p className="pt-3 pb-1 font-sans text-[12px] uppercase text-[#71717B]">
               {widgets.evaluationsDue.pendingLabel}
             </p>
             {widgets.evaluationsDue.rows.map((row) => (
@@ -447,13 +447,13 @@ export function SseProgrammePage() {
       >
         <div className="space-y-4">
           <label className="block">
-            <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
               Mentor
             </span>
             <select
               value={mentorId}
               onChange={(e) => setMentorId(e.target.value)}
-              className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+              className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
             >
               <option value="">Select mentor</option>
               {employees.map((e) => (
@@ -464,13 +464,13 @@ export function SseProgrammePage() {
             </select>
           </label>
           <label className="block">
-            <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
               Mentee
             </span>
             <select
               value={menteeId}
               onChange={(e) => setMenteeId(e.target.value)}
-              className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+              className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
             >
               <option value="">Select mentee</option>
               {employees.map((e) => (

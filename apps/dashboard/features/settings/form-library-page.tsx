@@ -31,20 +31,20 @@ export function FormLibraryPage() {
 
   return (
     <div className={settingsPageClass}>
-      <section className="rounded-xl border border-white/10 bg-[#1C1C1E] p-4">
+      <section className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4">
         <div className="flex items-center justify-between gap-3">
-          <p className="font-sans text-[13px] font-[590] uppercase text-[#FDFDFF]">Form templates</p>
-          <button type="button" onClick={() => router.push("/settings/forms/builder")} className="rounded-full border border-white/15 px-3 py-1.5 font-sans text-[11px] uppercase text-[#FDFDFF]">New template</button>
+          <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">Form templates</p>
+          <button type="button" onClick={() => router.push("/settings/forms/builder")} className="rounded-[8px] border-[0.5px] border-[#27272A] px-3 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]">New template</button>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
           {TABS.map((tab) => (
-            <Link key={tab.id} href={tab.href} className={cn("rounded-full px-3 py-1 font-sans text-[10px] uppercase", tab.id === "library" ? "bg-white text-black" : "text-[#959597]")}>
+            <Link key={tab.id} href={tab.href} className={cn("rounded-[8px] px-3 py-1 font-sans text-[12px] uppercase", tab.id === "library" ? "bg-white text-black" : "text-[#71717B]")}>
               {tab.label}
             </Link>
           ))}
         </div>
         {summary ? (
-          <div className="mt-4 grid grid-cols-2 divide-x divide-white/10 overflow-hidden rounded-lg border border-white/10 sm:grid-cols-5">
+          <div className="mt-4 grid grid-cols-2 divide-x divide-white/10 overflow-hidden rounded-lg border-[0.5px] border-[#27272A] sm:grid-cols-5">
             <Stat value={summary.activeTemplates} label="Active templates" />
             <Stat value={summary.submissions} label="Submissions" />
             <Stat value={summary.missingRequired} label="Missing required" />
@@ -64,7 +64,7 @@ export function FormLibraryPage() {
                 }
                 setCategory(chip);
               }}
-              className={cn("rounded-full px-3 py-1 font-sans text-[10px] uppercase", category === chip ? "bg-white text-black" : "bg-[#2A2A2C] text-[#C8C8CC]")}
+              className={cn("rounded-[8px] px-3 py-1 font-sans text-[12px] uppercase", category === chip ? "bg-white text-black" : "bg-[#27272A] text-[#E4E4E7]")}
             >
               {chip}
             </button>
@@ -74,12 +74,12 @@ export function FormLibraryPage() {
           {data?.items.map((item) => (
             <button key={item.id} type="button" onClick={() => router.push(formTemplatePath(item.name))} className="text-left">
               {item.image ? (
-                <img src={item.image} alt="" className="h-24 w-full rounded-md border border-white/10 object-cover object-left-top" />
+                <img src={item.image} alt="" className="h-24 w-full rounded-md border-[0.5px] border-[#27272A] object-cover object-left-top" />
               ) : (
                 <FolderIcon />
               )}
-              <p className="mt-2 truncate font-sans text-[12px] font-[590] uppercase text-[#FDFDFF]">{item.name}</p>
-              <p className="font-sans text-[10px] uppercase text-[#959597]">{item.submissions.toLocaleString("en-US")} submissions</p>
+              <p className="mt-2 truncate font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">{item.name}</p>
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">{item.submissions.toLocaleString("en-US")} submissions</p>
             </button>
           ))}
         </div>
@@ -91,8 +91,8 @@ export function FormLibraryPage() {
 function Stat({ value, label }: { value: number; label: string }) {
   return (
     <div className="bg-[#141416] px-4 py-3">
-      <p className="font-sans text-[10px] uppercase tracking-[0.08em] text-[#959597]">{label}</p>
-      <p className="font-sans text-[28px] font-[590] text-[#FDFDFF]">{value}</p>
+      <p className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">{label}</p>
+      <p className="font-sans text-[28px] font-[590] text-[#E4E4E7]">{value}</p>
     </div>
   );
 }
@@ -100,8 +100,8 @@ function Stat({ value, label }: { value: number; label: string }) {
 function FolderIcon() {
   return (
     <svg viewBox="0 0 120 78" className="h-16 w-24" aria-hidden="true">
-      <path d="M8 18h38l8 8h58v44H8V18z" fill="#2A2A2C" stroke="#3A3A3C" />
-      <path d="M8 30h104v40H8V30z" fill="#3A3A3C" />
+      <path d="M8 18h38l8 8h58v44H8V18z" fill="#27272A" stroke="#27272A" />
+      <path d="M8 30h104v40H8V30z" fill="#27272A" />
       <path d="M14 26h28l6 6H14V26z" fill="#4A4A4E" />
     </svg>
   );

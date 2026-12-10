@@ -115,7 +115,7 @@ const INITIAL: WizardState = {
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
   return (
-    <span className="mb-1.5 block font-sans text-[10px] uppercase tracking-[-0.01em] text-[#959597]">
+    <span className="mb-1.5 block font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
       {children}
     </span>
   );
@@ -148,7 +148,7 @@ function TextInput({
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
         className={cn(
-          "h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none placeholder:text-[#5A5A5A]",
+          "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]",
           disabled && "opacity-50",
         )}
       />
@@ -177,7 +177,7 @@ function SelectInput({
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-10 w-full appearance-none rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none"
+        className="h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
       >
         {placeholder ? (
           <option value="">{placeholder}</option>
@@ -208,7 +208,7 @@ function ToggleRow({
   return (
     <div className="min-w-0">
       <FieldLabel>{label}</FieldLabel>
-      <div className="flex h-10 items-center gap-3 rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3">
+      <div className="flex h-10 items-center gap-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3">
         <button
           type="button"
           role="switch"
@@ -216,7 +216,7 @@ function ToggleRow({
           onClick={() => onChange(!checked)}
           className={cn(
             "relative h-6 w-11 shrink-0 rounded-full transition-colors",
-            checked ? "bg-[#22C55E]" : "bg-[#3E3E3E]",
+            checked ? "bg-[#22C55E]" : "bg-[#27272A]",
           )}
         >
           <span
@@ -226,7 +226,7 @@ function ToggleRow({
             )}
           />
         </button>
-        <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+        <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
           {checked ? enabledLabel : disabledLabel}
         </span>
       </div>
@@ -248,16 +248,16 @@ function TagMultiSelect({
   return (
     <div className="min-w-0">
       <FieldLabel>{label}</FieldLabel>
-      <div className="flex min-h-10 flex-wrap items-center gap-2 rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-2 py-1.5">
+      <div className="flex min-h-10 flex-wrap items-center gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-2 py-1.5">
         {values.map((v) => (
           <button
             key={v}
             type="button"
             onClick={() => onChange(values.filter((x) => x !== v))}
-            className="inline-flex items-center gap-1.5 rounded-md bg-[#2A2A2A] px-2 py-1 font-sans text-[10px] uppercase tracking-[-0.01em] text-[#FDFDFF]"
+            className="inline-flex items-center gap-1.5 rounded-md bg-[#18181B] px-2 py-1 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#E4E4E7]"
           >
             {v}
-            <span aria-hidden className="text-[#959597]">
+            <span aria-hidden className="text-[#71717B]">
               ×
             </span>
           </button>
@@ -269,7 +269,7 @@ function TagMultiSelect({
             if (!next || values.includes(next)) return;
             onChange([...values, next]);
           }}
-          className="h-7 min-w-[120px] flex-1 appearance-none border-0 bg-transparent font-sans text-[11px] uppercase text-[#959597] outline-none"
+          className="h-7 min-w-[120px] flex-1 appearance-none border-0 bg-transparent font-sans text-[12px] uppercase text-[#71717B] outline-none"
         >
           <option value="">Add…</option>
           {options
@@ -313,12 +313,12 @@ function Stepper({
             >
               <span
                 className={cn(
-                  "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-sans text-[12px] font-[590] leading-none",
-                  done && "bg-[#1B3D2F] text-[#FDFDFF]",
-                  active && "bg-[#FDFDFF] text-[#121212]",
+                  "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-sans text-[13px] font-[590] leading-none",
+                  done && "bg-[#1B3D2F] text-[#E4E4E7]",
+                  active && "bg-[#E4E4E7] text-[#09090B]",
                   !done &&
                     !active &&
-                    "border border-[#3E3E3E] bg-transparent text-[#666666]",
+                    "border-[0.5px] border-[#27272A] bg-transparent text-[#666666]",
                 )}
               >
                 {done ? (
@@ -337,8 +337,8 @@ function Stepper({
               </span>
               <span
                 className={cn(
-                  "w-full text-center font-sans text-[10px] font-[510] uppercase leading-tight tracking-[-0.02em]",
-                  active ? "text-[#FDFDFF]" : "text-[#666666]",
+                  "w-full text-center font-sans text-[12px] font-normal uppercase leading-tight",
+                  active ? "text-[#E4E4E7]" : "text-[#666666]",
                 )}
               >
                 {label}
@@ -365,21 +365,21 @@ function SectionCard({
   return (
     <div
       className={cn(
-        "rounded-xl p-4 sm:p-5",
+        "rounded-lg p-4 sm:p-5",
         review
           ? "bg-[#141414]"
-          : "border border-[#2D2D30] bg-[#161616]",
+          : "border-[0.5px] border-[#27272A] bg-[#161616]",
       )}
     >
       <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 className="font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+        <h2 className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
           {title}
         </h2>
         {editAction ? (
           <button
             type="button"
             onClick={editAction}
-            className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#60A5FA] hover:underline"
+            className="font-sans text-[12px] font-normal uppercase text-[#60A5FA] hover:underline"
           >
             Edit
           </button>
@@ -393,10 +393,10 @@ function SectionCard({
 function ReviewRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <p className="font-sans text-[10px] uppercase tracking-[-0.01em] text-[#959597]">
+      <p className="font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
         {label}
       </p>
-      <p className="mt-1 font-sans text-[13px] font-[510] uppercase leading-snug tracking-[-0.02em] text-[#FDFDFF]">
+      <p className="mt-1 font-sans text-[13px] font-normal uppercase leading-snug text-[#E4E4E7]">
         {value || "—"}
       </p>
     </div>
@@ -542,7 +542,7 @@ export function AddEmployeePage() {
     "Not selected";
 
   return (
-    <div className="bg-shell p-3 sm:p-6">
+    <div className="bg-[#09090B] p-5">
       {step < STEPS.length - 1 ? (
         <Stepper
           step={step}
@@ -551,10 +551,10 @@ export function AddEmployeePage() {
         />
       ) : (
         <div className="mb-6">
-          <h1 className="font-sans text-[22px] font-[590] uppercase tracking-[-0.03em] text-[#FDFDFF] sm:text-[28px]">
+          <h1 className="font-sans text-[22px] font-[590] uppercase tracking-[-0.03em] text-[#E4E4E7] sm:text-[28px]">
             Review & Create
           </h1>
-          <p className="mt-2 max-w-2xl font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+          <p className="mt-2 max-w-2xl font-sans text-[12px] uppercase text-[#71717B]">
             Confirm the details below before creating this employee record.
           </p>
         </div>
@@ -768,11 +768,11 @@ export function AddEmployeePage() {
             />
             <div>
               <FieldLabel>Certificate Upload</FieldLabel>
-              <div className="flex h-10 items-center justify-between gap-3 rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3">
-                <span className="truncate font-sans text-[11px] uppercase text-[#959597]">
+              <div className="flex h-10 items-center justify-between gap-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3">
+                <span className="truncate font-sans text-[12px] uppercase text-[#71717B]">
                   {form.certFileName || "No file selected"}
                 </span>
-                <label className="cursor-pointer font-sans text-[11px] font-[510] uppercase text-[#60A5FA] hover:underline">
+                <label className="cursor-pointer font-sans text-[12px] font-normal uppercase text-[#60A5FA] hover:underline">
                   Upload
                   <input
                     type="file"

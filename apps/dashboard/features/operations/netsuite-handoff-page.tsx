@@ -155,13 +155,13 @@ export function NetsuiteHandoffPage() {
         header: "Sales Ticket",
         cell: (row) =>
           row.stMissing ? (
-            <span className="rounded-full bg-[#3A1C1C] px-2 py-0.5 font-sans text-[10px] uppercase text-[#E86A6A]">
+            <span className="rounded-full bg-[#3A1C1C] px-2 py-0.5 font-sans text-[12px] uppercase text-[#E86A6A]">
               Missing
             </span>
           ) : (
             <Link
               href={`/operations/sales-tickets/${row.id}`}
-              className="font-sans text-[12px] uppercase text-[#8B9BB4] underline"
+              className="font-sans text-[13px] uppercase text-[#A1A1AA] underline"
             >
               {row.code}
             </Link>
@@ -172,18 +172,18 @@ export function NetsuiteHandoffPage() {
         header: "WO Number",
         cell: (row) => (
           <div className="space-y-0.5">
-            <p className="font-sans text-[11px] uppercase text-[#6F6F72]">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
               {row.workOrderYear ?? "2026"}
             </p>
             {row.workOrderId ? (
               <Link
                 href={`/operations/work-orders/${row.workOrderId}`}
-                className="font-sans text-[12px] uppercase text-[#8B9BB4] underline"
+                className="font-sans text-[13px] uppercase text-[#A1A1AA] underline"
               >
                 {row.workOrderCode}
               </Link>
             ) : (
-              <span className="font-sans text-[12px] uppercase text-[#6F6F72]">
+              <span className="font-sans text-[13px] uppercase text-[#71717B]">
                 —
               </span>
             )}
@@ -194,7 +194,7 @@ export function NetsuiteHandoffPage() {
         id: "cust",
         header: "Customer",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.customerName}
           </span>
         ),
@@ -204,11 +204,11 @@ export function NetsuiteHandoffPage() {
         header: "Location / Well",
         cell: (row) => (
           <div className="space-y-0.5">
-            <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+            <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
               {row.locationWell ?? row.locationLabel ?? "—"}
             </p>
             {row.locationField ? (
-              <p className="font-sans text-[11px] uppercase text-[#6F6F72]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 {row.locationField}
               </p>
             ) : null}
@@ -219,7 +219,7 @@ export function NetsuiteHandoffPage() {
         id: "date",
         header: "Service Date",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.serviceDate ?? "—"}
           </span>
         ),
@@ -228,7 +228,7 @@ export function NetsuiteHandoffPage() {
         id: "hrs",
         header: "Amount",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.hoursLabel ?? row.amountLabel}
           </span>
         ),
@@ -237,7 +237,7 @@ export function NetsuiteHandoffPage() {
         id: "nsid",
         header: "NetSuite ID",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.netsuiteIdLabel ?? row.amountLabel}
           </span>
         ),
@@ -250,7 +250,7 @@ export function NetsuiteHandoffPage() {
             <Link
               href={`/operations/netsuite/${row.id}/error`}
               className={cn(
-                "inline-flex rounded-md px-2 py-1 font-sans text-[10px] uppercase underline",
+                "inline-flex rounded-md px-2 py-1 font-sans text-[12px] uppercase underline",
                 exportTone(row.exportStatus),
               )}
             >
@@ -259,7 +259,7 @@ export function NetsuiteHandoffPage() {
           ) : (
             <span
               className={cn(
-                "inline-flex rounded-md px-2 py-1 font-sans text-[10px] uppercase",
+                "inline-flex rounded-md px-2 py-1 font-sans text-[12px] uppercase",
                 exportTone(row.exportStatus),
               )}
             >
@@ -275,7 +275,7 @@ export function NetsuiteHandoffPage() {
             <Link
               href={`/operations/netsuite/${row.id}/error`}
               className={cn(
-                "inline-flex rounded-md px-2 py-1 font-sans text-[10px] uppercase",
+                "inline-flex rounded-md px-2 py-1 font-sans text-[12px] uppercase",
                 actionTone("PENDING"),
               )}
             >
@@ -303,7 +303,7 @@ export function NetsuiteHandoffPage() {
                 })();
               }}
               className={cn(
-                "inline-flex rounded-md px-2 py-1 font-sans text-[10px] uppercase",
+                "inline-flex rounded-md px-2 py-1 font-sans text-[12px] uppercase",
                 actionTone(row.actionStatus),
                 !row.ready && "opacity-70",
               )}
@@ -321,14 +321,14 @@ export function NetsuiteHandoffPage() {
     return <OpsLoadFailedState description={error} onRetry={load} />;
   if (items.length === 0) {
     return (
-      <div className="bg-shell p-3 sm:p-6">
+      <div className="bg-[#09090B] p-5">
         <OpsNothingReadyForNetsuiteState />
       </div>
     );
   }
 
   return (
-    <div className="space-y-4 bg-shell p-3 sm:p-6">
+    <div className="space-y-5 bg-[#09090B] p-5">
       <DashboardStatGrid>
         <DashboardStatRow>
           <DashboardStatCell

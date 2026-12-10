@@ -57,11 +57,11 @@ export function GlobalDefaultsPage() {
     <SettingsFrame>
       {GROUPS.map((group) => (
         <SettingsPanel key={group.title} className="p-5">
-          <p className="mb-4 font-sans text-[11px] font-[510] uppercase tracking-[0.12em] text-[#FDFDFF]">{group.title}</p>
+          <p className="mb-4 font-sans text-[12px] font-normal uppercase tracking-[0.12em] text-[#E4E4E7]">{group.title}</p>
           <div className="flex flex-col gap-3">
             {group.rows.map((row) => (
               <div key={row.label} className="grid items-center gap-3 md:grid-cols-[220px_1fr_180px]">
-                <span className="font-sans text-[13px] text-[#FDFDFF]">{row.label}</span>
+                <span className="font-sans text-[13px] text-[#E4E4E7]">{row.label}</span>
                 <input className={fieldClass} value={String(form[row.value] ?? "")} onChange={(event) => setForm({ ...form, [row.value]: event.target.value })} />
                 <input className={fieldClass} value={String(form[row.owner] ?? "")} onChange={(event) => setForm({ ...form, [row.owner]: event.target.value })} />
               </div>
@@ -70,8 +70,8 @@ export function GlobalDefaultsPage() {
         </SettingsPanel>
       ))}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="font-sans text-[11px] uppercase tracking-[0.08em] text-[#C4A35A]">Customer overrides take precedence. Hard gates require a logged exception.</p>
-        <button type="button" onClick={() => void save()} className="rounded-lg border border-white/15 px-4 py-2 text-[11px] uppercase text-[#FDFDFF]">Review changes</button>
+        <p className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#CAC897]">Customer overrides take precedence. Hard gates require a logged exception.</p>
+        <button type="button" onClick={() => void save()} className="rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 text-[12px] uppercase text-[#E4E4E7]">Review changes</button>
       </div>
     </SettingsFrame>
   );

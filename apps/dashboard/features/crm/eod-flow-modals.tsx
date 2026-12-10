@@ -14,7 +14,7 @@ function CloseTextBtn({ onClick, label = "Cancel" }: { onClick: () => void; labe
     <button
       type="button"
       onClick={onClick}
-      className="font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#959597] hover:text-[#FDFDFF]"
+      className="font-sans text-[13px] font-normal uppercase text-[#71717B] hover:text-[#E4E4E7]"
     >
       {label}
     </button>
@@ -25,10 +25,10 @@ function GreenCheck({ checked }: { checked: boolean }) {
   return (
     <span
       className={cn(
-        "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] border",
+        "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] border-[0.5px]",
         checked
           ? "border-[#22C55E] bg-[#22C55E] text-[#0D0D0D]"
-          : "border-[#6F6F72] bg-transparent",
+          : "border-[#71717B] bg-transparent",
       )}
       aria-hidden
     >
@@ -135,19 +135,19 @@ export function EodSendReminderModal({
     >
       <div className="space-y-4">
         <div>
-          <p className="mb-2 font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+          <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
             These Reps Have A Missing Or Late Report:
           </p>
-          <ul className="overflow-hidden rounded-lg border border-[#2D2D30]">
+          <ul className="overflow-hidden rounded-lg border-[0.5px] border-[#27272A]">
             {items.length === 0 ? (
-              <li className="px-3.5 py-3 font-sans text-[11px] uppercase text-[#959597]">
+              <li className="px-3.5 py-3 font-sans text-[12px] uppercase text-[#71717B]">
                 No missing or late reports
               </li>
             ) : (
               items.map((item) => (
                 <li
                   key={item.id}
-                  className="flex flex-wrap items-center gap-2.5 border-b border-[#2D2D30] px-3.5 py-2.5 last:border-b-0"
+                  className="flex flex-wrap items-center gap-2.5 border-b-[0.5px] border-[#27272A] px-3.5 py-2.5 last:border-b-0"
                 >
                   <button
                     type="button"
@@ -157,7 +157,7 @@ export function EodSendReminderModal({
                     className="inline-flex items-center gap-2.5"
                   >
                     <GreenCheck checked={Boolean(selected[item.id])} />
-                    <span className="font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                    <span className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
                       {item.repName}
                     </span>
                   </button>
@@ -167,7 +167,7 @@ export function EodSendReminderModal({
                   >
                     {item.kind === "missing" ? "Missing" : "Late"}
                   </DashboardBadge>
-                  <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+                  <span className="font-sans text-[12px] uppercase text-[#71717B]">
                     {item.dateLabel} · {item.detail}
                   </span>
                 </li>
@@ -177,25 +177,25 @@ export function EodSendReminderModal({
         </div>
 
         <div className="space-y-1.5">
-          <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+          <p className="font-sans text-[12px] uppercase text-[#71717B]">
             Message
           </p>
           <textarea
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             rows={4}
-            className="min-h-[96px] w-full rounded-lg border-0 bg-[#2A2A2A] px-3 py-2.5 font-sans text-[12px] uppercase leading-relaxed tracking-[-0.02em] text-[#FDFDFF] outline-none"
+            className="min-h-[96px] w-full rounded-lg border-0 bg-[#18181B] px-3 py-2.5 font-sans text-[13px] uppercase leading-relaxed text-[#E4E4E7] outline-none"
           />
         </div>
 
         <div className="flex flex-wrap items-center gap-4">
-          <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Send Via
           </span>
           <button
             type="button"
             onClick={() => setViaPush((v) => !v)}
-            className="inline-flex items-center gap-2 font-sans text-[12px] uppercase text-[#FDFDFF]"
+            className="inline-flex items-center gap-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
           >
             <GreenCheck checked={viaPush} />
             In-app
@@ -203,7 +203,7 @@ export function EodSendReminderModal({
           <button
             type="button"
             onClick={() => setViaEmail((v) => !v)}
-            className="inline-flex items-center gap-2 font-sans text-[12px] uppercase text-[#FDFDFF]"
+            className="inline-flex items-center gap-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
           >
             <GreenCheck checked={viaEmail} />
             Email
@@ -332,12 +332,12 @@ export function EodRequestDetailModal({
     >
       <div className="space-y-4">
         <div>
-          <p className="mb-2 font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+          <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
             What&apos;s Missing?
           </p>
-          <ul className="overflow-hidden rounded-lg border border-[#2D2D30]">
+          <ul className="overflow-hidden rounded-lg border-[0.5px] border-[#27272A]">
             {missingOptions.map((opt) => (
-              <li key={opt.id} className="border-b border-[#2D2D30] last:border-b-0">
+              <li key={opt.id} className="border-b-[0.5px] border-[#27272A] last:border-b-0">
                 <button
                   type="button"
                   onClick={() =>
@@ -346,7 +346,7 @@ export function EodRequestDetailModal({
                   className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left"
                 >
                   <GreenCheck checked={Boolean(missing[opt.id])} />
-                  <span className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                  <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                     {opt.label}
                   </span>
                 </button>
@@ -356,26 +356,26 @@ export function EodRequestDetailModal({
         </div>
 
         <div className="space-y-1.5">
-          <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+          <p className="font-sans text-[12px] uppercase text-[#71717B]">
             Note To Rep
           </p>
           <input
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder="Add context on what you need (optional)"
-            className="h-10 w-full rounded-lg border-0 bg-[#2A2A2A] px-3 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none placeholder:text-[#6F6F72]"
+            className="h-10 w-full rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#71717B]"
           />
         </div>
 
         <div className="space-y-1.5">
-          <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+          <p className="font-sans text-[12px] uppercase text-[#71717B]">
             Due Back By
           </p>
           <div className="relative">
             <select
               value={dueKey}
               onChange={(e) => setDueKey(e.target.value)}
-              className="h-10 w-full appearance-none rounded-lg border-0 bg-[#2A2A2A] px-3 pr-8 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none"
+              className="h-10 w-full appearance-none rounded-lg border-0 bg-[#18181B] px-3 pr-8 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
             >
               {dueOptions.map((o) => (
                 <option key={o.value} value={o.value}>
@@ -383,20 +383,20 @@ export function EodRequestDetailModal({
                 </option>
               ))}
             </select>
-            <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[#FDFDFF]">
+            <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[#E4E4E7]">
               ▾
             </span>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-4">
-          <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Notify Via
           </span>
           <button
             type="button"
             onClick={() => setViaPush((v) => !v)}
-            className="inline-flex items-center gap-2 font-sans text-[12px] uppercase text-[#FDFDFF]"
+            className="inline-flex items-center gap-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
           >
             <GreenCheck checked={viaPush} />
             In-app
@@ -404,7 +404,7 @@ export function EodRequestDetailModal({
           <button
             type="button"
             onClick={() => setViaEmail((v) => !v)}
-            className="inline-flex items-center gap-2 font-sans text-[12px] uppercase text-[#FDFDFF]"
+            className="inline-flex items-center gap-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
           >
             <GreenCheck checked={viaEmail} />
             Email

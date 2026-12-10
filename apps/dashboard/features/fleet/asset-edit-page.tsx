@@ -16,7 +16,7 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { BrandLoader } from "@/features/loading/brand-loader";
 
 const control =
-  "h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[12px] uppercase text-[#FDFDFF] outline-none";
+  "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
 
 const CATEGORIES = ["DETECTION", "AIR SUPPLY", "RESPIRATORY", "FIRE SUPPRESSION", "CAL GAS", "PPE", "RESCUE"];
 const STATUSES = ["READY", "NEEDS REVIEW", "OUT OF SERVICE", "STOCKED", "LOW", "CRITICAL"];
@@ -178,12 +178,12 @@ export function AssetEditPage({ code }: { code: string }) {
   const stockValue = draft.quantity != null && draft.unitCost != null ? draft.quantity * draft.unitCost : null;
 
   return (
-    <div className="space-y-4 bg-shell p-3 sm:p-5">
+    <div className="space-y-4 bg-shell p-5">
       <div>
-        <h1 className="font-sans text-[18px] font-[590] uppercase text-[#FDFDFF]">
+        <h1 className="font-sans text-[18px] font-[590] uppercase text-[#E4E4E7]">
           {layout === "CONSUMABLE" ? "Edit item" : "Edit asset"} · {detail.asset.assetCode}
         </h1>
-        <p className="mt-1 font-sans text-[11px] uppercase text-[#8EB4FF]">{subtitle(layout)}</p>
+        <p className="mt-1 font-sans text-[12px] uppercase text-[#8EB4FF]">{subtitle(layout)}</p>
       </div>
 
       <Panel title="Asset identity">
@@ -299,7 +299,7 @@ export function AssetEditPage({ code }: { code: string }) {
             )}
           </div>
           {draft.calibrationDate && draft.nextCalibrationDue && draft.nextCalibrationDue <= draft.calibrationDate ? (
-            <p className="mt-3 font-sans text-[11px] uppercase text-[#FF8A9A]">Next calibration due must be after the calibration date.</p>
+            <p className="mt-3 font-sans text-[12px] uppercase text-[#FF8A9A]">Next calibration due must be after the calibration date.</p>
           ) : null}
           {layout === "SCBA" ? <ClockTable draft={draft} set={set} /> : null}
         </Panel>
@@ -307,13 +307,13 @@ export function AssetEditPage({ code }: { code: string }) {
 
       {layout === "GAS" ? (
         <Panel title="Sensors · detection equipment only">
-          <table className="w-full font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <table className="w-full font-sans text-[12px] uppercase text-[#C8C8C8]">
             <thead>
-              <tr className="text-left text-[#959597]"><th className="py-2">Gas</th><th>Range</th><th>Alarm low</th><th>Alarm high</th></tr>
+              <tr className="text-left text-[#71717B]"><th className="py-2">Gas</th><th>Range</th><th>Alarm low</th><th>Alarm high</th></tr>
             </thead>
             <tbody>
               {draft.sensors.map((sensor, index) => (
-                <tr key={`${sensor.gas}-${index}`} className="border-t border-[#2D2D30]">
+                <tr key={`${sensor.gas}-${index}`} className="border-t-[0.5px] border-[#27272A]">
                   {(["gas", "range", "alarmLow", "alarmHigh"] as const).map((key) => (
                     <td key={key} className="py-2 pr-2">
                       <input className={control} value={sensor[key]} onChange={(event) => set("sensors", draft.sensors.map((item, itemIndex) => itemIndex === index ? { ...item, [key]: event.target.value } : item))} />
@@ -323,7 +323,7 @@ export function AssetEditPage({ code }: { code: string }) {
               ))}
             </tbody>
           </table>
-          <button type="button" className="mt-3 font-sans text-[11px] uppercase text-[#8EB4FF]" onClick={() => set("sensors", [...draft.sensors, { gas: "", range: "", alarmLow: "", alarmHigh: "" }])}>+ Add sensor</button>
+          <button type="button" className="mt-3 font-sans text-[12px] uppercase text-[#8EB4FF]" onClick={() => set("sensors", [...draft.sensors, { gas: "", range: "", alarmLow: "", alarmHigh: "" }])}>+ Add sensor</button>
         </Panel>
       ) : null}
 
@@ -335,7 +335,7 @@ export function AssetEditPage({ code }: { code: string }) {
             <Field label="Rental start *"><input className={control} type="date" value={draft.rentalStart} onChange={(event) => set("rentalStart", event.target.value)} /></Field>
             <Field label="Contracted return *"><input className={control} type="date" value={draft.contractedReturn} onChange={(event) => set("contractedReturn", event.target.value)} /></Field>
           </div>
-          {rentalHint(draft) ? <p className="mt-3 font-sans text-[11px] uppercase text-[#E8C547]">{rentalHint(draft)}</p> : null}
+          {rentalHint(draft) ? <p className="mt-3 font-sans text-[12px] uppercase text-[#E8C547]">{rentalHint(draft)}</p> : null}
         </Panel>
       ) : null}
 
@@ -346,7 +346,7 @@ export function AssetEditPage({ code }: { code: string }) {
             <Field label="Minimum level *"><input className={control} type="number" min="0" value={draft.minimum ?? ""} onChange={(event) => set("minimum", event.target.value === "" ? null : Number(event.target.value))} /></Field>
             <Field label="Unit *"><input className={control} value={draft.unit} onChange={(event) => set("unit", event.target.value)} /></Field>
           </div>
-          {short > 0 ? <p className="mt-3 font-sans text-[11px] uppercase text-[#E8C547]">Below minimum · {short} short · raise a purchase order to refill.</p> : null}
+          {short > 0 ? <p className="mt-3 font-sans text-[12px] uppercase text-[#E8C547]">Below minimum · {short} short · raise a purchase order to refill.</p> : null}
         </Panel>
       ) : null}
 
@@ -362,9 +362,9 @@ export function AssetEditPage({ code }: { code: string }) {
             <Field label="Agent"><input className={control} value={draft.agent} onChange={(event) => set("agent", event.target.value)} /></Field>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full font-sans text-[11px] uppercase text-[#C8C8C8]">
+            <table className="w-full font-sans text-[12px] uppercase text-[#C8C8C8]">
               <thead>
-                <tr className="text-left text-[#959597]">
+                <tr className="text-left text-[#71717B]">
                   <th className="py-2">Test</th>
                   <th>Last done</th>
                   <th>Interval</th>
@@ -374,8 +374,8 @@ export function AssetEditPage({ code }: { code: string }) {
               </thead>
               <tbody>
                 {draft.clocks.map((clock, index) => (
-                  <tr key={clock.test || index} className="border-t border-[#2D2D30]">
-                    <td className="py-2 text-[#FDFDFF]">{clock.test}</td>
+                  <tr key={clock.test || index} className="border-t-[0.5px] border-[#27272A]">
+                    <td className="py-2 text-[#E4E4E7]">{clock.test}</td>
                     <td><input className={control} type="date" value={clock.lastDone} onChange={(event) => setClock(draft, index, "lastDone", event.target.value, set)} /></td>
                     <td><input className={control} value={clock.interval} onChange={(event) => setClock(draft, index, "interval", event.target.value, set)} /></td>
                     <td><input className={control} type="date" value={clock.nextDue} onChange={(event) => setClock(draft, index, "nextDue", event.target.value, set)} /></td>
@@ -415,22 +415,22 @@ export function AssetEditPage({ code }: { code: string }) {
             <Field label="Warranty expires"><input className={control} type="date" value={draft.warrantyExpires} onChange={(event) => set("warrantyExpires", event.target.value)} /></Field>
           ) : null}
         </div>
-        {stockValue != null ? <p className="mt-3 font-sans text-[11px] uppercase text-[#959597]">Stock value on hand · {money(stockValue)}</p> : null}
+        {stockValue != null ? <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">Stock value on hand · {money(stockValue)}</p> : null}
       </Panel>
 
       <Panel title="Photo">
-        <label className="flex cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-[#2D2D30] bg-[#1A1A1A] px-4 py-8 text-center">
-          <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">{draft.photoUrl ? "Replace primary photo" : "Primary photo · used as the asset thumbnail"}</span>
-          <span className="mt-1 font-sans text-[10px] uppercase text-[#959597]">PNG · JPG · one image</span>
+        <label className="flex cursor-pointer flex-col items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] bg-[#18181B] px-4 py-8 text-center">
+          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{draft.photoUrl ? "Replace primary photo" : "Primary photo · used as the asset thumbnail"}</span>
+          <span className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">PNG · JPG · one image</span>
           <input type="file" accept="image/png,image/jpeg" className="hidden" onChange={(event) => void onPhoto(event.target.files?.[0])} />
         </label>
-        {draft.photoUrl ? <a className="mt-2 inline-block font-sans text-[11px] uppercase text-[#8EB4FF]" href={draft.photoUrl} target="_blank" rel="noreferrer">View current photo</a> : null}
+        {draft.photoUrl ? <a className="mt-2 inline-block font-sans text-[12px] uppercase text-[#8EB4FF]" href={draft.photoUrl} target="_blank" rel="noreferrer">View current photo</a> : null}
       </Panel>
 
       <Panel title="Documents">
-        <table className="w-full font-sans text-[11px] uppercase">
+        <table className="w-full font-sans text-[12px] uppercase">
           <thead>
-            <tr className="text-left text-[#959597]">
+            <tr className="text-left text-[#71717B]">
               <th className="py-2">Type</th>
               <th>File</th>
               <th>Expiry</th>
@@ -439,7 +439,7 @@ export function AssetEditPage({ code }: { code: string }) {
           </thead>
           <tbody>
             {draft.documents.map((doc) => (
-              <tr key={doc.id} className="border-t border-[#2D2D30] text-[#C8C8C8]">
+              <tr key={doc.id} className="border-t-[0.5px] border-[#27272A] text-[#C8C8C8]">
                 <td className="py-2">{doc.type}</td>
                 <td><a className="text-[#8EB4FF]" href={doc.url} target="_blank" rel="noreferrer">{doc.name}</a></td>
                 <td>
@@ -454,7 +454,7 @@ export function AssetEditPage({ code }: { code: string }) {
           <select className={`${control} w-40`} value={docType} onChange={(event) => setDocType(event.target.value)}>
             {["CERTIFICATE", "MANUAL", "WARRANTY", "AGREEMENT", "OTHER"].map((item) => <option key={item}>{item}</option>)}
           </select>
-          <label className="cursor-pointer font-sans text-[11px] uppercase text-[#8EB4FF]">
+          <label className="cursor-pointer font-sans text-[12px] uppercase text-[#8EB4FF]">
             + Add document
             <input type="file" className="hidden" onChange={(event) => void onDocument(event.target.files?.[0])} />
           </label>
@@ -463,7 +463,7 @@ export function AssetEditPage({ code }: { code: string }) {
 
       <Panel title="Notes">
         <textarea className={`${control} h-20 py-2`} value={draft.notes} onChange={(event) => set("notes", event.target.value)} />
-        <p className="mt-2 font-sans text-[10px] uppercase text-[#959597]">Repairs and part swaps are logged in history, not here.</p>
+        <p className="mt-2 font-sans text-[12px] uppercase text-[#71717B]">Repairs and part swaps are logged in history, not here.</p>
       </Panel>
 
       <div className="flex justify-end gap-2">
@@ -483,14 +483,14 @@ function ClockTable({
 }) {
   return (
     <div className="mt-4 overflow-x-auto">
-      <table className="w-full font-sans text-[11px] uppercase text-[#C8C8C8]">
+      <table className="w-full font-sans text-[12px] uppercase text-[#C8C8C8]">
         <thead>
-          <tr className="text-left text-[#959597]"><th className="py-2">Test</th><th>Last done</th><th>Interval</th><th>Next due</th><th>Result</th></tr>
+          <tr className="text-left text-[#71717B]"><th className="py-2">Test</th><th>Last done</th><th>Interval</th><th>Next due</th><th>Result</th></tr>
         </thead>
         <tbody>
           {draft.clocks.map((clock, index) => (
-            <tr key={clock.test || index} className="border-t border-[#2D2D30]">
-              <td className="py-2 text-[#FDFDFF]">{clock.test}</td>
+            <tr key={clock.test || index} className="border-t-[0.5px] border-[#27272A]">
+              <td className="py-2 text-[#E4E4E7]">{clock.test}</td>
               <td><input className={control} type="date" value={clock.lastDone} onChange={(event) => setClock(draft, index, "lastDone", event.target.value, set)} /></td>
               <td><input className={control} value={clock.interval} onChange={(event) => setClock(draft, index, "interval", event.target.value, set)} /></td>
               <td><input className={control} type="date" value={clock.nextDue} onChange={(event) => setClock(draft, index, "nextDue", event.target.value, set)} /></td>
@@ -520,8 +520,8 @@ function setClock(
 
 function Panel({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-xl border border-[#2D2D30] bg-[#141414] p-4">
-      <h2 className="mb-3 font-sans text-[12px] uppercase tracking-[0.06em] text-[#FDFDFF]">{title}</h2>
+    <section className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
+      <h2 className="mb-3 font-sans text-[13px] uppercase tracking-[0.06em] text-[#E4E4E7]">{title}</h2>
       {children}
     </section>
   );
@@ -530,7 +530,7 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="flex min-w-0 flex-col gap-2">
-      <span className="font-sans text-[11px] uppercase text-[#959597]">{label}</span>
+      <span className="font-sans text-[12px] uppercase text-[#71717B]">{label}</span>
       {children}
     </label>
   );

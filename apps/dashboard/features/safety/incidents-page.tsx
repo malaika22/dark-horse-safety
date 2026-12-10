@@ -105,9 +105,9 @@ export function IncidentsPage() {
   ];
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
-        <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">Incident investigation · open {summary.open} · under investigation 5 · recordable {summary.recordable}</p>
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">Incident investigation · open {summary.open} · under investigation 5 · recordable {summary.recordable}</p>
       </div>
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>
@@ -126,7 +126,7 @@ export function IncidentsPage() {
       </div>
       <div className="flex flex-wrap gap-2">
         {chips.map((item) => (
-          <button key={item.id} type="button" onClick={() => setChip(chip === item.id ? "" : item.id)} className={`rounded-md border px-3 py-1 text-[11px] uppercase tracking-wide ${chip === item.id ? "border-white bg-white text-black" : "border-[#3E3E3E] text-[#FDFDFF]"}`}>
+          <button key={item.id} type="button" onClick={() => setChip(chip === item.id ? "" : item.id)} className={`rounded-md border-[0.5px] px-3 py-1 text-[12px] uppercase tracking-wide ${chip === item.id ? "border-white bg-white text-black" : "border-[#27272A] text-[#E4E4E7]"}`}>
             {item.label}
           </button>
         ))}

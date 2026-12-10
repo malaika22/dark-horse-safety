@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { cn, useScrollLock } from "@dark-horse-safety/ui";
 
 const fieldClass =
-  "h-10 w-full appearance-none rounded-lg border-0 bg-[#2A2A2A] px-3 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none placeholder:text-[#5A5A5A]";
+  "h-10 w-full appearance-none rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]";
 
 function CloseX({ onClick }: { onClick: () => void }) {
   return (
@@ -13,7 +13,7 @@ function CloseX({ onClick }: { onClick: () => void }) {
       type="button"
       aria-label="Close"
       onClick={onClick}
-      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#959597] transition-colors hover:bg-white/5 hover:text-[#FDFDFF]"
+      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#71717B] transition-colors hover:bg-[#27272A] hover:text-[#E4E4E7]"
     >
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
         <path
@@ -95,14 +95,14 @@ export function JobTemplatePickerModal({
         role="dialog"
         aria-modal="true"
         aria-label="Pick job template"
-        className="absolute left-1/2 top-1/2 w-[min(92vw,440px)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl border border-[#2D2D30] bg-[#121212] shadow-2xl"
+        className="absolute left-1/2 top-1/2 w-[min(92vw,440px)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] shadow-2xl"
       >
-        <div className="flex items-start justify-between gap-3 border-b border-[#2D2D30] px-5 py-4">
+        <div className="flex items-start justify-between gap-3 border-b-[0.5px] border-[#27272A] px-5 py-4">
           <div>
-            <h2 className="font-sans text-[15px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+            <h2 className="font-sans text-[15px] font-[590] uppercase text-[#E4E4E7]">
               Pick Job Template
             </h2>
-            <p className="mt-1 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+            <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
               Apply package line items to this quote
             </p>
           </div>
@@ -110,7 +110,7 @@ export function JobTemplatePickerModal({
         </div>
         <div className="max-h-[70vh] space-y-1 overflow-y-auto p-2">
           {list.length === 0 ? (
-            <p className="px-4 py-6 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+            <p className="px-4 py-6 font-sans text-[12px] uppercase text-[#71717B]">
               Select a customer with active pricing rules to load live packages.
             </p>
           ) : (
@@ -122,12 +122,12 @@ export function JobTemplatePickerModal({
                   onSelect(pkg);
                   onClose();
                 }}
-                className="w-full rounded-xl px-4 py-3.5 text-left transition-colors hover:bg-white/[0.04]"
+                className="w-full rounded-lg px-4 py-3.5 text-left transition-colors hover:bg-white/[0.04]"
               >
-                <p className="font-sans text-[12px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
                   {pkg.label}
                 </p>
-                <p className="mt-1 font-sans text-[10px] uppercase leading-relaxed tracking-[-0.02em] text-[#959597]">
+                <p className="mt-1 font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
                   {pkg.hint}
                 </p>
               </button>
@@ -190,15 +190,15 @@ export function AddCustomItemModal({
         role="dialog"
         aria-modal="true"
         aria-label={mode === "edit" ? "Edit line item" : "Add custom item"}
-        className="absolute left-1/2 top-1/2 w-[min(92vw,480px)] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-[#2D2D30] bg-[#121212] p-5 shadow-2xl sm:p-6"
+        className="absolute left-1/2 top-1/2 w-[min(92vw,480px)] -translate-x-1/2 -translate-y-1/2 rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] p-5 shadow-2xl sm:p-6"
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="font-sans text-[15px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+            <h2 className="font-sans text-[15px] font-[590] uppercase text-[#E4E4E7]">
               {mode === "edit" ? "Edit Line Item" : "Add Custom Item"}
             </h2>
             {mode === "create" ? (
-              <p className="mt-1.5 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+              <p className="mt-1.5 font-sans text-[12px] uppercase text-[#71717B]">
                 Not in the service catalogue
               </p>
             ) : null}
@@ -208,7 +208,7 @@ export function AddCustomItemModal({
 
         <div className="mt-5 space-y-4">
           <label className="block space-y-1.5">
-            <span className="font-sans text-[11px] uppercase text-[#959597]">
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Item Name<span className="text-[#FF4D4D]">*</span>
             </span>
             <input
@@ -219,7 +219,7 @@ export function AddCustomItemModal({
             />
           </label>
           <label className="block space-y-1.5">
-            <span className="font-sans text-[11px] uppercase text-[#959597]">
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Description
             </span>
             <input
@@ -231,7 +231,7 @@ export function AddCustomItemModal({
           </label>
           <div className="grid grid-cols-2 gap-3">
             <label className="block space-y-1.5">
-              <span className="font-sans text-[11px] uppercase text-[#959597]">
+              <span className="font-sans text-[12px] uppercase text-[#71717B]">
                 Qty<span className="text-[#FF4D4D]">*</span>
               </span>
               <input
@@ -242,7 +242,7 @@ export function AddCustomItemModal({
               />
             </label>
             <label className="block space-y-1.5">
-              <span className="font-sans text-[11px] uppercase text-[#959597]">
+              <span className="font-sans text-[12px] uppercase text-[#71717B]">
                 Rate<span className="text-[#FF4D4D]">*</span>
               </span>
               <input
@@ -258,13 +258,13 @@ export function AddCustomItemModal({
         {mode === "create" ? (
           <div
             className={cn(
-              "mt-4 flex items-start gap-2 rounded-lg border border-[#E8C47C]/35 bg-[#E8C47C]/10 px-3 py-2.5 text-[#E8C47C]",
+              "mt-4 flex items-start gap-2 rounded-lg border-[0.5px] border-[#E8C47C]/35 bg-[#E8C47C]/10 px-3 py-2.5 text-[#E8C47C]",
             )}
           >
             <span className="mt-0.5 shrink-0">
               <WarnIcon />
             </span>
-            <p className="font-sans text-[11px] uppercase leading-relaxed tracking-[-0.02em]">
+            <p className="font-sans text-[12px] uppercase leading-relaxed">
               This item will be tagged Custom. It won&apos;t match automatically
               during billing reconciliation.
             </p>
@@ -275,7 +275,7 @@ export function AddCustomItemModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg bg-[#2A2A2A] px-4 py-2.5 font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] hover:bg-[#353535]"
+            className="rounded-lg bg-[#18181B] px-4 py-2.5 font-sans text-[13px] font-normal uppercase text-[#E4E4E7] hover:bg-[#27272A]"
           >
             Cancel
           </button>
@@ -291,7 +291,7 @@ export function AddCustomItemModal({
               });
               onClose();
             }}
-            className="rounded-lg bg-[#FDFDFF] px-4 py-2.5 font-sans text-[12px] font-[590] uppercase tracking-[-0.02em] text-[#0D0D0D] transition-opacity hover:opacity-90 disabled:opacity-50"
+            className="rounded-lg bg-[#E4E4E7] px-4 py-2.5 font-sans text-[13px] font-[590] uppercase text-[#0D0D0D] transition-opacity hover:opacity-90 disabled:opacity-50"
           >
             {mode === "edit" ? "Save" : "Add Item"}
           </button>

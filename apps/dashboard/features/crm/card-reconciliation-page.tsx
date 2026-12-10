@@ -69,12 +69,12 @@ function WarningIcon() {
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
       <path
         d="M8 1.5 14.5 13H1.5L8 1.5Z"
-        stroke="#C4A35A"
+        stroke="#CAC897"
         strokeWidth="1.4"
         strokeLinejoin="round"
       />
-      <path d="M8 6v3.5" stroke="#C4A35A" strokeWidth="1.4" strokeLinecap="round" />
-      <circle cx="8" cy="11.5" r="0.8" fill="#C4A35A" />
+      <path d="M8 6v3.5" stroke="#CAC897" strokeWidth="1.4" strokeLinecap="round" />
+      <circle cx="8" cy="11.5" r="0.8" fill="#CAC897" />
     </svg>
   );
 }
@@ -245,7 +245,7 @@ export function CardReconciliationPage({ customerId }: { customerId: string }) {
 
   if (error && !data) {
     return (
-      <div className="bg-shell p-3 sm:p-6">
+      <div className="bg-[#09090B] p-5">
         <CrmLoadFailedState onRetry={() => void load()} />
       </div>
     );
@@ -255,12 +255,12 @@ export function CardReconciliationPage({ customerId }: { customerId: string }) {
 
   if (needsCard) {
     return (
-      <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:p-6">
+      <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
         <DashboardPanel className="overflow-hidden p-4 sm:p-6">
-          <h2 className="font-sans text-[14px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <h2 className="font-sans text-[14px] uppercase text-[#E4E4E7]">
             Select payment card
           </h2>
-          <p className="mt-2 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">
+          <p className="mt-2 font-sans text-[13px] uppercase text-[#71717B]">
             Reconciliation uses a real company card on file — no stub card
             numbers.
           </p>
@@ -297,7 +297,7 @@ export function CardReconciliationPage({ customerId }: { customerId: string }) {
           {cards.length ? (
             <button
               type="button"
-              className="mt-3 font-sans text-[11px] uppercase text-[#C4A35A] hover:underline"
+              className="mt-3 font-sans text-[12px] uppercase text-[#CAC897] hover:underline"
               onClick={() => setNewCardOpen(true)}
             >
               + Add another card
@@ -353,10 +353,10 @@ export function CardReconciliationPage({ customerId }: { customerId: string }) {
   const panelTitle = `CREDIT CARD RECONCILIATION · ${data.cardLabel} · ${data.statementLabel}`;
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:p-6">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <DashboardPanel className="overflow-hidden">
         <div className="flex flex-wrap items-start justify-between gap-3 px-4 pt-4 pb-3">
-          <h2 className="min-w-0 font-sans text-[13px] font-normal uppercase leading-snug tracking-[-0.02em] text-[#959597] md:text-[14px]">
+          <h2 className="min-w-0 font-sans text-[13px] font-normal uppercase leading-snug text-[#71717B] md:text-[14px]">
             {panelTitle}
           </h2>
           <div className="flex flex-wrap items-center gap-2">
@@ -375,27 +375,27 @@ export function CardReconciliationPage({ customerId }: { customerId: string }) {
         <div className="divider-line-full w-full" aria-hidden />
 
         <div className="grid gap-3 px-4 py-4 sm:grid-cols-3">
-          <div className="rounded-lg bg-[#1A1A1A] px-4 py-3">
-            <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+          <div className="rounded-lg bg-[#18181B] px-4 py-3">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
               Statement Total
             </p>
-            <p className="mt-1 font-sans text-[16px] tracking-[-0.02em] text-[#FDFDFF]">
+            <p className="mt-1 font-sans text-[16px] text-[#E4E4E7]">
               {formatMoney(data.statementTotal)}
             </p>
           </div>
-          <div className="rounded-lg bg-[#1A1A1A] px-4 py-3">
-            <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+          <div className="rounded-lg bg-[#18181B] px-4 py-3">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
               Matched
             </p>
-            <p className="mt-1 font-sans text-[16px] tracking-[-0.02em] text-[#22C55E]">
+            <p className="mt-1 font-sans text-[16px] text-[#22C55E]">
               {formatMoney(data.matchedTotal)}
             </p>
           </div>
-          <div className="rounded-lg bg-[#1A1A1A] px-4 py-3">
-            <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+          <div className="rounded-lg bg-[#18181B] px-4 py-3">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
               Unmatched
             </p>
-            <p className="mt-1 font-sans text-[16px] tracking-[-0.02em] text-[#C4A35A]">
+            <p className="mt-1 font-sans text-[16px] text-[#CAC897]">
               {formatMoney(data.unmatchedTotal)}
             </p>
           </div>
@@ -403,7 +403,7 @@ export function CardReconciliationPage({ customerId }: { customerId: string }) {
 
         <div className="divider-line-full w-full" aria-hidden />
         <div className="px-4 pt-4 pb-2">
-          <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">
+          <p className="font-sans text-[13px] uppercase text-[#71717B]">
             Exceptions
           </p>
         </div>
@@ -418,7 +418,7 @@ export function CardReconciliationPage({ customerId }: { customerId: string }) {
             />
           </div>
         ) : (
-          <ul className="divide-y divide-[#2D2D30]">
+          <ul className="divide-y divide-[#27272A]">
             {data.exceptions.map((ex) => {
               const meta = kindMeta(ex.kind);
               return (
@@ -428,16 +428,16 @@ export function CardReconciliationPage({ customerId }: { customerId: string }) {
                   className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-                    <span className="w-16 shrink-0 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                    <span className="w-16 shrink-0 font-sans text-[13px] uppercase text-[#E4E4E7]">
                       {formatDateShort(ex.exceptionDate)}
                     </span>
                     <DashboardBadge variant={meta.variant} pill>
                       {meta.label}
                     </DashboardBadge>
-                    <span className="min-w-0 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                    <span className="min-w-0 font-sans text-[13px] uppercase text-[#E4E4E7]">
                       {ex.merchant}
                     </span>
-                    <span className="font-sans text-[12px] tracking-[-0.02em] text-[#FDFDFF]">
+                    <span className="font-sans text-[13px] text-[#E4E4E7]">
                       {formatMoney(ex.amount)}
                     </span>
                   </div>
@@ -529,11 +529,11 @@ export function CardReconciliationPage({ customerId }: { customerId: string }) {
           <>
             <div className="divider-line-full w-full" aria-hidden />
             <div className="px-4 py-4">
-              <div className="rounded-xl border border-[#534A1E] bg-[#2A2618] p-4">
+              <div className="rounded-lg border-[0.5px] border-[#534A1E] bg-[#2A2618] p-4">
                 <div className="flex items-start gap-2">
                   <WarningIcon />
                   <div className="min-w-0 flex-1 space-y-2">
-                    <p className="font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#C4A35A]">
+                    <p className="font-sans text-[13px] font-normal uppercase text-[#CAC897]">
                       {unresolved.length} exception
                       {unresolved.length === 1 ? "" : "s"} remain unresolved:
                     </p>
@@ -541,7 +541,7 @@ export function CardReconciliationPage({ customerId }: { customerId: string }) {
                       {unresolved.map((ex) => (
                         <li
                           key={ex.id}
-                          className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]"
+                          className="font-sans text-[12px] uppercase text-[#E4E4E7]"
                         >
                           {ex.merchant} · {formatMoney(ex.amount)} — no expense
                           logged
@@ -549,7 +549,7 @@ export function CardReconciliationPage({ customerId }: { customerId: string }) {
                       ))}
                     </ul>
                     {data.bonusDeductionWarning ? (
-                      <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#CAC897]">
+                      <p className="font-sans text-[12px] uppercase text-[#CAC897]">
                         {data.bonusDeductionWarning}
                       </p>
                     ) : null}

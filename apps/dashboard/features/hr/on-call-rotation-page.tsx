@@ -90,7 +90,7 @@ function ZonePill({ zone }: { zone: string }) {
   return (
     <span
       className={cn(
-        "inline-flex rounded-full px-2 py-0.5 font-sans text-[9px] font-[590] uppercase tracking-[-0.01em]",
+        "inline-flex rounded-full px-2 py-0.5 font-sans text-[12px] font-[590] uppercase tracking-[-0.01em]",
         tone,
       )}
     >
@@ -199,7 +199,7 @@ export function OnCallRotationPage() {
   }
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={3}>
           <DashboardStatCell
@@ -223,19 +223,19 @@ export function OnCallRotationPage() {
         </DashboardStatRow>
       </DashboardStatGrid>
 
-      <section className="overflow-hidden rounded-xl border border-[#2D2D30] bg-panel">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2A2A2A] px-4 py-3">
+      <section className="overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-panel">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b-[0.5px] border-[#18181B] px-4 py-3">
           <DashboardPanelTitle
             icon="lightning"
             title={`On-Call Rotation — ${data.monthLabel}`}
-            titleClassName="text-[12px] md:text-[13px]"
+            titleClassName="text-[13px] md:text-[13px]"
           />
           {/* Design: ‹  MONTH  › */}
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => shiftMonth(-1)}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#3E3E3E] bg-transparent font-sans text-[16px] text-[#FDFDFF] hover:bg-[#1A1A1A]"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border-[0.5px] border-[#27272A] bg-transparent font-sans text-[16px] text-[#E4E4E7] hover:bg-[#18181B]"
               aria-label="Previous month"
             >
               ‹
@@ -250,7 +250,7 @@ export function OnCallRotationPage() {
             <button
               type="button"
               onClick={() => shiftMonth(1)}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#3E3E3E] bg-transparent font-sans text-[16px] text-[#FDFDFF] hover:bg-[#1A1A1A]"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border-[0.5px] border-[#27272A] bg-transparent font-sans text-[16px] text-[#E4E4E7] hover:bg-[#18181B]"
               aria-label="Next month"
             >
               ›
@@ -258,11 +258,11 @@ export function OnCallRotationPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-7 border-b border-[#2A2A2A] bg-[#161616]">
+        <div className="grid grid-cols-7 border-b-[0.5px] border-[#18181B] bg-[#161616]">
           {data.calendar.weekdays.map((d) => (
             <div
               key={d}
-              className="px-2 py-2.5 text-center font-sans text-[10px] font-[510] uppercase tracking-[-0.01em] text-[#8B9BB4]"
+              className="px-2 py-2.5 text-center font-sans text-[12px] font-normal uppercase tracking-[-0.01em] text-[#A1A1AA]"
             >
               {d}
             </div>
@@ -281,17 +281,17 @@ export function OnCallRotationPage() {
                 disabled={!cell.inMonth || !a}
                 onClick={() => openCell(a)}
                 className={cn(
-                  "relative flex min-h-[108px] flex-col border-b border-r border-[#2A2A2A] p-2.5 text-left transition-colors last:border-r-0",
-                  !cell.inMonth && "bg-[#0C0C0C]",
-                  assigned && "bg-panel hover:bg-[#1A1A1A]",
+                  "relative flex min-h-[108px] flex-col border-b-[0.5px] border-r-[0.5px] border-[#18181B] p-2.5 text-left transition-colors last:border-r-0",
+                  !cell.inMonth && "bg-[#09090B]",
+                  assigned && "bg-panel hover:bg-[#18181B]",
                   unassigned &&
-                    "border border-[#EF4444] bg-[#451A1A] hover:bg-[#521F1F]",
+                    "border-[0.5px] border-[#EF4444] bg-[#451A1A] hover:bg-[#521F1F]",
                 )}
               >
                 <span
                   className={cn(
-                    "mb-1.5 font-sans text-[11px] font-[510] leading-none",
-                    cell.inMonth ? "text-[#959597]" : "text-[#3A3A3A]",
+                    "mb-1.5 font-sans text-[12px] font-normal leading-none",
+                    cell.inMonth ? "text-[#71717B]" : "text-[#3A3A3A]",
                   )}
                 >
                   {cell.day}
@@ -299,7 +299,7 @@ export function OnCallRotationPage() {
 
                 {unassigned ? (
                   <div className="flex flex-1 items-center justify-center">
-                    <span className="font-sans text-[10px] font-[590] uppercase tracking-[-0.01em] text-[#FDFDFF]">
+                    <span className="font-sans text-[12px] font-[590] uppercase tracking-[-0.01em] text-[#E4E4E7]">
                       Unassigned
                     </span>
                   </div>
@@ -307,11 +307,11 @@ export function OnCallRotationPage() {
 
                 {assigned && a ? (
                   <div className="mt-0.5 flex min-w-0 flex-1 flex-col gap-1">
-                    <p className="truncate font-sans text-[11px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                    <p className="truncate font-sans text-[12px] font-[590] uppercase text-[#E4E4E7]">
                       {a.employeeName}
                     </p>
                     {a.zone ? <ZonePill zone={a.zone} /> : null}
-                    <p className="mt-auto truncate font-sans text-[9px] uppercase tracking-[-0.01em] text-[#6F6F72]">
+                    <p className="mt-auto truncate font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
                       {a.backupName ? `Backup: ${a.backupName}` : "Backup: —"}
                     </p>
                   </div>
@@ -322,21 +322,21 @@ export function OnCallRotationPage() {
         </div>
       </section>
 
-      <section className="rounded-xl border border-[#2D2D30] bg-panel">
-        <div className="border-b border-[#2A2A2A] px-4 py-3">
+      <section className="rounded-lg border-[0.5px] border-[#27272A] bg-panel">
+        <div className="border-b-[0.5px] border-[#18181B] px-4 py-3">
           <DashboardPanelTitle
             icon="lightning"
             title={`Technician Assignment Counts — ${monthShort}`}
-            titleClassName="text-[12px] md:text-[13px]"
+            titleClassName="text-[13px] md:text-[13px]"
           />
         </div>
         <div className="space-y-4 px-4 py-5">
           {data.techCounts.map((t) => (
             <div key={t.id} className="flex items-center gap-4">
-              <span className="w-32 shrink-0 truncate font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+              <span className="w-32 shrink-0 truncate font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
                 {t.name}
               </span>
-              <div className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[#2A2A2A]">
+              <div className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[#18181B]">
                 <div
                   className={cn(
                     "h-full rounded-full transition-[width]",
@@ -349,13 +349,13 @@ export function OnCallRotationPage() {
                   style={{ width: `${Math.max(t.pct, 8)}%` }}
                 />
               </div>
-              <span className="w-16 shrink-0 text-right font-sans text-[10px] font-[510] uppercase tracking-[-0.01em] text-[#959597]">
+              <span className="w-16 shrink-0 text-right font-sans text-[12px] font-normal uppercase tracking-[-0.01em] text-[#71717B]">
                 {t.days} days
               </span>
             </div>
           ))}
           {data.techCounts.length === 0 ? (
-            <p className="font-sans text-[11px] uppercase text-[#959597]">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
               No assignments this month
             </p>
           ) : null}

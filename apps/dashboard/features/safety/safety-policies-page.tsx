@@ -76,7 +76,7 @@ export function SafetyPoliciesPage() {
   );
 
   const columns: DashboardDataTableColumn<SafetyPolicy>[] = [
-    { id: "name", header: "POLICY", cell: (row) => <div><p className="text-white">{row.name}</p><p className="text-[11px] text-[#959597]">{row.code}{row.note ? ` · ${row.note}` : ""}</p></div> },
+    { id: "name", header: "POLICY", cell: (row) => <div><p className="text-white">{row.name}</p><p className="text-[12px] text-[#71717B]">{row.code}{row.note ? ` · ${row.note}` : ""}</p></div> },
     { id: "version", header: "VERSION", cell: (row) => row.version },
     { id: "effective", header: "EFFECTIVE DATE", cell: (row) => row.effectiveDate },
     { id: "category", header: "CATEGORY", cell: (row) => <DashboardBadge variant={categoryTone(row.category)}>{row.category}</DashboardBadge> },
@@ -101,9 +101,9 @@ export function SafetyPoliciesPage() {
   ];
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
-        <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">Safety policies · {summary.active} active · {summary.pending} pending acknowledgement · {summary.updated} updated this month</p>
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">Safety policies · {summary.active} active · {summary.pending} pending acknowledgement · {summary.updated} updated this month</p>
       </div>
       <DashboardStatGrid>
         <DashboardStatRow columns={3}>
@@ -120,11 +120,11 @@ export function SafetyPoliciesPage() {
       </div>
       <div className="flex flex-wrap gap-2">
         {chips.map((item) => (
-          <button key={item.label} type="button" onClick={() => setChip(item.id)} className={`rounded-md border px-3 py-1 text-[11px] uppercase tracking-wide ${chip === item.id ? "border-white bg-white text-black" : "border-[#3E3E3E] text-[#FDFDFF]"}`}>{item.label}</button>
+          <button key={item.label} type="button" onClick={() => setChip(item.id)} className={`rounded-md border-[0.5px] px-3 py-1 text-[12px] uppercase tracking-wide ${chip === item.id ? "border-white bg-white text-black" : "border-[#27272A] text-[#E4E4E7]"}`}>{item.label}</button>
         ))}
       </div>
       <DashboardDataTable columns={columns} rows={rows} getRowId={(row) => row.id} onRowClick={(row) => router.push(`/safety/policies/${row.id}`)} emptyMessage="No policies match these filters." />
-      <p className="text-[11px] uppercase tracking-wide text-[#959597]">Sorted by acknowledgement rate · re-acknowledgement is requested automatically when a new version is published</p>
+      <p className="text-[12px] uppercase tracking-wide text-[#71717B]">Sorted by acknowledgement rate · re-acknowledgement is requested automatically when a new version is published</p>
       <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setDraft({ category: "", status: "", ack: "", owner: "" })}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => { setApplied(draft); setOpen(false); }}>Apply</DashboardToolbarButton></div>}>
         <div className="space-y-3">
           <DashboardSelectField label="CATEGORY" placeholder="ALL" value={draft.category} onChange={(event) => setDraft({ ...draft, category: event.target.value })} hint="H2S safety · PPE · emergency response · confined space · vehicle safety · general." options={filters.categories.filter((item) => item !== "ALL").map((item) => ({ value: item, label: item }))} />

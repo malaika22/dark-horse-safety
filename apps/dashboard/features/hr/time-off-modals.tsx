@@ -87,7 +87,7 @@ export function DenyTimeOffModal({
             type="button"
             disabled={busy || loading || !reason.trim()}
             onClick={() => onConfirm(reason.trim())}
-            className="inline-flex h-9 items-center justify-center rounded-lg bg-[#DC2626] px-4 font-sans text-[11px] font-[590] uppercase tracking-[-0.02em] text-white transition-opacity disabled:opacity-50"
+            className="inline-flex h-9 items-center justify-center rounded-lg bg-[#DC2626] px-4 font-sans text-[12px] font-[590] uppercase text-white transition-opacity disabled:opacity-50"
           >
             Deny Request
           </button>
@@ -100,39 +100,39 @@ export function DenyTimeOffModal({
         </div>
       ) : (
         <div className="space-y-5">
-          <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+          <p className="font-sans text-[12px] uppercase text-[#71717B]">
             {review?.summary}
           </p>
 
           <div className="grid grid-cols-3 gap-4">
             <div>
-              <p className="font-sans text-[10px] uppercase text-[#959597]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 Requested
               </p>
-              <p className="mt-1 font-sans text-[16px] font-[510] uppercase text-[#FDFDFF]">
+              <p className="mt-1 font-sans text-[16px] font-normal uppercase text-[#E4E4E7]">
                 {Number(req.hoursRequested).toFixed(1)}h
               </p>
             </div>
             <div>
-              <p className="font-sans text-[10px] uppercase text-[#959597]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 Current Balance
               </p>
-              <p className="mt-1 font-sans text-[16px] font-[510] uppercase text-[#FDFDFF]">
+              <p className="mt-1 font-sans text-[16px] font-normal uppercase text-[#E4E4E7]">
                 {Number(review?.balance.current ?? 0).toFixed(1)}h
               </p>
             </div>
             <div>
-              <p className="font-sans text-[10px] uppercase text-[#959597]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 Coverage
               </p>
-              <p className="mt-1 font-sans text-[16px] font-[510] uppercase text-[#FDFDFF]">
+              <p className="mt-1 font-sans text-[16px] font-normal uppercase text-[#E4E4E7]">
                 {req.coverage === "COVERED" ? "Covered" : "Needed"}
               </p>
             </div>
           </div>
 
           <div>
-            <p className="mb-1.5 font-sans text-[10px] uppercase text-[#959597]">
+            <p className="mb-1.5 font-sans text-[12px] uppercase text-[#71717B]">
               Reason for Denial (Required)
             </p>
             <textarea
@@ -140,7 +140,7 @@ export function DenyTimeOffModal({
               onChange={(e) => setReason(e.target.value)}
               rows={4}
               placeholder="EXPLAIN WHY THIS TIME OFF REQUEST IS BEING DENIED..."
-              className="w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2.5 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none placeholder:text-[#6B6B6B]"
+              className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#6B6B6B]"
             />
           </div>
         </div>
@@ -231,16 +231,16 @@ export function ApproveTimeOffModal({
         </div>
       ) : (
         <div className="space-y-5">
-          <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+          <p className="font-sans text-[12px] uppercase text-[#71717B]">
             {review.summary}
           </p>
 
           {conflicts > 0 ? (
-            <div className="flex items-start gap-2 rounded-lg border border-[#7F1D1D] bg-[#2A1212] px-3 py-3 text-[#F87171]">
+            <div className="flex items-start gap-2 rounded-lg border-[0.5px] border-[#7F1D1D] bg-[#2A1212] px-3 py-3 text-[#F87171]">
               <span className="mt-0.5 shrink-0">
                 <WarningIcon />
               </span>
-              <p className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em]">
+              <p className="font-sans text-[12px] font-normal uppercase">
                 {conflicts} conflict{conflicts === 1 ? "" : "s"} found — review
                 before approving
               </p>
@@ -248,12 +248,12 @@ export function ApproveTimeOffModal({
           ) : null}
 
           <div>
-            <p className="mb-2 font-sans text-[10px] uppercase text-[#959597]">
+            <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
               Coverage Check
             </p>
             {review.coverageChecks.length === 0 ? (
-              <div className="rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-3">
-                <p className="font-sans text-[11px] uppercase text-[#34D399]">
+              <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-3">
+                <p className="font-sans text-[12px] uppercase text-[#34D399]">
                   No coverage conflicts detected
                 </p>
               </div>
@@ -262,19 +262,19 @@ export function ApproveTimeOffModal({
                 {review.coverageChecks.map((c) => (
                   <div
                     key={c.id}
-                    className="flex items-start justify-between gap-3 rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-3"
+                    className="flex items-start justify-between gap-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-3"
                   >
                     <div className="min-w-0">
-                      <p className="font-sans text-[10px] uppercase text-[#959597]">
+                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
                         {c.label}
                       </p>
-                      <p className="mt-1 font-sans text-[11px] uppercase leading-snug text-[#FDFDFF]">
+                      <p className="mt-1 font-sans text-[12px] uppercase leading-snug text-[#E4E4E7]">
                         {c.detail}
                       </p>
                     </div>
                     <span
                       className={cn(
-                        "shrink-0 rounded-full border px-2 py-0.5 font-sans text-[9px] font-[510] uppercase",
+                        "shrink-0 rounded-full border-[0.5px] px-2 py-0.5 font-sans text-[12px] font-normal uppercase",
                         c.tone === "danger"
                           ? "border-[#7F1D1D] text-[#F87171]"
                           : "border-[#854D0E] text-[#FBBF24]",
@@ -289,39 +289,39 @@ export function ApproveTimeOffModal({
           </div>
 
           <div>
-            <p className="mb-2 font-sans text-[10px] uppercase text-[#959597]">
+            <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
               Balance Validation
             </p>
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-3">
               <div className="grid min-w-0 flex-1 grid-cols-3 gap-3">
                 <div>
-                  <p className="font-sans text-[10px] uppercase text-[#959597]">
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     Current Balance
                   </p>
-                  <p className="mt-1 font-sans text-[14px] font-[510] uppercase text-[#FDFDFF]">
+                  <p className="mt-1 font-sans text-[14px] font-normal uppercase text-[#E4E4E7]">
                     {Number(review.balance.current).toFixed(1)}h
                   </p>
                 </div>
                 <div>
-                  <p className="font-sans text-[10px] uppercase text-[#959597]">
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     Requested
                   </p>
-                  <p className="mt-1 font-sans text-[14px] font-[510] uppercase text-[#FDFDFF]">
+                  <p className="mt-1 font-sans text-[14px] font-normal uppercase text-[#E4E4E7]">
                     {Number(review.balance.requested).toFixed(1)}h
                   </p>
                 </div>
                 <div>
-                  <p className="font-sans text-[10px] uppercase text-[#959597]">
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     Balance After
                   </p>
-                  <p className="mt-1 font-sans text-[14px] font-[510] uppercase text-[#FDFDFF]">
+                  <p className="mt-1 font-sans text-[14px] font-normal uppercase text-[#E4E4E7]">
                     {Number(review.balance.after).toFixed(1)}h
                   </p>
                 </div>
               </div>
               <span
                 className={cn(
-                  "rounded-full border px-2.5 py-1 font-sans text-[9px] font-[510] uppercase",
+                  "rounded-full border-[0.5px] px-2.5 py-1 font-sans text-[12px] font-normal uppercase",
                   review.balance.status === "SUFFICIENT"
                     ? "border-[#065F46] text-[#34D399]"
                     : "border-[#7F1D1D] text-[#F87171]",
@@ -333,7 +333,7 @@ export function ApproveTimeOffModal({
           </div>
 
           <div>
-            <p className="mb-1.5 font-sans text-[10px] uppercase text-[#959597]">
+            <p className="mb-1.5 font-sans text-[12px] uppercase text-[#71717B]">
               Admin Note (Optional)
             </p>
             <textarea
@@ -341,7 +341,7 @@ export function ApproveTimeOffModal({
               onChange={(e) => setNote(e.target.value)}
               rows={3}
               placeholder="E.G. COORDINATED BACKUP COVERAGE WITH SUPERVISOR..."
-              className="w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2.5 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none placeholder:text-[#6B6B6B]"
+              className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#6B6B6B]"
             />
           </div>
         </div>

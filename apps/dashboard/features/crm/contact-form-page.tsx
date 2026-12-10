@@ -572,7 +572,7 @@ export function ContactFormPage({
 
   if (!ready) {
     return (
-      <div className="bg-shell p-6 font-sans text-sm text-[#959597]">
+      <div className="bg-shell p-6 font-sans text-sm text-[#71717B]">
         Loading contact…
       </div>
     );
@@ -619,7 +619,7 @@ export function ContactFormPage({
                     className={cn(
                       "flex h-[88px] w-[88px] items-center justify-center overflow-hidden rounded-full border-2 transition-colors",
                       photoDragOver
-                        ? "border-[#FDFDFF] bg-[#1E3A5F]"
+                        ? "border-[#E4E4E7] bg-[#1E3A5F]"
                         : "border-transparent bg-[#1E3A5F]",
                     )}
                     aria-label="Upload contact photo"
@@ -632,7 +632,7 @@ export function ContactFormPage({
                         className="h-full w-full object-cover"
                       />
                     ) : (
-                      <span className="font-sans text-[22px] font-[590] tracking-[-0.02em] text-[#7EB6FF]">
+                      <span className="font-sans text-[22px] font-[590] text-[#7EB6FF]">
                         {initialsFromName(fullName || "PB")}
                       </span>
                     )}
@@ -640,17 +640,17 @@ export function ContactFormPage({
                   <button
                     type="button"
                     onClick={() => photoInputRef.current?.click()}
-                    className="font-sans text-[10px] font-[510] uppercase tracking-[-0.02em] text-[#959597] hover:text-[#FDFDFF]"
+                    className="font-sans text-[12px] font-normal uppercase text-[#71717B] hover:text-[#E4E4E7]"
                   >
                     Click or drag to upload
                   </button>
                 </div>
 
                 <div className="min-w-0 flex-1 space-y-3">
-                  <p className="font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] md:text-[13px]">
+                  <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7] md:text-[13px]">
                     {photoMeta}
                   </p>
-                  <p className="max-w-xl font-sans text-[10px] uppercase leading-relaxed tracking-[-0.02em] text-[#6F6F72]">
+                  <p className="max-w-xl font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
                     New uploads open a crop tool before saving. PNG, JPG or SVG
                     — square works best.
                   </p>
@@ -691,13 +691,13 @@ export function ContactFormPage({
                     />
                   </div>
                   {cropOpen && hasPhoto ? (
-                    <div className="rounded-lg border border-[#2D2D30] bg-[#1A1A1A] p-3">
-                      <p className="mb-3 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+                    <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-3">
+                      <p className="mb-3 font-sans text-[12px] uppercase text-[#71717B]">
                         Crop to square center ·{" "}
                         {photo?.dimensionsLabel || "image"}
                       </p>
                       <div className="mb-3 flex justify-center">
-                        <div className="h-28 w-28 overflow-hidden rounded-full border border-[#3E3E3E] bg-[#121212]">
+                        <div className="h-28 w-28 overflow-hidden rounded-full border-[0.5px] border-[#27272A] bg-[#09090B]">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
                             src={
@@ -732,7 +732,7 @@ export function ContactFormPage({
             content: (
               <div className="space-y-7">
                 <div className="space-y-3">
-                  <p className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#959597]">
+                  <p className="font-sans text-[12px] font-normal uppercase text-[#71717B]">
                     Identity
                   </p>
                   <DashboardFormGrid className="gap-x-4 gap-y-5">
@@ -760,7 +760,7 @@ export function ContactFormPage({
                           <option key={o.value} value={o.value} />
                         ))}
                       </datalist>
-                      <p className="font-sans text-[10px] uppercase leading-relaxed tracking-[-0.02em] text-[#6F6F72]">
+                      <p className="font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
                         Autocomplete from existing titles — prevents duplicates
                         like &apos;Ops Manager&apos; vs &apos;Operations
                         Manager.&apos;
@@ -777,7 +777,7 @@ export function ContactFormPage({
                 </div>
 
                 <div className="space-y-3">
-                  <p className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#959597]">
+                  <p className="font-sans text-[12px] font-normal uppercase text-[#71717B]">
                     Contact Methods
                   </p>
                   <div className="space-y-5">
@@ -804,7 +804,7 @@ export function ContactFormPage({
                     </DashboardFormGrid>
 
                     {duplicateMatch ? (
-                      <div className="flex flex-col gap-3 rounded-lg border border-[#8B7355] bg-[#3A2E1C] px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                      <div className="flex flex-col gap-3 rounded-lg border-[0.5px] border-[#8B7355] bg-[#3A2E1C] px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                         <div className="flex min-w-0 items-center gap-2.5">
                           <svg
                             width="18"
@@ -827,7 +827,7 @@ export function ContactFormPage({
                               strokeLinecap="round"
                             />
                           </svg>
-                          <p className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                          <p className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
                             {duplicateMatch.fullName} already exists — linked to{" "}
                             {duplicateMatch.customerCount || 1} customer
                             {duplicateMatch.customerCount === 1 ? "" : "s"}
@@ -881,7 +881,7 @@ export function ContactFormPage({
                         disabled
                       />
                       <div className="flex h-10 items-center gap-3 md:col-span-2 md:mt-1">
-                        <span className="font-sans text-[12px] font-normal uppercase tracking-[-0.02em] text-[#E5484D]">
+                        <span className="font-sans text-[13px] font-normal uppercase text-[#E5484D]">
                           Do Not Contact?
                         </span>
                         <button
@@ -891,7 +891,7 @@ export function ContactFormPage({
                           onClick={() => setDoNotContact(!doNotContact)}
                           className={cn(
                             "relative h-5 w-9 shrink-0 rounded-full transition-colors",
-                            doNotContact ? "bg-[#22C55E]" : "bg-[#3E3E3E]",
+                            doNotContact ? "bg-[#22C55E]" : "bg-[#27272A]",
                           )}
                         >
                           <span
@@ -907,18 +907,18 @@ export function ContactFormPage({
                 </div>
 
                 <div className="space-y-3">
-                  <p className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#959597]">
+                  <p className="font-sans text-[12px] font-normal uppercase text-[#71717B]">
                     Relationships
                   </p>
                   <div className="space-y-2">
-                    <span className="font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[12px]">
+                    <span className="font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
                       Customers <span className="text-[#E5484D]">*</span>
                     </span>
                     <div className="space-y-2">
                       {customerLinks.map((row) => (
                         <div
                           key={row.key}
-                          className="grid grid-cols-1 gap-2 rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] p-2.5 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto_auto] sm:items-center sm:gap-3"
+                          className="grid grid-cols-1 gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-2.5 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto_auto] sm:items-center sm:gap-3"
                         >
                           <DashboardSelectField
                             label=""
@@ -965,7 +965,7 @@ export function ContactFormPage({
                                 "inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-2",
                                 row.isPrimary
                                   ? "border-[#3B82F6]"
-                                  : "border-[#959597]",
+                                  : "border-[#71717B]",
                               )}
                               aria-hidden
                             >
@@ -988,7 +988,7 @@ export function ContactFormPage({
                               }}
                               className="sr-only"
                             />
-                            <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                            <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                               Primary
                             </span>
                           </label>
@@ -1010,7 +1010,7 @@ export function ContactFormPage({
                                 return next;
                               });
                             }}
-                            className="flex h-10 w-8 items-center justify-center text-[#959597] hover:text-[#FDFDFF] disabled:opacity-40"
+                            className="flex h-10 w-8 items-center justify-center text-[#71717B] hover:text-[#E4E4E7] disabled:opacity-40"
                           >
                             ×
                           </button>
@@ -1018,7 +1018,7 @@ export function ContactFormPage({
                       ))}
                     </div>
                     {errors.customers ? (
-                      <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#E5484D]">
+                      <span className="font-sans text-[12px] uppercase text-[#E5484D]">
                         {errors.customers}
                       </span>
                     ) : null}
@@ -1030,7 +1030,7 @@ export function ContactFormPage({
                           newLinkRow("", false),
                         ])
                       }
-                      className="inline-flex items-center gap-1 rounded-md border border-dashed border-[#3E3E3E] px-2.5 py-1.5 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#959597] hover:border-[#5A5A5A] hover:text-[#FDFDFF]"
+                      className="inline-flex items-center gap-1 rounded-md border-[0.5px] border-dashed border-[#27272A] px-2.5 py-1.5 font-sans text-[12px] font-normal uppercase text-[#71717B] hover:border-[#3F3F46] hover:text-[#E4E4E7]"
                     >
                       + Add Another Customer
                     </button>

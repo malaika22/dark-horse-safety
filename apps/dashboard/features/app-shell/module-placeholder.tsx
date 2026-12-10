@@ -7,7 +7,7 @@ export function ModulePlaceholder({
 }) {
   return (
     <div className="flex min-h-full flex-col items-start justify-center gap-3 p-6 sm:p-10">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-accent">
+      <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-accent">
         Dark Horse Display
       </p>
       <h2 className="text-2xl font-bold uppercase tracking-[0.06em] text-foreground">

@@ -117,7 +117,7 @@ function NewSeriesModal({
             type="button"
             disabled={busy}
             onClick={onClose}
-            className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597] hover:text-[#FDFDFF] disabled:opacity-50"
+            className="font-sans text-[13px] uppercase text-[#71717B] hover:text-[#E4E4E7] disabled:opacity-50"
           >
             Cancel
           </button>
@@ -232,7 +232,7 @@ export function RecurringSeriesPage() {
         header: "Series",
         className: "min-w-[100px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.code}
           </span>
         ),
@@ -242,7 +242,7 @@ export function RecurringSeriesPage() {
         header: "Customer",
         className: "min-w-[180px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.customerName}
           </span>
         ),
@@ -252,7 +252,7 @@ export function RecurringSeriesPage() {
         header: "Job Type",
         className: "min-w-[180px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#C8C8C8]">
+          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.jobType}
           </span>
         ),
@@ -262,7 +262,7 @@ export function RecurringSeriesPage() {
         header: "Frequency",
         className: "min-w-[110px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#C8C8C8]">
+          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.frequency}
           </span>
         ),
@@ -272,7 +272,7 @@ export function RecurringSeriesPage() {
         header: "Next Occurrence",
         className: "min-w-[130px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#C8C8C8]">
+          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.status === "ENDED" ? "—" : (row.nextOccurrenceLabel ?? "—")}
           </span>
         ),
@@ -282,7 +282,7 @@ export function RecurringSeriesPage() {
         header: "Generated",
         className: "min-w-[90px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#C8C8C8]">
+          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.generatedCount}
           </span>
         ),
@@ -292,7 +292,7 @@ export function RecurringSeriesPage() {
         header: "Remaining",
         className: "min-w-[90px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#C8C8C8]">
+          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.status === "ENDED" ? 0 : row.remainingCount}
           </span>
         ),
@@ -306,8 +306,8 @@ export function RecurringSeriesPage() {
           return (
             <span
               className={cn(
-                "font-sans text-[12px] uppercase tracking-[-0.02em]",
-                active ? "text-[#22C55E]" : "text-[#6F6F72]",
+                "font-sans text-[13px] uppercase",
+                active ? "text-[#22C55E]" : "text-[#71717B]",
               )}
             >
               {row.status}
@@ -324,9 +324,9 @@ export function RecurringSeriesPage() {
   const to = Math.min(page * pageSize, total);
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-sans text-[22px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+        <h1 className="font-sans text-[22px] font-[590] uppercase text-[#E4E4E7]">
           Recurring Work Order Series
         </h1>
         <DashboardToolbarButton
@@ -361,17 +361,17 @@ export function RecurringSeriesPage() {
                     setPage(1);
                   }}
                   className={cn(
-                    "rounded-md px-3 py-1.5 font-sans text-[11px] uppercase tracking-[-0.02em] transition-colors",
+                    "rounded-md px-3 py-1.5 font-sans text-[12px] uppercase transition-colors",
                     status === f
-                      ? "bg-[#2A2A2A] text-[#FDFDFF]"
-                      : "border border-[#3E3E3E] bg-transparent text-[#959597] hover:text-[#FDFDFF]",
+                      ? "bg-[#18181B] text-[#E4E4E7]"
+                      : "border-[0.5px] border-[#27272A] bg-transparent text-[#71717B] hover:text-[#E4E4E7]",
                   )}
                 >
                   {f}
                 </button>
               ))}
             </div>
-            <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
               {summaryLabel}
             </p>
           </div>
@@ -394,10 +394,10 @@ export function RecurringSeriesPage() {
             emptyMessage="No recurring series match this filter."
           />
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
               Showing {from}–{to} of {total} series
             </p>
-            <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
               Select a series to view settings and occurrences ›
             </p>
           </div>

@@ -28,12 +28,12 @@ import {
 
 function statusTone(status: string) {
   const s = status.toUpperCase();
-  if (s === "OPEN") return "border border-[#FDFDFF] text-[#FDFDFF] bg-transparent";
+  if (s === "OPEN") return "border-[0.5px] border-[#E4E4E7] text-[#E4E4E7] bg-transparent";
   if (s === "RESUBMITTED") return "bg-[#3A1C1C] text-[#E86A6A]";
   if (s === "APPROVED") return "bg-[#1C3A2A] text-[#5ECF8E]";
-  if (s === "REJECTED") return "border border-[#B84A4A] text-[#E86A6A] bg-transparent";
+  if (s === "REJECTED") return "border-[0.5px] border-[#B84A4A] text-[#E86A6A] bg-transparent";
   if (s === "NEEDS_INFO") return "bg-[#3A3218] text-[#E8C547]";
-  return "border border-[#3E3E3E] text-[#959597]";
+  return "border-[0.5px] border-[#27272A] text-[#71717B]";
 }
 
 const EMPTY_KPI: FormCorrectionKpi = {
@@ -118,7 +118,7 @@ export function FormCorrectionsPage() {
         cell: (row) => (
           <Link
             href={`/operations/form-corrections/${row.id}`}
-            className="font-sans text-[12px] uppercase text-[#8B9BB4] underline"
+            className="font-sans text-[13px] uppercase text-[#A1A1AA] underline"
             onClick={(e) => e.stopPropagation()}
           >
             {row.code}
@@ -129,7 +129,7 @@ export function FormCorrectionsPage() {
         id: "wo",
         header: "Work Ord",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.workOrderCode ?? "—"}
           </span>
         ),
@@ -138,7 +138,7 @@ export function FormCorrectionsPage() {
         id: "cust",
         header: "Customer",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.customerName}
           </span>
         ),
@@ -147,7 +147,7 @@ export function FormCorrectionsPage() {
         id: "form",
         header: "Form",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.formLabel}
           </span>
         ),
@@ -157,10 +157,10 @@ export function FormCorrectionsPage() {
         header: "Reason",
         cell: (row) => (
           <div className="space-y-0.5">
-            <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+            <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
               {row.reasonShort}
             </p>
-            <p className="font-sans text-[11px] uppercase text-[#6F6F72]">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
               {row.reasonAge}
             </p>
           </div>
@@ -171,11 +171,11 @@ export function FormCorrectionsPage() {
         header: "Requested By",
         cell: (row) => (
           <div className="space-y-0.5">
-            <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">
+            <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
               {row.requestedBy}
             </p>
             {row.requestedByStatus ? (
-              <p className="font-sans text-[11px] uppercase text-[#6F6F72]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 {row.requestedByStatus}
               </p>
             ) : null}
@@ -188,7 +188,7 @@ export function FormCorrectionsPage() {
         cell: (row) => (
           <span
             className={cn(
-              "inline-flex rounded-md px-2 py-1 font-sans text-[10px] uppercase",
+              "inline-flex rounded-md px-2 py-1 font-sans text-[12px] uppercase",
               statusTone(row.status),
             )}
           >
@@ -200,7 +200,7 @@ export function FormCorrectionsPage() {
         id: "requested",
         header: "Requested",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.requestedLabel}
           </span>
         ),
@@ -209,7 +209,7 @@ export function FormCorrectionsPage() {
         id: "original",
         header: "Original",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.originalStatus}
           </span>
         ),
@@ -218,7 +218,7 @@ export function FormCorrectionsPage() {
         id: "version",
         header: "Version",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.version}
           </span>
         ),
@@ -232,14 +232,14 @@ export function FormCorrectionsPage() {
     return <OpsLoadFailedState description={error} onRetry={load} />;
   if (items.length === 0) {
     return (
-      <div className="bg-shell p-3 sm:p-6">
+      <div className="bg-[#09090B] p-5">
         <OpsNoOpenRequestsState />
       </div>
     );
   }
 
   return (
-    <div className="space-y-4 bg-shell p-3 sm:p-6">
+    <div className="space-y-5 bg-[#09090B] p-5">
       <DashboardStatGrid>
         <DashboardStatRow>
           <DashboardStatCell

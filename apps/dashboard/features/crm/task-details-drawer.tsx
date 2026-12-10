@@ -81,11 +81,11 @@ function DetailRow({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4 border-b border-[#2D2D30] py-3 last:border-b-0">
-      <span className="shrink-0 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+    <div className="flex items-start justify-between gap-4 border-b-[0.5px] border-[#27272A] py-3 last:border-b-0">
+      <span className="shrink-0 font-sans text-[12px] uppercase text-[#71717B]">
         {label}
       </span>
-      <div className="min-w-0 max-w-[65%] text-right font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <div className="min-w-0 max-w-[65%] text-right font-sans text-[13px] uppercase text-[#E4E4E7]">
         {children}
       </div>
     </div>
@@ -164,17 +164,17 @@ export function TaskDetailsDrawer({
         role="dialog"
         aria-modal="true"
         aria-label="Task details"
-        className="absolute inset-y-0 right-0 flex w-full max-w-[420px] flex-col border-l border-[#2D2D30] bg-[#0D0D0D] shadow-2xl"
+        className="absolute inset-y-0 right-0 flex w-full max-w-[420px] flex-col border-l-[0.5px] border-[#27272A] bg-[#0D0D0D] shadow-2xl"
       >
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#2D2D30] px-5 py-4">
-          <h2 className="font-sans text-[13px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b-[0.5px] border-[#27272A] px-5 py-4">
+          <h2 className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
             Task Details
           </h2>
           <button
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#FDFDFF] transition-colors hover:bg-white/5"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#E4E4E7] transition-colors hover:bg-[#27272A]"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
               <path
@@ -189,11 +189,11 @@ export function TaskDetailsDrawer({
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-2 scrollbar-hidden">
           {loading && !task ? (
-            <p className="py-8 font-sans text-[12px] uppercase text-[#959597]">
+            <p className="py-8 font-sans text-[13px] uppercase text-[#71717B]">
               Loading…
             </p>
           ) : !task ? (
-            <p className="py-8 font-sans text-[12px] uppercase text-[#959597]">
+            <p className="py-8 font-sans text-[13px] uppercase text-[#71717B]">
               Task not found
             </p>
           ) : (
@@ -233,7 +233,7 @@ export function TaskDetailsDrawer({
                 <div className="space-y-1">
                   <p>{formatDueFull(task.dueAt)}</p>
                   {overdueHint ? (
-                    <p className="font-sans text-[10px] uppercase text-[#FF6B6B]">
+                    <p className="font-sans text-[12px] uppercase text-[#FF6B6B]">
                       {overdueHint}
                     </p>
                   ) : null}
@@ -253,7 +253,7 @@ export function TaskDetailsDrawer({
                     quoteLabel
                   )}
                   {task.quote ? (
-                    <p className="font-sans text-[9px] uppercase leading-snug text-[#959597]">
+                    <p className="font-sans text-[12px] uppercase leading-snug text-[#71717B]">
                       Pinned to V{task.quote.revision ?? 1}. If the quote is
                       revised, this task keeps referencing that version unless
                       re-pinned.
@@ -287,11 +287,11 @@ export function TaskDetailsDrawer({
                 )}
               </DetailRow>
               {task.notes ? (
-                <div className="border-b border-[#2D2D30] py-3 last:border-b-0">
-                  <p className="mb-2 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+                <div className="border-b-[0.5px] border-[#27272A] py-3 last:border-b-0">
+                  <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
                     Notes
                   </p>
-                  <p className="font-sans text-[12px] uppercase leading-relaxed tracking-[-0.02em] text-[#FDFDFF]">
+                  <p className="font-sans text-[13px] uppercase leading-relaxed text-[#E4E4E7]">
                     {task.notes}
                   </p>
                 </div>
@@ -300,7 +300,7 @@ export function TaskDetailsDrawer({
           )}
         </div>
 
-        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-[#2D2D30] px-5 py-4">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-t-[0.5px] border-[#27272A] px-5 py-4">
           <DashboardToolbarButton onClick={onClose}>Close</DashboardToolbarButton>
           <div className="flex items-center gap-2">
             {task ? (

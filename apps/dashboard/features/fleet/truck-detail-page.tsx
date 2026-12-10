@@ -39,7 +39,7 @@ function Gauge({ value }: { value: number }) {
   return (
     <div className="relative h-24 w-40">
       <svg viewBox="0 0 120 70" className="h-full w-full">
-        <path d="M10 60 A50 50 0 0 1 110 60" fill="none" stroke="#2A2A2A" strokeWidth="10" strokeLinecap="round" />
+        <path d="M10 60 A50 50 0 0 1 110 60" fill="none" stroke="#18181B" strokeWidth="10" strokeLinecap="round" />
         <path
           d="M10 60 A50 50 0 0 1 110 60"
           fill="none"
@@ -49,7 +49,7 @@ function Gauge({ value }: { value: number }) {
           strokeDasharray={`${(angle / 180) * 157} 157`}
         />
       </svg>
-      <div className="absolute inset-x-0 bottom-1 text-center font-sans text-[22px] text-[#FDFDFF]">{value}%</div>
+      <div className="absolute inset-x-0 bottom-1 text-center font-sans text-[22px] text-[#E4E4E7]">{value}%</div>
     </div>
   );
 }
@@ -100,7 +100,7 @@ export function TruckDetailPage({ id }: { id: string }) {
     );
   }
   if (!detail) {
-    return <p className="p-6 font-sans text-[12px] uppercase text-[#959597]">Truck not found.</p>;
+    return <p className="p-6 font-sans text-[13px] uppercase text-[#71717B]">Truck not found.</p>;
   }
 
   const card = detail.card;
@@ -181,25 +181,25 @@ export function TruckDetailPage({ id }: { id: string }) {
   ] as const;
 
   return (
-    <div className="space-y-4 bg-shell p-3 sm:p-5">
+    <div className="space-y-4 bg-shell p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="relative">
           <button
             type="button"
             onClick={() => setSwitcher((open) => !open)}
-            className="rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2 font-sans text-[12px] uppercase text-[#FDFDFF]"
+            className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
           >
             {card.name} · {card.unit}
           </button>
           {switcher ? (
-            <div className="absolute left-0 z-30 mt-2 w-72 rounded-xl border border-[#2D2D30] bg-[#161616] p-2 shadow-2xl">
+            <div className="absolute left-0 z-30 mt-2 w-72 rounded-lg border-[0.5px] border-[#27272A] bg-[#161616] p-2 shadow-2xl">
               <input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Search filtered trucks"
-                className="mb-2 w-full rounded-lg border border-[#2D2D30] bg-[#101010] px-3 py-2 font-sans text-[12px] text-[#FDFDFF]"
+                className="mb-2 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#101010] px-3 py-2 font-sans text-[13px] text-[#E4E4E7]"
               />
-              <p className="px-2 pb-1 font-sans text-[10px] uppercase text-[#959597]">
+              <p className="px-2 pb-1 font-sans text-[12px] uppercase text-[#71717B]">
                 {detail.trucks.length} trucks
               </p>
               {filteredTrucks.map((truck) => (
@@ -210,10 +210,10 @@ export function TruckDetailPage({ id }: { id: string }) {
                     setSwitcher(false);
                     router.push(`/fleet/trucks/${truck.id}`);
                   }}
-                  className="flex w-full items-center justify-between rounded px-2 py-2 text-left font-sans text-[12px] uppercase text-[#FDFDFF] hover:bg-[#2A2A2A]"
+                  className="flex w-full items-center justify-between rounded px-2 py-2 text-left font-sans text-[13px] uppercase text-[#E4E4E7] hover:bg-[#18181B]"
                 >
                   <span>{truck.name} · {truck.unit}</span>
-                  {truck.id === card.id ? <span className="text-[10px] text-[#7DCEA0]">Current</span> : null}
+                  {truck.id === card.id ? <span className="text-[12px] text-[#7DCEA0]">Current</span> : null}
                 </button>
               ))}
             </div>
@@ -223,7 +223,7 @@ export function TruckDetailPage({ id }: { id: string }) {
           <DashboardToolbarButton disabled={!detail.prevId} onClick={() => detail.prevId && router.push(`/fleet/trucks/${detail.prevId}`)}>
             Previous
           </DashboardToolbarButton>
-          <span className="self-center font-sans text-[11px] uppercase text-[#959597]">
+          <span className="self-center font-sans text-[12px] uppercase text-[#71717B]">
             {detail.index >= 0 ? `${detail.index + 1} of ${detail.total}` : card.kind}
           </span>
           <DashboardToolbarButton disabled={!detail.nextId} onClick={() => detail.nextId && router.push(`/fleet/trucks/${detail.nextId}`)}>
@@ -232,17 +232,17 @@ export function TruckDetailPage({ id }: { id: string }) {
         </div>
       </div>
 
-      <section className="grid gap-4 rounded-xl border border-[#2D2D30] bg-[#141414] p-4 lg:grid-cols-[1fr_auto]">
+      <section className="grid gap-4 rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4 lg:grid-cols-[1fr_auto]">
         <div className="flex gap-4">
-          <div className="flex h-24 w-24 items-center justify-center rounded-lg border border-dashed border-[#2D2D30] font-sans text-[10px] uppercase text-[#959597]">
+          <div className="flex h-24 w-24 items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] font-sans text-[12px] uppercase text-[#71717B]">
             No photo
           </div>
           <div>
-            <h1 className="font-sans text-[20px] uppercase text-[#FDFDFF]">{card.name} · {card.unit}</h1>
-            <p className="mt-1 font-sans text-[12px] uppercase text-[#C8C8C8]">
+            <h1 className="font-sans text-[20px] uppercase text-[#E4E4E7]">{card.name} · {card.unit}</h1>
+            <p className="mt-1 font-sans text-[13px] uppercase text-[#C8C8C8]">
               {[detail.technician, detail.baseLocation].filter(Boolean).join(" · ") || "No technician assigned"}
             </p>
-            <p className="font-sans text-[11px] uppercase text-[#959597]">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
               Last inspection {detail.lastInspection ?? "—"} · {detail.openIssues}
             </p>
           </div>
@@ -250,12 +250,12 @@ export function TruckDetailPage({ id }: { id: string }) {
         <div className="flex items-center gap-3">
           <Gauge value={detail.breakdown.weighted} />
           <div className="relative">
-            <button type="button" className="font-sans text-[10px] uppercase text-[#959597]" onClick={() => setFormula((open) => !open)}>
+            <button type="button" className="font-sans text-[12px] uppercase text-[#71717B]" onClick={() => setFormula((open) => !open)}>
               Readiness
             </button>
             {formula ? (
-              <div className="absolute right-4 z-20 mt-1 w-64 rounded-lg border border-[#2D2D30] bg-[#161616] p-3 text-left shadow-xl">
-                <p className="mb-2 font-sans text-[11px] uppercase text-[#FDFDFF]">Readiness formula · {card.name}</p>
+              <div className="absolute right-4 z-20 mt-1 w-64 rounded-lg border-[0.5px] border-[#27272A] bg-[#161616] p-3 text-left shadow-xl">
+                <p className="mb-2 font-sans text-[12px] uppercase text-[#E4E4E7]">Readiness formula · {card.name}</p>
                 {[
                   ["Equipment ready", "30%"],
                   ["Calibration", "25%"],
@@ -263,12 +263,12 @@ export function TruckDetailPage({ id }: { id: string }) {
                   ["Repair status", "15%"],
                   ["Inventory", "10%"],
                 ].map(([label, weight]) => (
-                  <div key={label} className="flex justify-between font-sans text-[11px] uppercase text-[#C8C8C8]">
+                  <div key={label} className="flex justify-between font-sans text-[12px] uppercase text-[#C8C8C8]">
                     <span>{label}</span>
                     <span>× {weight}</span>
                   </div>
                 ))}
-                <div className="mt-2 flex justify-between border-t border-[#2D2D30] pt-2 font-sans text-[12px] uppercase text-[#FDFDFF]">
+                <div className="mt-2 flex justify-between border-t-[0.5px] border-[#27272A] pt-2 font-sans text-[13px] uppercase text-[#E4E4E7]">
                   <span>Weighted score</span>
                   <span>{detail.breakdown.weighted}%</span>
                 </div>
@@ -287,7 +287,7 @@ export function TruckDetailPage({ id }: { id: string }) {
                 key={item}
                 type="button"
                 onClick={() => setTab(item)}
-                className={`rounded-lg px-3 py-1.5 font-sans text-[10px] uppercase ${tab === item ? "bg-[#FDFDFF] text-[#121212]" : "bg-[#2A2A2A] text-[#C8C8C8]"}`}
+                className={`rounded-lg px-3 py-1.5 font-sans text-[12px] uppercase ${tab === item ? "bg-[#E4E4E7] text-[#09090B]" : "bg-[#18181B] text-[#C8C8C8]"}`}
               >
                 {item}
                 {item === "CHILD ASSETS" ? ` ${detail.children.length}` : ""}
@@ -307,12 +307,12 @@ export function TruckDetailPage({ id }: { id: string }) {
                 <Panel title="Active work order">
                   {detail.workOrder ? (
                     <>
-                      <p className="font-sans text-[13px] uppercase text-[#FDFDFF]">{detail.workOrder.code}</p>
-                      <p className="mt-1 font-sans text-[12px] uppercase text-[#C8C8C8]">{detail.workOrder.customer ?? "—"}</p>
-                      <p className="font-sans text-[12px] text-[#959597]">{detail.workOrder.title ?? detail.workOrder.status ?? ""}</p>
+                      <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{detail.workOrder.code}</p>
+                      <p className="mt-1 font-sans text-[13px] uppercase text-[#C8C8C8]">{detail.workOrder.customer ?? "—"}</p>
+                      <p className="font-sans text-[13px] text-[#71717B]">{detail.workOrder.title ?? detail.workOrder.status ?? ""}</p>
                     </>
                   ) : (
-                    <p className="font-sans text-[12px] uppercase text-[#959597]">No work order is linked to this truck.</p>
+                    <p className="font-sans text-[13px] uppercase text-[#71717B]">No work order is linked to this truck.</p>
                   )}
                 </Panel>
               </div>
@@ -320,16 +320,16 @@ export function TruckDetailPage({ id }: { id: string }) {
                 <div className="space-y-3">
                   {bars.map(([label, value]) => (
                     <div key={label}>
-                      <div className="mb-1 flex justify-between font-sans text-[10px] uppercase text-[#C8C8C8]">
+                      <div className="mb-1 flex justify-between font-sans text-[12px] uppercase text-[#C8C8C8]">
                         <span>{label}</span>
                         <span>{value}%</span>
                       </div>
-                      <div className="h-1.5 overflow-hidden rounded-full bg-[#2A2A2A]">
+                      <div className="h-1.5 overflow-hidden rounded-full bg-[#18181B]">
                         <div className={`h-full ${barColor(value)}`} style={{ width: `${value}%` }} />
                       </div>
                     </div>
                   ))}
-                  <p className="font-sans text-[10px] uppercase text-[#959597]">
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     Weighted 30 / 25 / 20 / 15 / 10. Inventory stays at {detail.children.length ? "100" : "0"} because consumable counts are not stored.
                   </p>
                 </div>
@@ -337,12 +337,12 @@ export function TruckDetailPage({ id }: { id: string }) {
               <div className="grid gap-3 md:grid-cols-2">
                 <Panel title="Next service due">
                   {detail.services.length === 0 ? (
-                    <p className="font-sans text-[12px] uppercase text-[#959597]">No calibration due dates on this truck.</p>
+                    <p className="font-sans text-[13px] uppercase text-[#71717B]">No calibration due dates on this truck.</p>
                   ) : (
                     detail.services.map((service) => (
                       <div key={service.label} className="mb-2 flex items-center justify-between gap-2">
-                        <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">{service.label}</span>
-                        <span className="font-sans text-[11px] text-[#C8C8C8]">{service.due ?? "—"}</span>
+                        <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{service.label}</span>
+                        <span className="font-sans text-[12px] text-[#C8C8C8]">{service.due ?? "—"}</span>
                         {service.days != null ? (
                           <DashboardBadge variant={fleetBadgeTone(service.tone)}>{service.days} days</DashboardBadge>
                         ) : null}
@@ -352,13 +352,13 @@ export function TruckDetailPage({ id }: { id: string }) {
                 </Panel>
                 <Panel title="Recent activity · last 3">
                   {detail.activity.length === 0 ? (
-                    <p className="font-sans text-[12px] uppercase text-[#959597]">No inspections recorded on this truck.</p>
+                    <p className="font-sans text-[13px] uppercase text-[#71717B]">No inspections recorded on this truck.</p>
                   ) : (
                     detail.activity.map((row) => (
-                      <div key={`${row.asset}-${row.when}`} className="mb-2 grid grid-cols-3 gap-2 font-sans text-[11px] uppercase">
-                        <span className="text-[#FDFDFF]">{row.asset}</span>
+                      <div key={`${row.asset}-${row.when}`} className="mb-2 grid grid-cols-3 gap-2 font-sans text-[12px] uppercase">
+                        <span className="text-[#E4E4E7]">{row.asset}</span>
                         <span className="text-[#C8C8C8]">{row.event}</span>
-                        <span className="text-[#959597]">{row.when ?? "—"}</span>
+                        <span className="text-[#71717B]">{row.when ?? "—"}</span>
                       </div>
                     ))
                   )}
@@ -369,7 +369,7 @@ export function TruckDetailPage({ id }: { id: string }) {
           {tab === "CHILD ASSETS" ? (
             <div>
               <div className="mb-3 flex items-center justify-between">
-                <p className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+                <p className="font-sans text-[13px] uppercase text-[#C8C8C8]">
                   Child assets · {detail.children.length}
                   {needsReview ? ` · ${needsReview} need review` : ""}
                 </p>
@@ -379,9 +379,9 @@ export function TruckDetailPage({ id }: { id: string }) {
                 </div>
               </div>
               {detail.children.length === 0 ? (
-                <p className="font-sans text-[12px] uppercase text-[#959597]">No assets are assigned to this truck.</p>
+                <p className="font-sans text-[13px] uppercase text-[#71717B]">No assets are assigned to this truck.</p>
               ) : childView === "LIST" ? (
-                <div className="overflow-hidden rounded-xl border border-[#2D2D30]">
+                <div className="overflow-hidden rounded-lg border-[0.5px] border-[#27272A]">
                   {detail.children.map((row) => (
                     <ChildRow key={row.id} row={row} onMove={() => openMove(row)} onMissing={() => void missing(row)} />
                   ))}
@@ -389,18 +389,18 @@ export function TruckDetailPage({ id }: { id: string }) {
               ) : (
                 <div className="grid gap-3 md:grid-cols-2">
                   {detail.children.map((row) => (
-                    <article key={row.id} className="rounded-xl border border-[#2D2D30] bg-[#141414] p-4">
+                    <article key={row.id} className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <p className="font-sans text-[13px] uppercase text-[#FDFDFF]">{row.assetLabel}</p>
-                          <p className="font-sans text-[10px] uppercase text-[#959597]">{row.equipmentType} · {row.assetCode}</p>
+                          <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.assetLabel}</p>
+                          <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.equipmentType} · {row.assetCode}</p>
                         </div>
                         <div className="flex items-center gap-2">
                           <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>
                           <AssetMenu row={row} onMove={() => openMove(row)} onMissing={() => void missing(row)} />
                         </div>
                       </div>
-                      <p className="mt-3 font-sans text-[11px] uppercase text-[#C8C8C8]">
+                      <p className="mt-3 font-sans text-[12px] uppercase text-[#C8C8C8]">
                         Calib {row.calibration} · Repair {row.repair}
                       </p>
                     </article>
@@ -416,14 +416,14 @@ export function TruckDetailPage({ id }: { id: string }) {
                 <DashboardToolbarButton variant="primary" onClick={() => router.push("/fleet/calibration")}>Add calibration</DashboardToolbarButton>
               </div>
               {detail.children.filter((row) => row.calibration !== "N/A").length === 0 ? (
-                <p className="font-sans text-[12px] uppercase text-[#959597]">No calibration records on this truck.</p>
+                <p className="font-sans text-[13px] uppercase text-[#71717B]">No calibration records on this truck.</p>
               ) : (
                 <div className="space-y-2">
                   {detail.children.filter((row) => row.calibration !== "N/A").map((row) => (
-                    <div key={row.id} className="grid grid-cols-[1.4fr_auto_auto_auto] items-center gap-3 border-b border-[#2D2D30] py-2">
-                      <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">{row.assetCode} · {row.assetLabel}</span>
-                      <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">{row.lastCalibration ?? "—"}</span>
-                      <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">{row.nextDue ?? "—"}</span>
+                    <div key={row.id} className="grid grid-cols-[1.4fr_auto_auto_auto] items-center gap-3 border-b-[0.5px] border-[#27272A] py-2">
+                      <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.assetCode} · {row.assetLabel}</span>
+                      <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">{row.lastCalibration ?? "—"}</span>
+                      <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">{row.nextDue ?? "—"}</span>
                       <DashboardBadge variant={row.calibration === "EXPIRED" ? "warning" : "success"}>
                         {row.dueDays != null && row.dueDays >= 0 && row.dueDays <= 14 ? `DUE IN ${row.dueDays} DAYS` : row.calibration}
                       </DashboardBadge>
@@ -431,7 +431,7 @@ export function TruckDetailPage({ id }: { id: string }) {
                   ))}
                 </div>
               )}
-              <p className="mt-3 font-sans text-[11px] uppercase text-[#959597]">
+              <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">
                 Gas monitors require current calibration. Expired assets block dispatch when the job requires them.
               </p>
             </Panel>
@@ -442,20 +442,20 @@ export function TruckDetailPage({ id }: { id: string }) {
                 <DashboardToolbarButton variant="primary" onClick={() => router.push(`/fleet/repair-requests/new?truck=${encodeURIComponent(detail.card.name)}`)}>Create repair</DashboardToolbarButton>
               </div>
               {repairs.length === 0 ? (
-                <p className="font-sans text-[12px] uppercase text-[#959597]">No repair requests are filed against this truck.</p>
+                <p className="font-sans text-[13px] uppercase text-[#71717B]">No repair requests are filed against this truck.</p>
               ) : (
                 <div className="space-y-2">
                   {repairs.map((row) => (
-                    <button key={row.id} type="button" onClick={() => router.push(`/fleet/repair-requests/${row.code}`)} className="grid w-full grid-cols-[auto_1.2fr_1fr_auto] items-center gap-3 border-b border-[#2D2D30] py-2 text-left">
-                      <span className="font-sans text-[12px] uppercase text-[#8EB4FF]">{row.code}</span>
-                      <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">{row.assetLabel}</span>
-                      <span className="truncate font-sans text-[11px] uppercase text-[#C8C8C8]">{row.issue}</span>
+                    <button key={row.id} type="button" onClick={() => router.push(`/fleet/repair-requests/${row.code}`)} className="grid w-full grid-cols-[auto_1.2fr_1fr_auto] items-center gap-3 border-b-[0.5px] border-[#27272A] py-2 text-left">
+                      <span className="font-sans text-[13px] uppercase text-[#8EB4FF]">{row.code}</span>
+                      <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.assetLabel}</span>
+                      <span className="truncate font-sans text-[12px] uppercase text-[#C8C8C8]">{row.issue}</span>
                       <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>
                     </button>
                   ))}
                 </div>
               )}
-              <p className="mt-4 font-sans text-[11px] uppercase text-[#959597]">
+              <p className="mt-4 font-sans text-[12px] uppercase text-[#71717B]">
                 Open {repairs.filter((row) => row.status !== "CLOSED" && row.status !== "CANCELLED").length} · On this truck {repairs.length}
               </p>
             </Panel>
@@ -463,28 +463,28 @@ export function TruckDetailPage({ id }: { id: string }) {
           {tab === "MOVEMENT" ? (
             <Panel title={`Movement log · ${(detail.movements?.length ?? 0) + detail.activity.length}`}>
               {(detail.movements?.length ?? 0) + detail.activity.length === 0 ? (
-                <p className="font-sans text-[12px] uppercase text-[#959597]">No movement is recorded for this truck.</p>
+                <p className="font-sans text-[13px] uppercase text-[#71717B]">No movement is recorded for this truck.</p>
               ) : (
                 <>
-                  <div className="mb-2 grid grid-cols-5 gap-2 font-sans text-[10px] uppercase text-[#959597]">
+                  <div className="mb-2 grid grid-cols-5 gap-2 font-sans text-[12px] uppercase text-[#71717B]">
                     <span>What moved</span><span>From</span><span>To</span><span>Who</span><span>When / why</span>
                   </div>
                   {(detail.movements ?? []).map((row) => (
-                    <div key={row.id} className="grid grid-cols-5 gap-2 border-b border-[#2D2D30] py-2 font-sans text-[11px] uppercase">
-                      <span className="text-[#FDFDFF]">{row.asset}</span>
+                    <div key={row.id} className="grid grid-cols-5 gap-2 border-b-[0.5px] border-[#27272A] py-2 font-sans text-[12px] uppercase">
+                      <span className="text-[#E4E4E7]">{row.asset}</span>
                       <span className="text-[#C8C8C8]">{row.from}</span>
                       <span className="text-[#C8C8C8]">{row.to}</span>
                       <span className="text-[#C8C8C8]">{row.who}</span>
-                      <span className="text-[#959597]">{row.when.slice(0, 10)} · {row.why}</span>
+                      <span className="text-[#71717B]">{row.when.slice(0, 10)} · {row.why}</span>
                     </div>
                   ))}
                   {detail.activity.map((row) => (
-                    <div key={`${row.asset}-${row.when}-${row.event}`} className="grid grid-cols-5 gap-2 border-b border-[#2D2D30] py-2 font-sans text-[11px] uppercase">
-                      <span className="text-[#FDFDFF]">{row.asset}</span>
+                    <div key={`${row.asset}-${row.when}-${row.event}`} className="grid grid-cols-5 gap-2 border-b-[0.5px] border-[#27272A] py-2 font-sans text-[12px] uppercase">
+                      <span className="text-[#E4E4E7]">{row.asset}</span>
                       <span className="text-[#C8C8C8]">{row.place ?? "—"}</span>
                       <span className="text-[#C8C8C8]">{card.name}</span>
                       <span className="text-[#C8C8C8]">{row.who ?? "—"}</span>
-                      <span className="text-[#959597]">{row.when ?? "—"} · {row.event}</span>
+                      <span className="text-[#71717B]">{row.when ?? "—"} · {row.event}</span>
                     </div>
                   ))}
                 </>
@@ -515,27 +515,27 @@ export function TruckDetailPage({ id }: { id: string }) {
                   })();
                 }}
               >
-                <input value={stock.item} onChange={(e) => setStock((s) => ({ ...s, item: e.target.value }))} placeholder="Item" className="rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2 font-sans text-[12px] uppercase text-[#FDFDFF]" />
-                <input value={stock.sku} onChange={(e) => setStock((s) => ({ ...s, sku: e.target.value }))} placeholder="SKU" className="rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2 font-sans text-[12px] uppercase text-[#FDFDFF]" />
-                <input value={stock.vendor} onChange={(e) => setStock((s) => ({ ...s, vendor: e.target.value }))} placeholder="Preferred vendor" className="rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2 font-sans text-[12px] uppercase text-[#FDFDFF]" />
-                <input value={stock.qty} onChange={(e) => setStock((s) => ({ ...s, qty: e.target.value }))} placeholder="Qty" className="rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2 font-sans text-[12px] text-[#FDFDFF]" />
-                <input value={stock.minimum} onChange={(e) => setStock((s) => ({ ...s, minimum: e.target.value }))} placeholder="Min" className="rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2 font-sans text-[12px] text-[#FDFDFF]" />
+                <input value={stock.item} onChange={(e) => setStock((s) => ({ ...s, item: e.target.value }))} placeholder="Item" className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]" />
+                <input value={stock.sku} onChange={(e) => setStock((s) => ({ ...s, sku: e.target.value }))} placeholder="SKU" className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]" />
+                <input value={stock.vendor} onChange={(e) => setStock((s) => ({ ...s, vendor: e.target.value }))} placeholder="Preferred vendor" className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]" />
+                <input value={stock.qty} onChange={(e) => setStock((s) => ({ ...s, qty: e.target.value }))} placeholder="Qty" className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] text-[#E4E4E7]" />
+                <input value={stock.minimum} onChange={(e) => setStock((s) => ({ ...s, minimum: e.target.value }))} placeholder="Min" className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] text-[#E4E4E7]" />
                 <DashboardToolbarButton variant="primary" type="submit">Add item</DashboardToolbarButton>
               </form>
               {(detail.inventory ?? []).length === 0 ? (
-                <p className="font-sans text-[12px] uppercase text-[#959597]">No consumables are recorded on this truck.</p>
+                <p className="font-sans text-[13px] uppercase text-[#71717B]">No consumables are recorded on this truck.</p>
               ) : (
                 (detail.inventory ?? []).filter((item) => item.tracked !== false).map((item) => {
                   const needed = Math.max(item.minimum - item.qty, item.minimum || 1);
                   const sku = item.sku || item.item;
                   return (
-                    <div key={item.id} className="grid grid-cols-[1.4fr_auto_auto_auto] items-center gap-3 border-b border-[#2D2D30] py-2">
+                    <div key={item.id} className="grid grid-cols-[1.4fr_auto_auto_auto] items-center gap-3 border-b-[0.5px] border-[#27272A] py-2">
                       <div>
-                        <span className="font-sans text-[12px] uppercase text-[#FDFDFF]">{item.item}</span>
-                        {item.sku ? <span className="ml-2 font-sans text-[10px] uppercase text-[#959597]">{item.sku}</span> : null}
+                        <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{item.item}</span>
+                        {item.sku ? <span className="ml-2 font-sans text-[12px] uppercase text-[#71717B]">{item.sku}</span> : null}
                       </div>
-                      <span className="font-sans text-[12px] text-[#C8C8C8]">{item.qty}</span>
-                      <span className={item.qty < item.minimum ? "font-sans text-[12px] text-[#FF8A9A]" : "font-sans text-[12px] text-[#959597]"}>min {item.minimum}</span>
+                      <span className="font-sans text-[13px] text-[#C8C8C8]">{item.qty}</span>
+                      <span className={item.qty < item.minimum ? "font-sans text-[13px] text-[#FF8A9A]" : "font-sans text-[13px] text-[#71717B]"}>min {item.minimum}</span>
                       <DashboardRowActionMenu
                         items={[
                           { id: "open", label: "Open", onSelect: () => { setInvAction({ kind: "docs", itemId: item.id }); setInvValue(""); } },
@@ -560,20 +560,20 @@ export function TruckDetailPage({ id }: { id: string }) {
           {tab === "DOCUMENTS" ? (
             <Panel title={`Documents · ${detail.documents?.length ?? 0}`}>
               {(detail.documents ?? []).length === 0 ? (
-                <div className="flex min-h-40 flex-col items-center justify-center rounded-lg border border-dashed border-[#2D2D30] text-center">
-                  <p className="font-sans text-[13px] uppercase text-[#FDFDFF]">No documents attached</p>
-                  <p className="mt-1 font-sans text-[11px] uppercase text-[#959597]">Upload a truck document to see it here.</p>
+                <div className="flex min-h-40 flex-col items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] text-center">
+                  <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">No documents attached</p>
+                  <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">Upload a truck document to see it here.</p>
                 </div>
               ) : (
                 <ul className="mb-3 space-y-2">
                   {(detail.documents ?? []).map((doc) => (
                     <li key={doc.id}>
-                      <a href={doc.url} className="font-sans text-[12px] uppercase text-[#8EB4FF]" target="_blank" rel="noreferrer">{doc.name}</a>
+                      <a href={doc.url} className="font-sans text-[13px] uppercase text-[#8EB4FF]" target="_blank" rel="noreferrer">{doc.name}</a>
                     </li>
                   ))}
                 </ul>
               )}
-              <label className="mt-3 inline-flex cursor-pointer rounded-lg border border-[#2D2D30] px-3 py-2 font-sans text-[11px] uppercase text-[#FDFDFF]">
+              <label className="mt-3 inline-flex cursor-pointer rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">
                 Upload document
                 <input
                   type="file"
@@ -600,7 +600,7 @@ export function TruckDetailPage({ id }: { id: string }) {
                   }}
                 />
               </label>
-              <ul className="mt-4 space-y-2 font-sans text-[12px] uppercase text-[#C8C8C8]">
+              <ul className="mt-4 space-y-2 font-sans text-[13px] uppercase text-[#C8C8C8]">
                 {["Registration", "Insurance certificate", "DOT inspection record", "Driver qualification file", "Title"].map((item) => (
                   <li key={item}>○ {item}</li>
                 ))}
@@ -610,27 +610,27 @@ export function TruckDetailPage({ id }: { id: string }) {
           {tab === "AUDIT LOG" ? (
             <Panel title={`Audit log · ${detail.audit?.length ?? 0}`}>
               {(detail.audit ?? []).length === 0 ? (
-                <p className="font-sans text-[12px] uppercase text-[#959597]">No truck changes have been recorded yet.</p>
+                <p className="font-sans text-[13px] uppercase text-[#71717B]">No truck changes have been recorded yet.</p>
               ) : (
                 (detail.audit ?? []).map((row) => (
-                  <div key={row.id} className="grid grid-cols-4 gap-2 border-b border-[#2D2D30] py-2 font-sans text-[11px] uppercase">
-                    <span className="text-[#FDFDFF]">{row.field}</span>
+                  <div key={row.id} className="grid grid-cols-4 gap-2 border-b-[0.5px] border-[#27272A] py-2 font-sans text-[12px] uppercase">
+                    <span className="text-[#E4E4E7]">{row.field}</span>
                     <span className="text-[#C8C8C8]">{row.from} → {row.to}</span>
                     <span className="text-[#C8C8C8]">{row.who}</span>
-                    <span className="text-[#959597]">{row.when.slice(0, 16).replace("T", " ")}</span>
+                    <span className="text-[#71717B]">{row.when.slice(0, 16).replace("T", " ")}</span>
                   </div>
                 ))
               )}
-              <p className="mt-3 font-sans text-[11px] uppercase text-[#959597]">
+              <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">
                 Changes are kept with the acting user, timestamp, and before / after values.
               </p>
             </Panel>
           ) : null}
         </div>
-        <aside className="h-fit rounded-xl border border-[#2D2D30] bg-[#141414] p-4">
-          <p className="mb-3 font-sans text-[12px] uppercase text-[#FDFDFF]">Actions</p>
+        <aside className="h-fit rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
+          <p className="mb-3 font-sans text-[13px] uppercase text-[#E4E4E7]">Actions</p>
           <div className="space-y-2">
-            <button type="button" onClick={() => setAssignOpen(true)} className="w-full rounded-lg bg-[#FDFDFF] py-2 font-sans text-[11px] uppercase text-[#121212]">
+            <button type="button" onClick={() => setAssignOpen(true)} className="w-full rounded-lg bg-[#E4E4E7] py-2 font-sans text-[12px] uppercase text-[#09090B]">
               Reassign technician
             </button>
             <Action onClick={() => setAssignOpen(true)}>Edit truck</Action>
@@ -642,7 +642,7 @@ export function TruckDetailPage({ id }: { id: string }) {
               type="button"
               disabled={busy || card.kind !== "TRUCK"}
               onClick={() => void deactivate()}
-              className="w-full rounded-lg border border-[#5C1F1F] py-2 font-sans text-[11px] uppercase text-[#FF8A9A] disabled:opacity-40"
+              className="w-full rounded-lg border-[0.5px] border-[#5C1F1F] py-2 font-sans text-[12px] uppercase text-[#FF8A9A] disabled:opacity-40"
             >
               Deactivate truck
             </button>
@@ -655,7 +655,7 @@ export function TruckDetailPage({ id }: { id: string }) {
         onClose={() => setAssignOpen(false)}
         title="Reassign technician"
         footer={
-          <button type="button" disabled={busy || !employeeId} onClick={() => void assign()} className="rounded-lg bg-[#FDFDFF] px-4 py-2 font-sans text-[11px] uppercase text-[#121212] disabled:opacity-40">
+          <button type="button" disabled={busy || !employeeId} onClick={() => void assign()} className="rounded-lg bg-[#E4E4E7] px-4 py-2 font-sans text-[12px] uppercase text-[#09090B] disabled:opacity-40">
             Assign
           </button>
         }
@@ -663,7 +663,7 @@ export function TruckDetailPage({ id }: { id: string }) {
         <select
           value={employeeId}
           onChange={(event) => setEmployeeId(event.target.value)}
-          className="w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2 font-sans text-[12px] uppercase text-[#FDFDFF]"
+          className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
         >
           {detail.employees.map((employee) => (
             <option key={employee.id} value={employee.id}>
@@ -782,17 +782,17 @@ function InventoryActionModal({
     )}>
       {action === "docs" ? (
         <div className="space-y-3">
-          {(current.documents ?? []).length === 0 ? <p className="font-sans text-[12px] uppercase text-[#959597]">No documents on this item.</p> : null}
+          {(current.documents ?? []).length === 0 ? <p className="font-sans text-[13px] uppercase text-[#71717B]">No documents on this item.</p> : null}
           {(current.documents ?? []).map((doc) => (
-            <div key={doc.id} className="flex items-center justify-between gap-3 border-b border-[#2D2D30] py-2">
+            <div key={doc.id} className="flex items-center justify-between gap-3 border-b-[0.5px] border-[#27272A] py-2">
               <div>
-                <p className="font-sans text-[11px] uppercase text-[#959597]">{doc.type}</p>
-                <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">{doc.name}</p>
+                <p className="font-sans text-[12px] uppercase text-[#71717B]">{doc.type}</p>
+                <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{doc.name}</p>
               </div>
-              {doc.url ? <a href={doc.url} target="_blank" rel="noreferrer" className="font-sans text-[11px] uppercase text-[#8EB4FF]">Open</a> : null}
+              {doc.url ? <a href={doc.url} target="_blank" rel="noreferrer" className="font-sans text-[12px] uppercase text-[#8EB4FF]">Open</a> : null}
             </div>
           ))}
-          <label className="inline-flex cursor-pointer font-sans text-[12px] uppercase text-[#8EB4FF]">
+          <label className="inline-flex cursor-pointer font-sans text-[13px] uppercase text-[#8EB4FF]">
             + Upload document
             <input type="file" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; if (file) void upload(file).catch(toastApiError); }} />
           </label>
@@ -800,13 +800,13 @@ function InventoryActionModal({
       ) : (
         <div className="space-y-3">
           {action === "po" ? (
-            <p className="font-sans text-[11px] uppercase text-[#959597]">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
               {current.sku || current.item} x{value || needed}{extra ? ` · ${extra}` : current.preferredVendor ? ` · ${current.preferredVendor}` : ""}
             </p>
           ) : null}
-          <input value={value} onChange={(e) => onValue(e.target.value)} placeholder={action === "move" ? "Quantity" : "Quantity"} className="w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2 font-sans text-[12px] text-[#FDFDFF]" />
+          <input value={value} onChange={(e) => onValue(e.target.value)} placeholder={action === "move" ? "Quantity" : "Quantity"} className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] text-[#E4E4E7]" />
           {action === "po" || action === "move" ? (
-            <input value={extra} onChange={(e) => onExtra(e.target.value)} placeholder={action === "move" ? "Destination truck or location" : "Preferred vendor"} className="w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2 font-sans text-[12px] uppercase text-[#FDFDFF]" />
+            <input value={extra} onChange={(e) => onExtra(e.target.value)} placeholder={action === "move" ? "Destination truck or location" : "Preferred vendor"} className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]" />
           ) : null}
         </div>
       )}
@@ -816,8 +816,8 @@ function InventoryActionModal({
 
 function Panel({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-xl border border-[#2D2D30] bg-[#141414] p-4">
-      <h2 className="mb-3 font-sans text-[12px] uppercase tracking-[0.06em] text-[#FDFDFF]">{title}</h2>
+    <section className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
+      <h2 className="mb-3 font-sans text-[13px] uppercase tracking-[0.06em] text-[#E4E4E7]">{title}</h2>
       {children}
     </section>
   );
@@ -825,16 +825,16 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
 
 function Fact({ label, value }: { label: string; value: string }) {
   return (
-    <div className="mb-2 flex justify-between gap-3 font-sans text-[12px] uppercase">
-      <span className="text-[#959597]">{label}</span>
-      <span className="text-[#FDFDFF]">{value}</span>
+    <div className="mb-2 flex justify-between gap-3 font-sans text-[13px] uppercase">
+      <span className="text-[#71717B]">{label}</span>
+      <span className="text-[#E4E4E7]">{value}</span>
     </div>
   );
 }
 
 function Action({ children, onClick, disabled }: { children: React.ReactNode; onClick?: () => void; disabled?: boolean }) {
   return (
-    <button type="button" disabled={disabled} onClick={onClick} className="w-full rounded-lg border border-[#2D2D30] py-2 font-sans text-[11px] uppercase text-[#FDFDFF] disabled:opacity-40">
+    <button type="button" disabled={disabled} onClick={onClick} className="w-full rounded-lg border-[0.5px] border-[#27272A] py-2 font-sans text-[12px] uppercase text-[#E4E4E7] disabled:opacity-40">
       {children}
     </button>
   );
@@ -842,12 +842,12 @@ function Action({ children, onClick, disabled }: { children: React.ReactNode; on
 
 function ChildRow({ row, onMove, onMissing }: { row: FleetAsset; onMove?: () => void; onMissing?: () => void }) {
   return (
-    <div className="grid grid-cols-[1.4fr_1fr_auto_auto] items-center gap-3 border-b border-[#2D2D30] px-4 py-3 last:border-b-0">
+    <div className="grid grid-cols-[1.4fr_1fr_auto_auto] items-center gap-3 border-b-[0.5px] border-[#27272A] px-4 py-3 last:border-b-0">
       <div>
-        <p className="font-sans text-[13px] uppercase text-[#FDFDFF]">{row.assetLabel}</p>
-        <p className="font-sans text-[10px] uppercase text-[#959597]">{row.assetCode}</p>
+        <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.assetLabel}</p>
+        <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.assetCode}</p>
       </div>
-      <p className="font-sans text-[12px] uppercase text-[#C8C8C8]">{row.equipmentType}</p>
+      <p className="font-sans text-[13px] uppercase text-[#C8C8C8]">{row.equipmentType}</p>
       <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>
       {onMove && onMissing ? <AssetMenu row={row} onMove={onMove} onMissing={onMissing} /> : null}
     </div>
@@ -855,9 +855,9 @@ function ChildRow({ row, onMove, onMissing }: { row: FleetAsset; onMove?: () => 
 }
 
 function SimpleList({ rows, empty }: { rows: FleetAsset[]; empty: string }) {
-  if (rows.length === 0) return <p className="font-sans text-[12px] uppercase text-[#959597]">{empty}</p>;
+  if (rows.length === 0) return <p className="font-sans text-[13px] uppercase text-[#71717B]">{empty}</p>;
   return (
-    <div className="overflow-hidden rounded-xl border border-[#2D2D30]">
+    <div className="overflow-hidden rounded-lg border-[0.5px] border-[#27272A]">
       {rows.map((row) => (
         <ChildRow key={row.id} row={row} />
       ))}

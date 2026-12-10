@@ -13,7 +13,7 @@ import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
   return (
-    <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+    <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
       {children}
     </span>
   );
@@ -38,10 +38,10 @@ function ChipToggle({
             type="button"
             onClick={() => onChange(o.value)}
             className={cn(
-              "rounded-full border px-3 py-1.5 font-sans text-[10px] font-[510] uppercase tracking-[-0.01em]",
+              "rounded-full border-[0.5px] px-3 py-1.5 font-sans text-[12px] font-normal uppercase tracking-[-0.01em]",
               active
-                ? "border-[#FDFDFF] bg-[#FDFDFF] text-[#0B0B0C]"
-                : "border-[#3E3E3E] bg-transparent text-[#959597]",
+                ? "border-[#E4E4E7] bg-[#E4E4E7] text-[#0B0B0C]"
+                : "border-[#27272A] bg-transparent text-[#71717B]",
             )}
           >
             {o.label}
@@ -116,7 +116,7 @@ export function RequestMoreInfoModal({
           <button
             type="button"
             onClick={onClose}
-            className="font-sans text-[11px] uppercase text-[#959597]"
+            className="font-sans text-[12px] uppercase text-[#71717B]"
           >
             Cancel
           </button>
@@ -216,7 +216,7 @@ export function RejectGpsFlagModal({
           <button
             type="button"
             onClick={onClose}
-            className="font-sans text-[11px] uppercase text-[#959597]"
+            className="font-sans text-[12px] uppercase text-[#71717B]"
           >
             Cancel
           </button>
@@ -224,7 +224,7 @@ export function RejectGpsFlagModal({
             type="button"
             disabled={busy}
             onClick={() => void submit()}
-            className="inline-flex h-8 items-center justify-center rounded-lg bg-[#D65A57] px-4 font-sans text-[11px] font-[590] uppercase text-white disabled:opacity-50"
+            className="inline-flex h-8 items-center justify-center rounded-lg bg-[#D65A57] px-4 font-sans text-[12px] font-[590] uppercase text-white disabled:opacity-50"
           >
             Reject Flag
           </button>

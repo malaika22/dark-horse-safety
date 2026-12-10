@@ -36,36 +36,36 @@ export function ReportBuilderPage() {
   };
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
-      <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">Phase 1 · start from an existing report and adjust it</p>
-      <ol className="flex flex-wrap gap-2 text-[11px] uppercase">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
+      <p className="font-sans text-[13px] uppercase text-[#71717B]">Phase 1 · start from an existing report and adjust it</p>
+      <ol className="flex flex-wrap gap-2 text-[12px] uppercase">
         {["Base report", "Columns", "Filters", "Name & access", "Schedule"].map((label, index) => (
-          <li key={label} className={`rounded-full px-3 py-1 ${step === index + 1 ? "bg-white text-black" : step > index + 1 ? "bg-[#17301E] text-[#CDE8D2]" : "bg-[#2A2A2A] text-[#959597]"}`}>{index + 1} {label}</li>
+          <li key={label} className={`rounded-full px-3 py-1 ${step === index + 1 ? "bg-white text-black" : step > index + 1 ? "bg-[#17301E] text-[#CDE8D2]" : "bg-[#18181B] text-[#71717B]"}`}>{index + 1} {label}</li>
         ))}
       </ol>
       {step === 1 ? (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {BASES.map(([id, title, meta]) => (
-            <button key={id} type="button" onClick={() => setBase(id)} className={`rounded-lg border p-3 text-left ${base === id ? "border-white" : "border-[#2A2A2A]"}`}>
+            <button key={id} type="button" onClick={() => setBase(id)} className={`rounded-lg border-[0.5px] p-3 text-left ${base === id ? "border-white" : "border-[#18181B]"}`}>
               <p className="text-sm text-white">{title}</p>
-              <p className="text-[11px] uppercase text-[#959597]">{id} · {meta}</p>
-              {base === id ? <p className="mt-2 text-[11px] uppercase text-[#7DCEA0]">Selected</p> : null}
+              <p className="text-[12px] uppercase text-[#71717B]">{id} · {meta}</p>
+              {base === id ? <p className="mt-2 text-[12px] uppercase text-[#7DCEA0]">Selected</p> : null}
             </button>
           ))}
         </div>
       ) : null}
       {step === 2 ? (
         <div className="grid gap-4 lg:grid-cols-2">
-          <div className="rounded-lg border border-[#2A2A2A] p-3">
+          <div className="rounded-lg border-[0.5px] border-[#18181B] p-3">
             <p className="text-xs uppercase text-white">Available fields</p>
             {FIELDS.map((field) => (
               <div key={field} className="mt-2 flex items-center justify-between text-sm text-white">
                 <span>{field}</span>
-                <button type="button" className="text-[11px] uppercase text-[#E6D7A2]" onClick={() => setColumns((current) => current.includes(field) ? current : [...current, field])}>{columns.includes(field) ? "Added" : "Add"}</button>
+                <button type="button" className="text-[12px] uppercase text-[#E6D7A2]" onClick={() => setColumns((current) => current.includes(field) ? current : [...current, field])}>{columns.includes(field) ? "Added" : "Add"}</button>
               </div>
             ))}
           </div>
-          <div className="rounded-lg border border-[#2A2A2A] p-3">
+          <div className="rounded-lg border-[0.5px] border-[#18181B] p-3">
             <p className="text-xs uppercase text-white">Report columns · {columns.length}</p>
             {columns.map((field) => (
               <div key={field} className="mt-2 flex items-center justify-between text-sm text-white">
@@ -88,31 +88,31 @@ export function ReportBuilderPage() {
             <DashboardSelectField label="Operator" value="IS" onChange={() => undefined} options={[{ value: "IS", label: "Is" }]} />
             <DashboardSelectField label="Value" value={location} onChange={(event) => setLocation(event.target.value)} options={["MIDLAND", "ODESSA", "PECOS"].map((value) => ({ value, label: value }))} />
           </div>
-          <p className="rounded-md border border-[#2F4A6B] bg-[#17304A] px-3 py-2 text-[11px] uppercase text-[#D5E6F7]">This will return 3 employees · J. Martinez · R. Salinas · L. Ortega · {crew} · {location}</p>
+          <p className="rounded-md border-[0.5px] border-[#2F4A6B] bg-[#17304A] px-3 py-2 text-[12px] uppercase text-[#D5E6F7]">This will return 3 employees · J. Martinez · R. Salinas · L. Ortega · {crew} · {location}</p>
         </div>
       ) : null}
       {step === 4 ? (
         <div className="max-w-xl space-y-3">
-          <label className="block text-[11px] uppercase text-[#959597]">Report name<input value={name} onChange={(event) => setName(event.target.value)} className="mt-1 w-full rounded-md border border-[#3E3E3E] bg-[#1A1A1A] px-3 py-2 text-sm uppercase text-white" /></label>
+          <label className="block text-[12px] uppercase text-[#71717B]">Report name<input value={name} onChange={(event) => setName(event.target.value)} className="mt-1 w-full rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 text-sm uppercase text-white" /></label>
           <DashboardSelectField label="Category" value={category} onChange={(event) => setCategory(event.target.value)} options={["PAYROLL & BILLING", "SAFETY", "OPERATIONS", "HR"].map((value) => ({ value, label: value }))} />
-          <p className="text-[11px] uppercase text-[#959597]">Access</p>
+          <p className="text-[12px] uppercase text-[#71717B]">Access</p>
           {["ADMIN ONLY", "ADMIN + LEADERSHIP", "ALL ROLES"].map((item) => (
             <label key={item} className="flex items-center gap-2 text-sm text-white"><input type="radio" checked={access === item} onChange={() => setAccess(item)} />{item}</label>
           ))}
-          <p className="text-[11px] uppercase text-[#959597]">Payroll reports default to admin only · technicians never see other people's hours</p>
+          <p className="text-[12px] uppercase text-[#71717B]">Payroll reports default to admin only · technicians never see other people's hours</p>
         </div>
       ) : null}
       {step === 5 ? (
-        <div className="max-w-xl space-y-3 rounded-lg border border-[#2A2A2A] p-4">
+        <div className="max-w-xl space-y-3 rounded-lg border-[0.5px] border-[#18181B] p-4">
           <p className="text-sm text-white">Set up a schedule now?</p>
           <label className="flex items-center gap-2 text-sm text-white"><input type="radio" checked={schedule === "yes"} onChange={() => setSchedule("yes")} />Yes</label>
           <label className="flex items-center gap-2 text-sm text-white"><input type="radio" checked={schedule === "skip"} onChange={() => setSchedule("skip")} />Skip for now</label>
-          <p className="text-[11px] uppercase text-[#959597]">Base · {base} · columns · {columns.join(", ")} · filters · crew is {crew} · location is {location} · name · {name} · {access}</p>
+          <p className="text-[12px] uppercase text-[#71717B]">Base · {base} · columns · {columns.join(", ")} · filters · crew is {crew} · location is {location} · name · {name} · {access}</p>
         </div>
       ) : null}
       <div className="flex items-center justify-between">
         <DashboardToolbarButton onClick={() => (step === 1 ? router.push("/reports") : setStep(step - 1))}>{step === 1 ? "Cancel" : "Back"}</DashboardToolbarButton>
-        <span className="text-[11px] uppercase text-[#959597]">Step {step} of 5</span>
+        <span className="text-[12px] uppercase text-[#71717B]">Step {step} of 5</span>
         {step < 5 ? <DashboardToolbarButton variant="primary" onClick={() => setStep(step + 1)}>Next</DashboardToolbarButton> : <DashboardToolbarButton variant="primary" onClick={save}>Save report</DashboardToolbarButton>}
       </div>
     </div>

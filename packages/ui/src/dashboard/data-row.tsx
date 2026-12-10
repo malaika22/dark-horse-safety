@@ -27,7 +27,7 @@ export function DashboardDataRow({
   return (
     <li
       className={cn(
-        "flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 bg-panel-inset px-3 py-2.5",
+        "flex flex-wrap items-center justify-between gap-2 rounded-lg border-[0.5px] border-border/80 bg-panel-inset px-3 py-2.5",
         className,
       )}
     >
@@ -37,14 +37,14 @@ export function DashboardDataRow({
         ) : null}
         <p
           className={cn(
-            "truncate text-[11px] font-medium uppercase tracking-[0.04em] text-foreground-muted",
+            "truncate text-[12px] font-medium uppercase tracking-[0.04em] text-foreground-muted",
             tag ? "mt-1" : null,
           )}
         >
           {title}
         </p>
         {subtitle ? (
-          <p className="mt-0.5 text-[10px] uppercase tracking-[0.06em] text-foreground-subtle">
+          <p className="mt-0.5 text-[12px] uppercase tracking-[0.06em] text-foreground-subtle">
             {subtitle}
           </p>
         ) : null}

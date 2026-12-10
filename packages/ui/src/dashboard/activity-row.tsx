@@ -25,10 +25,10 @@ export function DashboardActivityRow({
       )}
     >
       <div className="min-w-0 flex-1">
-        <p className="font-sans text-[11px] font-normal uppercase leading-snug tracking-[-0.02em] text-[#FDFDFF] md:text-[12px] md:leading-none">
+        <p className="font-sans text-[12px] font-normal uppercase leading-snug text-[#E4E4E7] md:text-[13px] md:leading-none">
           {title}
         </p>
-        <p className="mt-1.5 font-sans text-[11px] font-normal uppercase leading-snug tracking-[-0.02em] text-[#959597] md:text-[12px] md:leading-none">
+        <p className="mt-1.5 font-sans text-[12px] font-normal uppercase leading-snug text-[#71717B] md:text-[13px] md:leading-none">
           {subtitle}
         </p>
       </div>

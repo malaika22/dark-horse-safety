@@ -65,13 +65,13 @@ function addDays(d: Date, n: number) {
 function cardTone(card: DispatchCard) {
   const s = card.status.toUpperCase();
   if (s === "ACCEPTED") return "border-[#203B2C] bg-[#163024] text-[#ACEBCE]";
-  if (s === "PTO") return "border-[#2A2A2A] bg-[#1A1A1A] text-[#959597]";
+  if (s === "PTO") return "border-[#18181B] bg-[#18181B] text-[#71717B]";
   if (s === "CONFLICT" || card.conflictKind === "CERT" || card.conflictKind === "ASSET" || card.conflictKind === "OVERLAP")
     return "border-[#7F1D1D]/50 bg-[#3B2020] text-[#E8A0A0]";
   if (s === "DECLINED" || s === "NO_RESPONSE" || card.conflictKind === "CUSTOMER_REQ")
-    return "border-[#C4A35A]/40 bg-[#2A2618] text-[#C4A35A]";
-  if (s === "POSTED") return "border-[#C4A35A]/40 bg-[#2A2618] text-[#C4A35A]";
-  return "border-[#2D2D30] bg-[#161616] text-[#FDFDFF]";
+    return "border-[#CAC897]/40 bg-[#2A2618] text-[#CAC897]";
+  if (s === "POSTED") return "border-[#CAC897]/40 bg-[#2A2618] text-[#CAC897]";
+  return "border-[#27272A] bg-[#161616] text-[#E4E4E7]";
 }
 
 const EMPTY_KPI: DispatchKpi = {
@@ -276,7 +276,7 @@ export function DispatchCalendarPage() {
         cell: (row) => (
           <button
             type="button"
-            className="font-sans text-[11px] uppercase text-[#8B9BB4] hover:underline"
+            className="font-sans text-[12px] uppercase text-[#A1A1AA] hover:underline"
             onClick={() => row.workOrderId && router.push(`/operations/work-orders/${row.workOrderId}`)}
           >
             {row.workOrderCode}
@@ -287,7 +287,7 @@ export function DispatchCalendarPage() {
         id: "customer",
         header: "Customer",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+          <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
             {row.customerName}
           </span>
         ),
@@ -296,7 +296,7 @@ export function DispatchCalendarPage() {
         id: "location",
         header: "Location",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.locationName}
           </span>
         ),
@@ -305,7 +305,7 @@ export function DispatchCalendarPage() {
         id: "type",
         header: "Job Type",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.category || row.jobType || "—"}
           </span>
         ),
@@ -314,7 +314,7 @@ export function DispatchCalendarPage() {
         id: "date",
         header: "Job Date",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.scheduledDate}
           </span>
         ),
@@ -323,7 +323,7 @@ export function DispatchCalendarPage() {
         id: "tech",
         header: "Tech",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+          <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
             {row.techLabel || row.employeeName}
           </span>
         ),
@@ -332,7 +332,7 @@ export function DispatchCalendarPage() {
         id: "posted",
         header: "Posted",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#8B9BB4]">
+          <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
             {row.postedLabel || "—"}
           </span>
         ),
@@ -343,11 +343,11 @@ export function DispatchCalendarPage() {
         cell: (row) => (
           <span
             className={cn(
-              "inline-flex rounded-full px-2 py-0.5 font-sans text-[10px] uppercase",
+              "inline-flex rounded-full px-2 py-0.5 font-sans text-[12px] uppercase",
               row.status === "ACCEPTED" && "bg-[#203B2C] text-[#ACEBCE]",
               row.status === "DECLINED" && "bg-[#203B2C] text-[#ACEBCE]",
               row.status === "NO_RESPONSE" && "bg-[#3B2020] text-[#E8A0A0]",
-              row.status === "POSTED" && "bg-[#2A2618] text-[#C4A35A]",
+              row.status === "POSTED" && "bg-[#2A2618] text-[#CAC897]",
             )}
           >
             {row.status.replace(/_/g, " ")}
@@ -358,7 +358,7 @@ export function DispatchCalendarPage() {
         id: "time",
         header: "Response Time",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.responseLabel || "—"}
           </span>
         ),
@@ -367,7 +367,7 @@ export function DispatchCalendarPage() {
         id: "reason",
         header: "Reason",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.reasonLabel || "—"}
           </span>
         ),
@@ -402,7 +402,7 @@ export function DispatchCalendarPage() {
 
   if (loading && !board && acceptance.length === 0) {
     return (
-      <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+      <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
         <OpsLoadingListState rows={5} />
       </div>
     );
@@ -410,7 +410,7 @@ export function DispatchCalendarPage() {
 
   if (loadError && !board && acceptance.length === 0) {
     return (
-      <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+      <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
         <OpsLoadFailedState
           description={loadError}
           onRetry={() => refresh()}
@@ -420,7 +420,7 @@ export function DispatchCalendarPage() {
   }
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={3}>
           <DashboardStatCell
@@ -464,8 +464,8 @@ export function DispatchCalendarPage() {
         </DashboardStatRow>
       </DashboardStatGrid>
 
-      <section className="rounded-xl border border-[#2D2D30] bg-panel">
-        <div className="flex flex-col gap-3 border-b border-[#2A2A2A] px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+      <section className="rounded-lg border-[0.5px] border-[#27272A] bg-panel">
+        <div className="flex flex-col gap-3 border-b-[0.5px] border-[#18181B] px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2">
             {(["SCHEDULE", "ACCEPTANCE"] as Tab[]).map((t) => (
               <button
@@ -476,10 +476,10 @@ export function DispatchCalendarPage() {
                   setView(t === "ACCEPTANCE" ? "TABLE" : view);
                 }}
                 className={cn(
-                  "rounded-lg px-3 py-1.5 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em]",
+                  "rounded-lg px-3 py-1.5 font-sans text-[12px] font-normal uppercase",
                   tab === t
-                    ? "bg-[#FDFDFF] text-[#111111]"
-                    : "bg-[#2A2A2A] text-[#959597]",
+                    ? "bg-[#E4E4E7] text-[#111111]"
+                    : "bg-[#18181B] text-[#71717B]",
                 )}
               >
                 {t === "SCHEDULE" ? "Schedule" : "Tech Acceptance"}
@@ -493,10 +493,10 @@ export function DispatchCalendarPage() {
                     type="button"
                     onClick={() => setView(v)}
                     className={cn(
-                      "rounded-md px-2.5 py-1 font-sans text-[10px] font-[510] uppercase",
+                      "rounded-md px-2.5 py-1 font-sans text-[12px] font-normal uppercase",
                       view === v
-                        ? "bg-[#353535] text-[#FDFDFF]"
-                        : "text-[#959597]",
+                        ? "bg-[#27272A] text-[#E4E4E7]"
+                        : "text-[#71717B]",
                     )}
                   >
                     {v === "BOARD" ? "Board View" : "Table View"}
@@ -510,17 +510,17 @@ export function DispatchCalendarPage() {
             <button
               type="button"
               onClick={() => shiftWeek(-1)}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#3E3E3E] text-[#FDFDFF]"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border-[0.5px] border-[#27272A] text-[#E4E4E7]"
             >
               ‹
             </button>
-            <span className="min-w-[120px] text-center font-sans text-[11px] uppercase text-[#C8C8C8]">
+            <span className="min-w-[120px] text-center font-sans text-[12px] uppercase text-[#C8C8C8]">
               {kpi.rangeLabel || board?.rangeLabel || "Week"}
             </span>
             <button
               type="button"
               onClick={() => shiftWeek(1)}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#3E3E3E] text-[#FDFDFF]"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border-[0.5px] border-[#27272A] text-[#E4E4E7]"
             >
               ›
             </button>
@@ -548,7 +548,7 @@ export function DispatchCalendarPage() {
               />
             </div>
             <select
-              className="h-8 rounded-lg border border-[#3E3E3E] bg-[#353535] px-2 font-sans text-[11px] uppercase text-[#FDFDFF]"
+              className="h-8 rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] px-2 font-sans text-[12px] uppercase text-[#E4E4E7]"
               value={crew}
               onChange={(e) => setCrew(e.target.value)}
             >
@@ -560,7 +560,7 @@ export function DispatchCalendarPage() {
               ))}
             </select>
             <select
-              className="h-8 rounded-lg border border-[#3E3E3E] bg-[#353535] px-2 font-sans text-[11px] uppercase text-[#FDFDFF]"
+              className="h-8 rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] px-2 font-sans text-[12px] uppercase text-[#E4E4E7]"
               value={customerId}
               onChange={(e) => setCustomerId(e.target.value)}
             >
@@ -603,13 +603,13 @@ export function DispatchCalendarPage() {
                   gridTemplateColumns: `160px repeat(${board.days.length}, minmax(140px, 1fr))`,
                 }}
               >
-                <div className="border-b border-[#2A2A2A] p-2 font-sans text-[10px] uppercase text-[#959597]">
+                <div className="border-b-[0.5px] border-[#18181B] p-2 font-sans text-[12px] uppercase text-[#71717B]">
                   Technician
                 </div>
                 {board.days.map((d) => (
                   <div
                     key={d.date}
-                    className="border-b border-l border-[#2A2A2A] p-2 text-center font-sans text-[10px] uppercase text-[#8B9BB4]"
+                    className="border-b-[0.5px] border-l-[0.5px] border-[#18181B] p-2 text-center font-sans text-[12px] uppercase text-[#A1A1AA]"
                   >
                     {d.weekday} {d.dayNum}
                   </div>
@@ -619,7 +619,7 @@ export function DispatchCalendarPage() {
                   <React.Fragment key={row.employeeId}>
                     <button
                       type="button"
-                      className="border-b border-[#2A2A2A] p-2 text-left font-sans text-[11px] uppercase text-[#FDFDFF] hover:bg-[#1A1A1A]"
+                      className="border-b-[0.5px] border-[#18181B] p-2 text-left font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#18181B]"
                       onClick={() => {
                         setAssignDefaults({
                           employeeId: row.employeeId,
@@ -633,7 +633,7 @@ export function DispatchCalendarPage() {
                     {row.cells.map((cell) => (
                       <div
                         key={`${row.employeeId}-${cell.date}`}
-                        className="min-h-[88px] space-y-1.5 border-b border-l border-[#2A2A2A] p-1.5"
+                        className="min-h-[88px] space-y-1.5 border-b-[0.5px] border-l-[0.5px] border-[#18181B] p-1.5"
                         onDoubleClick={() => {
                           setAssignDefaults({
                             employeeId: row.employeeId,
@@ -652,14 +652,14 @@ export function DispatchCalendarPage() {
                               setCardOpen(true);
                             }}
                             className={cn(
-                              "w-full rounded-md border px-2 py-1.5 text-left transition-colors",
+                              "w-full rounded-md border-[0.5px] px-2 py-1.5 text-left transition-colors",
                               cardTone(card),
                             )}
                           >
-                            <p className="truncate font-sans text-[10px] font-[510] uppercase">
+                            <p className="truncate font-sans text-[12px] font-normal uppercase">
                               {card.locationName}
                             </p>
-                            <p className="mt-0.5 truncate font-sans text-[9px] uppercase opacity-80">
+                            <p className="mt-0.5 truncate font-sans text-[12px] uppercase opacity-80">
                               {card.conflictLabel ||
                                 card.status.replace(/_/g, " ")}
                             </p>
@@ -670,11 +670,11 @@ export function DispatchCalendarPage() {
                   </React.Fragment>
                 ))}
               </div>
-              <div className="mt-3 flex flex-wrap gap-3 font-sans text-[10px] uppercase text-[#959597]">
+              <div className="mt-3 flex flex-wrap gap-3 font-sans text-[12px] uppercase text-[#71717B]">
                 <span className="text-[#ACEBCE]">■ Accepted</span>
-                <span className="text-[#C4A35A]">■ Not Accepted / Req</span>
+                <span className="text-[#CAC897]">■ Not Accepted / Req</span>
                 <span className="text-[#E8A0A0]">■ Conflict</span>
-                <span className="text-[#6F6F72]">■ PTO / Holiday</span>
+                <span className="text-[#71717B]">■ PTO / Holiday</span>
               </div>
             </div>
           ) : (

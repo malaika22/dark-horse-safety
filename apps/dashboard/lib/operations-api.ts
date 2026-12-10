@@ -248,6 +248,34 @@ export type OpsDashboardActivityItem = {
   at: string;
 };
 
+export type OpsCockpit = {
+  cycle: {
+    label: string; cycleNumber: number; cycleCount: number; startDate: string; endDate: string;
+    lockAt: string | null; lockIn: string; day: number; totalDays: number;
+    approved: number; notReady: number; blocked: number; total: number;
+  };
+  unbilled: {
+    value: number; valueIsEstimate: boolean; unbilledHours: number; ticketsNeedCorrection: number;
+    workedHours: number; workedValue: number; billedHours: number; billedValue: number;
+    billedPct: number; unbilledPct: number;
+  };
+  blockers: {
+    missingSalesTicket: { count: number; workOrders: number };
+    missingRequiredDocs: { count: number };
+    poMissing: { count: number };
+    timeEditsPending: { count: number };
+  };
+  liveCrew: {
+    total: number; clockedIn: number; onCall: number; blocked: number; unsynced: number; standby: number;
+    blockedNames: string[]; unsyncedNames: string[];
+  };
+  techRequests: { additionalForms: number; formCorrections: number; gpsFlags: number };
+  ticketMatch: { matchedPct: number; matched: number; total: number; under: number; over: number; missing: number };
+  dispatch: { toDispatch: number; posted: number; declined: number; readyToStart: number };
+  netsuite: { value: number; tickets: number; approved: number; pending: number; returned: number; heldUntilCorrections: number };
+  mobileSync: { upToDate: number; failed: number; queued: number; offline: number; attention: Array<{ who: string; detail: string }> };
+};
+
 export type OpsDashboardOverview = {
   lastSyncAt: string;
   lastSyncLabel: string;
@@ -271,6 +299,7 @@ export type OpsDashboardOverview = {
 export const operationsApi = {
   dashboardOverview: () =>
     api.get<ApiData<OpsDashboardOverview>>(`/operations/dashboard`),
+  dashboardCockpit: () => api.get<ApiData<OpsCockpit>>(`/operations/dashboard/cockpit`),
   dashboardSync: () =>
     api.post<ApiData<{ syncedAt: string; lastSyncLabel: string }>>(
       `/operations/dashboard/sync`,

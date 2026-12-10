@@ -96,7 +96,7 @@ export function DashboardControlHeader({
       )}
     >
       {title ? (
-        <h2 className="min-w-0 shrink-0 font-sans text-[20px] font-normal uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[24px]">
+        <h2 className="min-w-0 shrink-0 font-sans text-[20px] font-normal uppercase leading-none text-[#E4E4E7] md:text-[24px]">
           {title}
         </h2>
       ) : (
@@ -104,7 +104,7 @@ export function DashboardControlHeader({
       )}
 
       <div className="flex min-w-0 w-full flex-col gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center lg:flex-nowrap lg:justify-end lg:gap-4">
-        <p className="max-w-full truncate font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] sm:max-w-[14rem] sm:shrink-0 md:max-w-none md:text-[14px]">
+        <p className="max-w-full truncate font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] sm:max-w-[14rem] sm:shrink-0 md:max-w-none md:text-[14px]">
           {syncLabel}
         </p>
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
@@ -112,7 +112,7 @@ export function DashboardControlHeader({
             <button
               type="button"
               aria-label="Notifications"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-[#3E3E3E] bg-[#2A2A2A] text-[#959597] transition-colors hover:bg-[#353535] hover:text-[#FDFDFF]"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] text-[#71717B] transition-colors hover:bg-[#27272A] hover:text-[#E4E4E7]"
             >
               <BellIcon />
             </button>

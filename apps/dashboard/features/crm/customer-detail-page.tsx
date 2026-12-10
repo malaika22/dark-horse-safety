@@ -8,9 +8,6 @@ import {
   DashboardMenuPopover,
   DashboardPagination,
   DashboardRowActionMenu,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
 } from "@dark-horse-safety/ui";
 import { crmApi, type CrmCustomerDetail, type CrmWorkOrder } from "@/lib/crm-api";
@@ -23,6 +20,7 @@ import {
 } from "@/features/crm/crm-states";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { CustomerSiteLocationPanel } from "@/features/crm/customer-site-location";
+import { CustomerEquipmentTab } from "@/features/crm/customer-equipment-tab";
 import {
   useSetHeaderActions,
   useSetHeaderBreadcrumb,
@@ -103,7 +101,7 @@ function ToolbarBtn({ children, onClick, className }: { children: React.ReactNod
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3.5 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] transition-colors hover:bg-white/5 ${className ?? ""}`}
+      className={`inline-flex h-8 items-center gap-1.5 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3.5 font-sans text-[12px] font-normal uppercase text-[#E4E4E7] transition-colors hover:bg-[#27272A] ${className ?? ""}`}
     >
       {children}
     </button>
@@ -134,7 +132,7 @@ function PageMenu({
         type="button"
         aria-label="More actions"
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#2D2D30] bg-[#1A1A1A] text-[#FDFDFF] transition-colors hover:bg-white/5"
+        className="inline-flex h-8 w-8 items-center justify-center rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] text-[#E4E4E7] transition-colors hover:bg-[#27272A]"
       >
         <ChevronDownIcon />
       </button>
@@ -257,6 +255,24 @@ function PageMenu({
    SECTION PANEL
 ═══════════════════════════════════════════════════════════════════ */
 
+function IdentityIcon({ d }: { d: string }) {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden className="shrink-0">
+      <path d={d} stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function KpiGlyph({ name }: { name: KpiCell["icon"] }) {
+  const d =
+    name === "gps"
+      ? "M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11zm0-8.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z"
+      : name === "document"
+        ? "M4 5h16l-6 8v6l-4-2v-4L4 5z"
+        : "M3 8a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V8zm6-2V4h6v2";
+  return <IdentityIcon d={d} />;
+}
+
 function SectionPanel({
   icon,
   title,
@@ -271,18 +287,18 @@ function SectionPanel({
   children: React.ReactNode;
 }) {
   return (
-    <div className="overflow-hidden rounded-xl border border-divider bg-panel">
-      <div className="flex items-center justify-between gap-3 px-4 pb-1 pt-3 sm:px-5">
+    <div className="overflow-hidden rounded-[8px] border-[0.5px] border-[#27272A] bg-[#18181B]">
+      <div className="flex items-center justify-between gap-3 px-4 pb-1 pt-3.5">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-[#2A2A2A] text-[#FDFDFF]">
+          <span className="inline-flex h-[14px] w-[14px] shrink-0 items-center justify-center text-[#71717B]">
             {icon}
           </span>
-          <span className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <span className="font-sans text-[13px] font-normal uppercase leading-5 text-[#E4E4E7]">
             {title}
           </span>
         </div>
         {action ?? (meta ? (
-          <span className="shrink-0 font-sans text-[10px] uppercase tracking-[-0.01em] text-[#959597]">
+          <span className="shrink-0 font-sans text-[12px] uppercase leading-4 text-[#71717B]">
             {meta}
           </span>
         ) : null)}
@@ -305,14 +321,14 @@ function DetailRow({
 }) {
   return (
     <div className="flex items-center gap-3 px-4 py-1 sm:px-5">
-      <span className="min-w-0 flex-1 truncate font-sans text-[11px] uppercase leading-[1.35] tracking-[-0.02em] text-[#959597]">
+      <span className="min-w-0 flex-1 truncate font-sans text-[12px] uppercase leading-[1.35] text-[#71717B]">
         {title}
       </span>
       {trailing != null ? (
         typeof trailing === "string" ? (
           <span
-            className={`shrink-0 font-sans text-[11px] uppercase leading-[1.35] tracking-[-0.02em] ${
-              trailingTone === "strong" ? "font-[510] text-[#FDFDFF]" : "text-[#959597]"
+            className={`shrink-0 font-sans text-[12px] uppercase leading-[1.35] ${
+              trailingTone === "strong" ? "font-normal text-[#E4E4E7]" : "text-[#71717B]"
             }`}
           >
             {trailing}
@@ -343,7 +359,7 @@ function LightningIcon() {
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
   return (
-    <p className="mb-1 font-sans text-[10px] uppercase tracking-[-0.01em] text-[#959597]">
+    <p className="mb-1 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
       {children}
     </p>
   );
@@ -351,8 +367,8 @@ function FieldLabel({ children }: { children: React.ReactNode }) {
 
 function DisplayInput({ value }: { value: string }) {
   return (
-    <div className="rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2.5">
-      <span className="block truncate font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]" title={value}>
+    <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5">
+      <span className="block truncate font-sans text-[12px] uppercase text-[#E4E4E7]" title={value}>
         {value}
       </span>
     </div>
@@ -361,11 +377,11 @@ function DisplayInput({ value }: { value: string }) {
 
 function DisplaySelectField({ value }: { value: string }) {
   return (
-    <div className="flex items-center justify-between gap-2 rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2.5">
-      <span className="min-w-0 truncate font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]" title={value}>
+    <div className="flex items-center justify-between gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5">
+      <span className="min-w-0 truncate font-sans text-[12px] uppercase text-[#E4E4E7]" title={value}>
         {value}
       </span>
-      <ChevronDownIcon className="shrink-0 text-[#959597]" />
+      <ChevronDownIcon className="shrink-0 text-[#71717B]" />
     </div>
   );
 }
@@ -384,12 +400,12 @@ function ToggleSwitch({
       aria-checked={checked}
       onClick={() => onCheckedChange?.(!checked)}
       className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-        checked ? "bg-[#FDFDFF]" : "bg-[#3E3E3E]"
+        checked ? "bg-[#E4E4E7]" : "bg-[#27272A]"
       }`}
     >
       <span
         className={`absolute h-3.5 w-3.5 rounded-full shadow transition-transform ${
-          checked ? "translate-x-[18px] bg-[#1A1A1A]" : "translate-x-1 bg-[#959597]"
+          checked ? "translate-x-[18px] bg-[#18181B]" : "translate-x-1 bg-[#71717B]"
         }`}
       />
     </button>
@@ -418,6 +434,7 @@ function RowMenu({
 ═══════════════════════════════════════════════════════════════════ */
 
 export function CustomerDetailPage({ customerId }: { customerId: string }) {
+  const [detailTab, setDetailTab] = React.useState<"overview" | "equipment">("overview");
   const router = useRouter();
   const { askConfirm, askPrompt, dialogs } = useCrmDialogs();
   const [detail, setDetail] = React.useState<CustomerDetail>(EMPTY_DETAIL);
@@ -1207,71 +1224,135 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
   }
 
   return (
-    <div className="space-y-[18px] overflow-x-hidden bg-shell p-3 sm:p-4">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
 
-      {/* ── entity identity card ── */}
-      <div className="overflow-hidden rounded-xl bg-panel">
-        <div className="flex flex-col gap-4 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-5 sm:py-5">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] bg-[#2A2A2A] text-[#FDFDFF]">
-              <BuildingIcon />
+      {/* ── entity identity card (Figma Card 1792:59244) ── */}
+      <div className="flex flex-col gap-4 overflow-hidden rounded-[8px] border-[0.5px] border-[#27272A] bg-[#18181B] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-[54px] w-[54px] shrink-0 items-center justify-center rounded-full border-[0.5px] border-[#27272A] bg-[#27272A] text-[#E4E4E7]">
+            <BuildingIcon />
+          </div>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="font-sans text-[20px] font-normal uppercase leading-7 tracking-[-0.01em] text-[#E4E4E7]">
+                {c.name}
+              </h2>
+              <span
+                className={`inline-flex items-center justify-center rounded-full px-1.5 py-0.5 font-sans text-[12px] uppercase leading-4 ${
+                  c.status.variant === "success"
+                    ? "bg-[#032E15] text-[#05DF72]"
+                    : c.status.variant === "error"
+                      ? "bg-[#460809] text-[#FF6467]"
+                      : c.status.variant === "warning"
+                        ? "bg-[#7B3306]/60 text-[#FFB900]"
+                        : "bg-[#27272A] text-[#71717B]"
+                }`}
+              >
+                {c.status.label}
+              </span>
             </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h2 className="font-sans text-[15px] font-[590] uppercase leading-none tracking-[-0.03em] text-[#FDFDFF] sm:text-[17px]">
-                  {c.name}
-                </h2>
-                <DashboardBadge variant={c.status.variant} pill>
-                  {c.status.label}
-                </DashboardBadge>
-              </div>
-              <p className="mt-2 truncate font-sans text-[10px] uppercase leading-[1.35] tracking-[-0.01em] text-[#959597] sm:text-[11px]">
-                <span>{c.code}</span>
-                <span aria-hidden> · </span>
-                <span>Account Owner: {c.accountOwner}</span>
-                <span aria-hidden> · </span>
-                <span>{c.email}</span>
-                <span aria-hidden> · </span>
-                <span>{c.phone}</span>
-              </p>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-sans text-[13px] uppercase leading-5 text-[#71717B]">
+              <span className="inline-flex items-center gap-2">
+                <IdentityIcon d="M14 3v4a1 1 0 001 1h4M6 3h8l5 5v13H6V3z" />
+                {c.code}
+              </span>
+              <span className="inline-flex items-center gap-2">
+                <IdentityIcon d="M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0" />
+                {c.accountOwner}
+              </span>
+              <span className="inline-flex items-center gap-2">
+                <IdentityIcon d="M3 6h18v12H3V6zm0 1l9 7 9-7" />
+                {c.email}
+              </span>
+              <span className="inline-flex items-center gap-2">
+                <IdentityIcon d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z" />
+                {c.phone}
+              </span>
             </div>
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <PageMenu
-              customerId={customerId || c.id}
-              netsuiteId={apiDetail.netsuiteId}
-              email={apiDetail.email}
-              onArchive={() => void handleArchiveCustomer()}
-              onDuplicate={() => void handleDuplicateCustomer()}
-            />
-            <ToolbarBtn
-              className={!prevCustomerId ? "pointer-events-none opacity-40" : undefined}
-              onClick={() => {
-                if (prevCustomerId) router.push(`/crm/accounts/${prevCustomerId}`);
-              }}
-            >
-              Previous
-            </ToolbarBtn>
-            <ToolbarBtn
-              className={!nextCustomerId ? "pointer-events-none opacity-40" : undefined}
-              onClick={() => {
-                if (nextCustomerId) router.push(`/crm/accounts/${nextCustomerId}`);
-              }}
-            >
-              Next
-            </ToolbarBtn>
-          </div>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <PageMenu
+            customerId={customerId || c.id}
+            netsuiteId={apiDetail.netsuiteId}
+            email={apiDetail.email}
+            onArchive={() => void handleArchiveCustomer()}
+            onDuplicate={() => void handleDuplicateCustomer()}
+          />
+          <ToolbarBtn
+            className={!prevCustomerId ? "pointer-events-none opacity-40" : undefined}
+            onClick={() => {
+              if (prevCustomerId) router.push(`/crm/accounts/${prevCustomerId}`);
+            }}
+          >
+            Previous
+          </ToolbarBtn>
+          <ToolbarBtn
+            className={!nextCustomerId ? "pointer-events-none opacity-40" : undefined}
+            onClick={() => {
+              if (nextCustomerId) router.push(`/crm/accounts/${nextCustomerId}`);
+            }}
+          >
+            Next
+          </ToolbarBtn>
         </div>
       </div>
 
-      {/* ── KPI strip ── */}
-      <DashboardStatGrid>
-        <DashboardStatRow columns={3}>
+      {/* ── tabs (Figma: OVERVIEW | EQUIPMENT) ── */}
+      <div role="tablist" className="flex items-center gap-5 border-b-[0.5px] border-[#27272A]">
+        {(["overview", "equipment"] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            aria-selected={detailTab === t}
+            onClick={() => setDetailTab(t)}
+            className={`-mb-px border-b-[1.5px] px-0.5 pb-2 font-sans text-[13px] uppercase leading-5 transition-colors ${
+              detailTab === t
+                ? "border-[#E4E4E7] text-[#E4E4E7]"
+                : "border-transparent text-[#71717B] hover:text-[#E4E4E7]"
+            }`}
+          >
+            {t === "overview" ? "Overview" : "Equipment"}
+          </button>
+        ))}
+      </div>
+
+      {detailTab === "equipment" ? (
+        <CustomerEquipmentTab customerId={customerId || c.id} customerName={c.name} />
+      ) : (
+      <>
+      {/* ── overview (Figma This Cycle 1792:58979) ── */}
+      <div className="flex flex-col gap-2">
+        <p className="font-sans text-[13px] uppercase leading-5 text-[#71717B]">
+          Overview
+        </p>
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
           {kpiCells.map((cell) => (
-            <DashboardStatCell key={cell.title} {...cell} />
+            <div
+              key={cell.title}
+              className="flex min-w-0 flex-col gap-1.5 overflow-hidden rounded-[8px] border-[0.5px] border-[#27272A] bg-[#18181B] px-4 py-3.5"
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-sans text-[13px] uppercase leading-5 text-[#E4E4E7]">
+                  {cell.title}
+                </span>
+                <KpiGlyph name={cell.icon} />
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="font-sans text-[20px] font-normal uppercase leading-7 tracking-[-0.01em] text-[#E4E4E7] [font-variant-numeric:tabular-nums_lining-nums]">
+                  {cell.value}
+                </span>
+                {cell.meta ? (
+                  <span className="font-sans text-[12px] uppercase leading-4 text-[#71717B]">
+                    {cell.meta.replace(/ · /g, " • ")}
+                  </span>
+                ) : null}
+              </div>
+            </div>
           ))}
-        </DashboardStatRow>
-      </DashboardStatGrid>
+        </div>
+      </div>
 
       {/* ── Company Details ── */}
       <SectionPanel
@@ -1281,7 +1362,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
           <button
             type="button"
             onClick={() => router.push(`/crm/accounts/${customerId || c.id}/edit`)}
-            className="inline-flex h-8 items-center rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3.5 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] transition-colors hover:bg-white/5"
+            className="inline-flex h-8 items-center rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3.5 font-sans text-[12px] font-normal uppercase text-[#E4E4E7] transition-colors hover:bg-[#27272A]"
           >
             Edit Details
           </button>
@@ -1310,13 +1391,13 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
                 checked={c.maxClockInRadius}
                 onCheckedChange={(next) => void handleToggleClockInRadius(next)}
               />
-              <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+              <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                 Max Clock-In Radius
               </span>
             </div>
           </div>
 
-          <div className="border-t border-divider pt-4">
+          <div className="border-t-[0.5px] border-divider pt-4">
             <CustomerSiteLocationPanel
               latitude={siteLocation?.latitude}
               longitude={siteLocation?.longitude}
@@ -1476,8 +1557,8 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
               }
               trailing={
                 <span
-                  className={`font-sans text-[11px] uppercase tracking-[-0.02em] ${
-                    contact.badge === "Primary" ? "font-[510] text-[#FDFDFF]" : "text-[#959597]"
+                  className={`font-sans text-[12px] uppercase ${
+                    contact.badge === "Primary" ? "font-normal text-[#E4E4E7]" : "text-[#71717B]"
                   }`}
                 >
                   {contact.badge}
@@ -1712,7 +1793,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
                 }
                 trailing={
                   <span className="inline-flex items-center gap-3">
-                    <span className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                    <span className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
                       {t.amount}
                     </span>
                     <DashboardBadge variant={t.status.variant} pill>
@@ -1815,7 +1896,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
                 ].map((h) => (
                   <th
                     key={h.id}
-                    className="px-3 py-3 text-left font-sans text-[10px] font-[510] uppercase tracking-[-0.01em] text-[#959597]"
+                    className="px-3 py-3 text-left font-sans text-[12px] font-normal uppercase tracking-[-0.01em] text-[#71717B]"
                   >
                     {h.label}
                   </th>
@@ -1826,7 +1907,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
               {workOrderRows.map((wo) => (
                 <tr key={wo.id}>
                   <td className="max-w-[110px] px-3 py-3">
-                    <span className="block truncate font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]" title={wo.serviceDate}>
+                    <span className="block truncate font-sans text-[12px] uppercase text-[#71717B]" title={wo.serviceDate}>
                       {wo.serviceDate}
                     </span>
                   </td>
@@ -1834,13 +1915,13 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
                     <button
                       type="button"
                       onClick={() => router.push(`/operations/work-orders/${wo.id}`)}
-                      className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] underline underline-offset-2 hover:opacity-70"
+                      className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7] underline underline-offset-2 hover:opacity-70"
                     >
                       {wo.woNumber}
                     </button>
                   </td>
                   <td className="px-3 py-3 whitespace-nowrap">
-                    <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                    <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                       {wo.customer}
                     </span>
                   </td>
@@ -1850,12 +1931,12 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
                     </DashboardBadge>
                   </td>
                   <td className="px-3 py-3 whitespace-nowrap">
-                    <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                    <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                       {wo.clockIn} · {wo.clockOut}
                     </span>
                   </td>
                   <td className="px-3 py-3">
-                    <span className="font-sans text-[11px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                    <span className="font-sans text-[12px] font-[590] uppercase text-[#E4E4E7]">
                       {wo.hours}
                     </span>
                   </td>
@@ -1874,7 +1955,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
                       {
                         id: "edit",
                         label: "Edit Work Order",
-                        onSelect: () => router.push(`/operations/work-orders/${wo.id}/edit`),
+                        onSelect: () => router.push(`/operations/work-orders/${wo.id}`),
                       },
                       {
                         id: "approve",
@@ -1894,7 +1975,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
             </tbody>
           </table>
         </div>
-        <div className="border-t border-divider px-4 py-3">
+        <div className="border-t-[0.5px] border-divider px-4 py-3">
           <DashboardPagination
             page={woPage}
             pageSize={woPageSize}
@@ -1911,6 +1992,8 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
       </SectionPanel>
 
       {dialogs}
+      </>
+      )}
     </div>
   );
 }

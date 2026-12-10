@@ -25,7 +25,7 @@ import { fleetBadgeTone } from "./fleet-ui";
 import { BrandLoader } from "@/features/loading/brand-loader";
 
 const field =
-  "h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[12px] uppercase text-[#FDFDFF] outline-none";
+  "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
 
 const SORTS = [
   { id: "status", label: "Status (critical first)" },
@@ -126,8 +126,8 @@ export function InventoryPage() {
       header: "Item",
       cell: (row) => (
         <div>
-          <p className="font-sans text-[12px] uppercase text-[#FDFDFF]">{row.item}</p>
-          <p className="font-sans text-[10px] uppercase text-[#959597]">
+          <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.item}</p>
+          <p className="font-sans text-[12px] uppercase text-[#71717B]">
             {[row.unit, row.vendor].filter(Boolean).join(" · ")}
           </p>
         </div>
@@ -215,13 +215,13 @@ export function InventoryPage() {
       : [];
 
   return (
-    <div className="space-y-4 bg-shell p-3 sm:p-5">
+    <div className="space-y-4 bg-shell p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-sans text-[18px] font-semibold uppercase tracking-wide text-[#FDFDFF]">
+          <h1 className="font-sans text-[18px] font-semibold uppercase tracking-wide text-[#E4E4E7]">
             Inventory / consumables
           </h1>
-          <p className="font-sans text-[10px] uppercase text-[#959597]">
+          <p className="font-sans text-[12px] uppercase text-[#71717B]">
             {new Set(lines.map((line) => (line.sku || line.item).toUpperCase())).size} item types · {lines.length} stock lines
           </p>
         </div>
@@ -340,7 +340,7 @@ export function InventoryPage() {
         <div className="space-y-4">
           {locationGroups.map(([name, rows]) => (
             <section key={name} className="space-y-2">
-              <h2 className="font-sans text-[11px] uppercase text-[#959597]">
+              <h2 className="font-sans text-[12px] uppercase text-[#71717B]">
                 {name} · {rows.length} {rows.length === 1 ? "LINE" : "LINES"}
               </h2>
               <DashboardDataTable columns={columns} rows={rows} getRowId={(row) => `${row.placeId}-${row.id}`} />
@@ -352,7 +352,7 @@ export function InventoryPage() {
       <DashboardModal open={filtersOpen} onClose={() => setFiltersOpen(false)} title="Filters">
         <div className="space-y-3">
           <label className="block space-y-1">
-            <span className="font-sans text-[10px] uppercase text-[#959597]">Status</span>
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">Status</span>
             <select className={field} value={status} onChange={(e) => setStatus(e.target.value)}>
               <option value="">ANY</option>
               <option>CRITICAL</option>
@@ -361,7 +361,7 @@ export function InventoryPage() {
             </select>
           </label>
           <label className="block space-y-1">
-            <span className="font-sans text-[10px] uppercase text-[#959597]">Location</span>
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">Location</span>
             <select className={field} value={place} onChange={(e) => setPlace(e.target.value)}>
               <option value="">ANY</option>
               {[...new Set(lines.map((line) => line.place))].map((name) => (

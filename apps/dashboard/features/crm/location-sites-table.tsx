@@ -58,9 +58,9 @@ export function CustomerSitesTable({
   const count = totalLabel ?? rows.length;
 
   return (
-    <div className="overflow-hidden rounded-xl border border-[#2D2D30] bg-panel">
+    <div className="overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-panel">
       <div className="px-4 pt-4 pb-3 sm:px-5">
-        <p className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+        <p className="font-sans text-[12px] font-normal uppercase text-[#71717B] md:text-[13px]">
           Customer Sites
           <span aria-hidden> · </span>
           {count} Wells
@@ -72,7 +72,7 @@ export function CustomerSitesTable({
       <div className="overflow-x-auto">
         <table className="w-full min-w-[860px] border-collapse">
           <thead>
-            <tr className="border-t border-[#2D2D30]">
+            <tr className="border-t-[0.5px] border-[#27272A]">
               {(
                 [
                   "Well Name",
@@ -85,7 +85,7 @@ export function CustomerSitesTable({
               ).map((h) => (
                 <th
                   key={h}
-                  className="px-4 py-3 text-left font-sans text-[10px] font-[510] uppercase tracking-[-0.01em] text-[#959597] sm:px-5"
+                  className="px-4 py-3 text-left font-sans text-[12px] font-normal uppercase tracking-[-0.01em] text-[#71717B] sm:px-5"
                 >
                   {h}
                 </th>
@@ -109,20 +109,20 @@ export function CustomerSitesTable({
                       onRowClick?.(row.id);
                     }
                   }}
-                  className="group cursor-pointer border-t border-[#2D2D30] transition-colors hover:bg-white/[0.03]"
+                  className="group cursor-pointer border-t-[0.5px] border-[#27272A] transition-colors hover:bg-white/[0.03]"
                 >
                   <td className="px-4 py-3.5 sm:px-5">
-                    <span className="font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] md:text-[13px]">
+                    <span className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7] md:text-[13px]">
                       {row.name}
                     </span>
                   </td>
                   <td className="px-4 py-3.5 sm:px-5">
-                    <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#C8C8C8]">
+                    <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
                       {row.customer}
                     </span>
                   </td>
                   <td className="px-4 py-3.5 sm:px-5">
-                    <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                    <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                       {row.openJobs}
                     </span>
                   </td>
@@ -132,7 +132,7 @@ export function CustomerSitesTable({
                     </DashboardBadge>
                   </td>
                   <td className="px-4 py-3.5 sm:px-5">
-                    <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+                    <span className="font-sans text-[12px] uppercase text-[#71717B]">
                       {formatShortDate(row.lastVisited)}
                     </span>
                   </td>
@@ -141,7 +141,7 @@ export function CustomerSitesTable({
                       {req.label}
                     </DashboardBadge>
                   </td>
-                  <td className="px-3 py-3.5 text-[#6F6F72] transition-colors group-hover:text-[#FDFDFF] sm:px-4">
+                  <td className="px-3 py-3.5 text-[#71717B] transition-colors group-hover:text-[#E4E4E7] sm:px-4">
                     <ChevronRightIcon />
                   </td>
                 </tr>

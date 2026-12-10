@@ -151,9 +151,9 @@ export function CrmListPageShell<T>({
   });
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:p-6">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h2 className="font-sans text-[18px] font-normal uppercase leading-none tracking-[-0.02em] text-foreground md:text-[24px]">
+        <h2 className="font-sans text-[18px] font-normal uppercase leading-none text-foreground md:text-[24px]">
           {title}
         </h2>
         <div className="flex flex-row flex-wrap items-center gap-2">

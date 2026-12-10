@@ -48,21 +48,21 @@ export function RecipientsPage() {
   return (
     <SettingsFrame>
       <SettingsPanel className="p-5">
-        <p className="font-sans text-[11px] font-[510] uppercase tracking-[0.12em] text-[#FDFDFF]">Scope · Global defaults</p>
-        <p className="mt-2 font-sans text-[13px] text-[#959597]">Customer-specific recipients override these defaults and are shown in the customer record.</p>
+        <p className="font-sans text-[12px] font-normal uppercase tracking-[0.12em] text-[#E4E4E7]">Scope · Global defaults</p>
+        <p className="mt-2 font-sans text-[13px] text-[#71717B]">Customer-specific recipients override these defaults and are shown in the customer record.</p>
       </SettingsPanel>
       <SettingsPanel className="p-4">
         <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} embedded emptyMessage="No recipient routes." />
       </SettingsPanel>
       <SettingsPanel className="flex flex-wrap items-center justify-between gap-3 p-5">
         <div>
-          <p className="font-sans text-[11px] font-[510] uppercase tracking-[0.12em] text-[#FDFDFF]">Delivery rule</p>
-          <p className="mt-2 max-w-2xl font-sans text-[13px] text-[#959597]">A recipient can receive one alert per event even when they match multiple roles. Failed delivery stays visible in the notification log.</p>
+          <p className="font-sans text-[12px] font-normal uppercase tracking-[0.12em] text-[#E4E4E7]">Delivery rule</p>
+          <p className="mt-2 max-w-2xl font-sans text-[13px] text-[#71717B]">A recipient can receive one alert per event even when they match multiple roles. Failed delivery stays visible in the notification log.</p>
         </div>
         {editing ? (
-          <button type="button" onClick={() => void save()} className="rounded-lg bg-white px-4 py-2 text-[11px] font-[590] uppercase text-black">Save recipients</button>
+          <button type="button" onClick={() => void save()} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">Save recipients</button>
         ) : (
-          <button type="button" onClick={() => setEditing(true)} className="rounded-lg border border-white/15 px-4 py-2 text-[11px] uppercase text-[#FDFDFF]">Edit recipients</button>
+          <button type="button" onClick={() => setEditing(true)} className="rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 text-[12px] uppercase text-[#E4E4E7]">Edit recipients</button>
         )}
       </SettingsPanel>
     </SettingsFrame>

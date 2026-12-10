@@ -150,11 +150,11 @@ function StatusPill({ status }: { status: string }) {
           ? "bg-[#203B2C] text-[#ACEBCE]"
           : s === "ERROR"
             ? "bg-[#3A1515] text-[#FF6B6B]"
-            : "bg-[#2A2A2A] text-[#959597]";
+            : "bg-[#18181B] text-[#71717B]";
   return (
     <span
       className={cn(
-        "inline-flex rounded-full px-2.5 py-1 font-sans text-[10px] font-[510] uppercase tracking-[-0.01em]",
+        "inline-flex rounded-full px-2.5 py-1 font-sans text-[12px] font-normal uppercase tracking-[-0.01em]",
         tone,
       )}
     >
@@ -340,10 +340,10 @@ export function PayrollExportPage() {
         className: "min-w-[130px]",
         cell: (row) => (
           <div className="min-w-0">
-            <p className="truncate font-sans text-[11px] font-[510] uppercase text-[#FDFDFF]">
+            <p className="truncate font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
               {row.name}
             </p>
-            <p className="mt-0.5 font-sans text-[10px] uppercase underline text-[#959597]">
+            <p className="mt-0.5 font-sans text-[12px] uppercase underline text-[#71717B]">
               {row.exportCode}
             </p>
           </div>
@@ -373,7 +373,7 @@ export function PayrollExportPage() {
         cell: (row) => (
           <div className="text-right">
             <p>{row.ptoHours.toFixed(1)}</p>
-            <p className="mt-0.5 text-[10px] text-[#959597]">
+            <p className="mt-0.5 text-[12px] text-[#71717B]">
               {row.ptoDays} Days
             </p>
           </div>
@@ -386,7 +386,7 @@ export function PayrollExportPage() {
         cell: (row) => (
           <div className="text-right">
             <p>{money(row.gross)}</p>
-            <p className="mt-0.5 text-[10px] text-[#959597]">Reviewer</p>
+            <p className="mt-0.5 text-[12px] text-[#71717B]">Reviewer</p>
           </div>
         ),
       },
@@ -420,7 +420,7 @@ export function PayrollExportPage() {
           <button
             type="button"
             ref={row.id === rowMenu?.id ? rowMenuRef : undefined}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#959597] hover:bg-white/5 hover:text-[#FDFDFF]"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#71717B] hover:bg-[#27272A] hover:text-[#E4E4E7]"
             onClick={(e) => {
               e.stopPropagation();
               setRowMenu((cur) => (cur?.id === row.id ? null : row));
@@ -445,7 +445,7 @@ export function PayrollExportPage() {
 
   return (
     <>
-      <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+      <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
         <DashboardStatGrid>
           <DashboardStatRow columns={5}>
             <DashboardStatCell
@@ -483,14 +483,14 @@ export function PayrollExportPage() {
 
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <div className="relative min-w-0 flex-1 sm:max-w-[380px]">
-            <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#959597]">
+            <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#71717B]">
               <SearchIcon />
             </span>
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search employee, pay cycle,…"
-              className="h-9 w-full rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] pr-3 pl-9 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none placeholder:text-[#5A5A5A]"
+              className="h-9 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] pr-3 pl-9 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]"
             />
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -706,13 +706,13 @@ export function PayrollExportPage() {
         }
       >
         <label className="block">
-          <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+          <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
             Status
           </span>
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-10 w-full appearance-none rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+            className="h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
           >
             <option value="ANY">Any</option>
             <option value="READY">Ready</option>

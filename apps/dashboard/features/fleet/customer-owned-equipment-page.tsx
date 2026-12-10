@@ -208,7 +208,7 @@ export function CustomerOwnedEquipmentPage() {
         cell: (row) => (
           <button
             type="button"
-            className="font-sans text-[11px] uppercase text-[#8B9BB4] underline underline-offset-2"
+            className="font-sans text-[12px] uppercase text-[#A1A1AA] underline underline-offset-2"
             onClick={(e) => {
               e.stopPropagation();
               void openRecord(row);
@@ -223,7 +223,7 @@ export function CustomerOwnedEquipmentPage() {
         header: "Equipment",
         cell: (row) => (
           <div>
-            <div className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+            <div className="font-sans text-[12px] uppercase text-[#E4E4E7]">
               {row.description}
             </div>
             <DashboardBadge variant="review" className="mt-1">
@@ -236,7 +236,7 @@ export function CustomerOwnedEquipmentPage() {
         id: "type",
         header: "Type",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.type ?? "—"}
           </span>
         ),
@@ -245,7 +245,7 @@ export function CustomerOwnedEquipmentPage() {
         id: "customer",
         header: "Owning Customer",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.customerName}
           </span>
         ),
@@ -254,7 +254,7 @@ export function CustomerOwnedEquipmentPage() {
         id: "location",
         header: "Location / Well",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.wellSite}
           </span>
         ),
@@ -263,7 +263,7 @@ export function CustomerOwnedEquipmentPage() {
         id: "last",
         header: "Last Inspected",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.dateLabel ?? "—"}
           </span>
         ),
@@ -272,7 +272,7 @@ export function CustomerOwnedEquipmentPage() {
         id: "result",
         header: "Result",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.lastInspectionResult ?? "—"}
           </span>
         ),
@@ -281,7 +281,7 @@ export function CustomerOwnedEquipmentPage() {
         id: "due",
         header: "Next Due",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.dueLabel ?? "—"}
           </span>
         ),
@@ -350,9 +350,9 @@ export function CustomerOwnedEquipmentPage() {
   }
 
   return (
-    <div className="space-y-4 bg-shell p-3 sm:space-y-5 sm:p-5">
-      <div className="rounded-xl border border-[#2D4A6E] bg-[#121A24] px-4 py-3">
-        <p className="font-sans text-[11px] uppercase leading-relaxed text-[#93C5FD]">
+    <div className="space-y-5 bg-[#09090B] p-5">
+      <div className="rounded-lg border-[0.5px] border-[#2D4A6E] bg-[#121A24] px-4 py-3">
+        <p className="font-sans text-[12px] uppercase leading-relaxed text-[#93C5FD]">
           Customer-owned equipment is tracked for inspection compliance only.
           Dark Horse does not own or maintain these assets — ownership remains
           with the customer.
@@ -481,10 +481,10 @@ export function CustomerOwnedEquipmentPage() {
         title={detail ? detail.code : "Equipment"}
       >
         {detail ? (
-          <div className="space-y-4 font-sans text-[11px] uppercase">
+          <div className="space-y-4 font-sans text-[12px] uppercase">
             <section>
-              <p className="mb-2 text-[#959597]">Equipment Info</p>
-              <p className="text-[#FDFDFF]">{detail.description}</p>
+              <p className="mb-2 text-[#71717B]">Equipment Info</p>
+              <p className="text-[#E4E4E7]">{detail.description}</p>
               {detail.model ? (
                 <p className="text-[#C8C8C8]">Model: {detail.model}</p>
               ) : null}
@@ -493,18 +493,18 @@ export function CustomerOwnedEquipmentPage() {
               ) : null}
             </section>
             <section>
-              <p className="mb-2 text-[#959597]">Owning Customer</p>
-              <p className="text-[#FDFDFF]">{detail.customerName}</p>
+              <p className="mb-2 text-[#71717B]">Owning Customer</p>
+              <p className="text-[#E4E4E7]">{detail.customerName}</p>
             </section>
             <section>
-              <p className="mb-2 text-[#959597]">Location / Well</p>
-              <p className="text-[#FDFDFF]">
+              <p className="mb-2 text-[#71717B]">Location / Well</p>
+              <p className="text-[#E4E4E7]">
                 {detail.wellSite ?? "—"}
                 {detail.county ? ` · ${detail.county}` : ""}
               </p>
             </section>
             <section>
-              <p className="mb-2 text-[#959597]">Inspection History</p>
+              <p className="mb-2 text-[#71717B]">Inspection History</p>
               <p className="text-[#C8C8C8]">
                 Last: {detail.dateLabel ?? "—"}{" "}
                 {detail.lastInspectionResult
@@ -536,7 +536,7 @@ export function CustomerOwnedEquipmentPage() {
         }
       >
         <label className="block">
-          <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+          <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
             Frequency (Days)
           </span>
           <input
@@ -544,7 +544,7 @@ export function CustomerOwnedEquipmentPage() {
             min={1}
             value={freqDays}
             onChange={(e) => setFreqDays(Number(e.target.value) || 1)}
-            className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] text-[#FDFDFF] outline-none"
+            className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] text-[#E4E4E7] outline-none"
           />
         </label>
       </DashboardModal>

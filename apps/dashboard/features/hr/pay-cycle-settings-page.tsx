@@ -98,18 +98,18 @@ function SectionCard({
   className?: string;
 }) {
   return (
-    <div className={cn("overflow-hidden rounded-xl bg-panel", className)}>
+    <div className={cn("overflow-hidden rounded-lg bg-panel", className)}>
       <div className="flex items-center justify-between gap-3 px-4 pb-1 pt-3.5 sm:px-5">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-[#2A2A2A] text-[#FDFDFF]">
+          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-[#18181B] text-[#E4E4E7]">
             <LightningIcon />
           </span>
-          <span className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <span className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
             {title}
           </span>
         </div>
         {meta ? (
-          <span className="shrink-0 font-sans text-[10px] uppercase tracking-[-0.01em] text-[#959597]">
+          <span className="shrink-0 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
             {meta}
           </span>
         ) : null}
@@ -128,11 +128,11 @@ function StatusPill({ status }: { status: string }) {
         ? "bg-[#203B2C] text-[#ACEBCE]"
         : s === "CLOSED"
           ? "bg-[#3B2A55] text-[#D4C4F0]"
-          : "bg-[#2A2A2A] text-[#959597]";
+          : "bg-[#18181B] text-[#71717B]";
   return (
     <span
       className={cn(
-        "inline-flex rounded-full px-2.5 py-1 font-sans text-[10px] font-[510] uppercase tracking-[-0.01em]",
+        "inline-flex rounded-full px-2.5 py-1 font-sans text-[12px] font-normal uppercase tracking-[-0.01em]",
         tone,
       )}
     >
@@ -156,7 +156,7 @@ function FieldInput({
 }) {
   return (
     <label className={cn("block min-w-0", className)}>
-      <span className="mb-1.5 block font-sans text-[10px] uppercase tracking-[-0.01em] text-[#959597]">
+      <span className="mb-1.5 block font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
         {label}
       </span>
       <input
@@ -164,7 +164,7 @@ function FieldInput({
         placeholder={placeholder}
         onChange={(e) => onChange?.(e.target.value)}
         readOnly={!onChange}
-        className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none placeholder:text-[#5A5A5A]"
+        className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]"
       />
     </label>
   );
@@ -187,13 +187,13 @@ function FieldSelect({
 }) {
   return (
     <label className={cn("relative block min-w-0", className)}>
-      <span className="mb-1.5 block font-sans text-[10px] uppercase tracking-[-0.01em] text-[#959597]">
+      <span className="mb-1.5 block font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
         {label}
       </span>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-10 w-full appearance-none rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 pr-9 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none"
+        className="h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 pr-9 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
       >
         <option value="">{placeholder ?? "Select…"}</option>
         {options.map((o) => (
@@ -202,7 +202,7 @@ function FieldSelect({
           </option>
         ))}
       </select>
-      <span className="pointer-events-none absolute right-3 bottom-3 text-[#959597]">
+      <span className="pointer-events-none absolute right-3 bottom-3 text-[#71717B]">
         <svg width="10" height="6" viewBox="0 0 10 6" fill="none" aria-hidden>
           <path
             d="M1 1l4 4 4-4"
@@ -220,10 +220,10 @@ function FieldSelect({
 function MetaRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline justify-between gap-3 py-1.5">
-      <span className="font-sans text-[10px] uppercase text-[#959597]">
+      <span className="font-sans text-[12px] uppercase text-[#71717B]">
         {label}
       </span>
-      <span className="text-right font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <span className="text-right font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
         {value}
       </span>
     </div>
@@ -398,16 +398,16 @@ export function PayCycleSettingsPage() {
 
   if (loading && !data) {
     return (
-      <div className="overflow-x-hidden bg-shell p-3 sm:p-6">
-        <p className="font-sans text-[12px] uppercase text-[#959597]">Loading…</p>
+      <div className="overflow-x-hidden bg-[#09090B] p-5">
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">Loading…</p>
       </div>
     );
   }
 
   if (!data) {
     return (
-      <div className="overflow-x-hidden bg-shell p-3 sm:p-6">
-        <p className="font-sans text-[12px] uppercase text-[#959597]">
+      <div className="overflow-x-hidden bg-[#09090B] p-5">
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">
           Failed to load pay cycle settings.
         </p>
       </div>
@@ -418,9 +418,9 @@ export function PayCycleSettingsPage() {
 
   return (
     <>
-      <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+      <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
         {data.headerSubtitle ? (
-          <p className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+          <p className="font-sans text-[12px] uppercase text-[#71717B]">
             {data.headerSubtitle}
           </p>
         ) : null}
@@ -432,7 +432,7 @@ export function PayCycleSettingsPage() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] border-collapse">
               <thead>
-                <tr className="border-b border-[#2A2A2A] text-left">
+                <tr className="border-b-[0.5px] border-[#18181B] text-left">
                   {[
                     "Cycle",
                     "Date Range",
@@ -444,7 +444,7 @@ export function PayCycleSettingsPage() {
                   ].map((h) => (
                     <th
                       key={h}
-                      className="px-2 py-2.5 font-sans text-[10px] font-[510] uppercase tracking-[-0.01em] text-[#959597]"
+                      className="px-2 py-2.5 font-sans text-[12px] font-normal uppercase tracking-[-0.01em] text-[#71717B]"
                     >
                       {h}
                     </th>
@@ -456,7 +456,7 @@ export function PayCycleSettingsPage() {
                   <tr>
                     <td
                       colSpan={7}
-                      className="px-2 py-8 text-center font-sans text-[11px] uppercase text-[#959597]"
+                      className="px-2 py-8 text-center font-sans text-[12px] uppercase text-[#71717B]"
                     >
                       No pay cycles found
                     </td>
@@ -466,26 +466,26 @@ export function PayCycleSettingsPage() {
                     <tr
                       key={row.id}
                       className={cn(
-                        "border-b border-[#2A2A2A] last:border-0",
+                        "border-b-[0.5px] border-[#18181B] last:border-0",
                         row.isCurrent && "bg-[#1A2744]",
                       )}
                     >
-                      <td className="px-2 py-3 font-sans text-[11px] uppercase text-[#FDFDFF]">
+                      <td className="px-2 py-3 font-sans text-[12px] uppercase text-[#E4E4E7]">
                         {row.cycleLabel}
                       </td>
-                      <td className="px-2 py-3 font-sans text-[11px] uppercase text-[#C8C8C8]">
+                      <td className="px-2 py-3 font-sans text-[12px] uppercase text-[#C8C8C8]">
                         {row.dateRange}
                       </td>
-                      <td className="px-2 py-3 font-sans text-[11px] uppercase text-[#959597]">
+                      <td className="px-2 py-3 font-sans text-[12px] uppercase text-[#71717B]">
                         {row.lockTime}
                       </td>
                       <td className="px-2 py-3">
                         <StatusPill status={row.status} />
                       </td>
-                      <td className="px-2 py-3 font-sans text-[11px] uppercase text-[#FDFDFF]">
+                      <td className="px-2 py-3 font-sans text-[12px] uppercase text-[#E4E4E7]">
                         {hoursLabel(row.hours)}
                       </td>
-                      <td className="px-2 py-3 font-sans text-[11px] uppercase text-[#FDFDFF]">
+                      <td className="px-2 py-3 font-sans text-[12px] uppercase text-[#E4E4E7]">
                         {money(row.amount)}
                       </td>
                       <td className="px-2 py-3">
@@ -576,12 +576,12 @@ export function PayCycleSettingsPage() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px] border-collapse">
               <thead>
-                <tr className="border-b border-[#2A2A2A] text-left">
+                <tr className="border-b-[0.5px] border-[#18181B] text-left">
                   {["Date", "Holiday", "Hours Credited", "Quick Action"].map(
                     (h) => (
                       <th
                         key={h}
-                        className="px-2 py-2.5 font-sans text-[10px] font-[510] uppercase tracking-[-0.01em] text-[#959597]"
+                        className="px-2 py-2.5 font-sans text-[12px] font-normal uppercase tracking-[-0.01em] text-[#71717B]"
                       >
                         {h}
                       </th>
@@ -594,7 +594,7 @@ export function PayCycleSettingsPage() {
                   <tr>
                     <td
                       colSpan={4}
-                      className="px-2 py-8 text-center font-sans text-[11px] uppercase text-[#959597]"
+                      className="px-2 py-8 text-center font-sans text-[12px] uppercase text-[#71717B]"
                     >
                       No observed holidays
                     </td>
@@ -603,15 +603,15 @@ export function PayCycleSettingsPage() {
                   data.holidays.map((h) => (
                     <tr
                       key={h.id}
-                      className="border-b border-[#2A2A2A] last:border-0"
+                      className="border-b-[0.5px] border-[#18181B] last:border-0"
                     >
-                      <td className="px-2 py-3 font-sans text-[11px] uppercase text-[#C8C8C8]">
+                      <td className="px-2 py-3 font-sans text-[12px] uppercase text-[#C8C8C8]">
                         {h.dateLabel}
                       </td>
-                      <td className="px-2 py-3 font-sans text-[11px] uppercase text-[#FDFDFF]">
+                      <td className="px-2 py-3 font-sans text-[12px] uppercase text-[#E4E4E7]">
                         {h.name}
                       </td>
-                      <td className="px-2 py-3 font-sans text-[11px] uppercase text-[#FDFDFF]">
+                      <td className="px-2 py-3 font-sans text-[12px] uppercase text-[#E4E4E7]">
                         {hoursLabel(h.hoursCredited)}
                       </td>
                       <td className="px-2 py-3">
@@ -639,13 +639,13 @@ export function PayCycleSettingsPage() {
           >
             {current ? (
               <>
-                <p className="font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
                   {current.dateRange}
                 </p>
-                <p className="mt-1 font-sans text-[10px] uppercase tracking-[-0.01em] text-[#959597]">
+                <p className="mt-1 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
                   {current.status} · {current.activeEmployees} Active Employees
                 </p>
-                <div className="mt-3 space-y-0.5 border-t border-[#2A2A2A] pt-3">
+                <div className="mt-3 space-y-0.5 border-t-[0.5px] border-[#18181B] pt-3">
                   <MetaRow
                     label="Days Remaining"
                     value={String(current.daysRemaining)}
@@ -680,7 +680,7 @@ export function PayCycleSettingsPage() {
                 </div>
               </>
             ) : (
-              <p className="py-4 text-center font-sans text-[11px] uppercase text-[#959597]">
+              <p className="py-4 text-center font-sans text-[12px] uppercase text-[#71717B]">
                 No open cycle.
               </p>
             )}

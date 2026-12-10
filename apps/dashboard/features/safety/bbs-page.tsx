@@ -72,9 +72,9 @@ export function BbsPage() {
   ];
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
-        <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">BBS · safe {summary.safe} · at-risk {summary.atRisk} · {summary.retrains} retrains outstanding</p>
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">BBS · safe {summary.safe} · at-risk {summary.atRisk} · {summary.retrains} retrains outstanding</p>
       </div>
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>
@@ -94,26 +94,26 @@ export function BbsPage() {
       </div>
       <div className="flex flex-wrap gap-2">
         {chips.map((item) => (
-          <button key={item.id} type="button" onClick={() => setChip(chip === item.id ? "" : item.id)} className={`rounded-md border px-3 py-1 text-[11px] uppercase tracking-wide ${chip === item.id ? "border-white bg-white text-black" : "border-[#3E3E3E] text-[#FDFDFF]"}`}>
+          <button key={item.id} type="button" onClick={() => setChip(chip === item.id ? "" : item.id)} className={`rounded-md border-[0.5px] px-3 py-1 text-[12px] uppercase tracking-wide ${chip === item.id ? "border-white bg-white text-black" : "border-[#27272A] text-[#E4E4E7]"}`}>
             {item.label}
           </button>
         ))}
       </div>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {rows.map((row) => (
-          <button key={row.id} type="button" onClick={() => router.push("/safety/bbs/" + encodeURIComponent(row.id))} className="rounded-xl border border-[#2A2A2A] bg-[#1C1C1C] p-4 text-left">
+          <button key={row.id} type="button" onClick={() => router.push("/safety/bbs/" + encodeURIComponent(row.id))} className="rounded-lg border-[0.5px] border-[#18181B] bg-[#1C1C1C] p-4 text-left">
             <div className="flex items-start justify-between">
               <div>
                 <p className="text-sm font-semibold text-white">{row.id}</p>
-                <p className="text-xs text-[#959597]">{row.technician} · {row.date}</p>
+                <p className="text-xs text-[#71717B]">{row.technician} · {row.date}</p>
                 <p className="text-xs uppercase text-[#C8C8C8]">{row.well}</p>
               </div>
               <DashboardBadge variant={row.atRisk ? "warning" : "success"}>{row.status}</DashboardBadge>
             </div>
-            <div className="mt-4 grid grid-cols-3 gap-2 text-[11px] uppercase">
-              <div><p className="text-[#959597]">Behavior</p><p className="text-white">{row.behavior}</p></div>
-              <div><p className="text-[#959597]">Follow-up</p><p className="text-white">{row.followUp}</p></div>
-              <div><p className="text-[#959597]">{row.followStatus}</p></div>
+            <div className="mt-4 grid grid-cols-3 gap-2 text-[12px] uppercase">
+              <div><p className="text-[#71717B]">Behavior</p><p className="text-white">{row.behavior}</p></div>
+              <div><p className="text-[#71717B]">Follow-up</p><p className="text-white">{row.followUp}</p></div>
+              <div><p className="text-[#71717B]">{row.followStatus}</p></div>
             </div>
           </button>
         ))}

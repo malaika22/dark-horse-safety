@@ -44,9 +44,9 @@ export function PermitsPage() {
     <div className="relative">
       <DashboardToolbarButton variant="primary" showChevron onClick={() => setMenu((open) => !open)}>New review</DashboardToolbarButton>
       {menu ? (
-        <div className="absolute right-0 z-30 mt-2 w-40 rounded-md border border-[#3E3E3E] bg-[#161618] p-1">
-          <button type="button" className="block w-full rounded px-3 py-2 text-left text-xs uppercase text-white hover:bg-white/5" onClick={() => create("JSA")}>New JSA</button>
-          <button type="button" className="block w-full rounded px-3 py-2 text-left text-xs uppercase text-white hover:bg-white/5" onClick={() => create("PTW")}>New PTW</button>
+        <div className="absolute right-0 z-30 mt-2 w-40 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] p-1">
+          <button type="button" className="block w-full rounded px-3 py-2 text-left text-xs uppercase text-white hover:bg-[#27272A]" onClick={() => create("JSA")}>New JSA</button>
+          <button type="button" className="block w-full rounded px-3 py-2 text-left text-xs uppercase text-white hover:bg-[#27272A]" onClick={() => create("PTW")}>New PTW</button>
         </div>
       ) : null}
     </div>,
@@ -54,19 +54,19 @@ export function PermitsPage() {
   );
 
   const columns: DashboardDataTableColumn<PermitRecord>[] = [
-    { id: "id", header: "Doc ID", cell: (row) => <div><p className="text-white">{row.id}</p><p className="text-[11px] text-[#959597]">{row.date}</p></div> },
+    { id: "id", header: "Doc ID", cell: (row) => <div><p className="text-white">{row.id}</p><p className="text-[12px] text-[#71717B]">{row.date}</p></div> },
     { id: "type", header: "Type", cell: (row) => row.type },
     { id: "wo", header: "WO / job", cell: (row) => row.wo },
     { id: "customer", header: "Customer", cell: (row) => row.customer },
-    { id: "by", header: "Submitted by", cell: (row) => <div><p>{row.submittedBy}</p><p className="text-[11px] text-[#959597]">{row.submittedMeta}</p></div> },
-    { id: "reviewer", header: "Reviewer", cell: (row) => <div><p>{row.reviewer}</p><p className="text-[11px] text-[#959597]">{row.reviewerMeta}</p></div> },
+    { id: "by", header: "Submitted by", cell: (row) => <div><p>{row.submittedBy}</p><p className="text-[12px] text-[#71717B]">{row.submittedMeta}</p></div> },
+    { id: "reviewer", header: "Reviewer", cell: (row) => <div><p>{row.reviewer}</p><p className="text-[12px] text-[#71717B]">{row.reviewerMeta}</p></div> },
     { id: "date", header: "Date", cell: (row) => row.expiring ? <DashboardBadge variant="error">{row.expiry}</DashboardBadge> : <span className="underline">{row.date}</span> },
     { id: "hazards", header: "Hazards", cell: (row) => <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#3A1C1C] text-xs text-[#F3C7C7]">{row.hazards}</span> },
-    { id: "version", header: "Version", cell: (row) => row.version ? <DashboardBadge variant={row.version === "V1" ? "success" : "operations"}>{row.version}</DashboardBadge> : <span className="text-[#959597]">—</span> },
+    { id: "version", header: "Version", cell: (row) => row.version ? <DashboardBadge variant={row.version === "V1" ? "success" : "operations"}>{row.version}</DashboardBadge> : <span className="text-[#71717B]">—</span> },
     { id: "status", header: "Status", cell: (row) => row.status === "IN QUEUE" ? (
       <span className="flex gap-2">
-        <button type="button" className="rounded-md bg-white px-2 py-1 text-[11px] uppercase text-black" onClick={(event) => { event.stopPropagation(); safetyRecordsApi.approvePermit(row.id).then(() => load()).catch((error) => toastApiError(error)); }}>Approve</button>
-        <button type="button" className="rounded-md border border-[#6B3030] px-2 py-1 text-[11px] uppercase text-[#F3C7C7]" onClick={(event) => { event.stopPropagation(); router.push("/safety/permits/" + encodeURIComponent(row.id) + "?reject=1"); }}>Reject</button>
+        <button type="button" className="rounded-md bg-white px-2 py-1 text-[12px] uppercase text-black" onClick={(event) => { event.stopPropagation(); safetyRecordsApi.approvePermit(row.id).then(() => load()).catch((error) => toastApiError(error)); }}>Approve</button>
+        <button type="button" className="rounded-md border-[0.5px] border-[#6B3030] px-2 py-1 text-[12px] uppercase text-[#F3C7C7]" onClick={(event) => { event.stopPropagation(); router.push("/safety/permits/" + encodeURIComponent(row.id) + "?reject=1"); }}>Reject</button>
       </span>
     ) : <DashboardBadge variant={statusVariant(row.status)}>{row.status}</DashboardBadge> },
     { id: "more", header: "", cell: (row) => (
@@ -89,8 +89,8 @@ export function PermitsPage() {
   ];
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
-      <p className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#959597]">Pending {summary?.pending ?? 0} · hard-gate blocking {summary?.hardGate ?? 0} · expiring within 24h {summary?.expiring ?? 0} · showing {items.length} of {total}</p>
+    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
+      <p className="font-sans text-[13px] uppercase text-[#71717B]">Pending {summary?.pending ?? 0} · hard-gate blocking {summary?.hardGate ?? 0} · expiring within 24h {summary?.expiring ?? 0} · showing {items.length} of {total}</p>
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>
           <DashboardStatCell title="Pending" value={String(summary?.pending ?? 0)} meta={`${summary?.hardGate ?? 0} blocking the gate`} />
@@ -103,12 +103,12 @@ export function PermitsPage() {
       <div className="flex flex-wrap items-center gap-2">
         <DashboardSearchInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search form #, WO, customer, technician, location..." className="min-w-[280px] flex-1" />
         <DashboardToolbarButton onClick={() => setFiltersOpen(true)}>Filter</DashboardToolbarButton>
-        <span className="ml-auto text-[11px] uppercase text-[#959597]">Sort: oldest pending first</span>
+        <span className="ml-auto text-[12px] uppercase text-[#71717B]">Sort: oldest pending first</span>
         <DashboardExportMenu />
       </div>
       <div className="flex flex-wrap gap-2">
         {chips.map(([id, label]) => (
-          <button key={id} type="button" onClick={() => setChip(chip === id ? "" : id)} className={`rounded-full px-3 py-1 text-[11px] uppercase ${chip === id ? "bg-white text-black" : "bg-[#2A2A2A] text-[#FDFDFF]"}`}>{label}</button>
+          <button key={id} type="button" onClick={() => setChip(chip === id ? "" : id)} className={`rounded-full px-3 py-1 text-[12px] uppercase ${chip === id ? "bg-white text-black" : "bg-[#18181B] text-[#E4E4E7]"}`}>{label}</button>
         ))}
       </div>
       <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => router.push("/safety/permits/" + encodeURIComponent(row.id))} emptyMessage="No JSA or PTW records match these filters." />

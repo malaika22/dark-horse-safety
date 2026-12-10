@@ -46,10 +46,10 @@ export function CompanyProfilePage() {
       <SettingsPanel className="p-5">
         <div className="mb-5 flex items-center justify-between gap-3">
           <div>
-            <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#FDFDFF]">Company profile</p>
-            <p className="mt-1 font-sans text-[10px] uppercase tracking-[0.08em] text-[#959597]">Establishment · used on OSHA 300, compliance packets and report headers</p>
+            <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">Company profile</p>
+            <p className="mt-1 font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">Establishment · used on OSHA 300, compliance packets and report headers</p>
           </div>
-          <button type="button" onClick={() => void save()} className="rounded-lg bg-white px-4 py-2 text-[11px] font-[590] uppercase text-black">Save profile</button>
+          <button type="button" onClick={() => void save()} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">Save profile</button>
         </div>
         <div className="grid gap-4 md:grid-cols-2">
           <label className={labelClass}>Company name<input className={fieldClass} value={form.companyName} onChange={(event) => set("companyName", event.target.value)} /></label>
@@ -81,7 +81,7 @@ export function CompanyProfilePage() {
             </select>
           </label>
         </div>
-        <p className="mt-4 font-sans text-[10px] uppercase tracking-[0.06em] text-[#959597]">Changes apply to new reports. Posted and certified forms keep the values they were generated with.</p>
+        <p className="mt-4 font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">Changes apply to new reports. Posted and certified forms keep the values they were generated with.</p>
       </SettingsPanel>
     </div>
   );

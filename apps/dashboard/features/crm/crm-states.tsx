@@ -164,7 +164,7 @@ function OfflineIcon() {
 function Bone({ className }: { className?: string }) {
   return (
     <div
-      className={cn("animate-pulse rounded-md bg-[#2A2A2A]", className)}
+      className={cn("animate-pulse rounded-md bg-[#18181B]", className)}
       aria-hidden
     />
   );
@@ -184,7 +184,7 @@ export function CrmStatePrimaryButton({
   type?: "button" | "submit";
 }) {
   const className =
-    "inline-flex h-9 items-center justify-center rounded-lg bg-[#FDFDFF] px-3.5 font-sans text-[12px] font-[590] uppercase tracking-[-0.02em] text-[#0D0D0D] hover:opacity-90 disabled:opacity-50";
+    "inline-flex h-9 items-center justify-center rounded-lg bg-[#E4E4E7] px-3.5 font-sans text-[13px] font-[590] uppercase text-[#0D0D0D] hover:opacity-90 disabled:opacity-50";
   if (href) {
     return (
       <Link href={href} className={className}>
@@ -216,7 +216,7 @@ export function CrmStateSecondaryButton({
   disabled?: boolean;
 }) {
   const className =
-    "inline-flex h-9 items-center justify-center rounded-lg border border-[#3E3E3E] bg-[#1A1A1A] px-3.5 font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] hover:bg-[#222] disabled:opacity-50";
+    "inline-flex h-9 items-center justify-center rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3.5 font-sans text-[13px] font-normal uppercase text-[#E4E4E7] hover:bg-[#27272A] disabled:opacity-50";
   if (href) {
     return (
       <Link href={href} className={className}>
@@ -247,9 +247,9 @@ function IconWell({
     <span
       className={cn(
         "inline-flex h-11 w-11 items-center justify-center rounded-full",
-        tone === "neutral" && "bg-[#2A2A2A] text-[#FDFDFF]",
+        tone === "neutral" && "bg-[#18181B] text-[#E4E4E7]",
         tone === "danger" && "bg-[#4B212B] text-[#FFBBCA]",
-        tone === "gold" && "bg-[#2A2618] text-[#C4A35A]",
+        tone === "gold" && "bg-[#2A2618] text-[#CAC897]",
       )}
     >
       {children}
@@ -275,16 +275,16 @@ export function CrmStatePanel({
   return (
     <div
       className={cn(
-        "flex w-full flex-col items-center justify-center rounded-xl border border-[#2D2D30] bg-[#121212] px-6 py-10 text-center",
+        "flex w-full flex-col items-center justify-center rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] px-6 py-10 text-center",
         className,
       )}
       role="status"
     >
       <IconWell tone={tone}>{icon}</IconWell>
-      <h3 className="mt-4 font-sans text-[14px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <h3 className="mt-4 font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">
         {title}
       </h3>
-      <p className="mt-2 max-w-[28rem] font-sans text-[11px] uppercase leading-relaxed tracking-[-0.02em] text-[#959597]">
+      <p className="mt-2 max-w-[28rem] font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
         {description}
       </p>
       {actions ? (
@@ -425,7 +425,7 @@ export function CrmLoadingListState({
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-xl border border-[#2D2D30] bg-[#121212] p-4",
+        "overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] p-4",
         className,
       )}
       aria-busy
@@ -458,7 +458,7 @@ export function CrmLoadingDetailState({
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-xl border border-[#2D2D30] bg-[#121212] p-5",
+        "overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] p-5",
         className,
       )}
       aria-busy
@@ -706,7 +706,7 @@ export function CrmDetailStateGate({
 }) {
   if (loading) {
     return (
-      <div className={cn("space-y-4 bg-shell p-3 sm:p-5", className)}>
+      <div className={cn("space-y-4 bg-shell p-5", className)}>
         <CrmLoadingDetailState lines={6} />
         <CrmLoadingDetailState lines={4} />
       </div>
@@ -714,21 +714,21 @@ export function CrmDetailStateGate({
   }
   if (forbidden) {
     return (
-      <div className={cn("bg-shell p-3 sm:p-5", className)}>
+      <div className={cn("bg-shell p-5", className)}>
         <CrmPermissionDeniedState onRequestAccess={onRequestAccess} />
       </div>
     );
   }
   if (error) {
     return (
-      <div className={cn("bg-shell p-3 sm:p-5", className)}>
+      <div className={cn("bg-shell p-5", className)}>
         <CrmLoadFailedState description={error} onRetry={onRetry} />
       </div>
     );
   }
   if (missing) {
     return (
-      <div className={cn("bg-shell p-3 sm:p-5", className)}>
+      <div className={cn("bg-shell p-5", className)}>
         <CrmStatePanel
           icon={<DocIcon />}
           title={missingTitle}

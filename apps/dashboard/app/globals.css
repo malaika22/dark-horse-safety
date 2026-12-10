@@ -3,6 +3,40 @@
 
 @source "../../../packages/ui/src";
 
+/*
+ * Figma "Dark Horse Safety Masterfile" — Tailwind zinc scale + Inter.
+ * zinc/950 #09090B page, zinc/900 #18181B cards, zinc/800 #27272A borders,
+ * zinc/200 #E4E4E7 text, zinc/500 #71717B secondary text.
+ */
+:root {
+  --dhs-font-sans: var(--font-inter), "Inter", system-ui, -apple-system,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --dhs-font-display: var(--dhs-font-sans);
+
+  --dhs-background: #09090b;
+  --dhs-shell: #09090b;
+  --dhs-shell-header: #09090b;
+  --dhs-surface: #18181b;
+  --dhs-surface-elevated: #18181b;
+  --dhs-surface-muted: #27272a;
+  --dhs-panel: #18181b;
+  --dhs-panel-inset: #09090b;
+
+  --dhs-foreground: #e4e4e7;
+  --dhs-foreground-bright: #e4e4e7;
+  --dhs-foreground-muted: #71717b;
+  --dhs-foreground-subtle: #71717b;
+
+  --dhs-border: #27272a;
+  --dhs-border-strong: #3f3f46;
+  --dhs-divider: #27272a;
+
+  --dhs-radius-md: 8px;
+
+  /* Figma uses flat 0.5px zinc/800 lines — no embossed black under-shadow */
+  --dhs-divider-shadow: none;
+}
+
 html,
 body {
   height: 100%;
@@ -29,9 +63,9 @@ body {
   letter-spacing: -0.02em;
   text-transform: uppercase;
   border-radius: 10px;
-  border: 1px solid #2d2d30;
-  background: #1a1a1a;
-  color: #fdfdff;
+  border: 1px solid #27272A;
+  background: #18181B;
+  color: #E4E4E7;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
 
@@ -116,3 +150,53 @@ body {
   }
 }
 
+/* Figma tables: horizontal row lines only, no vertical grid lines */
+.dashboard-data-table th:not(:last-child)::after,
+.dashboard-data-table td:not(:last-child)::after {
+  display: none;
+}
+
+.dashboard-data-table thead th::before,
+.dashboard-data-table tbody tr:not(:last-child) td::before {
+  border-top-width: 0.5px;
+  box-shadow: none;
+}
+
+.divider-row:not(:last-child)::after,
+.divider-section-top::before,
+.divider-edge-bottom::after {
+  border-top-width: 0.5px;
+  box-shadow: none;
+}
+
+/* ── Figma RESTRUCTURE_V1 buttons / inputs (dashboard shell only) ── */
+[data-app-root] .btn-glass-surface {
+  background: #18181b;
+  border: 0.5px solid #27272a;
+  color: #e4e4e7;
+  font-weight: 400;
+  font-size: 13px;
+  letter-spacing: 0;
+  border-radius: 8px;
+}
+[data-app-root] .btn-glass-surface:hover:not(:disabled) {
+  background: #27272a;
+  border-color: #27272a;
+}
+[data-app-root] .btn-glass-surface:active:not(:disabled) {
+  background: #27272a;
+}
+[data-app-root] .btn-primary-surface {
+  background: #e4e4e7;
+  background-image: none;
+  border: 0.5px solid #e4e4e7;
+  box-shadow: none;
+  color: #09090b;
+  font-weight: 400;
+  font-size: 13px;
+  letter-spacing: 0;
+  border-radius: 8px;
+}
+[data-app-root] .btn-primary-surface:hover:not(:disabled) {
+  filter: brightness(0.94);
+}

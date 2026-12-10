@@ -20,7 +20,7 @@ export function DashboardWidgetHeader({
         className,
       )}
     >
-      <h2 className="min-w-0 truncate font-sans text-[12px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[13px]">
+      <h2 className="min-w-0 truncate font-sans text-[13px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
         {title}
       </h2>
       {actionLabel ? (
@@ -108,11 +108,11 @@ export function PanelIcon({ name, className }: { name: PanelIconName; className?
           />
           {/* Clip */}
           <rect x="9.5" y="3.5" width="5" height="4" rx="1.25" fill="currentColor" />
-          <rect x="10.25" y="4.25" width="3.5" height="2.5" rx="0.75" fill="#2A2A2A" />
+          <rect x="10.25" y="4.25" width="3.5" height="2.5" rx="0.75" fill="#18181B" />
           {/* Checklist marks */}
           <path
             d="M9.5 12.2l1 1 1.8-2.2M9.5 16.2l1 1 1.8-2.2"
-            stroke="#2A2A2A"
+            stroke="#18181B"
             strokeWidth="1.35"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -120,7 +120,7 @@ export function PanelIcon({ name, className }: { name: PanelIconName; className?
           {/* Text lines */}
           <path
             d="M14 12.5h3.5M14 16.5h2.5"
-            stroke="#2A2A2A"
+            stroke="#18181B"
             strokeWidth="1.35"
             strokeLinecap="round"
           />
@@ -133,7 +133,7 @@ export function PanelIcon({ name, className }: { name: PanelIconName; className?
             d="M8 4h7l3 3v13a1 1 0 01-1 1H8a1 1 0 01-1-1V5a1 1 0 011-1z"
             fill="currentColor"
           />
-          <path d="M15 4v3h3" stroke="#1A1A1A" strokeWidth="1.25" strokeLinejoin="round" />
+          <path d="M15 4v3h3" stroke="#18181B" strokeWidth="1.25" strokeLinejoin="round" />
         </Svg>
       );
     case "activity":
@@ -176,13 +176,13 @@ export function DashboardPanelTitle({
             className="h-8 w-8 shrink-0 rounded-[8px] object-cover"
           />
         ) : icon ? (
-          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[#2A2A2A] text-white">
+          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[#18181B] text-white">
             <PanelIcon name={icon} />
           </span>
         ) : null}
         <h2
           className={cn(
-            "min-w-0 font-sans text-[13px] font-normal uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[16px]",
+            "min-w-0 font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] md:text-[16px]",
             titleClassName,
           )}
         >
@@ -209,7 +209,7 @@ export function DashboardDropdownFilter({
     <button
       type="button"
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-md border border-[#3E3E3E] bg-[#2A2A2A] px-2.5 py-1.5 font-sans text-[11px] font-[510] uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[12px]",
+        "inline-flex items-center gap-1.5 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2.5 py-1.5 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]",
         className,
       )}
     >

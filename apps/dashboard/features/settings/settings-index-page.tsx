@@ -87,10 +87,10 @@ export function SettingsIndexPage() {
         {SECTIONS.map((section) => (
           <Link key={section.href} href={section.href} className="block">
             <SettingsPanel className="h-full p-4 transition hover:border-white/25">
-              <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#FDFDFF]">{section.title}</p>
-              <p className="mt-2 font-sans text-[13px] text-[#959597]">{section.detail}</p>
+              <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">{section.title}</p>
+              <p className="mt-2 font-sans text-[13px] text-[#71717B]">{section.detail}</p>
               {counts[section.href] ? (
-                <p className="mt-3 font-sans text-[11px] uppercase tracking-[0.12em] text-[#7EB6FF]">{counts[section.href]}</p>
+                <p className="mt-3 font-sans text-[12px] uppercase tracking-[0.12em] text-[#7EB6FF]">{counts[section.href]}</p>
               ) : null}
             </SettingsPanel>
           </Link>

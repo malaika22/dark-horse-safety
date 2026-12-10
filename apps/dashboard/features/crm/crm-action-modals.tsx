@@ -57,19 +57,19 @@ export function CrmPickModal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="absolute left-1/2 top-1/2 w-[min(92vw,400px)] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-[#2D2D30] bg-[#0D0D0D] p-5 shadow-2xl"
+        className="absolute left-1/2 top-1/2 w-[min(92vw,400px)] -translate-x-1/2 -translate-y-1/2 rounded-lg border-[0.5px] border-[#27272A] bg-[#0D0D0D] p-5 shadow-2xl"
       >
-        <h2 className="font-sans text-[13px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+        <h2 className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
           {title}
         </h2>
         <label className="mt-4 block space-y-1.5">
-          <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             {label}
           </span>
           <select
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            className="h-10 w-full appearance-none rounded-md border-0 bg-[#2A2A2A] px-3 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none"
+            className="h-10 w-full appearance-none rounded-md border-0 bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
           >
             <option value="">
               {options.length === 0 ? "No options" : "Select…"}
@@ -144,34 +144,34 @@ export function CrmHistoryModal({
       <div
         role="dialog"
         aria-modal="true"
-        className="absolute left-1/2 top-1/2 flex max-h-[80vh] w-[min(92vw,440px)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl border border-[#2D2D30] bg-[#0D0D0D] shadow-2xl"
+        className="absolute left-1/2 top-1/2 flex max-h-[80vh] w-[min(92vw,440px)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border-[0.5px] border-[#27272A] bg-[#0D0D0D] shadow-2xl"
       >
-        <div className="flex items-center justify-between border-b border-[#2D2D30] px-5 py-4">
-          <h2 className="font-sans text-[13px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+        <div className="flex items-center justify-between border-b-[0.5px] border-[#27272A] px-5 py-4">
+          <h2 className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
             {title}
           </h2>
           <DashboardToolbarButton onClick={onClose}>Close</DashboardToolbarButton>
         </div>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4">
           {events.length === 0 ? (
-            <p className="font-sans text-[12px] uppercase text-[#959597]">
+            <p className="font-sans text-[13px] uppercase text-[#71717B]">
               No history events
             </p>
           ) : (
             events.map((ev) => (
               <div
                 key={ev.id}
-                className="rounded-lg border border-[#2D2D30] bg-[#161618] px-3 py-2.5"
+                className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5"
               >
-                <p className="font-sans text-[12px] font-[510] uppercase text-[#FDFDFF]">
+                <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
                   {ev.label}
                 </p>
                 {ev.detail ? (
-                  <p className="mt-1 font-sans text-[11px] uppercase text-[#959597]">
+                  <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                     {ev.detail}
                   </p>
                 ) : null}
-                <p className="mt-1.5 font-sans text-[10px] uppercase tabular-nums text-[#959597]">
+                <p className="mt-1.5 font-sans text-[12px] uppercase tabular-nums text-[#71717B]">
                   {ev.at}
                 </p>
               </div>
@@ -239,13 +239,13 @@ export function CrmConfirmModal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="absolute left-1/2 top-1/2 w-[min(92vw,400px)] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-[#2D2D30] bg-[#0D0D0D] p-5 shadow-2xl"
+        className="absolute left-1/2 top-1/2 w-[min(92vw,400px)] -translate-x-1/2 -translate-y-1/2 rounded-lg border-[0.5px] border-[#27272A] bg-[#0D0D0D] p-5 shadow-2xl"
       >
-        <h2 className="font-sans text-[13px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+        <h2 className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
           {title}
         </h2>
         {description ? (
-          <p className="mt-3 font-sans text-[12px] leading-relaxed tracking-[-0.01em] text-[#959597]">
+          <p className="mt-3 font-sans text-[13px] leading-relaxed tracking-[-0.01em] text-[#71717B]">
             {description}
           </p>
         ) : null}
@@ -267,7 +267,7 @@ export function CrmConfirmModal({
                   }
                 })();
               }}
-              className="btn-base inline-flex shrink-0 items-center justify-center rounded-lg bg-[#B42318] px-3 font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] transition-colors hover:bg-[#912018] disabled:opacity-50"
+              className="btn-base inline-flex shrink-0 items-center justify-center rounded-lg bg-[#B42318] px-3 font-sans text-[13px] font-normal uppercase text-[#E4E4E7] transition-colors hover:bg-[#912018] disabled:opacity-50"
             >
               {confirmLabel}
             </button>
@@ -341,15 +341,15 @@ export function CrmPromptFieldsModal({
       <div
         role="dialog"
         aria-modal="true"
-        className="absolute left-1/2 top-1/2 w-[min(92vw,400px)] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-[#2D2D30] bg-[#0D0D0D] p-5 shadow-2xl"
+        className="absolute left-1/2 top-1/2 w-[min(92vw,400px)] -translate-x-1/2 -translate-y-1/2 rounded-lg border-[0.5px] border-[#27272A] bg-[#0D0D0D] p-5 shadow-2xl"
       >
-        <h2 className="font-sans text-[13px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+        <h2 className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
           {title}
         </h2>
         <div className="mt-4 space-y-3">
           {fields.map((f) => (
             <label key={f.key} className="block space-y-1.5">
-              <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+              <span className="font-sans text-[12px] uppercase text-[#71717B]">
                 {f.label}
               </span>
               <input
@@ -358,7 +358,7 @@ export function CrmPromptFieldsModal({
                 onChange={(e) =>
                   setValues((prev) => ({ ...prev, [f.key]: e.target.value }))
                 }
-                className="h-10 w-full rounded-md border-0 bg-[#2A2A2A] px-3 font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none"
+                className="h-10 w-full rounded-md border-0 bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
               />
             </label>
           ))}

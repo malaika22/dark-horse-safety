@@ -80,7 +80,7 @@ export function CrmDashboardHeaderActions() {
 
   return (
     <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5 sm:gap-3">
-      <p className="hidden shrink-0 font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:block md:text-[12px]">
+      <p className="hidden shrink-0 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:block md:text-[13px]">
         {syncLabel}
       </p>
       <DashboardToolbarButton
@@ -326,7 +326,7 @@ export function DashboardHeaderActions() {
 
   return (
     <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5 sm:gap-3">
-      <p className="hidden shrink-0 font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:block md:text-[12px]">
+      <p className="hidden shrink-0 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:block md:text-[13px]">
         {syncLabel}
       </p>
       <DashboardToolbarButton

@@ -127,20 +127,20 @@ function Panel({
   className?: string;
 }) {
   return (
-    <div className={cn("overflow-hidden rounded-xl bg-panel", className)}>
+    <div className={cn("overflow-hidden rounded-lg bg-panel", className)}>
       <div className="flex items-center justify-between gap-3 px-4 pb-1 pt-3.5 sm:px-5">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-[#2A2A2A] text-[#FDFDFF]">
+          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-[#18181B] text-[#E4E4E7]">
             <LightningIcon />
           </span>
-          <span className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <span className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
             {title}
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {badge}
           {meta ? (
-            <span className="font-sans text-[10px] uppercase tracking-[-0.01em] text-[#959597]">
+            <span className="font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
               {meta}
             </span>
           ) : null}
@@ -185,7 +185,7 @@ function GpsMap({
   const outY = toY(clockOut.lat);
 
   return (
-    <div className="relative mt-4 h-52 overflow-hidden rounded-lg border border-[#2D2D30] bg-[#141414]">
+    <div className="relative mt-4 h-52 overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#141414]">
       <svg viewBox="0 0 100 100" className="h-full w-full" aria-hidden>
         <defs>
           <pattern
@@ -197,7 +197,7 @@ function GpsMap({
             <path
               d="M 8 0 L 0 0 0 8"
               fill="none"
-              stroke="#2A2A2A"
+              stroke="#18181B"
               strokeWidth="0.35"
             />
           </pattern>
@@ -216,26 +216,26 @@ function GpsMap({
       </svg>
 
       <span
-        className="absolute -translate-x-1/2 -translate-y-full rounded bg-[#2A2A2A] px-1.5 py-0.5 font-sans text-[8px] uppercase tracking-[-0.01em] text-[#C4B5FD]"
+        className="absolute -translate-x-1/2 -translate-y-full rounded bg-[#18181B] px-1.5 py-0.5 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#C4B5FD]"
         style={{ left: `${jobX}%`, top: `${Math.max(jobY - 2, 8)}%` }}
       >
         Job Location
       </span>
       <span
-        className="absolute -translate-x-1/2 rounded bg-[#2A2A2A] px-1.5 py-0.5 font-sans text-[8px] uppercase tracking-[-0.01em] text-[#FBBF24]"
+        className="absolute -translate-x-1/2 rounded bg-[#18181B] px-1.5 py-0.5 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#FBBF24]"
         style={{ left: `${outX}%`, top: `${Math.min(outY + 4, 88)}%` }}
       >
         Clock Out {clockOutTime ?? ""}
       </span>
       <span
-        className="absolute -translate-x-1/2 rounded bg-[#2A2A2A] px-1.5 py-0.5 font-sans text-[8px] uppercase tracking-[-0.01em] text-[#34D399]"
+        className="absolute -translate-x-1/2 rounded bg-[#18181B] px-1.5 py-0.5 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#34D399]"
         style={{ left: `${inX}%`, top: `${Math.min(inY + 4, 88)}%` }}
       >
         Clock In {clockInTime ?? ""}
       </span>
 
       {footer ? (
-        <p className="absolute bottom-2 left-3 font-sans text-[9px] uppercase tracking-[-0.01em] text-[#6B6B6B]">
+        <p className="absolute bottom-2 left-3 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#6B6B6B]">
           {footer}
         </p>
       ) : null}
@@ -392,11 +392,11 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
         onRetry={() => setReloadKey((k) => k + 1)}
       >
         {entry ? (
-          <div className="space-y-4 bg-shell p-3 sm:p-6">
-            <div className="flex flex-col gap-3 rounded-xl bg-panel px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-5">
+          <div className="space-y-5 bg-[#09090B] p-5">
+            <div className="flex flex-col gap-3 rounded-lg bg-panel px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-5">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <h1 className="font-sans text-[20px] font-[590] uppercase tracking-[-0.03em] text-[#FDFDFF]">
+                  <h1 className="font-sans text-[20px] font-[590] uppercase tracking-[-0.03em] text-[#E4E4E7]">
                     {Number(entry.hours).toFixed(1)}H · {entry.technician.name}
                   </h1>
                   <DashboardBadge variant={statusVariant(entry.status)}>
@@ -406,7 +406,7 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                     <DashboardBadge variant="offline">Missing Docs</DashboardBadge>
                   ) : null}
                 </div>
-                <p className="mt-1.5 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+                <p className="mt-1.5 font-sans text-[12px] uppercase text-[#71717B]">
                   {[
                     entry.workOrderCode,
                     entry.customerName,
@@ -449,23 +449,23 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
               <Panel title="Edit as Admin">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="block">
-                    <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+                    <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
                       Approved Hours
                     </span>
                     <input
                       value={editHours}
                       onChange={(e) => setEditHours(e.target.value)}
-                      className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+                      className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
                     />
                   </label>
                   <label className="block sm:col-span-2">
-                    <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+                    <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
                       Correction Reason
                     </span>
                     <input
                       value={editReason}
                       onChange={(e) => setEditReason(e.target.value)}
-                      className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+                      className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
                     />
                   </label>
                 </div>
@@ -512,39 +512,39 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                   <Panel title="Clock vs GPS Decision">
                     <div className="grid grid-cols-2 gap-4">
                       <div>
-                        <p className="font-sans text-[18px] font-[590] uppercase tracking-[-0.03em] text-[#FDFDFF]">
+                        <p className="font-sans text-[18px] font-[590] uppercase tracking-[-0.03em] text-[#E4E4E7]">
                           {Number(
                             entry.systemSuggestedHours ?? entry.hours,
                           ).toFixed(1)}
                           H
                         </p>
-                        <p className="mt-1 font-sans text-[10px] uppercase tracking-[-0.01em] text-[#959597]">
+                        <p className="mt-1 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
                           System Suggested Hours
                         </p>
                       </div>
                       <div>
-                        <p className="font-sans text-[18px] font-[590] uppercase tracking-[-0.03em] text-[#FDFDFF]">
+                        <p className="font-sans text-[18px] font-[590] uppercase tracking-[-0.03em] text-[#E4E4E7]">
                           {Number(entry.hours).toFixed(1)}H
                         </p>
-                        <p className="mt-1 font-sans text-[10px] uppercase tracking-[-0.01em] text-[#959597]">
+                        <p className="mt-1 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
                           Admin Approved Hours
                         </p>
                       </div>
                     </div>
-                    <div className="mt-4 space-y-2 border-t border-[#2D2D30] pt-3">
+                    <div className="mt-4 space-y-2 border-t-[0.5px] border-[#27272A] pt-3">
                       <div>
-                        <p className="font-sans text-[10px] uppercase text-[#959597]">
+                        <p className="font-sans text-[12px] uppercase text-[#71717B]">
                           Correction Applied
                         </p>
-                        <p className="mt-0.5 font-sans text-[11px] uppercase text-[#FDFDFF]">
+                        <p className="mt-0.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
                           {entry.correctionApplied ? "Yes" : "No"}
                         </p>
                       </div>
                       <div>
-                        <p className="font-sans text-[10px] uppercase text-[#959597]">
+                        <p className="font-sans text-[12px] uppercase text-[#71717B]">
                           Correction Reason
                         </p>
-                        <p className="mt-0.5 font-sans text-[11px] uppercase leading-snug text-[#FDFDFF]">
+                        <p className="mt-0.5 font-sans text-[12px] uppercase leading-snug text-[#E4E4E7]">
                           {dash(entry.correctionReason)}
                         </p>
                       </div>
@@ -552,22 +552,22 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                   </Panel>
 
                   <Panel title="Job">
-                    <p className="font-sans text-[16px] font-[590] uppercase tracking-[-0.03em] text-[#FDFDFF]">
+                    <p className="font-sans text-[16px] font-[590] uppercase tracking-[-0.03em] text-[#E4E4E7]">
                       {dash(entry.workOrderCode)}
                     </p>
-                    <p className="mt-1.5 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+                    <p className="mt-1.5 font-sans text-[12px] uppercase text-[#71717B]">
                       {[entry.customerName, entry.jobLocation?.split(" - ").pop()]
                         .filter(Boolean)
                         .join(" · ") || "—"}
                     </p>
-                    <div className="mt-4 space-y-2 border-t border-[#2D2D30] pt-3">
-                      <p className="font-sans text-[10px] uppercase text-[#959597]">
+                    <div className="mt-4 space-y-2 border-t-[0.5px] border-[#27272A] pt-3">
+                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
                         Job Type:{" "}
-                        <span className="text-[#FDFDFF]">{dash(entry.jobType)}</span>
+                        <span className="text-[#E4E4E7]">{dash(entry.jobType)}</span>
                       </p>
-                      <p className="font-sans text-[10px] uppercase text-[#959597]">
+                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
                         ST:{" "}
-                        <span className="text-[#FDFDFF]">
+                        <span className="text-[#E4E4E7]">
                           {dash(entry.salesTicketId ?? entry.workOrderShort)}
                         </span>
                       </p>
@@ -575,17 +575,17 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                   </Panel>
 
                   <Panel title="Compliance">
-                    <p className="font-sans text-[22px] font-[590] uppercase tracking-[-0.03em] text-[#FDFDFF]">
+                    <p className="font-sans text-[22px] font-[590] uppercase tracking-[-0.03em] text-[#E4E4E7]">
                       {entry.docsSubmitted ?? 0} / {entry.docsRequired ?? 0}
                     </p>
-                    <p className="mt-1 font-sans text-[10px] uppercase tracking-[-0.01em] text-[#959597]">
+                    <p className="mt-1 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
                       Documents Submitted
                     </p>
-                    <div className="mt-4 border-t border-[#2D2D30] pt-3">
-                      <p className="font-sans text-[10px] uppercase text-[#959597]">
+                    <div className="mt-4 border-t-[0.5px] border-[#27272A] pt-3">
+                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
                         Payroll-Block List
                       </p>
-                      <p className="mt-0.5 font-sans text-[14px] font-[510] uppercase text-[#FDFDFF]">
+                      <p className="mt-0.5 font-sans text-[14px] font-normal uppercase text-[#E4E4E7]">
                         {entry.payrollBlockCount ?? 0}/{entry.docsRequired ?? 0}
                       </p>
                     </div>
@@ -595,17 +595,17 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                 <Panel
                   title="GPS Verification"
                   badge={
-                    <span className="rounded-full bg-[#065F46]/45 px-2.5 py-1 font-sans text-[9px] font-[510] uppercase tracking-[-0.01em] text-[#34D399]">
+                    <span className="rounded-full bg-[#065F46]/45 px-2.5 py-1 font-sans text-[12px] font-normal uppercase tracking-[-0.01em] text-[#34D399]">
                       {dash(entry.gpsStatusLabel ?? entry.gpsLabel)}
                     </span>
                   }
                 >
                   <div className="grid gap-6 sm:grid-cols-2">
                     <div>
-                      <p className="font-sans text-[10px] uppercase tracking-[-0.01em] text-[#959597]">
+                      <p className="font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
                         Clock-In
                       </p>
-                      <p className="mt-1.5 font-sans text-[13px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                      <p className="mt-1.5 font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
                         {dash(entry.clockIn)}
                         {entry.clockInLat != null ? (
                           <>
@@ -614,17 +614,17 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                           </>
                         ) : null}
                       </p>
-                      <p className="mt-1 font-sans text-[10px] uppercase text-[#6B6B6B]">
+                      <p className="mt-1 font-sans text-[12px] uppercase text-[#6B6B6B]">
                         {entry.clockInDistanceMi != null
                           ? `${entry.clockInDistanceMi} mi from job`
                           : "—"}
                       </p>
                     </div>
                     <div>
-                      <p className="font-sans text-[10px] uppercase tracking-[-0.01em] text-[#959597]">
+                      <p className="font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
                         Clock-Out
                       </p>
-                      <p className="mt-1.5 font-sans text-[13px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                      <p className="mt-1.5 font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
                         {dash(entry.clockOut)}
                         {entry.clockOutLat != null ? (
                           <>
@@ -633,7 +633,7 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                           </>
                         ) : null}
                       </p>
-                      <p className="mt-1 font-sans text-[10px] uppercase text-[#6B6B6B]">
+                      <p className="mt-1 font-sans text-[12px] uppercase text-[#6B6B6B]">
                         {entry.clockOutDistanceMi != null
                           ? `${entry.clockOutDistanceMi} mi from job`
                           : "—"}
@@ -670,23 +670,23 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                   meta={`${entry.docsSubmitted ?? 0} of ${entry.docsRequired ?? 0} submitted`}
                 >
                   {(entry.requiredDocuments ?? []).length === 0 ? (
-                    <p className="py-4 text-center font-sans text-[11px] uppercase text-[#959597]">
+                    <p className="py-4 text-center font-sans text-[12px] uppercase text-[#71717B]">
                       No required documents
                     </p>
                   ) : (
-                    <ul className="divide-y divide-[#2D2D30]">
+                    <ul className="divide-y divide-[#27272A]">
                       {(entry.requiredDocuments ?? []).map((doc) => (
                         <li
                           key={doc.id}
                           className="flex flex-wrap items-center justify-between gap-3 py-3.5 first:pt-1 last:pb-0"
                         >
-                          <span className="min-w-0 font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                          <span className="min-w-0 font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
                             {doc.name}
                           </span>
                           <div className="flex flex-wrap gap-1.5">
                             <span
                               className={cn(
-                                "rounded-full px-2.5 py-1 font-sans text-[9px] font-[510] uppercase tracking-[-0.01em]",
+                                "rounded-full px-2.5 py-1 font-sans text-[12px] font-normal uppercase tracking-[-0.01em]",
                                 impactTone(doc.impact),
                               )}
                             >
@@ -694,7 +694,7 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                             </span>
                             <span
                               className={cn(
-                                "rounded-full px-2.5 py-1 font-sans text-[9px] font-[510] uppercase tracking-[-0.01em]",
+                                "rounded-full px-2.5 py-1 font-sans text-[12px] font-normal uppercase tracking-[-0.01em]",
                                 docStatusTone(doc.status),
                               )}
                             >
@@ -709,21 +709,21 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
 
                 <Panel title="Edit & Approval History">
                   {(entry.editHistory ?? []).length === 0 ? (
-                    <p className="py-4 text-center font-sans text-[11px] uppercase text-[#959597]">
+                    <p className="py-4 text-center font-sans text-[12px] uppercase text-[#71717B]">
                       No history yet
                     </p>
                   ) : (
-                    <ul className="divide-y divide-[#2D2D30]">
+                    <ul className="divide-y divide-[#27272A]">
                       {(entry.editHistory ?? []).map((h) => (
                         <li key={h.id} className="py-3.5 first:pt-1 last:pb-0">
-                          <p className="font-sans text-[10px] uppercase tracking-[-0.01em] text-[#959597]">
+                          <p className="font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
                             {formatHistoryAt(h.at)}
                           </p>
-                          <p className="mt-1 font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                          <p className="mt-1 font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
                             {h.label}
                           </p>
                           {h.detail ? (
-                            <p className="mt-1 font-sans text-[10px] uppercase tracking-[-0.01em] text-[#6B6B6B]">
+                            <p className="mt-1 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#6B6B6B]">
                               {h.detail}
                             </p>
                           ) : null}
@@ -738,21 +738,21 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                 <Panel title="Billing Comparison">
                   <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <p className="font-sans text-[10px] uppercase text-[#959597]">
+                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
                         Payroll
                       </p>
-                      <p className="mt-1 font-sans text-[18px] font-[590] uppercase tracking-[-0.03em] text-[#FDFDFF]">
+                      <p className="mt-1 font-sans text-[18px] font-[590] uppercase tracking-[-0.03em] text-[#E4E4E7]">
                         {Number(entry.payrollHours ?? entry.hours).toFixed(1)}H
                       </p>
-                      <p className="mt-1 font-sans text-[9px] uppercase text-[#6B6B6B]">
+                      <p className="mt-1 font-sans text-[12px] uppercase text-[#6B6B6B]">
                         What we pay the tech
                       </p>
                     </div>
                     <div>
-                      <p className="font-sans text-[10px] uppercase text-[#959597]">
+                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
                         Billable
                       </p>
-                      <p className="mt-1 font-sans text-[18px] font-[590] uppercase tracking-[-0.03em] text-[#FDFDFF]">
+                      <p className="mt-1 font-sans text-[18px] font-[590] uppercase tracking-[-0.03em] text-[#E4E4E7]">
                         {Number(
                           entry.billableHours ??
                             entry.workHours ??
@@ -760,7 +760,7 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                         ).toFixed(1)}
                         H
                       </p>
-                      <p className="mt-1 font-sans text-[9px] uppercase text-[#6B6B6B]">
+                      <p className="mt-1 font-sans text-[12px] uppercase text-[#6B6B6B]">
                         Customer-billable only
                       </p>
                     </div>
@@ -778,14 +778,14 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                 <Panel title="Non-Billable Reason">
                   <div className="space-y-3">
                     <label className="block">
-                      <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+                      <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
                         Reason
                       </span>
                       <div className="relative">
                         <select
                           value={nbReason}
                           onChange={(e) => setNbReason(e.target.value)}
-                          className="h-10 w-full appearance-none rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 pr-8 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+                          className="h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 pr-8 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
                         >
                           <option value="">Select reason</option>
                           {NB_REASONS.map((r) => (
@@ -794,20 +794,20 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                             </option>
                           ))}
                         </select>
-                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#959597]">
+                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#71717B]">
                           <ChevronDownIcon />
                         </span>
                       </div>
                     </label>
                     <label className="block">
-                      <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">
+                      <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
                         Hours
                       </span>
                       <div className="relative">
                         <select
                           value={nbHours}
                           onChange={(e) => setNbHours(e.target.value)}
-                          className="h-10 w-full appearance-none rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 pr-8 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+                          className="h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 pr-8 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
                         >
                           <option value="">Select hours</option>
                           {NB_HOURS.map((h) => (
@@ -816,7 +816,7 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                             </option>
                           ))}
                         </select>
-                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#959597]">
+                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#71717B]">
                           <ChevronDownIcon />
                         </span>
                       </div>
@@ -827,7 +827,7 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                         onChange={(e) => setNbContext(e.target.value)}
                         rows={3}
                         placeholder="ADD CONTEXT (OPTIONAL)"
-                        className="w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2.5 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none placeholder:text-[#6B6B6B]"
+                        className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#6B6B6B]"
                       />
                     </label>
                     <DashboardToolbarButton
@@ -871,7 +871,7 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                     value={adminNote}
                     onChange={(e) => setAdminNote(e.target.value)}
                     rows={4}
-                    className="w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 py-2.5 font-sans text-[11px] uppercase leading-relaxed text-[#FDFDFF] outline-none"
+                    className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7] outline-none"
                   />
                   <DashboardToolbarButton
                     className="mt-3 w-full"

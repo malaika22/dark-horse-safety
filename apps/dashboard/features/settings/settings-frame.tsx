@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { cn } from "@dark-horse-safety/ui";
 
 /** Same full-width body shell the operations screens use. */
-export const settingsPageClass = "space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6";
+export const settingsPageClass = "space-y-5 overflow-x-hidden bg-[#09090B] p-5";
 
 const TABS = [
   { href: "/settings/business-rules", label: "Business Rules" },
@@ -20,7 +20,7 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   return (
     <div className={settingsPageClass}>
-      <div className="flex gap-6 overflow-x-auto border-b border-white/10">
+      <div className="flex gap-6 overflow-x-auto border-b-[0.5px] border-[#27272A]">
         {TABS.map((tab) => {
           const active = pathname === tab.href;
           return (
@@ -28,8 +28,8 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
               key={tab.href}
               href={tab.href}
               className={cn(
-                "shrink-0 border-b-2 pb-3 font-sans text-[11px] font-[510] uppercase tracking-[0.08em]",
-                active ? "border-white text-[#FDFDFF]" : "border-transparent text-[#959597] hover:text-[#FDFDFF]",
+                "shrink-0 border-b-2 pb-3 font-sans text-[12px] font-normal uppercase tracking-[0.08em]",
+                active ? "border-white text-[#E4E4E7]" : "border-transparent text-[#71717B] hover:text-[#E4E4E7]",
               )}
             >
               {tab.label}
@@ -56,7 +56,7 @@ export function AccessSectionLinks({ current }: { current: (typeof ACCESS_LINKS)
         <Link
           key={link.id}
           href={link.href}
-          className={cn("font-sans text-[11px] uppercase", link.id === current ? "text-white" : "text-[#959597] hover:text-white")}
+          className={cn("font-sans text-[12px] uppercase", link.id === current ? "text-white" : "text-[#71717B] hover:text-white")}
         >
           {link.label}
         </Link>
@@ -66,10 +66,10 @@ export function AccessSectionLinks({ current }: { current: (typeof ACCESS_LINKS)
 }
 
 export function SettingsPanel({ children, className }: { children: ReactNode; className?: string }) {
-  return <section className={cn("rounded-xl border border-white/10 bg-[#1C1C1E]", className)}>{children}</section>;
+  return <section className={cn("rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B]", className)}>{children}</section>;
 }
 
 export const fieldClass =
-  "h-10 w-full rounded-lg border border-white/10 bg-[#2A2A2A] px-3 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#FDFDFF] outline-none focus:border-white/30";
+  "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase tracking-[-0.01em] text-[#E4E4E7] outline-none focus:border-white/30";
 
-export const labelClass = "mb-1.5 block font-sans text-[10px] font-[510] uppercase tracking-[0.08em] text-[#959597]";
+export const labelClass = "mb-1.5 block font-sans text-[12px] font-normal uppercase tracking-[0.08em] text-[#71717B]";

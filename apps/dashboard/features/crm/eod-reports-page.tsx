@@ -151,14 +151,14 @@ function FilterSelectRow({
 }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <p className="min-w-0 shrink truncate font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <p className="min-w-0 shrink truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
         {label}
       </p>
       <div className="relative min-w-0 max-w-[200px] flex-1">
         <select
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="h-8 w-full appearance-none rounded-lg border-0 bg-[#2A2A2A] py-0 pl-2.5 pr-8 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none"
+          className="h-8 w-full appearance-none rounded-lg border-0 bg-[#18181B] py-0 pl-2.5 pr-8 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
         >
           <option value="" />
           {options.map((o) => (
@@ -167,7 +167,7 @@ function FilterSelectRow({
             </option>
           ))}
         </select>
-        <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[#FDFDFF]">
+        <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[#E4E4E7]">
           <FilterChevronIcon />
         </span>
       </div>
@@ -189,10 +189,10 @@ function FilterDateRangeRow({
   onToChange: (v: string) => void;
 }) {
   const inputClass =
-    "h-8 min-w-0 flex-1 rounded-lg border-0 bg-[#2A2A2A] px-2 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none [color-scheme:dark]";
+    "h-8 min-w-0 flex-1 rounded-lg border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none [color-scheme:dark]";
   return (
     <div className="flex items-center justify-between gap-3">
-      <p className="min-w-0 shrink truncate font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <p className="min-w-0 shrink truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
         {label}
       </p>
       <div className="flex min-w-0 max-w-[200px] flex-1 items-center gap-1.5">
@@ -203,7 +203,7 @@ function FilterDateRangeRow({
           className={inputClass}
           aria-label="Date from"
         />
-        <span className="shrink-0 font-sans text-[12px] text-[#FDFDFF]" aria-hidden>
+        <span className="shrink-0 font-sans text-[13px] text-[#E4E4E7]" aria-hidden>
           –
         </span>
         <input
@@ -229,7 +229,7 @@ function FilterToggleRow({
 }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <p className="min-w-0 shrink truncate font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <p className="min-w-0 shrink truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
         {label}
       </p>
       <button
@@ -239,14 +239,14 @@ function FilterToggleRow({
         aria-label={label}
         onClick={() => onCheckedChange(!checked)}
         className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
-          checked ? "bg-[#FDFDFF]" : "bg-[#3E3E3E]"
+          checked ? "bg-[#E4E4E7]" : "bg-[#27272A]"
         }`}
       >
         <span
           className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full transition-transform ${
             checked
-              ? "translate-x-4 bg-[#1A1A1A]"
-              : "bg-[#959597]"
+              ? "translate-x-4 bg-[#18181B]"
+              : "bg-[#71717B]"
           }`}
         />
       </button>
@@ -339,17 +339,17 @@ function EodFiltersDrawer({
         role="dialog"
         aria-modal="true"
         aria-label="Filters"
-        className="absolute inset-y-0 right-0 flex w-full max-w-[360px] flex-col border-l border-[#2D2D30] bg-[#0D0D0D] shadow-2xl"
+        className="absolute inset-y-0 right-0 flex w-full max-w-[360px] flex-col border-l-[0.5px] border-[#27272A] bg-[#0D0D0D] shadow-2xl"
       >
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#2D2D30] px-5 py-4">
-          <h2 className="font-sans text-[12px] font-[510] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[13px]">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b-[0.5px] border-[#27272A] px-5 py-4">
+          <h2 className="font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] md:text-[13px]">
             Filters
           </h2>
           <button
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#FDFDFF] transition-colors hover:bg-white/5"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#E4E4E7] transition-colors hover:bg-[#27272A]"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
               <path
@@ -389,7 +389,7 @@ function EodFiltersDrawer({
           />
         </div>
 
-        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-[#2D2D30] px-5 py-4">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-t-[0.5px] border-[#27272A] px-5 py-4">
           <DashboardToolbarButton onClick={onClose}>Close</DashboardToolbarButton>
           <div className="flex items-center gap-2">
             <DashboardToolbarButton onClick={onClearAll}>Clear All</DashboardToolbarButton>
@@ -421,7 +421,7 @@ function StackedCell({
     <div className="min-w-0">
       <div className="truncate">{title}</div>
       {subtitle ? (
-        <div className="truncate text-[10px] uppercase text-[#959597]">
+        <div className="truncate text-[12px] uppercase text-[#71717B]">
           {subtitle}
         </div>
       ) : null}
@@ -455,19 +455,19 @@ function AttentionPanel({
     .join(" · ");
 
   return (
-    <div className="overflow-hidden rounded-xl border border-[#2D2D30] bg-panel">
-      <div className="flex flex-wrap items-center gap-2 border-b border-[#2D2D30] px-4 py-3 sm:px-5">
+    <div className="overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-panel">
+      <div className="flex flex-wrap items-center gap-2 border-b-[0.5px] border-[#27272A] px-4 py-3 sm:px-5">
         <span className="text-[#E8C07A]" aria-hidden>
           ⚠
         </span>
-        <p className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+        <p className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
           Needs Attention — Not Submitted
           {summary ? (
-            <span className="text-[#959597]"> ({summary})</span>
+            <span className="text-[#71717B]"> ({summary})</span>
           ) : null}
         </p>
       </div>
-      <ul className="divide-y divide-[#2D2D30]">
+      <ul className="divide-y divide-[#27272A]">
         {items.map((item) => (
           <li
             key={item.id}
@@ -480,15 +480,15 @@ function AttentionPanel({
               >
                 {item.kind === "missing" ? "Missing" : "Late"}
               </DashboardBadge>
-              <span className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+              <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                 {item.date}
               </span>
-              <span className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+              <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                 {item.rep}
               </span>
               <span
-                className={`font-sans text-[11px] uppercase tracking-[-0.02em] ${
-                  item.kind === "missing" ? "text-[#FF6B6B]" : "text-[#959597]"
+                className={`font-sans text-[12px] uppercase ${
+                  item.kind === "missing" ? "text-[#FF6B6B]" : "text-[#71717B]"
                 }`}
               >
                 {item.detail}
@@ -961,7 +961,7 @@ export function EodReportsPage() {
         className: "min-w-[80px] hidden lg:table-cell",
         cell: (row) =>
           row.meetingsMissing ? (
-            <span className="text-[#959597]">Missing</span>
+            <span className="text-[#71717B]">Missing</span>
           ) : (
             row.meetings
           ),
@@ -998,15 +998,15 @@ export function EodReportsPage() {
         className: "min-w-[140px] hidden lg:table-cell",
         cell: (row) =>
           row.reviewed.state === "reviewed" ? (
-            <span className="inline-flex min-w-0 items-center gap-1.5 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#4ADE80]">
+            <span className="inline-flex min-w-0 items-center gap-1.5 font-sans text-[12px] uppercase text-[#4ADE80]">
               <span aria-hidden>✓</span>
               <span className="truncate">
                 Reviewed{" "}
-                <span className="text-[#959597]">{row.reviewed.detail}</span>
+                <span className="text-[#71717B]">{row.reviewed.detail}</span>
               </span>
             </span>
           ) : (
-            <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Awaiting
             </span>
           ),
@@ -1118,7 +1118,7 @@ export function EodReportsPage() {
       onRetry={reload}
       kpiCount={5}
     >
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-5">
+    <div className="space-y-5 overflow-x-hidden bg-shell p-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>
           {kpiCells.map((cell) => (
@@ -1176,7 +1176,7 @@ export function EodReportsPage() {
             <DashboardToolbarButton
               leftIcon={<DashboardToolbarIcons.Filter className="shrink-0" />}
               rightIcon={
-                <FilterCheckMarkIcon className="shrink-0 text-[#959597]" />
+                <FilterCheckMarkIcon className="shrink-0 text-[#71717B]" />
               }
               onClick={() => {
                 setDraftFilters(appliedFilters);

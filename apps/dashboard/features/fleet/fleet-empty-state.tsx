@@ -34,15 +34,15 @@ export function FleetFilteredEmptyState({
   return (
     <div
       className={cn(
-        "flex min-h-[280px] flex-col items-center justify-center rounded-xl border border-[#2A2A2A] bg-[#141414] px-6 py-12 text-center",
+        "flex min-h-[280px] flex-col items-center justify-center rounded-lg border-[0.5px] border-[#18181B] bg-[#141414] px-6 py-12 text-center",
         className,
       )}
     >
       <CheckIcon />
-      <h3 className="mt-5 font-sans text-[14px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <h3 className="mt-5 font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">
         {title}
       </h3>
-      <p className="mt-2 max-w-lg font-sans text-[11px] uppercase leading-relaxed tracking-[-0.02em] text-[#959597]">
+      <p className="mt-2 max-w-lg font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
         {subtitle}
       </p>
       <DashboardToolbarButton className="mt-6" onClick={onAction}>

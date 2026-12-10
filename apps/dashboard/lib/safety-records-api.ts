@@ -165,7 +165,38 @@ function q(params?: Record<string, string | undefined>) {
   return text ? `?${text}` : "";
 }
 
+export type CompliancePacket = {
+  id: string;
+  customerId: string;
+  customerName: string;
+  packetType: string;
+  periodLabel: string;
+  itemCount: number;
+  format: string;
+  status: "PENDING" | "READY" | "SENT" | "OVERDUE";
+  recipientEmail: string | null;
+  generatedAt: string | null;
+  sentAt: string | null;
+};
+
+export type CompliancePacketsResponse = {
+  items: CompliancePacket[];
+  kpi: { packets: number; customers: number; ready: number; pending: number; sent: number; overdue: number };
+  syncedAt: string;
+};
+
 export const safetyRecordsApi = {
+  compliancePackets: (params?: { q?: string; status?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.q) qs.set("q", params.q);
+    if (params?.status) qs.set("status", params.status);
+    const suffix = qs.toString() ? `?${qs}` : "";
+    return api.get<{ data: CompliancePacketsResponse }>(`/safety/compliance-packets${suffix}`);
+  },
+  generateCompliancePacket: (id: string) =>
+    api.post<{ data: CompliancePacket }>(`/safety/compliance-packets/${id}/generate`, {}),
+  markCompliancePacketSent: (id: string) =>
+    api.post<{ data: CompliancePacket }>(`/safety/compliance-packets/${id}/mark-sent`, {}),
   documents(params?: Record<string, string | undefined>) {
     return api.get<ApiData<{ summary: ComplianceSummary; items: ComplianceDoc[]; total: number; filters: { types: string[]; statuses: string[]; customers: string[]; workOrders: string[] } }>>(
       `/safety/compliance-documents${q(params)}`,

@@ -20,13 +20,13 @@ export type DashboardBadgeVariant =
 const variantTone: Partial<
   Record<DashboardBadgeVariant, { background: string; border: string; color: string }>
 > = {
-  success: { background: "#203B2C", border: "#22C55E", color: "#ACEBCE" },
+  success: { background: "rgba(5,223,114,0.12)", border: "transparent", color: "#05DF72" },
   /* Pending */
-  warning: { background: "#352E1B", border: "#534A1E", color: "#CAC897" },
+  warning: { background: "rgba(255,185,0,0.12)", border: "transparent", color: "#FFB900" },
   /* Missing / Failed */
-  error: { background: "#FF4D4D", border: "#FF4D4D", color: "#FFFFFF" },
+  error: { background: "rgba(255,100,103,0.12)", border: "transparent", color: "#FF6467" },
   /* Needs Review / billing alert */
-  review: { background: "#FF9500", border: "#FF9500", color: "#FFFFFF" },
+  review: { background: "rgba(255,137,4,0.12)", border: "transparent", color: "#FF8904" },
   /* Offline */
   offline: { background: "#2A2040", border: "#6B5B95", color: "#C4B5FD" },
   employee: { background: "#2A2618", border: "#C4A35A", color: "#C4A35A" },
@@ -35,9 +35,9 @@ const variantTone: Partial<
   /* Exception queue — muted maroon */
   billing: { background: "#3A1515", border: "#5C1F1F", color: "#FF6B6B" },
   /* Exception queue — charcoal pills */
-  operations: { background: "#2A2A2A", border: "#3E3E3E", color: "#959597" },
-  fleet: { background: "#2A2A2A", border: "#3E3E3E", color: "#959597" },
-  neutral: { background: "#2A2A2A", border: "#3E3E3E", color: "#959597" },
+  operations: { background: "#18181B", border: "#27272A", color: "#71717B" },
+  fleet: { background: "#18181B", border: "#27272A", color: "#71717B" },
+  neutral: { background: "#27272A", border: "transparent", color: "#71717B" },
   customer: { background: "#2A2618", border: "#C4A35A", color: "#C4A35A" },
   gold: { background: "#2A2618", border: "#C4A35A", color: "#C4A35A" },
 };
@@ -78,8 +78,8 @@ export function DashboardBadge({
   return (
     <span
       className={cn(
-        "inline-flex max-w-full items-center border font-sans text-[10px] font-normal uppercase leading-none tracking-[-0.02em] md:text-[11px]",
-        pill ? "rounded-full px-2.5 py-1" : "rounded px-1.5 py-0.5",
+        "inline-flex max-w-full items-center border-[0.5px] font-sans text-[12px] font-normal uppercase leading-4",
+        pill ? "rounded-[4px] px-1.5 py-0.5" : "rounded-[4px] px-1.5 py-0.5",
         variantClasses[variant],
         className,
       )}

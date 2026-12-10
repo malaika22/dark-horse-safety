@@ -584,7 +584,7 @@ export function LocationFormPage({
 
   if (!ready) {
     return (
-      <div className="bg-shell p-6 font-sans text-sm text-[#959597]">
+      <div className="bg-shell p-6 font-sans text-sm text-[#71717B]">
         Loading…
       </div>
     );
@@ -612,14 +612,14 @@ export function LocationFormPage({
           title: "Site Photos",
           content: (
             <div className="space-y-4">
-              <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 Photos of the gate, access road, or other landmarks help a
                 technician find the site after dark.
               </p>
               <div className="flex flex-wrap gap-3">
                 {sitePhotos.map((photo) => (
                   <div key={photo.id} className="w-[140px] space-y-2 sm:w-[156px]">
-                    <div className="relative aspect-[4/3] overflow-hidden rounded-lg border border-[#2D2D30] bg-[#1A2740]">
+                    <div className="relative aspect-[4/3] overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#1A2740]">
                       {photo.preview || photo.url ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
@@ -632,14 +632,14 @@ export function LocationFormPage({
                         />
                       ) : (
                         <span className="absolute inset-0 flex items-center justify-center">
-                          <span className="flex h-10 w-10 items-center justify-center rounded-full border border-[#3B82F6]/40 bg-[#1E3A5F]">
+                          <span className="flex h-10 w-10 items-center justify-center rounded-full border-[0.5px] border-[#3B82F6]/40 bg-[#1E3A5F]">
                             <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#60A5FA] border-t-transparent" />
                           </span>
                         </span>
                       )}
                       {photo.uploading ? (
                         <span className="absolute inset-0 flex items-center justify-center bg-[#1A2740]/50">
-                          <span className="flex h-10 w-10 items-center justify-center rounded-full border border-[#3B82F6]/40 bg-[#1E3A5F]">
+                          <span className="flex h-10 w-10 items-center justify-center rounded-full border-[0.5px] border-[#3B82F6]/40 bg-[#1E3A5F]">
                             <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#60A5FA] border-t-transparent" />
                           </span>
                         </span>
@@ -652,7 +652,7 @@ export function LocationFormPage({
                             prev.filter((p) => p.id !== photo.id),
                           )
                         }
-                        className="absolute top-1.5 right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/75 font-sans text-[14px] leading-none text-[#FDFDFF] hover:bg-black"
+                        className="absolute top-1.5 right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/75 font-sans text-[14px] leading-none text-[#E4E4E7] hover:bg-black"
                       >
                         ×
                       </button>
@@ -671,17 +671,17 @@ export function LocationFormPage({
                       }
                       aria-label="Photo name"
                       placeholder="Photo name"
-                      className="w-full rounded-md border border-[#2D2D30] bg-[#1A1A1A] px-2 py-1.5 text-center font-sans text-[10px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none focus:border-[#5A5A5A]"
+                      className="w-full rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2 py-1.5 text-center font-sans text-[12px] font-normal uppercase text-[#E4E4E7] outline-none focus:border-[#3F3F46]"
                     />
                   </div>
                 ))}
                 <button
                   type="button"
                   onClick={() => addPhotoRef.current?.click()}
-                  className="flex aspect-[4/3] w-[140px] flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-[#3E3E3E] text-[#959597] hover:border-[#5A5A5A] hover:text-[#FDFDFF] sm:w-[156px]"
+                  className="flex aspect-[4/3] w-[140px] flex-col items-center justify-center gap-2 rounded-lg border-[0.5px] border-dashed border-[#27272A] text-[#71717B] hover:border-[#3F3F46] hover:text-[#E4E4E7] sm:w-[156px]"
                 >
                   <span className="text-lg leading-none">+</span>
-                  <span className="font-sans text-[11px] uppercase tracking-[-0.02em]">
+                  <span className="font-sans text-[12px] uppercase">
                     Add Photo
                   </span>
                 </button>
@@ -698,7 +698,7 @@ export function LocationFormPage({
                   }}
                 />
               </div>
-              <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 PNG or JPG. Add as many as are useful — gate, access road, tank
                 battery, landmarks.
               </p>
@@ -790,10 +790,10 @@ export function LocationFormPage({
                   containerClassName="md:col-span-2"
                 />
                 <div className="space-y-1.5 md:col-span-2">
-                  <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+                  <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
                     Geofence Radius
                   </span>
-                  <div className="flex h-10 items-center gap-2 rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3">
+                  <div className="flex h-10 items-center gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3">
                     <input
                       value={geofenceRadius}
                       onChange={(e) => {
@@ -801,12 +801,12 @@ export function LocationFormPage({
                         setGeofenceOverride(true);
                       }}
                       disabled={!geofenceOverride}
-                      className="min-w-0 flex-1 bg-transparent font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none disabled:opacity-60 md:text-[13px]"
+                      className="min-w-0 flex-1 bg-transparent font-sans text-[13px] uppercase text-[#E4E4E7] outline-none disabled:opacity-60 md:text-[13px]"
                     />
                     <button
                       type="button"
                       onClick={() => setGeofenceOverride(true)}
-                      className="shrink-0 font-sans text-[10px] font-[510] uppercase tracking-[-0.02em] text-[#60A5FA] hover:text-[#93C5FD]"
+                      className="shrink-0 font-sans text-[12px] font-normal uppercase text-[#60A5FA] hover:text-[#93C5FD]"
                     >
                       Site Override
                     </button>
@@ -816,17 +816,17 @@ export function LocationFormPage({
                         setGeofenceRadius(customerRadius);
                         setGeofenceOverride(false);
                       }}
-                      className="shrink-0 rounded-md border border-[#3E3E3E] px-2 py-1 font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597] hover:text-[#FDFDFF]"
+                      className="shrink-0 rounded-md border-[0.5px] border-[#27272A] px-2 py-1 font-sans text-[12px] uppercase text-[#71717B] hover:text-[#E4E4E7]"
                     >
                       Reset
                     </button>
                   </div>
-                  <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     {inheritHint}
                   </p>
                 </div>
                 <div className="flex items-center gap-3 py-1 md:col-span-2">
-                  <span className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                  <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                     GPS Required?
                   </span>
                   <button
@@ -836,7 +836,7 @@ export function LocationFormPage({
                     onClick={() => setGpsRequired(!gpsRequired)}
                     className={cn(
                       "relative h-5 w-9 shrink-0 rounded-full transition-colors",
-                      gpsRequired ? "bg-[#22C55E]" : "bg-[#3E3E3E]",
+                      gpsRequired ? "bg-[#22C55E]" : "bg-[#27272A]",
                     )}
                   >
                     <span
@@ -857,7 +857,7 @@ export function LocationFormPage({
                 />
               </DashboardFormGrid>
 
-              <div className="border-t border-[#2D2D30] pt-5">
+              <div className="border-t-[0.5px] border-[#27272A] pt-5">
                 <LocationGpsPanel
                   latitude={latitude}
                   longitude={longitude}
@@ -887,7 +887,7 @@ export function LocationFormPage({
           title: "Emergency Information",
           content: (
             <div className="space-y-5">
-              <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 Required for every site. Distance/drive time is calculated from
                 the coordinates above.
               </p>
@@ -912,18 +912,18 @@ export function LocationFormPage({
                   containerClassName="md:col-span-2"
                 />
                 <div className="space-y-1.5 md:col-span-2">
-                  <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+                  <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
                     Distance / Drive Time
                   </span>
-                  <div className="relative flex h-10 items-center rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3 pr-14">
+                  <div className="relative flex h-10 items-center rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 pr-14">
                     <input
                       value={hospitalDriveTime}
                       onChange={(e) => setHospitalDriveTime(e.target.value)}
                       placeholder="e.g. 8.2 MI · 14 MIN"
-                      className="min-w-0 flex-1 bg-transparent font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none md:text-[13px]"
+                      className="min-w-0 flex-1 bg-transparent font-sans text-[13px] uppercase text-[#E4E4E7] outline-none md:text-[13px]"
                     />
                     {hospitalDriveTime ? (
-                      <span className="absolute top-1/2 right-2 -translate-y-1/2 rounded bg-[#166534] px-1.5 py-0.5 font-sans text-[9px] uppercase text-[#86EFAC]">
+                      <span className="absolute top-1/2 right-2 -translate-y-1/2 rounded bg-[#166534] px-1.5 py-0.5 font-sans text-[12px] uppercase text-[#05DF72]">
                         Auto
                       </span>
                     ) : null}
@@ -960,15 +960,15 @@ export function LocationFormPage({
                   placeholder="911"
                 />
                 <div className="space-y-1.5">
-                  <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+                  <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
                     Muster Point
                   </span>
-                  <div className="flex h-10 items-center gap-2 rounded-lg border border-[#3E3E3E] bg-[#2A2A2A] px-3">
+                  <div className="flex h-10 items-center gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3">
                     <input
                       value={musterPoint}
                       onChange={(e) => setMusterPoint(e.target.value)}
                       placeholder="North parking lot, by the flagpole"
-                      className="min-w-0 flex-1 bg-transparent font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none md:text-[13px]"
+                      className="min-w-0 flex-1 bg-transparent font-sans text-[13px] uppercase text-[#E4E4E7] outline-none md:text-[13px]"
                     />
                     <button
                       type="button"
@@ -983,19 +983,19 @@ export function LocationFormPage({
                           );
                         }
                       }}
-                      className="shrink-0 rounded-md border border-[#3E3E3E] bg-[#1A1A1A] px-2.5 py-1 font-sans text-[10px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF] hover:bg-white/5"
+                      className="shrink-0 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2.5 py-1 font-sans text-[12px] font-normal uppercase text-[#E4E4E7] hover:bg-[#27272A]"
                     >
                       Set Pin
                     </button>
                   </div>
-                  <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     Optional — pin it on the map above for a precise spot.
                   </p>
                 </div>
               </DashboardFormGrid>
 
               <div className="space-y-2">
-                <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+                <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
                   Evacuation Route Map
                 </span>
                 <button
@@ -1003,18 +1003,18 @@ export function LocationFormPage({
                   onClick={() => evacuationRef.current?.click()}
                   onDragOver={(e) => {
                     e.preventDefault();
-                    e.currentTarget.classList.add("border-[#5A5A5A]");
+                    e.currentTarget.classList.add("border-[#3F3F46]");
                   }}
                   onDragLeave={(e) => {
-                    e.currentTarget.classList.remove("border-[#5A5A5A]");
+                    e.currentTarget.classList.remove("border-[#3F3F46]");
                   }}
                   onDrop={(e) => {
                     e.preventDefault();
-                    e.currentTarget.classList.remove("border-[#5A5A5A]");
+                    e.currentTarget.classList.remove("border-[#3F3F46]");
                     const file = e.dataTransfer.files?.[0];
                     if (file) void uploadEvacuationMap(file);
                   }}
-                  className="flex w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-[#3E3E3E] px-4 py-10 text-center transition-colors hover:border-[#5A5A5A]"
+                  className="flex w-full flex-col items-center justify-center gap-2 rounded-lg border-[0.5px] border-dashed border-[#27272A] px-4 py-10 text-center transition-colors hover:border-[#3F3F46]"
                 >
                   {evacuationMapUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -1029,24 +1029,24 @@ export function LocationFormPage({
                     />
                   ) : (
                     <>
-                      <span className="flex h-10 w-10 items-center justify-center rounded-full border border-[#3E3E3E] text-[#959597]">
+                      <span className="flex h-10 w-10 items-center justify-center rounded-full border-[0.5px] border-[#27272A] text-[#71717B]">
                         ↑
                       </span>
-                      <span className="font-sans text-[12px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                      <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                         Click or drag to upload evacuation map
                       </span>
-                      <span className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+                      <span className="font-sans text-[12px] uppercase text-[#71717B]">
                         PNG or JPG — a marked-up satellite screenshot works for
                         now.
                       </span>
-                      <span className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#60A5FA]">
+                      <span className="font-sans text-[12px] uppercase text-[#60A5FA]">
                         Phase 2: generated automatically from the site
                         coordinates.
                       </span>
                     </>
                   )}
                   {evacuationMeta ? (
-                    <span className="font-sans text-[10px] uppercase text-[#959597]">
+                    <span className="font-sans text-[12px] uppercase text-[#71717B]">
                       {evacuationMeta}
                     </span>
                   ) : null}

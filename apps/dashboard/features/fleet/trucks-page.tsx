@@ -117,9 +117,9 @@ export function TrucksPage() {
   }
 
   return (
-    <div className="space-y-4 bg-shell p-3 sm:space-y-5 sm:p-5">
+    <div className="space-y-5 bg-[#09090B] p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-sans text-[18px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF] md:text-[22px]">
+        <h1 className="font-sans text-[18px] font-[590] uppercase text-[#E4E4E7] md:text-[22px]">
           Trucks & Locations
         </h1>
         <div className="flex gap-2">
@@ -131,10 +131,10 @@ export function TrucksPage() {
               Add Truck / Location
             </DashboardToolbarButton>
             {menuOpen ? (
-              <div className="absolute right-0 z-20 mt-2 w-52 rounded-lg border border-[#2D2D30] bg-[#161616] p-1 shadow-xl">
+              <div className="absolute right-0 z-20 mt-2 w-52 rounded-lg border-[0.5px] border-[#27272A] bg-[#161616] p-1 shadow-xl">
                 <button
                   type="button"
-                  className="block w-full rounded px-3 py-2 text-left font-sans text-[11px] uppercase text-[#FDFDFF] hover:bg-[#2A2A2A]"
+                  className="block w-full rounded px-3 py-2 text-left font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#18181B]"
                   onClick={() => {
                     setMenuOpen(false);
                     setAssignOpen(true);
@@ -144,7 +144,7 @@ export function TrucksPage() {
                 </button>
                 <button
                   type="button"
-                  className="block w-full rounded px-3 py-2 text-left font-sans text-[11px] uppercase text-[#C8C8C8] hover:bg-[#2A2A2A]"
+                  className="block w-full rounded px-3 py-2 text-left font-sans text-[12px] uppercase text-[#C8C8C8] hover:bg-[#18181B]"
                   onClick={() => {
                     setMenuOpen(false);
                     router.push("/fleet/trucks/locations/new");
@@ -154,7 +154,7 @@ export function TrucksPage() {
                 </button>
                 <button
                   type="button"
-                  className="block w-full rounded px-3 py-2 text-left font-sans text-[11px] uppercase text-[#C8C8C8] hover:bg-[#2A2A2A]"
+                  className="block w-full rounded px-3 py-2 text-left font-sans text-[12px] uppercase text-[#C8C8C8] hover:bg-[#18181B]"
                   onClick={() => {
                     setMenuOpen(false);
                     fileRef.current?.click();
@@ -191,7 +191,7 @@ export function TrucksPage() {
       </DashboardStatGrid>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-lg border border-[#2D2D30] p-0.5">
+        <div className="inline-flex rounded-lg border-[0.5px] border-[#27272A] p-0.5">
           {(["TRUCKS", "LOCATIONS", "ALL"] as const).map((item) => (
             <button
               key={item}
@@ -201,8 +201,8 @@ export function TrucksPage() {
                 setLimit(6);
               }}
               className={cn(
-                "rounded-md px-3 py-1.5 font-sans text-[10px] uppercase",
-                tab === item ? "bg-[#FDFDFF] text-[#111]" : "text-[#959597]",
+                "rounded-md px-3 py-1.5 font-sans text-[12px] uppercase",
+                tab === item ? "bg-[#E4E4E7] text-[#111]" : "text-[#71717B]",
               )}
             >
               {item}
@@ -212,17 +212,17 @@ export function TrucksPage() {
         <div className="flex items-center gap-3">
           <button
             type="button"
-            className="font-sans text-[10px] uppercase text-[#8EB4FF]"
+            className="font-sans text-[12px] uppercase text-[#8EB4FF]"
             onClick={() => router.push("/fleet/trucks/locations")}
           >
             Location register
           </button>
           <div className="relative">
-            <button type="button" className="font-sans text-[10px] uppercase text-[#959597]" onClick={() => setSortOpen((open) => !open)}>
+            <button type="button" className="font-sans text-[12px] uppercase text-[#71717B]" onClick={() => setSortOpen((open) => !open)}>
               Sort · {sort === "READINESS" ? "readiness lowest first" : sort === "NAME" ? "truck number" : "technician"}
             </button>
             {sortOpen ? (
-              <div className="absolute right-0 z-20 mt-2 w-56 rounded-lg border border-[#2D2D30] bg-[#161616] p-1">
+              <div className="absolute right-0 z-20 mt-2 w-56 rounded-lg border-[0.5px] border-[#27272A] bg-[#161616] p-1">
                 {(
                   [
                     ["READINESS", "Readiness lowest first"],
@@ -233,7 +233,7 @@ export function TrucksPage() {
                   <button
                     key={key}
                     type="button"
-                    className="block w-full rounded px-3 py-2 text-left font-sans text-[11px] uppercase text-[#FDFDFF] hover:bg-[#2A2A2A]"
+                    className="block w-full rounded px-3 py-2 text-left font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#18181B]"
                     onClick={() => {
                       setSort(key);
                       setSortOpen(false);
@@ -266,8 +266,8 @@ export function TrucksPage() {
                 )
               }
               className={cn(
-                "rounded-full border px-3 py-1 font-sans text-[10px] uppercase",
-                on ? "border-[#FDFDFF] text-[#FDFDFF]" : "border-[#2D2D30] text-[#959597]",
+                "rounded-full border-[0.5px] px-3 py-1 font-sans text-[12px] uppercase",
+                on ? "border-[#E4E4E7] text-[#E4E4E7]" : "border-[#27272A] text-[#71717B]",
               )}
             >
               {filter.label}
@@ -278,7 +278,7 @@ export function TrucksPage() {
         {filters.length ? (
           <button
             type="button"
-            className="font-sans text-[10px] uppercase text-[#8EB4FF]"
+            className="font-sans text-[12px] uppercase text-[#8EB4FF]"
             onClick={() => setFilters([])}
           >
             Clear all
@@ -295,14 +295,14 @@ export function TrucksPage() {
             return (a.readiness ?? 101) - (b.readiness ?? 101);
           })
           .map((card) => (
-            <article key={card.id} className="rounded-xl border border-[#2D2D30] bg-[#141414] p-4">
-              <div className="relative mb-3 flex h-28 items-center justify-center rounded-lg border border-dashed border-[#2D2D30] bg-[#101010]">
-                <span className="font-sans text-[11px] uppercase text-[#6B6B6D]">
+            <article key={card.id} className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
+              <div className="relative mb-3 flex h-28 items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] bg-[#101010]">
+                <span className="font-sans text-[12px] uppercase text-[#6B6B6D]">
                   {card.kind === "TRUCK" ? "Truck" : "Location"}
                 </span>
                 <span
                   className={cn(
-                    "absolute right-3 top-3 rounded-full px-2 py-0.5 font-sans text-[9px] uppercase",
+                    "absolute right-3 top-3 rounded-full px-2 py-0.5 font-sans text-[12px] uppercase",
                     card.status === "NEED_REVIEW" && "bg-[#3A3418] text-[#E8C547]",
                     card.status === "READY" && "bg-[#143024] text-[#7DCEA0]",
                     card.status === "ACTIVE" && "bg-[#143024] text-[#7DCEA0]",
@@ -315,25 +315,25 @@ export function TrucksPage() {
               </div>
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="font-sans text-[14px] font-[590] uppercase text-[#FDFDFF]">{card.name}</p>
-                  <p className="font-sans text-[11px] uppercase text-[#959597]">
+                  <p className="font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">{card.name}</p>
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
                     {card.driver ?? card.site ?? "Unassigned"}
                   </p>
                 </div>
-                <p className="font-sans text-[10px] uppercase text-[#6B6B6D]">{card.unit}</p>
+                <p className="font-sans text-[12px] uppercase text-[#6B6B6D]">{card.unit}</p>
               </div>
               {card.readiness != null ? (
                 <div className="mt-3">
-                  <div className="mb-1 flex justify-between font-sans text-[10px] uppercase text-[#959597]">
+                  <div className="mb-1 flex justify-between font-sans text-[12px] uppercase text-[#71717B]">
                     <span>Readiness</span>
                     <span>{card.readiness}%</span>
                   </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-[#2A2A2A]">
+                  <div className="h-1.5 overflow-hidden rounded-full bg-[#18181B]">
                     <div className={cn("h-full", barColor(card.readiness))} style={{ width: `${card.readiness}%` }} />
                   </div>
                 </div>
               ) : null}
-              <div className="mt-3 flex flex-wrap gap-2 font-sans text-[10px] uppercase text-[#C8C8C8]">
+              <div className="mt-3 flex flex-wrap gap-2 font-sans text-[12px] uppercase text-[#C8C8C8]">
                 <span>{card.assets} assets</span>
                 <span>{card.repairs} repairs</span>
                 <span>{card.calibExpired} calib exp</span>
@@ -342,7 +342,7 @@ export function TrucksPage() {
               </div>
               <button
                 type="button"
-                className="mt-4 w-full rounded-lg border border-[#2D2D30] py-2 font-sans text-[11px] uppercase text-[#FDFDFF]"
+                className="mt-4 w-full rounded-lg border-[0.5px] border-[#27272A] py-2 font-sans text-[12px] uppercase text-[#E4E4E7]"
                 onClick={() =>
                   router.push(
                     card.kind === "TRUCK"
@@ -357,7 +357,7 @@ export function TrucksPage() {
           ))}
       </div>
 
-      <div className="flex items-center justify-between font-sans text-[10px] uppercase text-[#959597]">
+      <div className="flex items-center justify-between font-sans text-[12px] uppercase text-[#71717B]">
         <span>
           Showing {Math.min(limit, visible.length)} of {visible.length}
           {filters.includes("NEEDS_REVIEW") ? " needing review" : ""}
@@ -397,26 +397,26 @@ export function TrucksPage() {
       />
       {assignOpen ? (
         <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-md rounded-xl border border-[#2D2D30] bg-[#121212] p-5">
-            <h2 className="font-sans text-[14px] uppercase text-[#FDFDFF]">Add Truck</h2>
-            <p className="mt-1 font-sans text-[11px] uppercase text-[#959597]">
+          <div className="w-full max-w-md rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] p-5">
+            <h2 className="font-sans text-[14px] uppercase text-[#E4E4E7]">Add Truck</h2>
+            <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
               Assigns the truck on the employee record.
             </p>
             <label className="mt-4 block">
-              <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">Truck name</span>
+              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Truck name</span>
               <input
                 value={truckName}
                 onChange={(e) => setTruckName(e.target.value)}
-                className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+                className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
                 placeholder="TRUCK 16"
               />
             </label>
             <label className="mt-3 block">
-              <span className="mb-1.5 block font-sans text-[10px] uppercase text-[#959597]">Driver</span>
+              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Driver</span>
               <select
                 value={employeeId}
                 onChange={(e) => setEmployeeId(e.target.value)}
-                className="h-10 w-full rounded-lg border border-[#2D2D30] bg-[#1A1A1A] px-3 font-sans text-[11px] uppercase text-[#FDFDFF] outline-none"
+                className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
               >
                 {employees.map((employee) => (
                   <option key={employee.id} value={employee.id}>

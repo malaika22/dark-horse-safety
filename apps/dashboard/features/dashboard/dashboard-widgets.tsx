@@ -17,7 +17,7 @@ import {
 } from "./data/overview.mock";
 
 function crewStatusColor(status: CrewStatus) {
-  return CREW_STATUS_LEGEND.find((item) => item.status === status)?.color ?? "#959597";
+  return CREW_STATUS_LEGEND.find((item) => item.status === status)?.color ?? "#71717B";
 }
 
 const AVATAR_GRADIENTS: [string, string][] = [
@@ -65,7 +65,7 @@ export function DashboardCrewAvatars({
                 />
               ) : (
                 <div
-                  className="flex h-full w-full items-center justify-center rounded-full font-sans text-[11px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF]"
+                  className="flex h-full w-full items-center justify-center rounded-full font-sans text-[12px] font-[590] uppercase leading-none text-[#E4E4E7]"
                   style={{
                     background: `linear-gradient(145deg, ${from} 0%, ${to} 100%)`,
                   }}
@@ -74,13 +74,13 @@ export function DashboardCrewAvatars({
                 </div>
               )}
               <span
-                className="pointer-events-none absolute bottom-px right-px h-2.5 w-2.5 rounded-full border-2 border-[#1A1A1A]"
+                className="pointer-events-none absolute bottom-px right-px h-2.5 w-2.5 rounded-full border-2 border-[#18181B]"
                 style={{ backgroundColor: crewStatusColor(member.status) }}
                 aria-hidden
               />
             </div>
             {member.name ? (
-              <span className="w-full truncate text-center font-sans text-[9px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] sm:text-[10px]">
+              <span className="w-full truncate text-center font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] sm:text-[12px]">
                 {member.name}
               </span>
             ) : null}
@@ -97,7 +97,7 @@ export function DashboardCrewLegend() {
       {CREW_STATUS_LEGEND.map((item) => (
         <span
           key={item.status}
-          className="inline-flex h-4 items-center gap-1.5 font-sans text-[10px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597]"
+          className="inline-flex h-4 items-center gap-1.5 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B]"
         >
           <i
             className="h-2 w-2 shrink-0 rounded-full"
@@ -142,7 +142,7 @@ function FleetStatIcon({
 }: {
   type: "truck" | "equipment" | "audit" | "unaccounted";
 }) {
-  const cls = "h-4 w-4 text-[#959597]";
+  const cls = "h-4 w-4 text-[#71717B]";
   switch (type) {
     case "truck":
       return <TruckIcon className={cls} />;
@@ -222,7 +222,7 @@ export function DashboardFleetVehicleRow({
             className="flex min-w-0 flex-col items-center gap-1.5 text-center sm:flex-1"
           >
             <div
-              className="relative flex h-10 w-10 items-center justify-center rounded-full border-2 bg-[#1A1A1A] sm:h-12 sm:w-12"
+              className="relative flex h-10 w-10 items-center justify-center rounded-full border-2 bg-[#18181B] sm:h-12 sm:w-12"
               style={{ borderColor: color }}
             >
               <TruckIcon
@@ -234,15 +234,15 @@ export function DashboardFleetVehicleRow({
                   className="pointer-events-none absolute inset-0 rounded-full"
                   style={{
                     background:
-                      "linear-gradient(135deg, transparent 42%, #959597 44%, #959597 56%, transparent 58%)",
+                      "linear-gradient(135deg, transparent 42%, #71717B 44%, #71717B 56%, transparent 58%)",
                   }}
                 />
               ) : null}
             </div>
-            <span className="font-sans text-[11px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] sm:text-[12px]">
+            <span className="font-sans text-[12px] font-[590] uppercase leading-none text-[#E4E4E7] sm:text-[13px]">
               {vehicle.id}
             </span>
-            <span className="font-sans text-[8px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] sm:text-[8.5px]">
+            <span className="font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] sm:text-[8.5px]">
               {fleetVehicleLabel(vehicle.status)}
             </span>
           </div>
@@ -341,7 +341,7 @@ export function DashboardMobileSyncStatus({
           className="flex min-w-0 flex-col items-center gap-1.5 text-center sm:flex-1"
         >
           <div
-            className="flex h-10 w-10 items-center justify-center rounded-full border-2 bg-[#1A1A1A] sm:h-12 sm:w-12"
+            className="flex h-10 w-10 items-center justify-center rounded-full border-2 bg-[#18181B] sm:h-12 sm:w-12"
             style={{ borderColor: item.color }}
           >
             <SyncStatusIcon
@@ -350,10 +350,10 @@ export function DashboardMobileSyncStatus({
               style={{ color: item.color }}
             />
           </div>
-          <span className="font-sans text-[11px] font-[590] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] sm:text-[12px]">
+          <span className="font-sans text-[12px] font-[590] uppercase leading-none text-[#E4E4E7] sm:text-[13px]">
             {item.count}
           </span>
-          <span className="font-sans text-[8px] font-normal uppercase leading-snug tracking-[-0.02em] text-[#959597] sm:text-[8.5px]">
+          <span className="font-sans text-[12px] font-normal uppercase leading-snug text-[#71717B] sm:text-[8.5px]">
             {item.label}
           </span>
         </div>
@@ -375,12 +375,12 @@ export function DashboardStatusCircles({
           className="flex min-w-[4.5rem] flex-col items-center gap-2 text-center"
         >
           <div
-            className="flex h-10 w-10 items-center justify-center rounded-full border-2 bg-[#1A1A1A] font-sans text-[12px] font-[590] tabular-nums leading-none text-[#FDFDFF]"
+            className="flex h-10 w-10 items-center justify-center rounded-full border-2 bg-[#18181B] font-sans text-[13px] font-[590] tabular-nums leading-none text-[#E4E4E7]"
             style={{ borderColor: item.color }}
           >
             {item.count}
           </div>
-          <span className="font-sans text-[9px] font-normal uppercase leading-snug tracking-[-0.02em] text-[#959597] md:text-[10px]">
+          <span className="font-sans text-[12px] font-normal uppercase leading-snug text-[#71717B] md:text-[12px]">
             {item.label}
           </span>
         </div>
@@ -402,16 +402,16 @@ export function DashboardMobileSyncList({
           className="flex flex-col items-start gap-1 divider-row py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
         >
           <span className="inline-flex min-w-0 items-center gap-2.5">
-            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] bg-[#2A2A2A] text-[#959597]">
+            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] bg-[#18181B] text-[#71717B]">
               <PhoneIcon />
             </span>
-            <span className="truncate font-sans text-[12px] font-normal uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[13px]">
+            <span className="truncate font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] md:text-[13px]">
               {row.name}
             </span>
           </span>
           <span
-            className="max-w-full pl-9 font-sans text-[11px] font-normal uppercase leading-snug tracking-[-0.02em] sm:max-w-[55%] sm:shrink-0 sm:truncate sm:pl-0 sm:text-right md:text-[12px]"
-            style={{ color: row.critical ? "#FF4D4D" : "#959597" }}
+            className="max-w-full pl-9 font-sans text-[12px] font-normal uppercase leading-snug sm:max-w-[55%] sm:shrink-0 sm:truncate sm:pl-0 sm:text-right md:text-[13px]"
+            style={{ color: row.critical ? "#FF4D4D" : "#71717B" }}
           >
             {row.detail}
           </span>
@@ -422,7 +422,7 @@ export function DashboardMobileSyncList({
 }
 
 function SafetyRecordIcon({ type }: { type: "calendar" | "chart" | "blocked" }) {
-  const cls = "h-4 w-4 text-[#959597]";
+  const cls = "h-4 w-4 text-[#71717B]";
   if (type === "calendar") {
     return (
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden className={cls}>
@@ -459,14 +459,14 @@ export function DashboardSafetyRecordList({
           className="divider-row flex items-center justify-between gap-3 py-3"
         >
           <span className="inline-flex min-w-0 items-center gap-2.5">
-            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] bg-[#2A2A2A]">
+            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] bg-[#18181B]">
               <SafetyRecordIcon type={item.icon} />
             </span>
-            <span className="truncate font-sans text-[11px] font-normal uppercase leading-snug tracking-[-0.02em] text-[#959597] md:text-[12px]">
+            <span className="truncate font-sans text-[12px] font-normal uppercase leading-snug text-[#71717B] md:text-[13px]">
               {item.label}
             </span>
           </span>
-          <span className="shrink-0 font-sans text-[20px] font-[590] uppercase tabular-nums leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[24px]">
+          <span className="shrink-0 font-sans text-[20px] font-[590] uppercase tabular-nums leading-none text-[#E4E4E7] md:text-[24px]">
             {item.value}
           </span>
         </li>
@@ -483,14 +483,14 @@ export function DashboardQuotePipelineSummary({
   conversion: string;
 }) {
   return (
-    <div className="divider-section-top mt-4 grid grid-cols-2 gap-4 pt-4 font-sans text-[11px] font-normal uppercase leading-none tracking-[-0.02em] md:text-[12px]">
+    <div className="divider-section-top mt-4 grid grid-cols-2 gap-4 pt-4 font-sans text-[12px] font-normal uppercase leading-none md:text-[13px]">
       <div>
-        <p className="text-[#959597]">$ open</p>
-        <p className="mt-1.5 font-[590] text-[#FDFDFF]">{open}</p>
+        <p className="text-[#71717B]">$ open</p>
+        <p className="mt-1.5 font-[590] text-[#E4E4E7]">{open}</p>
       </div>
       <div className="text-right">
-        <p className="text-[#959597]">% conversion</p>
-        <p className="mt-1.5 font-[590] text-[#FDFDFF]">{conversion}</p>
+        <p className="text-[#71717B]">% conversion</p>
+        <p className="mt-1.5 font-[590] text-[#E4E4E7]">{conversion}</p>
       </div>
     </div>
   );
@@ -510,7 +510,7 @@ export function DashboardReportDueRow({
   return (
     <li className="flex flex-col gap-1.5 divider-row py-3 md:flex-row md:items-center md:justify-between md:gap-4">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-        <p className="font-sans text-[12px] font-normal uppercase leading-snug tracking-[-0.02em] text-[#FDFDFF] md:text-[13px]">
+        <p className="font-sans text-[13px] font-normal uppercase leading-snug text-[#E4E4E7] md:text-[13px]">
           {title}
         </p>
         {status ? (
@@ -519,7 +519,7 @@ export function DashboardReportDueRow({
           </DashboardBadge>
         ) : null}
       </div>
-      <span className="shrink-0 font-sans text-[11px] font-normal uppercase leading-snug tracking-[-0.02em] text-[#959597] md:text-[12px]">
+      <span className="shrink-0 font-sans text-[12px] font-normal uppercase leading-snug text-[#71717B] md:text-[13px]">
         {meta}
       </span>
     </li>
@@ -536,7 +536,7 @@ export function DashboardSectionLabel({
   return (
     <p
       className={cn(
-        "font-sans text-[12px] font-normal uppercase leading-none tracking-[-0.02em] text-[#959597] md:text-[14px]",
+        "font-sans text-[13px] font-normal uppercase leading-none text-[#71717B] md:text-[14px]",
         className,
       )}
     >

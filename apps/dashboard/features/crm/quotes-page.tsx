@@ -181,11 +181,11 @@ function QuotesFiltersDrawer({
     onChange({ ...value, [minKey]: minVal, [maxKey]: maxVal });
 
   const controlClass =
-    "h-8 w-full appearance-none rounded-md border-0 bg-[#2A2A2A] px-2.5 pr-8 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none";
+    "h-8 w-full appearance-none rounded-md border-0 bg-[#18181B] px-2.5 pr-8 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none";
 
   const Row = ({ label, children }: { label: string; children: React.ReactNode }) => (
     <div className="flex items-center justify-between gap-3">
-      <span className="shrink-0 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <span className="shrink-0 font-sans text-[12px] uppercase text-[#E4E4E7]">
         {label}
       </span>
       <div className="flex min-w-0 max-w-[200px] flex-1 justify-end">{children}</div>
@@ -212,7 +212,7 @@ function QuotesFiltersDrawer({
           </option>
         ))}
       </select>
-      <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[#FDFDFF]">
+      <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[#E4E4E7]">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
           <path d="M6 9l6 6 6-6" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
@@ -226,14 +226,14 @@ function QuotesFiltersDrawer({
         type="text"
         value={value[minKey] as string}
         onChange={(e) => range(minKey, maxKey, e.target.value, value[maxKey] as string)}
-        className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#2A2A2A] px-2 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none sm:w-[72px] sm:flex-none"
+        className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none sm:w-[72px] sm:flex-none"
       />
-      <span className="text-[#FDFDFF]" aria-hidden>-</span>
+      <span className="text-[#E4E4E7]" aria-hidden>-</span>
       <input
         type="text"
         value={value[maxKey] as string}
         onChange={(e) => range(minKey, maxKey, value[minKey] as string, e.target.value)}
-        className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#2A2A2A] px-2 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] outline-none sm:w-[72px] sm:flex-none"
+        className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none sm:w-[72px] sm:flex-none"
       />
     </div>
   );
@@ -241,12 +241,12 @@ function QuotesFiltersDrawer({
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/50" onClick={onClose} />
-      <aside className="fixed right-0 top-0 z-50 flex h-full w-[min(100%,360px)] flex-col border-l border-divider bg-[#0D0D0D] shadow-xl">
-        <div className="flex items-center justify-between border-b border-divider px-5 py-4">
-          <span className="font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <aside className="fixed right-0 top-0 z-50 flex h-full w-[min(100%,360px)] flex-col border-l-[0.5px] border-divider bg-[#0D0D0D] shadow-xl">
+        <div className="flex items-center justify-between border-b-[0.5px] border-divider px-5 py-4">
+          <span className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
             Filters
           </span>
-          <button type="button" onClick={onClose} className="text-[#FDFDFF] hover:opacity-70" aria-label="Close">
+          <button type="button" onClick={onClose} className="text-[#E4E4E7] hover:opacity-70" aria-label="Close">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
               <path d="M12 4L4 12M4 4L12 12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
             </svg>
@@ -273,7 +273,7 @@ function QuotesFiltersDrawer({
             <RangePair minKey="expiresMin" maxKey="expiresMax" />
           </Row>
           <div className="flex items-center justify-between gap-3">
-            <span className="font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+            <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
               Has PO?
             </span>
             <button
@@ -281,18 +281,18 @@ function QuotesFiltersDrawer({
               role="switch"
               aria-checked={value.hasPo}
               onClick={() => onChange({ ...value, hasPo: !value.hasPo })}
-              className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${value.hasPo ? "bg-[#FDFDFF]" : "bg-[#3E3E3E]"}`}
+              className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${value.hasPo ? "bg-[#E4E4E7]" : "bg-[#27272A]"}`}
             >
               <span
                 className={`absolute h-3.5 w-3.5 rounded-full shadow transition-transform ${
-                  value.hasPo ? "translate-x-[18px] bg-[#1A1A1A]" : "translate-x-1 bg-[#959597]"
+                  value.hasPo ? "translate-x-[18px] bg-[#18181B]" : "translate-x-1 bg-[#71717B]"
                 }`}
               />
             </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 border-t border-divider px-5 py-4">
+        <div className="flex items-center gap-2 border-t-[0.5px] border-divider px-5 py-4">
           <DashboardToolbarButton onClick={onClose} className="flex-1 justify-center">
             Close
           </DashboardToolbarButton>
@@ -831,7 +831,7 @@ export function QuotesPage() {
           <div>
             <div>{row.created}</div>
             {row.createdDetail ? (
-              <div className="mt-0.5 text-[10px] uppercase text-[#959597]">
+              <div className="mt-0.5 text-[12px] uppercase text-[#71717B]">
                 {row.createdDetail}
               </div>
             ) : null}
@@ -847,8 +847,8 @@ export function QuotesPage() {
             <div>{row.expires}</div>
             {row.expiresDetail ? (
               <div
-                className={`mt-0.5 text-[10px] uppercase ${
-                  row.expiresExpired ? "text-[#FF6B6B]" : "text-[#959597]"
+                className={`mt-0.5 text-[12px] uppercase ${
+                  row.expiresExpired ? "text-[#FF6B6B]" : "text-[#71717B]"
                 }`}
               >
                 {row.expiresDetail}
@@ -883,8 +883,8 @@ export function QuotesPage() {
           <span
             className={
               row.approval === "—"
-                ? "text-[#959597]"
-                : "uppercase text-[#FDFDFF]"
+                ? "text-[#71717B]"
+                : "uppercase text-[#E4E4E7]"
             }
           >
             {row.approval}
@@ -896,7 +896,7 @@ export function QuotesPage() {
         header: "Approved On",
         className: "min-w-[100px] hidden xl:table-cell",
         cell: (row) => (
-          <span className={row.approvedOn === "—" ? "text-[#959597]" : undefined}>
+          <span className={row.approvedOn === "—" ? "text-[#71717B]" : undefined}>
             {row.approvedOn}
           </span>
         ),
@@ -951,7 +951,7 @@ export function QuotesPage() {
       onRetry={reload}
       kpiCount={5}
     >
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-5">
+    <div className="space-y-5 overflow-x-hidden bg-shell p-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>
           {kpiCells.map((cell) => (
@@ -1063,7 +1063,7 @@ export function QuotesPage() {
         />
       )}
 
-      <p className="font-sans text-[11px] font-normal uppercase tracking-[-0.02em] text-[#959597] md:text-[12px]">
+      <p className="font-sans text-[12px] font-normal uppercase text-[#71717B] md:text-[13px]">
         {openQuotesSummary}
       </p>
 
@@ -1231,7 +1231,7 @@ export function QuotesPage() {
         onViewCustomer={() => {
           const cid =
             convertTarget?.customerId ?? eligibility?.customer?.id;
-          if (cid) router.push(`/crm/customers/${cid}`);
+          if (cid) router.push(`/crm/accounts/${cid}`);
         }}
         onOverride={async (reason) => {
           setPendingOverrideReason(reason);

@@ -38,27 +38,27 @@ export function FormArchivedPage() {
     <FormsShell tab="archived">
       <div className="flex flex-wrap items-center gap-2">
         <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search critical dates" className={`${fieldClass} max-w-sm`} />
-        <span className="ml-auto font-sans text-[11px] uppercase text-[#959597]">Sort: notice start (nearest)</span>
+        <span className="ml-auto font-sans text-[12px] uppercase text-[#71717B]">Sort: notice start (nearest)</span>
       </div>
       <div className="flex flex-wrap gap-2">
         {WINDOWS.map((window) => (
-          <button key={window} type="button" onClick={() => toggle(window)} className={cn("rounded-full border px-3 py-1 font-sans text-[10px] uppercase", windows.includes(window) ? "border-white bg-white text-black" : "border-white/15 text-[#959597]")}>{window}{windows.includes(window) ? " ×" : ""}</button>
+          <button key={window} type="button" onClick={() => toggle(window)} className={cn("rounded-[8px] border-[0.5px] px-3 py-1 font-sans text-[12px] uppercase", windows.includes(window) ? "border-white bg-white text-black" : "border-[#27272A] text-[#71717B]")}>{window}{windows.includes(window) ? " ×" : ""}</button>
         ))}
-        <button type="button" onClick={() => setWindows(WINDOWS)} className="font-sans text-[10px] uppercase text-[#959597]">× Clear all</button>
+        <button type="button" onClick={() => setWindows(WINDOWS)} className="font-sans text-[12px] uppercase text-[#71717B]">× Clear all</button>
       </div>
       <SettingsPanel className="overflow-x-auto">
-        <div className="grid min-w-[900px] grid-cols-[1.4fr_110px_90px_70px_80px_1.4fr_90px] gap-2 border-b border-white/10 px-4 py-2 font-sans text-[10px] uppercase text-[#959597]">
+        <div className="grid min-w-[900px] grid-cols-[1.4fr_110px_90px_70px_80px_1.4fr_90px] gap-2 border-b-[0.5px] border-[#27272A] px-4 py-2 font-sans text-[12px] uppercase text-[#71717B]">
           <span>Form name</span><span>Category</span><span>GC version</span><span>Subs</span><span>Last</span><span>Archived reason</span><span>Action</span>
         </div>
         {items.map((row) => (
-          <div key={row.id} className="grid min-w-[900px] grid-cols-[1.4fr_110px_90px_70px_80px_1.4fr_90px] items-center gap-2 border-b border-white/5 px-4 py-3 font-sans text-[11px] uppercase text-[#C8C8CC]">
-            <span className="text-[#FDFDFF]">{row.name}</span>
+          <div key={row.id} className="grid min-w-[900px] grid-cols-[1.4fr_110px_90px_70px_80px_1.4fr_90px] items-center gap-2 border-b-[0.5px] border-[#27272A] px-4 py-3 font-sans text-[12px] uppercase text-[#E4E4E7]">
+            <span className="text-[#E4E4E7]">{row.name}</span>
             <span>{row.category}</span>
             <span>{row.version}</span>
             <span>{row.subs}</span>
             <span>{row.lastLabel}</span>
             <span>{row.reason}</span>
-            <button type="button" onClick={() => void restore(row.id)} className="rounded-lg bg-[#3A3A3C] px-3 py-1 text-[10px] text-[#FDFDFF]">Restore</button>
+            <button type="button" onClick={() => void restore(row.id)} className="rounded-lg bg-[#27272A] px-3 py-1 text-[12px] text-[#E4E4E7]">Restore</button>
           </div>
         ))}
       </SettingsPanel>

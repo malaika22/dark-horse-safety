@@ -56,10 +56,10 @@ const KIND_STYLE: Record<
   { bg: string; border: string; label: string; solid: boolean }
 > = {
   CALL: { bg: "#1F3A2E", border: "#22C55E", label: "Call", solid: true },
-  VISIT: { bg: "#3A2E1A", border: "#C4A35A", label: "Visit", solid: true },
+  VISIT: { bg: "#3A2E1A", border: "#CAC897", label: "Visit", solid: true },
   MEETING: { bg: "#3A1515", border: "#A33B3B", label: "Meeting", solid: true },
   TASK: { bg: "transparent", border: "#38BDF8", label: "Task", solid: false },
-  OTHER: { bg: "#2A2A2A", border: "#3E3E3E", label: "Other", solid: true },
+  OTHER: { bg: "#18181B", border: "#27272A", label: "Other", solid: true },
 };
 
 function startOfMonth(d: Date) {
@@ -249,7 +249,7 @@ function mapTask(t: CrmTask): CalEvent | null {
     timeLabel: time ? `DUE ${time}` : "DUE",
     conflict: false,
     external: false,
-    href: `/crm/sales/tasks/${t.id}`,
+    href: `/crm/tasks/${t.id}`,
     customer: (t.customer?.name ?? title).toUpperCase(),
     subject: (t.notes ?? t.taskType ?? "—").toUpperCase(),
     status: (t.displayStatus ?? t.status ?? "OPEN").toUpperCase(),
@@ -391,9 +391,9 @@ function EventCard({
       }}
       className={cn(
         "group relative block w-full rounded-lg px-2.5 py-2 text-left transition-opacity hover:opacity-95",
-        isTask && !isConflict && "border border-dashed",
-        isExternal && "border border-dashed border-[#FDFDFF]/70 bg-[#1A1A1A]",
-        isConflict && "border border-[#EF4444] shadow-[0_0_0_1px_rgba(239,68,68,0.45)]",
+        isTask && !isConflict && "border-[0.5px] border-dashed",
+        isExternal && "border-[0.5px] border-dashed border-[#E4E4E7]/70 bg-[#18181B]",
+        isConflict && "border-[0.5px] border-[#EF4444] shadow-[0_0_0_1px_rgba(239,68,68,0.45)]",
       )}
       style={
         isExternal
@@ -411,7 +411,7 @@ function EventCard({
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <p className="flex items-start gap-1.5 font-sans text-[11px] font-[590] uppercase leading-tight tracking-[-0.02em] text-[#FDFDFF]">
+          <p className="flex items-start gap-1.5 font-sans text-[12px] font-[590] uppercase leading-tight text-[#E4E4E7]">
             {isConflict ? (
               <span className="mt-0.5 shrink-0 text-[#EF4444]">
                 <WarnIcon />
@@ -424,13 +424,13 @@ function EventCard({
             ) : null}
             <span className="truncate">{ev.title}</span>
           </p>
-          <p className="mt-1 truncate font-sans text-[10px] uppercase tracking-[-0.02em] text-[#FDFDFF]/80">
+          <p className="mt-1 truncate font-sans text-[12px] uppercase text-[#E4E4E7]/80">
             {ev.kindLabel}
             {ev.timeLabel ? ` · ${ev.timeLabel}` : ""}
             {isConflict ? " · CONFLICT" : ""}
           </p>
           {isExternal ? (
-            <p className="mt-1 inline-flex items-center gap-1 font-sans text-[9px] uppercase tracking-[-0.02em] text-[#959597]">
+            <p className="mt-1 inline-flex items-center gap-1 font-sans text-[12px] uppercase text-[#71717B]">
               <LockIcon /> External · Outlook
             </p>
           ) : null}
@@ -452,7 +452,7 @@ function EventCard({
                 onDragStart();
               }
             }}
-            className="mt-0.5 shrink-0 text-[#FDFDFF]/55 hover:text-[#FDFDFF]"
+            className="mt-0.5 shrink-0 text-[#E4E4E7]/55 hover:text-[#E4E4E7]"
           >
             <DragHandleIcon />
           </span>
@@ -914,7 +914,7 @@ export function SalesCalendarPage() {
     dashed?: boolean;
   }[] = [
     { key: "call", label: "Call", bg: "#22C55E", border: "#22C55E" },
-    { key: "visit", label: "Visit", bg: "#C4A35A", border: "#C4A35A" },
+    { key: "visit", label: "Visit", bg: "#CAC897", border: "#CAC897" },
     { key: "meeting", label: "Meeting", bg: "#A33B3B", border: "#A33B3B" },
     {
       key: "task",
@@ -926,28 +926,28 @@ export function SalesCalendarPage() {
     {
       key: "external",
       label: "External (Read-Only)",
-      border: "#FDFDFF",
+      border: "#E4E4E7",
       dashed: true,
     },
   ];
 
   return (
-    <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-5">
+    <div className="space-y-5 overflow-x-hidden bg-shell p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex overflow-hidden rounded-lg border border-[#3E3E3E]">
+          <div className="inline-flex overflow-hidden rounded-lg border-[0.5px] border-[#27272A]">
             <button
               type="button"
               aria-label="Previous"
               onClick={() => shift(-1)}
-              className="inline-flex h-9 w-9 items-center justify-center bg-[#2A2A2A] text-[#FDFDFF] hover:bg-[#353535]"
+              className="inline-flex h-9 w-9 items-center justify-center bg-[#18181B] text-[#E4E4E7] hover:bg-[#27272A]"
             >
               ‹
             </button>
             <button
               type="button"
               onClick={goToday}
-              className="h-9 border-x border-[#3E3E3E] bg-[#2A2A2A] px-3 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF] hover:bg-[#353535]"
+              className="h-9 border-x-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#27272A]"
             >
               Today
             </button>
@@ -955,18 +955,18 @@ export function SalesCalendarPage() {
               type="button"
               aria-label="Next"
               onClick={() => shift(1)}
-              className="inline-flex h-9 w-9 items-center justify-center bg-[#2A2A2A] text-[#FDFDFF] hover:bg-[#353535]"
+              className="inline-flex h-9 w-9 items-center justify-center bg-[#18181B] text-[#E4E4E7] hover:bg-[#27272A]"
             >
               ›
             </button>
           </div>
-          <p className="font-sans text-[13px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
             {formatRange(rangeFrom, rangeTo)}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex overflow-hidden rounded-lg border border-[#3E3E3E] bg-[#1A1A1A] p-0.5">
+          <div className="inline-flex overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-0.5">
             {(["day", "week", "month"] as CalView[]).map((v) => (
               <button
                 key={v}
@@ -977,10 +977,10 @@ export function SalesCalendarPage() {
                   if (v === "month") setAnchor(startOfMonth(anchor));
                 }}
                 className={cn(
-                  "rounded-md px-3 py-1.5 font-sans text-[11px] uppercase tracking-[-0.02em] transition-colors",
+                  "rounded-md px-3 py-1.5 font-sans text-[12px] uppercase transition-colors",
                   view === v
-                    ? "bg-[#FDFDFF] text-[#0D0D0D]"
-                    : "text-[#959597] hover:text-[#FDFDFF]",
+                    ? "bg-[#E4E4E7] text-[#0D0D0D]"
+                    : "text-[#71717B] hover:text-[#E4E4E7]",
                 )}
               >
                 {v}
@@ -1009,7 +1009,7 @@ export function SalesCalendarPage() {
               <div className="max-h-64 space-y-1 overflow-y-auto px-2 py-1">
                 <button
                   type="button"
-                  className="w-full rounded-md px-3 py-2 text-left font-sans text-[11px] uppercase text-[#FDFDFF] hover:bg-white/5"
+                  className="w-full rounded-md px-3 py-2 text-left font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#27272A]"
                   onClick={() => setSelectedReps([])}
                 >
                   All reps
@@ -1021,8 +1021,8 @@ export function SalesCalendarPage() {
                       key={r.id}
                       type="button"
                       className={cn(
-                        "flex w-full items-center justify-between rounded-md px-3 py-2 text-left font-sans text-[11px] uppercase hover:bg-white/5",
-                        on ? "text-[#FDFDFF]" : "text-[#959597]",
+                        "flex w-full items-center justify-between rounded-md px-3 py-2 text-left font-sans text-[12px] uppercase hover:bg-[#27272A]",
+                        on ? "text-[#E4E4E7]" : "text-[#71717B]",
                       )}
                       onClick={() =>
                         setSelectedReps((prev) =>
@@ -1066,10 +1066,10 @@ export function SalesCalendarPage() {
               setTab(t.id);
             }}
             className={cn(
-              "rounded-lg px-3 py-2 font-sans text-[11px] uppercase tracking-[-0.02em] transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+              "rounded-lg px-3 py-2 font-sans text-[12px] uppercase transition-colors disabled:cursor-not-allowed disabled:opacity-40",
               tab === t.id
-                ? "bg-[#FDFDFF] text-[#0D0D0D]"
-                : "bg-[#2A2A2A] text-[#959597] hover:text-[#FDFDFF]",
+                ? "bg-[#E4E4E7] text-[#0D0D0D]"
+                : "bg-[#18181B] text-[#71717B] hover:text-[#E4E4E7]",
             )}
           >
             {t.label}
@@ -1082,18 +1082,18 @@ export function SalesCalendarPage() {
           <BrandLoader label="Loading calendar" />
         </div>
       ) : tab === "training" ? (
-        <div className="overflow-hidden rounded-xl border border-divider bg-panel">
-          <div className="border-b border-divider px-4 py-3">
-            <p className="font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+        <div className="overflow-hidden rounded-lg border-[0.5px] border-divider bg-panel">
+          <div className="border-b-[0.5px] border-divider px-4 py-3">
+            <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
               Training / Tasks
             </p>
-            <p className="mt-1 font-sans text-[11px] uppercase tracking-[-0.02em] text-[#959597]">
+            <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
               Open tasks and follow-up items in this range
             </p>
           </div>
           <div className="divide-y divide-divider">
             {visibleEvents.filter((e) => e.kind === "TASK").length === 0 ? (
-              <p className="px-4 py-10 text-center font-sans text-[12px] uppercase text-[#959597]">
+              <p className="px-4 py-10 text-center font-sans text-[13px] uppercase text-[#71717B]">
                 No training or task items in this range
               </p>
             ) : (
@@ -1107,14 +1107,14 @@ export function SalesCalendarPage() {
                     className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-white/[0.03]"
                   >
                     <div className="min-w-0">
-                      <p className="truncate font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                      <p className="truncate font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
                         {ev.title}
                       </p>
-                      <p className="mt-0.5 truncate font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+                      <p className="mt-0.5 truncate font-sans text-[12px] uppercase text-[#71717B]">
                         {ev.subject} · {ev.repName}
                       </p>
                     </div>
-                    <span className="shrink-0 font-sans text-[10px] uppercase tabular-nums text-[#959597]">
+                    <span className="shrink-0 font-sans text-[12px] uppercase tabular-nums text-[#71717B]">
                       {formatMoveLabel(ev.activityAt)}
                     </span>
                   </button>
@@ -1123,7 +1123,7 @@ export function SalesCalendarPage() {
           </div>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-divider bg-panel">
+        <div className="overflow-hidden rounded-lg border-[0.5px] border-divider bg-panel">
           <div className="overflow-x-auto [-ms-overflow-style:auto] [scrollbar-width:thin]">
             <div
               className="min-w-[640px] md:min-w-[900px]"
@@ -1132,11 +1132,11 @@ export function SalesCalendarPage() {
                 gridTemplateColumns: `132px repeat(${days.length}, minmax(150px, 1fr))`,
               }}
             >
-              <div className="border-b border-divider bg-[#161618] px-3 py-3" />
+              <div className="border-b-[0.5px] border-divider bg-[#18181B] px-3 py-3" />
               {days.map((d) => (
                 <div
                   key={dayKey(d)}
-                  className="border-b border-l border-divider bg-[#161618] px-3 py-3 text-center font-sans text-[11px] font-[510] uppercase tracking-[-0.02em] text-[#959597]"
+                  className="border-b-[0.5px] border-l-[0.5px] border-divider bg-[#18181B] px-3 py-3 text-center font-sans text-[12px] font-normal uppercase text-[#71717B]"
                 >
                   {formatDayHeader(d)}
                 </div>
@@ -1144,7 +1144,7 @@ export function SalesCalendarPage() {
 
               {visibleReps.length === 0 ? (
                 <div
-                  className="col-span-full px-5 py-12 text-center font-sans text-[12px] uppercase text-[#959597]"
+                  className="col-span-full px-5 py-12 text-center font-sans text-[13px] uppercase text-[#71717B]"
                   style={{ gridColumn: "1 / -1" }}
                 >
                   No sales activity in this range
@@ -1154,11 +1154,11 @@ export function SalesCalendarPage() {
                   const count = weekCountByRep.get(rep.id) ?? 0;
                   return (
                     <React.Fragment key={rep.id}>
-                      <div className="border-b border-divider bg-[#121212] px-3 py-3">
-                        <p className="font-sans text-[11px] font-[590] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+                      <div className="border-b-[0.5px] border-divider bg-[#09090B] px-3 py-3">
+                        <p className="font-sans text-[12px] font-[590] uppercase text-[#E4E4E7]">
                           {rep.name}
                         </p>
-                        <p className="mt-1 font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+                        <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                           {count} This Week
                         </p>
                       </div>
@@ -1189,7 +1189,7 @@ export function SalesCalendarPage() {
                               );
                             }}
                             className={cn(
-                              "min-h-[96px] cursor-pointer space-y-1.5 border-b border-l border-divider p-1.5 align-top hover:bg-white/[0.02]",
+                              "min-h-[96px] cursor-pointer space-y-1.5 border-b-[0.5px] border-l-[0.5px] border-divider p-1.5 align-top hover:bg-white/[0.02]",
                               reschedulePick && "hover:bg-[#E8C47C]/10",
                             )}
                           >
@@ -1211,13 +1211,13 @@ export function SalesCalendarPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4 border-t border-divider px-4 py-3 sm:px-5">
+          <div className="flex flex-wrap items-center gap-4 border-t-[0.5px] border-divider px-4 py-3 sm:px-5">
             {legendItems.map((item) => (
               <div key={item.key} className="inline-flex items-center gap-2">
                 <span
                   className={cn(
                     "inline-block h-3 w-3 rounded-sm",
-                    item.dashed && "border border-dashed bg-transparent",
+                    item.dashed && "border-[0.5px] border-dashed bg-transparent",
                     !item.dashed && item.key === "conflict" && "border-2 bg-transparent",
                   )}
                   style={{
@@ -1229,7 +1229,7 @@ export function SalesCalendarPage() {
                     borderColor: item.border,
                   }}
                 />
-                <span className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+                <span className="font-sans text-[12px] uppercase text-[#71717B]">
                   {item.label}
                 </span>
               </div>

@@ -89,11 +89,11 @@ function WarnTriangle() {
     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden>
       <path
         d="M12 3l10 18H2L12 3z"
-        stroke="#C4A35A"
+        stroke="#CAC897"
         strokeWidth="1.75"
         fill="none"
       />
-      <path d="M12 10v4M12 16.5h.01" stroke="#C4A35A" strokeWidth="1.75" strokeLinecap="round" />
+      <path d="M12 10v4M12 16.5h.01" stroke="#CAC897" strokeWidth="1.75" strokeLinecap="round" />
     </svg>
   );
 }
@@ -135,9 +135,9 @@ export function WorkOrdersPage() {
   useSetHeaderActions(
     <div className="flex flex-wrap gap-2">
       <DashboardToolbarButton
-        onClick={() => router.push("/operations/recurring-series")}
+        onClick={() => router.push("/operations/netsuite")}
       >
-        Recurring Series
+        Import Sync
       </DashboardToolbarButton>
       <DashboardToolbarButton
         variant="primary"
@@ -236,7 +236,7 @@ export function WorkOrdersPage() {
             {row.warning ? <WarnTriangle /> : null}
             <button
               type="button"
-              className="font-sans text-[11px] uppercase text-[#8B9BB4] underline underline-offset-2"
+              className="font-sans text-[12px] uppercase text-[#A1A1AA] underline underline-offset-2"
               onClick={(e) => {
                 e.stopPropagation();
                 router.push(`/operations/work-orders/${row.id}`);
@@ -251,7 +251,7 @@ export function WorkOrdersPage() {
         id: "customer",
         header: "Customer",
         cell: (row) => (
-          <span className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+          <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
             {row.customerName}
           </span>
         ),
@@ -260,7 +260,7 @@ export function WorkOrdersPage() {
         id: "location",
         header: "Location",
         cell: (row) => (
-          <span className="max-w-[110px] truncate font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <span className="max-w-[110px] truncate font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.locationShort}
           </span>
         ),
@@ -269,7 +269,7 @@ export function WorkOrdersPage() {
         id: "jobType",
         header: "Job Type",
         cell: (row) => (
-          <span className="max-w-[90px] truncate font-sans text-[11px] uppercase text-[#C8C8C8]">
+          <span className="max-w-[90px] truncate font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.jobType}
           </span>
         ),
@@ -279,11 +279,11 @@ export function WorkOrdersPage() {
         header: "Job Date",
         cell: (row) => (
           <div>
-            <p className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+            <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
               {row.jobDateLabel}
             </p>
             {row.jobDateMeta ? (
-              <p className="mt-0.5 font-sans text-[10px] uppercase text-[#6F6F72]">
+              <p className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]">
                 {row.jobDateMeta}
               </p>
             ) : null}
@@ -295,32 +295,35 @@ export function WorkOrdersPage() {
         header: "Assigned Tech",
         cell: (row) => (
           <div>
-            <p className="font-sans text-[11px] uppercase text-[#FDFDFF]">
+            <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
               {row.assignedTech}
             </p>
-            <p className="mt-0.5 font-sans text-[10px] uppercase text-[#6F6F72]">
+            <p className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]">
               {row.techStatus}
             </p>
           </div>
         ),
       },
       {
-        id: "closeout",
-        header: "Closeout Age",
-        cell: (row) => (
-          <span
-            className={cn(
-              "font-sans text-[11px] uppercase underline underline-offset-2",
-              row.closeoutTone === "warn"
-                ? "text-[#C4A35A]"
-                : row.closeoutTone === "ok"
-                  ? "text-[#8B9BB4]"
-                  : "text-[#959597]",
-            )}
-          >
-            {row.closeoutAge}
-          </span>
-        ),
+        id: "salesTicket",
+        header: "Sales Ticket",
+        cell: (row) =>
+          row.salesTicketCode ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                router.push(`/operations/sales-tickets/${row.salesTicketId}`);
+              }}
+              className="font-sans text-[12px] uppercase text-[#E4E4E7] underline underline-offset-2 hover:text-white"
+            >
+              {row.salesTicketCode}
+            </button>
+          ) : (
+            <DashboardBadge variant="error" pill>
+              Missing
+            </DashboardBadge>
+          ),
       },
       {
         id: "docs",
@@ -392,7 +395,7 @@ export function WorkOrdersPage() {
 
   return (
     <CrmListLoadGate loading={loading} hasData={rows.length > 0 || !loading} error={null} onRetry={refresh} kpiCount={5}>
-      <div className="space-y-4 overflow-x-hidden bg-shell p-3 sm:space-y-5 sm:p-6">
+      <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
         {kpi ? (
           <DashboardStatGrid>
             <DashboardStatRow columns={5}>
@@ -409,13 +412,13 @@ export function WorkOrdersPage() {
                 icon="document"
               />
               <DashboardStatCell
-                title="Closeout Not Submitted"
-                value={String(kpi.closeoutNotSubmitted)}
-                meta={kpi.closeoutMeta}
+                title="Missing ST Link"
+                value={String(kpi.missingStLink ?? 0)}
+                meta={kpi.missingStLinkMeta ?? "ST link not found"}
                 icon="alert"
               />
               <DashboardStatCell
-                title="Missing Req. Docs"
+                title="Missing Required Docs"
                 value={String(kpi.missingReqDocs)}
                 meta={kpi.missingDocsMeta}
                 icon="folder"
@@ -462,7 +465,7 @@ export function WorkOrdersPage() {
                 ) : null}
               </div>
               {crossesCount > 0 ? (
-                <span className="inline-flex items-center gap-1 rounded-md border border-[#534A1E] bg-[#352E1B] px-2 py-1 font-sans text-[10px] uppercase text-[#CAC897]">
+                <span className="inline-flex items-center gap-1 rounded-md border-[0.5px] border-[#534A1E] bg-[#352E1B] px-2 py-1 font-sans text-[12px] uppercase text-[#CAC897]">
                   <WarnTriangle /> Crosses Cycle
                 </span>
               ) : null}
@@ -553,23 +556,23 @@ export function WorkOrdersPage() {
         )}
 
         {hours && selectedId ? (
-          <section className="rounded-xl border border-[#2D2D30] bg-panel p-4 sm:p-5">
-            <p className="font-sans text-[12px] font-[510] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+          <section className="rounded-lg border-[0.5px] border-[#27272A] bg-panel p-4 sm:p-5">
+            <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
               Work Order Detail · Hours by Pay Cycle
             </p>
-            <p className="mt-1 font-sans text-[11px] uppercase text-[#959597]">
+            <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
               {rows.find((r) => r.id === selectedId)?.code ?? selectedId}
             </p>
             <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-[1fr_auto_1fr]">
               {hours.cycles[0] ? (
                 <CycleBlock cycle={hours.cycles[0]} />
               ) : (
-                <p className="font-sans text-[11px] uppercase text-[#959597]">
+                <p className="font-sans text-[12px] uppercase text-[#71717B]">
                   No cycle data
                 </p>
               )}
               <div className="flex items-center justify-center">
-                <div className="rounded-md border border-dashed border-[#3E3E3E] px-2 py-8 font-sans text-[10px] uppercase tracking-[-0.02em] text-[#6F6F72]">
+                <div className="rounded-md border-[0.5px] border-dashed border-[#27272A] px-2 py-8 font-sans text-[12px] uppercase text-[#71717B]">
                   {hours.boundaryLabel}
                 </div>
               </div>
@@ -605,16 +608,16 @@ function CycleBlock({
   cycle: CrmHoursByPayCycle["cycles"][number];
 }) {
   return (
-    <div className="rounded-lg border border-[#2A2A2A] bg-[#161616] p-4">
+    <div className="rounded-lg border-[0.5px] border-[#18181B] bg-[#161616] p-4">
       <div className="flex items-center justify-between gap-2">
-        <p className="font-sans text-[11px] uppercase text-[#C8C8C8]">
+        <p className="font-sans text-[12px] uppercase text-[#C8C8C8]">
           {cycle.label}
         </p>
-        <p className="font-sans text-[16px] font-[590] uppercase text-[#FDFDFF]">
+        <p className="font-sans text-[16px] font-[590] uppercase text-[#E4E4E7]">
           {cycle.totalHours.toFixed(1)} HRS
         </p>
       </div>
-      <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#2A2A2A]">
+      <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#18181B]">
         <div
           className="h-full rounded-full bg-[#3D8B6E]"
           style={{ width: `${Math.min(100, cycle.totalHours * 2)}%` }}
@@ -624,7 +627,7 @@ function CycleBlock({
         {cycle.days.map((d) => (
           <li
             key={`${d.date}-${d.hours}`}
-            className="font-sans text-[10px] uppercase text-[#959597]"
+            className="font-sans text-[12px] uppercase text-[#71717B]"
           >
             {d.date} — {d.hours.toFixed(1)} HRS
           </li>
@@ -660,16 +663,16 @@ function WorkOrderFilter({
   onApply: () => void;
 }) {
   return (
-    <div className="absolute left-0 top-11 z-30 w-[340px] rounded-2xl border border-white/10 bg-[#2A2A2C] p-4 shadow-xl">
-      <p className="font-sans text-[12px] font-[590] uppercase text-[#FDFDFF]">Filter</p>
+    <div className="absolute left-0 top-11 z-30 w-[340px] rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] p-4 shadow-xl">
+      <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">Filter</p>
       <ChipGroup label="Operational status" options={STATUS_CHIPS} selected={status} onToggle={(value) => onStatus(toggleChip(status, value))} />
       <ChipGroup label="Date" options={DATE_CHIPS} selected={dates} onToggle={(value) => onDates(toggleChip(dates, value))} />
       <ChipGroup label="Exceptions" options={EXCEPTION_CHIPS} selected={exceptions} onToggle={(value) => onExceptions(toggleChip(exceptions, value))} />
-      <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3">
-        <button type="button" onClick={onClear} className="font-sans text-[11px] uppercase text-[#FDFDFF]">Clear</button>
+      <div className="mt-4 flex items-center justify-between border-t-[0.5px] border-[#27272A] pt-3">
+        <button type="button" onClick={onClear} className="font-sans text-[12px] uppercase text-[#E4E4E7]">Clear</button>
         <div className="flex gap-2">
-          <button type="button" onClick={onClose} className="font-sans text-[11px] uppercase text-[#959597]">Close</button>
-          <button type="button" onClick={onApply} className="rounded-lg bg-[#3A3A3C] px-3 py-2 font-sans text-[11px] uppercase text-[#FDFDFF]">Apply filter</button>
+          <button type="button" onClick={onClose} className="font-sans text-[12px] uppercase text-[#71717B]">Close</button>
+          <button type="button" onClick={onApply} className="rounded-lg bg-[#3A3A3C] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">Apply filter</button>
         </div>
       </div>
     </div>
@@ -679,12 +682,12 @@ function WorkOrderFilter({
 function ChipGroup({ label, options, selected, onToggle }: { label: string; options: string[]; selected: string[]; onToggle: (value: string) => void }) {
   return (
     <div className="mt-4">
-      <p className="font-sans text-[10px] uppercase text-[#959597]">{label}</p>
+      <p className="font-sans text-[12px] uppercase text-[#71717B]">{label}</p>
       <div className="mt-2 flex flex-wrap gap-2">
         {options.map((option) => {
           const on = selected.includes(option);
           return (
-            <button key={option} type="button" onClick={() => onToggle(option)} className={cn("rounded-full px-3 py-1 font-sans text-[10px] uppercase", on ? "bg-white text-black" : "bg-[#1C1C1E] text-[#FDFDFF]")}>
+            <button key={option} type="button" onClick={() => onToggle(option)} className={cn("rounded-full px-3 py-1 font-sans text-[12px] uppercase", on ? "bg-white text-black" : "bg-[#18181B] text-[#E4E4E7]")}>
               {option}
             </button>
           );

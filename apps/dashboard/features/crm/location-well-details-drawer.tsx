@@ -34,10 +34,10 @@ function DetailRow({
 }) {
   return (
     <div className="flex items-start justify-between gap-4 py-2.5">
-      <span className="shrink-0 font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+      <span className="shrink-0 font-sans text-[12px] uppercase text-[#71717B]">
         {label}
       </span>
-      <div className="min-w-0 text-right font-sans text-[11px] uppercase tracking-[-0.02em] text-[#FDFDFF]">
+      <div className="min-w-0 text-right font-sans text-[12px] uppercase text-[#E4E4E7]">
         {children}
       </div>
     </div>
@@ -155,17 +155,17 @@ export function LocationWellDetailsDrawer({
         role="dialog"
         aria-modal="true"
         aria-label="Well Details"
-        className="fixed inset-y-0 right-0 z-[91] flex w-full max-w-[400px] flex-col border-l border-[#2D2D30] bg-[#0D0D0D] shadow-2xl"
+        className="fixed inset-y-0 right-0 z-[91] flex w-full max-w-[400px] flex-col border-l-[0.5px] border-[#27272A] bg-[#0D0D0D] shadow-2xl"
       >
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#2D2D30] px-5 py-4">
-          <h2 className="font-sans text-[12px] font-[510] uppercase leading-none tracking-[-0.02em] text-[#FDFDFF] md:text-[13px]">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b-[0.5px] border-[#27272A] px-5 py-4">
+          <h2 className="font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] md:text-[13px]">
             Well Details
           </h2>
           <button
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#FDFDFF] transition-colors hover:bg-white/5"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#E4E4E7] transition-colors hover:bg-[#27272A]"
           >
             <CloseIcon />
           </button>
@@ -175,11 +175,11 @@ export function LocationWellDetailsDrawer({
           {loading ? (
             <CrmTabLoadingState />
           ) : !detail ? (
-            <p className="font-sans text-[11px] uppercase text-[#959597]">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
               Well not found.
             </p>
           ) : (
-            <div className="divide-y divide-[#2D2D30]/80">
+            <div className="divide-y divide-[#27272A]/80">
               <DetailRow label="Well Name">{detail.name}</DetailRow>
               <DetailRow label="Status">
                 {statusPill(
@@ -228,10 +228,10 @@ export function LocationWellDetailsDrawer({
                 {route?.routeLabel ?? route?.code ?? "—"}
               </DetailRow>
               <div className="py-2.5">
-                <p className="font-sans text-[10px] uppercase tracking-[-0.02em] text-[#959597]">
+                <p className="font-sans text-[12px] uppercase text-[#71717B]">
                   Notes
                 </p>
-                <p className="mt-2 font-sans text-[11px] uppercase leading-relaxed tracking-[-0.02em] text-[#FDFDFF]">
+                <p className="mt-2 font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]">
                   {detail.accessNotes?.trim() || "No notes on file."}
                 </p>
               </div>
@@ -239,7 +239,7 @@ export function LocationWellDetailsDrawer({
           )}
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#2D2D30] px-5 py-4">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t-[0.5px] border-[#27272A] px-5 py-4">
           <DashboardToolbarButton onClick={onClose}>Close</DashboardToolbarButton>
           <div className="flex items-center gap-2">
             {locationId ? (
