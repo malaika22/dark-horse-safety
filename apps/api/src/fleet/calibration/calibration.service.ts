@@ -45,12 +45,6 @@ function calibrationStatusTone(status: FleetCalibrationStatus) {
   return 'success';
 }
 
-function calibrationPinScore(row: { status: FleetCalibrationStatus }) {
-  if (row.status === 'OVERDUE' || row.status === 'OUT_OF_SERVICE') return 0;
-  if (row.status === 'DUE_SOON') return 1;
-  return 99;
-}
-
 @Injectable()
 export class CalibrationService {
   constructor(private readonly prisma: PrismaService) {}
@@ -299,40 +293,42 @@ export class CalibrationService {
         : {}),
     };
 
-    const rows = await this.prisma.fleetCalibration.findMany({ where });
     const sort = (query.sort ?? 'nextDueAt').toLowerCase();
-    const mapped = rows.map((r) => this.mapRow(r));
-    mapped.sort((a, b) => {
-      const pin = calibrationPinScore(a) - calibrationPinScore(b);
-      if (pin !== 0) return pin;
-      if (sort === 'asset') return cmpField(a.assetLabel, b.assetLabel, dir);
-      if (sort === 'model') return cmpField(a.model, b.model, dir);
-      if (sort === 'status') return cmpField(a.status, b.status, dir);
-      if (sort === 'lastCal') return cmpField(a.lastCalAt, b.lastCalAt, dir);
-      return cmpField(a.nextDueAt, b.nextDueAt, dir);
-    });
-
-    const total = mapped.length;
+    const orderBy: Prisma.FleetCalibrationOrderByWithRelationInput =
+      sort === 'asset' ? { assetLabel: dir }
+      : sort === 'model' ? { model: dir }
+      : sort === 'status' ? { status: dir }
+      : sort === 'lastCal' ? { lastCalAt: dir }
+      : { nextDueAt: dir };
     const skip = (page - 1) * pageSize;
-    return { data: paginate(mapped.slice(skip, skip + pageSize), total, page, pageSize) };
+    const [total, rows] = await this.prisma.$transaction([
+      this.prisma.fleetCalibration.count({ where }),
+      this.prisma.fleetCalibration.findMany({ where, orderBy, skip, take: pageSize }),
+    ]);
+    return { data: paginate(rows.map((r) => this.mapRow(r)), total, page, pageSize) };
   }
 
   async kpi() {
     await this.ensureSeed();
-    const rows = await this.prisma.fleetCalibration.findMany({
-      where: { archivedAt: null },
-    });
-    const overdue = rows.filter((r) => r.status === 'OVERDUE').length;
-    const dueSoon = rows.filter((r) => r.status === 'DUE_SOON').length;
-    const outOfService = rows.filter((r) => r.status === 'OUT_OF_SERVICE').length;
-    const current = rows.filter((r) => r.status === 'CURRENT').length;
-    const nextDue = [...rows]
-      .filter((r) => r.status === 'DUE_SOON' || r.status === 'CURRENT')
-      .sort(
-        (a, b) =>
-          (a.nextDueAt?.getTime() ?? Infinity) -
-          (b.nextDueAt?.getTime() ?? Infinity),
-      )[0];
+    const [groups, nextDue] = await Promise.all([
+      this.prisma.fleetCalibration.groupBy({
+        by: ['status'],
+        where: { archivedAt: null },
+        _count: { _all: true },
+      }),
+      this.prisma.fleetCalibration.findFirst({
+        where: { archivedAt: null, status: { in: ['DUE_SOON', 'CURRENT'] } },
+        orderBy: { nextDueAt: 'asc' },
+        select: { assetCode: true, nextDueAt: true },
+      }),
+    ]);
+    const countOf = (status: FleetCalibrationStatus) =>
+      groups.find((row) => row.status === status)?._count._all ?? 0;
+    const overdue = countOf('OVERDUE');
+    const dueSoon = countOf('DUE_SOON');
+    const outOfService = countOf('OUT_OF_SERVICE');
+    const current = countOf('CURRENT');
+    const rowCount = groups.reduce((sum, row) => sum + row._count._all, 0);
     const nextDueHint = nextDue
       ? asciiSafe(`${nextDue.assetCode} - ${fmtShortDate(nextDue.nextDueAt)}`)
       : null;
@@ -368,7 +364,7 @@ export class CalibrationService {
         emptyHints: {
           OVERDUE: {
             title: 'ALL CALIBRATIONS ARE CURRENT.',
-            subtitle: `${current} OF ${rows.length} MONITORS ARE WITHIN SCHEDULE.${
+            subtitle: `${current} OF ${rowCount} MONITORS ARE WITHIN SCHEDULE.${
               nextDueHint ? ` NEXT DUE: ${nextDueHint}.` : ''
             }`,
             actionLabel: 'VIEW ALL CALIBRATIONS',
@@ -527,11 +523,22 @@ export class CalibrationService {
     status: FleetCalibrationStatus;
     frequencyDays: number;
   }) {
-    const [all, sameAsset, inspections, sensors, extras] = await Promise.all([
-      this.prisma.fleetCalibration.findMany({
-        where: { archivedAt: null },
-        orderBy: { nextDueAt: 'asc' },
-      }),
+    const [navTotal, navPrev, navNext, sameAsset, inspections, sensors, extras] = await Promise.all([
+      this.prisma.fleetCalibration.count({ where: { archivedAt: null } }),
+      row.nextDueAt
+        ? this.prisma.fleetCalibration.findFirst({
+            where: { archivedAt: null, nextDueAt: { lt: row.nextDueAt } },
+            orderBy: { nextDueAt: 'desc' },
+            select: { code: true },
+          })
+        : Promise.resolve(null),
+      row.nextDueAt
+        ? this.prisma.fleetCalibration.findFirst({
+            where: { archivedAt: null, nextDueAt: { gt: row.nextDueAt } },
+            orderBy: { nextDueAt: 'asc' },
+            select: { code: true },
+          })
+        : Promise.resolve(null),
       this.prisma.fleetCalibration.findMany({
         where: { archivedAt: null, assetCode: row.assetCode, id: { not: row.id } },
         orderBy: { lastCalAt: 'desc' },
@@ -545,7 +552,7 @@ export class CalibrationService {
       this.extraMap(),
     ]);
     const extra = extras.get(row.id) ?? {};
-    const index = all.findIndex((item) => item.id === row.id);
+    const index = navPrev ? 1 : 0;
     const previous = sameAsset.find(
       (item) => item.lastCalAt && row.lastCalAt && item.lastCalAt < row.lastCalAt,
     ) ?? sameAsset[0] ?? null;
@@ -588,9 +595,9 @@ export class CalibrationService {
         : null,
       nav: {
         index: index + 1,
-        total: all.length,
-        prevCode: index > 0 ? all[index - 1]?.code ?? null : null,
-        nextCode: index >= 0 && index < all.length - 1 ? all[index + 1]?.code ?? null : null,
+        total: navTotal,
+        prevCode: navPrev?.code ?? null,
+        nextCode: navNext?.code ?? null,
       },
     };
   }

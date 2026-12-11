@@ -163,17 +163,6 @@ function inspectionStatusTone(status: FleetInspectionStatus) {
   return 'muted';
 }
 
-function inspectionPinScore(row: {
-  result: FleetInspectionResult;
-  status: FleetInspectionStatus;
-}) {
-  if (row.result === 'FAILED') return 0;
-  if (row.status === 'EXPIRED' || row.status === 'MISSING') return 1;
-  if (row.status === 'NEEDS_REVIEW' && row.result === 'NOT_DONE') return 2;
-  if (row.status === 'REPAIR_RAISED') return 3;
-  return 99;
-}
-
 @Injectable()
 export class InspectionsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -688,42 +677,45 @@ export class InspectionsService {
         : {}),
     };
 
-    const rows = await this.prisma.fleetInspection.findMany({ where });
     const sort = (query.sort ?? 'dueAt').toLowerCase();
-    const mapped = rows.map((r) => this.mapRow(r));
-    mapped.sort((a, b) => {
-      const pin = inspectionPinScore(a) - inspectionPinScore(b);
-      if (pin !== 0) return pin;
-      if (sort === 'asset') return cmpField(a.assetLabel, b.assetLabel, dir);
-      if (sort === 'inspector')
-        return cmpField(a.inspectorName, b.inspectorName, dir);
-      if (sort === 'result') return cmpField(a.result, b.result, dir);
-      if (sort === 'status') return cmpField(a.status, b.status, dir);
-      if (sort === 'inspected')
-        return cmpField(a.inspectedAt, b.inspectedAt, dir);
-      return cmpField(a.dueAt, b.dueAt, dir);
-    });
-
-    const total = mapped.length;
+    const orderBy: Prisma.FleetInspectionOrderByWithRelationInput =
+      sort === 'asset' ? { assetLabel: dir }
+      : sort === 'inspector' ? { inspectorName: dir }
+      : sort === 'result' ? { result: dir }
+      : sort === 'status' ? { status: dir }
+      : sort === 'inspected' ? { inspectedAt: dir }
+      : { dueAt: dir };
     const skip = (page - 1) * pageSize;
-    return { data: paginate(mapped.slice(skip, skip + pageSize), total, page, pageSize) };
+    const [total, rows] = await this.prisma.$transaction([
+      this.prisma.fleetInspection.count({ where }),
+      this.prisma.fleetInspection.findMany({ where, orderBy, skip, take: pageSize }),
+    ]);
+    return { data: paginate(rows.map((r) => this.mapRow(r)), total, page, pageSize) };
   }
 
   async kpi() {
     await this.ensureSeed();
-    const rows = await this.prisma.fleetInspection.findMany({
-      where: { archivedAt: null, parentInspectionId: null },
-    });
-    const complete = rows.filter(
-      (r) => r.status === 'COMPLETE' || r.status === 'REVIEWED',
-    ).length;
-    const needsReview = rows.filter((r) => r.status === 'NEEDS_REVIEW').length;
-    const expired = rows.filter((r) => r.status === 'EXPIRED').length;
-    const missing = rows.filter((r) => r.status === 'MISSING').length;
-    const total = Math.max(rows.length, 1);
-    const nextDue = [...rows]
-      .filter((r) => r.dueAt && r.dueAt.getTime() >= Date.now())
-      .sort((a, b) => (a.dueAt!.getTime() - b.dueAt!.getTime()))[0];
+    const where = { archivedAt: null, parentInspectionId: null };
+    const [groups, nextDue] = await Promise.all([
+      this.prisma.fleetInspection.groupBy({
+        by: ['status'],
+        where,
+        _count: { _all: true },
+      }),
+      this.prisma.fleetInspection.findFirst({
+        where: { ...where, dueAt: { gte: new Date() } },
+        orderBy: { dueAt: 'asc' },
+        select: { parentTruck: true, assetLabel: true, type: true, dueAt: true },
+      }),
+    ]);
+    const countOf = (status: FleetInspectionStatus) =>
+      groups.find((row) => row.status === status)?._count._all ?? 0;
+    const complete = countOf('COMPLETE') + countOf('REVIEWED');
+    const needsReview = countOf('NEEDS_REVIEW');
+    const expired = countOf('EXPIRED');
+    const missing = countOf('MISSING');
+    const rowCount = groups.reduce((sum, row) => sum + row._count._all, 0);
+    const total = Math.max(rowCount, 1);
     const nextDueHint = nextDue
       ? asciiSafe(
           `${nextDue.parentTruck ?? nextDue.assetLabel} ${nextDue.type ?? 'INSPECTION'} - ${fmtShortDate(nextDue.dueAt)}`,
@@ -736,7 +728,7 @@ export class InspectionsService {
           {
             title: 'Complete',
             value: String(complete),
-            meta: `${Math.round((complete / total) * 100)}% OF ${rows.length} TOTAL`,
+            meta: `${Math.round((complete / total) * 100)}% OF ${rowCount} TOTAL`,
             filterKey: 'COMPLETE',
           },
           {
@@ -878,7 +870,8 @@ export class InspectionsService {
     const row = await this.findInspection(id);
     const mapped = this.mapRow(row);
 
-    const [correctiveActions, linkedRepair, reInspection, siblingIds] =
+    const navWhere = { archivedAt: null, parentInspectionId: null };
+    const [correctiveActions, linkedRepair, reInspection, navTotal, navPrev, navNext] =
       await Promise.all([
         this.prisma.fleetCorrectiveAction.findMany({
           where: { inspectionId: row.id },
@@ -902,23 +895,25 @@ export class InspectionsService {
               where: { id: row.reInspectionId, archivedAt: null },
             })
           : Promise.resolve(null),
-        this.prisma.fleetInspection.findMany({
-          where: { archivedAt: null, parentInspectionId: null },
-          select: { id: true, result: true, inspectedAt: true },
-          orderBy: [{ inspectedAt: 'desc' }],
-        }),
+        this.prisma.fleetInspection.count({ where: navWhere }),
+        row.inspectedAt
+          ? this.prisma.fleetInspection.findFirst({
+              where: { ...navWhere, inspectedAt: { gt: row.inspectedAt } },
+              orderBy: { inspectedAt: 'asc' },
+              select: { id: true },
+            })
+          : Promise.resolve(null),
+        row.inspectedAt
+          ? this.prisma.fleetInspection.findFirst({
+              where: { ...navWhere, inspectedAt: { lt: row.inspectedAt } },
+              orderBy: { inspectedAt: 'desc' },
+              select: { id: true },
+            })
+          : Promise.resolve(null),
       ]);
 
-    const ordered = [...siblingIds].sort((a, b) => {
-      const pin =
-        (a.result === 'FAILED' ? 0 : 1) - (b.result === 'FAILED' ? 0 : 1);
-      if (pin !== 0) return pin;
-      return (b.inspectedAt?.getTime() ?? 0) - (a.inspectedAt?.getTime() ?? 0);
-    });
-    const index = ordered.findIndex((r) => r.id === row.id);
-    const prevId = index > 0 ? ordered[index - 1]!.id : null;
-    const nextId =
-      index >= 0 && index < ordered.length - 1 ? ordered[index + 1]!.id : null;
+    const prevId = navPrev?.id ?? null;
+    const nextId = navNext?.id ?? null;
 
     return {
       data: {
@@ -957,11 +952,11 @@ export class InspectionsService {
           : null,
         correctiveActionRaised: correctiveActions.length > 0,
         nav: {
-          index: index >= 0 ? index + 1 : 1,
-          total: ordered.length,
+          index: 1,
+          total: navTotal,
           prevId,
           nextId,
-          orderLabel: 'ORDERED BY DATE - FAILURES FIRST',
+          orderLabel: 'ORDERED BY DATE',
         },
         nextCode: `INS-${String((await this.prisma.fleetInspection.count()) + 1).padStart(4, '0')}`,
         lockedFields: [

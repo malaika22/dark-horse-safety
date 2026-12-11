@@ -71,14 +71,39 @@ export class AssetsService {
   async catalog() {
     await ensureUnaccountedTable(this.prisma);
     const [calibrations, inspections, repairs, missing] = await Promise.all([
-      this.prisma.fleetCalibration.findMany({
-        where: { archivedAt: null },
-        orderBy: { updatedAt: 'desc' },
-      }),
-      this.prisma.fleetInspection.findMany({
-        where: { archivedAt: null },
-        orderBy: { inspectedAt: 'desc' },
-      }),
+      this.prisma.$queryRaw<
+        Array<{
+          id: string;
+          assetCode: string;
+          assetLabel: string | null;
+          model: string;
+          parentTruck: string | null;
+          status: string;
+          nextDueAt: Date | null;
+        }>
+      >`
+        SELECT DISTINCT ON ("assetCode")
+          id, "assetCode", "assetLabel", model, "parentTruck", status::text AS status, "nextDueAt"
+        FROM "FleetCalibration"
+        WHERE "archivedAt" IS NULL
+        ORDER BY "assetCode", "updatedAt" DESC
+      `,
+      this.prisma.$queryRaw<
+        Array<{
+          id: string;
+          assetCode: string;
+          assetLabel: string;
+          parentTruck: string | null;
+          result: string;
+          flags: { outOfService?: boolean } | null;
+        }>
+      >`
+        SELECT DISTINCT ON ("assetCode")
+          id, "assetCode", "assetLabel", "parentTruck", result::text AS result, flags
+        FROM "FleetInspection"
+        WHERE "archivedAt" IS NULL
+        ORDER BY "assetCode", "inspectedAt" DESC NULLS LAST
+      `,
       this.prisma.fleetRepairRequest.findMany({
         where: { archivedAt: null, status: { notIn: ['CLOSED', 'CANCELLED'] } },
         orderBy: { reportedAt: 'desc' },

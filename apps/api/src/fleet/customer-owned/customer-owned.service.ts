@@ -31,13 +31,6 @@ function customerOwnedStatusTone(status: CustomerOwnedStatus) {
   return 'success';
 }
 
-function customerOwnedPinScore(row: { status: CustomerOwnedStatus }) {
-  if (row.status === 'OVERDUE') return 0;
-  if (row.status === 'NEEDS_REVIEW') return 1;
-  if (row.status === 'EXPIRING') return 2;
-  return 99;
-}
-
 @Injectable()
 export class CustomerOwnedService {
   constructor(private readonly prisma: PrismaService) {}
@@ -384,36 +377,49 @@ export class CustomerOwnedService {
         : {}),
     };
 
-    const rows = await this.prisma.customerOwnedEquipment.findMany({ where });
-    const extras = await this.extraMap(rows.map((row) => row.id));
     const sort = (query.sort ?? 'nextDueAt').toLowerCase();
-    const mapped = rows.map((r) => this.mapRow(r, extras.get(r.id)));
-    mapped.sort((a, b) => {
-      const pin = customerOwnedPinScore(a) - customerOwnedPinScore(b);
-      if (pin !== 0) return pin;
-      if (sort === 'customer')
-        return cmpField(a.customerName, b.customerName, dir);
-      if (sort === 'asset') return cmpField(a.description, b.description, dir);
-      if (sort === 'status') return cmpField(a.status, b.status, dir);
-      if (sort === 'lastInspection')
-        return cmpField(a.lastInspectionAt, b.lastInspectionAt, dir);
-      return cmpField(a.nextDueAt, b.nextDueAt, dir);
-    });
-
-    const total = mapped.length;
+    const orderBy: Prisma.CustomerOwnedEquipmentOrderByWithRelationInput =
+      sort === 'customer' ? { customerName: dir }
+      : sort === 'asset' ? { description: dir }
+      : sort === 'status' ? { status: dir }
+      : sort === 'lastInspection' ? { lastInspectionAt: dir }
+      : { nextDueAt: dir };
     const skip = (page - 1) * pageSize;
-    return { data: paginate(mapped.slice(skip, skip + pageSize), total, page, pageSize) };
+    const [total, rows] = await this.prisma.$transaction([
+      this.prisma.customerOwnedEquipment.count({ where }),
+      this.prisma.customerOwnedEquipment.findMany({ where, orderBy, skip, take: pageSize }),
+    ]);
+    const extras = await this.extraMap(rows.map((row) => row.id));
+    return {
+      data: paginate(
+        rows.map((r) => this.mapRow(r, extras.get(r.id))),
+        total,
+        page,
+        pageSize,
+      ),
+    };
   }
 
   async kpi() {
     await this.ensureSeed();
-    const rows = await this.prisma.customerOwnedEquipment.findMany({
-      where: { archivedAt: null },
-    });
-    const overdue = rows.filter((r) => r.status === 'OVERDUE').length;
-    const expiring = rows.filter((r) => r.status === 'EXPIRING').length;
-    const needsReview = rows.filter((r) => r.status === 'NEEDS_REVIEW').length;
-    const customers = new Set(rows.map((r) => r.customerName)).size;
+    const [groups, customers] = await Promise.all([
+      this.prisma.customerOwnedEquipment.groupBy({
+        by: ['status'],
+        where: { archivedAt: null },
+        _count: { _all: true },
+      }),
+      this.prisma.customerOwnedEquipment.findMany({
+        where: { archivedAt: null },
+        distinct: ['customerName'],
+        select: { customerName: true },
+      }),
+    ]);
+    const countOf = (status: CustomerOwnedStatus) =>
+      groups.find((row) => row.status === status)?._count._all ?? 0;
+    const overdue = countOf('OVERDUE');
+    const expiring = countOf('EXPIRING');
+    const needsReview = countOf('NEEDS_REVIEW');
+    const assetCount = groups.reduce((sum, row) => sum + row._count._all, 0);
 
     return {
       data: {
@@ -435,8 +441,8 @@ export class CustomerOwnedService {
           },
           {
             title: 'Customers',
-            value: String(customers),
-            meta: `${rows.length} REGISTERED ASSETS`,
+            value: String(customers.length),
+            meta: `${assetCount} REGISTERED ASSETS`,
           },
         ],
       },

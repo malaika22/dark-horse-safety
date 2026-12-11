@@ -129,7 +129,7 @@ export class PayrollReviewService {
 
     const [employees, entries, timeOff, editRequests] = await Promise.all([
       this.prisma.employee.findMany({
-        where: { archivedAt: null },
+        where: { archivedAt: null, NOT: { code: { startsWith: 'EXT-' } } },
         select: {
           id: true,
           code: true,

@@ -64,10 +64,16 @@ export class FleetDashboardService {
     const [
       trucks,
       openRepairs,
-      calibrations,
-      inspections,
-      customerOwned,
       closedRepairs,
+      calibGroups,
+      failedInspCount,
+      needsReviewInspCount,
+      customerOwnedTotal,
+      customerNeedsReview,
+      failedInsp,
+      passInsp,
+      dueSoonCalib,
+      overdueCalib,
     ] = await Promise.all([
       this.prisma.employee.findMany({
         where: {
@@ -92,23 +98,49 @@ export class FleetDashboardService {
         orderBy: [{ priority: 'asc' }, { reportedAt: 'desc' }],
         take: 8,
       }),
-      this.prisma.fleetCalibration.findMany({
-        where: { archivedAt: null },
-        orderBy: { nextDueAt: 'asc' },
-      }),
-      this.prisma.fleetInspection.findMany({
-        where: { archivedAt: null },
-        orderBy: { updatedAt: 'desc' },
-      }),
-      this.prisma.customerOwnedEquipment.findMany({
-        where: { archivedAt: null },
-      }),
       this.prisma.fleetRepairRequest.findMany({
         where: { archivedAt: null, status: 'CLOSED' },
         orderBy: { updatedAt: 'desc' },
         take: 6,
       }),
+      this.prisma.fleetCalibration.groupBy({
+        by: ['status'],
+        where: { archivedAt: null },
+        _count: { _all: true },
+      }),
+      this.prisma.fleetInspection.count({
+        where: { archivedAt: null, result: 'FAILED' },
+      }),
+      this.prisma.fleetInspection.count({
+        where: { archivedAt: null, status: { in: ['NEEDS_REVIEW', 'EXPIRED'] } },
+      }),
+      this.prisma.customerOwnedEquipment.count({ where: { archivedAt: null } }),
+      this.prisma.customerOwnedEquipment.count({
+        where: { archivedAt: null, status: 'NEEDS_REVIEW' },
+      }),
+      this.prisma.fleetInspection.findMany({
+        where: { archivedAt: null, result: 'FAILED' },
+        orderBy: { updatedAt: 'desc' },
+        take: 30,
+      }),
+      this.prisma.fleetInspection.findMany({
+        where: { archivedAt: null, result: 'PASS' },
+        orderBy: { updatedAt: 'desc' },
+        take: 2,
+      }),
+      this.prisma.fleetCalibration.findMany({
+        where: { archivedAt: null, status: { in: ['DUE_SOON', 'OVERDUE'] } },
+        orderBy: { nextDueAt: 'asc' },
+        take: 5,
+      }),
+      this.prisma.fleetCalibration.findMany({
+        where: { archivedAt: null, status: 'OVERDUE' },
+        select: { parentTruck: true },
+        take: 40,
+      }),
     ]);
+    const calibCount = (status: string) =>
+      calibGroups.find((row) => row.status === status)?._count._all ?? 0;
 
     const uniqueTrucks = new Map<string, (typeof trucks)[0]>();
     for (const t of trucks) {
@@ -117,28 +149,19 @@ export class FleetDashboardService {
     }
     const truckList = [...uniqueTrucks.entries()];
 
-    const expiredCalib = calibrations.filter((c) => c.status === 'OVERDUE');
-    const dueSoonCalib = calibrations.filter(
-      (c) => c.status === 'DUE_SOON' || c.status === 'OVERDUE',
-    );
-    const failedInsp = inspections.filter((i) => i.result === 'FAILED');
-    const needsReviewInsp = inspections.filter(
-      (i) => i.status === 'NEEDS_REVIEW' || i.status === 'EXPIRED',
-    );
-    const oosCalib = calibrations.filter((c) => c.status === 'OUT_OF_SERVICE');
-
-    const assetsReady = calibrations.filter((c) => c.status === 'CURRENT').length;
-    const assetsNeedReview =
-      needsReviewInsp.length +
-      customerOwned.filter((c) => c.status === 'NEEDS_REVIEW').length;
+    const expiredCalibCount = calibCount('OVERDUE');
+    const oosCalibCount = calibCount('OUT_OF_SERVICE');
+    const assetsReady = calibCount('CURRENT');
+    const calibTotal = calibGroups.reduce((sum, row) => sum + row._count._all, 0);
+    const assetsNeedReview = needsReviewInspCount + customerNeedsReview;
     const trucksReady = Math.max(
       0,
-      truckList.length - Math.min(truckList.length, needsReviewInsp.length),
+      truckList.length - Math.min(truckList.length, needsReviewInspCount),
     );
     const checkedOut = Math.min(5, Math.max(1, Math.floor(truckList.length / 3)));
     const lowConsumables = Math.max(
       2,
-      Math.min(4, expiredCalib.length + openRepairs.length),
+      Math.min(4, expiredCalibCount + openRepairs.length),
     );
 
     const stats = [
@@ -156,7 +179,7 @@ export class FleetDashboardService {
       },
       {
         title: 'Need Review',
-        value: String(needsReviewInsp.length),
+        value: String(needsReviewInspCount),
         meta: 'FLAGS OPEN',
         icon: 'time',
       },
@@ -168,13 +191,13 @@ export class FleetDashboardService {
       },
       {
         title: 'Assets',
-        value: String(Math.max(calibrations.length, customerOwned.length)),
+        value: String(Math.max(calibTotal, customerOwnedTotal)),
         meta: 'TRACKED UNITS',
         icon: 'time',
       },
       {
         title: 'Expired Calib',
-        value: String(expiredCalib.length),
+        value: String(expiredCalibCount),
         meta: 'OVERDUE',
         icon: 'time',
       },
@@ -186,7 +209,7 @@ export class FleetDashboardService {
       },
       {
         title: 'Failed Insp',
-        value: String(failedInsp.length),
+        value: String(failedInspCount),
         meta: 'NEEDS ACTION',
         icon: 'time',
       },
@@ -238,8 +261,8 @@ export class FleetDashboardService {
     });
 
     const failedInspectionItems = [
-      ...failedInsp,
-      ...inspections.filter((i) => i.result === 'PASS').slice(0, 2),
+      ...failedInsp.slice(0, 5),
+      ...passInsp,
     ]
       .slice(0, 5)
       .map((i) => ({
@@ -266,7 +289,7 @@ export class FleetDashboardService {
       const failedOnTruck = failedInsp.filter(
         (i) => (i.parentTruck ?? '').toUpperCase() === truck,
       ).length;
-      const calibOnTruck = expiredCalib.filter(
+      const calibOnTruck = overdueCalib.filter(
         (c) => (c.parentTruck ?? '').toUpperCase() === truck,
       ).length;
       const penalty = openOnTruck * 8 + failedOnTruck * 12 + calibOnTruck * 10;
@@ -350,7 +373,7 @@ export class FleetDashboardService {
       {
         id: 'oos',
         label: 'Out of Service',
-        value: String(oosCalib.length),
+        value: String(oosCalibCount),
         badge: 'OOS',
         tone: 'error',
       },
