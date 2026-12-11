@@ -46,14 +46,15 @@ export function BusinessRulesPage() {
   }, [load]);
 
   const columns: DashboardDataTableColumn<BusinessRule>[] = [
-    { id: "area", header: "Rule area", cell: (row) => row.area },
-    { id: "source", header: "Source", cell: (row) => row.source },
-    { id: "applies", header: "Applies to", cell: (row) => row.appliesTo },
-    { id: "enforcement", header: "Enforcement", cell: (row) => row.enforcement },
-    { id: "owner", header: "Owner", cell: (row) => row.owner },
+    { id: "area", header: "Rule area", className: "w-[18%]", cell: (row) => row.area },
+    { id: "source", header: "Source", className: "w-[14%]", cell: (row) => row.source },
+    { id: "applies", header: "Applies to", className: "w-[20%]", cell: (row) => row.appliesTo },
+    { id: "enforcement", header: "Enforcement", className: "w-[16%]", cell: (row) => row.enforcement },
+    { id: "owner", header: "Owner", className: "w-[16%]", cell: (row) => row.owner },
     {
       id: "status",
       header: "Status",
+      className: "w-[16%]",
       cell: (row) => (
         <span className={row.status === "REVIEW" ? "text-[#CAC897]" : "text-[#22C55E]"}>{row.statusLabel}</span>
       ),
@@ -94,6 +95,7 @@ export function BusinessRulesPage() {
           columns={columns}
           rows={items}
           getRowId={(row) => row.id}
+          fixedLayout
           embedded
           emptyMessage="No rules match these filters."
           onRowClick={(row) => {

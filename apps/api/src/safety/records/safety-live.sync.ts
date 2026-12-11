@@ -34,9 +34,9 @@ export class SafetyLiveSync implements OnModuleInit {
   async onModuleInit() {
     try {
       const [incidents, observations, audits, documents, permits, mobile] = await Promise.all([
-        this.payloads('incident', 200),
-        this.payloads('bbs', 500),
-        this.payloads('audit', 100),
+        this.payloads('incident', 500),
+        this.payloads('bbs', 1000),
+        this.payloads('audit', 200),
         this.compliance(),
         this.permitsFromWorkOrders(),
         this.mobilePermits(),
@@ -75,13 +75,13 @@ export class SafetyLiveSync implements OnModuleInit {
       SELECT payload FROM "HandoffRecord"
       WHERE dataset = 'air_report'
       ORDER BY COALESCE(payload->>'date', '') DESC
-      LIMIT 200
+      LIMIT 5000
     `;
     const gear = await this.prisma.$queryRaw<Array<{ payload: unknown }>>`
       SELECT payload FROM "HandoffRecord"
       WHERE dataset = 'equipment_inspection'
       ORDER BY COALESCE(payload->>'date', '') DESC
-      LIMIT 200
+      LIMIT 5000
     `;
     return [
       ...air.map((row) => mapAir(asRecord(row.payload))),
@@ -107,7 +107,7 @@ export class SafetyLiveSync implements OnModuleInit {
           OR (jsonb_typeof(payload->'ptw_forms') = 'array' AND jsonb_array_length(payload->'ptw_forms') > 0)
         )
       ORDER BY COALESCE(payload->>'job_date', '') DESC
-      LIMIT 250
+      LIMIT 4000
     `;
     const permits: PermitRecord[] = [];
     for (const row of rows) {
@@ -139,7 +139,7 @@ export class SafetyLiveSync implements OnModuleInit {
       },
       include: { form: { select: { title: true, code: true } } },
       orderBy: { submittedAt: 'desc' },
-      take: 100,
+      take: 8000,
     });
     return rows.map((row) => {
       const title = `${row.form.title} ${row.form.code}`.toUpperCase();

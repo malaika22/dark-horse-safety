@@ -537,7 +537,9 @@ export class EmployeesService {
   }
 
   private where(query: EmployeeQueryDto): Prisma.EmployeeWhereInput {
-    const and: Prisma.EmployeeWhereInput[] = [{ archivedAt: null }];
+    const and: Prisma.EmployeeWhereInput[] = [
+      { archivedAt: null, NOT: { code: { startsWith: 'EXT-' } } },
+    ];
 
     if (query.q?.trim()) {
       const q = query.q.trim();
@@ -623,17 +625,18 @@ export class EmployeesService {
     const [active, newThisMonth, hoursAgg, pendingEdits, timeOff, trainingFlags] =
       await this.prisma.$transaction([
         this.prisma.employee.count({
-          where: { archivedAt: null, status: EmployeeStatus.ACTIVE },
+          where: { archivedAt: null, status: EmployeeStatus.ACTIVE, NOT: { code: { startsWith: 'EXT-' } } },
         }),
         this.prisma.employee.count({
           where: {
             archivedAt: null,
             status: EmployeeStatus.ACTIVE,
             createdAt: { gte: monthStart },
+            NOT: { code: { startsWith: 'EXT-' } },
           },
         }),
         this.prisma.employee.aggregate({
-          where: { archivedAt: null },
+          where: { archivedAt: null, NOT: { code: { startsWith: 'EXT-' } } },
           _sum: { hoursThisCycle: true },
           _avg: { hoursThisCycle: true },
           _count: true,

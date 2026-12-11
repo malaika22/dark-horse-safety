@@ -2,12 +2,14 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { cn } from "@dark-horse-safety/ui";
+import { useRouter } from "next/navigation";
+import { cn, DashboardDataTable, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type SyncIncident } from "@/lib/settings-api";
 import { fieldClass, SettingsPanel, settingsPageClass } from "./settings-frame";
 
 export function MobileSyncErrorPage({ code }: { code: string }) {
+  const router = useRouter();
   const [incident, setIncident] = React.useState<SyncIncident | null>(null);
   const [advanced, setAdvanced] = React.useState(false);
   const [reason, setReason] = React.useState("");
@@ -125,17 +127,14 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
           <SettingsPanel className="p-5">
             <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">Error cases · mobile sync</p>
             <div className="mt-3">
-              {incident.cases.map((item) => {
-                const current = item.code === incident.code;
-                return (
-                  <Link key={item.code} href={`/settings/mobile-sync/errors/${item.code}`} className={cn("grid grid-cols-[90px_1fr_1.2fr_90px] gap-2 border-t-[0.5px] border-[#27272A] px-2 py-3", current && "bg-white/[0.04]")}>
-                    <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{item.code}</span>
-                    <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{item.title}</span>
-                    <span className="font-sans text-[12px] uppercase text-[#71717B]">{item.guidance}</span>
-                    <span className="text-right font-sans text-[12px] uppercase text-[#7DD3FC]">{current ? "This error" : ""}</span>
-                  </Link>
-                );
-              })}
+              <DashboardDataTable
+                embedded
+                fixedLayout
+                columns={caseColumns(incident.code)}
+                rows={incident.cases}
+                getRowId={(item) => item.code}
+                onRowClick={(item) => router.push(`/settings/mobile-sync/errors/${item.code}`)}
+              />
             </div>
           </SettingsPanel>
         </div>
@@ -198,6 +197,13 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
     </div>
   );
 }
+
+const caseColumns = (currentCode: string): DashboardDataTableColumn<{ code: string; title: string; guidance: string }>[] => [
+  { id: "code", header: "Code", className: "w-[14%]", cell: (item) => item.code },
+  { id: "title", header: "Title", className: "w-[28%]", cell: (item) => item.title },
+  { id: "guidance", header: "Guidance", className: "w-[42%]", cell: (item) => item.guidance },
+  { id: "current", header: "", className: "w-[16%]", align: "right", cell: (item) => item.code === currentCode ? <span className="text-[#7DD3FC]">This error</span> : "" },
+];
 
 function Detail({ label, value, danger, href, onClick }: { label: string; value: string; danger?: boolean; href?: string; onClick?: () => void }) {
   const text = href ? (

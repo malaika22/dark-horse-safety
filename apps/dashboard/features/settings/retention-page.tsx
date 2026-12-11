@@ -61,18 +61,20 @@ export function RetentionPage() {
   }
 
   const columns: DashboardDataTableColumn<RetentionClass>[] = [
-    { id: "class", header: "Record class", cell: (row) => row.recordClass },
+    { id: "class", header: "Record class", className: "w-[20%]", cell: (row) => row.recordClass },
     {
       id: "period",
       header: "Proposed period",
+      className: "w-[16%]",
       cell: (row) => <span className={row.periodTone === "floor" ? "text-[#CAC897]" : undefined}>{row.proposedPeriod}</span>,
     },
-    { id: "after", header: "After expiry", cell: (row) => row.afterExpiry },
-    { id: "hold", header: "Legal hold", cell: (row) => <span className={row.locked ? "text-[#22C55E]" : undefined}>{row.legalHold}</span> },
-    { id: "owner", header: "Owner", cell: (row) => row.owner },
+    { id: "after", header: "After expiry", className: "w-[18%]", cell: (row) => row.afterExpiry },
+    { id: "hold", header: "Legal hold", className: "w-[16%]", cell: (row) => <span className={row.locked ? "text-[#22C55E]" : undefined}>{row.legalHold}</span> },
+    { id: "owner", header: "Owner", className: "w-[18%]", cell: (row) => row.owner },
     {
       id: "edit",
       header: "Edit",
+      className: "w-[12%]",
       cell: (row) => row.locked ? <span className="text-[#CAC897]">Locked</span> : (
         <button type="button" className="uppercase text-[#E4E4E7]" onClick={() => setEditing(row)}>Edit</button>
       ),
@@ -86,7 +88,7 @@ export function RetentionPage() {
         <p className="mt-2 font-sans text-[13px] text-[#71717B]">{note}</p>
       </SettingsPanel>
       <SettingsPanel className="p-4">
-        <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} embedded emptyMessage="No retention classes." />
+        <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} fixedLayout embedded emptyMessage="No retention classes." />
       </SettingsPanel>
       {editing ? (
         <SettingsPanel className="grid gap-3 p-5 sm:grid-cols-2">

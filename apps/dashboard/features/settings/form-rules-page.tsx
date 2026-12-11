@@ -48,6 +48,7 @@ export function FormRulesPage() {
         <button type="button" onClick={() => setWindows(WINDOWS)} className="font-sans text-[12px] uppercase text-[#71717B]">× Clear all</button>
       </div>
       <DashboardDataTable
+        fixedLayout
         columns={columns}
         rows={items}
         getRowId={(row) => row.id}
@@ -58,12 +59,12 @@ export function FormRulesPage() {
 }
 
 const columns: DashboardDataTableColumn<FormRule>[] = [
-  { id: "name", header: "Rule name", cell: (row) => row.name },
-  { id: "applies", header: "Applies to", cell: (row) => row.appliesTo },
+  { id: "name", header: "Rule name", className: "w-[16%]", cell: (row) => row.name },
+  { id: "applies", header: "Applies to", className: "w-[16%]", cell: (row) => row.appliesTo },
   {
     id: "forms",
     header: "Required forms",
-    className: "min-w-[220px]",
+    className: "w-[24%]",
     cell: (row) => (
       <div className="flex flex-nowrap gap-1">
         {row.forms.split(",").filter((form) => form.trim()).map((form) => (
@@ -72,8 +73,8 @@ const columns: DashboardDataTableColumn<FormRule>[] = [
       </div>
     ),
   },
-  { id: "payroll", header: "Payroll bloc", cell: (row) => <SettingsStatusBadge value={row.payrollBloc} /> },
-  { id: "billing", header: "Billing", cell: (row) => <SettingsStatusBadge value={row.billing} /> },
-  { id: "active", header: "Active", cell: (row) => <SettingsStatusBadge value={row.active} /> },
-  { id: "updated", header: "Updated", cell: (row) => row.updatedLabel },
+  { id: "payroll", header: "Payroll bloc", className: "w-[10%]", cell: (row) => <SettingsStatusBadge value={row.payrollBloc} /> },
+  { id: "billing", header: "Billing", className: "w-[10%]", cell: (row) => <SettingsStatusBadge value={row.billing} /> },
+  { id: "active", header: "Active", className: "w-[12%]", cell: (row) => <SettingsStatusBadge value={row.active} /> },
+  { id: "updated", header: "Updated", className: "w-[12%]", cell: (row) => row.updatedLabel },
 ];

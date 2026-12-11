@@ -38,11 +38,11 @@ export function RecipientsPage() {
     editing ? <input className={fieldClass} value={row[key]} onChange={(event) => update(row.id, key, event.target.value)} /> : row[key];
 
   const columns: DashboardDataTableColumn<NotificationRecipient>[] = [
-    { id: "event", header: "Event", cell: (row) => row.event },
-    { id: "primary", header: "Primary", cell: (row) => cell(row, "primary") },
-    { id: "cc", header: "CC / escalate", cell: (row) => cell(row, "ccEscalate") },
-    { id: "channel", header: "Channel", cell: (row) => cell(row, "channel") },
-    { id: "trigger", header: "Trigger", cell: (row) => cell(row, "trigger") },
+    { id: "event", header: "Event", className: "w-[20%]", cell: (row) => row.event },
+    { id: "primary", header: "Primary", className: "w-[20%]", cell: (row) => cell(row, "primary") },
+    { id: "cc", header: "CC / escalate", className: "w-[20%]", cell: (row) => cell(row, "ccEscalate") },
+    { id: "channel", header: "Channel", className: "w-[20%]", cell: (row) => cell(row, "channel") },
+    { id: "trigger", header: "Trigger", className: "w-[20%]", cell: (row) => cell(row, "trigger") },
   ];
 
   return (
@@ -52,7 +52,7 @@ export function RecipientsPage() {
         <p className="mt-2 font-sans text-[13px] text-[#71717B]">Customer-specific recipients override these defaults and are shown in the customer record.</p>
       </SettingsPanel>
       <SettingsPanel className="p-4">
-        <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} embedded emptyMessage="No recipient routes." />
+        <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} fixedLayout embedded emptyMessage="No recipient routes." />
       </SettingsPanel>
       <SettingsPanel className="flex flex-wrap items-center justify-between gap-3 p-5">
         <div>

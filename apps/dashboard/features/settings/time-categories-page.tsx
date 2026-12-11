@@ -140,61 +140,89 @@ export function TimeCategoriesPage() {
             + Add category
           </button>
         </div>
-        <div className="grid grid-cols-[1.4fr_90px_90px_120px_140px_72px] gap-2 border-y-[0.5px] border-[#27272A] px-5 py-2 font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">
-          <span>Category</span>
-          <span>Paid</span>
-          <span>Billable</span>
-          <span>Counts to OT</span>
-          <span>Payroll code</span>
-          <span />
-        </div>
-        {adding ? <Editor draft={draft} setDraft={setDraft} onCancel={() => setAdding(false)} onSave={() => void save()} /> : null}
-        {items.map((row) => (
-          <div key={row.id}>
-            <div
-              draggable
-              onDragStart={() => {
-                dragId.current = row.id;
-              }}
-              onDragOver={(event) => event.preventDefault()}
-              onDrop={() => void dropOn(row.id)}
-              onClick={() => beginEdit(row)}
-              className="grid cursor-pointer grid-cols-[1.4fr_90px_90px_120px_140px_72px] items-center gap-2 border-b-[0.5px] border-[#27272A] px-5 py-3 hover:bg-white/[0.03]"
-            >
-              <div className="flex items-center gap-3">
-                <span className="text-[#6E6E73]">⋮⋮</span>
-                <div>
-                  <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">{row.name}</p>
-                  <p className="font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">{row.entryCount} entries</p>
-                </div>
-              </div>
-              <Dot on={row.paid} />
-              <Dot on={row.billable} />
-              <Dot on={row.countsToOt} />
-              <DashboardBadge variant="offline">{row.payrollCode}</DashboardBadge>
-              <div className="relative flex justify-end gap-2" onClick={(event) => event.stopPropagation()}>
-                <button type="button" aria-label={`Edit ${row.name}`} onClick={() => beginEdit(row)} className="text-[#E4E4E7]">✎</button>
-                <button
-                  type="button"
-                  aria-label={`Delete ${row.name}`}
-                  onClick={() => void remove(row)}
-                  onMouseLeave={() => setBlocked(null)}
-                  className="text-[#E4E4E7]"
-                >
-                  ⌫
-                </button>
-                {blocked === row.id ? (
-                  <span className="absolute right-0 top-6 z-10 w-56 rounded-md bg-[#18181B] px-2 py-1 text-right font-sans text-[12px] uppercase text-[#E4E4E7]">
-                    Cannot delete — {row.entryCount} entries use this category
-                  </span>
-                ) : null}
-              </div>
-            </div>
-            {editingId === row.id ? (
-              <Editor draft={draft} setDraft={setDraft} onCancel={() => setEditingId(null)} onSave={() => void save()} />
+        <table className="dashboard-data-table w-full table-fixed border-collapse text-left">
+          <colgroup>
+            <col className="w-[34%]" />
+            <col className="w-[12%]" />
+            <col className="w-[12%]" />
+            <col className="w-[16%]" />
+            <col className="w-[16%]" />
+            <col className="w-[10%]" />
+          </colgroup>
+          <thead>
+            <tr className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">
+              <th className="px-5 py-2 text-left font-normal">Category</th>
+              <th className="px-2 py-2 text-left font-normal">Paid</th>
+              <th className="px-2 py-2 text-left font-normal">Billable</th>
+              <th className="px-2 py-2 text-left font-normal">Counts to OT</th>
+              <th className="px-2 py-2 text-left font-normal">Payroll code</th>
+              <th className="px-5 py-2" />
+            </tr>
+          </thead>
+          <tbody>
+            {adding ? (
+              <tr>
+                <td colSpan={6} className="p-0">
+                  <Editor draft={draft} setDraft={setDraft} onCancel={() => setAdding(false)} onSave={() => void save()} />
+                </td>
+              </tr>
             ) : null}
-          </div>
-        ))}
+            {items.map((row) => (
+              <React.Fragment key={row.id}>
+                <tr
+                  draggable
+                  onDragStart={() => {
+                    dragId.current = row.id;
+                  }}
+                  onDragOver={(event) => event.preventDefault()}
+                  onDrop={() => void dropOn(row.id)}
+                  onClick={() => beginEdit(row)}
+                  className="cursor-pointer hover:bg-white/[0.03]"
+                >
+                  <td className="px-5 py-3">
+                    <div className="flex items-center gap-3">
+                      <span className="text-[#6E6E73]">⋮⋮</span>
+                      <div className="min-w-0">
+                        <p className="truncate font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">{row.name}</p>
+                        <p className="font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">{row.entryCount} entries</p>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-2 py-3"><Dot on={row.paid} /></td>
+                  <td className="px-2 py-3"><Dot on={row.billable} /></td>
+                  <td className="px-2 py-3"><Dot on={row.countsToOt} /></td>
+                  <td className="px-2 py-3"><DashboardBadge variant="offline">{row.payrollCode}</DashboardBadge></td>
+                  <td className="px-5 py-3">
+                    <div className="relative flex justify-end gap-2" onClick={(event) => event.stopPropagation()}>
+                      <button type="button" aria-label={`Edit ${row.name}`} onClick={() => beginEdit(row)} className="text-[#E4E4E7]">✎</button>
+                      <button
+                        type="button"
+                        aria-label={`Delete ${row.name}`}
+                        onClick={() => void remove(row)}
+                        onMouseLeave={() => setBlocked(null)}
+                        className="text-[#E4E4E7]"
+                      >
+                        ⌫
+                      </button>
+                      {blocked === row.id ? (
+                        <span className="absolute right-0 top-6 z-10 w-56 rounded-md bg-[#18181B] px-2 py-1 text-right font-sans text-[12px] uppercase text-[#E4E4E7]">
+                          Cannot delete — {row.entryCount} entries use this category
+                        </span>
+                      ) : null}
+                    </div>
+                  </td>
+                </tr>
+                {editingId === row.id ? (
+                  <tr>
+                    <td colSpan={6} className="p-0">
+                      <Editor draft={draft} setDraft={setDraft} onCancel={() => setEditingId(null)} onSave={() => void save()} />
+                    </td>
+                  </tr>
+                ) : null}
+              </React.Fragment>
+            ))}
+          </tbody>
+        </table>
         <p className="px-5 py-3 font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">
           Click a row to edit inline. Drag ⋮⋮ to reorder. A category with logged entries can’t be deleted.
         </p>

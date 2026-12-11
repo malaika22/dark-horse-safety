@@ -28,6 +28,8 @@ export interface DashboardDataTableProps<T> {
   onSelectedIdsChange?: (ids: string[]) => void;
   /** Show leading checkbox column */
   selectable?: boolean;
+  /** One shared column grid so headers and cells stay aligned. */
+  fixedLayout?: boolean;
 }
 
 function alignClass(align?: "left" | "center" | "right") {
@@ -85,6 +87,7 @@ export function DashboardDataTable<T>({
   selectedIds,
   onSelectedIdsChange,
   selectable = false,
+  fixedLayout = false,
 }: DashboardDataTableProps<T>) {
   const ids = rows.map(getRowId);
   const selected = selectedIds ?? [];
@@ -118,7 +121,20 @@ export function DashboardDataTable<T>({
       )}
     >
       <div className="overflow-x-auto [-ms-overflow-style:auto] [scrollbar-width:thin] sm:scrollbar-hidden">
-        <table className="dashboard-data-table w-full min-w-0 border-collapse text-left md:min-w-[640px] xl:min-w-[900px]">
+        <table
+          className={cn(
+            "dashboard-data-table w-full border-collapse text-left",
+            fixedLayout ? "table-fixed" : "min-w-0 md:min-w-[640px] xl:min-w-[900px]",
+          )}
+        >
+          {fixedLayout ? (
+            <colgroup>
+              {selectable ? <col className="w-[4%]" /> : null}
+              {columns.map((col) => (
+                <col key={col.id} className={col.className} />
+              ))}
+            </colgroup>
+          ) : null}
           <thead>
             <tr>
               {selectable ? (

@@ -11,6 +11,9 @@
  *   - fleet histories: inspections, calibrations, repair requests (+ WO link by wo_number)
  *   - customer-owned equipment (customer_equipment_services devices)
  *   - employee cycle hours and pay history from the payroll checks
+ *   - customer-name aliases, fleet assets that are not on the asset register,
+ *     time-off and timesheet rows the base load could not match, and DHS
+ *     training certificates whose payroll name was blank
  *
  * Idempotent: rows have deterministic codes and go in with skipDuplicates, updates only
  * set values. Nothing is deleted. Run after load-handoff.cjs:
@@ -98,6 +101,332 @@ function calStatus(next) {
   return left < 0 ? 'OVERDUE' : left <= 30 ? 'DUE_SOON' : 'CURRENT';
 }
 
+/**
+ * First names on the Dec 2025 xlsx. Bill, Zeke, Colin, Danial and the two Carlos
+ * rows match one payroll employee. Dez, Pete, Isaac and John are the same person
+ * as the full name written beside them on those work orders (desmond haynes,
+ * pedro martinez, isaac castillo, john warnock).
+ */
+const SHEET_FIRST_NAMES = {
+  bill: 'WARD, WILLIAM',
+  zeke: 'MORALES, EZEKIEL',
+  colin: 'ARCHER-PAUCHET, MICHAEL',
+  danial: 'MOSER, DANIAL',
+  'carlos b': 'BERNAL, CARLOS',
+  'carlos h': 'HERNANDEZ, CARLOS',
+  dez: 'HAYNES, DESMOND',
+  pete: 'MARTINEZ, PEDRO',
+  isaac: 'CASTILLO, ISAAC',
+  john: 'WARNOCK, JOHN',
+};
+
+function payrollKey(raw) {
+  const parts = String(raw || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length < 2) return '';
+  return `${parts[parts.length - 1]}, ${parts.slice(0, -1).join(' ')}`.toUpperCase();
+}
+
+function offType(value) {
+  const label = String(value || '').toUpperCase();
+  if (label.includes('SICK')) return 'SICK';
+  if (label.includes('BEREAV')) return 'BEREAVEMENT';
+  if (label.includes('HOLIDAY')) return 'HOLIDAY';
+  if (label.includes('UNPAID')) return 'UNPAID';
+  return 'PTO';
+}
+
+function offStatus(value) {
+  const label = String(value || '').toUpperCase();
+  if (label.includes('APPROV')) return 'APPROVED';
+  if (label.includes('DENY') || label.includes('REJECT')) return 'DENIED';
+  return 'PENDING';
+}
+
+function timeCategory(value) {
+  const label = String(value || '').toUpperCase();
+  if (label.includes('OVER') || label.includes('OT')) return 'OVERTIME';
+  if (label.includes('NON')) return 'NON_BILLABLE';
+  if (label.includes('TRAIN')) return 'ON_JOB_TRAINING';
+  return 'REGULAR';
+}
+
+function trainingKind(cert) {
+  const label = `${cert.cert_type || ''} ${cert.cert_name || ''}`.toUpperCase();
+  if (label.includes('FIT')) return 'FIT_TEST';
+  if (label.includes('SSE')) return 'SSE';
+  if (label.includes('BBS') || label.includes('SAFETY MEETING')) return 'BBS';
+  return 'GENERAL';
+}
+
+async function applyCustomerAliases(prisma, root, orders, customerIds) {
+  const file = path.join(root, 'seeds', 'dhs_customer_name_aliases.json');
+  if (!fs.existsSync(file)) return 0;
+  const applied = new Map();
+  for (const row of JSON.parse(fs.readFileSync(file, 'utf8')).applied || []) {
+    if (row.raw_name && row.customer_id) applied.set(String(row.raw_name).toLowerCase(), row);
+  }
+  const needed = new Map();
+  for (const order of orders) {
+    if (order.customer_id) continue;
+    const alias = applied.get(text(order.customer_name).toLowerCase());
+    if (alias) needed.set(String(alias.customer_id), alias);
+  }
+  for (const [code, alias] of needed) {
+    if (customerIds.has(code)) continue;
+    const existing = await prisma.customer.findFirst({
+      where: { name: { equals: alias.customer_name, mode: 'insensitive' } },
+      select: { id: true },
+    });
+    if (existing) {
+      customerIds.set(code, existing.id);
+      continue;
+    }
+    const created = await prisma.customer.create({
+      data: storable({ code, name: alias.customer_name, status: 'ACTIVE' }),
+      select: { id: true },
+    });
+    customerIds.set(code, created.id);
+  }
+  const seen = new Set();
+  let updated = 0;
+  for (const order of orders) {
+    const code = woCodeOf(order, seen);
+    if (order.customer_id) continue;
+    const alias = applied.get(text(order.customer_name).toLowerCase());
+    if (!alias) continue;
+    const customerId = customerIds.get(String(alias.customer_id));
+    order.customer_id = String(alias.customer_id);
+    order.customer_name = alias.customer_name;
+    if (!customerId) continue;
+    const result = await prisma.workOrder.updateMany({ where: { code }, data: { customerId } });
+    updated += result.count;
+  }
+  return updated;
+}
+
+async function fillPeopleGaps(prisma, root, counts) {
+  const employees = await prisma.employee.findMany({
+    where: { OR: [{ code: { startsWith: 'PAY-' } }, { code: { startsWith: 'TRN-' } }, { code: { startsWith: 'EXT-' } }] },
+    select: { id: true, code: true, displayName: true },
+  });
+  const employeeIds = new Map();
+  for (const row of employees) {
+    if (row.code.startsWith('EXT-')) continue;
+    if (row.displayName) employeeIds.set(row.displayName, row.id);
+  }
+  const payrollNames = new Set([...employeeIds.keys()]);
+  const nameMap = new Map();
+  const names = readJson(root, 'seeds/dhs_person_name_map.json');
+  for (const row of names.names || []) {
+    if (row.raw_name && row.employee_key && payrollNames.has(row.employee_key)) {
+      nameMap.set(String(row.raw_name).toLowerCase(), row.employee_key);
+    }
+  }
+  const aliasFile = path.join(root, 'seeds', 'dhs_payroll_name_aliases.json');
+  if (fs.existsSync(aliasFile)) {
+    for (const row of JSON.parse(fs.readFileSync(aliasFile, 'utf8'))) {
+      if (!row.ticket_name || !row.adp_name || row.confidence === 'medium') continue;
+      if (payrollNames.has(row.adp_name)) nameMap.set(String(row.ticket_name).toLowerCase(), row.adp_name);
+    }
+  }
+  const resolveName = (raw) => {
+    const key = String(raw || '').trim().toLowerCase();
+    if (!key) return null;
+    const mapped = nameMap.get(key) || payrollKey(key);
+    return mapped && employeeIds.get(mapped) ? mapped : null;
+  };
+  const resolveSheet = (raw) => {
+    const nick = SHEET_FIRST_NAMES[String(raw || '').trim().toLowerCase()];
+    if (nick && employeeIds.get(nick)) return nick;
+    return resolveName(raw);
+  };
+
+  const offRows = [];
+  for (const row of readJson(root, 'seeds/dhs_timeoff_seed.json')) {
+    const raw = String(row.employee_name || '').trim();
+    if (resolveName(raw)) continue;
+    const fixed = raw.replace(/a;varado/gi, 'alvarado');
+    const pieces = fixed.toLowerCase() === 'ruby garcia candis ruiz' ? ['ruby garcia', 'candis ruiz'] : [fixed];
+    const start = day(row.start_date);
+    const end = day(row.end_date || row.start_date);
+    if (!start || !end) continue;
+    for (const piece of pieces) {
+      const payroll = resolveName(piece);
+      const employeeId = payroll ? employeeIds.get(payroll) : null;
+      if (!employeeId) continue;
+      offRows.push({
+        employeeId,
+        type: offType(row.time_off_type),
+        status: offStatus(row.status),
+        startDate: start,
+        endDate: end,
+        startLabel: String(row.start_date || ''),
+        endLabel: String(row.end_date || row.start_date || ''),
+        dayCount: Number(row.days) || 1,
+        requestedLabel: String(row.request_date || row.start_date || ''),
+        reason: row.comments || row.time_off_type || null,
+        adminNote: `HANDOFF-GAP|${row.submission_number || raw}|${row.start_date}|${employeeId}`,
+      });
+    }
+  }
+  const offNotes = new Set(offRows.map((row) => row.adminNote));
+  if (offNotes.size) {
+    const have = await prisma.timeOffRequest.findMany({
+      where: { adminNote: { in: [...offNotes] } },
+      select: { adminNote: true },
+    });
+    const seenNotes = new Set(have.map((row) => row.adminNote));
+    const fresh = offRows.filter((row) => !seenNotes.has(row.adminNote));
+    await batches(fresh, 200, (chunk) => prisma.timeOffRequest.createMany({ data: chunk.map(storable) }));
+  }
+  counts.timeOffGaps = offRows.length;
+
+  const entryRows = [];
+  for (const row of readJson(root, 'seeds/dhs_timesheet_entries_seed.json')) {
+    if (row.employee_key) continue;
+    const payroll = resolveSheet(row.employee_name_raw);
+    const employeeId = payroll ? employeeIds.get(payroll) : null;
+    const workDate = day(row.work_date || row.pay_week_start);
+    if (!employeeId || !workDate) continue;
+    entryRows.push({
+      employeeId,
+      workDate,
+      cycleLabel: row.pay_week_start || 'HANDOFF',
+      workOrderCode: row.wo_number || null,
+      category: timeCategory(row.time_type),
+      clockIn: row.clock_in || null,
+      clockOut: row.clock_out || null,
+      source: 'IMPORTED',
+      hours: Number(row.total_hours) || 0,
+      billable: !row.no_wo,
+      status: 'APPROVED',
+      customerName: null,
+      jobSiteLabel: 'HANDOFF',
+      adminNote: `HANDOFF-GAP|${row.entry_id}`,
+    });
+  }
+  const entryNotes = new Set(entryRows.map((row) => row.adminNote));
+  if (entryNotes.size) {
+    const have = await prisma.timeEntry.findMany({
+      where: { adminNote: { in: [...entryNotes] } },
+      select: { adminNote: true },
+    });
+    const seenNotes = new Set(have.map((row) => row.adminNote));
+    const fresh = entryRows.filter((row) => !seenNotes.has(row.adminNote));
+    await batches(fresh, 200, (chunk) => prisma.timeEntry.createMany({ data: chunk.map(storable) }));
+  }
+  counts.timesheetGaps = entryRows.length;
+
+  const training = readJson(root, 'seeds/dhs_training_seed.json');
+  const extraPeople = [];
+  const toCreate = [];
+  for (const person of training) {
+    if (person.payroll_name && employeeIds.has(person.payroll_name)) continue;
+    const external = person.person_category === 'external_trainee';
+    if (!external) {
+      const payroll = resolveName(person.employee_name);
+      if (payroll) {
+        extraPeople.push({ person, employeeId: employeeIds.get(payroll) });
+        continue;
+      }
+      if (person.person_category !== 'dhs_listed_not_in_payroll') continue;
+    }
+    const displayName = text(person.employee_name);
+    if (!displayName) continue;
+    const identity = [displayName, ...(person.companies || []), person.latest_date || '', person.certification_count || ''].join('|');
+    const code = `${external ? 'EXT' : 'TRN'}-${slug(identity)}`;
+    const bits = displayName.split(/\s+/);
+    extraPeople.push({ person, code });
+    toCreate.push({
+      code,
+      firstName: bits[0] || 'Field',
+      lastName: bits.slice(1).join(' ') || 'Trainee',
+      displayName,
+      roleTitle: external ? 'External trainee' : 'Field Technician',
+      jobTitle: external ? 'External trainee' : 'Field Technician',
+      employmentType: external ? 'EXTERNAL' : 'FULL-TIME',
+      status: 'ACTIVE',
+      mobileAppAccess: !external,
+      sendInvite: false,
+    });
+  }
+  await batches(toCreate, 200, (chunk) => prisma.employee.createMany({ data: chunk.map(storable), skipDuplicates: true }));
+  const createdIds = new Map();
+  const codes = toCreate.map((row) => row.code);
+  for (let i = 0; i < codes.length; i += 500) {
+    const rows = await prisma.employee.findMany({
+      where: { code: { in: codes.slice(i, i + 500) } },
+      select: { id: true, code: true },
+    });
+    for (const row of rows) createdIds.set(row.code, row.id);
+  }
+  for (const item of extraPeople) {
+    if (!item.employeeId && item.code) item.employeeId = createdIds.get(item.code);
+  }
+  const linked = extraPeople.filter((item) => item.employeeId);
+  const extraIds = [...new Set(linked.map((row) => row.employeeId))];
+  const haveCerts = new Set();
+  const haveRecords = new Set();
+  for (let i = 0; i < extraIds.length; i += 500) {
+    const ids = extraIds.slice(i, i + 500);
+    const [certs, records] = await Promise.all([
+      prisma.trainingCertificate.findMany({
+        where: { employeeId: { in: ids } },
+        select: { employeeId: true, label: true, fileName: true },
+      }),
+      prisma.trainingRecord.findMany({
+        where: { employeeId: { in: ids }, topicCode: { startsWith: 'HO-' } },
+        select: { employeeId: true, topicCode: true },
+      }),
+    ]);
+    for (const row of certs) haveCerts.add(`${row.employeeId}|${row.label}|${row.fileName || ''}`);
+    for (const row of records) haveRecords.add(`${row.employeeId}|${row.topicCode}`);
+  }
+  const certs = [];
+  const records = [];
+  for (const { person, employeeId } of linked) {
+    const company = (person.companies || []).filter(Boolean).join(', ');
+    for (const cert of person.certifications || []) {
+      const label = cert.cert_name || cert.cert_type || 'Training';
+      const fileName = cert.submission_number ? String(cert.submission_number) : '';
+      const certKey = `${employeeId}|${label}|${fileName}`;
+      if (!haveCerts.has(certKey)) {
+        haveCerts.add(certKey);
+        certs.push({
+          employeeId,
+          label,
+          expiryAt: day(cert.expiration_date),
+          verification: cert.date_completed ? 'VERIFIED' : 'PENDING',
+          issuingBody: cert.instructor || cert.source_form || null,
+          fileName: fileName || null,
+        });
+      }
+      const topicCode = `HO-${slug(`${fileName}|${label}|${cert.date_completed || ''}`)}`;
+      const recordKey = `${employeeId}|${topicCode}`;
+      if (haveRecords.has(recordKey)) continue;
+      haveRecords.add(recordKey);
+      records.push({
+        employeeId,
+        topic: label,
+        topicCode,
+        kind: trainingKind(cert),
+        completedAt: day(cert.date_completed),
+        expiryAt: day(cert.expiration_date),
+        instructor: cert.instructor || null,
+        issuingBody: cert.source_form || null,
+        verification: cert.date_completed ? 'VERIFIED' : 'PENDING',
+        status: cert.date_completed ? 'COMPLETE' : 'PENDING',
+        notes: company || null,
+      });
+    }
+  }
+  await batches(certs, 200, (chunk) => prisma.trainingCertificate.createMany({ data: chunk.map(storable) }));
+  await batches(records, 200, (chunk) => prisma.trainingRecord.createMany({ data: chunk.map(storable) }));
+  counts.trainingPeopleAdded = linked.length;
+  counts.trainingCertsAdded = certs.length;
+  counts.trainingRecordsAdded = records.length;
+}
+
 async function main() {
   const root = handoffDir();
   if (!root) {
@@ -119,6 +448,8 @@ async function main() {
       process.exitCode = 1;
       return;
     }
+    const aliasUpdates = await applyCustomerAliases(prisma, root, orders, customerIds);
+    counts.customerAliasWorkOrders = aliasUpdates;
     const unassigned = customerIds.get('UNASSIGNED');
     const workIds = new Map();
     for (const row of await prisma.workOrder.findMany({ select: { id: true, code: true } })) workIds.set(row.code, row.id);
@@ -251,7 +582,15 @@ async function main() {
 
     // ---- 4. fleet histories ----------------------------------------------
     console.log('Fleet inspections, calibrations, repairs');
-    const fleet = readJson(root, 'seeds/dhs_fleet_seed.json').filter((r) => r.asset_number && r.asset_number !== 'DHS-4055' && r.in_asset_register !== false);
+    const fleet = readJson(root, 'seeds/dhs_fleet_seed.json').filter((r) => r.asset_number && r.asset_number !== 'DHS-4055');
+    const haveAssets = new Set((await prisma.fleetAssetProfile.findMany({ select: { assetCode: true } })).map((row) => row.assetCode));
+    const missingAssets = fleet.filter((row) => !haveAssets.has(row.asset_number));
+    await create(prisma, 'fleetAssetProfile', missingAssets.map((row) => ({ assetCode: row.asset_number, profile: row })), 100);
+    await batches(missingAssets, 50, (chunk) => prisma.handoffRecord.createMany({
+      data: chunk.map((row) => ({ dataset: 'fleet_asset', recordKey: storable(row.asset_number), payload: storable(row) })),
+      skipDuplicates: true,
+    }));
+    counts.fleetAssetsAdded = missingAssets.length;
     const inspections = [];
     const calibrations = [];
     const repairs = [];
@@ -469,6 +808,7 @@ async function main() {
       prisma.employee.update({ where: { id }, data: u }).catch(() => {}));
     counts.employeesWithTimeOffUsage = usage.size;
 
+    await fillPeopleGaps(prisma, root, counts);
     console.log('Handoff links filled', counts);
   } catch (error) {
     console.error('Handoff link load failed', error);

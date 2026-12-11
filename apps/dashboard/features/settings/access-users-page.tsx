@@ -142,6 +142,7 @@ export function AccessUsersPage() {
       <SettingsPanel>
         <DashboardDataTable
           embedded
+          fixedLayout
           columns={userColumns({
             onReset: (row) => setResetUser(row),
             onDeactivate: (row) => { setReason(""); setDeactivateUser(row); },
@@ -290,19 +291,20 @@ function userColumns(actions: {
   onDelete: () => void;
 }): DashboardDataTableColumn<AccessUser>[] {
   return [
-    { id: "user", header: "User", cell: (row) => <DashboardTablePrimaryCell title={row.name} subtitle={row.email} /> },
-    { id: "role", header: "Role", cell: (row) => row.role },
-    { id: "team", header: "Team", cell: (row) => row.team },
-    { id: "phone", header: "Phone", cell: (row) => row.phone },
-    { id: "login", header: "Last login", cell: (row) => <DashboardTablePrimaryCell title={row.lastLoginLabel} subtitle={row.lastLoginDetail} /> },
-    { id: "mobile", header: "Mobile", cell: (row) => <DashboardTablePrimaryCell title={row.mobileLabel} subtitle={row.mobileDetail} /> },
-    { id: "mfa", header: "MFA", cell: (row) => <SettingsStatusBadge value={row.mfa} variant={row.mfa === "OFF" || row.mfa === "NO" ? "neutral" : undefined} /> },
-    { id: "admin", header: "Admin", cell: (row) => <SettingsStatusBadge value={row.adminAccess ? "YES" : "NO"} variant={row.adminAccess ? "success" : "neutral"} /> },
-    { id: "invite", header: "Invite", cell: (row) => <SettingsStatusBadge value={row.inviteStatus} /> },
-    { id: "status", header: "Status", cell: (row) => <SettingsStatusBadge value={row.status} /> },
+    { id: "user", header: "User", className: "w-[16%]", cell: (row) => <DashboardTablePrimaryCell title={row.name} subtitle={row.email} className="max-w-none" /> },
+    { id: "role", header: "Role", className: "w-[8%]", cell: (row) => row.role },
+    { id: "team", header: "Team", className: "w-[8%]", cell: (row) => row.team },
+    { id: "phone", header: "Phone", className: "w-[10%]", cell: (row) => row.phone },
+    { id: "login", header: "Last login", className: "w-[12%]", cell: (row) => <DashboardTablePrimaryCell title={row.lastLoginLabel} subtitle={row.lastLoginDetail} className="max-w-none" /> },
+    { id: "mobile", header: "Mobile", className: "w-[12%]", cell: (row) => <DashboardTablePrimaryCell title={row.mobileLabel} subtitle={row.mobileDetail} className="max-w-none" /> },
+    { id: "mfa", header: "MFA", className: "w-[7%]", cell: (row) => <SettingsStatusBadge value={row.mfa} variant={row.mfa === "OFF" || row.mfa === "NO" ? "neutral" : undefined} /> },
+    { id: "admin", header: "Admin", className: "w-[7%]", cell: (row) => <SettingsStatusBadge value={row.adminAccess ? "YES" : "NO"} variant={row.adminAccess ? "success" : "neutral"} /> },
+    { id: "invite", header: "Invite", className: "w-[8%]", cell: (row) => <SettingsStatusBadge value={row.inviteStatus} /> },
+    { id: "status", header: "Status", className: "w-[8%]", cell: (row) => <SettingsStatusBadge value={row.status} /> },
     {
       id: "actions",
       header: "",
+      className: "w-[4%]",
       cell: (row) => (
         <UserActions
           row={row}

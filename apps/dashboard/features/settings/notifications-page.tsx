@@ -31,7 +31,7 @@ export function NotificationsPage() {
         <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">Notify me about</p>
         <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">Choose which events generate an alert and where it&apos;s delivered.</p>
         <div className="mt-4">
-          <DashboardDataTable embedded columns={notificationColumns(toggle)} rows={items} getRowId={(row) => row.id} emptyMessage="No notification events." />
+          <DashboardDataTable embedded fixedLayout columns={notificationColumns(toggle)} rows={items} getRowId={(row) => row.id} emptyMessage="No notification events." />
         </div>
       </SettingsPanel>
     </div>
@@ -42,10 +42,10 @@ function notificationColumns(
   toggle: (row: NotificationPreference, key: "inApp" | "email" | "sms") => Promise<void>,
 ): DashboardDataTableColumn<NotificationPreference>[] {
   return [
-    { id: "event", header: "Event", cell: (row) => <DashboardTablePrimaryCell title={row.event} subtitle={row.detail || undefined} /> },
-    { id: "inApp", header: "In-app", align: "center", cell: (row) => <Channel on={row.inApp} label={`${row.event} in-app`} onClick={() => void toggle(row, "inApp")} /> },
-    { id: "email", header: "Email", align: "center", cell: (row) => <Channel on={row.email} label={`${row.event} email`} onClick={() => void toggle(row, "email")} /> },
-    { id: "sms", header: "SMS", align: "center", cell: (row) => <Channel on={row.sms} label={`${row.event} sms`} onClick={() => void toggle(row, "sms")} /> },
+    { id: "event", header: "Event", className: "w-[55%]", cell: (row) => <DashboardTablePrimaryCell title={row.event} subtitle={row.detail || undefined} className="max-w-none" /> },
+    { id: "inApp", header: "In-app", className: "w-[15%]", align: "center", cell: (row) => <Channel on={row.inApp} label={`${row.event} in-app`} onClick={() => void toggle(row, "inApp")} /> },
+    { id: "email", header: "Email", className: "w-[15%]", align: "center", cell: (row) => <Channel on={row.email} label={`${row.event} email`} onClick={() => void toggle(row, "email")} /> },
+    { id: "sms", header: "SMS", className: "w-[15%]", align: "center", cell: (row) => <Channel on={row.sms} label={`${row.event} sms`} onClick={() => void toggle(row, "sms")} /> },
   ];
 }
 
