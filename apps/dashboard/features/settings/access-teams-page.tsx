@@ -1,10 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { cn, DashboardDataTable, DashboardTablePrimaryCell, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
+import { cn, DashboardDataTable, DashboardMenuPopover, DashboardTablePrimaryCell, Dialog, DialogContent, SheetContent, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type AccessTeam, type AccessTeamInput, type AccessTeamsPage, type TeamProfile } from "@/lib/settings-api";
-import { AccessSectionLinks, fieldClass, SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
+import { AccessSectionLinks, fieldClass, SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 const SORTS = [
   { value: "RECENT", label: "Recent" },
@@ -39,13 +40,14 @@ const blankTeam = (): AccessTeamInput => ({
 });
 
 export function AccessTeamsPage() {
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useUrlSearch();
   const [filters, setFilters] = React.useState(emptyFilters);
   const [draft, setDraft] = React.useState(emptyFilters);
   const [kind, setKind] = React.useState("ALL");
   const [sort, setSort] = React.useState("RECENT");
   const [data, setData] = React.useState<AccessTeamsPage | null>(null);
   const [sortOpen, setSortOpen] = React.useState(false);
+  const sortRef = React.useRef<HTMLButtonElement>(null);
   const [filterOpen, setFilterOpen] = React.useState(false);
   const [adding, setAdding] = React.useState(false);
   const [editing, setEditing] = React.useState<AccessTeam | null>(null);
@@ -146,16 +148,14 @@ export function AccessTeamsPage() {
         <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search teams, lead or region" className={`${fieldClass} max-w-sm`} />
         <button type="button" onClick={() => { setDraft(filters); setFilterOpen(true); }} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] uppercase text-[#E4E4E7]">Filter {filtersOn ? "✓" : ""}</button>
         <div className="relative ml-auto">
-          <button type="button" onClick={() => setSortOpen((open) => !open)} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] uppercase text-[#E4E4E7]">Sort: {SORTS.find((item) => item.value === sort)?.label}</button>
-          {sortOpen ? (
-            <div className="absolute right-0 z-20 mt-2 w-44 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] py-1">
+          <button ref={sortRef} type="button" onClick={() => setSortOpen((open) => !open)} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] uppercase text-[#E4E4E7]">Sort: {SORTS.find((item) => item.value === sort)?.label}</button>
+          <DashboardMenuPopover open={sortOpen} onClose={() => setSortOpen(false)} anchorRef={sortRef} items={[]} className="w-44 rounded-lg bg-[#18181B] px-0 py-1">
               {SORTS.map((item) => (
-                <button key={item.value} type="button" onClick={() => { setSort(item.value); setSortOpen(false); }} className="flex w-full justify-between px-3 py-2 text-left font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#27272A]">
+                <button role="menuitem" key={item.value} type="button" onClick={() => { setSort(item.value); setSortOpen(false); }} className="flex w-full justify-between px-3 py-2 text-left font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#27272A] focus-visible:bg-[#27272A]">
                   {item.label}{sort === item.value ? <span>✓</span> : null}
                 </button>
               ))}
-            </div>
-          ) : null}
+          </DashboardMenuPopover>
         </div>
         <button type="button" onClick={() => void exportCsv()} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] uppercase text-[#E4E4E7]">Export</button>
       </div>
@@ -186,8 +186,8 @@ export function AccessTeamsPage() {
       </SettingsPanel>
 
       {filterOpen ? (
-        <div className="fixed inset-0 z-30 flex justify-end bg-black/40" onClick={() => setFilterOpen(false)}>
-          <aside className="flex h-full w-full max-w-md flex-col border-l-[0.5px] border-[#27272A] bg-[#141416] p-5" onClick={(event) => event.stopPropagation()}>
+        <Dialog open onOpenChange={(open) => !open && setFilterOpen(false)}>
+          <SheetContent label="Filters" className="flex h-full w-full max-w-md flex-col border-l-[0.5px] border-[#27272A] bg-[#141416] p-5">
             <div className="mb-4 flex items-center justify-between">
               <p className="font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">Filters</p>
               <button type="button" onClick={() => setFilterOpen(false)} className="text-[#E4E4E7]">×</button>
@@ -200,13 +200,13 @@ export function AccessTeamsPage() {
               <button type="button" onClick={() => setDraft(emptyFilters)} className="rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 text-[12px] uppercase text-[#E4E4E7]">Clear all</button>
               <button type="button" onClick={() => { setFilters(draft); setFilterOpen(false); }} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">Apply</button>
             </div>
-          </aside>
-        </div>
+          </SheetContent>
+        </Dialog>
       ) : null}
 
       {adding ? (
-        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/60 px-4" onClick={() => setAdding(false)}>
-          <div className="w-full max-w-lg rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-5" onClick={(event) => event.stopPropagation()}>
+        <Dialog open onOpenChange={(open) => !open && setAdding(false)}>
+          <DialogContent label={editing ? "Edit team" : "Add team"} className="max-w-lg rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-5">
             <p className="font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">{editing ? "Edit team" : "Add team"}</p>
             <div className="mt-4 grid gap-3">
               <input className={fieldClass} placeholder="Team name" value={team.name} onChange={(event) => setTeam({ ...team, name: event.target.value })} />
@@ -230,8 +230,8 @@ export function AccessTeamsPage() {
               <button type="button" onClick={() => { setAdding(false); setEditing(null); }} className="rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 text-[12px] uppercase text-[#E4E4E7]">Cancel</button>
               <button type="button" onClick={() => void createTeam()} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">{editing ? "Save team" : "Add team"}</button>
             </div>
-          </div>
-        </div>
+          </DialogContent>
+        </Dialog>
       ) : null}
 
       {openTeam ? (
@@ -274,8 +274,8 @@ function TeamDrawer({ team, memberName, memberRole, memberNote, onName, onRole, 
 }) {
   const profile = parseProfile(team.profile);
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-black/40" onClick={onClose}>
-      <aside className="h-full w-full max-w-md overflow-y-auto border-l-[0.5px] border-[#27272A] bg-[#141416] p-5" onClick={(event) => event.stopPropagation()}>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <SheetContent label={`${team.name} · ${team.code}`} className="h-full w-full max-w-md overflow-y-auto border-l-[0.5px] border-[#27272A] bg-[#141416] p-5">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">{team.name} · {team.code}</p>
@@ -316,8 +316,8 @@ function TeamDrawer({ team, memberName, memberRole, memberNote, onName, onRole, 
           <button type="button" onClick={onAdd} className="rounded-lg bg-[#3A3A3C] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">Add member</button>
           <button type="button" onClick={onEdit} className="rounded-lg bg-white px-3 py-2 font-sans text-[12px] uppercase text-black">Edit team</button>
         </div>
-      </aside>
-    </div>
+      </SheetContent>
+    </Dialog>
   );
 }
 

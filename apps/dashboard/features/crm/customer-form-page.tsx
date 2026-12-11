@@ -822,7 +822,7 @@ export function CustomerFormPage({
                     variant="primary"
                     onClick={() => logoInputRef.current?.click()}
                   >
-                    Replace Logo
+                    {logoPending || logoUrl ? "Replace logo" : "Upload logo"}
                   </DashboardToolbarButton>
                   <input
                     ref={logoInputRef}

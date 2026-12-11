@@ -1,15 +1,16 @@
 "use client";
 
 import * as React from "react";
-import { cn, DashboardDataTable, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
+import { cn, DashboardDataTable, DashboardMenuPopover, Dialog, SheetContent, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { toastApiError } from "@/lib/toast";
 import { settingsApi, type AccessAuditEvent, type AccessAuditPage } from "@/lib/settings-api";
-import { AccessSectionLinks, fieldClass, labelClass, SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
+import { AccessSectionLinks, fieldClass, labelClass, SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 const emptyFilters = { type: "ALL", result: "ALL", severity: "ALL", actor: "ALL", range: "ALL" };
 
 export function AccessAuditPage() {
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useUrlSearch();
   const [filters, setFilters] = React.useState(emptyFilters);
   const [draft, setDraft] = React.useState(emptyFilters);
   const [chip, setChip] = React.useState("ALL");
@@ -17,6 +18,7 @@ export function AccessAuditPage() {
   const [data, setData] = React.useState<AccessAuditPage | null>(null);
   const [filterOpen, setFilterOpen] = React.useState(false);
   const [sortOpen, setSortOpen] = React.useState(false);
+  const sortRef = React.useRef<HTMLButtonElement>(null);
   const [sort, setSort] = React.useState("RECENT");
   const [selected, setSelected] = React.useState<AccessAuditPage["items"][number] | null>(null);
 
@@ -89,21 +91,19 @@ export function AccessAuditPage() {
         <input value={query} onChange={(event) => { setPage(1); setQuery(event.target.value); }} placeholder="Search actor, action or target" className={`${fieldClass} max-w-sm`} />
         <button type="button" onClick={() => { setDraft(filters); setFilterOpen(true); }} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] uppercase text-[#E4E4E7]">Filter {filtersOn ? "✓" : ""}</button>
         <div className="relative ml-auto">
-          <button type="button" onClick={() => setSortOpen((open) => !open)} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] uppercase text-[#E4E4E7]">Sort: {sort === "RECENT" ? "Recent" : sort === "NEWEST" ? "Newest" : sort === "ACTOR" ? "Actor" : "Action"}</button>
-          {sortOpen ? (
-            <div className="absolute right-0 z-20 mt-2 w-40 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] py-1">
+          <button ref={sortRef} type="button" onClick={() => setSortOpen((open) => !open)} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] uppercase text-[#E4E4E7]">Sort: {sort === "RECENT" ? "Recent" : sort === "NEWEST" ? "Newest" : sort === "ACTOR" ? "Actor" : "Action"}</button>
+          <DashboardMenuPopover open={sortOpen} onClose={() => setSortOpen(false)} anchorRef={sortRef} items={[]} className="w-40 rounded-lg bg-[#18181B] px-0 py-1">
               {[
                 ["RECENT", "Recent"],
                 ["NEWEST", "Newest"],
                 ["ACTOR", "Actor"],
                 ["ACTION", "Action"],
               ].map(([id, label]) => (
-                <button key={id} type="button" onClick={() => { setSort(id); setPage(1); setSortOpen(false); }} className="flex w-full justify-between px-3 py-2 text-left font-sans text-[12px] uppercase text-[#E4E4E7]">
+                <button role="menuitem" key={id} type="button" onClick={() => { setSort(id); setPage(1); setSortOpen(false); }} className="flex w-full justify-between px-3 py-2 text-left font-sans text-[12px] uppercase text-[#E4E4E7]">
                   {label} {sort === id ? <span>✓</span> : null}
                 </button>
               ))}
-            </div>
-          ) : null}
+          </DashboardMenuPopover>
         </div>
         <button type="button" onClick={() => void exportCsv()} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] uppercase text-[#E4E4E7]">Export</button>
       </div>
@@ -140,8 +140,8 @@ export function AccessAuditPage() {
       </SettingsPanel>
 
       {filterOpen ? (
-        <div className="fixed inset-0 z-30 flex justify-end bg-black/40" onClick={() => setFilterOpen(false)}>
-          <aside className="flex h-full w-full max-w-md flex-col border-l-[0.5px] border-[#27272A] bg-[#141416] p-5" onClick={(event) => event.stopPropagation()}>
+        <Dialog open onOpenChange={(open) => !open && setFilterOpen(false)}>
+          <SheetContent label="Filters" className="flex h-full w-full max-w-md flex-col border-l-[0.5px] border-[#27272A] bg-[#141416] p-5">
             <div className="mb-4 flex items-center justify-between">
               <p className="font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">Filters</p>
               <button type="button" onClick={() => setFilterOpen(false)} className="text-[#E4E4E7]">×</button>
@@ -156,8 +156,8 @@ export function AccessAuditPage() {
               <button type="button" onClick={() => setDraft(emptyFilters)} className="rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 text-[12px] uppercase text-[#E4E4E7]">Clear all</button>
               <button type="button" onClick={() => { setFilters(draft); setPage(1); setFilterOpen(false); }} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">Apply</button>
             </div>
-          </aside>
-        </div>
+          </SheetContent>
+        </Dialog>
       ) : null}
 
       {selected ? <AuditDrawer event={selected} onClose={() => setSelected(null)} /> : null}
@@ -178,8 +178,8 @@ function AuditDrawer({ event, onClose }: { event: AccessAuditEvent; onClose: () 
     ["Timestamp", drawer.timestampFull],
   ];
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-black/40" onClick={onClose}>
-      <aside className="h-full w-full max-w-md overflow-y-auto border-l-[0.5px] border-[#27272A] bg-[#141416] p-5" onClick={(eventClick) => eventClick.stopPropagation()}>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <SheetContent label={`${event.action} · ${event.target}`} className="h-full w-full max-w-md overflow-y-auto border-l-[0.5px] border-[#27272A] bg-[#141416] p-5">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">{event.action} · {event.target}</p>
@@ -195,8 +195,8 @@ function AuditDrawer({ event, onClose }: { event: AccessAuditEvent; onClose: () 
             </div>
           ))}
         </div>
-      </aside>
-    </div>
+      </SheetContent>
+    </Dialog>
   );
 }
 

@@ -1,8 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { createPortal } from "react-dom";
-import { DashboardToolbarButton, useScrollLock } from "@dark-horse-safety/ui";
+import {
+  DashboardToolbarButton,
+  Dialog,
+  DialogContent,
+  DialogTitle,
+} from "@dark-horse-safety/ui";
 
 export type CrmPickOption = { value: string; label: string; hint?: string };
 
@@ -28,40 +32,19 @@ export function CrmPickModal({
 }) {
   const [value, setValue] = React.useState("");
   const [busy, setBusy] = React.useState(false);
-  useScrollLock(open);
 
   React.useEffect(() => {
     if (!open) return;
     setValue("");
     setBusy(false);
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open, options, onClose]);
+  }, [open, options]);
 
-  if (!open || typeof document === "undefined") return null;
-
-  return createPortal(
-    <div className="fixed inset-0 z-[95]">
-      <button
-        type="button"
-        aria-label="Close backdrop"
-        className="absolute inset-0 bg-black/60"
-        onClick={onClose}
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="absolute left-1/2 top-1/2 w-[min(92vw,400px)] -translate-x-1/2 -translate-y-1/2 rounded-lg border-[0.5px] border-[#27272A] bg-[#0D0D0D] p-5 shadow-2xl"
-      >
-        <h2 className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="w-[min(92vw,400px)] bg-[#0D0D0D] p-5">
+        <DialogTitle className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
           {title}
-        </h2>
+        </DialogTitle>
         <label className="mt-4 block space-y-1.5">
           <span className="font-sans text-[12px] uppercase text-[#71717B]">
             {label}
@@ -102,9 +85,8 @@ export function CrmPickModal({
             {confirmLabel}
           </DashboardToolbarButton>
         </div>
-      </div>
-    </div>,
-    document.body,
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -119,37 +101,13 @@ export function CrmHistoryModal({
   events: { id: string; at: string; label: string; detail?: string }[];
   onClose: () => void;
 }) {
-  useScrollLock(open);
-  React.useEffect(() => {
-    if (!open) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open, onClose]);
-
-  if (!open || typeof document === "undefined") return null;
-
-  return createPortal(
-    <div className="fixed inset-0 z-[95] overflow-hidden">
-      <button
-        type="button"
-        aria-label="Close backdrop"
-        className="absolute inset-0 bg-black/60"
-        onClick={onClose}
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        className="absolute left-1/2 top-1/2 flex max-h-[80vh] w-[min(92vw,440px)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border-[0.5px] border-[#27272A] bg-[#0D0D0D] shadow-2xl"
-      >
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="flex max-h-[80vh] w-[min(92vw,440px)] flex-col overflow-hidden bg-[#0D0D0D]">
         <div className="flex items-center justify-between border-b-[0.5px] border-[#27272A] px-5 py-4">
-          <h2 className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
+          <DialogTitle className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
             {title}
-          </h2>
+          </DialogTitle>
           <DashboardToolbarButton onClick={onClose}>Close</DashboardToolbarButton>
         </div>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4">
@@ -178,9 +136,8 @@ export function CrmHistoryModal({
             ))
           )}
         </div>
-      </div>
-    </div>,
-    document.body,
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -209,41 +166,19 @@ export function CrmConfirmModal({
   onConfirm: () => void | Promise<void>;
 }) {
   const [pending, setPending] = React.useState(false);
-  useScrollLock(open);
 
   React.useEffect(() => {
-    if (!open) return;
-    setPending(false);
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open, onClose]);
-
-  if (!open || typeof document === "undefined") return null;
+    if (open) setPending(false);
+  }, [open]);
 
   const loading = busy || pending;
 
-  return createPortal(
-    <div className="fixed inset-0 z-[95]">
-      <button
-        type="button"
-        aria-label="Close backdrop"
-        className="absolute inset-0 bg-black/60"
-        onClick={onClose}
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="absolute left-1/2 top-1/2 w-[min(92vw,400px)] -translate-x-1/2 -translate-y-1/2 rounded-lg border-[0.5px] border-[#27272A] bg-[#0D0D0D] p-5 shadow-2xl"
-      >
-        <h2 className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="w-[min(92vw,400px)] bg-[#0D0D0D] p-5">
+        <DialogTitle className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
           {title}
-        </h2>
+        </DialogTitle>
         {description ? (
           <p className="mt-3 font-sans text-[13px] leading-relaxed tracking-[-0.01em] text-[#71717B]">
             {description}
@@ -290,9 +225,8 @@ export function CrmConfirmModal({
             </DashboardToolbarButton>
           )}
         </div>
-      </div>
-    </div>,
-    document.body,
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -318,7 +252,6 @@ export function CrmPromptFieldsModal({
 }) {
   const [values, setValues] = React.useState<Record<string, string>>({});
   const [busy, setBusy] = React.useState(false);
-  useScrollLock(open);
 
   React.useEffect(() => {
     if (!open) return;
@@ -328,24 +261,12 @@ export function CrmPromptFieldsModal({
     setBusy(false);
   }, [open, fields]);
 
-  if (!open || typeof document === "undefined") return null;
-
-  return createPortal(
-    <div className="fixed inset-0 z-[95]">
-      <button
-        type="button"
-        aria-label="Close backdrop"
-        className="absolute inset-0 bg-black/60"
-        onClick={onClose}
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        className="absolute left-1/2 top-1/2 w-[min(92vw,400px)] -translate-x-1/2 -translate-y-1/2 rounded-lg border-[0.5px] border-[#27272A] bg-[#0D0D0D] p-5 shadow-2xl"
-      >
-        <h2 className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="w-[min(92vw,400px)] bg-[#0D0D0D] p-5">
+        <DialogTitle className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
           {title}
-        </h2>
+        </DialogTitle>
         <div className="mt-4 space-y-3">
           {fields.map((f) => (
             <label key={f.key} className="block space-y-1.5">
@@ -383,8 +304,7 @@ export function CrmPromptFieldsModal({
             {confirmLabel}
           </DashboardToolbarButton>
         </div>
-      </div>
-    </div>,
-    document.body,
+      </DialogContent>
+    </Dialog>
   );
 }

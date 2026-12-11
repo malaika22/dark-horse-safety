@@ -39,7 +39,8 @@ import {
   OpsLoadingListState,
   OpsNothingScheduledState,
   OpsAllCaughtUpState,
-} from "@/features/operations/operations-states";
+} from "@/features/operations/operations-states";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 type Tab = "SCHEDULE" | "ACCEPTANCE";
 type ViewMode = "BOARD" | "TABLE";
@@ -99,7 +100,7 @@ export function DispatchCalendarPage() {
   const [to, setTo] = React.useState(() => isoDay(addDays(weekStart, 6)));
   const [tab, setTab] = React.useState<Tab>("SCHEDULE");
   const [view, setView] = React.useState<ViewMode>("BOARD");
-  const [q, setQ] = React.useState("");
+  const [q, setQ] = useUrlSearch();
   const [crew, setCrew] = React.useState("");
   const [customerId, setCustomerId] = React.useState("");
   const [kpi, setKpi] = React.useState<DispatchKpi>(EMPTY_KPI);

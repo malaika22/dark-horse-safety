@@ -38,7 +38,8 @@ import { downloadCsv, fleetBadgeTone } from "./fleet-ui";
 import {
   OpsLoadFailedState,
   OpsLoadingListState,
-} from "@/features/operations/operations-states";
+} from "@/features/operations/operations-states";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 const SORT_OPTIONS = [
   { id: "nextDueAt", label: "Next Due" },
@@ -61,7 +62,7 @@ export function CustomerOwnedEquipmentPage() {
   const [kpi, setKpi] = React.useState<FleetKpiCell[]>([]);
   const [rows, setRows] = React.useState<FleetCustomerOwned[]>([]);
   const [total, setTotal] = React.useState(0);
-  const [q, setQ] = React.useState("");
+  const [q, setQ] = useUrlSearch();
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(25);
   const [sortField, setSortField] = React.useState("nextDueAt");

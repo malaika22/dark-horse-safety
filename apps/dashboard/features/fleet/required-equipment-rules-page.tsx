@@ -25,7 +25,8 @@ import {
 } from "@/lib/fleet-api";
 import { crmApi } from "@/lib/crm-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
+import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 function enforcementBadge(tone: string) {
   if (tone === "danger") return "error" as const;
@@ -61,7 +62,7 @@ export function RequiredEquipmentRulesPage() {
   const [groups, setGroups] = React.useState<EquipmentRuleGroup[]>([]);
   const [insights, setInsights] =
     React.useState<EquipmentRulesInsights | null>(null);
-  const [q, setQ] = React.useState("");
+  const [q, setQ] = useUrlSearch();
   const [groupByJobType, setGroupByJobType] = React.useState(true);
   const [collapsed, setCollapsed] = React.useState<Record<string, boolean>>({});
   const [page, setPage] = React.useState(1);

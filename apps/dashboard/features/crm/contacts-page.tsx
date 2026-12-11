@@ -857,7 +857,7 @@ export function ContactsPage() {
         selectable
         selectedIds={selectedIds}
         onSelectedIdsChange={setSelectedIds}
-        onRowClick={(row) => router.push(`/crm/contacts/${row.id}`)}
+        onRowClick={(row) => router.push(`/crm/contacts/${row.id}`)} rowHref={(row) => `/crm/contacts/${row.id}`}
       />
 
       {/* pagination */}

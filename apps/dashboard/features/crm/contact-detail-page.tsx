@@ -8,6 +8,7 @@ import {
   DashboardMenuPopover,
   DashboardToolbarButton,
   type DashboardBadgeVariant,
+  rowLinkProps,
 } from "@dark-horse-safety/ui";
 import { ApiError } from "@dark-horse-safety/api-client";
 import {
@@ -386,14 +387,7 @@ function TabRow({
   return (
     <tr
       role="link"
-      tabIndex={0}
-      onClick={() => router.push(href)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          router.push(href);
-        }
-      }}
+      {...rowLinkProps(() => router.push(href), href)}
       className="group cursor-pointer border-t-[0.5px] border-[#27272A] transition-colors hover:bg-white/[0.03]"
     >
       {children}

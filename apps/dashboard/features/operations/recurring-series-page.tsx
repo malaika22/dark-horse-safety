@@ -27,7 +27,8 @@ import {
   OpsLoadFailedState,
   OpsLoadingListState,
 } from "@/features/operations/operations-states";
-import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
+import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 type StatusFilter = "ALL" | "ACTIVE" | "ENDED";
 
@@ -172,7 +173,7 @@ function NewSeriesModal({
 
 export function RecurringSeriesPage() {
   const router = useRouter();
-  const [q, setQ] = React.useState("");
+  const [q, setQ] = useUrlSearch();
   const [status, setStatus] = React.useState<StatusFilter>("ALL");
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(25);
@@ -388,6 +389,7 @@ export function RecurringSeriesPage() {
             columns={columns}
             rows={rows}
             getRowId={(r) => r.id}
+            rowHref={(row) => `/operations/recurring-series/${row.id}`}
             onRowClick={(row) =>
               router.push(`/operations/recurring-series/${row.id}`)
             }

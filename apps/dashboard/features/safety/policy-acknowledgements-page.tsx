@@ -5,7 +5,8 @@ import { useParams } from "next/navigation";
 import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardExportMenu, DashboardPanel, DashboardSearchInput, DashboardSelectField, DashboardSortMenu, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, type DashboardDataTableColumn, type DashboardSortDirection } from "@dark-horse-safety/ui";
 import { useSetHeaderActions, useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type AckLog } from "@/lib/safety-records-api";
-import { toastApiError } from "@/lib/toast";
+import { toastApiError } from "@/lib/toast";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 const SORTS = [
   { id: "outstanding", label: "Outstanding first" },
@@ -17,7 +18,7 @@ const SORTS = [
 export function PolicyAcknowledgementsPage() {
   const params = useParams<{ id: string }>();
   const [log, setLog] = React.useState<AckLog | null>(null);
-  const [q, setQ] = React.useState("");
+  const [q, setQ] = useUrlSearch();
   const [sort, setSort] = React.useState("outstanding");
   const [direction, setDirection] = React.useState<DashboardSortDirection>("asc");
   const [chip, setChip] = React.useState("");

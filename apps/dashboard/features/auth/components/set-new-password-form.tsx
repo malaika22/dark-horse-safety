@@ -19,6 +19,7 @@ import {
   validateToken,
 } from "@/lib/auth-validation";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 
 type FieldErrors = {
   password?: string;
@@ -47,7 +48,10 @@ export function SetNewPasswordForm() {
       confirmPassword: validatePasswordConfirm(password, confirm) ?? undefined,
     };
     setFieldErrors(nextErrors);
-    if (firstFieldError(nextErrors)) return;
+    if (firstFieldError(nextErrors)) {
+      focusFirstInvalid();
+      return;
+    }
 
     setLoading(true);
     try {

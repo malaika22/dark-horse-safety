@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { DashboardToolbarButton } from "@dark-horse-safety/ui";
+import { DashboardToolbarButton, Dialog, DialogContent, DialogTitle } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetLocationRecord } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { BrandLoader } from "@/features/loading/brand-loader";
@@ -186,10 +186,9 @@ export function LocationFormPage({ id }: { id?: string }) {
         <h2 className="mb-3 font-sans text-[13px] uppercase text-[#E4E4E7]">Capacity notes</h2>
         <textarea className="min-h-20 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]" value={form.notes} onChange={(e) => set("notes", e.target.value)} />
       </section>
-      {confirm ? (
-        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-md rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] p-5">
-            <h2 className="font-sans text-[14px] uppercase text-[#E4E4E7]">Confirm current location</h2>
+      <Dialog open={confirm} onOpenChange={setConfirm}>
+          <DialogContent className="max-w-md p-5">
+            <DialogTitle className="font-sans text-[14px] uppercase text-[#E4E4E7]">Confirm current location</DialogTitle>
             <dl className="mt-4 space-y-2 font-sans text-[13px] uppercase">
               <Row label="Address" value={[form.address, form.city, form.state].filter(Boolean).join(", ") || "—"} />
               <Row label="Coordinates" value={form.latitude && form.longitude ? `${form.latitude}, ${form.longitude}` : "—"} />
@@ -199,9 +198,8 @@ export function LocationFormPage({ id }: { id?: string }) {
               <DashboardToolbarButton onClick={() => setConfirm(false)}>Cancel</DashboardToolbarButton>
               <DashboardToolbarButton variant="primary" disabled={busy} onClick={() => void save()}>Use this location</DashboardToolbarButton>
             </div>
-          </div>
-        </div>
-      ) : null}
+          </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -19,7 +19,8 @@ import {
   LinkToExistingContactModal,
   type LinkableContact,
 } from "./link-to-existing-contact-modal";
-import { useCustomerOptions } from "./use-customer-options";
+import { useCustomerOptions } from "./use-customer-options";
+import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 
 type FieldErrors = Record<string, string | undefined>;
 
@@ -422,11 +423,7 @@ export function ContactFormPage({
     if (Object.keys(clientErrors).length) {
       setErrors(clientErrors);
       toastValidationError();
-      requestAnimationFrame(() => {
-        document
-          .querySelector<HTMLElement>("[aria-invalid='true']")
-          ?.scrollIntoView({ behavior: "smooth", block: "center" });
-      });
+      focusFirstInvalid();
       return;
     }
 
@@ -675,7 +672,7 @@ export function ContactFormPage({
                       variant="primary"
                       onClick={() => photoInputRef.current?.click()}
                     >
-                      Replace Logo
+                      {hasPhoto ? "Replace photo" : "Upload photo"}
                     </DashboardToolbarButton>
                     <input
                       ref={photoInputRef}

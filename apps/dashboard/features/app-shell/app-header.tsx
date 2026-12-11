@@ -6,6 +6,7 @@ import { Fragment } from "react";
 import Link from "next/link";
 import {
   cn,
+  DashboardMenuPopover,
   DashboardModal,
   DashboardToolbarButton,
 } from "@dark-horse-safety/ui";
@@ -245,27 +246,12 @@ export function SidebarUserMenu() {
   const { user, logout } = useSession();
   const name = sessionDisplayName(user);
   const [open, setOpen] = React.useState(false);
-  const menuRef = React.useRef<HTMLDivElement>(null);
-
-  React.useEffect(() => {
-    if (!open) return;
-    function onPointerDown(event: MouseEvent) {
-      if (!menuRef.current?.contains(event.target as Node)) setOpen(false);
-    }
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
-    }
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
 
   return (
-    <div ref={menuRef} className="relative w-full">
+    <div className="relative w-full">
       <button
+        ref={triggerRef}
         type="button"
         aria-expanded={open}
         aria-haspopup="menu"
@@ -283,32 +269,34 @@ export function SidebarUserMenu() {
         <UnfoldMoreIcon className="shrink-0 text-[#71717B]" />
       </button>
 
-      {open ? (
-        <div
-          role="menu"
-          className="absolute bottom-[calc(100%+6px)] left-0 right-0 z-50 overflow-hidden rounded-[8px] border-[0.5px] border-[#27272A] bg-[#18181B] py-1 shadow-lg"
+      <DashboardMenuPopover
+        open={open}
+        onClose={() => setOpen(false)}
+        anchorRef={triggerRef}
+        placement="top"
+        items={[]}
+        className="w-[var(--radix-popover-trigger-width)] rounded-[8px] bg-[#18181B] px-0 py-1 shadow-lg"
+      >
+        <Link
+          href="/settings"
+          role="menuitem"
+          onClick={() => setOpen(false)}
+          className="flex w-full px-[10px] py-1.5 text-left font-sans text-[13px] font-normal uppercase leading-5 text-[#E4E4E7] transition-colors hover:bg-[#27272A] focus-visible:bg-[#27272A]"
         >
-          <Link
-            href="/settings"
-            role="menuitem"
-            onClick={() => setOpen(false)}
-            className="flex w-full px-[10px] py-1.5 text-left font-sans text-[13px] font-normal uppercase leading-5 text-[#E4E4E7] transition-colors hover:bg-[#27272A]"
-          >
-            Settings
-          </Link>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setOpen(false);
-              logout();
-            }}
-            className="flex w-full px-[10px] py-1.5 text-left font-sans text-[13px] font-normal uppercase leading-5 text-[#E4E4E7] transition-colors hover:bg-[#27272A]"
-          >
-            Sign out
-          </button>
-        </div>
-      ) : null}
+          Settings
+        </Link>
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            setOpen(false);
+            logout();
+          }}
+          className="flex w-full px-[10px] py-1.5 text-left font-sans text-[13px] font-normal uppercase leading-5 text-[#E4E4E7] transition-colors hover:bg-[#27272A] focus-visible:bg-[#27272A]"
+        >
+          Sign out
+        </button>
+      </DashboardMenuPopover>
     </div>
   );
 }

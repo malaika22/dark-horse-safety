@@ -7,6 +7,7 @@ import {
   DashboardBadge,
   DashboardMenuPopover,
   cn,
+  rowLinkProps,
 } from "@dark-horse-safety/ui";
 import { crmApi, type CrmRepDashboard } from "@/lib/crm-api";
 import { toastApiError } from "@/lib/toast";
@@ -763,7 +764,7 @@ export function CrmRepDashboardPage() {
                   <tr
                     key={row.id}
                     className="cursor-pointer border-b-[0.5px] border-[#27272A] last:border-b-0 hover:bg-white/[0.02]"
-                    onClick={() => router.push(`/crm/accounts/${row.id}`)}
+                    {...rowLinkProps(() => router.push(`/crm/accounts/${row.id}`), `/crm/accounts/${row.id}`)}
                   >
                     <td className="px-4 py-3.5 font-sans text-[13px] uppercase text-[#E4E4E7] sm:px-5">
                       {row.name}

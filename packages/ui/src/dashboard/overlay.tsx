@@ -1,43 +1,17 @@
 "use client";
 
 import * as React from "react";
-import { createPortal } from "react-dom";
 import { cn } from "../lib/cn";
-
-function useEscape(onEscape?: () => void, enabled = true) {
-  React.useEffect(() => {
-    if (!enabled || !onEscape) return;
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") onEscape?.();
-    }
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [enabled, onEscape]);
-}
-
-function useClickOutside(
-  refs: React.RefObject<HTMLElement | null>[],
-  onOutside?: () => void,
-  enabled = true,
-) {
-  const refsRef = React.useRef(refs);
-  refsRef.current = refs;
-
-  React.useEffect(() => {
-    if (!enabled || !onOutside) return;
-    function onPointerDown(event: MouseEvent) {
-      if (event.defaultPrevented) return;
-      const target = event.target as Node;
-      const inside = refsRef.current.some(
-        (ref) => ref.current?.contains(target),
-      );
-      if (!inside) onOutside?.();
-    }
-    // Use bubble-phase click so menu item pointer handlers run first.
-    document.addEventListener("click", onPointerDown);
-    return () => document.removeEventListener("click", onPointerDown);
-  }, [enabled, onOutside]);
-}
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+  SheetContent,
+} from "../primitives";
 
 /** Nested-safe lock for body + app shell scroll roots under open overlays. */
 let scrollLockCount = 0;
@@ -103,7 +77,7 @@ export interface DashboardMenuPopoverProps {
   children?: React.ReactNode;
 }
 
-/** Dark floating menu — export / row actions / page size. */
+/** Dark floating menu — export / row actions / page size. Radix Popover anchored to the caller's trigger. */
 export function DashboardMenuPopover({
   open,
   onClose,
@@ -114,135 +88,84 @@ export function DashboardMenuPopover({
   className,
   children,
 }: DashboardMenuPopoverProps) {
-  const panelRef = React.useRef<HTMLDivElement>(null);
-  const [coords, setCoords] = React.useState<{
-    top: number;
-    left: number;
-    maxHeight: number;
-  } | null>(null);
-
-  const updatePosition = React.useCallback(() => {
-    const anchor = anchorRef.current;
-    const panel = panelRef.current;
-    if (!anchor) return;
-    const rect = anchor.getBoundingClientRect();
-    const width = panel?.offsetWidth ?? 200;
-    const measuredHeight = panel?.offsetHeight ?? 0;
-    const gap = 8;
-    const edge = 8;
-    const left =
-      align === "right"
-        ? Math.max(edge, Math.min(rect.right - width, window.innerWidth - width - edge))
-        : Math.min(window.innerWidth - width - edge, Math.max(edge, rect.left));
-
-    const spaceBelow = window.innerHeight - rect.bottom - gap - edge;
-    const spaceAbove = rect.top - gap - edge;
-    const preferredHeight = Math.max(measuredHeight, 48);
-
-    let openUp = placement === "top";
-    if (placement === "auto") {
-      openUp =
-        spaceBelow < preferredHeight && spaceAbove > spaceBelow;
-    }
-
-    const available = Math.max(120, openUp ? spaceAbove : spaceBelow);
-    const maxHeight = available;
-    const heightForPlacement = measuredHeight
-      ? Math.min(measuredHeight, maxHeight)
-      : Math.min(preferredHeight, maxHeight);
-
-    let top = openUp
-      ? rect.top - gap - heightForPlacement
-      : rect.bottom + gap;
-    top = Math.max(edge, Math.min(top, window.innerHeight - edge - 40));
-
-    setCoords({ top, left, maxHeight });
-  }, [align, anchorRef, placement]);
-
-  React.useLayoutEffect(() => {
-    if (!open) {
-      setCoords(null);
-      return;
-    }
-    updatePosition();
-    // Re-measure after paint so panel height is accurate for upward placement.
-    const frame = window.requestAnimationFrame(updatePosition);
-    const frame2 = window.requestAnimationFrame(() => {
-      updatePosition();
-    });
-    window.addEventListener("resize", updatePosition);
-    window.addEventListener("scroll", updatePosition, true);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.cancelAnimationFrame(frame2);
-      window.removeEventListener("resize", updatePosition);
-      window.removeEventListener("scroll", updatePosition, true);
-    };
-  }, [open, updatePosition]);
-
-  useEscape(onClose, open);
-  useClickOutside([anchorRef, panelRef], onClose, open);
-
-  if (!open || typeof document === "undefined") return null;
-
-  return createPortal(
-    <div
-      ref={panelRef}
-      role="menu"
-      onClick={(event) => event.stopPropagation()}
-      onPointerDown={(event) => event.stopPropagation()}
-      className={cn(
-        "fixed z-[80] min-w-[140px] overflow-y-auto overscroll-contain rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] px-4 py-3 shadow-xl [scrollbar-width:thin]",
-        className,
-      )}
-      style={
-        coords
-          ? {
-              top: coords.top,
-              left: coords.left,
-              maxHeight: coords.maxHeight,
-            }
-          : { visibility: "hidden" as const, top: 0, left: 0 }
-      }
-    >
-      {children ?? (
-        <ul className="flex flex-col gap-3">
-          {items.map((item, index) => (
-            <li
-              key={item.id}
-              className={cn(
-                item.destructive && index > 0 && "mt-1 border-t-[0.5px] border-[#27272A] pt-3",
-              )}
-            >
-              <button
-                type="button"
-                role="menuitem"
-                onPointerDown={(event) => {
-                  // Select on pointerdown so navigation isn't lost to outside-close races.
-                  event.preventDefault();
-                  event.stopPropagation();
-                  item.onSelect?.();
-                  onClose();
-                }}
+  return (
+    <Popover open={open} onOpenChange={(next) => !next && onClose()}>
+      <PopoverAnchor virtualRef={anchorRef} />
+      <PopoverContent
+        role="menu"
+        side={placement === "top" ? "top" : "bottom"}
+        align={align === "right" ? "end" : "start"}
+        // The trigger toggles the menu itself; don't let its click count as "outside".
+        onInteractOutside={(event) => {
+          if (anchorRef.current?.contains(event.target as Node)) event.preventDefault();
+        }}
+        // Radix skips links when picking what to focus; menus should start on their first item.
+        onOpenAutoFocus={(event) => {
+          const first = (event.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>('[role="menuitem"]');
+          if (!first) return;
+          event.preventDefault();
+          first.focus();
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (document.activeElement === document.body) anchorRef.current?.focus();
+        }}
+        onKeyDown={moveMenuFocus}
+        // Portaled React events still bubble to the caller (e.g. a clickable table row).
+        onClick={(event) => event.stopPropagation()}
+        onPointerDown={(event) => event.stopPropagation()}
+        className={cn("px-4 py-3", className)}
+      >
+        {children ?? (
+          <ul className="flex flex-col gap-3">
+            {items.map((item, index) => (
+              <li
+                key={item.id}
                 className={cn(
-                  "w-full text-left font-sans text-[13px] font-normal uppercase leading-none transition-opacity hover:opacity-80",
-                  item.destructive ? "text-[#FF4D4D]" : "text-[#E4E4E7]",
+                  item.destructive && index > 0 && "mt-1 border-t-[0.5px] border-[#27272A] pt-3",
                 )}
               >
-                {item.label}
-                {item.hint ? (
-                  <span className="mt-1 block font-sans text-[12px] normal-case leading-snug tracking-normal text-[#71717B]">
-                    {item.hint}
-                  </span>
-                ) : null}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>,
-    document.body,
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    // Park focus on the trigger so a dialog this item opens can hand focus back to it.
+                    anchorRef.current?.focus();
+                    item.onSelect?.();
+                    onClose();
+                  }}
+                  className={cn(
+                    "-mx-2 w-[calc(100%+1rem)] rounded-md px-2 py-1 text-left font-sans text-[13px] font-normal uppercase leading-none transition-colors hover:bg-white/5 focus-visible:bg-white/5",
+                    item.destructive ? "text-[#FF4D4D]" : "text-[#E4E4E7]",
+                  )}
+                >
+                  {item.label}
+                  {item.hint ? (
+                    <span className="mt-1 block font-sans text-[12px] normal-case leading-snug tracking-normal text-[#71717B]">
+                      {item.hint}
+                    </span>
+                  ) : null}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </PopoverContent>
+    </Popover>
   );
+}
+
+/** Arrow keys move between menu items, like a native menu. */
+function moveMenuFocus(event: React.KeyboardEvent<HTMLElement>) {
+  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+  const items = Array.from(
+    event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)'),
+  );
+  if (!items.length) return;
+  event.preventDefault();
+  const current = items.indexOf(document.activeElement as HTMLElement);
+  const step = event.key === "ArrowDown" ? 1 : -1;
+  items[(current + step + items.length) % items.length]?.focus();
 }
 
 export interface DashboardModalProps {
@@ -268,50 +191,24 @@ export function DashboardModal({
   className,
   widthClassName = "max-w-md",
 }: DashboardModalProps) {
-  useEscape(onClose, open);
-  useScrollLock(open);
-
-  if (!open || typeof document === "undefined") return null;
-
-  return createPortal(
-    <div className="fixed inset-0 z-[90] flex items-center justify-center overflow-hidden p-4">
-      <button
-        type="button"
-        aria-label="Close dialog backdrop"
-        className="absolute inset-0 bg-black/60"
-        onClick={onClose}
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className={cn(
-          "relative z-[1] max-h-[min(92vh,900px)] w-full overflow-y-auto overscroll-contain rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] p-5 shadow-2xl scrollbar-hidden sm:p-6",
-          widthClassName,
-          className,
-        )}
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent
+        className={cn("p-5 scrollbar-hidden sm:p-6", widthClassName, className)}
       >
         <div className="mb-5 flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">
             {titleLeading}
-            <h2 className="font-sans text-[16px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[18px]">
+            <DialogTitle className="font-sans text-[16px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[18px]">
               {title}
-            </h2>
+            </DialogTitle>
           </div>
-          <button
-            type="button"
-            aria-label="Close"
-            onClick={onClose}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#71717B] transition-colors hover:bg-white/5 hover:text-[#E4E4E7]"
-          >
-            <CloseIcon />
-          </button>
+          <DashboardCloseButton />
         </div>
         {children}
         {footer ? <div className="mt-6 flex flex-wrap items-center justify-end gap-3">{footer}</div> : null}
-      </div>
-    </div>,
-    document.body,
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -335,41 +232,14 @@ export function DashboardDrawer({
   className,
   widthClassName = "max-w-md",
 }: DashboardDrawerProps) {
-  useEscape(onClose, open);
-  useScrollLock(open);
-
-  if (!open || typeof document === "undefined") return null;
-
-  return createPortal(
-    <div className="fixed inset-0 z-[90] overflow-hidden">
-      <button
-        type="button"
-        aria-label="Close drawer backdrop"
-        className="absolute inset-0 bg-black/60"
-        onClick={onClose}
-      />
-      <aside
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className={cn(
-          "absolute inset-y-0 right-0 flex w-full flex-col border-l-[0.5px] border-[#27272A] bg-[#0D0D0D] shadow-2xl",
-          widthClassName,
-          className,
-        )}
-      >
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <SheetContent className={cn(widthClassName, className)}>
         <div className="flex shrink-0 items-center justify-between gap-3 border-b-[0.5px] border-[#27272A] px-5 py-4">
-          <h2 className="font-sans text-[16px] font-[590] uppercase leading-none text-[#E4E4E7]">
+          <DialogTitle className="font-sans text-[16px] font-[590] uppercase leading-none text-[#E4E4E7]">
             {title}
-          </h2>
-          <button
-            type="button"
-            aria-label="Close"
-            onClick={onClose}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#71717B] transition-colors hover:bg-white/5 hover:text-[#E4E4E7]"
-          >
-            <CloseIcon />
-          </button>
+          </DialogTitle>
+          <DashboardCloseButton />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 scrollbar-hidden">
           {children}
@@ -379,9 +249,22 @@ export function DashboardDrawer({
             {footer}
           </div>
         ) : null}
-      </aside>
-    </div>,
-    document.body,
+      </SheetContent>
+    </Dialog>
+  );
+}
+
+export function DashboardCloseButton({ className }: { className?: string }) {
+  return (
+    <DialogClose
+      aria-label="Close"
+      className={cn(
+        "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#71717B] transition-colors hover:bg-white/5 hover:text-[#E4E4E7]",
+        className,
+      )}
+    >
+      <CloseIcon />
+    </DialogClose>
   );
 }
 
@@ -396,4 +279,74 @@ function CloseIcon() {
       />
     </svg>
   );
+}
+
+/**
+ * Styled replacement for window.confirm():
+ *   const [confirm, confirmDialog] = useConfirm();
+ *   if (!(await confirm("Delete it?", { confirmLabel: "Delete", destructive: true }))) return;
+ *   ...render {confirmDialog} somewhere in the component.
+ */
+export function useConfirm() {
+  const [request, setRequest] = React.useState<{
+    message: string;
+    confirmLabel: string;
+    destructive: boolean;
+    resolve: (ok: boolean) => void;
+  } | null>(null);
+
+  const confirm = React.useCallback(
+    (message: string, options: { confirmLabel?: string; destructive?: boolean } = {}) =>
+      new Promise<boolean>((resolve) =>
+        setRequest({
+          message,
+          confirmLabel: options.confirmLabel ?? "Confirm",
+          destructive: options.destructive ?? false,
+          resolve,
+        }),
+      ),
+    [],
+  );
+
+  const settle = (ok: boolean) => {
+    request?.resolve(ok);
+    setRequest(null);
+  };
+
+  const dialog = (
+    <DashboardModal
+      open={request !== null}
+      onClose={() => settle(false)}
+      title="Are you sure?"
+      footer={
+        <>
+          <button
+            type="button"
+            onClick={() => settle(false)}
+            className="h-8 rounded-lg px-3 font-sans text-[12px] uppercase text-[#71717B] transition-colors hover:text-[#E4E4E7]"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => settle(true)}
+            className={cn(
+              "h-8 rounded-lg px-3 font-sans text-[12px] font-[510] uppercase transition-colors",
+              request?.destructive
+                ? "bg-[#FF4D4D] text-white hover:bg-[#FF4D4D]/90"
+                : "bg-white text-[#09090B] hover:bg-white/90",
+            )}
+          >
+            {request?.confirmLabel}
+          </button>
+        </>
+      }
+    >
+      <p className="font-sans text-[13px] normal-case leading-relaxed tracking-normal text-[#C5C5C7]">
+        {request?.message}
+      </p>
+    </DashboardModal>
+  );
+
+  return [confirm, dialog] as const;
 }

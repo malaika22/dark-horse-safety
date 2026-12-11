@@ -52,7 +52,7 @@ export function CustomerEquipmentTab({
         if (cancelled) return;
         const name = customerName.trim().toLowerCase();
         setRows(
-          (res.data ?? []).filter(
+          (res.data?.items ?? []).filter(
             (r) =>
               r.customerId === customerId ||
               (name && r.customerName.trim().toLowerCase() === name),

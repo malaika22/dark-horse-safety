@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
   DashboardExportMenu,
@@ -16,7 +15,9 @@ import {
   DashboardToolbarButton,
   DashboardToolbarIcons,
   type DashboardSortDirection,
-  useScrollLock,
+  Dialog,
+  DialogTitle,
+  SheetContent,
 } from "@dark-horse-safety/ui";
 import { crmApi, downloadCsv, downloadPdf, downloadXlsx } from "@/lib/crm-api";
 import { kpiCellsFromApi } from "@/lib/crm-ui";
@@ -39,7 +40,8 @@ import {
   type RouteMapSite,
   type RouteRuleActions,
   type RouteViewMode,
-} from "./route-rules-gps-panels";
+} from "./route-rules-gps-panels";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 type RouteFilters = {
   customer: string;
@@ -279,39 +281,13 @@ function FiltersDrawerShell({
   onClearAll: () => void;
   onApply: () => void;
 }) {
-  useScrollLock(open);
-
-  React.useEffect(() => {
-    if (!open) return;
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open, onClose]);
-
-  if (!open || typeof document === "undefined") return null;
-
-  return createPortal(
-    <div className="fixed inset-0 z-[90]">
-      <button
-        type="button"
-        aria-label="Close filters backdrop"
-        className="absolute inset-0 bg-black/60"
-        onClick={onClose}
-      />
-      <aside
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="absolute inset-y-0 right-0 flex w-full max-w-[360px] flex-col border-l-[0.5px] border-[#27272A] bg-[#0D0D0D] shadow-2xl"
-      >
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <SheetContent className="max-w-[360px]">
         <div className="flex shrink-0 items-center justify-between gap-3 border-b-[0.5px] border-[#27272A] px-5 py-4">
-          <h2 className="font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] md:text-[13px]">
+          <DialogTitle className="font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] md:text-[13px]">
             {title}
-          </h2>
+          </DialogTitle>
           <button
             type="button"
             aria-label="Close"
@@ -350,9 +326,8 @@ function FiltersDrawerShell({
             </DashboardToolbarButton>
           </div>
         </div>
-      </aside>
-    </div>,
-    document.body,
+      </SheetContent>
+    </Dialog>
   );
 }
 
@@ -609,7 +584,7 @@ function sortMapSites(
 export function RouteRulesPage() {
   const router = useRouter();
   const { askConfirm, dialogs } = useCrmDialogs();
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useUrlSearch();
   const [sortField, setSortField] = React.useState("site");
   const [sortDirection, setSortDirection] =
     React.useState<DashboardSortDirection>("asc");

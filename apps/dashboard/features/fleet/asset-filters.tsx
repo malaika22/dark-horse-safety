@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { Dialog, DialogTitle, SheetContent } from "@dark-horse-safety/ui";
 
 export type AssetFilterState = {
   readinessBelow: string;
@@ -50,14 +51,11 @@ export function AssetFiltersDrawer({
     if (open) setDraft(value);
   }, [open, value]);
 
-  if (!open) return null;
-
   return (
-    <div className="fixed inset-0 z-[80] flex justify-end bg-black/50">
-      <button type="button" aria-label="Close filters" className="flex-1" onClick={onClose} />
-      <aside className="flex h-full w-full max-w-sm flex-col border-l-[0.5px] border-[#27272A] bg-[#101010] p-5">
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="max-w-sm bg-[#101010] p-5" overlayClassName="bg-black/50">
         <div className="mb-6 flex items-center justify-between">
-          <h2 className="font-sans text-[16px] uppercase text-[#E4E4E7]">Filters</h2>
+          <DialogTitle className="font-sans text-[16px] uppercase text-[#E4E4E7]">Filters</DialogTitle>
           <button type="button" className="text-[#C8C8C8]" onClick={onClose} aria-label="Close">
             ×
           </button>
@@ -147,8 +145,8 @@ export function AssetFiltersDrawer({
             Apply
           </button>
         </div>
-      </aside>
-    </div>
+      </SheetContent>
+    </Dialog>
   );
 }
 

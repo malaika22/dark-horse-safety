@@ -24,6 +24,7 @@ import {
 } from "@/lib/auth-validation";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { seedSessionUser } from "@/features/app-shell/session-context";
+import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 
 type FieldErrors = {
   email?: string;
@@ -72,7 +73,10 @@ export function LoginForm() {
       password: validateLoginPassword(password) ?? undefined,
     };
     setFieldErrors(nextErrors);
-    if (firstFieldError(nextErrors)) return;
+    if (firstFieldError(nextErrors)) {
+      focusFirstInvalid();
+      return;
+    }
 
     setLoading(true);
 

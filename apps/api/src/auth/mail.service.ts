@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import nodemailer from 'nodemailer';
 import type { Transporter } from 'nodemailer';
 import { Resend } from 'resend';
+import { requireEnv } from '../common/utils/env.util';
 
 type EmailAttachment = {
   filename: string;
@@ -51,8 +52,7 @@ export class MailService implements OnModuleInit {
     this.from =
       this.config.get<string>('MAIL_FROM')?.trim() ||
       'Dark Horse Safety <onboarding@resend.dev>';
-    this.adminEmail =
-      this.config.get<string>('ADMIN_EMAIL')?.trim() || 'laiba2618@gmail.com';
+    this.adminEmail = requireEnv(this.config, 'ADMIN_EMAIL');
     this.usingResendSandbox = /@resend\.dev>/i.test(this.from);
 
     const smtpHost = this.config.get<string>('SMTP_HOST')?.trim();

@@ -23,7 +23,8 @@ import {
   OpsLoadFailedState,
   OpsLoadingListState,
   OpsNoVariancesState,
-} from "@/features/operations/operations-states";
+} from "@/features/operations/operations-states";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 function statusTone(v?: string | null) {
   const s = (v ?? "").toUpperCase();
@@ -68,7 +69,7 @@ export function BillingReconciliationPage() {
   const [error, setError] = React.useState<string | null>(null);
   const [items, setItems] = React.useState<BillingVarianceItem[]>([]);
   const [kpi, setKpi] = React.useState<BillingKpi>(EMPTY_KPI);
-  const [q, setQ] = React.useState("");
+  const [q, setQ] = useUrlSearch();
 
   const load = React.useCallback(async () => {
     setLoading(true);

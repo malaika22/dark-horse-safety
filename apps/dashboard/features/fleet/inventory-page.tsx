@@ -22,7 +22,8 @@ import {
 import { fleetApi, type FleetInventoryLine } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { fleetBadgeTone } from "./fleet-ui";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { BrandLoader } from "@/features/loading/brand-loader";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 const field =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
@@ -48,7 +49,7 @@ export function InventoryPage() {
   const [loading, setLoading] = React.useState(true);
   const [lines, setLines] = React.useState<FleetInventoryLine[]>([]);
   const [places, setPlaces] = React.useState<Array<{ id: string; name: string; kind: string }>>([]);
-  const [q, setQ] = React.useState("");
+  const [q, setQ] = useUrlSearch();
   const [view, setView] = React.useState<"item" | "location">("item");
   const [sortField, setSortField] = React.useState("status");
   const [sortDirection, setSortDirection] = React.useState<DashboardSortDirection>("asc");

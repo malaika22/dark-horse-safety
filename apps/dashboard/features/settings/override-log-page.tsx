@@ -4,7 +4,8 @@ import * as React from "react";
 import { DashboardDataTable, DashboardSearchInput, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { settingsApi, type RuleOverride } from "@/lib/settings-api";
 import { toastApiError } from "@/lib/toast";
-import { SettingsFrame, SettingsPanel } from "./settings-frame";
+import { SettingsFrame, SettingsPanel } from "./settings-frame";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 function statusClass(status: string) {
   if (status === "DENIED") return "text-[#FF4D4D]";
@@ -13,7 +14,7 @@ function statusClass(status: string) {
 }
 
 export function OverrideLogPage() {
-  const [q, setQ] = React.useState("");
+  const [q, setQ] = useUrlSearch();
   const [domain, setDomain] = React.useState("ALL");
   const [days, setDays] = React.useState("30");
   const [domains, setDomains] = React.useState<string[]>(["ALL"]);

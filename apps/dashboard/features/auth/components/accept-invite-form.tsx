@@ -19,6 +19,7 @@ import {
 } from "@/lib/auth-validation";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { seedSessionUser } from "@/features/app-shell/session-context";
+import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 
 type FieldErrors = {
   password?: string;
@@ -82,7 +83,10 @@ export function AcceptInviteForm({
       confirmPassword: validatePasswordConfirm(password, confirm) ?? undefined,
     };
     setFieldErrors(nextErrors);
-    if (firstFieldError(nextErrors)) return;
+    if (firstFieldError(nextErrors)) {
+      focusFirstInvalid();
+      return;
+    }
 
     setLoading(true);
     try {

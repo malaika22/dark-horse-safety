@@ -14,7 +14,8 @@ import {
 import { fleetApi, type FleetAsset } from "@/lib/fleet-api";
 import { fleetBadgeTone } from "./fleet-ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { BrandLoader } from "@/features/loading/brand-loader";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 const field =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
@@ -31,7 +32,7 @@ export function CheckoutPage() {
   const [loading, setLoading] = React.useState(true);
   const [rows, setRows] = React.useState<FleetAsset[]>([]);
   const [people, setPeople] = React.useState<string[]>([]);
-  const [q, setQ] = React.useState("");
+  const [q, setQ] = useUrlSearch();
   const [busy, setBusy] = React.useState<string | null>(null);
   const [target, setTarget] = React.useState<FleetAsset | null>(null);
   const [technician, setTechnician] = React.useState("");

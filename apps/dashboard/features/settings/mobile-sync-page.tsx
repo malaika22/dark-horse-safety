@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { cn, DashboardDataTable, DashboardRowActionMenu, DashboardTablePrimaryCell, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardMenuItem } from "@dark-horse-safety/ui";
+import { cn, DashboardDataTable, DashboardMenuPopover, DashboardRowActionMenu, DashboardTablePrimaryCell, Dialog, DialogContent, SheetContent, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardMenuItem } from "@dark-horse-safety/ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import {
   settingsApi,
@@ -11,7 +11,8 @@ import {
   type MobileSyncPage,
 } from "@/lib/settings-api";
 import { fieldClass, SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
-import { useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 const STATUS_OPTIONS = [
   { value: "ALL", label: "All" },
@@ -40,7 +41,7 @@ function deviceVariant(status: string): DashboardBadgeVariant {
 const emptyFilters = { status: "ALL", crew: "ALL", version: "ALL" };
 
 export function MobileSyncPage() {
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useUrlSearch();
   const [filters, setFilters] = React.useState(emptyFilters);
   const [draft, setDraft] = React.useState(emptyFilters);
   const [sort, setSort] = React.useState("ATTENTION");
@@ -49,6 +50,7 @@ export function MobileSyncPage() {
   const [openId, setOpenId] = React.useState<string | null>(null);
   const [banner, setBanner] = React.useState(true);
   const [sortOpen, setSortOpen] = React.useState(false);
+  const sortRef = React.useRef<HTMLButtonElement>(null);
   const [filterOpen, setFilterOpen] = React.useState(false);
   const [selected, setSelected] = React.useState<Record<string, FieldDevice>>({});
   const [contact, setContact] = React.useState<FieldDevice | null>(null);
@@ -191,7 +193,7 @@ export function MobileSyncPage() {
           <div>
             <p className="font-sans text-[13px] font-[590] uppercase text-[#CAC897]">Live · {summary.attention} devices need attention</p>
             <p className="mt-1 font-sans text-[12px] uppercase tracking-[0.04em] text-[#C8B48A]">
-              Only live data pipeline into the product · server last received data 1m ago
+              Only live data pipeline into the product
               {summary.offline ? ` · ${summary.offline} device offline > 6h` : ""}
             </p>
           </div>
@@ -249,13 +251,12 @@ export function MobileSyncPage() {
           Filter {filtersOn ? "✓" : ""}
         </button>
         <div className="relative ml-auto">
-          <button type="button" onClick={() => setSortOpen((open) => !open)} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] font-[590] uppercase text-[#E4E4E7]">
+          <button ref={sortRef} type="button" onClick={() => setSortOpen((open) => !open)} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] font-[590] uppercase text-[#E4E4E7]">
             Sort: {SORTS.find((item) => item.value === sort)?.label}
           </button>
-          {sortOpen ? (
-            <div className="absolute right-0 z-20 mt-2 w-64 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] py-1">
+          <DashboardMenuPopover open={sortOpen} onClose={() => setSortOpen(false)} anchorRef={sortRef} items={[]} className="w-64 rounded-lg bg-[#18181B] px-0 py-1">
               {SORTS.map((item) => (
-                <button
+                <button role="menuitem"
                   key={item.value}
                   type="button"
                   onClick={() => { setSort(item.value); setSortOpen(false); }}
@@ -265,8 +266,7 @@ export function MobileSyncPage() {
                   {sort === item.value ? <span>✓</span> : null}
                 </button>
               ))}
-            </div>
-          ) : null}
+          </DashboardMenuPopover>
         </div>
         <button type="button" onClick={() => void exportAll()} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] font-[590] uppercase text-[#E4E4E7]">
           Export
@@ -366,8 +366,8 @@ export function MobileSyncPage() {
       ) : null}
 
       {contact ? (
-        <div className="fixed inset-0 z-30 flex items-start justify-center bg-black/50 px-4 pt-24" onClick={() => setContact(null)}>
-          <div className="w-full max-w-sm rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4" onClick={(event) => event.stopPropagation()}>
+        <Dialog open onOpenChange={(open) => !open && setContact(null)}>
+          <DialogContent label={`${contact.technician} · ${contact.truck}`} className="max-w-sm rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4">
             <p className="font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">{contact.technician} · {contact.truck}</p>
             <ContactLine label="Call" value={contact.phone ?? "—"} action="Call" href={contact.phone ? `tel:${contact.phone}` : undefined} />
             <ContactLine
@@ -381,8 +381,8 @@ export function MobileSyncPage() {
             <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{contact.statusLabel}{contact.lastSyncDetail ? ` · ${contact.lastSyncDetail}` : ""}</p>
             <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">Last location</p>
             <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{contact.lastLocation ?? "—"}</p>
-          </div>
-        </div>
+          </DialogContent>
+        </Dialog>
       ) : null}
 
       {forcing ? (
@@ -548,8 +548,8 @@ function Stat({ value, label, tone, caption }: { value: number; label: string; t
 
 function Drawer({ title, subtitle, onClose, children }: { title: string; subtitle?: string; onClose: () => void; children: React.ReactNode }) {
   return (
-    <div className="fixed inset-0 z-30 flex justify-end bg-black/40" onClick={onClose}>
-      <aside className="flex h-full w-full max-w-md flex-col border-l-[0.5px] border-[#27272A] bg-[#141416] p-5" onClick={(event) => event.stopPropagation()}>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <SheetContent label={title} className="flex h-full w-full max-w-md flex-col border-l-[0.5px] border-[#27272A] bg-[#141416] p-5">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <p className="font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">{title}</p>
@@ -558,8 +558,8 @@ function Drawer({ title, subtitle, onClose, children }: { title: string; subtitl
           <button type="button" onClick={onClose} className="text-[#E4E4E7]" aria-label="Close">×</button>
         </div>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
-      </aside>
-    </div>
+      </SheetContent>
+    </Dialog>
   );
 }
 
@@ -577,15 +577,15 @@ function FilterSelect({ label, hint, value, options, onChange }: { label: string
 
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/60 px-4" onClick={onClose}>
-      <div className="w-full max-w-lg rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-5" onClick={(event) => event.stopPropagation()}>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent label={title} className="max-w-lg rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-5">
         <div className="mb-3 flex items-start justify-between gap-3">
           <p className="font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">{title}</p>
           <button type="button" onClick={onClose} className="text-[#E4E4E7]" aria-label="Close">×</button>
         </div>
         {children}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 

@@ -243,7 +243,7 @@ export function MainDashboardPage() {
 
           {sync ? (
             <section>
-              <SectionHead title="Mobile sync" href="/operations/mobile-sync" action="Sync details" />
+              <SectionHead title="Mobile sync" href="/settings/mobile-sync" action="Sync details" />
               <DashboardPanel className="space-y-2 p-4">
                 <div className="grid grid-cols-4 gap-2 text-center">
                   {[["Up to date", sync.upToDate, GREEN], ["Failed", sync.failed, RED], ["Queued", sync.queued, AMBER], ["Offline", sync.offline, "#A1A1AA"]].map(([l, v, c]) => (

@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardExportMenu, DashboardRowActionMenu, DashboardSearchInput, DashboardSelectField, DashboardSortMenu, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardSortDirection } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type TalkSummary, type ToolboxTalk } from "@/lib/safety-records-api";
-import { toastApiError } from "@/lib/toast";
+import { toastApiError } from "@/lib/toast";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 const SORTS = [
   { id: "newest", label: "Date (newest)" },
@@ -24,7 +25,7 @@ export function ToolboxTalksPage() {
   const router = useRouter();
   const [items, setItems] = React.useState<ToolboxTalk[]>([]);
   const [summary, setSummary] = React.useState<TalkSummary | null>(null);
-  const [q, setQ] = React.useState("");
+  const [q, setQ] = useUrlSearch();
   const [sort, setSort] = React.useState("newest");
   const [direction, setDirection] = React.useState<DashboardSortDirection>("desc");
   const [chip, setChip] = React.useState("");
@@ -83,7 +84,7 @@ export function ToolboxTalksPage() {
           <button key={label} type="button" onClick={() => setChip(id)} className={`rounded-full px-3 py-1 text-[12px] uppercase ${chip === id ? "bg-white text-black" : "bg-[#18181B] text-[#E4E4E7]"}`}>{label}</button>
         ))}
       </div>
-      <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => router.push(`/safety/toolbox-talks/${row.id}`)} />
+      <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => router.push(`/safety/toolbox-talks/${row.id}`)} rowHref={(row) => `/safety/toolbox-talks/${row.id}`} />
       <p className="text-[12px] uppercase text-[#71717B]">Attendance feeds the customer compliance packet and the monthly safety report automatically</p>
       <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setDraft({ topic: "", facilitator: "", sign: "" })}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => { setApplied(draft); setOpen(false); }}>Apply</DashboardToolbarButton></div>}>
         <div className="space-y-3">

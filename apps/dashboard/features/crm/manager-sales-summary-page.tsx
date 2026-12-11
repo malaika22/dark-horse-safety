@@ -10,6 +10,7 @@ import {
   DashboardStatRow,
   DashboardToolbarButton,
   cn,
+  rowLinkProps,
 } from "@dark-horse-safety/ui";
 import {
   crmApi,
@@ -22,7 +23,8 @@ import {
   useSetHeaderActions,
   useSetHeaderBreadcrumb,
   useSetHeaderPageTitle,
-} from "@/features/app-shell/header-actions-context";
+} from "@/features/app-shell/header-actions-context";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 type DatePreset = {
   id: string;
@@ -566,7 +568,7 @@ export function ManagerSalesSummaryPage() {
   const [from, setFrom] = React.useState(initial.from);
   const [to, setTo] = React.useState(initial.to);
   const [compareAvg, setCompareAvg] = React.useState(false);
-  const [search, setSearch] = React.useState("");
+  const [search, setSearch] = useUrlSearch();
   const [sortKey, setSortKey] = React.useState<SortKey>("eodPct");
   const [filterKey, setFilterKey] = React.useState<FilterKey>("all");
   const [filterOpen, setFilterOpen] = React.useState(false);
@@ -1000,9 +1002,7 @@ export function ManagerSalesSummaryPage() {
                       <tr
                         key={row.id}
                         className="cursor-pointer border-b-[0.5px] border-divider last:border-b-0 transition-colors hover:bg-white/[0.02]"
-                        onClick={() => {
-                          if (row.href) router.push(row.href);
-                        }}
+                        {...(row.href ? rowLinkProps(() => router.push(row.href!), row.href) : {})}
                       >
                         <td className="px-4 py-4 font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7] sm:px-5">
                           {row.date}

@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardExportMenu, DashboardRowActionMenu, DashboardSearchInput, DashboardSelectField, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type PermitRecord, type PermitSummary } from "@/lib/safety-records-api";
-import { toastApiError } from "@/lib/toast";
+import { toastApiError } from "@/lib/toast";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 function statusVariant(status: string): DashboardBadgeVariant {
   if (status === "APPROVED" || status === "EXTEND") return "success";
@@ -18,7 +19,7 @@ export function PermitsPage() {
   const [items, setItems] = React.useState<PermitRecord[]>([]);
   const [total, setTotal] = React.useState(0);
   const [summary, setSummary] = React.useState<PermitSummary | null>(null);
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useUrlSearch();
   const [chip, setChip] = React.useState("");
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [type, setType] = React.useState("");
@@ -111,7 +112,7 @@ export function PermitsPage() {
           <button key={id} type="button" onClick={() => setChip(chip === id ? "" : id)} className={`rounded-full px-3 py-1 text-[12px] uppercase ${chip === id ? "bg-white text-black" : "bg-[#18181B] text-[#E4E4E7]"}`}>{label}</button>
         ))}
       </div>
-      <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => router.push("/safety/permits/" + encodeURIComponent(row.id))} emptyMessage="No JSA or PTW records match these filters." />
+      <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => router.push("/safety/permits/" + encodeURIComponent(row.id))} rowHref={(row) => "/safety/permits/" + encodeURIComponent(row.id)} emptyMessage="No JSA or PTW records match these filters." />
       <DashboardDrawer
         open={filtersOpen}
         onClose={() => setFiltersOpen(false)}

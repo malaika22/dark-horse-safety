@@ -2,11 +2,12 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { createPortal } from "react-dom";
 import {
   DashboardBadge,
   DashboardToolbarButton,
-  useScrollLock,
+  Dialog,
+  DialogTitle,
+  SheetContent,
 } from "@dark-horse-safety/ui";
 import { crmApi, type CrmTask } from "@/lib/crm-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
@@ -107,8 +108,6 @@ export function TaskDetailsDrawer({
   const [loading, setLoading] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
 
-  useScrollLock(open);
-
   React.useEffect(() => {
     if (!open || !taskId) {
       setTask(null);
@@ -132,17 +131,6 @@ export function TaskDetailsDrawer({
     };
   }, [open, taskId]);
 
-  React.useEffect(() => {
-    if (!open) return;
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
-
-  if (!open || typeof document === "undefined") return null;
-
   const status = task?.displayStatus ?? task?.status ?? "OPEN";
   const overdueHint = overdueByLabel(task?.dueAt, status);
   const createdFrom = task ? formatCreatedFrom(task) : null;
@@ -152,24 +140,13 @@ export function TaskDetailsDrawer({
       }`
     : "—";
 
-  return createPortal(
-    <div className="fixed inset-0 z-[95]">
-      <button
-        type="button"
-        aria-label="Close task details backdrop"
-        className="absolute inset-0 bg-black/60"
-        onClick={onClose}
-      />
-      <aside
-        role="dialog"
-        aria-modal="true"
-        aria-label="Task details"
-        className="absolute inset-y-0 right-0 flex w-full max-w-[420px] flex-col border-l-[0.5px] border-[#27272A] bg-[#0D0D0D] shadow-2xl"
-      >
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <SheetContent className="max-w-[420px]">
         <div className="flex shrink-0 items-center justify-between gap-3 border-b-[0.5px] border-[#27272A] px-5 py-4">
-          <h2 className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
+          <DialogTitle className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
             Task Details
-          </h2>
+          </DialogTitle>
           <button
             type="button"
             aria-label="Close"
@@ -333,8 +310,7 @@ export function TaskDetailsDrawer({
             ) : null}
           </div>
         </div>
-      </aside>
-    </div>,
-    document.body,
+      </SheetContent>
+    </Dialog>
   );
 }

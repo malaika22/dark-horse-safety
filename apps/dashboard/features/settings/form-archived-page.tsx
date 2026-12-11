@@ -5,12 +5,13 @@ import { cn, DashboardDataTable, type DashboardDataTableColumn } from "@dark-hor
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type ArchivedForm } from "@/lib/settings-api";
 import { fieldClass } from "./settings-frame";
-import { FormsShell } from "./forms-shell";
+import { FormsShell } from "./forms-shell";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 const WINDOWS = ["ACTIVE", "CURRENT", "FUTURE"];
 
 export function FormArchivedPage() {
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useUrlSearch();
   const [windows, setWindows] = React.useState(WINDOWS);
   const [items, setItems] = React.useState<ArchivedForm[]>([]);
 

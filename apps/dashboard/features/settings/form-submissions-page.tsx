@@ -6,11 +6,12 @@ import { cn, DashboardDataTable, type DashboardDataTableColumn } from "@dark-hor
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { formPrintPath, settingsApi, type FormSubmission, type FormSubmissionsPage } from "@/lib/settings-api";
 import { SettingsStatusBadge } from "./settings-frame";
-import { FormsShell } from "./forms-shell";
+import { FormsShell } from "./forms-shell";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 export function FormSubmissionsPage() {
   const router = useRouter();
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useUrlSearch();
   const [review, setReview] = React.useState("ALL");
   const [data, setData] = React.useState<FormSubmissionsPage | null>(null);
 
@@ -60,7 +61,7 @@ export function FormSubmissionsPage() {
         columns={columns}
         rows={data?.items ?? []}
         getRowId={(row) => row.id}
-        onRowClick={(row) => router.push(formPrintPath(row.formNumber))}
+        onRowClick={(row) => router.push(formPrintPath(row.formNumber))} rowHref={(row) => formPrintPath(row.formNumber)}
         emptyMessage="No submissions match these filters."
       />
     </FormsShell>

@@ -31,7 +31,8 @@ import {
   ApproveTimeOffModal,
   DenyTimeOffModal,
 } from "@/features/hr/time-off-modals";
-import { TimeOffCalendarView } from "@/features/hr/time-off-calendar";
+import { TimeOffCalendarView } from "@/features/hr/time-off-calendar";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 type SortKey = "startDate" | "requestedAt" | "status" | "type" | "hours";
 type ViewMode = "list" | "calendar";
@@ -335,7 +336,7 @@ export function TimeOffPage() {
   const [total, setTotal] = React.useState(0);
   const [page, setPage] = React.useState(1);
   const [pageSize] = React.useState(25);
-  const [search, setSearch] = React.useState("");
+  const [search, setSearch] = useUrlSearch();
   const [debouncedSearch, setDebouncedSearch] = React.useState("");
   const [filters, setFilters] = React.useState<Filters>(DEFAULT_FILTERS);
   const [draftFilters, setDraftFilters] = React.useState<Filters>(DEFAULT_FILTERS);

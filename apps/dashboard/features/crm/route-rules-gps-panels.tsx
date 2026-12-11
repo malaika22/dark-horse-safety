@@ -10,7 +10,7 @@ import {
   cn,
   type DashboardMenuItem,
 } from "@dark-horse-safety/ui";
-import { latLngToMapPin } from "@/lib/crm-ui";
+import { PinsMap, type MapPinSpec } from "@/features/maps/site-maps";
 
 export type RouteViewMode = "split" | "list" | "map";
 
@@ -396,30 +396,17 @@ export function RouteRulesHierarchyList({
 
 function MapPinPopover({
   site,
-  x,
-  y,
   onEditRule,
 }: {
   site: RouteMapSite;
-  x: number;
-  y: number;
   onEditRule?: (ruleId: string) => void;
 }) {
-  const placeBelow = y < 36;
-  const leftPct = Math.min(86, Math.max(14, x));
   const systemRule = isSystemVirtualId(site.id);
   const tooTight = site.flagCount >= 3 && site.radiusFt <= 600;
 
   return (
     <div
-      className="absolute z-40 w-[260px] rounded-lg border-[0.5px] border-[#27272A] bg-[#161616] p-4 shadow-2xl"
-      style={{
-        left: `${leftPct}%`,
-        top: `${y}%`,
-        transform: placeBelow
-          ? "translate(-50%, 18px)"
-          : "translate(-50%, calc(-100% - 14px))",
-      }}
+      className="absolute top-3 right-3 z-[1000] w-[260px] max-w-[calc(100%-1.5rem)] rounded-lg border-[0.5px] border-[#27272A] bg-[#161616] p-4 shadow-2xl"
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
     >
@@ -501,24 +488,25 @@ export function RouteGeofenceMap({
   onEditRule?: (ruleId: string) => void;
   tall?: boolean;
 }) {
-  const pins = React.useMemo(() => {
-    return sites
-      .map((s) => {
-        const mapped = latLngToMapPin(
-          s.locationId,
-          s.label,
-          s.latitude,
-          s.longitude,
-          true,
-        );
-        if (!mapped) return null;
-        return { ...s, x: mapped.x, y: mapped.y };
-      })
-      .filter((p): p is NonNullable<typeof p> => p != null);
-  }, [sites]);
+  const pins = React.useMemo<MapPinSpec[]>(
+    () =>
+      sites
+        .filter((s) => s.latitude != null && s.longitude != null)
+        .map((s) => ({
+          id: s.locationId,
+          lat: Number(s.latitude),
+          lng: Number(s.longitude),
+          label: s.label,
+          color: GPS_DOT[s.gpsMode] ?? GPS_DOT.required,
+          ringMeters: s.radiusFt * 0.3048,
+          ringColor: SOURCE_COLOR[s.ruleSource] ?? SOURCE_COLOR.SYSTEM_DEFAULT,
+          flagCount: s.flagCount,
+        })),
+    [sites],
+  );
 
   const selectedPin = selectedId
-    ? pins.find((p) => p.locationId === selectedId)
+    ? sites.find((s) => s.locationId === selectedId)
     : undefined;
 
   return (
@@ -534,85 +522,23 @@ export function RouteGeofenceMap({
           }
         />
       </div>
-      <div
+      <PinsMap
+        pins={pins}
+        cluster
+        selectedId={selectedId}
+        onSelect={(id) => onSelect?.(id)}
         className={cn(
-          "relative border-t-[0.5px] border-[#27272A] bg-[#09090B]",
+          "border-t-[0.5px] border-[#27272A] bg-[#09090B]",
           tall
-            ? "min-h-[520px] md:min-h-[640px]"
-            : "min-h-[360px] md:min-h-[480px]",
+            ? "h-[520px] md:h-[640px]"
+            : "h-[360px] md:h-[480px]",
         )}
-        onClick={() => onSelect?.(null)}
       >
-        <div
-          className="pointer-events-none absolute inset-0 opacity-[0.22]"
-          style={{
-            backgroundImage:
-              "linear-gradient(#18181B 1px, transparent 1px), linear-gradient(90deg, #18181B 1px, transparent 1px)",
-            backgroundSize: "28px 28px",
-          }}
-        />
-        {pins.map((pin) => {
-          const ring =
-            SOURCE_COLOR[pin.ruleSource] ?? SOURCE_COLOR.SYSTEM_DEFAULT;
-          const dot = GPS_DOT[pin.gpsMode] ?? GPS_DOT.required;
-          const size = Math.min(160, Math.max(56, pin.radiusFt / 8));
-          const selected = selectedId === pin.locationId;
-          return (
-            <button
-              key={pin.locationId}
-              type="button"
-              className="absolute -translate-x-1/2 -translate-y-1/2"
-              style={{
-                left: `${pin.x}%`,
-                top: `${pin.y}%`,
-                zIndex: selected ? 30 : 10,
-              }}
-              onClick={(e) => {
-                e.stopPropagation();
-                onSelect?.(
-                  selectedId === pin.locationId ? null : pin.locationId,
-                );
-              }}
-            >
-              <span
-                className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-[0.5px] border-dashed opacity-80"
-                style={{
-                  width: size,
-                  height: size,
-                  borderColor: ring,
-                  boxShadow: selected ? `0 0 0 1px ${ring}` : undefined,
-                }}
-              />
-              <span
-                className="relative z-10 block h-2.5 w-2.5 rounded-full ring-2 ring-[#09090B]"
-                style={{ backgroundColor: dot }}
-              />
-              <span className="absolute left-3 top-[-2px] whitespace-nowrap font-sans text-[12px] font-normal uppercase text-[#E4E4E7] sm:text-[12px]">
-                {pin.label}
-              </span>
-              <span className="absolute left-3 top-3 whitespace-nowrap font-sans text-[12px] uppercase text-[#71717B]">
-                {pin.radiusLabel}
-              </span>
-              {pin.flagCount > 0 ? (
-                <span className="absolute -right-5 -top-4 inline-flex items-center gap-0.5 rounded bg-[#DC2626] px-1 py-0.5 font-sans text-[12px] font-[590] text-white">
-                  <FlagIcon />
-                  {pin.flagCount}
-                </span>
-              ) : null}
-            </button>
-          );
-        })}
-
         {selectedPin ? (
-          <MapPinPopover
-            site={selectedPin}
-            x={selectedPin.x}
-            y={selectedPin.y}
-            onEditRule={onEditRule}
-          />
+          <MapPinPopover site={selectedPin} onEditRule={onEditRule} />
         ) : null}
 
-        <div className="absolute bottom-3 left-3 right-3 flex flex-wrap gap-x-4 gap-y-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#161616]/90 px-3 py-2 backdrop-blur-sm">
+        <div className="absolute bottom-6 left-3 right-3 z-[1000] flex flex-wrap gap-x-4 gap-y-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#161616]/90 px-3 py-2 backdrop-blur-sm">
           {[
             { label: "Required", color: GPS_DOT.required },
             { label: "Optional", color: GPS_DOT.optional },
@@ -653,7 +579,7 @@ export function RouteGeofenceMap({
             </div>
           ))}
         </div>
-      </div>
+      </PinsMap>
     </DashboardPanel>
   );
 }

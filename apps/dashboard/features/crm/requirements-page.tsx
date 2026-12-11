@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
   DashboardBadge,
@@ -26,7 +25,8 @@ import {
   DashboardToolbarIcons,
   type DashboardDataTableColumn,
   type DashboardSortDirection,
-  useScrollLock,
+  Dialog,
+  SheetContent,
 } from "@dark-horse-safety/ui";
 import { crmApi, downloadCsv, downloadPdf, downloadXlsx } from "@/lib/crm-api";
 import { mapRequirementRow } from "@/lib/crm-mappers";
@@ -39,7 +39,8 @@ import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
 import { CrmListEmptyState } from "@/features/crm/crm-states";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { REQUIREMENTS_KPI_SHELL, REQUIREMENTS_SORT_OPTIONS } from "./crm-constants";
-import type { RequirementRow } from "./crm-types";
+import type { RequirementRow } from "./crm-types";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 type AffectedTech = {
   id: string;
@@ -225,38 +226,14 @@ function RequirementsFiltersDrawer({
   enforcementOptions: { value: string; label: string }[];
   statusOptions: { value: string; label: string }[];
 }) {
-  useScrollLock(open);
   function patch(p: Partial<RequirementFilters>) {
     onChange({ ...value, ...p });
   }
 
-  React.useEffect(() => {
-    if (!open) return;
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open, onClose]);
 
-  if (!open || typeof document === "undefined") return null;
-
-  return createPortal(
-    <div className="fixed inset-0 z-[90]">
-      <button
-        type="button"
-        aria-label="Close filters backdrop"
-        className="absolute inset-0 bg-black/60"
-        onClick={onClose}
-      />
-      <aside
-        role="dialog"
-        aria-modal="true"
-        aria-label="Filters"
-        className="absolute inset-y-0 right-0 flex w-full max-w-[360px] flex-col border-l-[0.5px] border-[#27272A] bg-[#0D0D0D] shadow-2xl"
-      >
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent label="Filters" className="max-w-[360px]">
         <div className="flex shrink-0 items-center justify-between gap-3 border-b-[0.5px] border-[#27272A] px-5 py-4">
           <h2 className="font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] md:text-[13px]">
             Filters
@@ -322,9 +299,8 @@ function RequirementsFiltersDrawer({
             </DashboardToolbarButton>
           </div>
         </div>
-      </aside>
-    </div>,
-    document.body,
+      </SheetContent>
+    </Dialog>
   );
 }
 
@@ -380,7 +356,7 @@ export function RequirementsPage() {
   const router = useRouter();
   const { askConfirm, askPick, askPrompt, dialogs } = useCrmDialogs();
 
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useUrlSearch();
   const [sortField, setSortField] = React.useState("customer");
   const [sortDir, setSortDir] = React.useState<DashboardSortDirection>("asc");
   const [page, setPage] = React.useState(1);

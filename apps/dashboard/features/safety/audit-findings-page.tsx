@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardExportMenu, DashboardRowActionMenu, DashboardSearchInput, DashboardSelectField, DashboardSortMenu, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardSortDirection } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type AuditRecord, type AuditSummary } from "@/lib/safety-records-api";
-import { toastApiError } from "@/lib/toast";
+import { toastApiError } from "@/lib/toast";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 const SORTS = [
   { id: "overdue", label: "Overdue first, then audit date" },
@@ -26,7 +27,7 @@ export function AuditFindingsPage() {
   const router = useRouter();
   const [items, setItems] = React.useState<AuditRecord[]>([]);
   const [summary, setSummary] = React.useState<AuditSummary | null>(null);
-  const [q, setQ] = React.useState("");
+  const [q, setQ] = useUrlSearch();
   const [sort, setSort] = React.useState("overdue");
   const [direction, setDirection] = React.useState<DashboardSortDirection>("asc");
   const [chip, setChip] = React.useState("");
@@ -90,7 +91,7 @@ export function AuditFindingsPage() {
           <button key={label} type="button" onClick={() => setChip(id)} className={`rounded-full px-3 py-1 text-[12px] uppercase ${chip === id ? "bg-white text-black" : "bg-[#18181B] text-[#E4E4E7]"}`}>{label}</button>
         ))}
       </div>
-      <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => router.push("/safety/audits/" + encodeURIComponent(row.id))} />
+      <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => router.push("/safety/audits/" + encodeURIComponent(row.id))} rowHref={(row) => "/safety/audits/" + encodeURIComponent(row.id)} />
       <p className="text-[12px] uppercase text-[#71717B]">Findings · {items.reduce((sum, row) => sum + row.findings, 0)} total · {summary?.openFindings ?? 0} open · {summary?.closed ?? 0} closed this quarter</p>
       <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setDraft({ type: "", status: "", auditor: "" })}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => { setApplied(draft); setOpen(false); }}>Apply</DashboardToolbarButton></div>}>
         <div className="space-y-3">

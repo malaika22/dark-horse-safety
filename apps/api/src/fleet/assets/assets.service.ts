@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { asciiSafe, DAY_MS, fmtShortDate, shortName } from '../common/fleet.util';
 import { loadFleetPlaces, type FleetPlaceCard } from '../trucks/trucks.snapshot';
@@ -376,6 +376,8 @@ export class AssetsService {
     const key = this.resolveCode(code, items);
     const row = items.find((item) => item.assetCode === key);
     const stored = await this.readProfile(key);
+    // Unknown codes used to render as a healthy, check-out-able asset.
+    if (!row && !stored.name) throw new NotFoundException(`Asset ${key} not found`);
     const [calibration, repair, snap] = await Promise.all([
       this.prisma.fleetCalibration.findFirst({
         where: { assetCode: key, archivedAt: null },
@@ -441,7 +443,7 @@ export class AssetsService {
       holder: row?.holder ?? stored.checkedOutTo ?? null,
       equipmentType: row?.equipmentType ?? kind,
       readiness: row?.readiness ?? null,
-      exists: Boolean(row) || Boolean(stored.name),
+      exists: true,
     };
     const record = await this.recordFor(key, asset, row?.readiness ?? null);
     return {

@@ -17,7 +17,8 @@ import {
   type CrmSalesActivity,
   type CrmWorkOrder,
 } from "@/lib/crm-api";
-import { latLngToMapPin } from "@/lib/crm-ui";
+import { SitePickerMap } from "@/features/maps/site-maps";
+import { parseRadiusMiles } from "./customer-site-location";
 import {
   CrmDetailStateGate,
   CrmEmptyTabState,
@@ -263,45 +264,28 @@ function statusLabel(status?: string | null) {
 }
 
 function SiteLocationMap({
-  name,
   latitude,
   longitude,
   radiusLabel,
 }: {
-  name: string;
   latitude?: number | null;
   longitude?: number | null;
   radiusLabel: string;
 }) {
-  const pin = latLngToMapPin("site", name, latitude ?? null, longitude ?? null, true);
-  const left = pin ? `${pin.x}%` : "50%";
-  const top = pin ? `${pin.y}%` : "48%";
-
+  const coords =
+    latitude != null && longitude != null ? { lat: Number(latitude), lng: Number(longitude) } : null;
+  // Geofence radii are stored as bare numbers in feet ("500"); the page default is "500 FT".
+  const label = /[a-z]/i.test(radiusLabel) ? radiusLabel : `${radiusLabel} FT`;
   return (
-    <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#141414]">
-      <div
-        className="absolute inset-0 opacity-40"
-        style={{
-          backgroundImage:
-            "linear-gradient(rgba(45,45,48,0.7) 1px, transparent 1px), linear-gradient(90deg, rgba(45,45,48,0.7) 1px, transparent 1px)",
-          backgroundSize: "28px 28px",
-        }}
-      />
-      <div
-        className="absolute h-[42%] w-[42%] -translate-x-1/2 -translate-y-1/2 rounded-full border-[0.5px] border-dashed border-[#3B82F6]/80"
-        style={{ left, top }}
-      />
-      <div
-        className="absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#EF4444] shadow-[0_0_0_3px_rgba(239,68,68,0.25)]"
-        style={{ left, top }}
-      />
-      <span
-        className="absolute -translate-x-1/2 font-sans text-[12px] font-normal uppercase text-[#93C5FD]"
-        style={{ left: `calc(${left} + 18%)`, top: `calc(${top} - 18%)` }}
-      >
-        {radiusLabel} Geofence
+    <SitePickerMap
+      coords={coords}
+      radiusMiles={parseRadiusMiles(label)}
+      className="aspect-[4/3] w-full rounded-lg"
+    >
+      <span className="pointer-events-none absolute top-2 right-2 z-[1000] rounded-md bg-[#0D0D0D]/85 px-2 py-1 font-sans text-[12px] font-normal uppercase text-[#93C5FD]">
+        {coords ? `${label} Geofence` : "No GPS set"}
       </span>
-    </div>
+    </SitePickerMap>
   );
 }
 
@@ -983,7 +967,6 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
               <div className="space-y-4">
                 <SectionCard title="Site Location">
                   <SiteLocationMap
-                    name={location.name}
                     latitude={location.latitude}
                     longitude={location.longitude}
                     radiusLabel={radiusLabel}

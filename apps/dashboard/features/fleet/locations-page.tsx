@@ -13,13 +13,14 @@ import {
 } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetLocationRecord } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { BrandLoader } from "@/features/loading/brand-loader";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 export function LocationsPage() {
   const router = useRouter();
   const [loading, setLoading] = React.useState(true);
   const [rows, setRows] = React.useState<FleetLocationRecord[]>([]);
-  const [q, setQ] = React.useState("");
+  const [q, setQ] = useUrlSearch();
   const [menu, setMenu] = React.useState(false);
 
   React.useEffect(() => {

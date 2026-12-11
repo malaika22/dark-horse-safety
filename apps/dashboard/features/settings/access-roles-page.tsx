@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { Dialog, DialogContent } from "@dark-horse-safety/ui";
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type AccessRole, type AccessRoleInput } from "@/lib/settings-api";
 import { AccessSectionLinks, fieldClass, labelClass, SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
@@ -102,8 +103,8 @@ export function AccessRolesPage() {
       </div>
 
       {editing || creating ? (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 px-4">
-          <div className="w-full max-w-lg rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-5">
+        <Dialog open onOpenChange={(open) => !open && (setEditing(null), setCreating(false))}>
+          <DialogContent label={editing ? "Edit role" : "New role"} className="max-w-lg rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-5">
             <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">{editing ? "Edit role" : "New role"}</p>
             <div className="mt-4 grid gap-3">
               <label className={labelClass}>Name<input className={`${fieldClass} mt-1`} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
@@ -117,8 +118,8 @@ export function AccessRolesPage() {
               <button type="button" onClick={() => { setEditing(null); setCreating(false); }} className="rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 text-[12px] uppercase text-[#E4E4E7]">Cancel</button>
               <button type="button" onClick={() => void save()} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">{editing ? "Save role" : "Create role"}</button>
             </div>
-          </div>
-        </div>
+          </DialogContent>
+        </Dialog>
       ) : null}
     </div>
   );

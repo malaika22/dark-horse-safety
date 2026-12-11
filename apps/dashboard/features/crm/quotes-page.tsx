@@ -23,6 +23,9 @@ import {
   DashboardToolbarIcons,
   type DashboardDataTableColumn,
   type DashboardSortDirection,
+  Dialog,
+  DialogTitle,
+  SheetContent,
 } from "@dark-horse-safety/ui";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { crmApi, downloadCsv, downloadPdf, downloadXlsx } from "@/lib/crm-api";
@@ -53,7 +56,8 @@ import {
 import type {
   CrmQuoteConvertEligibility,
   CrmQuoteConvertResult,
-} from "@/lib/crm-api";
+} from "@/lib/crm-api";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 function mergeJobTypeOptions(
   primary: { value: string; label: string }[],
@@ -174,8 +178,6 @@ function QuotesFiltersDrawer({
   customerOptions: { value: string; label: string }[];
   repOptions: { value: string; label: string }[];
 }) {
-  if (!open) return null;
-
   const sel = (field: keyof QuoteFilters, val: string) => onChange({ ...value, [field]: val });
   const range = (minKey: keyof QuoteFilters, maxKey: keyof QuoteFilters, minVal: string, maxVal: string) =>
     onChange({ ...value, [minKey]: minVal, [maxKey]: maxVal });
@@ -239,13 +241,14 @@ function QuotesFiltersDrawer({
   );
 
   return (
-    <>
-      <div className="fixed inset-0 z-40 bg-black/50" onClick={onClose} />
-      <aside className="fixed right-0 top-0 z-50 flex h-full w-[min(100%,360px)] flex-col border-l-[0.5px] border-divider bg-[#0D0D0D] shadow-xl">
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="w-[min(100%,360px)] border-divider shadow-xl">
         <div className="flex items-center justify-between border-b-[0.5px] border-divider px-5 py-4">
-          <span className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
-            Filters
-          </span>
+          <DialogTitle asChild>
+            <span className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
+              Filters
+            </span>
+          </DialogTitle>
           <button type="button" onClick={onClose} className="text-[#E4E4E7] hover:opacity-70" aria-label="Close">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
               <path d="M12 4L4 12M4 4L12 12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
@@ -307,8 +310,8 @@ function QuotesFiltersDrawer({
             Apply
           </DashboardToolbarButton>
         </div>
-      </aside>
-    </>
+      </SheetContent>
+    </Dialog>
   );
 }
 
@@ -317,7 +320,7 @@ function QuotesFiltersDrawer({
 export function QuotesPage() {
   const router = useRouter();
   const { askConfirm, dialogs } = useCrmDialogs();
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useUrlSearch();
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [draftFilters, setDraftFilters] = React.useState<QuoteFilters>(DEFAULT_FILTERS);
   const [appliedFilters, setAppliedFilters] = React.useState<QuoteFilters>(DEFAULT_FILTERS);
@@ -1089,7 +1092,7 @@ export function QuotesPage() {
         selectable
         selectedIds={selectedIds}
         onSelectedIdsChange={setSelectedIds}
-        onRowClick={(row) => router.push(`/crm/quotes/${row.id}`)}
+        onRowClick={(row) => router.push(`/crm/quotes/${row.id}`)} rowHref={(row) => `/crm/quotes/${row.id}`}
       />
 
       <DashboardPagination

@@ -14,6 +14,7 @@ import {
 } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { BrandLoader } from "@/features/loading/brand-loader";
+import { CrmLoadFailedState } from "@/features/crm/crm-states";
 
 const control =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
@@ -68,6 +69,7 @@ export function AssetEditPage({ code }: { code: string }) {
   const [detail, setDetail] = React.useState<FleetAssetDetail | null>(null);
   const [draft, setDraft] = React.useState<FleetAssetDraft | null>(null);
   const [docType, setDocType] = React.useState("CERTIFICATE");
+  const [failure, setFailure] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     void (async () => {
@@ -89,7 +91,7 @@ export function AssetEditPage({ code }: { code: string }) {
         } = res.data.asset;
         setDraft(form);
       } catch (err) {
-        toastApiError(err);
+        setFailure(err instanceof Error ? err.message : "Couldn't load this asset.");
       } finally {
         setLoading(false);
       }
@@ -163,6 +165,14 @@ export function AssetEditPage({ code }: { code: string }) {
     } finally {
       setBusy(false);
     }
+  }
+
+  if (!loading && (!draft || !detail)) {
+    return (
+      <div className="bg-shell p-3 sm:p-5">
+        <CrmLoadFailedState description={failure ?? "Couldn't load this asset."} />
+      </div>
+    );
   }
 
   if (loading || !draft || !detail) {

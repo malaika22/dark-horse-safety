@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@dark-horse-safety/theme/styles.css";
+@import "tw-animate-css";
 
 @source "../../../packages/ui/src";
 
@@ -49,6 +50,37 @@ body {
   color: var(--color-foreground);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+}
+
+/* Tailwind v4 dropped the pointer cursor on buttons. Base layer, so cursor-* utilities still win. */
+@layer base {
+  :where(button, [role="button"], [role="tab"], [role="menuitem"], [role="option"], summary, select, label[for]):not(:disabled, [aria-disabled="true"]) {
+    cursor: pointer;
+  }
+  :where(button, select, input):disabled {
+    cursor: not-allowed;
+  }
+}
+
+/*
+ * Interaction states for every control. Deliberately outside any layer: unlayered rules
+ * beat Tailwind utilities, so the ~180 hand-rolled `outline-none` classes can't hide focus.
+ * :where() keeps specificity at zero, so any explicit unlayered rule (e.g. the map theme) still wins.
+ */
+:where(a[href], button, summary, [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="switch"], [role="radio"], input[type="checkbox"], input[type="radio"], [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
+}
+
+/* Text fields: light the border up while typing (skips fields that already style their own focus). */
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), textarea, select):focus:not([class*="focus:"]),
+label:has(> :is(input, textarea):focus) {
+  border-color: #8a8a8e;
+}
+
+/* Pressed feedback; no transition so it is instant. */
+:where(button, [role="button"], a[href]):active:not(:disabled, [aria-disabled="true"]) {
+  filter: brightness(0.85);
 }
 
 /* react-toastify — align with dark shell */

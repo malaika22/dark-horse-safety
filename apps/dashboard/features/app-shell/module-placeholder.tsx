@@ -15,7 +15,7 @@ export function ModulePlaceholder({
       </h2>
       <p className="max-w-lg text-xs font-medium uppercase tracking-[0.06em] text-foreground-muted">
         {description ??
-          "Module shell is ready. Connect APIs and screens for this section next."}
+          "This section is not available yet."}
       </p>
     </div>
   );

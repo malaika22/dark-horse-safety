@@ -34,7 +34,7 @@ export const CONTACTS_KPI_SHELL: KpiCell[] = [
 
 export const LOCATIONS_KPI_SHELL: KpiCell[] = [
   { title: "Total Locations", value: "—", icon: "document" },
-  { title: "Active Wells", value: "—", icon: "time" },
+  { title: "Active Locations", value: "—", icon: "time" },
   { title: "Inactive", value: "—", icon: "document" },
   { title: "Missing GPS", value: "—", icon: "lightning" },
 ];
