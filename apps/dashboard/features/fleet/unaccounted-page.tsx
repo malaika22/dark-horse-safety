@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import {
   DashboardBadge,
   DashboardDataTable,
@@ -19,19 +19,19 @@ import {
 import { fleetApi, type FleetKpiCell, type UnaccountedAsset } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { downloadCsv, fleetBadgeTone } from "./fleet-ui";
-import { OpsLoadFailedState, OpsLoadingListState } from "@/features/operations/operations-states";
+import { OpsLoadFailedState, OpsLoadingListState } from "@/features/operations/operations-states";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 const fieldClass =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none";
 
 export function UnaccountedPage() {
   const router = useRouter();
-  const params = useSearchParams();
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [rows, setRows] = React.useState<UnaccountedAsset[]>([]);
   const [kpi, setKpi] = React.useState<FleetKpiCell[]>([]);
-  const [q, setQ] = React.useState(params.get("q") ?? "");
+  const [q, setQ] = useUrlSearch();
   const [busy, setBusy] = React.useState(false);
   const [chargeRow, setChargeRow] = React.useState<UnaccountedAsset | null>(null);
   const [method, setMethod] = React.useState<"BONUS" | "PAY">("BONUS");

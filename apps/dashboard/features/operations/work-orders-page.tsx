@@ -15,6 +15,9 @@ import {
   DashboardStatGrid,
   DashboardStatRow,
   DashboardToolbarButton,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   cn,
   type DashboardBadgeVariant,
   type DashboardDataTableColumn,
@@ -447,11 +450,13 @@ export function WorkOrdersPage() {
           }
           filters={
             <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
-                <DashboardToolbarButton onClick={() => { setDraftStatus(opsStatus); setDraftDates(dates); setDraftExceptions(exceptions); setFilterOpen(true); }}>
-                  Filter
-                </DashboardToolbarButton>
-                {filterOpen ? (
+              <Popover open={filterOpen} onOpenChange={setFilterOpen}>
+                <PopoverTrigger asChild>
+                  <DashboardToolbarButton onClick={() => { setDraftStatus(opsStatus); setDraftDates(dates); setDraftExceptions(exceptions); }}>
+                    Filter
+                  </DashboardToolbarButton>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-[340px] max-w-[calc(100vw-1rem)] bg-[#27272A] p-4">
                   <WorkOrderFilter
                     status={draftStatus}
                     dates={draftDates}
@@ -463,8 +468,8 @@ export function WorkOrdersPage() {
                     onClear={() => { setDraftStatus([]); setDraftDates([]); setDraftExceptions([]); }}
                     onApply={() => { setOpsStatus(draftStatus); setDates(draftDates); setExceptions(draftExceptions); setPage(1); setFilterOpen(false); }}
                   />
-                ) : null}
-              </div>
+                </PopoverContent>
+              </Popover>
               {crossesCount > 0 ? (
                 <span className="inline-flex items-center gap-1 rounded-md border-[0.5px] border-[#534A1E] bg-[#352E1B] px-2 py-1 font-sans text-[12px] uppercase text-[#CAC897]">
                   <WarnTriangle /> Crosses Cycle
@@ -664,7 +669,7 @@ function WorkOrderFilter({
   onApply: () => void;
 }) {
   return (
-    <div className="absolute left-0 top-11 z-30 w-[340px] rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] p-4 shadow-xl">
+    <div>
       <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">Filter</p>
       <ChipGroup label="Operational status" options={STATUS_CHIPS} selected={status} onToggle={(value) => onStatus(toggleChip(status, value))} />
       <ChipGroup label="Date" options={DATE_CHIPS} selected={dates} onToggle={(value) => onDates(toggleChip(dates, value))} />

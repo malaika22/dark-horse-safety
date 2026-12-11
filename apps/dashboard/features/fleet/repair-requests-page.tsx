@@ -249,7 +249,7 @@ export function RepairRequestsPage() {
         id: "issue",
         header: "Issue",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span title={row.issue} className="line-clamp-2 font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.issue}
           </span>
         ),

@@ -115,6 +115,7 @@ export function AssetsPage() {
       {
         id: "asset",
         header: "Asset",
+        className: "min-w-[220px]",
         cell: (row) => (
           <div>
             <div className="text-[#E4E4E7]">{row.assetLabel}</div>

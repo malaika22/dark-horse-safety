@@ -282,11 +282,11 @@ export function MobileSyncPage() {
             <button
               type="button"
               onClick={() => void settingsApi.contactTechnicians(selectedRows.map((row) => row.id)).then((res) => toastSuccess(res.data.message)).catch(toastApiError)}
-              className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] uppercase text-[#E4E4E7]"
+              className="inline-flex h-10 items-center rounded-lg border-[0.5px] border-[#27272A] px-3 text-[12px] uppercase text-[#E4E4E7]"
             >
               Contact all
             </button>
-            <button type="button" onClick={() => void exportRows(selectedRows)} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] uppercase text-[#E4E4E7]">
+            <button type="button" onClick={() => void exportRows(selectedRows)} className="inline-flex h-10 items-center rounded-lg border-[0.5px] border-[#27272A] px-3 text-[12px] uppercase text-[#E4E4E7]">
               Export selected
             </button>
             <button
