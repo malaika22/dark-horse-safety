@@ -108,67 +108,84 @@ export function RecordStatusesPage() {
           </button>
         </div>
 
-        <div className="grid grid-cols-[1fr_1fr_1fr_auto] gap-x-5 border-b-[0.5px] border-[#27272A] pb-3 font-sans text-[12px] uppercase text-[#71717B]">
-          <span>Record type</span>
-          <span>Source value</span>
-          <span>Internal status</span>
-          <span className="w-8" />
-        </div>
-
-        <div className="mt-4 space-y-3">
-          {loaded &&
-            rows.map((r) => {
-              const tone = INTERNAL.find((i) => i.value === r.internalStatus)?.variant ?? "neutral";
-              return (
-                <div key={r.id} className="grid grid-cols-[1fr_1fr_1fr_auto] items-center gap-x-5">
-                  <select
-                    className={fieldClass}
-                    value={r.recordType}
-                    onChange={(e) => {
-                      patchLocal(r.id, { recordType: e.target.value });
-                      void save(r.id, { recordType: e.target.value });
-                    }}
-                  >
-                    {RECORD_TYPES.map((t) => (
-                      <option key={t}>{t}</option>
-                    ))}
-                  </select>
-                  <input
-                    className={fieldClass}
-                    value={r.sourceValue}
-                    placeholder="Source value"
-                    onChange={(e) => patchLocal(r.id, { sourceValue: e.target.value })}
-                    onBlur={(e) => void save(r.id, { sourceValue: e.target.value })}
-                  />
-                  <div className="flex items-center gap-2">
-                    <select
-                      className={fieldClass}
-                      value={r.internalStatus}
-                      onChange={(e) => {
-                        patchLocal(r.id, { internalStatus: e.target.value });
-                        void save(r.id, { internalStatus: e.target.value });
-                      }}
-                    >
-                      {INTERNAL.map((i) => (
-                        <option key={i.value}>{i.value}</option>
-                      ))}
-                    </select>
-                    <DashboardBadge variant={tone} pill>
-                      {r.internalStatus}
-                    </DashboardBadge>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label="Remove mapping"
-                    onClick={() => void remove(r.id)}
-                    className="h-8 w-8 rounded-[8px] text-[#71717B] hover:bg-[#27272A] hover:text-[#E4E4E7]"
-                  >
-                    ×
-                  </button>
-                </div>
-              );
-            })}
-        </div>
+        <table className="w-full table-fixed border-collapse text-left">
+          <colgroup>
+            <col className="w-[28%]" />
+            <col className="w-[28%]" />
+            <col className="w-[36%]" />
+            <col className="w-[8%]" />
+          </colgroup>
+          <thead>
+            <tr className="border-b-[0.5px] border-[#27272A] font-sans text-[12px] uppercase text-[#71717B]">
+              <th className="pb-3 text-left font-normal">Record type</th>
+              <th className="pb-3 text-left font-normal">Source value</th>
+              <th className="pb-3 text-left font-normal">Internal status</th>
+              <th className="pb-3" />
+            </tr>
+          </thead>
+          <tbody>
+            {loaded &&
+              rows.map((r) => {
+                const tone = INTERNAL.find((i) => i.value === r.internalStatus)?.variant ?? "neutral";
+                return (
+                  <tr key={r.id}>
+                    <td className="py-1.5 pr-4">
+                      <select
+                        className={fieldClass}
+                        value={r.recordType}
+                        onChange={(e) => {
+                          patchLocal(r.id, { recordType: e.target.value });
+                          void save(r.id, { recordType: e.target.value });
+                        }}
+                      >
+                        {RECORD_TYPES.map((t) => (
+                          <option key={t}>{t}</option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="py-1.5 pr-4">
+                      <input
+                        className={fieldClass}
+                        value={r.sourceValue}
+                        placeholder="Source value"
+                        onChange={(e) => patchLocal(r.id, { sourceValue: e.target.value })}
+                        onBlur={(e) => void save(r.id, { sourceValue: e.target.value })}
+                      />
+                    </td>
+                    <td className="py-1.5 pr-4">
+                      <div className="flex items-center gap-2">
+                        <select
+                          className={fieldClass}
+                          value={r.internalStatus}
+                          onChange={(e) => {
+                            patchLocal(r.id, { internalStatus: e.target.value });
+                            void save(r.id, { internalStatus: e.target.value });
+                          }}
+                        >
+                          {INTERNAL.map((i) => (
+                            <option key={i.value}>{i.value}</option>
+                          ))}
+                        </select>
+                        <DashboardBadge variant={tone} pill>
+                          {r.internalStatus}
+                        </DashboardBadge>
+                      </div>
+                    </td>
+                    <td className="py-1.5 text-right">
+                      <button
+                        type="button"
+                        aria-label="Remove mapping"
+                        onClick={() => void remove(r.id)}
+                        className="h-8 w-8 rounded-[8px] text-[#71717B] hover:bg-[#27272A] hover:text-[#E4E4E7]"
+                      >
+                        ×
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+          </tbody>
+        </table>
       </SettingsPanel>
     </div>
   );

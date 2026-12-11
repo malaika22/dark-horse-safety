@@ -17,15 +17,15 @@ const SORTS = [
 const emptyFilters = { region: "ALL", access: "ALL", owner: "ALL" };
 
 const teamColumns: DashboardDataTableColumn<AccessTeam>[] = [
-  { id: "team", header: "Team", cell: (row) => <DashboardTablePrimaryCell title={row.name} subtitle={row.code} /> },
-  { id: "lead", header: "Lead", cell: (row) => row.lead },
-  { id: "members", header: "Members", cell: (row) => String(row.members) },
-  { id: "region", header: "Region", cell: (row) => row.region },
-  { id: "modules", header: "Modules", cell: (row) => row.modules },
-  { id: "dashboards", header: "Dashboards", cell: (row) => row.dashboards },
-  { id: "owner", header: "Owner", cell: (row) => <span className="text-[#7DD3FC]">{row.owner}</span> },
-  { id: "access", header: "Access", cell: (row) => <SettingsStatusBadge value={row.access} variant={row.access === "CUSTOM" ? "warning" : "offline"} /> },
-  { id: "status", header: "Status", cell: (row) => <SettingsStatusBadge value={row.status} /> },
+  { id: "team", header: "Team", className: "w-[16%]", cell: (row) => <DashboardTablePrimaryCell title={row.name} subtitle={row.code} className="max-w-none" /> },
+  { id: "lead", header: "Lead", className: "w-[12%]", cell: (row) => row.lead },
+  { id: "members", header: "Members", className: "w-[8%]", cell: (row) => String(row.members) },
+  { id: "region", header: "Region", className: "w-[8%]", cell: (row) => row.region },
+  { id: "modules", header: "Modules", className: "w-[16%]", cell: (row) => row.modules },
+  { id: "dashboards", header: "Dashboards", className: "w-[10%]", cell: (row) => row.dashboards },
+  { id: "owner", header: "Owner", className: "w-[12%]", cell: (row) => <span className="text-[#7DD3FC]">{row.owner}</span> },
+  { id: "access", header: "Access", className: "w-[10%]", cell: (row) => <SettingsStatusBadge value={row.access} variant={row.access === "CUSTOM" ? "warning" : "offline"} /> },
+  { id: "status", header: "Status", className: "w-[8%]", cell: (row) => <SettingsStatusBadge value={row.status} /> },
 ];
 const blankTeam = (): AccessTeamInput => ({
   name: "",
@@ -176,6 +176,7 @@ export function AccessTeamsPage() {
       <SettingsPanel>
         <DashboardDataTable
           embedded
+          fixedLayout
           columns={teamColumns}
           rows={data?.items ?? []}
           getRowId={(row) => row.id}

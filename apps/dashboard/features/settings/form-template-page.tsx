@@ -158,6 +158,7 @@ function Rules({ doc }: { doc: FormTemplateDetail }) {
         <button type="button" onClick={() => { setWindows(WINDOWS); setQuery(""); }} className="font-sans text-[12px] uppercase text-[#71717B]">× Clear all</button>
       </div>
       <DashboardDataTable
+        fixedLayout
         columns={ruleColumns}
         rows={rows}
         getRowId={(rule) => rule.id}
@@ -168,12 +169,12 @@ function Rules({ doc }: { doc: FormTemplateDetail }) {
 }
 
 const ruleColumns: DashboardDataTableColumn<FormRule>[] = [
-  { id: "name", header: "Rule name", cell: (rule) => rule.name },
-  { id: "applies", header: "Applies to", cell: (rule) => rule.appliesTo },
+  { id: "name", header: "Rule name", className: "w-[18%]", cell: (rule) => rule.name },
+  { id: "applies", header: "Applies to", className: "w-[18%]", cell: (rule) => rule.appliesTo },
   {
     id: "forms",
     header: "Required forms",
-    className: "min-w-[220px]",
+    className: "w-[28%]",
     cell: (rule) => (
       <div className="flex flex-nowrap gap-1">
         {rule.forms.split(",").filter((form) => form.trim()).map((form) => (
@@ -182,19 +183,19 @@ const ruleColumns: DashboardDataTableColumn<FormRule>[] = [
       </div>
     ),
   },
-  { id: "payroll", header: "Payroll bloc", cell: (rule) => <SettingsStatusBadge value={rule.payrollBloc} /> },
-  { id: "billing", header: "Billing", cell: (rule) => <SettingsStatusBadge value={rule.billing} /> },
-  { id: "active", header: "Active", cell: (rule) => <SettingsStatusBadge value={rule.active} /> },
+  { id: "payroll", header: "Payroll bloc", className: "w-[12%]", cell: (rule) => <SettingsStatusBadge value={rule.payrollBloc} /> },
+  { id: "billing", header: "Billing", className: "w-[12%]", cell: (rule) => <SettingsStatusBadge value={rule.billing} /> },
+  { id: "active", header: "Active", className: "w-[12%]", cell: (rule) => <SettingsStatusBadge value={rule.active} /> },
 ];
 
 const filingColumns: DashboardDataTableColumn<FormTemplateDetail["filings"][number]>[] = [
-  { id: "submitted", header: "Submitted", cell: (row) => row.submittedLabel },
-  { id: "form", header: "Form #", cell: (row) => row.formNumber },
-  { id: "wo", header: "WO number", cell: (row) => <span className="underline decoration-white/30">{row.workOrder}</span> },
-  { id: "customer", header: "Customer / location", cell: (row) => row.customer },
-  { id: "by", header: "Submitted by", cell: (row) => row.submittedBy },
-  { id: "review", header: "Review", cell: (row) => <SettingsStatusBadge value={row.review} /> },
-  { id: "source", header: "Source", cell: (row) => <SettingsStatusBadge value={row.source} /> },
+  { id: "submitted", header: "Submitted", className: "w-[13%]", cell: (row) => row.submittedLabel },
+  { id: "form", header: "Form #", className: "w-[17%]", cell: (row) => row.formNumber },
+  { id: "wo", header: "WO number", className: "w-[11%]", cell: (row) => <span className="underline decoration-white/30">{row.workOrder}</span> },
+  { id: "customer", header: "Customer / location", className: "w-[26%]", cell: (row) => row.customer },
+  { id: "by", header: "Submitted by", className: "w-[13%]", cell: (row) => row.submittedBy },
+  { id: "review", header: "Review", className: "w-[12%]", cell: (row) => <SettingsStatusBadge value={row.review} /> },
+  { id: "source", header: "Source", className: "w-[8%]", cell: (row) => <SettingsStatusBadge value={row.source} /> },
 ];
 
 function Submissions({ rows, note, onOpen }: { rows: FormTemplateDetail["filings"]; note: string | null; onOpen: (id: string) => void }) {
@@ -202,6 +203,7 @@ function Submissions({ rows, note, onOpen }: { rows: FormTemplateDetail["filings
     <div className="space-y-2">
       {note ? <p className="font-sans text-[12px] uppercase tracking-[0.04em] text-[#71717B]">{note}</p> : null}
       <DashboardDataTable
+        fixedLayout
         columns={filingColumns}
         rows={rows}
         getRowId={(row) => row.id}

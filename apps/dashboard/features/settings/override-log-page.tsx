@@ -42,12 +42,12 @@ export function OverrideLogPage() {
 
   const selected = items.find((row) => row.id === selectedId) ?? null;
   const columns: DashboardDataTableColumn<RuleOverride>[] = [
-    { id: "when", header: "When", cell: (row) => row.whenLabel },
-    { id: "rule", header: "Rule / domain", cell: (row) => row.ruleDomain },
-    { id: "record", header: "Record", cell: (row) => row.record },
-    { id: "change", header: "Change", cell: (row) => row.change },
-    { id: "by", header: "Approved by", cell: (row) => row.approvedBy },
-    { id: "status", header: "Status", cell: (row) => <span className={statusClass(row.status)}>{row.statusLabel}</span> },
+    { id: "when", header: "When", className: "w-[14%]", cell: (row) => row.whenLabel },
+    { id: "rule", header: "Rule / domain", className: "w-[18%]", cell: (row) => row.ruleDomain },
+    { id: "record", header: "Record", className: "w-[16%]", cell: (row) => row.record },
+    { id: "change", header: "Change", className: "w-[20%]", cell: (row) => row.change },
+    { id: "by", header: "Approved by", className: "w-[16%]", cell: (row) => row.approvedBy },
+    { id: "status", header: "Status", className: "w-[16%]", cell: (row) => <span className={statusClass(row.status)}>{row.statusLabel}</span> },
   ];
 
   return (
@@ -65,7 +65,7 @@ export function OverrideLogPage() {
         </select>
       </div>
       <SettingsPanel className="p-4">
-        <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} embedded onRowClick={(row) => setSelectedId(row.id)} emptyMessage="No overrides in this window." />
+        <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} fixedLayout embedded onRowClick={(row) => setSelectedId(row.id)} emptyMessage="No overrides in this window." />
       </SettingsPanel>
       {selected ? (
         <SettingsPanel className="p-5">

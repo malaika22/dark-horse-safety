@@ -16,6 +16,7 @@ function handoffDir() {
   const candidates = [
     process.env.DHS_HANDOFF_DIR,
     path.join(__dirname, '..', 'data', 'handoff'),
+    'C:\\Users\\laiba.nadeem\\Downloads\\handoff_1761',
     'C:\\Users\\laiba.nadeem\\Downloads\\handoff',
   ].filter(Boolean);
   return candidates.find((dir) => fs.existsSync(path.join(dir, 'seeds', 'dhs_seed.json')));
@@ -115,7 +116,7 @@ async function removeDemo(prisma) {
 }
 
 function keptAsset(row) {
-  return Boolean(row.asset_number) && row.asset_number !== 'DHS-4055' && row.in_asset_register !== false;
+  return Boolean(row.asset_number) && row.asset_number !== 'DHS-4055';
 }
 
 function doubtfulPayrollNames(root) {
@@ -160,7 +161,6 @@ async function removeExcluded(prisma) {
   }).catch(() => {});
   await prisma.customerOwnedEquipment.deleteMany({ where: { serial: { startsWith: 'COE-' } } }).catch(() => {});
   await prisma.fleetAssetProfile.deleteMany({ where: { assetCode: 'DHS-4055' } }).catch(() => {});
-  await prisma.$executeRawUnsafe(`DELETE FROM "FleetAssetProfile" WHERE profile->>'in_asset_register' = 'false'`).catch(() => {});
   await prisma.handoffRecord.deleteMany({ where: { dataset: 'fleet_asset', recordKey: 'DHS-4055' } }).catch(() => {});
   const leftoverDemoWorkOrder = {
     OR: [{ code: { startsWith: 'WO-' } }, { customer: { code: { startsWith: 'CUST-' } } }],

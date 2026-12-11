@@ -12,18 +12,18 @@ import { ApiExceptionFilter } from './common/filters/api-exception.filter';
 import { UploadsService } from './common/services/uploads.service';
 import { formatValidationErrors } from './common/validators/validation.util';
 
-function runHandoffLoad() {
+function runHandoffScript(fileName: string) {
   return new Promise<void>((resolve) => {
     if (process.env.LOAD_HANDOFF === 'false') {
       resolve();
       return;
     }
     const script = [
-      join(__dirname, '..', 'scripts', 'load-handoff.cjs'),
-      join(__dirname, '..', '..', 'scripts', 'load-handoff.cjs'),
+      join(__dirname, '..', 'scripts', fileName),
+      join(__dirname, '..', '..', 'scripts', fileName),
     ].find((file) => existsSync(file));
     if (!script) {
-      console.warn('load-handoff.cjs was not found');
+      console.warn(`${fileName} was not found`);
       resolve();
       return;
     }
@@ -33,11 +33,11 @@ function runHandoffLoad() {
       env: process.env,
     });
     child.on('exit', (code) => {
-      console.log(`Handoff load exited ${code}`);
+      console.log(`${fileName} exited ${code}`);
       resolve();
     });
     child.on('error', (error) => {
-      console.error('Handoff load failed to start', error);
+      console.error(`${fileName} failed to start`, error);
       resolve();
     });
   });
@@ -130,7 +130,8 @@ async function bootstrap() {
   const port = Number(process.env.PORT ?? 3002);
   await app.listen(port, '0.0.0.0');
   console.log(`API running on http://0.0.0.0:${port}`);
-  await runHandoffLoad();
+  await runHandoffScript('load-handoff.cjs');
+  await runHandoffScript('load-handoff-links.cjs');
   const tester = new PrismaClient();
   void ensureMobileTesterData(tester).finally(() => {
     void tester.$disconnect();
