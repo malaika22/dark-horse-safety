@@ -242,8 +242,8 @@ export function OnCallRotationPage() {
             </button>
             <DashboardToolbarButton
               variant="primary"
-              showChevron
-              className="min-w-[88px]"
+              tabIndex={-1}
+              className="pointer-events-none min-w-[88px]"
             >
               Month
             </DashboardToolbarButton>

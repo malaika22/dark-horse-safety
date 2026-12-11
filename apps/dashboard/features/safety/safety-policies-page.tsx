@@ -72,7 +72,7 @@ export function SafetyPoliciesPage() {
   useSetHeaderActions(
     <div className="flex gap-2">
       <DashboardToolbarButton onClick={() => exportCsv(rows)}>Export</DashboardToolbarButton>
-      <DashboardToolbarButton variant="primary" onClick={() => router.push("/safety/policies/POL-006")}>New policy</DashboardToolbarButton>
+      <DashboardToolbarButton variant="primary" disabled title="Not available yet">New policy</DashboardToolbarButton>
     </div>,
   );
 

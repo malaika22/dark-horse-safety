@@ -58,13 +58,13 @@ export function OshaLogPage() {
     tab === "300" ? (
       <div className="flex gap-2">
         <DashboardToolbarButton onClick={() => window.print()}>Export 300 log</DashboardToolbarButton>
-        <DashboardToolbarButton variant="primary">Add case from incident</DashboardToolbarButton>
+        <DashboardToolbarButton variant="primary" disabled title="Not available yet">Add case from incident</DashboardToolbarButton>
       </div>
     ) : (
       <div className="flex gap-2">
         <DashboardToolbarButton onClick={() => window.print()}>Export 300A</DashboardToolbarButton>
         <DashboardToolbarButton onClick={() => window.print()}>Print for posting</DashboardToolbarButton>
-        <DashboardToolbarButton variant="primary">Certify</DashboardToolbarButton>
+        <DashboardToolbarButton variant="primary" disabled title="Not available yet">Certify</DashboardToolbarButton>
       </div>
     ),
     [tab],

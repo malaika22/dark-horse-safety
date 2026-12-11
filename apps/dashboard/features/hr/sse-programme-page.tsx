@@ -231,7 +231,7 @@ export function SseProgrammePage() {
     <div className="flex flex-wrap items-center gap-2">
       <DashboardToolbarButton
         leftIcon={<DocCheckIcon />}
-        onClick={() => toastSuccess("Compliance export queued")}
+        disabled title="Not available yet"
       >
         Export Compliance
       </DashboardToolbarButton>
@@ -365,7 +365,7 @@ export function SseProgrammePage() {
               <DashboardToolbarButton
                 leftIcon={<GlobeIcon />}
                 className="w-full justify-center"
-                onClick={() => toastSuccess("Compliance export queued")}
+                disabled title="Not available yet"
               >
                 Export Compliance
               </DashboardToolbarButton>

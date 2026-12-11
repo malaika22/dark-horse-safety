@@ -18,7 +18,7 @@ import {
   type HrTrainingDashboard,
   type HrTrainingRecord,
 } from "@/lib/hr-api";
-import { toastApiError, toastSuccess } from "@/lib/toast";
+import { toastApiError } from "@/lib/toast";
 import { BrandLoader } from "@/features/loading/brand-loader";
 import {
   useSetHeaderActions,
@@ -250,7 +250,7 @@ export function TrainingPage() {
     <div className="flex flex-wrap items-center gap-2">
       <DashboardToolbarButton
         leftIcon={<GlobeIcon />}
-        onClick={() => toastSuccess("Compliance export queued")}
+        disabled title="Not available yet"
       >
         Export Compliance
       </DashboardToolbarButton>
@@ -455,7 +455,7 @@ export function TrainingPage() {
               <DashboardToolbarButton
                 leftIcon={<GlobeIcon />}
                 className="w-full justify-center"
-                onClick={() => toastSuccess("Compliance export queued")}
+                disabled title="Not available yet"
               >
                 Export Compliance
               </DashboardToolbarButton>
@@ -486,7 +486,7 @@ export function TrainingPage() {
             footer={
               <div className="flex flex-wrap gap-2">
                 <DashboardToolbarButton
-                  onClick={() => toastSuccess("Bulk download started")}
+                  disabled title="Not available yet"
                 >
                   Bulk Download for Audit
                 </DashboardToolbarButton>
@@ -522,7 +522,7 @@ export function TrainingPage() {
               <DashboardToolbarButton
                 leftIcon={<GlobeIcon />}
                 className="w-full justify-center"
-                onClick={() => toastSuccess("Showing all expiring certs")}
+                disabled title="Not available yet"
               >
                 View All Expiring
               </DashboardToolbarButton>

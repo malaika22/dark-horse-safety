@@ -10,6 +10,7 @@ import {
   DashboardStatCell,
   DashboardStatGrid,
   DashboardStatRow,
+  DashboardMenuPopover,
   DashboardToolbarButton,
   cn,
   type DashboardDataTableColumn,
@@ -73,12 +74,24 @@ function netsuiteTone(v?: string | null) {
   return "bg-[#2A2520] text-[#A89070]";
 }
 
+const STATUS_LABELS: Record<string, string> = {
+  SUBMITTED: "Submitted",
+  UNDER_REVIEW: "Under review",
+  RETURNED: "Returned",
+  ADJUSTED: "Adjusted",
+  APPROVED: "Approved",
+  CANCELLED: "Cancelled",
+};
+
 export function SalesTicketsPage() {
   const router = useRouter();
   const [q, setQ] = useUrlSearch();
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(25);
   const [sort, setSort] = React.useState("date");
+  const [status, setStatus] = React.useState("");
+  const [filterOpen, setFilterOpen] = React.useState(false);
+  const filterRef = React.useRef<HTMLButtonElement>(null);
   const [rows, setRows] = React.useState<SalesTicket[]>([]);
   const [total, setTotal] = React.useState(0);
   const [loading, setLoading] = React.useState(true);
@@ -124,6 +137,7 @@ export function SalesTicketsPage() {
           page,
           pageSize,
           sort,
+          status: status || undefined,
         });
         if (cancelled) return;
         setRows(listRes.data.items);
@@ -143,7 +157,7 @@ export function SalesTicketsPage() {
     return () => {
       cancelled = true;
     };
-  }, [q, page, pageSize, sort, reloadKey]);
+  }, [q, page, pageSize, sort, status, reloadKey]);
 
   const columns = React.useMemo<DashboardDataTableColumn<SalesTicket>[]>(
     () => [
@@ -361,7 +375,26 @@ export function SalesTicketsPage() {
             placeholder="Search ST, WO, Customer, Location…"
           />
         </div>
-        <DashboardToolbarButton>Filter</DashboardToolbarButton>
+        <DashboardToolbarButton
+          ref={filterRef}
+          aria-expanded={filterOpen}
+          onClick={() => setFilterOpen((o) => !o)}
+        >
+          {status ? `Filter: ${STATUS_LABELS[status]}` : "Filter"}
+        </DashboardToolbarButton>
+        <DashboardMenuPopover
+          open={filterOpen}
+          onClose={() => setFilterOpen(false)}
+          anchorRef={filterRef}
+          items={[
+            { id: "all", label: "All statuses", onSelect: () => { setStatus(""); setPage(1); } },
+            ...Object.keys(STATUS_LABELS).map((s) => ({
+              id: s,
+              label: STATUS_LABELS[s],
+              onSelect: () => { setStatus(s); setPage(1); },
+            })),
+          ]}
+        />
         <DashboardToolbarButton
           onClick={() =>
             setSort((s) => (s === "date" ? "amount" : s === "amount" ? "code" : "date"))

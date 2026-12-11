@@ -9,9 +9,12 @@ import {
   DashboardStatCell,
   DashboardStatGrid,
   DashboardStatRow,
+  DashboardMenuPopover,
+  DashboardSortMenu,
   DashboardToolbarButton,
   cn,
   type DashboardDataTableColumn,
+  type DashboardSortDirection,
 } from "@dark-horse-safety/ui";
 import {
   operationsApi,
@@ -50,6 +53,25 @@ const EMPTY_KPI: FormCorrectionKpi = {
   needsInfoMeta: "",
 };
 
+function compareKeys(a: string | number, b: string | number) {
+  return typeof a === "number" && typeof b === "number"
+    ? a - b
+    : String(a).localeCompare(String(b), undefined, { numeric: true });
+}
+
+const SORT_OPTIONS = [
+  { id: "date", label: "Date" },
+  { id: "code", label: "Request ID" },
+  { id: "customer", label: "Customer" },
+  { id: "status", label: "Status" },
+];
+
+const SORT_KEYS: Record<string, (r: FormCorrectionItem) => string | number> = {
+  code: (r) => r.code,
+  customer: (r) => r.customerName,
+  status: (r) => r.statusLabel,
+};
+
 export function FormCorrectionsPage() {
   const router = useRouter();
   const [loading, setLoading] = React.useState(true);
@@ -57,6 +79,11 @@ export function FormCorrectionsPage() {
   const [items, setItems] = React.useState<FormCorrectionItem[]>([]);
   const [kpi, setKpi] = React.useState<FormCorrectionKpi>(EMPTY_KPI);
   const [q, setQ] = useUrlSearch();
+  const [status, setStatus] = React.useState("");
+  const [filterOpen, setFilterOpen] = React.useState(false);
+  const filterRef = React.useRef<HTMLButtonElement>(null);
+  const [sortField, setSortField] = React.useState("date");
+  const [sortDir, setSortDir] = React.useState<DashboardSortDirection>("desc");
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -96,18 +123,30 @@ export function FormCorrectionsPage() {
     [items],
   );
 
+  const statuses = React.useMemo(
+    () => [...new Set(items.map((r) => r.statusLabel))].sort(),
+    [items],
+  );
+
   const filtered = React.useMemo(() => {
     const needle = q.trim().toLowerCase();
-    if (!needle) return items;
-    return items.filter(
+    const matched = items.filter(
       (r) =>
-        r.code.toLowerCase().includes(needle) ||
-        r.customerName.toLowerCase().includes(needle) ||
-        (r.workOrderCode ?? "").toLowerCase().includes(needle) ||
-        r.formLabel.toLowerCase().includes(needle) ||
-        r.reasonShort.toLowerCase().includes(needle),
+        (!status || r.statusLabel === status) &&
+        (!needle ||
+          r.code.toLowerCase().includes(needle) ||
+          r.customerName.toLowerCase().includes(needle) ||
+          (r.workOrderCode ?? "").toLowerCase().includes(needle) ||
+          r.formLabel.toLowerCase().includes(needle) ||
+          r.reasonShort.toLowerCase().includes(needle)),
     );
-  }, [items, q]);
+    const key = SORT_KEYS[sortField];
+    // API returns newest first, so "Date" ascending is the reverse.
+    const asc = key
+      ? matched.sort((a, b) => compareKeys(key(a), key(b)))
+      : matched.reverse();
+    return sortDir === "asc" ? asc : asc.reverse();
+  }, [items, q, status, sortField, sortDir]);
 
   const columns = React.useMemo<
     DashboardDataTableColumn<FormCorrectionItem>[]
@@ -128,7 +167,7 @@ export function FormCorrectionsPage() {
       },
       {
         id: "wo",
-        header: "Work Ord",
+        header: "Work Order",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.workOrderCode ?? "—"}
@@ -283,8 +322,31 @@ export function FormCorrectionsPage() {
           placeholder="Search form corrections"
           className="min-w-[220px] flex-1"
         />
-        <DashboardToolbarButton>Filter</DashboardToolbarButton>
-        <DashboardToolbarButton>Sort: Date</DashboardToolbarButton>
+        <DashboardToolbarButton
+          ref={filterRef}
+          aria-expanded={filterOpen}
+          onClick={() => setFilterOpen((o) => !o)}
+        >
+          {status ? `Filter: ${status}` : "Filter"}
+        </DashboardToolbarButton>
+        <DashboardMenuPopover
+          open={filterOpen}
+          onClose={() => setFilterOpen(false)}
+          anchorRef={filterRef}
+          items={["", ...statuses].map((s) => ({
+            id: s || "all",
+            label: s || "All statuses",
+            onSelect: () => setStatus(s),
+          }))}
+        />
+        <DashboardSortMenu
+          options={SORT_OPTIONS}
+          field={sortField}
+          direction={sortDir}
+          onFieldChange={setSortField}
+          onDirectionChange={setSortDir}
+          showDirectionInTrigger={false}
+        />
       </div>
 
       <DashboardDataTable

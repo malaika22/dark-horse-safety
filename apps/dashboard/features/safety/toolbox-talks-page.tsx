@@ -39,7 +39,7 @@ export function ToolboxTalksPage() {
       .catch((error) => toastApiError(error));
   }, [q, sort, chip, applied]);
   React.useEffect(() => { load(); }, [load]);
-  useSetHeaderActions(<DashboardToolbarButton variant="primary">New meeting</DashboardToolbarButton>, []);
+  useSetHeaderActions(<DashboardToolbarButton variant="primary" disabled title="Not available yet">New meeting</DashboardToolbarButton>, []);
 
   const columns: DashboardDataTableColumn<ToolboxTalk>[] = [
     { id: "id", header: "Meeting #", cell: (row) => row.id },

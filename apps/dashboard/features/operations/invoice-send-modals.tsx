@@ -265,6 +265,7 @@ export function SendInvoiceModal({
           </div>
           <button
             type="button"
+            disabled title="Not available yet"
             className="mt-2 rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 font-sans text-[12px] uppercase text-[#71717B]"
           >
             + Add Attachment

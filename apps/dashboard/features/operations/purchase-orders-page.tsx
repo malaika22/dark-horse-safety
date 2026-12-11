@@ -8,9 +8,12 @@ import {
   DashboardStatCell,
   DashboardStatGrid,
   DashboardStatRow,
+  DashboardMenuPopover,
+  DashboardSortMenu,
   DashboardToolbarButton,
   cn,
   type DashboardDataTableColumn,
+  type DashboardSortDirection,
 } from "@dark-horse-safety/ui";
 import {
   operationsApi,
@@ -24,6 +27,7 @@ import {
   OpsLoadingListState,
   OpsNoPurchaseOrdersState,
 } from "@/features/operations/operations-states";
+import { downloadCsv } from "@/features/fleet/fleet-ui";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 function statusTone(v?: string | null) {
@@ -51,12 +55,36 @@ const EMPTY_KPI: PurchaseOrderKpi = {
   notOnTicket: 0,
 };
 
+function compareKeys(a: string | number, b: string | number) {
+  return typeof a === "number" && typeof b === "number"
+    ? a - b
+    : String(a).localeCompare(String(b), undefined, { numeric: true });
+}
+
+const SORT_OPTIONS = [
+  { id: "date", label: "Date" },
+  { id: "code", label: "PO #" },
+  { id: "vendor", label: "Vendor" },
+  { id: "amount", label: "Total" },
+];
+
+const SORT_KEYS: Record<string, (r: OpsPurchaseOrderItem) => string | number> = {
+  code: (r) => r.code,
+  vendor: (r) => r.vendor,
+  amount: (r) => r.amount,
+};
+
 export function PurchaseOrdersPage() {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [items, setItems] = React.useState<OpsPurchaseOrderItem[]>([]);
   const [kpi, setKpi] = React.useState<PurchaseOrderKpi>(EMPTY_KPI);
   const [q, setQ] = useUrlSearch();
+  const [status, setStatus] = React.useState("");
+  const [filterOpen, setFilterOpen] = React.useState(false);
+  const filterRef = React.useRef<HTMLButtonElement>(null);
+  const [sortField, setSortField] = React.useState("date");
+  const [sortDir, setSortDir] = React.useState<DashboardSortDirection>("desc");
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -86,17 +114,29 @@ export function PurchaseOrdersPage() {
     [],
   );
 
+  const statuses = React.useMemo(
+    () => [...new Set(items.map((r) => r.statusLabel))].sort(),
+    [items],
+  );
+
   const filtered = React.useMemo(() => {
     const needle = q.trim().toLowerCase();
-    if (!needle) return items;
-    return items.filter(
+    const matched = items.filter(
       (r) =>
-        r.code.toLowerCase().includes(needle) ||
-        r.vendor.toLowerCase().includes(needle) ||
-        r.customerName.toLowerCase().includes(needle) ||
-        r.type.toLowerCase().includes(needle),
+        (!status || r.statusLabel === status) &&
+        (!needle ||
+          r.code.toLowerCase().includes(needle) ||
+          r.vendor.toLowerCase().includes(needle) ||
+          r.customerName.toLowerCase().includes(needle) ||
+          r.type.toLowerCase().includes(needle)),
     );
-  }, [items, q]);
+    const key = SORT_KEYS[sortField];
+    // API returns newest first, so "Date" ascending is the reverse.
+    const asc = key
+      ? matched.sort((a, b) => compareKeys(key(a), key(b)))
+      : matched.reverse();
+    return sortDir === "asc" ? asc : asc.reverse();
+  }, [items, q, status, sortField, sortDir]);
 
   const columns = React.useMemo<
     DashboardDataTableColumn<OpsPurchaseOrderItem>[]
@@ -134,7 +174,7 @@ export function PurchaseOrdersPage() {
       },
       {
         id: "emp",
-        header: "Employs",
+        header: "Employee",
         cell: (row) => (
           <div className="space-y-0.5">
             <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
@@ -234,13 +274,48 @@ export function PurchaseOrdersPage() {
         <DashboardSearchInput
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search critical dates"
+          placeholder="Search PO #, vendor, customer or type"
           className="min-w-[220px] flex-1"
         />
-        <DashboardToolbarButton>Filter</DashboardToolbarButton>
-        <DashboardToolbarButton>Sort: Date</DashboardToolbarButton>
-        <DashboardToolbarButton>Marked Reviewed</DashboardToolbarButton>
-        <DashboardToolbarButton>Export</DashboardToolbarButton>
+        <DashboardToolbarButton
+          ref={filterRef}
+          aria-expanded={filterOpen}
+          onClick={() => setFilterOpen((o) => !o)}
+        >
+          {status ? `Filter: ${status}` : "Filter"}
+        </DashboardToolbarButton>
+        <DashboardMenuPopover
+          open={filterOpen}
+          onClose={() => setFilterOpen(false)}
+          anchorRef={filterRef}
+          items={["", ...statuses].map((s) => ({
+            id: s || "all",
+            label: s || "All statuses",
+            onSelect: () => setStatus(s),
+          }))}
+        />
+        <DashboardSortMenu
+          options={SORT_OPTIONS}
+          field={sortField}
+          direction={sortDir}
+          onFieldChange={setSortField}
+          onDirectionChange={setSortDir}
+          showDirectionInTrigger={false}
+        />
+        <DashboardToolbarButton disabled title="Not available yet">
+          Marked Reviewed
+        </DashboardToolbarButton>
+        <DashboardToolbarButton
+          onClick={() =>
+            downloadCsv(
+              "purchase-orders.csv",
+              ["PO #", "Vendor", "Type", "Employee", "Customer", "Total", "Approved By", "Status"],
+              filtered.map((r) => [r.code, r.vendor, r.type, r.employsName, r.customerName, r.amount, r.approvedBy, r.statusLabel]),
+            )
+          }
+        >
+          Export
+        </DashboardToolbarButton>
       </div>
 
       <DashboardDataTable

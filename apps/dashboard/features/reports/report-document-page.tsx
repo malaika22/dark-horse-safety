@@ -38,7 +38,7 @@ export function ReportDocumentPage() {
         <DashboardToolbarButton onClick={() => router.push("/reports")}>Back</DashboardToolbarButton>
         <div className="ml-auto flex gap-2">
           <DashboardToolbarButton variant="primary" onClick={() => window.print()}>Download PDF</DashboardToolbarButton>
-          <DashboardToolbarButton onClick={() => window.print()}>Download Excel</DashboardToolbarButton>
+          <DashboardToolbarButton disabled title="Not available yet">Download Excel</DashboardToolbarButton>
           <DashboardToolbarButton>Email</DashboardToolbarButton>
           <DashboardToolbarButton onClick={() => window.print()}>Print</DashboardToolbarButton>
         </div>

@@ -8,9 +8,12 @@ import {
   DashboardStatCell,
   DashboardStatGrid,
   DashboardStatRow,
+  DashboardMenuPopover,
+  DashboardSortMenu,
   DashboardToolbarButton,
   cn,
   type DashboardDataTableColumn,
+  type DashboardSortDirection,
 } from "@dark-horse-safety/ui";
 import {
   operationsApi,
@@ -55,12 +58,38 @@ const EMPTY_KPI: NetsuiteKpi = {
   failedMeta: "",
 };
 
+function compareKeys(a: string | number, b: string | number) {
+  return typeof a === "number" && typeof b === "number"
+    ? a - b
+    : String(a).localeCompare(String(b), undefined, { numeric: true });
+}
+
+const exportLabel = (r: NetsuiteHandoffItem) => r.exportStatus ?? r.netsuiteLabel;
+
+const SORT_OPTIONS = [
+  { id: "date", label: "Date" },
+  { id: "customer", label: "Customer" },
+  { id: "amount", label: "Amount" },
+  { id: "export", label: "Export Status" },
+];
+
+const SORT_KEYS: Record<string, (r: NetsuiteHandoffItem) => string | number> = {
+  customer: (r) => r.customerName,
+  amount: (r) => r.amount,
+  export: (r) => exportLabel(r),
+};
+
 export function NetsuiteHandoffPage() {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [items, setItems] = React.useState<NetsuiteHandoffItem[]>([]);
   const [kpi, setKpi] = React.useState<NetsuiteKpi>(EMPTY_KPI);
   const [q, setQ] = useUrlSearch();
+  const [status, setStatus] = React.useState("");
+  const [filterOpen, setFilterOpen] = React.useState(false);
+  const filterRef = React.useRef<HTMLButtonElement>(null);
+  const [sortField, setSortField] = React.useState("date");
+  const [sortDir, setSortDir] = React.useState<DashboardSortDirection>("desc");
   const [busy, setBusy] = React.useState(false);
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [poGateOpen, setPoGateOpen] = React.useState(false);
@@ -135,17 +164,29 @@ export function NetsuiteHandoffPage() {
     [busy, kpi.ready, load, items, ensurePoThen],
   );
 
+  const statuses = React.useMemo(
+    () => [...new Set(items.map((r) => exportLabel(r)))].sort(),
+    [items],
+  );
+
   const filtered = React.useMemo(() => {
     const needle = q.trim().toLowerCase();
-    if (!needle) return items;
-    return items.filter(
+    const matched = items.filter(
       (r) =>
-        r.code.toLowerCase().includes(needle) ||
-        r.customerName.toLowerCase().includes(needle) ||
-        (r.workOrderCode ?? "").toLowerCase().includes(needle) ||
-        (r.locationLabel ?? "").toLowerCase().includes(needle),
+        (!status || exportLabel(r) === status) &&
+        (!needle ||
+          r.code.toLowerCase().includes(needle) ||
+          r.customerName.toLowerCase().includes(needle) ||
+          (r.workOrderCode ?? "").toLowerCase().includes(needle) ||
+          (r.locationLabel ?? "").toLowerCase().includes(needle)),
     );
-  }, [items, q]);
+    const key = SORT_KEYS[sortField];
+    // API returns newest first, so "Date" ascending is the reverse.
+    const asc = key
+      ? matched.sort((a, b) => compareKeys(key(a), key(b)))
+      : matched.reverse();
+    return sortDir === "asc" ? asc : asc.reverse();
+  }, [items, q, status, sortField, sortDir]);
 
   const columns = React.useMemo<
     DashboardDataTableColumn<NetsuiteHandoffItem>[]
@@ -363,11 +404,34 @@ export function NetsuiteHandoffPage() {
         <DashboardSearchInput
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search critical dates"
+          placeholder="Search ticket, WO, customer or location"
           className="min-w-[220px] flex-1"
         />
-        <DashboardToolbarButton>Filter</DashboardToolbarButton>
-        <DashboardToolbarButton>Sort: Date</DashboardToolbarButton>
+        <DashboardToolbarButton
+          ref={filterRef}
+          aria-expanded={filterOpen}
+          onClick={() => setFilterOpen((o) => !o)}
+        >
+          {status ? `Filter: ${status}` : "Filter"}
+        </DashboardToolbarButton>
+        <DashboardMenuPopover
+          open={filterOpen}
+          onClose={() => setFilterOpen(false)}
+          anchorRef={filterRef}
+          items={["", ...statuses].map((s) => ({
+            id: s || "all",
+            label: s || "All statuses",
+            onSelect: () => setStatus(s),
+          }))}
+        />
+        <DashboardSortMenu
+          options={SORT_OPTIONS}
+          field={sortField}
+          direction={sortDir}
+          onFieldChange={setSortField}
+          onDirectionChange={setSortDir}
+          showDirectionInTrigger={false}
+        />
         <Link href="/operations/billing">
           <DashboardToolbarButton>Billed Reconciliation</DashboardToolbarButton>
         </Link>

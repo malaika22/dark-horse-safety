@@ -52,7 +52,7 @@ export function ComplianceDocumentDetailPage() {
           { id: "audit", label: "View audit trail", onSelect: () => document.getElementById("audit-trail")?.scrollIntoView({ behavior: "smooth" }) },
         ]} />
         <DashboardToolbarButton onClick={() => window.print()}>Download</DashboardToolbarButton>
-        <DashboardToolbarButton>Replace</DashboardToolbarButton>
+        <DashboardToolbarButton disabled title="Not available yet">Replace</DashboardToolbarButton>
         <DashboardToolbarButton variant="primary" disabled={!doc.mismatch || busy} onClick={() => setResolveOpen(true)}>Resolve WO mismatch</DashboardToolbarButton>
       </div>
     ) : null,

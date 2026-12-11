@@ -4,7 +4,7 @@ import * as React from "react";
 import { useParams, useRouter } from "next/navigation";
 import { DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { safetyRecordsApi, type ReportFailure } from "@/lib/safety-records-api";
-import { toastApiError, toastSuccess } from "@/lib/toast";
+import { toastApiError } from "@/lib/toast";
 
 export function ReportFailurePage() {
   const params = useParams<{ id: string }>();
@@ -29,7 +29,7 @@ export function ReportFailurePage() {
           <p className="text-[12px] uppercase text-[#E07A7A]">{row.meta}</p>
         </div>
         <div className="flex gap-2">
-          <DashboardToolbarButton onClick={() => toastSuccess("Recipients notified of the delay")}>Notify recipients of delay</DashboardToolbarButton>
+          <DashboardToolbarButton disabled title="Not available yet">Notify recipients of delay</DashboardToolbarButton>
           <DashboardToolbarButton variant="primary" onClick={() => safetyRecordsApi.generateHubReport("RPT-07").then(() => router.push("/reports/runs")).catch((error) => toastApiError(error))}>Retry</DashboardToolbarButton>
         </div>
       </div>
