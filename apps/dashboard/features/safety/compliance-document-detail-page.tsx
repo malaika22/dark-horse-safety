@@ -6,6 +6,7 @@ import { DashboardBadge, DashboardMenuPopover, DashboardModal, DashboardPanel, D
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type ComplianceDoc } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
+import { assetUrl } from "@/lib/api";
 import { crmApi } from "@/lib/crm-api";
 
 function badgeTone(value: string): DashboardBadgeVariant {
@@ -65,6 +66,8 @@ export function ComplianceDocumentDetailPage() {
     }).then((res) => { setDoc(res.data); setResolveOpen(false); }).catch((error) => toastApiError(error)).finally(() => setBusy(false));
   }
 
+  // Only uploaded replacements carry a file; older records print the page instead.
+  const fileUrl = doc?.detail.versions.find((version) => version.state === "CURRENT")?.url;
   useSetHeaderActions(
     doc ? (
       <div className="flex flex-wrap gap-2">
@@ -74,7 +77,7 @@ export function ComplianceDocumentDetailPage() {
           { id: "waive", label: "Waive with reason", onSelect: () => setWaiveOpen(true) },
           { id: "audit", label: "View audit trail", onSelect: () => document.getElementById("audit-trail")?.scrollIntoView({ behavior: "smooth" }) },
         ]} />
-        <DashboardToolbarButton onClick={() => window.print()}>Download</DashboardToolbarButton>
+        <DashboardToolbarButton onClick={() => (fileUrl ? window.open(assetUrl(fileUrl), "_blank", "noopener") : window.print())}>Download</DashboardToolbarButton>
         <DashboardToolbarButton disabled={busy} onClick={() => fileRef.current?.click()}>Replace</DashboardToolbarButton>
         <input ref={fileRef} type="file" accept=".pdf,image/*" hidden onChange={(event) => { const file = event.target.files?.[0]; if (file) void replace(file); }} />
         <DashboardToolbarButton variant="primary" disabled={!doc.mismatch || busy} onClick={() => setResolveOpen(true)}>Resolve WO mismatch</DashboardToolbarButton>
