@@ -18,7 +18,8 @@ export type HandoffTemplateSeed = {
 };
 
 const RECENT = 40;
-const FRESH_MS = 5 * 60 * 1000;
+const RECENT_PARENTS = 200;
+const FRESH_MS = 6 * 60 * 60 * 1000;
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
@@ -148,81 +149,131 @@ const ROW_QUERIES: Record<string, Prisma.Sql> = {
     LIMIT ${RECENT}
   `,
   'job-safety-analysis': Prisma.sql`
+    WITH recent AS (
+      SELECT payload->>'wo_number' AS wo_number,
+             payload->>'customer_name' AS customer_name,
+             payload->>'location_name' AS location_name,
+             payload->>'tech_name' AS tech_name,
+             payload->'jsa_forms' AS forms
+      FROM "HandoffRecord"
+      WHERE dataset = 'work_order'
+        AND jsonb_typeof(payload->'jsa_forms') = 'array'
+        AND jsonb_array_length(payload->'jsa_forms') > 0
+      ORDER BY payload->>'job_date' DESC NULLS LAST
+      LIMIT ${RECENT_PARENTS}
+    )
     SELECT form->>'submission_number' AS form_number,
            form->>'date' AS submitted,
-           COALESCE(NULLIF(form->>'wo_number', ''), NULLIF(payload->>'wo_number', '')) AS work_order,
-           payload->>'customer_name' AS customer,
-           payload->>'location_name' AS location,
-           COALESCE(form->>'technician', payload->>'tech_name') AS submitted_by,
+           COALESCE(NULLIF(form->>'wo_number', ''), NULLIF(wo_number, '')) AS work_order,
+           customer_name AS customer,
+           location_name AS location,
+           COALESCE(form->>'technician', tech_name) AS submitted_by,
            form->>'status' AS review
-    FROM "HandoffRecord"
-    CROSS JOIN LATERAL jsonb_array_elements(payload->'jsa_forms') AS form
-    WHERE dataset = 'work_order'
-      AND jsonb_typeof(payload->'jsa_forms') = 'array'
+    FROM recent
+    CROSS JOIN LATERAL jsonb_array_elements(forms) AS form
     ORDER BY form->>'date' DESC NULLS LAST
     LIMIT ${RECENT}
   `,
   'permit-to-work': Prisma.sql`
+    WITH recent AS (
+      SELECT payload->>'wo_number' AS wo_number,
+             payload->>'customer_name' AS customer_name,
+             payload->>'location_name' AS location_name,
+             payload->>'tech_name' AS tech_name,
+             payload->'ptw_forms' AS forms
+      FROM "HandoffRecord"
+      WHERE dataset = 'work_order'
+        AND jsonb_typeof(payload->'ptw_forms') = 'array'
+        AND jsonb_array_length(payload->'ptw_forms') > 0
+      ORDER BY payload->>'job_date' DESC NULLS LAST
+      LIMIT ${RECENT_PARENTS}
+    )
     SELECT form->>'submission_number' AS form_number,
            form->>'date' AS submitted,
-           COALESCE(NULLIF(form->>'wo_number', ''), NULLIF(payload->>'wo_number', '')) AS work_order,
-           COALESCE(form->>'company_name', payload->>'customer_name') AS customer,
-           COALESCE(form->>'location_name_well_number_rig', payload->>'location_name') AS location,
-           COALESCE(form->>'technician', payload->>'tech_name') AS submitted_by,
+           COALESCE(NULLIF(form->>'wo_number', ''), NULLIF(wo_number, '')) AS work_order,
+           COALESCE(form->>'company_name', customer_name) AS customer,
+           COALESCE(form->>'location_name_well_number_rig', location_name) AS location,
+           COALESCE(form->>'technician', tech_name) AS submitted_by,
            form->>'status' AS review
-    FROM "HandoffRecord"
-    CROSS JOIN LATERAL jsonb_array_elements(payload->'ptw_forms') AS form
-    WHERE dataset = 'work_order'
-      AND jsonb_typeof(payload->'ptw_forms') = 'array'
-      AND form->>'source_form' = 'PERMIT_TO_WORK'
+    FROM recent
+    CROSS JOIN LATERAL jsonb_array_elements(forms) AS form
+    WHERE form->>'source_form' = 'PERMIT_TO_WORK'
     ORDER BY form->>'date' DESC NULLS LAST
     LIMIT ${RECENT}
   `,
   'sales-ticket': Prisma.sql`
+    WITH recent AS (
+      SELECT payload->>'job_date' AS job_date,
+             payload->>'wo_number' AS wo_number,
+             payload->>'customer_name' AS customer_name,
+             payload->>'location_name' AS location_name,
+             payload->>'tech_name' AS tech_name,
+             payload->'sales_ticket_numbers' AS tickets
+      FROM "HandoffRecord"
+      WHERE dataset = 'work_order'
+        AND jsonb_typeof(payload->'sales_ticket_numbers') = 'array'
+        AND jsonb_array_length(payload->'sales_ticket_numbers') > 0
+      ORDER BY payload->>'job_date' DESC NULLS LAST
+      LIMIT ${RECENT_PARENTS}
+    )
     SELECT ticket AS form_number,
-           payload->>'job_date' AS submitted,
-           NULLIF(payload->>'wo_number', '') AS work_order,
-           payload->>'customer_name' AS customer,
-           payload->>'location_name' AS location,
-           payload->>'tech_name' AS submitted_by,
+           job_date AS submitted,
+           NULLIF(wo_number, '') AS work_order,
+           customer_name AS customer,
+           location_name AS location,
+           tech_name AS submitted_by,
            NULL AS review
-    FROM "HandoffRecord"
-    CROSS JOIN LATERAL jsonb_array_elements_text(payload->'sales_ticket_numbers') AS ticket
-    WHERE dataset = 'work_order'
-      AND jsonb_typeof(payload->'sales_ticket_numbers') = 'array'
-      AND ticket <> ''
-    ORDER BY payload->>'job_date' DESC NULLS LAST
+    FROM recent
+    CROSS JOIN LATERAL jsonb_array_elements_text(tickets) AS ticket
+    WHERE ticket <> ''
+    ORDER BY job_date DESC NULLS LAST
     LIMIT ${RECENT}
   `,
   'calibration-report': Prisma.sql`
+    WITH recent AS (
+      SELECT payload->>'asset_number' AS asset_number,
+             payload->'calibration_history' AS history
+      FROM "HandoffRecord"
+      WHERE dataset = 'fleet_asset'
+        AND jsonb_typeof(payload->'calibration_history') = 'array'
+        AND jsonb_array_length(payload->'calibration_history') > 0
+      ORDER BY payload->>'date' DESC NULLS LAST
+      LIMIT ${RECENT_PARENTS}
+    )
     SELECT cal->>'submission_number' AS form_number,
            cal->>'date' AS submitted,
            NULL AS work_order,
            cal->>'customer_name' AS customer,
-           payload->>'asset_number' AS location,
+           asset_number AS location,
            cal->>'technician' AS submitted_by,
            cal->>'result' AS review
-    FROM "HandoffRecord"
-    CROSS JOIN LATERAL jsonb_array_elements(payload->'calibration_history') AS cal
-    WHERE dataset = 'fleet_asset'
-      AND jsonb_typeof(payload->'calibration_history') = 'array'
-      AND cal->>'source_form' IN ('CALIBATION REPORT', 'DETECTION CALIBATION REPORT')
+    FROM recent
+    CROSS JOIN LATERAL jsonb_array_elements(history) AS cal
+    WHERE cal->>'source_form' IN ('CALIBATION REPORT', 'DETECTION CALIBATION REPORT')
     ORDER BY cal->>'date' DESC NULLS LAST
     LIMIT ${RECENT}
   `,
   'rental-equipment': Prisma.sql`
+    WITH recent AS (
+      SELECT payload->>'asset_number' AS asset_number,
+             payload->'rental_usage' AS usage
+      FROM "HandoffRecord"
+      WHERE dataset = 'fleet_asset'
+        AND jsonb_typeof(payload->'rental_usage') = 'array'
+        AND jsonb_array_length(payload->'rental_usage') > 0
+      ORDER BY payload->>'date' DESC NULLS LAST
+      LIMIT ${RECENT_PARENTS}
+    )
     SELECT rental->>'submission_number' AS form_number,
            rental->>'date' AS submitted,
            NULLIF(rental->>'wo_number', '') AS work_order,
            rental->>'customer_name' AS customer,
-           payload->>'asset_number' AS location,
+           asset_number AS location,
            NULL AS submitted_by,
            rental->>'condition' AS review
-    FROM "HandoffRecord"
-    CROSS JOIN LATERAL jsonb_array_elements(payload->'rental_usage') AS rental
-    WHERE dataset = 'fleet_asset'
-      AND jsonb_typeof(payload->'rental_usage') = 'array'
-      AND rental->>'source_form' = 'RENTAL EQUIPMENT REPORT'
+    FROM recent
+    CROSS JOIN LATERAL jsonb_array_elements(usage) AS rental
+    WHERE rental->>'source_form' = 'RENTAL EQUIPMENT REPORT'
     ORDER BY rental->>'date' DESC NULLS LAST
     LIMIT ${RECENT}
   `,
@@ -258,11 +309,7 @@ export async function handoffTemplateCounts(prisma: PrismaService) {
         SELECT
           COALESCE(SUM(CASE WHEN jsonb_typeof(payload->'jsa_forms') = 'array' THEN jsonb_array_length(payload->'jsa_forms') ELSE 0 END), 0)::int AS jsa,
           COALESCE(SUM(CASE WHEN jsonb_typeof(payload->'sales_ticket_numbers') = 'array' THEN jsonb_array_length(payload->'sales_ticket_numbers') ELSE 0 END), 0)::int AS sales,
-          COALESCE(SUM((
-            SELECT count(*)::int
-            FROM jsonb_array_elements(CASE WHEN jsonb_typeof(payload->'ptw_forms') = 'array' THEN payload->'ptw_forms' ELSE '[]'::jsonb END) AS form
-            WHERE form->>'source_form' = 'PERMIT_TO_WORK'
-          )), 0)::int AS ptw
+          COALESCE(SUM(CASE WHEN jsonb_typeof(payload->'ptw_forms') = 'array' THEN jsonb_array_length(payload->'ptw_forms') ELSE 0 END), 0)::int AS ptw
         FROM "HandoffRecord"
         WHERE dataset = 'work_order'
       `,

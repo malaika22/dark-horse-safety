@@ -307,7 +307,7 @@ export function MobileSyncPage() {
       <SettingsPanel>
         <DashboardDataTable
           embedded
-          fixedLayout
+          packed
           selectable
           selectedIds={Object.keys(selected)}
           onSelectedIdsChange={changeSelection}
@@ -436,14 +436,14 @@ function deviceColumns(actions: {
   onContact: (row: FieldDevice) => void;
 }): DashboardDataTableColumn<FieldDevice>[] {
   return [
-    { id: "tech", header: "Technician", className: "w-[16%]", cell: (row) => <DashboardTablePrimaryCell title={row.technician} subtitle={row.truck} className="max-w-none" /> },
-    { id: "status", header: "Status", className: "w-[12%]", cell: (row) => <SettingsStatusBadge value={row.statusLabel} variant={deviceVariant(row.status)} /> },
-    { id: "failed", header: "Failed", className: "w-[7%]", cell: (row) => String(row.failed) },
-    { id: "queued", header: "Queued", className: "w-[7%]", cell: (row) => String(row.queued) },
+    { id: "tech", header: "Technician", width: "200px", cell: (row) => <DashboardTablePrimaryCell title={row.technician} subtitle={row.truck} className="max-w-none" /> },
+    { id: "status", header: "Status", width: "130px", cell: (row) => <SettingsStatusBadge value={row.statusLabel} variant={deviceVariant(row.status)} /> },
+    { id: "failed", header: "Failed", width: "80px", cell: (row) => String(row.failed) },
+    { id: "queued", header: "Queued", width: "88px", cell: (row) => String(row.queued) },
     {
       id: "sync",
       header: "Last sync",
-      className: "w-[16%]",
+      width: "160px",
       cell: (row) => (
         <DashboardTablePrimaryCell
           title={row.lastSyncLabel}
@@ -455,7 +455,7 @@ function deviceColumns(actions: {
     {
       id: "version",
       header: "App version",
-      className: "w-[12%]",
+      width: "140px",
       cell: (row) => (
         <DashboardTablePrimaryCell
           title={row.appVersion}
@@ -464,11 +464,11 @@ function deviceColumns(actions: {
         />
       ),
     },
-    { id: "device", header: "Device ID", className: "w-[14%]", cell: (row) => row.deviceId },
+    { id: "device", header: "Device ID", width: "160px", cell: (row) => row.deviceId },
     {
       id: "actions",
       header: "",
-      className: "w-[8%]",
+      width: "56px",
       cell: (row) => (
         <DeviceActions
           row={row}
@@ -507,7 +507,7 @@ function DeviceQueue({ row }: { row: FieldDevice }) {
       ) : (
         <DashboardDataTable
           embedded
-          fixedLayout
+          packed
           columns={queueColumns}
           rows={row.queueItems}
           getRowId={(item) => item.id}
@@ -518,14 +518,14 @@ function DeviceQueue({ row }: { row: FieldDevice }) {
 }
 
 const queueColumns: DashboardDataTableColumn<FieldDevice["queueItems"][number]>[] = [
-  { id: "type", header: "Item type", className: "w-[18%]", cell: (item) => item.itemType },
-  { id: "detail", header: "Detail", className: "w-[32%]", cell: (item) => item.detail },
-  { id: "created", header: "Created at", className: "w-[16%]", cell: (item) => item.createdLabel },
-  { id: "size", header: "Size", className: "w-[12%]", cell: (item) => item.sizeLabel },
+  { id: "type", header: "Item type", width: "160px", cell: (item) => item.itemType },
+  { id: "detail", header: "Detail", width: "280px", cell: (item) => item.detail },
+  { id: "created", header: "Created at", width: "160px", cell: (item) => item.createdLabel },
+  { id: "size", header: "Size", width: "100px", cell: (item) => item.sizeLabel },
   {
     id: "status",
     header: "Status",
-    className: "w-[22%]",
+    width: "180px",
     cell: (item) => item.errorCode ? (
       <Link href={`/settings/mobile-sync/errors/${item.errorCode}`} className="text-[#FB2C36] underline" onClick={(event) => event.stopPropagation()}>
         {item.status} · {item.errorCode}

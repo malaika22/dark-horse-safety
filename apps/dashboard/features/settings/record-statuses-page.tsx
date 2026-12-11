@@ -108,12 +108,13 @@ export function RecordStatusesPage() {
           </button>
         </div>
 
-        <table className="w-full table-fixed border-collapse text-left">
+        <div className="overflow-x-auto">
+        <table className="table-fixed border-collapse text-left" style={{ width: 848 }}>
           <colgroup>
-            <col className="w-[28%]" />
-            <col className="w-[28%]" />
-            <col className="w-[36%]" />
-            <col className="w-[8%]" />
+            <col style={{ width: 240 }} />
+            <col style={{ width: 240 }} />
+            <col style={{ width: 320 }} />
+            <col style={{ width: 48 }} />
           </colgroup>
           <thead>
             <tr className="border-b-[0.5px] border-[#27272A] font-sans text-[12px] uppercase text-[#71717B]">
@@ -186,6 +187,7 @@ export function RecordStatusesPage() {
               })}
           </tbody>
         </table>
+        </div>
       </SettingsPanel>
     </div>
   );

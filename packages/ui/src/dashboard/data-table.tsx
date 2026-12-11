@@ -8,6 +8,8 @@ export interface DashboardDataTableColumn<T> {
   header: React.ReactNode;
   /** Tailwind width / min-width hint, e.g. "min-w-[140px]" */
   className?: string;
+  /** Locked column width, e.g. "160px". Used with packed so the header and the cell share one column. */
+  width?: string;
   align?: "left" | "center" | "right";
   cell: (row: T) => React.ReactNode;
 }
@@ -30,12 +32,23 @@ export interface DashboardDataTableProps<T> {
   selectable?: boolean;
   /** One shared column grid so headers and cells stay aligned. */
   fixedLayout?: boolean;
+  /**
+   * Size each column to its content and keep the header on that same column.
+   * Extra panel space stays to the right of the table instead of opening a gap
+   * between columns.
+   */
+  packed?: boolean;
 }
 
 function alignClass(align?: "left" | "center" | "right") {
   if (align === "center") return "text-center";
   if (align === "right") return "text-right";
   return "text-left";
+}
+
+function columnPixels(width?: string) {
+  const parsed = Number.parseFloat(width ?? "");
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 160;
 }
 
 function Checkbox({
@@ -88,9 +101,13 @@ export function DashboardDataTable<T>({
   onSelectedIdsChange,
   selectable = false,
   fixedLayout = false,
+  packed = false,
 }: DashboardDataTableProps<T>) {
   const ids = rows.map(getRowId);
   const selected = selectedIds ?? [];
+  const lockedWidth = packed
+    ? columns.reduce((sum, col) => sum + columnPixels(col.width), selectable ? 44 : 0)
+    : null;
   const allSelected = ids.length > 0 && ids.every((id) => selected.includes(id));
   const someSelected = ids.some((id) => selected.includes(id)) && !allSelected;
   const colSpan = columns.length + (selectable ? 1 : 0);
@@ -123,15 +140,20 @@ export function DashboardDataTable<T>({
       <div className="overflow-x-auto [-ms-overflow-style:auto] [scrollbar-width:thin] sm:scrollbar-hidden">
         <table
           className={cn(
-            "dashboard-data-table w-full border-collapse text-left",
-            fixedLayout ? "table-fixed" : "min-w-0 md:min-w-[640px] xl:min-w-[900px]",
+            "dashboard-data-table border-collapse text-left",
+            packed
+              ? "table-fixed"
+              : fixedLayout
+                ? "w-full table-fixed"
+                : "w-full min-w-0 md:min-w-[640px] xl:min-w-[900px]",
           )}
+          style={lockedWidth ? { width: lockedWidth } : undefined}
         >
-          {fixedLayout ? (
+          {fixedLayout || packed ? (
             <colgroup>
-              {selectable ? <col className="w-[4%]" /> : null}
+              {selectable ? <col style={{ width: packed ? 44 : "4%" }} /> : null}
               {columns.map((col) => (
-                <col key={col.id} className={col.className} />
+                <col key={col.id} style={{ width: col.width }} className={col.width ? undefined : col.className} />
               ))}
             </colgroup>
           ) : null}
@@ -154,8 +176,10 @@ export function DashboardDataTable<T>({
                 <th
                   key={col.id}
                   scope="col"
+                  style={packed ? { width: columnPixels(col.width), maxWidth: columnPixels(col.width) } : undefined}
                   className={cn(
                     "h-9 min-w-0 overflow-hidden px-4 align-middle font-sans text-[13px] font-normal uppercase leading-5 text-foreground-muted",
+                    packed && "whitespace-nowrap px-3",
                     alignClass(col.align),
                     col.className,
                   )}
@@ -209,8 +233,10 @@ export function DashboardDataTable<T>({
                     {columns.map((col) => (
                       <td
                         key={col.id}
+                        style={packed ? { width: columnPixels(col.width), maxWidth: columnPixels(col.width) } : undefined}
                         className={cn(
                           "box-border h-9 min-w-0 overflow-hidden px-4 py-2 align-middle font-sans text-[13px] font-normal uppercase leading-5 text-[#E4E4E7]",
+                          packed && "h-auto min-h-9 whitespace-nowrap px-3",
                           alignClass(col.align),
                           col.className,
                         )}

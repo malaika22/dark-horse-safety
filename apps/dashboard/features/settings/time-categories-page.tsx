@@ -140,14 +140,15 @@ export function TimeCategoriesPage() {
             + Add category
           </button>
         </div>
-        <table className="dashboard-data-table w-full table-fixed border-collapse text-left">
+        <div className="overflow-x-auto">
+        <table className="dashboard-data-table table-fixed border-collapse text-left" style={{ width: 800 }}>
           <colgroup>
-            <col className="w-[34%]" />
-            <col className="w-[12%]" />
-            <col className="w-[12%]" />
-            <col className="w-[16%]" />
-            <col className="w-[16%]" />
-            <col className="w-[10%]" />
+            <col style={{ width: 280 }} />
+            <col style={{ width: 80 }} />
+            <col style={{ width: 100 }} />
+            <col style={{ width: 120 }} />
+            <col style={{ width: 140 }} />
+            <col style={{ width: 80 }} />
           </colgroup>
           <thead>
             <tr className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">
@@ -223,6 +224,7 @@ export function TimeCategoriesPage() {
             ))}
           </tbody>
         </table>
+        </div>
         <p className="px-5 py-3 font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">
           Click a row to edit inline. Drag ⋮⋮ to reorder. A category with logged entries can’t be deleted.
         </p>

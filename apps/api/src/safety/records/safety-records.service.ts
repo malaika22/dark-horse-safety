@@ -123,15 +123,16 @@ export class SafetyRecordsService {
           mismatchMeta: 'WO MISMATCH',
         }
       : COMPLIANCE_SUMMARY;
+    const total = items.length;
     return {
       summary,
-      items,
-      total: items.length,
+      items: items.slice(0, 100),
+      total,
       filters: {
         types: ['ALL DOCUMENT TYPES', ...new Set(documents.map((row) => row.documentType))],
         statuses: ['ANY STATUS', ...new Set(documents.map((row) => row.status))],
-        customers: ['ALL CUSTOMERS', ...new Set(documents.map((row) => row.customer))],
-        workOrders: ['ALL WORK ORDERS', ...new Set(documents.map((row) => row.woNumber))],
+        customers: ['ALL CUSTOMERS', ...[...new Set(documents.map((row) => row.customer))].slice(0, 100)],
+        workOrders: ['ALL WORK ORDERS', ...[...new Set(documents.map((row) => row.woNumber))].slice(0, 100)],
       },
     };
   }
@@ -391,7 +392,8 @@ export class SafetyRecordsService {
           closedMeta: 'NO FOLLOW-UP NEEDED',
         }
       : BBS_SUMMARY;
-    return { summary, items, total: items.length };
+    const total = items.length;
+    return { summary, items: items.slice(0, 100), total };
   }
 
   observation(id: string) {

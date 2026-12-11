@@ -129,7 +129,7 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
             <div className="mt-3">
               <DashboardDataTable
                 embedded
-                fixedLayout
+                packed
                 columns={caseColumns(incident.code)}
                 rows={incident.cases}
                 getRowId={(item) => item.code}
@@ -199,10 +199,10 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
 }
 
 const caseColumns = (currentCode: string): DashboardDataTableColumn<{ code: string; title: string; guidance: string }>[] => [
-  { id: "code", header: "Code", className: "w-[14%]", cell: (item) => item.code },
-  { id: "title", header: "Title", className: "w-[28%]", cell: (item) => item.title },
-  { id: "guidance", header: "Guidance", className: "w-[42%]", cell: (item) => item.guidance },
-  { id: "current", header: "", className: "w-[16%]", align: "right", cell: (item) => item.code === currentCode ? <span className="text-[#7DD3FC]">This error</span> : "" },
+  { id: "code", header: "Code", width: "120px", cell: (item) => item.code },
+  { id: "title", header: "Title", width: "220px", cell: (item) => item.title },
+  { id: "guidance", header: "Guidance", width: "420px", cell: (item) => item.guidance },
+  { id: "current", header: "", width: "120px", align: "right", cell: (item) => item.code === currentCode ? <span className="text-[#7DD3FC]">This error</span> : "" },
 ];
 
 function Detail({ label, value, danger, href, onClick }: { label: string; value: string; danger?: boolean; href?: string; onClick?: () => void }) {

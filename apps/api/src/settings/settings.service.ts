@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ACCESS_ROLE_DEFS, ACCESS_TEAMS, ACCESS_USERS, ROLE_CHANGED_DRAWER, TEAM_PROFILES, buildAuditEvents } from './access.defaults';
@@ -48,10 +48,28 @@ import {
 } from './dto/settings.dto';
 
 @Injectable()
-export class SettingsService {
+export class SettingsService implements OnModuleInit {
+  private ready: Promise<void> | null = null;
+
   constructor(private readonly prisma: PrismaService) {}
 
-  private async ensure() {
+  onModuleInit() {
+    void this.ensure();
+    void handoffTemplateCounts(this.prisma).catch(() => undefined);
+  }
+
+  /** Seed defaults once per process. Repeating this on every read was the slow part. */
+  private ensure() {
+    if (!this.ready) {
+      this.ready = this.seedSettings().catch((error: unknown) => {
+        this.ready = null;
+        throw error;
+      });
+    }
+    return this.ready;
+  }
+
+  private async seedSettings() {
     const profile = await this.prisma.companyProfile.findUnique({ where: { id: 'default' } });
     if (!profile) {
       await this.prisma.companyProfile.create({ data: COMPANY_PROFILE });

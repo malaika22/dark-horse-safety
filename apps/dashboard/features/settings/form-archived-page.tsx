@@ -47,7 +47,7 @@ export function FormArchivedPage() {
         <button type="button" onClick={() => setWindows(WINDOWS)} className="font-sans text-[12px] uppercase text-[#71717B]">× Clear all</button>
       </div>
       <DashboardDataTable
-        fixedLayout
+        packed
         columns={archivedColumns(restore)}
         rows={items}
         getRowId={(row) => row.id}
@@ -59,16 +59,16 @@ export function FormArchivedPage() {
 
 function archivedColumns(restore: (id: string) => Promise<void>): DashboardDataTableColumn<ArchivedForm>[] {
   return [
-    { id: "name", header: "Form name", className: "w-[22%]", cell: (row) => row.name },
-    { id: "category", header: "Category", className: "w-[12%]", cell: (row) => row.category },
-    { id: "version", header: "GC version", className: "w-[12%]", cell: (row) => row.version },
-    { id: "subs", header: "Subs", className: "w-[8%]", cell: (row) => String(row.subs) },
-    { id: "last", header: "Last", className: "w-[10%]", cell: (row) => row.lastLabel },
-    { id: "reason", header: "Archived reason", className: "w-[24%]", cell: (row) => row.reason },
+    { id: "name", header: "Form name", width: "240px", cell: (row) => row.name },
+    { id: "category", header: "Category", width: "140px", cell: (row) => row.category },
+    { id: "version", header: "GC version", width: "120px", cell: (row) => row.version },
+    { id: "subs", header: "Subs", width: "72px", cell: (row) => String(row.subs) },
+    { id: "last", header: "Last", width: "120px", cell: (row) => row.lastLabel },
+    { id: "reason", header: "Archived reason", width: "260px", cell: (row) => row.reason },
     {
       id: "action",
       header: "Action",
-      className: "w-[12%]",
+      width: "110px",
       cell: (row) => (
         <button
           type="button"
