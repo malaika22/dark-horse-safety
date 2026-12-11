@@ -45,7 +45,7 @@ export function BbsDetailPage() {
             { id: "pdf", label: "Export PDF", onSelect: () => window.print() },
           ]}
         />
-        <DashboardToolbarButton>Close observation</DashboardToolbarButton>
+        <DashboardToolbarButton disabled title="Not available yet">Close observation</DashboardToolbarButton>
         <DashboardToolbarButton onClick={() => follow("RETRAIN")}>Create training assignment</DashboardToolbarButton>
         <DashboardToolbarButton variant="primary" onClick={() => follow("COACHING")}>Assign coaching</DashboardToolbarButton>
       </div>

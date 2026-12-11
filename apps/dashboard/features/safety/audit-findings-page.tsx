@@ -41,7 +41,7 @@ export function AuditFindingsPage() {
       .catch((error) => toastApiError(error));
   }, [q, sort, chip, applied]);
   React.useEffect(() => { load(); }, [load]);
-  useSetHeaderActions(<div className="flex gap-2"><DashboardExportMenu /><DashboardToolbarButton variant="primary">New audit</DashboardToolbarButton></div>, []);
+  useSetHeaderActions(<div className="flex gap-2"><DashboardExportMenu /><DashboardToolbarButton variant="primary" disabled title="Not available yet">New audit</DashboardToolbarButton></div>, []);
 
   const columns: DashboardDataTableColumn<AuditRecord>[] = [
     { id: "name", header: "Audit", className: "min-w-[220px]", cell: (row) => <div><p>{row.name}</p><p className="text-[12px] text-[#71717B]">{row.findings} finding{row.open ? ` · ${row.open} open` : ""}</p></div> },
