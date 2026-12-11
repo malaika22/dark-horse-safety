@@ -51,8 +51,13 @@ async function bootstrap() {
   app.useBodyParser('urlencoded', { limit: '12mb', extended: true });
 
   app.enableCors({
-    origin: process.env.CORS_ORIGIN?.split(',') ?? ['http://localhost:3000'],
+    // Echo the browser's Origin. A fixed allow-list was leaving
+    // Access-Control-Allow-Origin off the response, so every dashboard call
+    // failed in the browser before login could run.
+    origin: true,
     credentials: true,
+    methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'Accept'],
   });
 
   const uploads = app.get(UploadsService);

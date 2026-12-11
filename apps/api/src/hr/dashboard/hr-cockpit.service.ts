@@ -55,16 +55,14 @@ export class HrCockpitService {
       ptoApproved, certs, assignmentsDue, sseOpen, deductions, ticketAgg,
       employees, oncall,
     ] = await Promise.all([
-      this.prisma.employee.count({ where: { status: { not: EmployeeStatus.OFFLINE } } }),
-      this.prisma.employee.count({ where: { status: EmployeeStatus.NEED_REVIEW } }),
-      this.prisma.employee.count({ where: { terminatedAt: { gte: today } } }),
-      this.prisma.timeEntry.findMany({
+      this.prisma.employee.count({ where: { status: { not: EmployeeStatus.OFFLINE }, NOT: { code: { startsWith: 'EXT-' } } } }),
+      this.prisma.employee.count({ where: { status: EmployeeStatus.NEED_REVIEW, NOT: { code: { startsWith: 'EXT-' } } } }),
+      this.prisma.employee.count({ where: { terminatedAt: { gte: today }, NOT: { code: { startsWith: 'EXT-' } } } }),
+      this.prisma.timeEntry.groupBy({
+        by: ['employeeId', 'category', 'status', 'gpsFlagged', 'billable'],
         where: inCycle,
-        select: {
-          employeeId: true, hours: true, category: true, status: true, gpsFlagged: true,
-          docsSubmitted: true, docsRequired: true, billable: true,
-          employee: { select: { payRate: true } },
-        },
+        _sum: { hours: true, docsSubmitted: true, docsRequired: true },
+        _count: { _all: true },
       }),
       this.prisma.timeEditRequest.count({ where: { status: { in: [TimeEditRequestStatus.PENDING, TimeEditRequestStatus.NEEDS_CLARIFICATION] } } }),
       this.prisma.timeEditRequest.count({ where: { status: TimeEditRequestStatus.NEEDS_CLARIFICATION } }),
@@ -72,7 +70,7 @@ export class HrCockpitService {
       this.prisma.timeOffRequest.count({ where: { status: TimeOffStatus.PENDING, NOT: { coverage: 'COVERED' } } }),
       this.prisma.hrGpsFlag.count({ where: { decision: { in: [HrGpsFlagDecision.PENDING, HrGpsFlagDecision.MORE_INFO] } } }),
       this.prisma.hrGpsFlag.count({ where: { explanation: { not: null }, decision: HrGpsFlagDecision.PENDING } }),
-      this.prisma.employee.count({ where: { hireDate: { gte: monthAgo } } }),
+      this.prisma.employee.count({ where: { hireDate: { gte: monthAgo }, NOT: { code: { startsWith: 'EXT-' } } } }),
       this.prisma.timeOffRequest.findMany({
         where: { status: TimeOffStatus.APPROVED, startDate: { lt: endEx }, endDate: { gte: start } },
         select: { hoursRequested: true, employee: { select: { payRate: true } } },
@@ -91,7 +89,7 @@ export class HrCockpitService {
         where: { status: { in: ['APPROVED', 'ADJUSTED'] }, workOrder: { serviceDate: { gte: start, lt: endEx } } },
       }),
       this.prisma.employee.findMany({
-        where: { status: { not: EmployeeStatus.OFFLINE } },
+        where: { status: { not: EmployeeStatus.OFFLINE }, NOT: { code: { startsWith: 'EXT-' } } },
         select: { id: true, firstName: true, lastName: true },
         take: 200,
       }),
@@ -103,42 +101,53 @@ export class HrCockpitService {
       }),
     ]);
 
+    const entryGroups = entries;
+    const employeeIds = [...new Set(entryGroups.map((row) => row.employeeId))];
+    const people = employeeIds.length
+      ? await this.prisma.employee.findMany({
+          where: { id: { in: employeeIds } },
+          select: { id: true, payRate: true, firstName: true, lastName: true },
+        })
+      : [];
+    const rateOf = new Map(people.map((row) => [row.id, num(row.payRate)]));
     // ---- gross payroll
     let regH = 0, otH = 0, regV = 0, otV = 0;
-    for (const e of entries) {
-      const h = num(e.hours);
-      const rate = num(e.employee.payRate);
+    for (const e of entryGroups) {
+      const h = num(e._sum.hours);
+      const rate = rateOf.get(e.employeeId) ?? 0;
       if (e.category === TimeEntryCategory.OVERTIME) { otH += h; otV += h * rate * 1.5; }
       else { regH += h; regV += h * rate; }
     }
     const ptoH = ptoApproved.reduce((a, r) => a + num(r.hoursRequested), 0);
     const ptoV = ptoApproved.reduce((a, r) => a + num(r.hoursRequested) * num(r.employee.payRate), 0);
-    const techIds = new Set(entries.map((e) => e.employeeId));
+    const techIds = new Set(entryGroups.map((e) => e.employeeId));
+    const countGroups = (rows: typeof entryGroups) => rows.reduce((sum, row) => sum + row._count._all, 0);
 
     // ---- time entry approval
-    const total = entries.length;
-    const approved = entries.filter((e) => e.status === TimeEntryStatus.APPROVED || e.status === TimeEntryStatus.LOCKED).length;
-    const pending = entries.filter((e) => e.status === TimeEntryStatus.PENDING).length;
-    const gps = entries.filter((e) => e.gpsFlagged).length;
-    const blocked = entries.filter((e) => e.status === TimeEntryStatus.MISSING_CO || e.status === TimeEntryStatus.REJECTED).length;
+    const total = countGroups(entryGroups);
+    const approved = countGroups(entryGroups.filter((e) => e.status === TimeEntryStatus.APPROVED || e.status === TimeEntryStatus.LOCKED));
+    const pending = countGroups(entryGroups.filter((e) => e.status === TimeEntryStatus.PENDING));
+    const gps = countGroups(entryGroups.filter((e) => e.gpsFlagged));
+    const blocked = countGroups(entryGroups.filter((e) => e.status === TimeEntryStatus.MISSING_CO || e.status === TimeEntryStatus.REJECTED));
 
     // ---- docs
-    const docsSub = entries.reduce((a, e) => a + e.docsSubmitted, 0);
-    const docsReq = entries.reduce((a, e) => a + e.docsRequired, 0);
-    const workedH = entries.filter((e) => e.billable).reduce((a, e) => a + num(e.hours), 0);
+    const docsSub = entryGroups.reduce((a, e) => a + num(e._sum.docsSubmitted), 0);
+    const docsReq = entryGroups.reduce((a, e) => a + num(e._sum.docsRequired), 0);
+    const workedH = entryGroups.filter((e) => e.billable).reduce((a, e) => a + num(e._sum.hours), 0);
     const billedH = num(ticketAgg._sum.submittedHours);
 
     // ---- crew compliance (top by hours)
     const byEmp = new Map<string, { h: number; sub: number; req: number }>();
-    for (const e of entries) {
+    for (const e of entryGroups) {
       const x = byEmp.get(e.employeeId) ?? { h: 0, sub: 0, req: 0 };
-      x.h += num(e.hours); x.sub += e.docsSubmitted; x.req += e.docsRequired;
+      x.h += num(e._sum.hours); x.sub += num(e._sum.docsSubmitted); x.req += num(e._sum.docsRequired);
       byEmp.set(e.employeeId, x);
     }
     const nameOf = new Map(employees.map((e) => [e.id, short(e.firstName, e.lastName)]));
-    const expiring = await this.prisma.trainingCertificate.findMany({
+    for (const person of people) nameOf.set(person.id, short(person.firstName, person.lastName));
+    const expiring = await this.prisma.trainingCertificate.groupBy({
+      by: ['employeeId'],
       where: { expiryAt: { lte: in60 } },
-      select: { employeeId: true },
     });
     const certRisk = new Set(expiring.map((c) => c.employeeId));
     const crew = [...byEmp.entries()]

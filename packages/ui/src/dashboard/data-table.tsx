@@ -178,7 +178,7 @@ export function DashboardDataTable<T>({
                   scope="col"
                   style={packed ? { width: columnPixels(col.width), maxWidth: columnPixels(col.width) } : undefined}
                   className={cn(
-                    "h-9 min-w-0 overflow-hidden px-4 align-middle font-sans text-[13px] font-normal uppercase leading-5 text-foreground-muted",
+                    "h-9 min-w-0 overflow-hidden px-4 align-middle font-sans text-[13px] font-normal uppercase leading-none text-foreground-muted",
                     packed && "whitespace-nowrap px-3",
                     alignClass(col.align),
                     col.className,
@@ -235,13 +235,15 @@ export function DashboardDataTable<T>({
                         key={col.id}
                         style={packed ? { width: columnPixels(col.width), maxWidth: columnPixels(col.width) } : undefined}
                         className={cn(
-                          "box-border h-9 min-w-0 overflow-hidden px-4 py-2 align-middle font-sans text-[13px] font-normal uppercase leading-5 text-[#E4E4E7]",
-                          packed && "h-auto min-h-9 whitespace-nowrap px-3",
+                          "box-border h-9 min-w-0 overflow-hidden px-4 py-2 align-middle font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7]",
+                          packed && "h-auto min-h-9 px-3",
                           alignClass(col.align),
                           col.className,
                         )}
                       >
-                        {renderTableCellContent(col.cell(row))}
+                        <div className="min-w-0 max-w-full overflow-hidden">
+                          {renderTableCellContent(col.cell(row))}
+                        </div>
                       </td>
                     ))}
                   </tr>
@@ -364,7 +366,7 @@ export function DashboardTablePrimaryCell({
   return (
     <div
       className={cn(
-        "flex w-full min-w-0 max-w-[220px] flex-col gap-2",
+        "flex w-full min-w-0 max-w-[220px] flex-col gap-0.5",
         className,
       )}
     >

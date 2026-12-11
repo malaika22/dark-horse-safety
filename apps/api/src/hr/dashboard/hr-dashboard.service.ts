@@ -96,17 +96,18 @@ export class HrDashboardService {
       payCycle,
     ] = await Promise.all([
       this.prisma.employee.count({
-        where: { archivedAt: null, status: EmployeeStatus.ACTIVE },
+        where: { archivedAt: null, status: EmployeeStatus.ACTIVE, NOT: { code: { startsWith: 'EXT-' } } },
       }),
       this.prisma.employee.count({
         where: {
           archivedAt: null,
           status: EmployeeStatus.ACTIVE,
           createdAt: { gte: monthStart },
+          NOT: { code: { startsWith: 'EXT-' } },
         },
       }),
       this.prisma.employee.aggregate({
-        where: { archivedAt: null, status: EmployeeStatus.ACTIVE },
+        where: { archivedAt: null, status: EmployeeStatus.ACTIVE, NOT: { code: { startsWith: 'EXT-' } } },
         _sum: { hoursThisCycle: true },
       }),
       this.prisma.timeEntry.findMany({
@@ -148,13 +149,13 @@ export class HrDashboardService {
         },
       }),
       this.prisma.employee.count({
-        where: { archivedAt: null, status: EmployeeStatus.NEED_REVIEW },
+        where: { archivedAt: null, status: EmployeeStatus.NEED_REVIEW, NOT: { code: { startsWith: 'EXT-' } } },
       }),
       this.prisma.supervisorRoute.count({
         where: { status: SupervisorRouteStatus.UNROUTED },
       }),
       this.prisma.employee.count({
-        where: { archivedAt: null, supervisorId: null },
+        where: { archivedAt: null, supervisorId: null, NOT: { code: { startsWith: 'EXT-' } } },
       }),
       this.prisma.employee.count({
         where: {
@@ -162,10 +163,11 @@ export class HrDashboardService {
           status: EmployeeStatus.ACTIVE,
           hasOpenTimeEdit: false,
           missingBbs: false,
+          NOT: { code: { startsWith: 'EXT-' } },
         },
       }),
       this.prisma.employee.count({
-        where: { archivedAt: null, status: EmployeeStatus.ACTIVE },
+        where: { archivedAt: null, status: EmployeeStatus.ACTIVE, NOT: { code: { startsWith: 'EXT-' } } },
       }),
       this.prisma.workOrder.count({
         where: openWorkOrderWhere({

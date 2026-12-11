@@ -45,7 +45,7 @@ export async function loadFleetPlaces(prisma: PrismaService) {
   await ensureFleetTables(prisma);
   const [employees, calibrations, inspections, repairs, savedLocations] = await Promise.all([
     prisma.employee.findMany({
-      where: { archivedAt: null, status: 'ACTIVE' },
+      where: { archivedAt: null, status: 'ACTIVE', NOT: { code: { startsWith: 'EXT-' } } },
       select: {
         id: true,
         firstName: true,
@@ -55,34 +55,46 @@ export async function loadFleetPlaces(prisma: PrismaService) {
       },
       orderBy: { lastName: 'asc' },
     }),
-    prisma.fleetCalibration.findMany({
-      where: { archivedAt: null },
-      select: {
-        id: true,
-        code: true,
-        assetCode: true,
-        assetLabel: true,
-        model: true,
-        parentTruck: true,
-        status: true,
-        lastCalAt: true,
-        nextDueAt: true,
-      },
-    }),
-    prisma.fleetInspection.findMany({
-      where: { archivedAt: null },
-      select: {
-        id: true,
-        code: true,
-        assetCode: true,
-        assetLabel: true,
-        parentTruck: true,
-        result: true,
-        inspectedAt: true,
-        inspectorName: true,
-        type: true,
-      },
-    }),
+    prisma.$queryRaw<
+      Array<{
+        id: string;
+        code: string;
+        assetCode: string;
+        assetLabel: string | null;
+        model: string;
+        parentTruck: string | null;
+        status: string;
+        lastCalAt: Date | null;
+        nextDueAt: Date | null;
+      }>
+    >`
+      SELECT DISTINCT ON ("assetCode")
+        id, code, "assetCode", "assetLabel", model, "parentTruck",
+        status::text AS status, "lastCalAt", "nextDueAt"
+      FROM "FleetCalibration"
+      WHERE "archivedAt" IS NULL
+      ORDER BY "assetCode", "updatedAt" DESC
+    `,
+    prisma.$queryRaw<
+      Array<{
+        id: string;
+        code: string;
+        assetCode: string;
+        assetLabel: string;
+        parentTruck: string | null;
+        result: string;
+        inspectedAt: Date | null;
+        inspectorName: string;
+        type: string | null;
+      }>
+    >`
+      SELECT DISTINCT ON ("assetCode")
+        id, code, "assetCode", "assetLabel", "parentTruck",
+        result::text AS result, "inspectedAt", "inspectorName", type
+      FROM "FleetInspection"
+      WHERE "archivedAt" IS NULL
+      ORDER BY "assetCode", "inspectedAt" DESC NULLS LAST
+    `,
     prisma.fleetRepairRequest.findMany({
       where: { archivedAt: null, status: { notIn: ['CLOSED', 'CANCELLED'] } },
       select: {
