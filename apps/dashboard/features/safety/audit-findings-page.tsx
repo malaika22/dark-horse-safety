@@ -44,7 +44,7 @@ export function AuditFindingsPage() {
   useSetHeaderActions(<div className="flex gap-2"><DashboardExportMenu /><DashboardToolbarButton variant="primary">New audit</DashboardToolbarButton></div>, []);
 
   const columns: DashboardDataTableColumn<AuditRecord>[] = [
-    { id: "name", header: "Audit", cell: (row) => <div><p>{row.name}</p><p className="text-[12px] text-[#71717B]">{row.findings} finding{row.open ? ` · ${row.open} open` : ""}</p></div> },
+    { id: "name", header: "Audit", className: "min-w-[220px]", cell: (row) => <div><p>{row.name}</p><p className="text-[12px] text-[#71717B]">{row.findings} finding{row.open ? ` · ${row.open} open` : ""}</p></div> },
     { id: "type", header: "Type", cell: (row) => <DashboardBadge variant={tone(row.type)}>{row.type}</DashboardBadge> },
     { id: "auditor", header: "Auditor", cell: (row) => row.auditor },
     { id: "date", header: "Date", cell: (row) => row.date },

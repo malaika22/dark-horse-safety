@@ -2,6 +2,9 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 import { ListQueryDto } from '../../../common/dto/list-query.dto';
 
+// Review statuses (payroll review) plus export statuses (ADP export); both lists share this DTO.
+const PAYROLL_STATUSES = ['ANY', 'READY', 'REVIEW', 'BLOCK', 'EXPORTED', 'HOLD', 'ERROR'];
+
 export class PayrollReviewQueryDto extends ListQueryDto {
   @ApiPropertyOptional({ description: 'Pay cycle id (defaults to current open)' })
   @IsOptional()
@@ -9,11 +12,11 @@ export class PayrollReviewQueryDto extends ListQueryDto {
   cycleId?: string;
 
   @ApiPropertyOptional({
-    enum: ['ANY', 'READY', 'REVIEW', 'BLOCK'],
+    enum: PAYROLL_STATUSES,
     default: 'ANY',
   })
   @IsOptional()
-  @IsIn(['ANY', 'READY', 'REVIEW', 'BLOCK'])
+  @IsIn(PAYROLL_STATUSES)
   status?: string = 'ANY';
 
   @ApiPropertyOptional({

@@ -41,7 +41,8 @@ import {
   CONTACTS_KPI_SHELL,
   CONTACTS_SORT_OPTIONS,
 } from "./crm-constants";
-import type { ContactRow } from "./crm-types";
+import type { ContactRow } from "./crm-types";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 /* ── filter state ── */
 type ContactFilters = {
@@ -340,7 +341,7 @@ export function ContactsPage() {
   const router = useRouter();
   const { askConfirm, dialogs } = useCrmDialogs();
 
-  const [query,          setQuery]          = React.useState("");
+  const [query,          setQuery]          = useUrlSearch();
   const [filtersOpen,    setFiltersOpen]    = React.useState(false);
   const [draftFilters,   setDraftFilters]   = React.useState<ContactFilters>(DEFAULT_FILTERS);
   const [appliedFilters, setAppliedFilters] = React.useState<ContactFilters>(DEFAULT_FILTERS);

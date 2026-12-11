@@ -74,7 +74,7 @@ export function AccessAuditPage() {
     <div className={settingsPageClass}>
       <div className="flex items-end justify-between gap-3">
         <AccessSectionLinks current="audit" />
-        <button type="button" onClick={() => void exportCsv()} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] uppercase text-[#E4E4E7]">Export</button>
+        <button type="button" onClick={() => void exportCsv()} className="inline-flex h-10 items-center rounded-lg border-[0.5px] border-[#27272A] px-3 text-[12px] uppercase text-[#E4E4E7]">Export</button>
       </div>
 
       {summary ? (
@@ -89,9 +89,9 @@ export function AccessAuditPage() {
 
       <div className="flex flex-wrap items-center gap-2">
         <input value={query} onChange={(event) => { setPage(1); setQuery(event.target.value); }} placeholder="Search actor, action or target" className={`${fieldClass} max-w-sm`} />
-        <button type="button" onClick={() => { setDraft(filters); setFilterOpen(true); }} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] uppercase text-[#E4E4E7]">Filter {filtersOn ? "✓" : ""}</button>
+        <button type="button" onClick={() => { setDraft(filters); setFilterOpen(true); }} className="inline-flex h-10 items-center rounded-lg border-[0.5px] border-[#27272A] px-3 text-[12px] uppercase text-[#E4E4E7]">Filter {filtersOn ? "✓" : ""}</button>
         <div className="relative ml-auto">
-          <button ref={sortRef} type="button" onClick={() => setSortOpen((open) => !open)} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] uppercase text-[#E4E4E7]">Sort: {sort === "RECENT" ? "Recent" : sort === "NEWEST" ? "Newest" : sort === "ACTOR" ? "Actor" : "Action"}</button>
+          <button ref={sortRef} type="button" onClick={() => setSortOpen((open) => !open)} className="inline-flex h-10 items-center rounded-lg border-[0.5px] border-[#27272A] px-3 text-[12px] uppercase text-[#E4E4E7]">Sort: {sort === "RECENT" ? "Recent" : sort === "NEWEST" ? "Newest" : sort === "ACTOR" ? "Actor" : "Action"}</button>
           <DashboardMenuPopover open={sortOpen} onClose={() => setSortOpen(false)} anchorRef={sortRef} items={[]} className="w-40 rounded-lg bg-[#18181B] px-0 py-1">
               {[
                 ["RECENT", "Recent"],
@@ -105,7 +105,7 @@ export function AccessAuditPage() {
               ))}
           </DashboardMenuPopover>
         </div>
-        <button type="button" onClick={() => void exportCsv()} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] uppercase text-[#E4E4E7]">Export</button>
+        <button type="button" onClick={() => void exportCsv()} className="inline-flex h-10 items-center rounded-lg border-[0.5px] border-[#27272A] px-3 text-[12px] uppercase text-[#E4E4E7]">Export</button>
       </div>
 
       <div className="flex flex-wrap gap-2">
