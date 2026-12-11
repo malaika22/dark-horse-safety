@@ -4,7 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { cn, DashboardBadge, DashboardDataTable, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { formPrintPath, settingsApi, type FormRule, type FormTemplateDetail } from "@/lib/settings-api";
-import { toastApiError, toastSuccess } from "@/lib/toast";
+import { toastApiError } from "@/lib/toast";
 import { fieldClass, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
 import { useSetHeaderBreadcrumb, useSetHeaderPageTitle } from "@/features/app-shell/header-actions-context";
 
@@ -144,9 +144,8 @@ function Rules({ doc }: { doc: FormTemplateDetail }) {
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search rules, applies to or forms" className={`${fieldClass} max-w-xs`} />
-        <button type="button" className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">Filter</button>
         <span className="ml-auto font-sans text-[12px] uppercase text-[#71717B]">Sort: notice start (nearest)</span>
-        <button type="button" onClick={() => toastSuccess("Rules marked reviewed")} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">Marked reviewed</button>
+        <button type="button" disabled title="Not available yet" className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">Marked reviewed</button>
         <button type="button" onClick={exportCsv} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">Export</button>
       </div>
       <div className="flex flex-wrap items-center gap-2">
