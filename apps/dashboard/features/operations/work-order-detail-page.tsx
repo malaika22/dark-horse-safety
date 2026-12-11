@@ -356,9 +356,9 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                           </span>
                         </div>
                         <ul className="mt-1 space-y-0.5">
-                          {c.days.map((d) => (
+                          {c.days.map((d, i) => (
                             <li
-                              key={`${c.id}-${d.date}`}
+                              key={`${c.id}-${d.date}-${i}`}
                               className="font-sans text-[12px] uppercase text-[#71717B]"
                             >
                               {d.date} — {d.hours.toFixed(1)} hrs

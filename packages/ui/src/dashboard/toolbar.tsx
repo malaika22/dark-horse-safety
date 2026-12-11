@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { cn } from "../lib/cn";
 import { ChevronDownIcon } from "./icons";
 
@@ -172,10 +173,11 @@ export function DashboardFilterChips({
   clearAllLabel = "Clear all",
   className,
 }: DashboardFilterChipsProps) {
+  const [listRef] = useAutoAnimate<HTMLDivElement>({ duration: 150 });
   if (!chips.length) return null;
 
   return (
-    <div className={cn("flex flex-wrap items-center gap-2", className)}>
+    <div ref={listRef} className={cn("flex flex-wrap items-center gap-2", className)}>
       {chips.map((chip) => (
         <button
           key={chip.id}
@@ -225,8 +227,8 @@ export function DashboardListToolbar({
 }: DashboardListToolbarProps) {
   return (
     <div className={cn("flex flex-col gap-3", className)}>
-      <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between lg:gap-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between lg:gap-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center lg:basis-[420px]">
           <div className="min-w-0 flex-1 sm:max-w-md">{search}</div>
           {filters ? (
             <div className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto">

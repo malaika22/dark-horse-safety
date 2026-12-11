@@ -18,6 +18,7 @@ import {
   DashboardToolbarButton,
   DashboardToolbarIcons,
   cn,
+  useConfirm,
   type DashboardDataTableColumn,
   type DashboardSortDirection,
 } from "@dark-horse-safety/ui";
@@ -40,7 +41,8 @@ import { downloadCsv, fleetBadgeTone } from "./fleet-ui";
 import {
   OpsLoadFailedState,
   OpsLoadingListState,
-} from "@/features/operations/operations-states";
+} from "@/features/operations/operations-states";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 const SORT_OPTIONS = [{ id: "nextDueAt", label: "Next Due (Soonest)" }];
 
@@ -63,7 +65,7 @@ export function CalibrationPage() {
   >({});
   const [rows, setRows] = React.useState<FleetCalibration[]>([]);
   const [total, setTotal] = React.useState(0);
-  const [q, setQ] = React.useState("");
+  const [q, setQ] = useUrlSearch();
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(25);
   const [sortField, setSortField] = React.useState("nextDueAt");
@@ -79,6 +81,7 @@ export function CalibrationPage() {
   const [freqRow, setFreqRow] = React.useState<FleetCalibration | null>(null);
   const [freqDays, setFreqDays] = React.useState(365);
   const [busy, setBusy] = React.useState(false);
+  const [confirm, confirmDialog] = useConfirm();
 
   const filterCount = countActiveFleetFilters(appliedFilters);
 
@@ -132,9 +135,10 @@ export function CalibrationPage() {
 
   async function markOutOfService(row: FleetCalibration) {
     if (
-      !window.confirm(
+      !(await confirm(
         `Mark ${row.assetLabel} out of service? Asset cannot deploy until cleared.`,
-      )
+        { confirmLabel: "Mark out of service", destructive: true },
+      ))
     ) {
       return;
     }
@@ -336,6 +340,7 @@ export function CalibrationPage() {
 
   return (
     <div className="space-y-5 bg-[#09090B] p-5">
+      {confirmDialog}
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
           {kpi.map((cell) => {

@@ -22,7 +22,8 @@ import {
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type IncidentRecord } from "@/lib/safety-records-api";
 import { LogIncidentDialog } from "./log-incident-dialog";
-import { toastApiError } from "@/lib/toast";
+import { toastApiError } from "@/lib/toast";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 const SORTS = [
   { id: "newest", label: "Date (newest)" },
@@ -42,7 +43,7 @@ function tone(value: string): DashboardBadgeVariant {
 
 export function IncidentsPage() {
   const router = useRouter();
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useUrlSearch();
   const [sort, setSort] = React.useState("newest");
   const [direction, setDirection] = React.useState<DashboardSortDirection>("desc");
   const [chip, setChip] = React.useState("");
@@ -131,7 +132,7 @@ export function IncidentsPage() {
           </button>
         ))}
       </div>
-      <DashboardDataTable columns={columns} rows={rows} getRowId={(row) => row.id} onRowClick={(row) => router.push("/safety/incidents/" + encodeURIComponent(row.id))} emptyMessage="No incidents match these filters." />
+      <DashboardDataTable columns={columns} rows={rows} getRowId={(row) => row.id} onRowClick={(row) => router.push("/safety/incidents/" + encodeURIComponent(row.id))} rowHref={(row) => "/safety/incidents/" + encodeURIComponent(row.id)} emptyMessage="No incidents match these filters." />
       <DashboardDrawer
         open={open}
         title="FILTERS"

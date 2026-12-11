@@ -45,7 +45,6 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         disabled={disabled}
         className={cn(
           "btn-base inline-flex cursor-pointer items-center uppercase transition-[filter,box-shadow,background-color,backdrop-filter]",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus focus-visible:ring-offset-2 focus-visible:ring-offset-background",
           "disabled:cursor-not-allowed disabled:opacity-40",
           leftIcon ? "justify-between" : "justify-center",
           variant === "glass"

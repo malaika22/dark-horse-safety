@@ -38,7 +38,8 @@ import {
   OpsAllCaughtUpState,
   OpsLoadFailedState,
   OpsLoadingListState,
-} from "@/features/operations/operations-states";
+} from "@/features/operations/operations-states";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 type Filters = {
   customerId: string;
@@ -234,7 +235,7 @@ function RateAdjustmentsFiltersDrawer({
 
 export function RateAdjustmentsReportPage() {
   const router = useRouter();
-  const [q, setQ] = React.useState("");
+  const [q, setQ] = useUrlSearch();
   const [filters, setFilters] = React.useState<Filters>(EMPTY_FILTERS);
   const [draft, setDraft] = React.useState<Filters>(EMPTY_FILTERS);
   const [filterOpen, setFilterOpen] = React.useState(false);

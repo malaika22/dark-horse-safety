@@ -37,13 +37,13 @@ function buildCycle(data: CrmDashboardOverview): DashboardCycleKpiItem[] {
       title: "Sales This Week",
       value: String(data.sales.thisWeek),
       icon: "approved",
-      meta: `${data.sales.calls} calls · ${data.sales.visits} visits`,
+      meta: `${data.sales.calls} calls · ${data.sales.visits} visits · ${data.sales.followUps} follow-ups due`,
     },
     {
       title: "EOD Today",
       value: String(data.eod.today),
       icon: "payroll",
-      meta: `${data.eod.submitted} submitted · ${data.eod.pending} pending`,
+      meta: `${data.eod.submitted} submitted this week · ${data.eod.pending} pending`,
     },
     {
       title: "Customers",
@@ -76,10 +76,10 @@ function buildJobFlow(data: CrmDashboardOverview): DashboardHorizontalBarItem[] 
     { label: "Calls", value: data.sales.calls, icon: "posted" },
     { label: "Visits", value: data.sales.visits, icon: "truck" },
     { label: "Meetings", value: data.sales.meetings, icon: "eye" },
+    // Bars must add up to "Sales This Week"; follow-ups are a separate count on that card.
     {
-      label: "Follow-ups",
-      value: data.sales.followUps,
-      tone: data.sales.followUps > 0 ? "critical" : "default",
+      label: "Other",
+      value: Math.max(0, data.sales.thisWeek - data.sales.calls - data.sales.visits - data.sales.meetings),
       icon: "clock",
     },
   ];

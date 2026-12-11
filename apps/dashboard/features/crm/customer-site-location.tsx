@@ -3,6 +3,7 @@
 import * as React from "react";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { useCrmLookups, lookupOptions } from "@/lib/use-crm-lookups";
+import { SitePickerMap } from "@/features/maps/site-maps";
 
 export type SiteCoords = { lat: number; lng: number };
 
@@ -12,10 +13,11 @@ type PlaceInfo = {
   displayName?: string | null;
 };
 
-function parseRadiusMiles(raw?: string | null): number {
+export function parseRadiusMiles(raw?: string | null): number {
   if (!raw) return 5;
   const n = Number.parseFloat(String(raw).replace(/[^0-9.]/g, ""));
-  return Number.isFinite(n) && n > 0 ? n : 5;
+  const miles = /ft/i.test(String(raw)) ? n / 5280 : n;
+  return Number.isFinite(miles) && miles > 0 ? miles : 5;
 }
 
 export function formatRadiusLabel(miles: number): string {
@@ -242,19 +244,8 @@ export function CustomerSiteLocationPanel({
   const [county, setCounty] = React.useState(countyProp ?? "");
   const [state, setState] = React.useState(stateProp ?? "");
   const [search, setSearch] = React.useState("");
-  const [zoom, setZoom] = React.useState(1);
   const [busy, setBusy] = React.useState(false);
   const [geoBusy, setGeoBusy] = React.useState(false);
-  const mapRef = React.useRef<HTMLDivElement>(null);
-  const dragMode = React.useRef<"pin" | "radius" | null>(null);
-  const dragOrigin = React.useRef<{ x: number; y: number; lat: number; lng: number } | null>(
-    null,
-  );
-  const liveCoords = React.useRef(coords);
-  const liveRadius = React.useRef(radiusMiles);
-  liveCoords.current = coords;
-  liveRadius.current = radiusMiles;
-
   React.useEffect(() => {
     setCoords(
       latitude != null && longitude != null
@@ -282,7 +273,6 @@ export function CustomerSiteLocationPanel({
     setState(stateProp ?? "");
   }, [countyProp, stateProp]);
 
-  const radiusPx = Math.min(170, Math.max(52, 30 + radiusMiles * 16)) * zoom;
   const coordLabel = coords
     ? `${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}`
     : "No coordinates set";
@@ -367,65 +357,6 @@ export function CustomerSiteLocationPanel({
       },
       { enableHighAccuracy: true, timeout: 10000 },
     );
-  }
-
-  function onMapPointerDown(e: React.PointerEvent<HTMLDivElement>) {
-    const el = mapRef.current;
-    if (!el || !liveCoords.current) return;
-    const target = e.target as HTMLElement;
-    if (target.closest("[data-map-ui]")) return;
-    const rect = el.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    const cx = rect.width / 2;
-    const cy = rect.height / 2;
-    const dist = Math.hypot(x - cx, y - cy);
-    if (Math.abs(dist - radiusPx) < 18) {
-      dragMode.current = "radius";
-    } else {
-      dragMode.current = "pin";
-      dragOrigin.current = {
-        x,
-        y,
-        lat: liveCoords.current.lat,
-        lng: liveCoords.current.lng,
-      };
-    }
-    el.setPointerCapture(e.pointerId);
-  }
-
-  function onMapPointerMove(e: React.PointerEvent<HTMLDivElement>) {
-    if (!dragMode.current || !mapRef.current) return;
-    const rect = mapRef.current.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    const cx = rect.width / 2;
-    const cy = rect.height / 2;
-    if (dragMode.current === "radius") {
-      const dist = Math.hypot(x - cx, y - cy);
-      const nextMiles = Math.max(0.5, Math.min(50, (dist / zoom - 30) / 16));
-      setRadiusMiles(nextMiles);
-      setRadiusInput(formatRadiusLabel(nextMiles));
-    } else if (dragOrigin.current) {
-      const degPerPx = 0.0035 / zoom;
-      setCoords({
-        lat: Number(
-          (dragOrigin.current.lat - (y - dragOrigin.current.y) * degPerPx).toFixed(4),
-        ),
-        lng: Number(
-          (dragOrigin.current.lng + (x - dragOrigin.current.x) * degPerPx).toFixed(4),
-        ),
-      });
-    }
-  }
-
-  function onMapPointerUp(e: React.PointerEvent<HTMLDivElement>) {
-    const mode = dragMode.current;
-    dragMode.current = null;
-    dragOrigin.current = null;
-    mapRef.current?.releasePointerCapture(e.pointerId);
-    if (mode === "pin" && liveCoords.current) void applyPlace(liveCoords.current);
-    if (mode === "radius") void commitRadius(liveRadius.current);
   }
 
   return (
@@ -531,121 +462,24 @@ export function CustomerSiteLocationPanel({
           </button>
         </div>
 
-        <div
-          ref={mapRef}
-          className="relative mt-3 h-[300px] touch-none overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#0B1220] sm:h-[360px]"
-          onPointerDown={onMapPointerDown}
-          onPointerMove={onMapPointerMove}
-          onPointerUp={onMapPointerUp}
-          onPointerCancel={onMapPointerUp}
+        <SitePickerMap
+          editable
+          coords={coords}
+          radiusMiles={radiusMiles}
+          onMove={(next) => void applyPlace(next)}
+          onRadiusChange={(miles) => {
+            setRadiusMiles(miles);
+            setRadiusInput(formatRadiusLabel(miles));
+          }}
+          onRadiusCommit={(miles) => void commitRadius(miles)}
+          className="mt-3 h-[300px] sm:h-[360px]"
         >
-          {/* Map atmosphere */}
-          <div
-            className="absolute inset-0"
-            style={{
-              background:
-                "radial-gradient(ellipse at 30% 40%, #1a2740 0%, #0b1220 55%, #070b14 100%)",
-            }}
-            aria-hidden
-          />
-          <div
-            className="absolute inset-0 opacity-40"
-            style={{
-              backgroundImage:
-                "linear-gradient(#2a3a55 1px, transparent 1px), linear-gradient(90deg, #2a3a55 1px, transparent 1px)",
-              backgroundSize: `${56 * zoom}px ${56 * zoom}px`,
-              backgroundPosition: "center",
-            }}
-            aria-hidden
-          />
-          {/* Soft zone shapes */}
-          <div
-            className="pointer-events-none absolute left-[12%] top-[18%] h-[42%] w-[28%] rounded-[40%] bg-[#152238]/70"
-            aria-hidden
-          />
-          <div
-            className="pointer-events-none absolute bottom-[14%] right-[10%] h-[36%] w-[34%] rounded-[36%] bg-[#121c30]/80"
-            aria-hidden
-          />
-
-          {/* Radius ring + handle */}
-          <div
-            className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-[0.5px] border-dashed border-[#60A5FA]"
-            style={{
-              width: coords ? radiusPx * 2 : 0,
-              height: coords ? radiusPx * 2 : 0,
-              opacity: coords ? 1 : 0,
-            }}
-          >
-            <span
-              className="absolute right-0 top-1/2 h-px w-[calc(50%)] origin-left bg-[#60A5FA]/70"
-              style={{ transform: "translateY(-50%)" }}
-            />
-            <span className="absolute right-0 top-1/2 h-3.5 w-3.5 -translate-y-1/2 translate-x-1/2 rounded-full border-2 border-[#93C5FD] bg-[#E4E4E7] shadow" />
-            <span className="absolute -right-2 top-1/2 translate-x-full -translate-y-1/2 whitespace-nowrap rounded-md bg-[#0D0D0D]/90 px-2 py-1 font-sans text-[12px] uppercase text-[#E5E7EB]">
-              Radius {radiusLabel}
-            </span>
-          </div>
-
-          {/* Pin */}
-          {coords ? (
-            <div className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2">
-              <div className="relative flex flex-col items-center">
-                <span className="absolute -top-8 rounded-md bg-[#0D0D0D]/95 px-2 py-1 font-sans text-[12px] uppercase text-[#E4E4E7]">
-                  {coordLabel}
-                </span>
-                <span className="relative flex h-4 w-4 items-center justify-center">
-                  <span className="absolute h-4 w-4 rounded-full bg-[#EF4444]/35" />
-                  <span className="relative h-2.5 w-2.5 rounded-full bg-[#EF4444] ring-2 ring-white" />
-                </span>
-              </div>
-            </div>
-          ) : (
-            <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6">
-              <p className="text-center font-sans text-[12px] uppercase text-[#71717B]">
-                Search an address, paste coordinates, or use current location
-              </p>
-            </div>
-          )}
-
-          <div
-            data-map-ui
-            className="pointer-events-none absolute bottom-3 left-3 rounded-md bg-[#0D0D0D]/85 px-2.5 py-1.5 font-sans text-[12px] uppercase text-[#C8C8C8]"
-          >
+          <div className="pointer-events-none absolute bottom-3 left-3 z-[1000] rounded-md bg-[#0D0D0D]/85 px-2.5 py-1.5 font-sans text-[12px] uppercase text-[#C8C8C8]">
             {coords
-              ? "Drag Pin To Move · Drag Edge To Resize Radius"
-              : "No pin until coordinates are set"}
+              ? "Drag Pin To Move · Drag White Handle To Resize Radius"
+              : "Search, use current location, or click the map to drop a pin"}
           </div>
-
-          <div
-            data-map-ui
-            className="absolute bottom-3 right-3 flex flex-col overflow-hidden rounded-md border-[0.5px] border-[#27272A] bg-[#18181B]"
-          >
-            <button
-              type="button"
-              aria-label="Zoom in"
-              className="flex h-8 w-8 items-center justify-center text-[#E4E4E7] hover:bg-[#27272A]"
-              onClick={(e) => {
-                e.stopPropagation();
-                setZoom((z) => Math.min(2.4, +(z + 0.2).toFixed(1)));
-              }}
-            >
-              +
-            </button>
-            <div className="h-px bg-[#27272A]" />
-            <button
-              type="button"
-              aria-label="Zoom out"
-              className="flex h-8 w-8 items-center justify-center text-[#E4E4E7] hover:bg-[#27272A]"
-              onClick={(e) => {
-                e.stopPropagation();
-                setZoom((z) => Math.max(0.6, +(z - 0.2).toFixed(1)));
-              }}
-            >
-              −
-            </button>
-          </div>
-        </div>
+        </SitePickerMap>
 
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div>

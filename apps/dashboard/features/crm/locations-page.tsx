@@ -15,7 +15,8 @@ import {
   DashboardToolbarButton,
   DashboardToolbarIcons,
   type DashboardSortDirection,
-  useScrollLock,
+  Dialog,
+  SheetContent,
 } from "@dark-horse-safety/ui";
 import {
   CrmLocationsListPanel,
@@ -27,7 +28,7 @@ import {
 import { CustomerSitesTable } from "./location-sites-table";
 import { crmApi, downloadCsv, downloadPdf, downloadXlsx } from "@/lib/crm-api";
 import { mapLocationCard } from "@/lib/crm-mappers";
-import { kpiCellsFromApi, latLngToMapPin } from "@/lib/crm-ui";
+import { kpiCellsFromApi } from "@/lib/crm-ui";
 import { useCrmList } from "@/lib/use-crm-list";
 import { useCrmLookups, lookupOptions } from "@/lib/use-crm-lookups";
 import { useCrmSavedViews } from "@/lib/use-crm-saved-views";
@@ -35,7 +36,8 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
 import { CrmListEmptyState } from "@/features/crm/crm-states";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
-import { LOCATIONS_KPI_SHELL, LOCATIONS_SORT_OPTIONS } from "./crm-constants";
+import { LOCATIONS_KPI_SHELL, LOCATIONS_SORT_OPTIONS } from "./crm-constants";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 type LocationFilters = {
   customer: string;
@@ -228,27 +230,13 @@ function LocationsFiltersDrawer({
   countyOptions: { value: string; label: string }[];
   statusOptions: { value: string; label: string }[];
 }) {
-  useScrollLock(open);
   function patch(p: Partial<LocationFilters>) {
     onChange({ ...value, ...p });
   }
 
-  if (!open) return null;
-
   return (
-    <>
-      <button
-        type="button"
-        aria-label="Close filters backdrop"
-        className="fixed inset-0 z-[90] bg-black/60"
-        onClick={onClose}
-      />
-      <aside
-        role="dialog"
-        aria-modal="true"
-        aria-label="Filters"
-        className="fixed inset-y-0 right-0 z-[91] flex w-full max-w-[360px] flex-col border-l-[0.5px] border-[#27272A] bg-[#0D0D0D] shadow-2xl"
-      >
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent label="Filters" className="max-w-[360px]">
         <div className="flex shrink-0 items-center justify-between gap-3 border-b-[0.5px] border-[#27272A] px-5 py-4">
           <h2 className="font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] md:text-[13px]">
             Filters
@@ -339,8 +327,8 @@ function LocationsFiltersDrawer({
             Apply
           </DashboardToolbarButton>
         </div>
-      </aside>
-    </>
+      </SheetContent>
+    </Dialog>
   );
 }
 
@@ -348,7 +336,7 @@ export function LocationsPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { askConfirm, dialogs } = useCrmDialogs();
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useUrlSearch();
   const [viewMode, setViewMode] = React.useState<"list" | "map" | "split">(
     "split",
   );
@@ -465,14 +453,8 @@ export function LocationsPage() {
         setMapPins(
           res.data.map((pin) => {
             const label = pin.label ?? pin.name ?? pin.id;
-            const mapped = latLngToMapPin(
-              pin.id,
-              label,
-              pin.latitude,
-              pin.longitude,
-              pin.active ?? pin.status !== "INACTIVE",
-            );
-            if (!mapped) return null;
+            // Sites without coordinates can't be plotted; the KPI row counts them as Missing GPS.
+            if (pin.latitude == null || pin.longitude == null) return null;
             const gpsMissing =
               pin.latitude == null ||
               pin.longitude == null ||
@@ -484,10 +466,10 @@ export function LocationsPage() {
                   ? ("gps-missing" as const)
                   : ("active" as const);
             return {
-              id: mapped.id,
-              label: mapped.label,
-              x: pin.x ?? mapped.x,
-              y: pin.y ?? mapped.y,
+              id: pin.id,
+              label,
+              lat: Number(pin.latitude),
+              lng: Number(pin.longitude),
               status,
               geofenced: Boolean(pin.geofenceRadius) && status === "active",
               customer: pin.customer?.name ?? "",
@@ -732,7 +714,6 @@ export function LocationsPage() {
             onPinClick={(id) => setSelectedId(id || null)}
             onOpenSite={(id) => openDetails(id)}
             size={viewMode === "map" ? "full" : "default"}
-            ringActive
             className={viewMode === "map" ? "w-full" : undefined}
           />
         ) : null}

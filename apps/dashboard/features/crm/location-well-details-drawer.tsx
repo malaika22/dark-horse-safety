@@ -5,7 +5,9 @@ import Link from "next/link";
 import {
   DashboardBadge,
   DashboardToolbarButton,
-  useScrollLock,
+  Dialog,
+  DialogTitle,
+  SheetContent,
   type DashboardBadgeVariant,
 } from "@dark-horse-safety/ui";
 import { crmApi, type CrmLocation } from "@/lib/crm-api";
@@ -92,7 +94,6 @@ export function LocationWellDetailsDrawer({
   onClose: () => void;
   onViewOnMap?: (id: string) => void;
 }) {
-  useScrollLock(open);
   const [detail, setDetail] = React.useState<CrmLocation | null>(null);
   const [loading, setLoading] = React.useState(false);
 
@@ -121,8 +122,6 @@ export function LocationWellDetailsDrawer({
     };
   }, [open, locationId]);
 
-  if (!open) return null;
-
   const hasCoords = detail?.latitude != null && detail?.longitude != null;
   const gpsSet =
     Boolean(detail?.gpsRequired) ||
@@ -144,23 +143,12 @@ export function LocationWellDetailsDrawer({
   const ago = relativeDaysAgo(lastVisited);
 
   return (
-    <>
-      <button
-        type="button"
-        aria-label="Close well details backdrop"
-        className="fixed inset-0 z-[90] bg-black/60"
-        onClick={onClose}
-      />
-      <aside
-        role="dialog"
-        aria-modal="true"
-        aria-label="Well Details"
-        className="fixed inset-y-0 right-0 z-[91] flex w-full max-w-[400px] flex-col border-l-[0.5px] border-[#27272A] bg-[#0D0D0D] shadow-2xl"
-      >
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <SheetContent className="max-w-[400px]">
         <div className="flex shrink-0 items-center justify-between gap-3 border-b-[0.5px] border-[#27272A] px-5 py-4">
-          <h2 className="font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] md:text-[13px]">
+          <DialogTitle className="font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] md:text-[13px]">
             Well Details
-          </h2>
+          </DialogTitle>
           <button
             type="button"
             aria-label="Close"
@@ -258,7 +246,7 @@ export function LocationWellDetailsDrawer({
             </DashboardToolbarButton>
           </div>
         </div>
-      </aside>
-    </>
+      </SheetContent>
+    </Dialog>
   );
 }

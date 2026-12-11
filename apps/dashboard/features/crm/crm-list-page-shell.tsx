@@ -14,7 +14,8 @@ import {
   type DashboardDataTableColumn,
   type DashboardFilterChip,
   type StatIconName,
-} from "@dark-horse-safety/ui";
+} from "@dark-horse-safety/ui";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 export type CrmListKpi = {
   title: string;
@@ -142,7 +143,7 @@ export function CrmListPageShell<T>({
   searchFilter: (row: T, query: string) => boolean;
   defaultChips?: DashboardFilterChip[];
 }) {
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useUrlSearch();
   const [chips, setChips] = React.useState(defaultChips);
 
   const filtered = rows.filter((row) => {

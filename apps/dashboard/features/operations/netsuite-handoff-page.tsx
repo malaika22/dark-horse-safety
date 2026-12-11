@@ -25,7 +25,8 @@ import {
   OpsLoadingListState,
   OpsNothingReadyForNetsuiteState,
 } from "@/features/operations/operations-states";
-import { PoRequiredGateModal } from "@/features/operations/work-order-modals";
+import { PoRequiredGateModal } from "@/features/operations/work-order-modals";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 function exportTone(v?: string | null) {
   const s = (v ?? "").toUpperCase();
@@ -59,7 +60,7 @@ export function NetsuiteHandoffPage() {
   const [error, setError] = React.useState<string | null>(null);
   const [items, setItems] = React.useState<NetsuiteHandoffItem[]>([]);
   const [kpi, setKpi] = React.useState<NetsuiteKpi>(EMPTY_KPI);
-  const [q, setQ] = React.useState("");
+  const [q, setQ] = useUrlSearch();
   const [busy, setBusy] = React.useState(false);
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [poGateOpen, setPoGateOpen] = React.useState(false);

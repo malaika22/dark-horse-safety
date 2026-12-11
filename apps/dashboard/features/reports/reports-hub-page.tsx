@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardRowActionMenu, DashboardSearchInput, DashboardSelectField, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type HubReport, type HubSummary } from "@/lib/safety-records-api";
-import { toastApiError, toastSuccess } from "@/lib/toast";
+import { toastApiError, toastSuccess } from "@/lib/toast";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 function tone(status: string): DashboardBadgeVariant {
   if (status === "FAILED" || status === "NEEDS MODULE") return "error";
@@ -18,7 +19,7 @@ export function ReportsHubPage() {
   const router = useRouter();
   const [items, setItems] = React.useState<HubReport[]>([]);
   const [summary, setSummary] = React.useState<HubSummary | null>(null);
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useUrlSearch();
   const [sort, setSort] = React.useState("next");
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [sortOpen, setSortOpen] = React.useState(false);
@@ -104,7 +105,7 @@ export function ReportsHubPage() {
           ) : null}
         </div>
       </div>
-      <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => router.push("/reports/r/" + row.id)} emptyMessage="No reports match these filters." />
+      <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => router.push("/reports/r/" + row.id)} rowHref={(row) => "/reports/r/" + row.id} emptyMessage="No reports match these filters." />
       <p className="text-[12px] uppercase text-[#71717B]">{items.length} reports · recipients are set in each report's schedule · a mark means the auto-run has nowhere to go</p>
 
       <DashboardDrawer open={filtersOpen} onClose={() => setFiltersOpen(false)} title="Filters" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => { setCategory(""); setCadence(""); setStatus(""); setRecipients(""); }}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => setFiltersOpen(false)}>Apply</DashboardToolbarButton></div>}>

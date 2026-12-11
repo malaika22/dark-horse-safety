@@ -23,7 +23,8 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { BrandLoader } from "@/features/loading/brand-loader";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { CreateWorkOrderHeaderButton } from "@/features/app-shell/crm-header-actions";
-import { useCrmDialogs } from "./use-crm-dialogs";
+import { useCrmDialogs } from "./use-crm-dialogs";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 type SortKey = "lastSync" | "name" | "status" | "code";
 type StatusFilter = "" | "MAPPED" | "PENDING" | "UNMATCHED" | "FAILED";
@@ -147,7 +148,7 @@ export function NetSuiteCustomerMappingPage() {
   const [total, setTotal] = React.useState(0);
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(25);
-  const [search, setSearch] = React.useState("");
+  const [search, setSearch] = useUrlSearch();
   const [debouncedQ, setDebouncedQ] = React.useState("");
   const [status, setStatus] = React.useState<StatusFilter>("");
   const [sortKey, setSortKey] = React.useState<SortKey>("lastSync");

@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
   DashboardBadge,
@@ -24,7 +23,9 @@ import {
   DashboardToolbarIcons,
   type DashboardDataTableColumn,
   type DashboardSortDirection,
-  useScrollLock,
+  Dialog,
+  DialogTitle,
+  SheetContent,
 } from "@dark-horse-safety/ui";
 import {
   crmApi,
@@ -50,7 +51,8 @@ import {
   TaskCreatedSuccessModal,
   type CreateTaskFormPayload,
 } from "./create-task-modals";
-import { TaskDetailsDrawer } from "./task-details-drawer";
+import { TaskDetailsDrawer } from "./task-details-drawer";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 type SalesFilters = {
   type: string;
@@ -303,42 +305,17 @@ function SalesFiltersDrawer({
   outcomeOptions: { value: string; label: string }[];
   followUpStatusOptions: { value: string; label: string }[];
 }) {
-  useScrollLock(open);
   function patch(p: Partial<SalesFilters>) {
     onChange({ ...value, ...p });
   }
 
-  React.useEffect(() => {
-    if (!open) return;
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open, onClose]);
-
-  if (!open || typeof document === "undefined") return null;
-
-  return createPortal(
-    <div className="fixed inset-0 z-[90]">
-      <button
-        type="button"
-        aria-label="Close filters backdrop"
-        className="absolute inset-0 bg-black/60"
-        onClick={onClose}
-      />
-      <aside
-        role="dialog"
-        aria-modal="true"
-        aria-label="Filters"
-        className="absolute inset-y-0 right-0 flex w-full max-w-[360px] flex-col border-l-[0.5px] border-[#27272A] bg-[#0D0D0D] shadow-2xl"
-      >
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <SheetContent className="max-w-[360px]">
         <div className="flex shrink-0 items-center justify-between gap-3 border-b-[0.5px] border-[#27272A] px-5 py-4">
-          <h2 className="font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] md:text-[13px]">
+          <DialogTitle className="font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] md:text-[13px]">
             Filters
-          </h2>
+          </DialogTitle>
           <button
             type="button"
             aria-label="Close"
@@ -432,9 +409,8 @@ function SalesFiltersDrawer({
             </DashboardToolbarButton>
           </div>
         </div>
-      </aside>
-    </div>,
-    document.body,
+      </SheetContent>
+    </Dialog>
   );
 }
 
@@ -459,7 +435,7 @@ function fileToBase64(file: File) {
 export function SalesActivityPage() {
   const router = useRouter();
   const { askConfirm, dialogs } = useCrmDialogs();
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useUrlSearch();
   const [tab, setTab] = React.useState<"activity" | "summary">("activity");
   const [sortField, setSortField] = React.useState("activityAt");
   const [sortDirection, setSortDirection] =
@@ -1220,7 +1196,7 @@ export function SalesActivityPage() {
             selectable
             selectedIds={selectedIds}
             onSelectedIdsChange={setSelectedIds}
-            onRowClick={(row) => router.push(`/crm/sales/${row.id}`)}
+            onRowClick={(row) => router.push(`/crm/sales/${row.id}`)} rowHref={(row) => `/crm/sales/${row.id}`}
           />
           <DashboardPagination
             page={safePage}

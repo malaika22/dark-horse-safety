@@ -25,7 +25,8 @@ import {
   ConfirmPayrollExportModal,
   ExportCreatedModal,
   ExportFailedModal,
-} from "@/features/hr/payroll-export-modals";
+} from "@/features/hr/payroll-export-modals";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 type ExportRow = {
   id: string;
@@ -177,7 +178,7 @@ export function PayrollExportPage() {
   const [loading, setLoading] = React.useState(true);
   const [busy, setBusy] = React.useState(false);
   const [reloadKey, setReloadKey] = React.useState(0);
-  const [search, setSearch] = React.useState("");
+  const [search, setSearch] = useUrlSearch();
   const [debouncedQ, setDebouncedQ] = React.useState("");
   const [page, setPage] = React.useState(1);
   const [total, setTotal] = React.useState(0);
@@ -647,7 +648,7 @@ export function PayrollExportPage() {
             rows={rows}
             getRowId={(r) => r.id}
             emptyMessage="No payroll export rows"
-            onRowClick={(row) => router.push(`/hr/employees/${row.employeeId}`)}
+            onRowClick={(row) => router.push(`/hr/employees/${row.employeeId}`)} rowHref={(row) => `/hr/employees/${row.employeeId}`}
           />
           <DashboardMenuPopover
             open={Boolean(rowMenu)}

@@ -26,7 +26,8 @@ import {
 import {
   OpsLoadFailedState,
   OpsLoadingListState,
-} from "@/features/operations/operations-states";
+} from "@/features/operations/operations-states";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 const EMPTY_KPI: SalesTicketQueueKpi = {
   waitingReview: 0,
@@ -74,7 +75,7 @@ function netsuiteTone(v?: string | null) {
 
 export function SalesTicketsPage() {
   const router = useRouter();
-  const [q, setQ] = React.useState("");
+  const [q, setQ] = useUrlSearch();
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(25);
   const [sort, setSort] = React.useState("date");
@@ -396,6 +397,7 @@ export function SalesTicketsPage() {
         columns={columns}
         rows={rows}
         getRowId={(r) => r.id}
+        rowHref={(row) => `/operations/sales-tickets/${row.id}`}
         onRowClick={(row) =>
           router.push(`/operations/sales-tickets/${row.id}`)
         }

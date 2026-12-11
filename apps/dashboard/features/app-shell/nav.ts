@@ -309,7 +309,7 @@ export const APP_NAV: NavItem[] = [
   },
   {
     id: "settings",
-    label: "Setting",
+    label: "Settings",
     icon: "settings",
     children: [
       { id: "settings-hub", label: "Settings", href: "/settings" },

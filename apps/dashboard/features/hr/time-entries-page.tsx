@@ -26,7 +26,8 @@ import {
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { BrandLoader } from "@/features/loading/brand-loader";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
-import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
+import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 type SortKey = "date" | "hours" | "status" | "category";
 type TimeFilters = {
@@ -239,7 +240,7 @@ export function TimeEntriesPage() {
   const [total, setTotal] = React.useState(0);
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(25);
-  const [search, setSearch] = React.useState("");
+  const [search, setSearch] = useUrlSearch();
   const [debouncedQ, setDebouncedQ] = React.useState("");
   const [sortKey, setSortKey] = React.useState<SortKey>("date");
   const [sortDir, setSortDir] = React.useState<"asc" | "desc">("desc");
@@ -724,7 +725,7 @@ export function TimeEntriesPage() {
       ) : null}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <div className="relative min-w-0 flex-1 sm:max-w-[360px]">
+        <div className="relative min-w-0 flex-1 sm:max-w-[360px] sm:basis-[240px]">
           <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#71717B]">
             <SearchIcon />
           </span>
@@ -841,7 +842,7 @@ export function TimeEntriesPage() {
             rows={rows}
             getRowId={(r) => r.id}
             emptyMessage="No time entries found"
-            onRowClick={(row) => router.push(`/hr/time-entries/${row.id}`)}
+            onRowClick={(row) => router.push(`/hr/time-entries/${row.id}`)} rowHref={(row) => `/hr/time-entries/${row.id}`}
           />
           <DashboardPagination
             page={page}

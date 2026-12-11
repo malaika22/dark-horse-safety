@@ -7,14 +7,15 @@ import {
   cn,
   type DashboardBadgeVariant,
 } from "@dark-horse-safety/ui";
+import { PinsMap, type MapPinSpec } from "@/features/maps/site-maps";
 
 export type CrmMapPinStatus = "active" | "inactive" | "gps-missing";
 
 export type CrmMapPin = {
   id: string;
   label: string;
-  x: number;
-  y: number;
+  lat: number;
+  lng: number;
   status?: CrmMapPinStatus;
   /** Show blue dashed geofence ring around pin */
   geofenced?: boolean;
@@ -97,20 +98,10 @@ function MapPinPopover({
   onOpenSite?: (id: string) => void;
 }) {
   const gpsSet = pin.gpsSet ?? pin.status === "active";
-  /** Keep card inside the map canvas — flip below when pin is near the top. */
-  const placeBelow = pin.y < 36;
-  const leftPct = Math.min(86, Math.max(14, pin.x));
 
   return (
     <div
-      className="absolute z-40 w-[min(240px,calc(100vw-2rem))] max-w-[calc(100%-1rem)] rounded-lg border-[0.5px] border-[#27272A] bg-[#161616] p-4 shadow-2xl"
-      style={{
-        left: `${leftPct}%`,
-        top: placeBelow ? `${pin.y}%` : `${pin.y}%`,
-        transform: placeBelow
-          ? "translate(-50%, 18px)"
-          : "translate(-50%, calc(-100% - 14px))",
-      }}
+      className="absolute top-3 right-3 z-[1000] w-[min(240px,calc(100vw-2rem))] max-w-[calc(100%-1.5rem)] rounded-lg border-[0.5px] border-[#27272A] bg-[#161616] p-4 shadow-2xl"
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
     >
@@ -170,8 +161,6 @@ export function CrmMapPanel({
   onOpenSite,
   className,
   size = "default",
-  /** When true, every ACTIVE pin gets a blue dashed ring (Locations map design). */
-  ringActive = false,
 }: {
   title: string;
   subtitle: string;
@@ -185,7 +174,6 @@ export function CrmMapPanel({
   pinMode?: "active" | "geofenced";
   className?: string;
   size?: "default" | "full";
-  ringActive?: boolean;
 }) {
   const legendItems: LegendItem[] = legend ?? [
     { label: "Active", tone: "active" },
@@ -193,10 +181,25 @@ export function CrmMapPanel({
     { label: "GPS Missing", tone: "gps-missing" },
   ];
 
-  const isFull = size === "full";
-  const mapMinH = isFull
-    ? "min-h-[280px] sm:min-h-[420px] md:min-h-[680px]"
-    : "min-h-[240px] sm:min-h-[360px] md:min-h-[520px]";
+  const mapH =
+    size === "full"
+      ? "h-[280px] sm:h-[420px] md:h-[680px]"
+      : "h-[240px] sm:h-[360px] md:h-[520px]";
+
+  const mapPins = React.useMemo<MapPinSpec[]>(
+    () =>
+      pins.map((pin) => {
+        const tone = pinTone(pin);
+        return {
+          id: pin.id,
+          lat: pin.lat,
+          lng: pin.lng,
+          label: pin.label,
+          color: tone === "active" ? "#4ADE80" : tone === "gps-missing" ? "#F87171" : "#6B6B6B",
+        };
+      }),
+    [pins],
+  );
 
   const selectedPin = selectedId
     ? pins.find((p) => p.id === selectedId)
@@ -219,102 +222,29 @@ export function CrmMapPanel({
           </div>
         </div>
       </div>
-      <div
-        className={`relative z-20 overflow-visible border-t-[0.5px] border-divider bg-[#09090B] p-4 sm:p-5 ${mapMinH}`}
-        onClick={() => onPinClick?.("")}
+      <PinsMap
+        pins={mapPins}
+        cluster
+        selectedId={selectedId}
+        onSelect={(id) => onPinClick?.(id ?? "")}
+        className={cn("border-t-[0.5px] border-divider bg-[#09090B]", mapH)}
       >
-        <div
-          className="pointer-events-none absolute inset-4 rounded-md opacity-[0.22] sm:inset-5"
-          style={{
-            backgroundImage:
-              "linear-gradient(#27272A 1px, transparent 1px), linear-gradient(90deg, #27272A 1px, transparent 1px)",
-            backgroundSize: isFull ? "80px 80px" : "72px 72px",
-          }}
-          aria-hidden
-        />
-
         {pins.length === 0 ? (
-          <div className="absolute inset-0 flex items-center justify-center">
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
+          <div className="pointer-events-none absolute inset-0 z-[1000] flex items-center justify-center">
+            <p className="rounded-md bg-[#0D0D0D]/85 px-3 py-2 font-sans text-[12px] uppercase text-[#71717B]">
               No wells to plot
             </p>
           </div>
-        ) : (
-          pins.map((pin) => {
-            const tone = pinTone(pin);
-            const selected = selectedId
-              ? selectedId === pin.id
-              : Boolean(pin.selected);
-            const showRing =
-              Boolean(pin.geofenced) ||
-              selected ||
-              (ringActive && tone === "active");
-            const dotClass =
-              tone === "active"
-                ? "bg-[#4ADE80] ring-[#4ADE80]/35"
-                : tone === "gps-missing"
-                  ? "bg-[#F87171] ring-[#F87171]/35"
-                  : "bg-[#6B6B6B] ring-[#6B6B6B]/30";
-            const ringSize = selected
-              ? isFull
-                ? "h-11 w-11"
-                : "h-9 w-9"
-              : isFull
-                ? "h-10 w-10"
-                : "h-8 w-8";
-            return (
-              <button
-                key={pin.id}
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onPinClick?.(pin.id);
-                }}
-                title={pin.label}
-                className="absolute flex items-center gap-2 text-left transition-transform hover:scale-[1.03]"
-                style={{
-                  left: `${pin.x}%`,
-                  top: `${pin.y}%`,
-                  transform: "translate(-50%, -50%)",
-                  zIndex: selected ? 30 : 10,
-                }}
-              >
-                <span
-                  className={`relative inline-flex shrink-0 items-center justify-center ${
-                    isFull ? "h-4 w-4" : "h-3.5 w-3.5"
-                  }`}
-                >
-                  {showRing ? (
-                    <span
-                      className={`absolute rounded-full border-[0.5px] border-dashed border-[#60A5FA]/90 ${ringSize}`}
-                    />
-                  ) : null}
-                  <span
-                    className={`relative rounded-full ring-2 ${dotClass} ${
-                      selected || isFull ? "h-3 w-3" : "h-2.5 w-2.5"
-                    }`}
-                  />
-                </span>
-                <span
-                  className={`max-w-[140px] truncate whitespace-nowrap font-sans text-[12px] font-normal uppercase leading-none md:text-[12px] ${
-                    selected ? "text-[#E4E4E7]" : "text-[#A3A3A3]"
-                  }`}
-                >
-                  {pin.label}
-                </span>
-              </button>
-            );
-          })
-        )}
+        ) : null}
 
         {selectedPin ? (
           <MapPinPopover pin={selectedPin} onOpenSite={onOpenSite} />
         ) : null}
 
-        <div className="pointer-events-none absolute bottom-4 left-4 sm:bottom-5 sm:left-5">
+        <div className="pointer-events-none absolute bottom-6 left-3 z-[1000] rounded-md bg-[#0D0D0D]/80 px-2.5 py-1.5">
           <MapLegend items={legendItems} />
         </div>
-      </div>
+      </PinsMap>
     </DashboardPanel>
   );
 }

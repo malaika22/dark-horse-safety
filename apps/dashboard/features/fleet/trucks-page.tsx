@@ -4,17 +4,22 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
   DashboardExportMenu,
+  DashboardMenuPopover,
   DashboardSearchInput,
   DashboardStatCell,
   DashboardStatGrid,
   DashboardStatRow,
   DashboardToolbarButton,
   cn,
+  Dialog,
+  DialogContent,
+  DialogTitle,
 } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetPlaceCard } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { BrandLoader } from "@/features/loading/brand-loader";
-import { downloadCsv } from "./fleet-ui";
+import { downloadCsv } from "./fleet-ui";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 type Tab = "TRUCKS" | "LOCATIONS" | "ALL";
 
@@ -43,7 +48,7 @@ export function TrucksPage() {
   const router = useRouter();
   const [loading, setLoading] = React.useState(true);
   const [tab, setTab] = React.useState<Tab>("ALL");
-  const [q, setQ] = React.useState("");
+  const [q, setQ] = useUrlSearch();
   const [filters, setFilters] = React.useState<string[]>([]);
   const [cards, setCards] = React.useState<FleetPlaceCard[]>([]);
   const [cells, setCells] = React.useState<Array<{ title: string; value: string; meta?: string; filterKey?: string }>>([]);
@@ -56,6 +61,8 @@ export function TrucksPage() {
   const [busy, setBusy] = React.useState(false);
   const [sort, setSort] = React.useState<"READINESS" | "NAME" | "TECH">("READINESS");
   const [sortOpen, setSortOpen] = React.useState(false);
+  const addMenuRef = React.useRef<HTMLButtonElement>(null);
+  const sortRef = React.useRef<HTMLButtonElement>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
 
   const load = React.useCallback(async () => {
@@ -127,43 +134,20 @@ export function TrucksPage() {
             items={[{ id: "csv", label: "Export current view · CSV", onSelect: () => downloadCsv("trucks.csv", ["Name", "Unit", "Driver", "Readiness", "Assets", "Repairs", "Status"], cards.map((card) => [card.name, card.unit, card.driver, card.readiness, card.assets, card.repairs, card.statusLabel])) }]}
           />
           <div className="relative">
-            <DashboardToolbarButton variant="primary" onClick={() => setMenuOpen((open) => !open)}>
+            <DashboardToolbarButton ref={addMenuRef} variant="primary" onClick={() => setMenuOpen((open) => !open)}>
               Add Truck / Location
             </DashboardToolbarButton>
-            {menuOpen ? (
-              <div className="absolute right-0 z-20 mt-2 w-52 rounded-lg border-[0.5px] border-[#27272A] bg-[#161616] p-1 shadow-xl">
-                <button
-                  type="button"
-                  className="block w-full rounded px-3 py-2 text-left font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#18181B]"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setAssignOpen(true);
-                  }}
-                >
-                  Add Truck
-                </button>
-                <button
-                  type="button"
-                  className="block w-full rounded px-3 py-2 text-left font-sans text-[12px] uppercase text-[#C8C8C8] hover:bg-[#18181B]"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    router.push("/fleet/trucks/locations/new");
-                  }}
-                >
-                  Add Location
-                </button>
-                <button
-                  type="button"
-                  className="block w-full rounded px-3 py-2 text-left font-sans text-[12px] uppercase text-[#C8C8C8] hover:bg-[#18181B]"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    fileRef.current?.click();
-                  }}
-                >
-                  Import trucks from CSV
-                </button>
-              </div>
-            ) : null}
+            <DashboardMenuPopover
+              open={menuOpen}
+              onClose={() => setMenuOpen(false)}
+              anchorRef={addMenuRef}
+              className="w-52"
+              items={[
+                { id: "truck", label: "Add Truck", onSelect: () => setAssignOpen(true) },
+                { id: "location", label: "Add Location", onSelect: () => router.push("/fleet/trucks/locations/new") },
+                { id: "import", label: "Import trucks from CSV", onSelect: () => fileRef.current?.click() },
+              ]}
+            />
           </div>
         </div>
       </div>
@@ -218,32 +202,22 @@ export function TrucksPage() {
             Location register
           </button>
           <div className="relative">
-            <button type="button" className="font-sans text-[12px] uppercase text-[#71717B]" onClick={() => setSortOpen((open) => !open)}>
+            <button ref={sortRef} type="button" className="font-sans text-[12px] uppercase text-[#71717B]" onClick={() => setSortOpen((open) => !open)}>
               Sort · {sort === "READINESS" ? "readiness lowest first" : sort === "NAME" ? "truck number" : "technician"}
             </button>
-            {sortOpen ? (
-              <div className="absolute right-0 z-20 mt-2 w-56 rounded-lg border-[0.5px] border-[#27272A] bg-[#161616] p-1">
-                {(
-                  [
-                    ["READINESS", "Readiness lowest first"],
-                    ["NAME", "Truck number"],
-                    ["TECH", "Technician"],
-                  ] as const
-                ).map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    className="block w-full rounded px-3 py-2 text-left font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#18181B]"
-                    onClick={() => {
-                      setSort(key);
-                      setSortOpen(false);
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            ) : null}
+            <DashboardMenuPopover
+              open={sortOpen}
+              onClose={() => setSortOpen(false)}
+              anchorRef={sortRef}
+              className="w-56"
+              items={(
+                [
+                  ["READINESS", "Readiness lowest first"],
+                  ["NAME", "Truck number"],
+                  ["TECH", "Technician"],
+                ] as const
+              ).map(([key, label]) => ({ id: key, label, onSelect: () => setSort(key) }))}
+            />
           </div>
         </div>
       </div>
@@ -395,10 +369,9 @@ export function TrucksPage() {
           event.target.value = "";
         }}
       />
-      {assignOpen ? (
-        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-md rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] p-5">
-            <h2 className="font-sans text-[14px] uppercase text-[#E4E4E7]">Add Truck</h2>
+      <Dialog open={assignOpen} onOpenChange={setAssignOpen}>
+          <DialogContent className="max-w-md p-5">
+            <DialogTitle className="font-sans text-[14px] uppercase text-[#E4E4E7]">Add Truck</DialogTitle>
             <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
               Assigns the truck on the employee record.
             </p>
@@ -432,9 +405,8 @@ export function TrucksPage() {
                 Assign Truck
               </DashboardToolbarButton>
             </div>
-          </div>
-        </div>
-      ) : null}
+          </DialogContent>
+      </Dialog>
     </div>
   );
 }

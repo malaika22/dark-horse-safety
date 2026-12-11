@@ -18,7 +18,8 @@ import { fleetApi, type FleetAsset, type FleetKpiCell } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { BrandLoader } from "@/features/loading/brand-loader";
 import { fleetBadgeTone } from "./fleet-ui";
-import { AssetFiltersDrawer, EMPTY_ASSET_FILTERS, type AssetFilterState } from "./asset-filters";
+import { AssetFiltersDrawer, EMPTY_ASSET_FILTERS, type AssetFilterState } from "./asset-filters";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 function barColor(readiness: number) {
   if (readiness < 75) return "bg-[#E06A7A]";
@@ -60,7 +61,7 @@ export function AssetsPage() {
   const [loading, setLoading] = React.useState(true);
   const [items, setItems] = React.useState<FleetAsset[]>([]);
   const [cells, setCells] = React.useState<FleetKpiCell[]>([]);
-  const [q, setQ] = React.useState("");
+  const [q, setQ] = useUrlSearch();
   const [filters, setFilters] = React.useState<AssetFilterState>(EMPTY_ASSET_FILTERS);
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [group, setGroup] = React.useState<"FLAT" | "TRUCK">("FLAT");
@@ -280,7 +281,7 @@ export function AssetsPage() {
         />
       ) : null}
       {group === "FLAT" ? (
-        <DashboardDataTable columns={columns} rows={slice} getRowId={(row) => row.assetCode} emptyMessage="No assets match these filters." selectable selectedIds={selectedIds} onSelectedIdsChange={setSelectedIds} onRowClick={(row) => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}`)} />
+        <DashboardDataTable columns={columns} rows={slice} getRowId={(row) => row.assetCode} emptyMessage="No assets match these filters." selectable selectedIds={selectedIds} onSelectedIdsChange={setSelectedIds} onRowClick={(row) => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}`)} rowHref={(row) => `/fleet/assets/${encodeURIComponent(row.assetCode)}`} />
       ) : (
         <div className="space-y-4">
           {[...groups.entries()].map(([name, rows]) => (
@@ -288,7 +289,7 @@ export function AssetsPage() {
               <div className="bg-[#18181B] px-4 py-2 font-sans text-[12px] uppercase tracking-[0.08em] text-[#C8C8C8]">
                 {name} · {rows.length}
               </div>
-              <DashboardDataTable columns={columns} rows={rows} getRowId={(row) => row.assetCode} embedded emptyMessage="No assets" selectable selectedIds={selectedIds} onSelectedIdsChange={setSelectedIds} onRowClick={(row) => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}`)} />
+              <DashboardDataTable columns={columns} rows={rows} getRowId={(row) => row.assetCode} embedded emptyMessage="No assets" selectable selectedIds={selectedIds} onSelectedIdsChange={setSelectedIds} onRowClick={(row) => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}`)} rowHref={(row) => `/fleet/assets/${encodeURIComponent(row.assetCode)}`} />
             </section>
           ))}
           {groups.size === 0 ? <p className="font-sans text-[13px] uppercase text-[#71717B]">No assets match these filters.</p> : null}

@@ -1,8 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { createPortal } from "react-dom";
-import { cn, useScrollLock } from "@dark-horse-safety/ui";
+import { cn, Dialog, DialogContent, DialogTitle } from "@dark-horse-safety/ui";
 
 const fieldClass =
   "h-10 w-full appearance-none rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]";
@@ -25,18 +24,6 @@ function CloseX({ onClick }: { onClick: () => void }) {
       </svg>
     </button>
   );
-}
-
-function useModalLock(open: boolean, onClose: () => void) {
-  useScrollLock(open);
-  React.useEffect(() => {
-    if (!open) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
 }
 
 function WarnIcon() {
@@ -79,29 +66,16 @@ export function JobTemplatePickerModal({
   onClose: () => void;
   onSelect: (pkg: JobPackageOption) => void;
 }) {
-  useModalLock(open, onClose);
   const list = packages ?? [];
-  if (!open || typeof document === "undefined") return null;
 
-  return createPortal(
-    <div className="fixed inset-0 z-[96]">
-      <button
-        type="button"
-        aria-label="Close backdrop"
-        className="absolute inset-0 bg-black/60"
-        onClick={onClose}
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Pick job template"
-        className="absolute left-1/2 top-1/2 w-[min(92vw,440px)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] shadow-2xl"
-      >
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="w-[min(92vw,440px)] overflow-hidden rounded-lg">
         <div className="flex items-start justify-between gap-3 border-b-[0.5px] border-[#27272A] px-5 py-4">
           <div>
-            <h2 className="font-sans text-[15px] font-[590] uppercase text-[#E4E4E7]">
+            <DialogTitle className="font-sans text-[15px] font-[590] uppercase text-[#E4E4E7]">
               Pick Job Template
-            </h2>
+            </DialogTitle>
             <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
               Apply package line items to this quote
             </p>
@@ -134,9 +108,8 @@ export function JobTemplatePickerModal({
             ))
           )}
         </div>
-      </div>
-    </div>,
-    document.body,
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -160,7 +133,6 @@ export function AddCustomItemModal({
   onClose: () => void;
   onSubmit: (draft: CustomItemDraft) => void;
 }) {
-  useModalLock(open, onClose);
   const [name, setName] = React.useState("");
   const [description, setDescription] = React.useState("");
   const [qty, setQty] = React.useState("");
@@ -174,29 +146,16 @@ export function AddCustomItemModal({
     setRate(initial?.rate ?? "");
   }, [open, initial]);
 
-  if (!open || typeof document === "undefined") return null;
-
   const canSubmit = Boolean(name.trim() && qty.trim() && rate.trim());
 
-  return createPortal(
-    <div className="fixed inset-0 z-[96]">
-      <button
-        type="button"
-        aria-label="Close backdrop"
-        className="absolute inset-0 bg-black/60"
-        onClick={onClose}
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={mode === "edit" ? "Edit line item" : "Add custom item"}
-        className="absolute left-1/2 top-1/2 w-[min(92vw,480px)] -translate-x-1/2 -translate-y-1/2 rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] p-5 shadow-2xl sm:p-6"
-      >
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="w-[min(92vw,480px)] rounded-lg p-5 sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="font-sans text-[15px] font-[590] uppercase text-[#E4E4E7]">
+            <DialogTitle className="font-sans text-[15px] font-[590] uppercase text-[#E4E4E7]">
               {mode === "edit" ? "Edit Line Item" : "Add Custom Item"}
-            </h2>
+            </DialogTitle>
             {mode === "create" ? (
               <p className="mt-1.5 font-sans text-[12px] uppercase text-[#71717B]">
                 Not in the service catalogue
@@ -296,8 +255,7 @@ export function AddCustomItemModal({
             {mode === "edit" ? "Save" : "Add Item"}
           </button>
         </div>
-      </div>
-    </div>,
-    document.body,
+      </DialogContent>
+    </Dialog>
   );
 }

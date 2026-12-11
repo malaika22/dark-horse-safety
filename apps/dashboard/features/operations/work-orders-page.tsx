@@ -32,7 +32,8 @@ import {
 } from "@/features/app-shell/header-actions-context";
 import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
 import { OpsWorkOrdersEmptyState } from "@/features/operations/operations-states";
-import { CloseRuleModal, CancelWorkOrderModal } from "@/features/operations/work-order-modals";
+import { CloseRuleModal, CancelWorkOrderModal } from "@/features/operations/work-order-modals";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 const STATUS_API: Record<string, string> = {
   SCHEDULED: "OPEN",
@@ -107,7 +108,7 @@ export function WorkOrdersPage() {
     "";
   const statusFilter = searchParams.get("status")?.trim() || "";
 
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useUrlSearch();
   const [sortField, setSortField] = React.useState("createdAt");
   const [sortDirection, setSortDirection] =
     React.useState<DashboardSortDirection>("desc");
@@ -624,9 +625,9 @@ function CycleBlock({
         />
       </div>
       <ul className="mt-3 space-y-1">
-        {cycle.days.map((d) => (
+        {cycle.days.map((d, i) => (
           <li
-            key={`${d.date}-${d.hours}`}
+            key={`${d.date}-${i}`}
             className="font-sans text-[12px] uppercase text-[#71717B]"
           >
             {d.date} — {d.hours.toFixed(1)} HRS

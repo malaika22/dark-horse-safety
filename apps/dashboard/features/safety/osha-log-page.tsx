@@ -20,7 +20,8 @@ import {
 } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type OshaCase, type OshaLog } from "@/lib/safety-records-api";
-import { toastApiError } from "@/lib/toast";
+import { toastApiError } from "@/lib/toast";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 function classTone(value: string): DashboardBadgeVariant {
   return value === "DAYS AWAY" ? "error" : "warning";
@@ -31,7 +32,7 @@ export function OshaLogPage() {
   const [year, setYear] = React.useState("2026");
   const [yearOpen, setYearOpen] = React.useState(false);
   const yearRef = React.useRef<HTMLButtonElement>(null);
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useUrlSearch();
   const [chip, setChip] = React.useState("");
   const [log, setLog] = React.useState<OshaLog | null>(null);
   const [formula, setFormula] = React.useState(false);

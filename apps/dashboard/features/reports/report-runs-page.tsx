@@ -4,7 +4,8 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardSearchInput, DashboardSelectField, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { safetyRecordsApi, type HubRun } from "@/lib/safety-records-api";
-import { toastApiError } from "@/lib/toast";
+import { toastApiError } from "@/lib/toast";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 function tone(status: string): DashboardBadgeVariant {
   if (status === "FAILED") return "error";
@@ -17,7 +18,7 @@ export function ReportRunsPage() {
   const router = useRouter();
   const [items, setItems] = React.useState<HubRun[]>([]);
   const [summary, setSummary] = React.useState({ total: 0, delivered: 0, failed: 0, cycle: 0 });
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useUrlSearch();
   const [status, setStatus] = React.useState("");
   const [triggered, setTriggered] = React.useState("");
   const [sort, setSort] = React.useState("newest");
@@ -65,7 +66,7 @@ export function ReportRunsPage() {
           ) : null}
         </div>
       </div>
-      <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => { if (row.status === "FAILED") router.push("/reports/runs/" + row.id); }} emptyMessage="No runs match these filters." />
+      <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => { if (row.status === "FAILED") router.push("/reports/runs/" + row.id); }} rowHref={(row) => (row.status === "FAILED" ? "/reports/runs/" + row.id : undefined)} emptyMessage="No runs match these filters." />
       <DashboardDrawer open={filtersOpen} onClose={() => setFiltersOpen(false)} title="Filters" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => { setStatus(""); setTriggered(""); }}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => setFiltersOpen(false)}>Apply</DashboardToolbarButton></div>}>
         <div className="space-y-3">
           <DashboardSelectField label="Status" value={status} onChange={(event) => setStatus(event.target.value)} options={["READY", "GENERATING", "FAILED", "EXPIRED", "STATUTORY"].map((value) => ({ value, label: value }))} />

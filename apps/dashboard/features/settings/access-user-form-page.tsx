@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { Dialog, DialogContent } from "@dark-horse-safety/ui";
 import { useRouter } from "next/navigation";
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type AccessUserInput } from "@/lib/settings-api";
@@ -138,8 +139,8 @@ export function AccessUserFormPage({ userId }: { userId?: string }) {
         <button type="button" onClick={() => void save()} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">{editing ? "Save changes" : "Send invite"}</button>
       </div>
       {sentTo ? (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 px-4">
-          <div className="w-full max-w-md rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] p-5">
+        <Dialog open onOpenChange={(open) => !open && router.push("/settings/access-control/users")}>
+          <DialogContent label="Invite sent" className="max-w-md rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] p-5">
             <p className="text-[#4ADE80]">✓</p>
             <p className="mt-3 font-sans text-[13px] font-[590] uppercase tracking-[0.06em] text-[#E4E4E7]">Invite sent</p>
             <p className="mt-3 font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]">
@@ -148,8 +149,8 @@ export function AccessUserFormPage({ userId }: { userId?: string }) {
             <div className="mt-4 flex justify-end border-t-[0.5px] border-[#27272A] pt-4">
               <button type="button" onClick={() => router.push("/settings/access-control/users")} className="rounded-full bg-white px-4 py-2 font-sans text-[12px] font-[590] uppercase text-black">Done</button>
             </div>
-          </div>
-        </div>
+          </DialogContent>
+        </Dialog>
       ) : null}
     </div>
   );

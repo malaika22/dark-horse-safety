@@ -3,9 +3,11 @@
 import * as React from "react";
 import { cn } from "@dark-horse-safety/ui";
 import { toastApiError } from "@/lib/toast";
+import { SitePickerMap } from "@/features/maps/site-maps";
 import {
   formatRadiusLabel,
   parseLatLng,
+  parseRadiusMiles,
   type SiteCoords,
 } from "./customer-site-location";
 
@@ -84,13 +86,6 @@ async function searchPlace(query: string): Promise<(SiteCoords & PlaceInfo) | nu
   return { lat, lng, ...place };
 }
 
-function parseRadiusMiles(raw?: string | null): number {
-  if (!raw) return 5;
-  const n = Number.parseFloat(String(raw).replace(/[^0-9.]/g, ""));
-  const miles = /ft/i.test(String(raw)) ? n / 5280 : n;
-  return Number.isFinite(miles) && miles > 0 ? miles : 5;
-}
-
 /** GPS search + map + auto county/state — Figma Add Location. */
 export function LocationGpsPanel({
   latitude,
@@ -120,22 +115,9 @@ export function LocationGpsPanel({
     parseRadiusMiles(radiusRaw),
   );
   const [search, setSearch] = React.useState("");
-  const [zoom, setZoom] = React.useState(1);
   const [busy, setBusy] = React.useState(false);
   const [autoCounty, setAutoCounty] = React.useState(false);
   const [autoState, setAutoState] = React.useState(false);
-  const mapRef = React.useRef<HTMLDivElement>(null);
-  const dragMode = React.useRef<"pin" | "radius" | null>(null);
-  const dragOrigin = React.useRef<{
-    x: number;
-    y: number;
-    lat: number;
-    lng: number;
-  } | null>(null);
-  const liveCoords = React.useRef(coords);
-  const liveRadius = React.useRef(radiusMiles);
-  liveCoords.current = coords;
-  liveRadius.current = radiusMiles;
 
   React.useEffect(() => {
     if (latitude != null && longitude != null) {
@@ -149,7 +131,6 @@ export function LocationGpsPanel({
     setRadiusMiles(parseRadiusMiles(radiusRaw));
   }, [radiusRaw]);
 
-  const radiusPx = Math.min(170, Math.max(52, 30 + radiusMiles * 16)) * zoom;
   const coordLabel = coords
     ? `${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}`
     : "No coordinates set";
@@ -214,70 +195,6 @@ export function LocationGpsPanel({
     );
   }
 
-  function onMapPointerDown(e: React.PointerEvent<HTMLDivElement>) {
-    if (!liveCoords.current) return;
-    const rect = mapRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    const cx = rect.width / 2;
-    const cy = rect.height / 2;
-    const dist = Math.hypot(x - cx, y - cy);
-    if (Math.abs(dist - radiusPx) < 18) {
-      dragMode.current = "radius";
-    } else {
-      dragMode.current = "pin";
-      dragOrigin.current = {
-        x,
-        y,
-        lat: liveCoords.current.lat,
-        lng: liveCoords.current.lng,
-      };
-    }
-    mapRef.current?.setPointerCapture(e.pointerId);
-  }
-
-  function onMapPointerMove(e: React.PointerEvent<HTMLDivElement>) {
-    if (!dragMode.current || !mapRef.current) return;
-    const rect = mapRef.current.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    const cx = rect.width / 2;
-    const cy = rect.height / 2;
-    if (dragMode.current === "radius") {
-      const dist = Math.hypot(x - cx, y - cy);
-      const nextMiles = Math.max(0.5, Math.min(50, (dist / zoom - 30) / 16));
-      setRadiusMiles(nextMiles);
-    } else if (dragOrigin.current) {
-      const degPerPx = 0.0035 / zoom;
-      setCoords({
-        lat: Number(
-          (
-            dragOrigin.current.lat -
-            (y - dragOrigin.current.y) * degPerPx
-          ).toFixed(4),
-        ),
-        lng: Number(
-          (
-            dragOrigin.current.lng +
-            (x - dragOrigin.current.x) * degPerPx
-          ).toFixed(4),
-        ),
-      });
-    }
-  }
-
-  function onMapPointerUp(e: React.PointerEvent<HTMLDivElement>) {
-    const mode = dragMode.current;
-    dragMode.current = null;
-    dragOrigin.current = null;
-    mapRef.current?.releasePointerCapture(e.pointerId);
-    if (mode === "pin" && liveCoords.current) void applyPlace(liveCoords.current);
-    if (mode === "radius") {
-      onRadiusChange?.(liveRadius.current, formatRadiusLabel(liveRadius.current));
-    }
-  }
-
   return (
     <div className="space-y-4">
       <div>
@@ -322,86 +239,21 @@ export function LocationGpsPanel({
         </button>
       </div>
 
-      <div
-        ref={mapRef}
-        className="relative h-[280px] touch-none overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#0B1220] sm:h-[340px]"
-        onPointerDown={onMapPointerDown}
-        onPointerMove={onMapPointerMove}
-        onPointerUp={onMapPointerUp}
-        onPointerCancel={onMapPointerUp}
+      <SitePickerMap
+        editable
+        coords={coords}
+        radiusMiles={radiusMiles}
+        onMove={(next) => void applyPlace(next)}
+        onRadiusChange={setRadiusMiles}
+        onRadiusCommit={(miles) => onRadiusChange?.(miles, formatRadiusLabel(miles))}
+        className="h-[280px] sm:h-[340px]"
       >
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              "radial-gradient(ellipse at 30% 40%, #1a2740 0%, #0b1220 55%, #070b14 100%)",
-          }}
-          aria-hidden
-        />
-        <div
-          className="absolute inset-0 opacity-40"
-          style={{
-            backgroundImage:
-              "linear-gradient(#2a3a55 1px, transparent 1px), linear-gradient(90deg, #2a3a55 1px, transparent 1px)",
-            backgroundSize: `${56 * zoom}px ${56 * zoom}px`,
-            backgroundPosition: "center",
-          }}
-          aria-hidden
-        />
-        <div
-          className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-[0.5px] border-dashed border-[#60A5FA]"
-          style={{
-            width: coords ? radiusPx * 2 : 0,
-            height: coords ? radiusPx * 2 : 0,
-            opacity: coords ? 1 : 0,
-          }}
-        >
-          <span className="absolute top-1/2 right-0 h-3.5 w-3.5 translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#93C5FD] bg-[#E4E4E7]" />
-          <span className="absolute top-1/2 -right-2 translate-x-full -translate-y-1/2 whitespace-nowrap rounded-md bg-[#0D0D0D]/90 px-2 py-1 font-sans text-[12px] uppercase text-[#E5E7EB]">
-            Radius {radiusLabel}
-          </span>
-        </div>
-        {coords ? (
-          <div className="pointer-events-none absolute top-1/2 left-1/2 z-10 -translate-x-1/2 -translate-y-1/2">
-            <div className="relative flex flex-col items-center">
-              <span className="absolute -top-8 rounded-md bg-[#0D0D0D]/95 px-2 py-1 font-sans text-[12px] uppercase text-[#E4E4E7]">
-                {coordLabel}
-              </span>
-              <span className="relative flex h-4 w-4 items-center justify-center">
-                <span className="absolute h-4 w-4 rounded-full bg-[#EF4444]/35" />
-                <span className="relative h-2.5 w-2.5 rounded-full bg-[#EF4444] ring-2 ring-white" />
-              </span>
-            </div>
-          </div>
-        ) : (
-          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6">
-            <p className="text-center font-sans text-[12px] uppercase text-[#71717B]">
-              Search an address, paste coordinates, or use current location
-            </p>
-          </div>
-        )}
-        <div className="pointer-events-none absolute bottom-3 left-3 rounded-md bg-black/70 px-2 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
+        <div className="pointer-events-none absolute bottom-3 left-3 z-[1000] rounded-md bg-black/70 px-2 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
           {coords
-            ? "Drag pin to move · Drag edge to resize radius"
-            : "No pin until coordinates are set"}
+            ? `${coordLabel} · Drag pin to move · Drag white handle to resize ${radiusLabel}`
+            : "Search, use current location, or click the map to drop a pin"}
         </div>
-        <div className="absolute right-3 bottom-3 flex flex-col overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-black/80">
-          <button
-            type="button"
-            className="h-8 w-8 text-[#E4E4E7] hover:bg-white/10"
-            onClick={() => setZoom((z) => Math.min(2.5, z + 0.25))}
-          >
-            +
-          </button>
-          <button
-            type="button"
-            className="h-8 w-8 border-t-[0.5px] border-[#27272A] text-[#E4E4E7] hover:bg-white/10"
-            onClick={() => setZoom((z) => Math.max(0.6, z - 0.25))}
-          >
-            −
-          </button>
-        </div>
-      </div>
+      </SitePickerMap>
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <div className="space-y-1.5">

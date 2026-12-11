@@ -16,7 +16,8 @@ import { toApiStatus } from "@/lib/crm-ui";
 import { toastApiError, toastSuccess, toastValidationError } from "@/lib/toast";
 import { CrmFormPageShell } from "./crm-form-page-shell";
 import { LocationGpsPanel } from "./location-gps-panel";
-import { useCustomerOptions } from "./use-customer-options";
+import { useCustomerOptions } from "./use-customer-options";
+import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 
 type FieldErrors = Record<string, string | undefined>;
 
@@ -401,11 +402,7 @@ export function LocationFormPage({
     if (Object.keys(clientErrors).length) {
       setErrors(clientErrors);
       toastValidationError();
-      requestAnimationFrame(() => {
-        document
-          .querySelector<HTMLElement>("[aria-invalid='true']")
-          ?.scrollIntoView({ behavior: "smooth", block: "center" });
-      });
+      focusFirstInvalid();
       return;
     }
 

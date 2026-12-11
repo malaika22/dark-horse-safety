@@ -17,3 +17,4 @@ export { AuthCard, AuthShell, type AuthCardProps, type AuthShellProps } from "./
 export { GoogleGlyph } from "./google-glyph";
 export { cn } from "./lib/cn";
 export * from "./dashboard";
+export * from "./primitives";

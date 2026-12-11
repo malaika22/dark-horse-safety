@@ -3,10 +3,11 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { cn, DashboardDataTable, DashboardRowActionMenu, DashboardTablePrimaryCell, type DashboardDataTableColumn, type DashboardMenuItem } from "@dark-horse-safety/ui";
+import { cn, DashboardDataTable, DashboardMenuPopover, DashboardRowActionMenu, DashboardTablePrimaryCell, Dialog, DialogContent, SheetContent, type DashboardDataTableColumn, type DashboardMenuItem } from "@dark-horse-safety/ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type AccessUser, type AccessUsersPage } from "@/lib/settings-api";
-import { AccessSectionLinks, fieldClass, labelClass, SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
+import { AccessSectionLinks, fieldClass, labelClass, SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 const SORTS = [
   { value: "RECENT", label: "Recent" },
@@ -19,13 +20,14 @@ const SORTS = [
 const emptyFilters = { role: "ALL", team: "ALL", status: "ALL", mfa: "ALL", mobile: "ALL" };
 
 export function AccessUsersPage() {
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useUrlSearch();
   const [filters, setFilters] = React.useState(emptyFilters);
   const [draft, setDraft] = React.useState(emptyFilters);
   const [sort, setSort] = React.useState("RECENT");
   const [page, setPage] = React.useState(1);
   const [data, setData] = React.useState<AccessUsersPage | null>(null);
   const [sortOpen, setSortOpen] = React.useState(false);
+  const sortRef = React.useRef<HTMLButtonElement>(null);
   const [filterOpen, setFilterOpen] = React.useState(false);
   const [resetUser, setResetUser] = React.useState<AccessUser | null>(null);
   const [deactivateUser, setDeactivateUser] = React.useState<AccessUser | null>(null);
@@ -112,16 +114,14 @@ export function AccessUsersPage() {
         <input value={query} onChange={(event) => { setPage(1); setQuery(event.target.value); }} placeholder="Search users, email or role" className={`${fieldClass} max-w-sm`} />
         <button type="button" onClick={() => { setDraft(filters); setFilterOpen(true); }} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] uppercase text-[#E4E4E7]">Filter {filtersOn ? "✓" : ""}</button>
         <div className="relative ml-auto">
-          <button type="button" onClick={() => setSortOpen((open) => !open)} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] uppercase text-[#E4E4E7]">Sort: {SORTS.find((item) => item.value === sort)?.label}</button>
-          {sortOpen ? (
-            <div className="absolute right-0 z-20 mt-2 w-48 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] py-1">
+          <button ref={sortRef} type="button" onClick={() => setSortOpen((open) => !open)} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] uppercase text-[#E4E4E7]">Sort: {SORTS.find((item) => item.value === sort)?.label}</button>
+          <DashboardMenuPopover open={sortOpen} onClose={() => setSortOpen(false)} anchorRef={sortRef} items={[]} className="w-48 rounded-lg bg-[#18181B] px-0 py-1">
               {SORTS.map((item) => (
-                <button key={item.value} type="button" onClick={() => { setSort(item.value); setSortOpen(false); }} className="flex w-full justify-between px-3 py-2 text-left font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#27272A]">
+                <button role="menuitem" key={item.value} type="button" onClick={() => { setSort(item.value); setSortOpen(false); }} className="flex w-full justify-between px-3 py-2 text-left font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#27272A] focus-visible:bg-[#27272A]">
                   {item.label}{sort === item.value ? <span>✓</span> : null}
                 </button>
               ))}
-            </div>
-          ) : null}
+          </DashboardMenuPopover>
         </div>
         <button type="button" onClick={() => void exportCsv()} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] uppercase text-[#E4E4E7]">Export</button>
       </div>
@@ -167,8 +167,8 @@ export function AccessUsersPage() {
       </SettingsPanel>
 
       {filterOpen ? (
-        <div className="fixed inset-0 z-30 flex justify-end bg-black/40" onClick={() => setFilterOpen(false)}>
-          <aside className="flex h-full w-full max-w-md flex-col border-l-[0.5px] border-[#27272A] bg-[#141416] p-5" onClick={(event) => event.stopPropagation()}>
+        <Dialog open onOpenChange={(open) => !open && setFilterOpen(false)}>
+          <SheetContent label="Filters" className="flex h-full w-full max-w-md flex-col border-l-[0.5px] border-[#27272A] bg-[#141416] p-5">
             <div className="mb-4 flex items-center justify-between">
               <p className="font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">Filters</p>
               <button type="button" onClick={() => setFilterOpen(false)} className="text-[#E4E4E7]">×</button>
@@ -183,13 +183,13 @@ export function AccessUsersPage() {
               <button type="button" onClick={() => setDraft(emptyFilters)} className="rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 text-[12px] uppercase text-[#E4E4E7]">Clear all</button>
               <button type="button" onClick={() => { setFilters(draft); setPage(1); setFilterOpen(false); }} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">Apply</button>
             </div>
-          </aside>
-        </div>
+          </SheetContent>
+        </Dialog>
       ) : null}
 
       {resetUser ? (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 px-4">
-          <div className="w-full max-w-md rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] p-5">
+        <Dialog open onOpenChange={(open) => !open && setResetUser(null)}>
+          <DialogContent label="Reset password?" className="max-w-md rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] p-5">
             <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.06em] text-[#E4E4E7]">Reset password?</p>
             <p className="mt-3 font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]">
               Send a password-reset link to {resetUser.email}. The current password stops working once a new one is set.
@@ -208,24 +208,24 @@ export function AccessUsersPage() {
                 Send reset link
               </button>
             </div>
-          </div>
-        </div>
+          </DialogContent>
+        </Dialog>
       ) : null}
 
       {resentEmail ? (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 px-4">
-          <div className="w-full max-w-sm rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] p-6 text-center">
+        <Dialog open onOpenChange={(open) => !open && setResentEmail(null)}>
+          <DialogContent label="Invite resent" className="max-w-sm rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] p-6 text-center">
             <p className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-[#3A3A3C] text-[#4ADE80]">✓</p>
             <p className="mt-4 font-sans text-[16px] font-[590] uppercase text-[#E4E4E7]">Invite resent</p>
             <p className="mt-2 font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]">A new invite was sent to {resentEmail}. It expires in 7 days.</p>
             <button type="button" onClick={() => setResentEmail(null)} className="mt-5 w-full rounded-lg bg-white px-4 py-2 font-sans text-[12px] font-[590] uppercase text-black">Done</button>
-          </div>
-        </div>
+          </DialogContent>
+        </Dialog>
       ) : null}
 
       {reactivateUser ? (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 px-4">
-          <div className="w-full max-w-md rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] p-5">
+        <Dialog open onOpenChange={(open) => !open && setReactivateUser(null)}>
+          <DialogContent label={`Reactivate ${reactivateUser.name}?`} className="max-w-md rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] p-5">
             <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">Reactivate {reactivateUser.name}?</p>
             <p className="mt-2 font-sans text-[12px] uppercase text-[#E4E4E7]">{reactivateUser.role} · {reactivateUser.team} · {reactivateUser.lastLoginDetail}{reactivateUser.lastLoginDetail.includes("2026") ? "" : ", 2026"}</p>
             <p className="mt-2 font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">Restores web and mobile sign-in. History is kept from before the suspension.</p>
@@ -243,13 +243,13 @@ export function AccessUsersPage() {
               <button type="button" onClick={() => setReactivateUser(null)} className="px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">Cancel</button>
               <button type="button" onClick={() => { const user = reactivateUser; const note = reactivateReason; setReactivateUser(null); run(settingsApi.reactivateAccessUser(user.id, note), "User reactivated"); }} className="rounded-full bg-white px-4 py-2 font-sans text-[12px] font-[590] uppercase text-black">Reactivate user</button>
             </div>
-          </div>
-        </div>
+          </DialogContent>
+        </Dialog>
       ) : null}
 
       {deactivateUser ? (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 px-4">
-          <div className="w-full max-w-md rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] p-5">
+        <Dialog open onOpenChange={(open) => !open && setDeactivateUser(null)}>
+          <DialogContent label="Deactivate user?" className="max-w-md rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] p-5">
             <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.06em] text-[#E4E4E7]">Deactivate user?</p>
             <p className="mt-3 font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]">
               This revokes access immediately and signs them out of web and mobile. The user record and history are kept.
@@ -276,8 +276,8 @@ export function AccessUsersPage() {
                 Deactivate
               </button>
             </div>
-          </div>
-        </div>
+          </DialogContent>
+        </Dialog>
       ) : null}
     </div>
   );

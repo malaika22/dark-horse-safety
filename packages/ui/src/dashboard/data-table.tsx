@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { cn } from "../lib/cn";
 
 export interface DashboardDataTableColumn<T> {
@@ -23,6 +24,8 @@ export interface DashboardDataTableProps<T> {
   className?: string;
   /** Optional click handler for entire row */
   onRowClick?: (row: T) => void;
+  /** Where the row leads. Lets Cmd/Ctrl-click and middle-click open it in a new tab. */
+  rowHref?: (row: T) => string | undefined;
   /** Flush inside a parent panel (no outer border-[0.5px] / radius) */
   embedded?: boolean;
   /** Controlled row selection */
@@ -89,6 +92,35 @@ function Checkbox({
 }
 
 /** Shared dark data table used across CRM / HR / Ops list pages. */
+/** Clicks on a button, link or input inside the row belong to that control, not the row. */
+function fromInnerControl(event: React.MouseEvent<HTMLElement>) {
+  const hit = (event.target as Element).closest("a, button, input, select, textarea, label, [role='menuitem']");
+  return hit !== null && event.currentTarget.contains(hit);
+}
+
+/**
+ * Makes a table row behave like a link: Tab + Enter opens it, and with an href
+ * Cmd/Ctrl-click or middle-click opens it in a new tab.
+ */
+export function rowLinkProps(open: () => void, href?: string) {
+  return {
+    tabIndex: 0,
+    onClick: (event: React.MouseEvent<HTMLElement>) => {
+      if (fromInnerControl(event) || window.getSelection()?.toString()) return;
+      if (href && (event.metaKey || event.ctrlKey)) window.open(href, "_blank", "noopener");
+      else open();
+    },
+    onAuxClick: (event: React.MouseEvent<HTMLElement>) => {
+      if (href && event.button === 1 && !fromInnerControl(event)) window.open(href, "_blank", "noopener");
+    },
+    onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
+      if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+      event.preventDefault();
+      open();
+    },
+  };
+}
+
 export function DashboardDataTable<T>({
   columns,
   rows,
@@ -96,6 +128,7 @@ export function DashboardDataTable<T>({
   emptyMessage = "No results",
   className,
   onRowClick,
+  rowHref,
   embedded = false,
   selectedIds,
   onSelectedIdsChange,
@@ -111,6 +144,9 @@ export function DashboardDataTable<T>({
   const allSelected = ids.length > 0 && ids.every((id) => selected.includes(id));
   const someSelected = ids.some((id) => selected.includes(id)) && !allSelected;
   const colSpan = columns.length + (selectable ? 1 : 0);
+
+  // Rows slide/fade when filtered, sorted, added or removed.
+  const [bodyRef] = useAutoAnimate<HTMLTableSectionElement>({ duration: 180 });
 
   function toggleAll(checked: boolean) {
     if (!onSelectedIdsChange) return;
@@ -195,7 +231,7 @@ export function DashboardDataTable<T>({
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody ref={bodyRef}>
             {rows.length === 0 ? (
               <tr>
                 <td
@@ -212,12 +248,13 @@ export function DashboardDataTable<T>({
               rows.map((row) => {
                 const id = getRowId(row);
                 const isSelected = selected.includes(id);
+                const href = rowHref?.(row);
                 return (
                   <tr
                     key={id}
-                    onClick={onRowClick ? () => onRowClick(row) : undefined}
+                    {...(onRowClick ? rowLinkProps(() => onRowClick(row), href) : {})}
                     className={cn(
-                      onRowClick && "cursor-pointer hover:bg-[#27272A]/40",
+                      onRowClick && "cursor-pointer hover:bg-[#27272A]/40 focus-visible:bg-[#27272A]/40",
                       isSelected && "bg-white/[0.02]",
                     )}
                   >
@@ -373,7 +410,7 @@ export function DashboardTablePrimaryCell({
       <DashboardTableTruncatedText
         className={cn(
           "font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] md:text-[13px]",
-          underline && "border-b-[0.5px] border-[#E4E4E7]/75 pb-[3px]",
+          underline && "w-fit border-b-[0.5px] border-[#E4E4E7]/75 pb-[3px]",
         )}
       >
         {title}

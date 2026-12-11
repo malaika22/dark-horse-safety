@@ -6,6 +6,7 @@ import { DashboardBadge, DashboardModal, DashboardRowActionMenu, DashboardToolba
 import { fleetApi, type FleetAssetDetail } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { BrandLoader } from "@/features/loading/brand-loader";
+import { CrmLoadFailedState } from "@/features/crm/crm-states";
 const TABS = ["OVERVIEW", "CALIBRATION & DATES", "HISTORY", "MOVEMENT", "INCIDENTS", "DOCUMENTS", "NOTES"] as const;
 
 function shortDate(value: string) {
@@ -20,17 +21,19 @@ export function AssetDetailPage({ code }: { code: string }) {
   const params = useSearchParams();
   const [loading, setLoading] = React.useState(true);
   const [detail, setDetail] = React.useState<FleetAssetDetail | null>(null);
+  const [failure, setFailure] = React.useState<string | null>(null);
   const [tab, setTab] = React.useState<(typeof TABS)[number]>("OVERVIEW");
   const [note, setNote] = React.useState("");
   const [action, setAction] = React.useState<null | "checkout" | "checkin" | "oos" | "missing" | "retire" | "cal">(null);
 
   const load = React.useCallback(async () => {
     setLoading(true);
+    setFailure(null);
     try {
       const res = await fleetApi.getAsset(code);
       setDetail(res.data);
     } catch (err) {
-      toastApiError(err);
+      setFailure(err instanceof Error ? err.message : "Couldn't load this asset.");
       setDetail(null);
     } finally {
       setLoading(false);
@@ -54,6 +57,14 @@ export function AssetDetailPage({ code }: { code: string }) {
       setAction(requested);
     }
   }, [params]);
+
+  if (!loading && !detail) {
+    return (
+      <div className="bg-shell p-3 sm:p-5">
+        <CrmLoadFailedState description={failure ?? "Couldn't load this asset."} onRetry={() => void load()} />
+      </div>
+    );
+  }
 
   if (loading || !detail) {
     return (

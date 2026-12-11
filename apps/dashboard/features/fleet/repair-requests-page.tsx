@@ -19,6 +19,7 @@ import {
   DashboardToolbarButton,
   DashboardToolbarIcons,
   cn,
+  useConfirm,
   type DashboardDataTableColumn,
   type DashboardSortDirection,
 } from "@dark-horse-safety/ui";
@@ -41,7 +42,8 @@ import { downloadCsv, fleetBadgeTone } from "./fleet-ui";
 import {
   OpsLoadFailedState,
   OpsLoadingListState,
-} from "@/features/operations/operations-states";
+} from "@/features/operations/operations-states";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 const SORT_OPTIONS = [
   { id: "priority", label: "Priority Then Age" },
@@ -80,7 +82,7 @@ export function RepairRequestsPage() {
     }>
   >([]);
   const [total, setTotal] = React.useState(0);
-  const [q, setQ] = React.useState("");
+  const [q, setQ] = useUrlSearch();
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(25);
   const [sortField, setSortField] = React.useState("priority");
@@ -96,6 +98,7 @@ export function RepairRequestsPage() {
   const [activeRow, setActiveRow] = React.useState<FleetRepair | null>(null);
   const [modalValue, setModalValue] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const [confirm, confirmDialog] = useConfirm();
   const [overdueOnly, setOverdueOnly] = React.useState(false);
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
   const [bulkKind, setBulkKind] = React.useState<"eta" | "vendor" | null>(null);
@@ -195,7 +198,7 @@ export function RepairRequestsPage() {
   }
 
   async function cancelRepair(row: FleetRepair) {
-    if (!window.confirm(`Cancel repair request ${row.code}?`)) return;
+    if (!(await confirm(`Cancel repair request ${row.code}?`, { confirmLabel: "Cancel request", destructive: true }))) return;
     setBusy(true);
     try {
       await fleetApi.cancelRepair(row.id);
@@ -399,6 +402,7 @@ export function RepairRequestsPage() {
 
   return (
     <div className="space-y-5 bg-[#09090B] p-5">
+      {confirmDialog}
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>
           {kpi.map((cell) => {

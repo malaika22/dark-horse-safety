@@ -21,7 +21,8 @@ import {
 } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type SafetyPolicy } from "@/lib/safety-records-api";
-import { toastApiError } from "@/lib/toast";
+import { toastApiError } from "@/lib/toast";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 const SORTS = [
   { id: "ack", label: "Ack rate (lowest first)" },
@@ -39,7 +40,7 @@ function categoryTone(category: string): DashboardBadgeVariant {
 
 export function SafetyPoliciesPage() {
   const router = useRouter();
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useUrlSearch();
   const [sort, setSort] = React.useState("ack");
   const [direction, setDirection] = React.useState<DashboardSortDirection>("asc");
   const [chip, setChip] = React.useState("");
@@ -123,7 +124,7 @@ export function SafetyPoliciesPage() {
           <button key={item.label} type="button" onClick={() => setChip(item.id)} className={`rounded-md border-[0.5px] px-3 py-1 text-[12px] uppercase tracking-wide ${chip === item.id ? "border-white bg-white text-black" : "border-[#27272A] text-[#E4E4E7]"}`}>{item.label}</button>
         ))}
       </div>
-      <DashboardDataTable columns={columns} rows={rows} getRowId={(row) => row.id} onRowClick={(row) => router.push(`/safety/policies/${row.id}`)} emptyMessage="No policies match these filters." />
+      <DashboardDataTable columns={columns} rows={rows} getRowId={(row) => row.id} onRowClick={(row) => router.push(`/safety/policies/${row.id}`)} rowHref={(row) => `/safety/policies/${row.id}`} emptyMessage="No policies match these filters." />
       <p className="text-[12px] uppercase tracking-wide text-[#71717B]">Sorted by acknowledgement rate · re-acknowledgement is requested automatically when a new version is published</p>
       <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setDraft({ category: "", status: "", ack: "", owner: "" })}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => { setApplied(draft); setOpen(false); }}>Apply</DashboardToolbarButton></div>}>
         <div className="space-y-3">

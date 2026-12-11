@@ -37,7 +37,8 @@ import {
   ResolveGpsModal,
   ResolveLockedEntryModal,
   type ResolveKind,
-} from "@/features/hr/payroll-resolve-modals";
+} from "@/features/hr/payroll-resolve-modals";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 type SortKey = "name" | "gross" | "total" | "status" | "rt";
 
@@ -221,7 +222,7 @@ export function PayrollReviewPage() {
   const [loading, setLoading] = React.useState(true);
   const [busy, setBusy] = React.useState(false);
   const [reloadKey, setReloadKey] = React.useState(0);
-  const [search, setSearch] = React.useState("");
+  const [search, setSearch] = useUrlSearch();
   const [debouncedQ, setDebouncedQ] = React.useState("");
   const [page, setPage] = React.useState(1);
   const [pageSize] = React.useState(25);
@@ -621,7 +622,7 @@ export function PayrollReviewPage() {
       </DashboardStatGrid>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <div className="relative min-w-0 flex-1 sm:max-w-[360px]">
+        <div className="relative min-w-0 flex-1 sm:max-w-[360px] sm:basis-[240px]">
           <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#71717B]">
             <SearchIcon />
           </span>
@@ -743,7 +744,7 @@ export function PayrollReviewPage() {
         rows={rows}
         getRowId={(r) => r.id}
         emptyMessage="No payroll rows for this cycle"
-        onRowClick={(row) => router.push(`/hr/employees/${row.employeeId}`)}
+        onRowClick={(row) => router.push(`/hr/employees/${row.employeeId}`)} rowHref={(row) => `/hr/employees/${row.employeeId}`}
       />
 
       <DashboardPagination

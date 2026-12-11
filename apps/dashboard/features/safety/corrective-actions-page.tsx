@@ -20,7 +20,8 @@ import {
 } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type ActionSummary, type CorrectiveAction } from "@/lib/safety-records-api";
-import { toastApiError } from "@/lib/toast";
+import { toastApiError } from "@/lib/toast";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 const SORTS = [
   { id: "overdue", label: "Overdue first, then due date" },
@@ -42,7 +43,7 @@ export function CorrectiveActionsPage() {
   const router = useRouter();
   const [items, setItems] = React.useState<CorrectiveAction[]>([]);
   const [summary, setSummary] = React.useState<ActionSummary | null>(null);
-  const [q, setQ] = React.useState("");
+  const [q, setQ] = useUrlSearch();
   const [sort, setSort] = React.useState("overdue");
   const [direction, setDirection] = React.useState<"asc" | "desc">("asc");
   const [chip, setChip] = React.useState("");
@@ -131,7 +132,7 @@ export function CorrectiveActionsPage() {
           <DashboardToolbarButton className="mt-4" onClick={() => setView("closed")}>View closed · {summary?.closed ?? 9}</DashboardToolbarButton>
         </div>
       ) : (
-        <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => router.push(`/safety/corrective-actions/${row.id}`)} />
+        <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => router.push(`/safety/corrective-actions/${row.id}`)} rowHref={(row) => `/safety/corrective-actions/${row.id}`} />
       )}
       <p className="text-[12px] uppercase text-[#71717B]">Showing {items.length} open · {summary?.closed ?? 9} closed this quarter hidden by the open view</p>
       <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setDraft({ source: "", status: "", owner: "", verify: "" })}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => { setApplied(draft); setOpen(false); }}>Apply</DashboardToolbarButton></div>}>

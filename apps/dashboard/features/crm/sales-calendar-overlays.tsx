@@ -1,8 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { createPortal } from "react-dom";
-import { cn, useScrollLock } from "@dark-horse-safety/ui";
+import { cn, Dialog, DialogContent, DialogTitle } from "@dark-horse-safety/ui";
 import { crmApi } from "@/lib/crm-api";
 import { toastApiError } from "@/lib/toast";
 
@@ -27,20 +26,6 @@ function CloseX({ onClick }: { onClick: () => void }) {
       </svg>
     </button>
   );
-}
-
-function useModalLock(open: boolean, onClose: () => void) {
-  useScrollLock(open);
-  React.useEffect(() => {
-    if (!open) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open, onClose]);
 }
 
 function GhostBtn({
@@ -180,7 +165,6 @@ export function NewActivityModal({
   onClose: () => void;
   onCreate: (payload: NewActivityPayload) => void | Promise<void>;
 }) {
-  useModalLock(open, onClose);
   const [type, setType] = React.useState("");
   const [customerId, setCustomerId] = React.useState("");
   const [contactId, setContactId] = React.useState("");
@@ -262,27 +246,16 @@ export function NewActivityModal({
     };
   }, [open, customerId]);
 
-  if (!open || !prefill || typeof document === "undefined") return null;
+  if (!prefill) return null;
 
-  return createPortal(
-    <div className="fixed inset-0 z-[96]">
-      <button
-        type="button"
-        aria-label="Close backdrop"
-        className="absolute inset-0 bg-black/60"
-        onClick={onClose}
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="New activity"
-        className="absolute left-1/2 top-1/2 max-h-[92vh] w-[min(92vw,560px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto overscroll-contain rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] p-5 shadow-2xl scrollbar-hidden sm:p-6"
-      >
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="max-h-[92vh] w-[min(92vw,560px)] overflow-y-auto overscroll-contain rounded-lg p-5 scrollbar-hidden sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="font-sans text-[16px] font-[590] uppercase text-[#E4E4E7]">
+            <DialogTitle className="font-sans text-[16px] font-[590] uppercase text-[#E4E4E7]">
               New Activity
-            </h2>
+            </DialogTitle>
             <p className="mt-1.5 font-sans text-[12px] uppercase text-[#71717B]">
               {prefill.slotLabel}
             </p>
@@ -533,9 +506,8 @@ export function NewActivityModal({
             Create
           </PrimaryPill>
         </div>
-      </div>
-    </div>,
-    document.body,
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -565,27 +537,16 @@ export function EventDetailPopover({
   onReschedule: () => void;
   onOpen: () => void;
 }) {
-  useModalLock(open, onClose);
-  if (!open || !data || typeof document === "undefined") return null;
+  if (!data) return null;
 
-  return createPortal(
-    <div className="fixed inset-0 z-[96]">
-      <button
-        type="button"
-        aria-label="Close backdrop"
-        className="absolute inset-0 bg-black/50"
-        onClick={onClose}
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        className="absolute left-1/2 top-1/2 w-[min(92vw,400px)] -translate-x-1/2 -translate-y-1/2 rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] p-5 shadow-2xl sm:p-6"
-      >
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="w-[min(92vw,400px)] rounded-lg p-5 sm:p-6" overlayClassName="bg-black/50">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="truncate font-sans text-[15px] font-[590] uppercase text-[#E4E4E7]">
+            <DialogTitle className="truncate font-sans text-[15px] font-[590] uppercase text-[#E4E4E7]">
               {data.customer}
-            </h2>
+            </DialogTitle>
             <p className="mt-1.5 font-sans text-[12px] uppercase text-[#71717B]">
               {data.subtitle}
             </p>
@@ -618,9 +579,8 @@ export function EventDetailPopover({
             {data.openLabel ?? "Open Activity"}
           </PrimaryPill>
         </div>
-      </div>
-    </div>,
-    document.body,
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -637,27 +597,13 @@ export function RescheduleConfirmModal({
   onClose: () => void;
   onConfirm: () => void | Promise<void>;
 }) {
-  useModalLock(open, onClose);
-  if (!open || typeof document === "undefined") return null;
-
-  return createPortal(
-    <div className="fixed inset-0 z-[97]">
-      <button
-        type="button"
-        aria-label="Close backdrop"
-        className="absolute inset-0 bg-black/60"
-        onClick={onClose}
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Reschedule activity"
-        className="absolute left-1/2 top-1/2 w-[min(92vw,440px)] -translate-x-1/2 -translate-y-1/2 rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] p-5 shadow-2xl sm:p-6"
-      >
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="w-[min(92vw,440px)] rounded-lg p-5 sm:p-6">
         <div className="flex items-start justify-between gap-3">
-          <h2 className="font-sans text-[15px] font-[590] uppercase text-[#E4E4E7]">
+          <DialogTitle className="font-sans text-[15px] font-[590] uppercase text-[#E4E4E7]">
             Reschedule Activity?
-          </h2>
+          </DialogTitle>
           <CloseX onClick={onClose} />
         </div>
         <p className="mt-4 font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">
@@ -671,9 +617,8 @@ export function RescheduleConfirmModal({
             Confirm Reschedule
           </PrimaryPill>
         </div>
-      </div>
-    </div>,
-    document.body,
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -694,27 +639,13 @@ export function SchedulingConflictModal({
   onPickAnotherTime: () => void;
   onForce: () => void | Promise<void>;
 }) {
-  useModalLock(open, onClose);
-  if (!open || typeof document === "undefined") return null;
-
-  return createPortal(
-    <div className="fixed inset-0 z-[98]">
-      <button
-        type="button"
-        aria-label="Close backdrop"
-        className="absolute inset-0 bg-black/60"
-        onClick={onClose}
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Scheduling conflict"
-        className="absolute left-1/2 top-1/2 w-[min(92vw,520px)] -translate-x-1/2 -translate-y-1/2 rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] p-5 shadow-2xl sm:p-6"
-      >
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="w-[min(92vw,520px)] rounded-lg p-5 sm:p-6">
         <div className="flex items-start justify-between gap-3">
-          <h2 className="font-sans text-[15px] font-[590] uppercase text-[#E4E4E7]">
+          <DialogTitle className="font-sans text-[15px] font-[590] uppercase text-[#E4E4E7]">
             Scheduling Conflict
-          </h2>
+          </DialogTitle>
           <CloseX onClick={onClose} />
         </div>
         <div className="mt-4 flex items-start gap-3">
@@ -736,9 +667,8 @@ export function SchedulingConflictModal({
             {primaryLabel}
           </PrimaryPill>
         </div>
-      </div>
-    </div>,
-    document.body,
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -755,27 +685,13 @@ export function RescheduleFailedModal({
   onClose: () => void;
   onRetry: () => void | Promise<void>;
 }) {
-  useModalLock(open, onClose);
-  if (!open || typeof document === "undefined") return null;
-
-  return createPortal(
-    <div className="fixed inset-0 z-[98]">
-      <button
-        type="button"
-        aria-label="Close backdrop"
-        className="absolute inset-0 bg-black/60"
-        onClick={onClose}
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Reschedule failed"
-        className="absolute left-1/2 top-1/2 w-[min(92vw,520px)] -translate-x-1/2 -translate-y-1/2 rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] p-5 shadow-2xl sm:p-6"
-      >
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="w-[min(92vw,520px)] rounded-lg p-5 sm:p-6">
         <div className="flex items-start justify-between gap-3">
-          <h2 className="font-sans text-[15px] font-[590] uppercase text-[#E4E4E7]">
+          <DialogTitle className="font-sans text-[15px] font-[590] uppercase text-[#E4E4E7]">
             Reschedule Failed
-          </h2>
+          </DialogTitle>
           <CloseX onClick={onClose} />
         </div>
         <div className="mt-4 flex items-start gap-3">
@@ -794,9 +710,8 @@ export function RescheduleFailedModal({
             Retry
           </PrimaryPill>
         </div>
-      </div>
-    </div>,
-    document.body,
+      </DialogContent>
+    </Dialog>
   );
 }
 

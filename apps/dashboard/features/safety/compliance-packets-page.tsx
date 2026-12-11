@@ -16,6 +16,7 @@ import {
   type CompliancePacketsResponse,
 } from "@/lib/safety-records-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 const STATUS_VARIANT: Record<CompliancePacket["status"], DashboardBadgeVariant> = {
   READY: "success",
@@ -32,7 +33,7 @@ function fmtDate(iso: string | null) {
 /** Safety → Customer Compliance Packets (Figma 914:43180). */
 export function CompliancePacketsPage() {
   const [data, setData] = React.useState<CompliancePacketsResponse | null>(null);
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useUrlSearch();
   const [busyId, setBusyId] = React.useState<string | null>(null);
 
   const load = React.useCallback(() => {

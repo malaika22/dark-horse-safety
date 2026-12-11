@@ -31,7 +31,8 @@ import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import {
   OffboardingChecklistModal,
   TerminationConfirmModal,
-} from "@/features/hr/employee-offboarding-modals";
+} from "@/features/hr/employee-offboarding-modals";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 type SortKey = "name" | "code" | "role" | "status" | "hours";
 type EmployeeFilters = {
@@ -276,7 +277,7 @@ export function EmployeesPage() {
   const [total, setTotal] = React.useState(0);
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(25);
-  const [search, setSearch] = React.useState("");
+  const [search, setSearch] = useUrlSearch();
   const [debouncedQ, setDebouncedQ] = React.useState("");
   const [sortKey, setSortKey] = React.useState<SortKey>("name");
   const [sortDir, setSortDir] = React.useState<"asc" | "desc">("asc");
@@ -880,7 +881,7 @@ export function EmployeesPage() {
             rows={rows}
             getRowId={(r) => r.id}
             emptyMessage="No employees found"
-            onRowClick={(row) => router.push(`/hr/employees/${row.id}`)}
+            onRowClick={(row) => router.push(`/hr/employees/${row.id}`)} rowHref={(row) => `/hr/employees/${row.id}`}
           />
           <DashboardPagination
             page={page}

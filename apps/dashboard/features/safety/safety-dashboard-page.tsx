@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { DashboardPanel, DashboardToolbarButton } from "@dark-horse-safety/ui";
+import { DashboardPanel, DashboardToolbarButton, rowLinkProps } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type SafetyDashboard } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
@@ -177,7 +177,7 @@ export function SafetyDashboardPage() {
             </thead>
             <tbody>
               {data.actions.map((a) => (
-                <tr key={a.id} onClick={() => router.push(`/safety/corrective-actions/${a.id}`)} className="cursor-pointer border-b-[0.5px] border-[#27272A] last:border-0 hover:bg-[#27272A]/40">
+                <tr key={a.id} {...rowLinkProps(() => router.push(`/safety/corrective-actions/${a.id}`), `/safety/corrective-actions/${a.id}`)} className="cursor-pointer border-b-[0.5px] border-[#27272A] last:border-0 hover:bg-[#27272A]/40">
                   <td className="px-4 py-2.5 text-[#E4E4E7]">{a.id}</td>
                   <td className="px-4 py-2.5 text-[#E4E4E7]">{a.description}</td>
                   <td className="px-4 py-2.5 text-[#E4E4E7]">{a.source}</td>

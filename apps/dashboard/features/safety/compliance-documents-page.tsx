@@ -21,7 +21,8 @@ import {
 } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type ComplianceDoc } from "@/lib/safety-records-api";
-import { toastApiError } from "@/lib/toast";
+import { toastApiError } from "@/lib/toast";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 const SORTS = [
   { id: "expiry", label: "Expiry (soonest)" },
@@ -44,7 +45,7 @@ function sourceTone(source: string): DashboardBadgeVariant {
 
 export function ComplianceDocumentsPage() {
   const router = useRouter();
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useUrlSearch();
   const [sort, setSort] = React.useState("expiry");
   const [direction, setDirection] = React.useState<DashboardSortDirection>("asc");
   const [chip, setChip] = React.useState("");
@@ -139,7 +140,7 @@ export function ComplianceDocumentsPage() {
           </button>
         ))}
       </div>
-      <DashboardDataTable columns={columns} rows={rows} getRowId={(row) => row.id} onRowClick={(row) => router.push(`/safety/compliance-documents/${row.id}`)} emptyMessage={loading ? "Loading documents..." : "No documents match these filters."} />
+      <DashboardDataTable columns={columns} rows={rows} getRowId={(row) => row.id} onRowClick={(row) => router.push(`/safety/compliance-documents/${row.id}`)} rowHref={(row) => `/safety/compliance-documents/${row.id}`} emptyMessage={loading ? "Loading documents..." : "No documents match these filters."} />
       <DashboardDrawer
         open={open}
         onClose={() => setOpen(false)}

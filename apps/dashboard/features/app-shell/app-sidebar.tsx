@@ -112,7 +112,7 @@ function LeafLink({
         className,
       )}
     >
-      <span className="truncate whitespace-nowrap">{child.label}</span>
+      <span className="break-words">{child.label}</span>
     </Link>
   );
 }
@@ -143,7 +143,7 @@ function NestedGroup({
             : "text-[#71717B] hover:text-[#E4E4E7]",
         )}
       >
-        <span className="min-w-0 flex-1 truncate whitespace-nowrap">
+        <span className="min-w-0 flex-1 break-words">
           {group.label}
         </span>
         <ChevronIcon open={open} className="shrink-0 opacity-70" />
@@ -235,7 +235,7 @@ function SidebarNav({ onClose }: { onClose?: () => void }) {
   };
 
   return (
-    <nav className="flex-1 overflow-y-auto overscroll-contain p-5 scrollbar-hidden">
+    <nav className="flex-1 overflow-y-auto overscroll-contain px-4 py-5 scrollbar-hidden">
       <ul className="flex flex-col gap-2">
         {APP_NAV.map((item) => {
           const hasChildren = Boolean(item.children?.length);
@@ -256,7 +256,7 @@ function SidebarNav({ onClose }: { onClose?: () => void }) {
                   )}
                 >
                   <NavIcon name={item.icon} className="shrink-0 opacity-90" />
-                  <span className="min-w-0 flex-1 truncate whitespace-nowrap">
+                  <span className="min-w-0 flex-1 break-words">
                     {item.label}
                   </span>
                   <ChevronIcon open={open} className="shrink-0 opacity-70" />
@@ -273,7 +273,7 @@ function SidebarNav({ onClose }: { onClose?: () => void }) {
                   )}
                 >
                   <NavIcon name={item.icon} className="shrink-0 opacity-90" />
-                  <span className="min-w-0 truncate whitespace-nowrap">
+                  <span className="min-w-0 break-words">
                     {item.label}
                   </span>
                 </Link>
@@ -319,7 +319,7 @@ export function AppSidebar({
           "fixed inset-y-0 left-0 z-50 flex w-[280px] max-w-[85vw] flex-col border-r-[0.5px] border-[#27272A] bg-[#09090B] transition-transform duration-200 ease-out lg:hidden print:hidden",
           mobileOpen ? "translate-x-0" : "-translate-x-full pointer-events-none",
         )}
-        aria-hidden={!mobileOpen}
+        inert={!mobileOpen}
       >
         <SidebarBrand onClose={onClose} />
         <SidebarNav onClose={onClose} />

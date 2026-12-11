@@ -69,19 +69,3 @@ export function toIsoDate(value: string): string | undefined {
   if (Number.isNaN(d.getTime())) return undefined;
   return d.toISOString().slice(0, 10);
 }
-
-/** Project lat/lng into 0–100 map panel coords (rough Permian basin frame). */
-export function latLngToMapPin(
-  id: string,
-  label: string,
-  lat?: number | null,
-  lng?: number | null,
-  active = true,
-) {
-  if (lat == null || lng == null || Number.isNaN(lat) || Number.isNaN(lng)) {
-    return null;
-  }
-  const x = Math.min(90, Math.max(10, ((lng + 104) / 4) * 100));
-  const y = Math.min(90, Math.max(10, ((33.5 - lat) / 3) * 100));
-  return { id, label, x, y, active };
-}

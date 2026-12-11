@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { cn, DashboardDataTable, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
+import { cn, DashboardDataTable, Dialog, DialogContent, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type SyncIncident } from "@/lib/settings-api";
 import { fieldClass, SettingsPanel, settingsPageClass } from "./settings-frame";
@@ -133,7 +133,7 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
                 columns={caseColumns(incident.code)}
                 rows={incident.cases}
                 getRowId={(item) => item.code}
-                onRowClick={(item) => router.push(`/settings/mobile-sync/errors/${item.code}`)}
+                onRowClick={(item) => router.push(`/settings/mobile-sync/errors/${item.code}`)} rowHref={(item) => `/settings/mobile-sync/errors/${item.code}`}
               />
             </div>
           </SettingsPanel>
@@ -175,8 +175,8 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
       </div>
 
       {contactOpen ? (
-        <div className="fixed inset-0 z-30 flex items-start justify-center bg-black/50 px-4 pt-24" onClick={() => setContactOpen(false)}>
-          <div className="w-full max-w-sm rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4" onClick={(event) => event.stopPropagation()}>
+        <Dialog open onOpenChange={(open) => !open && setContactOpen(false)}>
+          <DialogContent label={`${device.technician} · ${device.truck}`} className="max-w-sm rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4">
             <p className="font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">{device.technician} · {device.truck}</p>
             <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">Call</p>
             <a href={device.phone ? `tel:${device.phone}` : undefined} className="font-sans text-[13px] uppercase text-[#E4E4E7]">{device.phone ?? "—"}</a>
@@ -191,8 +191,8 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
             >
               Message
             </button>
-          </div>
-        </div>
+          </DialogContent>
+        </Dialog>
       ) : null}
     </div>
   );

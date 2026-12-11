@@ -43,7 +43,8 @@ import {
   CUSTOMERS_KPI_SHELL,
   CUSTOMERS_SORT_OPTIONS,
 } from "./crm-constants";
-import type { CustomerRow } from "./crm-types";
+import type { CustomerRow } from "./crm-types";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 const CUSTOMERS_DEFAULT_FILTERS: DashboardListFiltersState = {
   ...DEFAULT_LIST_FILTERS,
@@ -81,7 +82,7 @@ function chipsFromFilters(filters: DashboardListFiltersState) {
 export function CustomersPage() {
   const router = useRouter();
   const { askConfirm, askPick, dialogs } = useCrmDialogs();
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useUrlSearch();
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [draftFilters, setDraftFilters] =
     React.useState<DashboardListFiltersState>(CUSTOMERS_DEFAULT_FILTERS);
@@ -578,7 +579,7 @@ export function CustomersPage() {
                 setFiltersOpen(true);
               }}
             >
-              {`Filters (${chips.length > 0 ? chips.length : "-"})`}
+              {chips.length > 0 ? `Filters (${chips.length})` : "Filters"}
             </DashboardToolbarButton>
           }
           actions={
@@ -661,7 +662,7 @@ export function CustomersPage() {
         selectable
         selectedIds={selectedIds}
         onSelectedIdsChange={setSelectedIds}
-        onRowClick={(row) => router.push(`/crm/accounts/${row.id}`)}
+        onRowClick={(row) => router.push(`/crm/accounts/${row.id}`)} rowHref={(row) => `/crm/accounts/${row.id}`}
       />
 
       <DashboardPagination

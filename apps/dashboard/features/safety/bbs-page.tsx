@@ -16,7 +16,8 @@ import {
 } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type BbsRecord } from "@/lib/safety-records-api";
-import { toastApiError } from "@/lib/toast";
+import { toastApiError } from "@/lib/toast";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 const SORTS = [
   { id: "newest", label: "Date (newest first)" },
@@ -36,7 +37,7 @@ const VIEWS = [
 
 export function BbsPage() {
   const router = useRouter();
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useUrlSearch();
   const [sort, setSort] = React.useState("newest");
   const [direction, setDirection] = React.useState<DashboardSortDirection>("desc");
   const [chip, setChip] = React.useState("");

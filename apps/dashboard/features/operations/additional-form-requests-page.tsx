@@ -24,7 +24,8 @@ import {
   OpsLoadFailedState,
   OpsLoadingListState,
   OpsNoOpenRequestsState,
-} from "@/features/operations/operations-states";
+} from "@/features/operations/operations-states";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 function statusTone(status: string) {
   const s = status.toUpperCase();
@@ -64,7 +65,7 @@ export function AdditionalFormRequestsPage() {
   const [items, setItems] = React.useState<AdditionalFormItem[]>([]);
   const [kpi, setKpi] = React.useState<AdditionalFormKpi>(EMPTY_KPI);
   const [alert, setAlert] = React.useState<string | null>(null);
-  const [q, setQ] = React.useState("");
+  const [q, setQ] = useUrlSearch();
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -302,6 +303,7 @@ export function AdditionalFormRequestsPage() {
         columns={columns}
         rows={filtered}
         getRowId={(r) => r.id}
+        rowHref={(row) => `/operations/additional-form-requests/${row.id}`}
         onRowClick={(row) => {
           router.push(`/operations/additional-form-requests/${row.id}`);
         }}

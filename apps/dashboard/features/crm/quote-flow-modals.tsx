@@ -2,16 +2,16 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { createPortal } from "react-dom";
 import {
   DashboardBadge,
+  Dialog,
+  DialogContent,
   DashboardField,
   DashboardModal,
   DashboardSelectField,
   DashboardTextField,
   DashboardToggle,
   DashboardToolbarButton,
-  useScrollLock,
   type DashboardSelectOption,
 } from "@dark-horse-safety/ui";
 import type {
@@ -1293,7 +1293,6 @@ export function QuotePreviewOverlay({
   onDownload?: () => void;
 }) {
   const [moreOpen, setMoreOpen] = React.useState(false);
-  useScrollLock(open);
 
   React.useEffect(() => {
     if (!open) setMoreOpen(false);
@@ -1329,8 +1328,13 @@ export function QuotePreviewOverlay({
       .replace(/\s+/g, " ")
       .trim();
 
-  return createPortal(
-    <div className="fixed inset-0 z-[95] flex flex-col bg-[#0A0A0A]/95 backdrop-blur-[2px]">
+  return (
+    <Dialog open onOpenChange={(next) => !next && onClose()}>
+    <DialogContent
+      label={previewTitle}
+      overlayClassName="bg-[#0A0A0A]/95 backdrop-blur-[2px]"
+      className="inset-0 flex max-h-none w-full translate-x-0 translate-y-0 flex-col overflow-hidden rounded-none border-0 bg-transparent"
+    >
       <div className="flex shrink-0 items-center justify-between gap-3 border-b-[0.5px] border-[#27272A] bg-[#09090B] px-3 py-2.5 sm:px-4">
         <div className="flex min-w-0 items-center gap-2.5">
           <button
@@ -1558,8 +1562,8 @@ export function QuotePreviewOverlay({
           </div>
         </article>
       </div>
-    </div>,
-    document.body,
+    </DialogContent>
+    </Dialog>
   );
 }
 

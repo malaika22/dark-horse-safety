@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { DashboardPanel, DashboardToolbarButton } from "@dark-horse-safety/ui";
+import { DashboardPanel, DashboardToolbarButton, rowLinkProps } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type ReportCatalogue } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
@@ -84,7 +84,7 @@ export function ReportsOverviewPage() {
                       <td colSpan={5} className="px-4 py-2 text-[11px] text-[#71717B]">{g.name}</td>
                     </tr>
                     {g.rows.map((r) => (
-                      <tr key={r.id} className="cursor-pointer border-b-[0.5px] border-[#27272A] hover:bg-[#27272A]/40" onClick={() => router.push(`/reports/r/${r.id}`)}>
+                      <tr key={r.id} className="cursor-pointer border-b-[0.5px] border-[#27272A] hover:bg-[#27272A]/40" {...rowLinkProps(() => router.push(`/reports/r/${r.id}`), `/reports/r/${r.id}`)}>
                         <td className="px-4 py-2.5 text-[#E4E4E7]">{r.name}</td>
                         <td className="px-4 py-2.5 text-right text-[#71717B]">{r.cadence}</td>
                         <td className="px-4 py-2.5 text-right" style={{ color: r.lastRun === "NEVER" ? RED : "#71717B" }}>{r.lastRun}</td>
