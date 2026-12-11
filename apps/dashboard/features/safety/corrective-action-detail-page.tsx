@@ -69,7 +69,7 @@ export function CorrectiveActionDetailPage() {
             <h3 className="text-xs uppercase text-white">Summary</h3>
             <p className="text-sm text-[#E4E4E7]">{row.summary}</p>
             <p className="text-xs text-[#71717B]">{row.sourceRef} · source record</p>
-            <button type="button" className="text-xs uppercase text-[#E6D7A2]" onClick={() => router.push("/safety/incidents/INC-4403")}>View incident</button>
+            {row.source === "INCIDENT" ? <button type="button" className="text-xs uppercase text-[#E6D7A2]" onClick={() => router.push(`/safety/incidents/${encodeURIComponent(row.sourceRef)}`)}>View incident</button> : null}
             <p className="text-sm text-white">{row.equipment}</p>
             <p className="text-sm text-white">{row.owner} · owner</p>
             <p className="text-sm text-white">{row.dueOn} · due {row.due}</p>

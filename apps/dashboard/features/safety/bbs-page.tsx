@@ -48,7 +48,7 @@ export function BbsPage() {
   const [summary, setSummary] = React.useState({ thisWeek: 0, safe: 0, atRisk: 0, retrains: 0, closed: 0, thisWeekMeta: "", safeMeta: "", atRiskMeta: "", retrainsMeta: "", closedMeta: "" });
 
   useSetHeaderActions(
-    <DashboardToolbarButton variant="primary" showChevron onClick={() => router.push("/safety/bbs/BBS-5507")}>
+    <DashboardToolbarButton variant="primary" disabled title="Not available yet">
       Log observation
     </DashboardToolbarButton>,
   );

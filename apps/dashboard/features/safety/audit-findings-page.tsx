@@ -57,9 +57,7 @@ export function AuditFindingsPage() {
         { id: "open", label: "Open", onSelect: () => router.push(`/safety/audits/${encodeURIComponent(row.id)}`) },
         { id: "add", label: "Add finding", onSelect: () => safetyRecordsApi.addFinding(row.id).then(() => router.push(`/safety/audits/${encodeURIComponent(row.id)}`)).catch((error) => toastApiError(error)) },
         { id: "assign", label: "Assign finding", onSelect: () => router.push(`/safety/audits/${encodeURIComponent(row.id)}`) },
-        { id: "link", label: "Link corrective action", onSelect: () => router.push("/safety/corrective-actions/CA-2044") },
         { id: "close", label: "Close audit", onSelect: () => safetyRecordsApi.closeAudit(row.id).then(() => load()).catch((error) => toastApiError(error)) },
-        { id: "export", label: "Export audit report", onSelect: () => window.print() },
       ]} />
     ) },
   ];
