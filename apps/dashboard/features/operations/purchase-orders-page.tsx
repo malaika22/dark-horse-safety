@@ -174,7 +174,7 @@ export function PurchaseOrdersPage() {
       },
       {
         id: "emp",
-        header: "Employs",
+        header: "Employee",
         cell: (row) => (
           <div className="space-y-0.5">
             <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
@@ -274,7 +274,7 @@ export function PurchaseOrdersPage() {
         <DashboardSearchInput
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search critical dates"
+          placeholder="Search PO #, vendor, customer or type"
           className="min-w-[220px] flex-1"
         />
         <DashboardToolbarButton
@@ -309,7 +309,7 @@ export function PurchaseOrdersPage() {
           onClick={() =>
             downloadCsv(
               "purchase-orders.csv",
-              ["PO #", "Vendor", "Type", "Employs", "Customer", "Total", "Approved By", "Status"],
+              ["PO #", "Vendor", "Type", "Employee", "Customer", "Total", "Approved By", "Status"],
               filtered.map((r) => [r.code, r.vendor, r.type, r.employsName, r.customerName, r.amount, r.approvedBy, r.statusLabel]),
             )
           }

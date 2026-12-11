@@ -404,7 +404,7 @@ export function NetsuiteHandoffPage() {
         <DashboardSearchInput
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search critical dates"
+          placeholder="Search ticket, WO, customer or location"
           className="min-w-[220px] flex-1"
         />
         <DashboardToolbarButton

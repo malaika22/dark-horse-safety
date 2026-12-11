@@ -143,7 +143,7 @@ function Rules({ doc }: { doc: FormTemplateDetail }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search critical dates" className={`${fieldClass} max-w-xs`} />
+        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search rules, applies to or forms" className={`${fieldClass} max-w-xs`} />
         <button type="button" className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">Filter</button>
         <span className="ml-auto font-sans text-[12px] uppercase text-[#71717B]">Sort: notice start (nearest)</span>
         <button type="button" onClick={() => toastSuccess("Rules marked reviewed")} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">Marked reviewed</button>

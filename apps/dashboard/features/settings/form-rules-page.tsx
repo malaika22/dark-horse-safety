@@ -38,7 +38,7 @@ export function FormRulesPage() {
   return (
     <FormsShell tab="rules">
       <div className="flex flex-wrap items-center gap-2">
-        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search critical dates" className={`${fieldClass} max-w-sm`} />
+        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search form rules" className={`${fieldClass} max-w-sm`} />
         <span className="ml-auto font-sans text-[12px] uppercase text-[#71717B]">Sort: notice start (nearest)</span>
         <button type="button" onClick={exportCsv} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] uppercase text-[#E4E4E7]">Export</button>
       </div>

@@ -218,7 +218,7 @@ export function BillingReconciliationPage() {
       },
       {
         id: "emp",
-        header: "Employs",
+        header: "Employee",
         cell: (row) => (
           <div className="space-y-0.5">
             <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
@@ -351,7 +351,7 @@ export function BillingReconciliationPage() {
         <DashboardSearchInput
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search critical dates"
+          placeholder="Search ticket, WO or customer"
           className="min-w-[220px] flex-1"
         />
         <DashboardToolbarButton

@@ -167,7 +167,7 @@ export function FormCorrectionsPage() {
       },
       {
         id: "wo",
-        header: "Work Ord",
+        header: "Work Order",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.workOrderCode ?? "—"}
