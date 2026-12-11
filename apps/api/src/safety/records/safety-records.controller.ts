@@ -1,14 +1,16 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, UseGuards, UseInterceptors } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
 import { SafetyOpsService } from './safety-ops.service';
 import { SafetyRecordsService, type IncidentReportBody } from './safety-records.service';
 import { ReportsHubService } from './reports-hub.service';
+import { SafetySaveInterceptor } from './safety-save.interceptor';
 
 @ApiTags('safety-records')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
+@UseInterceptors(SafetySaveInterceptor)
 @Controller('safety')
 export class SafetyRecordsController {
   constructor(

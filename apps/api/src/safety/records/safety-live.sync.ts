@@ -5,6 +5,7 @@ import { applyLiveSafetyRecords } from './safety-records.service';
 import type { AuditRecord } from './safety-ops.data';
 import type { BbsRecord, ComplianceDoc, IncidentRecord } from './safety-records.data';
 import type { PermitRecord } from './permits.data';
+import { restoreSaved } from './safety-store';
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
@@ -61,6 +62,13 @@ export class SafetyLiveSync implements OnModuleInit {
       );
     } catch (error) {
       this.log.warn(`Safety database sync skipped: ${(error as Error).message}`);
+    }
+    // After the handoff data, so dashboard edits win over it.
+    try {
+      const saved = await restoreSaved(this.prisma);
+      this.log.log(`Safety edits restored · ${saved}`);
+    } catch (error) {
+      this.log.error(`Safety edits not restored; saving is off until restart: ${(error as Error).message}`);
     }
   }
 

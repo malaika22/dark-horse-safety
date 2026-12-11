@@ -11,6 +11,7 @@ import {
 } from './safety-ops.data';
 import { permitSeed, type PermitRecord } from './permits.data';
 import { handoffAudits, handoffPermits } from './handoff-safety.loader';
+import { registerArray, registerMap, registerObject } from './safety-store';
 
 let actions = correctiveSeed();
 let permits = [...permitSeed(), ...handoffPermits()];
@@ -34,6 +35,15 @@ let reportCatalogue: {
   attention: Array<{ name: string; meta: string; status: string }>;
   scheduled: Array<{ name: string; meta: string }>;
 } | null = null;
+
+registerArray('corrective-action', () => actions, (rows) => (actions = rows));
+registerArray('permit', () => permits, (rows) => (permits = rows));
+registerArray('audit', () => audits, (rows) => (audits = rows));
+registerArray('toolbox-talk', () => talks, (rows) => (talks = rows));
+registerArray('policy-ack', () => acks, (rows) => (acks = rows), (row) => row.name);
+registerObject('root-cause', () => root, (value) => (root = value));
+registerMap('incident-note', () => notes);
+registerObject('report-catalogue', () => reportCatalogue, (value) => (reportCatalogue = value));
 
 function text(value: string | null | undefined) {
   return (value ?? '').toLowerCase();

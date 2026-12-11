@@ -1,9 +1,12 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { failureDetail, hubSeed, reportDocument, runSeed, type HubReport, type HubRun } from './reports-hub.data';
 import { handoffReportDocument } from './reports-handoff.loader';
+import { registerArray } from './safety-store';
 
 let catalogue = hubSeed();
 let runs = runSeed();
+registerArray('report-hub', () => catalogue, (rows) => (catalogue = rows));
+registerArray('report-run', () => runs, (rows) => (runs = rows));
 
 function text(value: string | null | undefined) {
   return (value ?? '').toLowerCase();

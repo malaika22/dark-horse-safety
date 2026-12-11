@@ -18,6 +18,7 @@ import {
   policySeed,
 } from './safety-library.data';
 import { handoffIncidents, handoffObservations } from './handoff-safety.loader';
+import { registerArray } from './safety-store';
 
 export type IncidentReportBody = {
   id?: string;
@@ -77,6 +78,12 @@ export function applyLiveSafetyRecords(next: {
     liveDocuments = true;
   }
 }
+
+registerArray('compliance-document', () => documents, (rows) => (documents = rows));
+registerArray('incident', () => incidents, (rows) => (incidents = rows));
+registerArray('observation', () => observations, (rows) => (observations = rows));
+registerArray('policy', () => policies, (rows) => (policies = rows));
+registerArray('osha-case', () => oshaCases, (rows) => (oshaCases = rows));
 
 function text(value: string | null | undefined) {
   return (value ?? '').toLowerCase();
