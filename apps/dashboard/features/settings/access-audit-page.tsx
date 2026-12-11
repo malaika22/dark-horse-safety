@@ -126,7 +126,7 @@ export function AccessAuditPage() {
       <SettingsPanel>
         <DashboardDataTable
           embedded
-          fixedLayout
+          packed
           columns={auditColumns}
           rows={data?.items ?? []}
           getRowId={(row) => row.id}
@@ -201,16 +201,16 @@ function AuditDrawer({ event, onClose }: { event: AccessAuditEvent; onClose: () 
 }
 
 const auditColumns: DashboardDataTableColumn<AccessAuditEvent>[] = [
-  { id: "time", header: "Timestamp", className: "w-[10%]", cell: (row) => row.timeLabel },
-  { id: "actor", header: "Actor", className: "w-[10%]", cell: (row) => row.actor },
-  { id: "action", header: "Action", className: "w-[12%]", cell: (row) => row.action },
-  { id: "target", header: "Target", className: "w-[12%]", cell: (row) => row.target },
-  { id: "detail", header: "Detail", className: "w-[16%]", cell: (row) => row.detail },
-  { id: "ip", header: "IP", className: "w-[10%]", cell: (row) => row.ip },
-  { id: "method", header: "Method", className: "w-[8%]", cell: (row) => row.method },
-  { id: "type", header: "Type", className: "w-[8%]", cell: (row) => <SettingsStatusBadge value={row.type} /> },
-  { id: "result", header: "Result", className: "w-[8%]", cell: (row) => <SettingsStatusBadge value={row.result} /> },
-  { id: "severity", header: "Severity", className: "w-[6%]", cell: (row) => <SettingsStatusBadge value={row.severity} /> },
+  { id: "time", header: "Timestamp", width: "124px", cell: (row) => row.timeLabel },
+  { id: "actor", header: "Actor", width: "132px", cell: (row) => row.actor },
+  { id: "action", header: "Action", width: "176px", cell: (row) => row.action },
+  { id: "target", header: "Target", width: "160px", cell: (row) => row.target },
+  { id: "detail", header: "Detail", width: "280px", cell: (row) => row.detail },
+  { id: "ip", header: "IP", width: "136px", cell: (row) => row.ip },
+  { id: "method", header: "Method", width: "88px", cell: (row) => row.method },
+  { id: "type", header: "Type", width: "124px", cell: (row) => <SettingsStatusBadge value={row.type} /> },
+  { id: "result", header: "Result", width: "112px", cell: (row) => <SettingsStatusBadge value={row.result} /> },
+  { id: "severity", header: "Severity", width: "100px", cell: (row) => <SettingsStatusBadge value={row.severity} /> },
 ];
 
 function Stat({ value, label, caption }: { value: number; label: string; caption: string }) {

@@ -56,7 +56,7 @@ export function FormSubmissionsPage() {
         <button type="button" onClick={() => { setReview("ALL"); setQuery(""); }} className="font-sans text-[12px] uppercase text-[#71717B]">× Clear all</button>
       </div>
       <DashboardDataTable
-        fixedLayout
+        packed
         columns={columns}
         rows={data?.items ?? []}
         getRowId={(row) => row.id}
@@ -68,13 +68,13 @@ export function FormSubmissionsPage() {
 }
 
 const columns: DashboardDataTableColumn<FormSubmission>[] = [
-  { id: "submitted", header: "Submitted", className: "w-[11%]", cell: (row) => row.submittedLabel },
-  { id: "type", header: "Form type", className: "w-[14%]", cell: (row) => row.formType },
-  { id: "number", header: "Form #", className: "w-[14%]", cell: (row) => row.formNumber },
-  { id: "customer", header: "Customer / location", className: "w-[18%]", cell: (row) => row.customer },
-  { id: "by", header: "Submitted by", className: "w-[12%]", cell: (row) => row.submittedBy },
-  { id: "att", header: "Att", className: "w-[6%]", cell: (row) => String(row.attachments) },
-  { id: "review", header: "Review", className: "w-[11%]", cell: (row) => <SettingsStatusBadge value={row.review} /> },
-  { id: "source", header: "Source", className: "w-[8%]", cell: (row) => <SettingsStatusBadge value={row.source} /> },
-  { id: "linked", header: "Linked", className: "w-[6%]", cell: (row) => row.linked },
+  { id: "submitted", header: "Submitted", width: "128px", cell: (row) => row.submittedLabel },
+  { id: "type", header: "Form type", width: "140px", cell: (row) => row.formType },
+  { id: "number", header: "Form #", width: "176px", cell: (row) => row.formNumber },
+  { id: "customer", header: "Customer / location", width: "420px", cell: (row) => row.customer },
+  { id: "by", header: "Submitted by", width: "136px", cell: (row) => row.submittedBy },
+  { id: "att", header: "Att", width: "56px", cell: (row) => String(row.attachments) },
+  { id: "review", header: "Review", width: "150px", cell: (row) => <SettingsStatusBadge value={row.review} /> },
+  { id: "source", header: "Source", width: "112px", cell: (row) => <SettingsStatusBadge value={row.source} /> },
+  { id: "linked", header: "Linked", width: "80px", cell: (row) => row.linked },
 ];

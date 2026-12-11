@@ -17,15 +17,15 @@ const SORTS = [
 const emptyFilters = { region: "ALL", access: "ALL", owner: "ALL" };
 
 const teamColumns: DashboardDataTableColumn<AccessTeam>[] = [
-  { id: "team", header: "Team", className: "w-[16%]", cell: (row) => <DashboardTablePrimaryCell title={row.name} subtitle={row.code} className="max-w-none" /> },
-  { id: "lead", header: "Lead", className: "w-[12%]", cell: (row) => row.lead },
-  { id: "members", header: "Members", className: "w-[8%]", cell: (row) => String(row.members) },
-  { id: "region", header: "Region", className: "w-[8%]", cell: (row) => row.region },
-  { id: "modules", header: "Modules", className: "w-[16%]", cell: (row) => row.modules },
-  { id: "dashboards", header: "Dashboards", className: "w-[10%]", cell: (row) => row.dashboards },
-  { id: "owner", header: "Owner", className: "w-[12%]", cell: (row) => <span className="text-[#7DD3FC]">{row.owner}</span> },
-  { id: "access", header: "Access", className: "w-[10%]", cell: (row) => <SettingsStatusBadge value={row.access} variant={row.access === "CUSTOM" ? "warning" : "offline"} /> },
-  { id: "status", header: "Status", className: "w-[8%]", cell: (row) => <SettingsStatusBadge value={row.status} /> },
+  { id: "team", header: "Team", width: "200px", cell: (row) => <DashboardTablePrimaryCell title={row.name} subtitle={row.code} className="max-w-none" /> },
+  { id: "lead", header: "Lead", width: "150px", cell: (row) => row.lead },
+  { id: "members", header: "Members", width: "96px", cell: (row) => String(row.members) },
+  { id: "region", header: "Region", width: "110px", cell: (row) => row.region },
+  { id: "modules", header: "Modules", width: "200px", cell: (row) => row.modules },
+  { id: "dashboards", header: "Dashboards", width: "140px", cell: (row) => row.dashboards },
+  { id: "owner", header: "Owner", width: "150px", cell: (row) => <span className="text-[#7DD3FC]">{row.owner}</span> },
+  { id: "access", header: "Access", width: "112px", cell: (row) => <SettingsStatusBadge value={row.access} variant={row.access === "CUSTOM" ? "warning" : "offline"} /> },
+  { id: "status", header: "Status", width: "100px", cell: (row) => <SettingsStatusBadge value={row.status} /> },
 ];
 const blankTeam = (): AccessTeamInput => ({
   name: "",
@@ -176,7 +176,7 @@ export function AccessTeamsPage() {
       <SettingsPanel>
         <DashboardDataTable
           embedded
-          fixedLayout
+          packed
           columns={teamColumns}
           rows={data?.items ?? []}
           getRowId={(row) => row.id}

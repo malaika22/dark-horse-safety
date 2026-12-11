@@ -31,7 +31,11 @@ export class SafetyLiveSync implements OnModuleInit {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async onModuleInit() {
+  onModuleInit() {
+    void this.load();
+  }
+
+  private async load() {
     try {
       const [incidents, observations, audits, documents, permits, mobile] = await Promise.all([
         this.payloads('incident', 500),

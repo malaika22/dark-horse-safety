@@ -46,15 +46,15 @@ export function BusinessRulesPage() {
   }, [load]);
 
   const columns: DashboardDataTableColumn<BusinessRule>[] = [
-    { id: "area", header: "Rule area", className: "w-[18%]", cell: (row) => row.area },
-    { id: "source", header: "Source", className: "w-[14%]", cell: (row) => row.source },
-    { id: "applies", header: "Applies to", className: "w-[20%]", cell: (row) => row.appliesTo },
-    { id: "enforcement", header: "Enforcement", className: "w-[16%]", cell: (row) => row.enforcement },
-    { id: "owner", header: "Owner", className: "w-[16%]", cell: (row) => row.owner },
+    { id: "area", header: "Rule area", width: "180px", cell: (row) => row.area },
+    { id: "source", header: "Source", width: "140px", cell: (row) => row.source },
+    { id: "applies", header: "Applies to", width: "220px", cell: (row) => row.appliesTo },
+    { id: "enforcement", header: "Enforcement", width: "160px", cell: (row) => row.enforcement },
+    { id: "owner", header: "Owner", width: "160px", cell: (row) => row.owner },
     {
       id: "status",
       header: "Status",
-      className: "w-[16%]",
+      width: "140px",
       cell: (row) => (
         <span className={row.status === "REVIEW" ? "text-[#CAC897]" : "text-[#22C55E]"}>{row.statusLabel}</span>
       ),
@@ -95,7 +95,7 @@ export function BusinessRulesPage() {
           columns={columns}
           rows={items}
           getRowId={(row) => row.id}
-          fixedLayout
+          packed
           embedded
           emptyMessage="No rules match these filters."
           onRowClick={(row) => {
