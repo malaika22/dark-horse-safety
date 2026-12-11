@@ -16,7 +16,7 @@ import { toApiStatus } from "@/lib/crm-ui";
 import { toastApiError, toastSuccess, toastValidationError } from "@/lib/toast";
 import { CrmFormPageShell } from "./crm-form-page-shell";
 import { LocationGpsPanel } from "./location-gps-panel";
-import { useCustomerOptions } from "./use-customer-options";
+import { useCustomerOptions } from "./use-customer-options";
 import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 
 type FieldErrors = Record<string, string | undefined>;

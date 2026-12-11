@@ -5,7 +5,7 @@ import { cn, DashboardBadge, DashboardDataTable, type DashboardDataTableColumn }
 import { toastApiError } from "@/lib/toast";
 import { settingsApi, type FormRule } from "@/lib/settings-api";
 import { fieldClass, SettingsStatusBadge } from "./settings-frame";
-import { FormsShell } from "./forms-shell";
+import { FormsShell } from "./forms-shell";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 const WINDOWS = ["ACTIVE", "CURRENT", "FUTURE"];

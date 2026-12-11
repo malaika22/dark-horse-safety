@@ -20,12 +20,18 @@ import {
 } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type OshaCase, type OshaLog } from "@/lib/safety-records-api";
-import { toastApiError } from "@/lib/toast";
+import { toastApiError } from "@/lib/toast";
+import { SafetyFormModal, type SafetyFormField } from "@/features/safety/safety-form-modal";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 function classTone(value: string): DashboardBadgeVariant {
   return value === "DAYS AWAY" ? "error" : "warning";
 }
+
+const CERTIFY_FIELDS: SafetyFormField[] = [
+  { name: "name", label: "Company executive", required: true },
+  { name: "title", label: "Title", required: true },
+];
 
 export function OshaLogPage() {
   const [tab, setTab] = React.useState<"300" | "300A">("300");
@@ -54,20 +60,55 @@ export function OshaLogPage() {
 
   React.useEffect(() => { load(); }, [load]);
 
+  const [caseOpen, setCaseOpen] = React.useState(false);
+  const [certifyOpen, setCertifyOpen] = React.useState(false);
+  const eligible = log?.eligibleIncidents;
+  const caseFields = React.useMemo<SafetyFormField[]>(() => [
+    { name: "incidentId", label: "Recordable incident", type: "select", required: true, options: (eligible ?? []).map((row) => ({ value: row.id, label: row.label })) },
+    { name: "classification", label: "Classification", type: "select", required: true, initial: "OTHER RECORDABLE", options: ["DAYS AWAY", "RESTRICTED / TRANSFER", "OTHER RECORDABLE", "DEATH"].map((value) => ({ value, label: value })) },
+    { name: "daysAway", label: "Days away", type: "number" },
+    { name: "daysRestricted", label: "Days restricted", type: "number" },
+  ], [eligible]);
+  const certification = log?.certification;
   useSetHeaderActions(
     tab === "300" ? (
       <div className="flex gap-2">
         <DashboardToolbarButton onClick={() => window.print()}>Export 300 log</DashboardToolbarButton>
-        <DashboardToolbarButton variant="primary" disabled title="Not available yet">Add case from incident</DashboardToolbarButton>
+        <DashboardToolbarButton
+          variant="primary"
+          disabled={!eligible?.length}
+          title={eligible && !eligible.length ? "No recordable incidents waiting · mark an incident recordable first" : undefined}
+          onClick={() => setCaseOpen(true)}
+        >
+          Add case from incident
+        </DashboardToolbarButton>
+        <SafetyFormModal
+          open={caseOpen}
+          onClose={() => setCaseOpen(false)}
+          title="Add case from incident"
+          submitLabel="Add to 300 log"
+          fields={caseFields}
+          onSubmit={(v) => safetyRecordsApi.addOshaCase({ incidentId: v.incidentId, classification: v.classification, daysAway: Number(v.daysAway) || 0, daysRestricted: Number(v.daysRestricted) || 0 }).then(() => load())}
+        />
       </div>
     ) : (
       <div className="flex gap-2">
         <DashboardToolbarButton onClick={() => window.print()}>Export 300A</DashboardToolbarButton>
         <DashboardToolbarButton onClick={() => window.print()}>Print for posting</DashboardToolbarButton>
-        <DashboardToolbarButton variant="primary" disabled title="Not available yet">Certify</DashboardToolbarButton>
+        <DashboardToolbarButton variant="primary" disabled={Boolean(certification)} onClick={() => setCertifyOpen(true)}>
+          {certification ? `Certified · ${certification.name} · ${certification.date}` : "Certify"}
+        </DashboardToolbarButton>
+        <SafetyFormModal
+          open={certifyOpen}
+          onClose={() => setCertifyOpen(false)}
+          title={`Certify ${year} Form 300A`}
+          submitLabel="Certify"
+          fields={CERTIFY_FIELDS}
+          onSubmit={(v) => safetyRecordsApi.certify300A(Number(year), { name: v.name, title: v.title }).then(() => load())}
+        />
       </div>
     ),
-    [tab],
+    [tab, caseOpen, certifyOpen, caseFields, certification, year, load],
   );
 
   if (!log) {

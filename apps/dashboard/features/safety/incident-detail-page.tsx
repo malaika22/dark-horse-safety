@@ -45,7 +45,7 @@ export function IncidentDetailPage() {
           { id: "export", label: "Export report", onSelect: () => window.print() },
           { id: "note", label: "Add note", onSelect: () => setNoteOpen(true) },
         ]} />
-        <DashboardToolbarButton disabled title="Not available yet">Mark recordable</DashboardToolbarButton>
+        <DashboardToolbarButton onClick={() => safetyRecordsApi.setRecordable(row.id, !row.recordable).then((res) => setRow(res.data)).catch((error) => toastApiError(error))}>{row.recordable ? "Mark not recordable" : "Mark recordable"}</DashboardToolbarButton>
         <DashboardToolbarButton onClick={() => setTab("PEOPLE")}>Add witness statement</DashboardToolbarButton>
         <DashboardToolbarButton onClick={() => setTab("CORRECTIVE ACTIONS")}>Add corrective action</DashboardToolbarButton>
         <DashboardToolbarButton variant="primary" onClick={() => safetyRecordsApi.closeIncident(row.id).then((res) => setRow(res.data)).catch((error) => toastApiError(error))}>Close investigation</DashboardToolbarButton>

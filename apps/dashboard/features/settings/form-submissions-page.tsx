@@ -6,7 +6,7 @@ import { cn, DashboardDataTable, type DashboardDataTableColumn } from "@dark-hor
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { formPrintPath, settingsApi, type FormSubmission, type FormSubmissionsPage } from "@/lib/settings-api";
 import { SettingsStatusBadge } from "./settings-frame";
-import { FormsShell } from "./forms-shell";
+import { FormsShell } from "./forms-shell";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 export function FormSubmissionsPage() {

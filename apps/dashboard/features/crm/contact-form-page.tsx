@@ -19,7 +19,7 @@ import {
   LinkToExistingContactModal,
   type LinkableContact,
 } from "./link-to-existing-contact-modal";
-import { useCustomerOptions } from "./use-customer-options";
+import { useCustomerOptions } from "./use-customer-options";
 import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 
 type FieldErrors = Record<string, string | undefined>;

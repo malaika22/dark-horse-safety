@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardExportMenu, DashboardRowActionMenu, DashboardSearchInput, DashboardSelectField, DashboardSortMenu, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardSortDirection } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type AuditRecord, type AuditSummary } from "@/lib/safety-records-api";
-import { toastApiError } from "@/lib/toast";
+import { toastApiError } from "@/lib/toast";
+import { SafetyFormModal, type SafetyFormField } from "@/features/safety/safety-form-modal";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 const SORTS = [
@@ -22,6 +23,14 @@ function tone(value: string): DashboardBadgeVariant {
   if (value === "REGULATORY") return "error";
   return "success";
 }
+
+const AUDIT_FIELDS: SafetyFormField[] = [
+  { name: "name", label: "Audit name", required: true },
+  { name: "type", label: "Type", type: "select", initial: "INTERNAL", options: ["INTERNAL", "CUSTOMER", "REGULATORY", "THIRD PARTY"].map((value) => ({ value, label: value })) },
+  { name: "auditor", label: "Auditor" },
+  { name: "date", label: "Date", type: "date" },
+  { name: "scope", label: "Scope" },
+];
 
 export function AuditFindingsPage() {
   const router = useRouter();
@@ -41,7 +50,22 @@ export function AuditFindingsPage() {
       .catch((error) => toastApiError(error));
   }, [q, sort, chip, applied]);
   React.useEffect(() => { load(); }, [load]);
-  useSetHeaderActions(<div className="flex gap-2"><DashboardExportMenu /><DashboardToolbarButton variant="primary" disabled title="Not available yet">New audit</DashboardToolbarButton></div>, []);
+  const [newOpen, setNewOpen] = React.useState(false);
+  useSetHeaderActions(
+    <div className="flex gap-2">
+      <DashboardExportMenu />
+      <DashboardToolbarButton variant="primary" onClick={() => setNewOpen(true)}>New audit</DashboardToolbarButton>
+      <SafetyFormModal
+        open={newOpen}
+        onClose={() => setNewOpen(false)}
+        title="New audit"
+        submitLabel="Create audit"
+        fields={AUDIT_FIELDS}
+        onSubmit={(v) => safetyRecordsApi.createAudit({ name: v.name, type: v.type, auditor: v.auditor, date: v.date || undefined, scope: v.scope }).then((res) => router.push(`/safety/audits/${encodeURIComponent(res.data.id)}`))}
+      />
+    </div>,
+    [newOpen],
+  );
 
   const columns: DashboardDataTableColumn<AuditRecord>[] = [
     { id: "name", header: "Audit", className: "min-w-[220px]", cell: (row) => <div><p>{row.name}</p><p className="text-[12px] text-[#71717B]">{row.findings} finding{row.open ? ` · ${row.open} open` : ""}</p></div> },

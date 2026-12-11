@@ -42,7 +42,7 @@ import type { EodReportRow } from "./crm-types";
 import {
   EodSendReminderModal,
   type EodAttentionItem,
-} from "./eod-flow-modals";
+} from "./eod-flow-modals";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 function shortRepName(rep?: {

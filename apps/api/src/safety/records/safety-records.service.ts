@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   BBS_SUMMARY,
   BbsRecord,
@@ -14,10 +14,14 @@ import {
   OSHA_COMPANY,
   POLICY_SUMMARY,
   SafetyPolicy,
+  type OshaCase,
   oshaSeed,
   policySeed,
 } from './safety-library.data';
 import { handoffIncidents, handoffObservations } from './handoff-safety.loader';
+import { registerArray, registerMap } from './safety-store';
+import { dayLabel, isoDate, nextId, required } from './safety-input';
+import { isStoredUploadUrl } from '../../common/r2-media';
 
 export type IncidentReportBody = {
   id?: string;
@@ -77,6 +81,17 @@ export function applyLiveSafetyRecords(next: {
     liveDocuments = true;
   }
 }
+
+registerArray('compliance-document', () => documents, (rows) => (documents = rows));
+registerArray('incident', () => incidents, (rows) => (incidents = rows));
+registerArray('observation', () => observations, (rows) => (observations = rows));
+registerArray('policy', () => policies, (rows) => (policies = rows));
+registerArray('osha-case', () => oshaCases, (rows) => (oshaCases = rows));
+
+const OSHA_CLASSES: OshaCase['classification'][] = ['DAYS AWAY', 'RESTRICTED / TRANSFER', 'OTHER RECORDABLE', 'DEATH'];
+/** Form 300A certification per year. */
+const certifications: Record<string, { name: string; title: string; date: string }> = {};
+registerMap('osha-certification', () => certifications);
 
 function text(value: string | null | undefined) {
   return (value ?? '').toLowerCase();
@@ -541,6 +556,11 @@ export class SafetyRecordsService {
         },
       },
       company: OSHA_COMPANY,
+      certification: certifications[year] ?? null,
+      // Recordable incidents not yet on the log, for "Add case from incident".
+      eligibleIncidents: incidents
+        .filter((row) => row.recordable && !oshaCases.some((item) => item.incidentId === row.id))
+        .map((row) => ({ id: row.id, label: `${row.id} · ${row.date} · ${row.location}` })),
       form300a: {
         deaths: yearRows.filter((row) => row.classification === 'DEATH').length,
         daysAwayCases: yearRows.filter((row) => row.classification === 'DAYS AWAY').map((row) => row.id),
@@ -553,6 +573,142 @@ export class SafetyRecordsService {
         otherIllness: yearRows.filter((row) => row.injuryType !== 'INJURY').length,
       },
     };
+  }
+
+  createObservation(body: { technician?: string; observer?: string; truck?: string; well?: string; behavior?: string; atRisk?: boolean; comment?: string; date?: string }) {
+    const technician = required(body.technician, 'Technician');
+    const behavior = required(body.behavior, 'Behavior observed', 500);
+    const atRisk = body.atRisk === true;
+    const row: BbsRecord = {
+      id: nextId('BBS-', observations.map((item) => item.id), 5500),
+      atRisk,
+      technician: technician.toUpperCase(),
+      truck: (body.truck?.trim() || '—').toUpperCase(),
+      observer: (body.observer?.trim() || '—').toUpperCase(),
+      date: dayLabel(isoDate(body.date)),
+      well: (body.well?.trim() || '—').toUpperCase(),
+      behavior: behavior.toUpperCase(),
+      followUp: 'NONE',
+      followStatus: atRisk ? 'OPEN' : 'CLOSED',
+      status: atRisk ? 'AT-RISK' : 'SAFE',
+      closed: !atRisk,
+      retrain: false,
+      items: 0,
+      pass: 0,
+      atRiskCount: atRisk ? 1 : 0,
+      na: 0,
+      scorecard: [],
+      follow: { type: 'NONE', assignedTo: '', dueDate: '', note: '' },
+      linked: [],
+      photos: [],
+      gps: '—',
+      comment: body.comment?.trim().slice(0, 1000) ?? '',
+    };
+    observations.unshift(row);
+    return row;
+  }
+
+  closeObservation(id: string) {
+    const row = this.observation(id);
+    row.closed = true;
+    row.followStatus = 'CLOSED';
+    return row;
+  }
+
+  setRecordable(id: string, recordable: boolean) {
+    const row = incidents.find((item) => item.id === id);
+    if (!row) throw new NotFoundException('Incident not found');
+    row.recordable = recordable;
+    row.detail.osha.recordable = recordable ? 'YES' : 'NO';
+    row.detail.audit.unshift({ text: recordable ? 'MARKED OSHA RECORDABLE' : 'MARKED NOT RECORDABLE', meta: dayLabel(isoDate(null)) });
+    return this.incident(id);
+  }
+
+  createPolicy(body: { name?: string; category?: string; owner?: string }) {
+    const name = required(body.name, 'Policy name').toUpperCase();
+    const id = nextId('POL-', policies.map((item) => item.id), 0, 3);
+    const today = isoDate(null);
+    const owner = (body.owner?.trim() || '—').toUpperCase();
+    const row: SafetyPolicy = {
+      id,
+      code: id,
+      name,
+      version: 'V1.0',
+      effectiveDate: '—',
+      effectiveOn: today,
+      category: (body.category?.trim() || 'GENERAL').toUpperCase(),
+      acknowledged: 0,
+      required: policies[0]?.required ?? 0,
+      lastRevised: dayLabel(today),
+      revisedOn: today,
+      status: 'REVISION DRAFT',
+      owner,
+      pendingAck: false,
+      updatedThisMonth: true,
+      draft: true,
+      note: 'DRAFT · NOT PUBLISHED',
+      content: [{ heading: '1. Purpose', body: '' }],
+      audience: 'ALL EMPLOYEES',
+      reack: true,
+      deadline: '7 DAYS FROM PUBLISH',
+      versions: [{ version: 'V1.0', date: dayLabel(today), state: 'DRAFT', ack: '—', owner }],
+    };
+    policies.unshift(row);
+    return row;
+  }
+
+  addOshaCase(body: { incidentId?: string; classification?: string; daysAway?: number; daysRestricted?: number; injuryType?: string }) {
+    const incidentId = required(body.incidentId, 'Incident');
+    const incident = incidents.find((item) => item.id === incidentId);
+    if (!incident) throw new NotFoundException('Incident not found');
+    if (oshaCases.some((item) => item.incidentId === incidentId)) throw new BadRequestException(`${incidentId} is already on the OSHA log.`);
+    const classification = body.classification as OshaCase['classification'];
+    if (!OSHA_CLASSES.includes(classification)) throw new BadRequestException(`Classification must be one of: ${OSHA_CLASSES.join(', ')}.`);
+    const days = (value: unknown) => Math.max(0, Math.min(180, Math.floor(Number(value) || 0)));
+    const year = Number(isoDate(null).slice(0, 4));
+    const person = incident.detail.people[0];
+    const row: OshaCase = {
+      id: nextId(`${year}-`, oshaCases.map((item) => item.id), 0, 3),
+      year,
+      employee: person?.name ?? '—',
+      title: person?.role ?? '—',
+      date: incident.date,
+      where: incident.location,
+      description: incident.detail.what || incident.detail.headline,
+      classification,
+      daysAway: days(body.daysAway),
+      daysRestricted: days(body.daysRestricted),
+      injuryType: (body.injuryType?.trim() || 'INJURY').toUpperCase(),
+      privacy: false,
+      incidentId,
+      location: incident.well,
+    };
+    oshaCases.unshift(row);
+    incident.recordable = true;
+    incident.detail.osha.recordable = 'YES';
+    incident.detail.osha.caseNumber = row.id;
+    incident.detail.audit.unshift({ text: `ADDED TO OSHA 300 LOG · CASE ${row.id}`, meta: dayLabel(isoDate(null)) });
+    return row;
+  }
+
+  certify300A(year: number, body: { name?: string; title?: string }) {
+    if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new BadRequestException('Year is invalid.');
+    certifications[year] = { name: required(body.name, 'Name').toUpperCase(), title: required(body.title, 'Title').toUpperCase(), date: dayLabel(isoDate(null)) };
+    return certifications[year];
+  }
+
+  replaceDocument(id: string, body: { fileName?: string; url?: string }) {
+    const row = this.document(id);
+    const fileName = required(body.fileName, 'File name');
+    const url = required(body.url, 'File URL', 2000);
+    // Only files this API stored (uploads route) — never an arbitrary link.
+    if (!url.startsWith('/uploads/') && !isStoredUploadUrl(url)) throw new BadRequestException('Upload the file first.');
+    const today = dayLabel(isoDate(null));
+    for (const version of row.detail.versions) if (version.state === 'CURRENT') version.state = 'SUPERSEDED';
+    row.detail.versions.unshift({ name: fileName.toUpperCase(), meta: `UPLOADED ${today}`, state: 'CURRENT', url });
+    row.detail.fileName = fileName.toUpperCase();
+    row.detail.audit.unshift({ title: 'DOCUMENT REPLACED', meta: today });
+    return row;
   }
 
   markPrivacy(id: string) {

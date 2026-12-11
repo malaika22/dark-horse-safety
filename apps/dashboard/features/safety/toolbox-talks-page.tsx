@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardExportMenu, DashboardRowActionMenu, DashboardSearchInput, DashboardSelectField, DashboardSortMenu, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardSortDirection } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type TalkSummary, type ToolboxTalk } from "@/lib/safety-records-api";
-import { toastApiError } from "@/lib/toast";
+import { toastApiError } from "@/lib/toast";
+import { SafetyFormModal, type SafetyFormField } from "@/features/safety/safety-form-modal";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 const SORTS = [
@@ -20,6 +21,14 @@ function tone(status: string): DashboardBadgeVariant {
   if (status.includes("ABSENT")) return "warning";
   return "success";
 }
+
+const TALK_FIELDS: SafetyFormField[] = [
+  { name: "topic", label: "Topic", required: true },
+  { name: "date", label: "Date", type: "date" },
+  { name: "location", label: "Location" },
+  { name: "facilitator", label: "Facilitator" },
+  { name: "expected", label: "Expected attendees", type: "number" },
+];
 
 export function ToolboxTalksPage() {
   const router = useRouter();
@@ -39,7 +48,21 @@ export function ToolboxTalksPage() {
       .catch((error) => toastApiError(error));
   }, [q, sort, chip, applied]);
   React.useEffect(() => { load(); }, [load]);
-  useSetHeaderActions(<DashboardToolbarButton variant="primary" disabled title="Not available yet">New meeting</DashboardToolbarButton>, []);
+  const [newOpen, setNewOpen] = React.useState(false);
+  useSetHeaderActions(
+    <>
+      <DashboardToolbarButton variant="primary" onClick={() => setNewOpen(true)}>New meeting</DashboardToolbarButton>
+      <SafetyFormModal
+        open={newOpen}
+        onClose={() => setNewOpen(false)}
+        title="New toolbox talk"
+        submitLabel="Create meeting"
+        fields={TALK_FIELDS}
+        onSubmit={(v) => safetyRecordsApi.createTalk({ topic: v.topic, date: v.date || undefined, location: v.location, facilitator: v.facilitator, expected: Number(v.expected) || 0 }).then((res) => router.push(`/safety/toolbox-talks/${encodeURIComponent(res.data.id)}`))}
+      />
+    </>,
+    [newOpen],
+  );
 
   const columns: DashboardDataTableColumn<ToolboxTalk>[] = [
     { id: "id", header: "Meeting #", cell: (row) => row.id },

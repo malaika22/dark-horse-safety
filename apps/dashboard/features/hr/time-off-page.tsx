@@ -31,7 +31,7 @@ import {
   ApproveTimeOffModal,
   DenyTimeOffModal,
 } from "@/features/hr/time-off-modals";
-import { TimeOffCalendarView } from "@/features/hr/time-off-calendar";
+import { TimeOffCalendarView } from "@/features/hr/time-off-calendar";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 type SortKey = "startDate" | "requestedAt" | "status" | "type" | "hours";

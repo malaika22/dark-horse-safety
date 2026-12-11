@@ -6,6 +6,8 @@ import { DashboardBadge, DashboardMenuPopover, DashboardModal, DashboardPanel, D
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type ComplianceDoc } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
+import { assetUrl } from "@/lib/api";
+import { crmApi } from "@/lib/crm-api";
 
 function badgeTone(value: string): DashboardBadgeVariant {
   const text = value.toUpperCase();
@@ -25,6 +27,28 @@ export function ComplianceDocumentDetailPage() {
   const [reason, setReason] = React.useState("TECHNICIAN PICKED THE PREVIOUS DAY'S WORK ORDER ON MOBILE");
   const [waiveReason, setWaiveReason] = React.useState("");
   const moreRef = React.useRef<HTMLButtonElement>(null);
+  const fileRef = React.useRef<HTMLInputElement>(null);
+
+  async function replace(file: File) {
+    if (!doc) return;
+    setBusy(true);
+    try {
+      const contentBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+      const uploaded = await crmApi.uploadFile({ folder: "safety-documents", fileName: file.name, mimeType: file.type || undefined, contentBase64 });
+      const res = await safetyRecordsApi.replaceDocument(doc.id, { fileName: uploaded.data.fileName, url: uploaded.data.url });
+      setDoc(res.data);
+    } catch (error) {
+      toastApiError(error);
+    } finally {
+      setBusy(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
 
   const load = React.useCallback(() => {
     if (!params.id) return;
@@ -42,6 +66,8 @@ export function ComplianceDocumentDetailPage() {
     }).then((res) => { setDoc(res.data); setResolveOpen(false); }).catch((error) => toastApiError(error)).finally(() => setBusy(false));
   }
 
+  // Only uploaded replacements carry a file; older records print the page instead.
+  const fileUrl = doc?.detail.versions.find((version) => version.state === "CURRENT")?.url;
   useSetHeaderActions(
     doc ? (
       <div className="flex flex-wrap gap-2">
@@ -51,8 +77,9 @@ export function ComplianceDocumentDetailPage() {
           { id: "waive", label: "Waive with reason", onSelect: () => setWaiveOpen(true) },
           { id: "audit", label: "View audit trail", onSelect: () => document.getElementById("audit-trail")?.scrollIntoView({ behavior: "smooth" }) },
         ]} />
-        <DashboardToolbarButton onClick={() => window.print()}>Download</DashboardToolbarButton>
-        <DashboardToolbarButton disabled title="Not available yet">Replace</DashboardToolbarButton>
+        <DashboardToolbarButton onClick={() => (fileUrl ? window.open(assetUrl(fileUrl), "_blank", "noopener") : window.print())}>Download</DashboardToolbarButton>
+        <DashboardToolbarButton disabled={busy} onClick={() => fileRef.current?.click()}>Replace</DashboardToolbarButton>
+        <input ref={fileRef} type="file" accept=".pdf,image/*" hidden onChange={(event) => { const file = event.target.files?.[0]; if (file) void replace(file); }} />
         <DashboardToolbarButton variant="primary" disabled={!doc.mismatch || busy} onClick={() => setResolveOpen(true)}>Resolve WO mismatch</DashboardToolbarButton>
       </div>
     ) : null,

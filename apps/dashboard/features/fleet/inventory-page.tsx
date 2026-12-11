@@ -22,7 +22,7 @@ import {
 import { fleetApi, type FleetInventoryLine } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { fleetBadgeTone } from "./fleet-ui";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { BrandLoader } from "@/features/loading/brand-loader";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 const field =

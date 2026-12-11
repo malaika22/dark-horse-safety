@@ -4,7 +4,7 @@ import * as React from "react";
 import { DashboardDataTable, DashboardSearchInput, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { settingsApi, type RuleOverride } from "@/lib/settings-api";
 import { toastApiError } from "@/lib/toast";
-import { SettingsFrame, SettingsPanel } from "./settings-frame";
+import { SettingsFrame, SettingsPanel } from "./settings-frame";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 function statusClass(status: string) {

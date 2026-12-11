@@ -37,7 +37,7 @@ import {
   ResolveGpsModal,
   ResolveLockedEntryModal,
   type ResolveKind,
-} from "@/features/hr/payroll-resolve-modals";
+} from "@/features/hr/payroll-resolve-modals";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 type SortKey = "name" | "gross" | "total" | "status" | "rt";

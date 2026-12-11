@@ -31,7 +31,7 @@ import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import {
   OffboardingChecklistModal,
   TerminationConfirmModal,
-} from "@/features/hr/employee-offboarding-modals";
+} from "@/features/hr/employee-offboarding-modals";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 type SortKey = "name" | "code" | "role" | "status" | "hours";

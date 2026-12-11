@@ -19,7 +19,7 @@ import {
 import { fleetApi, type FleetKpiCell, type UnaccountedAsset } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { downloadCsv, fleetBadgeTone } from "./fleet-ui";
-import { OpsLoadFailedState, OpsLoadingListState } from "@/features/operations/operations-states";
+import { OpsLoadFailedState, OpsLoadingListState } from "@/features/operations/operations-states";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 const fieldClass =

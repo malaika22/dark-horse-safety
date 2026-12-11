@@ -25,7 +25,7 @@ import {
   ConfirmPayrollExportModal,
   ExportCreatedModal,
   ExportFailedModal,
-} from "@/features/hr/payroll-export-modals";
+} from "@/features/hr/payroll-export-modals";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 type ExportRow = {

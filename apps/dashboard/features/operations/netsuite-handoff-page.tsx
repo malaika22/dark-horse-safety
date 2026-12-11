@@ -28,7 +28,7 @@ import {
   OpsLoadingListState,
   OpsNothingReadyForNetsuiteState,
 } from "@/features/operations/operations-states";
-import { PoRequiredGateModal } from "@/features/operations/work-order-modals";
+import { PoRequiredGateModal } from "@/features/operations/work-order-modals";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 function exportTone(v?: string | null) {

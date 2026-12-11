@@ -51,7 +51,7 @@ import {
   TaskCreatedSuccessModal,
   type CreateTaskFormPayload,
 } from "./create-task-modals";
-import { TaskDetailsDrawer } from "./task-details-drawer";
+import { TaskDetailsDrawer } from "./task-details-drawer";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 type SalesFilters = {

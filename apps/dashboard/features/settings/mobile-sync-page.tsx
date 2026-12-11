@@ -11,7 +11,7 @@ import {
   type MobileSyncPage,
 } from "@/lib/settings-api";
 import { fieldClass, SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
-import { useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 const STATUS_OPTIONS = [
