@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardRowActionMenu, DashboardSearchInput, DashboardSelectField, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type HubReport, type HubSummary } from "@/lib/safety-records-api";
-import { toastApiError, toastSuccess } from "@/lib/toast";
+import { toastApiError, toastSuccess } from "@/lib/toast";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 function tone(status: string): DashboardBadgeVariant {

@@ -4,7 +4,7 @@ import * as React from "react";
 import { cn, DashboardDataTable, DashboardMenuPopover, DashboardTablePrimaryCell, Dialog, DialogContent, SheetContent, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type AccessTeam, type AccessTeamInput, type AccessTeamsPage, type TeamProfile } from "@/lib/settings-api";
-import { AccessSectionLinks, fieldClass, SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
+import { AccessSectionLinks, fieldClass, SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 const SORTS = [

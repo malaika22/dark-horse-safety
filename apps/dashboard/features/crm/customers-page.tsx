@@ -43,7 +43,7 @@ import {
   CUSTOMERS_KPI_SHELL,
   CUSTOMERS_SORT_OPTIONS,
 } from "./crm-constants";
-import type { CustomerRow } from "./crm-types";
+import type { CustomerRow } from "./crm-types";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 const CUSTOMERS_DEFAULT_FILTERS: DashboardListFiltersState = {

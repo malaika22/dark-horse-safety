@@ -25,7 +25,7 @@ import {
 } from "@/lib/fleet-api";
 import { crmApi } from "@/lib/crm-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
+import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 function enforcementBadge(tone: string) {

@@ -18,7 +18,7 @@ import { fleetApi, type FleetAsset, type FleetKpiCell } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { BrandLoader } from "@/features/loading/brand-loader";
 import { fleetBadgeTone } from "./fleet-ui";
-import { AssetFiltersDrawer, EMPTY_ASSET_FILTERS, type AssetFilterState } from "./asset-filters";
+import { AssetFiltersDrawer, EMPTY_ASSET_FILTERS, type AssetFilterState } from "./asset-filters";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 function barColor(readiness: number) {

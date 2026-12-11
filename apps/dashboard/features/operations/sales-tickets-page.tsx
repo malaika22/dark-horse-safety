@@ -27,7 +27,7 @@ import {
 import {
   OpsLoadFailedState,
   OpsLoadingListState,
-} from "@/features/operations/operations-states";
+} from "@/features/operations/operations-states";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 const EMPTY_KPI: SalesTicketQueueKpi = {

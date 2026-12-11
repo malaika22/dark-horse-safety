@@ -21,7 +21,7 @@ import {
 } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type ComplianceDoc } from "@/lib/safety-records-api";
-import { toastApiError } from "@/lib/toast";
+import { toastApiError } from "@/lib/toast";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 const SORTS = [

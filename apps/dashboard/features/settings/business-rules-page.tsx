@@ -12,7 +12,7 @@ import {
 } from "@dark-horse-safety/ui";
 import { settingsApi, type BusinessRule } from "@/lib/settings-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { SettingsFrame, SettingsPanel } from "./settings-frame";
+import { SettingsFrame, SettingsPanel } from "./settings-frame";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 export function BusinessRulesPage() {

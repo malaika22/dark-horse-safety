@@ -35,7 +35,7 @@ import {
 } from "@/features/app-shell/header-actions-context";
 import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
 import { OpsWorkOrdersEmptyState } from "@/features/operations/operations-states";
-import { CloseRuleModal, CancelWorkOrderModal } from "@/features/operations/work-order-modals";
+import { CloseRuleModal, CancelWorkOrderModal } from "@/features/operations/work-order-modals";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 const STATUS_API: Record<string, string> = {

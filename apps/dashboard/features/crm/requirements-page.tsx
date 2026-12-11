@@ -39,7 +39,7 @@ import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
 import { CrmListEmptyState } from "@/features/crm/crm-states";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { REQUIREMENTS_KPI_SHELL, REQUIREMENTS_SORT_OPTIONS } from "./crm-constants";
-import type { RequirementRow } from "./crm-types";
+import type { RequirementRow } from "./crm-types";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 type AffectedTech = {

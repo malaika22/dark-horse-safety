@@ -41,7 +41,7 @@ import { CrmListEmptyState } from "@/features/crm/crm-states";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { CrmHistoryModal, CrmPromptFieldsModal } from "./crm-action-modals";
 import { PRICING_KPI_SHELL, PRICING_SORT_OPTIONS } from "./crm-constants";
-import type { PricingRuleRow } from "./crm-types";
+import type { PricingRuleRow } from "./crm-types";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 type PricingFilters = {

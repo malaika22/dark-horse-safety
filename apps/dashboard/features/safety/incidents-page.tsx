@@ -22,7 +22,7 @@ import {
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type IncidentRecord } from "@/lib/safety-records-api";
 import { LogIncidentDialog } from "./log-incident-dialog";
-import { toastApiError } from "@/lib/toast";
+import { toastApiError } from "@/lib/toast";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 const SORTS = [

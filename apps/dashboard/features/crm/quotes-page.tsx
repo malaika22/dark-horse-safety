@@ -56,7 +56,7 @@ import {
 import type {
   CrmQuoteConvertEligibility,
   CrmQuoteConvertResult,
-} from "@/lib/crm-api";
+} from "@/lib/crm-api";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 function mergeJobTypeOptions(

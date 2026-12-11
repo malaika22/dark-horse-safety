@@ -40,7 +40,7 @@ import {
   type RouteMapSite,
   type RouteRuleActions,
   type RouteViewMode,
-} from "./route-rules-gps-panels";
+} from "./route-rules-gps-panels";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 type RouteFilters = {

@@ -18,7 +18,7 @@ import {
 import { fleetApi, type FleetPlaceCard } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { BrandLoader } from "@/features/loading/brand-loader";
-import { downloadCsv } from "./fleet-ui";
+import { downloadCsv } from "./fleet-ui";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 type Tab = "TRUCKS" | "LOCATIONS" | "ALL";

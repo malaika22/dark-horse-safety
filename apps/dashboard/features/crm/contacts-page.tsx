@@ -41,7 +41,7 @@ import {
   CONTACTS_KPI_SHELL,
   CONTACTS_SORT_OPTIONS,
 } from "./crm-constants";
-import type { ContactRow } from "./crm-types";
+import type { ContactRow } from "./crm-types";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 /* ── filter state ── */
