@@ -22,6 +22,7 @@ import {
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type SafetyPolicy } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
+import { SafetyFormModal, type SafetyFormField } from "@/features/safety/safety-form-modal";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 const SORTS = [
@@ -37,6 +38,12 @@ function categoryTone(category: string): DashboardBadgeVariant {
   if (category === "CONFINED SPACE" || category === "VEHICLE SAFETY") return "operations";
   return "success";
 }
+
+const POLICY_FIELDS: SafetyFormField[] = [
+  { name: "name", label: "Policy name", required: true },
+  { name: "category", label: "Category" },
+  { name: "owner", label: "Owner" },
+];
 
 export function SafetyPoliciesPage() {
   const router = useRouter();
@@ -69,11 +76,22 @@ export function SafetyPoliciesPage() {
 
   React.useEffect(() => { load(); }, [load]);
 
+  const [newOpen, setNewOpen] = React.useState(false);
   useSetHeaderActions(
     <div className="flex gap-2">
       <DashboardToolbarButton onClick={() => exportCsv(rows)}>Export</DashboardToolbarButton>
-      <DashboardToolbarButton variant="primary" disabled title="Not available yet">New policy</DashboardToolbarButton>
+      <DashboardToolbarButton variant="primary" onClick={() => setNewOpen(true)}>New policy</DashboardToolbarButton>
+      <SafetyFormModal
+        open={newOpen}
+        onClose={() => setNewOpen(false)}
+        title="New policy"
+        submitLabel="Create draft"
+        fields={POLICY_FIELDS}
+        onSubmit={(v) => safetyRecordsApi.createPolicy({ name: v.name, category: v.category, owner: v.owner }).then((res) => router.push(`/safety/policies/${encodeURIComponent(res.data.id)}`))}
+      />
     </div>,
+    // rows: Export used to capture the empty first-render list.
+    [rows, newOpen],
   );
 
   const columns: DashboardDataTableColumn<SafetyPolicy>[] = [

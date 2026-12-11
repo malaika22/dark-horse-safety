@@ -17,6 +17,7 @@ import {
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type BbsRecord } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
+import { SafetyFormModal, type SafetyFormField } from "@/features/safety/safety-form-modal";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 const SORTS = [
@@ -35,6 +36,16 @@ const VIEWS = [
   { id: "behavior", label: "By behaviour category" },
 ];
 
+const OBSERVATION_FIELDS: SafetyFormField[] = [
+  { name: "technician", label: "Technician observed", required: true },
+  { name: "behavior", label: "Behavior observed", type: "textarea", required: true },
+  { name: "atRisk", label: "At-risk behavior", type: "checkbox" },
+  { name: "observer", label: "Observer" },
+  { name: "truck", label: "Truck" },
+  { name: "well", label: "Well / site" },
+  { name: "comment", label: "Comment", type: "textarea" },
+];
+
 export function BbsPage() {
   const router = useRouter();
   const [query, setQuery] = useUrlSearch();
@@ -47,10 +58,22 @@ export function BbsPage() {
   const [rows, setRows] = React.useState<BbsRecord[]>([]);
   const [summary, setSummary] = React.useState({ thisWeek: 0, safe: 0, atRisk: 0, retrains: 0, closed: 0, thisWeekMeta: "", safeMeta: "", atRiskMeta: "", retrainsMeta: "", closedMeta: "" });
 
+  const [newOpen, setNewOpen] = React.useState(false);
   useSetHeaderActions(
-    <DashboardToolbarButton variant="primary" disabled title="Not available yet">
-      Log observation
-    </DashboardToolbarButton>,
+    <>
+      <DashboardToolbarButton variant="primary" onClick={() => setNewOpen(true)}>
+        Log observation
+      </DashboardToolbarButton>
+      <SafetyFormModal
+        open={newOpen}
+        onClose={() => setNewOpen(false)}
+        title="Log observation"
+        submitLabel="Log observation"
+        fields={OBSERVATION_FIELDS}
+        onSubmit={(v) => safetyRecordsApi.createObservation({ technician: v.technician, behavior: v.behavior, observer: v.observer, truck: v.truck, well: v.well, atRisk: v.atRisk === "true", comment: v.comment }).then((res) => router.push(`/safety/bbs/${encodeURIComponent(res.data.id)}`))}
+      />
+    </>,
+    [newOpen],
   );
 
   React.useEffect(() => {

@@ -45,7 +45,7 @@ export function BbsDetailPage() {
             { id: "pdf", label: "Export PDF", onSelect: () => window.print() },
           ]}
         />
-        <DashboardToolbarButton disabled title="Not available yet">Close observation</DashboardToolbarButton>
+        <DashboardToolbarButton disabled={row.closed} onClick={() => safetyRecordsApi.closeObservation(row.id).then((res) => setRow(res.data)).catch((error) => toastApiError(error))}>{row.closed ? "Closed" : "Close observation"}</DashboardToolbarButton>
         <DashboardToolbarButton onClick={() => follow("RETRAIN")}>Create training assignment</DashboardToolbarButton>
         <DashboardToolbarButton variant="primary" onClick={() => follow("COACHING")}>Assign coaching</DashboardToolbarButton>
       </div>
