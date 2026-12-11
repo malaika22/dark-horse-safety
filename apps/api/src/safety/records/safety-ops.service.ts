@@ -8,10 +8,12 @@ import {
   safetyDashboardSeed,
   talkSeed,
   type AuditRecord,
+  type ToolboxTalk,
 } from './safety-ops.data';
 import { permitSeed, type PermitRecord } from './permits.data';
 import { handoffAudits, handoffPermits } from './handoff-safety.loader';
 import { registerArray, registerMap, registerObject } from './safety-store';
+import { dayLabel, isoDate, nextId, required } from './safety-input';
 
 let actions = correctiveSeed();
 let permits = [...permitSeed(), ...handoffPermits()];
@@ -239,6 +241,53 @@ export class SafetyOpsService {
       summary: { month: talks.length, rate: Math.round((signed / expected) * 100), signed, expected, topics: 5, missing: talks.filter((row) => row.missing).length, absences: talks.filter((row) => row.absences > 0).length, operator: talks.filter((row) => row.requiredByOperator).length, packet: talks.filter((row) => row.inPacket).length },
       items,
     };
+  }
+
+  createAudit(body: { name?: string; type?: string; auditor?: string; date?: string; scope?: string }) {
+    const name = required(body.name, 'Audit name');
+    const date = isoDate(body.date);
+    const row: AuditRecord = {
+      id: nextId('AUD-', audits.map((item) => item.id), 1000),
+      name: name.toUpperCase(),
+      type: (body.type?.trim() || 'INTERNAL').toUpperCase(),
+      auditor: (body.auditor?.trim() || '—').toUpperCase(),
+      date: dayLabel(date),
+      dateOn: date,
+      scope: (body.scope?.trim() || 'ALL OPS').toUpperCase(),
+      findings: 0,
+      open: 0,
+      status: 'OPEN',
+      overdue: false,
+      items: [],
+    };
+    audits.unshift(row);
+    return row;
+  }
+
+  createTalk(body: { topic?: string; date?: string; location?: string; facilitator?: string; expected?: number }) {
+    const topic = required(body.topic, 'Topic');
+    const date = isoDate(body.date);
+    const expected = Math.max(0, Math.min(500, Math.floor(Number(body.expected) || 0)));
+    const row: ToolboxTalk = {
+      id: nextId(`TT-${date.slice(0, 4)}-`, talks.map((item) => item.id), 0, 4),
+      date: dayLabel(date),
+      dateOn: date,
+      topic: topic.toUpperCase(),
+      location: (body.location?.trim() || '—').toUpperCase(),
+      facilitator: (body.facilitator?.trim() || '—').toUpperCase(),
+      signed: 0,
+      expected,
+      status: 'SCHEDULED',
+      missing: false,
+      absences: 0,
+      requiredByOperator: false,
+      inPacket: false,
+      agenda: [],
+      notes: '',
+      attendance: [],
+    };
+    talks.unshift(row);
+    return row;
   }
 
   talk(id: string) {
