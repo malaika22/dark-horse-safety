@@ -47,6 +47,17 @@ registerObject('root-cause', () => root, (value) => (root = value));
 registerMap('incident-note', () => notes);
 registerObject('report-catalogue', () => reportCatalogue, (value) => (reportCatalogue = value));
 
+const LEGACY_REPORT_IDS: Record<string, string> = {
+  payroll: 'RPT-01',
+  billing: 'RPT-02',
+  'bbs-report': 'RPT-09',
+  trir: 'RPT-10',
+  docs: 'RPT-03',
+  ops: 'RPT-04',
+  hours: 'RPT-06',
+  fleet: 'RPT-07',
+};
+
 function text(value: string | null | undefined) {
   return (value ?? '').toLowerCase();
 }
@@ -420,23 +431,27 @@ export class SafetyOpsService {
   }
 
   reports() {
-    if (reportCatalogue) return reportCatalogue;
+    if (reportCatalogue) {
+      // Catalogues saved before the rows used report-hub ids link to reports that don't exist.
+      for (const row of reportCatalogue.groups.flatMap((group) => group.rows)) row.id = LEGACY_REPORT_IDS[row.id] ?? row.id;
+      return reportCatalogue;
+    }
     reportCatalogue = {
       summary: { catalogue: 8, groups: 3, delivered: 5, due: 2, failed: 1 },
       groups: [
         { name: 'PAYROLL & BILLING', rows: [
-          { id: 'payroll', name: 'PAYROLL-READY', cadence: 'BI-WEEKLY', lastRun: 'MAY 31', to: 'ADP ENTRY', status: 'DELIVERED' },
-          { id: 'billing', name: 'BILLING RECONCILIATION', cadence: 'WEEKLY', lastRun: 'JUN 10', to: 'FINANCE', status: 'DELIVERED' },
+          { id: 'RPT-01', name: 'PAYROLL-READY', cadence: 'BI-WEEKLY', lastRun: 'MAY 31', to: 'ADP ENTRY', status: 'DELIVERED' },
+          { id: 'RPT-02', name: 'BILLING RECONCILIATION', cadence: 'WEEKLY', lastRun: 'JUN 10', to: 'FINANCE', status: 'DELIVERED' },
         ] },
         { name: 'COMPLIANCE · EXTERNAL SUBMISSION', rows: [
-          { id: 'bbs-report', name: 'SAFETY OBSERVATION (BBS)', cadence: 'MONTHLY', lastRun: 'NEVER', to: 'ISN · VERIFORCE', status: 'DUE JUL 5' },
-          { id: 'trir', name: 'SAFETY STATISTICS · TRIR', cadence: 'QUARTERLY', lastRun: 'NEVER', to: 'ISN · VERIFORCE', status: 'NOT BUILT' },
-          { id: 'docs', name: 'COMPLIANCE DOCUMENTS', cadence: 'MONTHLY', lastRun: 'JUN 13', to: 'INTERNAL', status: 'FAILED' },
+          { id: 'RPT-09', name: 'SAFETY OBSERVATION (BBS)', cadence: 'MONTHLY', lastRun: 'NEVER', to: 'ISN · VERIFORCE', status: 'DUE JUL 5' },
+          { id: 'RPT-10', name: 'SAFETY STATISTICS · TRIR', cadence: 'QUARTERLY', lastRun: 'NEVER', to: 'ISN · VERIFORCE', status: 'NOT BUILT' },
+          { id: 'RPT-03', name: 'COMPLIANCE DOCUMENTS', cadence: 'MONTHLY', lastRun: 'JUN 13', to: 'INTERNAL', status: 'FAILED' },
         ] },
         { name: 'OPERATIONS & PEOPLE', rows: [
-          { id: 'ops', name: 'OPERATIONAL SUMMARY', cadence: 'DAILY', lastRun: 'JUN 13', to: 'LEADERSHIP', status: 'DELIVERED' },
-          { id: 'hours', name: 'EMPLOYEE HOURS', cadence: 'BI-WEEKLY', lastRun: 'MAY 31', to: 'HR', status: 'DELIVERED' },
-          { id: 'fleet', name: 'FLEET READINESS', cadence: 'WEEKLY', lastRun: 'JUN 13', to: 'FLEET OPS', status: 'DELIVERED' },
+          { id: 'RPT-04', name: 'OPERATIONAL SUMMARY', cadence: 'DAILY', lastRun: 'JUN 13', to: 'LEADERSHIP', status: 'DELIVERED' },
+          { id: 'RPT-06', name: 'EMPLOYEE HOURS', cadence: 'BI-WEEKLY', lastRun: 'MAY 31', to: 'HR', status: 'DELIVERED' },
+          { id: 'RPT-07', name: 'FLEET READINESS', cadence: 'WEEKLY', lastRun: 'JUN 13', to: 'FLEET OPS', status: 'DELIVERED' },
         ] },
       ],
       attention: [
