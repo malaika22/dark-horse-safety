@@ -148,6 +148,32 @@ export function DashboardDataTable<T>({
   // Rows slide/fade when filtered, sorted, added or removed.
   const [bodyRef] = useAutoAnimate<HTMLTableSectionElement>({ duration: 180 });
 
+  // Show scroll arrows when columns run past either edge.
+  const scrollRef = React.useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = React.useState({ left: false, right: false });
+  React.useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const update = () => {
+      const left = el.scrollLeft > 1;
+      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      setEdges((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    return () => {
+      el.removeEventListener("scroll", update);
+      observer.disconnect();
+    };
+  }, []);
+  const scrollSideways = (direction: 1 | -1) => {
+    const el = scrollRef.current;
+    el?.scrollBy({ left: direction * el.clientWidth * 0.8, behavior: "smooth" });
+  };
+
   function toggleAll(checked: boolean) {
     if (!onSelectedIdsChange) return;
     if (checked) {
@@ -173,7 +199,20 @@ export function DashboardDataTable<T>({
         className,
       )}
     >
-      <div className="overflow-x-auto [-ms-overflow-style:auto] [scrollbar-width:thin]">
+      <div className="relative">
+      {edges.left ? (
+        <>
+          <div aria-hidden className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 bg-gradient-to-r from-panel to-transparent" />
+          <ScrollArrow direction={-1} onClick={() => scrollSideways(-1)} />
+        </>
+      ) : null}
+      {edges.right ? (
+        <>
+          <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 bg-gradient-to-l from-panel to-transparent" />
+          <ScrollArrow direction={1} onClick={() => scrollSideways(1)} />
+        </>
+      ) : null}
+      <div ref={scrollRef} className="overflow-x-auto [-ms-overflow-style:auto] [scrollbar-width:thin]">
         <table
           className={cn(
             "dashboard-data-table border-collapse text-left",
@@ -290,7 +329,26 @@ export function DashboardDataTable<T>({
           </tbody>
         </table>
       </div>
+      </div>
     </div>
+  );
+}
+
+function ScrollArrow({ direction, onClick }: { direction: 1 | -1; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={direction === 1 ? "Scroll table right" : "Scroll table left"}
+      className={cn(
+        "absolute top-1 z-20 flex h-7 w-7 items-center justify-center rounded-full border-[0.5px] border-[#3F3F46] bg-[#18181B] text-[#E4E4E7] shadow-md hover:bg-[#27272A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E4E4E7]",
+        direction === 1 ? "right-1.5" : "left-1.5",
+      )}
+    >
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden className={direction === -1 ? "rotate-180" : undefined}>
+        <path d="M9 6l6 6-6 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </button>
   );
 }
 
