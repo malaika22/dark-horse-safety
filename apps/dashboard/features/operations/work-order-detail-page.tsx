@@ -116,10 +116,6 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
     }
   }
 
-  async function syncNetsuite() {
-    toastSuccess("NetSuite sync queued");
-  }
-
   return (
     <OpsDetailStateGate
       loading={loading}
@@ -170,15 +166,21 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
-              <DashboardToolbarButton onClick={() => void syncNetsuite()}>
-                Sync NetSuite
+              <DashboardToolbarButton
+                onClick={() =>
+                  router.push(`/operations/netsuite?q=${encodeURIComponent(packet.code)}`)
+                }
+              >
+                View in NetSuite queue
               </DashboardToolbarButton>
               <DashboardToolbarButton onClick={() => void reload()}>
                 Sync Work Order
               </DashboardToolbarButton>
               {packet.salesTickets[0] ? (
                 <DashboardToolbarButton
-                  onClick={() => router.push("/operations/sales-tickets")}
+                  onClick={() =>
+                    router.push(`/operations/sales-tickets/${packet.salesTickets[0].id}`)
+                  }
                 >
                   View Linked Ticket
                 </DashboardToolbarButton>

@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import {
   DashboardDataTable,
+  DashboardPagination,
   DashboardSearchInput,
   DashboardStatCell,
   DashboardStatGrid,
@@ -83,6 +84,8 @@ export function NetsuiteHandoffPage() {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [items, setItems] = React.useState<NetsuiteHandoffItem[]>([]);
+  const [page, setPage] = React.useState(1);
+  const [pageSize, setPageSize] = React.useState(50);
   const [kpi, setKpi] = React.useState<NetsuiteKpi>(EMPTY_KPI);
   const [q, setQ] = useUrlSearch();
   const [status, setStatus] = React.useState("");
@@ -187,6 +190,9 @@ export function NetsuiteHandoffPage() {
       : matched.reverse();
     return sortDir === "asc" ? asc : asc.reverse();
   }, [items, q, status, sortField, sortDir]);
+
+  // The queue holds thousands of tickets; drawing them all froze the page.
+  const safePage = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)));
 
   const columns = React.useMemo<
     DashboardDataTableColumn<NetsuiteHandoffItem>[]
@@ -439,8 +445,18 @@ export function NetsuiteHandoffPage() {
 
       <DashboardDataTable
         columns={columns}
-        rows={filtered}
+        rows={filtered.slice((safePage - 1) * pageSize, safePage * pageSize)}
         getRowId={(r) => r.id}
+      />
+      <DashboardPagination
+        page={safePage}
+        pageSize={pageSize}
+        total={filtered.length}
+        onPageChange={setPage}
+        onPageSizeChange={(size) => {
+          setPageSize(size);
+          setPage(1);
+        }}
       />
 
       <PoRequiredGateModal
