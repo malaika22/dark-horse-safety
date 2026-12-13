@@ -6,6 +6,8 @@ import { SafetyOpsService } from './safety-ops.service';
 import { SafetyRecordsService, type IncidentReportBody } from './safety-records.service';
 import { ReportsHubService } from './reports-hub.service';
 import { SafetySaveInterceptor } from './safety-save.interceptor';
+import { PrismaService } from '../../prisma/prisma.service';
+import { actorLabel } from './safety-input';
 
 @ApiTags('safety-records')
 @ApiBearerAuth()
@@ -17,7 +19,14 @@ export class SafetyRecordsController {
     private readonly service: SafetyRecordsService,
     private readonly ops: SafetyOpsService,
     private readonly hub: ReportsHubService,
+    private readonly prisma: PrismaService,
   ) {}
+
+  /** The signed-in user as the safety screens show people ("R. CRAWFORD"). */
+  private async actor(user: AuthUser) {
+    const row = await this.prisma.user.findUnique({ where: { id: user.id }, select: { firstName: true, lastName: true } });
+    return actorLabel(row?.firstName, row?.lastName, user.email);
+  }
 
   @Get('reports-hub')
   reportsHub(@Query() query: Record<string, string | undefined>) {
@@ -35,8 +44,8 @@ export class SafetyRecordsController {
   }
 
   @Post('reports-hub/custom')
-  saveCustomReport(@Body() body: { name?: string; category?: string; base?: string }) {
-    return { data: this.hub.saveCustom(body) };
+  async saveCustomReport(@CurrentUser() user: AuthUser, @Body() body: { name?: string; category?: string; base?: string }) {
+    return { data: this.hub.saveCustom(body, await this.actor(user)) };
   }
 
   @Get('reports-hub/:id')
@@ -45,8 +54,8 @@ export class SafetyRecordsController {
   }
 
   @Post('reports-hub/:id/run')
-  runHubReport(@Param('id') id: string) {
-    return { data: this.hub.generate(id) };
+  async runHubReport(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return { data: this.hub.generate(id, await this.actor(user)) };
   }
 
   @Post('reports-hub/:id/schedule')
@@ -70,13 +79,13 @@ export class SafetyRecordsController {
   }
 
   @Post('permits/:id/approve')
-  approvePermit(@Param('id') id: string) {
-    return { data: this.ops.approvePermit(id) };
+  async approvePermit(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return { data: this.ops.approvePermit(id, await this.actor(user)) };
   }
 
   @Post('permits/:id/reject')
-  rejectPermit(@Param('id') id: string, @Body() body: { reason?: string }) {
-    return { data: this.ops.rejectPermit(id, body.reason ?? '') };
+  async rejectPermit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { reason?: string }) {
+    return { data: this.ops.rejectPermit(id, body.reason ?? '', await this.actor(user)) };
   }
 
   @Post('permits/:id/return')
@@ -90,8 +99,8 @@ export class SafetyRecordsController {
   }
 
   @Post('permits/:id/override')
-  overridePermit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { reason?: string }) {
-    return { data: this.ops.overridePermit(id, body.reason ?? '', user.role) };
+  async overridePermit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { reason?: string }) {
+    return { data: this.ops.overridePermit(id, body.reason ?? '', user.role, await this.actor(user)) };
   }
 
   @Get('report-catalogue')
@@ -145,7 +154,7 @@ export class SafetyRecordsController {
   }
 
   @Post('corrective-actions')
-  createAction(@Body() body: { description?: string; owner?: string; source?: string; sourceRef?: string }) {
+  createAction(@Body() body: { description?: string; owner?: string; source?: string; sourceRef?: string; due?: string }) {
     return { data: this.ops.createAction(body) };
   }
 

@@ -21,6 +21,7 @@ import {
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type ActionSummary, type CorrectiveAction } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
+import { SafetyFormModal, type SafetyFormField } from "@/features/safety/safety-form-modal";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 const SORTS = [
@@ -30,6 +31,24 @@ const SORTS = [
   { id: "owner", label: "Owner" },
   { id: "source", label: "Source" },
 ];
+
+const SOURCES = ["INCIDENT", "BBS", "INSPECTION", "AUDIT", "CUSTOMER", "INTERNAL"];
+
+const ACTION_FIELDS: SafetyFormField[] = [
+  { name: "description", label: "Description", type: "textarea", required: true },
+  { name: "owner", label: "Owner" },
+  { name: "due", label: "Due date", type: "date" },
+  { name: "source", label: "Source", type: "select", initial: "INTERNAL", options: SOURCES.map((value) => ({ value, label: value })) },
+  { name: "sourceRef", label: "Source record (e.g. incident or BBS number)" },
+];
+
+/** Detail page for the record an action came from, when that kind has one. */
+function sourceHref(row: CorrectiveAction) {
+  const ref = encodeURIComponent(row.sourceRef);
+  if (row.source === "INCIDENT") return `/safety/incidents/${ref}`;
+  if (row.source === "BBS") return `/safety/bbs/${ref}`;
+  return null;
+}
 
 function tone(value: string): DashboardBadgeVariant {
   const text = value.toUpperCase();
@@ -49,6 +68,7 @@ export function CorrectiveActionsPage() {
   const [chip, setChip] = React.useState("");
   const [view, setView] = React.useState("");
   const [open, setOpen] = React.useState(false);
+  const [newOpen, setNewOpen] = React.useState(false);
   const [draft, setDraft] = React.useState({ source: "", status: "", owner: "", verify: "" });
   const [applied, setApplied] = React.useState(draft);
 
@@ -62,9 +82,17 @@ export function CorrectiveActionsPage() {
   useSetHeaderActions(
     <div className="flex gap-2">
       <DashboardExportMenu items={[{ id: "pdf", label: "Export as PDF", onSelect: () => window.print() }]} />
-      <DashboardToolbarButton variant="primary" onClick={() => safetyRecordsApi.createAction({ description: "NEW CORRECTIVE ACTION", source: "INCIDENT", sourceRef: "INC-4403" }).then(() => load()).catch((error) => toastApiError(error))}>New corrective action</DashboardToolbarButton>
+      <DashboardToolbarButton variant="primary" onClick={() => setNewOpen(true)}>New corrective action</DashboardToolbarButton>
+      <SafetyFormModal
+        open={newOpen}
+        onClose={() => setNewOpen(false)}
+        title="New corrective action"
+        submitLabel="Create action"
+        fields={ACTION_FIELDS}
+        onSubmit={(v) => safetyRecordsApi.createAction({ description: v.description, owner: v.owner, due: v.due || undefined, source: v.source, sourceRef: v.sourceRef }).then((res) => router.push(`/safety/corrective-actions/${encodeURIComponent(res.data.id)}`))}
+      />
     </div>,
-    [load],
+    [newOpen, router],
   );
 
   const columns: DashboardDataTableColumn<CorrectiveAction>[] = [
@@ -84,7 +112,7 @@ export function CorrectiveActionsPage() {
         { id: "extend", label: "Extend due date", onSelect: () => safetyRecordsApi.extendAction(row.id).then(() => load()).catch((error) => toastApiError(error)) },
         { id: "complete", label: "Mark complete", onSelect: () => safetyRecordsApi.completeAction(row.id).then(() => load()).catch((error) => toastApiError(error)) },
         { id: "verify", label: "Verify closure", onSelect: () => router.push(`/safety/corrective-actions/${row.id}?verify=1`) },
-        { id: "source", label: "View source record", onSelect: () => router.push(row.source === "INCIDENT" ? "/safety/incidents/INC-4403" : row.source === "AUDIT" ? "/safety/audits/Q2-INTERNAL" : "/safety/bbs") },
+        ...(sourceHref(row) ? [{ id: "source", label: "View source record", onSelect: () => router.push(sourceHref(row)!) }] : []),
       ]} />
     ) },
   ];

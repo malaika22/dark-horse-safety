@@ -323,7 +323,7 @@ export const safetyRecordsApi = {
   reassignAction(id: string, owner: string) {
     return api.post<ApiData<CorrectiveAction>>(`/safety/corrective-actions/${id}/reassign`, { owner });
   },
-  createAction(body: { description: string; owner?: string; source?: string; sourceRef?: string }) {
+  createAction(body: { description: string; owner?: string; source?: string; sourceRef?: string; due?: string }) {
     return api.post<ApiData<CorrectiveAction>>("/safety/corrective-actions", body);
   },
   audits(params?: Record<string, string | undefined>) {

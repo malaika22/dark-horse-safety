@@ -20,7 +20,7 @@ import {
 } from './safety-library.data';
 import { handoffIncidents, handoffObservations } from './handoff-safety.loader';
 import { registerArray, registerMap } from './safety-store';
-import { dayLabel, isoDate, nextId, required } from './safety-input';
+import { dayLabel, isoDate, nextId, required, stamp, today } from './safety-input';
 import { isStoredUploadUrl } from '../../common/r2-media';
 
 export type IncidentReportBody = {
@@ -257,7 +257,7 @@ export class SafetyRecordsService {
       quote: body.statement?.trim() || 'STATEMENT RECORDED',
       meta: `${body.name?.trim() || 'WITNESS'} · STATEMENT ADDED`,
     });
-    row.detail.audit.unshift({ text: `WITNESS STATEMENT ADDED · ${body.name?.trim() || 'WITNESS'}`, meta: 'JUST NOW' });
+    row.detail.audit.unshift({ text: `WITNESS STATEMENT ADDED · ${body.name?.trim() || 'WITNESS'}`, meta: stamp() });
     return this.incident(id);
   }
 
@@ -271,7 +271,7 @@ export class SafetyRecordsService {
       meta: `${body.owner?.trim() || 'UNASSIGNED'} · OPEN`,
       status: 'OPEN',
     });
-    row.detail.audit.unshift({ text: `${code} OPENED`, meta: 'JUST NOW' });
+    row.detail.audit.unshift({ text: `${code} OPENED`, meta: stamp() });
     return this.incident(id);
   }
 
@@ -351,7 +351,7 @@ export class SafetyRecordsService {
           report: [],
           amendments: [],
         },
-        audit: [{ text: draft ? 'DRAFT SAVED' : 'INCIDENT REPORTED', meta: 'JUST NOW' }],
+        audit: [{ text: draft ? 'DRAFT SAVED' : 'INCIDENT REPORTED', meta: stamp() }],
       },
     };
     const index = incidents.findIndex((item) => item.id === id);
@@ -365,7 +365,7 @@ export class SafetyRecordsService {
     if (!row) throw new NotFoundException('Incident not found');
     row.status = 'CLOSED';
     row.open = false;
-    row.detail.audit.unshift({ text: 'INVESTIGATION CLOSED', meta: 'JUST NOW' });
+    row.detail.audit.unshift({ text: 'INVESTIGATION CLOSED', meta: stamp() });
     return this.incident(id);
   }
 
@@ -497,7 +497,7 @@ export class SafetyRecordsService {
     row.pendingAck = true;
     row.versions.unshift({
       version: row.version,
-      date: 'JUST PUBLISHED',
+      date: dayLabel(today()),
       state: 'PUBLISHED',
       ack: `0 / ${row.required} ACKNOWLEDGED`,
       owner: row.owner,
