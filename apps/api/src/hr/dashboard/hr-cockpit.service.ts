@@ -150,6 +150,14 @@ export class HrCockpitService {
       where: { expiryAt: { lte: in60 } },
     });
     const certRisk = new Set(expiring.map((c) => c.employeeId));
+    // BBS cards this cycle, by observer name (the imported cards carry names, not employee ids).
+    const fullOf = new Map([...employees, ...people].map((e) => [e.id, `${e.firstName.trim()} ${e.lastName.trim()}`.toUpperCase()]));
+    const bbsRows = await this.prisma.$queryRaw<Array<{ name: string; n: number }>>`
+      SELECT upper(trim(payload->>'observer')) AS name, count(*)::int AS n FROM "HandoffRecord"
+      WHERE dataset = 'bbs' AND payload->>'date' >= ${start.toISOString().slice(0, 10)} AND payload->>'date' <= ${end.toISOString().slice(0, 10)}
+      GROUP BY 1
+    `.catch((): Array<{ name: string; n: number }> => []);
+    const bbsBy = new Map(bbsRows.map((row) => [row.name, row.n]));
     const crew = [...byEmp.entries()]
       .sort((a, b) => b[1].h - a[1].h)
       .slice(0, 6)
@@ -161,6 +169,7 @@ export class HrCockpitService {
           hours: v.h,
           docs: `${v.sub} OF ${v.req}`,
           docsOk,
+          bbs: bbsBy.get(fullOf.get(id) ?? '') ?? 0,
           certs: certRisk.has(id) ? 'EXPIRING' : 'ALL CURRENT',
           bonus: status,
         };
