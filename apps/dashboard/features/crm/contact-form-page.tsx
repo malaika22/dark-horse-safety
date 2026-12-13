@@ -422,7 +422,8 @@ export function ContactFormPage({
         mobile: mobile.trim() || undefined,
         officePhone: officePhone.trim() || undefined,
         preferredMethod: preferredMethod || undefined,
-        isPrimary: true,
+        // Editing must not promote a contact to primary; only new contacts start as primary.
+        ...(isEdit ? {} : { isPrimary: true }),
         notes: notes.trim() || undefined,
         linkedIn: linkedIn.trim() || undefined,
         timeZone: timeZone || undefined,
