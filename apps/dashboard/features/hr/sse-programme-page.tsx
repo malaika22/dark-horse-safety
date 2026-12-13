@@ -11,6 +11,7 @@ import {
   cn,
 } from "@dark-horse-safety/ui";
 import { hrApi, type HrEmployee, type HrSseDashboard } from "@/lib/hr-api";
+import { downloadCsv } from "@/features/fleet/fleet-ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { BrandLoader } from "@/features/loading/brand-loader";
 import {
@@ -227,11 +228,22 @@ export function SseProgrammePage() {
     })();
   }, []);
 
+  // Pairings, evaluations and graduation status as one sheet for auditors.
+  const exportCompliance = React.useCallback(() => {
+    const w = dash.widgets;
+    downloadCsv("sse-compliance.csv", ["Section", "Item", "Status"], [
+      ...w.pairings.map((r) => ["Pairing", r.label, r.status]),
+      ...w.evaluationsDue.rows.map((r) => ["Evaluation due", r.label, r.status]),
+      ...w.mentorScorecard.map((r) => ["Mentor scorecard", r.label, r.status]),
+      ...w.graduation.map((r) => ["Graduation", r.name, r.label]),
+    ]);
+  }, [dash]);
+
   useSetHeaderActions(
     <div className="flex flex-wrap items-center gap-2">
       <DashboardToolbarButton
         leftIcon={<DocCheckIcon />}
-        disabled title="Not available yet"
+        onClick={exportCompliance}
       >
         Export Compliance
       </DashboardToolbarButton>
@@ -249,7 +261,7 @@ export function SseProgrammePage() {
         New Record
       </DashboardToolbarButton>
     </div>,
-    [openNew],
+    [openNew, exportCompliance],
   );
 
   async function savePairing() {
@@ -365,7 +377,7 @@ export function SseProgrammePage() {
               <DashboardToolbarButton
                 leftIcon={<GlobeIcon />}
                 className="w-full justify-center"
-                disabled title="Not available yet"
+                onClick={exportCompliance}
               >
                 Export Compliance
               </DashboardToolbarButton>

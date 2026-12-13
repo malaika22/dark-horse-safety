@@ -18,6 +18,7 @@ import {
   type HrTrainingDashboard,
   type HrTrainingRecord,
 } from "@/lib/hr-api";
+import { downloadCsv } from "@/features/fleet/fleet-ui";
 import { toastApiError } from "@/lib/toast";
 import { BrandLoader } from "@/features/loading/brand-loader";
 import {
@@ -246,11 +247,20 @@ export function TrainingPage() {
     router.push("/hr/training/new");
   }, [router]);
 
+  // Every training record on file, for auditors.
+  const exportCompliance = React.useCallback(() => {
+    downloadCsv(
+      "training-compliance.csv",
+      ["Employee", "Topic", "Code", "Date", "Mentor", "Score", "Verification", "Status", "Kind"],
+      dash.records.map((r) => [r.employee, r.topic, r.topicCode, r.date, r.mentor, r.score, r.verification, r.status, r.kind]),
+    );
+  }, [dash]);
+
   useSetHeaderActions(
     <div className="flex flex-wrap items-center gap-2">
       <DashboardToolbarButton
         leftIcon={<GlobeIcon />}
-        disabled title="Not available yet"
+        onClick={exportCompliance}
       >
         Export Compliance
       </DashboardToolbarButton>
@@ -268,7 +278,7 @@ export function TrainingPage() {
         New Record
       </DashboardToolbarButton>
     </div>,
-    [openNew],
+    [openNew, exportCompliance],
   );
 
   const records = React.useMemo(() => {
@@ -455,7 +465,7 @@ export function TrainingPage() {
               <DashboardToolbarButton
                 leftIcon={<GlobeIcon />}
                 className="w-full justify-center"
-                disabled title="Not available yet"
+                onClick={exportCompliance}
               >
                 Export Compliance
               </DashboardToolbarButton>
@@ -485,11 +495,6 @@ export function TrainingPage() {
             title="Certificate Documents"
             footer={
               <div className="flex flex-wrap gap-2">
-                <DashboardToolbarButton
-                  disabled title="Not available yet"
-                >
-                  Bulk Download for Audit
-                </DashboardToolbarButton>
                 <DashboardToolbarButton onClick={() => setCertOpen(true)}>
                   Add Certificate
                 </DashboardToolbarButton>
@@ -518,15 +523,6 @@ export function TrainingPage() {
         <div className="flex min-w-0 flex-col gap-4">
           <WidgetCard
             title="Certification Expiry"
-            footer={
-              <DashboardToolbarButton
-                leftIcon={<GlobeIcon />}
-                className="w-full justify-center"
-                disabled title="Not available yet"
-              >
-                View All Expiring
-              </DashboardToolbarButton>
-            }
           >
             {widgets.expiry.map((row) => (
               <WidgetRow

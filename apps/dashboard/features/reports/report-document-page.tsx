@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { DashboardBadge, DashboardToolbarButton, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
 import { safetyRecordsApi, type ReportDocument } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
+import { downloadCsv } from "@/features/fleet/fleet-ui";
 
 function tone(value?: string): DashboardBadgeVariant {
   if (value === "bad") return "error";
@@ -38,8 +39,7 @@ export function ReportDocumentPage() {
         <DashboardToolbarButton onClick={() => router.push("/reports")}>Back</DashboardToolbarButton>
         <div className="ml-auto flex gap-2">
           <DashboardToolbarButton variant="primary" onClick={() => window.print()}>Download PDF</DashboardToolbarButton>
-          <DashboardToolbarButton disabled title="Not available yet">Download Excel</DashboardToolbarButton>
-          <DashboardToolbarButton>Email</DashboardToolbarButton>
+          <DashboardToolbarButton onClick={() => downloadCsv(`${doc.code || doc.id}.csv`, doc.columns, doc.rows.map((line) => line.cells.map((cell) => cell.text)))}>Download CSV</DashboardToolbarButton>
           <DashboardToolbarButton onClick={() => window.print()}>Print</DashboardToolbarButton>
         </div>
       </div>

@@ -379,9 +379,6 @@ export function BillingReconciliationPage() {
           onDirectionChange={setSortDir}
           showDirectionInTrigger={false}
         />
-        <DashboardToolbarButton disabled title="Not available yet">
-          Mark Reviewed
-        </DashboardToolbarButton>
         <DashboardToolbarButton
           onClick={() =>
             downloadCsv(

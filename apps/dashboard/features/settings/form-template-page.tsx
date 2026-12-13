@@ -145,7 +145,6 @@ function Rules({ doc }: { doc: FormTemplateDetail }) {
       <div className="flex flex-wrap items-center gap-2">
         <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search rules, applies to or forms" className={`${fieldClass} max-w-xs`} />
         <span className="ml-auto font-sans text-[12px] uppercase text-[#71717B]">Sort: notice start (nearest)</span>
-        <button type="button" disabled title="Not available yet" className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">Marked reviewed</button>
         <button type="button" onClick={exportCsv} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">Export</button>
       </div>
       <div className="flex flex-wrap items-center gap-2">
