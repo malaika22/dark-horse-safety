@@ -66,7 +66,6 @@ function Section({
   return (
     <section className="rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] p-4 sm:p-5">
       <div className="mb-4 flex items-center gap-2">
-        <span className="text-[#71717B]">⚡</span>
         <h2 className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
           {title}
         </h2>
