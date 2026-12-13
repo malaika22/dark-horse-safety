@@ -357,7 +357,7 @@ export const safetyRecordsApi = {
     return api.get<ApiData<ReportDocument>>(`/safety/reports-hub/${id}${scope ? `?scope=${encodeURIComponent(scope)}` : ""}`);
   },
   reportRuns(params?: Record<string, string | undefined>) {
-    return api.get<ApiData<{ summary: { total: number; delivered: number; failed: number; cycle: number }; items: HubRun[]; total: number }>>(`/safety/reports-hub/runs${q(params)}`);
+    return api.get<ApiData<{ summary: { total: number; delivered: number; failed: number; generating: number }; items: HubRun[]; total: number }>>(`/safety/reports-hub/runs${q(params)}`);
   },
   reportRun(id: string) {
     return api.get<ApiData<ReportFailure>>(`/safety/reports-hub/runs/${id}`);
