@@ -90,6 +90,9 @@ export class ReportsHubService {
       kpis: [{ label: 'STATUS', value: hub.status }, { label: 'FORMAT', value: hub.format }],
       columns: ['FIELD', 'VALUE'],
       rows: [
+        ...(hub.base ? [{ cells: [{ text: 'BASED ON' }, { text: hub.base }] }] : []),
+        ...(hub.columns?.length ? [{ cells: [{ text: 'COLUMNS' }, { text: hub.columns.join(' · ') }] }] : []),
+        ...(hub.filters?.length ? [{ cells: [{ text: 'FILTERS' }, { text: hub.filters.join(' · ') }] }] : []),
         { cells: [{ text: 'GOES TO' }, { text: hub.goesTo }] },
         { cells: [{ text: 'RECIPIENTS' }, { text: hub.recipients.join(' · ') || 'NONE' }] },
       ],
@@ -159,7 +162,7 @@ export class ReportsHubService {
     return hub;
   }
 
-  saveCustom(body: { name?: string; category?: string; base?: string }, actor: string) {
+  saveCustom(body: { name?: string; category?: string; base?: string; columns?: string[]; filters?: string[]; access?: string }, actor: string) {
     const id = `RPT-${30 + catalogue.length}`;
     const created: HubReport = {
       id,
@@ -168,10 +171,13 @@ export class ReportsHubService {
       cadence: 'ON DEMAND',
       lastRun: 'NEVER',
       nextRun: '—',
-      goesTo: 'ADMIN ONLY',
+      goesTo: body.access || 'ADMIN ONLY',
       format: 'CSV',
       status: 'DRAFT',
       recipients: [actor],
+      base: body.base,
+      columns: Array.isArray(body.columns) ? body.columns.map(String) : undefined,
+      filters: Array.isArray(body.filters) ? body.filters.map(String) : undefined,
     };
     catalogue = [created, ...catalogue];
     return created;
