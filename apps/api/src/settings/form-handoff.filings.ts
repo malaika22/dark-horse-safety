@@ -373,6 +373,55 @@ export async function handoffFilingsFor(prisma: PrismaService, templateId: strin
   }
 }
 
+/** Top-level handoff datasets: where a template's filings live and which payload key is the form number. */
+const RECORD_SOURCES: Record<string, { dataset: string; key: string }> = {
+  'gas-sampling': { dataset: 'air_report', key: 'report_id' },
+  'noise-exposure': { dataset: 'air_report', key: 'report_id' },
+  'fire-extinguisher': { dataset: 'equipment_inspection', key: 'inspection_id' },
+  'rig-inspection': { dataset: 'equipment_inspection', key: 'inspection_id' },
+  'customer-equipment': { dataset: 'equipment_inspection', key: 'inspection_id' },
+  'bbs-stop-card': { dataset: 'bbs', key: 'observation_id' },
+  'incident-investigation': { dataset: 'incident', key: 'incident_id' },
+};
+
+/**
+ * A filing listed on a template's Submissions tab, found by its form number, plus the raw
+ * record when the form is a top-level handoff row. Null when no template lists that number.
+ */
+export async function handoffFilingByNumber(prisma: PrismaService, number: string) {
+  const formNumber = number.trim().toUpperCase();
+  if (!formNumber) return null;
+  // Same cached lists the Submissions tab shows, so every row there resolves.
+  const seeds = await Promise.all(Object.keys(ROW_QUERIES).map(async (templateId) => ({ templateId, seed: await handoffFilingsFor(prisma, templateId) })));
+  for (const { templateId, seed } of seeds) {
+    const filing = seed?.filings.find((row) => row.formNumber === formNumber);
+    if (!filing) continue;
+    const source = RECORD_SOURCES[templateId];
+    let payload: Record<string, unknown> | null = null;
+    if (source) {
+      try {
+        const rows = await prisma.$queryRaw<Array<{ payload: unknown }>>`
+          SELECT payload FROM "HandoffRecord"
+          WHERE dataset = ${source.dataset} AND upper(trim(payload->>${source.key})) = ${formNumber}
+          LIMIT 1
+        `;
+        // Drop import bookkeeping (source file, raw copies, form version) and blank answers.
+        payload = rows[0]
+          ? Object.fromEntries(
+              Object.entries(asRecordPayload(rows[0].payload)).filter(
+                ([key, value]) => !/^source_|_raw$|^form_version$/.test(key) && (typeof value === 'string' ? value.trim() !== '' : value != null),
+              ),
+            )
+          : null;
+      } catch {
+        payload = null;
+      }
+    }
+    return { templateId, filing, payload };
+  }
+  return null;
+}
+
 export type HandoffJobKind = 'JSA' | 'PTW' | 'BBS' | 'AIR' | 'NOISE' | 'FIRE' | 'RIG' | 'CUSTOMER_EQUIPMENT' | 'SALES';
 
 export type HandoffJobFiling = {
