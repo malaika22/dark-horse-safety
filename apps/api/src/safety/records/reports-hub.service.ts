@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { failureDetail, hubSeed, reportDocument, runSeed, type HubReport, type HubRun } from './reports-hub.data';
 import { handoffReportDocument } from './reports-handoff.loader';
 import { registerArray } from './safety-store';
+import { dayLabel, stamp, today } from './safety-input';
 
 let catalogue = hubSeed();
 let runs = runSeed();
@@ -102,17 +103,17 @@ export class ReportsHubService {
     return { ...failureDetail, id: row.id, title: `REPORT RUN · ${row.reportId} · ${row.report}`, meta: `${row.status} · ${row.date} · ${row.time}` };
   }
 
-  generate(id: string) {
+  generate(id: string, actor: string) {
     const hub = this.find(id);
-    hub.lastRun = 'JUN 13';
+    hub.lastRun = dayLabel(today());
     const created: HubRun = {
       id: `RUN-${Date.now()}`,
-      date: 'JUN 13',
-      time: 'NOW',
+      date: hub.lastRun,
+      time: stamp().split(', ')[1],
       report: hub.name,
       reportId: hub.id,
       period: 'CURRENT',
-      triggeredBy: 'MANUAL · R. CROWFORD',
+      triggeredBy: `MANUAL · ${actor}`,
       format: hub.format,
       rows: '—',
       status: 'GENERATING',
@@ -131,7 +132,7 @@ export class ReportsHubService {
     return hub;
   }
 
-  saveCustom(body: { name?: string; category?: string; base?: string }) {
+  saveCustom(body: { name?: string; category?: string; base?: string }, actor: string) {
     const id = `RPT-${30 + catalogue.length}`;
     const created: HubReport = {
       id,
@@ -143,7 +144,7 @@ export class ReportsHubService {
       goesTo: 'ADMIN ONLY',
       format: 'CSV',
       status: 'DRAFT',
-      recipients: ['R. CROWFORD'],
+      recipients: [actor],
     };
     catalogue = [created, ...catalogue];
     return created;

@@ -10,9 +10,36 @@ export function required(value: unknown, label: string, max = 200) {
   return text;
 }
 
+// Same zone the fleet screens use; the crews work in the Permian Basin.
+const TZ = 'America/Chicago';
+
+/** Today as YYYY-MM-DD in the yard's time zone. */
+export function today(now = new Date()) {
+  return now.toLocaleDateString('en-CA', { timeZone: TZ });
+}
+
+/** YYYY-MM-DD plus `days`. */
+export function addDays(iso: string, days: number) {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** "DEC 12, 9:41 AM" — for history entries, which are saved, so never "JUST NOW". */
+export function stamp(now = new Date()) {
+  const time = now.toLocaleTimeString('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
+  return `${dayLabel(today(now))}, ${time}`;
+}
+
+/** "R. CRAWFORD" from a user's name, else the email's local part. */
+export function actorLabel(first?: string | null, last?: string | null, email?: string | null) {
+  if (first?.trim() && last?.trim()) return `${first.trim()[0]}. ${last.trim()}`.toUpperCase();
+  return (first?.trim() || last?.trim() || email?.split('@')[0] || 'UNKNOWN USER').toUpperCase();
+}
+
 /** YYYY-MM-DD from the body, or today. */
 export function isoDate(value: unknown) {
-  if (value == null || value === '') return new Date().toISOString().slice(0, 10);
+  if (value == null || value === '') return today();
   const text = String(value);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || Number.isNaN(Date.parse(text))) {
     throw new BadRequestException('Date must be YYYY-MM-DD.');
