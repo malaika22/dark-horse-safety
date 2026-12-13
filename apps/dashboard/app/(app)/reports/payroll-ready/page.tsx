@@ -1,5 +1,5 @@
-﻿import { ModulePlaceholder } from "@/features/app-shell/module-placeholder";
+﻿import { redirect } from "next/navigation";
 
 export default function Page() {
-  return <ModulePlaceholder title="Payroll-Ready Report" />;
+  redirect("/reports/r/RPT-01");
 }
