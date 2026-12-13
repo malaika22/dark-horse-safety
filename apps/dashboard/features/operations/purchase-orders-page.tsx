@@ -302,9 +302,6 @@ export function PurchaseOrdersPage() {
           onDirectionChange={setSortDir}
           showDirectionInTrigger={false}
         />
-        <DashboardToolbarButton disabled title="Not available yet">
-          Marked Reviewed
-        </DashboardToolbarButton>
         <DashboardToolbarButton
           onClick={() =>
             downloadCsv(

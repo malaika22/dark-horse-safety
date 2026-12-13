@@ -495,11 +495,6 @@ export function TrainingPage() {
             title="Certificate Documents"
             footer={
               <div className="flex flex-wrap gap-2">
-                <DashboardToolbarButton
-                  disabled title="Not available yet"
-                >
-                  Bulk Download for Audit
-                </DashboardToolbarButton>
                 <DashboardToolbarButton onClick={() => setCertOpen(true)}>
                   Add Certificate
                 </DashboardToolbarButton>
@@ -528,15 +523,6 @@ export function TrainingPage() {
         <div className="flex min-w-0 flex-col gap-4">
           <WidgetCard
             title="Certification Expiry"
-            footer={
-              <DashboardToolbarButton
-                leftIcon={<GlobeIcon />}
-                className="w-full justify-center"
-                disabled title="Not available yet"
-              >
-                View All Expiring
-              </DashboardToolbarButton>
-            }
           >
             {widgets.expiry.map((row) => (
               <WidgetRow
