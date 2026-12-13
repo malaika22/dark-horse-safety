@@ -97,10 +97,19 @@ export class ReportsHubService {
   }
 
   run(id: string) {
-    if (id === 'RUN-0608-FLT' || id === 'RPT-07') return failureDetail;
+    if (id === 'RUN-0608-FLT' || id === 'RPT-07') return { ...failureDetail, reportId: 'RPT-07' };
     const row = runs.find((item) => item.id === id);
     if (!row) throw new NotFoundException('Run not found');
-    return { ...failureDetail, id: row.id, title: `REPORT RUN · ${row.reportId} · ${row.report}`, meta: `${row.status} · ${row.date} · ${row.time}` };
+    return {
+      ...failureDetail,
+      id: row.id,
+      reportId: row.reportId,
+      title: `REPORT RUN · ${row.reportId} · ${row.report}`,
+      meta: `${row.status} · ${row.date} · ${row.time}`,
+      report: `${row.report} · ${row.reportId}`,
+      period: row.period,
+      triggeredBy: row.triggeredBy,
+    };
   }
 
   generate(id: string, actor: string) {
