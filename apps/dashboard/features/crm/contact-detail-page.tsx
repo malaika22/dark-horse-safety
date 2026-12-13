@@ -26,6 +26,7 @@ import {
   CrmTabLoadingState,
 } from "@/features/crm/crm-states";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { assetUrl } from "@/lib/api";
 import { logContactChannel } from "@/lib/crm-activity-log";
 import {
   useSetHeaderActions,
@@ -850,8 +851,13 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
               <div className="space-y-4">
                 <SectionCard title="Contact Details">
                   <div className="mb-5 flex items-center gap-3">
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#18181B] font-sans text-[13px] font-normal text-[#E4E4E7]">
-                      {initials(contact.fullName)}
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#18181B] font-sans text-[13px] font-normal text-[#E4E4E7]">
+                      {contact.photoUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={assetUrl(contact.photoUrl)} alt="" className="h-full w-full object-cover" />
+                      ) : (
+                        initials(contact.fullName)
+                      )}
                     </div>
                     <div className="min-w-0">
                       <p className="font-sans text-[14px] font-normal uppercase text-[#E4E4E7]">

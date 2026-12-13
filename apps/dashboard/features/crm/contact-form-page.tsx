@@ -428,7 +428,8 @@ export function ContactFormPage({
         timeZone: timeZone || undefined,
         doNotContact,
         howWeMet: howWeMet.trim() || undefined,
-        photoUrl: nextPhotoUrl || undefined,
+        // null clears a removed photo; undefined would leave the old one in place.
+        photoUrl: nextPhotoUrl || null,
         assignedRepId: assignedRepId || undefined,
         locationLabel: locationLabel.trim() || undefined,
         linkedFromScan: linkedFromScan.trim() || undefined,
