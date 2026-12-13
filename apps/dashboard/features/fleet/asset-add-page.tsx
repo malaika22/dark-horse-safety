@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { fleetApi, type FleetAssetDraft, type FleetAssetKind, type FleetAssetPlace } from "@/lib/fleet-api";
@@ -80,7 +80,9 @@ export function AssetAddPage() {
   const [busy, setBusy] = React.useState(false);
   const [places, setPlaces] = React.useState<FleetAssetPlace[]>([]);
   const [employees, setEmployees] = React.useState<Array<{ id: string; name: string }>>([]);
-  const [form, setForm] = React.useState(empty);
+  const params = useSearchParams();
+  // ?home= comes from a location's "Add Asset to Location".
+  const [form, setForm] = React.useState(() => ({ ...empty(), home: params.get("home") ?? "" }));
   const [server, setServer] = React.useState<Record<string, string>>({});
 
   React.useEffect(() => {

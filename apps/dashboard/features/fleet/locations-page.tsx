@@ -12,7 +12,7 @@ import {
   DashboardToolbarButton,
 } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetLocationRecord } from "@/lib/fleet-api";
-import { toastApiError, toastSuccess } from "@/lib/toast";
+import { toastApiError } from "@/lib/toast";
 import { BrandLoader } from "@/features/loading/brand-loader";
 import { useUrlSearch } from "@/lib/use-url-search";
 
@@ -106,7 +106,7 @@ export function LocationsPage() {
                 items={[
                   { id: "open", label: "Open Location", onSelect: () => router.push(`/fleet/trucks/locations/${row.slug ?? row.id}`) },
                   { id: "edit", label: "Edit", onSelect: () => router.push(`/fleet/trucks/locations/${row.id}/edit`) },
-                  { id: "asset", label: "Add Asset to Location", onSelect: () => toastSuccess("Assign an asset by setting its parent truck to this location") },
+                  { id: "asset", label: "Add Asset to Location", onSelect: () => router.push(`/fleet/assets/new?home=${encodeURIComponent(row.name)}`) },
                   { id: "map", label: "View on Map", onSelect: () => router.push(`/fleet/trucks/locations/${row.id}/edit`) },
                 ]}
               />
