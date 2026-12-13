@@ -132,6 +132,8 @@ function FieldRow({
           </div>
           <button
             type="button"
+            tabIndex={-1}
+            aria-hidden="true"
             className="absolute right-4 top-4 font-sans text-[12px] uppercase text-[#71717B]"
           >
             Clear
@@ -139,6 +141,8 @@ function FieldRow({
           <div className="absolute bottom-4 left-4">
             <button
               type="button"
+              tabIndex={-1}
+              aria-hidden="true"
               className="rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]"
             >
               Upload Image
@@ -146,6 +150,8 @@ function FieldRow({
           </div>
           <button
             type="button"
+            tabIndex={-1}
+            aria-hidden="true"
             className="absolute bottom-4 right-4 rounded-md bg-[#18181B] px-3 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]"
           >
             Submit →
@@ -175,6 +181,8 @@ function FieldRow({
           </p>
           <button
             type="button"
+            tabIndex={-1}
+            aria-hidden="true"
             className="flex h-14 w-full items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] bg-[#18181B] font-sans text-[13px] uppercase text-[#71717B]"
           >
             ↑ Upload Image
