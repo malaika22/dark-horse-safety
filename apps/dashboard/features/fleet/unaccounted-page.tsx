@@ -185,11 +185,6 @@ export function UnaccountedPage() {
             items={[
               { id: "open", label: "Open Asset", onSelect: () => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}`) },
               {
-                id: "contact",
-                label: "Contact Holder",
-                onSelect: () => toastSuccess(row.lastHolder ? `Contact ${row.lastHolder}` : "No holder on file"),
-              },
-              {
                 id: "extend",
                 label: "Extend Locate Window",
                 onSelect: () => void run(() => fleetApi.extendLocateWindow(row.id, 7), "Locate window extended 7 days"),

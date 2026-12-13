@@ -107,7 +107,6 @@ export function LocationsPage() {
                   { id: "open", label: "Open Location", onSelect: () => router.push(`/fleet/trucks/locations/${row.slug ?? row.id}`) },
                   { id: "edit", label: "Edit", onSelect: () => router.push(`/fleet/trucks/locations/${row.id}/edit`) },
                   { id: "asset", label: "Add Asset to Location", onSelect: () => router.push(`/fleet/assets/new?home=${encodeURIComponent(row.name)}`) },
-                  { id: "map", label: "View on Map", onSelect: () => router.push(`/fleet/trucks/locations/${row.id}/edit`) },
                 ]}
               />
             </div>
