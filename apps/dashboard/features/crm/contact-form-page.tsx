@@ -369,8 +369,8 @@ export function ContactFormPage({
   function validateClient(): FieldErrors {
     const next: FieldErrors = {};
     if (!fullName.trim()) next.fullName = "Enter a full name.";
-    if (!email.trim()) next.email = "Enter an email.";
-    else if (!EMAIL_RE.test(email.trim())) next.email = "Enter a valid email.";
+    // Optional: most imported contacts have no email, and the API accepts none.
+    if (email.trim() && !EMAIL_RE.test(email.trim())) next.email = "Enter a valid email.";
 
     const linked = customerLinks.filter((r) => r.customerId);
     if (!linked.length) next.customers = "Select at least one customer.";
@@ -734,7 +734,7 @@ export function ContactFormPage({
                   <div className="space-y-5">
                     <DashboardFormGrid className="gap-x-4 gap-y-5">
                       <DashboardTextField
-                        label="Email *"
+                        label="Email"
                         type="email"
                         value={email}
                         onChange={(e) => {
