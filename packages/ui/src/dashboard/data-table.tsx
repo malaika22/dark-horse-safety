@@ -173,7 +173,7 @@ export function DashboardDataTable<T>({
         className,
       )}
     >
-      <div className="overflow-x-auto [-ms-overflow-style:auto] [scrollbar-width:thin] sm:scrollbar-hidden">
+      <div className="overflow-x-auto [-ms-overflow-style:auto] [scrollbar-width:thin]">
         <table
           className={cn(
             "dashboard-data-table border-collapse text-left",
@@ -301,6 +301,10 @@ export interface DashboardTableTruncatedTextProps {
   tipClassName?: string;
 }
 
+function isClamped(el: HTMLElement) {
+  return el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1;
+}
+
 /** Ellipsis text — shows full value in a fixed tooltip when truncated. */
 export function DashboardTableTruncatedText({
   children,
@@ -318,7 +322,7 @@ export function DashboardTableTruncatedText({
     if (!el) return;
 
     const measure = () => {
-      setTruncated(el.scrollWidth > el.clientWidth + 1);
+      setTruncated(isClamped(el));
     };
 
     measure();
@@ -330,7 +334,7 @@ export function DashboardTableTruncatedText({
   function openTip() {
     const el = ref.current;
     if (!el) return;
-    const isTruncated = el.scrollWidth > el.clientWidth + 1;
+    const isTruncated = isClamped(el);
     setTruncated(isTruncated);
     if (!isTruncated) return;
     const rect = el.getBoundingClientRect();
@@ -346,7 +350,8 @@ export function DashboardTableTruncatedText({
       <span
         ref={ref}
         className={cn(
-          "block max-w-full overflow-hidden text-ellipsis whitespace-nowrap",
+          // Wrappable but clamped to one line, so table columns can shrink and ellipsize instead of overflowing.
+          "line-clamp-1 max-w-full whitespace-normal [overflow-wrap:anywhere]",
           className,
         )}
         title={truncated && !tip ? children : undefined}
