@@ -11,6 +11,7 @@ import {
   parsePage,
 } from '../../common/utils/pagination.util';
 import { AuthService } from '../../auth/auth.service';
+import { AssetsService } from '../../fleet/assets/assets.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   AddNoteDto,
@@ -224,52 +225,70 @@ function defaultOffboardingTasks(lastDay: Date): OffboardingTask[] {
   ];
 }
 
-function defaultOutstanding(employee: {
-  missingBbs: boolean;
-  assignedTruck: string | null;
-}): OutstandingItem[] {
-  const items: OutstandingItem[] = [
-    {
-      id: 'assets',
-      label: 'Unreturned assets — Laptop, Truck Key (2 items)',
-      badge: 'NEEDS RETURN',
-      badgeTone: 'warning',
-      amount: 1240,
-    },
-    {
-      id: 'expenses',
-      label: 'Unsubmitted expenses — 1 pending',
-      badge: 'PENDING',
-      badgeTone: 'pending',
-      amount: 142.6,
-    },
-  ];
-  if (employee.missingBbs) {
-    items.push({
-      id: 'bbs',
-      label: 'Final BBS weekly submission',
-      badge: 'MISSING',
-      badgeTone: 'error',
-      amount: null,
-    });
-  } else {
-    items.push({
-      id: 'bbs',
-      label: 'Final BBS weekly submission',
-      badge: 'MISSING',
-      badgeTone: 'error',
-      amount: null,
-    });
-  }
-  return items;
-}
 
 @Injectable()
 export class EmployeesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auth: AuthService,
+    private readonly assets: AssetsService,
   ) {}
+
+  /** What the employee still holds or owes, read live from fleet, expenses and BBS. */
+  private async outstandingFor(row: {
+    firstName: string;
+    lastName: string;
+    displayName: string | null;
+    code: string;
+    userId: string | null;
+    missingBbs: boolean;
+    assignedTruck: string | null;
+  }): Promise<OutstandingItem[]> {
+    const first = row.firstName.trim();
+    const last = row.lastName.trim();
+    // Fleet stores the holder as typed at checkout: full name, "J. SMITH" or the employee code.
+    const names = new Set(
+      [`${first} ${last}`, `${first[0] ?? ''}. ${last}`, row.displayName ?? '', row.code]
+        .map((name) => name.trim().toUpperCase())
+        .filter(Boolean),
+    );
+    const [catalog, expenses] = await Promise.all([
+      this.assets.catalog().catch((): Awaited<ReturnType<AssetsService['catalog']>> => []),
+      row.userId
+        ? this.prisma.expense.aggregate({
+            where: { repId: row.userId, archivedAt: null, status: { not: 'APPROVED' } },
+            _count: { _all: true },
+            _sum: { amount: true },
+          })
+        : null,
+    ]);
+    const items: OutstandingItem[] = catalog
+      .filter((asset) => asset.holder && names.has(asset.holder.trim().toUpperCase()))
+      .map((asset) => ({
+        id: `asset-${asset.assetCode}`,
+        label: `${asset.assetCode} · ${asset.assetLabel}`,
+        badge: asset.exceptions.includes('MISSING') ? 'MISSING' : 'NEEDS RETURN',
+        badgeTone: asset.exceptions.includes('MISSING') ? 'error' : 'warning',
+        amount: asset.replacementValue,
+      }));
+    if (row.assignedTruck?.trim()) {
+      items.push({ id: 'truck', label: `Company vehicle · ${row.assignedTruck.trim().toUpperCase()}`, badge: 'NEEDS RETURN', badgeTone: 'warning', amount: null });
+    }
+    const openExpenses = expenses?._count._all ?? 0;
+    if (openExpenses > 0) {
+      items.push({
+        id: 'expenses',
+        label: `Open expenses · ${openExpenses} not approved`,
+        badge: 'PENDING',
+        badgeTone: 'pending',
+        amount: Number(expenses?._sum.amount ?? 0),
+      });
+    }
+    if (row.missingBbs) {
+      items.push({ id: 'bbs', label: 'Final BBS weekly submission', badge: 'MISSING', badgeTone: 'error', amount: null });
+    }
+    return items;
+  }
 
   private displayName(firstName: string, lastName: string, displayName?: string | null) {
     if (displayName?.trim()) return displayName.trim().toUpperCase();
@@ -1208,7 +1227,7 @@ export class EmployeesService {
     };
   }
 
-  private offboardingPayload(row: {
+  private async offboardingPayload(row: {
     id: string;
     firstName: string;
     lastName: string;
@@ -1217,7 +1236,8 @@ export class EmployeesService {
     lastDay: Date | null;
     offboardingStartedAt: Date | null;
     offboardingTasks: Prisma.JsonValue;
-    outstandingItems: Prisma.JsonValue;
+    code: string;
+    userId: string | null;
     missingBbs: boolean;
     assignedTruck: string | null;
   }) {
@@ -1256,10 +1276,7 @@ export class EmployeesService {
       progress: { complete, total: tasks.length },
       categories,
       tasks,
-      outstandingItems:
-        asArray<OutstandingItem>(row.outstandingItems).length > 0
-          ? asArray<OutstandingItem>(row.outstandingItems)
-          : defaultOutstanding(row),
+      outstandingItems: await this.outstandingFor(row),
     };
   }
 
@@ -1278,7 +1295,6 @@ export class EmployeesService {
         })();
 
     const tasks = defaultOffboardingTasks(lastDay);
-    const outstanding = defaultOutstanding(row);
     const audit = asArray<JsonObj>(row.auditHistory);
     audit.unshift({
       id: `audit-${Date.now()}`,
@@ -1294,12 +1310,11 @@ export class EmployeesService {
         status: EmployeeStatus.NEED_REVIEW,
         onLeave: true,
         offboardingTasks: tasks as unknown as Prisma.InputJsonValue,
-        outstandingItems: outstanding as unknown as Prisma.InputJsonValue,
         auditHistory: audit as Prisma.InputJsonValue,
       },
     });
 
-    return { data: this.offboardingPayload(updated) };
+    return { data: await this.offboardingPayload(updated) };
   }
 
   async getOffboarding(id: string) {
@@ -1310,7 +1325,7 @@ export class EmployeesService {
     if (!row.offboardingStartedAt && !asArray(row.offboardingTasks).length) {
       throw new BadRequestException('Offboarding has not been started');
     }
-    return { data: this.offboardingPayload(row) };
+    return { data: await this.offboardingPayload(row) };
   }
 
   async updateOffboarding(id: string, dto: UpdateOffboardingDto) {
@@ -1355,7 +1370,7 @@ export class EmployeesService {
       },
     });
 
-    return { data: this.offboardingPayload(updated) };
+    return { data: await this.offboardingPayload(updated) };
   }
 
   async terminationPreview(id: string) {
@@ -1363,7 +1378,7 @@ export class EmployeesService {
       where: { id, archivedAt: null },
     });
     if (!row) throw new NotFoundException('Employee not found');
-    const payload = this.offboardingPayload(row);
+    const payload = await this.offboardingPayload(row);
     const total = payload.outstandingItems.reduce(
       (sum, item) => sum + (item.amount ?? 0),
       0,
