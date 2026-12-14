@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma, SalesTicketStatus } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ExportService } from '../common/services/export.service';
 import { RateAdjustmentsQueryDto } from './dto/rate-adjustments.dto';
@@ -64,14 +64,6 @@ function adjusterTone(name: string): 'green' | 'gold' | 'red' {
   return hash === 0 ? 'green' : hash === 1 ? 'gold' : 'red';
 }
 
-const SAMPLE_REASONS = [
-  'CONFINED SPACE PREMIUM',
-  'SCOPE REDUCED',
-  'WEATHER STANDBY',
-  'GOODWILL - LATE ARRIVAL',
-  'RATE ADJUSTED',
-  'ADDITIONAL WORK',
-];
 
 @Injectable()
 export class RateAdjustmentsService {
@@ -81,59 +73,6 @@ export class RateAdjustmentsService {
   ) {}
 
   /** Seed a few adjustments from live tickets when none exist yet. */
-  async ensureAdjustments() {
-    const existing = await this.prisma.salesTicket.count({
-      where: { archivedAt: null, rateAdjustedAt: { not: null } },
-    });
-    if (existing > 0) return { created: 0 };
-
-    const tickets = await this.prisma.salesTicket.findMany({
-      where: { archivedAt: null },
-      orderBy: { createdAt: 'desc' },
-      take: 6,
-    });
-    if (tickets.length === 0) return { created: 0 };
-
-    const adjusters = await this.prisma.user.findMany({
-      where: { status: 'ACTIVE' },
-      take: 5,
-      select: { id: true, firstName: true, lastName: true, email: true },
-    });
-
-    let created = 0;
-    for (let i = 0; i < tickets.length; i++) {
-      const t = tickets[i]!;
-      const submitted = money(t.submittedRate);
-      const hours = money(t.submittedHours);
-      const factor = i % 3 === 0 ? 0.95 : 1.1 + (i % 4) * 0.05;
-      const adjustedRate = Math.round(submitted * factor * 100) / 100;
-      const adjustedValue = Math.round(adjustedRate * hours * 100) / 100;
-      const submittedValue = money(t.submittedValue);
-      const rateDifference =
-        Math.round((adjustedValue - submittedValue) * 100) / 100;
-      const actor = adjusters[i % Math.max(1, adjusters.length)];
-      const byName = actor
-        ? shortName(actor.firstName, actor.lastName)
-        : 'ADMIN';
-
-      await this.prisma.salesTicket.update({
-        where: { id: t.id },
-        data: {
-          adjustedRate,
-          adjustedValue,
-          rateDifference,
-          rateAdjustReason: SAMPLE_REASONS[i % SAMPLE_REASONS.length],
-          rateAdjustedAt: new Date(Date.now() - i * 36_000_000),
-          rateAdjustedById: actor?.id ?? null,
-          rateAdjustedByName: byName,
-          status: SalesTicketStatus.ADJUSTED,
-        },
-      });
-      created += 1;
-    }
-    return { created };
-  }
-
   private buildWhere(query: RateAdjustmentsQueryDto): Prisma.SalesTicketWhereInput {
     const where: Prisma.SalesTicketWhereInput = {
       archivedAt: null,
@@ -232,7 +171,6 @@ export class RateAdjustmentsService {
   }
 
   async options() {
-    await this.ensureAdjustments();
     const [customers, adjusters] = await Promise.all([
       this.prisma.customer.findMany({
         where: {
@@ -283,7 +221,6 @@ export class RateAdjustmentsService {
   }
 
   async report(query: RateAdjustmentsQueryDto) {
-    await this.ensureAdjustments();
     const where = this.buildWhere(query);
 
     const rowsRaw = await this.prisma.salesTicket.findMany({
