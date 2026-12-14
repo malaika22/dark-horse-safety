@@ -1897,7 +1897,10 @@ export class WorkOrdersService {
     }
 
     const closeout = wo.closeoutReviews[0] ?? null;
-    const forms = Array.isArray(closeout?.forms)
+    const filed = await this.filedDocuments(wo.id, wo.code);
+    const forms = filed.length
+      ? filed
+      : Array.isArray(closeout?.forms)
       ? (closeout!.forms as Array<{
           name?: string;
           status?: string;
@@ -1928,7 +1931,10 @@ export class WorkOrdersService {
           billable?: number;
           nonBillable?: number;
         }>)
-      : [];
+      : await this.timesheetRows(wo.code);
+    const contact = await this.prisma.$queryRaw<Array<{ name: string | null; phone: string | null }>>`
+      SELECT payload->>'contact_name' AS name, payload->>'contact_phone' AS phone
+      FROM "HandoffRecord" WHERE dataset = 'work_order' AND payload->>'wo_number' = ${wo.code} LIMIT 1`;
 
     const techs = wo.dispatchAssignments
       .filter((d) => d.employee)
@@ -2053,15 +2059,15 @@ export class WorkOrdersService {
           ...(wo.status === CrmRecordStatus.NEEDS_REVIEW
             ? ['HOURS REVIEW']
             : []),
-          ...(!wo.formsCompletedAt ? ['LOGS PENDING'] : []),
+          ...(!wo.formsCompletedAt && !filed.length ? ['LOGS PENDING'] : []),
         ],
         jobInfo: {
           jobType: (wo.category ?? wo.title ?? '—').toUpperCase(),
           subcategory: wo.title ?? '—',
           start: wo.serviceDate?.toISOString() ?? null,
           end: null,
-          contact: wo.customer.name,
-          phone: wo.customer.phone ?? null,
+          contact: contact[0]?.name?.trim() || wo.customer.name,
+          phone: contact[0]?.phone?.trim() || wo.customer.phone || null,
         },
         complianceForms: forms.map((f, i) => ({
           id: `form-${i}`,
@@ -2089,8 +2095,8 @@ export class WorkOrdersService {
         },
         timeSummary: {
           total: totalHours || Number(ticket?.submittedHours ?? 0),
-          billable: billable || Number(ticket?.submittedHours ?? 0) * 0.8,
-          nonBillable: nonBillable || Number(ticket?.submittedHours ?? 0) * 0.2,
+          billable: billable || Number(ticket?.submittedHours ?? 0),
+          nonBillable,
           technicians: uniqueTechs.map((t) => t.name).join(', ') || '—',
           rows: timeRows,
         },
@@ -2129,93 +2135,112 @@ export class WorkOrdersService {
   }
 
   async hoursByPayCycle(id: string) {
-    await this.ensureExists(id);
-    const cycles = await this.prisma.payCycle.findMany({
-      orderBy: { startDate: 'desc' },
-      take: 4,
+    const wo = await this.ensureExists(id);
+    const entries = await this.prisma.timeEntry.findMany({
+      where: { workOrderCode: wo.code, archivedAt: null },
+      select: { workDate: true, hours: true },
+      orderBy: { workDate: 'asc' },
     });
-    const closeout = await this.prisma.closeoutReview.findFirst({
-      where: { workOrderId: id },
-      orderBy: { submittedAt: 'desc' },
-    });
-    const timeRows = Array.isArray(closeout?.timeRows)
-      ? (closeout!.timeRows as Array<{
-          technician?: string;
-          clocked?: number;
-          billable?: number;
-        }>)
+    const cycles = entries.length
+      ? await this.prisma.payCycle.findMany({
+          where: {
+            startDate: { lte: entries[entries.length - 1].workDate },
+            endDate: { gte: entries[0].workDate },
+          },
+          orderBy: { startDate: 'desc' },
+        })
       : [];
-    const totalFromRows = timeRows.reduce(
-      (s, r) => s + Number(r.clocked ?? r.billable ?? 0),
-      0,
-    );
-
-    const wo = await this.prisma.workOrder.findUnique({
-      where: { id },
-      select: {
-        serviceDate: true,
-        dispatchAssignments: {
-          select: { scheduledDate: true },
-          orderBy: { scheduledDate: 'asc' },
-        },
-        salesTickets: {
-          where: { archivedAt: null },
-          select: { submittedHours: true },
-          take: 1,
-        },
-      },
-    });
-
-    const fallbackHours = Number(
-      wo?.salesTickets[0]?.submittedHours ?? totalFromRows ?? 0,
-    );
-    const dates =
-      wo?.dispatchAssignments.map((d) => d.scheduledDate) ??
-      (wo?.serviceDate ? [wo.serviceDate] : []);
-
-    const buckets = cycles.slice(0, 2).map((cycle, idx) => {
-      const dayEntries = dates
-        .filter(
-          (d) => d >= cycle.startDate && d <= cycle.endDate,
-        )
-        .map((d, i) => ({
-          date: fmtShortDate(d),
-          hours:
-            Math.round(
-              (fallbackHours / Math.max(dates.length, 1)) * 10,
-            ) / 10 || (idx === 0 ? 10.5 : 7),
-        }));
-      if (dayEntries.length === 0 && idx === 0 && fallbackHours > 0) {
-        dayEntries.push({
-          date: fmtShortDate(cycle.startDate),
-          hours: Math.round(fallbackHours * 0.6 * 10) / 10,
-        });
-        dayEntries.push({
-          date: fmtShortDate(
-            new Date(cycle.startDate.getTime() + 86_400_000),
-          ),
-          hours: Math.round(fallbackHours * 0.4 * 10) / 10,
-        });
-      }
-      const total = Math.round(
-        dayEntries.reduce((s, d) => s + d.hours, 0) * 10,
-      ) / 10;
-      return {
-        id: cycle.id,
-        label: `${fmtShortDate(cycle.startDate)}-${fmtShortDate(cycle.endDate)} PAY CYCLE`,
-        code: cycle.code,
-        totalHours: total,
-        days: dayEntries,
+    // Hours land in the pay cycle that holds the work date; older handoff dates fall back to their pay week.
+    const buckets = new Map<string, { id: string; label: string; code: string; days: Map<string, number> }>();
+    for (const entry of entries) {
+      const cycle = cycles.find((c) => entry.workDate >= c.startDate && entry.workDate <= c.endDate);
+      const weekStart = new Date(entry.workDate.getTime() - entry.workDate.getUTCDay() * 86_400_000);
+      const start = cycle?.startDate ?? weekStart;
+      const end = cycle?.endDate ?? new Date(weekStart.getTime() + 6 * 86_400_000);
+      const key = cycle?.id ?? `week-${weekStart.toISOString().slice(0, 10)}`;
+      const bucket = buckets.get(key) ?? {
+        id: key,
+        label: `${fmtShortDate(start)}-${fmtShortDate(end)} ${cycle ? 'PAY CYCLE' : 'PAY WEEK'}`,
+        code: cycle?.code ?? key,
+        days: new Map<string, number>(),
       };
-    });
+      const date = fmtShortDate(entry.workDate);
+      bucket.days.set(date, (bucket.days.get(date) ?? 0) + Number(entry.hours));
+      buckets.set(key, bucket);
+    }
 
     return {
       data: {
         workOrderId: id,
-        cycles: buckets,
+        cycles: [...buckets.values()].reverse().map((b) => {
+          const days = [...b.days].map(([date, hours]) => ({ date, hours: Math.round(hours * 10) / 10 }));
+          return {
+            id: b.id,
+            label: b.label,
+            code: b.code,
+            totalHours: Math.round(days.reduce((s, d) => s + d.hours, 0) * 10) / 10,
+            days,
+          };
+        }),
         boundaryLabel: 'BOUNDARY',
       },
     };
+  }
+
+  /** JSAs, permits and site records filed against this work order. */
+  private async filedDocuments(workOrderId: string, code: string) {
+    const [submissions, siteRecords] = await Promise.all([
+      this.prisma.safetyFormSubmission.findMany({
+        where: { workOrderId },
+        orderBy: { submittedAt: 'asc' },
+        select: { status: true, submittedAt: true, meta: true, form: { select: { title: true } } },
+      }),
+      this.prisma.$queryRaw<Array<{ dataset: string; at: string | null }>>`
+        SELECT dataset, payload->>'date' AS at
+        FROM "HandoffRecord"
+        WHERE dataset IN ('air_report', 'equipment_inspection') AND payload->>'wo_number' = ${code}`,
+    ]);
+    const docs = submissions.map((s) => {
+      const meta = (s.meta ?? {}) as { kind?: string; permitType?: string | null };
+      const name =
+        meta.kind === 'JSA'
+          ? 'Job Safety Analysis'
+          : meta.kind === 'PERMIT'
+            ? `Permit · ${(meta.permitType ?? 'Work permit').replace(/_/g, ' ')}`
+            : s.form.title;
+      return {
+        name: `${name} · ${fmtShortDate(s.submittedAt)}`,
+        status: s.status === 'DRAFT' ? 'DRAFT' : 'SUBMITTED',
+      };
+    });
+    for (const r of siteRecords) {
+      const label = r.dataset === 'air_report' ? 'Air Quality Report' : 'Site Equipment Inspection';
+      const at = r.at ? new Date(r.at) : null;
+      docs.push({
+        name: `${label} · ${at && !Number.isNaN(at.getTime()) ? fmtShortDate(at) : '—'}`,
+        status: 'SUBMITTED',
+      });
+    }
+    return docs;
+  }
+
+  /** Clocked hours per technician from the timesheet entries on this work order. */
+  private async timesheetRows(code: string) {
+    const entries = await this.prisma.timeEntry.findMany({
+      where: { workOrderCode: code, archivedAt: null },
+      select: { hours: true, billable: true, employee: { select: { firstName: true, lastName: true } } },
+    });
+    const rows = new Map<string, { technician: string; clocked: number; billable: number; nonBillable: number }>();
+    for (const e of entries) {
+      const technician = shortEmployeeName(e.employee);
+      const row = rows.get(technician) ?? { technician, clocked: 0, billable: 0, nonBillable: 0 };
+      const hours = Number(e.hours);
+      row.clocked += hours;
+      if (e.billable) row.billable += hours;
+      else row.nonBillable += hours;
+      rows.set(technician, row);
+    }
+    return [...rows.values()];
   }
 
   async exportPacket(id: string, dto: ExportJobPacketDto) {
