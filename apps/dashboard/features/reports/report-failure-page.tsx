@@ -29,7 +29,7 @@ export function ReportFailurePage() {
           <p className="text-[12px] uppercase text-[#E07A7A]">{row.meta}</p>
         </div>
         <div className="flex gap-2">
-          <DashboardToolbarButton variant="primary" onClick={() => safetyRecordsApi.generateHubReport("RPT-07").then(() => router.push("/reports/runs")).catch((error) => toastApiError(error))}>Retry</DashboardToolbarButton>
+          <DashboardToolbarButton variant="primary" onClick={() => safetyRecordsApi.generateHubReport(row.reportId).then(() => router.push("/reports/runs")).catch((error) => toastApiError(error))}>Retry</DashboardToolbarButton>
         </div>
       </div>
       <section className="rounded-lg border-[0.5px] border-[#6B3030] bg-[#241616] p-4">

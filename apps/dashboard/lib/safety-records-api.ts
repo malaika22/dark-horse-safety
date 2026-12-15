@@ -757,6 +757,7 @@ export type ReportDocument = {
 
 export type ReportFailure = {
   id: string;
+  reportId: string;
   title: string;
   meta: string;
   code: string;
