@@ -4,7 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ACCESS_ROLE_DEFS, ACCESS_TEAMS, ACCESS_USERS, ROLE_CHANGED_DRAWER, TEAM_PROFILES, buildAuditEvents } from './access.defaults';
 import { ARCHIVED_CANVASES, DATA_INTEGRATIONS, FORM_DRAFT, FORM_LIBRARY_STAT, FORM_RULES, FORM_SUBMISSIONS, FORM_TEMPLATES, NOTIFICATION_PREFERENCES, ON_CALL_RULES } from './forms.defaults';
 import { FORM_DOCUMENTS, documentFromSubmission, emptyFormDocument, formDocumentById, scalarFields } from './form-documents.data';
-import { handoffFilingsFor, handoffTemplateCounts } from './form-handoff.filings';
+import { handoffFilingByNumber, handoffFilingsFor, handoffTemplateCounts } from './form-handoff.filings';
 import { FORM_TEMPLATE_PROFILES, TEMPLATE_FILINGS, TEMPLATE_PERMISSIONS, TEMPLATE_VERSIONS, formTemplateById, ruleMatchesTemplate } from './form-templates.data';
 import {
   DEVICE_EXTRAS,
@@ -1511,6 +1511,27 @@ export class SettingsService implements OnModuleInit {
             review: mobile.status,
           },
           extra,
+        ),
+      };
+    }
+    const handoff = await handoffFilingByNumber(this.prisma, decodeURIComponent(id));
+    if (handoff) {
+      const { filing, payload } = handoff;
+      return {
+        data: documentFromSubmission(
+          {
+            formType: formTemplateById(handoff.templateId)?.title ?? filing.source,
+            formNumber: filing.formNumber,
+            customer: filing.customer,
+            submittedBy: filing.submittedBy,
+            submittedLabel: filing.submittedLabel,
+            review: filing.review,
+          },
+          [
+            ...(filing.workOrder !== '—' ? [{ label: 'WORK ORDER', value: filing.workOrder }] : []),
+            { label: 'SOURCE', value: filing.source },
+            ...scalarFields(payload),
+          ],
         ),
       };
     }
