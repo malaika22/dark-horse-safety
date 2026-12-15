@@ -375,6 +375,9 @@ export function TerminationConfirmModal({
               Outstanding Items
             </p>
             <div className="space-y-2">
+              {data.outstandingItems.length === 0 ? (
+                <p className="font-sans text-[12px] uppercase text-[#71717B]">Nothing outstanding.</p>
+              ) : null}
               {data.outstandingItems.map((item) => (
                 <div
                   key={item.id}
