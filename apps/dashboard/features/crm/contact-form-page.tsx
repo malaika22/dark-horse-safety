@@ -20,6 +20,7 @@ import {
   type LinkableContact,
 } from "./link-to-existing-contact-modal";
 import { useCustomerOptions } from "./use-customer-options";
+import { PhotoCropper } from "./photo-cropper";
 import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 
 type FieldErrors = Record<string, string | undefined>;
@@ -270,41 +271,6 @@ export function ContactFormPage({
     setPhotoUrl(pending.contentBase64);
   }
 
-  function squareCropPhoto() {
-    const src = photo?.contentBase64 || photoUrl;
-    if (!src || src.startsWith("http")) {
-      toastValidationError("Upload a photo before cropping.");
-      return;
-    }
-    const img = new Image();
-    img.onload = () => {
-      const size = Math.min(img.naturalWidth, img.naturalHeight);
-      const sx = Math.floor((img.naturalWidth - size) / 2);
-      const sy = Math.floor((img.naturalHeight - size) / 2);
-      const canvas = document.createElement("canvas");
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-      ctx.drawImage(img, sx, sy, size, size, 0, 0, size, size);
-      const dataUrl = canvas.toDataURL("image/png");
-      const name =
-        (photo?.name || "photo.png").replace(/\.\w+$/, "") + "-crop.png";
-      const sizeLabel = formatBytes(Math.round((dataUrl.length * 3) / 4));
-      setPhoto({
-        name,
-        sizeLabel,
-        contentBase64: dataUrl,
-        dimensionsLabel: `${size} x ${size}`,
-      });
-      setPhotoUrl(dataUrl);
-      setCropOpen(false);
-      toastSuccess("Photo cropped to square");
-    };
-    img.onerror = () => toastValidationError("Couldn't crop this image.");
-    img.src = src;
-  }
-
   React.useEffect(() => {
     if (!isEdit || !contactId) return;
     let cancelled = false;
@@ -403,8 +369,8 @@ export function ContactFormPage({
   function validateClient(): FieldErrors {
     const next: FieldErrors = {};
     if (!fullName.trim()) next.fullName = "Enter a full name.";
-    if (!email.trim()) next.email = "Enter an email.";
-    else if (!EMAIL_RE.test(email.trim())) next.email = "Enter a valid email.";
+    // Optional: most imported contacts have no email, and the API accepts none.
+    if (email.trim() && !EMAIL_RE.test(email.trim())) next.email = "Enter a valid email.";
 
     const linked = customerLinks.filter((r) => r.customerId);
     if (!linked.length) next.customers = "Select at least one customer.";
@@ -456,13 +422,15 @@ export function ContactFormPage({
         mobile: mobile.trim() || undefined,
         officePhone: officePhone.trim() || undefined,
         preferredMethod: preferredMethod || undefined,
-        isPrimary: true,
+        // Editing must not promote a contact to primary; only new contacts start as primary.
+        ...(isEdit ? {} : { isPrimary: true }),
         notes: notes.trim() || undefined,
         linkedIn: linkedIn.trim() || undefined,
         timeZone: timeZone || undefined,
         doNotContact,
         howWeMet: howWeMet.trim() || undefined,
-        photoUrl: nextPhotoUrl || undefined,
+        // null clears a removed photo; undefined would leave the old one in place.
+        photoUrl: nextPhotoUrl || null,
         assignedRepId: assignedRepId || undefined,
         locationLabel: locationLabel.trim() || undefined,
         linkedFromScan: linkedFromScan.trim() || undefined,
@@ -688,37 +656,23 @@ export function ContactFormPage({
                     />
                   </div>
                   {cropOpen && hasPhoto ? (
-                    <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-3">
-                      <p className="mb-3 font-sans text-[12px] uppercase text-[#71717B]">
-                        Crop to square center ·{" "}
-                        {photo?.dimensionsLabel || "image"}
-                      </p>
-                      <div className="mb-3 flex justify-center">
-                        <div className="h-28 w-28 overflow-hidden rounded-full border-[0.5px] border-[#27272A] bg-[#09090B]">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={
-                              photo?.contentBase64 || assetUrl(photoUrl) || ""
-                            }
-                            alt=""
-                            className="h-full w-full object-cover"
-                          />
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap justify-end gap-2">
-                        <DashboardToolbarButton
-                          onClick={() => setCropOpen(false)}
-                        >
-                          Cancel
-                        </DashboardToolbarButton>
-                        <DashboardToolbarButton
-                          variant="primary"
-                          onClick={() => squareCropPhoto()}
-                        >
-                          Apply Crop
-                        </DashboardToolbarButton>
-                      </div>
-                    </div>
+                    <PhotoCropper
+                      key={photo?.contentBase64 || photoUrl || ""}
+                      src={photo?.contentBase64 || assetUrl(photoUrl) || ""}
+                      onCancel={() => setCropOpen(false)}
+                      onError={(message) => toastValidationError(message)}
+                      onApply={({ dataUrl, size }) => {
+                        setPhoto({
+                          name: (photo?.name || "photo.png").replace(/\.\w+$/, "") + "-crop.png",
+                          sizeLabel: formatBytes(Math.round((dataUrl.length * 3) / 4)),
+                          contentBase64: dataUrl,
+                          dimensionsLabel: `${size} x ${size}`,
+                        });
+                        setPhotoUrl(dataUrl);
+                        setCropOpen(false);
+                        toastSuccess("Photo cropped");
+                      }}
+                    />
                   ) : null}
                 </div>
               </div>
@@ -780,7 +734,7 @@ export function ContactFormPage({
                   <div className="space-y-5">
                     <DashboardFormGrid className="gap-x-4 gap-y-5">
                       <DashboardTextField
-                        label="Email *"
+                        label="Email"
                         type="email"
                         value={email}
                         onChange={(e) => {

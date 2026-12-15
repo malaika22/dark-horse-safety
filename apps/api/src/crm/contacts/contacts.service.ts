@@ -464,6 +464,11 @@ export class ContactsService {
         create: { contactId: id, customerId, isPrimary: true },
         update: { isPrimary: true },
       }),
+      // The customer's previous primary contact stops being primary.
+      this.prisma.contact.updateMany({
+        where: { primaryCustomerId: customerId, isPrimary: true, id: { not: id } },
+        data: { isPrimary: false },
+      }),
       this.prisma.contact.update({
         where: { id },
         data: { primaryCustomerId: customerId, isPrimary: true },
