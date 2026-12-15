@@ -1,7 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import {
   AdditionalFormStatus,
-  AdditionalFormUrgency,
   FormCorrectionStatus,
   Prisma,
 } from '@prisma/client';
@@ -22,13 +21,6 @@ function asciiSafe(s: string) {
     .replace(/[·•]/g, ' - ')
     .replace(/[—–−]/g, '-')
     .replace(/[^\x09\x0A\x0D\x20-\x7E]/g, '');
-}
-
-function shortName(first?: string | null, last?: string | null) {
-  const f = (first ?? '').trim();
-  const l = (last ?? '').trim();
-  if (f && l) return `${f.charAt(0).toUpperCase()}. ${l.toUpperCase()}`;
-  return (f || l || 'UNASSIGNED').toUpperCase();
 }
 
 function fmtWhen(d: Date) {
@@ -90,228 +82,25 @@ function resubmissionOf(value: Prisma.JsonValue | null): Resubmission | null {
   };
 }
 
-function formAbbrev(title: string) {
-  const t = title.toUpperCase();
-  if (t.includes('PERMIT TO WORK') || t.includes('PTW')) return 'PTW';
-  if (t.includes('CONFINED')) return 'CSE';
-  if (t.includes('HOT WORK')) return 'HWP';
-  if (t.includes('AIR QUALITY')) return 'AIR QUALITY';
-  if (t.includes('RIG')) return 'RIG INSP';
-  if (t.includes('JSA') || t.includes('JOB SAFETY')) return 'JSA';
-  const words = t.split(/\s+/).filter(Boolean);
-  if (words.length === 1) return words[0]!.slice(0, 12);
-  return words
-    .slice(0, 3)
-    .map((w) => w[0])
-    .join('');
-}
-
 @Injectable()
-export class FormRequestsService {
+export class FormRequestsService implements OnModuleInit {
   constructor(private readonly prisma: PrismaService) {}
 
   private statusLabel(status: string) {
     return status.replace(/_/g, ' ');
   }
 
-  private async ensurePersisted() {
-    const [corrCount, addCount] = await Promise.all([
-      this.prisma.formCorrectionRequest.count(),
-      this.prisma.additionalFormRequest.count(),
-    ]);
-    if (corrCount > 0 && addCount > 0) return;
-
-    const workOrders = await this.prisma.workOrder.findMany({
-      where: { archivedAt: null },
-      orderBy: { updatedAt: 'desc' },
-      take: 8,
-      include: {
-        customer: { select: { name: true } },
-        location: { select: { name: true, county: true } },
-        assignedRep: { select: { firstName: true, lastName: true } },
-        dispatchAssignments: {
-          take: 2,
-          orderBy: { updatedAt: 'desc' },
-          include: {
-            employee: { select: { firstName: true, lastName: true } },
-          },
-        },
-      },
-    });
-    if (!workOrders.length) return;
-
-    const [employees, safetyForms, submissions] = await Promise.all([
-      this.prisma.employee.findMany({
-        where: { archivedAt: null, status: 'ACTIVE' },
-        orderBy: { updatedAt: 'desc' },
-        take: 12,
-        select: { firstName: true, lastName: true, roleTitle: true },
-      }),
-      this.prisma.safetyForm.findMany({
-        orderBy: { updatedAt: 'desc' },
-        take: 12,
-        select: { title: true, version: true },
-      }),
-      this.prisma.safetyFormSubmission.findMany({
-        orderBy: { updatedAt: 'desc' },
-        take: 12,
-        include: { form: { select: { title: true, version: true } } },
-      }),
-    ]);
-
-    const techNames = employees.length
-      ? employees.map((e) => shortName(e.firstName, e.lastName))
-      : workOrders.map((w) => {
-          const emp = w.dispatchAssignments[0]?.employee;
-          return emp
-            ? shortName(emp.firstName, emp.lastName)
-            : shortName(w.assignedRep?.firstName, w.assignedRep?.lastName);
-        });
-
-    const reviewers = employees
-      .filter((e) => /admin|super|ops|dispatch|manager/i.test(e.roleTitle ?? ''))
-      .map((e) => shortName(e.firstName, e.lastName));
-    if (!reviewers.length && techNames.length > 1) {
-      reviewers.push(techNames[techNames.length - 1]!);
-    }
-
-    const formTitles = [
-      ...safetyForms.map((f) => f.title.toUpperCase()),
-      ...submissions.map((s) => s.form.title.toUpperCase()),
-    ].filter(Boolean);
-    const uniqueForms = [...new Set(formTitles)];
-    if (!uniqueForms.length) {
-      uniqueForms.push(
-        'JSA',
-        'PERMIT TO WORK',
-        'CONFINED SPACE ENTRY',
-        'AIR QUALITY REPORT',
-      );
-    }
-
-    const corrStatuses: FormCorrectionStatus[] = [
-      'OPEN',
-      'RESUBMITTED',
-      'APPROVED',
-      'REJECTED',
-      'NEEDS_INFO',
-    ];
-    const addStatuses: AdditionalFormStatus[] = [
-      'PENDING',
-      'PENDING',
-      'APPROVED',
-      'DENIED',
-      'NEEDS_INFO',
-      'FORM_ADDED',
-    ];
-    const urgencies: AdditionalFormUrgency[] = ['HIGH', 'MEDIUM', 'LOW'];
-
-    if (corrCount === 0) {
-      await this.prisma.formCorrectionRequest.createMany({
-        data: workOrders.slice(0, 6).map((wo, i) => {
-          const formTitle = uniqueForms[i % uniqueForms.length]!;
-          const tech = techNames[i % techNames.length]!;
-          const reviewer =
-            reviewers[i % Math.max(reviewers.length, 1)] ?? techNames[0]!;
-          const status = corrStatuses[i % corrStatuses.length]!;
-          const loc =
-            wo.location?.name || wo.location?.county || wo.title || wo.code;
-          const issue =
-            submissions[i]?.workOrderCode === wo.code
-              ? `INCOMPLETE FIELDS ON ${formTitle} FOR ${asciiSafe(String(loc).toUpperCase())}.`
-              : `${formTitle} IS MISSING REQUIRED CONTROLS ON ${asciiSafe(String(loc).toUpperCase())}.`;
-          const resubmission =
-            status === 'RESUBMITTED' || status === 'APPROVED'
-              ? {
-                  version: `V${i + 2} (ADDENDUM)`,
-                  resubmittedBy: tech,
-                  submitted: fmtWhen(wo.updatedAt),
-                  status:
-                    status === 'APPROVED' ? 'APPROVED' : 'READY FOR REVIEW',
-                }
-              : undefined;
-          return {
-            code: `FCR-${String(i + 1).padStart(2, '0')}`,
-            formLabel: formAbbrev(formTitle),
-            formTitle: asciiSafe(formTitle),
-            workOrderId: wo.id,
-            customerName: wo.customer.name.toUpperCase(),
-            locationLabel: asciiSafe(String(loc).toUpperCase()),
-            reasonShort: asciiSafe(issue.split('.')[0]!.slice(0, 40)),
-            requestedBy: reviewer,
-            requestedByStatus: wo.dispatchAssignments[0] ? 'ON SITE' : null,
-            status,
-            originalStatus: 'LOCKED',
-            version: `V${Math.max(1, i % 3)}`,
-            issueFlagged: asciiSafe(issue.toUpperCase()),
-            correctionInstruction: asciiSafe(
-              `ADD THE MISSING CONTROLS ON ${formTitle}, THEN RESUBMIT AS AN ADDENDUM. DO NOT EDIT THE ORIGINAL FORM.`,
-            ),
-            resubmission: resubmission
-              ? (resubmission as Prisma.InputJsonValue)
-              : Prisma.JsonNull,
-            rule: 'THE ORIGINAL FORM STAYS LOCKED AND READ-ONLY. THE JOB PACKET SHOWS THE ORIGINAL AND THE CORRECTED VERSION SIDE BY SIDE.',
-            submittedBy: tech,
-            createdAt: wo.updatedAt,
-          };
-        }),
-      });
-    }
-
-    if (addCount === 0) {
-      await this.prisma.additionalFormRequest.createMany({
-        data: workOrders.slice(0, 6).map((wo, i) => {
-          const formTitle = uniqueForms[(i + 1) % uniqueForms.length]!;
-          const tech = techNames[i % techNames.length]!;
-          const reviewer =
-            i % 3 === 0
-              ? 'UNASSIGNED'
-              : (reviewers[i % Math.max(reviewers.length, 1)] ?? 'UNASSIGNED');
-          const loc =
-            wo.location?.name || wo.location?.county || wo.title || wo.code;
-          const status = addStatuses[i % addStatuses.length]!;
-          const urgency = urgencies[i % urgencies.length]!;
-          const reason = asciiSafe(
-            `SCOPE ON ${String(loc).toUpperCase()} REQUIRES ${formTitle} BEFORE CONTINUING WO ${wo.code}.`,
-          );
-          const history: HistoryEntry[] = [
-            {
-              when: fmtWhen(wo.updatedAt),
-              text: `${tech} SUBMITTED REQUEST`,
-            },
-            {
-              when: 'NOW',
-              text:
-                status === 'PENDING'
-                  ? 'PENDING ADMIN REVIEW'
-                  : `STATUS SET TO ${this.statusLabel(status)}`,
-            },
-          ];
-          return {
-            code: `AFR-${String(i + 1).padStart(2, '0')}`,
-            workOrderId: wo.id,
-            customerName: wo.customer.name.toUpperCase(),
-            locationLabel: asciiSafe(String(loc).toUpperCase()),
-            technicianName: tech,
-            formRequested: asciiSafe(formTitle),
-            reasonShort: asciiSafe(formTitle.slice(0, 24)),
-            reason,
-            urgency,
-            status,
-            reviewer,
-            history: history as unknown as Prisma.InputJsonValue,
-            rule: asciiSafe(
-              `APPROVED FORMS ATTACH TO WO ${wo.code} AND NOTIFY THE TECHNICIAN. ORIGINAL REQUIRED FORMS STAY LOCKED AND READ-ONLY.`,
-            ),
-            createdAt: wo.updatedAt,
-          };
-        }),
-      });
+  /** Earlier builds made up FCR-01–08 and AFR-01–08 from recent work orders; delete those once at startup. */
+  async onModuleInit() {
+    try {
+      await this.prisma.$executeRaw`DELETE FROM "FormCorrectionRequest" WHERE code ~ '^FCR-0[1-8]$'`;
+      await this.prisma.$executeRaw`DELETE FROM "AdditionalFormRequest" WHERE code ~ '^AFR-0[1-8]$'`;
+    } catch {
+      // tables may not be migrated yet during boot
     }
   }
 
   async listCorrections() {
-    await this.ensurePersisted();
     const rows = await this.prisma.formCorrectionRequest.findMany({
       orderBy: { createdAt: 'desc' },
       include: { workOrder: { select: { id: true, code: true } } },
@@ -363,7 +152,6 @@ export class FormRequestsService {
   }
 
   async getCorrection(id: string) {
-    await this.ensurePersisted();
     const row = await this.prisma.formCorrectionRequest.findFirst({
       where: {
         OR: [{ id }, { code: { equals: id, mode: 'insensitive' } }],
@@ -440,7 +228,6 @@ export class FormRequestsService {
       failKind?: 'approve' | 'deny' | 'more-info';
     },
   ) {
-    await this.ensurePersisted();
     const row = await this.prisma.formCorrectionRequest.findFirst({
       where: {
         OR: [{ id }, { code: { equals: id, mode: 'insensitive' } }],
@@ -589,7 +376,6 @@ export class FormRequestsService {
   }
 
   async listAdditional() {
-    await this.ensurePersisted();
     const rows = await this.prisma.additionalFormRequest.findMany({
       orderBy: { createdAt: 'desc' },
       include: { workOrder: { select: { id: true, code: true } } },
@@ -643,7 +429,6 @@ export class FormRequestsService {
   }
 
   async getAdditional(id: string) {
-    await this.ensurePersisted();
     const row = await this.prisma.additionalFormRequest.findFirst({
       where: {
         OR: [{ id }, { code: { equals: id, mode: 'insensitive' } }],
@@ -706,7 +491,6 @@ export class FormRequestsService {
       failKind?: 'approve' | 'deny' | 'more-info';
     },
   ) {
-    await this.ensurePersisted();
     const row = await this.prisma.additionalFormRequest.findFirst({
       where: {
         OR: [{ id }, { code: { equals: id, mode: 'insensitive' } }],

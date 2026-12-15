@@ -98,105 +98,16 @@ export const FIELD_LIBRARY = [
   },
 ] as const;
 
+// Sample form and submission earlier builds recreated on every request; cleaned up once at startup.
 const DEMO_FORM_CODE = 'SF-000001';
 const DEMO_SUBMISSION_CODE = 'SUB-20260918-001';
 
-function demoDefinition(): SafetyFormDefinition {
-  return {
-    sections: [
-      {
-        id: 'sec-employee',
-        title: 'EMPLOYEE INFORMATION',
-        required: true,
-        fields: [
-          {
-            id: 'f-emp-name',
-            type: 'TEXT',
-            label: 'EMPLOYEE NAME',
-            placeholder: 'E.G. JOHN',
-            required: true,
-          },
-          {
-            id: 'f-emp-location',
-            type: 'TEXT',
-            label: 'LOCATION NAME OR EQUIPMENT INFORMATION',
-            placeholder: 'WRITE INFO',
-          },
-        ],
-      },
-      {
-        id: 'sec-company',
-        title: 'COMPANY INFORMATION',
-        required: false,
-        fields: [
-          {
-            id: 'f-co-name',
-            type: 'TEXT',
-            label: 'COMPANY NAME',
-            placeholder: 'E.G. ABC INC',
-          },
-          {
-            id: 'f-co-work',
-            type: 'TEXT',
-            label: 'WORK NUMBER',
-            placeholder: 'WRITE WORK NO',
-          },
-          {
-            id: 'f-co-contact',
-            type: 'TEXT',
-            label: 'NAME & PHONE NUMBER',
-            placeholder: 'WRITE NAME AND PHONE NUMBER',
-          },
-        ],
-      },
-      {
-        id: 'sec-equipment',
-        title: 'EQUIPMENT INFORMATION',
-        required: false,
-        fields: [
-          {
-            id: 'f-eq-name',
-            type: 'TEXT',
-            label: 'EQUIPMENT NAME',
-            placeholder: 'E.G. ABC INC',
-          },
-          {
-            id: 'f-eq-condition',
-            type: 'DROPDOWN',
-            label: 'OVERALL CONDITION',
-            placeholder: 'SELECT OPTION',
-            options: [
-              'OPERATIONAL — NO DEFECTS',
-              'MINOR DEFECTS',
-              'OUT OF SERVICE',
-            ],
-          },
-          {
-            id: 'f-eq-desc',
-            type: 'TEXT',
-            label: 'ADDITIONAL DESCRIPTION',
-            placeholder: 'WRITE DESCRIPTION',
-          },
-        ],
-      },
-      {
-        id: 'sec-signature',
-        title: 'TITLE NAME',
-        required: false,
-        fields: [
-          { id: 'f-sig', type: 'SIGNATURE', label: 'SIGNATURE' },
-          { id: 'f-img', type: 'PHOTO', label: 'IMAGE' },
-        ],
-      },
-    ],
-  };
-}
 
 function asDefinition(v: unknown): SafetyFormDefinition {
   if (v && typeof v === 'object' && Array.isArray((v as any).sections)) {
     return v as SafetyFormDefinition;
   }
-  return demoDefinition();
+  return { sections: [] };
 }
 
 function formatPreviewDate(d: Date) {
@@ -210,171 +121,25 @@ function formatPreviewDate(d: Date) {
     .toUpperCase();
 }
 
-function formatPreviewDateTime(d: Date) {
-  return (
-    d
-      .toLocaleString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-        timeZone: 'America/Chicago',
-      })
-      .replace(',', '')
-      .toUpperCase() + ' CT'
-  );
-}
-
 @Injectable()
 export class SafetyFormsService implements OnModuleInit {
   constructor(private readonly prisma: PrismaService) {}
 
   async onModuleInit() {
     try {
-      await this.ensureDemo();
+      await this.prisma.safetyFormSubmission.deleteMany({ where: { code: DEMO_SUBMISSION_CODE } });
+      // Delete the sample form only if nobody filed against it; otherwise archive it.
+      await this.prisma.safetyForm.deleteMany({ where: { code: DEMO_FORM_CODE, submissions: { none: {} } } });
+      await this.prisma.safetyForm.updateMany({
+        where: { code: DEMO_FORM_CODE, status: { not: SafetyFormStatus.ARCHIVED } },
+        data: { status: SafetyFormStatus.ARCHIVED },
+      });
     } catch {
       // DB may not be migrated yet during boot
     }
   }
 
-  async ensureDemo() {
-    const existing = await this.prisma.safetyForm.findUnique({
-      where: { code: DEMO_FORM_CODE },
-    });
-
-    const definition = demoDefinition();
-    const form =
-      existing ??
-      (await this.prisma.safetyForm.create({
-        data: {
-          code: DEMO_FORM_CODE,
-          title: 'CUSTOMER OWNED EQUIPMENT INSPECTION',
-          version: 'V1.0',
-          status: SafetyFormStatus.ACTIVE,
-          definition: definition as unknown as Prisma.InputJsonValue,
-        },
-      }));
-
-    if (existing) {
-      await this.prisma.safetyForm.update({
-        where: { id: existing.id },
-        data: {
-          title: 'CUSTOMER OWNED EQUIPMENT INSPECTION',
-          version: existing.version || 'V1.0',
-          status: SafetyFormStatus.ACTIVE,
-          definition:
-            asDefinition(existing.definition).sections.length > 0
-              ? (existing.definition as Prisma.InputJsonValue)
-              : (definition as unknown as Prisma.InputJsonValue),
-        },
-      });
-    }
-
-    const sub = await this.prisma.safetyFormSubmission.findUnique({
-      where: { code: DEMO_SUBMISSION_CODE },
-    });
-
-    const submittedAt = new Date('2026-09-18T19:32:00.000Z');
-    const meta = {
-      company: {
-        name: 'DARK HORSE DISPLAY',
-        address: '2400 INDUSTRIAL BLVD · MIDLAND TX 79701',
-        phone: '(432) 555-0140',
-        website: 'DARKHORSEDISPLAY.COM',
-      },
-      formLabel: 'SAFETY FORM',
-      formDate: 'SEP 18, 2026',
-      workOrder: 'WO-2026-0187',
-      customer: 'PERMIAN BASIN ENERGY',
-      location: 'MIDLAND TX - SITE A',
-      submittedLabel: formatPreviewDateTime(submittedAt),
-      employee: {
-        name: 'RYAN CRAWFORD',
-        id: 'EMP-041',
-        inspectionDate: 'SEP 18, 2026',
-        crew: 'CREW ALPHA — MIDLAND',
-      },
-      companyInfo: {
-        name: 'PERMIAN BASIN ENERGY',
-        contact: 'J. WHITFIELD',
-        phone: '(432) 555-0100',
-        siteAddress: '1200 ENERGY PLAZA, MIDLAND TX',
-      },
-      equipment: {
-        type: 'GAS MONITOR MX6',
-        serial: 'MX6-8821-TX',
-        lastCalibrated: 'AUG 14, 2026',
-        condition: 'OPERATIONAL — NO DEFECTS',
-      },
-      signature: {
-        title: 'TITLE NAME — SIGNATURE',
-        onFile: true,
-        signedBy: 'RYAN CRAWFORD',
-        signedAt: formatPreviewDateTime(submittedAt),
-        gps: '31.9973° N, 102.0779° W',
-      },
-      footer: {
-        submissionId: DEMO_SUBMISSION_CODE,
-        submittedBy: 'RYAN CRAWFORD',
-        submittedAt: formatPreviewDateTime(submittedAt),
-        locked: true,
-      },
-    };
-
-    const values = {
-      'f-emp-name': 'RYAN CRAWFORD',
-      'f-emp-location': 'MIDLAND TX - SITE A',
-      'f-co-name': 'PERMIAN BASIN ENERGY',
-      'f-co-work': 'WO-2026-0187',
-      'f-co-contact': 'J. WHITFIELD · (432) 555-0100',
-      'f-eq-name': 'GAS MONITOR MX6',
-      'f-eq-condition': 'OPERATIONAL — NO DEFECTS',
-      'f-eq-desc': 'SERIAL MX6-8821-TX · LAST CALIBRATED AUG 14, 2026',
-      'f-sig': '[SIGNATURE ON FILE]',
-      'f-img': null,
-    };
-
-    if (!sub) {
-      await this.prisma.safetyFormSubmission.create({
-        data: {
-          code: DEMO_SUBMISSION_CODE,
-          formId: form.id,
-          workOrderCode: 'WO-2026-0187',
-          customerName: 'PERMIAN BASIN ENERGY',
-          locationLabel: 'MIDLAND TX - SITE A',
-          status: 'LOCKED',
-          values: values as unknown as Prisma.InputJsonValue,
-          meta: meta as unknown as Prisma.InputJsonValue,
-          submittedByName: 'RYAN CRAWFORD',
-          submittedAt,
-          lockedAt: submittedAt,
-        },
-      });
-    } else {
-      await this.prisma.safetyFormSubmission.update({
-        where: { id: sub.id },
-        data: {
-          formId: form.id,
-          workOrderCode: 'WO-2026-0187',
-          customerName: 'PERMIAN BASIN ENERGY',
-          locationLabel: 'MIDLAND TX - SITE A',
-          status: 'LOCKED',
-          values: values as unknown as Prisma.InputJsonValue,
-          meta: meta as unknown as Prisma.InputJsonValue,
-          submittedByName: 'RYAN CRAWFORD',
-          submittedAt,
-          lockedAt: submittedAt,
-        },
-      });
-    }
-
-    return form;
-  }
-
   async list(query: SafetyFormListQueryDto) {
-    await this.ensureDemo();
     const where: Prisma.SafetyFormWhereInput = {};
     if (query.status) {
       where.status = query.status as SafetyFormStatus;
@@ -411,7 +176,6 @@ export class SafetyFormsService implements OnModuleInit {
   }
 
   async getOne(id: string) {
-    await this.ensureDemo();
     const form = await this.prisma.safetyForm.findFirst({
       where: {
         OR: [{ id }, { code: id }],
@@ -477,7 +241,6 @@ export class SafetyFormsService implements OnModuleInit {
   }
 
   async preview(id: string, submissionId?: string) {
-    await this.ensureDemo();
     const form = await this.prisma.safetyForm.findFirst({
       where: { OR: [{ id }, { code: id }] },
     });

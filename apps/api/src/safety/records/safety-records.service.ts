@@ -286,17 +286,18 @@ export class SafetyRecordsService {
   private writeIncident(body: IncidentReportBody, draft: boolean) {
     const numbers = incidents.map((row) => Number(row.id.replace(/\D/g, ''))).filter((value) => Number.isFinite(value));
     const id = body.id && incidents.some((row) => row.id === body.id) ? body.id : `INC-${Math.max(4400, ...numbers) + 1}`;
-    const location = body.location?.trim() || 'WOLFCAMP 12-4H';
-    const when = body.when?.trim() || 'JUN 13, 2026 · 7:42 AM';
-    const type = body.type?.trim() || 'INJURY';
-    const investigator = body.investigator?.trim() || 'D. REED';
+    const location = body.location?.trim() || '—';
+    const when = body.when?.trim() || stamp();
+    const type = body.type?.trim() || '—';
+    const investigator = body.investigator?.trim() || 'UNASSIGNED';
+    const customer = body.customer?.trim() || '—';
     const recordable = Boolean(body.recordable);
     const actions = (body.actions ?? []).filter((action): action is { text: string; owner?: string; due?: string } => Boolean(action.text?.trim()));
     const row: IncidentRecord = {
       id,
       location,
       well: location.split(' ')[0] || location,
-      customer: body.customer?.trim() || 'PERMIAN BASIN ENERGY',
+      customer,
       type,
       date: when,
       severity: recordable || body.fatality ? 'HIGH' : 'MEDIUM',
@@ -312,13 +313,13 @@ export class SafetyRecordsService {
       detail: {
         headline: `${location} · ${when}`,
         when,
-        where: `${location} · ${body.customer?.trim() || 'PERMIAN BASIN ENERGY'}`,
-        who: (body.employees ?? ['R. SALINAS']).join(' · '),
-        what: body.description?.trim() || 'INCIDENT LOGGED FROM THE WEB FORM.',
-        immediateAction: body.immediate?.trim() || 'WORK STOPPED.',
+        where: `${location} · ${customer}`,
+        who: (body.employees ?? []).join(' · ') || '—',
+        what: body.description?.trim() || '—',
+        immediateAction: body.immediate?.trim() || '—',
         summary: [
           { label: 'TYPE', value: type, tone: 'warning' },
-          { label: 'INVESTIGATOR', value: `${investigator} · DUE ${body.due || 'JUN 20'}` },
+          { label: 'INVESTIGATOR', value: `${investigator} · DUE ${body.due || '—'}` },
           { label: 'OSHA', value: recordable ? 'RECORDABLE' : 'NOT RECORDABLE' },
         ],
         people: [
