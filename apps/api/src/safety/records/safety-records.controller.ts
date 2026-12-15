@@ -44,7 +44,10 @@ export class SafetyRecordsController {
   }
 
   @Post('reports-hub/custom')
-  async saveCustomReport(@CurrentUser() user: AuthUser, @Body() body: { name?: string; category?: string; base?: string }) {
+  async saveCustomReport(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { name?: string; category?: string; base?: string; columns?: string[]; filters?: string[]; access?: string },
+  ) {
     return { data: this.hub.saveCustom(body, await this.actor(user)) };
   }
 

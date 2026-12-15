@@ -27,19 +27,18 @@ export function ReportBuilderPage() {
   const [crew, setCrew] = React.useState("CREW A");
   const [location, setLocation] = React.useState("MIDLAND");
   const [name, setName] = React.useState("CREW A PAYROLL · MIDLAND");
-  const [category, setCategory] = React.useState("PAYROLL & BILLING");
+  const [category, setCategory] = React.useState("PAYROLL");
   const [access, setAccess] = React.useState("ADMIN ONLY");
-  const [schedule, setSchedule] = React.useState("skip");
 
   const save = () => {
-    safetyRecordsApi.saveCustomReport({ name, category, base }).then((res) => router.push("/reports/r/" + res.data.id)).catch((error) => toastApiError(error));
+    safetyRecordsApi.saveCustomReport({ name, category, base, columns, filters: [`CREW IS ${crew}`, `LOCATION IS ${location}`], access }).then((res) => router.push("/reports/r/" + res.data.id)).catch((error) => toastApiError(error));
   };
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <p className="font-sans text-[13px] uppercase text-[#71717B]">Phase 1 · start from an existing report and adjust it</p>
       <ol className="flex flex-wrap gap-2 text-[12px] uppercase">
-        {["Base report", "Columns", "Filters", "Name & access", "Schedule"].map((label, index) => (
+        {["Base report", "Columns", "Filters", "Name & access", "Review"].map((label, index) => (
           <li key={label} className={`rounded-full px-3 py-1 ${step === index + 1 ? "bg-white text-black" : step > index + 1 ? "bg-[#17301E] text-[#CDE8D2]" : "bg-[#18181B] text-[#71717B]"}`}>{index + 1} {label}</li>
         ))}
       </ol>
@@ -88,13 +87,12 @@ export function ReportBuilderPage() {
             <DashboardSelectField label="Operator" value="IS" onChange={() => undefined} options={[{ value: "IS", label: "Is" }]} />
             <DashboardSelectField label="Value" value={location} onChange={(event) => setLocation(event.target.value)} options={["MIDLAND", "ODESSA", "PECOS"].map((value) => ({ value, label: value }))} />
           </div>
-          <p className="rounded-md border-[0.5px] border-[#2F4A6B] bg-[#17304A] px-3 py-2 text-[12px] uppercase text-[#D5E6F7]">This will return 3 employees · J. Martinez · R. Salinas · L. Ortega · {crew} · {location}</p>
         </div>
       ) : null}
       {step === 4 ? (
         <div className="max-w-xl space-y-3">
           <label className="block text-[12px] uppercase text-[#71717B]">Report name<input value={name} onChange={(event) => setName(event.target.value)} className="mt-1 w-full rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 text-sm uppercase text-white" /></label>
-          <DashboardSelectField label="Category" value={category} onChange={(event) => setCategory(event.target.value)} options={["PAYROLL & BILLING", "SAFETY", "OPERATIONS", "HR"].map((value) => ({ value, label: value }))} />
+          <DashboardSelectField label="Category" value={category} onChange={(event) => setCategory(event.target.value)} options={["PAYROLL", "BILLING", "SAFETY", "OPERATIONS", "CRM", "HR", "FLEET", "FINANCE"].map((value) => ({ value, label: value }))} />
           <p className="text-[12px] uppercase text-[#71717B]">Access</p>
           {["ADMIN ONLY", "ADMIN + LEADERSHIP", "ALL ROLES"].map((item) => (
             <label key={item} className="flex items-center gap-2 text-sm text-white"><input type="radio" checked={access === item} onChange={() => setAccess(item)} />{item}</label>
@@ -104,9 +102,7 @@ export function ReportBuilderPage() {
       ) : null}
       {step === 5 ? (
         <div className="max-w-xl space-y-3 rounded-lg border-[0.5px] border-[#18181B] p-4">
-          <p className="text-sm text-white">Set up a schedule now?</p>
-          <label className="flex items-center gap-2 text-sm text-white"><input type="radio" checked={schedule === "yes"} onChange={() => setSchedule("yes")} />Yes</label>
-          <label className="flex items-center gap-2 text-sm text-white"><input type="radio" checked={schedule === "skip"} onChange={() => setSchedule("skip")} />Skip for now</label>
+          <p className="text-sm text-white">Saves as an on-demand draft. Set a schedule and recipients from the report catalogue afterwards.</p>
           <p className="text-[12px] uppercase text-[#71717B]">Base · {base} · columns · {columns.join(", ")} · filters · crew is {crew} · location is {location} · name · {name} · {access}</p>
         </div>
       ) : null}

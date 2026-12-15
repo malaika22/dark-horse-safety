@@ -13,6 +13,22 @@ function text(value: string | null | undefined) {
   return (value ?? '').toLowerCase();
 }
 
+const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+
+/** 'JUN 13' or 'FEB 1, 2027' -> sortable number; null for '—' / 'NEVER'. Labels without a year are 2026, the seed year. */
+export function dayValue(label: string) {
+  const match = /^([A-Z]{3}) (\d{1,2})(?:, (\d{4}))?$/.exec(label);
+  if (!match || !MONTHS.includes(match[1])) return null;
+  return Date.UTC(Number(match[3] ?? 2026), MONTHS.indexOf(match[1]), Number(match[2]));
+}
+
+function byDay(a: string, b: string, direction: 1 | -1) {
+  const x = dayValue(a);
+  const y = dayValue(b);
+  if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
+  return (x - y) * direction;
+}
+
 @Injectable()
 export class ReportsHubService {
   hub(query: Record<string, string | undefined>) {
@@ -32,20 +48,24 @@ export class ReportsHubService {
       if (sort === 'name') return a.name.localeCompare(b.name);
       if (sort === 'category') return a.category.localeCompare(b.category);
       if (sort === 'status') return a.status.localeCompare(b.status);
-      if (sort === 'last') return a.lastRun.localeCompare(b.lastRun);
-      return a.nextRun.localeCompare(b.nextRun);
+      if (sort === 'last') return byDay(a.lastRun, b.lastRun, -1);
+      return byDay(a.nextRun, b.nextRun, 1);
     });
+    const compliance = catalogue.filter((row) => row.category === 'SAFETY').length;
+    const due = catalogue.filter((row) => row.status === 'DUE THIS CYCLE');
+    const stillFailing = catalogue.filter((row) => row.status === 'FAILED').length;
+    const latest = runs[0];
     return {
       summary: {
         catalogue: catalogue.length,
-        operational: 8,
-        compliance: 14,
-        due: 2,
-        dueMeta: 'ISN JUN 15 · VERIFORCE JUN 20',
-        failed: 4,
-        failedMeta: 'RUNS · 30 DAYS · 1 STILL FAILING',
-        lastRun: 'JUN 13',
-        lastRunMeta: 'OPS SUMMARY · 06:00',
+        operational: catalogue.length - compliance,
+        compliance,
+        due: due.length,
+        dueMeta: due.map((row) => `${row.name} ${row.nextRun}`).join(' · '),
+        failed: runs.filter((row) => row.status === 'FAILED').length,
+        failedMeta: `FAILED RUNS · ${stillFailing} STILL FAILING`,
+        lastRun: latest?.date ?? '—',
+        lastRunMeta: latest ? `${latest.report} · ${latest.time}` : '',
       },
       items,
       total: items.length,
@@ -70,6 +90,9 @@ export class ReportsHubService {
       kpis: [{ label: 'STATUS', value: hub.status }, { label: 'FORMAT', value: hub.format }],
       columns: ['FIELD', 'VALUE'],
       rows: [
+        ...(hub.base ? [{ cells: [{ text: 'BASED ON' }, { text: hub.base }] }] : []),
+        ...(hub.columns?.length ? [{ cells: [{ text: 'COLUMNS' }, { text: hub.columns.join(' · ') }] }] : []),
+        ...(hub.filters?.length ? [{ cells: [{ text: 'FILTERS' }, { text: hub.filters.join(' · ') }] }] : []),
         { cells: [{ text: 'GOES TO' }, { text: hub.goesTo }] },
         { cells: [{ text: 'RECIPIENTS' }, { text: hub.recipients.join(' · ') || 'NONE' }] },
       ],
@@ -90,7 +113,12 @@ export class ReportsHubService {
     });
     if (query.sort === 'oldest') items = [...items].reverse();
     return {
-      summary: { total: 47, delivered: 43, failed: 4, cycle: 12 },
+      summary: {
+        total: runs.length,
+        delivered: runs.filter((row) => row.status === 'READY').length,
+        failed: runs.filter((row) => row.status === 'FAILED').length,
+        generating: runs.filter((row) => row.status === 'GENERATING').length,
+      },
       items,
       total: items.length,
     };
@@ -115,6 +143,7 @@ export class ReportsHubService {
   generate(id: string, actor: string) {
     const hub = this.find(id);
     hub.lastRun = dayLabel(today());
+    const report = this.report(id);
     const created: HubRun = {
       id: `RUN-${Date.now()}`,
       date: hub.lastRun,
@@ -124,12 +153,13 @@ export class ReportsHubService {
       period: 'CURRENT',
       triggeredBy: `MANUAL · ${actor}`,
       format: hub.format,
-      rows: '—',
-      status: 'GENERATING',
-      delivery: '—',
+      // Reports build synchronously, so a manual run is ready as soon as it's created.
+      rows: String(report.rows?.length ?? 0),
+      status: 'READY',
+      delivery: 'PREVIEW IN APP',
     };
     runs = [created, ...runs];
-    return { run: created, report: this.report(id) };
+    return { run: created, report };
   }
 
   schedule(id: string, body: { recipients?: string[]; cadence?: string; format?: string; paused?: boolean }) {
@@ -141,7 +171,7 @@ export class ReportsHubService {
     return hub;
   }
 
-  saveCustom(body: { name?: string; category?: string; base?: string }, actor: string) {
+  saveCustom(body: { name?: string; category?: string; base?: string; columns?: string[]; filters?: string[]; access?: string }, actor: string) {
     const id = `RPT-${30 + catalogue.length}`;
     const created: HubReport = {
       id,
@@ -150,10 +180,13 @@ export class ReportsHubService {
       cadence: 'ON DEMAND',
       lastRun: 'NEVER',
       nextRun: '—',
-      goesTo: 'ADMIN ONLY',
+      goesTo: body.access || 'ADMIN ONLY',
       format: 'CSV',
       status: 'DRAFT',
       recipients: [actor],
+      base: body.base,
+      columns: Array.isArray(body.columns) ? body.columns.map(String) : undefined,
+      filters: Array.isArray(body.filters) ? body.filters.map(String) : undefined,
     };
     catalogue = [created, ...catalogue];
     return created;

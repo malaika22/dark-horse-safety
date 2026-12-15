@@ -32,6 +32,7 @@ export function ReportsHubPage() {
   const [generate, setGenerate] = React.useState<HubReport | null>(null);
   const [generating, setGenerating] = React.useState(false);
   const [people, setPeople] = React.useState("");
+  const sortLabel: Record<string, string> = { next: "Next run", last: "Last run", name: "Name", category: "Category", status: "Status" };
 
   const load = React.useCallback(() => {
     safetyRecordsApi.reportsHub({
@@ -95,7 +96,7 @@ export function ReportsHubPage() {
         <DashboardSearchInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search reports..." className="min-w-[240px] flex-1" />
         <DashboardToolbarButton onClick={() => setFiltersOpen(true)}>Filter</DashboardToolbarButton>
         <div className="relative">
-          <DashboardToolbarButton onClick={() => setSortOpen((open) => !open)}>Sort: {sort === "next" ? "Next run" : sort}</DashboardToolbarButton>
+          <DashboardToolbarButton onClick={() => setSortOpen((open) => !open)}>Sort: {sortLabel[sort] ?? sort}</DashboardToolbarButton>
           {sortOpen ? (
             <div className="absolute right-0 z-30 mt-2 w-44 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] p-1">
               {[["next", "Next run"], ["last", "Last run"], ["name", "Name"], ["category", "Category"], ["status", "Status"]].map(([id, label]) => (
@@ -117,26 +118,24 @@ export function ReportsHubPage() {
         </div>
       </DashboardDrawer>
 
-      <DashboardDrawer open={Boolean(schedule)} onClose={() => setSchedule(null)} title={schedule ? `Schedule · ${schedule.name}` : "Schedule"} footer={<div className="flex justify-between"><DashboardToolbarButton onClick={() => schedule && safetyRecordsApi.scheduleHubReport(schedule.id, { paused: true }).then(() => { setSchedule(null); load(); }).catch((error) => toastApiError(error))}>Pause schedule</DashboardToolbarButton><DashboardToolbarButton variant="primary" disabled={people.toUpperCase().includes("J. MARTINEZ")} onClick={() => schedule && safetyRecordsApi.scheduleHubReport(schedule.id, { recipients: people.split(",").map((item) => item.trim()).filter(Boolean) }).then(() => { setSchedule(null); load(); toastSuccess("Schedule saved"); }).catch((error) => toastApiError(error))}>Save schedule</DashboardToolbarButton></div>}>
+      <DashboardDrawer open={Boolean(schedule)} onClose={() => setSchedule(null)} title={schedule ? `Schedule · ${schedule.name}` : "Schedule"} footer={<div className="flex justify-between"><DashboardToolbarButton onClick={() => schedule && safetyRecordsApi.scheduleHubReport(schedule.id, { paused: true }).then(() => { setSchedule(null); load(); }).catch((error) => toastApiError(error))}>Pause schedule</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => schedule && safetyRecordsApi.scheduleHubReport(schedule.id, { recipients: people.split(",").map((item) => item.trim()).filter(Boolean) }).then(() => { setSchedule(null); load(); toastSuccess("Schedule saved"); }).catch((error) => toastApiError(error))}>Save schedule</DashboardToolbarButton></div>}>
         {schedule ? (
           <div className="space-y-3 text-sm">
             <p className="text-[12px] uppercase text-[#71717B]">{schedule.id} · {schedule.category}</p>
             <p className="text-white">Cadence · {schedule.cadence}</p>
             <p className="text-white">Format · {schedule.format}</p>
             <label className="block text-[12px] uppercase text-[#71717B]">Recipients<textarea value={people} onChange={(event) => setPeople(event.target.value)} className="mt-1 w-full rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 text-sm text-white" /></label>
-            {people.toUpperCase().includes("J. MARTINEZ") ? <p className="rounded-md border-[0.5px] border-[#6B3030] bg-[#3A1C1C] px-3 py-2 text-[12px] uppercase text-[#F3C7C7]">J. Martinez can't view payroll reports. Remove him or adjust his access first.</p> : null}
             {schedule.recipients.length === 0 ? <p className="rounded-md border-[0.5px] border-[#6B5520] bg-[#3A3018] px-3 py-2 text-[12px] uppercase text-[#E6D7A2]">No recipients · this report runs but goes nowhere</p> : null}
           </div>
         ) : null}
       </DashboardDrawer>
 
-      <DashboardDrawer open={Boolean(generate)} onClose={() => { setGenerate(null); setGenerating(false); }} title="Generate report" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setGenerate(null)}>Cancel</DashboardToolbarButton><DashboardToolbarButton variant="primary" disabled={generating} onClick={() => { if (!generate) return; setGenerating(true); safetyRecordsApi.generateHubReport(generate.id).then(() => { toastSuccess("Billing recon · running in the background · find it in run history"); setGenerating(false); setGenerate(null); }).catch((error) => { setGenerating(false); toastApiError(error); }); }}>{generating ? "Generating" : "Generate"}</DashboardToolbarButton></div>}>
+      <DashboardDrawer open={Boolean(generate)} onClose={() => { setGenerate(null); setGenerating(false); }} title="Generate report" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setGenerate(null)}>Cancel</DashboardToolbarButton><DashboardToolbarButton variant="primary" disabled={generating} onClick={() => { if (!generate) return; setGenerating(true); const report = generate; safetyRecordsApi.generateHubReport(report.id).then(() => { toastSuccess(`${report.name} generated`); setGenerating(false); setGenerate(null); router.push("/reports/r/" + report.id); }).catch((error) => { setGenerating(false); toastApiError(error); }); }}>{generating ? "Generating" : "Generate"}</DashboardToolbarButton></div>}>
         {generate ? (
           <div className="space-y-3 text-sm text-white">
-            <p>{generate.name} · {generate.id}</p>
-            <p className="text-[12px] uppercase text-[#71717B]">Pay period · Jun 1, 2026 → Jun 14, 2026</p>
+            <DashboardSelectField label="Report" value={generate.id} onChange={(event) => setGenerate(items.find((item) => item.id === event.target.value) ?? generate)} options={items.map((item) => ({ value: item.id, label: `${item.name} · ${item.id}` }))} />
             <p className="text-[12px] uppercase text-[#71717B]">Format · {generate.format} · delivery · download now</p>
-            {generating ? <p className="rounded-md border-[0.5px] border-[#2F4A6B] bg-[#17304A] px-3 py-2 text-[12px] uppercase text-[#D5E6F7]">Generating · approved entries only · opens the report preview when ready</p> : null}
+            {generating ? <p className="rounded-md border-[0.5px] border-[#2F4A6B] bg-[#17304A] px-3 py-2 text-[12px] uppercase text-[#D5E6F7]">Generating · opens the report preview when ready</p> : null}
           </div>
         ) : null}
       </DashboardDrawer>
