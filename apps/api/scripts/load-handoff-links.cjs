@@ -364,6 +364,12 @@ async function fillPeopleGaps(prisma, root, counts) {
     if (!item.employeeId && item.code) item.employeeId = createdIds.get(item.code);
   }
   const linked = extraPeople.filter((item) => item.employeeId);
+  // Earlier runs re-added the same certificates; keep the first copy of each.
+  counts.trainingCertDuplicatesRemoved = await prisma.$executeRaw`
+    DELETE FROM "TrainingCertificate" t USING "TrainingCertificate" k
+    WHERE t."employeeId" = k."employeeId" AND t.label = k.label AND t."fileName" = k."fileName"
+      AND t."expiryAt" IS NOT DISTINCT FROM k."expiryAt" AND t."fileName" ~ '[0-9]{6,}-[A-Z]+$'
+      AND (t."createdAt", t.id) > (k."createdAt", k.id)`;
   const extraIds = [...new Set(linked.map((row) => row.employeeId))];
   const haveCerts = new Set();
   const haveRecords = new Set();
@@ -387,7 +393,9 @@ async function fillPeopleGaps(prisma, root, counts) {
   for (const { person, employeeId } of linked) {
     const company = (person.companies || []).filter(Boolean).join(', ');
     for (const cert of person.certifications || []) {
-      const label = cert.cert_name || cert.cert_type || 'Training';
+      const rawLabel = cert.cert_name || cert.cert_type || 'Training';
+      // compare on the stored label: storable() drops characters such as '–', so the raw name never matched and every run re-added it
+      const label = storable(rawLabel);
       const fileName = cert.submission_number ? String(cert.submission_number) : '';
       const certKey = `${employeeId}|${label}|${fileName}`;
       if (!haveCerts.has(certKey)) {
@@ -401,7 +409,7 @@ async function fillPeopleGaps(prisma, root, counts) {
           fileName: fileName || null,
         });
       }
-      const topicCode = `HO-${slug(`${fileName}|${label}|${cert.date_completed || ''}`)}`;
+      const topicCode = `HO-${slug(`${fileName}|${rawLabel}|${cert.date_completed || ''}`)}`;
       const recordKey = `${employeeId}|${topicCode}`;
       if (haveRecords.has(recordKey)) continue;
       haveRecords.add(recordKey);
@@ -425,6 +433,98 @@ async function fillPeopleGaps(prisma, root, counts) {
   counts.trainingPeopleAdded = linked.length;
   counts.trainingCertsAdded = certs.length;
   counts.trainingRecordsAdded = records.length;
+}
+
+/** Hours on a sales ticket line: the per-hour items (tech / rescue / site safety time). */
+const HOURLY_ITEM = /PER HOUR|TECH TIME/i;
+
+/**
+ * Close the work order cycle the base load leaves open:
+ *   - every technician on a WO gets a dispatch assignment, not only single-name WOs
+ *     ("carlos bernal, desmond haynes" used to link nobody)
+ *   - timesheet rows point at the WO code the screens use (the sheet types 46005143-WO)
+ *   - the WO's sales ticket carries the hours, rate and technician from its line items
+ */
+async function linkWorkOrderCycle(prisma, root, orders, workIds, counts) {
+  const employeeIds = new Map();
+  for (const row of await prisma.employee.findMany({
+    where: { OR: [{ code: { startsWith: 'PAY-' } }, { code: { startsWith: 'TRN-' } }] },
+    select: { id: true, displayName: true },
+  })) if (row.displayName) employeeIds.set(row.displayName, row.id);
+  const nameMap = new Map();
+  for (const row of readJson(root, 'seeds/dhs_person_name_map.json').names || []) {
+    // medium-confidence aliases and ambiguous names wait for the client
+    if (!row.raw_name || !row.employee_key || ['alias_medium', 'ambiguous'].includes(row.match_method)) continue;
+    nameMap.set(String(row.raw_name).toLowerCase(), row.employee_key);
+  }
+  const resolve = (raw) => {
+    const key = text(raw).toLowerCase();
+    const payroll = SHEET_FIRST_NAMES[key] || nameMap.get(key) || payrollKey(key);
+    return employeeIds.get(payroll) || null;
+  };
+  const techIds = (raw) => {
+    const whole = text(raw).toLowerCase();
+    if (!whole) return [];
+    const parts = whole === 'ruby garcia candis ruiz' ? ['ruby garcia', 'candis ruiz'] : whole.split(/\s*(?:,|&|\/|;|\band\b)\s*/);
+    const ids = resolve(whole) ? [resolve(whole)] : parts.map(resolve);
+    return [...new Set(ids.filter(Boolean))];
+  };
+
+  const have = new Set((await prisma.dispatchAssignment.findMany({ select: { workOrderId: true, employeeId: true } }))
+    .map((row) => `${row.workOrderId}|${row.employeeId}`));
+  const seen = new Set();
+  const assignments = [];
+  const tickets = [];
+  for (const o of orders) {
+    const code = woCodeOf(o, seen);
+    const workOrderId = workIds.get(code);
+    if (!workOrderId) continue;
+    const techs = techIds(o.tech_name);
+    const scheduled = day(o.job_date || o.wo_date);
+    for (const employeeId of techs) {
+      if (!scheduled || have.has(`${workOrderId}|${employeeId}`)) continue;
+      have.add(`${workOrderId}|${employeeId}`);
+      assignments.push({ workOrderId, employeeId, scheduledDate: scheduled, jobType: 'VISIT', status: 'ACCEPTED', acceptedAt: scheduled, notes: o.tech_name || null });
+    }
+    const hourly = (o.sales_line_items || []).filter((line) => HOURLY_ITEM.test(line.item || ''));
+    const hours = hourly.reduce((sum, line) => sum + (Number(line.quantity) || 0), 0);
+    if (hours <= 0) continue;
+    tickets.push({
+      code: `ST-${code}`.slice(0, 80),
+      data: {
+        submittedHours: Math.round(hours * 10) / 10,
+        billedHours: Math.round(hours * 10) / 10,
+        submittedRate: Number(hourly[0]?.unit_price) || 0,
+        employeeId: techs[0] || null,
+        locationLabel: text(o.location_name) || null,
+        jobDateLabel: text(o.job_date || o.wo_date).slice(0, 10) || null,
+      },
+    });
+  }
+  await create(prisma, 'dispatchAssignment', assignments, 200);
+  counts.technicianAssignmentsAdded = assignments.length;
+  await pool(tickets, 20, ({ code, data }) => prisma.salesTicket.updateMany({ where: { code, submittedHours: 0 }, data: storable(data) }).catch(() => {}));
+  // only tickets still at 0 hours are filled: this runs on every API start and must not undo edits
+  counts.salesTicketsChecked = tickets.length;
+
+  // Timesheet WO field → the WO code, through the WO submission the parser matched.
+  const codeBySubmission = new Map();
+  const seen2 = new Set();
+  for (const o of orders) codeBySubmission.set(String(o.submission_number), woCodeOf(o, seen2));
+  const fixes = new Map();
+  for (const row of readJson(root, 'seeds/dhs_timesheet_entries_seed.json')) {
+    const raw = text(row.wo_number);
+    const code = codeBySubmission.get(text(row.wo_submission_number));
+    if (!raw || !code || raw === code) continue;
+    // a typed value that the parser tied to two different WOs is left alone
+    fixes.set(raw, fixes.has(raw) && fixes.get(raw) !== code ? null : code);
+  }
+  let relinked = 0;
+  await pool([...fixes].filter(([, code]) => code), 20, async ([raw, code]) => {
+    const result = await prisma.timeEntry.updateMany({ where: { jobSiteLabel: 'HANDOFF', workOrderCode: raw }, data: { workOrderCode: code } });
+    relinked += result.count;
+  });
+  counts.timesheetRowsLinkedToWorkOrder = relinked;
 }
 
 async function main() {
@@ -809,6 +909,8 @@ async function main() {
     counts.employeesWithTimeOffUsage = usage.size;
 
     await fillPeopleGaps(prisma, root, counts);
+    console.log('Work order technicians, timesheets and sales ticket hours');
+    await linkWorkOrderCycle(prisma, root, orders, workIds, counts);
     console.log('Handoff links filled', counts);
   } catch (error) {
     console.error('Handoff link load failed', error);
