@@ -453,7 +453,8 @@ export class WorkOrdersService {
       }),
     ]);
 
-    const mapped = items.map((row) => this.mapOpsListRow(row));
+    const filed = await this.filedCounts(items);
+    const mapped = items.map((row) => this.mapOpsListRow(row, filed.get(row.code) ?? 0));
     return { data: paginate(mapped, total, page, pageSize) };
   }
 
@@ -1256,7 +1257,7 @@ export class WorkOrdersService {
       forms: unknown;
       flagCount: number;
     }>;
-  }) {
+  }, filedCount = 0) {
     const now = new Date();
     const techs = row.dispatchAssignments
       .map((d) => shortEmployeeName(d.employee))
@@ -1321,7 +1322,14 @@ export class WorkOrdersService {
         ? formsTotal
         : 0;
     const docsMissing = formsDone < formsTotal;
-    const docsLabel = `${formsDone}/${formsTotal} ${docsMissing ? 'MISSING' : 'COMPLETE'}`;
+    let docsLabel = `${formsDone}/${formsTotal} ${docsMissing ? 'MISSING' : 'COMPLETE'}`;
+    let docsTone: 'pos' | 'neg' | 'muted' = docsMissing ? 'neg' : 'pos';
+    // Closed jobs from the handoff never went through close-out: show what was filed, not a 4-form checklist they never had.
+    if (!closeout && !row.formsCompletedAt && row.status === CrmRecordStatus.COMPLETE) {
+      if (filedCount) [docsLabel, docsTone] = [`${filedCount} FILED`, 'pos'];
+      else if (row.code.startsWith('SUB-')) [docsLabel, docsTone] = ['NO FORMS', 'muted'];
+      else [docsLabel, docsTone] = ['NONE FILED', 'muted'];
+    }
 
     const ticket = row.salesTickets[0];
     let billLabel = 'NOT BILL';
@@ -1365,7 +1373,7 @@ export class WorkOrdersService {
       salesTicketId: ticket?.id ?? null,
       salesTicketCode: ticket?.code ?? null,
       docsLabel,
-      docsTone: docsMissing ? ('neg' as const) : ('pos' as const),
+      docsTone,
       billLabel,
       billTone,
       crossesCycle,
@@ -2188,6 +2196,31 @@ export class WorkOrdersService {
   }
 
   /** JSAs, permits and site records filed against this work order. */
+  /** Forms filed per work order (same sources as filedDocuments), for the list's Docs column. */
+  private async filedCounts(rows: Array<{ id: string; code: string }>) {
+    const counts = new Map<string, number>();
+    if (!rows.length) return counts;
+    const codeById = new Map(rows.map((r) => [r.id, r.code]));
+    const [submissions, siteRecords] = await Promise.all([
+      this.prisma.safetyFormSubmission.groupBy({
+        by: ['workOrderId'],
+        where: { workOrderId: { in: [...codeById.keys()] }, NOT: { status: 'DRAFT' } },
+        _count: { _all: true },
+      }),
+      this.prisma.$queryRaw<Array<{ code: string; n: number }>>`
+        SELECT payload->>'wo_number' AS code, count(*)::int AS n
+        FROM "HandoffRecord"
+        WHERE dataset IN ('air_report', 'equipment_inspection') AND payload->>'wo_number' = ANY(${[...codeById.values()]})
+        GROUP BY 1`,
+    ]);
+    for (const s of submissions) {
+      const code = s.workOrderId ? codeById.get(s.workOrderId) : undefined;
+      if (code) counts.set(code, (counts.get(code) ?? 0) + s._count._all);
+    }
+    for (const r of siteRecords) counts.set(r.code, (counts.get(r.code) ?? 0) + r.n);
+    return counts;
+  }
+
   private async filedDocuments(workOrderId: string, code: string) {
     const [submissions, siteRecords] = await Promise.all([
       this.prisma.safetyFormSubmission.findMany({
