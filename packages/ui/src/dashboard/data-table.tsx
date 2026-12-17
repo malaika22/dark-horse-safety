@@ -260,7 +260,8 @@ export function DashboardDataTable<T>({
                   )}
                 >
                   {typeof col.header === "string" && col.header ? (
-                    <DashboardTableTruncatedText className="min-w-0 max-w-full text-foreground-muted">
+                    // nowrap: a header sets its column's minimum width instead of losing whole words ("PRIMARY…")
+                    <DashboardTableTruncatedText className="min-w-0 max-w-full whitespace-nowrap text-foreground-muted">
                       {col.header}
                     </DashboardTableTruncatedText>
                   ) : (
@@ -473,7 +474,9 @@ export function DashboardTablePrimaryCell({
       <DashboardTableTruncatedText
         className={cn(
           "font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] md:text-[13px]",
-          underline && "w-fit border-b-[0.5px] border-[#E4E4E7]/75 pb-[3px]",
+          // one line cut at the character, so names use the column's width; the underline follows the text, not the box
+          "block whitespace-nowrap text-ellipsis",
+          underline && "pb-[3px] underline decoration-[#E4E4E7]/75 decoration-[0.5px] underline-offset-[3px]",
         )}
       >
         {title}
