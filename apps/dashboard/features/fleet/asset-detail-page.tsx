@@ -7,7 +7,7 @@ import { fleetApi, type FleetAssetDetail } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { BrandLoader } from "@/features/loading/brand-loader";
 import { CrmLoadFailedState } from "@/features/crm/crm-states";
-const TABS = ["OVERVIEW", "CALIBRATION & DATES", "HISTORY", "MOVEMENT", "INCIDENTS", "DOCUMENTS", "NOTES"] as const;
+const TABS = ["OVERVIEW", "CALIBRATION & DATES", "HISTORY", "MOVEMENT", "INCIDENTS", "DOCUMENTS", "PHOTOS", "NOTES"] as const;
 
 function shortDate(value: string) {
   if (!value) return "—";
@@ -149,6 +149,7 @@ export function AssetDetailPage({ code }: { code: string }) {
             {item === "MOVEMENT" ? ` ${record.movements.length}` : ""}
             {item === "INCIDENTS" ? ` ${record.incidents.length}` : ""}
             {item === "DOCUMENTS" ? ` ${record.documents.length}` : ""}
+            {item === "PHOTOS" ? ` ${detail.photoTotal ?? 0}` : ""}
             {item === "NOTES" ? ` ${record.notes.length}` : ""}
           </button>
         ))}
@@ -185,6 +186,26 @@ export function AssetDetailPage({ code }: { code: string }) {
           {tab === "MOVEMENT" ? <Rows empty="No recorded moves." rows={record.movements.map((row) => ({ title: `${row.from || "—"} → ${row.to || "—"}`, meta: `${row.who} · ${shortDate(row.when)} · ${row.why}` }))} /> : null}
           {tab === "INCIDENTS" ? <Rows empty="No failed inspections or repair requests." rows={record.incidents.map((row) => ({ title: `${row.code} · ${row.severity}`, meta: `${row.summary || "Logged from the fleet record"} · ${shortDate(row.date)}`, href: row.href }))} /> : null}
           {tab === "DOCUMENTS" ? <Rows empty="No documents attached." rows={record.documents.map((row) => ({ title: row.name, meta: `${row.type} · ${row.expiry || "No expiry"} · ${row.status}`, href: row.url }))} /> : null}
+          {tab === "PHOTOS" ? (
+            detail.photos?.length ? (
+              <div className="space-y-3">
+                {(detail.photoTotal ?? 0) > detail.photos.length ? (
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">Latest {detail.photos.length} of {detail.photoTotal} photos from GoCanvas inspection forms</p>
+                ) : null}
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+                  {detail.photos.map((photo) => (
+                    <a key={photo.url} href={photo.url} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#141414]">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- R2 photos, not optimised by next/image */}
+                      <img src={photo.url} alt={[photo.formName, photo.columnName].filter(Boolean).join(" · ") || "Asset photo"} loading="lazy" className="h-24 w-full object-cover" />
+                      <span className="block truncate px-2 py-1 font-sans text-[11px] uppercase text-[#71717B]">{photo.columnName ?? photo.kind ?? "Photo"}</span>
+                    </a>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <Rows empty="No photos tied to this asset in the handoff." rows={[]} />
+            )
+          ) : null}
           {tab === "NOTES" ? (
             <div className="space-y-3">
               <Rows empty="No notes yet." rows={record.notes.map((row) => ({ title: row.text, meta: shortDate(row.at) }))} />

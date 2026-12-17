@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { recordPhotosMap, type LinkedPhoto } from '../../common/r2-media';
 import { applyLiveSafetyOps } from './safety-ops.service';
 import { applyLiveSafetyRecords } from './safety-records.service';
 import type { AuditRecord } from './safety-ops.data';
@@ -22,6 +23,21 @@ function shortName(name: unknown) {
   return `${parts[0][0]}. ${parts[parts.length - 1]}`.toUpperCase();
 }
 
+type PhotoMap = Map<string, LinkedPhoto[]>;
+
+/** The safety screens' photo shape: the form field as the name, the form as the meta line. */
+function photoCards(photos: PhotoMap, id: string) {
+  return (photos.get(id) ?? []).map((photo) => ({
+    url: photo.url,
+    name: (photo.columnName || photo.kind || 'PHOTO').toUpperCase(),
+    meta: (photo.formName || '').toUpperCase(),
+  }));
+}
+
+function gpsOf(row: Record<string, unknown>) {
+  return row.latitude != null && row.longitude != null ? `${row.latitude}, ${row.longitude}` : null;
+}
+
 function asRecord(value: unknown) {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
@@ -38,24 +54,28 @@ export class SafetyLiveSync implements OnModuleInit {
 
   private async load() {
     try {
+      const [safetyPhotos, sitePhotos] = await Promise.all([
+        recordPhotosMap(this.prisma, 'dhs_safety_seed'),
+        recordPhotosMap(this.prisma, 'dhs_jobsite_compliance_seed'),
+      ]);
       const [incidents, observations, audits, documents, permits, mobile] = await Promise.all([
         this.payloads('incident', 500),
         this.payloads('bbs', 1000),
         this.payloads('audit', 200),
-        this.compliance(),
+        this.compliance(sitePhotos),
         this.permitsFromWorkOrders(),
         this.mobilePermits(),
       ]);
       applyLiveSafetyRecords({
-        incidents: incidents.map(mapIncident),
-        observations: observations.map(mapObservation),
+        incidents: incidents.map((row) => mapIncident(row, safetyPhotos)),
+        observations: observations.map((row) => mapObservation(row, safetyPhotos)),
         documents,
       });
       const byId = new Map<string, PermitRecord>();
       for (const row of [...mobile, ...permits]) byId.set(row.id, row);
       applyLiveSafetyOps({
         permits: [...byId.values()],
-        audits: audits.map(mapAudit),
+        audits: audits.map((row) => mapAudit(row, safetyPhotos)),
       });
       this.log.log(
         `Safety screens reading the database · incidents ${incidents.length} · bbs ${observations.length} · audits ${audits.length} · documents ${documents.length} · jsa/ptw ${byId.size}`,
@@ -82,7 +102,7 @@ export class SafetyLiveSync implements OnModuleInit {
     return rows.map((row) => asRecord(row.payload));
   }
 
-  private async compliance(): Promise<ComplianceDoc[]> {
+  private async compliance(photos: PhotoMap): Promise<ComplianceDoc[]> {
     const air = await this.prisma.$queryRaw<Array<{ payload: unknown }>>`
       SELECT payload FROM "HandoffRecord"
       WHERE dataset = 'air_report'
@@ -96,8 +116,8 @@ export class SafetyLiveSync implements OnModuleInit {
       LIMIT 5000
     `;
     return [
-      ...air.map((row) => mapAir(asRecord(row.payload))),
-      ...gear.map((row) => mapEquipment(asRecord(row.payload))),
+      ...air.map((row) => mapAir(asRecord(row.payload), photos)),
+      ...gear.map((row) => mapEquipment(asRecord(row.payload), photos)),
     ];
   }
 
@@ -213,9 +233,9 @@ function permit(row: Partial<PermitRecord> & Pick<PermitRecord, 'id' | 'type' | 
   };
 }
 
-function mapIncident(row: Record<string, unknown>): IncidentRecord {
+function mapIncident(row: Record<string, unknown>, photos: PhotoMap): IncidentRecord {
   const id = String(row.incident_id || row.id || '');
-  const gps = row.latitude != null && row.longitude != null ? `${row.latitude}, ${row.longitude}` : '—';
+  const gps = gpsOf(row) ?? '—';
   return {
     id,
     location: String(row.location || row.customer_name || 'FIELD'),
@@ -253,7 +273,7 @@ function mapIncident(row: Record<string, unknown>): IncidentRecord {
       findings: row.root_cause ? [{ text: String(row.root_cause), note: 'FROM THE SUBMITTED FORM', tone: 'warning' }] : [],
       actions: row.corrective_actions ? [{ code: id, text: String(row.corrective_actions), meta: shortName(row.employee_name), status: 'RECORDED' }] : [],
       rootCauseNote: String(row.root_cause || 'No root cause was written on the form.'),
-      photos: [],
+      photos: photoCards(photos, id),
       documents: [],
       equipment: [],
       gps,
@@ -273,7 +293,7 @@ function mapIncident(row: Record<string, unknown>): IncidentRecord {
   };
 }
 
-function mapObservation(row: Record<string, unknown>): BbsRecord {
+function mapObservation(row: Record<string, unknown>, photos: PhotoMap): BbsRecord {
   const atRisk = String(row.classification || '').toUpperCase() === 'AT-RISK';
   const labels = Array.isArray(row.at_risk_items) ? row.at_risk_items.map((item) => String(item || '')).filter(Boolean) : [];
   const rows = (labels.length ? labels : ['OBSERVATION']).map((label) => ({
@@ -306,19 +326,20 @@ function mapObservation(row: Record<string, unknown>): BbsRecord {
       note: String(row.comments || ''),
     },
     linked: row.customer_name ? [{ label: String(row.customer_name), meta: String(row.location || ''), badge: atRisk ? 'OPEN' : 'SAFE' }] : [],
-    photos: [],
-    gps: row.latitude != null && row.longitude != null ? `${row.latitude}, ${row.longitude}` : '—',
+    photos: photoCards(photos, String(row.observation_id || row.id || '')),
+    gps: gpsOf(row) ?? '—',
     comment: String(row.comments || ''),
   };
 }
 
-function mapAudit(row: Record<string, unknown>): AuditRecord {
+function mapAudit(row: Record<string, unknown>, photos: PhotoMap): AuditRecord {
   const findings = Array.isArray(row.findings) ? row.findings : [];
   const open = findings.filter((item) => String(asRecord(item).answer || '').toUpperCase() === 'NO').length;
   const status = String(row.status || '').toUpperCase();
   const closed = status.includes('NO ISSUE') || open === 0;
   return {
     id: String(row.audit_id || row.id || ''),
+    photos: photoCards(photos, String(row.audit_id || row.id || '')).map(({ url, name }) => ({ url, name })),
     name: String(row.source_form || row.audit_id || 'AUDIT'),
     type: String(row.audit_scope || '').toUpperCase() === 'INTERNAL' ? 'INTERNAL' : 'CUSTOMER',
     auditor: shortName(row.auditor),
@@ -352,11 +373,13 @@ function complianceDoc(row: {
   customer: string;
   submittedAt: string;
   technician: string;
+  gps: string | null;
+  photos: ReturnType<typeof photoCards>;
 }): ComplianceDoc {
+  const { photos, ...doc } = row;
   return {
-    ...row,
+    ...doc,
     formNumber: row.id,
-    gps: null,
     source: 'INTERNAL',
     status: 'COMPLETE',
     blocksPayroll: false,
@@ -382,13 +405,17 @@ function complianceDoc(row: {
       ],
       versions: [],
       audit: [{ title: 'LOADED FROM THE CLIENT HANDOFF', meta: row.submittedAt, badge: 'HANDOFF' }],
+      photos,
     },
   };
 }
 
-function mapAir(row: Record<string, unknown>): ComplianceDoc {
+function mapAir(row: Record<string, unknown>, photos: PhotoMap): ComplianceDoc {
+  const id = String(row.report_id || row.id || '');
   return complianceDoc({
-    id: String(row.report_id || row.id || ''),
+    id,
+    gps: gpsOf(row),
+    photos: photoCards(photos, id),
     woNumber: String(row.wo_number || '—'),
     documentType: String(row.monitoring_type || 'AIR QUALITY'),
     customer: String(row.company || '—'),
@@ -397,9 +424,12 @@ function mapAir(row: Record<string, unknown>): ComplianceDoc {
   });
 }
 
-function mapEquipment(row: Record<string, unknown>): ComplianceDoc {
+function mapEquipment(row: Record<string, unknown>, photos: PhotoMap): ComplianceDoc {
+  const id = String(row.inspection_id || row.id || '');
   return complianceDoc({
-    id: String(row.inspection_id || row.id || ''),
+    id,
+    gps: gpsOf(row),
+    photos: photoCards(photos, id),
     woNumber: String(row.wo_number || '—'),
     documentType: String(row.inspection_category || 'SITE EQUIPMENT INSPECTION'),
     customer: String(row.customer || '—'),

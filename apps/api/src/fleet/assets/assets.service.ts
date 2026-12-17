@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { linkedRecordPhotos } from '../../common/r2-media';
 import { asciiSafe, DAY_MS, fmtShortDate, shortName } from '../common/fleet.util';
 import { loadFleetPlaces, type FleetPlaceCard } from '../trucks/trucks.snapshot';
 import { ensureUnaccountedTable } from '../unaccounted/ensure-unaccounted-table';
@@ -378,7 +379,7 @@ export class AssetsService {
     const stored = await this.readProfile(key);
     // Unknown codes used to render as a healthy, check-out-able asset.
     if (!row && !stored.name) throw new NotFoundException(`Asset ${key} not found`);
-    const [calibration, repair, snap] = await Promise.all([
+    const [calibration, repair, snap, photos] = await Promise.all([
       this.prisma.fleetCalibration.findFirst({
         where: { assetCode: key, archivedAt: null },
         orderBy: { updatedAt: 'desc' },
@@ -388,7 +389,11 @@ export class AssetsService {
         orderBy: { reportedAt: 'desc' },
       }),
       loadFleetPlaces(this.prisma),
+      linkedRecordPhotos(this.prisma, 'dhs_fleet_seed', key),
     ]);
+    // GoCanvas file ids grow over time, so the highest ids are the latest photos.
+    const fileId = (url: string) => Number(url.match(/(\d+)\.\w+$/)?.[1] ?? 0);
+    const latestPhotos = [...photos].sort((a, b) => fileId(b.url) - fileId(a.url)).slice(0, 48);
     const home = stored.home || row?.parentTruck || (row?.location && !row.location.startsWith('CHECKED OUT') ? row.location : '') || '';
     const from = snap.cards.find((card) => card.name === home) ?? null;
     const kind = inferKind(key, stored.name || row?.assetLabel || key, stored.kind);
@@ -457,6 +462,8 @@ export class AssetsService {
         })),
         peers: items.map((item) => item.assetCode),
         record,
+        photos: latestPhotos,
+        photoTotal: photos.length,
       },
     };
   }
