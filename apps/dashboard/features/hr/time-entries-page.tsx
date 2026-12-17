@@ -26,7 +26,7 @@ import {
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { BrandLoader } from "@/features/loading/brand-loader";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
-import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
+import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 type SortKey = "date" | "hours" | "status" | "category";

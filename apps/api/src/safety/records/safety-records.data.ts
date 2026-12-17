@@ -22,7 +22,7 @@ export type ComplianceDoc = {
     fileName: string;
     preview: Array<{ label: string; value: string; highlight?: boolean }>;
     fields: Array<{ label: string; value: string; badge?: string }>;
-    versions: Array<{ name: string; meta: string; state: string }>;
+    versions: Array<{ name: string; meta: string; state: string; url?: string }>;
     audit: Array<{ title: string; meta: string; badge?: string }>;
   };
 };

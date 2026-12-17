@@ -39,7 +39,7 @@ export type ComplianceDoc = {
     fileName: string;
     preview: Array<{ label: string; value: string; highlight?: boolean }>;
     fields: Array<{ label: string; value: string; badge?: string }>;
-    versions: Array<{ name: string; meta: string; state: string }>;
+    versions: Array<{ name: string; meta: string; state: string; url?: string }>;
     audit: Array<{ title: string; meta: string; badge?: string }>;
   };
 };
@@ -272,6 +272,33 @@ export const safetyRecordsApi = {
   markPrivacy(id: string) {
     return api.post<ApiData<OshaCase>>(`/safety/osha/${id}/privacy`, {});
   },
+  addOshaCase(body: { incidentId: string; classification: string; daysAway?: number; daysRestricted?: number }) {
+    return api.post<ApiData<OshaCase>>("/safety/osha/cases", body);
+  },
+  certify300A(year: number, body: { name: string; title: string }) {
+    return api.post<ApiData<{ name: string; title: string; date: string }>>(`/safety/osha/${year}/certify`, body);
+  },
+  createAudit(body: { name: string; type?: string; auditor?: string; date?: string; scope?: string }) {
+    return api.post<ApiData<AuditRecord>>("/safety/audits", body);
+  },
+  createTalk(body: { topic: string; date?: string; location?: string; facilitator?: string; expected?: number }) {
+    return api.post<ApiData<ToolboxTalk>>("/safety/toolbox-talks", body);
+  },
+  createObservation(body: { technician: string; behavior: string; observer?: string; truck?: string; well?: string; atRisk?: boolean; comment?: string; date?: string }) {
+    return api.post<ApiData<BbsRecord>>("/safety/bbs", body);
+  },
+  closeObservation(id: string) {
+    return api.post<ApiData<BbsRecord>>(`/safety/bbs/${encodeURIComponent(id)}/close`, {});
+  },
+  createPolicy(body: { name: string; category?: string; owner?: string }) {
+    return api.post<ApiData<SafetyPolicy>>("/safety/policies", body);
+  },
+  setRecordable(id: string, recordable: boolean) {
+    return api.post<ApiData<IncidentRecord>>(`/safety/incidents/${encodeURIComponent(id)}/recordable`, { recordable });
+  },
+  replaceDocument(id: string, body: { fileName: string; url: string }) {
+    return api.post<ApiData<ComplianceDoc>>(`/safety/compliance-documents/${encodeURIComponent(id)}/replace`, body);
+  },
   dashboard() {
     return api.get<ApiData<SafetyDashboard>>("/safety/dashboard");
   },
@@ -296,7 +323,7 @@ export const safetyRecordsApi = {
   reassignAction(id: string, owner: string) {
     return api.post<ApiData<CorrectiveAction>>(`/safety/corrective-actions/${id}/reassign`, { owner });
   },
-  createAction(body: { description: string; owner?: string; source?: string; sourceRef?: string }) {
+  createAction(body: { description: string; owner?: string; source?: string; sourceRef?: string; due?: string }) {
     return api.post<ApiData<CorrectiveAction>>("/safety/corrective-actions", body);
   },
   audits(params?: Record<string, string | undefined>) {
@@ -330,7 +357,7 @@ export const safetyRecordsApi = {
     return api.get<ApiData<ReportDocument>>(`/safety/reports-hub/${id}${scope ? `?scope=${encodeURIComponent(scope)}` : ""}`);
   },
   reportRuns(params?: Record<string, string | undefined>) {
-    return api.get<ApiData<{ summary: { total: number; delivered: number; failed: number; cycle: number }; items: HubRun[]; total: number }>>(`/safety/reports-hub/runs${q(params)}`);
+    return api.get<ApiData<{ summary: { total: number; delivered: number; failed: number; generating: number }; items: HubRun[]; total: number }>>(`/safety/reports-hub/runs${q(params)}`);
   },
   reportRun(id: string) {
     return api.get<ApiData<ReportFailure>>(`/safety/reports-hub/runs/${id}`);
@@ -341,7 +368,7 @@ export const safetyRecordsApi = {
   scheduleHubReport(id: string, body: { recipients?: string[]; cadence?: string; format?: string; paused?: boolean }) {
     return api.post<ApiData<HubReport>>(`/safety/reports-hub/${id}/schedule`, body);
   },
-  saveCustomReport(body: { name?: string; category?: string; base?: string }) {
+  saveCustomReport(body: { name?: string; category?: string; base?: string; columns?: string[]; filters?: string[]; access?: string }) {
     return api.post<ApiData<HubReport>>("/safety/reports-hub/custom", body);
   },
   talks(params?: Record<string, string | undefined>) {
@@ -522,6 +549,8 @@ export type OshaLog = {
     certifier: string;
     postWindow: string;
   };
+  certification: { name: string; title: string; date: string } | null;
+  eligibleIncidents: Array<{ id: string; label: string }>;
   form300a: {
     deaths: number;
     daysAwayCases: string[];
@@ -728,6 +757,7 @@ export type ReportDocument = {
 
 export type ReportFailure = {
   id: string;
+  reportId: string;
   title: string;
   meta: string;
   code: string;

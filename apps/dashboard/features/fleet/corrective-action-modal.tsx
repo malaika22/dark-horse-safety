@@ -1,0 +1,160 @@
+"use client";
+
+import * as React from "react";
+import { DashboardModal, DashboardToolbarButton } from "@dark-horse-safety/ui";
+import { fleetApi, type FleetInspection } from "@/lib/fleet-api";
+import { toastApiError, toastSuccess } from "@/lib/toast";
+
+/** Raise a corrective action from an inspection. Mount with key={inspection.id} so each one starts blank. */
+export function CorrectiveActionModal({
+  inspection,
+  onClose,
+  onCreated,
+}: {
+  inspection: FleetInspection | null;
+  onClose: () => void;
+  onCreated: () => void;
+}) {
+  const [busy, setBusy] = React.useState(false);
+  const [rootCause, setRootCause] = React.useState("");
+  const [description, setDescription] = React.useState("");
+  const [assignedTo, setAssignedTo] = React.useState("");
+  const [dueDate, setDueDate] = React.useState("");
+  const [priority, setPriority] = React.useState("HIGH");
+  const [findings, setFindings] = React.useState<string[]>(
+    () => inspection?.findings.filter((f) => f.failed).map((f) => f.label) ?? [],
+  );
+
+  async function submit() {
+    if (!inspection) return;
+    if (!rootCause.trim() || !description.trim() || !assignedTo.trim()) {
+      toastApiError(new Error("Root cause, description, and assignee required"));
+      return;
+    }
+    setBusy(true);
+    try {
+      await fleetApi.createCorrectiveAction(inspection.id, {
+        rootCause: rootCause.trim(),
+        description: description.trim(),
+        assignedTo: assignedTo.trim(),
+        dueAt: dueDate || undefined,
+        priority,
+        findings: findings.length ? findings : undefined,
+      });
+      toastSuccess("Corrective action created");
+      onCreated();
+      onClose();
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <DashboardModal
+      open={inspection !== null}
+      onClose={onClose}
+      title="Create Corrective Action"
+      footer={
+        <>
+          <DashboardToolbarButton onClick={onClose}>
+            Cancel
+          </DashboardToolbarButton>
+          <DashboardToolbarButton
+            variant="primary"
+            disabled={busy}
+            onClick={() => void submit()}
+          >
+            Create
+          </DashboardToolbarButton>
+        </>
+      }
+    >
+      {inspection ? (
+        <div className="space-y-4">
+          <p className="font-sans text-[12px] uppercase text-[#71717B]">
+            Source: {inspection.code} · {inspection.assetLabel}
+          </p>
+          {inspection.findings.filter((f) => f.failed).length ? (
+            <div>
+              <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
+                Findings
+              </p>
+              <div className="space-y-2">
+                {inspection.findings
+                  .filter((f) => f.failed)
+                  .map((f) => (
+                    <label key={f.label} className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={findings.includes(f.label)}
+                        onChange={(e) => {
+                          setFindings((prev) =>
+                            e.target.checked
+                              ? [...prev, f.label]
+                              : prev.filter((x) => x !== f.label),
+                          );
+                        }}
+                        className="h-4 w-4"
+                      />
+                      <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
+                        {f.label}
+                      </span>
+                    </label>
+                  ))}
+              </div>
+            </div>
+          ) : null}
+          {(
+            [
+              ["Root Cause", rootCause, setRootCause],
+              ["Description", description, setDescription],
+              ["Assigned To", assignedTo, setAssignedTo],
+            ] as const
+          ).map(([label, value, setter]) => (
+            <label key={label} className="block">
+              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
+                {label}
+              </span>
+              <input
+                value={value}
+                onChange={(e) => setter(e.target.value)}
+                className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
+              />
+            </label>
+          ))}
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block">
+              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
+                Due Date
+              </span>
+              <input
+                type="date"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+                className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] text-[#E4E4E7] outline-none"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
+                Priority
+              </span>
+              <select
+                value={priority}
+                onChange={(e) => setPriority(e.target.value)}
+                className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
+              >
+                {["LOW", "NORMAL", "HIGH", "URGENT"].map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </div>
+      ) : null}
+    </DashboardModal>
+  );
+}

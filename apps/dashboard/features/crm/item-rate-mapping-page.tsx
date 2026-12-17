@@ -21,7 +21,7 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { BrandLoader } from "@/features/loading/brand-loader";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { CreateWorkOrderHeaderButton } from "@/features/app-shell/crm-header-actions";
-import { useCrmDialogs } from "./use-crm-dialogs";
+import { useCrmDialogs } from "./use-crm-dialogs";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 type SortKey = "effectiveFrom" | "name" | "code" | "dhsRate";

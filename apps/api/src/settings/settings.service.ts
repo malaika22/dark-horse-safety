@@ -1,10 +1,12 @@
 import { BadRequestException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { type AuthUser } from '../common/decorators/current-user.decorator';
+import { actorLabel } from '../safety/records/safety-input';
 import { PrismaService } from '../prisma/prisma.service';
 import { ACCESS_ROLE_DEFS, ACCESS_TEAMS, ACCESS_USERS, ROLE_CHANGED_DRAWER, TEAM_PROFILES, buildAuditEvents } from './access.defaults';
 import { ARCHIVED_CANVASES, DATA_INTEGRATIONS, FORM_DRAFT, FORM_LIBRARY_STAT, FORM_RULES, FORM_SUBMISSIONS, FORM_TEMPLATES, NOTIFICATION_PREFERENCES, ON_CALL_RULES } from './forms.defaults';
 import { FORM_DOCUMENTS, documentFromSubmission, emptyFormDocument, formDocumentById, scalarFields } from './form-documents.data';
-import { handoffFilingsFor, handoffTemplateCounts } from './form-handoff.filings';
+import { handoffFilingByNumber, handoffFilingsFor, handoffTemplateCounts } from './form-handoff.filings';
 import { FORM_TEMPLATE_PROFILES, TEMPLATE_FILINGS, TEMPLATE_PERMISSIONS, TEMPLATE_VERSIONS, formTemplateById, ruleMatchesTemplate } from './form-templates.data';
 import {
   DEVICE_EXTRAS,
@@ -52,6 +54,12 @@ export class SettingsService implements OnModuleInit {
   private ready: Promise<void> | null = null;
 
   constructor(private readonly prisma: PrismaService) {}
+
+  /** The signed-in user as audit rows show people ("R. CRAWFORD"). */
+  private async actorName(user: AuthUser) {
+    const row = await this.prisma.user.findUnique({ where: { id: user.id }, select: { firstName: true, lastName: true } });
+    return actorLabel(row?.firstName, row?.lastName, user.email);
+  }
 
   onModuleInit() {
     void this.ensure();
@@ -642,14 +650,15 @@ export class SettingsService implements OnModuleInit {
     return { data: { deferred, technician: device.technician, deviceId: device.deviceId } };
   }
 
-  async resetDevice(id: string, reason: string) {
+  async resetDevice(id: string, reason: string, user: AuthUser) {
+    const actor = await this.actorName(user);
     await this.ensure();
     if (!RESET_REASONS.includes(reason as (typeof RESET_REASONS)[number])) {
       throw new BadRequestException({ code: 'RESET_REASON_REQUIRED', message: 'Choose a reset reason' });
     }
     const existing = await this.prisma.fieldDevice.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('Device not found');
-    await this.prisma.deviceReset.create({ data: { deviceId: id, reason, actorName: 'R. CRAWFORD' } });
+    await this.prisma.deviceReset.create({ data: { deviceId: id, reason, actorName: actor } });
     await this.prisma.fieldDeviceQueueItem.deleteMany({ where: { deviceId: id } });
     await this.prisma.fieldDevice.update({
       where: { id },
@@ -669,7 +678,7 @@ export class SettingsService implements OnModuleInit {
         deviceId: id,
         whenLabel: 'NOW',
         title: 'DEVICE RESET',
-        detail: `${reason} · R. CRAWFORD`,
+        detail: `${reason} · ${actor}`,
         status: 'UPDATED',
         sortOrder: 0,
       },
@@ -737,12 +746,13 @@ export class SettingsService implements OnModuleInit {
     return { data: { ...incident, cases } };
   }
 
-  async setIncidentStep(code: string, stepId: string, done: boolean) {
+  async setIncidentStep(code: string, stepId: string, done: boolean, user: AuthUser) {
+    const actor = await this.actorName(user);
     await this.ensure();
     const step = await this.prisma.syncIncidentStep.findFirst({ where: { id: stepId, incident: { code } } });
     if (!step) throw new NotFoundException('Resolution step not found');
     await this.prisma.syncIncidentStep.update({ where: { id: stepId }, data: { done } });
-    if (done) await this.addAttempt(step.incidentId, 'NOW', `STEP ${step.number} CHECKED · R. CRAWFORD`, 'default');
+    if (done) await this.addAttempt(step.incidentId, 'NOW', `STEP ${step.number} CHECKED · ${actor}`, 'default');
     return this.syncIncident(code);
   }
 
@@ -772,7 +782,8 @@ export class SettingsService implements OnModuleInit {
     return this.syncIncident(code);
   }
 
-  async discardIncident(code: string, reason: string) {
+  async discardIncident(code: string, reason: string, user: AuthUser) {
+    const actor = await this.actorName(user);
     await this.ensure();
     const incident = await this.prisma.syncIncident.findUnique({ where: { code } });
     if (!incident) throw new NotFoundException('Sync error not found');
@@ -794,7 +805,7 @@ export class SettingsService implements OnModuleInit {
         statusLabel: failed > 0 ? 'ITEM FAILED' : queued > 0 ? 'OFFLINE' : 'UP TO DATE',
       },
     });
-    await this.addAttempt(incident.id, 'NOW', `ITEM DISCARDED · ${reason} · R. CRAWFORD`, 'danger');
+    await this.addAttempt(incident.id, 'NOW', `ITEM DISCARDED · ${reason} · ${actor}`, 'danger');
     return this.syncIncident(code);
   }
 
@@ -912,7 +923,8 @@ export class SettingsService implements OnModuleInit {
     return { data: { ...row, modules: row.modules.split(',').filter(Boolean) } };
   }
 
-  async createAccessUser(dto: AccessUserDto) {
+  async createAccessUser(dto: AccessUserDto, user: AuthUser) {
+    const actor = await this.actorName(user);
     await this.ensure();
     const email = dto.email.trim().toLowerCase();
     const existing = await this.prisma.accessUser.findUnique({ where: { email } });
@@ -944,7 +956,7 @@ export class SettingsService implements OnModuleInit {
     });
     await this.prisma.accessTeam.updateMany({ where: { name: dto.team }, data: { members: { increment: 1 } } });
     await this.writeAudit({
-      actor: 'R. CRAWFORD',
+      actor,
       action: 'USER INVITED',
       target: row.name,
       detail: `${row.role} · INVITE SENT`,
@@ -981,14 +993,15 @@ export class SettingsService implements OnModuleInit {
     return { data: row };
   }
 
-  async deactivateAccessUser(id: string, reason?: string) {
+  async deactivateAccessUser(id: string, reason: string | undefined, user: AuthUser) {
+    const actor = await this.actorName(user);
     await this.ensure();
     const row = await this.prisma.accessUser.update({
       where: { id },
       data: { status: 'SUSPENDED', online: false, mobileLabel: 'DISABLED', mobileDetail: 'SIGNED OUT', lastLoginDetail: 'SUSPENDED' },
     });
     await this.writeAudit({
-      actor: 'R. CRAWFORD',
+      actor,
       action: 'USER DEACTIVATED',
       target: row.name,
       detail: `SUSPENDED · REASON: ${reason?.trim() || 'NOT PROVIDED'}`,
@@ -999,7 +1012,8 @@ export class SettingsService implements OnModuleInit {
     return { data: row };
   }
 
-  async reactivateAccessUser(id: string, reason?: string) {
+  async reactivateAccessUser(id: string, reason: string | undefined, user: AuthUser) {
+    const actor = await this.actorName(user);
     await this.ensure();
     if (!reason?.trim()) {
       throw new BadRequestException({ code: 'REASON_REQUIRED', message: 'A reactivation reason is required' });
@@ -1009,7 +1023,7 @@ export class SettingsService implements OnModuleInit {
       data: { status: 'ACTIVE', inviteStatus: 'ACCEPTED', mobileLabel: 'ENABLED', mobileDetail: 'WEB', online: true },
     });
     await this.writeAudit({
-      actor: 'R. CRAWFORD',
+      actor,
       action: 'USER REACTIVATED',
       target: row.name,
       detail: `ACTIVE · REASON: ${reason.trim()}`,
@@ -1032,12 +1046,13 @@ export class SettingsService implements OnModuleInit {
     return { data: { id } };
   }
 
-  async resetAccessPassword(id: string) {
+  async resetAccessPassword(id: string, user: AuthUser) {
+    const actor = await this.actorName(user);
     await this.ensure();
     const existing = await this.prisma.accessUser.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('User not found');
     await this.writeAudit({
-      actor: 'R. CRAWFORD',
+      actor,
       action: 'PASSWORD RESET',
       target: existing.name,
       detail: 'LINK SENT · EXPIRES 24H',
@@ -1158,13 +1173,14 @@ export class SettingsService implements OnModuleInit {
     return { data: { items: roles.map((role) => ({ ...role, users: counts.get(role.code) ?? counts.get(role.name) ?? 0 })) } };
   }
 
-  async saveAccessRole(code: string, dto: AccessRoleDto) {
+  async saveAccessRole(code: string, dto: AccessRoleDto, user: AuthUser) {
+    const actor = await this.actorName(user);
     await this.ensure();
     const existing = await this.prisma.accessRole.findUnique({ where: { code } });
     if (!existing) throw new NotFoundException('Role not found');
     const row = await this.prisma.accessRole.update({ where: { code }, data: dto });
     await this.writeAudit({
-      actor: 'R. CRAWFORD',
+      actor,
       action: 'PERMISSION EDIT',
       target: row.name,
       detail: row.modules,
@@ -1175,7 +1191,8 @@ export class SettingsService implements OnModuleInit {
     return this.accessRoles();
   }
 
-  async createAccessRole(dto: AccessRoleDto) {
+  async createAccessRole(dto: AccessRoleDto, user: AuthUser) {
+    const actor = await this.actorName(user);
     await this.ensure();
     const count = await this.prisma.accessRole.count();
     const code = dto.name.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '') || `ROLE-${count + 1}`;
@@ -1183,7 +1200,7 @@ export class SettingsService implements OnModuleInit {
       data: { ...dto, name: dto.name.trim().toUpperCase(), code, kind: 'CUSTOM', sortOrder: count + 1 },
     });
     await this.writeAudit({
-      actor: 'R. CRAWFORD',
+      actor,
       action: 'ROLE CREATED',
       target: row.name,
       detail: row.modules,
@@ -1514,6 +1531,27 @@ export class SettingsService implements OnModuleInit {
         ),
       };
     }
+    const handoff = await handoffFilingByNumber(this.prisma, decodeURIComponent(id));
+    if (handoff) {
+      const { filing, payload } = handoff;
+      return {
+        data: documentFromSubmission(
+          {
+            formType: formTemplateById(handoff.templateId)?.title ?? filing.source,
+            formNumber: filing.formNumber,
+            customer: filing.customer,
+            submittedBy: filing.submittedBy,
+            submittedLabel: filing.submittedLabel,
+            review: filing.review,
+          },
+          [
+            ...(filing.workOrder !== '—' ? [{ label: 'WORK ORDER', value: filing.workOrder }] : []),
+            { label: 'SOURCE', value: filing.source },
+            ...scalarFields(payload),
+          ],
+        ),
+      };
+    }
     return { data: emptyFormDocument(id) };
   }
 
@@ -1642,7 +1680,8 @@ export class SettingsService implements OnModuleInit {
         ...entry,
         occurredAt: new Date(),
         timeLabel: 'NOW',
-        ip: '66.235.12.40',
+        // shortcut: the request IP is not passed down yet; show none rather than a made-up one
+        ip: '—',
         method: 'WEB',
         sortOrder: 0,
       },

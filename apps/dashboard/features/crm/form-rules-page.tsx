@@ -40,7 +40,7 @@ import { CrmListEmptyState } from "@/features/crm/crm-states";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { CrmHistoryModal, CrmPickModal } from "./crm-action-modals";
 import { FORM_RULES_KPI_SHELL, FORM_RULES_SORT_OPTIONS } from "./crm-constants";
-import type { FormRuleRow } from "./crm-types";
+import type { FormRuleRow } from "./crm-types";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 type FormRuleFilters = {

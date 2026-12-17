@@ -3144,6 +3144,17 @@ model HandoffRecord {
   @@index([dataset])
 }
 
+/// A safety record someone changed in the dashboard (incident, audit, observation, policy, ...).
+/// The safety screens hold seed + handoff data in memory; rows here are laid back over it on boot.
+model SafetyRecord {
+  kind      String
+  recordKey String
+  payload   Json
+  updatedAt DateTime @updatedAt
+
+  @@id([kind, recordKey])
+}
+
 /// Set when a handoff version has finished loading, so the next boot does not load it again.
 model HandoffLoad {
   id       String   @id

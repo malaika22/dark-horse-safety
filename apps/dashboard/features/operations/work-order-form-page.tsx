@@ -480,15 +480,6 @@ export function WorkOrderFormPage() {
                     </Link>
                     <button
                       type="button"
-                      className="font-sans text-[12px] uppercase text-[#A1A1AA] hover:text-[#E4E4E7]"
-                      onClick={() =>
-                        toastSuccess("Edit schedule after series is created")
-                      }
-                    >
-                      Edit Schedule
-                    </button>
-                    <button
-                      type="button"
                       className="font-sans text-[12px] uppercase text-[#71717B] hover:text-[#71717B]"
                       onClick={() => setRecurring(false)}
                     >

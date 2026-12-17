@@ -1,10 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardSearchInput, DashboardSelectField, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { safetyRecordsApi, type HubRun } from "@/lib/safety-records-api";
-import { toastApiError } from "@/lib/toast";
+import { toastApiError } from "@/lib/toast";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 function tone(status: string): DashboardBadgeVariant {
@@ -16,8 +16,9 @@ function tone(status: string): DashboardBadgeVariant {
 
 export function ReportRunsPage() {
   const router = useRouter();
+  const report = useSearchParams().get("report") ?? "";
   const [items, setItems] = React.useState<HubRun[]>([]);
-  const [summary, setSummary] = React.useState({ total: 0, delivered: 0, failed: 0, cycle: 0 });
+  const [summary, setSummary] = React.useState({ total: 0, delivered: 0, failed: 0, generating: 0 });
   const [query, setQuery] = useUrlSearch();
   const [status, setStatus] = React.useState("");
   const [triggered, setTriggered] = React.useState("");
@@ -26,11 +27,11 @@ export function ReportRunsPage() {
   const [sortOpen, setSortOpen] = React.useState(false);
 
   React.useEffect(() => {
-    safetyRecordsApi.reportRuns({ q: query || undefined, status: status || undefined, triggered: triggered || undefined, sort }).then((res) => {
+    safetyRecordsApi.reportRuns({ q: query || undefined, report: report || undefined, status: status || undefined, triggered: triggered || undefined, sort }).then((res) => {
       setItems(res.data.items);
       setSummary(res.data.summary);
     }).catch((error) => toastApiError(error));
-  }, [query, status, triggered, sort]);
+  }, [query, report, status, triggered, sort]);
 
   const columns: DashboardDataTableColumn<HubRun>[] = [
     { id: "date", header: "Date", cell: (row) => <div><p>{row.date}</p><p className="text-[12px] text-[#71717B]">{row.time}</p></div> },
@@ -47,10 +48,10 @@ export function ReportRunsPage() {
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
-          <DashboardStatCell title="Total runs" value={String(summary.total)} meta="Last 30 days" />
-          <DashboardStatCell title="Delivered" value={String(summary.delivered)} meta="Ready and sent" />
-          <DashboardStatCell title="Failed" value={String(summary.failed)} meta="1 still failing · RPT-07" />
-          <DashboardStatCell title="This cycle" value={String(summary.cycle)} meta="Since Jun 1" />
+          <DashboardStatCell title="Total runs" value={String(summary.total)} meta="All runs" />
+          <DashboardStatCell title="Ready" value={String(summary.delivered)} meta="Built and available" />
+          <DashboardStatCell title="Failed" value={String(summary.failed)} meta="Open a failed run to retry it" />
+          <DashboardStatCell title="Generating" value={String(summary.generating)} meta="Still building" />
         </DashboardStatRow>
       </DashboardStatGrid>
       <div className="flex flex-wrap gap-2">
@@ -66,6 +67,12 @@ export function ReportRunsPage() {
           ) : null}
         </div>
       </div>
+      {report ? (
+        <div className="flex items-center gap-2 text-[12px] uppercase text-[#71717B]">
+          <span>Showing runs of {report}</span>
+          <DashboardToolbarButton onClick={() => router.push("/reports/runs")}>Show all runs</DashboardToolbarButton>
+        </div>
+      ) : null}
       <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => { if (row.status === "FAILED") router.push("/reports/runs/" + row.id); }} rowHref={(row) => (row.status === "FAILED" ? "/reports/runs/" + row.id : undefined)} emptyMessage="No runs match these filters." />
       <DashboardDrawer open={filtersOpen} onClose={() => setFiltersOpen(false)} title="Filters" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => { setStatus(""); setTriggered(""); }}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => setFiltersOpen(false)}>Apply</DashboardToolbarButton></div>}>
         <div className="space-y-3">

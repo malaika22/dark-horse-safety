@@ -26,7 +26,7 @@ import {
   OpsLoadFailedState,
   OpsLoadingListState,
   OpsNoVariancesState,
-} from "@/features/operations/operations-states";
+} from "@/features/operations/operations-states";
 import { downloadCsv } from "@/features/fleet/fleet-ui";
 import { useUrlSearch } from "@/lib/use-url-search";
 
@@ -218,7 +218,7 @@ export function BillingReconciliationPage() {
       },
       {
         id: "emp",
-        header: "Employs",
+        header: "Employee",
         cell: (row) => (
           <div className="space-y-0.5">
             <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
@@ -351,7 +351,7 @@ export function BillingReconciliationPage() {
         <DashboardSearchInput
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search critical dates"
+          placeholder="Search ticket, WO or customer"
           className="min-w-[220px] flex-1"
         />
         <DashboardToolbarButton
@@ -379,9 +379,6 @@ export function BillingReconciliationPage() {
           onDirectionChange={setSortDir}
           showDirectionInTrigger={false}
         />
-        <DashboardToolbarButton disabled title="Not available yet">
-          Mark Reviewed
-        </DashboardToolbarButton>
         <DashboardToolbarButton
           onClick={() =>
             downloadCsv(

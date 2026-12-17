@@ -39,7 +39,7 @@ import {
   OpsLoadingListState,
   OpsNothingScheduledState,
   OpsAllCaughtUpState,
-} from "@/features/operations/operations-states";
+} from "@/features/operations/operations-states";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 type Tab = "SCHEDULE" | "ACCEPTANCE";

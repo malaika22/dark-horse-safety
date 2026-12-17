@@ -19,6 +19,7 @@ import type {
   CrmQuoteConvertEligibilityCheck,
   CrmQuoteConvertResult,
 } from "@/lib/crm-api";
+import { formatAddress } from "@/lib/crm-ui";
 
 const textareaClass =
   "min-h-[96px] w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[13px] font-normal uppercase leading-normal text-[#E4E4E7] outline-none transition-colors placeholder:text-[#71717B] focus:border-[#3F3F46] md:text-[13px]";
@@ -1303,7 +1304,7 @@ export function QuotePreviewOverlay({
   const subtotal = lineItems.reduce((s, l) => s + Number(l.amount || 0), 0);
   const total = Number(amount) || subtotal;
   const previewTitle = `Quote-${quoteNumber.replace(/^Q-?/i, "")} · Preview`;
-  const billAddress = formatPreviewAddress(billingAddress);
+  const billAddress = formatAddress(billingAddress);
   const termsBody =
     terms?.trim() && !/^net\s*\d+/i.test(terms.trim())
       ? terms.trim()
@@ -1567,28 +1568,6 @@ export function QuotePreviewOverlay({
   );
 }
 
-function formatPreviewAddress(raw?: string | null) {
-  if (!raw?.trim()) return "—";
-  try {
-    const parsed = JSON.parse(raw) as {
-      street?: string;
-      suite?: string;
-      city?: string;
-      state?: string;
-      zip?: string;
-    };
-    if (parsed && typeof parsed === "object" && "street" in parsed) {
-      const line1 = [parsed.street, parsed.suite].filter(Boolean).join(", ");
-      const line2 = [parsed.city, parsed.state, parsed.zip]
-        .filter(Boolean)
-        .join(", ");
-      return [line1, line2].filter(Boolean).join(", ") || "—";
-    }
-  } catch {
-    /* plain */
-  }
-  return raw.trim();
-}
 
 function CloseXIcon() {
   return (

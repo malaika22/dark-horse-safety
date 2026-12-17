@@ -10,6 +10,7 @@ import {
   type SalesTicket,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { linkedRecordPhotos, linkedWorkOrderPhotos } from '../../common/r2-media';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { paginate, parsePage } from '../../common/utils/pagination.util';
 import {
@@ -52,361 +53,8 @@ function displayUser(user: {
 
 type Correction = { field: string; issue: string; expected: string };
 
-type DemoRow = {
-  code: string;
-  woCode: string;
-  customer: string;
-  location: string;
-  tech: string;
-  techExtra: number;
-  techStatus: string;
-  jobDate: string;
-  hours: number;
-  billed: number;
-  delta: number;
-  reconciliation: string;
-  amount: number;
-  issue: string;
-  approval: string;
-  netsuite: string;
-  stMissing?: boolean;
-  status: SalesTicketStatus;
-  billingFlag?: string | null;
-  workflowStep: string;
-  rate: number;
-};
-
-const DEMO_ROWS: DemoRow[] = [
-  {
-    code: 'ST-54321',
-    woCode: '46005950-WO',
-    customer: 'DEVON ENERGY',
-    location: '31-4H SPRABERRY',
-    tech: 'T. WHITLOCK',
-    techExtra: 3,
-    techStatus: 'TRAVELING',
-    jobDate: '10-12 JUN',
-    hours: 31.5,
-    billed: 18.0,
-    delta: -4.0,
-    reconciliation: 'UNDER_BILLED',
-    amount: 10240,
-    issue: '$640.00',
-    approval: 'PENDING_REVIEW',
-    netsuite: 'NOT_SENT',
-    status: SalesTicketStatus.UNDER_REVIEW,
-    billingFlag: 'UNDERBILLED',
-    workflowStep: 'NEEDS_REVIEW',
-    rate: 160,
-  },
-  {
-    code: 'ST-88119',
-    woCode: '46005988-WO',
-    customer: 'PERMIAN BASIN ENERGY',
-    location: 'SPRABERRY 31-4H',
-    tech: 'T. WHITLOCK',
-    techExtra: 1,
-    techStatus: 'ON SITE',
-    jobDate: '15 JUN',
-    hours: 72.5,
-    billed: 64.0,
-    delta: -8.5,
-    reconciliation: 'UNDER_BILLED',
-    amount: 10904,
-    issue: '$1,360.00',
-    approval: 'PENDING_REVIEW',
-    netsuite: 'NOT_SENT',
-    status: SalesTicketStatus.UNDER_REVIEW,
-    billingFlag: 'UNDERBILLED',
-    workflowStep: 'NEEDS_REVIEW',
-    rate: 170.375,
-  },
-  {
-    code: 'ST-44102',
-    woCode: '46005810-WO',
-    customer: 'CONOCOPHILLIPS',
-    location: 'B 17 WOLFCAMP',
-    tech: 'R. BRYANT',
-    techExtra: 2,
-    techStatus: 'COMPLETED',
-    jobDate: '08-09 JUN',
-    hours: 12.5,
-    billed: 12.0,
-    delta: 0.0,
-    reconciliation: 'BILLED',
-    amount: 2400,
-    issue: '-',
-    approval: 'APPROVED',
-    netsuite: 'SENT_INVOICE',
-    status: SalesTicketStatus.APPROVED,
-    billingFlag: null,
-    workflowStep: 'SENT_TO_NETSUITE',
-    rate: 200,
-  },
-  {
-    code: 'ST-33901',
-    woCode: '46005770-WO',
-    customer: 'MARATHON OIL',
-    location: 'EAGLE FORD 12',
-    tech: 'J. REYES',
-    techExtra: 0,
-    techStatus: 'ON SITE',
-    jobDate: '11 JUN',
-    hours: 12.0,
-    billed: 16.0,
-    delta: 4.0,
-    reconciliation: 'OVER_BILLED',
-    amount: 3200,
-    issue: '$800.00',
-    approval: 'CORRECTION_REQUESTED',
-    netsuite: 'CORRECTED_NETSUITE',
-    status: SalesTicketStatus.RETURNED,
-    billingFlag: 'OVERBILLED',
-    workflowStep: 'CORRECTION_NEEDED',
-    rate: 200,
-  },
-  {
-    code: 'ST-22018',
-    woCode: '46005601-WO',
-    customer: 'PIONEER NATURAL',
-    location: 'MIDLAND BASIN A',
-    tech: 'K. MOORE',
-    techExtra: 1,
-    techStatus: 'TRAVELING',
-    jobDate: '06-07 JUN',
-    hours: 24.0,
-    billed: 0,
-    delta: -24.0,
-    reconciliation: 'MISSING_TIME',
-    amount: 0,
-    issue: '2ND TECH OMITTED',
-    approval: 'PENDING_REVIEW',
-    netsuite: 'NOT_SENT',
-    stMissing: true,
-    status: SalesTicketStatus.UNDER_REVIEW,
-    billingFlag: 'UNDERBILLED',
-    workflowStep: 'NEEDS_REVIEW',
-    rate: 160,
-  },
-  {
-    code: 'ST-11880',
-    woCode: '46005540-WO',
-    customer: 'OXY USA',
-    location: 'PERMIAN UNIT 9',
-    tech: 'A. PATEL',
-    techExtra: 0,
-    techStatus: 'COMPLETED',
-    jobDate: '04 JUN',
-    hours: 10.0,
-    billed: 10.0,
-    delta: 0,
-    reconciliation: 'BILLED',
-    amount: 1800,
-    issue: '-',
-    approval: 'APPROVED',
-    netsuite: 'READY_TO_SEND',
-    status: SalesTicketStatus.APPROVED,
-    billingFlag: null,
-    workflowStep: 'READY_FOR_NETSUITE',
-    rate: 180,
-  },
-  {
-    code: 'ST-09771',
-    woCode: '46005420-WO',
-    customer: 'CHEVRON',
-    location: 'HOBBS SITE C',
-    tech: 'M. LOPEZ',
-    techExtra: 2,
-    techStatus: 'ON SITE',
-    jobDate: '02-03 JUN',
-    hours: 20.0,
-    billed: 0,
-    delta: 0,
-    reconciliation: 'NOT_BILL',
-    amount: 0,
-    issue: 'MISSING DATA',
-    approval: 'DRAFT',
-    netsuite: 'NOT_SENT',
-    stMissing: true,
-    status: SalesTicketStatus.SUBMITTED,
-    billingFlag: null,
-    workflowStep: 'DRAFT',
-    rate: 160,
-  },
-  {
-    code: 'ST-06554',
-    woCode: '46005310-WO',
-    customer: 'EXXONMOBIL',
-    location: 'ODESSA PAD 2',
-    tech: 'S. KING',
-    techExtra: 0,
-    techStatus: 'COMPLETED',
-    jobDate: '01 JUN',
-    hours: 8.0,
-    billed: 14.0,
-    delta: 6.0,
-    reconciliation: 'OVER_BILLED',
-    amount: 2800,
-    issue: '$1,200.00',
-    approval: 'REJECTED',
-    netsuite: 'NOT_SENT',
-    status: SalesTicketStatus.CANCELLED,
-    billingFlag: 'OVERBILLED',
-    workflowStep: 'CLOSED',
-    rate: 200,
-  },
-];
-
-function detailPacketFor(row: DemoRow) {
-  const unbilled = Math.abs(row.delta) * row.rate;
-  return {
-    listTech: {
-      name: row.tech,
-      extra: row.techExtra,
-      status: row.techStatus,
-    },
-    listWoCode: row.woCode,
-    company: {
-      name: row.customer,
-      accountOwner: 'RYAN CRAWFORD',
-      status: 'ACTIVE',
-      phone: '(432) 555-0140',
-      email: 'billing@example.com',
-      billingAddress: '1200 ENERGY PLAZA, MIDLAND TX 79701',
-      industry: 'OIL & GAS',
-      primaryContact: 'J. WHITFIELD',
-      customerSince: 'MAR 2019',
-    },
-    summary: {
-      ticketId: row.code.replace('ST-', 'ST '),
-      customer: row.customer,
-      location: row.location,
-      date: row.jobDate.includes('JUN')
-        ? row.jobDate.replace(/(\d+).*/, 'JUN $1').replace('JUN 10-12', 'JUN 15')
-        : 'JUN 15',
-      paymentTerms: 'NET 30',
-      subtotal: row.amount,
-    },
-    lineItems: [
-      {
-        item: 'SITE SAFETY TECHNICIAN',
-        qty: row.billed,
-        qtyDelta: row.delta,
-        rate: row.rate,
-        amount: Math.round(row.billed * row.rate * 100) / 100,
-        woLink: row.woCode,
-      },
-      {
-        item: 'MILEAGE',
-        qty: 1,
-        qtyDelta: 0,
-        rateLabel: row.customer.includes('CONOCO')
-          ? 'CONOCOPHILLIPS'
-          : 'CUSTOMER RULE',
-        rate: 0,
-        amount: 0,
-        woLink: row.woCode,
-      },
-    ],
-    totals: {
-      subtotal: row.amount,
-      taxPct: 0,
-      tax: 0,
-      total: row.amount,
-    },
-    variance: {
-      deltaLabel: `D ${row.delta >= 0 ? '+' : ''}${row.delta.toFixed(1)}H`,
-      workedHours: row.hours,
-      billedHours: row.billed,
-      varianceHours: row.delta,
-      unbilledValue: Math.round(unbilled * 100) / 100,
-      unbilledLabel: `$${Math.abs(unbilled).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Unbilled`,
-    },
-    techTime: [
-      {
-        name: 'T. WHITLOCK',
-        clockIn: '06:00',
-        clockOut: '18:30',
-        hours: 12.5,
-        status: 'APPROVED',
-      },
-      {
-        name: 'R. BRYANT',
-        clockIn: '06:15',
-        clockOut: '18:00',
-        hours: 11.75,
-        status: 'NEED_REVIEW',
-      },
-    ],
-    routeCheck: [
-      {
-        label: 'Route/Mileage Proof Required',
-        value: 'YES (MARATHON OIL)',
-        tone: 'success',
-      },
-      { label: 'GPS Route Packet', value: 'ATTACHED', tone: 'success' },
-      {
-        label: 'Mileage Log',
-        value: 'READY TO ATTACH',
-        tone: 'warning',
-        action: true,
-      },
-    ],
-    vendorPos: {
-      items: [
-        { code: 'PO-7790', status: 'BILLED BACK', tone: 'muted' },
-        { code: 'PO-7781', status: 'NOT ON TICKET', tone: 'warning' },
-      ],
-      alert:
-        'PO-7781 ($1,290) is linked to the Work Order but not billed on this ticket.',
-    },
-    locationCard: {
-      address: `${row.location}, MIDLAND COUNTY TX`,
-      serviceDate: row.jobDate,
-      woNumber: row.woCode,
-      source: 'IMPORTED - GOCA',
-      poNumber: 'PO-7790',
-      mapAttached: true,
-      locationSignAttached: true,
-    },
-    netsuiteCorrection: {
-      status: row.netsuite === 'CORRECTED_NETSUITE' ? 'UPDATED' : 'NEEDED',
-      valueLabel: `${row.delta.toFixed(1)}H . $${Math.abs(unbilled).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      reason:
-        row.code === 'ST-88119'
-          ? 'Site safety approved at 72.5H worked; ticket billed 64.0H (-8.5H / $1,360.00 unbilled). Correct NetSuite before send.'
-          : `Variance of ${row.delta}H detected between worked and billed hours.`,
-      reference: 'NS-CORR-',
-    },
-    auditNotes: [
-      {
-        title: 'Discrepancy Detected',
-        when: '2 days ago',
-        detail: `${row.reconciliation.replace(/_/g, ' ')} . ${row.issue}`,
-      },
-      {
-        title: 'ST Imported from GoCanvas',
-        when: '2 days ago',
-        detail: row.code,
-      },
-      {
-        title: 'All Techs Clocked Out',
-        when: '2 days ago',
-        detail: row.tech,
-      },
-    ],
-    stepper: [
-      'DRAFT',
-      'SUBMITTED',
-      'NEEDS_REVIEW',
-      'APPROVED',
-      'READY_FOR_NETSUITE',
-      'SENT_TO_NETSUITE',
-      'CORRECTION_NEEDED',
-      'CLOSED',
-    ],
-  };
-}
+/** Codes of the sample tickets earlier builds saved on every boot; archived once at startup. */
+const DEMO_TICKET_CODES = ['ST-54321', 'ST-88119', 'ST-44102', 'ST-33901', 'ST-22018', 'ST-11880', 'ST-09771', 'ST-06554'];
 
 @Injectable()
 export class SalesTicketsService implements OnModuleInit {
@@ -414,7 +62,10 @@ export class SalesTicketsService implements OnModuleInit {
 
   async onModuleInit() {
     try {
-      await this.enrichDemoReviewQueue();
+      await this.prisma.salesTicket.updateMany({
+        where: { code: { in: DEMO_TICKET_CODES }, archivedAt: null },
+        data: { archivedAt: new Date() },
+      });
     } catch {
       // migration may not be applied yet
     }
@@ -581,6 +232,96 @@ export class SalesTicketsService implements OnModuleInit {
     };
   }
 
+  /** Tickets imported from GoCanvas have no stored packet: build one from their handoff record. Saved edits win. */
+  private async detailOf(row: Parameters<SalesTicketsService['mapDetail']>[0]) {
+    const base = this.mapDetail(row);
+    const code = row.workOrder?.code;
+    const imported = code ? await this.handoffPacket(row.customerId, code) : null;
+    return imported ? { ...base, detail: { ...imported, ...base.detail } } : base;
+  }
+
+  private async handoffPacket(customerId: string, code: string) {
+    // Records with no WO get the code SUB-<submission number with spaces as dashes>.
+    const submission = code.startsWith('SUB-') ? code.slice(4).replace(/^(\d{4})-/, '$1 ') : null;
+    const [record] = await this.prisma.$queryRaw<Array<{ payload: Record<string, unknown> }>>`
+      SELECT payload FROM "HandoffRecord"
+      WHERE dataset = 'work_order'
+        AND ${submission ? Prisma.sql`"recordKey" = ${submission}` : Prisma.sql`payload->>'wo_number' = ${code}`}
+      LIMIT 1`;
+    if (!record) return null;
+    const p = record.payload;
+    const list = (v: unknown) => (Array.isArray(v) ? v : []) as Array<Record<string, unknown>>;
+    const num = (v: unknown) => Number(v) || 0;
+    const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+    const woNumber = str(p.wo_number);
+    const jobDate = str(p.job_date) ? new Date(String(p.job_date)) : null;
+    const dateLabel =
+      jobDate && !Number.isNaN(jobDate.getTime())
+        ? jobDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).toUpperCase()
+        : null;
+    const [customer, photos, entries] = await Promise.all([
+      this.prisma.customer.findUnique({
+        where: { id: customerId },
+        select: { name: true, status: true, phone: true, email: true, billingAddress: true, paymentTerms: true, industry: true },
+      }),
+      submission
+        ? linkedRecordPhotos(this.prisma, 'dhs_seed_records_without_wo', submission)
+        : linkedWorkOrderPhotos(this.prisma, code).then((all) =>
+            all.filter((photo) => /SALES TICKET|CASH SALE/i.test(photo.formName ?? '')),
+          ),
+      this.prisma.timeEntry.findMany({
+        where: { workOrderCode: code, archivedAt: null },
+        orderBy: { workDate: 'asc' },
+        select: { clockIn: true, clockOut: true, hours: true, status: true, employee: { select: { firstName: true, lastName: true } } },
+      }),
+    ]);
+    const lineItems = [...list(p.sales_line_items), ...list(p.other_revenue_line_items)].map((line) => ({
+      item: str(line.item) ?? '—',
+      qty: num(line.quantity),
+      rate: num(line.unit_price),
+      amount: num(line.line_total),
+      woLink: woNumber ?? '—',
+    }));
+    const subtotal = Math.round(lineItems.reduce((sum, line) => sum + line.amount, 0) * 100) / 100;
+    const ticketNumbers = list(p.sales_ticket_numbers).map(String).join(', ');
+    return {
+      company: {
+        name: customer?.name,
+        status: customer?.status,
+        phone: customer?.phone ?? undefined,
+        email: customer?.email ?? undefined,
+        billingAddress: customer?.billingAddress ?? undefined,
+        industry: customer?.industry ?? undefined,
+        primaryContact: str(p.contact_name) ?? undefined,
+      },
+      summary: {
+        ticketId: ticketNumbers || str(p.submission_number) || undefined,
+        customer: customer?.name,
+        location: str(p.location_name) ?? undefined,
+        date: dateLabel ?? undefined,
+        paymentTerms: customer?.paymentTerms ?? undefined,
+        subtotal,
+      },
+      lineItems,
+      totals: { subtotal, taxPct: 0, tax: 0, total: num(p.total_revenue_amount) || subtotal },
+      techTime: entries.map((e) => ({
+        name: shortName(e.employee.firstName, e.employee.lastName),
+        clockIn: e.clockIn ?? '—',
+        clockOut: e.clockOut ?? '—',
+        hours: Number(e.hours),
+        status: e.status,
+      })),
+      locationCard: {
+        address: str(p.location_name) ?? undefined,
+        serviceDate: dateLabel ?? undefined,
+        woNumber: woNumber ?? undefined,
+        source: 'GOCANVAS IMPORT',
+      },
+      photos,
+      auditNotes: [{ title: 'Imported from GoCanvas', when: dateLabel ?? '—', detail: ticketNumbers || str(p.submission_number) || code }],
+    };
+  }
+
   private async nextCode() {
     const year = new Date().getUTCFullYear();
     const prefix = `ST-${year}-`;
@@ -597,179 +338,7 @@ export class SalesTicketsService implements OnModuleInit {
     return `${prefix}${String(seq).padStart(4, '0')}`;
   }
 
-  /** Seed / refresh Figma review-queue demo tickets. */
-  async enrichDemoReviewQueue() {
-    const customer =
-      (await this.prisma.customer.findFirst({
-        where: { archivedAt: null },
-        orderBy: { createdAt: 'asc' },
-      })) ??
-      (await this.prisma.customer.create({
-        data: {
-          code: 'CUST-ST-DEMO',
-          name: 'PERMIAN BASIN ENERGY',
-          status: 'ACTIVE',
-        },
-      }));
-
-    const workOrders = await this.prisma.workOrder.findMany({
-      where: { archivedAt: null },
-      take: 20,
-      orderBy: { createdAt: 'desc' },
-      select: { id: true, code: true, customerId: true },
-    });
-
-    const employees = await this.prisma.employee.findMany({
-      where: { archivedAt: null },
-      take: 10,
-      select: { id: true },
-    });
-
-    for (let i = 0; i < DEMO_ROWS.length; i++) {
-      const demo = DEMO_ROWS[i]!;
-      const wo = workOrders[i % Math.max(workOrders.length, 1)];
-      const emp = employees[i % Math.max(employees.length, 1)];
-      const packet = detailPacketFor(demo);
-      const existing = await this.prisma.salesTicket.findUnique({
-        where: { code: demo.code },
-      });
-
-      const data = {
-        workOrderId: wo?.id ?? null,
-        customerId: wo?.customerId ?? customer.id,
-        employeeId: emp?.id ?? null,
-        serviceItem: 'SITE SAFETY TECHNICIAN',
-        status: demo.status,
-        submittedRate: demo.rate,
-        submittedHours: demo.hours,
-        hoursLocked: true,
-        rateSource: 'CUSTOMER PRICING RULE',
-        submittedValue: demo.amount || Math.round(demo.rate * demo.hours * 100) / 100,
-        locationLabel: `${demo.customer} / ${demo.location}`,
-        jobDateLabel: demo.jobDate,
-        workedHours: demo.hours,
-        billedHours: demo.billed,
-        deltaHours: demo.delta,
-        amount: demo.amount,
-        reconciliation: demo.reconciliation,
-        issueLabel: demo.issue,
-        approvalStatus: demo.approval,
-        netsuiteStatus: demo.netsuite,
-        techStatus: demo.techStatus,
-        techExtraCount: demo.techExtra,
-        stMissing: demo.stMissing ?? false,
-        billingFlag: demo.billingFlag ?? null,
-        workflowStep: demo.workflowStep,
-        detailPacket: packet as unknown as Prisma.InputJsonValue,
-        archivedAt: null,
-      };
-
-      if (existing) {
-        await this.prisma.salesTicket.update({
-          where: { id: existing.id },
-          data,
-        });
-      } else {
-        await this.prisma.salesTicket.create({
-          data: { code: demo.code, ...data },
-        });
-      }
-    }
-
-    // Patch tech display names into detail for hero ticket
-    const hero = await this.prisma.salesTicket.findUnique({
-      where: { code: 'ST-88119' },
-    });
-    if (hero) {
-      // keep code as-is for Figma
-    }
-
-    return { seeded: DEMO_ROWS.length };
-  }
-
-  async ensureFromWorkOrders() {
-    const existing = await this.prisma.salesTicket.count({
-      where: { archivedAt: null },
-    });
-    if (existing > 0) {
-      await this.enrichDemoReviewQueue();
-      return { created: 0 };
-    }
-
-    const workOrders = await this.prisma.workOrder.findMany({
-      where: { archivedAt: null },
-      orderBy: { createdAt: 'desc' },
-      take: 12,
-      include: {
-        customer: {
-          select: {
-            id: true,
-            name: true,
-            pricingRules: {
-              where: { archivedAt: null, status: 'ACTIVE' },
-              orderBy: { updatedAt: 'desc' },
-              take: 1,
-            },
-          },
-        },
-        dispatchAssignments: {
-          where: { employeeId: { not: null } },
-          orderBy: { createdAt: 'desc' },
-          take: 1,
-          select: { employeeId: true },
-        },
-        location: { select: { name: true } },
-      },
-    });
-
-    let created = 0;
-    for (const wo of workOrders) {
-      const rule = wo.customer.pricingRules[0];
-      const rate = rule ? money(rule.rate) : 160;
-      const hrs =
-        wo.amount != null && rate > 0
-          ? Math.max(1, Math.round((money(wo.amount) / rate) * 10) / 10)
-          : 64;
-      const serviceItem =
-        rule?.serviceItem?.trim() ||
-        wo.category?.trim() ||
-        wo.title?.trim() ||
-        'SITE SAFETY TECHNICIAN';
-      const employeeId = wo.dispatchAssignments[0]?.employeeId ?? null;
-      const code = await this.nextCode();
-      await this.prisma.salesTicket.create({
-        data: {
-          code,
-          workOrderId: wo.id,
-          customerId: wo.customerId,
-          employeeId,
-          serviceItem: serviceItem.toUpperCase(),
-          status: SalesTicketStatus.SUBMITTED,
-          submittedRate: rate,
-          submittedHours: hrs,
-          hoursLocked: true,
-          rateSource: rule ? 'CUSTOMER PRICING RULE' : 'DEFAULT RATE',
-          submittedValue: Math.round(rate * hrs * 100) / 100,
-          locationLabel: `${wo.customer.name} / ${wo.location?.name ?? 'SITE'}`,
-          jobDateLabel: 'JUN 2026',
-          workedHours: hrs,
-          billedHours: hrs,
-          deltaHours: 0,
-          amount: Math.round(rate * hrs * 100) / 100,
-          reconciliation: 'BILLED',
-          approvalStatus: 'PENDING_REVIEW',
-          netsuiteStatus: 'NOT_SENT',
-          workflowStep: 'SUBMITTED',
-        },
-      });
-      created += 1;
-    }
-    await this.enrichDemoReviewQueue();
-    return { created };
-  }
-
   async list(query: SalesTicketListQueryDto) {
-    await this.ensureFromWorkOrders();
     const { page, pageSize, skip, take } = parsePage(
       query.page,
       query.pageSize ?? 25,
@@ -911,7 +480,6 @@ export class SalesTicketsService implements OnModuleInit {
   }
 
   async getOne(id: string) {
-    await this.enrichDemoReviewQueue();
     const row = await this.prisma.salesTicket.findFirst({
       where: {
         archivedAt: null,
@@ -920,7 +488,7 @@ export class SalesTicketsService implements OnModuleInit {
       include: this.include,
     });
     if (!row) throw new NotFoundException('Sales ticket not found');
-    return { data: this.mapDetail(row) };
+    return { data: await this.detailOf(row) };
   }
 
   async createFromWorkOrder(workOrderId?: string) {
@@ -1033,7 +601,7 @@ export class SalesTicketsService implements OnModuleInit {
       include: this.include,
     });
 
-    return { data: this.mapDetail(updated) };
+    return { data: await this.detailOf(updated) };
   }
 
   async save(id: string, dto: SaveSalesTicketDto, user: AuthUser) {
@@ -1090,7 +658,7 @@ export class SalesTicketsService implements OnModuleInit {
       include: this.include,
     });
 
-    return { data: this.mapDetail(updated) };
+    return { data: await this.detailOf(updated) };
   }
 
   async adjustRate(id: string, dto: AdjustSalesTicketRateDto, user: AuthUser) {
@@ -1130,7 +698,7 @@ export class SalesTicketsService implements OnModuleInit {
       include: this.include,
     });
 
-    return { data: this.mapDetail(updated) };
+    return { data: await this.detailOf(updated) };
   }
 
   async returnForCorrection(
@@ -1182,7 +750,7 @@ export class SalesTicketsService implements OnModuleInit {
       include: this.include,
     });
 
-    return { data: this.mapDetail(updated) };
+    return { data: await this.detailOf(updated) };
   }
 
   correctionFields() {

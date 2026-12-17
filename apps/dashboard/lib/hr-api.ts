@@ -670,7 +670,7 @@ export type HrCockpit = {
   };
   bonus: { quarter: number; billingPct: number; docPct: number; deductionCount: number; deductionTotal: number };
   certs: { expiring: Array<{ label: string; who: string; days: number }>; assignmentsDue: number; sseOpen: number };
-  crew: Array<{ name: string; hours: number; docs: string; docsOk: boolean; certs: string; bonus: string }>;
+  crew: Array<{ name: string; hours: number; docs: string; docsOk: boolean; bbs: number; certs: string; bonus: string }>;
   onCall: { weekends: Array<{ date: string; label: string; person: string | null }>; unassigned: string[]; weekendsLeft: number };
 };
 

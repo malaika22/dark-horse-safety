@@ -31,7 +31,6 @@ function Card({
       )}
     >
       <div className="mb-3 flex items-center gap-2">
-        <span className="text-[#71717B]">⚡</span>
         <h2 className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
           {title}
         </h2>

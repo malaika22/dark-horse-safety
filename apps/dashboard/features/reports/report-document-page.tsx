@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { DashboardBadge, DashboardToolbarButton, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
 import { safetyRecordsApi, type ReportDocument } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
+import { downloadCsv } from "@/features/fleet/fleet-ui";
 
 function tone(value?: string): DashboardBadgeVariant {
   if (value === "bad") return "error";
@@ -18,16 +19,18 @@ export function ReportDocumentPage() {
   const router = useRouter();
   const [doc, setDoc] = React.useState<ReportDocument | null>(null);
   const [scope, setScope] = React.useState("");
+  const [failed, setFailed] = React.useState(false);
 
   React.useEffect(() => {
     if (!params.id) return;
-    safetyRecordsApi.hubReport(params.id, scope || undefined).then((res) => setDoc(res.data)).catch((error) => toastApiError(error));
+    safetyRecordsApi.hubReport(params.id, scope || undefined).then((res) => setDoc(res.data)).catch((error) => { setFailed(true); toastApiError(error); });
   }, [params.id, scope]);
 
   if (!doc) {
     return (
-      <div className="overflow-x-hidden bg-[#09090B] p-5">
-        <p className="font-sans text-[13px] uppercase text-[#71717B]">Loading report...</p>
+      <div className="space-y-3 overflow-x-hidden bg-[#09090B] p-5">
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">{failed ? "This report couldn't be loaded." : "Loading report..."}</p>
+        {failed ? <DashboardToolbarButton onClick={() => router.push("/reports/catalogue")}>Open report catalogue</DashboardToolbarButton> : null}
       </div>
     );
   }
@@ -38,8 +41,7 @@ export function ReportDocumentPage() {
         <DashboardToolbarButton onClick={() => router.push("/reports")}>Back</DashboardToolbarButton>
         <div className="ml-auto flex gap-2">
           <DashboardToolbarButton variant="primary" onClick={() => window.print()}>Download PDF</DashboardToolbarButton>
-          <DashboardToolbarButton onClick={() => window.print()}>Download Excel</DashboardToolbarButton>
-          <DashboardToolbarButton>Email</DashboardToolbarButton>
+          <DashboardToolbarButton onClick={() => downloadCsv(`${doc.code || doc.id}.csv`, doc.columns, doc.rows.map((line) => line.cells.map((cell) => cell.text)))}>Download CSV</DashboardToolbarButton>
           <DashboardToolbarButton onClick={() => window.print()}>Print</DashboardToolbarButton>
         </div>
       </div>
@@ -50,7 +52,7 @@ export function ReportDocumentPage() {
         <p className="text-[12px] uppercase text-[#71717B]">{doc.period} · {doc.generated} · {doc.code}</p>
         <div className="mt-3 flex flex-wrap gap-2">
           {doc.scopes.map((item) => (
-            <button key={item} type="button" onClick={() => setScope(item.includes("CUSTOMER") ? "customer" : item.includes("EMPTY") ? "empty" : "")} className={`rounded-full px-3 py-1 text-[12px] uppercase ${scope && item.includes("CUSTOMER") ? "bg-white text-black" : "bg-[#18181B] text-white"}`}>{item}</button>
+            <span key={item} className="rounded-full bg-[#18181B] px-3 py-1 text-[12px] uppercase text-white">{item}</span>
           ))}
           {doc.id === "RPT-13" ? <button type="button" className="rounded-full bg-[#18181B] px-3 py-1 text-[12px] uppercase text-white" onClick={() => setScope(scope === "customer" ? "" : "customer")}>{scope === "customer" ? "Internal · with owners" : "Customer copy"}</button> : null}
         </div>

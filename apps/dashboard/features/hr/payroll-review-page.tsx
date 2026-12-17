@@ -37,7 +37,7 @@ import {
   ResolveGpsModal,
   ResolveLockedEntryModal,
   type ResolveKind,
-} from "@/features/hr/payroll-resolve-modals";
+} from "@/features/hr/payroll-resolve-modals";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 type SortKey = "name" | "gross" | "total" | "status" | "rt";
@@ -629,7 +629,7 @@ export function PayrollReviewPage() {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search critical dates"
+            placeholder="Search employee name or ID"
             className="h-8 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] pr-3 pl-9 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]"
           />
         </div>

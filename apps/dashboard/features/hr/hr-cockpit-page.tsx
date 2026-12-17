@@ -159,7 +159,7 @@ export function HrCockpitPage() {
                         <td className="px-4 py-2.5 text-[#71717B]">{c.name}</td>
                         <td className="px-4 py-2.5 text-[#71717B]">{c.hours.toFixed(1)}H</td>
                         <td className="px-4 py-2.5" style={{ color: c.docsOk ? GREEN : RED }}>{c.docs}</td>
-                        <td className="px-4 py-2.5 text-[#71717B]">—</td>
+                        <td className="px-4 py-2.5 text-[#71717B]">{c.bbs}</td>
                         <td className="px-4 py-2.5" style={{ color: c.certs === "EXPIRING" ? AMBER : "#3F3F46" }}>{c.certs}</td>
                         <td className="px-4 py-2.5">
                           <Pill tone={c.bonus === "ON TRACK" ? "green" : c.bonus === "AT RISK" ? "red" : "amber"}>{c.bonus}</Pill>

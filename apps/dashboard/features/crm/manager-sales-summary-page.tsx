@@ -23,7 +23,7 @@ import {
   useSetHeaderActions,
   useSetHeaderBreadcrumb,
   useSetHeaderPageTitle,
-} from "@/features/app-shell/header-actions-context";
+} from "@/features/app-shell/header-actions-context";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 type DatePreset = {

@@ -5,7 +5,7 @@ import { cn, DashboardDataTable, type DashboardDataTableColumn } from "@dark-hor
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type ArchivedForm } from "@/lib/settings-api";
 import { fieldClass } from "./settings-frame";
-import { FormsShell } from "./forms-shell";
+import { FormsShell } from "./forms-shell";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 const WINDOWS = ["ACTIVE", "CURRENT", "FUTURE"];
@@ -38,7 +38,7 @@ export function FormArchivedPage() {
   return (
     <FormsShell tab="archived">
       <div className="flex flex-wrap items-center gap-2">
-        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search critical dates" className={`${fieldClass} max-w-sm`} />
+        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search archived forms" className={`${fieldClass} max-w-sm`} />
         <span className="ml-auto font-sans text-[12px] uppercase text-[#71717B]">Sort: notice start (nearest)</span>
       </div>
       <div className="flex flex-wrap gap-2">

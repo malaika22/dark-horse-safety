@@ -263,12 +263,6 @@ export function SendInvoiceModal({
             </div>
             <span className="font-sans text-[13px] text-[#71717B]">×</span>
           </div>
-          <button
-            type="button"
-            className="mt-2 rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 font-sans text-[12px] uppercase text-[#71717B]"
-          >
-            + Add Attachment
-          </button>
         </div>
 
         <div>

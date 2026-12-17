@@ -8,32 +8,44 @@
  * Restricted files (media-restricted/) are never loaded. The API turns a storage_key
  * into its R2 URL (see GET /media/record).
  *
+ * The full file is 187 MB, too big for git. Without it, the committed
+ * media_by_seed_record.without_wo.json (cash sales and sales tickets with no WO) is loaded,
+ * which is what runs on every API start.
+ *
  *   node --max-old-space-size=4096 scripts/load-handoff-media-ties.cjs
  */
 const fs = require('fs');
 const path = require('path');
 const { PrismaClient } = require('@prisma/client');
 
-function handoffDir() {
-  return [
+const FULL = 'media_by_seed_record.json';
+const WITHOUT_WO = 'media_by_seed_record.without_wo.json';
+
+function mediaFile() {
+  const dirs = [
     process.env.DHS_HANDOFF_DIR,
     path.join(__dirname, '..', 'data', 'handoff'),
     'C:\\Users\\laiba.nadeem\\Downloads\\handoff_1761',
     'C:\\Users\\laiba.nadeem\\Downloads\\handoff',
-  ].filter(Boolean).find((d) => fs.existsSync(path.join(d, 'media_index', 'media_by_seed_record.json')));
+  ].filter(Boolean);
+  for (const name of [FULL, WITHOUT_WO]) {
+    const dir = dirs.find((d) => fs.existsSync(path.join(d, 'media_index', name)));
+    if (dir) return path.join(dir, 'media_index', name);
+  }
+  return null;
 }
 const storable = (v) => (typeof v === 'string' ? v.replace(/[^\u0000-\u00FF]/g, '') : Array.isArray(v) ? v.map(storable) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, storable(x)])) : v);
 
 async function main() {
-  const root = handoffDir();
-  if (!root) {
-    console.error('media_by_seed_record.json not found. Set DHS_HANDOFF_DIR.');
+  const file = mediaFile();
+  if (!file) {
+    console.error(`${FULL} not found. Set DHS_HANDOFF_DIR.`);
     process.exitCode = 1;
     return;
   }
   const prisma = new PrismaClient();
   try {
-    const data = JSON.parse(fs.readFileSync(path.join(root, 'media_index', 'media_by_seed_record.json'), 'utf8'));
+    const data = JSON.parse(fs.readFileSync(file, 'utf8'));
     let rows = [];
     let total = 0;
     const flush = async () => {

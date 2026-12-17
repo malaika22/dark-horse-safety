@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   BBS_SUMMARY,
   BbsRecord,
@@ -14,10 +14,14 @@ import {
   OSHA_COMPANY,
   POLICY_SUMMARY,
   SafetyPolicy,
+  type OshaCase,
   oshaSeed,
   policySeed,
 } from './safety-library.data';
 import { handoffIncidents, handoffObservations } from './handoff-safety.loader';
+import { registerArray, registerMap } from './safety-store';
+import { dayLabel, isoDate, nextId, required, stamp, today } from './safety-input';
+import { isStoredUploadUrl } from '../../common/r2-media';
 
 export type IncidentReportBody = {
   id?: string;
@@ -77,6 +81,17 @@ export function applyLiveSafetyRecords(next: {
     liveDocuments = true;
   }
 }
+
+registerArray('compliance-document', () => documents, (rows) => (documents = rows));
+registerArray('incident', () => incidents, (rows) => (incidents = rows));
+registerArray('observation', () => observations, (rows) => (observations = rows));
+registerArray('policy', () => policies, (rows) => (policies = rows));
+registerArray('osha-case', () => oshaCases, (rows) => (oshaCases = rows));
+
+const OSHA_CLASSES: OshaCase['classification'][] = ['DAYS AWAY', 'RESTRICTED / TRANSFER', 'OTHER RECORDABLE', 'DEATH'];
+/** Form 300A certification per year. */
+const certifications: Record<string, { name: string; title: string; date: string }> = {};
+registerMap('osha-certification', () => certifications);
 
 function text(value: string | null | undefined) {
   return (value ?? '').toLowerCase();
@@ -242,21 +257,31 @@ export class SafetyRecordsService {
       quote: body.statement?.trim() || 'STATEMENT RECORDED',
       meta: `${body.name?.trim() || 'WITNESS'} · STATEMENT ADDED`,
     });
-    row.detail.audit.unshift({ text: `WITNESS STATEMENT ADDED · ${body.name?.trim() || 'WITNESS'}`, meta: 'JUST NOW' });
+    row.detail.audit.unshift({ text: `WITNESS STATEMENT ADDED · ${body.name?.trim() || 'WITNESS'}`, meta: stamp() });
     return this.incident(id);
   }
 
-  addCorrective(id: string, body: { text?: string; owner?: string }) {
+  /** code: the corrective action created on the Corrective Actions list, so both show the same CA. */
+  addCorrective(id: string, body: { text?: string; owner?: string }, code: string) {
     const row = incidents.find((item) => item.id === id);
     if (!row) throw new NotFoundException('Incident not found');
-    const code = `CA-${2100 + row.detail.actions.length}`;
     row.detail.actions.push({
       code,
       text: body.text?.trim() || 'NEW CORRECTIVE ACTION',
       meta: `${body.owner?.trim() || 'UNASSIGNED'} · OPEN`,
       status: 'OPEN',
     });
-    row.detail.audit.unshift({ text: `${code} OPENED`, meta: 'JUST NOW' });
+    row.detail.audit.unshift({ text: `${code} OPENED`, meta: stamp() });
+    return this.incident(id);
+  }
+
+  /** Give the incident's actions the codes the Corrective Actions list created for them. */
+  setActionCodes(id: string, codes: string[]) {
+    const row = incidents.find((item) => item.id === id);
+    if (!row) throw new NotFoundException('Incident not found');
+    row.detail.actions.forEach((action, index) => {
+      if (codes[index]) action.code = codes[index];
+    });
     return this.incident(id);
   }
 
@@ -269,19 +294,21 @@ export class SafetyRecordsService {
   }
 
   private writeIncident(body: IncidentReportBody, draft: boolean) {
-    const numbers = incidents.map((row) => Number(row.id.replace(/\D/g, ''))).filter((value) => Number.isFinite(value));
+    // only app ids (INC-4401); handoff ids such as '2022 1010000010-IR' would push the next one to INC-20221010000011
+    const numbers = incidents.filter((row) => /^INC-\d+$/.test(row.id)).map((row) => Number(row.id.slice(4)));
     const id = body.id && incidents.some((row) => row.id === body.id) ? body.id : `INC-${Math.max(4400, ...numbers) + 1}`;
-    const location = body.location?.trim() || 'WOLFCAMP 12-4H';
-    const when = body.when?.trim() || 'JUN 13, 2026 · 7:42 AM';
-    const type = body.type?.trim() || 'INJURY';
-    const investigator = body.investigator?.trim() || 'D. REED';
+    const location = body.location?.trim() || '—';
+    const when = body.when?.trim() || stamp();
+    const type = body.type?.trim() || '—';
+    const investigator = body.investigator?.trim() || 'UNASSIGNED';
+    const customer = body.customer?.trim() || '—';
     const recordable = Boolean(body.recordable);
     const actions = (body.actions ?? []).filter((action): action is { text: string; owner?: string; due?: string } => Boolean(action.text?.trim()));
     const row: IncidentRecord = {
       id,
       location,
       well: location.split(' ')[0] || location,
-      customer: body.customer?.trim() || 'PERMIAN BASIN ENERGY',
+      customer,
       type,
       date: when,
       severity: recordable || body.fatality ? 'HIGH' : 'MEDIUM',
@@ -297,14 +324,15 @@ export class SafetyRecordsService {
       detail: {
         headline: `${location} · ${when}`,
         when,
-        where: `${location} · ${body.customer?.trim() || 'PERMIAN BASIN ENERGY'}`,
-        who: (body.employees ?? ['R. SALINAS']).join(' · '),
-        what: body.description?.trim() || 'INCIDENT LOGGED FROM THE WEB FORM.',
-        immediateAction: body.immediate?.trim() || 'WORK STOPPED.',
+        where: `${location} · ${customer}`,
+        who: (body.employees ?? []).join(' · ') || '—',
+        what: body.description?.trim() || '—',
+        immediateAction: body.immediate?.trim() || '—',
         summary: [
           { label: 'TYPE', value: type, tone: 'warning' },
-          { label: 'INVESTIGATOR', value: `${investigator} · DUE ${body.due || 'JUN 20'}` },
+          { label: 'INVESTIGATOR', value: `${investigator} · DUE ${body.due || '—'}` },
           { label: 'OSHA', value: recordable ? 'RECORDABLE' : 'NOT RECORDABLE' },
+          ...(body.workOrder?.trim() ? [{ label: 'WORK ORDER', value: body.workOrder.trim() }] : []),
         ],
         people: [
           ...(body.employees ?? []).map((name) => ({ name, role: 'INVOLVED' })),
@@ -336,7 +364,7 @@ export class SafetyRecordsService {
           report: [],
           amendments: [],
         },
-        audit: [{ text: draft ? 'DRAFT SAVED' : 'INCIDENT REPORTED', meta: 'JUST NOW' }],
+        audit: [{ text: draft ? 'DRAFT SAVED' : 'INCIDENT REPORTED', meta: stamp() }],
       },
     };
     const index = incidents.findIndex((item) => item.id === id);
@@ -350,7 +378,7 @@ export class SafetyRecordsService {
     if (!row) throw new NotFoundException('Incident not found');
     row.status = 'CLOSED';
     row.open = false;
-    row.detail.audit.unshift({ text: 'INVESTIGATION CLOSED', meta: 'JUST NOW' });
+    row.detail.audit.unshift({ text: 'INVESTIGATION CLOSED', meta: stamp() });
     return this.incident(id);
   }
 
@@ -482,7 +510,7 @@ export class SafetyRecordsService {
     row.pendingAck = true;
     row.versions.unshift({
       version: row.version,
-      date: 'JUST PUBLISHED',
+      date: dayLabel(today()),
       state: 'PUBLISHED',
       ack: `0 / ${row.required} ACKNOWLEDGED`,
       owner: row.owner,
@@ -541,6 +569,11 @@ export class SafetyRecordsService {
         },
       },
       company: OSHA_COMPANY,
+      certification: certifications[year] ?? null,
+      // Recordable incidents not yet on the log, for "Add case from incident".
+      eligibleIncidents: incidents
+        .filter((row) => row.recordable && !oshaCases.some((item) => item.incidentId === row.id))
+        .map((row) => ({ id: row.id, label: `${row.id} · ${row.date} · ${row.location}` })),
       form300a: {
         deaths: yearRows.filter((row) => row.classification === 'DEATH').length,
         daysAwayCases: yearRows.filter((row) => row.classification === 'DAYS AWAY').map((row) => row.id),
@@ -553,6 +586,142 @@ export class SafetyRecordsService {
         otherIllness: yearRows.filter((row) => row.injuryType !== 'INJURY').length,
       },
     };
+  }
+
+  createObservation(body: { technician?: string; observer?: string; truck?: string; well?: string; behavior?: string; atRisk?: boolean; comment?: string; date?: string }) {
+    const technician = required(body.technician, 'Technician');
+    const behavior = required(body.behavior, 'Behavior observed', 500);
+    const atRisk = body.atRisk === true;
+    const row: BbsRecord = {
+      id: nextId('BBS-', observations.map((item) => item.id), 5500),
+      atRisk,
+      technician: technician.toUpperCase(),
+      truck: (body.truck?.trim() || '—').toUpperCase(),
+      observer: (body.observer?.trim() || '—').toUpperCase(),
+      date: dayLabel(isoDate(body.date)),
+      well: (body.well?.trim() || '—').toUpperCase(),
+      behavior: behavior.toUpperCase(),
+      followUp: 'NONE',
+      followStatus: atRisk ? 'OPEN' : 'CLOSED',
+      status: atRisk ? 'AT-RISK' : 'SAFE',
+      closed: !atRisk,
+      retrain: false,
+      items: 0,
+      pass: 0,
+      atRiskCount: atRisk ? 1 : 0,
+      na: 0,
+      scorecard: [],
+      follow: { type: 'NONE', assignedTo: '', dueDate: '', note: '' },
+      linked: [],
+      photos: [],
+      gps: '—',
+      comment: body.comment?.trim().slice(0, 1000) ?? '',
+    };
+    observations.unshift(row);
+    return row;
+  }
+
+  closeObservation(id: string) {
+    const row = this.observation(id);
+    row.closed = true;
+    row.followStatus = 'CLOSED';
+    return row;
+  }
+
+  setRecordable(id: string, recordable: boolean) {
+    const row = incidents.find((item) => item.id === id);
+    if (!row) throw new NotFoundException('Incident not found');
+    row.recordable = recordable;
+    row.detail.osha.recordable = recordable ? 'YES' : 'NO';
+    row.detail.audit.unshift({ text: recordable ? 'MARKED OSHA RECORDABLE' : 'MARKED NOT RECORDABLE', meta: dayLabel(isoDate(null)) });
+    return this.incident(id);
+  }
+
+  createPolicy(body: { name?: string; category?: string; owner?: string }) {
+    const name = required(body.name, 'Policy name').toUpperCase();
+    const id = nextId('POL-', policies.map((item) => item.id), 0, 3);
+    const today = isoDate(null);
+    const owner = (body.owner?.trim() || '—').toUpperCase();
+    const row: SafetyPolicy = {
+      id,
+      code: id,
+      name,
+      version: 'V1.0',
+      effectiveDate: '—',
+      effectiveOn: today,
+      category: (body.category?.trim() || 'GENERAL').toUpperCase(),
+      acknowledged: 0,
+      required: policies[0]?.required ?? 0,
+      lastRevised: dayLabel(today),
+      revisedOn: today,
+      status: 'REVISION DRAFT',
+      owner,
+      pendingAck: false,
+      updatedThisMonth: true,
+      draft: true,
+      note: 'DRAFT · NOT PUBLISHED',
+      content: [{ heading: '1. Purpose', body: '' }],
+      audience: 'ALL EMPLOYEES',
+      reack: true,
+      deadline: '7 DAYS FROM PUBLISH',
+      versions: [{ version: 'V1.0', date: dayLabel(today), state: 'DRAFT', ack: '—', owner }],
+    };
+    policies.unshift(row);
+    return row;
+  }
+
+  addOshaCase(body: { incidentId?: string; classification?: string; daysAway?: number; daysRestricted?: number; injuryType?: string }) {
+    const incidentId = required(body.incidentId, 'Incident');
+    const incident = incidents.find((item) => item.id === incidentId);
+    if (!incident) throw new NotFoundException('Incident not found');
+    if (oshaCases.some((item) => item.incidentId === incidentId)) throw new BadRequestException(`${incidentId} is already on the OSHA log.`);
+    const classification = body.classification as OshaCase['classification'];
+    if (!OSHA_CLASSES.includes(classification)) throw new BadRequestException(`Classification must be one of: ${OSHA_CLASSES.join(', ')}.`);
+    const days = (value: unknown) => Math.max(0, Math.min(180, Math.floor(Number(value) || 0)));
+    const year = Number(isoDate(null).slice(0, 4));
+    const person = incident.detail.people[0];
+    const row: OshaCase = {
+      id: nextId(`${year}-`, oshaCases.map((item) => item.id), 0, 3),
+      year,
+      employee: person?.name ?? '—',
+      title: person?.role ?? '—',
+      date: incident.date,
+      where: incident.location,
+      description: incident.detail.what || incident.detail.headline,
+      classification,
+      daysAway: days(body.daysAway),
+      daysRestricted: days(body.daysRestricted),
+      injuryType: (body.injuryType?.trim() || 'INJURY').toUpperCase(),
+      privacy: false,
+      incidentId,
+      location: incident.well,
+    };
+    oshaCases.unshift(row);
+    incident.recordable = true;
+    incident.detail.osha.recordable = 'YES';
+    incident.detail.osha.caseNumber = row.id;
+    incident.detail.audit.unshift({ text: `ADDED TO OSHA 300 LOG · CASE ${row.id}`, meta: dayLabel(isoDate(null)) });
+    return row;
+  }
+
+  certify300A(year: number, body: { name?: string; title?: string }) {
+    if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new BadRequestException('Year is invalid.');
+    certifications[year] = { name: required(body.name, 'Name').toUpperCase(), title: required(body.title, 'Title').toUpperCase(), date: dayLabel(isoDate(null)) };
+    return certifications[year];
+  }
+
+  replaceDocument(id: string, body: { fileName?: string; url?: string }) {
+    const row = this.document(id);
+    const fileName = required(body.fileName, 'File name');
+    const url = required(body.url, 'File URL', 2000);
+    // Only files this API stored (uploads route) — never an arbitrary link.
+    if (!url.startsWith('/uploads/') && !isStoredUploadUrl(url)) throw new BadRequestException('Upload the file first.');
+    const today = dayLabel(isoDate(null));
+    for (const version of row.detail.versions) if (version.state === 'CURRENT') version.state = 'SUPERSEDED';
+    row.detail.versions.unshift({ name: fileName.toUpperCase(), meta: `UPLOADED ${today}`, state: 'CURRENT', url });
+    row.detail.fileName = fileName.toUpperCase();
+    row.detail.audit.unshift({ title: 'DOCUMENT REPLACED', meta: today });
+    return row;
   }
 
   markPrivacy(id: string) {

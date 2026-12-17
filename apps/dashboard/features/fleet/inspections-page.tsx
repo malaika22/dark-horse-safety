@@ -8,7 +8,6 @@ import {
   DashboardDataTable,
   DashboardExportMenu,
   DashboardListToolbar,
-  DashboardModal,
   DashboardPagination,
   DashboardRowActionMenu,
   DashboardSearchInput,
@@ -38,10 +37,11 @@ import {
 } from "./fleet-filters-drawer";
 import { FleetFilteredEmptyState } from "./fleet-empty-state";
 import { fleetBadgeTone } from "./fleet-ui";
+import { CorrectiveActionModal } from "./corrective-action-modal";
 import {
   OpsLoadFailedState,
   OpsLoadingListState,
-} from "@/features/operations/operations-states";
+} from "@/features/operations/operations-states";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 const SORT_OPTIONS = [
@@ -93,16 +93,7 @@ export function InspectionsPage() {
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
   const [busy, setBusy] = React.useState(false);
 
-  const [caOpen, setCaOpen] = React.useState(false);
-  const [caInspection, setCaInspection] = React.useState<FleetInspection | null>(
-    null,
-  );
-  const [caRootCause, setCaRootCause] = React.useState("");
-  const [caDescription, setCaDescription] = React.useState("");
-  const [caAssignedTo, setCaAssignedTo] = React.useState("");
-  const [caDueDate, setCaDueDate] = React.useState("");
-  const [caPriority, setCaPriority] = React.useState("HIGH");
-  const [caFindings, setCaFindings] = React.useState<string[]>([]);
+  const [caInspection, setCaInspection] = React.useState<FleetInspection | null>(null);
 
   const filterCount = countActiveFleetFilters(appliedFilters);
   const bulkOpen = selectedIds.length > 0;
@@ -157,45 +148,6 @@ export function InspectionsPage() {
     setAppliedFilters(next);
     setDraftFilters(next);
     setPage(1);
-  }
-
-  function openCorrectiveAction(row: FleetInspection) {
-    setCaInspection(row);
-    setCaRootCause("");
-    setCaDescription("");
-    setCaAssignedTo("");
-    setCaDueDate("");
-    setCaPriority("HIGH");
-    setCaFindings(
-      row.findings.filter((f) => f.failed).map((f) => f.label),
-    );
-    setCaOpen(true);
-  }
-
-  async function submitCorrectiveAction() {
-    if (!caInspection) return;
-    if (!caRootCause.trim() || !caDescription.trim() || !caAssignedTo.trim()) {
-      toastApiError(new Error("Root cause, description, and assignee required"));
-      return;
-    }
-    setBusy(true);
-    try {
-      await fleetApi.createCorrectiveAction(caInspection.id, {
-        rootCause: caRootCause.trim(),
-        description: caDescription.trim(),
-        assignedTo: caAssignedTo.trim(),
-        dueAt: caDueDate || undefined,
-        priority: caPriority,
-        findings: caFindings.length ? caFindings : undefined,
-      });
-      toastSuccess("Corrective action created");
-      setCaOpen(false);
-      void reload();
-    } catch (err) {
-      toastApiError(err);
-    } finally {
-      setBusy(false);
-    }
   }
 
   async function markReviewed(ids: string[]) {
@@ -295,7 +247,7 @@ export function InspectionsPage() {
                     {
                       id: "ca",
                       label: "Create Corrective Action",
-                      onSelect: () => openCorrectiveAction(row),
+                      onSelect: () => setCaInspection(row),
                     },
                   ]
                 : []),
@@ -576,110 +528,12 @@ export function InspectionsPage() {
         }}
       />
 
-      <DashboardModal
-        open={caOpen}
-        onClose={() => setCaOpen(false)}
-        title="Create Corrective Action"
-        footer={
-          <>
-            <DashboardToolbarButton onClick={() => setCaOpen(false)}>
-              Cancel
-            </DashboardToolbarButton>
-            <DashboardToolbarButton
-              variant="primary"
-              disabled={busy}
-              onClick={() => void submitCorrectiveAction()}
-            >
-              Create
-            </DashboardToolbarButton>
-          </>
-        }
-      >
-        {caInspection ? (
-          <div className="space-y-4">
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
-              Source: {caInspection.code} · {caInspection.assetLabel}
-            </p>
-            {caInspection.findings.filter((f) => f.failed).length ? (
-              <div>
-                <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
-                  Findings
-                </p>
-                <div className="space-y-2">
-                  {caInspection.findings
-                    .filter((f) => f.failed)
-                    .map((f) => (
-                      <label key={f.label} className="flex items-center gap-2">
-                        <input
-                          type="checkbox"
-                          checked={caFindings.includes(f.label)}
-                          onChange={(e) => {
-                            setCaFindings((prev) =>
-                              e.target.checked
-                                ? [...prev, f.label]
-                                : prev.filter((x) => x !== f.label),
-                            );
-                          }}
-                          className="h-4 w-4"
-                        />
-                        <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
-                          {f.label}
-                        </span>
-                      </label>
-                    ))}
-                </div>
-              </div>
-            ) : null}
-            {(
-              [
-                ["Root Cause", caRootCause, setCaRootCause],
-                ["Description", caDescription, setCaDescription],
-                ["Assigned To", caAssignedTo, setCaAssignedTo],
-              ] as const
-            ).map(([label, value, setter]) => (
-              <label key={label} className="block">
-                <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
-                  {label}
-                </span>
-                <input
-                  value={value}
-                  onChange={(e) => setter(e.target.value)}
-                  className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
-                />
-              </label>
-            ))}
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block">
-                <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
-                  Due Date
-                </span>
-                <input
-                  type="date"
-                  value={caDueDate}
-                  onChange={(e) => setCaDueDate(e.target.value)}
-                  className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] text-[#E4E4E7] outline-none"
-                />
-              </label>
-              <label className="block">
-                <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
-                  Priority
-                </span>
-                <select
-                  value={caPriority}
-                  onChange={(e) => setCaPriority(e.target.value)}
-                  className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
-                >
-                  {["LOW", "NORMAL", "HIGH", "URGENT"].map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          </div>
-        ) : null}
-      </DashboardModal>
+      <CorrectiveActionModal
+        key={caInspection?.id ?? "none"}
+        inspection={caInspection}
+        onClose={() => setCaInspection(null)}
+        onCreated={() => void reload()}
+      />
     </div>
   );
 }

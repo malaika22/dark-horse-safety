@@ -678,7 +678,8 @@ export class LookupsService {
       where,
       select: { id: true, name: true, code: true },
       orderBy: { name: 'asc' },
-      take: 500,
+      // shortcut: pickers load the whole list into a select; move them to search-as-you-type past a few thousand customers
+      take: 5000,
     });
     return { data: items };
   }
@@ -710,7 +711,8 @@ export class LookupsService {
         geofenceRadius: true,
       },
       orderBy: { name: 'asc' },
-      take: 50,
+      // a customer's own sites all go in its picker (Permian Resources has 800+); unfiltered search stays short
+      take: customerId ? 2000 : 50,
     });
     return { data: items };
   }

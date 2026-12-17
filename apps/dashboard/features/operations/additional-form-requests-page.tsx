@@ -27,7 +27,7 @@ import {
   OpsLoadFailedState,
   OpsLoadingListState,
   OpsNoOpenRequestsState,
-} from "@/features/operations/operations-states";
+} from "@/features/operations/operations-states";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 function statusTone(status: string) {
@@ -179,7 +179,7 @@ export function AdditionalFormRequestsPage() {
       },
       {
         id: "wo",
-        header: "Work Or",
+        header: "Work Order",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.workOrderCode ?? "—"}

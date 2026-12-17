@@ -14,7 +14,7 @@ import {
   type DashboardDataTableColumn,
   type DashboardFilterChip,
   type StatIconName,
-} from "@dark-horse-safety/ui";
+} from "@dark-horse-safety/ui";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 export type CrmListKpi = {

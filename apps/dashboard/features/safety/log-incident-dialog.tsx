@@ -3,45 +3,45 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { DashboardModal, DashboardSelectField, DashboardToolbarButton } from "@dark-horse-safety/ui";
+import { crmApi } from "@/lib/crm-api";
+import { hrApi } from "@/lib/hr-api";
 import { safetyRecordsApi, type IncidentReport } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
 
 const TYPES = ["INJURY", "ILLNESS", "NEAR MISS", "PROPERTY DAMAGE", "ENVIRONMENTAL", "VEHICLE", "FIRE"];
-const PEOPLE = ["A. COOK", "R. SALINAS", "D. REED", "S. NGUYEN", "C. HOLLIS", "J. MARTINEZ"];
-const emptyAction = () => ({ text: "", owner: "C. HOLLIS", due: "JUN 17" });
+const emptyAction = () => ({ text: "", owner: "", due: "" });
+
+const nowLabel = () => {
+  const now = new Date();
+  return `${now.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }).toUpperCase()} · ${now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
+};
 
 const initial = (): IncidentReport & { actions: Array<{ text: string; owner: string; due: string }> } => ({
-  type: "INJURY",
-  when: "JUN 13, 2026 · 7:42 AM",
-  discoveredBy: "A. COOK",
-  description: "CHAIN SLING SWUNG FREE DURING RIG-DOWN AND STRUCK R. SALINAS ON THE LEFT FOREARM. CUT AND BRUISING.",
-  immediate: "WORK STOPPED. FIRST AID ON SITE, AREA BARRICADED, SLING TAGGED OUT OF SERVICE.",
-  employees: ["R. SALINAS"],
-  witnesses: ["A. COOK"],
-  customer: "PERMIAN BASIN ENERGY",
-  location: "WOLFCAMP 12-4H",
-  workOrder: "WO-2026-0142",
-  coordinates: "31.9973° N, 102.0779° W",
-  bodyPart: "LEFT FOREARM",
-  nature: "LACERATION",
-  treatment: "ER",
+  type: "",
+  when: nowLabel(),
+  discoveredBy: "",
+  description: "",
+  immediate: "",
+  employees: [],
+  witnesses: [],
+  customer: "",
+  location: "",
+  workOrder: "",
+  coordinates: "",
+  bodyPart: "",
+  nature: "",
+  treatment: "",
   fatality: false,
   daysAway: 0,
-  daysRestricted: 2,
-  facility: "MIDLAND MEMORIAL HOSPITAL · EMERGENCY DEPARTMENT",
-  photos: [
-    { name: "SCENE-WOLFCAMP-12-4H.JPG", size: "2.1 MB" },
-    { name: "SLING-TAG.JPG", size: "1.4 MB" },
-  ],
-  documents: [{ name: "JSA-7710.PDF", size: "96 KB" }],
-  statement: "A. COOK: THE TAG LINE SLIPPED AS THE LOAD CLEARED THE DECK AND THE SLING SWUNG TOWARD THE TRAILER.",
-  equipment: "CS-208 · CHAIN SLING",
-  investigator: "D. REED",
-  due: "JUN 20",
-  actions: [
-    { text: "REPLACE TAG LINE ON RIG-DOWN KIT", owner: "C. HOLLIS", due: "JUN 17" },
-    { text: "TOOLBOX TALK · TAG LINE CONTROL", owner: "S. NGUYEN", due: "JUN 16" },
-  ],
+  daysRestricted: 0,
+  facility: "",
+  photos: [],
+  documents: [],
+  statement: "",
+  equipment: "",
+  investigator: "",
+  due: "",
+  actions: [],
 });
 
 function injuryType(type?: string) {
@@ -56,11 +56,33 @@ export function LogIncidentDialog({ open, onClose }: { open: boolean; onClose: (
   const [notice, setNotice] = React.useState<"saved" | "failed" | null>(null);
   const [busy, setBusy] = React.useState(false);
   const fileRef = React.useRef<HTMLInputElement>(null);
+  const [people, setPeople] = React.useState<string[]>([]);
+  const [customers, setCustomers] = React.useState<Array<{ id: string; name: string }>>([]);
+  const [customerId, setCustomerId] = React.useState("");
+  const [locations, setLocations] = React.useState<Array<{ id: string; name: string }>>([]);
+
+  React.useEffect(() => {
+    if (!open || customers.length) return;
+    crmApi.lookupCustomers().then((res) => setCustomers(res.data)).catch((error) => toastApiError(error));
+  }, [open, customers.length]);
+
+  React.useEffect(() => {
+    if (!customerId) return;
+    crmApi.lookupLocations(undefined, customerId).then((res) => setLocations(res.data)).catch((error) => toastApiError(error));
+  }, [customerId]);
+
+  React.useEffect(() => {
+    if (!open || people.length) return;
+    hrApi.listEmployees({ pageSize: 200, sort: "lastName", direction: "asc" })
+      .then((res) => setPeople(res.data.items.map((row) => row.name)))
+      .catch((error) => toastApiError(error));
+  }, [open, people.length]);
 
   React.useEffect(() => {
     if (!open) return;
     setStep(1);
     setForm(initial());
+    setCustomerId("");
     setDraftId(undefined);
     setNotice(null);
   }, [open]);
@@ -108,7 +130,7 @@ export function LogIncidentDialog({ open, onClose }: { open: boolean; onClose: (
           <DashboardToolbarButton disabled={busy} onClick={save}>Save draft</DashboardToolbarButton>
           <div className="flex gap-2">
             {step > 1 ? <DashboardToolbarButton onClick={() => go(step - 1)}>Back</DashboardToolbarButton> : <DashboardToolbarButton onClick={onClose}>Cancel</DashboardToolbarButton>}
-            {step < 6 ? <DashboardToolbarButton variant="primary" onClick={() => go(step + 1)}>Next</DashboardToolbarButton> : <DashboardToolbarButton variant="primary" disabled={busy} onClick={report}>Report incident</DashboardToolbarButton>}
+            {step < 6 ? <DashboardToolbarButton variant="primary" disabled={step === 1 && !form.type} onClick={() => go(step + 1)}>Next</DashboardToolbarButton> : <DashboardToolbarButton variant="primary" disabled={busy} onClick={report}>Report incident</DashboardToolbarButton>}
           </div>
         </div>
       }
@@ -118,10 +140,10 @@ export function LogIncidentDialog({ open, onClose }: { open: boolean; onClose: (
         <span>Step {step} of 6 · {["What happened", "Who and where", "Injury details", "Evidence", "Classification", "Assign"][step - 1]}</span>
         <span>{step < 6 ? "Next · " + nextLabel : "Last step"}</span>
       </div>
-      {notice === "saved" ? <div className="mb-4 rounded-md border-[0.5px] border-[#1F6B45] bg-[#143326] px-3 py-2 text-[12px] uppercase text-[#B7F0CF]">Draft saved · Jun 13, 7:58 AM. Find it in incidents under drafts. Nothing is reported until you submit.</div> : null}
+      {notice === "saved" ? <div className="mb-4 rounded-md border-[0.5px] border-[#1F6B45] bg-[#143326] px-3 py-2 text-[12px] uppercase text-[#B7F0CF]">Draft saved. Find it in incidents under drafts. Nothing is reported until you submit.</div> : null}
       {notice === "failed" ? (
         <div className="mb-4 flex items-center justify-between gap-3 rounded-md border-[0.5px] border-[#6B3030] bg-[#3A1C1C] px-3 py-2 text-[12px] uppercase text-[#F3C7C7]">
-          <span>Couldn't report this incident. Connection lost at 8:02 AM. Your entries are kept on this device.</span>
+          <span>Couldn't report this incident. Your entries are still here; try again.</span>
           <DashboardToolbarButton onClick={report}>Retry</DashboardToolbarButton>
         </div>
       ) : null}
@@ -134,7 +156,7 @@ export function LogIncidentDialog({ open, onClose }: { open: boolean; onClose: (
           </div>
           <div className="grid gap-3 md:grid-cols-2">
             <label className="text-[12px] uppercase text-[#71717B]">Date and time<input value={form.when} onChange={(event) => setForm({ ...form, when: event.target.value })} className={`${field} mt-1`} /></label>
-            <DashboardSelectField label="Discovered by *" value={form.discoveredBy} onChange={(event) => setForm({ ...form, discoveredBy: event.target.value })} options={PEOPLE.map((name) => ({ value: name, label: name }))} />
+            <DashboardSelectField label="Discovered by *" value={form.discoveredBy} onChange={(event) => setForm({ ...form, discoveredBy: event.target.value })} options={people.map((name) => ({ value: name, label: name }))} />
           </div>
           <p className="text-[12px] uppercase text-[#71717B]">From mobile report · editable on web</p>
           <label className="block text-[12px] uppercase text-[#71717B]">Description *<textarea value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} className={`${field} mt-1`} /></label>
@@ -145,13 +167,19 @@ export function LogIncidentDialog({ open, onClose }: { open: boolean; onClose: (
       {step === 2 ? (
         <div className="space-y-3">
           <p className="text-[12px] uppercase text-[#71717B]">Employee(s) involved *</p>
-          <div className="flex flex-wrap gap-2">{form.employees?.map((name) => <span key={name} className="rounded-md bg-[#18181B] px-2 py-1 text-xs text-white">{name}</span>)}<button type="button" className="text-xs uppercase text-[#E6D7A2]" onClick={() => setForm({ ...form, employees: [...(form.employees ?? []), "J. MARTINEZ"] })}>+ Add employee</button></div>
+          <div className="flex flex-wrap items-center gap-2">
+            {form.employees?.map((name) => <button key={name} type="button" aria-label={`Remove ${name}`} onClick={() => setForm({ ...form, employees: (form.employees ?? []).filter((row) => row !== name) })} className="rounded-md bg-[#18181B] px-2 py-1 text-xs text-white">{name} ×</button>)}
+            <select aria-label="Add employee(s) involved" value="" onChange={(event) => event.target.value && setForm({ ...form, employees: [...new Set([...(form.employees ?? []), event.target.value])] })} className={`${field} w-auto`}><option value="">+ Add</option>{people.map((name) => <option key={name}>{name}</option>)}</select>
+          </div>
           <p className="text-[12px] uppercase text-[#71717B]">Witnesses</p>
-          <div className="flex flex-wrap gap-2">{form.witnesses?.map((name) => <span key={name} className="rounded-md bg-[#18181B] px-2 py-1 text-xs text-white">{name}</span>)}</div>
+          <div className="flex flex-wrap items-center gap-2">
+            {form.witnesses?.map((name) => <button key={name} type="button" aria-label={`Remove ${name}`} onClick={() => setForm({ ...form, witnesses: (form.witnesses ?? []).filter((row) => row !== name) })} className="rounded-md bg-[#18181B] px-2 py-1 text-xs text-white">{name} ×</button>)}
+            <select aria-label="Add witnesses" value="" onChange={(event) => event.target.value && setForm({ ...form, witnesses: [...new Set([...(form.witnesses ?? []), event.target.value])] })} className={`${field} w-auto`}><option value="">+ Add</option>{people.map((name) => <option key={name}>{name}</option>)}</select>
+          </div>
           <div className="grid gap-3 md:grid-cols-2">
-            <DashboardSelectField label="Customer" value={form.customer} onChange={(event) => setForm({ ...form, customer: event.target.value })} options={["PERMIAN BASIN ENERGY", "LONESTAR", "DEVON ENERGY"].map((value) => ({ value, label: value }))} />
-            <DashboardSelectField label="Location / well" value={form.location} onChange={(event) => setForm({ ...form, location: event.target.value })} options={["WOLFCAMP 12-4H", "BONE SPRING 8-2H", "AVALON 3-5H"].map((value) => ({ value, label: value }))} />
-            <DashboardSelectField label="Work order" value={form.workOrder} onChange={(event) => setForm({ ...form, workOrder: event.target.value })} options={["WO-2026-0142", "WO 46006011"].map((value) => ({ value, label: value }))} />
+            <DashboardSelectField label="Customer" value={customerId} onChange={(event) => { const id = event.target.value; setCustomerId(id); setLocations([]); setForm({ ...form, customer: customers.find((row) => row.id === id)?.name ?? "", location: "" }); }} options={customers.map((row) => ({ value: row.id, label: row.name }))} />
+            <DashboardSelectField label="Location / well" value={form.location} onChange={(event) => setForm({ ...form, location: event.target.value })} options={locations.map((row) => ({ value: row.name, label: row.name }))} />
+            <label className="text-[12px] uppercase text-[#71717B]">Work order<input value={form.workOrder} onChange={(event) => setForm({ ...form, workOrder: event.target.value })} className={`${field} mt-1`} /></label>
             <label className="text-[12px] uppercase text-[#71717B]">Coordinates<input value={form.coordinates} onChange={(event) => setForm({ ...form, coordinates: event.target.value })} className={`${field} mt-1`} /></label>
           </div>
           <p className="text-[12px] uppercase text-[#71717B]">From mobile report</p>
@@ -175,7 +203,7 @@ export function LogIncidentDialog({ open, onClose }: { open: boolean; onClose: (
             <label className="text-[12px] uppercase text-[#71717B]">Days away from work<input type="number" value={form.daysAway} onChange={(event) => setForm({ ...form, daysAway: Number(event.target.value) })} className={`${field} mt-1`} /></label>
             <label className="text-[12px] uppercase text-[#71717B]">Days restricted<input type="number" value={form.daysRestricted} onChange={(event) => setForm({ ...form, daysRestricted: Number(event.target.value) })} className={`${field} mt-1`} /></label>
           </div>
-          <DashboardSelectField label="Treating facility" value={form.facility} onChange={(event) => setForm({ ...form, facility: event.target.value })} options={["MIDLAND MEMORIAL HOSPITAL · EMERGENCY DEPARTMENT", "ON SITE"].map((value) => ({ value, label: value }))} />
+          <label className="text-[12px] uppercase text-[#71717B]">Treating facility<input value={form.facility} onChange={(event) => setForm({ ...form, facility: event.target.value })} className={`${field} mt-1`} /></label>
         </div>
       ) : null}
 
@@ -225,14 +253,14 @@ export function LogIncidentDialog({ open, onClose }: { open: boolean; onClose: (
       {step === 6 ? (
         <div className="space-y-3">
           <div className="grid gap-3 md:grid-cols-2">
-            <DashboardSelectField label="Investigator *" value={form.investigator} onChange={(event) => setForm({ ...form, investigator: event.target.value })} options={PEOPLE.map((name) => ({ value: name, label: name }))} />
+            <DashboardSelectField label="Investigator *" value={form.investigator} onChange={(event) => setForm({ ...form, investigator: event.target.value })} options={people.map((name) => ({ value: name, label: name }))} />
             <label className="text-[12px] uppercase text-[#71717B]">Investigation due date<input value={form.due} onChange={(event) => setForm({ ...form, due: event.target.value })} className={`${field} mt-1`} /></label>
           </div>
           <p className="text-[12px] uppercase text-[#71717B]">Initial corrective actions</p>
           {form.actions.map((action, index) => (
             <div key={index} className="grid gap-2 md:grid-cols-[1fr_140px_110px]">
               <input value={action.text} onChange={(event) => setForm({ ...form, actions: form.actions.map((row, rowIndex) => rowIndex === index ? { ...row, text: event.target.value } : row) })} className={field} />
-              <select value={action.owner} onChange={(event) => setForm({ ...form, actions: form.actions.map((row, rowIndex) => rowIndex === index ? { ...row, owner: event.target.value } : row) })} className={field}>{PEOPLE.map((name) => <option key={name}>{name}</option>)}</select>
+              <select value={action.owner} onChange={(event) => setForm({ ...form, actions: form.actions.map((row, rowIndex) => rowIndex === index ? { ...row, owner: event.target.value } : row) })} className={field}><option value="">Select…</option>{people.map((name) => <option key={name}>{name}</option>)}</select>
               <input value={action.due} onChange={(event) => setForm({ ...form, actions: form.actions.map((row, rowIndex) => rowIndex === index ? { ...row, due: event.target.value } : row) })} className={field} />
             </div>
           ))}

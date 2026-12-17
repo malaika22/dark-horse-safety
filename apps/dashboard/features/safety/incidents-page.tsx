@@ -22,7 +22,7 @@ import {
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type IncidentRecord } from "@/lib/safety-records-api";
 import { LogIncidentDialog } from "./log-incident-dialog";
-import { toastApiError } from "@/lib/toast";
+import { toastApiError } from "@/lib/toast";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 const SORTS = [
@@ -92,8 +92,8 @@ export function IncidentsPage() {
     { id: "date", header: "DATE", cell: (row) => <>{row.date}<br />{row.daysOpen} DAYS</> },
     { id: "severity", header: "SEVERITY", cell: (row) => <DashboardBadge variant={tone(row.severity)}>{row.severity} RATED</DashboardBadge> },
     { id: "investigator", header: "INVESTIGATOR", cell: (row) => row.investigator },
-    { id: "cause", header: "ROOT CAUSE", cell: (row) => <DashboardBadge variant="operations">{row.rootCause}</DashboardBadge> },
-    { id: "action", header: "CORRECTIVE ACTION", cell: (row) => <DashboardBadge variant="warning">{row.action}</DashboardBadge> },
+    { id: "cause", header: "ROOT CAUSE", cell: (row) => <DashboardBadge variant="operations" className="max-w-[240px]">{row.rootCause}</DashboardBadge> },
+    { id: "action", header: "CORRECTIVE ACTION", cell: (row) => <DashboardBadge variant="warning" className="max-w-[240px]">{row.action}</DashboardBadge> },
     { id: "status", header: "STATUS", cell: (row) => <DashboardBadge variant={tone(row.status)}>{row.status}</DashboardBadge> },
   ];
 

@@ -8,9 +8,12 @@ import {
   safetyDashboardSeed,
   talkSeed,
   type AuditRecord,
+  type ToolboxTalk,
 } from './safety-ops.data';
 import { permitSeed, type PermitRecord } from './permits.data';
 import { handoffAudits, handoffPermits } from './handoff-safety.loader';
+import { registerArray, registerMap, registerObject } from './safety-store';
+import { addDays, dayLabel, isoDate, nextId, required, stamp, today } from './safety-input';
 
 let actions = correctiveSeed();
 let permits = [...permitSeed(), ...handoffPermits()];
@@ -34,6 +37,26 @@ let reportCatalogue: {
   attention: Array<{ name: string; meta: string; status: string }>;
   scheduled: Array<{ name: string; meta: string }>;
 } | null = null;
+
+registerArray('corrective-action', () => actions, (rows) => (actions = rows));
+registerArray('permit', () => permits, (rows) => (permits = rows));
+registerArray('audit', () => audits, (rows) => (audits = rows));
+registerArray('toolbox-talk', () => talks, (rows) => (talks = rows));
+registerArray('policy-ack', () => acks, (rows) => (acks = rows), (row) => row.name);
+registerObject('root-cause', () => root, (value) => (root = value));
+registerMap('incident-note', () => notes);
+registerObject('report-catalogue', () => reportCatalogue, (value) => (reportCatalogue = value));
+
+const LEGACY_REPORT_IDS: Record<string, string> = {
+  payroll: 'RPT-01',
+  billing: 'RPT-02',
+  'bbs-report': 'RPT-09',
+  trir: 'RPT-10',
+  docs: 'RPT-03',
+  ops: 'RPT-04',
+  hours: 'RPT-06',
+  fleet: 'RPT-07',
+};
 
 function text(value: string | null | undefined) {
   return (value ?? '').toLowerCase();
@@ -120,41 +143,45 @@ export class SafetyOpsService {
 
   extend(id: string) {
     const row = this.action(id);
-    row.due = 'JUN 21';
-    row.dueOn = '2026-06-21';
+    // A week past the later of the old due date and today.
+    const from = row.dueOn > today() ? row.dueOn : today();
+    row.dueOn = addDays(from, 7);
+    row.due = dayLabel(row.dueOn);
     row.overdueDays = 0;
-    row.history.push({ text: 'DUE DATE EXTENDED', meta: 'JUN 21' });
+    row.history.push({ text: `DUE DATE EXTENDED TO ${row.due}`, meta: stamp() });
     return row;
   }
 
   reassign(id: string, owner?: string) {
     const row = this.action(id);
     row.owner = owner?.trim() || 'S. NGUYEN';
-    row.history.push({ text: `REASSIGNED TO ${row.owner}`, meta: 'JUST NOW' });
+    row.history.push({ text: `REASSIGNED TO ${row.owner}`, meta: stamp() });
     return row;
   }
 
-  createAction(body: { description?: string; owner?: string; source?: string; sourceRef?: string }) {
-    const id = `CA-${2100 + actions.length}`;
+  createAction(body: { description?: string; owner?: string; source?: string; sourceRef?: string; due?: string }) {
+    const id = nextId('CA-', actions.map((item) => item.id), 2100);
+    const dueOn = body.due ? isoDate(body.due) : addDays(today(), 7);
+    const description = required(body.description, 'Description', 500).toUpperCase();
     const row: CorrectiveAction = {
       id,
-      source: body.source || 'INCIDENT',
-      sourceRef: body.sourceRef || 'INC-4403',
-      description: body.description?.trim() || 'NEW CORRECTIVE ACTION',
-      owner: body.owner?.trim() || 'S. NGUYEN',
-      assigned: 'TODAY',
-      due: 'JUN 20',
-      dueOn: '2026-06-20',
+      source: (body.source?.trim() || 'INTERNAL').toUpperCase(),
+      sourceRef: body.sourceRef?.trim() || '—',
+      description,
+      owner: (body.owner?.trim() || '—').toUpperCase(),
+      assigned: dayLabel(today()),
+      due: dayLabel(dueOn),
+      dueOn,
       overdueDays: 0,
-      dueThisWeek: true,
+      dueThisWeek: dueOn <= addDays(today(), 7),
       verification: '—',
       status: 'OPEN',
       open: true,
-      summary: body.description?.trim() || 'NEW CORRECTIVE ACTION',
+      summary: description,
       equipment: '—',
       evidence: [],
       note: '',
-      history: [{ text: 'CREATED FROM ROOT CAUSE', meta: 'JUST NOW' }],
+      history: [{ text: body.sourceRef?.trim() ? `CREATED FROM ${body.sourceRef.trim()}` : 'CREATED', meta: stamp() }],
     };
     actions.unshift(row);
     return row;
@@ -231,6 +258,53 @@ export class SafetyOpsService {
     };
   }
 
+  createAudit(body: { name?: string; type?: string; auditor?: string; date?: string; scope?: string }) {
+    const name = required(body.name, 'Audit name');
+    const date = isoDate(body.date);
+    const row: AuditRecord = {
+      id: nextId('AUD-', audits.map((item) => item.id), 1000),
+      name: name.toUpperCase(),
+      type: (body.type?.trim() || 'INTERNAL').toUpperCase(),
+      auditor: (body.auditor?.trim() || '—').toUpperCase(),
+      date: dayLabel(date),
+      dateOn: date,
+      scope: (body.scope?.trim() || 'ALL OPS').toUpperCase(),
+      findings: 0,
+      open: 0,
+      status: 'OPEN',
+      overdue: false,
+      items: [],
+    };
+    audits.unshift(row);
+    return row;
+  }
+
+  createTalk(body: { topic?: string; date?: string; location?: string; facilitator?: string; expected?: number }) {
+    const topic = required(body.topic, 'Topic');
+    const date = isoDate(body.date);
+    const expected = Math.max(0, Math.min(500, Math.floor(Number(body.expected) || 0)));
+    const row: ToolboxTalk = {
+      id: nextId(`TT-${date.slice(0, 4)}-`, talks.map((item) => item.id), 0, 4),
+      date: dayLabel(date),
+      dateOn: date,
+      topic: topic.toUpperCase(),
+      location: (body.location?.trim() || '—').toUpperCase(),
+      facilitator: (body.facilitator?.trim() || '—').toUpperCase(),
+      signed: 0,
+      expected,
+      status: 'SCHEDULED',
+      missing: false,
+      absences: 0,
+      requiredByOperator: false,
+      inPacket: false,
+      agenda: [],
+      notes: '',
+      attendance: [],
+    };
+    talks.unshift(row);
+    return row;
+  }
+
   talk(id: string) {
     const row = talks.find((item) => item.id === id);
     if (!row) throw new NotFoundException('Toolbox talk not found');
@@ -239,7 +313,7 @@ export class SafetyOpsService {
 
   addAttendee(id: string, name?: string) {
     const row = this.talk(id);
-    row.attendance.push({ name: name?.trim() || 'NEW ATTENDEE', signed: true, time: 'NOW', gps: row.location, method: 'ADDED BY ADMIN', role: 'ATTENDEE' });
+    row.attendance.push({ name: name?.trim() || 'NEW ATTENDEE', signed: true, time: stamp().split(', ')[1], gps: row.location, method: 'ADDED BY ADMIN', role: 'ATTENDEE' });
     row.signed += 1;
     row.expected += 1;
     return row;
@@ -309,7 +383,7 @@ export class SafetyOpsService {
     const row = this.action(id);
     row.status = 'OPEN';
     row.verification = 'REJECTED';
-    row.history.push({ text: 'VERIFICATION REJECTED', meta: 'JUST NOW' });
+    row.history.push({ text: 'VERIFICATION REJECTED', meta: stamp() });
     return row;
   }
 
@@ -323,7 +397,7 @@ export class SafetyOpsService {
 
   addFinding(id: string) {
     const row = this.audit(id);
-    const finding = { id: `F-0${row.items.length + 1}`, text: 'NEW FINDING', clause: '', severity: 'MINOR', owner: row.auditor, due: 'JUN 20', status: 'OPEN' };
+    const finding = { id: `F-0${row.items.length + 1}`, text: 'NEW FINDING', clause: '', severity: 'MINOR', owner: row.auditor, due: dayLabel(addDays(today(), 14)), status: 'OPEN' };
     row.items.push(finding);
     row.findings += 1;
     row.open += 1;
@@ -357,23 +431,27 @@ export class SafetyOpsService {
   }
 
   reports() {
-    if (reportCatalogue) return reportCatalogue;
+    if (reportCatalogue) {
+      // Catalogues saved before the rows used report-hub ids link to reports that don't exist.
+      for (const row of reportCatalogue.groups.flatMap((group) => group.rows)) row.id = LEGACY_REPORT_IDS[row.id] ?? row.id;
+      return reportCatalogue;
+    }
     reportCatalogue = {
       summary: { catalogue: 8, groups: 3, delivered: 5, due: 2, failed: 1 },
       groups: [
         { name: 'PAYROLL & BILLING', rows: [
-          { id: 'payroll', name: 'PAYROLL-READY', cadence: 'BI-WEEKLY', lastRun: 'MAY 31', to: 'ADP ENTRY', status: 'DELIVERED' },
-          { id: 'billing', name: 'BILLING RECONCILIATION', cadence: 'WEEKLY', lastRun: 'JUN 10', to: 'FINANCE', status: 'DELIVERED' },
+          { id: 'RPT-01', name: 'PAYROLL-READY', cadence: 'BI-WEEKLY', lastRun: 'MAY 31', to: 'ADP ENTRY', status: 'DELIVERED' },
+          { id: 'RPT-02', name: 'BILLING RECONCILIATION', cadence: 'WEEKLY', lastRun: 'JUN 10', to: 'FINANCE', status: 'DELIVERED' },
         ] },
         { name: 'COMPLIANCE · EXTERNAL SUBMISSION', rows: [
-          { id: 'bbs-report', name: 'SAFETY OBSERVATION (BBS)', cadence: 'MONTHLY', lastRun: 'NEVER', to: 'ISN · VERIFORCE', status: 'DUE JUL 5' },
-          { id: 'trir', name: 'SAFETY STATISTICS · TRIR', cadence: 'QUARTERLY', lastRun: 'NEVER', to: 'ISN · VERIFORCE', status: 'NOT BUILT' },
-          { id: 'docs', name: 'COMPLIANCE DOCUMENTS', cadence: 'MONTHLY', lastRun: 'JUN 13', to: 'INTERNAL', status: 'FAILED' },
+          { id: 'RPT-09', name: 'SAFETY OBSERVATION (BBS)', cadence: 'MONTHLY', lastRun: 'NEVER', to: 'ISN · VERIFORCE', status: 'DUE JUL 5' },
+          { id: 'RPT-10', name: 'SAFETY STATISTICS · TRIR', cadence: 'QUARTERLY', lastRun: 'NEVER', to: 'ISN · VERIFORCE', status: 'NOT BUILT' },
+          { id: 'RPT-03', name: 'COMPLIANCE DOCUMENTS', cadence: 'MONTHLY', lastRun: 'JUN 13', to: 'INTERNAL', status: 'FAILED' },
         ] },
         { name: 'OPERATIONS & PEOPLE', rows: [
-          { id: 'ops', name: 'OPERATIONAL SUMMARY', cadence: 'DAILY', lastRun: 'JUN 13', to: 'LEADERSHIP', status: 'DELIVERED' },
-          { id: 'hours', name: 'EMPLOYEE HOURS', cadence: 'BI-WEEKLY', lastRun: 'MAY 31', to: 'HR', status: 'DELIVERED' },
-          { id: 'fleet', name: 'FLEET READINESS', cadence: 'WEEKLY', lastRun: 'JUN 13', to: 'FLEET OPS', status: 'DELIVERED' },
+          { id: 'RPT-04', name: 'OPERATIONAL SUMMARY', cadence: 'DAILY', lastRun: 'JUN 13', to: 'LEADERSHIP', status: 'DELIVERED' },
+          { id: 'RPT-06', name: 'EMPLOYEE HOURS', cadence: 'BI-WEEKLY', lastRun: 'MAY 31', to: 'HR', status: 'DELIVERED' },
+          { id: 'RPT-07', name: 'FLEET READINESS', cadence: 'WEEKLY', lastRun: 'JUN 13', to: 'FLEET OPS', status: 'DELIVERED' },
         ] },
       ],
       attention: [
@@ -442,18 +520,18 @@ export class SafetyOpsService {
     };
   }
 
-  approvePermit(id: string, actor = 'R. CROWFORD') {
+  approvePermit(id: string, actor: string) {
     const row = permits.find((item) => item.id === id);
     if (!row) throw new NotFoundException('Permit not found');
     row.status = 'APPROVED';
     row.hardGate = false;
     row.reviewer = actor;
-    row.reviewerMeta = 'JUST NOW';
-    row.history.unshift({ title: `APPROVED · ${row.version || 'V1'}`, meta: `${actor} · JUST NOW`, badge: 'APPROVED' });
+    row.reviewerMeta = stamp();
+    row.history.unshift({ title: `APPROVED · ${row.version || 'V1'}`, meta: `${actor} · ${row.reviewerMeta}`, badge: 'APPROVED' });
     return this.permit(id);
   }
 
-  rejectPermit(id: string, reason: string, actor = 'R. CROWFORD') {
+  rejectPermit(id: string, reason: string, actor: string) {
     if (!reason?.trim()) throw new BadRequestException('A reason is required');
     const row = permits.find((item) => item.id === id);
     if (!row) throw new NotFoundException('Permit not found');
@@ -485,7 +563,7 @@ export class SafetyOpsService {
     return this.permit(id);
   }
 
-  overridePermit(id: string, reason: string, role: string, actor = 'R. CROWFORD') {
+  overridePermit(id: string, reason: string, role: string, actor: string) {
     const row = permits.find((item) => item.id === id);
     if (!row) throw new NotFoundException('Permit not found');
     const allowed = ['ADMIN', 'SUPERVISOR', 'CEO'].includes(role);
@@ -498,7 +576,7 @@ export class SafetyOpsService {
     row.overrideReason = reason.trim();
     row.hardGate = false;
     row.history.unshift(
-      { title: `GATE OVERRIDDEN · ${row.technician} UNBLOCKED`, meta: `${actor} · JUST NOW · REASON: ${reason.trim()}`, badge: 'OVERRIDE' },
+      { title: `GATE OVERRIDDEN · ${row.technician} UNBLOCKED`, meta: `${actor} · ${stamp()} · REASON: ${reason.trim()}`, badge: 'OVERRIDE' },
       { title: 'NOTIFICATION SENT · SAFETY ADMIN + LEADERSHIP', meta: 'IMMEDIATE', badge: 'SENT' },
       { title: `WO ${row.wo} FLAGGED NON-COMPLIANT`, meta: 'ALSO WRITTEN TO THE WORK ORDER AUDIT LOG', badge: 'NON-COMPLIANT' },
     );
@@ -530,7 +608,7 @@ export class SafetyOpsService {
       job: type === 'PTW' ? 'NEW PERMIT · AWAITING REVIEW' : 'NEW JSA · AWAITING REVIEW',
       fields: [{ label: type === 'PTW' ? 'PERMIT TYPE AND WORK' : 'JOB DESCRIPTION', value: type === 'PTW' ? 'NEW PERMIT · AWAITING REVIEW' : 'NEW JSA · AWAITING REVIEW' }],
       sections: [{ title: type === 'PTW' ? 'PERMIT CONDITIONS' : 'LIFE SAVING RULES', items: [{ title: 'WORK AUTHORIZATION', note: 'NOT REVIEWED YET', status: 'PENDING' }] }],
-      history: [{ title: 'CREATED FOR REVIEW', meta: 'JUST NOW', badge: '' }],
+      history: [{ title: 'CREATED FOR REVIEW', meta: stamp(), badge: '' }],
       signoffs: [{ name: 'A. COOK', role: 'TECHNICIAN', meta: 'NOT SIGNED YET', status: 'PENDING' }],
     });
     return this.permit(id);
@@ -541,7 +619,7 @@ export class SafetyOpsService {
     for (const group of catalogue.groups) {
       const row = group.rows.find((item) => item.id === id);
       if (row) {
-        row.lastRun = 'TODAY';
+        row.lastRun = dayLabel(today());
         row.status = 'DELIVERED';
       }
     }

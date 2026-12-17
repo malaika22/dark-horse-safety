@@ -10,6 +10,10 @@ export type HubReport = {
   status: string;
   recipients: string[];
   paused?: boolean;
+  /** Custom reports: what the builder saved. */
+  base?: string;
+  columns?: string[];
+  filters?: string[];
 };
 
 export type ReportCell = { text: string; tone?: 'bad' | 'warn' | 'good' | 'muted' };

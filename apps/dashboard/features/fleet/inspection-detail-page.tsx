@@ -21,6 +21,7 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { BrandLoader } from "@/features/loading/brand-loader";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { fleetBadgeTone } from "./fleet-ui";
+import { CorrectiveActionModal } from "./corrective-action-modal";
 
 function KebabIcon() {
   return (
@@ -39,6 +40,7 @@ export function InspectionDetailPage() {
   const [loading, setLoading] = React.useState(true);
   const [data, setData] = React.useState<FleetInspectionDetail | null>(null);
   const [menuOpen, setMenuOpen] = React.useState(false);
+  const [caOpen, setCaOpen] = React.useState(false);
   const [reinspectOpen, setReinspectOpen] = React.useState(false);
   const [confirmOpen, setConfirmOpen] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -220,16 +222,18 @@ export function InspectionDetailPage() {
                     label: "Create Repair Request",
                     onClick: () => void createRepair(),
                   },
-                  {
-                    label: "Create Corrective Action",
-                    onClick: () => {
-                      setMenuOpen(false);
-                      router.push(
-                        `/fleet/inspections/${data.id}?action=corrective`,
-                      );
-                      toastSuccess("Open list page corrective flow from row menu");
-                    },
-                  },
+                  // Same rule as the list page: only failed inspections raise one.
+                  ...(data.result === "FAILED"
+                    ? [
+                        {
+                          label: "Create Corrective Action",
+                          onClick: () => {
+                            setMenuOpen(false);
+                            setCaOpen(true);
+                          },
+                        },
+                      ]
+                    : []),
                   {
                     label: "Download record",
                     onClick: () => {
@@ -764,6 +768,12 @@ export function InspectionDetailPage() {
           </p>
         </div>
       </DashboardModal>
+      <CorrectiveActionModal
+        key={caOpen ? data.id : "closed"}
+        inspection={caOpen ? data : null}
+        onClose={() => setCaOpen(false)}
+        onCreated={() => void reload()}
+      />
     </div>
   );
 }

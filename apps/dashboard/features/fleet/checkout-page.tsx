@@ -14,7 +14,7 @@ import {
 import { fleetApi, type FleetAsset } from "@/lib/fleet-api";
 import { fleetBadgeTone } from "./fleet-ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { BrandLoader } from "@/features/loading/brand-loader";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 const field =

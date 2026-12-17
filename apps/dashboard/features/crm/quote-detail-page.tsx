@@ -17,6 +17,7 @@ import {
   type CrmQuoteConvertEligibility,
   type CrmQuoteConvertResult,
 } from "@/lib/crm-api";
+import { formatAddress } from "@/lib/crm-ui";
 import { toastApiError, toastSuccess, toastInfo } from "@/lib/toast";
 import { CrmDetailStateGate } from "@/features/crm/crm-states";
 import { CrmPickModal } from "@/features/crm/crm-action-modals";
@@ -241,28 +242,6 @@ function DetailPair({
   );
 }
 
-function formatBillingAddress(raw?: string | null) {
-  if (!raw?.trim()) return "—";
-  try {
-    const parsed = JSON.parse(raw) as {
-      street?: string;
-      suite?: string;
-      city?: string;
-      state?: string;
-      zip?: string;
-    };
-    if (parsed && typeof parsed === "object" && "street" in parsed) {
-      const line1 = [parsed.street, parsed.suite].filter(Boolean).join(", ");
-      const line2 = [parsed.city, parsed.state, parsed.zip]
-        .filter(Boolean)
-        .join(", ");
-      return [line1, line2].filter(Boolean).join("\n") || "—";
-    }
-  } catch {
-    /* plain text */
-  }
-  return raw.trim();
-}
 
 function WarningTriangleIcon({ className }: { className?: string }) {
   return (
@@ -1219,7 +1198,7 @@ ${ownerName !== "—" ? ownerName : sessionDisplayName(user)} · Dark Horse Safe
               label="Billing Address"
               value={
                 <span className="whitespace-pre-line">
-                  {formatBillingAddress(quote.customer?.billingAddress)}
+                  {formatAddress(quote.customer?.billingAddress, "\n")}
                 </span>
               }
             />

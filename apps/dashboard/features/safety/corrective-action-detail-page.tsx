@@ -57,7 +57,7 @@ export function CorrectiveActionDetailPage() {
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
         <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">{row.id} · {row.description}</h1>
-        <p className="text-xs uppercase text-[#71717B]">Incident {row.sourceRef} · {row.equipment} · owner {row.owner}</p>
+        <p className="text-xs uppercase text-[#71717B]">{row.source} {row.sourceRef} · {row.equipment} · owner {row.owner}</p>
         <div className="mt-2 flex gap-2">
           <DashboardBadge variant={row.status === "CLOSED" ? "success" : "warning"}>{row.status}</DashboardBadge>
           {row.status !== "CLOSED" ? <DashboardBadge variant="operations">Awaiting verification</DashboardBadge> : null}
@@ -69,7 +69,7 @@ export function CorrectiveActionDetailPage() {
             <h3 className="text-xs uppercase text-white">Summary</h3>
             <p className="text-sm text-[#E4E4E7]">{row.summary}</p>
             <p className="text-xs text-[#71717B]">{row.sourceRef} · source record</p>
-            <button type="button" className="text-xs uppercase text-[#E6D7A2]" onClick={() => router.push("/safety/incidents/INC-4403")}>View incident</button>
+            {row.source === "INCIDENT" ? <button type="button" className="text-xs uppercase text-[#E6D7A2]" onClick={() => router.push(`/safety/incidents/${encodeURIComponent(row.sourceRef)}`)}>View incident</button> : null}
             <p className="text-sm text-white">{row.equipment}</p>
             <p className="text-sm text-white">{row.owner} · owner</p>
             <p className="text-sm text-white">{row.dueOn} · due {row.due}</p>

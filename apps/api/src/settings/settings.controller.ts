@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/auth.guards';
+import { CurrentUser, type AuthUser } from '../common/decorators/current-user.decorator';
 import {
   CompanyProfileDto,
   GlobalDefaultsDto,
@@ -218,8 +219,8 @@ export class SettingsController {
 
   @Patch('mobile-sync/errors/:code/steps/:stepId')
   @ApiOperation({ summary: 'Check or clear a resolution step' })
-  setIncidentStep(@Param('code') code: string, @Param('stepId') stepId: string, @Body() dto: StepDoneDto) {
-    return this.settings.setIncidentStep(code, stepId, dto.done);
+  setIncidentStep(@Param('code') code: string, @Param('stepId') stepId: string, @Body() dto: StepDoneDto, @CurrentUser() user: AuthUser) {
+    return this.settings.setIncidentStep(code, stepId, dto.done, user);
   }
 
   @Post('mobile-sync/errors/:code/retry')
@@ -230,8 +231,8 @@ export class SettingsController {
 
   @Post('mobile-sync/errors/:code/discard')
   @ApiOperation({ summary: 'Discard a failed sync item' })
-  discardIncident(@Param('code') code: string, @Body() dto: DiscardItemDto) {
-    return this.settings.discardIncident(code, dto.reason);
+  discardIncident(@Param('code') code: string, @Body() dto: DiscardItemDto, @CurrentUser() user: AuthUser) {
+    return this.settings.discardIncident(code, dto.reason, user);
   }
 
   @Post('mobile-sync/force')
@@ -260,8 +261,8 @@ export class SettingsController {
 
   @Post('mobile-sync/:id/reset')
   @ApiOperation({ summary: 'Reset a field device queue' })
-  resetDevice(@Param('id') id: string, @Body() dto: ResetDeviceDto) {
-    return this.settings.resetDevice(id, dto.reason);
+  resetDevice(@Param('id') id: string, @Body() dto: ResetDeviceDto, @CurrentUser() user: AuthUser) {
+    return this.settings.resetDevice(id, dto.reason, user);
   }
 
   @Post('mobile-sync/:id/contact')
@@ -288,8 +289,8 @@ export class SettingsController {
 
   @Post('access/users')
   @ApiOperation({ summary: 'Invite a user' })
-  createAccessUser(@Body() dto: AccessUserDto) {
-    return this.settings.createAccessUser(dto);
+  createAccessUser(@Body() dto: AccessUserDto, @CurrentUser() user: AuthUser) {
+    return this.settings.createAccessUser(dto, user);
   }
 
   @Get('access/users/:id')
@@ -305,13 +306,13 @@ export class SettingsController {
   }
 
   @Post('access/users/:id/deactivate')
-  deactivateAccessUser(@Param('id') id: string, @Body() dto: DeactivateUserDto) {
-    return this.settings.deactivateAccessUser(id, dto.reason);
+  deactivateAccessUser(@Param('id') id: string, @Body() dto: DeactivateUserDto, @CurrentUser() user: AuthUser) {
+    return this.settings.deactivateAccessUser(id, dto.reason, user);
   }
 
   @Post('access/users/:id/reactivate')
-  reactivateAccessUser(@Param('id') id: string, @Body() dto: DeactivateUserDto) {
-    return this.settings.reactivateAccessUser(id, dto.reason);
+  reactivateAccessUser(@Param('id') id: string, @Body() dto: DeactivateUserDto, @CurrentUser() user: AuthUser) {
+    return this.settings.reactivateAccessUser(id, dto.reason, user);
   }
 
   @Delete('access/users/:id')
@@ -320,8 +321,8 @@ export class SettingsController {
   }
 
   @Post('access/users/:id/reset-password')
-  resetAccessPassword(@Param('id') id: string) {
-    return this.settings.resetAccessPassword(id);
+  resetAccessPassword(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.settings.resetAccessPassword(id, user);
   }
 
   @Post('access/users/:id/resend-invite')
@@ -366,14 +367,14 @@ export class SettingsController {
 
   @Post('access/roles')
   @ApiOperation({ summary: 'Create a custom role' })
-  createAccessRole(@Body() dto: AccessRoleDto) {
-    return this.settings.createAccessRole(dto);
+  createAccessRole(@Body() dto: AccessRoleDto, @CurrentUser() user: AuthUser) {
+    return this.settings.createAccessRole(dto, user);
   }
 
   @Patch('access/roles/:code')
   @ApiOperation({ summary: 'Update a role' })
-  saveAccessRole(@Param('code') code: string, @Body() dto: AccessRoleDto) {
-    return this.settings.saveAccessRole(code, dto);
+  saveAccessRole(@Param('code') code: string, @Body() dto: AccessRoleDto, @CurrentUser() user: AuthUser) {
+    return this.settings.saveAccessRole(code, dto, user);
   }
 
   @Patch('access/teams/:id')

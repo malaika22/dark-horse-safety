@@ -27,7 +27,7 @@ import {
   OpsLoadFailedState,
   OpsLoadingListState,
 } from "@/features/operations/operations-states";
-import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
+import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 type StatusFilter = "ALL" | "ACTIVE" | "ENDED";

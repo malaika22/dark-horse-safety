@@ -1,21 +1,32 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, UseGuards, UseInterceptors } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
 import { SafetyOpsService } from './safety-ops.service';
 import { SafetyRecordsService, type IncidentReportBody } from './safety-records.service';
 import { ReportsHubService } from './reports-hub.service';
+import { SafetySaveInterceptor } from './safety-save.interceptor';
+import { PrismaService } from '../../prisma/prisma.service';
+import { actorLabel } from './safety-input';
 
 @ApiTags('safety-records')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
+@UseInterceptors(SafetySaveInterceptor)
 @Controller('safety')
 export class SafetyRecordsController {
   constructor(
     private readonly service: SafetyRecordsService,
     private readonly ops: SafetyOpsService,
     private readonly hub: ReportsHubService,
+    private readonly prisma: PrismaService,
   ) {}
+
+  /** The signed-in user as the safety screens show people ("R. CRAWFORD"). */
+  private async actor(user: AuthUser) {
+    const row = await this.prisma.user.findUnique({ where: { id: user.id }, select: { firstName: true, lastName: true } });
+    return actorLabel(row?.firstName, row?.lastName, user.email);
+  }
 
   @Get('reports-hub')
   reportsHub(@Query() query: Record<string, string | undefined>) {
@@ -33,8 +44,11 @@ export class SafetyRecordsController {
   }
 
   @Post('reports-hub/custom')
-  saveCustomReport(@Body() body: { name?: string; category?: string; base?: string }) {
-    return { data: this.hub.saveCustom(body) };
+  async saveCustomReport(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { name?: string; category?: string; base?: string; columns?: string[]; filters?: string[]; access?: string },
+  ) {
+    return { data: this.hub.saveCustom(body, await this.actor(user)) };
   }
 
   @Get('reports-hub/:id')
@@ -43,8 +57,8 @@ export class SafetyRecordsController {
   }
 
   @Post('reports-hub/:id/run')
-  runHubReport(@Param('id') id: string) {
-    return { data: this.hub.generate(id) };
+  async runHubReport(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return { data: this.hub.generate(id, await this.actor(user)) };
   }
 
   @Post('reports-hub/:id/schedule')
@@ -68,13 +82,13 @@ export class SafetyRecordsController {
   }
 
   @Post('permits/:id/approve')
-  approvePermit(@Param('id') id: string) {
-    return { data: this.ops.approvePermit(id) };
+  async approvePermit(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return { data: this.ops.approvePermit(id, await this.actor(user)) };
   }
 
   @Post('permits/:id/reject')
-  rejectPermit(@Param('id') id: string, @Body() body: { reason?: string }) {
-    return { data: this.ops.rejectPermit(id, body.reason ?? '') };
+  async rejectPermit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { reason?: string }) {
+    return { data: this.ops.rejectPermit(id, body.reason ?? '', await this.actor(user)) };
   }
 
   @Post('permits/:id/return')
@@ -88,8 +102,8 @@ export class SafetyRecordsController {
   }
 
   @Post('permits/:id/override')
-  overridePermit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { reason?: string }) {
-    return { data: this.ops.overridePermit(id, body.reason ?? '', user.role) };
+  async overridePermit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { reason?: string }) {
+    return { data: this.ops.overridePermit(id, body.reason ?? '', user.role, await this.actor(user)) };
   }
 
   @Get('report-catalogue')
@@ -143,7 +157,7 @@ export class SafetyRecordsController {
   }
 
   @Post('corrective-actions')
-  createAction(@Body() body: { description?: string; owner?: string; source?: string; sourceRef?: string }) {
+  createAction(@Body() body: { description?: string; owner?: string; source?: string; sourceRef?: string; due?: string }) {
     return { data: this.ops.createAction(body) };
   }
 
@@ -167,6 +181,11 @@ export class SafetyRecordsController {
     return { data: this.ops.reassign(id, body.owner) };
   }
 
+  @Post('audits')
+  createAudit(@Body() body: { name?: string; type?: string; auditor?: string; date?: string; scope?: string }) {
+    return { data: this.ops.createAudit(body) };
+  }
+
   @Get('audits')
   audits(@Query() query: Record<string, string | undefined>) {
     return { data: this.ops.audits(query) };
@@ -175,6 +194,11 @@ export class SafetyRecordsController {
   @Get('audits/:id')
   audit(@Param('id') id: string) {
     return { data: this.ops.audit(id) };
+  }
+
+  @Post('toolbox-talks')
+  createTalk(@Body() body: { topic?: string; date?: string; location?: string; facilitator?: string; expected?: number }) {
+    return { data: this.ops.createTalk(body) };
   }
 
   @Get('toolbox-talks')
@@ -242,9 +266,19 @@ export class SafetyRecordsController {
     return { data: this.service.requestDocument(id) };
   }
 
+  @Post('compliance-documents/:id/replace')
+  replaceDocument(@Param('id') id: string, @Body() body: { fileName?: string; url?: string }) {
+    return { data: this.service.replaceDocument(id, body) };
+  }
+
   @Post('compliance-documents/:id/waive')
   waive(@Param('id') id: string, @Body() body: { reason?: string }) {
     return { data: this.service.waiveDocument(id, body.reason) };
+  }
+
+  @Post('policies')
+  createPolicy(@Body() body: { name?: string; category?: string; owner?: string }) {
+    return { data: this.service.createPolicy(body) };
   }
 
   @Get('policies')
@@ -272,6 +306,16 @@ export class SafetyRecordsController {
     return { data: this.service.updatePolicy(id, body) };
   }
 
+  @Post('osha/cases')
+  addOshaCase(@Body() body: { incidentId?: string; classification?: string; daysAway?: number; daysRestricted?: number; injuryType?: string }) {
+    return { data: this.service.addOshaCase(body) };
+  }
+
+  @Post('osha/:year/certify')
+  certify(@Param('year') year: string, @Body() body: { name?: string; title?: string }) {
+    return { data: this.service.certify300A(Number(year), body) };
+  }
+
   @Get('osha')
   osha(@Query() query: Record<string, string | undefined>) {
     return { data: this.service.osha(query) };
@@ -292,8 +336,8 @@ export class SafetyRecordsController {
     const incident = this.service.reportIncident(body);
     const actions = (body.actions ?? [])
       .filter((action) => action.text?.trim())
-      .map((action) => this.ops.createAction({ description: action.text, owner: action.owner, source: 'INCIDENT', sourceRef: incident.id }));
-    return { data: { incident, actions } };
+      .map((action) => this.ops.createAction({ description: action.text, owner: action.owner, due: action.due || undefined, source: 'INCIDENT', sourceRef: incident.id }));
+    return { data: { incident: this.service.setActionCodes(incident.id, actions.map((action) => action.id)), actions } };
   }
 
   @Get('incidents')
@@ -313,7 +357,14 @@ export class SafetyRecordsController {
 
   @Post('incidents/:id/corrective-actions')
   action(@Param('id') id: string, @Body() body: { text?: string; owner?: string }) {
-    return { data: this.service.addCorrective(id, body) };
+    this.service.incident(id);
+    const created = this.ops.createAction({ description: body.text?.trim() || 'NEW CORRECTIVE ACTION', owner: body.owner, source: 'INCIDENT', sourceRef: id });
+    return { data: this.service.addCorrective(id, body, created.id) };
+  }
+
+  @Post('incidents/:id/recordable')
+  recordable(@Param('id') id: string, @Body() body: { recordable?: boolean }) {
+    return { data: this.service.setRecordable(id, body.recordable !== false) };
   }
 
   @Post('incidents/:id/close')
@@ -329,6 +380,18 @@ export class SafetyRecordsController {
   @Get('bbs/:id')
   observation(@Param('id') id: string) {
     return { data: this.service.observation(id) };
+  }
+
+  @Post('bbs')
+  createObservation(
+    @Body() body: { technician?: string; observer?: string; truck?: string; well?: string; behavior?: string; atRisk?: boolean; comment?: string; date?: string },
+  ) {
+    return { data: this.service.createObservation(body) };
+  }
+
+  @Post('bbs/:id/close')
+  closeObservation(@Param('id') id: string) {
+    return { data: this.service.closeObservation(id) };
   }
 
   @Post('bbs/:id/follow-up')

@@ -45,7 +45,7 @@ export function IncidentDetailPage() {
           { id: "export", label: "Export report", onSelect: () => window.print() },
           { id: "note", label: "Add note", onSelect: () => setNoteOpen(true) },
         ]} />
-        <DashboardToolbarButton>Mark recordable</DashboardToolbarButton>
+        <DashboardToolbarButton onClick={() => safetyRecordsApi.setRecordable(row.id, !row.recordable).then((res) => setRow(res.data)).catch((error) => toastApiError(error))}>{row.recordable ? "Mark not recordable" : "Mark recordable"}</DashboardToolbarButton>
         <DashboardToolbarButton onClick={() => setTab("PEOPLE")}>Add witness statement</DashboardToolbarButton>
         <DashboardToolbarButton onClick={() => setTab("CORRECTIVE ACTIONS")}>Add corrective action</DashboardToolbarButton>
         <DashboardToolbarButton variant="primary" onClick={() => safetyRecordsApi.closeIncident(row.id).then((res) => setRow(res.data)).catch((error) => toastApiError(error))}>Close investigation</DashboardToolbarButton>
@@ -72,7 +72,7 @@ export function IncidentDetailPage() {
         <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">{row.id}</h1>
         <p className="text-xs uppercase tracking-wide text-[#71717B]">{detail.headline}</p>
         <div className="mt-2 flex flex-wrap gap-2">
-          <DashboardBadge variant="warning">INJURY</DashboardBadge>
+          <DashboardBadge variant="warning">{row.type.replace(/_/g, " ")}</DashboardBadge>
           <DashboardBadge variant={tone(row.severity)}>{row.severity} SEVERITY</DashboardBadge>
           {row.recordable ? <DashboardBadge variant="error">OSHA RECORDABLE</DashboardBadge> : null}
           <DashboardBadge variant={tone(row.status)}>{row.status}</DashboardBadge>
@@ -90,9 +90,9 @@ export function IncidentDetailPage() {
             <DashboardPanel className="space-y-3 p-4">
               <h3 className="text-xs uppercase text-white">What happened</h3>
               <p className="text-sm text-[#E4E4E7]">{detail.what}</p>
-              <p className="text-xs text-[#71717B]">{detail.when}<br />WHEN · REPORTED FROM MOBILE</p>
+              <p className="text-xs text-[#71717B]">{detail.when}<br />WHEN</p>
               <p className="text-xs text-[#71717B]">{detail.where}<br />WHERE</p>
-              <p className="text-xs text-[#71717B]">{detail.who}<br />WHO · INJURED EMPLOYEE</p>
+              <p className="text-xs text-[#71717B]">{detail.who}<br />WHO · INVOLVED</p>
             </DashboardPanel>
             <DashboardPanel className="p-4">
               <h3 className="text-xs uppercase text-white">Immediate action taken</h3>
