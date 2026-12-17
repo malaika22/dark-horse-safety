@@ -211,15 +211,18 @@ async function main() {
   const prisma = new PrismaClient();
   const counts = {};
   try {
-    if (process.env.HANDOFF_FILL_GAPS === '1') {
-      console.log('Filling missing handoff rows and leaving the rows already loaded');
-    } else {
-      await removeExcluded(prisma);
-    }
     const done = await prisma.handoffLoad.findUnique({ where: { id: 'handoff' } });
     if (done?.version === VERSION) {
       console.log(`Handoff ${VERSION} already loaded`);
       return;
+    }
+    if (process.env.HANDOFF_FILL_GAPS === '1') {
+      console.log('Filling missing handoff rows and leaving the rows already loaded');
+    } else {
+      // Clears the demo seed before the first load only. It matches by code pattern
+      // (CUST-*, WO-*, AFR-M*), which is also what the app gives new records, so it
+      // must never run once real users are working: this script runs on every API start.
+      await removeExcluded(prisma);
     }
     console.log(`Loading DHS handoff ${VERSION} from ${root}`);
     console.log('Leaving out photo files, CSV copies, docs, the checksum file, the ledger, DHS-4055, and unconfirmed aliases');
