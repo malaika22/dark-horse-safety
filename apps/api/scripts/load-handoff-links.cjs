@@ -657,7 +657,12 @@ async function main() {
       if (!name || name.length < 3) continue;
       const customerCode = customerCodeOf(o);
       const key = `${customerCode}|${name.toLowerCase()}`;
-      if (contacts.has(key)) continue;
+      if (contacts.has(key)) {
+        // The phone is often on a later work order than the first one naming the contact.
+        const seenContact = contacts.get(key);
+        if (!seenContact.mobile) seenContact.mobile = text(o.contact_phone) || null;
+        continue;
+      }
       contacts.set(key, {
         code: `CON-H-${slug(key)}`,
         fullName: name,
@@ -670,6 +675,8 @@ async function main() {
     }
     const contactRows = [...contacts.values()];
     await create(prisma, 'contact', contactRows, 300);
+    await pool(contactRows.filter((c) => c.mobile), 20, (c) =>
+      prisma.contact.updateMany({ where: { code: c.code, mobile: null }, data: { mobile: c.mobile } }));
     const contactIds = new Map();
     for (const row of await prisma.contact.findMany({ where: { code: { startsWith: 'CON-H-' } }, select: { id: true, code: true, primaryCustomerId: true } })) contactIds.set(row.code, row);
     const links = [];
