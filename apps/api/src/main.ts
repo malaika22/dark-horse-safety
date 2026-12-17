@@ -137,6 +137,7 @@ async function bootstrap() {
   console.log(`API running on http://0.0.0.0:${port}`);
   await runHandoffScript('load-handoff.cjs');
   await runHandoffScript('load-handoff-links.cjs');
+  await runHandoffScript('load-handoff-media-ties.cjs');
   const tester = new PrismaClient();
   void ensureMobileTesterData(tester).finally(() => {
     void tester.$disconnect();

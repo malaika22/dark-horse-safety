@@ -1485,6 +1485,7 @@ export type SalesTicketDetail = SalesTicket & {
       reference?: string;
     };
     auditNotes?: Array<{ title: string; when: string; detail?: string }>;
+    photos?: Array<{ url: string; kind: string | null; formName: string | null; columnName: string | null }>;
     stepper?: string[];
   };
 };

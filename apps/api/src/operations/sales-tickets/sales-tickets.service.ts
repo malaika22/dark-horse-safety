@@ -10,6 +10,7 @@ import {
   type SalesTicket,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { linkedRecordPhotos, linkedWorkOrderPhotos } from '../../common/r2-media';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { paginate, parsePage } from '../../common/utils/pagination.util';
 import {
@@ -231,6 +232,96 @@ export class SalesTicketsService implements OnModuleInit {
     };
   }
 
+  /** Tickets imported from GoCanvas have no stored packet: build one from their handoff record. Saved edits win. */
+  private async detailOf(row: Parameters<SalesTicketsService['mapDetail']>[0]) {
+    const base = this.mapDetail(row);
+    const code = row.workOrder?.code;
+    const imported = code ? await this.handoffPacket(row.customerId, code) : null;
+    return imported ? { ...base, detail: { ...imported, ...base.detail } } : base;
+  }
+
+  private async handoffPacket(customerId: string, code: string) {
+    // Records with no WO get the code SUB-<submission number with spaces as dashes>.
+    const submission = code.startsWith('SUB-') ? code.slice(4).replace(/^(\d{4})-/, '$1 ') : null;
+    const [record] = await this.prisma.$queryRaw<Array<{ payload: Record<string, unknown> }>>`
+      SELECT payload FROM "HandoffRecord"
+      WHERE dataset = 'work_order'
+        AND ${submission ? Prisma.sql`"recordKey" = ${submission}` : Prisma.sql`payload->>'wo_number' = ${code}`}
+      LIMIT 1`;
+    if (!record) return null;
+    const p = record.payload;
+    const list = (v: unknown) => (Array.isArray(v) ? v : []) as Array<Record<string, unknown>>;
+    const num = (v: unknown) => Number(v) || 0;
+    const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+    const woNumber = str(p.wo_number);
+    const jobDate = str(p.job_date) ? new Date(String(p.job_date)) : null;
+    const dateLabel =
+      jobDate && !Number.isNaN(jobDate.getTime())
+        ? jobDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).toUpperCase()
+        : null;
+    const [customer, photos, entries] = await Promise.all([
+      this.prisma.customer.findUnique({
+        where: { id: customerId },
+        select: { name: true, status: true, phone: true, email: true, billingAddress: true, paymentTerms: true, industry: true },
+      }),
+      submission
+        ? linkedRecordPhotos(this.prisma, 'dhs_seed_records_without_wo', submission)
+        : linkedWorkOrderPhotos(this.prisma, code).then((all) =>
+            all.filter((photo) => /SALES TICKET|CASH SALE/i.test(photo.formName ?? '')),
+          ),
+      this.prisma.timeEntry.findMany({
+        where: { workOrderCode: code, archivedAt: null },
+        orderBy: { workDate: 'asc' },
+        select: { clockIn: true, clockOut: true, hours: true, status: true, employee: { select: { firstName: true, lastName: true } } },
+      }),
+    ]);
+    const lineItems = [...list(p.sales_line_items), ...list(p.other_revenue_line_items)].map((line) => ({
+      item: str(line.item) ?? '—',
+      qty: num(line.quantity),
+      rate: num(line.unit_price),
+      amount: num(line.line_total),
+      woLink: woNumber ?? '—',
+    }));
+    const subtotal = Math.round(lineItems.reduce((sum, line) => sum + line.amount, 0) * 100) / 100;
+    const ticketNumbers = list(p.sales_ticket_numbers).map(String).join(', ');
+    return {
+      company: {
+        name: customer?.name,
+        status: customer?.status,
+        phone: customer?.phone ?? undefined,
+        email: customer?.email ?? undefined,
+        billingAddress: customer?.billingAddress ?? undefined,
+        industry: customer?.industry ?? undefined,
+        primaryContact: str(p.contact_name) ?? undefined,
+      },
+      summary: {
+        ticketId: ticketNumbers || str(p.submission_number) || undefined,
+        customer: customer?.name,
+        location: str(p.location_name) ?? undefined,
+        date: dateLabel ?? undefined,
+        paymentTerms: customer?.paymentTerms ?? undefined,
+        subtotal,
+      },
+      lineItems,
+      totals: { subtotal, taxPct: 0, tax: 0, total: num(p.total_revenue_amount) || subtotal },
+      techTime: entries.map((e) => ({
+        name: shortName(e.employee.firstName, e.employee.lastName),
+        clockIn: e.clockIn ?? '—',
+        clockOut: e.clockOut ?? '—',
+        hours: Number(e.hours),
+        status: e.status,
+      })),
+      locationCard: {
+        address: str(p.location_name) ?? undefined,
+        serviceDate: dateLabel ?? undefined,
+        woNumber: woNumber ?? undefined,
+        source: 'GOCANVAS IMPORT',
+      },
+      photos,
+      auditNotes: [{ title: 'Imported from GoCanvas', when: dateLabel ?? '—', detail: ticketNumbers || str(p.submission_number) || code }],
+    };
+  }
+
   private async nextCode() {
     const year = new Date().getUTCFullYear();
     const prefix = `ST-${year}-`;
@@ -397,7 +488,7 @@ export class SalesTicketsService implements OnModuleInit {
       include: this.include,
     });
     if (!row) throw new NotFoundException('Sales ticket not found');
-    return { data: this.mapDetail(row) };
+    return { data: await this.detailOf(row) };
   }
 
   async createFromWorkOrder(workOrderId?: string) {
@@ -510,7 +601,7 @@ export class SalesTicketsService implements OnModuleInit {
       include: this.include,
     });
 
-    return { data: this.mapDetail(updated) };
+    return { data: await this.detailOf(updated) };
   }
 
   async save(id: string, dto: SaveSalesTicketDto, user: AuthUser) {
@@ -567,7 +658,7 @@ export class SalesTicketsService implements OnModuleInit {
       include: this.include,
     });
 
-    return { data: this.mapDetail(updated) };
+    return { data: await this.detailOf(updated) };
   }
 
   async adjustRate(id: string, dto: AdjustSalesTicketRateDto, user: AuthUser) {
@@ -607,7 +698,7 @@ export class SalesTicketsService implements OnModuleInit {
       include: this.include,
     });
 
-    return { data: this.mapDetail(updated) };
+    return { data: await this.detailOf(updated) };
   }
 
   async returnForCorrection(
@@ -659,7 +750,7 @@ export class SalesTicketsService implements OnModuleInit {
       include: this.include,
     });
 
-    return { data: this.mapDetail(updated) };
+    return { data: await this.detailOf(updated) };
   }
 
   correctionFields() {

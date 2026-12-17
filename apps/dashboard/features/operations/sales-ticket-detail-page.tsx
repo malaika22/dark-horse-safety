@@ -292,7 +292,7 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
                 title="Line Items"
                 right={
                   <span className="font-sans text-[12px] uppercase text-[#71717B]">
-                    {d?.summary?.paymentTerms ?? "NET 30"} — $
+                    {d?.summary?.paymentTerms ? `${d.summary.paymentTerms} — ` : ""}$
                     {money(d?.summary?.subtotal ?? detail.amount)} Subtotal
                   </span>
                 }
@@ -549,24 +549,38 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
                     label="PO Number"
                     value={d?.locationCard?.poNumber}
                   />
-                  <div className="grid grid-cols-2 gap-2 pt-1">
-                    <div className="flex h-20 items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] bg-[#141414] font-sans text-[12px] uppercase text-[#71717B]">
-                      Map View
+                  {d?.photos?.length ? (
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      {d.photos.map((photo) => (
+                        <a key={photo.url} href={photo.url} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#141414]">
+                          {/* eslint-disable-next-line @next/next/no-img-element -- R2 photos, not optimised by next/image */}
+                          <img src={photo.url} alt={[photo.formName, photo.columnName].filter(Boolean).join(" · ") || "Ticket photo"} loading="lazy" className="h-20 w-full object-cover" />
+                          <span className="block truncate px-2 py-1 font-sans text-[11px] uppercase text-[#71717B]">{photo.columnName ?? photo.kind ?? "Photo"}</span>
+                        </a>
+                      ))}
                     </div>
-                    <div className="flex h-20 items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] bg-[#141414] font-sans text-[12px] uppercase text-[#71717B]">
-                      Location Sign
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <div className="flex h-20 items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] bg-[#141414] font-sans text-[12px] uppercase text-[#71717B]">
+                        Map View
+                      </div>
+                      <div className="flex h-20 items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] bg-[#141414] font-sans text-[12px] uppercase text-[#71717B]">
+                        Location Sign
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </div>
               </Card>
 
               <Card
                 title="NetSuite Correction"
                 right={
-                  <span className="rounded-md bg-[#3A1C1C] px-2 py-1 font-sans text-[12px] uppercase text-[#E86A6A]">
-                    {d?.netsuiteCorrection?.status ?? "NEEDED"} ·{" "}
-                    {d?.netsuiteCorrection?.valueLabel}
-                  </span>
+                  d?.netsuiteCorrection?.status ? (
+                    <span className="rounded-md bg-[#3A1C1C] px-2 py-1 font-sans text-[12px] uppercase text-[#E86A6A]">
+                      {d.netsuiteCorrection.status}
+                      {d.netsuiteCorrection.valueLabel ? ` · ${d.netsuiteCorrection.valueLabel}` : ""}
+                    </span>
+                  ) : undefined
                 }
               >
                 <label className="block space-y-1.5">
