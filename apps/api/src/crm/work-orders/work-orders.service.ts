@@ -453,8 +453,20 @@ export class WorkOrdersService {
       }),
     ]);
 
-    const filed = await this.filedCounts(items);
-    const mapped = items.map((row) => this.mapOpsListRow(row, filed.get(row.code) ?? 0));
+    const [filed, worked] = await Promise.all([
+      this.filedCounts(items),
+      // Imported jobs have no scheduled start/end; their hours are on the timesheets.
+      this.prisma.timeEntry.groupBy({
+        by: ['workOrderCode'],
+        where: { workOrderCode: { in: items.map((row) => row.code) }, archivedAt: null },
+        _sum: { hours: true },
+      }),
+    ]);
+    const hoursByCode = new Map(worked.map((row) => [row.workOrderCode, Number(row._sum.hours ?? 0)]));
+    const mapped = items.map((row) => ({
+      ...this.mapOpsListRow(row, filed.get(row.code) ?? 0),
+      hoursWorked: hoursByCode.get(row.code) ?? null,
+    }));
     return { data: paginate(mapped, total, page, pageSize) };
   }
 

@@ -1972,6 +1972,8 @@ export type CrmQuote = {
 };
 
 export type CrmWorkOrder = {
+  /** Timesheet hours booked to this work order (list rows only). */
+  hoursWorked?: number | null;
   id: string;
   code?: string | null;
   workOrderNumber?: string | null;
@@ -2079,6 +2081,8 @@ export type CrmWorkOrderOpsKpi = {
 };
 
 export type CrmOpsWorkOrderRow = {
+  /** Timesheet hours booked to this work order (list rows only). */
+  hoursWorked?: number | null;
   id: string;
   code: string;
   title?: string | null;
