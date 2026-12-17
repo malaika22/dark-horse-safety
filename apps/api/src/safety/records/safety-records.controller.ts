@@ -336,8 +336,8 @@ export class SafetyRecordsController {
     const incident = this.service.reportIncident(body);
     const actions = (body.actions ?? [])
       .filter((action) => action.text?.trim())
-      .map((action) => this.ops.createAction({ description: action.text, owner: action.owner, source: 'INCIDENT', sourceRef: incident.id }));
-    return { data: { incident, actions } };
+      .map((action) => this.ops.createAction({ description: action.text, owner: action.owner, due: action.due || undefined, source: 'INCIDENT', sourceRef: incident.id }));
+    return { data: { incident: this.service.setActionCodes(incident.id, actions.map((action) => action.id)), actions } };
   }
 
   @Get('incidents')
@@ -357,7 +357,9 @@ export class SafetyRecordsController {
 
   @Post('incidents/:id/corrective-actions')
   action(@Param('id') id: string, @Body() body: { text?: string; owner?: string }) {
-    return { data: this.service.addCorrective(id, body) };
+    this.service.incident(id);
+    const created = this.ops.createAction({ description: body.text?.trim() || 'NEW CORRECTIVE ACTION', owner: body.owner, source: 'INCIDENT', sourceRef: id });
+    return { data: this.service.addCorrective(id, body, created.id) };
   }
 
   @Post('incidents/:id/recordable')

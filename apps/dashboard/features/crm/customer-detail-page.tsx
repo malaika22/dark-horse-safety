@@ -12,7 +12,7 @@ import {
 } from "@dark-horse-safety/ui";
 import { crmApi, type CrmCustomerDetail, type CrmWorkOrder } from "@/lib/crm-api";
 import { logContactChannel } from "@/lib/crm-activity-log";
-import { formatKpiValue } from "@/lib/crm-ui";
+import { formatAddress, formatKpiValue } from "@/lib/crm-ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import {
   CrmDetailStateGate,
@@ -490,7 +490,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
           phone: d.phone ?? "—",
           imageUrl: "",
           industry: d.industry ?? "—",
-          billingAddress: d.billingAddress ?? "—",
+          billingAddress: formatAddress(d.billingAddress),
           primaryContact: primary?.fullName ?? "—",
           customerSince: d.createdAt ? d.createdAt.slice(0, 10) : "—",
           maxClockInRadius: Boolean(d.clockInRadius),
@@ -621,7 +621,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
         email: d.email ?? "—",
         phone: d.phone ?? "—",
         industry: d.industry ?? "—",
-        billingAddress: d.billingAddress ?? "—",
+        billingAddress: formatAddress(d.billingAddress),
         primaryContact: primary?.fullName ?? "—",
         maxClockInRadius: Boolean(d.clockInRadius),
         radiusMiles: d.clockInRadius ?? "—",

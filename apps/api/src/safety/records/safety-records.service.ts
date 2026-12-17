@@ -261,10 +261,10 @@ export class SafetyRecordsService {
     return this.incident(id);
   }
 
-  addCorrective(id: string, body: { text?: string; owner?: string }) {
+  /** code: the corrective action created on the Corrective Actions list, so both show the same CA. */
+  addCorrective(id: string, body: { text?: string; owner?: string }, code: string) {
     const row = incidents.find((item) => item.id === id);
     if (!row) throw new NotFoundException('Incident not found');
-    const code = `CA-${2100 + row.detail.actions.length}`;
     row.detail.actions.push({
       code,
       text: body.text?.trim() || 'NEW CORRECTIVE ACTION',
@@ -272,6 +272,16 @@ export class SafetyRecordsService {
       status: 'OPEN',
     });
     row.detail.audit.unshift({ text: `${code} OPENED`, meta: stamp() });
+    return this.incident(id);
+  }
+
+  /** Give the incident's actions the codes the Corrective Actions list created for them. */
+  setActionCodes(id: string, codes: string[]) {
+    const row = incidents.find((item) => item.id === id);
+    if (!row) throw new NotFoundException('Incident not found');
+    row.detail.actions.forEach((action, index) => {
+      if (codes[index]) action.code = codes[index];
+    });
     return this.incident(id);
   }
 
@@ -284,7 +294,8 @@ export class SafetyRecordsService {
   }
 
   private writeIncident(body: IncidentReportBody, draft: boolean) {
-    const numbers = incidents.map((row) => Number(row.id.replace(/\D/g, ''))).filter((value) => Number.isFinite(value));
+    // only app ids (INC-4401); handoff ids such as '2022 1010000010-IR' would push the next one to INC-20221010000011
+    const numbers = incidents.filter((row) => /^INC-\d+$/.test(row.id)).map((row) => Number(row.id.slice(4)));
     const id = body.id && incidents.some((row) => row.id === body.id) ? body.id : `INC-${Math.max(4400, ...numbers) + 1}`;
     const location = body.location?.trim() || '—';
     const when = body.when?.trim() || stamp();
@@ -321,6 +332,7 @@ export class SafetyRecordsService {
           { label: 'TYPE', value: type, tone: 'warning' },
           { label: 'INVESTIGATOR', value: `${investigator} · DUE ${body.due || '—'}` },
           { label: 'OSHA', value: recordable ? 'RECORDABLE' : 'NOT RECORDABLE' },
+          ...(body.workOrder?.trim() ? [{ label: 'WORK ORDER', value: body.workOrder.trim() }] : []),
         ],
         people: [
           ...(body.employees ?? []).map((name) => ({ name, role: 'INVOLVED' })),

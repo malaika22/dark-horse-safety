@@ -9,6 +9,7 @@ import {
   type SalesTicketCorrectionField,
   type SalesTicketDetail,
 } from "@/lib/operations-api";
+import { formatAddress } from "@/lib/crm-ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import {
   useSetHeaderActions,
@@ -274,7 +275,7 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
                   <Field label="Industry" value={d?.company?.industry} />
                   <Field
                     label="Billing Address"
-                    value={d?.company?.billingAddress}
+                    value={formatAddress(d?.company?.billingAddress)}
                   />
                   <Field
                     label="Primary Contact"

@@ -69,3 +69,19 @@ export function toIsoDate(value: string): string | undefined {
   if (Number.isNaN(d.getTime())) return undefined;
   return d.toISOString().slice(0, 10);
 }
+
+/** The customer form saves addresses as JSON ({ street, suite, city, state, zip }); older rows are plain text. */
+export function formatAddress(raw?: string | null, separator = ", "): string {
+  if (!raw?.trim()) return "—";
+  try {
+    const parsed = JSON.parse(raw) as { street?: string; suite?: string; city?: string; state?: string; zip?: string };
+    if (parsed && typeof parsed === "object" && "street" in parsed) {
+      const line1 = [parsed.street, parsed.suite].filter(Boolean).join(", ");
+      const line2 = [parsed.city, parsed.state, parsed.zip].filter(Boolean).join(", ");
+      return [line1, line2].filter(Boolean).join(separator) || "—";
+    }
+  } catch {
+    /* plain text */
+  }
+  return raw.trim();
+}
