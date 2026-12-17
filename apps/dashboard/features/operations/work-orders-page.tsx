@@ -71,6 +71,7 @@ function statusBadge(status?: string | null): {
 }
 
 function docsVariant(tone: string): DashboardBadgeVariant {
+  if (tone === "muted") return "neutral";
   return tone === "pos" ? "success" : "error";
 }
 
