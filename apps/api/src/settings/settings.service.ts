@@ -1680,7 +1680,8 @@ export class SettingsService implements OnModuleInit {
         ...entry,
         occurredAt: new Date(),
         timeLabel: 'NOW',
-        ip: '66.235.12.40',
+        // shortcut: the request IP is not passed down yet; show none rather than a made-up one
+        ip: '—',
         method: 'WEB',
         sortOrder: 0,
       },
