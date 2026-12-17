@@ -118,8 +118,7 @@ export function ComplianceDocumentDetailPage() {
             <span>{detail.fileName}</span><span>Page 1 of 1 · 100%</span>
           </div>
           <div className="space-y-3 rounded-lg bg-[#141414] p-6">
-            <p className="text-center text-sm text-[#C8C8C8]">Midland Gas Detection Services</p>
-            <h2 className="text-center text-lg text-white">Calibration Certificate</h2>
+            <h2 className="text-center text-lg uppercase text-white">{doc.documentType}</h2>
             {detail.preview.map((row) => (
               <div key={row.label} className={`flex justify-between gap-4 border-b-[0.5px] border-[#18181B] py-2 text-sm ${row.highlight ? "bg-[#3A3218] px-2" : ""}`}>
                 <span className="text-[#71717B]">{row.label}</span>
@@ -141,6 +140,20 @@ export function ComplianceDocumentDetailPage() {
               </div>
             ))}
           </DashboardPanel>
+          {detail.photos?.length ? (
+            <DashboardPanel className="space-y-3 p-4">
+              <h3 className="text-xs uppercase tracking-wide text-white">Photos · {detail.photos.length}</h3>
+              <div className="grid grid-cols-2 gap-2">
+                {detail.photos.map((photo) => (
+                  <a key={photo.url} href={photo.url} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#141414]">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- R2 photos, not optimised by next/image */}
+                    <img src={photo.url} alt={photo.name} loading="lazy" className="h-24 w-full object-cover" />
+                    <span className="block truncate px-2 py-1 text-[11px] uppercase text-[#71717B]">{photo.name}</span>
+                  </a>
+                ))}
+              </div>
+            </DashboardPanel>
+          ) : null}
           <DashboardPanel className="space-y-3 p-4">
             <h3 className="text-xs uppercase tracking-wide text-white">Version history</h3>
             {detail.versions.map((version) => (

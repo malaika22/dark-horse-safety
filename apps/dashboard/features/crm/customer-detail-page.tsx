@@ -1104,7 +1104,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
     },
     clockIn: formatClock(wo.scheduledStart),
     clockOut: formatClock(wo.scheduledEnd),
-    hours: formatHours(wo.scheduledStart, wo.scheduledEnd),
+    hours: wo.hoursWorked ? wo.hoursWorked.toFixed(1) : formatHours(wo.scheduledStart, wo.scheduledEnd),
     status: {
       label: titleCaseStatus(wo.status || "Pending"),
       variant: statusVariant(wo.status || "PENDING"),

@@ -37,6 +37,8 @@ type CalibrationExtra = {
   photoUrl?: string;
   readings?: Array<{ gas: string; reading?: string; expected?: string; result?: string }>;
   edits?: Array<{ at: string; reason: string }>;
+  /** Earlier calibrations of this asset from the handoff, newest first. */
+  history?: Array<{ date: string; result: string; technician: string; customer: string }>;
 };
 
 function calibrationStatusTone(status: FleetCalibrationStatus) {
@@ -576,6 +578,7 @@ export class CalibrationService {
       photoUrl: extra.photoUrl ?? '',
       readings: extra.readings ?? [],
       edits: extra.edits ?? [],
+      history: extra.history ?? [],
       sensors,
       previous: previous
         ? { code: previous.code, dateLabel: fmtShortDate(previous.lastCalAt), resultLabel: labelOf(previous.result) }

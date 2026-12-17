@@ -256,6 +256,16 @@ export function CalibrationDetailPage({ code }: { code: string }) {
               This calibration was current when {row.linkedInspection.code} failed on {row.linkedInspection.dateLabel}.
             </p>
           ) : null}
+          {row.history?.length ? (
+            <div className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2">
+              <p className="mb-1 font-sans text-[12px] uppercase text-[#71717B]">Calibration history · {row.history.length}</p>
+              {row.history.map((item, index) => (
+                <p key={`${item.date}-${index}`} className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+                  {[item.date, item.result, item.technician, item.customer].filter(Boolean).join(" · ")}
+                </p>
+              ))}
+            </div>
+          ) : null}
           {row.edits.map((edit) => (
             <p key={edit.at} className="font-sans text-[12px] uppercase text-[#71717B]">
               Logged {edit.at.slice(0, 10)} · {edit.reason}

@@ -657,7 +657,12 @@ async function main() {
       if (!name || name.length < 3) continue;
       const customerCode = customerCodeOf(o);
       const key = `${customerCode}|${name.toLowerCase()}`;
-      if (contacts.has(key)) continue;
+      if (contacts.has(key)) {
+        // The phone is often on a later work order than the first one naming the contact.
+        const seenContact = contacts.get(key);
+        if (!seenContact.mobile) seenContact.mobile = text(o.contact_phone) || null;
+        continue;
+      }
       contacts.set(key, {
         code: `CON-H-${slug(key)}`,
         fullName: name,
@@ -670,6 +675,8 @@ async function main() {
     }
     const contactRows = [...contacts.values()];
     await create(prisma, 'contact', contactRows, 300);
+    await pool(contactRows.filter((c) => c.mobile), 20, (c) =>
+      prisma.contact.updateMany({ where: { code: c.code, mobile: null }, data: { mobile: c.mobile } }));
     const contactIds = new Map();
     for (const row of await prisma.contact.findMany({ where: { code: { startsWith: 'CON-H-' } }, select: { id: true, code: true, primaryCustomerId: true } })) contactIds.set(row.code, row);
     const links = [];
@@ -907,6 +914,91 @@ async function main() {
     await pool([...usage.entries()], 20, ([id, u]) =>
       prisma.employee.update({ where: { id }, data: u }).catch(() => {}));
     counts.employeesWithTimeOffUsage = usage.size;
+
+    // ---- 9. details the screens keep beside the main rows --------------------
+    // Only fills what is empty: values saved in the app win over the handoff.
+    console.log('Contact sites, repair and calibration details');
+    const contactName = new Map(contactRows.map((c) => [c.code, c.fullName]));
+    const sitesOfContact = new Map(); // contact code -> Map(location code -> { name, n })
+    for (const o of orders) {
+      const name = text(o.contact_name);
+      const site = text(o.location_name);
+      const key = site && locKey(site, o.customer_name);
+      if (!name || name.length < 3 || !key) continue;
+      const contact = `CON-H-${slug(`${customerCodeOf(o)}|${name.toLowerCase()}`)}`;
+      const sites = sitesOfContact.get(contact) || new Map();
+      const hit = sites.get(`LOC-${slug(key)}`) || { name: site, n: 0 };
+      hit.n++;
+      sites.set(`LOC-${slug(key)}`, hit);
+      sitesOfContact.set(contact, sites);
+    }
+    const bestContactOfSite = new Map(); // location code -> { contact, n }
+    const contactLabels = [];
+    for (const [contact, sites] of sitesOfContact) {
+      const row = contactIds.get(contact);
+      if (!row) continue;
+      const ranked = [...sites.entries()].filter(([code]) => locByCode.has(code)).sort((a, b) => b[1].n - a[1].n);
+      if (!ranked.length) continue;
+      const more = ranked.length - 1;
+      contactLabels.push({ id: row.id, label: `${ranked[0][1].name}${more ? ` +${more} more` : ''}`.toUpperCase() });
+      for (const [code, { n }] of ranked) {
+        const best = bestContactOfSite.get(code);
+        if (!best || n > best.n) bestContactOfSite.set(code, { contact, n });
+      }
+    }
+    await pool(contactLabels, 20, ({ id, label }) =>
+      prisma.contact.updateMany({ where: { id, locationLabel: null }, data: { locationLabel: label } }));
+    await pool([...bestContactOfSite], 20, ([code, { contact }]) =>
+      prisma.location.updateMany({
+        where: { id: locByCode.get(code).id, siteContact: null, siteContactId: null },
+        data: { siteContact: contactName.get(contact) || null, siteContactId: contactIds.get(contact).id },
+      }));
+    counts.contactsWithSite = contactLabels.length;
+    counts.sitesWithContact = bestContactOfSite.size;
+
+    // Same tables and DDL the repair and calibration services create on first use.
+    await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "FleetRepairDetail" ("repairId" TEXT PRIMARY KEY, detail JSONB NOT NULL DEFAULT '{}', "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
+    await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "FleetCalibrationExtra" ("calibrationId" TEXT PRIMARY KEY, extra JSONB NOT NULL, "updatedAt" TIMESTAMP NOT NULL DEFAULT NOW())`);
+    const repairIds = new Map((await prisma.fleetRepairRequest.findMany({ where: { code: { startsWith: 'REP-H-' } }, select: { id: true, code: true } })).map((r) => [r.code, r.id]));
+    const calIds = new Map((await prisma.fleetCalibration.findMany({ where: { code: { startsWith: 'CAL-H-' } }, select: { id: true, code: true } })).map((r) => [r.code, r.id]));
+    const repairDetails = [];
+    const calExtras = [];
+    for (const a of fleet) {
+      for (const r of a.repair_requests || []) {
+        const id = repairIds.get(`REP-H-${slug(`${a.asset_number}|${r.submission_number}|${r.date}`)}`);
+        if (!id) continue;
+        const cost = Number(r.cost);
+        repairDetails.push([id, {
+          ...(text(r.repair_type) && { category: text(r.repair_type).toUpperCase() }),
+          ...(text(r.repairs_made) && { resolution: text(r.repairs_made) }),
+          ...(Number.isFinite(cost) && r.cost !== null && r.cost !== '' && { actualCost: cost }),
+        }]);
+      }
+      const cals = (a.calibration_history || []).filter((c) => day(c.date)).sort((x, y) => (x.date < y.date ? 1 : -1));
+      const id = cals.length && calIds.get(`CAL-H-${slug(a.asset_number)}`);
+      if (!id) continue;
+      calExtras.push([id, {
+        ...(text(cals[0].technician) && { technician: text(cals[0].technician).toUpperCase() }),
+        ...(text(cals[0].cal_gas_expiry_date) && { lotExpiry: text(cals[0].cal_gas_expiry_date) }),
+        history: cals.slice(1).map((c) => ({
+          date: text(c.date),
+          result: text(c.result).toUpperCase(),
+          technician: text(c.technician).toUpperCase(),
+          customer: text(c.customer_name).toUpperCase(),
+        })),
+      }]);
+    }
+    // jsonb ||: keys already stored (app edits) override the handoff values.
+    await pool(repairDetails, 20, ([id, detail]) => prisma.$executeRawUnsafe(
+      `INSERT INTO "FleetRepairDetail" ("repairId", detail) VALUES ($1, $2::jsonb)
+       ON CONFLICT ("repairId") DO UPDATE SET detail = EXCLUDED.detail || "FleetRepairDetail".detail`,
+      id, JSON.stringify(storable(detail))));
+    await pool(calExtras, 20, ([id, extra]) => prisma.$executeRawUnsafe(
+      `INSERT INTO "FleetCalibrationExtra" ("calibrationId", extra) VALUES ($1, $2::jsonb)
+       ON CONFLICT ("calibrationId") DO UPDATE SET extra = EXCLUDED.extra || "FleetCalibrationExtra".extra`,
+      id, JSON.stringify(storable(extra))));
+    counts.repairDetails = repairDetails.length;
+    counts.calibrationDetails = calExtras.length;
 
     await fillPeopleGaps(prisma, root, counts);
     console.log('Work order technicians, timesheets and sales ticket hours');

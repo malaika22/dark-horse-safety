@@ -880,6 +880,7 @@ export type FleetCalibrationDetail = FleetCalibration & {
   edits: Array<{ at: string; reason: string }>;
   sensors: Array<{ gas: string; range: string; alarmLow: string; alarmHigh: string }>;
   previous: { code: string; dateLabel: string | null; resultLabel: string } | null;
+  history?: Array<{ date: string; result: string; technician: string; customer: string }>;
   bump: { code: string; dateLabel: string | null; resultLabel: string } | null;
   linkedInspection: {
     code: string;
@@ -1182,6 +1183,8 @@ export type FleetAssetDetail = {
   places: FleetAssetPlace[];
   employees: Array<{ id: string; name: string }>;
   peers: string[];
+  photos?: Array<{ url: string; kind: string | null; formName: string | null; columnName: string | null }>;
+  photoTotal?: number;
   record: {
     readiness: number | null;
     weighted: number;

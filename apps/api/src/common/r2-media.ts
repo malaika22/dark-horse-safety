@@ -39,7 +39,19 @@ export function isStoredUploadUrl(url: string): boolean {
   return url.startsWith(`${publicBase()}/uploads/`);
 }
 
+/** Compact payload written by load-handoff-media-ties.cjs: { labels: [[form, column, kind]], photos: [[file, labelIndex]] }. */
+function photosFromCompact(payload: { labels?: unknown; photos?: unknown }): LinkedPhoto[] {
+  const labels = Array.isArray(payload.labels) ? (payload.labels as unknown[][]) : [];
+  if (!Array.isArray(payload.photos)) return [];
+  return (payload.photos as unknown[][]).flatMap(([file, label]) => {
+    const url = typeof file === 'string' ? r2ObjectUrl(`media/${file}`) : null;
+    const [form, column, kind] = labels[Number(label)] ?? [];
+    return url ? [{ url, kind: text(kind), formName: text(form), columnName: text(column) }] : [];
+  });
+}
+
 function photosFromPayload(payload: unknown): LinkedPhoto[] {
+  if (payload && typeof payload === 'object' && !Array.isArray(payload)) return photosFromCompact(payload);
   if (!Array.isArray(payload)) return [];
   const photos: LinkedPhoto[] = [];
   for (const item of payload) {
@@ -89,6 +101,16 @@ export function photosForForm(photos: LinkedPhoto[], formTitle: string): LinkedP
     const name = (photo.formName ?? '').trim().toLowerCase();
     return Boolean(name) && (name.includes(title) || title.includes(name));
   });
+}
+
+/** Every record's photos for one seed table (e.g. dhs_safety_seed), keyed by record id. */
+export async function recordPhotosMap(prisma: PrismaService, targetTable: string): Promise<Map<string, LinkedPhoto[]>> {
+  const prefix = `${targetTable}|`;
+  const rows = await prisma.handoffRecord.findMany({
+    where: { dataset: 'media_record', recordKey: { startsWith: prefix } },
+    select: { recordKey: true, payload: true },
+  });
+  return new Map(rows.map((row) => [row.recordKey.slice(prefix.length), photosFromPayload(row.payload)]));
 }
 
 /** Photos tied to a non-work-order record (fleet asset, incident, audit, ...). Key: `<target_table>|<target_id>`. */
