@@ -372,6 +372,7 @@ async function main() {
           submittedRate: 0,
           submittedHours: 0,
           submittedValue: order.total_revenue_amount,
+          amount: order.total_revenue_amount,
         });
       }
       const techName = String(order.tech_name || '').toLowerCase();

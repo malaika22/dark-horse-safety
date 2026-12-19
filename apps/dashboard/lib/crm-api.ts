@@ -2160,7 +2160,10 @@ export type CrmJobPacket = {
     contact: string;
     phone?: string | null;
   };
-  complianceForms: Array<{ id: string; name: string; status: string }>;
+  complianceForms: Array<{ id: string; name: string; status: string; href?: string | null }>;
+  revenueSource?: string | null;
+  fleetAssets?: string[];
+  otherRevenue?: Array<{ submission: string | null; form: string | null; date: string | null; amount: number | null }>;
   photos: {
     count: number;
     label: string;

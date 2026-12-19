@@ -586,6 +586,10 @@ export class EmployeesService {
     if (query.crew?.trim() && query.crew.toUpperCase() !== 'ANY') {
       and.push({ crew: { equals: query.crew.trim(), mode: 'insensitive' } });
     }
+    // TRN- rows come from the training file: people Dark Horse lists as staff who are not in the payroll file.
+    const staffType = (query.staffType ?? '').trim().toUpperCase();
+    if (staffType === 'STAFF') and.push({ NOT: { code: { startsWith: 'TRN-' } } });
+    if (staffType === 'NOT_ON_PAYROLL') and.push({ code: { startsWith: 'TRN-' } });
     if (query.supervisorId?.trim()) {
       and.push({ supervisorId: query.supervisorId.trim() });
     }

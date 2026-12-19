@@ -821,6 +821,8 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
               columns={occurrenceColumns}
               rows={detail.occurrences}
               getRowId={(r) => r.id}
+              onRowClick={(r) => { if (r.workOrderId) router.push(`/operations/work-orders/${r.workOrderId}`); }}
+              rowHref={(r) => (r.workOrderId ? `/operations/work-orders/${r.workOrderId}` : undefined)}
               embedded
               emptyMessage="No work orders generated yet."
             />

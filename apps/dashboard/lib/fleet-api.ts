@@ -1185,6 +1185,8 @@ export type FleetAssetDetail = {
   peers: string[];
   photos?: Array<{ url: string; kind: string | null; formName: string | null; columnName: string | null }>;
   photoTotal?: number;
+  maintenance?: Array<{ date: string; description: string; cost: number | null; mileage: number | null; submittedBy: string; submission: string }>;
+  linkedWorkOrders?: Array<{ id: string; code: string; date: string; customer: string }>;
   record: {
     readiness: number | null;
     weighted: number;

@@ -1952,9 +1952,25 @@ export class WorkOrdersService {
           nonBillable?: number;
         }>)
       : await this.timesheetRows(wo.code);
-    const contact = await this.prisma.$queryRaw<Array<{ name: string | null; phone: string | null }>>`
-      SELECT payload->>'contact_name' AS name, payload->>'contact_phone' AS phone
+    const contact = await this.prisma.$queryRaw<
+      Array<{ name: string | null; phone: string | null; revenueSource: string | null; fleetAssets: unknown; otherRevenue: unknown }>
+    >`
+      SELECT payload->>'contact_name' AS name, payload->>'contact_phone' AS phone,
+             payload->>'revenue_source' AS "revenueSource", payload->'fleet_assets' AS "fleetAssets",
+             payload->'other_revenue_documents' AS "otherRevenue"
       FROM "HandoffRecord" WHERE dataset = 'work_order' AND payload->>'wo_number' = ${wo.code} LIMIT 1`;
+    const handoff = contact[0];
+    const fleetAssets = Array.isArray(handoff?.fleetAssets)
+      ? [...new Set((handoff.fleetAssets as unknown[]).filter((code): code is string => typeof code === 'string' && code.trim() !== ''))]
+      : [];
+    const otherRevenue = Array.isArray(handoff?.otherRevenue)
+      ? (handoff.otherRevenue as Array<Record<string, unknown>>).map((doc) => ({
+          submission: typeof doc.submission_number === 'string' ? doc.submission_number : null,
+          form: typeof doc.form === 'string' ? doc.form : null,
+          date: typeof doc.date === 'string' ? doc.date.slice(0, 10) : null,
+          amount: typeof doc.amount === 'number' ? doc.amount : null,
+        }))
+      : [];
 
     const techs = wo.dispatchAssignments
       .filter((d) => d.employee)
@@ -2093,7 +2109,11 @@ export class WorkOrdersService {
           id: `form-${i}`,
           name: (f.name ?? `Form ${i + 1}`).toUpperCase(),
           status: (f.status ?? 'PENDING').toUpperCase(),
+          href: 'href' in f && typeof f.href === 'string' ? f.href : null,
         })),
+        revenueSource: handoff?.revenueSource?.trim() || null,
+        fleetAssets,
+        otherRevenue,
         photos: {
           count: photos.length,
           label: photos.length
@@ -2238,10 +2258,11 @@ export class WorkOrdersService {
       this.prisma.safetyFormSubmission.findMany({
         where: { workOrderId },
         orderBy: { submittedAt: 'asc' },
-        select: { status: true, submittedAt: true, meta: true, form: { select: { title: true } } },
+        select: { code: true, status: true, submittedAt: true, meta: true, values: true, form: { select: { title: true, code: true } } },
       }),
-      this.prisma.$queryRaw<Array<{ dataset: string; at: string | null }>>`
-        SELECT dataset, payload->>'date' AS at
+      this.prisma.$queryRaw<Array<{ dataset: string; at: string | null; ref: string | null }>>`
+        SELECT dataset, payload->>'date' AS at,
+               COALESCE(payload->>'report_id', payload->>'inspection_id', payload->>'id') AS ref
         FROM "HandoffRecord"
         WHERE dataset IN ('air_report', 'equipment_inspection') AND payload->>'wo_number' = ${code}`,
     ]);
@@ -2253,9 +2274,14 @@ export class WorkOrdersService {
           : meta.kind === 'PERMIT'
             ? `Permit · ${(meta.permitType ?? 'Work permit').replace(/_/g, ' ')}`
             : s.form.title;
+      // The JSA / PTW review screen keys handoff forms by their GoCanvas number and mobile forms by code.
+      const handoffNumber = (s.values as { submission_number?: unknown } | null)?.submission_number;
+      const isPermit = /JSA|PERMIT|PTW/i.test(`${s.form.title} ${s.form.code}`) || meta.kind === 'JSA' || meta.kind === 'PERMIT';
+      const permitId = typeof handoffNumber === 'string' && handoffNumber ? handoffNumber : isPermit && s.status !== 'DRAFT' ? s.code : null;
       return {
         name: `${name} · ${fmtShortDate(s.submittedAt)}`,
         status: s.status === 'DRAFT' ? 'DRAFT' : 'SUBMITTED',
+        href: permitId ? `/safety/permits/${encodeURIComponent(permitId)}` : null,
       };
     });
     for (const r of siteRecords) {
@@ -2264,6 +2290,7 @@ export class WorkOrdersService {
       docs.push({
         name: `${label} · ${at && !Number.isNaN(at.getTime()) ? fmtShortDate(at) : '—'}`,
         status: 'SUBMITTED',
+        href: r.ref ? `/safety/compliance-documents/${encodeURIComponent(r.ref)}` : null,
       });
     }
     return docs;

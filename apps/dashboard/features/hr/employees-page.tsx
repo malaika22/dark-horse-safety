@@ -39,6 +39,7 @@ type EmployeeFilters = {
   status: string;
   role: string;
   crew: string;
+  staffType: string;
   supervisorId: string;
   assignedTruck: string;
   certificationHeld: string;
@@ -52,6 +53,7 @@ const DEFAULT_FILTERS: EmployeeFilters = {
   status: "ANY",
   role: "ANY",
   crew: "ANY",
+  staffType: "ANY",
   supervisorId: "",
   assignedTruck: "ANY",
   certificationHeld: "ANY",
@@ -343,6 +345,7 @@ export function EmployeesPage() {
             filters.status !== "ANY" ? filters.status : undefined,
           role: filters.role !== "ANY" ? filters.role : undefined,
           crew: filters.crew !== "ANY" ? filters.crew : undefined,
+          staffType: filters.staffType !== "ANY" ? filters.staffType : undefined,
           supervisorId: filters.supervisorId || undefined,
           assignedTruck:
             filters.assignedTruck !== "ANY"
@@ -949,6 +952,16 @@ export function EmployeesPage() {
             value={draftFilters.crew}
             options={options?.crews ?? [{ value: "ANY", label: "Any" }]}
             onChange={(v) => setDraftFilters((f) => ({ ...f, crew: v }))}
+          />
+          <FieldSelect
+            label="Type"
+            value={draftFilters.staffType}
+            options={[
+              { value: "ANY", label: "Any" },
+              { value: "STAFF", label: "Payroll staff" },
+              { value: "NOT_ON_PAYROLL", label: "Listed, not on payroll" },
+            ]}
+            onChange={(v) => setDraftFilters((f) => ({ ...f, staffType: v }))}
           />
           <FieldSelect
             label="Supervisor"

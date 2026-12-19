@@ -244,15 +244,58 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                     label="Contact"
                     value={`${packet.jobInfo.contact}${packet.jobInfo.phone ? ` · ${packet.jobInfo.phone}` : ""}`}
                   />
+                  {packet.revenueSource ? (
+                    <Row
+                      label="Revenue source"
+                      value={packet.revenueSource.replace(/_/g, " ").replace(/\+/g, " + ").toUpperCase()}
+                    />
+                  ) : null}
                 </dl>
               </DashboardPanel>
+
+              {packet.fleetAssets?.length ? (
+                <DashboardPanel className="p-4">
+                  <DashboardPanelTitle icon="document" title={`Fleet Assets on This Job · ${packet.fleetAssets.length}`} />
+                  <div className="mt-3 flex max-h-[180px] flex-wrap gap-2 overflow-y-auto pr-2 [scrollbar-width:thin]">
+                    {packet.fleetAssets.map((code) => (
+                      <button
+                        key={code}
+                        type="button"
+                        className="rounded-md border-[0.5px] border-[#27272A] px-2 py-1 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#18181B]"
+                        onClick={() => router.push(`/fleet/assets/${encodeURIComponent(code)}`)}
+                      >
+                        {code}
+                      </button>
+                    ))}
+                  </div>
+                </DashboardPanel>
+              ) : null}
+
+              {packet.otherRevenue?.length ? (
+                <DashboardPanel className="p-4">
+                  <DashboardPanelTitle icon="chart" title={`Other Revenue Documents · ${packet.otherRevenue.length}`} />
+                  <ul className="mt-3 max-h-[280px] space-y-2 overflow-y-auto pr-2 [scrollbar-width:thin]">
+                    {packet.otherRevenue.map((doc, index) => (
+                      <li key={`${doc.submission ?? "doc"}-${index}`} className="flex items-center justify-between gap-2 font-sans text-[12px] uppercase">
+                        <span className="text-[#E4E4E7]">
+                          {doc.form ?? "Document"}
+                          <span className="text-[#71717B]"> · {doc.submission ?? "—"} · {doc.date ?? "—"}</span>
+                        </span>
+                        <span className="text-[#C8C8C8]">
+                          {doc.amount != null ? `$${doc.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "—"}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </DashboardPanel>
+              ) : null}
 
               <DashboardPanel className="p-4">
                 <DashboardPanelTitle
                   icon="document"
-                  title="Compliance Documents"
+                  title={`Compliance Documents · ${packet.complianceForms.length}`}
                 />
-                <ul className="mt-3 space-y-2">
+                <ul className="mt-3 max-h-[280px] space-y-2 overflow-y-auto pr-2 [scrollbar-width:thin]">
                   {packet.complianceForms.map((f) => (
                     <li
                       key={f.id}
@@ -260,7 +303,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                     >
                       <button
                         type="button"
-                        className="font-sans text-[12px] uppercase text-[#E4E4E7] underline-offset-2 hover:underline"
+                        className="text-left font-sans text-[12px] uppercase text-[#E4E4E7] underline-offset-2 hover:underline"
                         onClick={() => {
                           if (
                             f.status.includes("NOT") ||
@@ -268,6 +311,8 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                           ) {
                             setDocName(f.name);
                             setDocOpen(true);
+                          } else if (f.href) {
+                            router.push(f.href);
                           }
                         }}
                       >
