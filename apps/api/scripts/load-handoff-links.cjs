@@ -1003,6 +1003,11 @@ async function main() {
     await fillPeopleGaps(prisma, root, counts);
     console.log('Work order technicians, timesheets and sales ticket hours');
     await linkWorkOrderCycle(prisma, root, orders, workIds, counts);
+    // Handoff tickets kept the job's revenue only in submittedValue; fill the amount column from it.
+    counts.salesTicketAmountsFilled = await prisma.$executeRaw`
+      UPDATE "SalesTicket" st SET amount = st."submittedValue"
+      FROM "WorkOrder" w
+      WHERE w.id = st."workOrderId" AND st.code = 'ST-' || w.code AND st.amount IS NULL AND st."submittedValue" <> 0`;
     console.log('Handoff links filled', counts);
   } catch (error) {
     console.error('Handoff link load failed', error);
