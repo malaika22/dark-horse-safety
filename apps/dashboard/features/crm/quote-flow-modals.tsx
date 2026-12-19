@@ -1265,7 +1265,7 @@ export function QuotePreviewOverlay({
   contactRole,
   billingAddress,
   companyAddress = "1450 Oilfield Rd, Midland, TX 79701",
-  companyPhone = "(432) 555-0100 · darkhorsesafety.com",
+  companyPhone = "",
   lineItems,
   onPrint,
   onDownload,

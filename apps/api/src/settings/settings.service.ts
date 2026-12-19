@@ -3,30 +3,23 @@ import { Prisma } from '@prisma/client';
 import { type AuthUser } from '../common/decorators/current-user.decorator';
 import { actorLabel } from '../safety/records/safety-input';
 import { PrismaService } from '../prisma/prisma.service';
-import { ACCESS_ROLE_DEFS, ACCESS_TEAMS, ACCESS_USERS, ROLE_CHANGED_DRAWER, TEAM_PROFILES, buildAuditEvents } from './access.defaults';
-import { ARCHIVED_CANVASES, DATA_INTEGRATIONS, FORM_DRAFT, FORM_LIBRARY_STAT, FORM_RULES, FORM_SUBMISSIONS, FORM_TEMPLATES, NOTIFICATION_PREFERENCES, ON_CALL_RULES } from './forms.defaults';
+import { ACCESS_ROLE_DEFS } from './access.defaults';
+import { ARCHIVED_CANVASES, DATA_INTEGRATIONS, FORM_DRAFT, FORM_LIBRARY_STAT, FORM_RULES, FORM_TEMPLATES, NOTIFICATION_PREFERENCES, ON_CALL_RULES } from './forms.defaults';
 import { FORM_DOCUMENTS, documentFromSubmission, emptyFormDocument, formDocumentById, scalarFields } from './form-documents.data';
-import { handoffFilingByNumber, handoffFilingsFor, handoffTemplateCounts } from './form-handoff.filings';
-import { FORM_TEMPLATE_PROFILES, TEMPLATE_FILINGS, TEMPLATE_PERMISSIONS, TEMPLATE_VERSIONS, formTemplateById, ruleMatchesTemplate } from './form-templates.data';
+import { handoffFilingByNumber, handoffFilingsFor, handoffTemplateCounts, recentHandoffFilings } from './form-handoff.filings';
+import { FORM_TEMPLATE_PROFILES, TEMPLATE_PERMISSIONS, formTemplateById, ruleMatchesTemplate } from './form-templates.data';
 import {
-  DEVICE_EXTRAS,
-  MARTINEZ_QUEUE,
-  REED_HISTORY,
   RESET_REASONS,
   SYNC_ERROR_CASES,
-  SYNC_INCIDENTS,
 } from './mobile-sync.defaults';
 import {
   BUSINESS_RULES,
   COMPANY_PROFILE,
-  FIELD_DEVICES,
   GLOBAL_DEFAULTS,
   PAYROLL_RULES,
   RECIPIENTS,
-  REED_QUEUE,
   RETENTION_CLASSES,
   RETENTION_NOTE,
-  RULE_OVERRIDES,
   TIME_CATEGORIES,
 } from './settings.defaults';
 import {
@@ -85,9 +78,6 @@ export class SettingsService implements OnModuleInit {
     if ((await this.prisma.businessRule.count()) === 0) {
       await this.prisma.businessRule.createMany({ data: BUSINESS_RULES });
     }
-    if ((await this.prisma.ruleOverride.count()) === 0) {
-      await this.prisma.ruleOverride.createMany({ data: RULE_OVERRIDES });
-    }
     const policy = await this.prisma.retentionPolicy.findUnique({ where: { id: 'default' } });
     if (!policy) {
       await this.prisma.retentionPolicy.create({
@@ -111,42 +101,17 @@ export class SettingsService implements OnModuleInit {
     if (!payroll) {
       await this.prisma.payrollRules.create({ data: PAYROLL_RULES });
     }
-    if ((await this.prisma.fieldDevice.count()) === 0) {
-      await this.prisma.fieldDevice.createMany({
-        data: FIELD_DEVICES.map((device) => ({ ...device, ...DEVICE_EXTRAS[device.code] })),
-      });
-      const reed = await this.prisma.fieldDevice.findUnique({ where: { code: 'DEV-0712' } });
-      if (reed) {
-        await this.prisma.fieldDeviceQueueItem.createMany({
-          data: REED_QUEUE.map((item) => ({ ...item, errorCode: 'errorCode' in item ? item.errorCode : null, deviceId: reed.id })),
-        });
-      }
-      const martinez = await this.prisma.fieldDevice.findUnique({ where: { code: 'DEV-0203' } });
-      if (martinez) {
-        await this.prisma.fieldDeviceQueueItem.create({ data: { ...MARTINEZ_QUEUE, deviceId: martinez.id } });
-      }
+    if ((await this.prisma.syncErrorCase.count()) === 0) {
+      await this.prisma.syncErrorCase.createMany({ data: SYNC_ERROR_CASES });
     }
-    await this.seedMobileSyncExtras();
-    if ((await this.prisma.accessUser.count()) === 0) {
-      await this.prisma.accessUser.createMany({ data: ACCESS_USERS });
-    }
-    if ((await this.prisma.accessTeam.count()) === 0) {
-      await this.prisma.accessTeam.createMany({ data: ACCESS_TEAMS });
-    }
+    await this.syncAccessUsers();
     if ((await this.prisma.accessRole.count()) === 0) {
       const updatedAt = new Date();
       await this.prisma.accessRole.createMany({ data: ACCESS_ROLE_DEFS.map((role) => ({ ...role, updatedAt })) });
     }
-    if ((await this.prisma.accessAuditEvent.count()) === 0) {
-      await this.prisma.accessAuditEvent.createMany({ data: buildAuditEvents() });
-    }
-    await this.prisma.accessAuditEvent.updateMany({
-      where: { action: 'ROLE CHANGED', drawer: '' },
-      data: { drawer: ROLE_CHANGED_DRAWER },
-    });
     const blankTeams = await this.prisma.accessTeam.findMany({ where: { profile: '' } });
     for (const team of blankTeams) {
-      const profile = TEAM_PROFILES[team.code] ?? JSON.stringify({
+      const profile = JSON.stringify({
         subtitle: `${team.kind === 'FIELD' ? 'FIELD CREW' : 'HQ TEAM'} · ${team.region} · ${team.access} ACCESS`,
         ownerRole: 'SUPERVISOR',
         accessNote: team.access === 'CUSTOM' ? 'CUSTOM ACCESS' : 'STANDARD · ROLE DEFAULTS',
@@ -167,9 +132,6 @@ export class SettingsService implements OnModuleInit {
     if ((await this.prisma.formTemplate.count()) === 0) {
       await this.prisma.formTemplate.createMany({ data: FORM_TEMPLATES });
     }
-    if ((await this.prisma.formSubmission.count()) === 0) {
-      await this.prisma.formSubmission.createMany({ data: FORM_SUBMISSIONS });
-    }
     if ((await this.prisma.settingsFormRule.count()) === 0) {
       await this.prisma.settingsFormRule.createMany({ data: FORM_RULES });
     }
@@ -188,55 +150,43 @@ export class SettingsService implements OnModuleInit {
     }
   }
 
-  private async seedMobileSyncExtras() {
-    const bare = await this.prisma.fieldDevice.findMany({ where: { phone: null } });
-    for (const row of bare) {
-      const extra = DEVICE_EXTRAS[row.code];
-      if (extra) await this.prisma.fieldDevice.update({ where: { id: row.id }, data: extra });
-    }
-    if ((await this.prisma.syncErrorCase.count()) === 0) {
-      await this.prisma.syncErrorCase.createMany({ data: SYNC_ERROR_CASES });
-    }
-    if ((await this.prisma.syncIncident.count()) === 0) {
-      for (const incident of SYNC_INCIDENTS) {
-        const device = await this.prisma.fieldDevice.findUnique({ where: { code: incident.deviceCode } });
-        if (!device) continue;
-        const { deviceCode: _deviceCode, items, steps, attempts, ...rest } = incident;
-        await this.prisma.syncIncident.create({
-          data: { ...rest, deviceId: device.id, items: { create: items }, steps: { create: steps }, attempts: { create: attempts } },
-        });
-      }
-    }
-    if ((await this.prisma.deviceHistoryEvent.count()) === 0) {
-      const reed = await this.prisma.fieldDevice.findUnique({ where: { code: 'DEV-0712' } });
-      if (reed) {
-        await this.prisma.deviceHistoryEvent.createMany({
-          data: REED_HISTORY.map((event) => ({ ...event, deviceId: reed.id })),
-        });
-      }
-    }
-    const photo = await this.prisma.fieldDeviceQueueItem.findFirst({
-      where: { errorLabel: { startsWith: 'MS-413' }, errorCode: null },
+  /** One access row per real login account. Rows already there keep what was edited in the app. */
+  private async syncAccessUsers() {
+    const [users, rows] = await Promise.all([
+      this.prisma.user.findMany({ select: { id: true, email: true, phone: true, firstName: true, lastName: true, role: true, status: true } }),
+      this.prisma.accessUser.findMany({ select: { email: true } }),
+    ]);
+    const known = new Set(rows.map((row) => row.email.toLowerCase()));
+    const missing = users.filter((user) => user.email && !known.has(user.email.toLowerCase()));
+    if (!missing.length) return;
+    await this.prisma.accessUser.createMany({
+      skipDuplicates: true,
+      data: missing.map((user, index) => ({
+        code: `AU-${user.id.slice(0, 8).toUpperCase()}`,
+        name: [user.firstName, user.lastName].filter(Boolean).join(' ').toUpperCase() || user.email!.toUpperCase(),
+        email: user.email!,
+        phone: user.phone ?? '—',
+        role: user.role,
+        team: '—',
+        region: '—',
+        lastLoginLabel: '—',
+        lastLoginDetail: '—',
+        mobileLabel: user.role === 'TECHNICIAN' ? 'ENABLED' : '—',
+        mobileDetail: '—',
+        mobileEnabled: user.role === 'TECHNICIAN',
+        mfa: 'OFF',
+        adminAccess: user.role === 'ADMIN',
+        inviteStatus: user.status === 'INVITED' ? 'PENDING' : 'ACCEPTED',
+        status: user.status === 'INVITED' ? 'INVITED' : user.status === 'ACTIVE' ? 'ACTIVE' : 'SUSPENDED',
+        modules: '',
+        sortOrder: 100 + index,
+      })),
     });
-    if (photo) await this.prisma.fieldDeviceQueueItem.update({ where: { id: photo.id }, data: { errorCode: 'MS-413' } });
-    await this.prisma.fieldDevice.updateMany({
-      where: { code: 'DEV-0808', deviceId: 'DH-IPD-0808' },
-      data: { deviceId: 'DH-IPD-0807' },
-    });
-    const timeout = await this.prisma.syncIncident.findUnique({ where: { code: 'MS-504' } });
-    if (timeout && !timeout.message.includes('30 S')) {
-      await this.prisma.syncIncident.delete({ where: { id: timeout.id } });
-    }
-    if (!(await this.prisma.syncIncident.findUnique({ where: { code: 'MS-504' } }))) {
-      const spec = SYNC_INCIDENTS.find((incident) => incident.code === 'MS-504');
-      const hollis = await this.prisma.fieldDevice.findUnique({ where: { code: 'DEV-0808' } });
-      if (spec && hollis) {
-        const { deviceCode: _deviceCode, items, steps, attempts, ...rest } = spec;
-        await this.prisma.syncIncident.create({
-          data: { ...rest, deviceId: hollis.id, items: { create: items }, steps: { create: steps }, attempts: { create: attempts } },
-        });
-      }
-    }
+  }
+
+  private async latestAppVersion() {
+    const rows = await this.prisma.fieldDevice.findMany({ select: { appVersion: true } });
+    return newestVersion(rows.map((row) => row.appVersion));
   }
 
   async companyProfile() {
@@ -572,7 +522,7 @@ export class SettingsService implements OnModuleInit {
   ) {
     await this.ensure();
     const size = Math.min(100, Math.max(1, pageSize || 8));
-    const latestVersion = 'V3.8.2';
+    const latestVersion = await this.latestAppVersion();
     const where: Prisma.FieldDeviceWhereInput = {};
     if (q?.trim()) {
       const contains = q.trim();
@@ -859,7 +809,7 @@ export class SettingsService implements OnModuleInit {
       offline: rows.filter((row) => row.status === 'OFFLINE').length,
       attention: rows.filter((row) => row.status === 'OFFLINE' || row.status === 'ITEM_FAILED').length,
       offlineName: offline ? `${offline.technician} · ${offline.truck}` : '',
-      latestVersion: 'V3.8.2',
+      latestVersion: newestVersion(rows.map((row) => row.appVersion)),
     };
   }
 
@@ -1127,7 +1077,7 @@ export class SettingsService implements OnModuleInit {
           field: all.filter((row) => row.kind === 'FIELD' && row.name.startsWith('CREW')).length,
           hq: all.filter((row) => row.kind === 'HQ').length,
         },
-        owners: [...new Set(all.map((row) => row.owner))].sort(),
+        owners: (await this.prisma.accessUser.findMany({ where: { status: 'ACTIVE' }, select: { name: true }, orderBy: { name: 'asc' } })).map((row) => row.name),
         regions: [...new Set(all.map((row) => row.region))].sort(),
       },
     };
@@ -1341,7 +1291,6 @@ export class SettingsService implements OnModuleInit {
 
   async formLibrary(category?: string) {
     await this.ensure();
-    const stat = await this.prisma.formLibraryStat.findUnique({ where: { id: 'default' } });
     const items = await this.prisma.formTemplate.findMany({
       where: category && category !== 'ALL' ? { category } : undefined,
       orderBy: { sortOrder: 'asc' },
@@ -1371,7 +1320,8 @@ export class SettingsService implements OnModuleInit {
             templateId: profile?.id ?? null,
           };
         }),
-        summary: { activeTemplates, submissions: stat?.submissions ?? 0, missingRequired: stat?.missingRequired ?? 0, failedImports: stat?.failedImports ?? 0, pendingReview: stat?.pendingReview ?? 0 },
+        // No source records missing-field, import-failure or review counts yet, so those stay 0.
+        summary: { activeTemplates, submissions: [...seededCounts.values()].reduce((sum, n) => sum + n, 0), missingRequired: 0, failedImports: 0, pendingReview: 0 },
       },
     };
   }
@@ -1401,17 +1351,7 @@ export class SettingsService implements OnModuleInit {
       }),
     ]);
     const seeded = profile ? await handoffFilingsFor(this.prisma, profile.id) : null;
-    const designed = TEMPLATE_FILINGS[profile?.id ?? ''] ?? submissions.map((row) => ({
-      id: row.id,
-      submittedLabel: row.submittedLabel,
-      formNumber: row.formNumber,
-      workOrder: row.linked,
-      customer: row.customer,
-      submittedBy: row.submittedBy,
-      review: row.review,
-      source: row.source,
-    }));
-    const filed = seeded?.filings.length ? seeded.filings : designed;
+    const filed = seeded?.filings ?? [];
     const filings = [
       ...filed,
       ...mobile
@@ -1451,9 +1391,8 @@ export class SettingsService implements OnModuleInit {
         image: profile?.image ?? null,
         whereUsed: `ATTACHED AUTOMATICALLY THROUGH REQUIRED FORM RULES AND SHOWN ON THE TECHNICIAN'S WORK ORDER. SUBMISSIONS FLOW INTO ${profile?.flow ?? stored!.category}.`,
         rules: profile?.showAllRules ? rules : rules.filter((rule) => ruleMatchesTemplate(rule.forms, tokens)),
-        versions: TEMPLATE_VERSIONS[profile?.id ?? ''] ?? [
-          { version: profile?.version ?? 'V1.0', note: `CURRENT — ${profile?.status ?? 'PUBLISHED'}`, when: 'JUN 1, 2026 · C. HOLLIS', current: true },
-        ],
+        // Only the current version is known; earlier versions lived in GoCanvas.
+        versions: [{ version: profile?.version ?? 'V1.0', note: `CURRENT — ${profile?.status ?? 'PUBLISHED'}`, when: '—', current: true }],
         permissions: TEMPLATE_PERMISSIONS,
         filings,
         submissions,
@@ -1471,22 +1410,47 @@ export class SettingsService implements OnModuleInit {
     };
   }
 
+  /** Mobile submissions plus the recent handoff filings of every form, newest first. */
   async formSubmissions(q?: string, review?: string) {
-    await this.ensure();
-    const where: Prisma.FormSubmissionWhereInput = {};
-    if (q?.trim()) {
-      const contains = q.trim();
-      where.OR = [
-        { formType: { contains, mode: 'insensitive' } },
-        { formNumber: { contains, mode: 'insensitive' } },
-        { customer: { contains, mode: 'insensitive' } },
-        { submittedBy: { contains, mode: 'insensitive' } },
-      ];
-    }
-    if (review && review !== 'ALL') where.review = review;
-    const items = await this.prisma.formSubmission.findMany({ where, orderBy: { sortOrder: 'asc' } });
-    const rejected = await this.prisma.formSubmission.count({ where: { review: 'REJECTED' } });
-    return { data: { items, rejected } };
+    const [filings, mobile] = await Promise.all([
+      recentHandoffFilings(this.prisma),
+      this.prisma.safetyFormSubmission.findMany({ include: { form: { select: { title: true } } }, orderBy: { createdAt: 'desc' }, take: 50 }),
+    ]);
+    const all = [
+      ...mobile.map((row) => ({
+        id: row.id,
+        day: (row.submittedAt ?? row.createdAt).getTime(),
+        submittedLabel: (row.submittedAt ?? row.createdAt).toISOString().slice(0, 10),
+        formType: row.form.title.toUpperCase(),
+        formNumber: row.code,
+        customer: row.customerName || '—',
+        submittedBy: row.submittedByName || '—',
+        review: row.status,
+        source: 'MOBILE',
+        linked: row.workOrderCode || '—',
+      })),
+      ...filings.map(({ templateId, filing }) => ({
+        id: filing.id,
+        day: Date.parse(filing.submittedLabel) || 0,
+        submittedLabel: filing.submittedLabel,
+        formType: formTemplateById(templateId)?.title ?? filing.source,
+        formNumber: filing.formNumber,
+        customer: filing.customer,
+        submittedBy: filing.submittedBy,
+        review: filing.review,
+        source: 'HANDOFF',
+        linked: filing.workOrder,
+      })),
+    ]
+      .sort((a, b) => b.day - a.day)
+      .map(({ day: _day, ...row }, index) => ({ ...row, weather: '—', attachments: 0, sortOrder: index }));
+    const needle = q?.trim().toLowerCase();
+    const items = all.filter(
+      (row) =>
+        (!review || review === 'ALL' || row.review === review) &&
+        (!needle || [row.formType, row.formNumber, row.customer, row.submittedBy].some((part) => part.toLowerCase().includes(needle))),
+    );
+    return { data: { items, rejected: all.filter((row) => row.review === 'REJECTED').length } };
   }
 
   formDocuments() {
@@ -1557,10 +1521,7 @@ export class SettingsService implements OnModuleInit {
 
   async markSubmissionsReviewed() {
     await this.ensure();
-    const pending = await this.prisma.formSubmission.updateMany({ where: { review: 'PENDING REVIEW' }, data: { review: 'APPROVED' } });
-    if (pending.count) {
-      await this.prisma.formLibraryStat.update({ where: { id: 'default' }, data: { pendingReview: { decrement: pending.count } } });
-    }
+    await this.prisma.formSubmission.updateMany({ where: { review: 'PENDING REVIEW' }, data: { review: 'APPROVED' } });
     return this.formSubmissions();
   }
 
@@ -1687,6 +1648,16 @@ export class SettingsService implements OnModuleInit {
       },
     });
   }
+}
+
+/** Highest app version any registered device reports (V3.10.0 beats V3.9.2). */
+function newestVersion(versions: string[]) {
+  const parts = (value: string) => value.replace(/^V/i, '').split('.').map(Number);
+  return versions.filter(Boolean).sort((a, b) => {
+    const [x, y] = [parts(a), parts(b)];
+    for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (y[i] || 0) - (x[i] || 0);
+    return 0;
+  })[0] ?? '—';
 }
 
 const MOBILE_FIELD_TYPE: Record<string, string> = {

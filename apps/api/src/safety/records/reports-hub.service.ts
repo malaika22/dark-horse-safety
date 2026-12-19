@@ -1,11 +1,11 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { failureDetail, hubSeed, reportDocument, runSeed, type HubReport, type HubRun } from './reports-hub.data';
+import { FAILURE_CASES, hubSeed, type HubReport, type HubRun } from './reports-hub.data';
 import { handoffReportDocument } from './reports-handoff.loader';
 import { registerArray } from './safety-store';
 import { dayLabel, stamp, today } from './safety-input';
 
 let catalogue = hubSeed();
-let runs = runSeed();
+let runs: HubRun[] = [];
 registerArray('report-hub', () => catalogue, (rows) => (catalogue = rows));
 registerArray('report-run', () => runs, (rows) => (runs = rows));
 
@@ -76,17 +76,15 @@ export class ReportsHubService {
     const hub = catalogue.find((item) => item.id === id);
     const fromHandoff = handoffReportDocument(id, scope);
     if (fromHandoff) return { ...fromHandoff, hub };
-    const doc = reportDocument(id, scope);
-    if (doc && hubSeed().some((item) => item.id === id)) return { ...doc, hub };
     if (!hub) throw new NotFoundException('Report not found');
     return {
       id,
       title: hub.name,
       kicker: `${hub.category} · ${hub.cadence}`,
       period: `LAST RUN ${hub.lastRun} · NEXT ${hub.nextRun}`,
-      generated: 'SAVED FROM THE REPORT BUILDER',
+      generated: hub.base ? 'SAVED FROM THE REPORT BUILDER' : 'REPORT SETTINGS',
       code: id,
-      scopes: [hub.category, hub.cadence, 'ADMIN ONLY'],
+      scopes: [hub.category, hub.cadence, hub.goesTo],
       kpis: [{ label: 'STATUS', value: hub.status }, { label: 'FORMAT', value: hub.format }],
       columns: ['FIELD', 'VALUE'],
       rows: [
@@ -96,7 +94,7 @@ export class ReportsHubService {
         { cells: [{ text: 'GOES TO' }, { text: hub.goesTo }] },
         { cells: [{ text: 'RECIPIENTS' }, { text: hub.recipients.join(' · ') || 'NONE' }] },
       ],
-      source: `CUSTOM REPORT ${id} · ${hub.name}`,
+      source: `REPORT ${id} · ${hub.name}`,
       hub,
     };
   }
@@ -125,12 +123,16 @@ export class ReportsHubService {
   }
 
   run(id: string) {
-    if (id === 'RUN-0608-FLT' || id === 'RPT-07') return { ...failureDetail, reportId: 'RPT-07' };
     const row = runs.find((item) => item.id === id);
     if (!row) throw new NotFoundException('Run not found');
     return {
-      ...failureDetail,
       id: row.id,
+      code: '—',
+      message: 'NO FAILURE DETAIL WAS RECORDED FOR THIS RUN.',
+      affected: [],
+      attempts: [],
+      steps: [],
+      cases: FAILURE_CASES,
       reportId: row.reportId,
       title: `REPORT RUN · ${row.reportId} · ${row.report}`,
       meta: `${row.status} · ${row.date} · ${row.time}`,

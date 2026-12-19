@@ -94,29 +94,25 @@ export function PurchaseOrderFormPage() {
   const [tickets, setTickets] = React.useState<
     Array<{ id: string; code: string }>
   >([]);
-  const [poCode, setPoCode] = React.useState("PO-7741 - AUTO");
+  const [poCode, setPoCode] = React.useState("AUTO");
 
-  const [vendor, setVendor] = React.useState("AIRGAS");
+  const [vendor, setVendor] = React.useState("");
   const [vendorContact, setVendorContact] = React.useState("");
-  const [orderDate, setOrderDate] = React.useState("JUN 12, 2026");
+  const [orderDate, setOrderDate] = React.useState(() => new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }).toUpperCase());
   const [expectedDelivery, setExpectedDelivery] =
-    React.useState("JUN 14, 2026");
+    React.useState("");
   const [workOrderId, setWorkOrderId] = React.useState("");
   const [customerName, setCustomerName] = React.useState("");
-  const [category, setCategory] = React.useState("CONSUMABLES");
-  const [description, setDescription] = React.useState(
-    "CALIBRATION GAS CYLINDERS",
-  );
+  const [category, setCategory] = React.useState("");
+  const [description, setDescription] = React.useState("");
   const [lines, setLines] = React.useState<Line[]>([
-    { item: "CALIBRATION GAS CYLINDERS", qty: 4, unitPrice: 310 },
+    { item: "", qty: 1, unitPrice: 0 },
   ]);
-  const [deliveryLocation, setDeliveryLocation] = React.useState("YARD");
-  const [receivedDate, setReceivedDate] = React.useState("JUN 13, 2026");
+  const [deliveryLocation, setDeliveryLocation] = React.useState("");
+  const [receivedDate, setReceivedDate] = React.useState("");
   const [received, setReceived] = React.useState(true);
-  const [receivedBy, setReceivedBy] = React.useState("J. MARTINEZ");
-  const [notes, setNotes] = React.useState(
-    "DELIVER TO YARD; VERIFY CYLINDER LABELS AT RECEIPT.",
-  );
+  const [receivedBy, setReceivedBy] = React.useState("");
+  const [notes, setNotes] = React.useState("");
   const [billBack, setBillBack] = React.useState(true);
   const [markupPct, setMarkupPct] = React.useState(15);
   const [ticketId, setTicketId] = React.useState("");
@@ -143,8 +139,8 @@ export function PurchaseOrderFormPage() {
         setWorkOrders(res.data.workOrders);
         setTickets(res.data.salesTickets);
         setPoCode(res.data.nextPoCode);
-        setVendor(res.data.vendors[0] ?? "AIRGAS");
-        setCategory(res.data.categories[0] ?? "CONSUMABLES");
+        setVendor(res.data.vendors[0] ?? "");
+        setCategory(res.data.categories[0] ?? "");
         if (res.data.workOrders[0]) {
           setWorkOrderId(res.data.workOrders[0].id);
           setCustomerName(res.data.workOrders[0].customerName);

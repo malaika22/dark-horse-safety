@@ -3,7 +3,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { recordPhotosMap, type LinkedPhoto } from '../../common/r2-media';
 import { applyLiveSafetyOps } from './safety-ops.service';
 import { applyLiveSafetyRecords } from './safety-records.service';
-import type { AuditRecord } from './safety-ops.data';
+import type { AuditRecord, CorrectiveAction, SafetyDashboard, ToolboxTalk } from './safety-ops.data';
 import type { BbsRecord, ComplianceDoc, IncidentRecord } from './safety-records.data';
 import type { PermitRecord } from './permits.data';
 import { restoreSaved } from './safety-store';
@@ -58,24 +58,29 @@ export class SafetyLiveSync implements OnModuleInit {
         recordPhotosMap(this.prisma, 'dhs_safety_seed'),
         recordPhotosMap(this.prisma, 'dhs_jobsite_compliance_seed'),
       ]);
-      const [incidents, observations, audits, documents, permits, mobile] = await Promise.all([
+      const [incidents, observations, audits, documents, permits, mobile, talks, counts] = await Promise.all([
         this.payloads('incident', 500),
         this.payloads('bbs', 1000),
         this.payloads('audit', 200),
         this.compliance(sitePhotos),
         this.permitsFromWorkOrders(),
         this.mobilePermits(),
+        this.safetyMeetings(),
+        this.counts(),
       ]);
-      applyLiveSafetyRecords({
-        incidents: incidents.map((row) => mapIncident(row, safetyPhotos)),
-        observations: observations.map((row) => mapObservation(row, safetyPhotos)),
-        documents,
-      });
+      const incidentRows = incidents.map((row) => mapIncident(row, safetyPhotos));
+      const observationRows = observations.map((row) => mapObservation(row, safetyPhotos));
+      const auditRows = audits.map((row) => mapAudit(row, safetyPhotos));
+      applyLiveSafetyRecords({ incidents: incidentRows, observations: observationRows, documents, company: counts.company });
       const byId = new Map<string, PermitRecord>();
       for (const row of [...mobile, ...permits]) byId.set(row.id, row);
+      const permitRows = [...byId.values()];
       applyLiveSafetyOps({
-        permits: [...byId.values()],
-        audits: audits.map((row) => mapAudit(row, safetyPhotos)),
+        permits: permitRows,
+        audits: auditRows,
+        actions: correctiveActions(incidentRows, auditRows),
+        talks,
+        dashboard: dashboardFigures(incidentRows, observationRows, documents, permitRows, counts.dashboard),
       });
       this.log.log(
         `Safety screens reading the database · incidents ${incidents.length} · bbs ${observations.length} · audits ${audits.length} · documents ${documents.length} · jsa/ptw ${byId.size}`,
@@ -90,6 +95,61 @@ export class SafetyLiveSync implements OnModuleInit {
     } catch (error) {
       this.log.error(`Safety edits not restored; saving is off until restart: ${(error as Error).message}`);
     }
+  }
+
+  /** Safety meetings signed off in the training records. */
+  private async safetyMeetings() {
+    const rows = await this.prisma.$queryRaw<Array<{ topic: string; day: string; instructor: string | null; name: string | null }>>`
+      SELECT r.topic, to_char(r."completedAt", 'YYYY-MM-DD') AS day, r.instructor, e."displayName" AS name
+      FROM "TrainingRecord" r JOIN "Employee" e ON e.id = r."employeeId"
+      WHERE (r.topic ILIKE '%safety meeting%' OR r.topic ILIKE '%toolbox%') AND r."completedAt" IS NOT NULL
+      ORDER BY day, name`;
+    return toolboxTalks(rows);
+  }
+
+  /** Hours worked and headcount for TRIR / DART and the OSHA 300A, plus this cycle's leading indicators. */
+  private async counts() {
+    const [time] = await this.prisma.$queryRaw<
+      Array<{ rolling: number; ytd: number; employees: number; active: number }>
+    >`
+      SELECT COALESCE(SUM(hours) FILTER (WHERE "workDate" >= now() - interval '12 months'), 0)::float AS rolling,
+             COALESCE(SUM(hours) FILTER (WHERE "workDate" >= date_trunc('year', now())), 0)::float AS ytd,
+             COUNT(DISTINCT "employeeId") FILTER (WHERE "workDate" >= now() - interval '12 months')::int AS employees,
+             COUNT(DISTINCT "employeeId") FILTER (WHERE "workDate" >= now() - interval '14 days')::int AS active
+      FROM "TimeEntry"`;
+    const [cycle] = await this.prisma.$queryRaw<Array<{ bbs: number; done: number; due: number; trained: number }>>`
+      SELECT
+        (SELECT COUNT(DISTINCT lower(payload->>'employee_name'))::int FROM "HandoffRecord"
+          WHERE dataset = 'bbs' AND COALESCE(payload->>'date', '') >= to_char(now() - interval '14 days', 'YYYY-MM-DD')) AS bbs,
+        (SELECT COUNT(*)::int FROM "FleetInspection" WHERE "inspectedAt" >= now() - interval '14 days' AND result <> 'NOT_DONE') AS done,
+        (SELECT COUNT(*)::int FROM "FleetInspection" WHERE COALESCE("inspectedAt", "dueAt") >= now() - interval '14 days') AS due,
+        (SELECT COUNT(DISTINCT t."employeeId")::int FROM "TimeEntry" t
+          WHERE t."workDate" >= now() - interval '14 days'
+            AND EXISTS (SELECT 1 FROM "TrainingRecord" r WHERE r."employeeId" = t."employeeId" AND r."completedAt" IS NOT NULL
+                          AND (r."expiryAt" IS NULL OR r."expiryAt" >= now()))) AS trained`;
+    const profile = await this.prisma.companyProfile.findUnique({ where: { id: 'default' } });
+    return {
+      company: {
+        ...(profile
+          ? {
+              name: profile.establishmentName || profile.companyName || '—',
+              address: [profile.streetAddress, profile.cityStateZip].filter(Boolean).join(' · ') || '—',
+              naics: profile.naicsCode || '—',
+            }
+          : {}),
+        employees: time?.employees ?? 0,
+        hoursYtd: Math.round(time?.ytd ?? 0),
+        hoursRolling: Math.round(time?.rolling ?? 0),
+      },
+      dashboard: {
+        hoursRolling: time?.rolling ?? 0,
+        bbsTechs: cycle?.bbs ?? 0,
+        activeTechs: time?.active ?? 0,
+        inspectionsDone: cycle?.done ?? 0,
+        inspectionsDue: cycle?.due ?? 0,
+        trained: cycle?.trained ?? 0,
+      },
+    };
   }
 
   private async payloads(dataset: string, limit: number) {
@@ -230,6 +290,168 @@ function permit(row: Partial<PermitRecord> & Pick<PermitRecord, 'id' | 'type' | 
     photos: [],
     source: 'handoff',
     ...row,
+  };
+}
+
+/** Corrective actions the client's forms hold: what each incident form says was done, and each failed audit answer. */
+export function correctiveActions(incidents: IncidentRecord[], audits: AuditRecord[]): CorrectiveAction[] {
+  const base = {
+    due: '—',
+    dueOn: '',
+    overdueDays: 0,
+    dueThisWeek: false,
+    verification: '—',
+    equipment: '—',
+    evidence: [] as CorrectiveAction['evidence'],
+  };
+  const rows: CorrectiveAction[] = [];
+  for (const incident of incidents) {
+    for (const item of incident.detail.actions) {
+      rows.push({
+        ...base,
+        id: `CA-${incident.id}`,
+        source: 'INCIDENT',
+        sourceRef: incident.id,
+        description: item.text,
+        owner: incident.investigator,
+        assigned: incident.date,
+        status: 'RECORDED',
+        open: false,
+        summary: item.text,
+        note: 'Written on the incident form. The form has no due date or sign-off.',
+        history: [{ text: 'LOADED FROM THE CLIENT HANDOFF', meta: incident.detail.summary.find((row) => row.label === 'SOURCE')?.value ?? '' }],
+      });
+    }
+  }
+  for (const audit of audits) {
+    if (audit.status === 'CLOSED') continue;
+    for (const finding of audit.items) {
+      if (finding.status !== 'OPEN') continue;
+      rows.push({
+        ...base,
+        id: `CA-${audit.id}-${finding.id}`,
+        source: 'AUDIT',
+        sourceRef: `${audit.id} · ${finding.id}`,
+        description: finding.text,
+        owner: audit.auditor,
+        assigned: audit.date,
+        status: 'OPEN',
+        open: true,
+        summary: finding.text,
+        note: 'Failed answer on the audit form. No corrective action was recorded for it.',
+        history: [{ text: 'LOADED FROM THE CLIENT HANDOFF', meta: audit.name }],
+      });
+    }
+  }
+  return rows;
+}
+
+/** One toolbox talk per safety meeting in the training records (same course, date and instructor). */
+export function toolboxTalks(rows: Array<{ topic: string; day: string; instructor: string | null; name: string | null }>): ToolboxTalk[] {
+  const groups = new Map<string, typeof rows>();
+  for (const row of rows) {
+    const key = `${row.topic}|${row.day}|${row.instructor ?? ''}`;
+    groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
+  const perYear = new Map<string, number>();
+  return [...groups.values()]
+    .sort((a, b) => a[0].day.localeCompare(b[0].day))
+    .map((people) => {
+      const first = people[0];
+      const year = first.day.slice(0, 4);
+      const n = (perYear.get(year) ?? 0) + 1;
+      perYear.set(year, n);
+      return {
+        id: `TT-${year}-${String(n).padStart(4, '0')}`,
+        date: monthLabel(first.day),
+        dateOn: first.day,
+        topic: first.topic.toUpperCase(),
+        location: '—',
+        facilitator: first.instructor ? shortName(first.instructor) : '—',
+        signed: people.length,
+        expected: people.length,
+        status: 'COMPLETE',
+        missing: false,
+        absences: 0,
+        requiredByOperator: false,
+        inPacket: false,
+        agenda: [],
+        notes: 'From the training records: everyone listed has a signed-off record for this meeting.',
+        attendance: people.map((person) => ({
+          name: shortName(person.name),
+          signed: true,
+          time: '—',
+          gps: '—',
+          method: 'TRAINING RECORD',
+          role: 'ATTENDEE',
+        })),
+      };
+    })
+    .reverse();
+}
+
+type DashboardCounts = {
+  hoursRolling: number;
+  bbsTechs: number;
+  activeTechs: number;
+  inspectionsDone: number;
+  inspectionsDue: number;
+  trained: number;
+};
+
+/** The safety dashboard from real records; "this cycle" is the last 14 days. */
+export function dashboardFigures(
+  incidents: IncidentRecord[],
+  observations: BbsRecord[],
+  documents: ComplianceDoc[],
+  permits: PermitRecord[],
+  counts: DashboardCounts,
+): SafetyDashboard {
+  const recordable = incidents.filter((row) => row.recordable);
+  const dartCases = recordable.filter((row) => row.detail.osha.daysAway > 0 || row.detail.osha.daysRestricted > 0).length;
+  const rate = (cases: number) => (cases && counts.hoursRolling ? Math.round(((cases * 200000) / counts.hoursRolling) * 10) / 10 : 0);
+  const last = [...recordable].sort((a, b) => b.detail.when.localeCompare(a.detail.when))[0];
+  const lastAt = last ? Date.parse(last.detail.when) : NaN;
+  const behaviours = new Map<string, number>();
+  for (const row of observations) {
+    if (!row.atRisk) continue;
+    behaviours.set(row.behavior, (behaviours.get(row.behavior) ?? 0) + (row.closed ? 0 : 1));
+  }
+  const onFile = documents.filter((row) => !row.missing).length;
+  return {
+    blocked: [],
+    record: {
+      daysSince: Number.isNaN(lastAt) ? null : Math.max(0, Math.floor((Date.now() - lastAt) / 86400000)),
+      since: last ? `${last.date} · ${last.id}` : 'NO RECORDABLE ON FILE',
+      trir: rate(recordable.length),
+      recordables: recordable.length,
+      hours: `${Math.round(counts.hoursRolling).toLocaleString('en-US')} H`,
+      dart: rate(dartCases),
+      dartCases,
+    },
+    incidents: {
+      logged: incidents.length,
+      investigating: incidents.filter((row) => row.open).length,
+      recordable: recordable.length,
+      closed: incidents.filter((row) => !row.open).length,
+    },
+    leading: {
+      bbs: `${counts.bbsTechs}/${counts.activeTechs}`,
+      inspections: counts.inspectionsDue ? `${Math.round((counts.inspectionsDone / counts.inspectionsDue) * 100)}%` : '—',
+      training: `${counts.trained}/${counts.activeTechs}`,
+      jsaRejected: permits.filter((row) => row.status === 'REJECTED').length,
+    },
+    behaviours: [...behaviours.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([name, open]) => ({ name: name.toUpperCase(), open, state: open ? 'OPEN' : 'CLOSED' })),
+    documents: {
+      submitted: documents.length ? `${Math.round((onFile / documents.length) * 100)}%` : '—',
+      missing: documents.length - onFile,
+      expiring: documents.filter((row) => row.expiring).length,
+      mismatch: documents.filter((row) => row.mismatch).length,
+    },
+    reports: [],
   };
 }
 

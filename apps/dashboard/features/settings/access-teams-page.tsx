@@ -34,7 +34,7 @@ const blankTeam = (): AccessTeamInput => ({
   region: "MIDLAND",
   modules: "OPS, SAFETY",
   dashboards: "OPERATIONS",
-  owner: "S. NGUYEN",
+  owner: "",
   access: "STANDARD",
   kind: "FIELD",
 });
@@ -217,7 +217,7 @@ export function AccessTeamsPage() {
               <input className={fieldClass} placeholder="Modules" value={team.modules} onChange={(event) => setTeam({ ...team, modules: event.target.value })} />
               <input className={fieldClass} placeholder="Dashboards" value={team.dashboards} onChange={(event) => setTeam({ ...team, dashboards: event.target.value })} />
               <select className={fieldClass} value={team.owner} onChange={(event) => setTeam({ ...team, owner: event.target.value })}>
-                {(data?.owners ?? ["S. NGUYEN"]).map((owner) => <option key={owner}>{owner}</option>)}
+                {["", ...(data?.owners ?? [])].map((owner) => <option key={owner} value={owner}>{owner || "CHOOSE OWNER"}</option>)}
               </select>
               <select className={fieldClass} value={team.access} onChange={(event) => setTeam({ ...team, access: event.target.value })}>
                 <option>STANDARD</option><option>CUSTOM</option>

@@ -13,8 +13,6 @@ const SIC = [
   "1389 - OIL AND GAS FIELD SERVICES, NEC",
   "1381 - DRILLING OIL AND GAS WELLS",
 ];
-const EXECUTIVES = ["R. CRAWFORD - CEO", "M. TORRES - OPERATIONS"];
-const CONTACTS = ["D. REED - SAFETY", "L. NGUYEN - PAYROLL"];
 
 export function CompanyProfilePage() {
   const [form, setForm] = React.useState<CompanyProfile | null>(null);
@@ -70,16 +68,8 @@ export function CompanyProfilePage() {
           </label>
           <label className={labelClass}>Annual average employees<input className={fieldClass} value={form.annualAverageEmployees} onChange={(event) => set("annualAverageEmployees", event.target.value)} /></label>
           <label className={labelClass}>Total hours worked<input className={fieldClass} value={form.totalHoursWorked} onChange={(event) => set("totalHoursWorked", event.target.value)} /></label>
-          <label className={labelClass}>Company executive (certifies 300A)
-            <select className={fieldClass} value={form.companyExecutive} onChange={(event) => set("companyExecutive", event.target.value)}>
-              {[form.companyExecutive, ...EXECUTIVES.filter((item) => item !== form.companyExecutive)].map((item) => <option key={item}>{item}</option>)}
-            </select>
-          </label>
-          <label className={labelClass}>Recordkeeping contact
-            <select className={fieldClass} value={form.recordkeepingContact} onChange={(event) => set("recordkeepingContact", event.target.value)}>
-              {[form.recordkeepingContact, ...CONTACTS.filter((item) => item !== form.recordkeepingContact)].map((item) => <option key={item}>{item}</option>)}
-            </select>
-          </label>
+          <label className={labelClass}>Company executive (certifies 300A)<input className={fieldClass} value={form.companyExecutive} placeholder="NAME - TITLE" onChange={(event) => set("companyExecutive", event.target.value)} /></label>
+          <label className={labelClass}>Recordkeeping contact<input className={fieldClass} value={form.recordkeepingContact} placeholder="NAME - TITLE" onChange={(event) => set("recordkeepingContact", event.target.value)} /></label>
         </div>
         <p className="mt-4 font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">Changes apply to new reports. Posted and certified forms keep the values they were generated with.</p>
       </SettingsPanel>

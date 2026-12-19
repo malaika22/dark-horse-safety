@@ -87,10 +87,10 @@ export function ToolboxTalksPage() {
       {summary ? (
         <DashboardStatGrid>
           <DashboardStatRow columns={4}>
-            <DashboardStatCell title="This month" value={String(summary.month)} meta="Jun 1 – Jun 13" />
+            <DashboardStatCell title="This month" value={String(summary.month)} meta={new Date().toLocaleDateString("en-US", { month: "short", year: "numeric" })} />
             <DashboardStatCell title="Attendance rate" value={`${summary.rate}%`} meta={`${summary.signed} of ${summary.expected} sign-ins`} />
-            <DashboardStatCell title="Topics covered" value={String(summary.topics)} meta="Across 8 meetings" />
-            <DashboardStatCell title="Missing attendance" value={String(summary.missing)} meta="T. Whitlock · today" />
+            <DashboardStatCell title="Topics covered" value={String(summary.topics)} meta={`Across ${summary.meetings} meetings`} />
+            <DashboardStatCell title="Missing attendance" value={String(summary.missing)} meta={summary.missingMeta} />
           </DashboardStatRow>
         </DashboardStatGrid>
       ) : null}

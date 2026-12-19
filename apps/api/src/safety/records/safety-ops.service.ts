@@ -1,35 +1,43 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   CorrectiveAction,
-  acknowledgementSeed,
-  auditSeed,
-  correctiveSeed,
-  rootCauseSeed,
-  safetyDashboardSeed,
-  talkSeed,
+  emptySafetyDashboard,
+  type AckRow,
   type AuditRecord,
+  type RootCause,
+  type SafetyDashboard,
   type ToolboxTalk,
 } from './safety-ops.data';
-import { permitSeed, type PermitRecord } from './permits.data';
+import type { PermitRecord } from './permits.data';
 import { handoffAudits, handoffPermits } from './handoff-safety.loader';
 import { registerArray, registerMap, registerObject } from './safety-store';
 import { addDays, dayLabel, isoDate, nextId, required, stamp, today } from './safety-input';
 
-let actions = correctiveSeed();
-let permits = [...permitSeed(), ...handoffPermits()];
-let audits = [...auditSeed(), ...handoffAudits()];
+let actions: CorrectiveAction[] = [];
+let permits = handoffPermits();
+let audits = handoffAudits();
 let liveAudits = false;
+let talks: ToolboxTalk[] = [];
+let dashboardFigures: SafetyDashboard = emptySafetyDashboard();
 
-export function applyLiveSafetyOps(next: { permits?: PermitRecord[]; audits?: AuditRecord[] }) {
+export function applyLiveSafetyOps(next: {
+  permits?: PermitRecord[];
+  audits?: AuditRecord[];
+  actions?: CorrectiveAction[];
+  talks?: ToolboxTalk[];
+  dashboard?: SafetyDashboard;
+}) {
   if (next.permits?.length) permits = next.permits;
   if (next.audits?.length) {
     audits = next.audits;
     liveAudits = true;
   }
+  if (next.actions) actions = next.actions;
+  if (next.talks) talks = next.talks;
+  if (next.dashboard) dashboardFigures = next.dashboard;
 }
-let talks = talkSeed();
-let acks = acknowledgementSeed();
-let root = rootCauseSeed();
+let acks: AckRow[] = [];
+const roots: Record<string, RootCause> = {};
 const notes: Record<string, string[]> = {};
 let reportCatalogue: {
   summary: { catalogue: number; groups: number; delivered: number; due: number; failed: number };
@@ -42,8 +50,8 @@ registerArray('corrective-action', () => actions, (rows) => (actions = rows));
 registerArray('permit', () => permits, (rows) => (permits = rows));
 registerArray('audit', () => audits, (rows) => (audits = rows));
 registerArray('toolbox-talk', () => talks, (rows) => (talks = rows));
-registerArray('policy-ack', () => acks, (rows) => (acks = rows), (row) => row.name);
-registerObject('root-cause', () => root, (value) => (root = value));
+registerArray('policy-ack', () => acks, (rows) => (acks = rows), (row) => `${row.policy ?? ''}|${row.name}`);
+registerMap('incident-root-cause', () => roots);
 registerMap('incident-note', () => notes);
 registerObject('report-catalogue', () => reportCatalogue, (value) => (reportCatalogue = value));
 
@@ -62,12 +70,24 @@ function text(value: string | null | undefined) {
   return (value ?? '').toLowerCase();
 }
 
+function blankRootCause(incidentId: string): RootCause {
+  return {
+    incidentId,
+    investigator: '—',
+    method: '5 WHYS',
+    whys: [1, 2, 3, 4, 5].map((n) => ({ q: `WHY ${n}`, a: '' })),
+    statement: '',
+    factors: [],
+    complete: false,
+  };
+}
+
 @Injectable()
 export class SafetyOpsService {
   dashboard() {
     const open = actions.filter((row) => row.open);
     return {
-      ...safetyDashboardSeed(),
+      ...dashboardFigures,
       actions: open.map((row) => ({
         id: row.id,
         description: row.description,
@@ -105,16 +125,18 @@ export class SafetyOpsService {
       return b.overdueDays - a.overdueDays || a.dueOn.localeCompare(b.dueOn);
     });
     const open = actions.filter((row) => row.open);
+    const week = open.filter((row) => row.dueThisWeek);
+    const closed = actions.filter((row) => !row.open);
     return {
       summary: {
         open: open.length,
         pending: open.filter((row) => row.status === 'PENDING CLOSURE').length,
-        week: open.filter((row) => row.dueThisWeek).length,
-        weekMeta: 'JUN 14 · JUN 16 · JUN 17',
+        week: week.length,
+        weekMeta: [...new Set(week.map((row) => row.due))].join(' · ') || '—',
         overdue: open.filter((row) => row.overdueDays > 0).length,
         overdueMeta: open.find((row) => row.overdueDays > 0)?.id ?? '—',
-        closed: 9,
-        closedMeta: 'AVG CLOSURE 9 DAYS',
+        closed: closed.length,
+        closedMeta: closed.length ? 'RECORDED ON THE SOURCE FORM' : '—',
         bbs: open.filter((row) => row.source === 'BBS').length,
       },
       items,
@@ -154,7 +176,7 @@ export class SafetyOpsService {
 
   reassign(id: string, owner?: string) {
     const row = this.action(id);
-    row.owner = owner?.trim() || 'S. NGUYEN';
+    row.owner = required(owner, 'Owner').toUpperCase();
     row.history.push({ text: `REASSIGNED TO ${row.owner}`, meta: stamp() });
     return row;
   }
@@ -246,14 +268,15 @@ export class SafetyOpsService {
     });
     items = [...items].sort((a, b) => {
       if (sort === 'oldest') return a.dateOn.localeCompare(b.dateOn);
-      if (sort === 'attendance') return a.signed / a.expected - b.signed / b.expected;
+      if (sort === 'attendance') return a.signed / (a.expected || 1) - b.signed / (b.expected || 1);
       if (sort === 'topic') return a.topic.localeCompare(b.topic);
       return b.dateOn.localeCompare(a.dateOn);
     });
     const signed = talks.reduce((sum, row) => sum + row.signed, 0);
     const expected = talks.reduce((sum, row) => sum + row.expected, 0);
+    const missing = talks.filter((row) => row.missing);
     return {
-      summary: { month: talks.length, rate: Math.round((signed / expected) * 100), signed, expected, topics: 5, missing: talks.filter((row) => row.missing).length, absences: talks.filter((row) => row.absences > 0).length, operator: talks.filter((row) => row.requiredByOperator).length, packet: talks.filter((row) => row.inPacket).length },
+      summary: { meetings: talks.length, missingMeta: missing[0] ? `${missing[0].facilitator} · ${missing[0].date}` : '—', month: talks.filter((row) => row.dateOn.startsWith(today().slice(0, 7))).length, rate: expected ? Math.round((signed / expected) * 100) : 0, signed, expected, topics: new Set(talks.map((row) => row.topic)).size, missing: talks.filter((row) => row.missing).length, absences: talks.filter((row) => row.absences > 0).length, operator: talks.filter((row) => row.requiredByOperator).length, packet: talks.filter((row) => row.inPacket).length },
       items,
     };
   }
@@ -326,10 +349,11 @@ export class SafetyOpsService {
     return row;
   }
 
-  acknowledgements(query: Record<string, string | undefined>) {
+  acknowledgements(policy: { code: string; name: string; version: string; effectiveDate: string; deadline: string }, query: Record<string, string | undefined>) {
     const q = text(query.q);
     const sort = query.sort ?? 'outstanding';
-    let items = acks.filter((row) => {
+    const mine = acks.filter((row) => row.policy === policy.code);
+    let items = mine.filter((row) => {
       if (query.chip === 'outstanding' && row.status !== 'OUTSTANDING' && row.status !== 'NOT VIEWED') return false;
       if (query.chip === 'viewed' && row.status !== 'VIEWED') return false;
       if (query.chip === 'unopened' && row.status !== 'NOT VIEWED') return false;
@@ -345,27 +369,33 @@ export class SafetyOpsService {
       return b.outstandingDays - a.outstandingDays;
     });
     return {
-      policy: 'H2S EMERGENCY RESPONSE PLAN · V3.2',
-      published: 'JUN 1, 2026',
-      deadline: 'JUN 8, 2026',
-      summary: { sent: 11, viewed: 10, acknowledged: 9, outstanding: items.filter((row) => row.outstandingDays > 0).length || 2 },
+      policy: `${policy.name} · ${policy.version}`,
+      published: policy.effectiveDate,
+      deadline: policy.deadline || '—',
+      summary: {
+        sent: mine.length,
+        viewed: mine.filter((row) => row.viewed !== '—').length,
+        acknowledged: mine.filter((row) => row.status === 'ACKNOWLEDGED').length,
+        outstanding: mine.filter((row) => row.outstandingDays > 0).length,
+      },
       items,
     };
   }
 
-  remind() {
-    return { sent: acks.filter((row) => row.outstandingDays > 0).map((row) => row.name) };
+  remind(policyCode: string) {
+    return { sent: acks.filter((row) => row.policy === policyCode && row.outstandingDays > 0).map((row) => row.name) };
   }
 
-  rootCause() {
-    return root;
+  rootCause(incidentId: string) {
+    return roots[incidentId] ?? blankRootCause(incidentId);
   }
 
-  saveRoot(body: { statement?: string; whys?: Array<{ q: string; a: string }>; complete?: boolean }) {
-    if (body.statement != null) root.statement = body.statement;
-    if (body.whys) root.whys = body.whys;
-    if (body.complete) root.complete = true;
-    return root;
+  saveRoot(incidentId: string, body: { statement?: string; whys?: Array<{ q: string; a: string }>; complete?: boolean }) {
+    const row = (roots[incidentId] ??= blankRootCause(incidentId));
+    if (body.statement != null) row.statement = body.statement;
+    if (body.whys) row.whys = body.whys;
+    if (body.complete) row.complete = true;
+    return row;
   }
 
   addNote(incidentId: string, note?: string) {
@@ -501,7 +531,8 @@ export class SafetyOpsService {
       expiring: permits.filter((row) => row.expiring).length,
       hardGate: permits.filter(blocking).length,
     };
-    return { summary, items, total };
+    const distinct = (values: string[]) => [...new Set(values.filter((value) => value && value !== '—'))].sort();
+    return { summary, items, total, customers: distinct(permits.map((row) => row.customer)), reviewers: distinct(permits.map((row) => row.reviewer)) };
   }
 
   permit(id: string) {

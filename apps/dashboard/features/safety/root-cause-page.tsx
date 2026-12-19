@@ -70,7 +70,7 @@ export function RootCausePage() {
             <DashboardPanel key={factor.group} className="space-y-2 p-4">
               <h3 className="text-xs uppercase text-white">Contributing factors · {factor.group}</h3>
               <p className="text-sm text-[#E4E4E7]">{factor.text}</p>
-              <DashboardToolbarButton onClick={() => safetyRecordsApi.createAction({ description: factor.text, owner: "S. NGUYEN", source: "INCIDENT", sourceRef: row.incidentId }).then(() => router.push("/safety/corrective-actions")).catch((error) => toastApiError(error))}>Create corrective action</DashboardToolbarButton>
+              <DashboardToolbarButton onClick={() => safetyRecordsApi.createAction({ description: factor.text, owner: row.investigator !== "—" ? row.investigator : undefined, source: "INCIDENT", sourceRef: row.incidentId }).then(() => router.push("/safety/corrective-actions")).catch((error) => toastApiError(error))}>Create corrective action</DashboardToolbarButton>
             </DashboardPanel>
           ))}
         </div>

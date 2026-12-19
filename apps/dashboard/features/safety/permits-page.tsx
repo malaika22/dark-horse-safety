@@ -26,11 +26,12 @@ export function PermitsPage() {
   const [status, setStatus] = React.useState("");
   const [customer, setCustomer] = React.useState("");
   const [reviewer, setReviewer] = React.useState("");
+  const [choices, setChoices] = React.useState<{ customers: string[]; reviewers: string[] }>({ customers: [], reviewers: [] });
   const [menu, setMenu] = React.useState(false);
 
   const load = React.useCallback(() => {
     safetyRecordsApi.permits({ q: query || undefined, chip: chip || undefined, type: type || undefined, status: status || undefined, customer: customer || undefined, reviewer: reviewer || undefined })
-      .then((res) => { setItems(res.data.items); setSummary(res.data.summary); setTotal(res.data.total); })
+      .then((res) => { setItems(res.data.items); setSummary(res.data.summary); setTotal(res.data.total); setChoices({ customers: res.data.customers ?? [], reviewers: res.data.reviewers ?? [] }); })
       .catch((error) => toastApiError(error));
   }, [query, chip, type, status, customer, reviewer]);
 
@@ -122,8 +123,8 @@ export function PermitsPage() {
         <div className="space-y-3">
           <DashboardSelectField label="Type" value={type} onChange={(event) => setType(event.target.value)} options={[{ value: "JSA", label: "JSA" }, { value: "PTW", label: "PTW" }]} />
           <DashboardSelectField label="Status" value={status} onChange={(event) => setStatus(event.target.value)} options={["IN QUEUE", "HARD-GATE", "PENDING", "APPROVED", "EXTEND", "REJECTED"].map((value) => ({ value, label: value }))} />
-          <DashboardSelectField label="Customer" value={customer} onChange={(event) => setCustomer(event.target.value)} options={["PERMIAN BASIN", "LONESTAR", "CACTUS", "RIO GRANDE", "DELAWARE", "VAQUERO"].map((value) => ({ value, label: value }))} />
-          <DashboardSelectField label="Reviewer" value={reviewer} onChange={(event) => setReviewer(event.target.value)} options={["UNASSIGNED", "D. REED", "S. NGUYEN"].map((value) => ({ value, label: value }))} />
+          <DashboardSelectField label="Customer" value={customer} onChange={(event) => setCustomer(event.target.value)} options={choices.customers.map((value) => ({ value, label: value }))} />
+          <DashboardSelectField label="Reviewer" value={reviewer} onChange={(event) => setReviewer(event.target.value)} options={choices.reviewers.map((value) => ({ value, label: value }))} />
         </div>
       </DashboardDrawer>
     </div>

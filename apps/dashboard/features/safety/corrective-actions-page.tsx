@@ -108,7 +108,7 @@ export function CorrectiveActionsPage() {
     { id: "actions", header: "", cell: (row) => (
       <DashboardRowActionMenu items={[
         { id: "open", label: "Open", onSelect: () => router.push(`/safety/corrective-actions/${row.id}`) },
-        { id: "reassign", label: "Reassign", onSelect: () => safetyRecordsApi.reassignAction(row.id, "S. NGUYEN").then(() => load()).catch((error) => toastApiError(error)) },
+        { id: "reassign", label: "Reassign", onSelect: () => router.push(`/safety/corrective-actions/${row.id}?reassign=1`) },
         { id: "extend", label: "Extend due date", onSelect: () => safetyRecordsApi.extendAction(row.id).then(() => load()).catch((error) => toastApiError(error)) },
         { id: "complete", label: "Mark complete", onSelect: () => safetyRecordsApi.completeAction(row.id).then(() => load()).catch((error) => toastApiError(error)) },
         { id: "verify", label: "Verify closure", onSelect: () => router.push(`/safety/corrective-actions/${row.id}?verify=1`) },
