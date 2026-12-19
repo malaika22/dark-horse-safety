@@ -29,6 +29,11 @@ export class EmployeeQueryDto extends ListQueryDto {
   @IsString()
   crew?: string;
 
+  @ApiPropertyOptional({ enum: ['STAFF', 'NOT_ON_PAYROLL'], description: 'STAFF: payroll and app-created staff. NOT_ON_PAYROLL: people Dark Horse lists who are not in the payroll file.' })
+  @IsOptional()
+  @IsString()
+  staffType?: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
