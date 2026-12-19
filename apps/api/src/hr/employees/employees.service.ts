@@ -555,7 +555,42 @@ export class EmployeesService {
     };
   }
 
-  private where(query: EmployeeQueryDto): Prisma.EmployeeWhereInput {
+  /** Payroll names of people whose other spellings (job tickets, nicknames) contain the search text. */
+  private async payrollNamesSpelled(q?: string) {
+    const text = q?.trim();
+    if (!text) return [];
+    const rows = await this.prisma.$queryRaw<Array<{ name: string }>>`
+      SELECT DISTINCT COALESCE(payload->>'employee_key', payload->>'adp_name') AS name
+      FROM "HandoffRecord"
+      WHERE dataset IN ('person_name_map', 'payroll_name_alias')
+        AND COALESCE(payload->>'employee_key', payload->>'adp_name') IS NOT NULL
+        AND "recordKey" ILIKE ${`%${text.replace(/[\\%_]/g, "\\$&")}%`}
+      LIMIT 50`;
+    return rows.map((row) => row.name);
+  }
+
+  /** Other ways the person's name is written in the client's files, from the person name map and payroll aliases. */
+  private async otherSpellings(payrollName: string | null, ownNames: string[]) {
+    if (!payrollName) return [];
+    const rows = await this.prisma.$queryRaw<Array<{ name: string }>>`
+      SELECT "recordKey" AS name FROM "HandoffRecord"
+      WHERE dataset IN ('person_name_map', 'payroll_name_alias')
+        AND COALESCE(payload->>'employee_key', payload->>'adp_name') = ${payrollName}
+      ORDER BY "recordKey"`;
+    const own = ownNames.map(nameKey);
+    const seen = new Set<string>();
+    return rows
+      .map((row) => row.name.trim())
+      .filter((name) => {
+        const key = nameKey(name);
+        if (!key || own.includes(key) || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .slice(0, 8);
+  }
+
+  private where(query: EmployeeQueryDto, payrollNames: string[] = []): Prisma.EmployeeWhereInput {
     const and: Prisma.EmployeeWhereInput[] = [
       { archivedAt: null, NOT: { code: { startsWith: 'EXT-' } } },
     ];
@@ -564,6 +599,7 @@ export class EmployeesService {
       const q = query.q.trim();
       and.push({
         OR: [
+          ...(payrollNames.length ? [{ displayName: { in: payrollNames } }] : []),
           { firstName: containsCi(q) },
           { lastName: containsCi(q) },
           { code: containsCi(q) },
@@ -699,7 +735,7 @@ export class EmployeesService {
 
   async list(query: EmployeeQueryDto) {
     const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize);
-    const where = this.where(query);
+    const where = this.where(query, await this.payrollNamesSpelled(query.q));
     const [total, rows] = await this.prisma.$transaction([
       this.prisma.employee.count({ where }),
       this.prisma.employee.findMany({
@@ -739,7 +775,8 @@ export class EmployeesService {
       },
     });
     if (!row) throw new NotFoundException('Employee not found');
-    return { data: this.mapDetail(row) };
+    const otherNames = await this.otherSpellings(row.displayName, [`${row.firstName} ${row.lastName}`, row.displayName ?? '']);
+    return { data: { ...this.mapDetail(row), otherNames } };
   }
 
   private async nextCode() {
@@ -1582,4 +1619,9 @@ export class EmployeesService {
       },
     };
   }
+}
+
+/** Same person whatever the word order or punctuation: "AGUILAR, AARON" and "aaron aguilar". */
+export function nameKey(name: string) {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(/\s+/).filter(Boolean).sort().join(' ');
 }

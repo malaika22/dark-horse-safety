@@ -64,6 +64,55 @@ function storable(value) {
   }
   return value;
 }
+// Course names: keep dashes and quotes as ASCII instead of deleting them, so "FIT TEST — SCOTT" stays matchable.
+function courseLabel(value) {
+  return storable(String(value).replace(/[\u2013\u2014\u2212]/g, '-').replace(/[\u2018\u2019\u02BC]/g, "'").replace(/[\u201C\u201D]/g, '"'));
+}
+
+/** Renames course labels saved before courseLabel() existed (the dash was dropped, leaving two spaces). */
+async function renameStrippedCourseLabels(prisma, people, counts) {
+  const renames = new Map();
+  for (const person of people) {
+    for (const cert of person.certifications || []) {
+      const raw = cert.cert_name || cert.cert_type || 'Training';
+      const before = storable(raw);
+      const after = courseLabel(raw);
+      if (before === after) continue;
+      // one old label read two ways would be a guess; leave those alone
+      renames.set(before, renames.has(before) && renames.get(before) !== after ? null : after);
+    }
+  }
+  const pairs = [...renames].filter(([, after]) => after);
+  if (!pairs.length) return;
+  const from = pairs.map(([before]) => before);
+  const to = pairs.map(([, after]) => after);
+  counts.trainingCertLabelsFixed = await prisma.$executeRaw`
+    UPDATE "TrainingCertificate" t SET label = v.after
+    FROM unnest(${from}::text[], ${to}::text[]) AS v(before, after) WHERE t.label = v.before`;
+  counts.trainingRecordTopicsFixed = await prisma.$executeRaw`
+    UPDATE "TrainingRecord" r SET topic = v.after
+    FROM unnest(${from}::text[], ${to}::text[]) AS v(before, after) WHERE r.topic = v.before`;
+}
+
+/** Keeps the client's name and pricing reference files in the database so the app can use them. */
+async function loadReferenceFiles(prisma, root, counts) {
+  const seeds = path.join(root, 'seeds');
+  const read = (file) => (fs.existsSync(path.join(seeds, file)) ? JSON.parse(fs.readFileSync(path.join(seeds, file), 'utf8')) : null);
+  const rows = [];
+  const add = (dataset, key, payload) => key && rows.push({ dataset, recordKey: storable(String(key)), payload: storable(payload) });
+  for (const row of read('dhs_person_name_map.json')?.names || []) add('person_name_map', row.raw_name, row);
+  for (const row of read('dhs_payroll_name_aliases.json') || []) add('payroll_name_alias', row.ticket_name, row);
+  const customers = read('dhs_customer_name_aliases.json');
+  for (const row of customers?.applied || []) add('customer_name_alias', row.raw_name, row);
+  for (const row of customers?.ambiguous_not_applied || []) add('customer_name_ambiguous', row.raw_name, row);
+  for (const row of read('dhs_customer_pricing.json') || []) add('customer_pricing', row.customer_internal_id || row.customer_name, row);
+  let added = 0;
+  for (let i = 0; i < rows.length; i += 500) {
+    added += (await prisma.handoffRecord.createMany({ data: rows.slice(i, i + 500), skipDuplicates: true })).count;
+  }
+  counts.referenceRowsAdded = added;
+}
+
 async function batches(rows, size, write) {
   for (let i = 0; i < rows.length; i += size) await write(rows.slice(i, i + size));
 }
@@ -364,6 +413,7 @@ async function fillPeopleGaps(prisma, root, counts) {
     if (!item.employeeId && item.code) item.employeeId = createdIds.get(item.code);
   }
   const linked = extraPeople.filter((item) => item.employeeId);
+  await renameStrippedCourseLabels(prisma, training, counts);
   // Earlier runs re-added the same certificates; keep the first copy of each.
   counts.trainingCertDuplicatesRemoved = await prisma.$executeRaw`
     DELETE FROM "TrainingCertificate" t USING "TrainingCertificate" k
@@ -394,8 +444,8 @@ async function fillPeopleGaps(prisma, root, counts) {
     const company = (person.companies || []).filter(Boolean).join(', ');
     for (const cert of person.certifications || []) {
       const rawLabel = cert.cert_name || cert.cert_type || 'Training';
-      // compare on the stored label: storable() drops characters such as '–', so the raw name never matched and every run re-added it
-      const label = storable(rawLabel);
+      // compare on the stored label, never the raw name, or every run re-adds the certificate
+      const label = courseLabel(rawLabel);
       const fileName = cert.submission_number ? String(cert.submission_number) : '';
       const certKey = `${employeeId}|${label}|${fileName}`;
       if (!haveCerts.has(certKey)) {
@@ -1000,6 +1050,7 @@ async function main() {
     counts.repairDetails = repairDetails.length;
     counts.calibrationDetails = calExtras.length;
 
+    await loadReferenceFiles(prisma, root, counts);
     await fillPeopleGaps(prisma, root, counts);
     console.log('Work order technicians, timesheets and sales ticket hours');
     await linkWorkOrderCycle(prisma, root, orders, workIds, counts);

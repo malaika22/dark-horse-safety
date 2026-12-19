@@ -25,6 +25,8 @@ export type ComplianceDoc = {
     versions: Array<{ name: string; meta: string; state: string; url?: string }>;
     audit: Array<{ title: string; meta: string; badge?: string }>;
     photos?: Array<{ url: string; name: string; meta: string }>;
+    /** Line-level rows from the form: air readings or inspected items. */
+    table?: { title: string; columns: string[]; rows: string[][] } | null;
   };
 };
 

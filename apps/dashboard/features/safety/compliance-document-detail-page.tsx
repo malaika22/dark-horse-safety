@@ -125,6 +125,31 @@ export function ComplianceDocumentDetailPage() {
                 <span className="text-right text-white">{row.value}</span>
               </div>
             ))}
+            {detail.table ? (
+              <div className="pt-3">
+                <h3 className="mb-2 text-xs uppercase tracking-wide text-white">{detail.table.title}</h3>
+                <div className="max-h-[420px] overflow-auto rounded-md border-[0.5px] border-[#27272A] [scrollbar-width:thin]">
+                  <table className="w-full border-collapse text-left text-[12px] uppercase">
+                    <thead className="sticky top-0 bg-[#18181B]">
+                      <tr>
+                        {detail.table.columns.map((column) => (
+                          <th key={column} scope="col" className="whitespace-nowrap px-3 py-2 font-normal text-[#71717B]">{column}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {detail.table.rows.map((cells, index) => (
+                        <tr key={index} className="border-t-[0.5px] border-[#27272A]">
+                          {cells.map((cell, cellIndex) => (
+                            <td key={cellIndex} className="whitespace-nowrap px-3 py-2 text-[#E4E4E7]">{cell}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : null}
           </div>
         </DashboardPanel>
         <div className="space-y-4">

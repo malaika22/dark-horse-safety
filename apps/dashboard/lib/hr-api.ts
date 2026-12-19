@@ -41,6 +41,8 @@ export type HrEmployee = {
 
 export type HrEmployeeDetail = HrEmployee & {
   displayName: string;
+  /** Other spellings used on job tickets (nicknames, first name only). */
+  otherNames?: string[];
   email?: string | null;
   phone?: string | null;
   homeAddress?: string | null;
