@@ -2163,6 +2163,17 @@ export type CrmJobPacket = {
   complianceForms: Array<{ id: string; name: string; status: string; href?: string | null }>;
   revenueSource?: string | null;
   fleetAssets?: string[];
+  submissionNumber?: string | null;
+  payrollSummary?: {
+    checks: number;
+    regularHours: number;
+    overtimeHours: number;
+    ptoHours: number;
+    otherHours: number;
+    grossPay: number;
+    viaAlias: boolean;
+  } | null;
+  timeCorrections?: Array<{ submission: string | null; date: string | null; clockIn: string | null; clockOut: string | null; reason: string | null }>;
   otherRevenue?: Array<{ submission: string | null; form: string | null; date: string | null; amount: number | null }>;
   photos: {
     count: number;

@@ -1952,16 +1952,43 @@ export class WorkOrdersService {
           nonBillable?: number;
         }>)
       : await this.timesheetRows(wo.code);
-    const contact = await this.prisma.$queryRaw<
-      Array<{ name: string | null; phone: string | null; revenueSource: string | null; fleetAssets: unknown; otherRevenue: unknown }>
-    >`
-      SELECT payload->>'contact_name' AS name, payload->>'contact_phone' AS phone,
-             payload->>'revenue_source' AS "revenueSource", payload->'fleet_assets' AS "fleetAssets",
-             payload->'other_revenue_documents' AS "otherRevenue"
-      FROM "HandoffRecord" WHERE dataset = 'work_order' AND payload->>'wo_number' = ${wo.code} LIMIT 1`;
+    const [contact, assetLinks] = await Promise.all([
+      this.prisma.$queryRaw<
+        Array<{ name: string | null; phone: string | null; otherRevenue: unknown; payroll: unknown; corrections: unknown }>
+      >`
+        SELECT payload->>'contact_name' AS name, payload->>'contact_phone' AS phone,
+               payload->'other_revenue_documents' AS "otherRevenue",
+               payload->'payroll_summary' AS payroll, payload->'time_corrections' AS corrections
+        FROM "HandoffRecord"
+        WHERE dataset = 'work_order'
+          AND (payload->>'wo_number' = ${wo.code} OR payload->>'submission_number' = ${wo.submissionNumber ?? ''})
+        LIMIT 1`,
+      this.prisma.workOrderAsset.findMany({ where: { workOrderId: wo.id }, select: { assetCode: true }, orderBy: { assetCode: 'asc' } }),
+    ]);
     const handoff = contact[0];
-    const fleetAssets = Array.isArray(handoff?.fleetAssets)
-      ? [...new Set((handoff.fleetAssets as unknown[]).filter((code): code is string => typeof code === 'string' && code.trim() !== ''))]
+    const fleetAssets = assetLinks.map((link) => link.assetCode);
+    const payrollRaw = (handoff?.payroll ?? null) as Record<string, unknown> | null;
+    const num = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
+    // The handoff warns these totals are not additive: one paycheck can fall inside several jobs' date windows.
+    const payrollSummary = payrollRaw?.matched
+      ? {
+          checks: num(payrollRaw.checks_matched),
+          regularHours: num(payrollRaw.regular_hours),
+          overtimeHours: num(payrollRaw.overtime_hours),
+          ptoHours: num(payrollRaw.pto_hours),
+          otherHours: num(payrollRaw.other_hours) + num(payrollRaw.unclassified_hours),
+          grossPay: num(payrollRaw.gross_pay),
+          viaAlias: Boolean(payrollRaw.matched_via_alias),
+        }
+      : null;
+    const timeCorrections = Array.isArray(handoff?.corrections)
+      ? (handoff.corrections as Array<Record<string, unknown>>).map((row) => ({
+          submission: typeof row.submission_number === 'string' ? row.submission_number : null,
+          date: typeof row.date === 'string' ? row.date.slice(0, 10) : null,
+          clockIn: typeof row.requested_clock_in === 'string' ? row.requested_clock_in : null,
+          clockOut: typeof row.requested_clock_out === 'string' ? row.requested_clock_out : null,
+          reason: typeof row.reason === 'string' ? row.reason : null,
+        }))
       : [];
     const otherRevenue = Array.isArray(handoff?.otherRevenue)
       ? (handoff.otherRevenue as Array<Record<string, unknown>>).map((doc) => ({
@@ -2111,8 +2138,11 @@ export class WorkOrdersService {
           status: (f.status ?? 'PENDING').toUpperCase(),
           href: 'href' in f && typeof f.href === 'string' ? f.href : null,
         })),
-        revenueSource: handoff?.revenueSource?.trim() || null,
+        revenueSource: wo.revenueSource?.trim() || null,
+        submissionNumber: wo.submissionNumber,
         fleetAssets,
+        payrollSummary,
+        timeCorrections,
         otherRevenue,
         photos: {
           count: photos.length,
