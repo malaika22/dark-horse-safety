@@ -605,6 +605,18 @@ export const crmApi = {
       }>
     >(`/crm/route-rules/${id}/gps-flags`),
 
+  // ── Accountability (EOD, weekly report, book club) ───────────────────────
+  accountabilityOverview: (week?: string) =>
+    api.get<ApiData<AccountabilityOverview>>(`/crm/accountability/overview${week ? `?week=${week}` : ""}`),
+  accountabilityWeekly: (params?: { q?: string; sort?: string }) =>
+    api.get<ApiData<{ items: WeeklyReportRow[]; attention: AccountabilityAttention[] }>>(`/crm/accountability/weekly${q(params)}`),
+  accountabilityMonthly: (params?: { q?: string; sort?: string }) =>
+    api.get<ApiData<{ items: BookClubRow[]; attention: AccountabilityAttention[] }>>(`/crm/accountability/monthly${q(params)}`),
+  reviewWeeklyReport: (id: string, note?: string) => api.patch<ApiData<unknown>>(`/crm/accountability/weekly/${id}/review`, { note }),
+  reviewBookClub: (id: string, note?: string) => api.patch<ApiData<unknown>>(`/crm/accountability/monthly/${id}/review`, { note }),
+  remindReps: (body: { targets: Array<{ repId: string; kind: AccountabilityAttention["kind"]; label?: string }>; message?: string }) =>
+    api.post<ApiData<{ sent: number; skipped: string[] }>>("/crm/accountability/remind", body),
+
   // ── EOD reports ──────────────────────────────────────────────────────────
   listEodReports: (params?: CrmListParams) =>
     api.get<ApiList<CrmEodReport>>(`/crm/eod-reports${q(params)}`),
@@ -2611,3 +2623,58 @@ export function downloadXlsx(base64: string, filename: string) {
   a.click();
   URL.revokeObjectURL(url);
 }
+
+export type ReportStatus = "SUBMITTED" | "LATE" | "MISSING" | "UPCOMING";
+
+export type AccountabilityAttention = {
+  repId: string;
+  rep: string;
+  kind: "EOD" | "WEEKLY" | "MONTHLY";
+  label: string;
+  status: ReportStatus;
+};
+
+export type AccountabilityOverview = {
+  week: { days: string[]; label: string; previous: string; next: string };
+  month: string;
+  reps: Array<{
+    id: string;
+    name: string;
+    daily: Array<{ day: string; label: string; status: ReportStatus }>;
+    weekly: ReportStatus;
+    monthly: ReportStatus;
+    score: number | null;
+  }>;
+  attention: AccountabilityAttention[];
+};
+
+export type WeeklyReportRow = {
+  id: string;
+  repId: string;
+  rep: string;
+  weekEnding: string;
+  weekLabel: string;
+  submittedLabel: string;
+  status: ReportStatus;
+  wins: string;
+  issuesCount: number;
+  nextFocus: string;
+  pipelineCommentary: string | null;
+  pipelineAreas: string | null;
+  reviewed: boolean;
+  reviewNote: string | null;
+};
+
+export type BookClubRow = {
+  id: string;
+  repId: string;
+  rep: string;
+  month: string;
+  monthLabel: string;
+  status: ReportStatus;
+  book: string;
+  rating: number;
+  takeaway: string | null;
+  reviewed: boolean;
+  reviewNote: string | null;
+};

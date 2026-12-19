@@ -93,6 +93,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     pageTitle: "Customer Sites",
   },
   { path: "/crm/eod-reports", breadcrumb: "Sales / EOD Reports", pageTitle: "EOD Reports" },
+  { path: "/crm/accountability", breadcrumb: "Sales / Accountability", pageTitle: "Accountability" },
   {
     path: "/crm/quotes/new",
     breadcrumb: "Sales / Quotes / Create Quote",
