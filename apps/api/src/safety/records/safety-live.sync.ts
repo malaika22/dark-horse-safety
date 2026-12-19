@@ -375,8 +375,10 @@ function complianceDoc(row: {
   technician: string;
   gps: string | null;
   photos: ReturnType<typeof photoCards>;
+  extra?: Array<{ label: string; value: string }>;
+  table?: ComplianceDoc['detail']['table'];
 }): ComplianceDoc {
-  const { photos, ...doc } = row;
+  const { photos, extra = [], table = null, ...doc } = row;
   return {
     ...doc,
     formNumber: row.id,
@@ -397,6 +399,7 @@ function complianceDoc(row: {
       preview: [
         { label: 'TECHNICIAN', value: row.technician || '—' },
         { label: 'DATE', value: row.submittedAt || '—' },
+        ...extra.filter((item) => item.value),
       ],
       fields: [
         { label: 'DOCUMENT TYPE', value: row.documentType },
@@ -406,9 +409,25 @@ function complianceDoc(row: {
       versions: [],
       audit: [{ title: 'LOADED FROM THE CLIENT HANDOFF', meta: row.submittedAt, badge: 'HANDOFF' }],
       photos,
+      table,
     },
   };
 }
+
+/** Turns a form's repeated rows into one table, with a column for every field filled on any row. */
+export function recordTable(title: string, list: unknown): ComplianceDoc['detail']['table'] {
+  const rows = (Array.isArray(list) ? list : []).map(asRecord);
+  const shown = (value: unknown) => value !== null && value !== undefined && String(value).trim() !== '';
+  const keys = [...new Set(rows.flatMap((item) => Object.keys(item).filter((key) => shown(item[key]) && typeof item[key] !== 'object')))];
+  if (!rows.length || !keys.length) return null;
+  return {
+    title: `${title} · ${rows.length}`,
+    columns: keys.map((key) => key.replace(/_/g, ' ').toUpperCase()),
+    rows: rows.map((item) => keys.map((key) => (shown(item[key]) ? String(item[key]) : '—'))),
+  };
+}
+
+const textOf = (value: unknown) => (typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '');
 
 function mapAir(row: Record<string, unknown>, photos: PhotoMap): ComplianceDoc {
   const id = String(row.report_id || row.id || '');
@@ -421,6 +440,13 @@ function mapAir(row: Record<string, unknown>, photos: PhotoMap): ComplianceDoc {
     customer: String(row.company || '—'),
     submittedAt: String(row.date || ''),
     technician: String(row.technician || ''),
+    extra: [
+      { label: 'LOCATION', value: textOf(row.location) },
+      { label: 'CONTACT', value: textOf(row.contact) },
+      { label: 'EQUIPMENT', value: (Array.isArray(row.equipment) ? row.equipment : []).map(textOf).filter(Boolean).join(', ') },
+      { label: 'COMMENTS', value: textOf(row.comments) },
+    ],
+    table: recordTable('Readings', row.readings),
   });
 }
 
@@ -435,6 +461,14 @@ function mapEquipment(row: Record<string, unknown>, photos: PhotoMap): Complianc
     customer: String(row.customer || '—'),
     submittedAt: String(row.date || ''),
     technician: String(row.technician || ''),
+    extra: [
+      { label: 'LOCATION', value: textOf(row.location) },
+      { label: 'RIG', value: textOf(row.rig_number) },
+      { label: 'CONTACT', value: textOf(row.contact) },
+      { label: 'APPROVED BY', value: textOf(row.approved_by) },
+      { label: 'COMMENTS', value: textOf(row.comments) },
+    ],
+    table: recordTable('Items inspected', row.items),
   });
 }
 

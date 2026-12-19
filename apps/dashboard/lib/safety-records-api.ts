@@ -41,6 +41,7 @@ export type ComplianceDoc = {
     fields: Array<{ label: string; value: string; badge?: string }>;
     versions: Array<{ name: string; meta: string; state: string; url?: string }>;
     photos?: Array<{ url: string; name: string; meta: string }>;
+    table?: { title: string; columns: string[]; rows: string[][] } | null;
     audit: Array<{ title: string; meta: string; badge?: string }>;
   };
 };
