@@ -77,8 +77,23 @@ export async function linkedWorkOrderPhotosMap(
   const keys = [...new Set(workOrderCodes.map((code) => code.trim()).filter(Boolean))];
   const map = new Map<string, LinkedPhoto[]>();
   if (!keys.length) return map;
+  const linked = await prisma.workOrderPhoto.findMany({
+    where: { workOrder: { code: { in: keys } } },
+    select: { storageKey: true, kind: true, formName: true, columnName: true, workOrder: { select: { code: true } } },
+    orderBy: { storageKey: 'asc' },
+  });
+  for (const row of linked) {
+    const url = r2ObjectUrl(row.storageKey);
+    if (!url) continue;
+    const list = map.get(row.workOrder.code) ?? [];
+    list.push({ url, kind: row.kind, formName: row.formName, columnName: row.columnName });
+    map.set(row.workOrder.code, list);
+  }
+  // Until the startup loader has filled WorkOrderPhoto, read the handoff index directly.
+  const missing = keys.filter((key) => !map.has(key));
+  if (!missing.length) return map;
   const rows = await prisma.handoffRecord.findMany({
-    where: { dataset: 'media_wo', recordKey: { in: keys } },
+    where: { dataset: 'media_wo', recordKey: { in: missing } },
   });
   for (const row of rows) map.set(row.recordKey, photosFromPayload(row.payload));
   return map;

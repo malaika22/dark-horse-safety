@@ -53,6 +53,9 @@ function locKey(name, customer) {
   if (/^rig\d+$/.test(compact)) return `${compact}|${String(customer || '').toLowerCase()}`;
   return compact;
 }
+function rigFallbackKey(rig, customer) {
+  return `${rig}|${(String(customer).match(/[a-z0-9]+/) || [''])[0]}`;
+}
 /** This local database can be WIN1252, so drop characters it cannot store. */
 function storable(value) {
   if (typeof value === 'string') return value.replace(/[^\u0000-\u00FF]/g, '');
@@ -65,8 +68,17 @@ function storable(value) {
   return value;
 }
 // Course names: keep dashes and quotes as ASCII instead of deleting them, so "FIT TEST — SCOTT" stays matchable.
+/** Typographic dashes and quotes as ASCII, so storable() keeps them instead of dropping them. */
+function plainPunctuation(value) {
+  if (typeof value === 'string') return value.replace(/[\u2013\u2014\u2212]/g, '-').replace(/[\u2018\u2019\u02BC]/g, "'").replace(/[\u201C\u201D]/g, '"');
+  if (Array.isArray(value)) return value.map(plainPunctuation);
+  if (value && typeof value === 'object' && !(value instanceof Date)) {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, plainPunctuation(item)]));
+  }
+  return value;
+}
 function courseLabel(value) {
-  return storable(String(value).replace(/[\u2013\u2014\u2212]/g, '-').replace(/[\u2018\u2019\u02BC]/g, "'").replace(/[\u201C\u201D]/g, '"'));
+  return storable(plainPunctuation(String(value)));
 }
 
 /** Renames course labels saved before courseLabel() existed (the dash was dropped, leaving two spaces). */
@@ -111,6 +123,74 @@ async function loadReferenceFiles(prisma, root, counts) {
     added += (await prisma.handoffRecord.createMany({ data: rows.slice(i, i + 500), skipDuplicates: true })).count;
   }
   counts.referenceRowsAdded = added;
+}
+
+/**
+ * Fills new columns on rows an earlier run already created (createMany skips them).
+ * Only empty columns are filled, so edits made in the app are kept.
+ */
+async function fillByCode(prisma, table, rows, columns, ints = []) {
+  const list = rows.filter((row) => row.code && columns.some((column) => row[column] != null));
+  let filled = 0;
+  for (let i = 0; i < list.length; i += 2000) {
+    const chunk = list.slice(i, i + 2000);
+    const params = [chunk.map((row) => storable(String(row.code)))];
+    for (const column of columns) params.push(chunk.map((row) => (row[column] == null ? null : storable(String(row[column])))));
+    const cast = (column) => (ints.includes(column) ? '::int' : '');
+    const sets = columns.map((column, n) => `"${column}" = COALESCE(t."${column}", v.c${n}${cast(column)})`).join(', ');
+    const empty = columns.map((column, n) => `(t."${column}" IS NULL AND v.c${n} IS NOT NULL)`).join(' OR ');
+    const unnest = params.map((_, n) => `$${n + 1}::text[]`).join(', ');
+    const names = ['code', ...columns.map((_, n) => `c${n}`)].join(', ');
+    filled += await prisma.$executeRawUnsafe(
+      `UPDATE "${table}" t SET ${sets} FROM unnest(${unnest}) AS v(${names}) WHERE t.code = v.code AND (${empty})`,
+      ...params,
+    );
+  }
+  return filled;
+}
+
+/** Work order links the client asked to have as real tables and columns, from the handoff already in the database. */
+async function fillWorkOrderLinks(prisma, orders, workIds, counts) {
+  const seen = new Set();
+  const workOrders = [];
+  const assets = [];
+  const tickets = new Map();
+  for (const o of orders) {
+    const code = woCodeOf(o, seen);
+    const workOrderId = workIds.get(code);
+    if (!workOrderId) continue;
+    workOrders.push({ code, revenueSource: text(o.revenue_source) || null, submissionNumber: text(o.submission_number) || null });
+    for (const assetCode of new Set((o.fleet_assets || []).map(text).filter(Boolean))) assets.push({ workOrderId, assetCode });
+    // load-handoff.cjs names the ticket after the plain work order number; the first order wins
+    const ticketCode = `ST-${text(o.wo_number) || `SUB-${String(o.submission_number).replace(/\s+/g, '-')}`}`.slice(0, 80);
+    if (o.total_revenue_amount && !tickets.has(ticketCode)) {
+      const numbers = (o.sales_ticket_numbers || []).map(text).filter(Boolean);
+      tickets.set(ticketCode, {
+        code: ticketCode,
+        formName: text(o.revenue_source).replace(/_/g, ' ').replace(/\+/g, ' + ').toUpperCase() || null,
+        submissionNumber: numbers.join(', ') || text(o.submission_number) || null,
+      });
+    }
+  }
+  counts.workOrderRefsFilled = await fillByCode(prisma, 'WorkOrder', workOrders, ['revenueSource', 'submissionNumber']);
+  counts.salesTicketFormRefsFilled = await fillByCode(prisma, 'SalesTicket', [...tickets.values()], ['formName', 'submissionNumber']);
+  await create(prisma, 'workOrderAsset', assets, 1000);
+  counts.workOrderAssetLinks = await prisma.workOrderAsset.count();
+  counts.workOrderPhotosAdded = await prisma.$executeRaw`
+    INSERT INTO "WorkOrderPhoto" (id, "workOrderId", "storageKey", "mediaId", kind, "formName", "columnName")
+    SELECT gen_random_uuid()::text, w.id, p->>'storage_key', p->>'link_id', p->>'kind', p->>'form_name', p->>'column_name'
+    FROM "HandoffRecord" h
+    JOIN "WorkOrder" w ON w.code = h."recordKey"
+    CROSS JOIN LATERAL jsonb_array_elements(h.payload) AS p
+    WHERE h.dataset = 'media_wo' AND jsonb_typeof(h.payload) = 'array' AND COALESCE(p->>'storage_key', '') <> ''
+    ON CONFLICT ("workOrderId", "storageKey") DO NOTHING`;
+  counts.permitFormRefsFilled = await prisma.$executeRaw`
+    UPDATE "SafetyFormSubmission" s
+    SET "submissionNumber" = COALESCE(s."submissionNumber", s.values->>'submission_number'),
+        "formName" = COALESCE(s."formName", s.values->>'source_form', f.title)
+    FROM "SafetyForm" f
+    WHERE f.id = s."formId" AND s.values ? 'submission_number'
+      AND (s."submissionNumber" IS NULL OR s."formName" IS NULL)`;
 }
 
 async function batches(rows, size, write) {
@@ -370,7 +450,11 @@ async function fillPeopleGaps(prisma, root, counts) {
   const extraPeople = [];
   const toCreate = [];
   for (const person of training) {
-    if (person.payroll_name && employeeIds.has(person.payroll_name)) continue;
+    if (person.payroll_name && employeeIds.has(person.payroll_name)) {
+      // load-handoff.cjs already made their certificates but no dated training records
+      extraPeople.push({ person, employeeId: employeeIds.get(person.payroll_name), recordsOnly: true });
+      continue;
+    }
     const external = person.person_category === 'external_trainee';
     if (!external) {
       const payroll = resolveName(person.employee_name);
@@ -440,7 +524,7 @@ async function fillPeopleGaps(prisma, root, counts) {
   }
   const certs = [];
   const records = [];
-  for (const { person, employeeId } of linked) {
+  for (const { person, employeeId, recordsOnly } of linked) {
     const company = (person.companies || []).filter(Boolean).join(', ');
     for (const cert of person.certifications || []) {
       const rawLabel = cert.cert_name || cert.cert_type || 'Training';
@@ -448,7 +532,7 @@ async function fillPeopleGaps(prisma, root, counts) {
       const label = courseLabel(rawLabel);
       const fileName = cert.submission_number ? String(cert.submission_number) : '';
       const certKey = `${employeeId}|${label}|${fileName}`;
-      if (!haveCerts.has(certKey)) {
+      if (!recordsOnly && !haveCerts.has(certKey)) {
         haveCerts.add(certKey);
         certs.push({
           employeeId,
@@ -480,7 +564,7 @@ async function fillPeopleGaps(prisma, root, counts) {
   }
   await batches(certs, 200, (chunk) => prisma.trainingCertificate.createMany({ data: chunk.map(storable) }));
   await batches(records, 200, (chunk) => prisma.trainingRecord.createMany({ data: chunk.map(storable) }));
-  counts.trainingPeopleAdded = linked.length;
+  counts.trainingPeopleAdded = linked.filter((item) => !item.recordsOnly).length;
   counts.trainingCertsAdded = certs.length;
   counts.trainingRecordsAdded = records.length;
 }
@@ -628,7 +712,7 @@ async function main() {
       if (lines.length) woItems.push({ code, lines });
     }
     await pool(woItems, 20, async ({ code, lines }) => {
-      await prisma.workOrder.updateMany({ where: { code }, data: { lineItemsSnapshot: storable(lines) } }).catch(() => {});
+      await prisma.workOrder.updateMany({ where: { code }, data: { lineItemsSnapshot: storable(plainPunctuation(lines)) } }).catch(() => {});
     });
     counts.workOrderLineItems = woItems.length;
 
@@ -661,13 +745,29 @@ async function main() {
       const key = locKey(row.location_name, row.customer_name);
       if (key && !locsByKey.has(key)) locsByKey.set(key, `LOC-${slug(key)}`);
     }
+    // Rig keys embed the customer's spelling ("Brigade Odessa" vs "BRIGADE ENERGY - ODESSA"): fall back to the
+    // same rig number under a customer with the same first word. Several fits are spellings of one customer
+    // (SKY ENTERPRISES / Sky / SKY ENTERPRISE), so the first wins.
+    const rigByFirstWord = new Map();
+    for (const [key, locCode] of locsByKey) {
+      const [rig, customer] = key.split('|');
+      if (customer === undefined) continue;
+      const k = rigFallbackKey(rig, customer);
+      if (!rigByFirstWord.has(k)) rigByFirstWord.set(k, locCode);
+    }
+    const locCodeFor = (name, customer) => {
+      const key = locKey(name, customer);
+      if (locsByKey.has(key)) return locsByKey.get(key);
+      const [rig, rest] = key.split('|');
+      return rest === undefined ? undefined : rigByFirstWord.get(rigFallbackKey(rig, rest)) || undefined;
+    };
     const noLoc = new Set((await prisma.workOrder.findMany({ where: { locationId: null }, select: { code: true } })).map((r) => r.code));
     const seen2 = new Set();
     const relink = [];
     for (const o of orders) {
       const code = woCodeOf(o, seen2);
       if (!noLoc.has(code)) continue;
-      const loc = locByCode.get(locsByKey.get(locKey(o.location_name, o.customer_name)));
+      const loc = locByCode.get(locCodeFor(o.location_name, o.customer_name));
       if (loc) relink.push({ code, locationId: loc.id });
     }
     await pool(relink, 20, ({ code, locationId }) => prisma.workOrder.updateMany({ where: { code }, data: { locationId } }).catch(() => {}));
@@ -776,6 +876,8 @@ async function main() {
           source: 'HANDOFF',
           findingsSummary: text(h.result).startsWith('FLAGGED') ? text(h.result) : null,
           payrollBlocking: false,
+          formName: text(h.source_form) || null,
+          submissionNumber: text(h.submission_number) || null,
         });
       }
       const cals = (a.calibration_history || []).filter((c) => day(c.date)).sort((x, y) => (x.date < y.date ? 1 : -1));
@@ -812,6 +914,7 @@ async function main() {
       }
     }
     await create(prisma, 'fleetInspection', inspections, 400);
+    counts.fleetInspectionFormRefsFilled = await fillByCode(prisma, 'FleetInspection', inspections, ['formName', 'submissionNumber']);
     await create(prisma, 'fleetCalibration', calibrations, 400);
     await create(prisma, 'fleetRepairRequest', repairs, 200);
     counts.fleetInspections = inspections.length;
@@ -847,11 +950,15 @@ async function main() {
             customerOwned: true,
             type: text(svc.form) || null,
             serial,
+            formName: text(svc.form) || null,
+            submissionNumber: text(svc.submission_number) || null,
+            deviceCount: (svc.devices || []).length,
           });
         }
       }
     }
     await create(prisma, 'customerOwnedEquipment', [...ownedBySerial.values()], 300);
+    counts.customerEquipmentFormRefsFilled = await fillByCode(prisma, 'CustomerOwnedEquipment', [...ownedBySerial.values()], ['formName', 'submissionNumber', 'deviceCount'], ['deviceCount']);
     counts.customerOwnedEquipment = ownedBySerial.size;
 
     // ---- 6. employee cycle hours + pay history ----------------------------
@@ -1054,6 +1161,8 @@ async function main() {
     await fillPeopleGaps(prisma, root, counts);
     console.log('Work order technicians, timesheets and sales ticket hours');
     await linkWorkOrderCycle(prisma, root, orders, workIds, counts);
+    console.log('Work order links: fleet assets, photos, revenue source and form numbers');
+    await fillWorkOrderLinks(prisma, orders, workIds, counts);
     // Handoff tickets kept the job's revenue only in submittedValue; fill the amount column from it.
     counts.salesTicketAmountsFilled = await prisma.$executeRaw`
       UPDATE "SalesTicket" st SET amount = st."submittedValue"

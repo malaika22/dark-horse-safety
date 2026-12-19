@@ -1098,6 +1098,12 @@ model WorkOrder {
   formCorrectionRequests FormCorrectionRequest[]
   additionalFormRequests AdditionalFormRequest[]
   fleetInspections FleetInspection[]
+  assets           WorkOrderAsset[]
+  photos           WorkOrderPhoto[]
+  /// Where the job's revenue came from in the client handoff: sales_ticket, customer_field_ticket, cash_sale, ...
+  revenueSource    String?
+  /// GoCanvas submission number of the work order form.
+  submissionNumber String?
   archivedAt     DateTime?
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
@@ -1933,6 +1939,8 @@ model SalesTicket {
   workflowStep       String?
   /// Full detail packet (company, lines, variance, route, POs, netsuite, audit)
   detailPacket       Json?
+  formName           String?
+  submissionNumber   String?
 
   archivedAt         DateTime?
   createdAt          DateTime          @default(now())
@@ -2100,6 +2108,8 @@ model SafetyFormSubmission {
   form          SafetyForm             @relation(fields: [formId], references: [id], onDelete: Cascade)
   workOrderId   String?
   workOrderCode String?
+  formName      String?
+  submissionNumber String?
   customerName  String?
   locationLabel String?
   status        SafetySubmissionStatus @default(DRAFT)
@@ -2316,6 +2326,8 @@ model FleetInspection {
   locationLabel      String?
   workOrderCode      String?
   workOrderId        String?
+  formName           String?
+  submissionNumber   String?
   workOrder          WorkOrder?            @relation(fields: [workOrderId], references: [id], onDelete: SetNull)
   repairCode         String?
   serial             String?
@@ -2423,6 +2435,34 @@ model FleetTruckProfile {
   updatedAt DateTime @updatedAt
 }
 
+/// Fleet assets used on a work order (handoff work_order.fleet_assets). assetCode matches FleetInspection.assetCode.
+model WorkOrderAsset {
+  id          String    @id @default(uuid())
+  workOrderId String
+  workOrder   WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  assetCode   String
+  createdAt   DateTime  @default(now())
+
+  @@unique([workOrderId, assetCode])
+  @@index([assetCode])
+}
+
+/// Photos taken on a work order's forms (handoff media_wo), stored in R2 under storageKey.
+model WorkOrderPhoto {
+  id          String    @id @default(uuid())
+  workOrderId String
+  workOrder   WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  storageKey  String
+  mediaId     String?
+  kind        String?
+  formName    String?
+  columnName  String?
+  createdAt   DateTime  @default(now())
+
+  @@unique([workOrderId, storageKey])
+  @@index([workOrderId])
+}
+
 model FleetAssetProfile {
   id        String   @id @default(uuid())
   assetCode String   @unique
@@ -2504,6 +2544,9 @@ model CustomerOwnedEquipment {
   type                 String?
   model                String?
   serial               String?
+  formName             String?
+  submissionNumber     String?
+  deviceCount          Int?
   reviewedAt           DateTime?
   reviewedBy           String?
   archivedAt           DateTime?
