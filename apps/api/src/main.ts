@@ -27,7 +27,8 @@ function runHandoffScript(fileName: string) {
       resolve();
       return;
     }
-    const child = spawn(process.execPath, [script], {
+    // The free Render instance has 512 MB; a smaller heap makes the loader collect garbage sooner.
+    const child = spawn(process.execPath, ['--max-old-space-size=256', script], {
       cwd: join(script, '..', '..'),
       stdio: 'inherit',
       env: process.env,
@@ -46,6 +47,9 @@ function runHandoffScript(fileName: string) {
 async function bootstrap() {
   // Before the app starts: the safety screens read their photo ties once, at startup.
   await runHandoffScript('load-handoff-media-ties.cjs');
+  // The loaders run before the API too: running beside it went over the instance's 512 MB and Render restarted it.
+  await runHandoffScript('load-handoff.cjs');
+  await runHandoffScript('load-handoff-links.cjs');
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
   // Mobile requests can carry a photo or signature inline as base64.
@@ -137,8 +141,6 @@ async function bootstrap() {
   const port = Number(process.env.PORT ?? 3002);
   await app.listen(port, '0.0.0.0');
   console.log(`API running on http://0.0.0.0:${port}`);
-  await runHandoffScript('load-handoff.cjs');
-  await runHandoffScript('load-handoff-links.cjs');
   const tester = new PrismaClient();
   void ensureMobileTesterData(tester).finally(() => {
     void tester.$disconnect();
