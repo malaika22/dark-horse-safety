@@ -428,6 +428,11 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                   <p className="mt-1.5 truncate font-sans text-[12px] uppercase text-[#71717B]">
                     {[d.roleTitle, d.email, d.phone].filter(Boolean).join(" · ")}
                   </p>
+                  {d.otherNames?.length ? (
+                    <p className="mt-1 truncate font-sans text-[12px] uppercase text-[#71717B]" title={d.otherNames.join(", ")}>
+                      Also written as: {d.otherNames.join(", ")}
+                    </p>
+                  ) : null}
                 </div>
               </div>
               <div
