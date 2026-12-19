@@ -20,6 +20,7 @@ const SORTS = [
 const emptyFilters = { role: "ALL", team: "ALL", status: "ALL", mfa: "ALL", mobile: "ALL" };
 
 export function AccessUsersPage() {
+  const router = useRouter();
   const [query, setQuery] = useUrlSearch();
   const [filters, setFilters] = React.useState(emptyFilters);
   const [draft, setDraft] = React.useState(emptyFilters);
@@ -143,6 +144,8 @@ export function AccessUsersPage() {
         <DashboardDataTable
           embedded
           packed
+          onRowClick={(row) => router.push(`/settings/access-control/users/${row.id}`)}
+          rowHref={(row) => `/settings/access-control/users/${row.id}`}
           columns={userColumns({
             onReset: (row) => setResetUser(row),
             onDeactivate: (row) => { setReason(""); setDeactivateUser(row); },

@@ -323,6 +323,8 @@ export function CalibrationPage() {
           columns={columns}
           rows={sectionRows}
           getRowId={(row) => row.id}
+          onRowClick={(row) => router.push(`/fleet/calibration/${row.code}`)}
+          rowHref={(row) => `/fleet/calibration/${row.code}`}
           emptyMessage="No calibration records"
         />
       </div>

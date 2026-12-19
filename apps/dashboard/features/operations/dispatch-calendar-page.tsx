@@ -683,6 +683,8 @@ export function DispatchCalendarPage() {
               columns={acceptanceColumns}
               rows={acceptance}
               getRowId={(row) => row.id}
+              onRowClick={(row) => { if (row.workOrderId) router.push(`/operations/work-orders/${row.workOrderId}`); }}
+              rowHref={(row) => (row.workOrderId ? `/operations/work-orders/${row.workOrderId}` : undefined)}
               emptyMessage="No dispatch assignments in this range"
             />
           )}

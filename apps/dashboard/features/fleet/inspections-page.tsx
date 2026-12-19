@@ -477,6 +477,8 @@ export function InspectionsPage() {
             columns={columns}
             rows={rows}
             getRowId={(row) => row.id}
+            onRowClick={(row) => router.push(`/fleet/inspections/${row.id}`)}
+            rowHref={(row) => `/fleet/inspections/${row.id}`}
             selectable
             selectedIds={selectedIds}
             onSelectedIdsChange={setSelectedIds}

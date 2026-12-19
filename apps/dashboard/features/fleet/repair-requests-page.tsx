@@ -574,6 +574,8 @@ export function RepairRequestsPage() {
             columns={columns}
             rows={rows}
             getRowId={(row) => row.id}
+            onRowClick={(row) => router.push(`/fleet/repair-requests/${row.code}`)}
+            rowHref={(row) => `/fleet/repair-requests/${row.code}`}
             selectable
             selectedIds={selectedIds}
             onSelectedIdsChange={setSelectedIds}

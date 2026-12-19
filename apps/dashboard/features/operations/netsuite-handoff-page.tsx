@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   DashboardDataTable,
   DashboardPagination,
@@ -81,6 +82,7 @@ const SORT_KEYS: Record<string, (r: NetsuiteHandoffItem) => string | number> = {
 };
 
 export function NetsuiteHandoffPage() {
+  const router = useRouter();
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [items, setItems] = React.useState<NetsuiteHandoffItem[]>([]);
@@ -447,6 +449,8 @@ export function NetsuiteHandoffPage() {
         columns={columns}
         rows={filtered.slice((safePage - 1) * pageSize, safePage * pageSize)}
         getRowId={(r) => r.id}
+        onRowClick={(r) => router.push((r.stMissing ? `/operations/work-orders/${r.workOrderId}` : `/operations/sales-tickets/${r.id}`))}
+        rowHref={(r) => (r.stMissing ? `/operations/work-orders/${r.workOrderId}` : `/operations/sales-tickets/${r.id}`)}
       />
       <DashboardPagination
         page={safePage}

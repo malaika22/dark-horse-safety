@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   DashboardDataTable,
   type DashboardDataTableColumn,
@@ -84,6 +85,7 @@ const columns: DashboardDataTableColumn<SafetyFormListItem>[] = [
 ];
 
 export function SafetyFormsListPage() {
+  const router = useRouter();
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [items, setItems] = React.useState<SafetyFormListItem[]>([]);
@@ -115,6 +117,8 @@ export function SafetyFormsListPage() {
         columns={columns}
         rows={items}
         getRowId={(r) => r.id}
+        onRowClick={(r) => router.push(`/safety/forms/${r.id}`)}
+        rowHref={(r) => `/safety/forms/${r.id}`}
       />
     </div>
   );

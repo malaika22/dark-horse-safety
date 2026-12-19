@@ -25,7 +25,6 @@ import {
 } from "@dark-horse-safety/ui";
 import {
   crmApi,
-  type CrmHoursByPayCycle,
   type CrmOpsWorkOrderRow,
   type CrmWorkOrderOpsKpi,
 } from "@/lib/crm-api";
@@ -123,8 +122,6 @@ export function WorkOrdersPage() {
   const [loading, setLoading] = React.useState(true);
   const [reloadKey, setReloadKey] = React.useState(0);
   const [kpi, setKpi] = React.useState<CrmWorkOrderOpsKpi | null>(null);
-  const [selectedId, setSelectedId] = React.useState<string | null>(null);
-  const [hours, setHours] = React.useState<CrmHoursByPayCycle | null>(null);
   const [closeOpen, setCloseOpen] = React.useState(false);
   const [closeId, setCloseId] = React.useState<string | null>(null);
   const [cancelOpen, setCancelOpen] = React.useState(false);
@@ -184,7 +181,6 @@ export function WorkOrdersPage() {
         setRows(items);
         setTotal(listRes.data?.total ?? items.length);
         setKpi(kpiRes.data);
-        setSelectedId((prev) => prev ?? items[0]?.id ?? null);
       } catch (err) {
         if (!cancelled) {
           setRows([]);
@@ -212,24 +208,6 @@ export function WorkOrdersPage() {
     reloadKey,
   ]);
 
-  React.useEffect(() => {
-    if (!selectedId) {
-      setHours(null);
-      return;
-    }
-    let cancelled = false;
-    void (async () => {
-      try {
-        const res = await crmApi.getWorkOrderHoursByPayCycle(selectedId);
-        if (!cancelled) setHours(res.data);
-      } catch {
-        if (!cancelled) setHours(null);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedId]);
 
   const columns = React.useMemo<DashboardDataTableColumn<CrmOpsWorkOrderRow>[]>(
     () => [
@@ -547,7 +525,8 @@ export function WorkOrdersPage() {
               columns={columns}
               rows={rows}
               getRowId={(row) => row.id}
-              onRowClick={(row) => setSelectedId(row.id)}
+              onRowClick={(row) => router.push(`/operations/work-orders/${row.id}`)}
+              rowHref={(row) => `/operations/work-orders/${row.id}`}
             />
             <DashboardPagination
               page={page}
@@ -561,36 +540,6 @@ export function WorkOrdersPage() {
             />
           </>
         )}
-
-        {hours && selectedId ? (
-          <section className="rounded-lg border-[0.5px] border-[#27272A] bg-panel p-4 sm:p-5">
-            <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
-              Work Order Detail · Hours by Pay Cycle
-            </p>
-            <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
-              {rows.find((r) => r.id === selectedId)?.code ?? selectedId}
-            </p>
-            <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-[1fr_auto_1fr]">
-              {hours.cycles[0] ? (
-                <CycleBlock cycle={hours.cycles[0]} />
-              ) : (
-                <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                  No cycle data
-                </p>
-              )}
-              <div className="flex items-center justify-center">
-                <div className="rounded-md border-[0.5px] border-dashed border-[#27272A] px-2 py-8 font-sans text-[12px] uppercase text-[#71717B]">
-                  {hours.boundaryLabel}
-                </div>
-              </div>
-              {hours.cycles[1] ? (
-                <CycleBlock cycle={hours.cycles[1]} />
-              ) : (
-                <div />
-              )}
-            </div>
-          </section>
-        ) : null}
 
         <CloseRuleModal
           open={closeOpen}
@@ -609,40 +558,6 @@ export function WorkOrdersPage() {
   );
 }
 
-function CycleBlock({
-  cycle,
-}: {
-  cycle: CrmHoursByPayCycle["cycles"][number];
-}) {
-  return (
-    <div className="rounded-lg border-[0.5px] border-[#18181B] bg-[#161616] p-4">
-      <div className="flex items-center justify-between gap-2">
-        <p className="font-sans text-[12px] uppercase text-[#C8C8C8]">
-          {cycle.label}
-        </p>
-        <p className="font-sans text-[16px] font-[590] uppercase text-[#E4E4E7]">
-          {cycle.totalHours.toFixed(1)} HRS
-        </p>
-      </div>
-      <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#18181B]">
-        <div
-          className="h-full rounded-full bg-[#3D8B6E]"
-          style={{ width: `${Math.min(100, cycle.totalHours * 2)}%` }}
-        />
-      </div>
-      <ul className="mt-3 space-y-1">
-        {cycle.days.map((d, i) => (
-          <li
-            key={`${d.date}-${i}`}
-            className="font-sans text-[12px] uppercase text-[#71717B]"
-          >
-            {d.date} — {d.hours.toFixed(1)} HRS
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
 
 function toggleChip(values: string[], value: string) {
   return values.includes(value) ? values.filter((item) => item !== value) : [...values, value];
