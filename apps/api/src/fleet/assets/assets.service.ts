@@ -379,7 +379,7 @@ export class AssetsService {
     const stored = await this.readProfile(key);
     // Unknown codes used to render as a healthy, check-out-able asset.
     if (!row && !stored.name) throw new NotFoundException(`Asset ${key} not found`);
-    const [calibration, repair, snap, photos] = await Promise.all([
+    const [calibration, repair, snap, photos, rawProfile] = await Promise.all([
       this.prisma.fleetCalibration.findFirst({
         where: { assetCode: key, archivedAt: null },
         orderBy: { updatedAt: 'desc' },
@@ -390,7 +390,33 @@ export class AssetsService {
       }),
       loadFleetPlaces(this.prisma),
       linkedRecordPhotos(this.prisma, 'dhs_fleet_seed', key),
+      this.prisma.fleetAssetProfile.findUnique({ where: { assetCode: key }, select: { profile: true } }),
     ]);
+    // Handoff history kept in the asset profile: vehicle maintenance reports and the work orders the asset was used on.
+    const handoffProfile = (rawProfile?.profile ?? {}) as Record<string, unknown>;
+    const maintenance = (Array.isArray(handoffProfile.maintenance_history) ? handoffProfile.maintenance_history : [])
+      .map((entry) => (entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : {}))
+      .map((entry) => ({
+        date: typeof entry.date === 'string' ? entry.date.slice(0, 10) : '',
+        description: typeof entry.description === 'string' ? entry.description : '',
+        cost: typeof entry.cost === 'number' ? entry.cost : null,
+        mileage: typeof entry.mileage === 'number' && entry.mileage > 0 ? entry.mileage : null,
+        submittedBy: typeof entry.submitted_by === 'string' ? entry.submitted_by : '',
+        submission: typeof entry.submission_number === 'string' ? entry.submission_number : '',
+      }))
+      .sort((a, b) => b.date.localeCompare(a.date));
+    const linkedCodes = [
+      ...new Set((Array.isArray(handoffProfile.linked_work_orders) ? handoffProfile.linked_work_orders : []).filter((code): code is string => typeof code === 'string' && code.trim() !== '')),
+    ];
+    const linkedRows = linkedCodes.length
+      ? await this.prisma.workOrder.findMany({
+          where: { code: { in: linkedCodes } },
+          select: { id: true, code: true, serviceDate: true, customer: { select: { name: true } } },
+        })
+      : [];
+    const linkedWorkOrders = linkedRows
+      .map((wo) => ({ id: wo.id, code: wo.code, date: wo.serviceDate?.toISOString().slice(0, 10) ?? '', customer: wo.customer?.name ?? '' }))
+      .sort((a, b) => b.date.localeCompare(a.date));
     // GoCanvas file ids grow over time, so the highest ids are the latest photos.
     const fileId = (url: string) => Number(url.match(/(\d+)\.\w+$/)?.[1] ?? 0);
     const latestPhotos = [...photos].sort((a, b) => fileId(b.url) - fileId(a.url)).slice(0, 48);
@@ -464,6 +490,8 @@ export class AssetsService {
         record,
         photos: latestPhotos,
         photoTotal: photos.length,
+        maintenance,
+        linkedWorkOrders,
       },
     };
   }
