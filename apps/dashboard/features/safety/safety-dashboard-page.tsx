@@ -94,7 +94,7 @@ export function SafetyDashboardPage() {
       <section>
         <SectionHead title="Recordable safety record" href="/safety/incidents" action="View incidents" />
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard title="Days since last recordable" value={record.daysSince} tone={AMBER} meta={`Since ${record.since}`} />
+          <StatCard title="Days since last recordable" value={record.daysSince ?? "—"} tone={AMBER} meta={`Since ${record.since}`} />
           <div onMouseEnter={() => setFormula("trir")} onMouseLeave={() => setFormula(null)}>
             <StatCard title="TRIR" value={record.trir} meta={`${record.recordables} recordables · ${record.hours} · 12 mo`} />
           </div>

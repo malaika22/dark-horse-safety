@@ -724,3 +724,11 @@ export async function handoffFilingById(prisma: PrismaService, id: string): Prom
     return null;
   }
 }
+
+/** Recent filings across every form the handoff seeded (the same lists each template's Submissions tab shows). */
+export async function recentHandoffFilings(prisma: PrismaService) {
+  const lists = await Promise.all(
+    Object.keys(ROW_QUERIES).map(async (templateId) => ({ templateId, seed: await handoffFilingsFor(prisma, templateId) })),
+  );
+  return lists.flatMap(({ templateId, seed }) => (seed?.filings ?? []).map((filing) => ({ templateId, filing })));
+}

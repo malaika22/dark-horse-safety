@@ -6,17 +6,18 @@ import { DashboardBadge, DashboardModal, DashboardPanel, DashboardSelectField, D
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type CorrectiveAction } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
+import { useStaffNames } from "@/lib/use-staff-names";
 
-const VERIFIERS = ["C. HOLLIS (YOU)", "S. NGUYEN", "D. REED", "R. CROWFORD"];
 
 export function CorrectiveActionDetailPage() {
   const params = useParams<{ id: string }>();
+  const staff = useStaffNames();
   const search = useSearchParams();
   const router = useRouter();
   const [row, setRow] = React.useState<CorrectiveAction | null>(null);
   const [verifyOpen, setVerifyOpen] = React.useState(search.get("verify") === "1");
   const [verifier, setVerifier] = React.useState("");
-  const [note, setNote] = React.useState("CHECKED BUMP-TEST CERTIFICATE AND PHOTOS");
+  const [note, setNote] = React.useState("");
   const [warning, setWarning] = React.useState("");
 
   const load = React.useCallback(() => {
@@ -25,7 +26,13 @@ export function CorrectiveActionDetailPage() {
   }, [params.id]);
   React.useEffect(() => { load(); }, [load]);
 
-  const ownerBlocked = Boolean(verifier) && verifier.startsWith(row?.owner ?? "C. HOLLIS");
+  const [reassignOpen, setReassignOpen] = React.useState(search.get("reassign") === "1");
+  const [newOwner, setNewOwner] = React.useState("");
+  const ownerBlocked = Boolean(verifier) && Boolean(row?.owner) && verifier.startsWith(row?.owner ?? "");
+  const reassign = () => {
+    if (!row || !newOwner) return;
+    safetyRecordsApi.reassignAction(row.id, newOwner).then((res) => { setRow(res.data); setReassignOpen(false); }).catch((error) => toastApiError(error));
+  };
   const verify = () => {
     if (!row || !verifier || ownerBlocked) return;
     safetyRecordsApi.verifyAction(row.id, { verifier, note }).then((res) => {
@@ -38,7 +45,7 @@ export function CorrectiveActionDetailPage() {
   useSetHeaderActions(
     row ? (
       <div className="flex gap-2">
-        <DashboardToolbarButton onClick={() => safetyRecordsApi.reassignAction(row.id, "S. NGUYEN").then((res) => setRow(res.data)).catch((error) => toastApiError(error))}>Reassign</DashboardToolbarButton>
+        <DashboardToolbarButton onClick={() => setReassignOpen(true)}>Reassign</DashboardToolbarButton>
         <DashboardToolbarButton variant="primary" disabled={!verifier || ownerBlocked} onClick={verify}>Verify closure</DashboardToolbarButton>
       </div>
     ) : null,
@@ -91,7 +98,7 @@ export function CorrectiveActionDetailPage() {
             <h3 className="text-xs uppercase text-white">Verification · second person</h3>
             <div className="rounded-md border-[0.5px] border-[#6B5520] bg-[#3A3018] px-3 py-2 text-[12px] uppercase text-[#E6D7A2]">A corrective action closed by its owner is not verified. {row.owner} can't verify {row.id}</div>
             <p className="text-[12px] uppercase text-[#71717B]">Eligible: S. Nguyen · D. Reed · R. Crowford</p>
-            <DashboardSelectField label="Verifier" placeholder="CHOOSE VERIFIER" value={verifier} onChange={(event) => setVerifier(event.target.value)} options={VERIFIERS.filter((value) => !value.startsWith(row.owner)).map((value) => ({ value, label: value }))} />
+            <DashboardSelectField label="Verifier" placeholder="CHOOSE VERIFIER" value={verifier} onChange={(event) => setVerifier(event.target.value)} options={staff.filter((value) => !value.startsWith(row.owner)).map((value) => ({ value, label: value }))} />
             <div className="flex gap-2">
               <DashboardToolbarButton onClick={() => safetyRecordsApi.rejectAction(row.id).then((res) => setRow(res.data)).catch((error) => toastApiError(error))}>Reject</DashboardToolbarButton>
               <DashboardToolbarButton variant="primary" disabled={!verifier || ownerBlocked} onClick={verify}>Verify closure</DashboardToolbarButton>
@@ -118,11 +125,19 @@ export function CorrectiveActionDetailPage() {
         <p className="mb-3 text-[12px] uppercase text-[#71717B]">Verification needs a second person</p>
         <label className="text-[12px] uppercase text-[#71717B]">Owner</label>
         <p className="mb-3 rounded-md bg-[#18181B] px-3 py-2 text-sm text-white">{row.owner}</p>
-        <DashboardSelectField label="Verifier" value={verifier} onChange={(event) => setVerifier(event.target.value)} options={VERIFIERS.map((value) => ({ value, label: value }))} />
+        <DashboardSelectField label="Verifier" value={verifier} onChange={(event) => setVerifier(event.target.value)} options={staff.map((value) => ({ value, label: value }))} />
         {ownerBlocked || warning ? <div className="my-3 rounded-md border-[0.5px] border-[#6B3030] bg-[#3A1C1C] px-3 py-2 text-[12px] uppercase text-[#F3C7C7]">You own {row.id} · this wouldn't be verified. A corrective action closed by the person who owns it is not verified. Ask S. Nguyen, D. Reed or R. Crowford to verify.</div> : null}
         <label className="text-[12px] uppercase text-[#71717B]">Verification note</label>
         <textarea value={note} onChange={(event) => setNote(event.target.value)} className="mt-1 w-full rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 text-sm text-white" />
         <p className="mt-2 text-[12px] uppercase text-[#71717B]">On verification the closure date is set automatically and the effectiveness review is scheduled for 30 days later.</p>
+      </DashboardModal>
+      <DashboardModal
+        open={reassignOpen}
+        onClose={() => setReassignOpen(false)}
+        title={`REASSIGN · ${row.id}`}
+        footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setReassignOpen(false)}>Cancel</DashboardToolbarButton><DashboardToolbarButton variant="primary" disabled={!newOwner} onClick={reassign}>Reassign</DashboardToolbarButton></div>}
+      >
+        <DashboardSelectField label="New owner" placeholder="CHOOSE OWNER" value={newOwner} onChange={(event) => setNewOwner(event.target.value)} options={staff.filter((value) => value !== row.owner).map((value) => ({ value, label: value }))} />
       </DashboardModal>
     </div>
   );

@@ -281,33 +281,13 @@ export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
                       </tr>
                     </thead>
                     <tbody>
-                      {(preview.techTime.length
-                        ? preview.techTime
-                        : [
-                            {
-                              name: "T. WHITLOCK",
-                              date: "JUN 15",
-                              clockIn: "06:00",
-                              clockOut: "18:30",
-                              hours: 12.5,
-                              status: "APPROVED",
-                            },
-                            {
-                              name: "R. BRYANT",
-                              date: "JUN 15",
-                              clockIn: "06:15",
-                              clockOut: "18:00",
-                              hours: 11.75,
-                              status: "NEED_REVIEW",
-                            },
-                          ]
-                      ).map((t) => (
+                      {preview.techTime.map((t) => (
                         <tr key={t.name} className="border-b-[0.5px] border-[#27272A]">
                           <td className="py-2 font-sans text-[13px] uppercase text-[#E4E4E7]">
                             {t.name}
                           </td>
                           <td className="py-2 font-sans text-[13px] uppercase text-[#C8C8C8]">
-                            {t.date ?? "JUN 15"}
+                            {t.date ?? "—"}
                           </td>
                           <td className="py-2 font-sans text-[13px] text-[#C8C8C8]">
                             {t.clockIn ?? "—"}

@@ -1,0 +1,278 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { AccountStatus, CrmRecordStatus } from '@prisma/client';
+import { MailService } from '../../auth/mail.service';
+import { FLEET_TZ } from '../../fleet/common/fleet.util';
+import { PrismaService } from '../../prisma/prisma.service';
+import { BookClubDto, RemindDto, ReviewDto, WeeklyReportDto } from './accountability.dto';
+
+/** Reports are due at 6 PM yard time (EOD on the day, weekly on Friday, book club on the month's last day). */
+const DUE_HOUR = 18;
+const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+const FULL_MONTHS = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
+
+export type ReportStatus = 'SUBMITTED' | 'LATE' | 'MISSING' | 'UPCOMING';
+
+const dayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: FLEET_TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+const hourFormat = new Intl.DateTimeFormat('en-US', { timeZone: FLEET_TZ, hour: 'numeric', hourCycle: 'h23' });
+const timeFormat = new Intl.DateTimeFormat('en-US', { timeZone: FLEET_TZ, hour: 'numeric', minute: '2-digit' });
+const weekdayFormat = new Intl.DateTimeFormat('en-US', { timeZone: FLEET_TZ, weekday: 'short' });
+
+export const localDay = (date: Date) => dayFormat.format(date);
+const localHour = (date: Date) => Number(hourFormat.format(date)) % 24;
+
+/** Date-only values are stored at UTC midnight; anything else is a real moment read in yard time. */
+const storedDay = (date: Date) =>
+  date.getUTCHours() === 0 && date.getUTCMinutes() === 0 ? date.toISOString().slice(0, 10) : localDay(date);
+
+export function reportStatus(submittedAt: Date | null, dueDay: string, now: Date): ReportStatus {
+  if (submittedAt) {
+    const day = localDay(submittedAt);
+    return day < dueDay || (day === dueDay && localHour(submittedAt) < DUE_HOUR) ? 'SUBMITTED' : 'LATE';
+  }
+  const today = localDay(now);
+  return today > dueDay || (today === dueDay && localHour(now) >= DUE_HOUR) ? 'MISSING' : 'UPCOMING';
+}
+
+/** On time counts 1, late counts half; reports not due yet don't count. Null when nothing is due. */
+export function accountabilityScore(statuses: ReportStatus[]) {
+  const due = statuses.filter((status) => status !== 'UPCOMING');
+  if (!due.length) return null;
+  const points = due.reduce((sum, status) => sum + (status === 'SUBMITTED' ? 1 : status === 'LATE' ? 0.5 : 0), 0);
+  return Math.round((points / due.length) * 100);
+}
+
+const addDays = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+/** Monday to Friday of the week holding `day`. */
+export function workWeek(day: string) {
+  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
+  const monday = addDays(day, -((weekday + 6) % 7));
+  return [0, 1, 2, 3, 4].map((offset) => addDays(monday, offset));
+}
+const lastDayOfMonth = (month: string) => {
+  const [year, index] = month.split('-').map(Number);
+  return new Date(Date.UTC(year, index, 0)).toISOString().slice(0, 10);
+};
+const dayLabel = (day: string) => `${MONTHS[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(8, 10))}`;
+const monthLabel = (month: string) => `${FULL_MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
+const dateOnly = (day: string) => new Date(`${day}T00:00:00Z`);
+
+type Rep = { id: string; firstName: string | null; lastName: string | null; email: string | null };
+const repName = (rep: Rep) => {
+  const first = rep.firstName?.trim();
+  const last = rep.lastName?.trim();
+  if (first && last) return `${first[0]}. ${last}`.toUpperCase();
+  return (first || last || rep.email || '—').toUpperCase();
+};
+
+@Injectable()
+export class AccountabilityService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mail: MailService,
+  ) {}
+
+  /** Active users who sell: they own customers or have filed any rep report or sales activity. */
+  private reps() {
+    return this.prisma.user.findMany({
+      where: {
+        status: AccountStatus.ACTIVE,
+        OR: [
+          { customersOwned: { some: {} } },
+          { eodReports: { some: {} } },
+          { salesActivities: { some: {} } },
+          { weeklyReports: { some: {} } },
+          { bookClubEntries: { some: {} } },
+        ],
+      },
+      select: { id: true, firstName: true, lastName: true, email: true },
+      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+    });
+  }
+
+  async overview(anchor?: string) {
+    const now = new Date();
+    const today = localDay(now);
+    const days = workWeek(anchor && /^\d{4}-\d{2}-\d{2}$/.test(anchor) ? anchor : today);
+    const friday = days[4];
+    const month = friday.slice(0, 7);
+    const reps = await this.reps();
+    const ids = reps.map((rep) => rep.id);
+    const [eods, weeklies, books] = await Promise.all([
+      this.prisma.eodReport.findMany({
+        where: { repId: { in: ids }, reportDate: { gte: dateOnly(addDays(days[0], -1)), lt: dateOnly(addDays(friday, 2)) } },
+        select: { repId: true, reportDate: true, submittedAt: true, status: true },
+      }),
+      this.prisma.weeklyReport.findMany({ where: { repId: { in: ids }, weekEnding: dateOnly(friday) }, select: { repId: true, submittedAt: true } }),
+      this.prisma.bookClubSubmission.findMany({ where: { repId: { in: ids }, month: dateOnly(`${month}-01`) }, select: { repId: true, submittedAt: true } }),
+    ]);
+    const filed = new Map<string, Date | null>();
+    for (const row of eods) {
+      const done = row.status === CrmRecordStatus.SUBMITTED || row.status === CrmRecordStatus.COMPLETE;
+      filed.set(`${row.repId}|${storedDay(row.reportDate)}`, done ? (row.submittedAt ?? null) : null);
+    }
+    const attention: Array<{ repId: string; rep: string; kind: 'EOD' | 'WEEKLY' | 'MONTHLY'; label: string; status: ReportStatus }> = [];
+    const rows = reps.map((rep) => {
+      const name = repName(rep);
+      const daily = days.map((day) => {
+        const status = reportStatus(filed.get(`${rep.id}|${day}`) ?? null, day, now);
+        if (status === 'MISSING') attention.push({ repId: rep.id, rep: name, kind: 'EOD', label: dayLabel(day), status });
+        return { day, label: dayLabel(day), status };
+      });
+      const weekly = reportStatus(weeklies.find((row) => row.repId === rep.id)?.submittedAt ?? null, friday, now);
+      if (weekly === 'MISSING') attention.push({ repId: rep.id, rep: name, kind: 'WEEKLY', label: dayLabel(friday), status: weekly });
+      const monthly = reportStatus(books.find((row) => row.repId === rep.id)?.submittedAt ?? null, lastDayOfMonth(month), now);
+      if (monthly === 'MISSING') attention.push({ repId: rep.id, rep: name, kind: 'MONTHLY', label: monthLabel(month), status: monthly });
+      return { id: rep.id, name, daily, weekly, monthly, score: accountabilityScore([...daily.map((item) => item.status), weekly, monthly]) };
+    });
+    return {
+      data: {
+        week: { days, label: `${dayLabel(days[0])}–${Number(friday.slice(8, 10))}`, previous: addDays(days[0], -7), next: addDays(days[0], 7) },
+        month: monthLabel(month),
+        reps: rows,
+        attention,
+      },
+    };
+  }
+
+  async weekly(query: { q?: string; sort?: string }) {
+    const rows = await this.prisma.weeklyReport.findMany({
+      include: { rep: { select: { id: true, firstName: true, lastName: true, email: true } } },
+      orderBy: [{ weekEnding: query.sort === 'oldest' ? 'asc' : 'desc' }, { submittedAt: 'desc' }],
+      take: 500,
+    });
+    const items = rows.map((row) => {
+      const week = row.weekEnding.toISOString().slice(0, 10);
+      return {
+        id: row.id,
+        repId: row.repId,
+        rep: repName(row.rep),
+        weekEnding: week,
+        weekLabel: `${dayLabel(week)}, ${week.slice(0, 4)}`,
+        submittedLabel: `${weekdayFormat.format(row.submittedAt).toUpperCase()} ${timeFormat.format(row.submittedAt).replace(' ', '').toUpperCase()}`,
+        status: reportStatus(row.submittedAt, week, new Date()),
+        wins: row.wins,
+        issuesCount: row.issuesCount,
+        nextFocus: row.nextFocus,
+        pipelineCommentary: row.pipelineCommentary,
+        pipelineAreas: row.pipelineAreas,
+        reviewed: Boolean(row.reviewedAt),
+        reviewNote: row.reviewNote,
+      };
+    });
+    return { data: { items: this.search(items, query.q, (row) => [row.rep, row.weekLabel, row.wins, row.nextFocus]), attention: await this.missing('WEEKLY') } };
+  }
+
+  async monthly(query: { q?: string; sort?: string }) {
+    const rows = await this.prisma.bookClubSubmission.findMany({
+      include: { rep: { select: { id: true, firstName: true, lastName: true, email: true } } },
+      orderBy: [{ month: query.sort === 'oldest' ? 'asc' : 'desc' }, { submittedAt: 'desc' }],
+      take: 500,
+    });
+    const items = rows.map((row) => {
+      const month = row.month.toISOString().slice(0, 7);
+      return {
+        id: row.id,
+        repId: row.repId,
+        rep: repName(row.rep),
+        month,
+        monthLabel: monthLabel(month),
+        status: reportStatus(row.submittedAt, lastDayOfMonth(month), new Date()),
+        book: row.book,
+        rating: row.rating,
+        takeaway: row.takeaway,
+        reviewed: Boolean(row.reviewedAt),
+        reviewNote: row.reviewNote,
+      };
+    });
+    return { data: { items: this.search(items, query.q, (row) => [row.rep, row.monthLabel, row.book]), attention: await this.missing('MONTHLY') } };
+  }
+
+  /** This period's missing reports of one kind, from the overview. */
+  private async missing(kind: 'WEEKLY' | 'MONTHLY') {
+    const { data } = await this.overview();
+    return data.attention.filter((item) => item.kind === kind);
+  }
+
+  private search<T>(items: T[], q: string | undefined, fields: (row: T) => Array<string | null>) {
+    const needle = q?.trim().toLowerCase();
+    if (!needle) return items;
+    return items.filter((row) => fields(row).some((value) => value?.toLowerCase().includes(needle)));
+  }
+
+  async submitWeekly(dto: WeeklyReportDto, userId: string) {
+    const repId = dto.repId ?? userId;
+    const weekEnding = dateOnly(workWeek(dto.weekEnding ?? localDay(new Date()))[4]);
+    const data = {
+      wins: dto.wins.trim(),
+      issuesCount: dto.issuesCount ?? 0,
+      nextFocus: dto.nextFocus.trim(),
+      pipelineCommentary: dto.pipelineCommentary?.trim() || null,
+      pipelineAreas: dto.pipelineAreas?.trim() || null,
+    };
+    if (!data.wins || !data.nextFocus) throw new BadRequestException('Wins and next focus are required');
+    const row = await this.prisma.weeklyReport.upsert({
+      where: { repId_weekEnding: { repId, weekEnding } },
+      create: { repId, weekEnding, ...data },
+      update: data,
+    });
+    return { data: row };
+  }
+
+  async submitBook(dto: BookClubDto, userId: string) {
+    const repId = dto.repId ?? userId;
+    const month = dateOnly(`${dto.month ?? localDay(new Date()).slice(0, 7)}-01`);
+    const data = { book: dto.book.trim().toUpperCase(), rating: dto.rating, takeaway: dto.takeaway?.trim() || null };
+    if (!data.book) throw new BadRequestException('Book is required');
+    const row = await this.prisma.bookClubSubmission.upsert({
+      where: { repId_month: { repId, month } },
+      create: { repId, month, ...data },
+      update: data,
+    });
+    return { data: row };
+  }
+
+  async reviewWeekly(id: string, dto: ReviewDto, reviewer: string) {
+    if (!(await this.prisma.weeklyReport.findUnique({ where: { id }, select: { id: true } }))) throw new NotFoundException('Weekly report not found');
+    const row = await this.prisma.weeklyReport.update({ where: { id }, data: { reviewedAt: new Date(), reviewedBy: reviewer, reviewNote: dto.note?.trim() || null } });
+    return { data: row };
+  }
+
+  async reviewBook(id: string, dto: ReviewDto, reviewer: string) {
+    if (!(await this.prisma.bookClubSubmission.findUnique({ where: { id }, select: { id: true } }))) throw new NotFoundException('Book club entry not found');
+    const row = await this.prisma.bookClubSubmission.update({ where: { id }, data: { reviewedAt: new Date(), reviewedBy: reviewer, reviewNote: dto.note?.trim() || null } });
+    return { data: row };
+  }
+
+  /** Email each rep once, listing every report they were reminded about. */
+  async remind(dto: RemindDto) {
+    const byRep = new Map<string, string[]>();
+    for (const target of dto.targets) {
+      const what = target.kind === 'EOD' ? `EOD report${target.label ? ` · ${target.label}` : ''}` : target.kind === 'WEEKLY' ? `Weekly report${target.label ? ` · week ending ${target.label}` : ''}` : `Book club entry${target.label ? ` · ${target.label}` : ''}`;
+      byRep.set(target.repId, [...(byRep.get(target.repId) ?? []), what]);
+    }
+    const users = await this.prisma.user.findMany({ where: { id: { in: [...byRep.keys()] } }, select: { id: true, firstName: true, email: true } });
+    const message = dto.message?.trim() || "Your report is missing or late. Please submit it as soon as possible — reach out if you're blocked.";
+    const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    let sent = 0;
+    const skipped: string[] = [];
+    for (const user of users) {
+      const to = user.email?.trim();
+      if (!to) {
+        skipped.push(user.id);
+        continue;
+      }
+      const items = byRep.get(user.id) ?? [];
+      await this.mail.sendCrmEmail({
+        to,
+        subject: items.length === 1 ? `Reminder: ${items[0]}` : `Reminder: ${items.length} reports due`,
+        title: 'Report Reminder',
+        bodyHtml: `<p style="margin:0 0 16px;color:#d1d5db">Hi <strong style="color:#fff">${escape(user.firstName?.trim() || 'there')}</strong>,</p>
+          <p style="margin:0 0 16px;color:#d1d5db">${escape(message).replace(/\n/g, '<br/>')}</p>
+          <ul style="margin:0;color:#9ca3af;font-size:13px">${items.map((item) => `<li>${escape(item)}</li>`).join('')}</ul>`,
+        kind: 'crm-accountability-remind',
+      });
+      sent += 1;
+    }
+    return { data: { sent, skipped } };
+  }
+}

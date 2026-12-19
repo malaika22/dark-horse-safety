@@ -12,9 +12,11 @@ import {
 import { fleetApi, type FleetInspectionDetail } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { BrandLoader } from "@/features/loading/brand-loader";
+import { sessionDisplayName, useSession } from "@/features/app-shell/session-context";
 import { fleetBadgeTone } from "./fleet-ui";
 
 export function InspectionEditPage() {
+  const { user } = useSession();
   const params = useParams<{ id: string }>();
   const id = params?.id ?? "";
   const router = useRouter();
@@ -76,7 +78,7 @@ export function InspectionEditPage() {
         findingsSummary: findingsSummary.trim() || undefined,
         result: overrideResult || undefined,
         checklistItems,
-        editedBy: "R. CRAWFORD",
+        editedBy: sessionDisplayName(user),
       });
       toastSuccess(res.data.message);
       setSaveMessage(res.data.message || `${data.code} updated. The original submission stays on the record.`);

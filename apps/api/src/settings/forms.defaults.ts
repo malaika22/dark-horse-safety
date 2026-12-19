@@ -1,9 +1,9 @@
 export const FORM_LIBRARY_STAT = {
   id: 'default',
-  submissions: 412,
-  missingRequired: 12,
-  failedImports: 6,
-  pendingReview: 3,
+  submissions: 0,
+  missingRequired: 0,
+  failedImports: 0,
+  pendingReview: 0,
 };
 
 export const ON_CALL_RULES = {
@@ -32,42 +32,6 @@ export const FORM_TEMPLATES = [
   { name: 'CUSTOMER OWNED EQUIPMENT INSPECTION', category: 'FLEET & ASSETS', submissions: 52, sortOrder: 11 },
   { name: 'SALES TICKET', category: 'OPERATIONS', submissions: 11, sortOrder: 12 },
   { name: 'RIG INSPECTION', category: 'PURCHASING', submissions: 3, sortOrder: 13 },
-];
-
-const sub = (
-  submittedLabel: string,
-  formType: string,
-  formNumber: string,
-  customer: string,
-  submittedBy: string,
-  attachments: number,
-  review: string,
-  linked: string,
-  sortOrder: number,
-) => ({
-  submittedLabel,
-  formType,
-  formNumber,
-  weather: '2 / 4',
-  customer,
-  submittedBy,
-  attachments,
-  review,
-  source: 'GOCANVAS',
-  linked,
-  sortOrder,
-});
-
-export const FORM_SUBMISSIONS = [
-  sub('JUN 12 · 07:12', 'JOB SAFETY ANALYSIS', 'JSA-7710', 'PERMIAN BASIN SPRABERRY 31-4H', 'T. WHITLOCK', 2, 'APPROVED', 'COMPLIANCE', 1),
-  sub('JUN 12 · 07:12', 'SALES TICKET', 'ST-88119', 'PERMIAN BASIN RESOURCES', 'J. MARTINEZ', 1, 'NEEDS CORRECTION', 'BILLING', 2),
-  sub('JUN 11 · 18:22', 'PERMIT TO WORK', 'PTW-5521', 'DEVON ENERGY MIDLAND PAD 7', 'J. MARTINEZ', 3, 'WO MISMATCH', 'COMPLIANCE', 3),
-  sub('JUN 11 · 15:05', 'AIR QUALITY TESTING REPORT', 'AQR-3391', 'PERMIAN BASIN SPRABERRY 31-4H', 'R. SALINAS', 1, 'PENDING REVIEW', 'COMPLIANCE', 4),
-  sub('JUN 10 · 16:50', 'CALIBRATION REPORT', 'CAL-1180', 'DIAMONDBACK E&PT', 'R. SALINAS', 2, 'REJECTED', 'ASSETS', 5),
-  sub('JUN 10 · 14:22', 'BBS STOP CARD', 'BBS-2204', 'CONOCOPHILLIPS EDDY 9-31', 'M. PATEL', 1, 'APPROVED', 'EMPLOYEES', 6),
-  sub('JUN 9 · 08:10', 'CUSTOMER OWNED EQUIPMENT INSPECTION', 'COEI-0088', 'CONOCOPHILLIPS EDDY 9-31', 'R. BRYANT', 3, 'APPROVED', 'ASSETS', 7),
-  sub('JUN 6 · 11:20', 'NOISE EXPOSURE MONITORING', 'NEM-0211', 'PIONEER NATURAL RESOURCES', 'L. ORTEGA', 0, 'MISSING LINK', 'COMPLIANCE', 8),
-  sub('JUN 5 · 09:40', 'FIT TESTING FORM', 'FT-1044', 'MIDLAND YARD', 'C. HOLLIS', 1, 'REJECTED', 'EMPLOYEES', 9),
 ];
 
 const rule = (

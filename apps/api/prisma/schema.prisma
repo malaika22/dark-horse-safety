@@ -59,6 +59,8 @@ model User {
   formRulesOwned      FormRule[]           @relation("FormRuleOwner")
   routeRulesOwned     RouteRule[]          @relation("RouteRuleOwner")
   eodReports          EodReport[]          @relation("EodReportRep")
+  weeklyReports       WeeklyReport[]       @relation("WeeklyReportRep")
+  bookClubEntries     BookClubSubmission[] @relation("BookClubRep")
   salesActivities     SalesActivity[]      @relation("SalesActivityRep")
   expenses            Expense[]            @relation("ExpenseRep")
   cardReconciliations CardReconciliation[] @relation("CardReconCardholder")
@@ -733,6 +735,50 @@ model EodActivityLine {
 }
 
 // ─── Sales Activity ──────────────────────────────────────────────────────────
+
+/// A rep's weekly report: what went well, what got stuck, and what comes next.
+model WeeklyReport {
+  id                 String    @id @default(uuid())
+  repId              String
+  rep                User      @relation("WeeklyReportRep", fields: [repId], references: [id], onDelete: Cascade)
+  /// The Friday the week ends on.
+  weekEnding         DateTime  @db.Date
+  wins               String
+  issuesCount        Int       @default(0)
+  nextFocus          String
+  pipelineCommentary String?
+  pipelineAreas      String?
+  submittedAt        DateTime  @default(now())
+  reviewedAt         DateTime?
+  reviewedBy         String?
+  reviewNote         String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@unique([repId, weekEnding])
+  @@index([weekEnding])
+}
+
+/// A rep's monthly book club entry.
+model BookClubSubmission {
+  id          String    @id @default(uuid())
+  repId       String
+  rep         User      @relation("BookClubRep", fields: [repId], references: [id], onDelete: Cascade)
+  /// First day of the month the entry is for.
+  month       DateTime  @db.Date
+  book        String
+  rating      Int
+  takeaway    String?
+  submittedAt DateTime  @default(now())
+  reviewedAt  DateTime?
+  reviewedBy  String?
+  reviewNote  String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([repId, month])
+  @@index([month])
+}
 
 model SalesActivity {
   id           String             @id @default(uuid())

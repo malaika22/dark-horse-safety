@@ -5,6 +5,7 @@ import { CardReconciliationsModule } from './card-reconciliations/card-reconcili
 import { ContactsModule } from './contacts/contacts.module';
 import { CustomersModule } from './customers/customers.module';
 import { DashboardModule } from './dashboard/dashboard.module';
+import { AccountabilityModule } from './accountability/accountability.module';
 import { EodReportsModule } from './eod-reports/eod-reports.module';
 import { ExpensesModule } from './expenses/expenses.module';
 import { PaymentCardsModule } from './payment-cards/payment-cards.module';
@@ -36,6 +37,7 @@ import { WorkOrdersModule } from './work-orders/work-orders.module';
     FormRulesModule,
     RouteRulesModule,
     EodReportsModule,
+    AccountabilityModule,
     ExpensesModule,
     PaymentCardsModule,
     CardReconciliationsModule,

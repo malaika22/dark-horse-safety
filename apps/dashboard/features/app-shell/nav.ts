@@ -71,6 +71,7 @@ export const APP_NAV: NavItem[] = [
       { id: "crm-dashboard", label: "CRM Dashboard", href: "/crm" },
       { id: "crm-customers", label: "Customers", href: "/crm/accounts" },
       { id: "sales-eod", label: "EOD Reports", href: "/crm/eod-reports" },
+      { id: "sales-accountability", label: "Accountability", href: "/crm/accountability" },
       { id: "sales-activity", label: "Sales", href: "/crm/sales" },
       { id: "crm-contacts", label: "Contacts", href: "/crm/contacts" },
       {

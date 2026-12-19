@@ -222,23 +222,23 @@ export class SafetyRecordsController {
   }
 
   @Get('policies/:id/acknowledgements')
-  acknowledgements(@Query() query: Record<string, string | undefined>) {
-    return { data: this.ops.acknowledgements(query) };
+  acknowledgements(@Param('id') id: string, @Query() query: Record<string, string | undefined>) {
+    return { data: this.ops.acknowledgements(this.service.policy(id), query) };
   }
 
   @Post('policies/:id/reminders')
-  remind() {
-    return { data: this.ops.remind() };
+  remind(@Param('id') id: string) {
+    return { data: this.ops.remind(this.service.policy(id).code) };
   }
 
   @Get('incidents/:id/root-cause')
-  root() {
-    return { data: this.ops.rootCause() };
+  root(@Param('id') id: string) {
+    return { data: this.ops.rootCause(id) };
   }
 
   @Post('incidents/:id/root-cause')
-  saveRoot(@Body() body: { statement?: string; whys?: Array<{ q: string; a: string }>; complete?: boolean }) {
-    return { data: this.ops.saveRoot(body) };
+  saveRoot(@Param('id') id: string, @Body() body: { statement?: string; whys?: Array<{ q: string; a: string }>; complete?: boolean }) {
+    return { data: this.ops.saveRoot(id, body) };
   }
 
   @Post('incidents/:id/notes')

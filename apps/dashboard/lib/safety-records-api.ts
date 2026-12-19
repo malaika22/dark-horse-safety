@@ -211,7 +211,7 @@ export const safetyRecordsApi = {
     return api.post<ApiData<ComplianceDoc>>(`/safety/compliance-documents/${id}/resolve`, {});
   },
   incidents(params?: Record<string, string | undefined>) {
-    return api.get<ApiData<{ summary: IncidentSummary; items: IncidentRecord[]; total: number; drafts: number }>>(
+    return api.get<ApiData<{ summary: IncidentSummary; items: IncidentRecord[]; total: number; drafts: number; employees: string[] }>>(
       `/safety/incidents${q(params)}`,
     );
   },
@@ -401,7 +401,7 @@ export const safetyRecordsApi = {
     return api.post<ApiData<{ incidentId: string; notes: string[] }>>(`/safety/incidents/${id}/notes`, { note });
   },
   permits(params?: Record<string, string | undefined>) {
-    return api.get<ApiData<{ summary: PermitSummary; items: PermitRecord[]; total: number }>>(`/safety/permits${q(params)}`);
+    return api.get<ApiData<{ summary: PermitSummary; items: PermitRecord[]; total: number; customers: string[]; reviewers: string[] }>>(`/safety/permits${q(params)}`);
   },
   permit(id: string) {
     return api.get<ApiData<PermitDetail>>(`/safety/permits/${id}`);
@@ -639,6 +639,8 @@ export type ToolboxTalk = {
 };
 
 export type TalkSummary = {
+  meetings: number;
+  missingMeta: string;
   month: number;
   rate: number;
   signed: number;
@@ -754,7 +756,6 @@ export type ReportDocument = {
   rows: Array<{ cells: Array<{ text: string; tone?: string }>; tone?: string }>;
   footnote?: string;
   source: string;
-  layout?: "table" | "osha300" | "osha300a";
 };
 
 export type ReportFailure = {
@@ -782,7 +783,7 @@ export type ReportCatalogue = {
 
 export type SafetyDashboard = {
   blocked: Array<{ name: string; truck: string; reason: string }>;
-  record: { daysSince: number; since: string; trir: number; recordables: number; hours: string; dart: number; dartCases: number };
+  record: { daysSince: number | null; since: string; trir: number; recordables: number; hours: string; dart: number; dartCases: number };
   incidents: { logged: number; investigating: number; recordable: number; closed: number };
   leading: { bbs: string; inspections: string; training: string; jsaRejected: number };
   behaviours: Array<{ name: string; open: number; state: string }>;

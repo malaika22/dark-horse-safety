@@ -48,6 +48,7 @@ export function IncidentsPage() {
   const [direction, setDirection] = React.useState<DashboardSortDirection>("desc");
   const [chip, setChip] = React.useState("");
   const [rows, setRows] = React.useState<IncidentRecord[]>([]);
+  const [employees, setEmployees] = React.useState<string[]>([]);
   const [summary, setSummary] = React.useState({ open: 0, nearMiss: 0, recordable: 0, daysSince: 0, overdue: 0, openMeta: "", nearMissMeta: "", recordableMeta: "", daysMeta: "", overdueMeta: "" });
   const [drafts, setDrafts] = React.useState(0);
   const [logOpen, setLogOpen] = React.useState(false);
@@ -80,6 +81,7 @@ export function IncidentsPage() {
         setRows(res.data.items);
         setSummary(res.data.summary);
         setDrafts(res.data.drafts);
+        setEmployees(res.data.employees ?? []);
       })
       .catch((error) => toastApiError(error));
   }, [query, sort, chip, applied, refresh]);
@@ -150,7 +152,7 @@ export function IncidentsPage() {
           <DashboardSelectField label="SEVERITY" value={draft.severity} onChange={(event) => setDraft({ ...draft, severity: event.target.value })} hint="Low · medium · high · critical." options={["", "LOW", "MEDIUM", "HIGH", "CRITICAL"].map((item) => ({ value: item, label: item || "ALL SEVERITIES" }))} />
           <DashboardSelectField label="OSHA RECORDABLE" value={draft.osha} onChange={(event) => setDraft({ ...draft, osha: event.target.value })} options={[{ value: "", label: "YES OR NO" }, { value: "yes", label: "YES" }, { value: "no", label: "NO" }]} />
           <DashboardSelectField label="STATUS" value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value })} hint="Open · under investigation · closed." options={["", "OPEN", "INVESTIGATING", "CLOSED"].map((item) => ({ value: item, label: item || "ANY STATUS" }))} />
-          <DashboardSelectField label="EMPLOYEE" value={draft.employee} onChange={(event) => setDraft({ ...draft, employee: event.target.value })} options={["", "D. REED", "J. MARTINEZ", "S. NGUYEN"].map((item) => ({ value: item, label: item || "ALL EMPLOYEES" }))} />
+          <DashboardSelectField label="EMPLOYEE" value={draft.employee} onChange={(event) => setDraft({ ...draft, employee: event.target.value })} options={["", ...employees].map((item) => ({ value: item, label: item || "ALL EMPLOYEES" }))} />
           <DashboardSelectField label="LOCATION" value="" onChange={() => undefined} options={[{ value: "", label: "ALL LOCATIONS" }]} hint="Wells and pads from the incident log." />
           <DashboardToggle label="LOST TIME?" checked={draft.lostTime} onCheckedChange={(checked) => setDraft({ ...draft, lostTime: checked })} />
           <DashboardToggle label="HAS OPEN CORRECTIVE ACTIONS?" checked={draft.openActions} onCheckedChange={(checked) => setDraft({ ...draft, openActions: checked })} />

@@ -66,8 +66,6 @@ export function ReportDocumentPage() {
           {doc.aside ? <p className="ml-auto max-w-xs rounded-md border-[0.5px] border-[#6B5520] bg-[#3A3018] px-3 py-2 text-[12px] uppercase text-[#E6D7A2]">{doc.aside}</p> : null}
         </div>
         {doc.notice ? <p className="mt-4 rounded-md border-[0.5px] border-[#6B5520] bg-[#3A3018] px-3 py-2 text-[12px] uppercase text-[#E6D7A2]">{doc.notice}</p> : null}
-        {doc.layout === "osha300" ? <Osha300 empty={doc.kpis[0]?.value === "0"} /> : null}
-        {doc.layout === "osha300a" ? <Osha300A /> : null}
         {doc.columns.length ? (
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-xs uppercase">
@@ -90,42 +88,6 @@ export function ReportDocumentPage() {
         <p className="mt-4 text-[12px] uppercase text-[#71717B]">{doc.source}</p>
         <p className="text-[12px] uppercase text-[#71717B]">Confidential · Dark Horse Display · page 1 of 1</p>
       </section>
-    </div>
-  );
-}
-
-function Osha300({ empty }: { empty: boolean }) {
-  const rows = empty ? [] : [
-    ["2026-001", "K. Osei", "Field technician", "01/22", "Wolfcamp 9-7H", "Forearm laceration from a strapping band; 4 stitches", "", "", "", "✓", "0", "0", "1"],
-    ["2026-002", "A. Cook", "Field technician", "03/18", "Avalon 3-3H", "Back strain lifting a 90 lb valve", "", "", "", "✓", "0", "0", "1"],
-    ["2026-003", "E. Watson", "Field technician", "06/06", "Leonard 2-8H", "Fingertip amputation, right index finger", "✓", "", "", "", "5", "0", "1"],
-    ["2026-004", "R. Salinas", "Field technician", "06/10", "Bone Spring 8-2H", "Left hand crushed between flange and chain sling", "✓", "", "", "", "2", "3", "1"],
-  ];
-  return (
-    <div className="mt-4 overflow-x-auto text-[12px] uppercase text-white">
-      <p className="mb-2 text-sm">OSHA's Form 300 · Log of Work-Related Injuries and Illnesses · 2026 · Dark Horse Display · Midland, TX</p>
-      <table className="w-full border-[0.5px] border-[#18181B]">
-        <tbody>
-          {rows.map((line) => <tr key={line[0]}>{line.map((cell, index) => <td key={index} className="border-[0.5px] border-[#18181B] px-2 py-1">{cell}</td>)}</tr>)}
-          {empty ? <tr><td colSpan={8} className="px-2 py-3 text-[#E6D7A2]">No recordable incidents for this establishment this year.</td></tr> : null}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function Osha300A() {
-  return (
-    <div className="mt-4 space-y-3 text-xs uppercase text-white">
-      <p>Posted Feb 1 – Apr 30, 2026 · OSHA's Form 300A</p>
-      <div className="grid gap-3 md:grid-cols-3">
-        <p>Total number of deaths · 0<br />Cases with days away · 1<br />Cases with job transfer · 0<br />Other recordable cases · 2</p>
-        <p>Total days away from work · 4<br />Total days of job transfer or restriction · 0</p>
-        <p>Injuries · 3<br />Skin disorders · 0<br />Respiratory · 0<br />Poisonings · 0<br />Hearing loss · 0<br />All other illnesses · 0</p>
-      </div>
-      <p>Establishment · Dark Horse Display · 2901 W Industrial Ave · Midland, TX 79701 · NAICS 213112</p>
-      <p>Annual average employees · 14 · Total hours worked · 19,240 · from payroll</p>
-      <p>Certified by R. Crowford · CEO · (432) 555-0100 · Jan 30, 2026</p>
     </div>
   );
 }

@@ -1,23 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import {
-  BBS_SUMMARY,
-  BbsRecord,
-  COMPLIANCE_SUMMARY,
-  ComplianceDoc,
-  INCIDENT_SUMMARY,
-  IncidentRecord,
-  bbsSeed,
-  complianceSeed,
-  incidentSeed,
-} from './safety-records.data';
-import {
-  OSHA_COMPANY,
-  POLICY_SUMMARY,
-  SafetyPolicy,
-  type OshaCase,
-  oshaSeed,
-  policySeed,
-} from './safety-library.data';
+import { BbsRecord, ComplianceDoc, IncidentRecord } from './safety-records.data';
+import { SafetyPolicy, oshaCompanyDefaults, type OshaCase, type OshaCompany } from './safety-library.data';
 import { handoffIncidents, handoffObservations } from './handoff-safety.loader';
 import { registerArray, registerMap } from './safety-store';
 import { dayLabel, isoDate, nextId, required, stamp, today } from './safety-input';
@@ -54,32 +37,28 @@ export type IncidentReportBody = {
   actions?: Array<{ text?: string; owner?: string; due?: string }>;
 };
 
-let documents = complianceSeed();
-let incidents = [...incidentSeed(), ...handoffIncidents()];
-let observations = [...bbsSeed(), ...handoffObservations()];
-let policies = policySeed();
-let oshaCases = oshaSeed();
-let liveIncidents = false;
-let liveObservations = false;
-let liveDocuments = false;
+let documents: ComplianceDoc[] = [];
+let incidents = handoffIncidents();
+let observations = handoffObservations();
+let policies: SafetyPolicy[] = [];
+let oshaCases: OshaCase[] = [];
+let oshaCompany: OshaCompany = oshaCompanyDefaults();
 
 export function applyLiveSafetyRecords(next: {
   incidents?: IncidentRecord[];
   observations?: BbsRecord[];
   documents?: ComplianceDoc[];
+  company?: Partial<OshaCompany>;
 }) {
-  if (next.incidents?.length) {
-    incidents = next.incidents;
-    liveIncidents = true;
-  }
-  if (next.observations?.length) {
-    observations = next.observations;
-    liveObservations = true;
-  }
-  if (next.documents?.length) {
-    documents = next.documents;
-    liveDocuments = true;
-  }
+  if (next.incidents?.length) incidents = next.incidents;
+  if (next.observations?.length) observations = next.observations;
+  if (next.documents?.length) documents = next.documents;
+  if (next.company) oshaCompany = { ...oshaCompany, ...next.company };
+}
+
+/** Incidents as the safety dashboard counts them. */
+export function safetyIncidents() {
+  return incidents;
 }
 
 registerArray('compliance-document', () => documents, (rows) => (documents = rows));
@@ -123,8 +102,7 @@ export class SafetyRecordsService {
       if (sort === 'customer') return a.customer.localeCompare(b.customer);
       return (a.expiresOn ?? '9999-99-99').localeCompare(b.expiresOn ?? '9999-99-99');
     });
-    const summary = liveDocuments
-      ? {
+    const summary = {
           submittedPct: documents.length ? 100 : 0,
           required: documents.length,
           requiredMeta: 'FROM THE HANDOFF AND MOBILE FORMS',
@@ -136,8 +114,7 @@ export class SafetyRecordsService {
           expiredMeta: 'EXPIRY NOT ON THE FORM',
           mismatch: documents.filter((row) => row.mismatch).length,
           mismatchMeta: 'WO MISMATCH',
-        }
-      : COMPLIANCE_SUMMARY;
+        };
     const total = items.length;
     return {
       summary,
@@ -219,8 +196,7 @@ export class SafetyRecordsService {
       if (sort === 'overdue') return Number(b.overdue) - Number(a.overdue);
       return b.date.localeCompare(a.date);
     });
-    const summary = liveIncidents
-      ? {
+    const summary = {
           open: incidents.filter((row) => row.open).length,
           openMeta: 'RECORDED ON THE SOURCE FORM',
           nearMiss: incidents.filter((row) => row.nearMiss).length,
@@ -231,9 +207,9 @@ export class SafetyRecordsService {
           daysMeta: 'NO OSHA RECORDABLE DATE',
           overdue: incidents.filter((row) => row.overdue).length,
           overdueMeta: 'PAST DUE',
-        }
-      : INCIDENT_SUMMARY;
-    return { summary, items, total: items.length, drafts: incidents.filter((row) => row.status === 'DRAFT').length, ids: incidents.map((row) => row.id) };
+        };
+    const employees = [...new Set(incidents.map((row) => row.investigator).filter((name) => name && name !== '—'))].sort();
+    return { summary, items, total: items.length, drafts: incidents.filter((row) => row.status === 'DRAFT').length, ids: incidents.map((row) => row.id), employees };
   }
 
   incident(id: string) {
@@ -406,8 +382,7 @@ export class SafetyRecordsService {
       return b.date.localeCompare(a.date);
     });
     const atRisk = observations.filter((row) => row.atRisk);
-    const summary = liveObservations
-      ? {
+    const summary = {
           thisWeek: observations.length,
           thisWeekMeta: 'FROM THE HANDOFF',
           safe: observations.filter((row) => !row.atRisk).length,
@@ -418,8 +393,7 @@ export class SafetyRecordsService {
           retrainsMeta: 'RETRAIN NOT ON THE CARD',
           closed: observations.filter((row) => row.closed).length,
           closedMeta: 'NO FOLLOW-UP NEEDED',
-        }
-      : BBS_SUMMARY;
+        };
     const total = items.length;
     return { summary, items: items.slice(0, 100), total };
   }
@@ -440,13 +414,8 @@ export class SafetyRecordsService {
     row.retrain = type === 'RETRAIN';
     row.closed = type === 'NONE';
     row.followStatus = type === 'NONE' ? 'CLOSED' : 'OPEN';
-    if (type === 'RETRAIN' && !row.linked.some((item) => item.label.startsWith('TRN-'))) {
-      row.follow.note = `TRAINING ASSIGNMENT CREATED — TRN-0041 · DUE ${row.follow.dueDate}. LINE OF FIRE REFRESHER FOR ${row.technician}. LINKED BACK TO ${row.id}.`;
-      row.linked.push({
-        label: 'TRN-0041 · LINE OF FIRE REFRESHER',
-        meta: `TRAINING ASSIGNMENT · ${row.technician} · DUE ${row.follow.dueDate}`,
-        badge: 'ASSIGNED',
-      });
+    if (type === 'RETRAIN') {
+      row.follow.note = `RETRAINING REQUESTED FOR ${row.technician} · DUE ${row.follow.dueDate || '—'}. RECORD THE TRAINING IN HR › TRAINING.`;
     }
     if (type === 'NONE') row.follow.note = 'NO FOLLOW-UP NEEDED';
     return row;
@@ -474,8 +443,19 @@ export class SafetyRecordsService {
       if (sort === 'effective') return b.effectiveOn.localeCompare(a.effectiveOn);
       return a.acknowledged / a.required - b.acknowledged / b.required;
     });
+    const active = policies.filter((row) => row.status === 'ACTIVE');
+    const pending = policies.filter((row) => row.pendingAck);
+    const month = today().slice(0, 7);
+    const updated = policies.filter((row) => row.revisedOn.startsWith(month));
     return {
-      summary: POLICY_SUMMARY,
+      summary: {
+        active: active.length,
+        activeMeta: `ACROSS ${new Set(active.map((row) => row.category)).size} CATEGORIES`,
+        pending: pending.length,
+        pendingMeta: `${pending.reduce((sum, row) => sum + Math.max(0, row.required - row.acknowledged), 0)} SIGN-OFFS OUTSTANDING`,
+        updated: updated.length,
+        updatedMeta: updated[0] ? `${updated[0].name} · ${updated[0].lastRevised}` : '—',
+      },
       items,
       total: items.length,
       filters: {
@@ -528,7 +508,8 @@ export class SafetyRecordsService {
   }
 
   osha(query: Record<string, string | undefined>) {
-    const year = Number(query.year || 2026);
+    const thisYear = new Date().getFullYear();
+    const year = Number(query.year || thisYear);
     const q = text(query.q);
     let items = oshaCases.filter((row) => row.year === year);
     items = items.filter((row) => {
@@ -547,20 +528,23 @@ export class SafetyRecordsService {
     const yearRows = oshaCases.filter((row) => row.year === year);
     const recordables = yearRows.length;
     const daysAwayCases = yearRows.filter((row) => row.classification === 'DAYS AWAY').length;
-    const hours = OSHA_COMPANY.hoursRolling;
+    const hours = oshaCompany.hoursRolling;
+    const rate = (cases: number) => (cases && hours ? Math.round(((cases * 200000) / hours) * 10) / 10 : 0);
+    const lastIncident = incidents.find((row) => row.id === yearRows[0]?.incidentId);
+    const lastDate = lastIncident ? Date.parse(lastIncident.detail.when) : NaN;
     return {
       year,
-      years: [2026, 2025, 2024, 2023, 2022],
+      years: [0, 1, 2, 3, 4].map((back) => thisYear - back),
       items,
       summary: {
-        trir: recordables ? Math.round((recordables * 200000 / hours) * 10) / 10 : 0,
-        dart: daysAwayCases ? Math.round((daysAwayCases * 200000 / hours) * 10) / 10 : 0,
+        trir: rate(recordables),
+        dart: rate(daysAwayCases),
         recordables,
         daysAwayCases,
-        daysSince: recordables ? 3 : null,
+        daysSince: Number.isNaN(lastDate) ? null : Math.max(0, Math.floor((Date.now() - lastDate) / 86400000)),
         lastCase: yearRows[0] ? `${yearRows[0].incidentId} · ${yearRows[0].date}` : null,
         hours,
-        formula: `TRIR = (RECORDABLES × 200,000) ÷ HOURS WORKED\n${recordables} × 200,000 ÷ ${hours.toLocaleString('en-US')} H = ${recordables ? (recordables * 200000 / hours).toFixed(1) : '0'}\nDART = (DAYS-AWAY, RESTRICTED OR TRANSFER CASES × 200,000) ÷ HOURS WORKED\n${daysAwayCases} × 200,000 ÷ ${hours.toLocaleString('en-US')} H = ${daysAwayCases ? (daysAwayCases * 200000 / hours).toFixed(1) : '0'}\nHOURS WORKED · ROLLING 12 MONTHS · FROM PAYROLL REVIEW`,
+        formula: `TRIR = (RECORDABLES × 200,000) ÷ HOURS WORKED\n${recordables} × 200,000 ÷ ${hours.toLocaleString('en-US')} H = ${rate(recordables)}\nDART = (DAYS-AWAY, RESTRICTED OR TRANSFER CASES × 200,000) ÷ HOURS WORKED\n${daysAwayCases} × 200,000 ÷ ${hours.toLocaleString('en-US')} H = ${rate(daysAwayCases)}\nHOURS WORKED · ROLLING 12 MONTHS · FROM PAYROLL REVIEW`,
         chips: {
           daysAway: yearRows.filter((row) => row.classification === 'DAYS AWAY').length,
           other: yearRows.filter((row) => row.classification === 'OTHER RECORDABLE').length,
@@ -568,7 +552,7 @@ export class SafetyRecordsService {
           privacy: yearRows.filter((row) => row.privacy).length,
         },
       },
-      company: OSHA_COMPANY,
+      company: oshaCompany,
       certification: certifications[year] ?? null,
       // Recordable incidents not yet on the log, for "Add case from incident".
       eligibleIncidents: incidents

@@ -4,6 +4,7 @@ import * as React from "react";
 import { useParams } from "next/navigation";
 import { DashboardBadge, DashboardMenuPopover, DashboardPanel, DashboardSelectField, DashboardToolbarButton, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
+import { useStaffNames } from "@/lib/use-staff-names";
 import { safetyRecordsApi, type BbsRecord } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
 
@@ -15,6 +16,7 @@ function resultTone(result: string): DashboardBadgeVariant {
 
 export function BbsDetailPage() {
   const params = useParams<{ id: string }>();
+  const staff = useStaffNames();
   const [row, setRow] = React.useState<BbsRecord | null>(null);
   const [more, setMore] = React.useState(false);
   const moreRef = React.useRef<HTMLButtonElement>(null);
@@ -28,7 +30,7 @@ export function BbsDetailPage() {
 
   function follow(type: BbsRecord["follow"]["type"]) {
     if (!row) return;
-    safetyRecordsApi.followUp(row.id, { type, assignedTo: row.follow.assignedTo || "S. NGUYEN", dueDate: row.follow.dueDate || "JUN 20, 2026" }).then((res) => setRow(res.data)).catch((error) => toastApiError(error));
+    safetyRecordsApi.followUp(row.id, { type, assignedTo: row.follow.assignedTo || "", dueDate: row.follow.dueDate || new Date(Date.now() + 7 * 86400000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }).toUpperCase() }).then((res) => setRow(res.data)).catch((error) => toastApiError(error));
   }
 
   useSetHeaderActions(
@@ -103,7 +105,7 @@ export function BbsDetailPage() {
                 <button key={type} type="button" onClick={() => follow(type)} className={`rounded-md px-2 py-1 text-[12px] uppercase ${row.follow.type === type ? "bg-white text-black" : "bg-[#18181B] text-white"}`}>{type}</button>
               ))}
             </div>
-            <DashboardSelectField label="ASSIGNED TO" value={row.follow.assignedTo} onChange={(event) => setRow({ ...row, follow: { ...row.follow, assignedTo: event.target.value } })} options={["S. NGUYEN", "D. REED", "J. MARTINEZ"].map((name) => ({ value: name, label: name }))} />
+            <DashboardSelectField label="ASSIGNED TO" value={row.follow.assignedTo} onChange={(event) => setRow({ ...row, follow: { ...row.follow, assignedTo: event.target.value } })} options={[...new Set([row.follow.assignedTo, ...staff].filter(Boolean))].map((name) => ({ value: name, label: name }))} />
             <p className="text-[12px] uppercase text-[#71717B]">Due date</p>
             <p className="text-sm text-white">{row.follow.dueDate}</p>
             <div className="rounded-md border-[0.5px] border-[#2F5A38] bg-[#17301E] p-3 text-xs uppercase text-[#CDE8D2]">{row.follow.note}</div>
