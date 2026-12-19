@@ -250,6 +250,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                       value={packet.revenueSource.replace(/_/g, " ").replace(/\+/g, " + ").toUpperCase()}
                     />
                   ) : null}
+                  {packet.submissionNumber ? <Row label="Submission #" value={packet.submissionNumber} /> : null}
                 </dl>
               </DashboardPanel>
 
@@ -284,6 +285,44 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                         <span className="text-[#C8C8C8]">
                           {doc.amount != null ? `$${doc.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "—"}
                         </span>
+                      </li>
+                    ))}
+                  </ul>
+                </DashboardPanel>
+              ) : null}
+
+              {packet.payrollSummary ? (
+                <DashboardPanel className="p-4">
+                  <DashboardPanelTitle icon="chart" title="Payroll for This Job" />
+                  <dl className="mt-3 space-y-2 font-sans text-[12px] uppercase">
+                    <Row label="Checks matched" value={String(packet.payrollSummary.checks)} />
+                    <Row
+                      label="Hours"
+                      value={`${packet.payrollSummary.regularHours} reg · ${packet.payrollSummary.overtimeHours} OT · ${packet.payrollSummary.ptoHours} PTO${packet.payrollSummary.otherHours ? ` · ${packet.payrollSummary.otherHours} other` : ""}`}
+                    />
+                    <Row
+                      label="Gross pay"
+                      value={`$${packet.payrollSummary.grossPay.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                    />
+                  </dl>
+                  <p className="mt-2 font-sans text-[11px] text-[#71717B]">
+                    Paychecks whose pay period covers this job. One check can cover several jobs, so don&apos;t add these across jobs.
+                    {packet.payrollSummary.viaAlias ? " Matched through a payroll name alias." : ""}
+                  </p>
+                </DashboardPanel>
+              ) : null}
+
+              {packet.timeCorrections?.length ? (
+                <DashboardPanel className="p-4">
+                  <DashboardPanelTitle icon="document" title={`Time Corrections · ${packet.timeCorrections.length}`} />
+                  <ul className="mt-3 max-h-[280px] space-y-2 overflow-y-auto pr-2 [scrollbar-width:thin]">
+                    {packet.timeCorrections.map((row, index) => (
+                      <li key={`${row.submission ?? "tc"}-${index}`} className="font-sans text-[12px] uppercase">
+                        <span className="text-[#E4E4E7]">
+                          {row.date ?? "—"} · {row.clockIn ?? "—"} – {row.clockOut ?? "—"}
+                        </span>
+                        <span className="text-[#71717B]"> · {row.submission ?? "—"}</span>
+                        {row.reason ? <p className="mt-0.5 normal-case text-[#A1A1AA]">{row.reason}</p> : null}
                       </li>
                     ))}
                   </ul>

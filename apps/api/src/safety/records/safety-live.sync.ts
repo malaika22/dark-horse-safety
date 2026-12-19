@@ -233,6 +233,19 @@ function permit(row: Partial<PermitRecord> & Pick<PermitRecord, 'id' | 'type' | 
   };
 }
 
+/** Other forms the handoff ties to this incident (e.g. the accident investigation of the same event). */
+export function relatedRecords(list: unknown): Array<{ name: string; meta: string }> {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+    .map((item) => ({
+      name: [textOf(item.source_form) || 'RELATED FORM', textOf(item.submission_number)].filter(Boolean).join(' · '),
+      meta: [textOf(item.relation).replace(/_/g, ' ').toUpperCase(), textOf(item.incident_date), textOf(item.incident_type)]
+        .filter(Boolean)
+        .join(' · '),
+    }));
+}
+
 function mapIncident(row: Record<string, unknown>, photos: PhotoMap): IncidentRecord {
   const id = String(row.incident_id || row.id || '');
   const gps = gpsOf(row) ?? '—';
@@ -274,7 +287,7 @@ function mapIncident(row: Record<string, unknown>, photos: PhotoMap): IncidentRe
       actions: row.corrective_actions ? [{ code: id, text: String(row.corrective_actions), meta: shortName(row.employee_name), status: 'RECORDED' }] : [],
       rootCauseNote: String(row.root_cause || 'No root cause was written on the form.'),
       photos: photoCards(photos, id),
-      documents: [],
+      documents: relatedRecords(row.related_records),
       equipment: [],
       gps,
       osha: {

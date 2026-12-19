@@ -1,4 +1,4 @@
-import { recordTable } from './safety-live.sync';
+import { recordTable, relatedRecords } from './safety-live.sync';
 
 describe('recordTable', () => {
   it('keeps every field filled on any row, in first-seen order', () => {
@@ -20,5 +20,18 @@ describe('recordTable', () => {
     expect(recordTable('Items', [])).toBeNull();
     expect(recordTable('Items', undefined)).toBeNull();
     expect(recordTable('Items', [{ a: null }])).toBeNull();
+  });
+});
+
+describe('relatedRecords', () => {
+  it('lists the forms tied to an incident and skips junk', () => {
+    expect(
+      relatedRecords([
+        { relation: 'probable_same_event', source_form: 'ACCIDENT INVESTIGATION', incident_date: '2023-09-21', submission_number: '2023 10000015-AI' },
+        null,
+        'x',
+      ]),
+    ).toEqual([{ name: 'ACCIDENT INVESTIGATION · 2023 10000015-AI', meta: 'PROBABLE SAME EVENT · 2023-09-21' }]);
+    expect(relatedRecords(undefined)).toEqual([]);
   });
 });
