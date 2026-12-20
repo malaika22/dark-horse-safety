@@ -6,7 +6,13 @@
 const fs = require('fs');
 const path = require('path');
 
-const seedDir = process.argv[2] || 'C:/Users/laiba.nadeem/Downloads/handoff/seeds';
+const seedDir = [process.argv[2], path.join(__dirname, '..', 'data', 'handoff', 'seeds'), 'C:/Users/laiba.nadeem/Downloads/handoff/seeds']
+  .filter(Boolean)
+  .find((dir) => fs.existsSync(path.join(dir, 'dhs_seed.json')));
+if (!seedDir) {
+  console.error('Handoff seeds folder not found.');
+  process.exit(1);
+}
 const outFile = path.join(__dirname, '..', 'src', 'safety', 'records', 'reports-handoff.seed.json');
 
 function read(name) {

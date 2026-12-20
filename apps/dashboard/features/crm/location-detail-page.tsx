@@ -538,13 +538,7 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
     location?.geofenceRadius?.trim() ||
     "500 FT";
 
-  const lastVisited =
-    workOrders[0]?.serviceDate ??
-    workOrders[0]?.createdAt ??
-    location?.workOrders?.[0]?.serviceDate ??
-    location?.workOrders?.[0]?.createdAt ??
-    location?.updatedAt ??
-    null;
+  const lastVisited = location?.lastVisitedAt ?? null;
 
   const nextVisit = React.useMemo(() => {
     const upcoming = workOrders
