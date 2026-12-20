@@ -131,9 +131,7 @@ export function LocationWellDetailsDrawer({
   const score = [gpsSet, hasGeo, hasApi].filter(Boolean).length;
   const reqMet =
     score === 3 ? "MET" : score === 0 ? "MISSING" : ("PARTIAL" as const);
-  const lastWo = detail?.workOrders?.[0];
-  const lastVisited =
-    lastWo?.serviceDate ?? lastWo?.createdAt ?? detail?.updatedAt ?? detail?.createdAt;
+  const lastVisited = detail?.lastVisitedAt ?? null;
   const route = detail?.routeRules?.[0];
   const coordsLabel =
     hasCoords && detail

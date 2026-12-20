@@ -1504,6 +1504,7 @@ export type CrmLocation = {
   customer?: { id: string; name: string; code?: string; clockInRadius?: string | null } | null;
   createdAt: string;
   updatedAt?: string;
+  lastVisitedAt?: string | null;
   workOrders?: {
     id: string;
     code?: string;
