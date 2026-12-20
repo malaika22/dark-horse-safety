@@ -6,6 +6,8 @@ import { DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { fleetApi, type FleetAssetDraft, type FleetAssetKind, type FleetAssetPlace } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { FlashIcon } from "@hugeicons/core-free-icons";
+import { Icon } from "@/features/dashboard/cockpit-ui";
 import { PageLoader } from "@/features/loading/brand-loader";
 
 const control =
@@ -84,6 +86,7 @@ export function AssetAddPage() {
   // ?home= comes from a location's "Add Asset to Location".
   const [form, setForm] = React.useState(() => ({ ...empty(), home: params.get("home") ?? "" }));
   const [server, setServer] = React.useState<Record<string, string>>({});
+  const [tried, setTried] = React.useState(false);
 
   React.useEffect(() => {
     void (async () => {
@@ -116,11 +119,12 @@ export function AssetAddPage() {
     });
   }
 
-  const errors = { ...localErrors(form), ...server };
+  const errors: Record<string, string> = tried ? { ...localErrors(form), ...server } : server;
   const attention = Object.keys(errors).length;
 
   async function save(another: boolean) {
     const local = localErrors(form);
+    setTried(true);
     setServer({});
     if (Object.keys(local).length) return;
     setBusy(true);
@@ -130,6 +134,7 @@ export function AssetAddPage() {
       toastSuccess(`${res.data.asset.assetCode} saved`);
       if (another) {
         setForm(empty());
+        setTried(false);
         return;
       }
       router.push(`/fleet/assets/${encodeURIComponent(res.data.asset.assetCode)}`);
@@ -156,14 +161,14 @@ export function AssetAddPage() {
 
   return (
     <div className="space-y-4 bg-shell p-5">
-      <h1 className="font-sans text-[18px] font-[590] uppercase text-[#E4E4E7]">Add asset</h1>
+      <h1 className="font-sans text-[22px] uppercase leading-7 text-[#E4E4E7]">Add asset</h1>
       {attention ? (
         <div className="rounded-lg border-[0.5px] border-[#6B2A2A] bg-[#2A1515] px-3 py-2 font-sans text-[12px] uppercase text-[#FF8A9A]">
           {attention} field{attention === 1 ? "" : "s"} need{attention === 1 ? "s" : ""} attention. Save is disabled until they are fixed.
         </div>
       ) : null}
-      <section className="space-y-4 rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
-        <h2 className="font-sans text-[13px] uppercase text-[#E4E4E7]">Asset identity</h2>
+      <section className="space-y-4 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4">
+        <h2 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Asset identity</h2>
         <div className="grid gap-3 md:grid-cols-3">
           <label className="flex flex-col gap-2">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">Asset id · auto</span>
@@ -199,6 +204,9 @@ export function AssetAddPage() {
           <label className="flex flex-col gap-2"><span className="font-sans text-[12px] uppercase text-[#71717B]">Manufacturer</span><input className={control} value={form.manufacturer} onChange={(event) => set("manufacturer", event.target.value)} /></label>
           <label className="flex flex-col gap-2"><span className="font-sans text-[12px] uppercase text-[#71717B]">Model</span><input className={control} value={form.model} onChange={(event) => set("model", event.target.value)} /></label>
         </div>
+      </section>
+      <section className="space-y-4 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4">
+        <h2 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Location & assignment</h2>
         <div className="grid gap-3 md:grid-cols-3">
           <label className="flex flex-col gap-2">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">Home *</span>
@@ -221,6 +229,9 @@ export function AssetAddPage() {
             </select>
           </label>
         </div>
+      </section>
+      <section className="space-y-4 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4">
+        <h2 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>{form.kind !== "CONSUMABLE" ? "Condition & calibration" : "Stock"}</h2>
         {form.kind !== "CONSUMABLE" ? (
           <div className="grid gap-3 md:grid-cols-3">
             <label className="flex flex-col gap-2">
@@ -247,21 +258,27 @@ export function AssetAddPage() {
         {gas ? (
           <p className="font-sans text-[12px] uppercase text-[#8EB4FF]">Sensors load the detection template. Edit them after the asset is saved.</p>
         ) : null}
+      </section>
+      <section className="space-y-4 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4">
+        <h2 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Purchase & value</h2>
         <label className="flex max-w-xs flex-col gap-2">
           <span className="font-sans text-[12px] uppercase text-[#71717B]">Replacement value *</span>
           <input className={`${control} ${errors.replacementValue ? "border-[#E5484D]" : ""}`} type="number" min="0" step="0.01" value={form.replacementValue ?? ""} onChange={(event) => set("replacementValue", event.target.value === "" ? null : Number(event.target.value))} />
           {errors.replacementValue ? <span className="font-sans text-[12px] uppercase text-[#FF8A9A]">{errors.replacementValue}</span> : null}
         </label>
+      </section>
+      <section className="space-y-4 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4">
+        <h2 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Notes</h2>
         <label className="flex flex-col gap-2">
           <span className="font-sans text-[12px] uppercase text-[#71717B]">Notes</span>
           <textarea className={`${control} h-20 py-2`} value={form.notes} onChange={(event) => set("notes", event.target.value)} />
         </label>
+      </section>
         <div className="flex justify-end gap-2">
           <DashboardToolbarButton onClick={() => router.push("/fleet/assets")}>Cancel</DashboardToolbarButton>
           <DashboardToolbarButton disabled={busy || attention > 0} onClick={() => void save(true)}>Save & add another</DashboardToolbarButton>
           <DashboardToolbarButton variant="primary" disabled={busy || attention > 0} onClick={() => void save(false)}>Save</DashboardToolbarButton>
         </div>
-      </section>
     </div>
   );
 }
