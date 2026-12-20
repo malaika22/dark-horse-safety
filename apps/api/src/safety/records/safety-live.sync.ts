@@ -201,6 +201,23 @@ export class SafetyLiveSync implements OnModuleInit {
       ORDER BY COALESCE(payload->>'job_date', '') DESC
       LIMIT 4000
     `;
+    // JSA extras from the client's supplement (v7.11): the monitor calibration due date the crew wrote, and the form's GPS.
+    const jsaExtras = new Map<string, Array<{ label: string; value: string }>>();
+    const extraRows = await this.prisma.$queryRaw<Array<{ sub: string; label: string; value: string }>>`
+      SELECT payload->>'submission_number' sub, 'MONITOR CALIBRATION DUE' label,
+             COALESCE(NULLIF(payload->>'calibration_due_date', ''), payload->>'calibration_due_raw') value
+      FROM "HandoffRecord" WHERE dataset = 'supp_jsa_calibration_due_dates'
+      UNION ALL
+      SELECT payload->>'submission_number', 'GPS', concat(payload->>'latitude', ', ', payload->>'longitude')
+      FROM "HandoffRecord"
+      WHERE dataset = 'supp_form_gps' AND payload->>'form_name' = 'JOB SAFETY ANALYSIS' AND payload->>'parsed' = 'true'
+    `;
+    for (const extra of extraRows) {
+      if (!extra.value?.trim()) continue;
+      const list = jsaExtras.get(extra.sub) ?? [];
+      if (!list.some((item) => item.label === extra.label)) list.push({ label: extra.label, value: extra.value.trim().toUpperCase() });
+      jsaExtras.set(extra.sub, list);
+    }
     const permits: PermitRecord[] = [];
     for (const row of rows) {
       const order = asRecord(row.payload);
@@ -208,7 +225,9 @@ export class SafetyLiveSync implements OnModuleInit {
       const location = String(order.location_name || '');
       const job = String(order.job_type || '');
       for (const form of Array.isArray(order.jsa_forms) ? order.jsa_forms : []) {
-        permits.push(mapJsa(asRecord(form), order, customer, location, job));
+        const jsa = mapJsa(asRecord(form), order, customer, location, job);
+        jsa.fields.push(...(jsaExtras.get(jsa.id) ?? []));
+        permits.push(jsa);
       }
       for (const form of Array.isArray(order.ptw_forms) ? order.ptw_forms : []) {
         permits.push(mapPtw(asRecord(form), order, customer, location));

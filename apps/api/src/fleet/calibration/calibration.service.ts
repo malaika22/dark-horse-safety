@@ -448,6 +448,36 @@ export class CalibrationService {
     return row;
   }
 
+  /**
+   * The cal gas used on the calibration day, from the client's inspection forms (supplement v7.11), matched by device
+   * serial or asset number. The gas columns are the bottle's concentrations (0 = not in the bottle), so they are
+   * shown as expected values; the device's own readings were not recorded. The expiry is most likely the lot's.
+   */
+  private async clientGasRecord(row: { assetCode: string; serial: string | null; lastCalAt: Date | null }) {
+    if (!row.lastCalAt) return null;
+    const [gas] = await this.prisma.$queryRaw<Array<{ p: Record<string, string> }>>`
+      SELECT payload p FROM "HandoffRecord"
+      WHERE dataset = 'supp_calibration_gas_readings'
+        AND (payload->>'asset_number' = ${row.assetCode}
+             OR (${row.serial ?? ''} <> '' AND upper(trim(payload->>'device_serial')) = upper(trim(${row.serial ?? ''}))))
+        AND payload->>'submission_date' = ${row.lastCalAt.toISOString().slice(0, 10)}
+      ORDER BY (payload->>'pass_fail' <> '') DESC
+      LIMIT 1`;
+    if (!gas) return null;
+    const result = (gas.p.pass_fail ?? '').toUpperCase();
+    const readings = (
+      [
+        ['H2S', gas.p.h2s, 'PPM'],
+        ['CO', gas.p.carbon_monoxide, 'PPM'],
+        ['LEL', gas.p.lel_methane, '% LEL'],
+        ['O2', gas.p.oxygen, '% VOL'],
+      ] as const
+    )
+      .filter(([, value]) => Number(value) > 0)
+      .map(([name, value, unit]) => ({ gas: name, expected: `${value} ${unit}`, result }));
+    return { lot: gas.p.cal_gas_lot_number ?? '', lotExpiry: gas.p.cal_gas_expiry_date ?? '', readings };
+  }
+
   private async extraMap() {
     const map = new Map<string, CalibrationExtra>();
     try {
@@ -554,6 +584,7 @@ export class CalibrationService {
       this.extraMap(),
     ]);
     const extra = extras.get(row.id) ?? {};
+    const gas = extra.lot || extra.readings?.length ? null : await this.clientGasRecord(row);
     const index = navPrev ? 1 : 0;
     const previous = sameAsset.find(
       (item) => item.lastCalAt && row.lastCalAt && item.lastCalAt < row.lastCalAt,
@@ -567,8 +598,8 @@ export class CalibrationService {
       frequencyLabel: this.frequencyLabel(row.frequencyDays),
       method: extra.method ?? '',
       technician: extra.technician ?? '',
-      lot: extra.lot ?? '',
-      lotExpiry: extra.lotExpiry ?? '',
+      lot: extra.lot ?? gas?.lot ?? '',
+      lotExpiry: extra.lotExpiry ?? gas?.lotExpiry ?? '',
       calType: extra.calType ?? '',
       notes: extra.notes ?? '',
       bumpGas: extra.bumpGas ?? '',
@@ -576,7 +607,7 @@ export class CalibrationService {
       bumpResult: extra.bumpResult ?? '',
       certificateUrl: extra.certificateUrl ?? '',
       photoUrl: extra.photoUrl ?? '',
-      readings: extra.readings ?? [],
+      readings: extra.readings ?? gas?.readings ?? [],
       edits: extra.edits ?? [],
       history: extra.history ?? [],
       sensors,
