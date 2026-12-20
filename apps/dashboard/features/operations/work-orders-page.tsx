@@ -36,6 +36,7 @@ import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
 import { OpsWorkOrdersEmptyState } from "@/features/operations/operations-states";
 import { CloseRuleModal, CancelWorkOrderModal } from "@/features/operations/work-order-modals";
 import { useUrlSearch } from "@/lib/use-url-search";
+import type { CrmHoursByPayCycle } from "@/lib/crm-api";
 
 const STATUS_API: Record<string, string> = {
   SCHEDULED: "OPEN",
@@ -548,6 +549,7 @@ export function WorkOrdersPage() {
                 setPage(1);
               }}
             />
+            <PayCyclePanel row={rows.find((r) => r.crossesCycle) ?? rows[0]} />
           </>
         )}
 
@@ -626,5 +628,53 @@ function ChipGroup({ label, options, selected, onToggle }: { label: string; opti
         })}
       </div>
     </div>
+  );
+}
+
+/** Figma "Work order detail · hours by pay cycle" panel under the table. */
+function PayCyclePanel({ row }: { row?: CrmOpsWorkOrderRow }) {
+  const [data, setData] = React.useState<CrmHoursByPayCycle | null>(null);
+  const id = row?.id;
+  React.useEffect(() => {
+    if (!id) return;
+    let cancelled = false;
+    crmApi
+      .getWorkOrderHoursByPayCycle(id)
+      .then((res) => !cancelled && setData(res.data))
+      .catch(() => !cancelled && setData(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+  if (!row || !data?.cycles?.length) return null;
+  const tones = ["#05DF72", "#51A2FF", "#FFB900"];
+  return (
+    <section className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4">
+      <p className="font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]">Work order detail · hours by pay cycle</p>
+      <p className="mt-1 font-sans text-[12px] uppercase leading-4 text-[#71717B]">
+        {row.code} · Rule: hours land in the cycle containing the day worked
+      </p>
+      <div className="mt-4 flex flex-wrap items-stretch gap-3">
+        {data.cycles.map((c, i) => (
+          <React.Fragment key={c.id}>
+            {i > 0 ? (
+              <div className="flex flex-col items-center justify-center gap-1 px-1">
+                <span className="h-full w-px border-l border-dashed border-[#FFB900]" />
+                <span className="font-sans text-[10px] uppercase text-[#FFB900]">Boundary</span>
+              </div>
+            ) : null}
+            <div className="min-w-[240px] flex-1 rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] p-3">
+              <div className="flex items-center justify-between gap-2 font-sans text-[13px] uppercase">
+                <span className="text-[#E4E4E7]">{c.label}</span>
+                <span style={{ color: tones[i % tones.length] }}>{c.totalHours.toFixed(1)} hrs</span>
+              </div>
+              <p className="mt-1 font-sans text-[12px] uppercase leading-4 text-[#71717B]">
+                {c.days.map((d) => `${d.date} · ${d.hours.toFixed(1)} hrs`).join("   ")}
+              </p>
+            </div>
+          </React.Fragment>
+        ))}
+      </div>
+    </section>
   );
 }

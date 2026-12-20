@@ -146,24 +146,6 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                   {packet.status.replace(/_/g, " ")}
                 </DashboardBadge>
               </div>
-              <p className="mt-2 font-sans text-[13px] uppercase text-[#A1A1AA]">
-                {packet.code}
-              </p>
-              <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
-                {packet.customer.name}
-                {packet.locationLabel ? ` · ${packet.locationLabel}` : ""}
-              </p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {packet.tags.map((t) => (
-                  <DashboardBadge
-                    key={t}
-                    variant={t.includes("PENDING") ? "error" : "review"}
-                    pill
-                  >
-                    {t}
-                  </DashboardBadge>
-                ))}
-              </div>
             </div>
             <div className="flex flex-wrap gap-2">
               <DashboardToolbarButton
@@ -188,7 +170,8 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
             </div>
           </div>
 
-          <div className="overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-panel p-3">
+          <div className="space-y-5 rounded-lg border-[0.5px] border-[#27272A] bg-panel p-5">
+            <div className="overflow-x-auto">
             <div className="flex min-w-[640px] items-center gap-1">
               {packet.lifecycle.map((step, i) => {
                 const active = i === packet.lifecycleIndex;
@@ -227,13 +210,35 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                 );
               })}
             </div>
+            </div>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-sans text-[20px] leading-7 uppercase text-[#E4E4E7]">{packet.code}</p>
+                  {packet.tags.map((t) => (
+                    <DashboardBadge key={t} variant={t.includes("PENDING") ? "error" : "review"} pill>
+                      {t}
+                    </DashboardBadge>
+                  ))}
+                </div>
+                <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
+                  {packet.customer.name}
+                  {packet.locationLabel ? ` · ${packet.locationLabel}` : ""}
+                </p>
+                <div className="mt-3 flex flex-wrap gap-x-8 gap-y-2 font-sans uppercase">
+                  <div><p className="text-[12px] text-[#71717B]">Scheduled</p><p className="text-[13px] text-[#E4E4E7]">{packet.scheduledStart ?? "—"}</p></div>
+                  {packet.submissionNumber ? <div><p className="text-[12px] text-[#71717B]">Submission</p><p className="text-[13px] text-[#E4E4E7]">{packet.submissionNumber}</p></div> : null}
+                  {packet.revenueSource ? <div><p className="text-[12px] text-[#71717B]">Source</p><p className="text-[13px] text-[#E4E4E7]">{packet.revenueSource.replace(/_/g, " ").replace(/\+/g, " + ")}</p></div> : null}
+                </div>
+              </div>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <div className="space-y-4">
               <DashboardPanel className="p-4">
                 <DashboardPanelTitle icon="lightning" title="Job Information" />
-                <dl className="mt-3 space-y-2 font-sans text-[12px] uppercase">
+                <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 font-sans uppercase">
                   <Row label="Job Type" value={packet.jobInfo.jobType} />
                   <Row label="Subcategory" value={packet.jobInfo.subcategory} />
                   <Row
@@ -294,7 +299,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
               {packet.payrollSummary ? (
                 <DashboardPanel className="p-4">
                   <DashboardPanelTitle icon="chart" title="Payroll for This Job" />
-                  <dl className="mt-3 space-y-2 font-sans text-[12px] uppercase">
+                  <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 font-sans uppercase">
                     <Row label="Checks matched" value={String(packet.payrollSummary.checks)} />
                     <Row
                       label="Hours"
@@ -334,11 +339,11 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                   icon="document"
                   title={`Compliance Documents · ${packet.complianceForms.length}`}
                 />
-                <ul className="mt-3 max-h-[280px] space-y-2 overflow-y-auto pr-2 [scrollbar-width:thin]">
+                <ul className="mt-3 max-h-[320px] divide-y-[0.5px] divide-[#27272A] overflow-y-auto pr-2 [scrollbar-width:thin]">
                   {packet.complianceForms.map((f) => (
                     <li
                       key={f.id}
-                      className="flex items-center justify-between gap-2"
+                      className="flex items-center justify-between gap-2 py-2.5"
                     >
                       <button
                         type="button"
@@ -426,13 +431,14 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
 
               {packet.hoursByPayCycle?.cycles?.length ? (
                 <DashboardPanel className="p-4">
-                  <DashboardPanelTitle
-                    icon="cycle"
-                    title="Pay Cycle Breakdown"
-                  />
+                  {packet.hoursByPayCycle.cycles.length > 1 ? (
+                    <p className="flex items-center gap-2 font-sans text-[14px] uppercase leading-5 text-[#FFB900]"><span aria-hidden>⚠</span>This job spans {packet.hoursByPayCycle.cycles.length} pay cycles</p>
+                  ) : (
+                    <DashboardPanelTitle icon="cycle" title="Hours by Pay Cycle" />
+                  )}
                   <div className="mt-3 space-y-3">
                     {packet.hoursByPayCycle.cycles.map((c) => (
-                      <div key={c.id}>
+                      <div key={c.id} className="rounded-lg border-[0.5px] border-[#27272A] p-3">
                         <div className="flex justify-between gap-2">
                           <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
                             {c.label}
@@ -482,14 +488,19 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                         key={t.id}
                         className="flex items-center justify-between gap-2"
                       >
-                        <div>
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#27272A] font-sans text-[11px] uppercase text-[#E4E4E7]">
+                            {t.name.split(/\s+/).map((p) => p[0]).join("").slice(0, 2)}
+                          </span>
+                          <div className="min-w-0">
                           <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                             {t.name}
                           </p>
                           <p className="font-sans text-[12px] uppercase text-[#71717B]">
                             {t.role}
-                            {t.rate != null ? ` · $${t.rate}/hr` : ""}
+                            {t.rate != null ? ` · ${t.rate}/hr` : ""}
                           </p>
+                          </div>
                         </div>
                         <DashboardBadge variant="success" pill>
                           {t.status.replace(/_/g, " ")}
@@ -609,9 +620,9 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex justify-between gap-3">
-      <dt className="text-[#71717B]">{label}</dt>
-      <dd className="text-right text-[#E4E4E7]">{value}</dd>
+    <div className="min-w-0">
+      <dt className="text-[12px] leading-4 text-[#71717B]">{label}</dt>
+      <dd className="mt-1 break-words text-[13px] leading-5 text-[#E4E4E7]">{value}</dd>
     </div>
   );
 }

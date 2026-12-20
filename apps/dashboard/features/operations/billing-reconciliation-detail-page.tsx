@@ -16,6 +16,8 @@ import {
   useSetHeaderActions,
   useSetHeaderBreadcrumb,
 } from "@/features/app-shell/header-actions-context";
+import { FlashIcon } from "@hugeicons/core-free-icons";
+import { Icon } from "@/features/dashboard/cockpit-ui";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 
 function Card({
@@ -32,13 +34,16 @@ function Card({
   return (
     <section
       className={cn(
-        "rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] p-4",
+        "rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4",
         className,
       )}
     >
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <h2 className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
+          <h2 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]">
+            <span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]">
+              <Icon icon={FlashIcon} size={14} />
+            </span>
             {title}
           </h2>
         </div>
@@ -51,11 +56,11 @@ function Card({
 
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className="min-w-0">
-      <p className="font-sans text-[12px] uppercase tracking-[0.04em] text-[#71717B]">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] items-start gap-3">
+      <p className="font-sans text-[12px] uppercase leading-5 text-[#71717B]">
         {label}
       </p>
-      <p className="mt-1 font-sans text-[13px] uppercase text-[#E4E4E7]">
+      <p className="font-sans text-[13px] uppercase leading-5 text-[#E4E4E7]">
         {value ?? "—"}
       </p>
     </div>
@@ -223,7 +228,7 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
               <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                 {detail.workOrder.location}
               </p>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div className="mt-4 space-y-2.5 border-t-[0.5px] border-[#27272A] pt-4">
                 <Field label="Service Date" value={detail.workOrder.serviceDate} />
                 <Field label="Customer" value={detail.workOrder.customer} />
                 <Field
@@ -242,7 +247,7 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
               <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                 {detail.salesTicket.hoursLabel}
               </p>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div className="mt-4 space-y-2.5 border-t-[0.5px] border-[#27272A] pt-4">
                 <Field label="ST #" value={detail.salesTicket.code} />
                 <Field label="Source" value={detail.salesTicket.source} />
                 <Field label="PO #" value={detail.salesTicket.poNumber} />
