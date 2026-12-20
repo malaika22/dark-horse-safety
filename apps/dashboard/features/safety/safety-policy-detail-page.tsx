@@ -57,8 +57,8 @@ export function SafetyPolicyDetailPage() {
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
-        <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">{policy.name}</h1>
-        <p className="text-xs uppercase tracking-wide text-[#71717B]">{policy.version} · {policy.status} · EFFECTIVE {policy.effectiveDate} · CATEGORY {policy.category}</p>
+        <h1 className="font-sans text-[22px] uppercase leading-7 text-[#E4E4E7]">{policy.name}</h1>
+        <p className="mt-1 font-sans text-[14px] uppercase text-[#A1A1AA]">{policy.version} · {policy.status} · EFFECTIVE {policy.effectiveDate} · CATEGORY {policy.category}</p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <DashboardBadge pill variant="success">{policy.status}</DashboardBadge>
           <DashboardBadge pill variant="operations">{policy.version}</DashboardBadge>

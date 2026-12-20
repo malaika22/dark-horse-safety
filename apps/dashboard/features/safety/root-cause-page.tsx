@@ -41,7 +41,7 @@ export function RootCausePage() {
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
-        <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">Root cause analysis</h1>
+        <h1 className="font-sans text-[22px] uppercase leading-7 text-[#E4E4E7]">Root cause analysis</h1>
         <p className="text-xs uppercase text-[#71717B]">{row.incidentId} · {row.investigator}</p>
       </div>
       <div className="flex gap-2">

@@ -51,7 +51,7 @@ export function AuditDetailPage() {
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
-        <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">{audit.name}</h1>
+        <h1 className="font-sans text-[22px] uppercase leading-7 text-[#E4E4E7]">{audit.name}</h1>
         <p className="text-xs uppercase text-[#71717B]">{audit.type} · auditor {audit.auditor} · {audit.date} · scope {audit.scope}</p>
         <div className="mt-2 flex gap-2">
           <DashboardBadge pill variant={tone(audit.status)}>{audit.status}</DashboardBadge>
