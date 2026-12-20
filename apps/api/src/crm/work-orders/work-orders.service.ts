@@ -1925,12 +1925,8 @@ export class WorkOrdersService {
           name?: string;
           status?: string;
         }>)
-      : [
-          { name: 'Job Safety Analysis', status: wo.formsCompletedAt ? 'SUBMITTED' : 'PENDING' },
-          { name: 'Permit to Work', status: wo.formsCompletedAt ? 'SUBMITTED' : 'PENDING' },
-          { name: 'Air Quality Testing', status: 'PENDING' },
-          { name: 'BBS Stop Card', status: 'NOT SUBMITTED' },
-        ];
+      : // No filed forms and no closeout: show none rather than a made-up checklist.
+        [];
 
     const closeoutPhotos = Array.isArray(closeout?.photos)
       ? (closeout!.photos as Array<{ label?: string; url?: string }>)
@@ -2393,7 +2389,7 @@ export class WorkOrdersService {
       sections.push({
         key: 'COMPLIANCE_FORMS',
         title: `Compliance Forms (${p.complianceForms.length})`,
-        body: p.complianceForms.map((f) => f.name).join(', '),
+        body: p.complianceForms.map((f) => f.name).join(', ') || 'No forms filed',
       });
     }
     if (include.has('PHOTOS')) {

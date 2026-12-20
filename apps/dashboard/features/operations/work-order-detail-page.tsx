@@ -339,6 +339,11 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                   icon="document"
                   title={`Compliance Documents · ${packet.complianceForms.length}`}
                 />
+                {packet.complianceForms.length === 0 ? (
+                  <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">
+                    No forms filed
+                  </p>
+                ) : null}
                 <ul className="mt-3 max-h-[320px] divide-y-[0.5px] divide-[#27272A] overflow-y-auto pr-2 [scrollbar-width:thin]">
                   {packet.complianceForms.map((f) => (
                     <li
