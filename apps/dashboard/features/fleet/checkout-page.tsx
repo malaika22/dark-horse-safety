@@ -14,7 +14,7 @@ import {
 import { fleetApi, type FleetAsset } from "@/lib/fleet-api";
 import { fleetBadgeTone } from "./fleet-ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { PageLoader } from "@/features/loading/brand-loader";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 const field =
@@ -103,7 +103,7 @@ export function CheckoutPage() {
     }
   }
 
-  if (loading) return <BrandLoader />;
+  if (loading) return <PageLoader />;
 
   return (
     <div className="space-y-4 bg-shell p-5">

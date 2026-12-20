@@ -18,7 +18,7 @@ import { DashboardPanel, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetCockpit } from "@/lib/fleet-api";
 import { toastApiError } from "@/lib/toast";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { PageLoader } from "@/features/loading/brand-loader";
 import {
   AMBER,
   GREEN,
@@ -131,9 +131,7 @@ export function FleetDashboardPage() {
 
   if (loading && !d) {
     return (
-      <div className="flex min-h-[60vh] items-center justify-center bg-[#09090B]">
-        <BrandLoader />
-      </div>
+      <PageLoader />
     );
   }
   if (failed || !d) {

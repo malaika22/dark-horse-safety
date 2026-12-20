@@ -11,7 +11,7 @@ import {
 import { crmApi } from "@/lib/crm-api";
 import { fleetApi } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { PageLoader } from "@/features/loading/brand-loader";
 
 type Check = { label: string; tag?: string };
 type Result = "" | "PASS" | "FAIL" | "N/A";
@@ -211,9 +211,7 @@ export function InspectionAddPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center bg-shell">
-        <BrandLoader label="Loading inspection form" />
-      </div>
+      <PageLoader label="Loading inspection form" />
     );
   }
 

@@ -25,7 +25,7 @@ import {
 } from "@/lib/hr-api";
 import { useCrmSavedViews, type CrmSavedViewItem } from "@/lib/use-crm-saved-views";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { PageLoader } from "@/features/loading/brand-loader";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import {
@@ -874,9 +874,7 @@ export function EmployeesPage() {
       )}
 
       {loading && rows.length === 0 ? (
-        <div className="flex min-h-[30vh] items-center justify-center">
-          <BrandLoader label="Loading employees" />
-        </div>
+        <PageLoader className="min-h-[50vh]" label="Loading employees" />
       ) : (
         <>
           <DashboardDataTable

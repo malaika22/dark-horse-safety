@@ -9,7 +9,7 @@ import {
 } from "@dark-horse-safety/ui";
 import { crmApi, type CrmSalesActivity, type CrmTask } from "@/lib/crm-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { PageLoader } from "@/features/loading/brand-loader";
 import {
   EventDetailPopover,
   NewActivityModal,
@@ -1078,9 +1078,7 @@ export function SalesCalendarPage() {
       </div>
 
       {loading ? (
-        <div className="flex min-h-[40vh] items-center justify-center">
-          <BrandLoader label="Loading calendar" />
-        </div>
+        <PageLoader className="min-h-[50vh]" label="Loading calendar" />
       ) : tab === "training" ? (
         <div className="overflow-hidden rounded-lg border-[0.5px] border-divider bg-panel">
           <div className="border-b-[0.5px] border-divider px-4 py-3">

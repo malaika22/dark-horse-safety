@@ -4,7 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetAssetDetail, type FleetAssetMoveResult } from "@/lib/fleet-api";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { PageLoader } from "@/features/loading/brand-loader";
 
 const control =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
@@ -98,9 +98,7 @@ export function AssetMovePage({ code }: { code: string }) {
 
   if (loading) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center bg-shell">
-        <BrandLoader label="Loading asset" />
-      </div>
+      <PageLoader label="Loading asset" />
     );
   }
 

@@ -18,7 +18,7 @@ import {
   type CrmManagerSalesSummary,
 } from "@/lib/crm-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { BrandLoader, PageLoader } from "@/features/loading/brand-loader";
 import {
   useSetHeaderActions,
   useSetHeaderBreadcrumb,
@@ -746,9 +746,7 @@ export function ManagerSalesSummaryPage() {
 
   if (loading && !data) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center bg-shell p-6">
-        <BrandLoader label="Loading sales summary" />
-      </div>
+      <PageLoader label="Loading sales summary" />
     );
   }
 

@@ -25,7 +25,7 @@ import {
   type HrTimeOffRequest,
 } from "@/lib/hr-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { BrandLoader, PageLoader } from "@/features/loading/brand-loader";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import {
   ApproveTimeOffModal,
@@ -590,9 +590,7 @@ export function TimeOffPage() {
 
   if (loading && rows.length === 0) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center bg-shell">
-        <BrandLoader />
-      </div>
+      <PageLoader />
     );
   }
 

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { DashboardBadge, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetTruckDetail } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { PageLoader } from "@/features/loading/brand-loader";
 import { fleetBadgeTone } from "./fleet-ui";
 
 export function LocationDetailPage({ id }: { id: string }) {
@@ -29,9 +29,7 @@ export function LocationDetailPage({ id }: { id: string }) {
 
   if (loading) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center bg-shell">
-        <BrandLoader label="Loading location" />
-      </div>
+      <PageLoader label="Loading location" />
     );
   }
   if (!detail) return <p className="p-6 font-sans text-[13px] uppercase text-[#71717B]">Location not found.</p>;

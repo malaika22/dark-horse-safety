@@ -13,7 +13,7 @@ import {
 } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetLocationRecord } from "@/lib/fleet-api";
 import { toastApiError } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { PageLoader } from "@/features/loading/brand-loader";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 export function LocationsPage() {
@@ -48,9 +48,7 @@ export function LocationsPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center bg-shell">
-        <BrandLoader label="Loading locations" />
-      </div>
+      <PageLoader label="Loading locations" />
     );
   }
 

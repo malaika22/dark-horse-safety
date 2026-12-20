@@ -17,7 +17,7 @@ import {
   type CrmDashboardOverview,
 } from "@/lib/crm-api";
 import { formatKpiValue, kpiCellsFromApi } from "@/lib/crm-ui";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { PageLoader } from "@/features/loading/brand-loader";
 import {
   CUSTOMERS_KPI_SHELL,
   EOD_KPI_SHELL,
@@ -81,9 +81,7 @@ export function CrmDashboardDataProvider({
 
   if (loading && !data) {
     return (
-      <div className="flex min-h-[50vh] w-full items-center justify-center bg-shell p-6">
-        <BrandLoader label="Loading dashboard" />
-      </div>
+      <PageLoader label="Loading dashboard" />
     );
   }
 

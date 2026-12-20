@@ -11,7 +11,7 @@ import {
 import { crmApi } from "@/lib/crm-api";
 import { fleetApi, type FleetAsset, type FleetRepair, type FleetTruckDetail } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { PageLoader } from "@/features/loading/brand-loader";
 import { fleetBadgeTone } from "./fleet-ui";
 
 const TABS = [
@@ -94,9 +94,7 @@ export function TruckDetailPage({ id }: { id: string }) {
 
   if (loading && !detail) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center bg-shell">
-        <BrandLoader label="Loading truck" />
-      </div>
+      <PageLoader label="Loading truck" />
     );
   }
   if (!detail) {

@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { DashboardToolbarButton, Dialog, DialogContent, DialogTitle } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetLocationRecord } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { PageLoader } from "@/features/loading/brand-loader";
 
 const field =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
@@ -123,9 +123,7 @@ export function LocationFormPage({ id }: { id?: string }) {
 
   if (loading) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center bg-shell">
-        <BrandLoader label="Loading location" />
-      </div>
+      <PageLoader label="Loading location" />
     );
   }
 

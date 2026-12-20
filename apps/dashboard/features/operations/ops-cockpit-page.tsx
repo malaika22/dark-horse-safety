@@ -10,7 +10,7 @@ import { useSetHeaderActions } from "@/features/app-shell/header-actions-context
 import { Alert02Icon, Calendar03Icon, Call02Icon, Cancel01Icon, CheckmarkCircle02Icon, Clock01Icon, Edit02Icon, File02Icon, FileAddIcon, FileValidationIcon, Invoice01Icon, Location01Icon, LockIcon, SentIcon, SmartPhone01Icon, Time04Icon, UserRemove01Icon, WifiOff01Icon } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
 import { Icon, RingBadge } from "@/features/dashboard/cockpit-ui";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { PageLoader } from "@/features/loading/brand-loader";
 
 /** Operations → Dashboard (Figma "Operations · Dashboard", node 98013:84481). */
 
@@ -180,9 +180,7 @@ export function OpsCockpitPage() {
 
   if (loading && !d) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center bg-[#09090B]">
-        <BrandLoader label="Loading operations dashboard" />
-      </div>
+      <PageLoader label="Loading operations dashboard" />
     );
   }
   if (!d) {

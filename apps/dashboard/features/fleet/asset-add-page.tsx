@@ -6,7 +6,7 @@ import { DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { fleetApi, type FleetAssetDraft, type FleetAssetKind, type FleetAssetPlace } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { PageLoader } from "@/features/loading/brand-loader";
 
 const control =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
@@ -148,9 +148,7 @@ export function AssetAddPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center bg-shell">
-        <BrandLoader label="Loading form" />
-      </div>
+      <PageLoader label="Loading form" />
     );
   }
 

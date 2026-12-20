@@ -18,7 +18,7 @@ import {
   type FleetInspectionDetail,
 } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { PageLoader } from "@/features/loading/brand-loader";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { fleetBadgeTone } from "./fleet-ui";
 import { CorrectiveActionModal } from "./corrective-action-modal";
@@ -131,9 +131,7 @@ export function InspectionDetailPage() {
 
   if (loading && !data) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center bg-shell">
-        <BrandLoader label="Loading inspection" />
-      </div>
+      <PageLoader label="Loading inspection" />
     );
   }
 

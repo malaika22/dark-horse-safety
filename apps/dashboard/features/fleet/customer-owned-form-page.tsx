@@ -6,7 +6,7 @@ import { DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { crmApi } from "@/lib/crm-api";
 import { fleetApi } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { PageLoader } from "@/features/loading/brand-loader";
 
 const field =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
@@ -147,7 +147,7 @@ export function CustomerOwnedFormPage({ id }: { id?: string }) {
     }
   }
 
-  if (loading) return <BrandLoader />;
+  if (loading) return <PageLoader />;
 
   return (
     <div className="space-y-4 bg-shell p-5">
