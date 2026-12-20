@@ -759,6 +759,39 @@ export class EmployeesService {
     };
   }
 
+  /** Pay checks from the client's payroll export (handoff `payroll_check`), newest first, matched by payroll name. */
+  async payChecks(id: string) {
+    const employee = await this.prisma.employee.findFirst({
+      where: { id, archivedAt: null },
+      select: { code: true, displayName: true },
+    });
+    if (!employee) throw new NotFoundException('Employee not found');
+    if (!employee.code.startsWith('PAY-') || !employee.displayName)
+      return { data: [] };
+    const rows = await this.prisma.handoffRecord.findMany({
+      where: {
+        dataset: 'payroll_check',
+        payload: { path: ['employee_name'], equals: employee.displayName },
+      },
+      select: { id: true, payload: true },
+    });
+    const hours = (v: unknown) => Number(v) || 0;
+    const data = rows
+      .map(({ id: rowId, payload }) => {
+        const p = payload as Record<string, string | number | null>;
+        return {
+          id: rowId,
+          checkDate: String(p.check_date ?? ''),
+          regularHours: hours(p.regular_hours) + hours(p.unclassified_hours),
+          overtimeHours: hours(p.overtime_hours),
+          ptoHours: hours(p.pto_hours),
+          gross: hours(p.gross_pay),
+        };
+      })
+      .sort((a, b) => b.checkDate.localeCompare(a.checkDate));
+    return { data };
+  }
+
   async getOne(id: string) {
     const row = await this.prisma.employee.findFirst({
       where: { id, archivedAt: null },

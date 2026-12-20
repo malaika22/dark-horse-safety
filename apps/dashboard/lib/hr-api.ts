@@ -39,6 +39,16 @@ export type HrEmployee = {
   supervisor?: { id: string; code: string; name: string } | null;
 };
 
+/** One pay check from the client's payroll export. */
+export type HrPayCheck = {
+  id: string;
+  checkDate: string;
+  regularHours: number;
+  overtimeHours: number;
+  ptoHours: number;
+  gross: number;
+};
+
 export type HrEmployeeDetail = HrEmployee & {
   displayName: string;
   /** Other spellings used on job tickets (nicknames, first name only). */
@@ -693,6 +703,8 @@ export const hrApi = {
     api.get<ApiData<HrEmployeeFilterOptions>>("/hr/employees/filter-options"),
   getEmployee: (id: string) =>
     api.get<ApiData<HrEmployeeDetail>>(`/hr/employees/${id}`),
+  employeePayChecks: (id: string) =>
+    api.get<ApiData<HrPayCheck[]>>(`/hr/employees/${id}/pay-checks`),
   createEmployee: (body: CreateEmployeeBody) =>
     api.post<ApiData<HrEmployee>>("/hr/employees", body),
   updateEmployee: (

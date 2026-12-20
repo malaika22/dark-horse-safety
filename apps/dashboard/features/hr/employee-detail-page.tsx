@@ -15,6 +15,7 @@ import {
 import {
   hrApi,
   type HrEmployeeDetail,
+  type HrPayCheck,
 } from "@/lib/hr-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import {
@@ -275,6 +276,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [detail, setDetail] = React.useState<HrEmployeeDetail | null>(null);
+  const [payChecks, setPayChecks] = React.useState<HrPayCheck[]>([]);
   const [neighborIds, setNeighborIds] = React.useState<string[]>([]);
   const [offboardOpen, setOffboardOpen] = React.useState(false);
   const [terminateOpen, setTerminateOpen] = React.useState(false);
@@ -290,12 +292,15 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
     setError(null);
     void (async () => {
       try {
-        const [one, list] = await Promise.all([
+        const [one, list, checks] = await Promise.all([
           hrApi.getEmployee(employeeId),
           hrApi.listEmployees({ pageSize: 100, sort: "name", direction: "asc" }),
+          // Pay checks are extra; the profile still loads if they fail.
+          hrApi.employeePayChecks(employeeId).catch(() => ({ data: [] as HrPayCheck[] })),
         ]);
         if (cancelled) return;
         setDetail(one.data);
+        setPayChecks(checks.data);
         setNeighborIds(list.data.items.map((i) => i.id));
       } catch (err) {
         if (!cancelled) {
@@ -655,6 +660,35 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                             {Number(te.hours).toFixed(1)}H
                           </span>
                           <StatusPill status={te.status} />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </SectionPanel>
+
+                <SectionPanel
+                  icon={<LightningIcon />}
+                  title="Pay Checks"
+                  meta={`${payChecks.length} Checks`}
+                >
+                  {payChecks.length === 0 ? (
+                    <EmptyBlock label="No pay checks on file." />
+                  ) : (
+                    <ul className="divide-y divide-[#18181B]">
+                      {payChecks.slice(0, 12).map((pc) => (
+                        <li
+                          key={pc.id}
+                          className="flex items-center gap-3 py-3 first:pt-1 last:pb-1"
+                        >
+                          <span className="min-w-0 flex-1 truncate font-sans text-[13px] uppercase text-[#C8C8C8]">
+                            {formatDateLabel(pc.checkDate)}, {pc.checkDate.slice(0, 4)}
+                          </span>
+                          <span className="shrink-0 font-sans text-[12px] uppercase tabular-nums text-[#71717B]">
+                            RT {pc.regularHours.toFixed(1)}H · OT {pc.overtimeHours.toFixed(1)}H · PTO {pc.ptoHours.toFixed(1)}H
+                          </span>
+                          <span className="w-24 shrink-0 text-right font-sans text-[13px] tabular-nums text-[#E4E4E7]">
+                            {pc.gross.toLocaleString("en-US", { style: "currency", currency: "USD" })}
+                          </span>
                         </li>
                       ))}
                     </ul>

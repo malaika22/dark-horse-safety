@@ -102,6 +102,14 @@ export class EmployeesController {
     return this.service.startOffboarding(id, dto);
   }
 
+  @Get(':id/pay-checks')
+  @ApiOperation({
+    summary: 'Pay checks from the payroll handoff, newest first',
+  })
+  payChecks(@Param('id') id: string) {
+    return this.service.payChecks(id);
+  }
+
   @Get(':id/offboarding')
   @ApiOperation({ summary: 'Get offboarding checklist' })
   getOffboarding(@Param('id') id: string) {
