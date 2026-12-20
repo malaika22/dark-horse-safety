@@ -215,6 +215,11 @@ function money(n: number) {
   })}`;
 }
 
+/** Figma shows a dash for hours that are zero. */
+function hoursOrDash(h: number) {
+  return h ? h.toFixed(1) : "–";
+}
+
 export function PayrollReviewPage() {
   const router = useRouter();
   const [kpi, setKpi] = React.useState<HrPayrollReviewKpi>(EMPTY_KPI);
@@ -503,27 +508,27 @@ export function PayrollReviewPage() {
         id: "ot",
         header: "OT",
         align: "right",
-        cell: (row) => row.otHours.toFixed(1),
+        cell: (row) => hoursOrDash(row.otHours),
       },
       {
         id: "holiday",
         header: "Holiday (Hrs)",
         align: "right",
         className: "min-w-[100px]",
-        cell: (row) => row.holidayHours.toFixed(1),
+        cell: (row) => hoursOrDash(row.holidayHours),
       },
       {
         id: "sick",
         header: "Sick (Hrs)",
         align: "right",
-        cell: (row) => row.sickHours.toFixed(1),
+        cell: (row) => hoursOrDash(row.sickHours),
       },
       {
         id: "vacation",
         header: "Vacation (Hrs)",
         align: "right",
         className: "min-w-[110px]",
-        cell: (row) => row.vacationHours.toFixed(1),
+        cell: (row) => hoursOrDash(row.vacationHours),
       },
       {
         id: "total",

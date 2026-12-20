@@ -294,12 +294,6 @@ export function CloseoutReviewPage() {
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="font-sans text-[18px] font-[590] uppercase text-[#E4E4E7] md:text-[22px]">
-          Closeout Review
-        </h1>
-      </div>
-
       <DashboardStatGrid>
         <DashboardStatRow columns={3}>
           <DashboardStatCell

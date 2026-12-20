@@ -288,7 +288,7 @@ export function AccountabilityPage() {
   const tab: Tab = requested && TABS.includes(requested) ? requested : "overview";
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 overflow-x-hidden bg-shell p-5">
       <div role="tablist" className="flex items-center gap-6">
         {TABS.map((item) => (
           <button

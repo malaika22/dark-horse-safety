@@ -566,17 +566,17 @@ export function EmployeesPage() {
       {
         id: "name",
         header: "Name",
-        className: "min-w-[130px]",
+        className: "min-w-[130px] max-w-[160px]",
         cell: (row) => (
           <button
             type="button"
             className="min-w-0 text-left"
             onClick={() => router.push(`/hr/employees/${row.id}`)}
           >
-            <p className="truncate font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
+            <p className="truncate font-sans text-[13px] font-normal uppercase text-[#E4E4E7] underline underline-offset-2">
               {row.name}
             </p>
-            <span className="mt-0.5 inline-block font-sans text-[12px] uppercase text-[#60A5FA] underline">
+            <span className="mt-0.5 inline-block font-sans text-[12px] uppercase text-[#71717B]">
               {row.code}
             </span>
           </button>
@@ -585,9 +585,9 @@ export function EmployeesPage() {
       {
         id: "role",
         header: "Role",
-        className: "min-w-[120px]",
+        className: "min-w-[100px] max-w-[150px]",
         cell: (row) => (
-          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
+          <span className="block truncate font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.roleTitle}
           </span>
         ),
@@ -595,7 +595,7 @@ export function EmployeesPage() {
       {
         id: "status",
         header: "Status",
-        className: "min-w-[110px]",
+        className: "min-w-[90px]",
         cell: (row) => (
           <span
             className={cn(
@@ -610,7 +610,7 @@ export function EmployeesPage() {
       {
         id: "supervisor",
         header: "Supervisor",
-        className: "min-w-[110px]",
+        className: "min-w-[90px] max-w-[120px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.supervisor?.name ?? "—"}
@@ -620,7 +620,7 @@ export function EmployeesPage() {
       {
         id: "truck",
         header: "Assigned Truck",
-        className: "min-w-[110px]",
+        className: "min-w-[90px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.assignedTruck ?? "Unassigned"}
@@ -630,7 +630,7 @@ export function EmployeesPage() {
       {
         id: "hours",
         header: "Hours This Cycl",
-        className: "min-w-[110px]",
+        className: "min-w-[90px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
             {row.hoursThisCycle.toFixed(1)} Hrs
@@ -640,7 +640,7 @@ export function EmployeesPage() {
       {
         id: "certs",
         header: "Certs Expiring",
-        className: "min-w-[120px]",
+        className: "min-w-[90px]",
         cell: (row) => (
           <span
             className={cn(
@@ -655,7 +655,7 @@ export function EmployeesPage() {
       {
         id: "bbs",
         header: "BBS This Week",
-        className: "min-w-[110px]",
+        className: "min-w-[90px]",
         cell: (row) => (
           <span
             className={cn(

@@ -34,6 +34,14 @@ import {
 import { TimeOffCalendarView } from "@/features/hr/time-off-calendar";
 import { useUrlSearch } from "@/lib/use-url-search";
 
+/** Figma shows short dates ("Jun 20"); add the year only when it is not this year. */
+function shortDay(value: string) {
+  const d = new Date(value.length === 10 ? value + "T00:00:00Z" : value);
+  if (Number.isNaN(d.getTime())) return value;
+  const sameYear = d.getUTCFullYear() === new Date().getUTCFullYear();
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }), timeZone: "UTC" });
+}
+
 type SortKey = "startDate" | "requestedAt" | "status" | "type" | "hours";
 type ViewMode = "list" | "calendar";
 
@@ -464,7 +472,7 @@ export function TimeOffPage() {
         header: "From",
         cell: (row) => (
           <span className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
-            {row.startLabel}
+            {shortDay(row.startDate)}
           </span>
         ),
       },
@@ -474,7 +482,7 @@ export function TimeOffPage() {
         cell: (row) => (
           <div>
             <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
-              {row.endLabel}
+              {shortDay(row.endDate)}
             </p>
             <p className="mt-0.5 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#6B6B6B]">
               {row.dayCount} day{row.dayCount === 1 ? "" : "s"}
@@ -531,7 +539,7 @@ export function TimeOffPage() {
         header: "Requested Date",
         cell: (row) => (
           <span className="font-sans text-[12px] uppercase text-[#71717B]">
-            {row.requestedLabel}
+            {shortDay(row.requestedAt)}
           </span>
         ),
       },

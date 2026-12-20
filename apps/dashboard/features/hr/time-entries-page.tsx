@@ -193,10 +193,10 @@ function FilterRow({
 
 function categoryTone(category: string) {
   const c = category.toUpperCase();
-  if (c === "REGULAR") return "text-[#34D399]";
-  if (c === "OVERTIME") return "text-[#F59E0B]";
-  if (c === "ON_JOB_TRAINING") return "text-[#60A5FA]";
-  return "text-[#94A3B8]";
+  if (c === "REGULAR") return "text-[#A1A1AA]";
+  if (c === "OVERTIME") return "text-[#FFB900]";
+  if (c === "ON_JOB_TRAINING") return "text-[#51A2FF]";
+  return "text-[#71717B]";
 }
 
 function categoryLabel(category: string) {
@@ -508,12 +508,12 @@ export function TimeEntriesPage() {
           row.workOrderShort || row.workOrderCode ? (
             <div className="min-w-0">
               {row.workOrderShort ? (
-                <p className="truncate font-sans text-[13px] uppercase text-[#60A5FA] underline">
+                <p className="truncate font-sans text-[13px] uppercase text-[#E4E4E7] underline">
                   {row.workOrderShort}
                 </p>
               ) : null}
               {row.workOrderCode ? (
-                <p className="mt-0.5 truncate font-sans text-[12px] uppercase text-[#60A5FA] underline">
+                <p className="mt-0.5 truncate font-sans text-[12px] uppercase text-[#E4E4E7] underline">
                   {row.workOrderCode}
                 </p>
               ) : null}
@@ -586,7 +586,7 @@ export function TimeEntriesPage() {
           <span
             className={cn(
               "font-sans text-[12px] uppercase",
-              row.billable ? "text-[#7DD3FC]" : "text-[#71717B]",
+              row.billable ? "text-[#E4E4E7]" : "text-[#71717B]",
             )}
           >
             {row.billable ? "Billable" : "Non-Billable"}
