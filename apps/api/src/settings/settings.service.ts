@@ -425,7 +425,15 @@ export class SettingsService implements OnModuleInit {
   async timeCategories() {
     await this.ensure();
     const items = await this.prisma.timeCategory.findMany({ orderBy: { sortOrder: 'asc' } });
-    return { data: { items } };
+    const used = await this.timeEntryCounts();
+    return { data: { items: items.map((row) => ({ ...row, entryCount: used.get(row.code) ?? 0 })) } };
+  }
+
+  /** Real time entries per category code (the stored entryCount held sample numbers). */
+  private async timeEntryCounts() {
+    const byCategory: Record<string, string> = { REGULAR: 'TC-REG', OVERTIME: 'TC-OT', NON_BILLABLE: 'TC-NB', ON_JOB_TRAINING: 'TC-OJT' };
+    const rows = await this.prisma.timeEntry.groupBy({ by: ['category'], _count: { _all: true } });
+    return new Map(rows.map((row) => [byCategory[row.category], row._count._all]));
   }
 
   async createTimeCategory(dto: TimeCategoryDto) {
@@ -467,10 +475,11 @@ export class SettingsService implements OnModuleInit {
     await this.ensure();
     const existing = await this.prisma.timeCategory.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('Time category not found');
-    if (existing.entryCount > 0) {
+    const inUse = (await this.timeEntryCounts()).get(existing.code) ?? 0;
+    if (inUse > 0) {
       throw new BadRequestException({
         code: 'CATEGORY_IN_USE',
-        message: `Cannot delete — ${existing.entryCount} entries use this category`,
+        message: `Cannot delete — ${inUse} entries use this category`,
       });
     }
     await this.prisma.timeCategory.delete({ where: { id } });

@@ -200,6 +200,12 @@ export class CustomersService {
         routeRules: { where: { archivedAt: null }, take: 20 },
         documents: { take: 50, orderBy: { createdAt: 'desc' } },
         quotes: { take: 20, orderBy: { createdAt: 'desc' } },
+        salesTickets: {
+          where: { archivedAt: null },
+          take: 20,
+          orderBy: { createdAt: 'desc' },
+          select: { id: true, code: true, jobDateLabel: true, createdAt: true, amount: true, submittedValue: true, status: true },
+        },
         activities: { take: 20, orderBy: { activityAt: 'desc' } },
       },
     });
