@@ -203,6 +203,7 @@ export function NetsuiteHandoffPage() {
       {
         id: "st",
         header: "Sales Ticket",
+        className: "min-w-[110px] max-w-[150px]",
         cell: (row) =>
           row.stMissing ? (
             <span className="rounded-full bg-[#3A1C1C] px-2 py-0.5 font-sans text-[12px] uppercase text-[#E86A6A]">
@@ -220,6 +221,7 @@ export function NetsuiteHandoffPage() {
       {
         id: "wo",
         header: "WO Number",
+        className: "min-w-[110px] max-w-[140px]",
         cell: (row) => (
           <div className="space-y-0.5">
             <p className="font-sans text-[12px] uppercase text-[#71717B]">
@@ -243,6 +245,7 @@ export function NetsuiteHandoffPage() {
       {
         id: "cust",
         header: "Customer",
+        className: "min-w-[110px] max-w-[160px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.customerName}
@@ -252,6 +255,7 @@ export function NetsuiteHandoffPage() {
       {
         id: "loc",
         header: "Location / Well",
+        className: "min-w-[100px] max-w-[120px]",
         cell: (row) => (
           <div className="space-y-0.5">
             <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">

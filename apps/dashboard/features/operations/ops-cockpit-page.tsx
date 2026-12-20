@@ -7,6 +7,9 @@ import { DashboardPanel, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { operationsApi, type OpsCockpit } from "@/lib/operations-api";
 import { toastApiError } from "@/lib/toast";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
+import { Alert02Icon, Calendar03Icon, Call02Icon, Cancel01Icon, CheckmarkCircle02Icon, Clock01Icon, Edit02Icon, File02Icon, FileAddIcon, FileValidationIcon, Invoice01Icon, Location01Icon, LockIcon, SentIcon, SmartPhone01Icon, Time04Icon, UserRemove01Icon, WifiOff01Icon } from "@hugeicons/core-free-icons";
+import type { IconSvgElement } from "@hugeicons/react";
+import { Icon, RingBadge } from "@/features/dashboard/cockpit-ui";
 import { BrandLoader } from "@/features/loading/brand-loader";
 
 /** Operations → Dashboard (Figma "Operations · Dashboard", node 98013:84481). */
@@ -84,11 +87,18 @@ function Ticks({ approved, notReady, blocked }: { approved: number; notReady: nu
   );
 }
 
-function Row({ icon, label, value, tone }: { icon?: string; label: string; value: React.ReactNode; tone?: string }) {
+/** Figma: first two names, then "+N". */
+function shortList(names: string[]) {
+  if (!names.length) return "—";
+  const head = names.slice(0, 2).join(" · ");
+  return names.length > 2 ? `${head} +${names.length - 2}` : head;
+}
+
+function Row({ icon, label, value, tone }: { icon?: IconSvgElement; label: string; value: React.ReactNode; tone?: string }) {
   return (
     <div className="flex items-center justify-between py-1.5">
       <span className="flex items-center gap-2 font-sans text-[12px] uppercase leading-4 text-[#71717B]">
-        {icon ? <span aria-hidden>{icon}</span> : null}
+        {icon ? <Icon icon={icon} /> : null}
         {label}
       </span>
       <span className="font-sans text-[13px] uppercase leading-5" style={{ color: tone ?? "#E4E4E7" }}>
@@ -98,11 +108,14 @@ function Row({ icon, label, value, tone }: { icon?: string; label: string; value
   );
 }
 
-function BlockerCard({ title, count, meta, red = true }: { title: string; count: number; meta: string; red?: boolean }) {
+function BlockerCard({ title, count, meta, red = true, icon }: { title: string; count: number; meta: string; red?: boolean; icon: IconSvgElement }) {
   return (
     <DashboardPanel className="p-4">
-      <p className="font-sans text-[12px] uppercase leading-4 text-[#E4E4E7]">{title}</p>
-      <p className="mt-1 font-sans text-[20px] leading-7" style={{ color: count > 0 && red ? RED : "#E4E4E7" }}>
+      <div className="flex items-center justify-between gap-2">
+        <p className="font-sans text-[12px] uppercase leading-4 text-[#E4E4E7]">{title}</p>
+        <span className="text-[#71717B]"><Icon icon={icon} /></span>
+      </div>
+      <p className="mt-1 font-sans text-[20px] leading-7" style={{ color: count > 0 ? (red ? RED : AMBER) : "#E4E4E7" }}>
         {count}
       </p>
       <p className="mt-1 font-sans text-[12px] uppercase leading-4 text-[#71717B]">{meta}</p>
@@ -110,14 +123,10 @@ function BlockerCard({ title, count, meta, red = true }: { title: string; count:
   );
 }
 
-function CrewStat({ n, label, color }: { n: number; label: string; color: string }) {
+function CrewStat({ n, label, color, icon }: { n: number; label: string; color: string; icon: IconSvgElement }) {
   return (
-    <div className="flex flex-col items-center gap-1.5">
-      <span className="flex size-10 items-center justify-center rounded-full border-[0.5px]" style={{ borderColor: color, color }}>
-        ●
-      </span>
-      <span className="font-sans text-[13px] leading-5 text-[#E4E4E7]">{n}</span>
-      <span className="font-sans text-[12px] uppercase leading-4 text-[#71717B]">{label}</span>
+    <div className="flex justify-center">
+      <RingBadge icon={icon} color={color} title={n} caption={label} />
     </div>
   );
 }
@@ -128,14 +137,23 @@ export function OpsCockpitPage() {
   const [loading, setLoading] = React.useState(true);
   const [reload, setReload] = React.useState(0);
 
+  const [syncedAt, setSyncedAt] = React.useState<Date | null>(null);
+  // Figma header: "Last synced …" · bell (order-1, from the shell) · Export to NetSuite · Review blockers
   useSetHeaderActions(
-    <div className="flex flex-wrap items-center gap-2">
-      <DashboardToolbarButton onClick={() => router.push("/operations/netsuite")}>Export to NetSuite</DashboardToolbarButton>
-      <DashboardToolbarButton variant="primary" onClick={() => router.push("/operations/work-orders")}>
-        Review Blockers
-      </DashboardToolbarButton>
-    </div>,
-    [router],
+    <>
+      {syncedAt ? (
+        <span className="order-0 hidden whitespace-nowrap font-sans text-[13px] uppercase leading-5 text-[#E4E4E7] md:inline">
+          Last synced {syncedAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
+        </span>
+      ) : null}
+      <div className="order-2 flex gap-2">
+        <DashboardToolbarButton onClick={() => router.push("/operations/netsuite")}>Export to NetSuite</DashboardToolbarButton>
+        <DashboardToolbarButton variant="primary" onClick={() => router.push("/operations/work-orders")}>
+          Review Blockers
+        </DashboardToolbarButton>
+      </div>
+    </>,
+    [router, syncedAt],
   );
 
   React.useEffect(() => {
@@ -143,7 +161,11 @@ export function OpsCockpitPage() {
     setLoading(true);
     operationsApi
       .dashboardCockpit()
-      .then((res) => !cancelled && setD(res.data))
+      .then((res) => {
+        if (cancelled) return;
+        setD(res.data);
+        setSyncedAt(new Date());
+      })
       .catch((e) => {
         if (!cancelled) {
           toastApiError(e);
@@ -244,10 +266,10 @@ export function OpsCockpitPage() {
         <section>
           <SectionHead title={`Payroll blockers · must clear before ${lockDate}`} href="/operations/work-orders" action="View all" />
           <div className="grid gap-5 sm:grid-cols-2">
-            <BlockerCard title="Missing sales ticket" count={d.blockers.missingSalesTicket.count} meta={`Blocks payroll · ${d.blockers.missingSalesTicket.workOrders} work orders`} />
-            <BlockerCard title="Missing required docs" count={d.blockers.missingRequiredDocs.count} meta="Blocks payroll · forms not completed" />
-            <BlockerCard title="PO missing" count={d.blockers.poMissing.count} meta="Not ready · customer PO required" />
-            <BlockerCard title="Time edits pending" count={d.blockers.timeEditsPending.count} meta="Not ready · supervisor approval" red={false} />
+            <BlockerCard icon={Invoice01Icon} title="Missing sales ticket" count={d.blockers.missingSalesTicket.count} meta={`Blocks payroll · ${d.blockers.missingSalesTicket.workOrders} work orders`} />
+            <BlockerCard icon={FileValidationIcon} title="Missing required docs" count={d.blockers.missingRequiredDocs.count} meta="Blocks payroll · forms not completed" />
+            <BlockerCard icon={File02Icon} title="PO missing" count={d.blockers.poMissing.count} meta="Not ready · customer PO required" />
+            <BlockerCard icon={Time04Icon} title="Time edits pending" count={d.blockers.timeEditsPending.count} meta="Not ready · supervisor approval" red={false} />
           </div>
         </section>
 
@@ -255,15 +277,15 @@ export function OpsCockpitPage() {
           <SectionHead title={`Live crew · ${d.liveCrew.total} technicians`} href="/hr/time-entries" action="View crew" />
           <DashboardPanel>
             <div className="grid grid-cols-5 gap-2 p-4">
-              <CrewStat n={d.liveCrew.clockedIn} label="Clocked in" color={GREEN} />
-              <CrewStat n={d.liveCrew.standby} label="Standby" color="#71717B" />
-              <CrewStat n={d.liveCrew.onCall} label="On call" color="#3B82F6" />
-              <CrewStat n={d.liveCrew.blocked} label="Blocked" color={RED} />
-              <CrewStat n={d.liveCrew.unsynced} label="Unsynced" color={AMBER} />
+              <CrewStat n={d.liveCrew.clockedIn} label="Clocked in" icon={CheckmarkCircle02Icon} color={GREEN} />
+              <CrewStat n={d.liveCrew.standby} label="Standby" icon={Clock01Icon} color="#71717B" />
+              <CrewStat n={d.liveCrew.onCall} label="On call" icon={Call02Icon} color="#3B82F6" />
+              <CrewStat n={d.liveCrew.blocked} label="Blocked" icon={LockIcon} color={RED} />
+              <CrewStat n={d.liveCrew.unsynced} label="Unsynced" icon={WifiOff01Icon} color={AMBER} />
             </div>
             <div className="border-t-[0.5px] border-[#27272A] px-4 py-2">
-              <Row label="Blocked · JSA or permit incomplete" value={d.liveCrew.blockedNames.join(" · ") || "—"} tone={RED} />
-              <Row label="Unsynced devices" value={d.liveCrew.unsyncedNames.join(" · ") || "—"} tone={AMBER} />
+              <Row icon={LockIcon} label="Blocked · JSA or permit incomplete" value={shortList(d.liveCrew.blockedNames)} tone={RED} />
+              <Row icon={SmartPhone01Icon} label="Unsynced devices" value={shortList(d.liveCrew.unsyncedNames)} tone={AMBER} />
             </div>
           </DashboardPanel>
         </section>
@@ -272,14 +294,17 @@ export function OpsCockpitPage() {
           <SectionHead title="Tech request queues" href="/operations/additional-form-requests" action="View all requests" />
           <DashboardPanel className="divide-y-[0.5px] divide-[#27272A]">
             {[
-              { t: "Additional form requests", s: `${d.techRequests.additionalForms} pending`, n: d.techRequests.additionalForms, href: "/operations/additional-form-requests", c: RED },
-              { t: "Form correction requests", s: `${d.techRequests.formCorrections} awaiting review`, n: d.techRequests.formCorrections, href: "/operations/form-corrections", c: AMBER },
-              { t: "GPS flag explanations", s: `${d.techRequests.gpsFlags} awaiting supervisor`, n: d.techRequests.gpsFlags, href: "/hr/gps-flag-review", c: "#71717B" },
+              { t: "Additional form requests", s: `${d.techRequests.additionalForms} pending`, n: d.techRequests.additionalForms, href: "/operations/additional-form-requests", c: RED, i: FileAddIcon },
+              { t: "Form correction requests", s: `${d.techRequests.formCorrections} awaiting review`, n: d.techRequests.formCorrections, href: "/operations/form-corrections", c: AMBER, i: Edit02Icon },
+              { t: "GPS flag explanations", s: `${d.techRequests.gpsFlags} awaiting supervisor`, n: d.techRequests.gpsFlags, href: "/hr/gps-flag-review", c: "#71717B", i: Location01Icon },
             ].map((r) => (
               <Link key={r.t} href={r.href} className="flex items-center justify-between gap-3 p-4 hover:bg-[#27272A]/40">
-                <div>
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#27272A] text-[#71717B]"><Icon icon={r.i} /></span>
+                  <div>
                   <p className="font-sans text-[13px] uppercase leading-5 text-[#E4E4E7]">{r.t}</p>
                   <p className="font-sans text-[12px] uppercase leading-4 text-[#71717B]">{r.s}</p>
+                  </div>
                 </div>
                 <span className="flex size-5 items-center justify-center rounded-full font-sans text-[11px]" style={{ background: `${r.c}33`, color: r.c }}>
                   {r.n}
@@ -309,10 +334,10 @@ export function OpsCockpitPage() {
         <section>
           <SectionHead title="Dispatch" href="/operations/dispatch" action="Open calendar" />
           <DashboardPanel className="divide-y-[0.5px] divide-[#27272A] px-4 py-1">
-            <Row label="To dispatch" value={d.dispatch.toDispatch} />
-            <Row label="Posted · awaiting response" value={d.dispatch.posted} tone={AMBER} />
-            <Row label="Declined · needs reassign" value={d.dispatch.declined} tone={RED} />
-            <Row label="Ready to start" value={d.dispatch.readyToStart} tone={GREEN} />
+            <Row icon={Calendar03Icon} label="To dispatch" value={d.dispatch.toDispatch} />
+            <Row icon={SentIcon} label="Posted · awaiting response" value={d.dispatch.posted} tone={AMBER} />
+            <Row icon={UserRemove01Icon} label="Declined · needs reassign" value={d.dispatch.declined} tone={RED} />
+            <Row icon={CheckmarkCircle02Icon} label="Ready to start" value={d.dispatch.readyToStart} tone={GREEN} />
           </DashboardPanel>
         </section>
 
@@ -326,7 +351,7 @@ export function OpsCockpitPage() {
             <SegBar parts={[{ value: d.netsuite.approved, color: GREEN }, { value: d.netsuite.pending, color: AMBER }, { value: d.netsuite.returned, color: RED }]} />
             <Legend items={[{ color: GREEN, label: `${d.netsuite.approved} approved` }, { color: AMBER, label: `${d.netsuite.pending} pending` }, { color: RED, label: `${d.netsuite.returned} returned` }]} />
             <div className="border-t-[0.5px] border-[#27272A] pt-2">
-              <Row label="Held until corrections clear" value={`${d.netsuite.heldUntilCorrections} tickets`} tone={AMBER} />
+              <Row icon={Cancel01Icon} label="Held until corrections clear" value={`${d.netsuite.heldUntilCorrections} tickets`} tone={AMBER} />
             </div>
           </DashboardPanel>
         </section>
@@ -335,15 +360,15 @@ export function OpsCockpitPage() {
           <SectionHead title="Mobile sync" href="/settings/mobile-sync" action="Sync details" />
           <DashboardPanel>
             <div className="grid grid-cols-4 gap-2 p-4">
-              <CrewStat n={d.mobileSync.upToDate} label="Up to date" color={GREEN} />
-              <CrewStat n={d.mobileSync.failed} label="Failed" color={RED} />
-              <CrewStat n={d.mobileSync.queued} label="Queued" color={AMBER} />
-              <CrewStat n={d.mobileSync.offline} label="Offline" color="#71717B" />
+              <CrewStat n={d.mobileSync.upToDate} label="Up to date" icon={CheckmarkCircle02Icon} color={GREEN} />
+              <CrewStat n={d.mobileSync.failed} label="Failed" icon={Alert02Icon} color={RED} />
+              <CrewStat n={d.mobileSync.queued} label="Queued" icon={Time04Icon} color={AMBER} />
+              <CrewStat n={d.mobileSync.offline} label="Offline" icon={WifiOff01Icon} color="#71717B" />
             </div>
             {d.mobileSync.attention.length > 0 ? (
               <div className="border-t-[0.5px] border-[#27272A] px-4 py-2">
                 {d.mobileSync.attention.map((a) => (
-                  <Row key={a.who} label={a.who} value={a.detail} />
+                  <Row key={a.who} icon={SmartPhone01Icon} label={a.who} value={a.detail} />
                 ))}
               </div>
             ) : null}

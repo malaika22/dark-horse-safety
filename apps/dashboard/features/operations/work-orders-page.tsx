@@ -214,6 +214,7 @@ export function WorkOrdersPage() {
       {
         id: "code",
         header: "WO Number",
+        className: "min-w-[110px] max-w-[120px]",
         cell: (row) => (
           <span className="inline-flex items-center gap-1.5">
             {row.warning ? <WarnTriangle /> : null}
@@ -233,6 +234,7 @@ export function WorkOrdersPage() {
       {
         id: "customer",
         header: "Customer",
+        className: "min-w-[100px] max-w-[120px]",
         cell: (row) => (
           <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
             {row.customerName}
@@ -242,6 +244,7 @@ export function WorkOrdersPage() {
       {
         id: "location",
         header: "Location",
+        className: "min-w-[80px] max-w-[90px]",
         cell: (row) => (
           <span className="max-w-[110px] truncate font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.locationShort}
@@ -251,6 +254,7 @@ export function WorkOrdersPage() {
       {
         id: "jobType",
         header: "Job Type",
+        className: "min-w-[80px] max-w-[100px]",
         cell: (row) => (
           <span className="max-w-[90px] truncate font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.jobType}
@@ -260,6 +264,7 @@ export function WorkOrdersPage() {
       {
         id: "jobDate",
         header: "Job Date",
+        className: "min-w-[80px] max-w-[90px]",
         cell: (row) => (
           <div>
             <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
@@ -276,6 +281,7 @@ export function WorkOrdersPage() {
       {
         id: "tech",
         header: "Assigned Tech",
+        className: "min-w-[90px] max-w-[100px]",
         cell: (row) => (
           <div>
             <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
@@ -290,6 +296,7 @@ export function WorkOrdersPage() {
       {
         id: "salesTicket",
         header: "Sales Ticket",
+        className: "min-w-[90px] max-w-[100px]",
         cell: (row) =>
           row.salesTicketCode ? (
             <button
@@ -311,6 +318,7 @@ export function WorkOrdersPage() {
       {
         id: "docs",
         header: "Docs",
+        className: "min-w-[90px] max-w-[100px]",
         cell: (row) => (
           <DashboardBadge variant={docsVariant(row.docsTone)} pill>
             {row.docsLabel}
@@ -320,6 +328,7 @@ export function WorkOrdersPage() {
       {
         id: "bill",
         header: "Bill",
+        className: "min-w-[100px] max-w-[120px]",
         cell: (row) => (
           <DashboardBadge variant={billVariant(row.billTone)} pill>
             {row.billLabel}
@@ -329,6 +338,7 @@ export function WorkOrdersPage() {
       {
         id: "status",
         header: "Status",
+        className: "min-w-[100px] max-w-[120px]",
         cell: (row) => {
           const b = statusBadge(row.status);
           return (
