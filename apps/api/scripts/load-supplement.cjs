@@ -177,6 +177,49 @@ async function linkQuotes(prisma) {
   return { quotesAdded: quoteRows.length, quoteLines: lineRows.length, quoteCustomersAdded: newCustomers.size };
 }
 
+/** Employee profile extras → the 88 payroll employees (PAY-*), matched on the payroll name (person_key). */
+async function linkEmployees(prisma) {
+  const pay = `e.code LIKE 'PAY-%' AND upper(e."displayName") = upper`;
+  const email = await prisma.$executeRawUnsafe(`
+    UPDATE "Employee" e SET email = h.payload->'login_emails'->>0, "updatedAt" = NOW()
+    FROM "HandoffRecord" h
+    WHERE h.dataset = 'supp_profile' AND ${pay}(h.payload->>'person_key')
+      AND COALESCE(h.payload->'login_emails'->>0, '') <> ''`);
+  // Supervisor: the one most often on the employee's timesheets; else the typed usual supervisor when the
+  // handoff name map ties it to exactly one payroll employee.
+  const supervisor = await prisma.$executeRawUnsafe(`
+    WITH ts AS (
+      SELECT DISTINCT ON (pk) pk, sk FROM (
+        SELECT upper(payload->>'person_key') pk, upper(payload->>'supervisor_person_key') sk, count(*) n
+        FROM "HandoffRecord" WHERE dataset = 'supp_supervisor_by_timesheet_row'
+          AND COALESCE(payload->>'supervisor_person_key', '') <> ''
+          AND upper(payload->>'person_key') <> upper(payload->>'supervisor_person_key')
+        GROUP BY 1, 2) x
+      ORDER BY pk, n DESC, sk),
+    typed AS (
+      SELECT upper(h.payload->>'person_key') pk, min(upper(m.payload->>'employee_key')) sk
+      FROM "HandoffRecord" h JOIN "HandoffRecord" m ON m.dataset = 'person_name_map'
+        AND upper(m.payload->>'raw_name') = upper(h.payload->>'usual_supervisor')
+      WHERE h.dataset = 'supp_profile' AND COALESCE(h.payload->>'usual_supervisor', '') <> ''
+      GROUP BY 1 HAVING count(DISTINCT upper(m.payload->>'employee_key')) = 1),
+    pick AS (
+      SELECT COALESCE(ts.pk, typed.pk) pk, COALESCE(ts.sk, typed.sk) sk FROM ts FULL JOIN typed ON typed.pk = ts.pk)
+    UPDATE "Employee" e SET "supervisorId" = s.id, "updatedAt" = NOW()
+    FROM pick JOIN "Employee" s ON s.code LIKE 'PAY-%' AND upper(s."displayName") = pick.sk
+    WHERE ${pay}(pick.pk) AND s.id <> e.id`);
+  await prisma.$executeRawUnsafe(`
+    UPDATE "Employee" e SET "directReportsCount" = (SELECT count(*) FROM "Employee" r WHERE r."supervisorId" = e.id)
+    WHERE e.code LIKE 'PAY-%'`);
+  const trucks = await prisma.$executeRawUnsafe(`
+    UPDATE "Employee" e SET "assignedTruck" = t.asset, "updatedAt" = NOW()
+    FROM (SELECT DISTINCT ON (upper(payload->>'driver_person_key')) upper(payload->>'driver_person_key') pk, payload->>'asset_number' asset
+          FROM "HandoffRecord" WHERE dataset = 'supp_truck_assignments' AND COALESCE(payload->>'driver_person_key', '') <> ''
+            AND COALESCE(payload->>'asset_number', '') <> ''
+          ORDER BY upper(payload->>'driver_person_key'), payload->>'date_added' DESC NULLS LAST) t
+    WHERE ${pay}(t.pk)`);
+  return { employeeEmails: email, employeeSupervisors: supervisor, employeeTrucks: trucks };
+}
+
 async function main() {
   const dir = path.join(__dirname, '..', 'data', 'supplement');
   if (!fs.existsSync(dir)) {
@@ -211,6 +254,7 @@ async function main() {
     // Runs with the load, once per version, so later edits in the app are not overwritten.
     Object.assign(counts, await linkCustomers(prisma));
     Object.assign(counts, await linkQuotes(prisma));
+    Object.assign(counts, await linkEmployees(prisma));
     await prisma.handoffLoad.upsert({
       where: { id: 'supplement' },
       update: { version: VERSION, loadedAt: new Date(), counts },
