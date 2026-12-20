@@ -169,11 +169,24 @@ export class LocationsService {
         },
       }),
     ]);
+    const visits = await this.lastVisits(items.map((loc) => loc.id));
     const withOpenJobs = items.map(({ _count, ...loc }) => ({
       ...loc,
       openJobs: _count.workOrders,
+      lastVisitedAt: visits.get(loc.id) ?? null,
     }));
     return { data: paginate(withOpenJobs, total, page, pageSize) };
+  }
+
+  /** Latest past job date per location, from every work order (open or closed). */
+  private async lastVisits(ids: string[]) {
+    if (!ids.length) return new Map<string, Date>();
+    const rows = await this.prisma.workOrder.groupBy({
+      by: ['locationId'],
+      where: { locationId: { in: ids }, archivedAt: null, serviceDate: { lte: new Date() } },
+      _max: { serviceDate: true },
+    });
+    return new Map(rows.filter((row) => row.locationId && row._max.serviceDate).map((row) => [row.locationId as string, row._max.serviceDate as Date]));
   }
 
   async kpi() {
@@ -312,7 +325,8 @@ export class LocationsService {
       });
     }
     const { _count, ...rest } = location;
-    return { data: { ...rest, openJobs: _count.workOrders } };
+    const visits = await this.lastVisits([location.id]);
+    return { data: { ...rest, openJobs: _count.workOrders, lastVisitedAt: visits.get(location.id) ?? null } };
   }
 
   async create(dto: CreateLocationDto) {

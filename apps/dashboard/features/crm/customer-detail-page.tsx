@@ -1083,14 +1083,14 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
     url: doc.url ?? null,
     expiresAt: doc.expiresAt ?? null,
   }));
-  const ticketRows = (apiDetail?.quotes ?? []).map((quote) => ({
-    id: quote.id,
-    title: quote.quoteNumber,
-    subtitle: formatDate(quote.createdAt),
-    amount: formatMoney(quote.amount),
+  const ticketRows = (apiDetail?.salesTickets ?? []).map((ticket) => ({
+    id: ticket.id,
+    title: ticket.code,
+    subtitle: ticket.jobDateLabel ?? formatDate(ticket.createdAt),
+    amount: formatMoney(ticket.amount ?? ticket.submittedValue),
     status: {
-      label: titleCaseStatus(quote.status),
-      variant: statusVariant(quote.status),
+      label: titleCaseStatus(ticket.status),
+      variant: statusVariant(ticket.status),
     },
   }));
   const workOrderRows = workOrders.map((wo) => ({
@@ -1806,8 +1806,8 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
                     items={[
                       {
                         id: "view",
-                        label: "Open Quote",
-                        onSelect: () => router.push(`/crm/quotes/${t.id}`),
+                        label: "Open Sales Ticket",
+                        onSelect: () => router.push(`/operations/sales-tickets/${t.id}`),
                       },
                       {
                         id: "edit",

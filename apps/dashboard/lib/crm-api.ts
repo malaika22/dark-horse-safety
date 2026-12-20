@@ -1415,6 +1415,15 @@ export type CrmCustomerDetail = CrmCustomer & {
   routeRules?: CrmRouteRule[];
   documents?: CrmCustomerDocument[];
   quotes?: CrmQuote[];
+  salesTickets?: Array<{
+    id: string;
+    code: string;
+    jobDateLabel: string | null;
+    createdAt: string;
+    amount: string | number | null;
+    submittedValue: string | number;
+    status: string;
+  }>;
   activities?: CrmSalesActivity[];
 };
 
@@ -1495,6 +1504,7 @@ export type CrmLocation = {
   customer?: { id: string; name: string; code?: string; clockInRadius?: string | null } | null;
   createdAt: string;
   updatedAt?: string;
+  lastVisitedAt?: string | null;
   workOrders?: {
     id: string;
     code?: string;

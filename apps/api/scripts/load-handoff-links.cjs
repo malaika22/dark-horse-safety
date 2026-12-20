@@ -661,6 +661,60 @@ async function linkWorkOrderCycle(prisma, root, orders, workIds, counts) {
   counts.timesheetRowsLinkedToWorkOrder = relinked;
 }
 
+// GoCanvas forms behind the handoff records, for Settings > Forms archived (replaces the sample list).
+const SAMPLE_ARCHIVED = {
+  'WORK ORDER (LEGACY)': 186, 'WEEKLY TIMESHEET & REPORT': 312, 'TIME OFF REQUEST': 88, 'REPAIR / REPLACE REQUEST': 41,
+  'TRUCK INSPECTION': 220, 'TRUCK INVENTORY': 96, 'TRAINING ROSTER': 64, 'FIT TESTING FORM': 120, 'SSE / TRAINING PACKET': 47,
+};
+const FORM_DATE_KEYS = ['date', 'inspection_date', 'incident_date', 'observation_date', 'date_completed', 'rental_date', 'start_date', 'submission_date', 'job_date'];
+async function archivedForms(prisma, root, counts) {
+  const forms = new Map();
+  const add = (name, category, row) => {
+    const key = text(name).toUpperCase();
+    if (!key) return;
+    const form = forms.get(key) || { category, subs: 0, last: '' };
+    form.subs += 1;
+    const when = FORM_DATE_KEYS.map((k) => text(row && row[k]).slice(0, 10)).find((v) => /^\d{4}-\d{2}-\d{2}$/.test(v)) || '';
+    if (when > form.last) form.last = when;
+    forms.set(key, form);
+  };
+  for (const o of readJson(root, 'seeds/dhs_seed.json')) {
+    for (const f of o.ptw_forms || []) add(f.source_form, 'SAFETY', f);
+    for (const f of o.customer_equipment_services || []) add(f.form, 'OPERATIONS', f);
+    for (const f of o.other_revenue_documents || []) add(f.form, 'OPERATIONS', f);
+  }
+  for (const a of readJson(root, 'seeds/dhs_fleet_seed.json')) {
+    for (const k of ['calibration_history', 'inspection_history', 'maintenance_history', 'rental_usage', 'repair_requests']) {
+      for (const r of a[k] || []) add(r.source_form, 'FLEET', r);
+    }
+  }
+  const site = readJson(root, 'seeds/dhs_jobsite_compliance_seed.json');
+  for (const k of ['air_quality_readings', 'site_equipment_inspections']) for (const r of site[k] || []) add(r.source_form, 'COMPLIANCE', r);
+  const safety = readJson(root, 'seeds/dhs_safety_seed.json');
+  for (const k of ['incidents', 'bbs_observations', 'audits']) for (const r of safety[k] || []) add(r.source_form, 'SAFETY', r);
+  for (const person of readJson(root, 'seeds/dhs_training_seed.json')) for (const r of person.certifications || []) add(r.source_form, 'TRAINING', r);
+
+  // Drop the sample rows only while they still hold their sample counts (an edited row is kept).
+  const existing = await prisma.archivedCanvas.findMany({ select: { id: true, name: true, subs: true } });
+  const samples = existing.filter((row) => SAMPLE_ARCHIVED[row.name] === row.subs).map((row) => row.id);
+  if (samples.length) await prisma.archivedCanvas.deleteMany({ where: { id: { in: samples } } });
+  const kept = new Map(existing.filter((row) => !samples.includes(row.id)).map((row) => [row.name, row.id]));
+  const ordered = [...forms.entries()].sort((a, b) => b[1].subs - a[1].subs);
+  let added = 0;
+  for (const [i, [name, form]] of ordered.entries()) {
+    const data = { category: form.category, subs: form.subs, lastLabel: form.last || '—' };
+    if (kept.has(name)) {
+      await prisma.archivedCanvas.update({ where: { id: kept.get(name) }, data });
+    } else {
+      await prisma.archivedCanvas.create({ data: { name, version: 'GOCANVAS', reason: 'IMPORTED FROM THE GOCANVAS HANDOFF', window: 'CURRENT', sortOrder: i + 1, ...data } });
+      added += 1;
+    }
+  }
+  counts.archivedFormSamplesRemoved = samples.length;
+  counts.archivedFormsFromHandoff = forms.size;
+  counts.archivedFormsAdded = added;
+}
+
 async function main() {
   const root = handoffDir();
   if (!root) {
@@ -672,6 +726,8 @@ async function main() {
   const counts = {};
   try {
     console.log(`Linking handoff data from ${root}`);
+    // First, so its file reads are freed before the work orders are held for the rest of the run.
+    await archivedForms(prisma, root, counts);
     const orders = readJson(root, 'seeds/dhs_seed.json');
 
     // ---- id maps ----------------------------------------------------------
@@ -684,6 +740,12 @@ async function main() {
     }
     const aliasUpdates = await applyCustomerAliases(prisma, root, orders, customerIds);
     counts.customerAliasWorkOrders = aliasUpdates;
+    // WO customer_id is the NetSuite internal id (it matches customer_internal_id in the pricing file).
+    // The code stays as-is because the loaders find customers by code.
+    counts.customerNetsuiteIdsFilled = await prisma.$executeRaw`
+      UPDATE "Customer" c SET "netsuiteId" = c.code
+      WHERE c.code ~ '^[0-9]+$' AND COALESCE(c."netsuiteId", '') = ''
+        AND NOT EXISTS (SELECT 1 FROM "Customer" o WHERE lower(o."netsuiteId") = lower(c.code))`;
     const unassigned = customerIds.get('UNASSIGNED');
     const workIds = new Map();
     for (const row of await prisma.workOrder.findMany({ select: { id: true, code: true } })) workIds.set(row.code, row.id);
@@ -934,6 +996,7 @@ async function main() {
     console.log('Customer-owned equipment');
     const seen3 = new Set();
     const ownedBySerial = new Map();
+    const gasExpiryByCode = new Map();
     for (const o of orders) {
       const code = woCodeOf(o, seen3);
       for (const svc of o.customer_equipment_services || []) {
@@ -944,8 +1007,10 @@ async function main() {
           const date = day(svc.date);
           const prev = ownedBySerial.get(serial);
           if (prev && prev.lastInspectionAt >= date) continue;
-          const next = day(dev.cal_gas_expiry_date);
+          // cal_gas_expiry_date is the calibration gas cylinder's expiry, not the device's due date.
+          const next = date ? addDays(date, 365) : null;
           const left = next ? (next.getTime() - Date.now()) / 86400000 : null;
+          gasExpiryByCode.set(`COE-H-${slug(serial)}`, day(dev.cal_gas_expiry_date));
           ownedBySerial.set(serial, {
             code: `COE-H-${slug(serial)}`,
             description: `${text(svc.form) || 'Equipment'} · ${serial}`,
@@ -969,6 +1034,25 @@ async function main() {
     await create(prisma, 'customerOwnedEquipment', [...ownedBySerial.values()], 300);
     counts.customerEquipmentFormRefsFilled = await fillByCode(prisma, 'CustomerOwnedEquipment', [...ownedBySerial.values()], ['formName', 'submissionNumber', 'deviceCount'], ['deviceCount']);
     counts.customerOwnedEquipment = ownedBySerial.size;
+    // Rows loaded before got the gas expiry as their due date. Move only rows that still hold it and nobody reviewed.
+    const dueFixes = [...ownedBySerial.values()].filter((row) => row.nextDueAt && gasExpiryByCode.get(row.code));
+    counts.customerEquipmentDueDatesFixed = 0;
+    for (let i = 0; i < dueFixes.length; i += 500) {
+      const batch = dueFixes.slice(i, i + 500);
+      const params = [];
+      const values = batch.map((row) => {
+        // Dates as YYYY-MM-DD text: a Date parameter is shifted by the session time zone when cast.
+        params.push(row.code, gasExpiryByCode.get(row.code).toISOString().slice(0, 10), row.nextDueAt.toISOString().slice(0, 10), row.status);
+        const n = params.length;
+        return `($${n - 3}, $${n - 2}::date, $${n - 1}::date, $${n})`;
+      });
+      counts.customerEquipmentDueDatesFixed += await prisma.$executeRawUnsafe(
+        `UPDATE "CustomerOwnedEquipment" c SET "nextDueAt" = v.next::timestamp(3), status = v.status::"CustomerOwnedStatus"
+         FROM (VALUES ${values.join(', ')}) AS v(code, gas, next, status)
+         WHERE c.code = v.code AND c."nextDueAt"::date = v.gas AND c."reviewedAt" IS NULL`,
+        ...params,
+      );
+    }
 
     // ---- 6. employee cycle hours + pay history ----------------------------
     console.log('Employee pay data');

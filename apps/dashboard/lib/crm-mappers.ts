@@ -166,9 +166,7 @@ export function mapLocationCard(l: CrmLocation): LocationCard {
   const score = [gpsSet, hasGeo, hasApi].filter(Boolean).length;
   const reqMet =
     score === 3 ? "MET" : score === 0 ? "MISSING" : ("PARTIAL" as const);
-  const lastWo = l.workOrders?.[0];
-  const lastVisited =
-    lastWo?.serviceDate ?? lastWo?.createdAt ?? l.updatedAt ?? l.createdAt;
+  const lastVisited = l.lastVisitedAt ?? null;
   const route = l.routeRules?.[0];
 
   return {
