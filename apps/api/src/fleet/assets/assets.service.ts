@@ -372,6 +372,18 @@ export class AssetsService {
     return fmtShortDate(date);
   }
 
+  private async reportedHydro(assetCode: string) {
+    const rows = await this.prisma.$queryRaw<{ date: string; formDate: string }[]>`
+      SELECT payload->>'date_parsed' AS date, payload->>'submission_date' AS "formDate"
+      FROM "HandoffRecord"
+      WHERE dataset = 'supp_asset_hydro_6yr_dates' AND payload->>'asset_number' = ${assetCode}
+        AND COALESCE(payload->>'date_parsed', '') <> ''
+      ORDER BY payload->>'submission_date' DESC, payload->>'date_parsed' DESC`;
+    const due = rows.find((row) => row.date > row.formDate);
+    const done = rows.find((row) => row.date <= row.formDate);
+    return { lastDone: done?.date ?? '', nextDue: due && (!done || due.formDate >= done.formDate) ? due.date : '' };
+  }
+
   async detail(code: string) {
     const items = await this.catalog();
     const key = this.resolveCode(code, items);
@@ -453,7 +465,9 @@ export class AssetsService {
       condition: stored.condition || 'GOOD',
       sizeClass: stored.sizeClass || '',
       agent: stored.agent || '',
-      clocks: stored.clocks.length ? stored.clocks : clocksFor(kind, stored.category || row?.equipmentType || ''),
+      clocks: stored.clocks.length
+        ? stored.clocks
+        : withReportedHydro(clocksFor(kind, stored.category || row?.equipmentType || ''), await this.reportedHydro(key)),
       photoUrl: stored.photoUrl,
       documents: stored.documents,
       notes: stored.notes,
@@ -1136,10 +1150,35 @@ function emptyProfile(): AssetProfile {
   };
 }
 
+/**
+ * Hydro dates crews wrote on the client's inspection and truck inventory forms (supplement v7.11).
+ * A tag date before the form date is the last test; a later one is the due date stamped on the tag.
+ * The forms ask for "hydro / posi" in one field, so posi checks stay empty.
+ */
+function withReportedHydro(clocks: AssetClock[], reported: { lastDone: string; nextDue: string }): AssetClock[] {
+  if (!reported.lastDone && !reported.nextDue) return clocks;
+  return clocks.map((clock) => {
+    if (clock.test !== 'HYDRO TEST' || clock.lastDone || clock.nextDue) return clock;
+    const nextDue = reported.nextDue || addInterval(reported.lastDone, clock.interval);
+    return { ...clock, lastDone: reported.lastDone, nextDue, result: 'REPORTED ON FORM' };
+  });
+}
+
+function addInterval(date: string, interval: string) {
+  const match = /^(\d+)\s*(YEAR|MONTH)/i.exec(interval);
+  if (!date || !match) return '';
+  const next = new Date(`${date}T00:00:00Z`);
+  if (match[2].toUpperCase() === 'YEAR') next.setUTCFullYear(next.getUTCFullYear() + Number(match[1]));
+  else next.setUTCMonth(next.getUTCMonth() + Number(match[1]));
+  return next.toISOString().slice(0, 10);
+}
+
 function clocksFor(kind: string, category: string): AssetClock[] {
   const blob = `${kind} ${category}`.toUpperCase();
   if (blob.includes('EXTING') || blob.includes('FIRE')) return defaultClocks();
   if (blob.includes('SCBA') || blob.includes('CYL') || blob.includes('RESPIRATORY')) return scbaClocks();
+  // Cascade and breathing air cylinders carry a hydro test date too.
+  if (blob.includes('BREATHING AIR')) return [{ test: 'HYDRO TEST', lastDone: '', interval: '5 YEARS', nextDue: '', result: '' }];
   return [];
 }
 
