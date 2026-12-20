@@ -126,9 +126,9 @@ export function SafetyPoliciesPage() {
       </div>
       <DashboardStatGrid>
         <DashboardStatRow columns={3}>
-          <DashboardStatCell title="ACTIVE POLICIES" value={String(summary.active)} meta={summary.activeMeta} />
-          <DashboardStatCell title="PENDING ACKNOWLEDGEMENT" value={String(summary.pending)} meta={summary.pendingMeta} />
-          <DashboardStatCell title="UPDATED THIS MONTH" value={String(summary.updated)} meta={summary.updatedMeta} />
+          <DashboardStatCell icon="document" title="ACTIVE POLICIES" value={String(summary.active)} meta={summary.activeMeta} />
+          <DashboardStatCell icon="time" title="PENDING ACKNOWLEDGEMENT" value={String(summary.pending)} meta={summary.pendingMeta} />
+          <DashboardStatCell icon="alert" title="UPDATED THIS MONTH" value={String(summary.updated)} meta={summary.updatedMeta} />
         </DashboardStatRow>
       </DashboardStatGrid>
       <div className="flex flex-wrap items-center gap-2">

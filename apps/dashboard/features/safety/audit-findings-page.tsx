@@ -69,7 +69,7 @@ export function AuditFindingsPage() {
 
   const columns: DashboardDataTableColumn<AuditRecord>[] = [
     { id: "name", header: "Audit", className: "min-w-[220px]", cell: (row) => <div><p>{row.name}</p><p className="text-[12px] text-[#71717B]">{row.findings} finding{row.open ? ` · ${row.open} open` : ""}</p></div> },
-    { id: "type", header: "Type", cell: (row) => <DashboardBadge pill variant={tone(row.type)}>{row.type}</DashboardBadge> },
+    { id: "type", header: "Type", cell: (row) => <span className={"inline-flex rounded-full px-2 py-0.5 text-[12px] uppercase " + typeChip(row.type)}>{row.type}</span> },
     { id: "auditor", header: "Auditor", cell: (row) => row.auditor },
     { id: "date", header: "Date", cell: (row) => row.date },
     { id: "scope", header: "Scope", cell: (row) => row.scope },
@@ -92,11 +92,11 @@ export function AuditFindingsPage() {
       {summary ? (
         <DashboardStatGrid>
           <DashboardStatRow columns={5}>
-            <DashboardStatCell title="Open findings" value={String(summary.openFindings)} meta="Across 2 audits" />
-            <DashboardStatCell title="Overdue" value={String(summary.overdue)} meta="OSHA site visit · Jun 3" />
-            <DashboardStatCell title="Closed · Q2" value={String(summary.closed)} meta="Across 3 audits" />
-            <DashboardStatCell title="Audits · Q2" value={String(summary.audits)} meta="2 internal · 2 external" />
-            <DashboardStatCell title="Linked CAs" value={String(summary.linked)} meta="CA-2044 open" />
+            <DashboardStatCell icon="document" title="Open findings" value={String(summary.openFindings)} meta="Across 2 audits" />
+            <DashboardStatCell icon="time" title="Overdue" value={String(summary.overdue)} meta="OSHA site visit · Jun 3" />
+            <DashboardStatCell icon="folder" title="Closed · Q2" value={String(summary.closed)} meta="Across 3 audits" />
+            <DashboardStatCell icon="lightning" title="Audits · Q2" value={String(summary.audits)} meta="2 internal · 2 external" />
+            <DashboardStatCell icon="document" title="Linked CAs" value={String(summary.linked)} meta="CA-2044 open" />
           </DashboardStatRow>
         </DashboardStatGrid>
       ) : null}
@@ -125,4 +125,12 @@ export function AuditFindingsPage() {
       </DashboardDrawer>
     </div>
   );
+}
+
+function typeChip(t: string) {
+  const v = t.toUpperCase();
+  if (v.includes("REGULAT")) return "bg-[#460809] text-[#FF6467]";
+  if (v.includes("CUSTOMER")) return "bg-[#441306] text-[#FF8904]";
+  if (v.includes("INTERNAL")) return "bg-[#2E1065] text-[#A684FF]";
+  return "bg-[#27272A] text-[#A1A1AA]";
 }

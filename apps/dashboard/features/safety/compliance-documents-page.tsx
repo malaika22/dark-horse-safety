@@ -95,11 +95,11 @@ export function ComplianceDocumentsPage() {
 
   const columns: DashboardDataTableColumn<ComplianceDoc>[] = [
     { id: "wo", header: "WO NUMBER", cell: (row) => <button className="text-left underline" onClick={() => router.push(`/safety/compliance-documents/${row.id}`)}>{row.woNumber}</button> },
-    { id: "type", className: "min-w-[110px] max-w-[150px]", header: "DOCUMENT TYPE", cell: (row) => row.documentType },
+    { id: "type", className: "min-w-[110px] max-w-[150px]", header: "DOCUMENT TYPE", cell: (row) => row.documentType.replace(/_/g, " ") },
     { id: "customer", className: "min-w-[120px] max-w-[200px]", header: "CUSTOMER", cell: (row) => row.customer },
     { id: "form", header: "FORM #", cell: (row) => row.formNumber ?? "—" },
     { id: "gps", header: "GPS / TIMESTAMP", cell: (row) => row.gps ?? "—" },
-    { id: "source", header: "SOURCE", cell: (row) => row.source ? <DashboardBadge pill variant={sourceTone(row.source)}>{row.source}</DashboardBadge> : "—" },
+    { id: "source", header: "SOURCE", cell: (row) => row.source ? <span className={"inline-flex rounded-full px-2 py-0.5 text-[12px] uppercase " + (/MOBILE/i.test(row.source) ? "bg-[#032E15] text-[#05DF72]" : /INTERNAL/i.test(row.source) ? "bg-[#2E1065] text-[#A684FF]" : "bg-[#27272A] text-[#A1A1AA]")}>{row.source}</span> : "—" },
     { id: "status", header: "STATUS", cell: (row) => <DashboardBadge pill variant={tone(row.status)}>{row.status}</DashboardBadge> },
   ];
 
@@ -119,11 +119,11 @@ export function ComplianceDocumentsPage() {
       </div>
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>
-          <DashboardStatCell title="REQUIRED (CYCLE)" value={String(summary.required)} meta={summary.requiredMeta} />
-          <DashboardStatCell title="BLOCKS PAYROLL" value={String(summary.blocksPayroll)} meta={summary.blocksMeta} />
-          <DashboardStatCell title="MISSING" value={String(summary.missing)} meta={summary.missingMeta} />
-          <DashboardStatCell title="EXPIRED / EXPIRING" value={String(summary.expired)} meta={summary.expiredMeta} />
-          <DashboardStatCell title="WO MISMATCH" value={String(summary.mismatch)} meta={summary.mismatchMeta} />
+          <DashboardStatCell icon="document" title="REQUIRED (CYCLE)" value={String(summary.required)} meta={summary.requiredMeta} />
+          <DashboardStatCell icon="time" title="BLOCKS PAYROLL" value={String(summary.blocksPayroll)} meta={summary.blocksMeta} />
+          <DashboardStatCell icon="alert" title="MISSING" value={String(summary.missing)} meta={summary.missingMeta} />
+          <DashboardStatCell icon="folder" title="EXPIRED / EXPIRING" value={String(summary.expired)} meta={summary.expiredMeta} />
+          <DashboardStatCell icon="lightning" title="WO MISMATCH" value={String(summary.mismatch)} meta={summary.mismatchMeta} />
         </DashboardStatRow>
       </DashboardStatGrid>
       <div className="flex flex-wrap items-center gap-2">

@@ -61,10 +61,10 @@ export function PolicyAcknowledgementsPage() {
       </div>
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
-          <DashboardStatCell title="Sent" value={String(log.summary.sent)} meta="Jun 1 · all employees" />
-          <DashboardStatCell title="Viewed" value={String(log.summary.viewed)} meta="K. Osei hasn't opened it" />
-          <DashboardStatCell title="Acknowledged" value={String(log.summary.acknowledged)} meta="82%" />
-          <DashboardStatCell title="Outstanding" value={String(log.summary.outstanding)} meta="5 days past deadline" />
+          <DashboardStatCell icon="document" title="Sent" value={String(log.summary.sent)} meta="Jun 1 · all employees" />
+          <DashboardStatCell icon="time" title="Viewed" value={String(log.summary.viewed)} meta="K. Osei hasn't opened it" />
+          <DashboardStatCell icon="alert" title="Acknowledged" value={String(log.summary.acknowledged)} meta="82%" />
+          <DashboardStatCell icon="folder" title="Outstanding" value={String(log.summary.outstanding)} meta="5 days past deadline" />
         </DashboardStatRow>
       </DashboardStatGrid>
       <div className="flex flex-wrap items-center gap-2">

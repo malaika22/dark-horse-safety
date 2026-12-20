@@ -95,11 +95,11 @@ export function PermitsPage() {
       <p className="font-sans text-[13px] uppercase text-[#71717B]">Pending {summary?.pending ?? 0} · hard-gate blocking {summary?.hardGate ?? 0} · expiring within 24h {summary?.expiring ?? 0} · showing {items.length} of {total}</p>
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>
-          <DashboardStatCell title="Pending" value={String(summary?.pending ?? 0)} meta={`${summary?.hardGate ?? 0} blocking the gate`} />
-          <DashboardStatCell title="Approved" value={String(summary?.approved ?? 0)} meta="Last 7 days" />
-          <DashboardStatCell title="Rejected" value={String(summary?.rejected ?? 0)} meta="Last 7 days" />
-          <DashboardStatCell title="Expiring" value={String(summary?.expiring ?? 0)} meta="PTW · within 24 hours" />
-          <DashboardStatCell title="Hard-gate" value={String(summary?.hardGate ?? 0)} meta="Technicians blocked right now" />
+          <DashboardStatCell icon="document" title="Pending" value={String(summary?.pending ?? 0)} meta={`${summary?.hardGate ?? 0} blocking the gate`} />
+          <DashboardStatCell icon="time" title="Approved" value={String(summary?.approved ?? 0)} meta="Last 7 days" />
+          <DashboardStatCell icon="alert" title="Rejected" value={String(summary?.rejected ?? 0)} meta="Last 7 days" />
+          <DashboardStatCell icon="folder" title="Expiring" value={String(summary?.expiring ?? 0)} meta="PTW · within 24 hours" />
+          <DashboardStatCell icon="lightning" title="Hard-gate" value={String(summary?.hardGate ?? 0)} meta="Technicians blocked right now" />
         </DashboardStatRow>
       </DashboardStatGrid>
       <div className="flex flex-wrap items-center gap-2">

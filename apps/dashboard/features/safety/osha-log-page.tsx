@@ -157,10 +157,10 @@ export function OshaLogPage() {
         <>
           <DashboardStatGrid>
             <DashboardStatRow columns={4}>
-              <DashboardStatCell title="TRIR" value={summary.trir.toFixed(1)} meta="ROLLING 12 MONTHS" />
-              <DashboardStatCell title="DART" value={summary.dart.toFixed(1)} meta={`${summary.daysAwayCases} DAYS-AWAY CASES`} />
-              <DashboardStatCell title="RECORDABLES YTD" value={String(summary.recordables)} meta={String(log.year)} />
-              <DashboardStatCell title="DAYS SINCE LAST" value={String(summary.daysSince ?? "—")} meta={summary.lastCase ? `RECORDABLE · ${summary.lastCase}` : "NONE"} />
+              <DashboardStatCell icon="document" title="TRIR" value={summary.trir.toFixed(1)} meta="ROLLING 12 MONTHS" />
+              <DashboardStatCell icon="time" title="DART" value={summary.dart.toFixed(1)} meta={`${summary.daysAwayCases} DAYS-AWAY CASES`} />
+              <DashboardStatCell icon="alert" title="RECORDABLES YTD" value={String(summary.recordables)} meta={String(log.year)} />
+              <DashboardStatCell icon="folder" title="DAYS SINCE LAST" value={String(summary.daysSince ?? "—")} meta={summary.lastCase ? `RECORDABLE · ${summary.lastCase}` : "NONE"} />
             </DashboardStatRow>
           </DashboardStatGrid>
           <button type="button" onMouseEnter={() => setFormula(true)} onMouseLeave={() => setFormula(false)} onClick={() => setFormula((value) => !value)} className="text-left text-[12px] uppercase tracking-wide text-[#71717B]">TRIR = (recordables × 200,000) ÷ hours worked</button>

@@ -323,6 +323,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     breadcrumb: "Safety & Compliance / OSHA Log",
     pageTitle: "OSHA Log",
   },
+  { path: "/safety/compliance-packets", breadcrumb: "Safety & Compliance / Customer Compliance Packets", pageTitle: null },
   {
     path: "/safety/compliance-documents",
     breadcrumb: "Safety & Compliance / Compliance Documents",

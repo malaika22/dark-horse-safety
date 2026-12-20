@@ -96,9 +96,9 @@ export function CorrectiveActionsPage() {
   );
 
   const columns: DashboardDataTableColumn<CorrectiveAction>[] = [
-    { id: "id", className: "min-w-[80px] max-w-[100px]", header: "CA #", cell: (row) => row.id },
-    { id: "source", className: "min-w-[100px] max-w-[130px]", header: "Source", cell: (row) => <div><DashboardBadge pill variant="operations">{row.source}</DashboardBadge><p className="text-[12px] text-[#71717B]">{row.sourceRef}</p></div> },
-    { id: "description", className: "min-w-[180px] max-w-[300px]", header: "Description", cell: (row) => row.description },
+    { id: "id", className: "min-w-[110px] max-w-[130px]", header: "CA #", cell: (row) => <span className="block whitespace-normal break-all">{row.id}</span> },
+    { id: "source", className: "min-w-[80px] max-w-[100px]", header: "Source", cell: (row) => <span>{row.source}</span> },
+    { id: "description", className: "min-w-[180px] max-w-[300px]", header: "Description", cell: (row) => <span className="line-clamp-2 whitespace-normal" title={row.description}>{row.description}</span> },
     { id: "owner", className: "min-w-[80px] max-w-[110px]", header: "Owner", cell: (row) => row.owner },
     { id: "assigned", className: "min-w-[80px] max-w-[110px]", header: "Assigned", cell: (row) => row.assigned },
     { id: "due", header: "Due", cell: (row) => row.due },
@@ -123,10 +123,10 @@ export function CorrectiveActionsPage() {
       {summary ? (
         <DashboardStatGrid>
           <DashboardStatRow columns={4}>
-            <DashboardStatCell title="Open" value={String(summary.open)} meta={`${summary.pending} pending closure`} />
-            <DashboardStatCell title="Due this week" value={String(summary.week)} meta={summary.weekMeta} />
-            <DashboardStatCell title="Overdue" value={String(summary.overdue)} meta={`${summary.overdueMeta} · 2 days past due`} valueClassName="text-[#D45B5B]" />
-            <DashboardStatCell title="Closed · Q2" value={String(summary.closed)} meta={summary.closedMeta} />
+            <DashboardStatCell icon="lightning" title="Open" value={String(summary.open)} meta={`${summary.pending} pending closure`} />
+            <DashboardStatCell icon="time" title="Due this week" value={String(summary.week)} meta={summary.weekMeta} />
+            <DashboardStatCell icon="alert" title="Overdue" value={String(summary.overdue)} meta={`${summary.overdueMeta} · 2 days past due`} valueClassName="text-[#D45B5B]" />
+            <DashboardStatCell icon="document" title="Closed · Q2" value={String(summary.closed)} meta={summary.closedMeta} />
           </DashboardStatRow>
         </DashboardStatGrid>
       ) : null}

@@ -102,11 +102,11 @@ export function BbsPage() {
       </div>
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>
-          <DashboardStatCell title="THIS WEEK" value={String(summary.thisWeek)} meta={summary.thisWeekMeta} />
-          <DashboardStatCell title="SAFE" value={String(summary.safe)} meta={summary.safeMeta} />
-          <DashboardStatCell title="AT-RISK" value={String(summary.atRisk)} meta={summary.atRiskMeta} />
-          <DashboardStatCell title="RETRAINS OPEN" value={String(summary.retrains)} meta={summary.retrainsMeta} />
-          <DashboardStatCell title="CLOSED" value={String(summary.closed)} meta={summary.closedMeta} />
+          <DashboardStatCell icon="document" title="THIS WEEK" value={String(summary.thisWeek)} meta={summary.thisWeekMeta} />
+          <DashboardStatCell icon="time" title="SAFE" value={String(summary.safe)} meta={summary.safeMeta} />
+          <DashboardStatCell icon="alert" title="AT-RISK" value={String(summary.atRisk)} meta={summary.atRiskMeta} />
+          <DashboardStatCell icon="folder" title="RETRAINS OPEN" value={String(summary.retrains)} meta={summary.retrainsMeta} />
+          <DashboardStatCell icon="lightning" title="CLOSED" value={String(summary.closed)} meta={summary.closedMeta} />
         </DashboardStatRow>
       </DashboardStatGrid>
       <div className="flex flex-wrap items-center gap-2">

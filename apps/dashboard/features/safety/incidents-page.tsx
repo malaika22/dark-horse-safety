@@ -92,8 +92,8 @@ export function IncidentsPage() {
     { id: "customer", className: "min-w-[90px] max-w-[110px]", header: "CUSTOMER", cell: (row) => row.customer },
     { id: "type", className: "min-w-[80px] max-w-[100px]", header: "TYPE", cell: (row) => row.type },
     { id: "date", header: "DATE", cell: (row) => <>{row.date}<br />{row.daysOpen} DAYS</> },
-    { id: "severity", className: "min-w-[90px] max-w-[110px]", header: "SEVERITY", cell: (row) => <DashboardBadge pill variant={tone(row.severity)}>{row.severity} RATED</DashboardBadge> },
-    { id: "investigator", className: "min-w-[90px] max-w-[110px]", header: "INVESTIGATOR", cell: (row) => row.investigator },
+    { id: "severity", className: "min-w-[90px] max-w-[110px]", header: "SEVERITY", cell: (row) => <span className="text-[#E4E4E7]">{row.severity}<br /><span className="text-[#71717B]">Rated</span></span> },
+    { id: "investigator", className: "min-w-[90px] max-w-[110px]", header: "INVESTIGATOR", cell: (row) => <span className="underline">{row.investigator}</span> },
     { id: "cause", className: "min-w-[100px] max-w-[130px]", header: "ROOT CAUSE", cell: (row) => <DashboardBadge pill variant="operations" className="max-w-[120px] truncate">{row.rootCause}</DashboardBadge> },
     { id: "action", className: "min-w-[100px] max-w-[130px]", header: "CORRECTIVE ACTION", cell: (row) => <DashboardBadge pill variant="warning" className="max-w-[120px] truncate">{row.action}</DashboardBadge> },
     { id: "status", header: "STATUS", cell: (row) => <DashboardBadge pill variant={tone(row.status)}>{row.status}</DashboardBadge> },
@@ -114,11 +114,11 @@ export function IncidentsPage() {
       </div>
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>
-          <DashboardStatCell title="OPEN" value={String(summary.open)} meta={summary.openMeta} />
-          <DashboardStatCell title="NEAR MISS" value={String(summary.nearMiss)} meta={summary.nearMissMeta} />
-          <DashboardStatCell title="RECORDABLE" value={String(summary.recordable)} meta={summary.recordableMeta} />
-          <DashboardStatCell title="DAYS SINCE" value={String(summary.daysSince)} meta={summary.daysMeta} />
-          <DashboardStatCell title="OVERDUE" value={String(summary.overdue)} meta={summary.overdueMeta} />
+          <DashboardStatCell icon="document" title="OPEN" value={String(summary.open)} meta={summary.openMeta} />
+          <DashboardStatCell icon="time" title="NEAR MISS" value={String(summary.nearMiss)} meta={summary.nearMissMeta} />
+          <DashboardStatCell icon="alert" title="RECORDABLE" value={String(summary.recordable)} meta={summary.recordableMeta} />
+          <DashboardStatCell icon="folder" title="DAYS SINCE" value={String(summary.daysSince)} meta={summary.daysMeta} />
+          <DashboardStatCell icon="lightning" title="OVERDUE" value={String(summary.overdue)} meta={summary.overdueMeta} />
         </DashboardStatRow>
       </DashboardStatGrid>
       <div className="flex flex-wrap items-center gap-2">
