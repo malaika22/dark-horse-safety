@@ -330,10 +330,28 @@ export function TruckDetailPage({ id }: { id: string }) {
                     </div>
                   ))}
                   <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                    Weighted 30 / 25 / 20 / 15 / 10. Inventory stays at {detail.children.length ? "100" : "0"} because consumable counts are not stored.
+                    Weighted 30 / 25 / 20 / 15 / 10. Inventory is the share of consumables at or above their minimum.
                   </p>
                 </div>
               </Panel>
+              {detail.register ? (
+                <Panel title="Last inventory & vehicle inspection · client records">
+                  <Fact label="Last inventory" value={detail.register.lastInventory ?? "—"} />
+                  <Fact label="Submitted by" value={detail.register.submittedBy ?? "—"} />
+                  <Fact label="Mileage" value={detail.register.mileage != null ? detail.register.mileage.toLocaleString("en-US") : "—"} />
+                  <Fact label="Assets confirmed on truck" value={String(detail.register.assetsConfirmed ?? "—")} />
+                  <Fact label="Last seen here, unconfirmed" value={String(detail.register.assetsUnconfirmed ?? "—")} />
+                  <Fact label="Missing equipment" value={detail.register.missingEquipment ?? "—"} />
+                  <Fact label="Out of service / needs service" value={String(detail.register.outOfService ?? "—")} />
+                  <Fact label="Open repair request" value={detail.register.openRepair ?? "—"} />
+                  <Fact label="Last vehicle inspection" value={detail.register.vehicleInspection ?? "—"} />
+                  <Fact label="Mileage at inspection" value={detail.register.vehicleMileage ?? "—"} />
+                  <Fact label="Last oil change" value={detail.register.lastOilChange ?? "—"} />
+                  <Fact label="Registration current" value={detail.register.registrationCurrent ?? "—"} />
+                  <Fact label="Scheduled maintenance done" value={detail.register.maintenanceDone ?? "—"} />
+                  <Fact label="Open service recalls" value={detail.register.serviceRecalls ?? "—"} />
+                </Panel>
+              ) : null}
               <div className="grid gap-3 md:grid-cols-2">
                 <Panel title="Next service due">
                   {detail.services.length === 0 ? (

@@ -1287,6 +1287,23 @@ export type FleetTruckDetail = {
   movements?: Array<{ id: string; asset: string; from: string; to: string; who: string; when: string; why: string }>;
   employees: Array<{ id: string; name: string; assignedTruck: string | null }>;
   location: FleetLocationRecord | null;
+  register?: {
+    vehicleInspection: string | null;
+    vehicleMileage: string | null;
+    lastOilChange: string | null;
+    registrationCurrent: string | null;
+    maintenanceDone: string | null;
+    serviceRecalls: string | null;
+    lastInventory: string | null;
+    submittedBy: string | null;
+    mileage: number | null;
+    assetsConfirmed: number | null;
+    assetsUnconfirmed: number | null;
+    inventoriesThisYear: number | null;
+    missingEquipment: string | null;
+    outOfService: number | null;
+    openRepair: string | null;
+  } | null;
 };
 
 export type FleetLocationRecord = {
