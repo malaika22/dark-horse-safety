@@ -7,6 +7,7 @@ import {
   Post,
   Query,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -14,6 +15,8 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
+import { AdminGuard } from '../../auth/guards/admin.guard';
+import { HidePayInterceptor } from './hide-pay.interceptor';
 import {
   AddNoteDto,
   AddTrainingDto,
@@ -31,6 +34,7 @@ import { CurrentUser, type AuthUser } from '../../common/decorators/current-user
 @ApiTags('hr-employees')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
+@UseInterceptors(HidePayInterceptor)
 @Controller('hr/employees')
 export class EmployeesController {
   constructor(
@@ -110,15 +114,27 @@ export class EmployeesController {
   @Get(':id/restricted')
   @ApiOperation({ summary: 'Restricted supplement fields, masked; ?reveal=1 shows full values to admins only' })
   restrictedFields(@Param('id') id: string, @Query('reveal') reveal: string | undefined, @CurrentUser() user: AuthUser) {
-    return this.restricted.forEmployee(id, user.id, reveal === '1' || reveal === 'true');
+    return this.restricted.forEmployee(id, user, reveal === '1' || reveal === 'true');
+  }
+
+  @Patch(':id/restricted')
+  @ApiOperation({ summary: 'Admins only: change restricted fields; an empty value goes back to the delivered one' })
+  updateRestricted(@Param('id') id: string, @Body('fields') fields: unknown, @CurrentUser() user: AuthUser) {
+    return this.restricted.update(id, user, fields);
   }
 
   @Get(':id/pay-checks')
+  @UseGuards(AdminGuard)
   @ApiOperation({
-    summary: 'Pay checks from the payroll handoff, newest first',
+    summary: 'Admins only: pay checks from the payroll handoff, newest first, with ADP pay rate and payment (masked unless ?reveal=1)',
   })
-  payChecks(@Param('id') id: string) {
-    return this.service.payChecks(id);
+  async payChecks(@Param('id') id: string, @Query('reveal') reveal: string | undefined, @CurrentUser() user: AuthUser) {
+    const revealed = reveal === '1' || reveal === 'true';
+    const [checks, extras] = await Promise.all([this.service.payChecks(id), this.restricted.payCheckExtras(id, user, revealed)]);
+    return {
+      data: checks.data.map((check) => ({ ...check, payRates: '', payment: '', ...extras.get(check.checkDate.slice(0, 10)) })),
+      revealed,
+    };
   }
 
   @Get(':id/offboarding')

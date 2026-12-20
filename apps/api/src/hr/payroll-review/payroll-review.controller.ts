@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
+import { AdminGuard } from '../../auth/guards/admin.guard';
 import {
   AskEmployeeDto,
   PayrollReviewQueryDto,
@@ -20,7 +21,8 @@ import { PayrollReviewService } from './payroll-review.service';
 
 @ApiTags('hr-payroll-review')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+// Pay data (gross, pay rates, the ADP export) is for admins only.
+@UseGuards(JwtAuthGuard, AdminGuard)
 @Controller('hr/payroll-review')
 export class PayrollReviewController {
   constructor(private readonly service: PayrollReviewService) {}

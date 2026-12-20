@@ -158,7 +158,8 @@ async function main() {
 
     await prisma.$transaction(
       async (tx) => {
-        await tx.restrictedRecord.deleteMany({});
+        // Admin edits made in the app (app.* datasets) are kept.
+        await tx.restrictedRecord.deleteMany({ where: { NOT: { dataset: { startsWith: 'app.' } } } });
         for (let i = 0; i < records.length; i += 500) {
           await tx.restrictedRecord.createMany({
             data: records.slice(i, i + 500).map(({ check, ...row }) => row),

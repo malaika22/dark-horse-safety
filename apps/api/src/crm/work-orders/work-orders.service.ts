@@ -1973,7 +1973,8 @@ export class WorkOrdersService {
           overtimeHours: num(payrollRaw.overtime_hours),
           ptoHours: num(payrollRaw.pto_hours),
           otherHours: num(payrollRaw.other_hours) + num(payrollRaw.unclassified_hours),
-          grossPay: num(payrollRaw.gross_pay),
+          // null when the viewer is not an admin (set in the controller)
+          grossPay: num(payrollRaw.gross_pay) as number | null,
           viaAlias: Boolean(payrollRaw.matched_via_alias),
         }
       : null;
