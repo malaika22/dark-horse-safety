@@ -934,6 +934,7 @@ async function main() {
     console.log('Customer-owned equipment');
     const seen3 = new Set();
     const ownedBySerial = new Map();
+    const gasExpiryByCode = new Map();
     for (const o of orders) {
       const code = woCodeOf(o, seen3);
       for (const svc of o.customer_equipment_services || []) {
@@ -944,8 +945,10 @@ async function main() {
           const date = day(svc.date);
           const prev = ownedBySerial.get(serial);
           if (prev && prev.lastInspectionAt >= date) continue;
-          const next = day(dev.cal_gas_expiry_date);
+          // cal_gas_expiry_date is the calibration gas cylinder's expiry, not the device's due date.
+          const next = date ? addDays(date, 365) : null;
           const left = next ? (next.getTime() - Date.now()) / 86400000 : null;
+          gasExpiryByCode.set(`COE-H-${slug(serial)}`, day(dev.cal_gas_expiry_date));
           ownedBySerial.set(serial, {
             code: `COE-H-${slug(serial)}`,
             description: `${text(svc.form) || 'Equipment'} · ${serial}`,
@@ -969,6 +972,25 @@ async function main() {
     await create(prisma, 'customerOwnedEquipment', [...ownedBySerial.values()], 300);
     counts.customerEquipmentFormRefsFilled = await fillByCode(prisma, 'CustomerOwnedEquipment', [...ownedBySerial.values()], ['formName', 'submissionNumber', 'deviceCount'], ['deviceCount']);
     counts.customerOwnedEquipment = ownedBySerial.size;
+    // Rows loaded before got the gas expiry as their due date. Move only rows that still hold it and nobody reviewed.
+    const dueFixes = [...ownedBySerial.values()].filter((row) => row.nextDueAt && gasExpiryByCode.get(row.code));
+    counts.customerEquipmentDueDatesFixed = 0;
+    for (let i = 0; i < dueFixes.length; i += 500) {
+      const batch = dueFixes.slice(i, i + 500);
+      const params = [];
+      const values = batch.map((row) => {
+        // Dates as YYYY-MM-DD text: a Date parameter is shifted by the session time zone when cast.
+        params.push(row.code, gasExpiryByCode.get(row.code).toISOString().slice(0, 10), row.nextDueAt.toISOString().slice(0, 10), row.status);
+        const n = params.length;
+        return `($${n - 3}, $${n - 2}::date, $${n - 1}::date, $${n})`;
+      });
+      counts.customerEquipmentDueDatesFixed += await prisma.$executeRawUnsafe(
+        `UPDATE "CustomerOwnedEquipment" c SET "nextDueAt" = v.next::timestamp(3), status = v.status::"CustomerOwnedStatus"
+         FROM (VALUES ${values.join(', ')}) AS v(code, gas, next, status)
+         WHERE c.code = v.code AND c."nextDueAt"::date = v.gas AND c."reviewedAt" IS NULL`,
+        ...params,
+      );
+    }
 
     // ---- 6. employee cycle hours + pay history ----------------------------
     console.log('Employee pay data');
