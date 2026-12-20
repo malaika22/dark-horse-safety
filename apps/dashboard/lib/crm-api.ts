@@ -1361,6 +1361,7 @@ export type CrmCustomer = {
 
 /** List endpoint includes slim nested previews for table columns. */
 export type CrmCustomerListItem = CrmCustomer & {
+  netsuiteId?: string | null;
   contacts?: { id: string; fullName: string; isPrimary?: boolean }[];
   locations?: { id: string; name: string; code?: string }[];
   requirements?: {
@@ -1963,6 +1964,7 @@ export type CrmQuote = {
     email?: string | null;
     phone?: string | null;
     billingAddress?: string | null;
+    paymentTerms?: string | null;
   } | null;
   contact?: {
     id: string;

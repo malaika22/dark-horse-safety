@@ -1018,7 +1018,8 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
   const discountLabel = discountMatch ? `${discountMatch[1]}%` : "0%";
   const paymentTerms =
     quote.terms?.trim() ||
-    (quote.notes?.match(/net\s*\d+/i)?.[0]?.toUpperCase() ?? "Net 30");
+    quote.customer?.paymentTerms?.trim() ||
+    (quote.notes?.match(/net\s*\d+/i)?.[0]?.toUpperCase() ?? "—");
 
   const recipientDisplay =
     quote.contact?.fullName && contactEmail !== "—"
