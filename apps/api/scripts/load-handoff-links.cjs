@@ -684,6 +684,12 @@ async function main() {
     }
     const aliasUpdates = await applyCustomerAliases(prisma, root, orders, customerIds);
     counts.customerAliasWorkOrders = aliasUpdates;
+    // WO customer_id is the NetSuite internal id (it matches customer_internal_id in the pricing file).
+    // The code stays as-is because the loaders find customers by code.
+    counts.customerNetsuiteIdsFilled = await prisma.$executeRaw`
+      UPDATE "Customer" c SET "netsuiteId" = c.code
+      WHERE c.code ~ '^[0-9]+$' AND COALESCE(c."netsuiteId", '') = ''
+        AND NOT EXISTS (SELECT 1 FROM "Customer" o WHERE lower(o."netsuiteId") = lower(c.code))`;
     const unassigned = customerIds.get('UNASSIGNED');
     const workIds = new Map();
     for (const row of await prisma.workOrder.findMany({ select: { id: true, code: true } })) workIds.set(row.code, row.id);
