@@ -1,0 +1,2 @@
+# Client data files stay byte-for-byte as delivered, so their checksums match the client manifest.
+apps/api/data/** -text
