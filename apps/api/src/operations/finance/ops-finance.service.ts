@@ -521,6 +521,7 @@ export class OpsFinanceService implements OnModuleInit {
       if (!byCode.has(row.code)) byCode.set(row.code, row);
     }
     const unique = Array.from(byCode.values());
+    for (const row of await this.clientPurchaseOrders()) if (!byCode.has(row.code)) unique.push(row);
 
     const received = unique.filter((p) => p.received).length;
     const billedBack = unique.filter((p) => p.billBack).length;
@@ -561,6 +562,65 @@ export class OpsFinanceService implements OnModuleInit {
         items: unique,
       },
     };
+  }
+
+  /** The client's vendor purchase order forms (supplement v7.11), newest first, one row per submission. */
+  private async clientPurchaseOrders() {
+    const rows = await this.prisma.$queryRaw<
+      Array<{ sub: string; date: string; type: string; f: Record<string, string>; woId: string | null; woCode: string | null; customer: string | null; ticketId: string | null; ticketCode: string | null }>
+    >`
+      SELECT h.payload->>'submission_number' sub, h.payload->>'submission_date' date, h.payload->>'purchase_type' type,
+             h.payload->'fields' f, w.id "woId", w.code "woCode", c.name customer, t.id "ticketId", t.code "ticketCode"
+      FROM "HandoffRecord" h
+      LEFT JOIN "WorkOrder" w ON w.code = NULLIF(h.payload->>'wo_number', '')
+      LEFT JOIN "Customer" c ON c.id = w."customerId"
+      LEFT JOIN LATERAL (SELECT id, code FROM "SalesTicket" s WHERE s."workOrderId" = w.id AND s."archivedAt" IS NULL LIMIT 1) t ON true
+      WHERE h.dataset = 'supp_vendor_purchase_orders'
+      ORDER BY h.payload->>'submission_date' DESC, h.payload->>'submission_number' DESC`;
+    const num = (value: unknown) => Number(String(value ?? '').replace(/[$,\s]/g, '')) || 0;
+    const text = (value: unknown) => String(value ?? '').trim();
+    const byCode = new Map<string, ReturnType<typeof toRow>>();
+    function toRow(r: (typeof rows)[0]) {
+      const billed = text(r.f['HAS THIS BEEN BILLED BACK TO A CUSTOMER?'] || r.f['HAVE YOU BILLED THIS BACK TO THE CUSTOMER?']).toUpperCase();
+      const employee = text(r.f['EMPLOYEE NAME']).toUpperCase();
+      const company = (r.customer ?? '').toUpperCase();
+      return {
+        id: `supp:${r.sub}`,
+        code: r.sub,
+        status: billed === 'YES' ? 'BILLED_BACK' : 'RECORDED',
+        statusLabel: billed === 'YES' ? 'BILLED BACK' : 'RECORDED',
+        vendor: text(r.f['VENDOR NAME']).toUpperCase(),
+        type: text(r.type).toUpperCase(),
+        employs: company ? `${employee} / ${company}` : employee,
+        employsName: employee,
+        employsCompany: company,
+        approvedBy: text(r.f['APPROVED BY:']).toUpperCase(),
+        customerName: r.customer ?? '',
+        workOrderId: r.woId,
+        workOrderCode: r.woCode,
+        ticketId: r.ticketId ?? '',
+        ticketCode: r.ticketCode ?? '',
+        amount: 0,
+        amountLabel: '',
+        note: text(r.f['WHY WAS THIS NOT BILLED TO THE CUSTOMER?'] || r.f['WHY NOT?'] || r.f['COMMENTS']) || null,
+        received: true,
+        billBack: billed === 'YES',
+        overThreshold: false,
+      };
+    }
+    for (const r of rows) {
+      const row = byCode.get(r.sub) ?? toRow(r);
+      byCode.set(r.sub, row);
+      // A form row holds up to three priced lines; older forms only have a cost.
+      const lines = num(r.f['TOTAL']) + num(r.f['TOTAL.1']) + num(r.f['TOTAL.2']);
+      row.amount += lines || num(r.f['COST']) || num(r.f['COST OF ITEM']);
+    }
+    return [...byCode.values()].map((row) => ({
+      ...row,
+      amount: Math.round(row.amount * 100) / 100,
+      amountLabel: moneyLabel(row.amount),
+      overThreshold: row.amount >= 3000,
+    }));
   }
 
   async createPurchaseOrder(dto: {
