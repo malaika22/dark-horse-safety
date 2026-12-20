@@ -6,6 +6,8 @@ import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardExportMen
 import { useSetHeaderActions, useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type AckLog } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
+import { FlashIcon } from "@hugeicons/core-free-icons";
+import { Icon } from "@/features/dashboard/cockpit-ui";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 const SORTS = [
@@ -82,14 +84,14 @@ export function PolicyAcknowledgementsPage() {
       {sent.length ? <p className="text-xs uppercase text-[#3DDC97]">Reminder sent to {sent.join(", ")}</p> : null}
       <div className="grid gap-4 lg:grid-cols-2">
         <DashboardPanel className="space-y-2 p-4">
-          <h3 className="text-xs uppercase text-white">Mobile flow · technician</h3>
+          <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Mobile flow · technician</h3>
           <p className="text-sm text-[#E4E4E7]">1. Push notification — new version of H2S emergency response plan · sign by Jun 8</p>
           <p className="text-sm text-[#E4E4E7]">2. Open the policy — must scroll to the end before the sign button unlocks</p>
           <p className="text-sm text-[#E4E4E7]">3. Sign with name and timestamp — typed name, time stamped on the device</p>
           <p className="text-sm text-[#E4E4E7]">4. Submit — GPS recorded at the moment of acknowledgement</p>
         </DashboardPanel>
         <DashboardPanel className="space-y-2 p-4">
-          <h3 className="text-xs uppercase text-white">Reminders</h3>
+          <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Reminders</h3>
           <p className="text-sm text-white">Deadline reminder · 2 employees <DashboardBadge pill variant="success">Sent</DashboardBadge></p>
           <p className="text-sm text-white">Overdue reminder · T. Whitlock, K. Osei <DashboardBadge pill variant="success">Sent</DashboardBadge></p>
           <p className="text-sm text-[#E6D7A2]">Both are also blocked at the gate today · JSA-6611 · JSA-6612 <DashboardBadge pill variant="error">Hard-gate</DashboardBadge></p>

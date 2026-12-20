@@ -5,6 +5,8 @@ import { useParams, useRouter } from "next/navigation";
 import { DashboardPanel, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type RootCause } from "@/lib/safety-records-api";
+import { FlashIcon } from "@hugeicons/core-free-icons";
+import { Icon } from "@/features/dashboard/cockpit-ui";
 import { toastApiError } from "@/lib/toast";
 
 const METHODS = ["5 WHYS", "FISHBONE", "TIMELINE"];
@@ -50,7 +52,7 @@ export function RootCausePage() {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-4">
           <DashboardPanel className="space-y-3 p-4">
-            <h3 className="text-xs uppercase text-white">{method}</h3>
+            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>{method}</h3>
             {method === "5 WHYS" ? row.whys.map((why, index) => (
               <label key={why.q} className="block">
                 <span className="text-[12px] uppercase text-[#71717B]">{why.q}</span>
@@ -59,7 +61,7 @@ export function RootCausePage() {
             )) : <p className="text-sm text-[#71717B]">{method === "FISHBONE" ? "People, equipment, process, environment and management are listed as contributing factors." : "Timeline starts at the rig-up and ends when the hand was caught on the flange."}</p>}
           </DashboardPanel>
           <DashboardPanel className="space-y-2 p-4">
-            <h3 className="text-xs uppercase text-white">Root cause statement *</h3>
+            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Root cause statement *</h3>
             <textarea value={row.statement} onChange={(event) => setRow({ ...row, statement: event.target.value })} className="w-full rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 text-sm text-white" />
             <p className="text-[12px] uppercase text-[#71717B]">Required before the analysis can be completed</p>
             {row.complete ? <p className="text-xs uppercase text-[#3DDC97]">Analysis completed</p> : null}
@@ -68,7 +70,7 @@ export function RootCausePage() {
         <div className="space-y-3">
           {row.factors.map((factor) => (
             <DashboardPanel key={factor.group} className="space-y-2 p-4">
-              <h3 className="text-xs uppercase text-white">Contributing factors · {factor.group}</h3>
+              <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Contributing factors · {factor.group}</h3>
               <p className="text-sm text-[#E4E4E7]">{factor.text}</p>
               <DashboardToolbarButton onClick={() => safetyRecordsApi.createAction({ description: factor.text, owner: row.investigator !== "—" ? row.investigator : undefined, source: "INCIDENT", sourceRef: row.incidentId }).then(() => router.push("/safety/corrective-actions")).catch((error) => toastApiError(error))}>Create corrective action</DashboardToolbarButton>
             </DashboardPanel>

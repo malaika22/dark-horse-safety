@@ -5,6 +5,8 @@ import { useParams, useRouter } from "next/navigation";
 import { DashboardBadge, DashboardMenuPopover, DashboardPanel, DashboardSelectField, DashboardToggle, DashboardToolbarButton, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
 import { useSetHeaderActions, useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type SafetyPolicy } from "@/lib/safety-records-api";
+import { FlashIcon } from "@hugeicons/core-free-icons";
+import { Icon } from "@/features/dashboard/cockpit-ui";
 import { toastApiError } from "@/lib/toast";
 
 function stateTone(state: string): DashboardBadgeVariant {
@@ -67,7 +69,7 @@ export function SafetyPolicyDetailPage() {
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <DashboardPanel className="p-4">
-          <h3 className="text-xs uppercase text-white">Content</h3>
+          <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Content</h3>
           <div className="mt-3 flex items-center gap-2">
             <button type="button" onClick={() => setMode("text")} className={`rounded-md px-2 py-1 text-[12px] uppercase ${mode === "text" ? "bg-white text-black" : "bg-[#18181B] text-white"}`}>Rich text editor</button>
             <button type="button" onClick={() => setMode("pdf")} className={`rounded-md px-2 py-1 text-[12px] uppercase ${mode === "pdf" ? "bg-white text-black" : "bg-[#18181B] text-white"}`}>PDF upload</button>
@@ -90,14 +92,14 @@ export function SafetyPolicyDetailPage() {
         </DashboardPanel>
         <div className="space-y-4">
           <DashboardPanel className="space-y-3 p-4">
-            <h3 className="text-xs uppercase text-white">Acknowledgement settings</h3>
+            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Acknowledgement settings</h3>
             <DashboardSelectField label="WHO MUST ACKNOWLEDGE" value={policy.audience} onChange={(event) => safetyRecordsApi.updatePolicy(policy.id, { audience: event.target.value }).then((res) => setPolicy(res.data)).catch((error) => toastApiError(error))} options={["ALL EMPLOYEES · 11", "FIELD TECHNICIANS", "SUPERVISORS"].map((item) => ({ value: item, label: item }))} />
             <DashboardToggle label="RE-ACKNOWLEDGEMENT REQUIRED ON REVISION" checked={policy.reack} onCheckedChange={(checked) => safetyRecordsApi.updatePolicy(policy.id, { reack: checked }).then((res) => setPolicy(res.data)).catch((error) => toastApiError(error))} />
             <p className="text-[12px] uppercase text-[#71717B]">Everyone signs again when a new version is published</p>
             <DashboardSelectField label="ACKNOWLEDGEMENT DEADLINE" value={policy.deadline} onChange={(event) => safetyRecordsApi.updatePolicy(policy.id, { deadline: event.target.value }).then((res) => setPolicy(res.data)).catch((error) => toastApiError(error))} options={["7 DAYS FROM PUBLISH", "14 DAYS FROM PUBLISH", "30 DAYS FROM PUBLISH"].map((item) => ({ value: item, label: item }))} />
           </DashboardPanel>
           <DashboardPanel className="space-y-3 p-4">
-            <h3 className="text-xs uppercase text-white">Version history</h3>
+            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Version history</h3>
             {policy.versions.map((version) => (
               <div key={`${version.version}-${version.date}`} className="flex items-start justify-between gap-2 border-b-[0.5px] border-[#18181B] pb-2">
                 <div>

@@ -5,6 +5,8 @@ import { useParams, useRouter } from "next/navigation";
 import { DashboardBadge, DashboardDataTable, DashboardPanel, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type AuditRecord } from "@/lib/safety-records-api";
+import { FlashIcon } from "@hugeicons/core-free-icons";
+import { Icon } from "@/features/dashboard/cockpit-ui";
 import { toastApiError } from "@/lib/toast";
 
 function tone(value: string): DashboardBadgeVariant {
@@ -64,7 +66,7 @@ export function AuditDetailPage() {
         {finding ? (
           <div className="space-y-4">
             <DashboardPanel className="space-y-2 p-4">
-              <h3 className="text-xs uppercase text-white">Finding {finding.id}</h3>
+              <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Finding {finding.id}</h3>
               <p className="text-sm text-white">{finding.text}</p>
               {finding.clause ? <p className="text-[12px] text-[#71717B]">{finding.clause}</p> : null}
               <DashboardBadge pill variant={tone(finding.severity)}>{finding.severity}</DashboardBadge>
@@ -78,7 +80,7 @@ export function AuditDetailPage() {
             </DashboardPanel>
             {audit.photos?.length ? (
               <DashboardPanel className="space-y-2 p-4">
-                <h3 className="text-xs uppercase text-white">Photos · {audit.photos.length}</h3>
+                <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Photos · {audit.photos.length}</h3>
                 {audit.photos.map((photo) => (
                   <a key={photo.url} href={photo.url} target="_blank" rel="noreferrer" className="block">
                     <img src={photo.url} alt={photo.name} className="h-28 w-full rounded-md object-cover" />
@@ -88,7 +90,7 @@ export function AuditDetailPage() {
               </DashboardPanel>
             ) : null}
             <DashboardPanel className="space-y-2 p-4">
-              <h3 className="text-xs uppercase text-white">Finding history</h3>
+              <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Finding history</h3>
               <p className="text-sm text-white">Finding logged</p>
               <p className="text-[12px] text-[#71717B]">{audit.auditor} · {audit.date}</p>
               <p className="text-sm text-white">Assigned to {finding.owner} · due {finding.due}</p>
