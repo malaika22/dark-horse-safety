@@ -321,6 +321,7 @@ export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
                 <h2 className="mb-3 font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
                   Quote vs Invoice
                 </h2>
+                {preview.quoteCompare ? (
                 <div className="space-y-2">
                   <KV
                     label="Quoted"
@@ -338,6 +339,9 @@ export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
                     {preview.quoteCompare.reason}
                   </DashboardBadge>
                 </div>
+                ) : (
+                  <p className="font-sans text-[13px] uppercase text-[#71717B]">No quote is linked to this work order.</p>
+                )}
               </section>
 
               <section className="rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] p-4">
