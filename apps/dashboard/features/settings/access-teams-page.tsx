@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { cn, DashboardDataTable, DashboardMenuPopover, DashboardTablePrimaryCell, Dialog, DialogContent, SheetContent, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
+import { cn, DashboardDataTable, DashboardMenuPopover, DashboardTablePrimaryCell, Dialog, DialogContent, SheetContent, type DashboardDataTableColumn, DashboardStatCell, DashboardStatGrid, DashboardStatRow, type StatIconName } from "@dark-horse-safety/ui";
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type AccessTeam, type AccessTeamInput, type AccessTeamsPage, type TeamProfile } from "@/lib/settings-api";
 import { AccessSectionLinks, fieldClass, SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
@@ -18,15 +18,15 @@ const SORTS = [
 const emptyFilters = { region: "ALL", access: "ALL", owner: "ALL" };
 
 const teamColumns: DashboardDataTableColumn<AccessTeam>[] = [
-  { id: "team", header: "Team", width: "200px", cell: (row) => <DashboardTablePrimaryCell title={row.name} subtitle={row.code} className="max-w-none" /> },
-  { id: "lead", header: "Lead", width: "150px", cell: (row) => row.lead },
-  { id: "members", header: "Members", width: "96px", cell: (row) => String(row.members) },
-  { id: "region", header: "Region", width: "110px", cell: (row) => row.region },
-  { id: "modules", header: "Modules", width: "200px", cell: (row) => row.modules },
-  { id: "dashboards", header: "Dashboards", width: "140px", cell: (row) => row.dashboards },
-  { id: "owner", header: "Owner", width: "150px", cell: (row) => <span className="text-[#7DD3FC]">{row.owner}</span> },
-  { id: "access", header: "Access", width: "112px", cell: (row) => <SettingsStatusBadge value={row.access} variant={row.access === "CUSTOM" ? "warning" : "offline"} /> },
-  { id: "status", header: "Status", width: "100px", cell: (row) => <SettingsStatusBadge value={row.status} /> },
+  { id: "team", header: "Team", width: "176px", cell: (row) => <DashboardTablePrimaryCell title={row.name} subtitle={row.code} className="max-w-none" /> },
+  { id: "lead", header: "Lead", width: "132px", cell: (row) => row.lead },
+  { id: "members", header: "Members", width: "84px", cell: (row) => String(row.members) },
+  { id: "region", header: "Region", width: "97px", cell: (row) => row.region },
+  { id: "modules", header: "Modules", width: "176px", cell: (row) => row.modules },
+  { id: "dashboards", header: "Dashboards", width: "123px", cell: (row) => row.dashboards },
+  { id: "owner", header: "Owner", width: "132px", cell: (row) => <span className="text-[#7DD3FC]">{row.owner}</span> },
+  { id: "access", header: "Access", width: "98px", cell: (row) => <SettingsStatusBadge value={row.access} variant={row.access === "CUSTOM" ? "warning" : "offline"} /> },
+  { id: "status", header: "Status", width: "88px", cell: (row) => <SettingsStatusBadge value={row.status} /> },
 ];
 const blankTeam = (): AccessTeamInput => ({
   name: "",
@@ -135,13 +135,13 @@ export function AccessTeamsPage() {
       </div>
 
       {summary ? (
-        <div className="grid gap-3 sm:grid-cols-5">
-          <Stat value={summary.teams} label="Crews & departments" caption="Teams" />
-          <Stat value={summary.members} label="Matches users list" caption="Members" />
-          <Stat value={summary.regions} label={summary.regionNames} caption="Regions" />
-          <Stat value={summary.custom} label={summary.customNames || "None"} caption="Custom access" />
-          <Stat value={summary.unassigned} label="No team" caption="Unassigned" />
-        </div>
+        <DashboardStatGrid><DashboardStatRow columns={5}>
+          <Stat icon="lightning" value={summary.teams} label="Crews & departments" caption="Teams" />
+          <Stat icon="document" value={summary.members} label="Matches users list" caption="Members" />
+          <Stat icon="time" value={summary.regions} label={summary.regionNames} caption="Regions" />
+          <Stat icon="alert" value={summary.custom} label={summary.customNames || "None"} caption="Custom access" />
+          <Stat icon="folder" value={summary.unassigned} label="No team" caption="Unassigned" />
+        </DashboardStatRow></DashboardStatGrid>
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
@@ -175,6 +175,7 @@ export function AccessTeamsPage() {
 
       <SettingsPanel>
         <DashboardDataTable
+          fixedLayout
           embedded
           packed
           columns={teamColumns}
@@ -330,14 +331,8 @@ function Detail({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Stat({ value, label, caption }: { value: number; label: string; caption: string }) {
-  return (
-    <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 py-3">
-      <p className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">{caption}</p>
-      <p className="font-sans text-[28px] font-[590] text-[#E4E4E7]">{value}</p>
-      <p className="font-sans text-[12px] uppercase text-[#71717B]">{label}</p>
-    </div>
-  );
+function Stat({ value, label, caption, icon }: { value: number; label: string; caption: string; icon: StatIconName }) {
+  return <DashboardStatCell icon={icon} title={caption} value={String(value)} meta={label} />;
 }
 
 function Select({ label, hint, value, options, onChange }: { label: string; hint?: string; value: string; options: string[]; onChange: (value: string) => void }) {

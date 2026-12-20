@@ -88,7 +88,7 @@ export function RetentionPage() {
         <p className="mt-2 font-sans text-[13px] text-[#71717B]">{note}</p>
       </SettingsPanel>
       <SettingsPanel className="p-4">
-        <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} packed embedded emptyMessage="No retention classes." />
+        <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} fixedLayout embedded emptyMessage="No retention classes." />
       </SettingsPanel>
       {editing ? (
         <SettingsPanel className="grid gap-3 p-5 sm:grid-cols-2">

@@ -93,6 +93,7 @@ export function BusinessRulesPage() {
       <SettingsPanel className="p-4">
         <p className="mb-3 font-sans text-[12px] font-normal uppercase tracking-[0.12em] text-[#E4E4E7]">Rule registry</p>
         <DashboardDataTable
+          fixedLayout
           columns={columns}
           rows={items}
           getRowId={(row) => row.id}
