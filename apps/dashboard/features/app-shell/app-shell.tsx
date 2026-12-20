@@ -128,6 +128,11 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     pageTitle: "Pay Cycle Settings",
   },
   {
+    path: "/hr/payroll-export/off-cycle",
+    breadcrumb: "Employees & HR / Payroll Export",
+    pageTitle: "Off-Cycle Adjustment Run",
+  },
+  {
     path: "/hr/payroll-export",
     breadcrumb: "Employees & HR",
     pageTitle: "Payroll Export",

@@ -289,15 +289,20 @@ export function PayrollExportPage() {
   }, [kpi.cycleId]);
 
   useSetHeaderActions(
-    <DashboardToolbarButton
-      variant="primary"
-      leftIcon={<SheetIcon />}
-      disabled={busy}
-      onClick={openConfirm}
-    >
-      Export to ADP
-    </DashboardToolbarButton>,
-    [busy, openConfirm],
+    <div className="order-2 flex items-center gap-2">
+      <DashboardToolbarButton onClick={() => router.push("/hr/payroll-export/off-cycle")}>
+        Off-cycle run
+      </DashboardToolbarButton>
+      <DashboardToolbarButton
+        variant="primary"
+        leftIcon={<SheetIcon />}
+        disabled={busy}
+        onClick={openConfirm}
+      >
+        Export to ADP
+      </DashboardToolbarButton>
+    </div>,
+    [busy, openConfirm, router],
   );
 
   async function runExport() {

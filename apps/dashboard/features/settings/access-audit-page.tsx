@@ -183,7 +183,7 @@ function AuditDrawer({ event, onClose }: { event: AccessAuditEvent; onClose: () 
       <SheetContent label={`${event.action} · ${event.target}`} className="h-full w-full max-w-md overflow-y-auto border-l-[0.5px] border-[#27272A] bg-[#141416] p-5">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">{event.action} · {event.target}</p>
+            <p className="font-sans text-[18px] uppercase leading-6 text-[#E4E4E7]">{event.action} · {event.target}</p>
             <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">{drawer.kind} · Event {drawer.eventCode}</p>
           </div>
           <button type="button" onClick={onClose} className="text-[#E4E4E7]">×</button>
@@ -192,7 +192,7 @@ function AuditDrawer({ event, onClose }: { event: AccessAuditEvent; onClose: () 
           {rows.filter(([, value]) => value).map(([label, value]) => (
             <div key={label} className="grid grid-cols-[110px_1fr] gap-3 border-b-[0.5px] border-[#27272A] py-3 font-sans text-[12px] uppercase">
               <span className="text-[#71717B]">{label}</span>
-              <span className="text-right text-[#CAC897]">{value}</span>
+              <span className={label === "Before" ? "text-[#E6D7A2]" : label === "After" ? "text-[#7FD3A0]" : "text-[#E4E4E7]"}>{value}</span>
             </div>
           ))}
         </div>
