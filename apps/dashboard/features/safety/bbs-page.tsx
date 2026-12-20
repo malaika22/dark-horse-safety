@@ -132,7 +132,7 @@ export function BbsPage() {
                 <p className="text-xs text-[#71717B]">{row.technician} · {row.date}</p>
                 <p className="text-xs uppercase text-[#C8C8C8]">{row.well}</p>
               </div>
-              <DashboardBadge variant={row.atRisk ? "warning" : "success"}>{row.status}</DashboardBadge>
+              <DashboardBadge pill variant={row.atRisk ? "warning" : "success"}>{row.status}</DashboardBadge>
             </div>
             <div className="mt-4 grid grid-cols-3 gap-2 text-[12px] uppercase">
               <div><p className="text-[#71717B]">Behavior</p><p className="text-white">{row.behavior}</p></div>

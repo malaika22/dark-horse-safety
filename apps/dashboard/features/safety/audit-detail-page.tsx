@@ -41,10 +41,10 @@ export function AuditDetailPage() {
   const columns: DashboardDataTableColumn<(typeof audit.items)[number]>[] = [
     { id: "id", header: "#", cell: (row) => row.id },
     { id: "text", header: "Finding", cell: (row) => <div><p>{row.text}</p>{row.clause ? <p className="text-[12px] text-[#71717B]">{row.clause}</p> : null}</div> },
-    { id: "severity", header: "Severity", cell: (row) => <DashboardBadge variant={tone(row.severity)}>{row.severity}</DashboardBadge> },
+    { id: "severity", header: "Severity", cell: (row) => <DashboardBadge pill variant={tone(row.severity)}>{row.severity}</DashboardBadge> },
     { id: "owner", header: "Owner", cell: (row) => row.owner },
     { id: "due", header: "Due", cell: (row) => row.due },
-    { id: "status", header: "Status", cell: (row) => <DashboardBadge variant={tone(row.status)}>{row.status}</DashboardBadge> },
+    { id: "status", header: "Status", cell: (row) => <DashboardBadge pill variant={tone(row.status)}>{row.status}</DashboardBadge> },
   ];
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
@@ -52,7 +52,7 @@ export function AuditDetailPage() {
         <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">{audit.name}</h1>
         <p className="text-xs uppercase text-[#71717B]">{audit.type} · auditor {audit.auditor} · {audit.date} · scope {audit.scope}</p>
         <div className="mt-2 flex gap-2">
-          <DashboardBadge variant={tone(audit.status)}>{audit.status}</DashboardBadge>
+          <DashboardBadge pill variant={tone(audit.status)}>{audit.status}</DashboardBadge>
           <span className="text-xs text-[#71717B]">{audit.findings} findings · {audit.open} open</span>
         </div>
       </div>
@@ -67,7 +67,7 @@ export function AuditDetailPage() {
               <h3 className="text-xs uppercase text-white">Finding {finding.id}</h3>
               <p className="text-sm text-white">{finding.text}</p>
               {finding.clause ? <p className="text-[12px] text-[#71717B]">{finding.clause}</p> : null}
-              <DashboardBadge variant={tone(finding.severity)}>{finding.severity}</DashboardBadge>
+              <DashboardBadge pill variant={tone(finding.severity)}>{finding.severity}</DashboardBadge>
               <p className="text-sm text-white">{finding.owner} · due {finding.due}</p>
               {finding.action ? <button type="button" className="text-xs uppercase text-[#E6D7A2]" onClick={() => router.push(`/safety/corrective-actions/${finding.action}`)}>{finding.action} · open</button> : <p className="text-xs text-[#71717B]">None yet · required to close</p>}
               <p className="text-[12px] uppercase text-[#71717B]">Evidence of closure · {finding.evidence ?? "None yet"}</p>

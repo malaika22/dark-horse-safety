@@ -95,12 +95,12 @@ export function ComplianceDocumentsPage() {
 
   const columns: DashboardDataTableColumn<ComplianceDoc>[] = [
     { id: "wo", header: "WO NUMBER", cell: (row) => <button className="text-left underline" onClick={() => router.push(`/safety/compliance-documents/${row.id}`)}>{row.woNumber}</button> },
-    { id: "type", header: "DOCUMENT TYPE", cell: (row) => row.documentType },
-    { id: "customer", header: "CUSTOMER", cell: (row) => row.customer },
+    { id: "type", className: "min-w-[110px] max-w-[150px]", header: "DOCUMENT TYPE", cell: (row) => row.documentType },
+    { id: "customer", className: "min-w-[120px] max-w-[200px]", header: "CUSTOMER", cell: (row) => row.customer },
     { id: "form", header: "FORM #", cell: (row) => row.formNumber ?? "—" },
     { id: "gps", header: "GPS / TIMESTAMP", cell: (row) => row.gps ?? "—" },
-    { id: "source", header: "SOURCE", cell: (row) => row.source ? <DashboardBadge variant={sourceTone(row.source)}>{row.source}</DashboardBadge> : "—" },
-    { id: "status", header: "STATUS", cell: (row) => <DashboardBadge variant={tone(row.status)}>{row.status}</DashboardBadge> },
+    { id: "source", header: "SOURCE", cell: (row) => row.source ? <DashboardBadge pill variant={sourceTone(row.source)}>{row.source}</DashboardBadge> : "—" },
+    { id: "status", header: "STATUS", cell: (row) => <DashboardBadge pill variant={tone(row.status)}>{row.status}</DashboardBadge> },
   ];
 
   const chips = [

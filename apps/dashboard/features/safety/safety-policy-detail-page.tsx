@@ -58,10 +58,10 @@ export function SafetyPolicyDetailPage() {
         <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">{policy.name}</h1>
         <p className="text-xs uppercase tracking-wide text-[#71717B]">{policy.version} · {policy.status} · EFFECTIVE {policy.effectiveDate} · CATEGORY {policy.category}</p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <DashboardBadge variant="success">{policy.status}</DashboardBadge>
-          <DashboardBadge variant="operations">{policy.version}</DashboardBadge>
-          <DashboardBadge variant={policy.acknowledged < policy.required ? "warning" : "success"}>{policy.acknowledged} / {policy.required} ACKNOWLEDGED</DashboardBadge>
-          <DashboardBadge variant="error">{policy.category}</DashboardBadge>
+          <DashboardBadge pill variant="success">{policy.status}</DashboardBadge>
+          <DashboardBadge pill variant="operations">{policy.version}</DashboardBadge>
+          <DashboardBadge pill variant={policy.acknowledged < policy.required ? "warning" : "success"}>{policy.acknowledged} / {policy.required} ACKNOWLEDGED</DashboardBadge>
+          <DashboardBadge pill variant="error">{policy.category}</DashboardBadge>
           <span className="text-xs text-[#71717B]">{policy.code} · OWNER {policy.owner} · LAST REVISED {policy.lastRevised}</span>
         </div>
       </div>
@@ -104,7 +104,7 @@ export function SafetyPolicyDetailPage() {
                   <p className="text-sm text-white">{version.version} · {version.date}</p>
                   <p className="text-[12px] text-[#71717B]">{version.owner} · {version.state} · {version.ack}</p>
                 </div>
-                <DashboardBadge variant={stateTone(version.state)}>{version.state}</DashboardBadge>
+                <DashboardBadge pill variant={stateTone(version.state)}>{version.state}</DashboardBadge>
               </div>
             ))}
           </DashboardPanel>

@@ -160,7 +160,7 @@ export function ComplianceDocumentDetailPage() {
                 <p className="text-[12px] uppercase tracking-wide text-[#71717B]">{field.label}</p>
                 <div className="mt-1 flex items-center justify-between gap-2">
                   <p className="text-sm text-white">{field.value}</p>
-                  {field.badge ? <DashboardBadge variant={badgeTone(field.badge)}>{field.badge}</DashboardBadge> : null}
+                  {field.badge ? <DashboardBadge pill variant={badgeTone(field.badge)}>{field.badge}</DashboardBadge> : null}
                 </div>
               </div>
             ))}
@@ -187,7 +187,7 @@ export function ComplianceDocumentDetailPage() {
                   <p className="text-sm text-white">{version.name}</p>
                   <p className="text-[12px] text-[#71717B]">{version.meta}</p>
                 </div>
-                <DashboardBadge variant={badgeTone(version.state)}>{version.state}</DashboardBadge>
+                <DashboardBadge pill variant={badgeTone(version.state)}>{version.state}</DashboardBadge>
               </div>
             ))}
           </DashboardPanel>
@@ -199,7 +199,7 @@ export function ComplianceDocumentDetailPage() {
                   <p className="text-sm text-white">{entry.title}</p>
                   <p className="text-[12px] text-[#71717B]">{entry.meta}</p>
                 </div>
-                {entry.badge ? <DashboardBadge variant={badgeTone(entry.badge)}>{entry.badge}</DashboardBadge> : null}
+                {entry.badge ? <DashboardBadge pill variant={badgeTone(entry.badge)}>{entry.badge}</DashboardBadge> : null}
               </div>
             ))}
           </DashboardPanel>

@@ -51,7 +51,7 @@ export function PolicyAcknowledgementsPage() {
     { id: "sent", header: "Sent", cell: (row) => row.sent },
     { id: "viewed", header: "Viewed", cell: (row) => row.viewed },
     { id: "acked", header: "Acknowledged", cell: (row) => row.acknowledged },
-    { id: "days", header: "Outstanding days", cell: (row) => row.outstandingDays ? <DashboardBadge variant="error">{row.outstandingDays} days outstanding</DashboardBadge> : "—" },
+    { id: "days", header: "Outstanding days", cell: (row) => row.outstandingDays ? <DashboardBadge pill variant="error">{row.outstandingDays} days outstanding</DashboardBadge> : "—" },
   ];
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
@@ -90,9 +90,9 @@ export function PolicyAcknowledgementsPage() {
         </DashboardPanel>
         <DashboardPanel className="space-y-2 p-4">
           <h3 className="text-xs uppercase text-white">Reminders</h3>
-          <p className="text-sm text-white">Deadline reminder · 2 employees <DashboardBadge variant="success">Sent</DashboardBadge></p>
-          <p className="text-sm text-white">Overdue reminder · T. Whitlock, K. Osei <DashboardBadge variant="success">Sent</DashboardBadge></p>
-          <p className="text-sm text-[#E6D7A2]">Both are also blocked at the gate today · JSA-6611 · JSA-6612 <DashboardBadge variant="error">Hard-gate</DashboardBadge></p>
+          <p className="text-sm text-white">Deadline reminder · 2 employees <DashboardBadge pill variant="success">Sent</DashboardBadge></p>
+          <p className="text-sm text-white">Overdue reminder · T. Whitlock, K. Osei <DashboardBadge pill variant="success">Sent</DashboardBadge></p>
+          <p className="text-sm text-[#E6D7A2]">Both are also blocked at the gate today · JSA-6611 · JSA-6612 <DashboardBadge pill variant="error">Hard-gate</DashboardBadge></p>
         </DashboardPanel>
       </div>
       <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setStatus("")}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => setOpen(false)}>Apply</DashboardToolbarButton></div>}>

@@ -46,7 +46,7 @@ export function ToolboxTalkDetailPage() {
     { id: "time", header: "Time", cell: (row) => row.time },
     { id: "gps", header: "GPS", cell: (row) => row.gps },
     { id: "method", header: "Method", cell: (row) => row.method },
-    { id: "role", header: "Role", cell: (row) => <DashboardBadge variant={roleTone(row.role)}>{row.role}</DashboardBadge> },
+    { id: "role", header: "Role", cell: (row) => <DashboardBadge pill variant={roleTone(row.role)}>{row.role}</DashboardBadge> },
   ];
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
@@ -54,9 +54,9 @@ export function ToolboxTalkDetailPage() {
         <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">{talk.id} · {talk.topic}</h1>
         <p className="text-xs uppercase text-[#71717B]">{talk.date}, 2026 · 07:30 · {talk.location} · facilitator {talk.facilitator}</p>
         <div className="mt-2 flex flex-wrap gap-2">
-          <DashboardBadge variant={talk.missing ? "warning" : "success"}>{talk.status}</DashboardBadge>
+          <DashboardBadge pill variant={talk.missing ? "warning" : "success"}>{talk.status}</DashboardBadge>
           <span className="text-xs text-[#71717B]">{talk.signed} / {talk.expected} signed</span>
-          {talk.missing ? <DashboardBadge variant="error">Missing 1 · T. Whitlock</DashboardBadge> : null}
+          {talk.missing ? <DashboardBadge pill variant="error">Missing 1 · T. Whitlock</DashboardBadge> : null}
         </div>
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -82,16 +82,16 @@ export function ToolboxTalkDetailPage() {
             {["Open the meeting on mobile", "Share the QR code or tap each attendee", "Attendee signs on the facilitator device or their own after a push", "GPS and time recorded with every signature", "Meeting completes when the facilitator submits"].map((step, index) => (
               <p key={step} className="text-sm text-[#E4E4E7]">{index + 1}. {step}</p>
             ))}
-            {talk.missing ? <p className="text-[12px] uppercase text-[#E0B15A]">Waiting · 1 signature missing</p> : <DashboardBadge variant="success">Done</DashboardBadge>}
+            {talk.missing ? <p className="text-[12px] uppercase text-[#E0B15A]">Waiting · 1 signature missing</p> : <DashboardBadge pill variant="success">Done</DashboardBadge>}
           </DashboardPanel>
           <DashboardPanel className="space-y-2 p-4">
             <h3 className="text-xs uppercase text-white">Linked</h3>
             <p className="text-sm text-white">WO 46006011 · tank washout</p>
             <p className="text-[12px] text-[#71717B]">Permian Basin · {talk.location}</p>
             <p className="text-sm text-white">JSA-6611 · T. Whitlock</p>
-            <DashboardBadge variant="error">Hard-gate</DashboardBadge>
+            <DashboardBadge pill variant="error">Hard-gate</DashboardBadge>
             <p className="text-sm text-white">H2S emergency response plan V3.2 covered in this talk</p>
-            <DashboardBadge variant="operations">In packet</DashboardBadge>
+            <DashboardBadge pill variant="operations">In packet</DashboardBadge>
           </DashboardPanel>
         </div>
       </div>

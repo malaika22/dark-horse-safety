@@ -71,7 +71,7 @@ export function ToolboxTalksPage() {
     { id: "location", header: "Location", cell: (row) => row.location },
     { id: "facilitator", header: "Facilitator", cell: (row) => row.facilitator },
     { id: "attendees", header: "Attendees", cell: (row) => `${row.signed} / ${row.expected}` },
-    { id: "status", header: "Sign-in status", cell: (row) => <DashboardBadge variant={tone(row.status)}>{row.status}</DashboardBadge> },
+    { id: "status", header: "Sign-in status", cell: (row) => <DashboardBadge pill variant={tone(row.status)}>{row.status}</DashboardBadge> },
     { id: "menu", header: "", cell: (row) => (
       <DashboardRowActionMenu items={[
         { id: "open", label: "Open", onSelect: () => router.push(`/safety/toolbox-talks/${row.id}`) },

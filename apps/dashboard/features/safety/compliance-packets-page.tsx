@@ -107,7 +107,7 @@ export function CompliancePacketsPage() {
                     {p.packetType} · {p.periodLabel}
                   </p>
                 </div>
-                <DashboardBadge variant={STATUS_VARIANT[p.status]} pill>
+                <DashboardBadge pill variant={STATUS_VARIANT[p.status]}>
                   {p.status === "READY" ? "Ready" : p.status === "SENT" ? "Sent" : p.status === "OVERDUE" ? "Overdue" : "Pending"}
                 </DashboardBadge>
               </div>

@@ -69,13 +69,13 @@ export function AuditFindingsPage() {
 
   const columns: DashboardDataTableColumn<AuditRecord>[] = [
     { id: "name", header: "Audit", className: "min-w-[220px]", cell: (row) => <div><p>{row.name}</p><p className="text-[12px] text-[#71717B]">{row.findings} finding{row.open ? ` · ${row.open} open` : ""}</p></div> },
-    { id: "type", header: "Type", cell: (row) => <DashboardBadge variant={tone(row.type)}>{row.type}</DashboardBadge> },
+    { id: "type", header: "Type", cell: (row) => <DashboardBadge pill variant={tone(row.type)}>{row.type}</DashboardBadge> },
     { id: "auditor", header: "Auditor", cell: (row) => row.auditor },
     { id: "date", header: "Date", cell: (row) => row.date },
     { id: "scope", header: "Scope", cell: (row) => row.scope },
     { id: "findings", header: "Findings", cell: (row) => row.findings },
     { id: "open", header: "Open", cell: (row) => row.open },
-    { id: "status", header: "Status", cell: (row) => <DashboardBadge variant={tone(row.status)}>{row.status}</DashboardBadge> },
+    { id: "status", header: "Status", cell: (row) => <DashboardBadge pill variant={tone(row.status)}>{row.status}</DashboardBadge> },
     { id: "menu", header: "", cell: (row) => (
       <DashboardRowActionMenu items={[
         { id: "open", label: "Open", onSelect: () => router.push(`/safety/audits/${encodeURIComponent(row.id)}`) },

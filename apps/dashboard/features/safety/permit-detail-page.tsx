@@ -101,12 +101,12 @@ export function PermitDetailPage() {
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <DashboardBadge variant="operations">{row.type}</DashboardBadge>
-        <DashboardBadge variant={tone(row.status)}>{row.status}</DashboardBadge>
-        {row.hardGate && !row.overridden ? <DashboardBadge variant="error">Hard-gate · can't clock in</DashboardBadge> : null}
-        {row.overridden ? <DashboardBadge variant="warning">Overridden</DashboardBadge> : null}
-        {row.nonCompliant ? <DashboardBadge variant="error">Non-compliant</DashboardBadge> : null}
-        {row.expiring ? <DashboardBadge variant="error">{row.expiry}</DashboardBadge> : null}
+        <DashboardBadge pill variant="operations">{row.type}</DashboardBadge>
+        <DashboardBadge pill variant={tone(row.status)}>{row.status}</DashboardBadge>
+        {row.hardGate && !row.overridden ? <DashboardBadge pill variant="error">Hard-gate · can't clock in</DashboardBadge> : null}
+        {row.overridden ? <DashboardBadge pill variant="warning">Overridden</DashboardBadge> : null}
+        {row.nonCompliant ? <DashboardBadge pill variant="error">Non-compliant</DashboardBadge> : null}
+        {row.expiring ? <DashboardBadge pill variant="error">{row.expiry}</DashboardBadge> : null}
         <span className="text-[12px] uppercase text-[#71717B]">Technician {row.technician} · {row.truck} · submitted {row.submittedWhen}</span>
         {row.queueIndex ? <span className="ml-auto text-[12px] uppercase text-[#71717B]">{row.queueIndex} of {row.queueTotal} pending{row.nextId ? ` · next ${row.nextId} · ${row.nextTechnician}` : ""}</span> : <span className="ml-auto text-[12px] uppercase text-[#71717B]">{row.status === "APPROVED" || row.status === "EXTEND" ? "Active permit · not in the review queue" : ""}</span>}
         {row.nextId ? <DashboardToolbarButton onClick={() => { if (row.nextId) router.push("/safety/permits/" + encodeURIComponent(row.nextId)); }}>Next</DashboardToolbarButton> : null}
@@ -150,7 +150,7 @@ export function PermitDetailPage() {
                     <p className="text-sm text-white">{item.title}</p>
                     {item.note ? <p className="text-[12px] uppercase text-[#71717B]">{item.note}</p> : null}
                   </div>
-                  <DashboardBadge variant={tone(item.status)}>{item.status}</DashboardBadge>
+                  <DashboardBadge pill variant={tone(item.status)}>{item.status}</DashboardBadge>
                 </div>
               ))}
             </DashboardPanel>
@@ -165,7 +165,7 @@ export function PermitDetailPage() {
                   <p className="text-sm text-white">{person.name} · {person.role}</p>
                   <p className="text-[12px] uppercase text-[#71717B]">{person.meta}</p>
                 </div>
-                <DashboardBadge variant={tone(person.status)}>{person.status}</DashboardBadge>
+                <DashboardBadge pill variant={tone(person.status)}>{person.status}</DashboardBadge>
               </div>
             ))}
           </DashboardPanel>
@@ -183,7 +183,7 @@ export function PermitDetailPage() {
                   <p className="text-sm text-white">{item.title}</p>
                   <p className="text-[12px] uppercase text-[#71717B]">{item.meta}</p>
                 </div>
-                {item.badge ? <DashboardBadge variant={tone(item.badge)}>{item.badge}</DashboardBadge> : null}
+                {item.badge ? <DashboardBadge pill variant={tone(item.badge)}>{item.badge}</DashboardBadge> : null}
               </div>
             ))}
           </DashboardPanel>

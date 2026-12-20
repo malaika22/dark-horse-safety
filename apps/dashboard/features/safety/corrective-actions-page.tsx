@@ -96,15 +96,15 @@ export function CorrectiveActionsPage() {
   );
 
   const columns: DashboardDataTableColumn<CorrectiveAction>[] = [
-    { id: "id", header: "CA #", cell: (row) => row.id },
-    { id: "source", header: "Source", cell: (row) => <div><DashboardBadge variant="operations">{row.source}</DashboardBadge><p className="text-[12px] text-[#71717B]">{row.sourceRef}</p></div> },
-    { id: "description", header: "Description", cell: (row) => row.description },
-    { id: "owner", header: "Owner", cell: (row) => row.owner },
-    { id: "assigned", header: "Assigned", cell: (row) => row.assigned },
+    { id: "id", className: "min-w-[80px] max-w-[100px]", header: "CA #", cell: (row) => row.id },
+    { id: "source", className: "min-w-[100px] max-w-[130px]", header: "Source", cell: (row) => <div><DashboardBadge pill variant="operations">{row.source}</DashboardBadge><p className="text-[12px] text-[#71717B]">{row.sourceRef}</p></div> },
+    { id: "description", className: "min-w-[180px] max-w-[300px]", header: "Description", cell: (row) => row.description },
+    { id: "owner", className: "min-w-[80px] max-w-[110px]", header: "Owner", cell: (row) => row.owner },
+    { id: "assigned", className: "min-w-[80px] max-w-[110px]", header: "Assigned", cell: (row) => row.assigned },
     { id: "due", header: "Due", cell: (row) => row.due },
     { id: "overdue", header: "Days overdue", cell: (row) => row.overdueDays ? `${row.overdueDays}D` : "—" },
-    { id: "verification", header: "Verification", cell: (row) => row.verification === "PENDING" ? <DashboardBadge variant="warning">Awaiting</DashboardBadge> : row.verification },
-    { id: "status", header: "Status", cell: (row) => <DashboardBadge variant={tone(row.status)}>{row.status}</DashboardBadge> },
+    { id: "verification", header: "Verification", cell: (row) => row.verification === "PENDING" ? <DashboardBadge pill variant="warning">Awaiting</DashboardBadge> : row.verification },
+    { id: "status", header: "Status", cell: (row) => <DashboardBadge pill variant={tone(row.status)}>{row.status}</DashboardBadge> },
     { id: "actions", header: "", cell: (row) => (
       <DashboardRowActionMenu items={[
         { id: "open", label: "Open", onSelect: () => router.push(`/safety/corrective-actions/${row.id}`) },

@@ -87,16 +87,16 @@ export function IncidentsPage() {
   }, [query, sort, chip, applied, refresh]);
 
   const columns: DashboardDataTableColumn<IncidentRecord>[] = [
-    { id: "id", header: "INCIDENT ID", cell: (row) => <span className="underline">{row.id}<br />{row.date}</span> },
-    { id: "location", header: "LOCATION / WELL", cell: (row) => <>{row.location}<br />{row.well}</> },
-    { id: "customer", header: "CUSTOMER", cell: (row) => row.customer },
-    { id: "type", header: "TYPE", cell: (row) => row.type },
+    { id: "id", className: "min-w-[100px] max-w-[120px]", header: "INCIDENT ID", cell: (row) => <span className="underline">{row.id}<br />{row.date}</span> },
+    { id: "location", className: "min-w-[100px] max-w-[130px]", header: "LOCATION / WELL", cell: (row) => <>{row.location}<br />{row.well}</> },
+    { id: "customer", className: "min-w-[90px] max-w-[110px]", header: "CUSTOMER", cell: (row) => row.customer },
+    { id: "type", className: "min-w-[80px] max-w-[100px]", header: "TYPE", cell: (row) => row.type },
     { id: "date", header: "DATE", cell: (row) => <>{row.date}<br />{row.daysOpen} DAYS</> },
-    { id: "severity", header: "SEVERITY", cell: (row) => <DashboardBadge variant={tone(row.severity)}>{row.severity} RATED</DashboardBadge> },
-    { id: "investigator", header: "INVESTIGATOR", cell: (row) => row.investigator },
-    { id: "cause", header: "ROOT CAUSE", cell: (row) => <DashboardBadge variant="operations" className="max-w-[240px]">{row.rootCause}</DashboardBadge> },
-    { id: "action", header: "CORRECTIVE ACTION", cell: (row) => <DashboardBadge variant="warning" className="max-w-[240px]">{row.action}</DashboardBadge> },
-    { id: "status", header: "STATUS", cell: (row) => <DashboardBadge variant={tone(row.status)}>{row.status}</DashboardBadge> },
+    { id: "severity", className: "min-w-[90px] max-w-[110px]", header: "SEVERITY", cell: (row) => <DashboardBadge pill variant={tone(row.severity)}>{row.severity} RATED</DashboardBadge> },
+    { id: "investigator", className: "min-w-[90px] max-w-[110px]", header: "INVESTIGATOR", cell: (row) => row.investigator },
+    { id: "cause", className: "min-w-[100px] max-w-[130px]", header: "ROOT CAUSE", cell: (row) => <DashboardBadge pill variant="operations" className="max-w-[120px] truncate">{row.rootCause}</DashboardBadge> },
+    { id: "action", className: "min-w-[100px] max-w-[130px]", header: "CORRECTIVE ACTION", cell: (row) => <DashboardBadge pill variant="warning" className="max-w-[120px] truncate">{row.action}</DashboardBadge> },
+    { id: "status", header: "STATUS", cell: (row) => <DashboardBadge pill variant={tone(row.status)}>{row.status}</DashboardBadge> },
   ];
 
   const chips = [

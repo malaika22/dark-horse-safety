@@ -66,8 +66,8 @@ export function CorrectiveActionDetailPage() {
         <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">{row.id} · {row.description}</h1>
         <p className="text-xs uppercase text-[#71717B]">{row.source} {row.sourceRef} · {row.equipment} · owner {row.owner}</p>
         <div className="mt-2 flex gap-2">
-          <DashboardBadge variant={row.status === "CLOSED" ? "success" : "warning"}>{row.status}</DashboardBadge>
-          {row.status !== "CLOSED" ? <DashboardBadge variant="operations">Awaiting verification</DashboardBadge> : null}
+          <DashboardBadge pill variant={row.status === "CLOSED" ? "success" : "warning"}>{row.status}</DashboardBadge>
+          {row.status !== "CLOSED" ? <DashboardBadge pill variant="operations">Awaiting verification</DashboardBadge> : null}
         </div>
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -89,7 +89,7 @@ export function CorrectiveActionDetailPage() {
           <DashboardPanel className="p-4">
             <h3 className="text-xs uppercase text-white">Effectiveness review · after closure</h3>
             <p className="mt-2 text-sm text-white">30 days after closure</p>
-            <DashboardBadge variant="operations">Not started</DashboardBadge>
+            <DashboardBadge pill variant="operations">Not started</DashboardBadge>
             <p className="mt-2 text-xs text-[#71717B]">No repeat sensor faults on {row.equipment.split("·")[0]} and no related incidents</p>
           </DashboardPanel>
         </div>

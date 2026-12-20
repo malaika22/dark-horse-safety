@@ -68,7 +68,7 @@ export function BbsDetailPage() {
       <div>
         <div className="flex items-center gap-2">
           <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">{row.id}</h1>
-          <DashboardBadge variant={row.atRisk ? "warning" : "success"}>{row.status}</DashboardBadge>
+          <DashboardBadge pill variant={row.atRisk ? "warning" : "success"}>{row.status}</DashboardBadge>
         </div>
         <p className="text-xs uppercase tracking-wide text-[#71717B]">Observed technician {row.technician} · {row.truck}<br />Observer {row.observer} · {row.date} · {row.well}</p>
       </div>
@@ -82,7 +82,7 @@ export function BbsDetailPage() {
         <DashboardPanel className="p-4">
           <div className="mb-3 flex items-center justify-between">
             <h3 className="text-xs uppercase text-white">Scorecard · {row.items} items</h3>
-            <DashboardBadge variant="warning">{row.behavior}</DashboardBadge>
+            <DashboardBadge pill variant="warning">{row.behavior}</DashboardBadge>
           </div>
           <p className="mb-3 text-[12px] uppercase text-[#71717B]">Behaviour category · {row.behavior}. Derived automatically from the at-risk items.</p>
           {row.scorecard.map((group) => (
@@ -91,7 +91,7 @@ export function BbsDetailPage() {
               {group.rows.map((item) => (
                 <div key={item.label} className="flex items-center justify-between border-b-[0.5px] border-[#18181B] py-2">
                   <span className="text-sm text-white">{item.label}</span>
-                  <DashboardBadge variant={resultTone(item.result)}>{item.result}</DashboardBadge>
+                  <DashboardBadge pill variant={resultTone(item.result)}>{item.result}</DashboardBadge>
                 </div>
               ))}
             </div>
@@ -113,7 +113,7 @@ export function BbsDetailPage() {
           <DashboardPanel className="space-y-2 p-4">
             <h3 className="text-xs uppercase text-white">Linked records</h3>
             {row.linked.length === 0 ? <p className="text-sm text-[#71717B]">None yet</p> : row.linked.map((item) => (
-              <div key={item.label} className="flex justify-between gap-2"><div><p className="text-sm text-white">{item.label}</p><p className="text-xs text-[#71717B]">{item.meta}</p></div><DashboardBadge variant={item.badge === "OPEN" ? "warning" : "operations"}>{item.badge}</DashboardBadge></div>
+              <div key={item.label} className="flex justify-between gap-2"><div><p className="text-sm text-white">{item.label}</p><p className="text-xs text-[#71717B]">{item.meta}</p></div><DashboardBadge pill variant={item.badge === "OPEN" ? "warning" : "operations"}>{item.badge}</DashboardBadge></div>
             ))}
           </DashboardPanel>
           <DashboardPanel className="space-y-2 p-4">
