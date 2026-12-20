@@ -5,6 +5,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 
 const seedDir = [process.argv[2], path.join(__dirname, '..', 'data', 'handoff', 'seeds'), 'C:/Users/laiba.nadeem/Downloads/handoff/seeds']
   .filter(Boolean)
@@ -72,6 +73,15 @@ function doc(partial) {
     rows: [],
     ...partial,
   };
+}
+
+// The client's standard supplement (v7.11), packed by pack-supplement.cjs. Missing files give empty tables.
+function supp(table) {
+  const file = path.join(__dirname, '..', 'data', 'supplement', `${table}.json.gz`);
+  return fs.existsSync(file) ? JSON.parse(zlib.gunzipSync(fs.readFileSync(file)).toString('utf8')).rows : [];
+}
+function amount(value) {
+  return Number(String(value ?? '').replace(/[$,\s]/g, '')) || 0;
 }
 
 const timesheets = read('dhs_timesheet_entries_seed.json');
@@ -395,26 +405,47 @@ reports['RPT-15'] = doc({
   source: 'DATA SOURCED FROM SALES TICKET LINE ITEMS',
 });
 
+// One quote per submission: the form's grand total, else the sum of its lines (as the quote loader does).
+const quotes = new Map();
+for (const row of supp('customer_quotes')) {
+  const quote = quotes.get(row.submission_number) || { date: day(row.submission_date), total: amount(row.fields?.['TOTAL.1']), lines: 0 };
+  quote.lines += amount(row.fields?.TOTAL);
+  quotes.set(row.submission_number, quote);
+}
+const quotedByMonth = new Map();
+for (const quote of quotes.values()) {
+  const key = monthKey(quote.date);
+  const current = quotedByMonth.get(key) || { amount: 0, count: 0 };
+  current.amount += quote.total || quote.lines;
+  current.count += 1;
+  quotedByMonth.set(key, current);
+}
+const varianceMonths = [...revenueByMonth.keys()].sort();
+const quoted2026 = varianceMonths.reduce((sum, key) => sum + (quotedByMonth.get(key)?.amount || 0), 0);
+
 reports['RPT-16'] = doc({
   id: 'RPT-16',
   title: 'QUOTE VARIANCE',
-  kicker: 'THE HANDOFF HAS BILLED SALES TICKETS AND NO QUOTE-TO-INVOICE PAIRS',
-  period: 'PERIOD: 2026 BILLED REVENUE',
+  kicker: 'QUOTED AND BILLED BY MONTH · QUOTES ARE NOT LINKED TO INVOICES IN THE SOURCE DATA',
+  period: 'PERIOD: 2026 QUOTES AND BILLED REVENUE',
   code: 'REV-2026',
-  scopes: ['SALES TICKETS', '2026', 'NOT A QUOTE VARIANCE'],
+  scopes: ['CUSTOMER QUOTES', 'SALES TICKETS', '2026'],
   kpis: [
-    { label: 'QUOTES ON FILE', value: '0' },
+    { label: 'QUOTES ON FILE', value: String(quotes.size) },
+    { label: 'QUOTED 2026', value: money(quoted2026) },
     { label: 'BILLED', value: money([...revenueByMonth.values()].reduce((sum, row) => sum + row.amount, 0)) },
     { label: 'BILLING DOCS', value: String([...revenueByMonth.values()].reduce((sum, row) => sum + row.docs, 0)) },
   ],
-  columns: ['MONTH', 'BILLED', 'DOCUMENTS WITH REVENUE'],
-  rows: [...revenueByMonth.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([key, row]) => line([
+  columns: ['MONTH', 'QUOTES', 'QUOTED', 'BILLED', 'DOCUMENTS WITH REVENUE'],
+  rows: varianceMonths.map((key) => line([
     cell(key),
-    cell(money(row.amount)),
-    cell(String(row.docs)),
+    cell(String(quotedByMonth.get(key)?.count || 0)),
+    cell(money(quotedByMonth.get(key)?.amount || 0)),
+    cell(money(revenueByMonth.get(key).amount)),
+    cell(String(revenueByMonth.get(key).docs)),
   ])),
-  footnote: 'QUOTED VERSUS INVOICED IS NOT IN THE HANDOFF, SO NO VARIANCE PERCENT IS SHOWN',
-  source: 'DATA SOURCED FROM WORK ORDER REVENUE · SALES TICKETS, FIELD TICKETS, AND CASH SALES',
+  footnote: 'NO QUOTE IS TIED TO A WORK ORDER OR INVOICE, SO MONTHS ARE COMPARED AND NO PER-JOB VARIANCE PERCENT IS SHOWN',
+  source: 'DATA SOURCED FROM CUSTOMER QUOTE FORMS (SUPPLEMENT V7.11) · WORK ORDER REVENUE',
 });
 
 reports['RPT-18'] = doc({
@@ -441,6 +472,19 @@ reports['RPT-18'] = doc({
   source: 'DATA SOURCED FROM EMPLOYEE PAYROLL CHECKS · EACH CHECK COUNTED ONCE',
 });
 
+const latestVehicleInspection = new Map();
+for (const row of supp('vehicle_inspections')) {
+  if (!row.asset_number) continue;
+  const current = latestVehicleInspection.get(row.asset_number);
+  if (!current || day(row.submission_date) > day(current.submission_date)) latestVehicleInspection.set(row.asset_number, row);
+}
+const plates = new Map();
+for (const row of supp('truck_assignments')) {
+  if (!row.asset_number || !row.license_plate) continue;
+  const current = plates.get(row.asset_number);
+  if (!current || String(row.date_added || '') > String(current.date_added || '')) plates.set(row.asset_number, row);
+}
+
 reports['RPT-07'] = doc({
   id: 'RPT-07',
   title: 'FLEET READINESS',
@@ -454,17 +498,21 @@ reports['RPT-07'] = doc({
     { label: 'NO INSPECTION ON FILE', value: String(truckRows.filter((item) => !item.last).length), tone: 'warn' },
     { label: 'OPEN REPAIRS', value: String(repairs.length), tone: repairs.length ? 'warn' : 'good' },
   ],
-  columns: ['ASSET', 'TYPE', 'LAST INSPECTION', 'MILEAGE', 'REGISTER', 'OPEN REPAIRS'],
+  columns: ['ASSET', 'TYPE', 'PLATE', 'LAST INSPECTION', 'MILEAGE', 'LAST OIL CHANGE', 'REGISTRATION CURRENT', 'REGISTER', 'OPEN REPAIRS'],
   rows: truckRows.slice(0, 20).map((item) => line([
     cell(item.asset.asset_number),
     cell(String(item.asset.asset_type || '—').toUpperCase()),
+    cell(String(plates.get(item.asset.asset_number)?.license_plate || '—').toUpperCase()),
     cell(item.last ? monthName(item.last) : 'NONE ON FILE', item.last ? undefined : 'warn'),
     cell(item.asset.latest_mileage?.value ? Number(item.asset.latest_mileage.value).toLocaleString('en-US') : '—'),
+    cell(day(latestVehicleInspection.get(item.asset.asset_number)?.last_oil_change_date) || '—'),
+    cell(latestVehicleInspection.get(item.asset.asset_number)?.inspection_registration_current || '—',
+      latestVehicleInspection.get(item.asset.asset_number)?.inspection_registration_current === 'NO' ? 'bad' : undefined),
     cell(String(item.asset.register_status || (item.asset.in_asset_register ? 'IN REGISTER' : '—')).toUpperCase()),
     cell(item.open ? String(item.open) : '0', item.open ? 'warn' : 'good'),
   ], item.last ? undefined : 'warn')),
-  footnote: 'NEXT SERVICE AND DOT ANNUAL DUE DATES ARE NOT IN THE HANDOFF',
-  source: 'DATA SOURCED FROM THE FLEET ASSET REGISTER · INSPECTION HISTORY',
+  footnote: 'NEXT SERVICE AND DOT ANNUAL DUE DATES ARE NOT IN THE SOURCE DATA · OIL CHANGE AND REGISTRATION ARE FROM THE LATEST COMPANY VEHICLE INSPECTION',
+  source: 'DATA SOURCED FROM THE FLEET ASSET REGISTER · INSPECTION HISTORY · VEHICLE INSPECTIONS AND TRUCK ASSIGNMENTS (SUPPLEMENT V7.11)',
 });
 
 reports['RPT-08'] = doc({
@@ -737,39 +785,81 @@ reports['RPT-20'] = doc({
   source: 'DATA SOURCED FROM TRAINING AND CERTIFICATION RECORDS',
 });
 
+const cardExpenses = supp('credit_card_expenses');
+const reimbursements = supp('reimbursement_requests');
+const expenseByReason = new Map();
+for (const row of cardExpenses) {
+  const key = String(row.fields?.['REASON FOR EXPENSE'] || 'NOT GIVEN').trim().toUpperCase();
+  const current = expenseByReason.get(key) || { card: 0, cardLines: 0, reimbursed: 0, reimbursedLines: 0 };
+  current.card += amount(row.expense_amount);
+  current.cardLines += 1;
+  expenseByReason.set(key, current);
+}
+for (const row of reimbursements) {
+  const key = String(row.fields?.['REASON FOR EXPENSE'] || 'NOT GIVEN').trim().toUpperCase();
+  const current = expenseByReason.get(key) || { card: 0, cardLines: 0, reimbursed: 0, reimbursedLines: 0 };
+  current.reimbursed += amount(row.reimbursement_amount);
+  current.reimbursedLines += 1;
+  expenseByReason.set(key, current);
+}
+const expenseDates = [...cardExpenses, ...reimbursements].map((row) => day(row.expense_date)).filter(Boolean).sort();
+const cardTotal = cardExpenses.reduce((sum, row) => sum + amount(row.expense_amount), 0);
+const reimbursedTotal = reimbursements.reduce((sum, row) => sum + amount(row.reimbursement_amount), 0);
+
 reports['RPT-21'] = doc({
   id: 'RPT-21',
   title: 'EXPENSES',
-  kicker: 'FIELD EXPENSE RECEIPTS ARE NOT IN THE HANDOFF',
-  period: 'NOT GENERATED FROM SOURCE DATA',
-  code: 'EXP-NONE',
-  scopes: ['NO RECEIPTS', 'NO EXPENSE REGISTER'],
-  kpis: [{ label: 'EXPENSES ON FILE', value: '0' }, { label: 'PENDING', value: '—' }],
-  columns: ['FIELD', 'VALUE'],
-  rows: [line([cell('SOURCE'), cell('NONE IN THE HANDOFF')])],
-  footnote: 'PAYROLL OTHER PAY IS NOT TREATED AS A FIELD EXPENSE',
-  source: 'NO EXPENSE RECEIPTS IN THE HANDOFF',
+  kicker: 'COMPANY CARD EXPENSES AND REIMBURSEMENT REQUESTS BY REASON',
+  period: expenseDates.length ? `PERIOD: ${expenseDates[0]} TO ${expenseDates[expenseDates.length - 1]}` : 'NO EXPENSES ON FILE',
+  code: 'EXP-ALL',
+  scopes: ['COMPANY CARD', 'REIMBURSEMENTS', 'CARD NUMBERS ARE NOT SHOWN'],
+  kpis: [
+    { label: 'CARD EXPENSES', value: money(cardTotal) },
+    { label: 'CARD LINES', value: String(cardExpenses.length) },
+    { label: 'REIMBURSED', value: money(reimbursedTotal) },
+    { label: 'REIMBURSEMENT REQUESTS', value: String(reimbursements.length) },
+  ],
+  columns: ['REASON', 'CARD LINES', 'CARD AMOUNT', 'REIMBURSEMENTS', 'REIMBURSED'],
+  rows: [...expenseByReason.entries()].sort((a, b) => (b[1].card + b[1].reimbursed) - (a[1].card + a[1].reimbursed)).slice(0, 25).map(([reason, row]) => line([
+    cell(reason),
+    cell(String(row.cardLines)),
+    cell(money(row.card)),
+    cell(String(row.reimbursedLines)),
+    cell(money(row.reimbursed)),
+  ])),
+  footnote: 'TOP 25 REASONS BY AMOUNT · PAYROLL OTHER PAY IS NOT TREATED AS A FIELD EXPENSE',
+  source: 'DATA SOURCED FROM CREDIT CARD EXPENSE AND REIMBURSEMENT FORMS (SUPPLEMENT V7.11)',
 });
+
+// The client's register "Needs Review" sheet: assets last seen on a truck and not confirmed on its latest inventory.
+const needsReview = supp('register_needs_review');
+const unconfirmed = needsReview
+  .filter((row) => String(row.Status || '').toUpperCase() === 'UNCONFIRMED')
+  .sort((a, b) => day(a['Last Inspected']).localeCompare(day(b['Last Inspected'])));
 
 reports['RPT-22'] = doc({
   id: 'RPT-22',
   title: 'EQUIPMENT LOSS',
-  kicker: 'NO UNACCOUNTED-INVENTORY REGISTER · OPEN REPAIR REQUESTS ARE LISTED INSTEAD',
-  period: 'REPAIR REQUESTS FLAGGED OPEN',
-  code: 'REPAIRS-OPEN',
-  scopes: ['FLEET REPAIRS', 'NOT A LOSS REGISTER', 'DHS-4055 EXCLUDED'],
+  kicker: 'ASSETS THE CLIENT REGISTER COULD NOT CONFIRM ON THE TRUCK THEY WERE LAST SEEN ON',
+  period: 'REGISTER NEEDS REVIEW · OLDEST SIGHTING FIRST',
+  code: 'REGISTER-REVIEW',
+  scopes: ['CLIENT ASSET REGISTER', `NEEDS REVIEW · ${needsReview.length}`, 'DHS-4055 EXCLUDED'],
   kpis: [
-    { label: 'UNACCOUNTED ITEMS', value: '0' },
+    { label: 'UNACCOUNTED ITEMS', value: String(unconfirmed.length), tone: unconfirmed.length ? 'warn' : 'good' },
+    { label: 'CONFIRMED ON REVIEW', value: String(needsReview.length - unconfirmed.length), tone: 'good' },
     { label: 'OPEN REPAIRS', value: String(repairs.length), tone: repairs.length ? 'warn' : 'good' },
   ],
-  columns: ['ASSET', 'TYPE', 'REPAIR'],
-  rows: repairs.slice(0, 15).map((item) => line([
-    cell(item.asset.asset_number),
-    cell(String(item.asset.asset_type || '—').toUpperCase()),
-    cell(String(item.request.description || item.request.notes || item.request.status || 'OPEN').slice(0, 80).toUpperCase()),
+  columns: ['ASSET', 'DESCRIPTION', 'LAST SEEN ON', 'LAST INSPECTED', 'CONDITION', 'TIMES REPORTED'],
+  rows: unconfirmed.slice(0, 40).map((row) => line([
+    cell(row.asset_number || row['Asset #']),
+    cell(String(row.Description || '—').toUpperCase()),
+    cell(String(row['Current Truck'] || '—').toUpperCase()),
+    cell(day(row['Last Inspected']) || '—'),
+    cell(String(row['Last Condition'] || '—').toUpperCase()),
+    cell(String(row['Times Reported'] || '—')),
   ], 'warn')),
-  footnote: repairs.length ? 'THESE ARE OPEN REPAIRS, NOT MISSING TOOLS' : 'NO OPEN REPAIR TEXT WAS STORED, AND NO LOSS REGISTER EXISTS',
-  source: 'DATA SOURCED FROM FLEET REPAIR REQUESTS',
+  footnote: `SHOWING ${Math.min(40, unconfirmed.length)} OF ${unconfirmed.length} UNCONFIRMED ASSETS · UNCONFIRMED MEANS NOT YET FOUND, NOT A CONFIRMED LOSS`,
+  source: 'DATA SOURCED FROM THE CLIENT ASSET REGISTER NEEDS REVIEW SHEET (SUPPLEMENT V7.11) · FLEET REPAIR REQUESTS',
 });
 
 fs.writeFileSync(outFile, JSON.stringify({ generatedFrom: 'handoff v7.11', payWeek, busiestDay, reports }));
