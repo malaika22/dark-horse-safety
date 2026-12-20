@@ -9,7 +9,6 @@ import { Employee, Prisma, User, UserRole } from '@prisma/client';
 import { UploadsService } from '../common/services/uploads.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { MobileSettingsLink } from './mobile-settings-link.service';
-import { ensureUserMobileGets } from './mobile-tester-seed';
 
 export const MILES_PER_METER = 0.000621371;
 
@@ -100,9 +99,6 @@ export class MobileContext implements OnModuleInit {
    * can call every mobile route.
    */
   async actor(userId: string): Promise<MobileActor> {
-    await ensureUserMobileGets(this.prisma, userId).catch((error) => {
-      this.log.warn(`Mobile seed skipped: ${(error as Error).message}`);
-    });
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     let employee = await this.prisma.employee.findUnique({
       where: { userId },
