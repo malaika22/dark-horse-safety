@@ -614,8 +614,8 @@ export const crmApi = {
     api.get<ApiData<{ items: BookClubRow[]; attention: AccountabilityAttention[] }>>(`/crm/accountability/monthly${q(params)}`),
   reviewWeeklyReport: (id: string, note?: string) => api.patch<ApiData<unknown>>(`/crm/accountability/weekly/${id}/review`, { note }),
   reviewBookClub: (id: string, note?: string) => api.patch<ApiData<unknown>>(`/crm/accountability/monthly/${id}/review`, { note }),
-  remindReps: (body: { targets: Array<{ repId: string; kind: AccountabilityAttention["kind"]; label?: string }>; message?: string }) =>
-    api.post<ApiData<{ sent: number; skipped: string[] }>>("/crm/accountability/remind", body),
+  remindReps: (body: { targets: Array<{ repId: string; kind: AccountabilityAttention["kind"]; label?: string }>; message?: string; viaEmail: boolean; viaPush: boolean }) =>
+    api.post<ApiData<{ sent: number; pushed: number; skipped: string[] }>>("/crm/accountability/remind", body),
 
   // ── EOD reports ──────────────────────────────────────────────────────────
   listEodReports: (params?: CrmListParams) =>
@@ -2631,7 +2631,11 @@ export type AccountabilityAttention = {
   rep: string;
   kind: "EOD" | "WEEKLY" | "MONTHLY";
   label: string;
-  status: ReportStatus;
+  status: "MISSING" | "LATE";
+  /** "DUE 6:00 PM · 4 HRS LATE" or "SUBMITTED FRI 11:42PM" */
+  detail: string;
+  /** The weekly report or book club entry, when one was filed late. */
+  reportId?: string;
 };
 
 export type AccountabilityOverview = {

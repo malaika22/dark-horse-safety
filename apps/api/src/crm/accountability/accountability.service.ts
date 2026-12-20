@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { AccountStatus, CrmRecordStatus } from '@prisma/client';
+import { AccountStatus, CrmRecordStatus, SalesActivityType } from '@prisma/client';
 import { MailService } from '../../auth/mail.service';
+import { CodeGeneratorService } from '../../common/services/code-generator.service';
 import { FLEET_TZ } from '../../fleet/common/fleet.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BookClubDto, RemindDto, ReviewDto, WeeklyReportDto } from './accountability.dto';
@@ -55,6 +56,41 @@ const lastDayOfMonth = (month: string) => {
 const dayLabel = (day: string) => `${MONTHS[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(8, 10))}`;
 const monthLabel = (month: string) => `${FULL_MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
 const dateOnly = (day: string) => new Date(`${day}T00:00:00Z`);
+/** 6 PM yard time on `day`, as a moment. */
+export const dueAt = (day: string) => {
+  const guess = Date.parse(`${day}T${DUE_HOUR}:00:00Z`);
+  return guess + ((DUE_HOUR - localHour(new Date(guess)) + 24) % 24) * 3_600_000;
+};
+export const lateBy = (ms: number) => {
+  const hours = Math.max(1, Math.floor(ms / 3_600_000));
+  if (hours < 48) return `${hours} HR${hours === 1 ? '' : 'S'} LATE`;
+  return `${Math.floor(hours / 24)} DAYS LATE`;
+};
+const submittedLabel = (at: Date) => `${weekdayFormat.format(at).toUpperCase()} ${timeFormat.format(at).replace(' ', '').toUpperCase()}`;
+
+export type Attention = {
+  repId: string;
+  rep: string;
+  kind: 'EOD' | 'WEEKLY' | 'MONTHLY';
+  label: string;
+  status: 'MISSING' | 'LATE';
+  detail: string;
+  /** The weekly report or book club entry, when one was filed late. */
+  reportId?: string;
+};
+
+/** Missing or late reports need attention; on time and not-yet-due ones don't. */
+export function attentionFor(
+  base: Omit<Attention, 'status' | 'detail'>,
+  status: ReportStatus,
+  dueDay: string,
+  submittedAt: Date | null,
+  now: Date,
+): Attention | null {
+  if (status === 'MISSING') return { ...base, status, detail: `DUE 6:00 PM · ${lateBy(now.getTime() - dueAt(dueDay))}` };
+  if (status === 'LATE' && submittedAt) return { ...base, status, detail: `SUBMITTED ${submittedLabel(submittedAt)}` };
+  return null;
+}
 
 type Rep = { id: string; firstName: string | null; lastName: string | null; email: string | null };
 const repName = (rep: Rep) => {
@@ -69,6 +105,7 @@ export class AccountabilityService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
+    private readonly codes: CodeGeneratorService,
   ) {}
 
   /** Active users who sell: they own customers or have filed any rep report or sales activity. */
@@ -102,26 +139,30 @@ export class AccountabilityService {
         where: { repId: { in: ids }, reportDate: { gte: dateOnly(addDays(days[0], -1)), lt: dateOnly(addDays(friday, 2)) } },
         select: { repId: true, reportDate: true, submittedAt: true, status: true },
       }),
-      this.prisma.weeklyReport.findMany({ where: { repId: { in: ids }, weekEnding: dateOnly(friday) }, select: { repId: true, submittedAt: true } }),
-      this.prisma.bookClubSubmission.findMany({ where: { repId: { in: ids }, month: dateOnly(`${month}-01`) }, select: { repId: true, submittedAt: true } }),
+      this.prisma.weeklyReport.findMany({ where: { repId: { in: ids }, weekEnding: dateOnly(friday) }, select: { id: true, repId: true, submittedAt: true } }),
+      this.prisma.bookClubSubmission.findMany({ where: { repId: { in: ids }, month: dateOnly(`${month}-01`) }, select: { id: true, repId: true, submittedAt: true } }),
     ]);
     const filed = new Map<string, Date | null>();
     for (const row of eods) {
       const done = row.status === CrmRecordStatus.SUBMITTED || row.status === CrmRecordStatus.COMPLETE;
       filed.set(`${row.repId}|${storedDay(row.reportDate)}`, done ? (row.submittedAt ?? null) : null);
     }
-    const attention: Array<{ repId: string; rep: string; kind: 'EOD' | 'WEEKLY' | 'MONTHLY'; label: string; status: ReportStatus }> = [];
+    const attention: Attention[] = [];
+    const flag = (item: Attention | null) => item && attention.push(item);
     const rows = reps.map((rep) => {
       const name = repName(rep);
       const daily = days.map((day) => {
-        const status = reportStatus(filed.get(`${rep.id}|${day}`) ?? null, day, now);
-        if (status === 'MISSING') attention.push({ repId: rep.id, rep: name, kind: 'EOD', label: dayLabel(day), status });
+        const submittedAt = filed.get(`${rep.id}|${day}`) ?? null;
+        const status = reportStatus(submittedAt, day, now);
+        flag(attentionFor({ repId: rep.id, rep: name, kind: 'EOD', label: dayLabel(day) }, status, day, submittedAt, now));
         return { day, label: dayLabel(day), status };
       });
-      const weekly = reportStatus(weeklies.find((row) => row.repId === rep.id)?.submittedAt ?? null, friday, now);
-      if (weekly === 'MISSING') attention.push({ repId: rep.id, rep: name, kind: 'WEEKLY', label: dayLabel(friday), status: weekly });
-      const monthly = reportStatus(books.find((row) => row.repId === rep.id)?.submittedAt ?? null, lastDayOfMonth(month), now);
-      if (monthly === 'MISSING') attention.push({ repId: rep.id, rep: name, kind: 'MONTHLY', label: monthLabel(month), status: monthly });
+      const weeklyRow = weeklies.find((row) => row.repId === rep.id);
+      const weekly = reportStatus(weeklyRow?.submittedAt ?? null, friday, now);
+      flag(attentionFor({ repId: rep.id, rep: name, kind: 'WEEKLY', label: dayLabel(friday), reportId: weeklyRow?.id }, weekly, friday, weeklyRow?.submittedAt ?? null, now));
+      const bookRow = books.find((row) => row.repId === rep.id);
+      const monthly = reportStatus(bookRow?.submittedAt ?? null, lastDayOfMonth(month), now);
+      flag(attentionFor({ repId: rep.id, rep: name, kind: 'MONTHLY', label: monthLabel(month), reportId: bookRow?.id }, monthly, lastDayOfMonth(month), bookRow?.submittedAt ?? null, now));
       return { id: rep.id, name, daily, weekly, monthly, score: accountabilityScore([...daily.map((item) => item.status), weekly, monthly]) };
     });
     return {
@@ -148,7 +189,7 @@ export class AccountabilityService {
         rep: repName(row.rep),
         weekEnding: week,
         weekLabel: `${dayLabel(week)}, ${week.slice(0, 4)}`,
-        submittedLabel: `${weekdayFormat.format(row.submittedAt).toUpperCase()} ${timeFormat.format(row.submittedAt).replace(' ', '').toUpperCase()}`,
+        submittedLabel: submittedLabel(row.submittedAt),
         status: reportStatus(row.submittedAt, week, new Date()),
         wins: row.wins,
         issuesCount: row.issuesCount,
@@ -187,7 +228,7 @@ export class AccountabilityService {
     return { data: { items: this.search(items, query.q, (row) => [row.rep, row.monthLabel, row.book]), attention: await this.missing('MONTHLY') } };
   }
 
-  /** This period's missing reports of one kind, from the overview. */
+  /** This period's missing or late reports of one kind, from the overview. */
   private async missing(kind: 'WEEKLY' | 'MONTHLY') {
     const { data } = await this.overview();
     return data.attention.filter((item) => item.kind === kind);
@@ -252,16 +293,36 @@ export class AccountabilityService {
     }
     const users = await this.prisma.user.findMany({ where: { id: { in: [...byRep.keys()] } }, select: { id: true, firstName: true, email: true } });
     const message = dto.message?.trim() || "Your report is missing or late. Please submit it as soon as possible — reach out if you're blocked.";
+    const viaEmail = dto.viaEmail !== false;
+    const viaPush = dto.viaPush === true;
+    if (!viaEmail && !viaPush) throw new BadRequestException('Choose in-app, email or both');
     const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     let sent = 0;
+    let pushed = 0;
     const skipped: string[] = [];
     for (const user of users) {
+      const items = byRep.get(user.id) ?? [];
+      if (viaPush) {
+        await this.prisma.salesActivity.create({
+          data: {
+            activityCode: await this.codes.next('salesActivity'),
+            type: SalesActivityType.OTHER,
+            subject: `Reminder · ${items.join(' · ')}`.slice(0, 190),
+            notes: message,
+            status: CrmRecordStatus.PENDING,
+            activityAt: new Date(),
+            followUpAt: new Date(),
+            repId: user.id,
+          },
+        });
+        pushed += 1;
+      }
+      if (!viaEmail) continue;
       const to = user.email?.trim();
       if (!to) {
         skipped.push(user.id);
         continue;
       }
-      const items = byRep.get(user.id) ?? [];
       await this.mail.sendCrmEmail({
         to,
         subject: items.length === 1 ? `Reminder: ${items[0]}` : `Reminder: ${items.length} reports due`,
@@ -273,6 +334,6 @@ export class AccountabilityService {
       });
       sent += 1;
     }
-    return { data: { sent, skipped } };
+    return { data: { sent, pushed, skipped } };
   }
 }

@@ -71,14 +71,16 @@ export function EodSendReminderModal({
   onClose,
   items,
   onSend,
+  defaultMessage = DEFAULT_REMIND_MESSAGE,
 }: {
   open: boolean;
   onClose: () => void;
   items: EodAttentionItem[];
   onSend: (payload: SendReminderPayload) => void | Promise<void>;
+  defaultMessage?: string;
 }) {
   const [selected, setSelected] = React.useState<Record<string, boolean>>({});
-  const [message, setMessage] = React.useState(DEFAULT_REMIND_MESSAGE);
+  const [message, setMessage] = React.useState(defaultMessage);
   const [viaPush, setViaPush] = React.useState(true);
   const [viaEmail, setViaEmail] = React.useState(true);
   const [busy, setBusy] = React.useState(false);
@@ -90,11 +92,11 @@ export function EodSendReminderModal({
       next[item.id] = item.selectedByDefault !== false;
     }
     setSelected(next);
-    setMessage(DEFAULT_REMIND_MESSAGE);
+    setMessage(defaultMessage);
     setViaPush(true);
     setViaEmail(true);
     setBusy(false);
-  }, [open, items]);
+  }, [open, items, defaultMessage]);
 
   const selectedIds = items.filter((i) => selected[i.id]).map((i) => i.id);
   const count = selectedIds.length;
