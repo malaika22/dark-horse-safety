@@ -15,7 +15,7 @@ import {
   type HrTimeEditRequestKpi,
 } from "@/lib/hr-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { PageLoader } from "@/features/loading/brand-loader";
 import {
   useSetHeaderActions,
   useSetHeaderBreadcrumb,
@@ -192,9 +192,7 @@ export function TimeEditRequestsPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center bg-shell">
-        <BrandLoader />
-      </div>
+      <PageLoader />
     );
   }
 

@@ -11,7 +11,7 @@ import {
 } from "@dark-horse-safety/ui";
 import { crmApi, type CrmRepDashboard } from "@/lib/crm-api";
 import { toastApiError } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { PageLoader } from "@/features/loading/brand-loader";
 import { CrmEmptyTabState, CrmLoadFailedState } from "@/features/crm/crm-states";
 
 type DatePreset = { id: string; label: string; from: string; to: string };
@@ -353,9 +353,7 @@ export function CrmRepDashboardPage() {
 
   if (loading && !data) {
     return (
-      <div className="flex min-h-[calc(100dvh-10rem)] w-full items-center justify-center bg-shell p-6">
-        <BrandLoader label="Loading dashboard" />
-      </div>
+      <PageLoader label="Loading dashboard" />
     );
   }
 

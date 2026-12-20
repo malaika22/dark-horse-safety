@@ -20,7 +20,7 @@ import {
 } from "@/lib/hr-api";
 import { downloadCsv } from "@/features/fleet/fleet-ui";
 import { toastApiError } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { PageLoader } from "@/features/loading/brand-loader";
 import {
   useSetHeaderActions,
   useSetHeaderBreadcrumb,
@@ -372,9 +372,7 @@ export function TrainingPage() {
 
   if (loading && dash.records.length === 0) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center">
-        <BrandLoader />
-      </div>
+      <PageLoader />
     );
   }
 

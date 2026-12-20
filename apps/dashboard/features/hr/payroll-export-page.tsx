@@ -16,7 +16,7 @@ import {
 } from "@dark-horse-safety/ui";
 import { downloadCsv, hrApi } from "@/lib/hr-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { PageLoader } from "@/features/loading/brand-loader";
 import {
   useSetHeaderActions,
   useSetHeaderBreadcrumb,
@@ -289,15 +289,20 @@ export function PayrollExportPage() {
   }, [kpi.cycleId]);
 
   useSetHeaderActions(
-    <DashboardToolbarButton
-      variant="primary"
-      leftIcon={<SheetIcon />}
-      disabled={busy}
-      onClick={openConfirm}
-    >
-      Export to ADP
-    </DashboardToolbarButton>,
-    [busy, openConfirm],
+    <div className="order-2 flex items-center gap-2">
+      <DashboardToolbarButton onClick={() => router.push("/hr/payroll-export/off-cycle")}>
+        Off-cycle run
+      </DashboardToolbarButton>
+      <DashboardToolbarButton
+        variant="primary"
+        leftIcon={<SheetIcon />}
+        disabled={busy}
+        onClick={openConfirm}
+      >
+        Export to ADP
+      </DashboardToolbarButton>
+    </div>,
+    [busy, openConfirm, router],
   );
 
   async function runExport() {
@@ -438,9 +443,7 @@ export function PayrollExportPage() {
 
   if (loading && rows.length === 0) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center">
-        <BrandLoader />
-      </div>
+      <PageLoader />
     );
   }
 

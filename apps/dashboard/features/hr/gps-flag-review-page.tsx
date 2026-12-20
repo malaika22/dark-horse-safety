@@ -15,7 +15,7 @@ import {
   type HrGpsFlagsOverview,
 } from "@/lib/hr-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { PageLoader } from "@/features/loading/brand-loader";
 import {
   useSetHeaderActions,
   useSetHeaderBreadcrumb,
@@ -341,9 +341,7 @@ export function GpsFlagReviewPage() {
 
   if (loading && overview.flags.length === 0) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center">
-        <BrandLoader />
-      </div>
+      <PageLoader />
     );
   }
 
@@ -427,9 +425,7 @@ export function GpsFlagReviewPage() {
         {/* Right: detail */}
         <section className="rounded-lg border-[0.5px] border-[#27272A] bg-panel">
           {detailLoading && !detail ? (
-            <div className="flex min-h-[40vh] items-center justify-center">
-              <BrandLoader />
-            </div>
+            <PageLoader className="min-h-[280px] bg-transparent" />
           ) : detail ? (
             <div className="space-y-4 p-4 md:p-5">
               <div className="flex flex-wrap items-center gap-2.5">

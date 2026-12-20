@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { cn, DashboardDataTable, DashboardMenuPopover, Dialog, SheetContent, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
+import { cn, DashboardDataTable, DashboardMenuPopover, Dialog, SheetContent, type DashboardDataTableColumn, DashboardStatCell, DashboardStatGrid, DashboardStatRow, type StatIconName } from "@dark-horse-safety/ui";
 import { toastApiError } from "@/lib/toast";
 import { settingsApi, type AccessAuditEvent, type AccessAuditPage } from "@/lib/settings-api";
 import { AccessSectionLinks, fieldClass, labelClass, SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
@@ -78,13 +78,13 @@ export function AccessAuditPage() {
       </div>
 
       {summary ? (
-        <div className="grid gap-3 sm:grid-cols-5">
-          <Stat value={summary.today} label="Changes & alerts today" caption="Today" />
-          <Stat value={summary.week} label="Changes & alerts" caption="This week" />
-          <Stat value={summary.permChanges} label="This week" caption="Perm changes" />
-          <Stat value={summary.logins} label="Sign-ins today" caption="Logins" />
-          <Stat value={summary.failed} label="This week" caption="Failed" />
-        </div>
+        <DashboardStatGrid><DashboardStatRow columns={5}>
+          <Stat icon="lightning" value={summary.today} label="Changes & alerts today" caption="Today" />
+          <Stat icon="document" value={summary.week} label="Changes & alerts" caption="This week" />
+          <Stat icon="time" value={summary.permChanges} label="This week" caption="Perm changes" />
+          <Stat icon="alert" value={summary.logins} label="Sign-ins today" caption="Logins" />
+          <Stat icon="folder" value={summary.failed} label="This week" caption="Failed" />
+        </DashboardStatRow></DashboardStatGrid>
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
@@ -125,6 +125,7 @@ export function AccessAuditPage() {
 
       <SettingsPanel>
         <DashboardDataTable
+          fixedLayout
           embedded
           packed
           columns={auditColumns}
@@ -182,7 +183,7 @@ function AuditDrawer({ event, onClose }: { event: AccessAuditEvent; onClose: () 
       <SheetContent label={`${event.action} · ${event.target}`} className="h-full w-full max-w-md overflow-y-auto border-l-[0.5px] border-[#27272A] bg-[#141416] p-5">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">{event.action} · {event.target}</p>
+            <p className="font-sans text-[18px] uppercase leading-6 text-[#E4E4E7]">{event.action} · {event.target}</p>
             <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">{drawer.kind} · Event {drawer.eventCode}</p>
           </div>
           <button type="button" onClick={onClose} className="text-[#E4E4E7]">×</button>
@@ -191,7 +192,7 @@ function AuditDrawer({ event, onClose }: { event: AccessAuditEvent; onClose: () 
           {rows.filter(([, value]) => value).map(([label, value]) => (
             <div key={label} className="grid grid-cols-[110px_1fr] gap-3 border-b-[0.5px] border-[#27272A] py-3 font-sans text-[12px] uppercase">
               <span className="text-[#71717B]">{label}</span>
-              <span className="text-right text-[#CAC897]">{value}</span>
+              <span className={label === "Before" ? "text-[#E6D7A2]" : label === "After" ? "text-[#7FD3A0]" : "text-[#E4E4E7]"}>{value}</span>
             </div>
           ))}
         </div>
@@ -201,26 +202,20 @@ function AuditDrawer({ event, onClose }: { event: AccessAuditEvent; onClose: () 
 }
 
 const auditColumns: DashboardDataTableColumn<AccessAuditEvent>[] = [
-  { id: "time", header: "Timestamp", width: "124px", cell: (row) => row.timeLabel },
-  { id: "actor", header: "Actor", width: "132px", cell: (row) => row.actor },
-  { id: "action", header: "Action", width: "176px", cell: (row) => row.action },
-  { id: "target", header: "Target", width: "160px", cell: (row) => row.target },
-  { id: "detail", header: "Detail", width: "280px", cell: (row) => row.detail },
-  { id: "ip", header: "IP", width: "136px", cell: (row) => row.ip },
-  { id: "method", header: "Method", width: "88px", cell: (row) => row.method },
-  { id: "type", header: "Type", width: "124px", cell: (row) => <SettingsStatusBadge value={row.type} /> },
-  { id: "result", header: "Result", width: "112px", cell: (row) => <SettingsStatusBadge value={row.result} /> },
-  { id: "severity", header: "Severity", width: "100px", cell: (row) => <SettingsStatusBadge value={row.severity} /> },
+  { id: "time", header: "Timestamp", width: "96px", cell: (row) => row.timeLabel },
+  { id: "actor", header: "Actor", width: "102px", cell: (row) => row.actor },
+  { id: "action", header: "Action", width: "136px", cell: (row) => row.action },
+  { id: "target", header: "Target", width: "124px", cell: (row) => row.target },
+  { id: "detail", header: "Detail", width: "217px", cell: (row) => row.detail },
+  { id: "ip", header: "IP", width: "105px", cell: (row) => row.ip },
+  { id: "method", header: "Method", width: "68px", cell: (row) => row.method },
+  { id: "type", header: "Type", width: "96px", cell: (row) => <SettingsStatusBadge value={row.type} /> },
+  { id: "result", header: "Result", width: "86px", cell: (row) => <SettingsStatusBadge value={row.result} /> },
+  { id: "severity", header: "Severity", width: "77px", cell: (row) => <SettingsStatusBadge value={row.severity} /> },
 ];
 
-function Stat({ value, label, caption }: { value: number; label: string; caption: string }) {
-  return (
-    <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 py-3">
-      <p className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">{caption}</p>
-      <p className="font-sans text-[28px] font-[590] text-[#E4E4E7]">{value}</p>
-      <p className="font-sans text-[12px] uppercase text-[#71717B]">{label}</p>
-    </div>
-  );
+function Stat({ value, label, caption, icon }: { value: number; label: string; caption: string; icon: StatIconName }) {
+  return <DashboardStatCell icon={icon} title={caption} value={String(value)} meta={label} />;
 }
 
 function Select({ label, hint, value, options, onChange }: { label: string; hint?: string; value: string; options: string[]; onChange: (value: string) => void }) {

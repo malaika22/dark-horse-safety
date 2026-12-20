@@ -18,7 +18,7 @@ import {
   type CrmItemRateMapping,
 } from "@/lib/crm-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { PageLoader } from "@/features/loading/brand-loader";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { CreateWorkOrderHeaderButton } from "@/features/app-shell/crm-header-actions";
 import { useCrmDialogs } from "./use-crm-dialogs";
@@ -347,7 +347,7 @@ export function ItemRateMappingPage() {
       {
         id: "item",
         header: "Item",
-        className: "min-w-[150px]",
+        className: "min-w-[120px]",
         cell: (row) => (
           <div className="min-w-0">
             <p className="truncate font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
@@ -362,7 +362,7 @@ export function ItemRateMappingPage() {
       {
         id: "dhsRate",
         header: "DHS Rate",
-        className: "min-w-[90px]",
+        className: "min-w-[72px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
             {formatMoney(row.dhsRate)}
@@ -372,7 +372,7 @@ export function ItemRateMappingPage() {
       {
         id: "netsuiteItem",
         header: "NetSuite Item",
-        className: "min-w-[110px]",
+        className: "min-w-[88px]",
         cell: (row) =>
           row.netsuiteItemId ? (
             <span className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
@@ -394,7 +394,7 @@ export function ItemRateMappingPage() {
       {
         id: "netsuiteRate",
         header: "NetSuite Rate",
-        className: "min-w-[110px]",
+        className: "min-w-[88px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
             {formatMoney(row.netsuiteRate)}
@@ -404,7 +404,7 @@ export function ItemRateMappingPage() {
       {
         id: "unit",
         header: "Unit",
-        className: "min-w-[120px]",
+        className: "min-w-[96px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {[row.unit, row.duration].filter(Boolean).join(" / ") || "—"}
@@ -414,7 +414,7 @@ export function ItemRateMappingPage() {
       {
         id: "effective",
         header: "Effective",
-        className: "min-w-[140px]",
+        className: "min-w-[112px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {[formatDate(row.effectiveFrom), row.effectiveDetail]
@@ -426,7 +426,7 @@ export function ItemRateMappingPage() {
       {
         id: "owner",
         header: "Owner",
-        className: "min-w-[90px]",
+        className: "min-w-[72px]",
         cell: (row) =>
           row.owner?.name ? (
             <span className="inline-flex rounded-md bg-[#3A1515] px-2 py-1 font-sans text-[12px] font-normal uppercase text-[#FF6B6B] underline">
@@ -439,7 +439,7 @@ export function ItemRateMappingPage() {
       {
         id: "variance",
         header: "Variance",
-        className: "min-w-[90px]",
+        className: "min-w-[72px]",
         cell: (row) => (
           <span
             className={cn(
@@ -454,7 +454,7 @@ export function ItemRateMappingPage() {
       {
         id: "auto",
         header: "Auto",
-        className: "min-w-[80px]",
+        className: "min-w-[64px]",
         cell: (row) => (
           <button
             type="button"
@@ -476,7 +476,7 @@ export function ItemRateMappingPage() {
       {
         id: "status",
         header: "Status",
-        className: "min-w-[100px]",
+        className: "min-w-[80px]",
         cell: (row) => (
           <span
             className={cn(
@@ -770,12 +770,10 @@ export function ItemRateMappingPage() {
       )}
 
       {loading && rows.length === 0 ? (
-        <div className="flex min-h-[30vh] items-center justify-center">
-          <BrandLoader label="Loading rate mappings" />
-        </div>
+        <PageLoader className="min-h-[50vh]" label="Loading rate mappings" />
       ) : (
         <>
-          <DashboardDataTable
+          <DashboardDataTable fixedLayout
             columns={columns}
             rows={rows}
             getRowId={(r) => r.id}

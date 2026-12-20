@@ -852,6 +852,8 @@ export function PricingRulesPage() {
         columns={columns}
         rows={rows}
         getRowId={(row) => row.id}
+        onRowClick={(row) => router.push(`/crm/pricing-rules/${row.id}/edit`)}
+        rowHref={(row) => `/crm/pricing-rules/${row.id}/edit`}
         emptyMessage={
           <CrmListEmptyState
             query={query}

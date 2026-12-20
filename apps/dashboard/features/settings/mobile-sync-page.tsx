@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { cn, DashboardDataTable, DashboardMenuPopover, DashboardRowActionMenu, DashboardTablePrimaryCell, Dialog, DialogContent, SheetContent, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardMenuItem } from "@dark-horse-safety/ui";
+import { cn, DashboardDataTable, DashboardMenuPopover, DashboardRowActionMenu, DashboardTablePrimaryCell, Dialog, DialogContent, SheetContent, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardMenuItem, StatIcon, type StatIconName } from "@dark-horse-safety/ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import {
   settingsApi,
@@ -228,11 +228,11 @@ export function MobileSyncPage() {
 
       {summary ? (
         <div className="grid gap-3 sm:grid-cols-5">
-          <Stat value={summary.devices} label="Registered field devices" tone="bg-[#18181B]" />
-          <Stat value={summary.upToDate} label="Nothing pending" tone="bg-[#032E15]" caption="Up to date" />
-          <Stat value={summary.queued} label="Items waiting to upload" tone="bg-[#352E1B]" caption="Queued" />
-          <Stat value={summary.failed} label="Items need action" tone="bg-[#4C1D24]" caption="Failed" />
-          <Stat value={summary.offline} label={summary.offlineName || "Offline > 6h"} tone="bg-[#4C1D24]" caption="Offline > 6h" />
+          <Stat value={summary.devices} label="Registered field devices" tone="bg-[#18181B]" caption="Devices" icon="document" />
+          <Stat value={summary.upToDate} label="Nothing pending" tone="bg-[#032E15]" caption="Up to date" icon="time" />
+          <Stat value={summary.queued} label="Items waiting to upload" tone="bg-[#352E1B]" caption="Queued" icon="lightning" />
+          <Stat value={summary.failed} label="Items need action" tone="bg-[#4C1D24]" caption="Failed" icon="document" />
+          <Stat value={summary.offline} label={summary.offlineName || "Offline > 6h"} tone="bg-[#4C1D24]" caption="Offline > 6h" icon="document" />
         </div>
       ) : null}
 
@@ -536,10 +536,13 @@ const queueColumns: DashboardDataTableColumn<FieldDevice["queueItems"][number]>[
   },
 ];
 
-function Stat({ value, label, tone, caption }: { value: number; label: string; tone: string; caption?: string }) {
+function Stat({ value, label, tone, caption, icon }: { value: number; label: string; tone: string; caption?: string; icon?: StatIconName }) {
   return (
     <div className={cn("rounded-lg border-[0.5px] border-[#27272A] px-4 py-3", tone)}>
-      {caption ? <p className="font-sans text-[12px] uppercase tracking-[0.08em] text-white/70">{caption}</p> : null}
+      <div className="flex items-center justify-between gap-2">
+        {caption ? <p className="font-sans text-[12px] uppercase tracking-[0.08em] text-white/70">{caption}</p> : <span />}
+        {icon ? <span className="flex size-6 items-center justify-center rounded-md bg-white/90 text-black"><StatIcon name={icon} className="size-3.5" /></span> : null}
+      </div>
       <p className="font-sans text-[28px] font-[590] text-[#E4E4E7]">{value}</p>
       <p className="font-sans text-[12px] uppercase tracking-[0.06em] text-white/70">{label}</p>
     </div>

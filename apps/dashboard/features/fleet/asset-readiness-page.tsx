@@ -10,7 +10,7 @@ import {
 } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetAsset, type FleetKpiCell } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { PageLoader } from "@/features/loading/brand-loader";
 import { fleetBadgeTone } from "./fleet-ui";
 import { AssetFiltersDrawer, EMPTY_ASSET_FILTERS, type AssetFilterState } from "./asset-filters";
 
@@ -116,9 +116,7 @@ export function AssetReadinessPage() {
 
   if (loading && items.length === 0) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center bg-shell">
-        <BrandLoader label="Loading readiness" />
-      </div>
+      <PageLoader label="Loading readiness" />
     );
   }
 

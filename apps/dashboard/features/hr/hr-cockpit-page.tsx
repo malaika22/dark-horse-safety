@@ -8,7 +8,7 @@ import { hrApi, type HrCockpit } from "@/lib/hr-api";
 import { toastApiError } from "@/lib/toast";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { Calendar03Icon, Clock01Icon, FileValidationIcon, Location01Icon, LockIcon, Time04Icon, UserAdd01Icon, UserGroupIcon } from "@hugeicons/core-free-icons";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { PageLoader } from "@/features/loading/brand-loader";
 import { AMBER, BLUE, GREEN, GREY, Legend, Pill, RED, Row, SectionHead, SegBar, StatCard, money } from "@/features/dashboard/cockpit-ui";
 
 /** Employees & HR → Dashboard (Figma "Employees & HR · Dashboard", 98025:85252). */
@@ -85,9 +85,7 @@ export function HrCockpitPage() {
 
   if (loading && !d) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center bg-[#09090B]">
-        <BrandLoader label="Loading HR dashboard" />
-      </div>
+      <PageLoader label="Loading HR dashboard" />
     );
   }
   if (!d) {

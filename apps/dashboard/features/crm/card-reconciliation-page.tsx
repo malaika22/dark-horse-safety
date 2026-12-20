@@ -20,7 +20,7 @@ import {
   type CrmPaymentCard,
 } from "@/lib/crm-api";
 import { toastApiError, toastSuccess, toastValidationError } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { PageLoader } from "@/features/loading/brand-loader";
 import { CrmEmptyTabState, CrmLoadFailedState } from "@/features/crm/crm-states";
 import { useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
 import { CrmPromptFieldsModal } from "@/features/crm/crm-action-modals";
@@ -237,9 +237,7 @@ export function CardReconciliationPage({ customerId }: { customerId: string }) {
 
   if (loading && !data) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center bg-shell p-6">
-        <BrandLoader />
-      </div>
+      <PageLoader />
     );
   }
 

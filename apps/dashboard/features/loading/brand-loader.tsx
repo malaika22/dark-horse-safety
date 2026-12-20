@@ -73,3 +73,12 @@ export function BrandLoaderOverlay({
     </div>
   );
 }
+
+/** Page-level loader: centred in the content area below the top bar. */
+export function PageLoader({ label = "Loading", className }: { label?: string; className?: string }) {
+  return (
+    <div className={cn("flex min-h-[calc(100dvh-8rem)] w-full items-center justify-center bg-[#09090B] p-6", className)}>
+      <BrandLoader label={label} />
+    </div>
+  );
+}

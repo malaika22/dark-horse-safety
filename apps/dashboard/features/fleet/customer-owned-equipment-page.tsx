@@ -447,6 +447,8 @@ export function CustomerOwnedEquipmentPage() {
         columns={columns}
         rows={rows}
         getRowId={(row) => row.id}
+        onRowClick={(row) => router.push(`/fleet/customer-owned-equipment/${row.id}/edit`)}
+        rowHref={(row) => `/fleet/customer-owned-equipment/${row.id}/edit`}
         selectable
         selectedIds={selectedIds}
         onSelectedIdsChange={setSelectedIds}

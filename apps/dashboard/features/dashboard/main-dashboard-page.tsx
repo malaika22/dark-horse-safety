@@ -31,7 +31,7 @@ import {
   Wrench01Icon,
 } from "@hugeicons/core-free-icons";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { PageLoader } from "@/features/loading/brand-loader";
 import { crmApi, type CrmDashboardOverview } from "@/lib/crm-api";
 import { fleetApi, type FleetDashboardOverview } from "@/lib/fleet-api";
 import { hrApi, type HrCockpit } from "@/lib/hr-api";
@@ -153,9 +153,7 @@ export function MainDashboardPage() {
 
   if (!d) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center bg-[#09090B]">
-        <BrandLoader label="Loading dashboard" />
-      </div>
+      <PageLoader label="Loading dashboard" />
     );
   }
   const { ops, hr, safety, crm, fleet } = d;

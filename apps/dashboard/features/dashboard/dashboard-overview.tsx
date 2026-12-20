@@ -13,7 +13,7 @@ import {
 } from "@dark-horse-safety/ui";
 import { crmApi, type CrmDashboardOverview } from "@/lib/crm-api";
 import { toastApiError } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { PageLoader } from "@/features/loading/brand-loader";
 import {
   DashboardSectionLabel,
   DashboardWidgetSection,
@@ -113,9 +113,7 @@ export function DashboardOverview() {
 
   if (loading && !data) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center bg-shell p-5">
-        <BrandLoader label="Loading dashboard" />
-      </div>
+      <PageLoader label="Loading dashboard" />
     );
   }
 

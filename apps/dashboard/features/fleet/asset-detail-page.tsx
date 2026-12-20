@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { DashboardBadge, DashboardModal, DashboardRowActionMenu, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetAssetDetail } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { PageLoader } from "@/features/loading/brand-loader";
 import { CrmLoadFailedState } from "@/features/crm/crm-states";
 const TABS = ["OVERVIEW", "CALIBRATION & DATES", "HISTORY", "WORK ORDERS", "MOVEMENT", "INCIDENTS", "DOCUMENTS", "PHOTOS", "NOTES"] as const;
 
@@ -68,9 +68,7 @@ export function AssetDetailPage({ code }: { code: string }) {
 
   if (loading || !detail) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center bg-shell">
-        <BrandLoader label="Loading asset" />
-      </div>
+      <PageLoader label="Loading asset" />
     );
   }
 

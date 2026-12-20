@@ -19,7 +19,7 @@ import {
 import { crmApi, type CrmQuoteAttachment } from "@/lib/crm-api";
 import { parseMoney, toIsoDate } from "@/lib/crm-ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { PageLoader } from "@/features/loading/brand-loader";
 import { CrmPickModal } from "./crm-action-modals";
 import {
   AddCustomItemModal,
@@ -851,9 +851,7 @@ export function CreateQuotePage({
 
   if (!ready) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center bg-shell p-6">
-        <BrandLoader label="Loading quote" />
-      </div>
+      <PageLoader label="Loading quote" />
     );
   }
 

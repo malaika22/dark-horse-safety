@@ -32,6 +32,8 @@ export function ReportsHubPage() {
   const [generate, setGenerate] = React.useState<HubReport | null>(null);
   const [generating, setGenerating] = React.useState(false);
   const [people, setPeople] = React.useState("");
+  const [schedCadence, setSchedCadence] = React.useState("");
+  const [schedFormat, setSchedFormat] = React.useState("PDF");
   const sortLabel: Record<string, string> = { next: "Next run", last: "Last run", name: "Name", category: "Category", status: "Status" };
 
   const load = React.useCallback(() => {
@@ -74,7 +76,7 @@ export function ReportsHubPage() {
       <DashboardRowActionMenu items={[
         { id: "run", label: "Run now", onSelect: () => safetyRecordsApi.generateHubReport(row.id).then(() => { toastSuccess("We'll notify you when it's ready"); load(); }).catch((error) => toastApiError(error)) },
         { id: "options", label: "Generate with options", onSelect: () => setGenerate(row) },
-        { id: "schedule", label: "Edit schedule", onSelect: () => { setSchedule(row); setPeople(row.recipients.join(", ")); } },
+        { id: "schedule", label: "Edit schedule", onSelect: () => { setSchedule(row); setPeople(row.recipients.join(", ")); setSchedCadence(row.cadence.toUpperCase()); setSchedFormat(/csv/i.test(row.format) ? "CSV" : /xls|excel/i.test(row.format) ? "EXCEL" : "PDF"); } },
         { id: "preview", label: "Preview last run", onSelect: () => router.push("/reports/r/" + row.id) },
         { id: "history", label: "View run history", onSelect: () => router.push("/reports/runs?report=" + row.id) },
         { id: "pause", label: row.paused ? "Resume auto-run" : "Pause auto-run", onSelect: () => safetyRecordsApi.scheduleHubReport(row.id, { paused: !row.paused }).then(() => load()).catch((error) => toastApiError(error)) },
@@ -118,14 +120,32 @@ export function ReportsHubPage() {
         </div>
       </DashboardDrawer>
 
-      <DashboardDrawer open={Boolean(schedule)} onClose={() => setSchedule(null)} title={schedule ? `Schedule · ${schedule.name}` : "Schedule"} footer={<div className="flex justify-between"><DashboardToolbarButton onClick={() => schedule && safetyRecordsApi.scheduleHubReport(schedule.id, { paused: true }).then(() => { setSchedule(null); load(); }).catch((error) => toastApiError(error))}>Pause schedule</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => schedule && safetyRecordsApi.scheduleHubReport(schedule.id, { recipients: people.split(",").map((item) => item.trim()).filter(Boolean) }).then(() => { setSchedule(null); load(); toastSuccess("Schedule saved"); }).catch((error) => toastApiError(error))}>Save schedule</DashboardToolbarButton></div>}>
+      <DashboardDrawer open={Boolean(schedule)} onClose={() => setSchedule(null)} title={schedule ? `Schedule · ${schedule.name}` : "Schedule"} footer={<div className="flex justify-between"><DashboardToolbarButton onClick={() => schedule && safetyRecordsApi.scheduleHubReport(schedule.id, { paused: true }).then(() => { setSchedule(null); load(); toastSuccess("Schedule paused"); }).catch((error) => toastApiError(error))}>Pause schedule</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => schedule && safetyRecordsApi.scheduleHubReport(schedule.id, { cadence: schedCadence, format: schedFormat, recipients: people.split(",").map((item) => item.trim()).filter(Boolean) }).then(() => { setSchedule(null); load(); toastSuccess("Schedule saved"); }).catch((error) => toastApiError(error))}>Save schedule</DashboardToolbarButton></div>}>
         {schedule ? (
-          <div className="space-y-3 text-sm">
-            <p className="text-[12px] uppercase text-[#71717B]">{schedule.id} · {schedule.category}</p>
-            <p className="text-white">Cadence · {schedule.cadence}</p>
-            <p className="text-white">Format · {schedule.format}</p>
-            <label className="block text-[12px] uppercase text-[#71717B]">Recipients<textarea value={people} onChange={(event) => setPeople(event.target.value)} className="mt-1 w-full rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 text-sm text-white" /></label>
-            {schedule.recipients.length === 0 ? <p className="rounded-md border-[0.5px] border-[#6B5520] bg-[#3A3018] px-3 py-2 text-[12px] uppercase text-[#E6D7A2]">No recipients · this report runs but goes nowhere</p> : null}
+          <div className="space-y-5">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">{schedule.id} · {schedule.category}</p>
+            <div>
+              <DashboardSelectField label="Cadence" value={schedCadence} onChange={(event) => setSchedCadence(event.target.value)} options={["Daily", "Weekly", "Bi-weekly", "Monthly", "Quarterly", "On cycle close"].map((c) => ({ value: c.toUpperCase(), label: c }))} />
+              <p className="mt-1.5 font-sans text-[11px] uppercase text-[#71717B]">Daily · weekly · bi-weekly · monthly · quarterly · on cycle close</p>
+            </div>
+            <div>
+              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#E4E4E7]">Recipients</span>
+              <div className="flex flex-wrap gap-1.5">
+                {people.split(",").map((p) => p.trim()).filter(Boolean).map((p) => (
+                  <span key={p} className="inline-flex h-7 items-center gap-1.5 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[11px] uppercase text-[#E4E4E7]">{p}<button type="button" aria-label={`Remove ${p}`} className="text-[#71717B] hover:text-white" onClick={() => setPeople(people.split(",").map((x) => x.trim()).filter((x) => x && x !== p).join(", "))}>×</button></span>
+                ))}
+              </div>
+              <input placeholder="+ Add external email, press enter" className="mt-2 h-9 w-full rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-white placeholder:text-[#71717B]" onKeyDown={(event) => { const v = event.currentTarget.value.trim(); if (event.key === "Enter" && v) { setPeople([people, v].filter(Boolean).join(", ")); event.currentTarget.value = ""; } }} />
+              {people.trim() === "" ? <p className="mt-2 rounded-md border-[0.5px] border-[#6B5520] bg-[#3A3018] px-3 py-2 font-sans text-[12px] uppercase text-[#E6D7A2]">No recipients · this report runs but goes nowhere</p> : null}
+            </div>
+            <div>
+              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#E4E4E7]">Format</span>
+              <div className="flex gap-5">
+                {["PDF", "EXCEL", "CSV"].map((f) => (
+                  <label key={f} className="flex cursor-pointer items-center gap-2 font-sans text-[12px] uppercase text-[#E4E4E7]"><input type="radio" name="sched-format" checked={schedFormat === f} onChange={() => setSchedFormat(f)} className="accent-[#E4E4E7]" />{f}</label>
+                ))}
+              </div>
+            </div>
           </div>
         ) : null}
       </DashboardDrawer>
