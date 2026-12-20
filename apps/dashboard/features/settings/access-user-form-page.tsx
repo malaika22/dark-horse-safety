@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type AccessUserInput } from "@/lib/settings-api";
 import { fieldClass, labelClass, SettingsPanel, settingsPageClass } from "./settings-frame";
+import { FlashIcon } from "@hugeicons/core-free-icons";
+import { Icon } from "@/features/dashboard/cockpit-ui";
 
 const ROLES = ["ADMIN", "SUPERVISOR", "TECHNICIAN", "DISPATCHER", "BILLING"];
 const REGIONS = ["MIDLAND", "ODESSA", "PECOS", "HQ"];
@@ -87,7 +89,7 @@ export function AccessUserFormPage({ userId }: { userId?: string }) {
     <div className={settingsPageClass}>
       <button type="button" onClick={() => router.push("/settings/access-control/users")} className="w-fit rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] uppercase text-[#E4E4E7]">← Cancel</button>
       <SettingsPanel className="p-5">
-        <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">User details</p>
+        <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>User details</h3>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           <label className={labelClass}>Full name<input className={`${fieldClass} mt-1`} value={form.name} onChange={(event) => set("name", event.target.value)} /></label>
           <label className={labelClass}>Email<input className={`${fieldClass} mt-1 normal-case`} value={form.email} onChange={(event) => set("email", event.target.value)} /></label>
@@ -110,7 +112,7 @@ export function AccessUserFormPage({ userId }: { userId?: string }) {
         </div>
       </SettingsPanel>
       <SettingsPanel className="p-5">
-        <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">Access</p>
+        <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Access</h3>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           <label className={labelClass}>Mobile app access
             <select className={`${fieldClass} mt-1`} value={form.mobileEnabled ? "ENABLED" : "DISABLED"} onChange={(event) => set("mobileEnabled", event.target.value === "ENABLED")}>

@@ -393,7 +393,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   { path: "/settings/on-call-rules", breadcrumb: "Settings", pageTitle: "On-Call Rules" },
   { path: "/settings/integrations", breadcrumb: "Settings", pageTitle: "Integrations" },
   { path: "/settings/users", breadcrumb: "Settings", pageTitle: "Access Control" },
-  { path: "/settings", breadcrumb: "Settings", pageTitle: null },
+  { path: "/settings", breadcrumb: "Settings / Settings Overview", pageTitle: null },
 ];
 
 function splitLegacyTitle(title: string): HeaderMeta {
@@ -754,7 +754,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       ? actionsOverride
       : staticHeaderActions(pathname);
   // Pages without a title (the main Dashboard) carry their actions in the top bar, as in Figma.
-  const actionsInHeader = !pageTitle && ["/dashboard", "/hr", "/fleet", "/operations", "/safety", "/reports"].includes(pathname);
+  const actionsInHeader = !pageTitle && ["/dashboard", "/hr", "/fleet", "/operations", "/safety", "/reports", "/settings"].includes(pathname);
   const hasPageToolbar = Boolean(pageTitle) || (Boolean(actions) && !actionsInHeader);
 
   if (loading) {

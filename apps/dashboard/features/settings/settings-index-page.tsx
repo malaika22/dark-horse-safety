@@ -2,99 +2,197 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { settingsApi } from "@/lib/settings-api";
-import { SettingsPanel, settingsPageClass } from "./settings-frame";
+import { useRouter } from "next/navigation";
+import {
+  Alert02Icon,
+  Calendar03Icon,
+  CheckmarkCircle02Icon,
+  Clock01Icon,
+  File02Icon,
+  Link04Icon,
+  LockIcon,
+  UserGroupIcon,
+  UserIcon,
+} from "@hugeicons/core-free-icons";
+import { DashboardPanel, DashboardToolbarButton } from "@dark-horse-safety/ui";
+import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
+import { AMBER, GREEN, Icon, Pill, RED, SectionHead, StatCard } from "@/features/dashboard/cockpit-ui";
+import {
+  settingsApi,
+  type AccessAuditPage,
+  type AccessRole,
+  type AccessUsersPage,
+  type DataIntegration,
+  type FormLibraryPage,
+  type PayrollRules,
+  type TimeCategory,
+} from "@/lib/settings-api";
 
-const SECTIONS: { href: string; title: string; detail: string }[] = [
-  { href: "/settings/company-profile", title: "Company Profile", detail: "Legal name, yards, and contact details" },
-  { href: "/settings/payroll-rules", title: "Payroll Rules", detail: "Pay periods, overtime, and ADP export" },
-  { href: "/settings/time-categories", title: "Time Categories", detail: "Pay codes used on time entries" },
-  { href: "/settings/business-rules", title: "Business Rules", detail: "Enforcement, owners, and hard gates" },
-  { href: "/settings/override-log", title: "Override Log", detail: "Approved exceptions to business rules" },
-  { href: "/settings/data-retention", title: "Data Retention", detail: "Record classes and legal hold" },
-  { href: "/settings/global-defaults", title: "Global Defaults", detail: "Escalation and generation defaults" },
-  { href: "/settings/notification-recipients", title: "Notification Recipients", detail: "Who is copied on each trigger" },
-  { href: "/settings/notifications", title: "Notifications", detail: "In-app, email, and SMS channels" },
-  { href: "/settings/mobile-sync", title: "Mobile Sync", detail: "Field devices, queues, and failed syncs" },
-  { href: "/settings/access-control/users", title: "Access Control", detail: "Users, invites, and account status" },
-  { href: "/settings/access-control/roles", title: "Roles", detail: "Module visibility and role defaults" },
-  { href: "/settings/access-control/teams", title: "Team Access", detail: "Crews, owners, and member access" },
-  { href: "/settings/access-control/audit", title: "Audit Log", detail: "Permission, user, and login events" },
-  { href: "/settings/on-call-rules", title: "On-Call Rules", detail: "Rest days, lead time, and limits" },
-  { href: "/settings/forms", title: "Form Library", detail: "Active templates and submission counts" },
-  { href: "/settings/forms/submissions", title: "Form Submissions", detail: "Review queue for submitted forms" },
-  { href: "/settings/forms/rules", title: "Required Form Rules", detail: "Which forms a job must include" },
-  { href: "/settings/forms/archived", title: "Archived Forms", detail: "Retired GoCanvas templates" },
-  { href: "/settings/forms/builder", title: "Form Builder", detail: "Draft sections and generated templates" },
-  { href: "/settings/integrations", title: "Integrations", detail: "Mobile Sync, NetSuite, and ADP" },
-];
+type Overview = {
+  users?: AccessUsersPage["summary"];
+  roles?: AccessRole[];
+  audit?: AccessAuditPage;
+  integrations?: DataIntegration[];
+  forms?: FormLibraryPage["summary"];
+  payroll?: PayrollRules;
+  categories?: TimeCategory[];
+};
+
+const ring = "flex size-8 shrink-0 items-center justify-center rounded-full bg-[#09090B] text-[#71717B] shadow-[inset_0_0_0_0.5px_#3F3F46]";
+
+function badgeTone(badge: string): "green" | "amber" | "red" | "grey" {
+  const b = badge.toUpperCase();
+  if (/FAIL|ERROR|DISCONNECT/.test(b)) return "red";
+  if (/QUEUE|WARN|PENDING|ATTENTION/.test(b)) return "amber";
+  if (/LIVE|CONNECTED|ACTIVE|OK/.test(b)) return "green";
+  return "grey";
+}
+
+function Row({ icon, label, value, tone }: { icon: typeof Clock01Icon; label: string; value: React.ReactNode; tone?: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3 py-2">
+      <span className="flex items-center gap-2.5 text-[12px] uppercase text-[#A1A1AA]">
+        <Icon icon={icon} size={14} />
+        {label}
+      </span>
+      <span className="text-right text-[12px] uppercase" style={{ color: tone ?? "#E4E4E7" }}>{value}</span>
+    </div>
+  );
+}
 
 export function SettingsIndexPage() {
-  const [counts, setCounts] = React.useState<Record<string, string>>({});
+  const router = useRouter();
+  const [data, setData] = React.useState<Overview>({});
+  const [syncedAt] = React.useState(() => new Date());
 
   React.useEffect(() => {
     let cancelled = false;
-    const next: Record<string, string> = {};
+    const next: Overview = {};
     void Promise.allSettled([
-      settingsApi.businessRules({}).then((res) => {
-        next["/settings/business-rules"] = `${res.data.summary.activeRules} active`;
-      }),
-      settingsApi.accessUsers({ page: "1", pageSize: "1" }).then((res) => {
-        next["/settings/access-control/users"] = `${res.data.summary.total} users`;
-      }),
-      settingsApi.accessTeams({}).then((res) => {
-        next["/settings/access-control/teams"] = `${res.data.summary.teams} teams`;
-      }),
-      settingsApi.accessRoles().then((res) => {
-        next["/settings/access-control/roles"] = `${res.data.items.length} roles`;
-      }),
-      settingsApi.accessAudit({ page: "1", pageSize: "1" }).then((res) => {
-        next["/settings/access-control/audit"] = `${res.data.summary.week} this week`;
-      }),
-      settingsApi.formLibrary().then((res) => {
-        next["/settings/forms"] = `${res.data.summary.activeTemplates} templates`;
-      }),
-      settingsApi.formSubmissions({}).then((res) => {
-        const pending = res.data.items.filter((row) => row.review === "PENDING REVIEW").length;
-        next["/settings/forms/submissions"] = `${pending} pending`;
-      }),
-      settingsApi.formRules({ windows: "ACTIVE,CURRENT,FUTURE" }).then((res) => {
-        next["/settings/forms/rules"] = `${res.data.items.length} rules`;
-      }),
-      settingsApi.archivedForms({ windows: "ACTIVE,CURRENT,FUTURE" }).then((res) => {
-        next["/settings/forms/archived"] = `${res.data.items.length} archived`;
-      }),
-      settingsApi.mobileSync({ page: "1", pageSize: "1" }).then((res) => {
-        next["/settings/mobile-sync"] = `${res.data.summary.devices} devices`;
-      }),
-      settingsApi.notificationPreferences().then((res) => {
-        next["/settings/notifications"] = `${res.data.items.length} events`;
-      }),
-      settingsApi.dataIntegrations().then((res) => {
-        next["/settings/integrations"] = `${res.data.items.length} connections`;
-      }),
+      settingsApi.accessUsers({ page: "1", pageSize: "1" }).then((res) => { next.users = res.data.summary; }),
+      settingsApi.accessRoles().then((res) => { next.roles = res.data.items; }),
+      settingsApi.accessAudit({ page: "1", pageSize: "3" }).then((res) => { next.audit = res.data; }),
+      settingsApi.dataIntegrations().then((res) => { next.integrations = res.data.items; }),
+      settingsApi.formLibrary().then((res) => { next.forms = res.data.summary; }),
+      settingsApi.payrollRules().then((res) => { next.payroll = res.data; }),
+      settingsApi.timeCategories().then((res) => { next.categories = res.data.items; }),
     ]).then(() => {
-      if (!cancelled) setCounts(next);
+      if (!cancelled) setData({ ...next });
     });
     return () => {
       cancelled = true;
     };
   }, []);
 
+  useSetHeaderActions(
+    <>
+      <span className="order-0 hidden whitespace-nowrap font-sans text-[13px] uppercase leading-5 text-[#E4E4E7] md:inline">
+        Last synced {syncedAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
+      </span>
+      <div className="order-2 flex gap-2">
+        <DashboardToolbarButton onClick={() => router.push("/settings/access-control/users/invite")}>Invite user</DashboardToolbarButton>
+        <DashboardToolbarButton variant="primary" onClick={() => router.push("/settings/company-profile")}>Finish setup</DashboardToolbarButton>
+      </div>
+    </>,
+    [router, syncedAt],
+  );
+
+  const { users, roles, audit, integrations, forms, payroll, categories } = data;
+  const failedLogins = audit?.summary.failed ?? 0;
+  const liveIntegrations = integrations?.filter((i) => badgeTone(i.badge) === "green").length ?? 0;
+
   return (
-    <div className={settingsPageClass}>
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {SECTIONS.map((section) => (
-          <Link key={section.href} href={section.href} className="block">
-            <SettingsPanel className="h-full p-4 transition hover:border-white/25">
-              <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">{section.title}</p>
-              <p className="mt-2 font-sans text-[13px] text-[#71717B]">{section.detail}</p>
-              {counts[section.href] ? (
-                <p className="mt-3 font-sans text-[12px] uppercase tracking-[0.12em] text-[#7EB6FF]">{counts[section.href]}</p>
-              ) : null}
-            </SettingsPanel>
-          </Link>
-        ))}
+    <div className="space-y-5 bg-[#09090B] p-5">
+      <section>
+        <SectionHead title="Configuration health" href="/settings/company-profile" action="Finish setup" />
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard icon={CheckmarkCircle02Icon} title="Form templates" value={forms?.activeTemplates ?? "—"} tone={(forms?.missingRequired ?? 0) > 0 ? AMBER : GREEN} meta={`${forms?.missingRequired ?? 0} missing required · ${forms?.pendingReview ?? 0} pending review`} />
+          <StatCard icon={UserGroupIcon} title="Users" value={users?.total ?? "—"} meta={`${roles?.length ?? 0} roles · ${users?.invited ?? 0} invited`} />
+          <StatCard icon={LockIcon} title="Failed logins" value={failedLogins} tone={failedLogins > 0 ? RED : undefined} meta="Last 7 days" />
+          <StatCard icon={Link04Icon} title="Integrations" value={integrations?.length ?? "—"} meta={`${liveIntegrations} live`} />
+        </div>
+      </section>
+
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.6fr)]">
+        <div className="space-y-5">
+          <section>
+            <SectionHead title="Calculation rules · these change payroll and billing" href="/settings/payroll-rules" action="Edit rules" />
+            <DashboardPanel className="divide-y-[0.5px] divide-[#27272A] px-4 py-2">
+              <Row icon={Clock01Icon} label="Clock rounding" value={payroll?.roundClockEntries ?? "—"} />
+              <Row icon={Calendar03Icon} label="Pay cycle" value={payroll?.payCycleLength ?? "—"} />
+              <Row icon={Clock01Icon} label="Overtime threshold" value={payroll?.overtimeThreshold ?? "—"} />
+              <Row icon={CheckmarkCircle02Icon} label="Auto-approve clean entries" value={payroll ? (payroll.autoApproveClean ? "On" : "Off") : "—"} tone={payroll?.autoApproveClean ? "#05DF72" : undefined} />
+              <Row icon={File02Icon} label="Admin note on edits" value={payroll ? (payroll.requireAdminNote ? "Required" : "Optional") : "—"} tone={payroll?.requireAdminNote ? "#05DF72" : undefined} />
+              <p className="flex items-center gap-2 py-2 text-[12px] uppercase text-[#FFB900]">
+                <Icon icon={Alert02Icon} size={14} />
+                Changing rounding or OT recalculates open cycles · admin only
+              </p>
+            </DashboardPanel>
+          </section>
+          <section>
+            <SectionHead title={`Time categories · ${categories?.length ?? 0} configured`} href="/settings/time-categories" action="Edit categories" />
+            <DashboardPanel className="divide-y-[0.5px] divide-[#27272A]">
+              {(categories ?? []).slice(0, 5).map((c) => (
+                <div key={c.id} className="flex items-center justify-between gap-3 p-4">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className={ring}><Icon icon={Clock01Icon} /></span>
+                    <div className="min-w-0">
+                      <p className="text-[13px] uppercase text-[#E4E4E7]">{c.name}</p>
+                      <p className="text-[12px] uppercase text-[#71717B]">{[c.paid ? "Paid" : "Unpaid", c.billable ? "Billable" : "Non-billable", c.countsToOt ? "Counts to OT" : null].filter(Boolean).join(" · ")}</p>
+                    </div>
+                  </div>
+                  <Pill tone={c.billable ? "green" : c.paid ? "amber" : "grey"}>{c.payrollCode || c.code}</Pill>
+                </div>
+              ))}
+            </DashboardPanel>
+            <p className="mt-2 text-[12px] uppercase text-[#71717B]">Payroll codes map to ADP manual entry</p>
+          </section>
+        </div>
+
+        <div className="space-y-5">
+          <section>
+            <SectionHead title="Access & roles" href="/settings/access-control/users" action="Users & roles" />
+            <DashboardPanel className="divide-y-[0.5px] divide-[#27272A] px-4 py-2">
+              <Row icon={UserIcon} label="Users" value={users?.total ?? "—"} />
+              <Row icon={UserGroupIcon} label="Roles" value={roles?.length ?? "—"} />
+              <Row icon={Clock01Icon} label="Invited · not accepted" value={users?.invited ?? 0} tone={(users?.invited ?? 0) > 0 ? "#FFB900" : undefined} />
+              <Row icon={LockIcon} label="Failed logins · 7 days" value={failedLogins} tone={failedLogins > 0 ? "#FF6467" : undefined} />
+              <Row icon={UserIcon} label="Suspended" value={users?.suspended ?? 0} />
+            </DashboardPanel>
+          </section>
+          <section>
+            <SectionHead title="Integrations & sync" href="/settings/integrations" action="Integrations" />
+            <DashboardPanel className="divide-y-[0.5px] divide-[#27272A]">
+              {(integrations ?? []).map((i) => (
+                <Link key={i.id} href={i.href || "/settings/integrations"} className="flex items-center justify-between gap-3 p-4">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className={ring}><Icon icon={Link04Icon} /></span>
+                    <div className="min-w-0">
+                      <p className="text-[13px] uppercase text-[#E4E4E7]">{i.name}</p>
+                      <p className="truncate text-[12px] uppercase text-[#71717B]">{i.summary}</p>
+                    </div>
+                  </div>
+                  {i.badge ? <Pill tone={badgeTone(i.badge)}>{i.badge}</Pill> : null}
+                </Link>
+              ))}
+            </DashboardPanel>
+          </section>
+          <section>
+            <SectionHead title="Recent configuration changes" href="/settings/access-control/audit" action="Audit log" />
+            <DashboardPanel className="divide-y-[0.5px] divide-[#27272A]">
+              {(audit?.items ?? []).map((e) => (
+                <div key={e.id} className="flex items-center gap-3 p-4">
+                  <span className={ring}><Icon icon={File02Icon} /></span>
+                  <div className="min-w-0">
+                    <p className="text-[13px] uppercase text-[#E4E4E7]">{e.action}</p>
+                    <p className="truncate text-[12px] uppercase text-[#71717B]">{[e.target, e.actor, e.timeLabel].filter(Boolean).join(" · ")}</p>
+                  </div>
+                </div>
+              ))}
+              {audit && audit.items.length === 0 ? <p className="p-4 text-[12px] uppercase text-[#71717B]">No changes logged yet</p> : null}
+            </DashboardPanel>
+          </section>
+        </div>
       </div>
     </div>
   );

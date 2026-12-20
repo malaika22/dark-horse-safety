@@ -6,6 +6,8 @@ import { cn } from "@dark-horse-safety/ui";
 import { toastApiError } from "@/lib/toast";
 import { settingsApi, type AccessRole } from "@/lib/settings-api";
 import { SettingsPanel, settingsPageClass } from "./settings-frame";
+import { FlashIcon } from "@hugeicons/core-free-icons";
+import { Icon } from "@/features/dashboard/cockpit-ui";
 
 export function AccessPreviewPage() {
   const router = useRouter();
@@ -37,7 +39,7 @@ export function AccessPreviewPage() {
 
       <div className="grid gap-3 lg:grid-cols-[1.4fr_1fr]">
         <SettingsPanel className="p-4">
-          <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">Preview as</p>
+          <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Preview as</h3>
           <div className="mt-3 flex flex-wrap gap-2">
             {(roles.length ? roles : [{ id: selected, name: selected }]).map((item) => (
               <button
@@ -52,7 +54,7 @@ export function AccessPreviewPage() {
           </div>
         </SettingsPanel>
         <SettingsPanel className="p-4">
-          <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">Note</p>
+          <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Note</h3>
           <p className="mt-3 font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]">
             Preview shows the app exactly as this role sees it — hidden modules, disabled actions, and role-limited dashboards. No changes are made while previewing.
           </p>
@@ -62,7 +64,7 @@ export function AccessPreviewPage() {
 
       {role ? (
         <SettingsPanel className="p-4">
-          <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">Visible to {role.name}</p>
+          <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Visible to {role.name}</h3>
           <div className="mt-4 grid grid-cols-[140px_1fr] gap-y-3 font-sans text-[12px] uppercase">
             <span className="text-[#71717B]">Modules</span><span className="text-right text-[#E4E4E7]">{role.modules}</span>
             <span className="text-[#71717B]">Dashboards</span><span className="text-right text-[#E4E4E7]">{role.dashboards}</span>

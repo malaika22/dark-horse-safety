@@ -6,6 +6,8 @@ import { cn, DashboardBadge } from "@dark-horse-safety/ui";
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type PayrollRules, type TimeCategory, type TimeCategoryInput } from "@/lib/settings-api";
 import { fieldClass, SettingsPanel, settingsPageClass } from "./settings-frame";
+import { FlashIcon } from "@hugeicons/core-free-icons";
+import { Icon } from "@/features/dashboard/cockpit-ui";
 
 const CODES = ["ADP: REG", "ADP: OT", "ADP: OJT", "ADP: VAC", "ADP: SICK", "ADP: HOL", "ADP: UNP", "ADP: NB"];
 
@@ -111,7 +113,7 @@ export function TimeCategoriesPage() {
       {rules ? (
         <SettingsPanel className="flex items-center justify-between gap-4 px-5 py-4">
           <div>
-            <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">Payroll rules</p>
+            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Payroll rules</h3>
             <p className="mt-2 font-sans text-[12px] uppercase tracking-[0.04em] text-[#E4E4E7]">
               Pay cycle: {rules.payCycleLength} · OT {rules.overtimeThreshold} · Round: {rules.roundClockEntries}
             </p>
@@ -127,7 +129,7 @@ export function TimeCategoriesPage() {
 
       <SettingsPanel>
         <div className="flex items-center justify-between px-5 py-4">
-          <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">Time categories</p>
+          <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Time categories</h3>
           <button
             type="button"
             onClick={() => {

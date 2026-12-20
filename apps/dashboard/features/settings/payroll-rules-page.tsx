@@ -5,6 +5,8 @@ import { cn } from "@dark-horse-safety/ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type PayrollRules, type PayrollRulesInput } from "@/lib/settings-api";
 import { fieldClass, labelClass, SettingsPanel, settingsPageClass } from "./settings-frame";
+import { FlashIcon } from "@hugeicons/core-free-icons";
+import { Icon } from "@/features/dashboard/cockpit-ui";
 
 const CYCLE = ["WEEKLY", "BIWEEKLY", "SEMIMONTHLY"];
 const OT = ["AFTER 8H / DAY", "AFTER 40H / WEEK"];
@@ -76,7 +78,7 @@ export function PayrollRulesPage() {
     <div className={`${settingsPageClass} pb-24`}>
 
       <SettingsPanel className="p-5">
-        <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">Pay cycle & overtime</p>
+        <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Pay cycle & overtime</h3>
         <div className="mt-4 rounded-lg border-[0.5px] border-[#2E4A7A] bg-[#1A2744] px-4 py-3 font-sans text-[12px] uppercase tracking-[0.04em] text-[#D6E4FF]">
           Changes apply to the current and all upcoming pay cycles
           <span className="mt-1 block text-[#8EA0C4]">Past cycles are not affected</span>
@@ -97,7 +99,7 @@ export function PayrollRulesPage() {
       </SettingsPanel>
 
       <SettingsPanel className="p-5">
-        <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">Rounding & approval rules</p>
+        <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Rounding & approval rules</h3>
         <RuleRow title="Auto-approve clean entries" detail="No GPS/duration flags · within scheduled window">
           <Toggle on={form.autoApproveClean} onClick={() => set("autoApproveClean", !form.autoApproveClean)} />
         </RuleRow>
@@ -117,7 +119,7 @@ export function PayrollRulesPage() {
 
       <SettingsPanel className="p-5">
         <div className="flex items-center justify-between">
-          <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">Payroll export</p>
+          <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Payroll export</h3>
           <button type="button" onClick={() => void exportAdp()} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] font-[590] uppercase text-[#E4E4E7]">
             Export to ADP
           </button>
