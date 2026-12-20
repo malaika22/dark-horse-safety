@@ -3,11 +3,13 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { cn, DashboardDataTable, DashboardMenuPopover, DashboardRowActionMenu, DashboardTablePrimaryCell, Dialog, DialogContent, SheetContent, type DashboardDataTableColumn, type DashboardMenuItem } from "@dark-horse-safety/ui";
+import { cn, DashboardDataTable, DashboardMenuPopover, DashboardRowActionMenu, DashboardTablePrimaryCell, Dialog, DialogContent, SheetContent, type DashboardDataTableColumn, type DashboardMenuItem, DashboardStatCell, DashboardStatGrid, DashboardStatRow } from "@dark-horse-safety/ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type AccessUser, type AccessUsersPage } from "@/lib/settings-api";
 import { AccessSectionLinks, fieldClass, labelClass, SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
 import { useUrlSearch } from "@/lib/use-url-search";
+import { FlashIcon } from "@hugeicons/core-free-icons";
+import { Icon } from "@/features/dashboard/cockpit-ui";
 
 const SORTS = [
   { value: "RECENT", label: "Recent" },
@@ -102,13 +104,13 @@ export function AccessUsersPage() {
       </div>
 
       {summary ? (
-        <div className="grid gap-3 sm:grid-cols-5">
-          <Stat value={summary.total} label="All roles" caption="Total users" />
-          <Stat value={summary.active} label={`${summary.online} online now`} caption="Active" />
-          <Stat value={summary.invited} label={summary.invitedName || "None"} caption="Invited" />
-          <Stat value={summary.suspended} label={summary.suspendedName || "None"} caption="Suspended" />
-          <Stat value={summary.admins} label={summary.adminName || "None"} caption="Admins" />
-        </div>
+        <DashboardStatGrid><DashboardStatRow columns={5}>
+          <Stat icon="lightning" value={summary.total} label="All roles" caption="Total users" />
+          <Stat icon="document" value={summary.active} label={`${summary.online} online now`} caption="Active" />
+          <Stat icon="time" value={summary.invited} label={summary.invitedName || "None"} caption="Invited" />
+          <Stat icon="alert" value={summary.suspended} label={summary.suspendedName || "None"} caption="Suspended" />
+          <Stat icon="folder" value={summary.admins} label={summary.adminName || "None"} caption="Admins" />
+        </DashboardStatRow></DashboardStatGrid>
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
@@ -229,7 +231,7 @@ export function AccessUsersPage() {
       {reactivateUser ? (
         <Dialog open onOpenChange={(open) => !open && setReactivateUser(null)}>
           <DialogContent label={`Reactivate ${reactivateUser.name}?`} className="max-w-md rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] p-5">
-            <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">Reactivate {reactivateUser.name}?</p>
+            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Reactivate {reactivateUser.name}?</h3>
             <p className="mt-2 font-sans text-[12px] uppercase text-[#E4E4E7]">{reactivateUser.role} · {reactivateUser.team} · {reactivateUser.lastLoginDetail}{reactivateUser.lastLoginDetail.includes("2026") ? "" : ", 2026"}</p>
             <p className="mt-2 font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">Restores web and mobile sign-in. History is kept from before the suspension.</p>
             <label className={`${labelClass} mt-4`}>Reactivation reason (required)
@@ -294,16 +296,16 @@ function userColumns(actions: {
   onDelete: () => void;
 }): DashboardDataTableColumn<AccessUser>[] {
   return [
-    { id: "user", header: "User", width: "220px", cell: (row) => <DashboardTablePrimaryCell title={row.name} subtitle={row.email} className="max-w-none" /> },
-    { id: "role", header: "Role", width: "140px", cell: (row) => row.role },
-    { id: "team", header: "Team", width: "140px", cell: (row) => row.team },
-    { id: "phone", header: "Phone", width: "140px", cell: (row) => row.phone },
-    { id: "login", header: "Last login", width: "160px", cell: (row) => <DashboardTablePrimaryCell title={row.lastLoginLabel} subtitle={row.lastLoginDetail} className="max-w-none" /> },
-    { id: "mobile", header: "Mobile", width: "160px", cell: (row) => <DashboardTablePrimaryCell title={row.mobileLabel} subtitle={row.mobileDetail} className="max-w-none" /> },
-    { id: "mfa", header: "MFA", width: "88px", cell: (row) => <SettingsStatusBadge value={row.mfa} variant={row.mfa === "OFF" || row.mfa === "NO" ? "neutral" : undefined} /> },
-    { id: "admin", header: "Admin", width: "80px", cell: (row) => <SettingsStatusBadge value={row.adminAccess ? "YES" : "NO"} variant={row.adminAccess ? "success" : "neutral"} /> },
-    { id: "invite", header: "Invite", width: "112px", cell: (row) => <SettingsStatusBadge value={row.inviteStatus} /> },
-    { id: "status", header: "Status", width: "112px", cell: (row) => <SettingsStatusBadge value={row.status} /> },
+    { id: "user", header: "User", width: "184px", cell: (row) => <DashboardTablePrimaryCell title={row.name} subtitle={row.email} className="max-w-none" /> },
+    { id: "role", header: "Role", width: "110px", cell: (row) => row.role },
+    { id: "team", header: "Team", width: "100px", cell: (row) => row.team },
+    { id: "phone", header: "Phone", width: "120px", cell: (row) => row.phone },
+    { id: "login", header: "Last login", width: "110px", cell: (row) => <DashboardTablePrimaryCell title={row.lastLoginLabel} subtitle={row.lastLoginDetail} className="max-w-none" /> },
+    { id: "mobile", header: "Mobile", width: "110px", cell: (row) => <DashboardTablePrimaryCell title={row.mobileLabel} subtitle={row.mobileDetail} className="max-w-none" /> },
+    { id: "mfa", header: "MFA", width: "64px", cell: (row) => <SettingsStatusBadge value={row.mfa} variant={row.mfa === "OFF" || row.mfa === "NO" ? "neutral" : undefined} /> },
+    { id: "admin", header: "Admin", width: "64px", cell: (row) => <SettingsStatusBadge value={row.adminAccess ? "YES" : "NO"} variant={row.adminAccess ? "success" : "neutral"} /> },
+    { id: "invite", header: "Invite", width: "116px", cell: (row) => <SettingsStatusBadge value={row.inviteStatus} /> },
+    { id: "status", header: "Status", width: "100px", cell: (row) => <SettingsStatusBadge value={row.status} /> },
     {
       id: "actions",
       header: "",
@@ -345,14 +347,8 @@ function UserActions({ row, onReset, onDeactivate, onReactivate, onResend, onDel
   return <DashboardRowActionMenu items={items} />;
 }
 
-function Stat({ value, label, caption }: { value: number; label: string; caption: string }) {
-  return (
-    <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 py-3">
-      <p className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">{caption}</p>
-      <p className="font-sans text-[28px] font-[590] text-[#E4E4E7]">{value}</p>
-      <p className="font-sans text-[12px] uppercase text-[#71717B]">{label}</p>
-    </div>
-  );
+function Stat({ value, label, caption, icon }: { value: number; label: string; caption: string; icon: React.ComponentProps<typeof DashboardStatCell>["icon"] }) {
+  return <DashboardStatCell icon={icon} title={caption} value={String(value)} meta={label} />;
 }
 
 function Select({ label, hint, value, options, onChange }: { label: string; hint?: string; value: string; options: string[]; onChange: (value: string) => void }) {

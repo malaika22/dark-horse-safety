@@ -4,6 +4,8 @@ import * as React from "react";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type OnCallRules } from "@/lib/settings-api";
 import { SettingsPanel, settingsPageClass } from "./settings-frame";
+import { FlashIcon } from "@hugeicons/core-free-icons";
+import { Icon } from "@/features/dashboard/cockpit-ui";
 
 const RULES: { key: keyof OnCallRules; label: string }[] = [
   { key: "balanceEvenly", label: "Balance assignments evenly (fairness algorithm)" },
@@ -41,7 +43,7 @@ export function OnCallRulesPage() {
         <NumberCard label="Notification lead time" unit="hours before shift" value={form.leadHours} onChange={(leadHours) => setForm({ ...form, leadHours })} />
       </div>
       <SettingsPanel className="p-4">
-        <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">On-call rules</p>
+        <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>On-call rules</h3>
         <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">Configure rotation constraints and mobile publishing behavior.</p>
         <div className="mt-4 flex items-center justify-between border-b-[0.5px] border-[#27272A] pb-2 font-sans text-[12px] uppercase text-[#71717B]">
           <span>Rule</span><span>Enabled</span>

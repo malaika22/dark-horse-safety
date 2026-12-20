@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { toastApiError } from "@/lib/toast";
 import { settingsApi, type DataIntegration } from "@/lib/settings-api";
 import { SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
+import { FlashIcon } from "@hugeicons/core-free-icons";
+import { Icon } from "@/features/dashboard/cockpit-ui";
 
 export function IntegrationsPage() {
   const router = useRouter();
@@ -17,7 +19,7 @@ export function IntegrationsPage() {
   return (
     <div className={settingsPageClass}>
       <SettingsPanel className="p-4">
-        <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">Data integrations</p>
+        <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Data integrations</h3>
         {items.map((row) => (
           <div key={row.id} className="mt-4 flex items-center justify-between gap-4 border-b-[0.5px] border-[#27272A] pb-4">
             <div>

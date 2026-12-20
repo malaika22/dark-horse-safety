@@ -67,9 +67,9 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
     <div className={settingsPageClass}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
+          <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>
             {device.technician} · {device.deviceId}
-          </p>
+          </h3>
           <p className="mt-2 font-sans text-[12px] uppercase text-[#FB2C36]">
             <span className="mr-2 rounded-full bg-[#3B0A0D] px-2 py-1">{incident.discarded ? "DISCARDED" : "FAILED"}</span>
             {incident.occurredLabel} · {incident.statusNote}
