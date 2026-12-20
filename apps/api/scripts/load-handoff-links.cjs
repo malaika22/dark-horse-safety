@@ -884,7 +884,8 @@ async function main() {
       if (cals.length) {
         const c = cals[0];
         const last = day(c.date);
-        const next = day(c.cal_gas_expiry_date) || addDays(last, 365);
+        // cal_gas_expiry_date is the calibration gas cylinder's expiry, not the instrument's due date.
+        const next = addDays(last, 365);
         calibrations.push({
           code: `CAL-H-${slug(a.asset_number)}`,
           assetCode: a.asset_number,
@@ -916,6 +917,14 @@ async function main() {
     await create(prisma, 'fleetInspection', inspections, 400);
     counts.fleetInspectionFormRefsFilled = await fillByCode(prisma, 'FleetInspection', inspections, ['formName', 'submissionNumber']);
     await create(prisma, 'fleetCalibration', calibrations, 400);
+    // Rows loaded before used the gas expiry as the due date. Same rule as Adjust frequency; rerun on each start keeps the status current.
+    counts.calibrationDueDatesFixed = await prisma.$executeRaw`
+      UPDATE "FleetCalibration" SET
+        "nextDueAt" = "lastCalAt" + make_interval(days => "frequencyDays"),
+        status = (CASE WHEN "lastCalAt" + make_interval(days => "frequencyDays") < now() THEN 'OVERDUE'
+          WHEN "lastCalAt" + make_interval(days => "frequencyDays") <= now() + interval '30 days' THEN 'DUE_SOON'
+          ELSE 'CURRENT' END)::"FleetCalibrationStatus"
+      WHERE code LIKE 'CAL-H-%' AND "lastCalAt" IS NOT NULL AND status IN ('CURRENT', 'DUE_SOON', 'OVERDUE')`;
     await create(prisma, 'fleetRepairRequest', repairs, 200);
     counts.fleetInspections = inspections.length;
     counts.fleetCalibrations = calibrations.length;
@@ -988,17 +997,15 @@ async function main() {
           cyclePto: pto,
           hoursThisCycle: rt + ot + pto + unclassified,
           ...(rate ? { payRate: Math.round(rate * 100) / 100 } : {}),
-          payHistory: storable(checks.slice(0, 12).map((c) => ({
-            checkDate: c.check_date,
-            gross: c.gross_pay,
-            regularHours: c.regular_hours,
-            overtimeHours: c.overtime_hours,
-            ptoHours: c.pto_hours,
-          }))),
         },
       }).catch(() => {});
     });
     counts.employeesWithPay = names.length;
+    // payHistory is the pay-rate change log; earlier loads put pay checks there, which the edit page showed as blank rows.
+    // The checks are read from the payroll_check handoff rows instead.
+    counts.payHistoryCleared = await prisma.$executeRaw`
+      UPDATE "Employee" SET "payHistory" = '[]'::jsonb
+      WHERE jsonb_typeof("payHistory") = 'array' AND "payHistory"->0 ? 'checkDate'`;
 
     // ---- 7. JSA + permit forms linked to their work orders ----------------
     console.log('JSA and permit forms');
@@ -1168,6 +1175,17 @@ async function main() {
       UPDATE "SalesTicket" st SET amount = st."submittedValue"
       FROM "WorkOrder" w
       WHERE w.id = st."workOrderId" AND st.code = 'ST-' || w.code AND st.amount IS NULL AND st."submittedValue" <> 0`;
+    console.log('Training courses');
+    // One course per training topic (the handoff has no course list), most common kind wins; then link the records.
+    counts.trainingCoursesAdded = await prisma.$executeRaw`
+      INSERT INTO "TrainingCourse" (id, name, kind, "updatedAt")
+      SELECT gen_random_uuid()::text, topic, mode() WITHIN GROUP (ORDER BY kind), now()
+      FROM (SELECT trim(topic) AS topic, kind FROM "TrainingRecord" WHERE trim(topic) <> '') r
+      GROUP BY topic
+      ON CONFLICT (name) DO NOTHING`;
+    counts.trainingRecordsLinked = await prisma.$executeRaw`
+      UPDATE "TrainingRecord" r SET "courseId" = c.id FROM "TrainingCourse" c
+      WHERE r."courseId" IS NULL AND c.name = trim(r.topic)`;
     console.log('Handoff links filled', counts);
   } catch (error) {
     console.error('Handoff link load failed', error);
