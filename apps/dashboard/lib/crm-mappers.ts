@@ -119,7 +119,8 @@ export function mapCustomerRow(c: CrmCustomerListItem): CustomerRow {
   return {
     id: c.id,
     name: c.name,
-    code: c.code,
+    // The client knows customers by their NetSuite ID; customers not in NetSuite keep our code.
+    code: c.netsuiteId || c.code,
     accountOwner: userName(c.assignedRep),
     status: statusBadge(c.status),
     primaryContact,

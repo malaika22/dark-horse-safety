@@ -309,6 +309,7 @@ export class QuotesService {
             email: true,
             phone: true,
             billingAddress: true,
+            paymentTerms: true,
           },
         },
         contact: {
