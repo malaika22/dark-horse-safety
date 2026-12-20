@@ -359,7 +359,7 @@ export function NetSuiteItemMappingPage() {
       {
         id: "item",
         header: "Item",
-        className: "min-w-[150px]",
+        className: "min-w-[120px]",
         cell: (row) => (
           <div className="min-w-0">
             <p className="truncate font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
@@ -374,7 +374,7 @@ export function NetSuiteItemMappingPage() {
       {
         id: "netsuiteItem",
         header: "NetSuite Item",
-        className: "min-w-[110px]",
+        className: "min-w-[88px]",
         cell: (row) =>
           row.netsuiteItemId ? (
             <span className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
@@ -396,7 +396,7 @@ export function NetSuiteItemMappingPage() {
       {
         id: "match",
         header: "Match",
-        className: "min-w-[100px]",
+        className: "min-w-[80px]",
         cell: (row) => (
           <DashboardBadge variant={matchBadgeVariant(row.match)} pill>
             {row.match}
@@ -406,7 +406,7 @@ export function NetSuiteItemMappingPage() {
       {
         id: "category",
         header: "Category",
-        className: "min-w-[100px]",
+        className: "min-w-[80px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.category}
@@ -416,7 +416,7 @@ export function NetSuiteItemMappingPage() {
       {
         id: "lastSync",
         header: "Last Sync",
-        className: "min-w-[90px]",
+        className: "min-w-[72px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
             {formatRelative(row.lastSyncAt)}
@@ -426,7 +426,7 @@ export function NetSuiteItemMappingPage() {
       {
         id: "direction",
         header: "Direction",
-        className: "min-w-[110px]",
+        className: "min-w-[88px]",
         cell: (row) => (
           <div className="min-w-0">
             <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
@@ -443,7 +443,7 @@ export function NetSuiteItemMappingPage() {
       {
         id: "owner",
         header: "Owner",
-        className: "min-w-[90px]",
+        className: "min-w-[72px]",
         cell: (row) =>
           row.owner?.name ? (
             <span className="font-sans text-[13px] uppercase text-[#60A5FA] underline">
@@ -456,7 +456,7 @@ export function NetSuiteItemMappingPage() {
       {
         id: "health",
         header: "Health",
-        className: "min-w-[100px]",
+        className: "min-w-[80px]",
         cell: (row) => {
           const tone = healthTone(row.health);
           if (!tone) {
@@ -484,7 +484,7 @@ export function NetSuiteItemMappingPage() {
       {
         id: "auto",
         header: "Auto",
-        className: "min-w-[80px]",
+        className: "min-w-[64px]",
         cell: (row) => (
           <button
             type="button"
@@ -506,7 +506,7 @@ export function NetSuiteItemMappingPage() {
       {
         id: "status",
         header: "Status",
-        className: "min-w-[100px]",
+        className: "min-w-[80px]",
         cell: (row) => (
           <span
             className={cn(
@@ -803,7 +803,7 @@ export function NetSuiteItemMappingPage() {
         <PageLoader className="min-h-[50vh]" label="Loading mappings" />
       ) : (
         <>
-          <DashboardDataTable
+          <DashboardDataTable fixedLayout
             columns={columns}
             rows={rows}
             getRowId={(r) => r.id}

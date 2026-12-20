@@ -48,7 +48,7 @@ export function FormRulesPage() {
         ))}
         <button type="button" onClick={() => setWindows(WINDOWS)} className="font-sans text-[12px] uppercase text-[#71717B]">× Clear all</button>
       </div>
-      <DashboardDataTable
+      <DashboardDataTable fixedLayout
         packed
         columns={columns}
         rows={items}

@@ -831,6 +831,8 @@ export function FormRulesPage() {
         columns={columns}
         rows={rows}
         getRowId={(row) => row.id}
+        onRowClick={(row) => router.push(`/crm/form-rules/${row.id}/edit`)}
+        rowHref={(row) => `/crm/form-rules/${row.id}/edit`}
         emptyMessage={
           <CrmListEmptyState
             query={query}
