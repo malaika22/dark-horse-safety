@@ -9,6 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const crypto = require('crypto');
 const { PrismaClient } = require('@prisma/client');
 
 const VERSION = 'v7.11';
@@ -18,7 +19,7 @@ let latin1Only = false;
 function storable(value) {
   if (typeof value === 'string') return latin1Only ? value.replace(/[^\u0000-ÿ]/g, '') : value.replace(/\u0000/g, '');
   if (Array.isArray(value)) return value.map(storable);
-  if (value && typeof value === 'object') {
+  if (value && typeof value === 'object' && !(value instanceof Date)) {
     const out = {};
     for (const [key, item] of Object.entries(value)) out[storable(key)] = storable(item);
     return out;
@@ -102,6 +103,80 @@ async function linkCustomers(prisma) {
   }, { timeout: 120000 });
 }
 
+const money = (value) => {
+  const n = Number(String(value ?? '').replace(/[^0-9.\-]/g, ''));
+  return Number.isFinite(n) && String(value ?? '').trim() !== '' ? n : null;
+};
+
+/** Past customer quotes (supp_customer_quotes, one row per line) → Quote + QuoteLineItem, sent on the form date. */
+async function linkQuotes(prisma) {
+  const rows = (await prisma.handoffRecord.findMany({ where: { dataset: 'supp_customer_quotes' }, select: { payload: true } }))
+    .map((row) => row.payload)
+    .sort((a, b) => a.source_row - b.source_row);
+  const quotes = new Map();
+  for (const row of rows) {
+    const quote = quotes.get(row.submission_number) || { row, lines: [] };
+    quote.lines.push(row);
+    quotes.set(row.submission_number, quote);
+  }
+  const existing = new Set((await prisma.quote.findMany({ where: { quoteNumber: { in: [...quotes.keys()] } }, select: { quoteNumber: true } })).map((q) => q.quoteNumber));
+
+  // Customer: the client's NetSuite match, then the client's matched name, then the typed name (when one customer
+  // has it), else an NM-<hash> customer like the handoff loader makes for typed work order names, marked for review.
+  const customers = await prisma.customer.findMany({ select: { id: true, code: true, name: true, netsuiteId: true } });
+  const byNetsuite = new Map(customers.filter((c) => c.netsuiteId).map((c) => [c.netsuiteId, c.id]));
+  const byCode = new Map(customers.map((c) => [c.code, c.id]));
+  const nameCount = new Map();
+  for (const c of customers) nameCount.set(c.name.trim().toLowerCase(), (nameCount.get(c.name.trim().toLowerCase()) || 0) + 1);
+  const byName = new Map(customers.filter((c) => nameCount.get(c.name.trim().toLowerCase()) === 1).map((c) => [c.name.trim().toLowerCase(), c.id]));
+  const users = await prisma.user.findMany({ select: { id: true, firstName: true, lastName: true } });
+  const byUser = new Map(users.map((u) => [`${u.firstName ?? ''} ${u.lastName ?? ''}`.trim().toLowerCase(), u.id]));
+
+  const newCustomers = new Map();
+  const quoteRows = [];
+  const lineRows = [];
+  for (const [number, { row, lines }] of quotes) {
+    if (existing.has(number)) continue;
+    const typed = String(row.customer_raw || row.fields?.['CUSTOMER NAME'] || '').trim();
+    let customerId = byNetsuite.get(String(row.customer_netsuite_id || ''))
+      || byName.get(String(row.customer_name_matched || '').trim().toLowerCase())
+      || byName.get(typed.toLowerCase());
+    if (!customerId) {
+      const code = typed ? `NM-${crypto.createHash('sha1').update(typed.toLowerCase()).digest('hex').slice(0, 12)}` : 'UNASSIGNED';
+      customerId = byCode.get(code) || newCustomers.get(code)?.id;
+      if (!customerId) {
+        customerId = crypto.randomUUID();
+        newCustomers.set(code, { id: customerId, code, name: typed || 'Unassigned', status: 'NEEDS_REVIEW' });
+      }
+    }
+    const distinct = (key) => [...new Set(lines.map((l) => String(l.fields?.[key] ?? '').trim()).filter(Boolean))];
+    const salesperson = String(row.fields?.SALESPERSON || '').trim();
+    const notes = [
+      salesperson && `Salesperson: ${salesperson}`,
+      ...distinct('CONTACT NAME & PHONE NUMBER').map((v) => `Contact: ${v}`),
+      ...distinct('EMAIL ADDRESS').map((v) => `Email: ${v}`),
+      ...distinct('JOB INFORMATION (IF APPLICABLE)').map((v) => `Job: ${v}`),
+      ...distinct('ADDITIONAL INFORMATION'),
+      ...distinct('COMMENTS'),
+    ].filter(Boolean).join('\n');
+    const id = crypto.randomUUID();
+    const date = row.submission_date ? new Date(`${row.submission_date}T12:00:00Z`) : new Date();
+    quoteRows.push({
+      id, quoteNumber: number, amount: money(row.fields?.['TOTAL.1']) ?? lines.reduce((s, l) => s + (money(l.fields?.TOTAL) ?? 0), 0),
+      status: 'SENT', sentAt: date, createdAt: date, notes: notes || null, customerId,
+      ownerId: byUser.get(salesperson.toLowerCase()) || null,
+    });
+    lines.forEach((l, i) => lineRows.push({
+      quoteId: id, item: String(l.fields?.['PRODUCT OR SERVICE DESCRIPTION'] || '—'), sortOrder: i,
+      quantity: money(l.fields?.QUANTITY) ?? 1, rate: money(l.fields?.PRICE) ?? 0, amount: money(l.fields?.TOTAL) ?? 0,
+    }));
+  }
+  await prisma.customer.createMany({ data: storable([...newCustomers.values()]), skipDuplicates: true });
+  for (let i = 0; i < quoteRows.length; i += 100) await prisma.quote.createMany({ data: storable(quoteRows.slice(i, i + 100)), skipDuplicates: true });
+  for (let i = 0; i < lineRows.length; i += 200) await prisma.quoteLineItem.createMany({ data: storable(lineRows.slice(i, i + 200)) });
+  return { quotesAdded: quoteRows.length, quoteLines: lineRows.length, quoteCustomersAdded: newCustomers.size };
+}
+
 async function main() {
   const dir = path.join(__dirname, '..', 'data', 'supplement');
   if (!fs.existsSync(dir)) {
@@ -135,6 +210,7 @@ async function main() {
     }
     // Runs with the load, once per version, so later edits in the app are not overwritten.
     Object.assign(counts, await linkCustomers(prisma));
+    Object.assign(counts, await linkQuotes(prisma));
     await prisma.handoffLoad.upsert({
       where: { id: 'supplement' },
       update: { version: VERSION, loadedAt: new Date(), counts },
