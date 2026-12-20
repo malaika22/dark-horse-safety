@@ -21,9 +21,15 @@ function read(name) {
   return JSON.parse(fs.readFileSync(path.join(root, 'seeds', name), 'utf8'));
 }
 
-/** This local database is WIN1252, so drop characters it cannot store. */
+/** A WIN1252 database (some local copies) can't store other characters, so they are dropped there.
+ * UTF8 databases (Render) keep the text exactly as in the handoff, minus NUL, which Postgres rejects. */
+let latin1Only = false;
+async function checkEncoding(prisma) {
+  const [row] = await prisma.$queryRaw`SHOW server_encoding`;
+  latin1Only = !/UTF8/i.test(String(row.server_encoding));
+}
 function storable(value) {
-  if (typeof value === 'string') return value.replace(/[^\u0000-\u00FF]/g, '');
+  if (typeof value === 'string') return latin1Only ? value.replace(/[^\u0000-\u00FF]/g, '') : value.replace(/\u0000/g, '');
   if (Array.isArray(value)) return value.map(storable);
   if (value && typeof value === 'object') {
     const out = {};
@@ -38,7 +44,7 @@ async function insert(dataset, rows) {
   for (let i = 0; i < rows.length; i += size) {
     const chunk = rows.slice(i, i + size);
     await prisma.handoffRecord.createMany({
-      data: chunk.map((row) => ({ dataset, recordKey: String(row.recordKey).replace(/[^\u0000-\u00FF]/g, ''), payload: storable(row.payload) })),
+      data: chunk.map((row) => ({ dataset, recordKey: storable(String(row.recordKey)), payload: storable(row.payload) })),
       skipDuplicates: true,
     });
   }
@@ -46,6 +52,7 @@ async function insert(dataset, rows) {
 }
 
 async function main() {
+  await checkEncoding(prisma);
   if (!root) throw new Error('Handoff folder not found');
   console.log(`Reading ${root}`);
 

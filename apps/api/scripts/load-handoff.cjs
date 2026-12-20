@@ -83,9 +83,15 @@ async function batches(rows, size, write) {
   }
 }
 
-/** This local database is WIN1252, so drop characters it cannot store. */
+/** A WIN1252 database (some local copies) can't store other characters, so they are dropped there.
+ * UTF8 databases (Render) keep the text exactly as in the handoff, minus NUL, which Postgres rejects. */
+let latin1Only = false;
+async function checkEncoding(prisma) {
+  const [row] = await prisma.$queryRaw`SHOW server_encoding`;
+  latin1Only = !/UTF8/i.test(String(row.server_encoding));
+}
 function storable(value) {
-  if (typeof value === 'string') return value.replace(/[^\u0000-\u00FF]/g, '');
+  if (typeof value === 'string') return latin1Only ? value.replace(/[^\u0000-\u00FF]/g, '') : value.replace(/\u0000/g, '');
   if (Array.isArray(value)) return value.map(storable);
   if (value && typeof value === 'object' && !(value instanceof Date)) {
     const out = {};
@@ -161,7 +167,6 @@ async function removeExcluded(prisma) {
   }).catch(() => {});
   await prisma.customerOwnedEquipment.deleteMany({ where: { serial: { startsWith: 'COE-' } } }).catch(() => {});
   await prisma.fleetAssetProfile.deleteMany({ where: { assetCode: 'DHS-4055' } }).catch(() => {});
-  await prisma.handoffRecord.deleteMany({ where: { dataset: 'fleet_asset', recordKey: 'DHS-4055' } }).catch(() => {});
   const leftoverDemoWorkOrder = {
     OR: [{ code: { startsWith: 'WO-' } }, { customer: { code: { startsWith: 'CUST-' } } }],
     NOT: { code: { in: DEMO_WORK_ORDERS } },
@@ -211,6 +216,7 @@ async function main() {
   const prisma = new PrismaClient();
   const counts = {};
   try {
+    await checkEncoding(prisma);
     const done = await prisma.handoffLoad.findUnique({ where: { id: 'handoff' } });
     if (done?.version === VERSION) {
       console.log(`Handoff ${VERSION} already loaded`);
@@ -307,7 +313,8 @@ async function main() {
     }
     counts.locations = locationRows.length;
 
-    const fleet = readJson(root, 'seeds/dhs_fleet_seed.json').filter(keptAsset);
+    const allFleet = readJson(root, 'seeds/dhs_fleet_seed.json');
+    const fleet = allFleet.filter(keptAsset);
     if (process.env.HANDOFF_FILL_GAPS === '1') {
       await prisma.handoffRecord.deleteMany({ where: { dataset: 'fleet_asset' } });
     }
@@ -315,7 +322,9 @@ async function main() {
       data: chunk.map((row) => ({ assetCode: storable(row.asset_number), profile: storable(row) })),
       skipDuplicates: true,
     }));
-    await insertRecords(prisma, 'fleet_asset', fleet.map((row) => ({ recordKey: row.asset_number, payload: row })));
+    // The raw record of every asset is kept (DHS-4055 too), so the stored handoff matches the client's file;
+    // excluded assets only stay out of the register above.
+    await insertRecords(prisma, 'fleet_asset', allFleet.map((row) => ({ recordKey: row.asset_number, payload: row })));
     counts.fleet = fleet.length;
 
     const workRows = [];
@@ -456,7 +465,14 @@ async function main() {
       });
     }
     await batches(offRows, 200, (chunk) => prisma.timeOffRequest.createMany({ data: chunk.map(storable) }));
-    await insertRecords(prisma, 'time_off', timeOff.map((row) => ({ recordKey: `${row.submission_number}|${row.start_date}`, payload: row })));
+    // One submission can repeat a start date; later repeats get |2, |3 so no record is dropped as a duplicate.
+    const offKeys = new Map();
+    await insertRecords(prisma, 'time_off', timeOff.map((row) => {
+      const key = `${row.submission_number}|${row.start_date}`;
+      const n = (offKeys.get(key) || 0) + 1;
+      offKeys.set(key, n);
+      return { recordKey: n === 1 ? key : `${key}|${n}`, payload: row };
+    }));
     counts.timeOff = offRows.length;
 
     const corrections = readJson(root, 'seeds/dhs_unmatched_time_corrections.json');
