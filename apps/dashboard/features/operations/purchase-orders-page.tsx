@@ -145,14 +145,18 @@ export function PurchaseOrdersPage() {
       {
         id: "code",
         header: "PO #",
-        cell: (row) => (
-          <Link
-            href={`/operations/sales-tickets/${row.ticketId}`}
-            className="font-sans text-[13px] uppercase text-[#E4E4E7] underline"
-          >
-            {row.code}
-          </Link>
-        ),
+        cell: (row) =>
+          row.ticketId ? (
+            <Link
+              href={`/operations/sales-tickets/${row.ticketId}`}
+              className="font-sans text-[13px] uppercase text-[#E4E4E7] underline"
+            >
+              {row.code}
+            </Link>
+          ) : (
+            // Client PO forms with no sales ticket have nowhere to link to.
+            <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.code}</span>
+          ),
       },
       {
         id: "vendor",
@@ -231,7 +235,7 @@ export function PurchaseOrdersPage() {
       <DashboardStatGrid>
         <DashboardStatRow>
           <DashboardStatCell
-            title="POs This Cycle"
+            title="POs On Record"
             value={String(kpi.total)}
             meta={kpi.totalAmountLabel}
             icon="document"

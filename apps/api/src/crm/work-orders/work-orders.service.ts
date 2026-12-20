@@ -2056,6 +2056,15 @@ export class WorkOrdersService {
     else if (wo.serviceDate) lifecycleIndex = 1;
 
     const hoursByCycle = await this.hoursByPayCycle(id);
+    // Where the work order form was filled in (supplement v7.11 form GPS).
+    const [gps] = wo.submissionNumber
+      ? await this.prisma.$queryRaw<Array<{ lat: string; lng: string; date: string; time: string }>>`
+          SELECT payload->>'latitude' lat, payload->>'longitude' lng, payload->>'submission_date' date, payload->>'submission_time' "time"
+          FROM "HandoffRecord"
+          WHERE dataset = 'supp_form_gps' AND payload->>'form_name' = 'WORK ORDER'
+            AND payload->>'submission_number' = ${wo.submissionNumber} AND payload->>'parsed' = 'true'
+          LIMIT 1`
+      : [];
 
     const audit: Array<{
       id: string;
@@ -2157,7 +2166,7 @@ export class WorkOrdersService {
           captured: Boolean(wo.formsCompletedAt) || photos.some((photo) => photo.kind === 'signature'),
         },
         gpsTrail: {
-          entered: 'Geofence entered',
+          entered: gps ? `Work order form at ${gps.lat}, ${gps.lng} (${gps.date} ${gps.time})` : 'No GPS on the work order form',
           arrived: wo.eligibilityVerifiedAt
             ? fmtShortDate(wo.eligibilityVerifiedAt)
             : '—',
