@@ -40,6 +40,24 @@ export function CrmKpiSkeleton({ count = 4 }: { count?: number }) {
   );
 }
 
+/** Table-shaped skeleton: header strip + full-width rows inside the table card. */
+export function CrmTableBones({ rows = 8, cols = 7 }: { rows?: number; cols?: number }) {
+  const widths = ["w-[70%]", "w-[55%]", "w-[80%]", "w-[45%]", "w-[60%]", "w-[50%]", "w-[65%]"];
+  return (
+    <div className="w-full overflow-hidden rounded-lg border-[0.5px] border-divider" aria-hidden>
+      <div className="grid h-10 items-center gap-4 border-b-[0.5px] border-divider bg-[#18181B] px-4" style={{ gridTemplateColumns: `1.6fr repeat(${cols - 1}, minmax(0, 1fr))` }}>
+        {Array.from({ length: cols }).map((_, i) => <Bone key={i} className="h-2.5 w-[60%] bg-[#27272A]" />)}
+      </div>
+      {Array.from({ length: rows }).map((_, r) => (
+        <div key={r} className="grid h-14 items-center gap-4 border-b-[0.5px] border-divider px-4 last:border-b-0" style={{ gridTemplateColumns: `1.6fr repeat(${cols - 1}, minmax(0, 1fr))` }}>
+          <div className="flex items-center gap-3"><Bone className="size-8 shrink-0 rounded-full" /><div className="min-w-0 flex-1 space-y-2"><Bone className="h-2.5 w-[75%]" /><Bone className="h-2 w-[45%]" /></div></div>
+          {Array.from({ length: cols - 1 }).map((_, c) => <Bone key={c} className={`h-2.5 ${widths[(r + c) % widths.length]}`} />)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Table body skeleton rows (avatar + bars — matches CRM state reference). */
 export function CrmTableSkeleton({
   rows = 8,
@@ -79,7 +97,7 @@ export function CrmListSkeleton({
         <Bone className="ml-auto h-9 w-32 rounded-lg" />
       </div>
       <div className="relative min-h-[320px]">
-        <CrmLoadingListState rows={6} />
+        <CrmTableBones rows={8} />
         <div className="absolute inset-0 flex items-center justify-center bg-[#09090B]/45">
           <BrandLoader label="Loading data" />
         </div>
