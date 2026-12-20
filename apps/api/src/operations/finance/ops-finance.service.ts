@@ -205,33 +205,26 @@ export class OpsFinanceService implements OnModuleInit {
         t.netsuiteStatus === 'MATCHED',
     );
     const readyValue = readyForNs.reduce((s, i) => s + i.amount, 0);
-    const demoPresent = all.length >= 8;
 
     return {
       data: {
         kpis: {
-          ticketsThisCycle: demoPresent ? 26 : all.length,
+          ticketsThisCycle: all.length,
           cycleLabel: 'CYCLE 2026-12',
-          matched: demoPresent ? 19 : matched.length,
-          matchedPct: demoPresent
-            ? 73
-            : all.length
+          matched: matched.length,
+          matchedPct: all.length
               ? Math.round((matched.length / all.length) * 100)
               : 0,
-          needsCorrection: demoPresent ? 7 : varianceItems.length,
-          needsCorrectionMeta: demoPresent
-            ? '3 UNDER · 2 OVER · 2 MISSING DATA'
-            : `${under.length} UNDER · ${over.length} OVER · ${missing.length} MISSING DATA`,
-          unbilledValue: demoPresent ? 3920 : Math.round(underValue),
+          needsCorrection: varianceItems.length,
+          needsCorrectionMeta: `${under.length} UNDER · ${over.length} OVER · ${missing.length} MISSING DATA`,
+          unbilledValue: Math.round(underValue),
           unbilledValueLabel: moneyLabel(
-            demoPresent ? 3920 : Math.round(underValue),
+            Math.round(underValue),
           ),
-          unbilledMeta: demoPresent
-            ? '24.5 H AT $160/HR'
-            : `${underHours.toFixed(1)} H AT $160/HR`,
-          readyForNetsuite: demoPresent ? 19 : readyForNs.length,
+          unbilledMeta: `${underHours.toFixed(1)} H AT $160/HR`,
+          readyForNetsuite: readyForNs.length,
           readyForNetsuiteValueLabel: moneyLabel(
-            demoPresent ? 50880 : Math.round(readyValue),
+            Math.round(readyValue),
           ),
           // legacy aliases
           variances: varianceItems.length,
@@ -282,9 +275,11 @@ export class OpsFinanceService implements OnModuleInit {
     const delta = hours(t.deltaHours);
     const rate = money(t.submittedRate) || 160;
     const unbilled = Math.round(Math.abs(delta) * rate * 100) / 100;
+    // No sample fallbacks: an imported ticket shows its own values or a dash.
     const tech = t.employee
-      ? `${t.employee.firstName?.[0] ?? 'J'}. ${(t.employee.lastName ?? 'MARTINEZ').toUpperCase()}`
-      : 'J. MARTINEZ';
+      ? `${t.employee.firstName?.[0] ?? ''}. ${(t.employee.lastName ?? '').toUpperCase()}`
+      : '—';
+    const jobDate = t.jobDateLabel ?? t.workOrder?.serviceDate?.toISOString().slice(0, 10) ?? '—';
     const recon = (t.reconciliation ?? 'UNDER_BILLED').toUpperCase();
     const location =
       t.locationLabel ??
@@ -309,41 +304,9 @@ export class OpsFinanceService implements OnModuleInit {
       exceptions.findIndex((e) => e.id === t.id),
     );
 
-    const techTime = Array.isArray(packet.techTime)
-      ? packet.techTime
-      : [
-          {
-            name: tech,
-            date: 'JUN 12',
-            clockIn: '06:42',
-            clockOut: '15:30',
-            hours: 8.8,
-            billable: '8.8H',
-            category: 'REGULAR',
-            status: 'APPROVED',
-          },
-          {
-            name: 'T. WHITLOCK',
-            date: 'JUN 14',
-            clockIn: '07:00',
-            clockOut: '14:42',
-            hours: 7.7,
-            billable: '7.7H',
-            category: 'REGULAR',
-            status: 'APPROVED',
-          },
-        ];
+    const techTime = Array.isArray(packet.techTime) ? packet.techTime : [];
 
-    const compliance = Array.isArray(packet.complianceDocs)
-      ? packet.complianceDocs
-      : [
-          { name: 'JOB SAFETY ANALYSIS (JSA)', status: 'SUBMITTED' },
-          { name: 'PERMIT TO WORK (PTW)', status: 'SUBMITTED' },
-          { name: 'AIR QUALITY TESTING REPORT', status: 'SUBMITTED' },
-          { name: 'BBS OBSERVATION', status: 'DUE' },
-          { name: 'TRUCK/RIG INSPECTION', status: 'EXPIRING' },
-          { name: 'TOOLBOX TALK', status: 'LINK MISSING' },
-        ];
+    const compliance = Array.isArray(packet.complianceDocs) ? packet.complianceDocs : [];
 
     const submittedCount = compliance.filter(
       (d: any) => String(d.status).toUpperCase() === 'SUBMITTED',
@@ -357,19 +320,19 @@ export class OpsFinanceService implements OnModuleInit {
         statusLabel: recon.replace(/_/g, ' '),
         headerBreadcrumb: `RECONCILIATION / 2026 ${t.workOrder?.code ?? t.code}`,
         title: 'BILLING RECONCILIATION DETAIL',
-        subtitle: `${t.customer.name.toUpperCase()} · ${String(location).toUpperCase()} · ${t.jobDateLabel ?? 'JUN 12-14'}`,
+        subtitle: `${t.customer.name.toUpperCase()} · ${String(location).toUpperCase()} · ${jobDate}`,
         exceptionIndex: idx + 1,
         exceptionTotal: Math.max(exceptions.length, 1),
         exceptionIds: exceptions.map((e) => e.id),
         workOrder: {
           id: t.workOrderId,
           code: t.workOrder?.code ?? '—',
-          location: `${String(location).toUpperCase()} · REEVES COUNTY, TX`,
-          serviceDate: t.jobDateLabel ?? 'JUN 12, 2026',
+          location: [location, t.workOrder?.location?.county, t.workOrder?.location?.city].filter(Boolean).join(' · ').toUpperCase(),
+          serviceDate: jobDate,
           customer: t.customer.name.toUpperCase(),
-          assigned: [tech, 'T. WHITLOCK'],
-          jobStart: t.workOrder?.scheduledStart ?? '06:30',
-          jobEnd: t.workOrder?.scheduledEnd ?? '17:00',
+          assigned: [tech],
+          jobStart: t.workOrder?.scheduledStart ?? '—',
+          jobEnd: t.workOrder?.scheduledEnd ?? '—',
         },
         salesTicket: {
           id: t.id,
@@ -377,7 +340,7 @@ export class OpsFinanceService implements OnModuleInit {
           linkedLabel: `${t.code} LINKED`,
           hoursLabel: `${billed.toFixed(1)} SITE SAFETY HOURS BILLED`,
           source: 'SALES TICKET',
-          poNumber: packet.locationCard?.poNumber ?? 'PO-77410',
+          poNumber: packet.locationCard?.poNumber ?? '—',
           status: recon.replace(/_/g, ' '),
         },
         netsuiteCorrection: {
@@ -393,7 +356,7 @@ export class OpsFinanceService implements OnModuleInit {
           deltaLabel: `D ${delta >= 0 ? '+' : ''}${delta.toFixed(1)} H`,
           workedHours: worked,
           workedLabel: `${worked.toFixed(1)} H`,
-          workedMeta: `2 TECHS · ${t.jobDateLabel ?? 'JUN 12-14'}`,
+          workedMeta: `${techTime.length || 1} TECH${techTime.length > 1 ? 'S' : ''} · ${jobDate}`,
           billedHours: billed,
           billedLabel: `${billed.toFixed(1)} H`,
           billedMeta: `FROM ${t.code}`,
@@ -408,30 +371,14 @@ export class OpsFinanceService implements OnModuleInit {
         },
         adminNotes: Array.isArray(packet.adminNotes)
           ? packet.adminNotes
-          : [
-              {
-                when: 'JUN 10',
-                text: `TWO TECHNICIANS WORKED ${worked.toFixed(1)} H. ${t.code} BILLS ${billed.toFixed(1)} H; ${Math.abs(delta).toFixed(1)} H REMAINS UNBILLED.`,
-              },
-            ],
+          : [],
         auditHistory: Array.isArray(packet.auditNotes)
           ? packet.auditNotes.map((n: any) => ({
               when: n.when ?? '2D AGO',
               title: n.title ?? 'EVENT',
               detail: n.detail ?? '',
             }))
-          : [
-              {
-                when: '2D AGO · 14:02',
-                title: 'DISCREPANCY DETECTED',
-                detail: `SYSTEM - VARIANCE ${delta.toFixed(1)} H`,
-              },
-              {
-                when: '2D AGO · 12:18',
-                title: 'ST IMPORTED FROM GOCANVAS',
-                detail: 'AUTO-SYNC',
-              },
-            ],
+          : [],
         reviewed: !!packet.billingReviewedAt,
       },
     };
@@ -574,7 +521,6 @@ export class OpsFinanceService implements OnModuleInit {
       if (!byCode.has(row.code)) byCode.set(row.code, row);
     }
     const unique = Array.from(byCode.values());
-    const demoPresent = unique.length >= 8;
 
     const received = unique.filter((p) => p.received).length;
     const billedBack = unique.filter((p) => p.billBack).length;
@@ -593,24 +539,20 @@ export class OpsFinanceService implements OnModuleInit {
     return {
       data: {
         kpis: {
-          total: demoPresent ? 18 : unique.length,
-          totalAmount: demoPresent ? 14280 : Math.round(totalAmount),
+          total: unique.length,
+          totalAmount: Math.round(totalAmount),
           totalAmountLabel: moneyLabel(
-            demoPresent ? 14280 : Math.round(totalAmount),
+            Math.round(totalAmount),
           ),
-          received: demoPresent ? 11 : received,
-          awaiting: demoPresent
-            ? 7
-            : Math.max(0, unique.length - received),
-          billedBack: demoPresent ? 9 : billedBack,
+          received: received,
+          awaiting: Math.max(0, unique.length - received),
+          billedBack: billedBack,
           billedBackAmountLabel: moneyLabel(
-            demoPresent ? 8940 : Math.round(billedBackAmt),
+            Math.round(billedBackAmt),
           ),
-          missingBeforeInvoice: demoPresent ? 7 : missing,
-          missingMeta: demoPresent
-            ? '2 BLOCK PAYROLL'
-            : `${Math.min(2, missing)} BLOCK PAYROLL`,
-          overThreshold: demoPresent ? 2 : overThreshold,
+          missingBeforeInvoice: missing,
+          missingMeta: `${Math.min(2, missing)} BLOCK PAYROLL`,
+          overThreshold: overThreshold,
           overThresholdMeta: 'NEED APPROVAL',
           notOnTicket: unique.filter((p) =>
             p.status.includes('NOT'),
@@ -932,23 +874,22 @@ export class OpsFinanceService implements OnModuleInit {
     ).slice(0, 2);
     const readyValue = ready.reduce((s, i) => s + i.amount, 0);
     const sentValue = sent.reduce((s, i) => s + i.amount, 0);
-    const demoPresent = items.length >= 8;
 
     return {
       data: {
         kpis: {
-          ready: demoPresent ? 19 : ready.length,
-          readyValue: demoPresent ? 50880 : Math.round(readyValue),
+          ready: ready.length,
+          readyValue: Math.round(readyValue),
           readyValueLabel: moneyLabel(
-            demoPresent ? 50880 : Math.round(readyValue),
+            Math.round(readyValue),
           ),
-          sent: demoPresent ? 12 : sent.length,
+          sent: sent.length,
           sentValueLabel: moneyLabel(
-            demoPresent ? 32640 : Math.round(sentValue),
+            Math.round(sentValue),
           ),
-          corrected: demoPresent ? 7 : corrected.length,
+          corrected: corrected.length,
           correctedMeta: 'HELD FROM EXPORT',
-          failed: demoPresent ? 2 : failed.length,
+          failed: failed.length,
           failedMeta: 'NS-4012 · CUSTOMER NOT MAPPED',
         },
         items,

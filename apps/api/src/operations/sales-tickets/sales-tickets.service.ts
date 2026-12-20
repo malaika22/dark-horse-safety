@@ -398,8 +398,6 @@ export class SalesTicketsService implements OnModuleInit {
       )
       .reduce((s, t) => s + money(t.amount ?? t.submittedValue), 0);
 
-    // Figma targets when demo set is present
-    const demoPresent = allActive.length >= 8;
     const billedHoursSum = allActive.reduce(
       (s, t) => s + hours(t.billedHours),
       0,
@@ -453,28 +451,20 @@ export class SalesTicketsService implements OnModuleInit {
         returned,
         adjusted,
         total: allActive.length,
-        approvedValue: demoPresent ? 58902 : Math.round(approvedValue),
-        approvedValueLabel: `$${(demoPresent ? 58902 : Math.round(approvedValue)).toLocaleString('en-US')}`,
+        approvedValue: Math.round(approvedValue),
+        approvedValueLabel: `$${(Math.round(approvedValue)).toLocaleString('en-US')}`,
         periodLabel: 'CURRENT BILLING PERIOD: JUN 1-JUN 14, 2026',
-        billedHours: demoPresent ? 318.0 : Math.round(billedHoursSum * 10) / 10,
-        billableHours: demoPresent
-          ? 342.5
-          : Math.round(workedHoursSum * 10) / 10,
-        underbilledHours: demoPresent
-          ? 24.5
-          : Math.round(
+        billedHours: Math.round(billedHoursSum * 10) / 10,
+        billableHours: Math.round(workedHoursSum * 10) / 10,
+        underbilledHours: Math.round(
               Math.max(0, workedHoursSum - billedHoursSum) * 10,
             ) / 10,
-        matched: demoPresent ? 19 : matched,
-        matchedPct: demoPresent
-          ? 73
-          : allActive.length
+        matched: matched,
+        matchedPct: allActive.length
             ? Math.round((matched / allActive.length) * 100)
             : 0,
-        needsReview: demoPresent ? 7 : needsReview,
-        needsReviewMeta: demoPresent
-          ? '3 UNDERBILLED . 2 OVERBILLED . 2 MISSING DATA'
-          : `${under} UNDERBILLED . ${over} OVERBILLED . ${missing} MISSING DATA`,
+        needsReview: needsReview,
+        needsReviewMeta: `${under} UNDERBILLED . ${over} OVERBILLED . ${missing} MISSING DATA`,
       },
     };
   }
