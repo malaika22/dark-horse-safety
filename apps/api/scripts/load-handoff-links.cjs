@@ -56,9 +56,15 @@ function locKey(name, customer) {
 function rigFallbackKey(rig, customer) {
   return `${rig}|${(String(customer).match(/[a-z0-9]+/) || [''])[0]}`;
 }
-/** This local database can be WIN1252, so drop characters it cannot store. */
+/** A WIN1252 database (some local copies) can't store other characters, so they are dropped there.
+ * UTF8 databases (Render) keep the text exactly as in the handoff, minus NUL, which Postgres rejects. */
+let latin1Only = false;
+async function checkEncoding(prisma) {
+  const [row] = await prisma.$queryRaw`SHOW server_encoding`;
+  latin1Only = !/UTF8/i.test(String(row.server_encoding));
+}
 function storable(value) {
-  if (typeof value === 'string') return value.replace(/[^\u0000-\u00FF]/g, '');
+  if (typeof value === 'string') return latin1Only ? value.replace(/[^\u0000-\u00FF]/g, '') : value.replace(/\u0000/g, '');
   if (Array.isArray(value)) return value.map(storable);
   if (value && typeof value === 'object' && !(value instanceof Date)) {
     const out = {};
@@ -671,6 +677,7 @@ async function main() {
   const prisma = new PrismaClient();
   const counts = {};
   try {
+    await checkEncoding(prisma);
     console.log(`Linking handoff data from ${root}`);
     const orders = readJson(root, 'seeds/dhs_seed.json');
 
