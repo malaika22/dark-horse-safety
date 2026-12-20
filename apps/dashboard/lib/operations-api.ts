@@ -1296,7 +1296,7 @@ export type InvoicePreview = {
     variance: number;
     variancePct: number;
     reason: string;
-  };
+  } | null;
   netsuite: {
     statusLabel: string;
     invoiceNotes: string;

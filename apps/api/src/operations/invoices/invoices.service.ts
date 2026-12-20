@@ -70,12 +70,13 @@ export class InvoicesService {
             name: true,
             email: true,
             phone: true,
+            paymentTerms: true,
             assignedRep: {
               select: { firstName: true, lastName: true, email: true },
             },
           },
         },
-        workOrder: { select: { id: true, code: true } },
+        workOrder: { select: { id: true, code: true, quote: { select: { quoteNumber: true, amount: true } } } },
         employee: {
           select: { firstName: true, lastName: true },
         },
@@ -142,6 +143,7 @@ export class InvoicesService {
     );
     const total = amount || lineTotal || 10904;
 
+    const quoted = money(row.workOrder?.quote?.amount);
     const rep = row.customer.assignedRep;
     const repName = rep
       ? `${rep.firstName?.[0] ?? 'R'}. ${(rep.lastName ?? 'CRAWFORD').toUpperCase()}`
@@ -201,7 +203,7 @@ export class InvoicesService {
             .toUpperCase(),
           dateRange: row.jobDateLabel ?? packet.summary?.date ?? 'JUN 12-14',
         },
-        terms: packet.summary?.paymentTerms ?? 'NET 30',
+        terms: packet.summary?.paymentTerms ?? row.customer.paymentTerms ?? 'NET 30',
         subtotal: total,
         taxPct: 0,
         tax: 0,
@@ -209,13 +211,16 @@ export class InvoicesService {
         totalLabel: `$${total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
         lineItems,
         techTime: Array.isArray(packet.techTime) ? packet.techTime : [],
-        quoteCompare: {
-          quoted: 24500,
-          invoiced: total,
-          variance: Math.round((total - 24500) * 100) / 100,
-          variancePct: Math.round(((total - 24500) / 24500) * 100),
-          reason: 'SCOPE REDUCED',
-        },
+        // Only a quote linked to the work order is compared; none means nothing to show.
+        quoteCompare: quoted
+          ? {
+              quoted,
+              invoiced: total,
+              variance: Math.round((total - quoted) * 100) / 100,
+              variancePct: Math.round(((total - quoted) / quoted) * 100),
+              reason: `QUOTE ${row.workOrder!.quote!.quoteNumber}`,
+            }
+          : null,
         netsuite: {
           statusLabel:
             packet.netsuiteCorrection?.valueLabel != null
