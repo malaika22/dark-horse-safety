@@ -136,7 +136,7 @@ export function AssetDetailPage({ code }: { code: string }) {
         </div>
         <div className="text-right">
           <div className="font-sans text-[28px] text-[#7DCEA0]">{score}%</div>
-          <DashboardBadge variant={score >= 85 ? "success" : "warning"}>{asset.status || "READY"}</DashboardBadge>
+          <DashboardBadge pill variant={score >= 85 ? "success" : "warning"}>{asset.status || "READY"}</DashboardBadge>
           <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">Equal-weight average</p>
         </div>
       </section>

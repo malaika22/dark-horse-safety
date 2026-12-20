@@ -151,8 +151,8 @@ export function CalibrationDetailPage({ code }: { code: string }) {
             </p>
           </div>
           <div className="flex gap-2">
-            <DashboardBadge variant={fleetBadgeTone(row.resultTone)}>{row.resultLabel}</DashboardBadge>
-            <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>
+            <DashboardBadge pill variant={fleetBadgeTone(row.resultTone)}>{row.resultLabel}</DashboardBadge>
+            <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>
           </div>
         </div>
       </section>
@@ -202,7 +202,7 @@ export function CalibrationDetailPage({ code }: { code: string }) {
               <p className="font-sans text-[12px] uppercase text-[#71717B]">{reading.text}</p>
             </div>
             {reading.result ? (
-              <DashboardBadge variant={reading.result === "FAIL" || reading.result === "FAILED" ? "error" : "success"}>
+              <DashboardBadge pill variant={reading.result === "FAIL" || reading.result === "FAILED" ? "error" : "success"}>
                 {reading.result}
               </DashboardBadge>
             ) : (

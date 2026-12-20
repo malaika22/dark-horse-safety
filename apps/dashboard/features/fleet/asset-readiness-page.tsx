@@ -199,7 +199,7 @@ export function AssetReadinessPage() {
               </div>
               <div>
                 {row.exceptionLabel ? (
-                  <DashboardBadge variant={fleetBadgeTone(row.exceptionTone || "danger")}>{row.exceptionLabel}</DashboardBadge>
+                  <DashboardBadge pill variant={fleetBadgeTone(row.exceptionTone || "danger")}>{row.exceptionLabel}</DashboardBadge>
                 ) : null}
               </div>
               <div>

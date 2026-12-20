@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../../prisma/prisma.module';
+import { AssetsModule } from '../assets/assets.module';
 import { CalibrationModule } from '../calibration/calibration.module';
 import { CustomerOwnedModule } from '../customer-owned/customer-owned.module';
 import { InspectionsModule } from '../inspections/inspections.module';
@@ -10,6 +11,7 @@ import { FleetDashboardService } from './fleet-dashboard.service';
 @Module({
   imports: [
     PrismaModule,
+    AssetsModule,
     RepairRequestsModule,
     CalibrationModule,
     InspectionsModule,

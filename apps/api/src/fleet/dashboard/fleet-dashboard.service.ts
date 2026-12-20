@@ -3,10 +3,12 @@ import { PrismaService } from '../../prisma/prisma.service';
 import {
   asciiSafe,
   buildDueLabel,
+  fmtShortDate,
   daysUntil,
   shortName,
   FLEET_TZ,
 } from '../common/fleet.util';
+import { AssetsService } from '../assets/assets.service';
 import { CalibrationService } from '../calibration/calibration.service';
 import { CustomerOwnedService } from '../customer-owned/customer-owned.service';
 import { InspectionsService } from '../inspections/inspections.service';
@@ -46,6 +48,7 @@ export class FleetDashboardService {
     private readonly calibrations: CalibrationService,
     private readonly inspections: InspectionsService,
     private readonly customerOwned: CustomerOwnedService,
+    private readonly assets: AssetsService,
   ) {}
 
   /** Touch seeders so dashboard always has related rows when empty. */
@@ -397,6 +400,184 @@ export class FleetDashboardService {
         recentMovement: movement.slice(0, 6),
         lowInventory,
         assetHealth,
+      },
+    };
+  }
+
+  /**
+   * Figures for the Figma fleet cockpit (Fleet & Assets · Dashboard).
+   * Built from the same asset catalog the Assets list uses, so numbers agree.
+   */
+  async cockpit() {
+    await this.ensureRelated();
+    const now = new Date();
+    const DAY = 86_400_000;
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const in7 = new Date(now.getTime() + 7 * DAY);
+    const in14 = new Date(now.getTime() + 14 * DAY);
+    const in30 = new Date(now.getTime() + 30 * DAY);
+
+    const [catalog, crew, calibrations, unaccounted, truckInspections] = await Promise.all([
+      this.assets.catalog(),
+      this.prisma.employee.findMany({
+        where: { archivedAt: null, status: 'ACTIVE', assignedTruck: { not: null } },
+        select: { firstName: true, lastName: true, assignedTruck: true },
+      }),
+      this.prisma.fleetCalibration.findMany({
+        where: { archivedAt: null },
+        select: { assetCode: true, nextDueAt: true },
+      }),
+      this.prisma.unaccountedAsset.findMany({
+        where: { archivedAt: null, status: { not: 'RECOVERED' } },
+        orderBy: { replacementValue: 'desc' },
+      }),
+      this.prisma.fleetInspection.findMany({
+        where: { archivedAt: null, parentTruck: { not: null }, inspectedAt: { not: null } },
+        select: { parentTruck: true, inspectedAt: true },
+      }),
+    ]);
+
+    const key = (t: string | null | undefined) => (t ?? '').trim().toUpperCase();
+
+    // Trucks: every truck that carries assets or has crew assigned.
+    type Truck = {
+      name: string;
+      assignedTo: string | null;
+      total: number;
+      ready: number;
+      missing: number;
+      inShop: boolean;
+      value: number;
+      lastAudit: Date | null;
+    };
+    const trucks = new Map<string, Truck>();
+    const truck = (name: string) => {
+      const k = key(name);
+      let t = trucks.get(k);
+      if (!t) {
+        t = { name: k, assignedTo: null, total: 0, ready: 0, missing: 0, inShop: false, value: 0, lastAudit: null };
+        trucks.set(k, t);
+      }
+      return t;
+    };
+    for (const e of crew) {
+      const t = truck(e.assignedTruck!);
+      t.assignedTo ??= shortName(`${e.firstName} ${e.lastName}`);
+    }
+    for (const a of catalog) {
+      if (!a.parentTruck) continue;
+      const t = truck(a.parentTruck);
+      t.total += 1;
+      if (a.status === 'READY') t.ready += 1;
+      if (a.exceptions.includes('MISSING')) t.missing += 1;
+      if (a.exceptions.includes('OPEN_REPAIR') && a.blockingDispatch) t.inShop = true;
+      t.value += a.replacementValue ?? 0;
+    }
+    for (const i of truckInspections) {
+      const t = trucks.get(key(i.parentTruck));
+      if (t && (!t.lastAudit || i.inspectedAt! > t.lastAudit)) t.lastAudit = i.inspectedAt;
+    }
+    const truckRows = [...trucks.values()].map((t) => {
+      const status = t.inShop
+        ? { label: 'IN SHOP', tone: 'error' }
+        : t.missing > 0
+          ? { label: `${t.missing} MISSING`, tone: 'error' }
+          : !t.lastAudit
+            ? { label: 'NO AUDIT', tone: 'warning' }
+            : t.total > 0 && t.ready < t.total
+              ? { label: 'REVIEW', tone: 'warning' }
+              : { label: 'READY', tone: 'success' };
+      return {
+        truck: t.name,
+        assignedTo: t.assignedTo,
+        manifest: t.total ? `${t.ready} OF ${t.total}` : '—',
+        manifestTone: t.total && t.ready === t.total ? 'success' : t.total ? 'error' : 'neutral',
+        lastAudit: t.lastAudit ? fmtShortDate(t.lastAudit) : '—',
+        auditStale: !t.lastAudit || t.lastAudit < monthStart,
+        value: t.value,
+        status: status.label,
+        statusTone: status.tone,
+      };
+    });
+    const rank = (r: (typeof truckRows)[number]) =>
+      r.statusTone === 'error' ? 0 : r.statusTone === 'warning' ? 1 : 2;
+    truckRows.sort((a, b) => rank(a) - rank(b) || a.truck.localeCompare(b.truck));
+    const roadReady = truckRows.filter((r) => r.statusTone === 'success').length;
+    const inShop = truckRows.filter((r) => r.status === 'IN SHOP').length;
+    const audited = [...trucks.values()].filter((t) => t.lastAudit && t.lastAudit >= monthStart).length;
+
+    // Equipment by category (ready of total).
+    const cats = new Map<string, { total: number; ready: number }>();
+    for (const a of catalog) {
+      const c = cats.get(a.equipmentType) ?? { total: 0, ready: 0 };
+      c.total += 1;
+      if (a.status === 'READY') c.ready += 1;
+      cats.set(a.equipmentType, c);
+    }
+    const categories = [...cats.entries()]
+      .map(([name, c]) => ({ name, ready: c.ready, total: c.total }))
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 6);
+
+    // Calibration expiry clock.
+    const due = (c: { nextDueAt: Date | null }) => c.nextDueAt?.getTime() ?? null;
+    const overdue = calibrations
+      .filter((c) => due(c) !== null && due(c)! < now.getTime())
+      .sort((a, b) => due(a)! - due(b)!);
+    const due7 = calibrations.filter((c) => due(c) !== null && due(c)! >= now.getTime() && due(c)! <= in7.getTime()).length;
+    const due30 = calibrations.filter((c) => due(c) !== null && due(c)! > in7.getTime() && due(c)! <= in30.getTime()).length;
+    const due14 = calibrations.filter((c) => due(c) !== null && due(c)! >= now.getTime() && due(c)! <= in14.getTime()).length;
+    const calibrated = calibrations.filter((c) => due(c) !== null && due(c)! >= now.getTime()).length;
+    const firstOverdue = overdue[0];
+
+    const missingValue = unaccounted.reduce((s, u) => s + Number(u.replacementValue), 0);
+    const accounted = catalog.filter((a) => !a.exceptions.includes('MISSING')).length;
+    const accountedValue = catalog.reduce(
+      (s, a) => s + (a.exceptions.includes('MISSING') ? 0 : (a.replacementValue ?? 0)),
+      0,
+    );
+
+    return {
+      data: {
+        syncedAt: now.toISOString(),
+        health: {
+          trucksReady: roadReady,
+          trucksTotal: truckRows.length,
+          trucksInShop: inShop,
+          accountedPct: catalog.length ? Math.round((accounted / catalog.length) * 100) : 0,
+          accountedValue,
+          accountedTrucks: trucks.size,
+          calibrated,
+          calibrationsTotal: calibrations.length,
+          calOverdue: overdue.length,
+          calDue14: due14,
+          unaccountedValue: missingValue,
+          unaccountedCount: unaccounted.length,
+        },
+        trucks: truckRows.slice(0, 4),
+        trucksShown: Math.min(4, truckRows.length),
+        averageTruckValue: truckRows.length
+          ? truckRows.reduce((s, r) => s + r.value, 0) / truckRows.length
+          : 0,
+        categories,
+        expiry: {
+          overdue: overdue.length,
+          overdueFirst: firstOverdue
+            ? `${asciiSafe(firstOverdue.assetCode)} overdue ${Math.max(1, Math.round((now.getTime() - due(firstOverdue)!) / DAY))}d`
+            : null,
+          due7,
+          due30,
+          current: Math.max(0, calibrated - due7 - due30),
+        },
+        audit: { audited, total: trucks.size },
+        unaccounted: unaccounted.slice(0, 4).map((u) => ({
+          id: u.id,
+          label: `${asciiSafe(u.assetLabel)} · ${asciiSafe(u.assetCode)}`,
+          meta: [u.lastTruck, u.lastHolder ? shortName(u.lastHolder) : null, u.status.replace(/_/g, ' ')]
+            .filter(Boolean)
+            .join(' · '),
+          value: Number(u.replacementValue),
+        })),
       },
     };
   }

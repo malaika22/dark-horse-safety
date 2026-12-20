@@ -147,9 +147,47 @@ export type FleetDashboardOverview = {
   }>;
 };
 
+/** Figma fleet cockpit (GET /fleet/dashboard/cockpit). */
+export type FleetCockpit = {
+  syncedAt: string;
+  health: {
+    trucksReady: number;
+    trucksTotal: number;
+    trucksInShop: number;
+    accountedPct: number;
+    accountedValue: number;
+    accountedTrucks: number;
+    calibrated: number;
+    calibrationsTotal: number;
+    calOverdue: number;
+    calDue14: number;
+    unaccountedValue: number;
+    unaccountedCount: number;
+  };
+  trucks: Array<{
+    truck: string;
+    assignedTo: string | null;
+    manifest: string;
+    manifestTone: string;
+    lastAudit: string;
+    auditStale: boolean;
+    value: number;
+    status: string;
+    statusTone: string;
+  }>;
+  trucksShown: number;
+  averageTruckValue: number;
+  categories: Array<{ name: string; ready: number; total: number }>;
+  expiry: { overdue: number; overdueFirst: string | null; due7: number; due30: number; current: number };
+  audit: { audited: number; total: number };
+  unaccounted: Array<{ id: string; label: string; meta: string; value: number }>;
+};
+
 export const fleetApi = {
   dashboardOverview: () =>
     api.get<ApiData<FleetDashboardOverview>>(`/fleet/dashboard`),
+  dashboardCockpit: () =>
+    api.get<ApiData<FleetCockpit>>(`/fleet/dashboard/cockpit`),
 
   listEquipmentRules: (params?: {
     page?: number;

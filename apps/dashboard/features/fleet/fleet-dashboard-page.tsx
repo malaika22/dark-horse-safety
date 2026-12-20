@@ -1,393 +1,344 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  DashboardBadge,
-  DashboardPanel,
-  DashboardPanelTitle,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
-  DashboardToolbarButton,
-  cn,
-  type StatIconName,
-} from "@dark-horse-safety/ui";
-import {
-  fleetApi,
-  type FleetDashboardOverview,
-  type FleetDashboardStat,
-} from "@/lib/fleet-api";
+  AlertCircleIcon,
+  Calendar03Icon,
+  CheckmarkCircle02Icon,
+  Clock01Icon,
+  DashboardSpeed01Icon,
+  PackageIcon,
+  Search01Icon,
+  Time04Icon,
+  TruckIcon,
+} from "@hugeicons/core-free-icons";
+import { DashboardPanel, DashboardToolbarButton } from "@dark-horse-safety/ui";
+import { fleetApi, type FleetCockpit } from "@/lib/fleet-api";
 import { toastApiError } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
-import { fleetBadgeTone } from "./fleet-ui";
+import { BrandLoader } from "@/features/loading/brand-loader";
+import {
+  AMBER,
+  GREEN,
+  Icon,
+  Legend,
+  Pill,
+  RED,
+  SectionHead,
+  StatCard,
+  money,
+} from "@/features/dashboard/cockpit-ui";
 
-function PlusIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path
-        d="M12 5v14M5 12h14"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
+/** Compact money ("$11.2K"); a dash when the value is unknown. */
+function compactMoney(n: number) {
+  if (!n) return "—";
+  if (n >= 1000) return `$${(n / 1000).toFixed(1)}K`;
+  return money(n);
 }
 
-function ViewAllButton({
-  label = "View All",
-  onClick,
-}: {
-  label?: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 py-2.5 font-sans text-[12px] font-normal uppercase text-[#E4E4E7] transition-colors hover:border-[#27272A] hover:bg-[#27272A] md:text-[13px]"
-    >
-      {label}
-      <span aria-hidden>→</span>
-    </button>
-  );
+function toneColor(tone: string) {
+  return tone === "success" ? GREEN : tone === "warning" ? AMBER : tone === "error" ? RED : "#71717B";
 }
 
-function toIcon(name: string): StatIconName {
-  const allowed: StatIconName[] = [
-    "time",
-    "edit",
-    "gps",
-    "wrench",
-    "document",
-    "lightning",
-    "folder",
-    "customers",
-    "operations",
-    "hr",
-  ];
-  return (allowed.includes(name as StatIconName)
-    ? name
-    : "operations") as StatIconName;
+function pillTone(tone: string): "green" | "amber" | "red" | "grey" {
+  return tone === "success" ? "green" : tone === "warning" ? "amber" : tone === "error" ? "red" : "grey";
 }
 
-function ReadinessBar({
-  percent,
-  tone,
-}: {
-  percent: number;
-  tone: "success" | "warning" | "error";
-}) {
-  const fill =
-    tone === "success"
-      ? "bg-[#22C55E]"
-      : tone === "warning"
-        ? "bg-[#FF9500]"
-        : "bg-[#FF4D4D]";
+/** Figma "Equipment by category": label, ready-share bar, ready/total. */
+function CategoryBar({ name, ready, total }: { name: string; ready: number; total: number }) {
+  const pct = total ? ready / total : 0;
+  const color = pct >= 0.95 ? GREEN : pct >= 0.8 ? AMBER : RED;
   return (
-    <div className="flex items-center gap-3">
-      <div className="h-2 min-w-0 flex-1 overflow-hidden rounded-[2px] bg-[#18181B]">
-        <div
-          className={cn("h-full rounded-[2px] transition-all", fill)}
-          style={{ width: `${Math.min(100, Math.max(0, percent))}%` }}
-        />
-      </div>
-      <span className="w-10 shrink-0 text-right font-sans text-[12px] font-normal tabular-nums text-[#E4E4E7]">
-        {percent}%
+    <div className="grid grid-cols-[minmax(0,180px)_minmax(0,1fr)_56px] items-center gap-4 py-1">
+      <span className="truncate font-sans text-[13px] uppercase leading-5 text-[#71717B]" title={name}>
+        {name}
       </span>
+      <span className="h-1.5 overflow-hidden rounded-full" style={{ background: `${color}33` }}>
+        <span className="block h-full rounded-full" style={{ width: `${pct * 100}%`, background: color }} />
+      </span>
+      <span className="text-right font-sans text-[13px] leading-5 text-[#E4E4E7]">
+        {ready}/{total}
+      </span>
+    </div>
+  );
+}
+
+/** Figma "Monthly truck audit": one block per truck, green when audited this month. */
+function AuditBlocks({ audited, total }: { audited: number; total: number }) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {Array.from({ length: total }, (_, i) => (
+        <span key={i} className="h-2 w-4 rounded-[2px]" style={{ background: i < audited ? GREEN : AMBER }} />
+      ))}
     </div>
   );
 }
 
 export function FleetDashboardPage() {
   const router = useRouter();
+  const [d, setD] = React.useState<FleetCockpit | null>(null);
   const [loading, setLoading] = React.useState(true);
-  const [data, setData] = React.useState<FleetDashboardOverview | null>(null);
-  const [reloadKey, setReloadKey] = React.useState(0);
-
-  useSetHeaderActions(
-    <div className="flex flex-wrap items-center gap-2">
-      {data?.updatedAtLabel ? (
-        <span className="hidden font-sans text-[12px] uppercase text-[#71717B] lg:inline">
-          {data.updatedAtLabel}
-        </span>
-      ) : null}
-      <DashboardToolbarButton
-        variant="primary"
-        leftIcon={<PlusIcon />}
-        showChevron
-        onClick={() => router.push("/fleet/assets")}
-      >
-        Add Asset
-      </DashboardToolbarButton>
-    </div>,
-    [router, data?.updatedAtLabel],
-  );
+  const [failed, setFailed] = React.useState(false);
+  const [reload, setReload] = React.useState(0);
 
   React.useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    void (async () => {
-      try {
-        const res = await fleetApi.dashboardOverview();
-        if (!cancelled) setData(res.data);
-      } catch (err) {
-        if (!cancelled) {
-          toastApiError(err);
-          setData(null);
-        }
-      } finally {
+    fleetApi
+      .dashboardCockpit()
+      .then((res) => {
+        if (cancelled) return;
+        setD(res.data);
+        setFailed(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setFailed(true);
+        toastApiError(err);
+      })
+      .finally(() => {
         if (!cancelled) setLoading(false);
-      }
-    })();
+      });
     return () => {
       cancelled = true;
     };
-  }, [reloadKey]);
+  }, [reload]);
 
-  if (loading && !data) {
-    return (
-      <div className="flex min-h-[40vh] items-center justify-center bg-shell">
-        <BrandLoader label="Loading fleet dashboard" />
-      </div>
-    );
-  }
+  const synced = d
+    ? new Date(d.syncedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
+    : "";
+  const toChase = d ? Math.max(0, d.audit.total - d.audit.audited) : 0;
 
-  if (!data) {
-    return (
-      <div className="overflow-x-hidden bg-[#09090B] p-5">
-        <p className="mb-3 font-sans text-[13px] uppercase text-[#71717B]">
-          Failed to load fleet dashboard.
-        </p>
-        <DashboardToolbarButton onClick={() => setReloadKey((k) => k + 1)}>
-          Retry
+  // Figma header: "Last synced …" · bell (order-1, from the shell) · Add asset · Chase N trucks
+  useSetHeaderActions(
+    <>
+      {d ? (
+        <span className="order-0 hidden whitespace-nowrap font-sans text-[13px] uppercase leading-5 text-[#E4E4E7] md:inline">
+          Last synced {synced}
+        </span>
+      ) : null}
+      <div className="order-2 flex gap-2">
+        <DashboardToolbarButton onClick={() => router.push("/fleet/assets/new")}>Add asset</DashboardToolbarButton>
+        <DashboardToolbarButton variant="primary" onClick={() => router.push("/fleet/inspections")}>
+          {toChase ? `Chase ${toChase} truck${toChase === 1 ? "" : "s"}` : "Truck audits"}
         </DashboardToolbarButton>
       </div>
+    </>,
+    [router, synced, toChase],
+  );
+
+  if (loading && !d) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center bg-[#09090B]">
+        <BrandLoader />
+      </div>
+    );
+  }
+  if (failed || !d) {
+    return (
+      <div className="bg-[#09090B] p-5">
+        <p className="mb-3 font-sans text-[13px] uppercase text-[#71717B]">Failed to load fleet dashboard.</p>
+        <DashboardToolbarButton onClick={() => setReload((k) => k + 1)}>Retry</DashboardToolbarButton>
+      </div>
     );
   }
 
-  const row1 = data.stats.slice(0, 5);
-  const row2 = data.stats.slice(5, 10);
-
-  const renderStat = (stat: FleetDashboardStat) => (
-    <DashboardStatCell
-      key={stat.title}
-      title={stat.title}
-      value={stat.value}
-      meta={stat.meta}
-      icon={toIcon(stat.icon)}
-    />
-  );
+  const h = d.health;
+  const e = d.expiry;
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
-      <p className="font-sans text-[12px] uppercase text-[#71717B] lg:hidden">
-        {data.updatedAtLabel}
-      </p>
-
-      <DashboardStatGrid>
-        <DashboardStatRow columns={5}>{row1.map(renderStat)}</DashboardStatRow>
-        <DashboardStatRow columns={5}>{row2.map(renderStat)}</DashboardStatRow>
-      </DashboardStatGrid>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-5">
-        <DashboardPanel className="flex min-h-0 flex-col p-4 sm:p-5">
-          <DashboardPanelTitle icon="activity" title="Open Repair Requests" />
-          <ul className="mt-4 flex-1 list-none space-y-0">
-            {data.openRepairs.length === 0 ? (
-              <li className="py-6 font-sans text-[12px] uppercase text-[#71717B]">
-                No open repairs
-              </li>
-            ) : (
-              data.openRepairs.map((row) => (
-                <li
-                  key={row.id}
-                  className="flex items-start justify-between gap-3 border-b-[0.5px] border-[#18181B] py-3 last:border-b-0"
-                >
-                  <div className="min-w-0">
-                    <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
-                      {row.code}
-                    </p>
-                    <p className="mt-1 truncate font-sans text-[12px] uppercase text-[#71717B]">
-                      {row.assetLabel} · {row.truck}
-                    </p>
-                    <p className="mt-0.5 font-sans text-[12px] uppercase text-[#6B6B6D]">
-                      {row.ageLabel}
-                    </p>
-                  </div>
-                  <DashboardBadge variant={fleetBadgeTone(row.priorityTone)}>
-                    {row.priorityLabel}
-                  </DashboardBadge>
-                </li>
-              ))
-            )}
-          </ul>
-          <ViewAllButton
-            onClick={() => router.push("/fleet/repair-requests")}
+      <section>
+        <SectionHead title="Fleet health" href="/fleet/trucks" action="View all trucks" />
+        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard
+            title="Trucks road-ready"
+            icon={TruckIcon}
+            value={`${h.trucksReady}/${h.trucksTotal}`}
+            tone={GREEN}
+            meta={`${d.trucksShown} shown below · ${h.trucksInShop} in shop`}
           />
-        </DashboardPanel>
-
-        <DashboardPanel className="flex min-h-0 flex-col p-4 sm:p-5">
-          <DashboardPanelTitle
-            icon="sync"
-            title="Calibration Expiring Soon"
+          <StatCard
+            title="Equipment accounted"
+            icon={PackageIcon}
+            value={`${h.accountedPct}%`}
+            tone={h.accountedPct >= 95 ? GREEN : AMBER}
+            meta={`${h.accountedValue ? `${compactMoney(h.accountedValue)} across ` : ""}${h.accountedTrucks} trucks`}
           />
-          <ul className="mt-4 flex-1 list-none space-y-0">
-            {data.calibrationExpiring.length === 0 ? (
-              <li className="py-6 font-sans text-[12px] uppercase text-[#71717B]">
-                No calibrations due
-              </li>
-            ) : (
-              data.calibrationExpiring.map((row) => (
-                <li
-                  key={row.id}
-                  className="flex items-start justify-between gap-3 border-b-[0.5px] border-[#18181B] py-3 last:border-b-0"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
-                      {row.assetLabel}
-                    </p>
-                    <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
-                      {row.assetCode}
-                    </p>
-                  </div>
-                  <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>
-                    {row.statusLabel}
-                  </DashboardBadge>
-                </li>
-              ))
-            )}
-          </ul>
-          <ViewAllButton onClick={() => router.push("/fleet/calibration")} />
-        </DashboardPanel>
+          <StatCard
+            title="Monitors calibrated"
+            icon={DashboardSpeed01Icon}
+            value={`${h.calibrated}/${h.calibrationsTotal}`}
+            tone={h.calOverdue ? AMBER : GREEN}
+            meta={`${h.calOverdue} overdue · ${h.calDue14} due ≤14d`}
+            href="/fleet/calibration"
+          />
+          <StatCard
+            title="Unaccounted value"
+            icon={AlertCircleIcon}
+            value={h.unaccountedValue ? compactMoney(h.unaccountedValue) : "$0"}
+            tone={h.unaccountedCount ? RED : undefined}
+            meta={`${h.unaccountedCount} item${h.unaccountedCount === 1 ? "" : "s"} missing`}
+            href="/fleet/unaccounted"
+          />
+        </div>
+      </section>
 
-        <DashboardPanel className="flex min-h-0 flex-col p-4 sm:p-5">
-          <DashboardPanelTitle icon="document" title="Failed Inspections" />
-          <ul className="mt-4 flex-1 list-none space-y-0">
-            {data.failedInspections.length === 0 ? (
-              <li className="py-6 font-sans text-[12px] uppercase text-[#71717B]">
-                No failed inspections
-              </li>
-            ) : (
-              data.failedInspections.map((row) => (
-                <li
-                  key={row.id}
-                  className="flex items-start justify-between gap-3 border-b-[0.5px] border-[#18181B] py-3 last:border-b-0"
-                >
-                  <div className="min-w-0">
-                    <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
-                      {row.code}
-                    </p>
-                    <p className="mt-1 truncate font-sans text-[12px] uppercase text-[#71717B]">
-                      {row.assetLabel} · {row.truck}
-                    </p>
-                    <p className="mt-0.5 font-sans text-[12px] uppercase text-[#6B6B6D]">
-                      {row.type} · {row.ageLabel}
-                    </p>
-                  </div>
-                  <DashboardBadge variant={fleetBadgeTone(row.resultTone)}>
-                    {row.resultLabel}
-                  </DashboardBadge>
-                </li>
-              ))
-            )}
-          </ul>
-          <ViewAllButton onClick={() => router.push("/fleet/inspections")} />
-        </DashboardPanel>
-      </div>
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <div className="space-y-5">
+          <section>
+            <SectionHead title="Trucks · equipment manifest health" href="/fleet/trucks" action={`View all ${h.trucksTotal} trucks`} />
+            <DashboardPanel className="overflow-hidden p-0">
+              <table className="w-full font-sans text-[13px] uppercase leading-5">
+                <thead>
+                  <tr className="border-b-[0.5px] border-[#27272A] text-left text-[12px] text-[#E4E4E7]">
+                    <th className="px-3 py-2 font-normal">Truck</th>
+                    <th className="px-3 py-2 text-right font-normal">Assigned to</th>
+                    <th className="px-3 py-2 text-right font-normal">Manifest</th>
+                    <th className="px-3 py-2 text-right font-normal">Last audit</th>
+                    <th className="px-3 py-2 text-right font-normal">Value</th>
+                    <th className="px-3 py-2 font-normal">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.trucks.length ? (
+                    d.trucks.map((t) => (
+                      <tr key={t.truck} className="border-b-[0.5px] border-[#27272A] last:border-0">
+                        <td className="px-3 py-2 text-[#71717B]">{t.truck}</td>
+                        <td className="px-3 py-2 text-right text-[#71717B]">{t.assignedTo ?? "Spare"}</td>
+                        <td className="px-3 py-2 text-right" style={{ color: toneColor(t.manifestTone) }}>
+                          {t.manifest}
+                        </td>
+                        <td className="px-3 py-2 text-right" style={{ color: t.auditStale ? AMBER : "#E4E4E7" }}>
+                          {t.lastAudit}
+                        </td>
+                        <td className="px-3 py-2 text-right text-[#71717B]">{compactMoney(t.value)}</td>
+                        <td className="px-3 py-2">
+                          <Pill tone={pillTone(t.statusTone)}>{t.status}</Pill>
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={6} className="px-3 py-4 text-[#71717B]">
+                        No trucks yet
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </DashboardPanel>
+            <p className="mt-2 font-sans text-[12px] uppercase leading-4 text-[#71717B]">
+              Showing {d.trucksShown} of {h.trucksTotal}
+              {d.averageTruckValue ? ` · about ${compactMoney(d.averageTruckValue)} of equipment per truck` : ""} · open a truck
+              for its manifest
+            </p>
+          </section>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-4 lg:gap-5">
-        <DashboardPanel className="flex min-h-0 flex-col p-4 sm:p-5 xl:col-span-1">
-          <DashboardPanelTitle icon="chart" title="Truck Readiness Overview" />
-          <ul className="mt-4 flex-1 list-none space-y-4">
-            {data.truckReadiness.length === 0 ? (
-              <li className="py-6 font-sans text-[12px] uppercase text-[#71717B]">
-                No trucks assigned
-              </li>
-            ) : (
-              data.truckReadiness.map((row) => (
-                <li key={`${row.truck}-${row.driver}`}>
-                  <p className="mb-2 font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
-                    {row.truck} — {row.driver}
-                  </p>
-                  <ReadinessBar percent={row.percent} tone={row.tone} />
-                </li>
-              ))
-            )}
-          </ul>
-        </DashboardPanel>
+          <section>
+            <SectionHead title="Equipment by category" href="/fleet/assets" action="View equipment" />
+            <DashboardPanel className="p-4">
+              {d.categories.length ? (
+                d.categories.map((c) => <CategoryBar key={c.name} {...c} />)
+              ) : (
+                <p className="font-sans text-[13px] uppercase text-[#71717B]">No equipment yet</p>
+              )}
+            </DashboardPanel>
+          </section>
 
-        <DashboardPanel className="flex min-h-0 flex-col p-4 sm:p-5">
-          <DashboardPanelTitle icon="lightning" title="Recent Movement Activity" />
-          <ul className="mt-4 flex-1 list-none space-y-0">
-            {data.recentMovement.map((row) => (
-              <li
-                key={row.id}
-                className="border-b-[0.5px] border-[#18181B] py-3 last:border-b-0"
-              >
-                <p className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
-                  {row.text}
+          <section>
+            <SectionHead title="Expiry clock · next 30 days" href="/fleet/calibration" action="View calibration" />
+            <div className="grid gap-5 sm:grid-cols-2">
+              <StatCard
+                title="Overdue"
+                icon={Clock01Icon}
+                value={e.overdue}
+                tone={e.overdue ? RED : undefined}
+                meta={e.overdueFirst ?? "Nothing overdue"}
+                href="/fleet/calibration"
+              />
+              <StatCard
+                title="Due in 7 days"
+                icon={Time04Icon}
+                value={e.due7}
+                tone={e.due7 ? AMBER : undefined}
+                meta="Calibrations"
+                href="/fleet/calibration"
+              />
+              <StatCard
+                title="Due in 8–30 days"
+                icon={Calendar03Icon}
+                value={e.due30}
+                tone={e.due30 ? AMBER : undefined}
+                meta="Calibrations"
+                href="/fleet/calibration"
+              />
+              <StatCard
+                title="Current"
+                icon={CheckmarkCircle02Icon}
+                value={e.current}
+                meta="Due after 30 days"
+                href="/fleet/calibration"
+              />
+            </div>
+          </section>
+        </div>
+
+        <div className="space-y-5">
+          <section>
+            <SectionHead title="Monthly truck audit" href="/fleet/inspections" action={toChase ? `Chase ${toChase} trucks` : "View audits"} />
+            <DashboardPanel className="space-y-3 p-4">
+              <p className="font-sans text-[20px] leading-7 text-[#E4E4E7]">
+                {d.audit.audited}/{d.audit.total}{" "}
+                <span className="text-[12px] uppercase text-[#71717B]">audited this month</span>
+              </p>
+              <AuditBlocks audited={d.audit.audited} total={d.audit.total} />
+              <Legend
+                items={[
+                  { color: GREEN, label: `${d.audit.audited} audited` },
+                  { color: AMBER, label: `${toChase} left` },
+                ]}
+              />
+            </DashboardPanel>
+          </section>
+
+          <section>
+            <SectionHead
+              title={`Unaccounted${h.unaccountedValue ? ` · ${money(h.unaccountedValue)}` : ""}`}
+              href="/fleet/unaccounted"
+              action="View all"
+            />
+            <DashboardPanel className="p-2">
+              {d.unaccounted.length ? (
+                d.unaccounted.map((u) => (
+                  <Link
+                    key={u.id}
+                    href="/fleet/unaccounted"
+                    className="flex items-center gap-3 rounded-md px-2 py-2 hover:bg-[#27272A]/40"
+                  >
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#09090B] ring-[0.5px] ring-inset ring-[#3F3F46] text-[#71717B]">
+                      <Icon icon={Search01Icon} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-sans text-[13px] uppercase leading-5 text-[#E4E4E7]">{u.label}</span>
+                      <span className="block truncate font-sans text-[12px] uppercase leading-4 text-[#71717B]">{u.meta}</span>
+                    </span>
+                    <Pill tone="red">{compactMoney(u.value)}</Pill>
+                  </Link>
+                ))
+              ) : (
+                <p className="px-2 py-2 font-sans text-[13px] uppercase leading-5 text-[#71717B]">
+                  Nothing unaccounted
                 </p>
-                <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
-                  {row.meta}
-                </p>
-                <p className="mt-0.5 font-sans text-[12px] uppercase text-[#6B6B6D]">
-                  {row.when}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </DashboardPanel>
-
-        <DashboardPanel className="flex min-h-0 flex-col p-4 sm:p-5">
-          <DashboardPanelTitle icon="clipboard" title="Low Inventory / Consumables" />
-          <ul className="mt-4 flex-1 list-none space-y-0">
-            {data.lowInventory.map((row) => (
-              <li
-                key={row.id}
-                className="flex items-start justify-between gap-3 border-b-[0.5px] border-[#18181B] py-3 last:border-b-0"
-              >
-                <div className="min-w-0">
-                  <p className="truncate font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
-                    {row.name}
-                  </p>
-                  <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
-                    {row.location}
-                  </p>
-                </div>
-                <DashboardBadge variant={fleetBadgeTone(row.tone)}>
-                  {row.stockLabel}
-                </DashboardBadge>
-              </li>
-            ))}
-          </ul>
-        </DashboardPanel>
-
-        <DashboardPanel className="flex min-h-0 flex-col p-4 sm:p-5">
-          <DashboardPanelTitle icon="cycle" title="Asset Health Overview" />
-          <ul className="mt-4 flex-1 list-none space-y-0">
-            {data.assetHealth.map((row) => (
-              <li
-                key={row.id}
-                className="flex items-center justify-between gap-3 border-b-[0.5px] border-[#18181B] py-3 last:border-b-0"
-              >
-                <div className="min-w-0">
-                  <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
-                    {row.label}
-                  </p>
-                  <p className="mt-1 font-sans text-[18px] font-[590] tabular-nums text-[#E4E4E7]">
-                    {row.value}
-                  </p>
-                </div>
-                <DashboardBadge variant={fleetBadgeTone(row.tone)}>
-                  {row.badge}
-                </DashboardBadge>
-              </li>
-            ))}
-          </ul>
-        </DashboardPanel>
+              )}
+            </DashboardPanel>
+            <p className="mt-2 font-sans text-[12px] uppercase leading-4 text-[#71717B]">
+              Missing items are charged after the locate window
+            </p>
+          </section>
+        </div>
       </div>
     </div>
   );

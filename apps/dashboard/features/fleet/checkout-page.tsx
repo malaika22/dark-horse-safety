@@ -296,7 +296,7 @@ function Card({ row, late, children }: { row: FleetAsset; late?: number; childre
           <p className="font-sans text-[13px] font-semibold uppercase text-[#E4E4E7]">{row.assetLabel}</p>
           <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.assetCode}</p>
         </div>
-        <DashboardBadge variant={fleetBadgeTone(late ? "danger" : row.status === "CHECKED_OUT" ? "warning" : "success")}>
+        <DashboardBadge pill variant={fleetBadgeTone(late ? "danger" : row.status === "CHECKED_OUT" ? "warning" : "success")}>
           {late ? "OVERDUE" : row.statusLabel}
         </DashboardBadge>
       </div>

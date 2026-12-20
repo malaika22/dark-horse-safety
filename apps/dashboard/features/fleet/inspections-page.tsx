@@ -217,7 +217,7 @@ export function InspectionsPage() {
         id: "result",
         header: "Result",
         cell: (row) => (
-          <DashboardBadge variant={fleetBadgeTone(row.resultTone)}>
+          <DashboardBadge pill variant={fleetBadgeTone(row.resultTone)}>
             {row.resultLabel}
           </DashboardBadge>
         ),
@@ -226,7 +226,7 @@ export function InspectionsPage() {
         id: "status",
         header: "Status",
         cell: (row) => (
-          <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>
+          <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>
             {row.statusLabel}
           </DashboardBadge>
         ),

@@ -101,7 +101,7 @@ export function LocationsPage() {
             <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">{row.assets ?? 0}</span>
             <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">{row.lastAudit ?? "—"}</span>
             <div className="flex items-center justify-between">
-              <DashboardBadge variant={row.status === "ACTIVE" ? "success" : "neutral"}>{row.cardStatus?.replace("_", " ") ?? row.status}</DashboardBadge>
+              <DashboardBadge pill variant={row.status === "ACTIVE" ? "success" : "neutral"}>{row.cardStatus?.replace("_", " ") ?? row.status}</DashboardBadge>
               <DashboardRowActionMenu
                 items={[
                   { id: "open", label: "Open Location", onSelect: () => router.push(`/fleet/trucks/locations/${row.slug ?? row.id}`) },

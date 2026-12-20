@@ -115,28 +115,28 @@ export function AssetsPage() {
       {
         id: "asset",
         header: "Asset",
-        className: "min-w-[220px]",
+        className: "min-w-[180px] max-w-[260px]",
         cell: (row) => (
-          <div>
-            <div className="text-[#E4E4E7]">{row.assetLabel}</div>
-            <div className="text-[12px] text-[#71717B]">{row.assetCode}</div>
+          <div className="min-w-0">
+            <div className="truncate text-[#E4E4E7]" title={row.assetLabel}>{row.assetLabel}</div>
+            <div className="text-[12px] text-[#E4E4E7] underline underline-offset-2">{row.assetCode}</div>
           </div>
         ),
       },
-      { id: "type", header: "Equipment type", cell: (row) => row.equipmentType },
-      { id: "truck", header: "Parent truck", cell: (row) => row.parentTruck ?? "—" },
-      { id: "location", header: "Location", cell: (row) => row.location ?? "—" },
+      { id: "type", header: "Equipment type", className: "min-w-[110px] max-w-[150px]", cell: (row) => <span className="block truncate" title={row.equipmentType ?? undefined}>{row.equipmentType}</span> },
+      { id: "truck", header: "Parent truck", className: "min-w-[90px] max-w-[110px]", cell: (row) => <span className="block truncate" title={row.parentTruck ?? undefined}>{row.parentTruck ?? "—"}</span> },
+      { id: "location", header: "Location", className: "min-w-[90px] max-w-[130px]", cell: (row) => <span className="block truncate" title={row.location ?? undefined}>{row.location ?? "—"}</span> },
       {
         id: "readiness",
         header: "Readiness",
-        className: "min-w-[140px]",
+        className: "min-w-[90px]",
         cell: (row) =>
           row.readiness == null ? (
             <span className="text-[12px] uppercase text-[#71717B]">Excluded</span>
           ) : (
-            <div className="flex items-center gap-2">
-              <span className="w-8 text-[#E4E4E7]">{row.readiness}%</span>
-              <span className="h-1.5 w-16 overflow-hidden rounded-full bg-[#18181B]">
+            <div className="flex flex-col gap-1">
+              <span className="text-[#E4E4E7]">{row.readiness}%</span>
+              <span className="h-1 w-16 overflow-hidden rounded-full bg-[#18181B]">
                 <span className={`block h-full ${barColor(row.readiness)}`} style={{ width: `${row.readiness}%` }} />
               </span>
             </div>
@@ -145,17 +145,17 @@ export function AssetsPage() {
       {
         id: "cal",
         header: "Calibration",
-        cell: (row) => <DashboardBadge variant={fleetBadgeTone(row.calibrationTone || "neutral")}>{row.calibration}</DashboardBadge>,
+        cell: (row) => <DashboardBadge pill variant={fleetBadgeTone(row.calibrationTone || "neutral")}>{row.calibration}</DashboardBadge>,
       },
       {
         id: "repair",
         header: "Repair",
-        cell: (row) => <DashboardBadge variant={fleetBadgeTone(row.repairTone || "neutral")}>{row.repair}</DashboardBadge>,
+        cell: (row) => <DashboardBadge pill variant={fleetBadgeTone(row.repairTone || "neutral")}>{row.repair}</DashboardBadge>,
       },
       {
         id: "status",
         header: "Status",
-        cell: (row) => <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>,
+        cell: (row) => <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>,
       },
       {
         id: "actions",

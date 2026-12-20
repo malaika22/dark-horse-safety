@@ -121,13 +121,13 @@ export function RepairDetailPage({ code }: { code: string }) {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="font-sans text-[16px] uppercase text-[#E4E4E7]">{repair.code} · {repair.assetLabel}</h2>
-              <DashboardBadge variant={fleetBadgeTone(repair.priorityTone)}>{repair.priorityLabel}</DashboardBadge>
+              <DashboardBadge pill variant={fleetBadgeTone(repair.priorityTone)}>{repair.priorityLabel}</DashboardBadge>
             </div>
             <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
               {[repair.parentTruck, repair.reportedBy ? `Reported by ${repair.reportedBy}` : null, repair.dateLabel].filter(Boolean).join(" · ")}
             </p>
           </div>
-          <DashboardBadge variant={fleetBadgeTone(repair.statusTone)}>{repair.statusLabel}</DashboardBadge>
+          <DashboardBadge pill variant={fleetBadgeTone(repair.statusTone)}>{repair.statusLabel}</DashboardBadge>
         </div>
       </section>
 
