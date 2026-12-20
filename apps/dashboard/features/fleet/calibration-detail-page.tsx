@@ -88,9 +88,8 @@ export function CalibrationDetailPage({ code }: { code: string }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="font-sans text-[12px] uppercase text-[#71717B]">Fleet & Assets / Calibration / {row.code}</p>
-          <h1 className="mt-1 font-sans text-[22px] text-[#E4E4E7]">{row.code} · {row.assetLabel}</h1>
+        <div className="min-w-0 flex-1 basis-[360px]">
+          <h1 className="truncate font-sans text-[22px] uppercase leading-7 text-[#E4E4E7]" title={`${row.code} · ${row.assetLabel}`}>{row.code} · {row.assetLabel}</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <DashboardToolbarButton
