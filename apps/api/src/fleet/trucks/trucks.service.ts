@@ -117,15 +117,55 @@ export class TrucksService {
       ),
     );
     if (base.data.card.kind === 'TRUCK') base.data.card.readiness = weighted;
+    const register = await this.registerSummary(base.data.card.name);
     return {
       data: {
         ...base.data,
+        register,
         documents: profile.documents,
         inventory: profile.inventory,
         audit: profile.audit,
         movements: profile.movements,
         breakdown: { ...base.data.breakdown, inventory, weighted },
       },
+    };
+  }
+
+  /**
+   * From the client's supplement (v7.11): the truck register summary (the last truck inventory as the client tallied it)
+   * and the latest company vehicle inspection.
+   */
+  private async registerSummary(truck: string) {
+    const [[row], [vehicle]] = await Promise.all([
+      this.prisma.$queryRaw<Array<{ p: Record<string, string> }>>`
+        SELECT payload AS p FROM "HandoffRecord"
+        WHERE dataset = 'supp_register_truck_summary' AND upper(payload->>'asset_number') = upper(${truck})
+        LIMIT 1`,
+      this.prisma.$queryRaw<Array<{ p: Record<string, string> }>>`
+        SELECT payload AS p FROM "HandoffRecord"
+        WHERE dataset = 'supp_vehicle_inspections' AND upper(payload->>'asset_number') = upper(${truck})
+        ORDER BY payload->>'submission_date' DESC LIMIT 1`,
+    ]);
+    if (!row && !vehicle) return null;
+    const value = (key: string) => (row?.p[key] ?? '').toString().trim();
+    const count = (key: string) => (value(key) === '' ? null : Number(value(key)) || 0);
+    const inspected = (key: string) => (vehicle?.p[key] ?? '').toString().trim() || null;
+    return {
+      vehicleInspection: inspected('submission_date'),
+      vehicleMileage: inspected('current_mileage'),
+      lastOilChange: inspected('last_oil_change_date') ?? inspected('last_oil_change_raw'),
+      registrationCurrent: inspected('inspection_registration_current'),
+      maintenanceDone: inspected('scheduled_maintenance_performed'),
+      serviceRecalls: inspected('service_recalls'),
+      lastInventory: value('Last Inventory').slice(0, 10) || null,
+      submittedBy: value('Submitted By') || null,
+      mileage: count('Mileage'),
+      assetsConfirmed: count('Assets Confirmed on Truck'),
+      assetsUnconfirmed: count('Assets Last Seen Here, Unconfirmed'),
+      inventoriesThisYear: count('Inventories This Year'),
+      missingEquipment: value('Missing Equipment?') || null,
+      outOfService: count('Out of Service / Needs Service'),
+      openRepair: value('Open Repair Request?') || null,
     };
   }
 
