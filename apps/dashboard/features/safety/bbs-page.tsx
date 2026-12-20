@@ -102,11 +102,11 @@ export function BbsPage() {
       </div>
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>
-          <DashboardStatCell title="THIS WEEK" value={String(summary.thisWeek)} meta={summary.thisWeekMeta} />
-          <DashboardStatCell title="SAFE" value={String(summary.safe)} meta={summary.safeMeta} />
-          <DashboardStatCell title="AT-RISK" value={String(summary.atRisk)} meta={summary.atRiskMeta} />
-          <DashboardStatCell title="RETRAINS OPEN" value={String(summary.retrains)} meta={summary.retrainsMeta} />
-          <DashboardStatCell title="CLOSED" value={String(summary.closed)} meta={summary.closedMeta} />
+          <DashboardStatCell icon="document" title="THIS WEEK" value={String(summary.thisWeek)} meta={summary.thisWeekMeta} />
+          <DashboardStatCell icon="time" title="SAFE" value={String(summary.safe)} meta={summary.safeMeta} />
+          <DashboardStatCell icon="alert" title="AT-RISK" value={String(summary.atRisk)} meta={summary.atRiskMeta} />
+          <DashboardStatCell icon="folder" title="RETRAINS OPEN" value={String(summary.retrains)} meta={summary.retrainsMeta} />
+          <DashboardStatCell icon="lightning" title="CLOSED" value={String(summary.closed)} meta={summary.closedMeta} />
         </DashboardStatRow>
       </DashboardStatGrid>
       <div className="flex flex-wrap items-center gap-2">
@@ -132,7 +132,7 @@ export function BbsPage() {
                 <p className="text-xs text-[#71717B]">{row.technician} · {row.date}</p>
                 <p className="text-xs uppercase text-[#C8C8C8]">{row.well}</p>
               </div>
-              <DashboardBadge variant={row.atRisk ? "warning" : "success"}>{row.status}</DashboardBadge>
+              <DashboardBadge pill variant={row.atRisk ? "warning" : "success"}>{row.status}</DashboardBadge>
             </div>
             <div className="mt-4 grid grid-cols-3 gap-2 text-[12px] uppercase">
               <div><p className="text-[#71717B]">Behavior</p><p className="text-white">{row.behavior}</p></div>

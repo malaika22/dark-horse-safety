@@ -5,6 +5,8 @@ import { Dialog, DialogContent } from "@dark-horse-safety/ui";
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type AccessRole, type AccessRoleInput } from "@/lib/settings-api";
 import { AccessSectionLinks, fieldClass, labelClass, SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
+import { FlashIcon } from "@hugeicons/core-free-icons";
+import { Icon } from "@/features/dashboard/cockpit-ui";
 
 const blank = (): AccessRoleInput => ({
   name: "",
@@ -105,7 +107,7 @@ export function AccessRolesPage() {
       {editing || creating ? (
         <Dialog open onOpenChange={(open) => !open && (setEditing(null), setCreating(false))}>
           <DialogContent label={editing ? "Edit role" : "New role"} className="max-w-lg rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-5">
-            <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">{editing ? "Edit role" : "New role"}</p>
+            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>{editing ? "Edit role" : "New role"}</h3>
             <div className="mt-4 grid gap-3">
               <label className={labelClass}>Name<input className={`${fieldClass} mt-1`} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
               <label className={labelClass}>Description<input className={`${fieldClass} mt-1`} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>

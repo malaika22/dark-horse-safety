@@ -189,6 +189,7 @@ export function AdditionalFormRequestsPage() {
       {
         id: "cust",
         header: "Customer",
+        className: "min-w-[110px] max-w-[150px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.customerName}
@@ -207,6 +208,7 @@ export function AdditionalFormRequestsPage() {
       {
         id: "form",
         header: "Form Requested",
+        className: "min-w-[100px] max-w-[130px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.formRequested}
@@ -216,6 +218,7 @@ export function AdditionalFormRequestsPage() {
       {
         id: "reason",
         header: "Reason",
+        className: "min-w-[100px] max-w-[130px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.reasonShort}

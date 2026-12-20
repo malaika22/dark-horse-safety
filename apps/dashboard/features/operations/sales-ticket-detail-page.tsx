@@ -16,6 +16,8 @@ import {
   useSetHeaderBreadcrumb,
 } from "@/features/app-shell/header-actions-context";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
+import { FlashIcon } from "@hugeicons/core-free-icons";
+import { Icon } from "@/features/dashboard/cockpit-ui";
 import {
   AdjustRateModal,
   ReturnTicketForCorrectionModal,
@@ -42,13 +44,16 @@ function Card({
   return (
     <section
       className={cn(
-        "rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] p-4",
+        "rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4",
         className,
       )}
     >
       {title ? (
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
+          <h2 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]">
+            <span className="flex size-6 items-center justify-center rounded-md bg-[#27272A] text-[#E4E4E7]">
+              <Icon icon={FlashIcon} size={14} />
+            </span>
             {title}
           </h2>
           {right}
@@ -59,13 +64,13 @@ function Card({
   );
 }
 
-function Field({ label, value }: { label: string; value: React.ReactNode }) {
+function Field({ label, value, boxed = false }: { label: string; value: React.ReactNode; boxed?: boolean }) {
   return (
     <div className="min-w-0">
       <p className="font-sans text-[12px] uppercase tracking-[0.04em] text-[#71717B]">
         {label}
       </p>
-      <p className="mt-1 font-sans text-[13px] uppercase text-[#E4E4E7]">
+      <p className={cn("font-sans uppercase text-[#E4E4E7]", boxed ? "mt-1.5 truncate rounded-md bg-[#27272A] px-2.5 py-1.5 text-[12px]" : "mt-1 text-[13px]")}>
         {value ?? "—"}
       </p>
     </div>
@@ -86,18 +91,14 @@ function Stepper({ steps, current }: { steps: string[]; current?: string | null 
           <div key={step} className="flex items-center gap-1">
             <span
               className={cn(
-                "rounded-full px-2.5 py-1 font-sans text-[12px] uppercase",
-                active
-                  ? "bg-[#E4E4E7] text-[#09090B]"
-                  : done
-                    ? "bg-[#18181B] text-[#71717B]"
-                    : "border-[0.5px] border-[#18181B] text-[#3F3F46]",
+                "px-1.5 font-sans text-[11px] uppercase",
+                active ? "text-[#E4E4E7]" : done ? "text-[#A1A1AA]" : "text-[#52525C]",
               )}
             >
               {step.replace(/_/g, " ")}
             </span>
             {i < steps.length - 1 ? (
-              <span className="text-[#27272A]">›</span>
+              <span className="text-[#52525C]">›</span>
             ) : null}
           </div>
         );
@@ -233,46 +234,54 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
       {detail ? (
         <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
           <div>
-            <Link
-              href="/operations/sales-tickets"
-              className="font-sans text-[12px] uppercase text-[#71717B] hover:text-[#E4E4E7]"
-            >
-              ← Review Queue
-            </Link>
-            <div className="mt-3">
-              <Stepper steps={stepper} current={detail.workflowStep} />
-            </div>
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <h1 className="font-sans text-[22px] font-[590] uppercase text-[#E4E4E7]">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="font-sans text-[22px] uppercase leading-7 text-[#E4E4E7]">
                 Sales Ticket Detail
               </h1>
               {detail.billingFlag ? (
-                <span className="rounded-md bg-[#3A1C1C] px-2.5 py-1 font-sans text-[12px] uppercase text-[#E86A6A]">
+                <span className="rounded-full bg-[#460809] px-2 py-0.5 font-sans text-[12px] uppercase text-[#FF6467]">
                   {detail.billingFlag}
                 </span>
               ) : null}
             </div>
-            <p className="mt-2 font-sans text-[13px] uppercase text-[#71717B]">
-              {d?.summary?.ticketId ?? detail.code} ·{" "}
-              {d?.summary?.customer ?? detail.customerName} ·{" "}
-              {d?.summary?.location ?? detail.locationLabel} ·{" "}
-              {d?.summary?.date ?? detail.jobDateLabel}
-            </p>
+            <Link
+              href="/operations/sales-tickets"
+              className="mt-2 inline-block font-sans text-[12px] uppercase text-[#71717B] hover:text-[#E4E4E7]"
+            >
+              ← Sales Tickets
+            </Link>
           </div>
+
+          <section className="space-y-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-5">
+            <Stepper steps={stepper} current={detail.workflowStep} />
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-sans text-[20px] uppercase leading-7 text-[#E4E4E7]">
+                {d?.summary?.ticketId ?? detail.code}
+              </p>
+              {detail.billingFlag ? (
+                <span className="rounded-full bg-[#460809] px-2 py-0.5 font-sans text-[12px] uppercase text-[#FF6467]">
+                  {detail.billingFlag}
+                </span>
+              ) : null}
+            </div>
+            <p className="font-sans text-[13px] uppercase text-[#71717B]">
+              {[d?.summary?.customer ?? detail.customerName, d?.summary?.location ?? detail.locationLabel, d?.summary?.date ?? detail.jobDateLabel].filter((x) => x && String(x).trim() && x !== "-").join(" · ")}
+            </p>
+          </section>
 
           <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
             <div className="space-y-4">
               <Card title="Company Details">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label="Company Name" value={d?.company?.name} />
+                <div className="grid gap-4 border-t-[0.5px] border-[#27272A] pt-4 sm:grid-cols-3">
+                  <Field boxed label="Company Name" value={d?.company?.name} />
                   <Field
                     label="Account Owner"
                     value={d?.company?.accountOwner}
                   />
-                  <Field label="Status" value={d?.company?.status} />
-                  <Field label="Phone" value={d?.company?.phone} />
-                  <Field label="Email" value={d?.company?.email} />
-                  <Field label="Industry" value={d?.company?.industry} />
+                  <Field boxed label="Status" value={d?.company?.status} />
+                  <Field boxed label="Phone" value={d?.company?.phone} />
+                  <Field boxed label="Email" value={d?.company?.email} />
+                  <Field boxed label="Industry" value={d?.company?.industry} />
                   <Field
                     label="Billing Address"
                     value={formatAddress(d?.company?.billingAddress)}

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { DashboardPanel, DashboardToolbarButton, rowLinkProps } from "@dark-horse-safety/ui";
+import { Alert02Icon, Calendar03Icon, Cancel01Icon, Certificate01Icon, CheckListIcon, Clock01Icon, EyeIcon, FileUnknownIcon, FileValidationIcon, Search01Icon, Shield01Icon } from "@hugeicons/core-free-icons";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type SafetyDashboard } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
@@ -35,14 +36,20 @@ export function SafetyDashboardPage() {
     safetyRecordsApi.dashboard().then((res) => setData(res.data)).catch((error) => toastApiError(error));
   }, []);
 
+  const [syncedAt] = React.useState(() => new Date());
   useSetHeaderActions(
-    <div className="flex flex-wrap items-center gap-2">
-      <DashboardToolbarButton onClick={() => setLogOpen(true)}>Log incident</DashboardToolbarButton>
-      <DashboardToolbarButton variant="primary" onClick={() => router.push("/safety/permits")}>
-        Review permits
-      </DashboardToolbarButton>
-    </div>,
-    [router],
+    <>
+      <span className="order-0 hidden whitespace-nowrap font-sans text-[13px] uppercase leading-5 text-[#E4E4E7] md:inline">
+        Last synced {syncedAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
+      </span>
+      <div className="order-2 flex gap-2">
+        <DashboardToolbarButton onClick={() => setLogOpen(true)}>Log incident</DashboardToolbarButton>
+        <DashboardToolbarButton variant="primary" onClick={() => router.push("/safety/permits")}>
+          Review permits
+        </DashboardToolbarButton>
+      </div>
+    </>,
+    [router, syncedAt],
   );
 
   if (!data) {
@@ -94,13 +101,13 @@ export function SafetyDashboardPage() {
       <section>
         <SectionHead title="Recordable safety record" href="/safety/incidents" action="View incidents" />
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard title="Days since last recordable" value={record.daysSince ?? "—"} tone={AMBER} meta={`Since ${record.since}`} />
+          <StatCard icon={Calendar03Icon} title="Days since last recordable" value={record.daysSince ?? "—"} tone={AMBER} meta={`Since ${record.since}`} />
           <div onMouseEnter={() => setFormula("trir")} onMouseLeave={() => setFormula(null)}>
-            <StatCard title="TRIR" value={record.trir} meta={`${record.recordables} recordables · ${record.hours} · 12 mo`} />
+            <StatCard icon={Shield01Icon} title="TRIR" value={record.trir} meta={`${record.recordables} recordables · ${record.hours} · 12 mo`} />
           </div>
-          <StatCard title="Recordables YTD" value={record.recordables} meta={`Of ${incidents.logged} incidents logged`} />
+          <StatCard icon={Alert02Icon} title="Recordables YTD" value={record.recordables} meta={`Of ${incidents.logged} incidents logged`} />
           <div onMouseEnter={() => setFormula("dart")} onMouseLeave={() => setFormula(null)}>
-            <StatCard title="DART" value={record.dart} meta={`${record.dartCases} DART cases · ${record.hours} · 12 mo`} />
+            <StatCard icon={Search01Icon} title="DART" value={record.dart} meta={`${record.dartCases} DART cases · ${record.hours} · 12 mo`} />
           </div>
         </div>
         {formula ? (
@@ -128,10 +135,10 @@ export function SafetyDashboardPage() {
       <section>
         <SectionHead title="Leading indicators · what prevents the next one" href="/safety/bbs" action="View BBS" />
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard title="BBS submitted" value={leading.bbs} tone={AMBER} meta={bbsMissing != null ? `${bbsMissing} techs missing this cycle` : undefined} href="/safety/bbs" />
-          <StatCard title="Inspections" value={leading.inspections} tone={leadTone(leading.inspections)} meta="Completion this cycle" href="/fleet/inspections" />
-          <StatCard title="Training enrolled" value={leading.training} tone={GREEN} href="/hr/training" />
-          <StatCard title="JSA rejected" value={leading.jsaRejected} tone={AMBER} meta="Quality issue this cycle" href="/safety/permits" />
+          <StatCard icon={EyeIcon} title="BBS submitted" value={leading.bbs} tone={AMBER} meta={bbsMissing != null ? `${bbsMissing} techs missing this cycle` : undefined} href="/safety/bbs" />
+          <StatCard icon={CheckListIcon} title="Inspections" value={leading.inspections} tone={leadTone(leading.inspections)} meta="Completion this cycle" href="/fleet/inspections" />
+          <StatCard icon={Certificate01Icon} title="Training enrolled" value={leading.training} tone={GREEN} href="/hr/training" />
+          <StatCard icon={Cancel01Icon} title="JSA rejected" value={leading.jsaRejected} tone={AMBER} meta="Quality issue this cycle" href="/safety/permits" />
         </div>
       </section>
 
@@ -181,7 +188,7 @@ export function SafetyDashboardPage() {
                   <td className="px-4 py-2.5 text-[#E4E4E7]">{a.id}</td>
                   <td className="px-4 py-2.5 text-[#E4E4E7]">{a.description}</td>
                   <td className="px-4 py-2.5 text-[#E4E4E7]">{a.source}</td>
-                  <td className="px-4 py-2.5 text-[#E4E4E7]">{a.owner}</td>
+                  <td className="whitespace-nowrap px-4 py-2.5 text-[#E4E4E7]">{a.owner}</td>
                   <td className="px-4 py-2.5 text-[#E4E4E7]">{a.due}</td>
                   <td className="px-4 py-2.5" style={{ color: a.overdue && a.overdue !== "—" ? RED : "#71717B" }}>{a.overdue || "—"}</td>
                   <td className="px-4 py-2.5"><Pill tone={statusTone(a.status)}>{a.status}</Pill></td>
@@ -199,10 +206,10 @@ export function SafetyDashboardPage() {
       <section>
         <SectionHead title="Compliance documents · cycle" href="/safety/compliance-documents" action="View documents" />
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard title="Submitted" value={documents.submitted.split(" ")[0]} tone={GREEN} meta={documents.submitted.split(" ").slice(1).join(" ")} href="/safety/compliance-documents" />
-          <StatCard title="Missing" value={documents.missing} tone={RED} meta="Block payroll" href="/safety/compliance-documents" />
-          <StatCard title="Expiring" value={documents.expiring} tone={AMBER} meta="Calibration and permits" href="/safety/compliance-documents" />
-          <StatCard title="WO mismatch" value={documents.mismatch} meta="Wrong work order reference" href="/safety/compliance-documents" />
+          <StatCard icon={FileValidationIcon} title="Submitted" value={documents.submitted.split(" ")[0]} tone={GREEN} meta={documents.submitted.split(" ").slice(1).join(" ")} href="/safety/compliance-documents" />
+          <StatCard icon={Alert02Icon} title="Missing" value={documents.missing} tone={RED} meta="Block payroll" href="/safety/compliance-documents" />
+          <StatCard icon={Clock01Icon} title="Expiring" value={documents.expiring} tone={AMBER} meta="Calibration and permits" href="/safety/compliance-documents" />
+          <StatCard icon={FileUnknownIcon} title="WO mismatch" value={documents.mismatch} meta="Wrong work order reference" href="/safety/compliance-documents" />
         </div>
       </section>
 

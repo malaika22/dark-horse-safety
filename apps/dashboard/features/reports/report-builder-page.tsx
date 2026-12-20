@@ -39,18 +39,21 @@ export function ReportBuilderPage() {
       <p className="font-sans text-[13px] uppercase text-[#71717B]">Phase 1 · start from an existing report and adjust it</p>
       <ol className="flex flex-wrap gap-2 text-[12px] uppercase">
         {["Base report", "Columns", "Filters", "Name & access", "Review"].map((label, index) => (
-          <li key={label} className={`rounded-full px-3 py-1 ${step === index + 1 ? "bg-white text-black" : step > index + 1 ? "bg-[#17301E] text-[#CDE8D2]" : "bg-[#18181B] text-[#71717B]"}`}>{index + 1} {label}</li>
+          <li key={label} className={`flex items-center gap-2 rounded-full border-[0.5px] py-1 pl-1 pr-3 ${step === index + 1 ? "border-white text-white" : "border-[#27272A] text-[#71717B]"}`}><span className={`flex size-5 items-center justify-center rounded-full text-[11px] ${step === index + 1 ? "bg-white text-black" : step > index + 1 ? "bg-[#032E15] text-[#05DF72]" : "bg-[#27272A] text-[#A1A1AA]"}`}>{index + 1}</span>{label}</li>
         ))}
       </ol>
       {step === 1 ? (
+        <div className="rounded-xl border-[0.5px] border-[#27272A] bg-[#18181B] p-4">
+        <p className="mb-3 text-[13px] uppercase text-[#E4E4E7]">Start from an existing report and customize it</p>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {BASES.map(([id, title, meta]) => (
-            <button key={id} type="button" onClick={() => setBase(id)} className={`rounded-lg border-[0.5px] p-3 text-left ${base === id ? "border-white" : "border-[#18181B]"}`}>
-              <p className="text-sm text-white">{title}</p>
+            <button key={id} type="button" onClick={() => setBase(id)} className={`rounded-lg border-[0.5px] p-3 text-left ${base === id ? "border-white" : "border-transparent"}`}>
+              <p className="text-[13px] uppercase text-white">{title}</p>
               <p className="text-[12px] uppercase text-[#71717B]">{id} · {meta}</p>
-              {base === id ? <p className="mt-2 text-[12px] uppercase text-[#7DCEA0]">Selected</p> : null}
+              {base === id ? <span className="mt-2 inline-block rounded-full bg-[#032E15] px-2 py-0.5 text-[11px] uppercase text-[#05DF72]">Selected</span> : null}
             </button>
           ))}
+        </div>
         </div>
       ) : null}
       {step === 2 ? (
@@ -106,7 +109,7 @@ export function ReportBuilderPage() {
           <p className="text-[12px] uppercase text-[#71717B]">Base · {base} · columns · {columns.join(", ")} · filters · crew is {crew} · location is {location} · name · {name} · {access}</p>
         </div>
       ) : null}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between rounded-xl border-[0.5px] border-[#27272A] bg-[#18181B] p-3">
         <DashboardToolbarButton onClick={() => (step === 1 ? router.push("/reports") : setStep(step - 1))}>{step === 1 ? "Cancel" : "Back"}</DashboardToolbarButton>
         <span className="text-[12px] uppercase text-[#71717B]">Step {step} of 5</span>
         {step < 5 ? <DashboardToolbarButton variant="primary" onClick={() => setStep(step + 1)}>Next</DashboardToolbarButton> : <DashboardToolbarButton variant="primary" onClick={save}>Save report</DashboardToolbarButton>}

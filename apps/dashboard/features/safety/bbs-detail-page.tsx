@@ -6,6 +6,8 @@ import { DashboardBadge, DashboardMenuPopover, DashboardPanel, DashboardSelectFi
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useStaffNames } from "@/lib/use-staff-names";
 import { safetyRecordsApi, type BbsRecord } from "@/lib/safety-records-api";
+import { FlashIcon } from "@hugeicons/core-free-icons";
+import { Icon } from "@/features/dashboard/cockpit-ui";
 import { toastApiError } from "@/lib/toast";
 
 function resultTone(result: string): DashboardBadgeVariant {
@@ -67,8 +69,8 @@ export function BbsDetailPage() {
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
         <div className="flex items-center gap-2">
-          <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">{row.id}</h1>
-          <DashboardBadge variant={row.atRisk ? "warning" : "success"}>{row.status}</DashboardBadge>
+          <h1 className="font-sans text-[22px] uppercase leading-7 text-[#E4E4E7]">{row.id}</h1>
+          <DashboardBadge pill variant={row.atRisk ? "warning" : "success"}>{row.status}</DashboardBadge>
         </div>
         <p className="text-xs uppercase tracking-wide text-[#71717B]">Observed technician {row.technician} · {row.truck}<br />Observer {row.observer} · {row.date} · {row.well}</p>
       </div>
@@ -81,8 +83,8 @@ export function BbsDetailPage() {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <DashboardPanel className="p-4">
           <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-xs uppercase text-white">Scorecard · {row.items} items</h3>
-            <DashboardBadge variant="warning">{row.behavior}</DashboardBadge>
+            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Scorecard · {row.items} items</h3>
+            <DashboardBadge pill variant="warning">{row.behavior}</DashboardBadge>
           </div>
           <p className="mb-3 text-[12px] uppercase text-[#71717B]">Behaviour category · {row.behavior}. Derived automatically from the at-risk items.</p>
           {row.scorecard.map((group) => (
@@ -90,8 +92,8 @@ export function BbsDetailPage() {
               <p className="mb-1 text-[12px] uppercase text-[#C8C8C8]">{group.group}</p>
               {group.rows.map((item) => (
                 <div key={item.label} className="flex items-center justify-between border-b-[0.5px] border-[#18181B] py-2">
-                  <span className="text-sm text-white">{item.label}</span>
-                  <DashboardBadge variant={resultTone(item.result)}>{item.result}</DashboardBadge>
+                  <span className="text-[12px] uppercase text-[#E4E4E7]">{item.label}</span>
+                  <DashboardBadge pill variant={resultTone(item.result)}>{item.result}</DashboardBadge>
                 </div>
               ))}
             </div>
@@ -99,7 +101,7 @@ export function BbsDetailPage() {
         </DashboardPanel>
         <div className="space-y-4">
           <DashboardPanel className="space-y-3 p-4">
-            <h3 className="text-xs uppercase text-white">Follow-up</h3>
+            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Follow-up</h3>
             <div className="flex flex-wrap gap-2">
               {(["COACHING", "RETRAIN", "WORK ORDER", "NONE"] as const).map((type) => (
                 <button key={type} type="button" onClick={() => follow(type)} className={`rounded-md px-2 py-1 text-[12px] uppercase ${row.follow.type === type ? "bg-white text-black" : "bg-[#18181B] text-white"}`}>{type}</button>
@@ -107,20 +109,20 @@ export function BbsDetailPage() {
             </div>
             <DashboardSelectField label="ASSIGNED TO" value={row.follow.assignedTo} onChange={(event) => setRow({ ...row, follow: { ...row.follow, assignedTo: event.target.value } })} options={[...new Set([row.follow.assignedTo, ...staff].filter(Boolean))].map((name) => ({ value: name, label: name }))} />
             <p className="text-[12px] uppercase text-[#71717B]">Due date</p>
-            <p className="text-sm text-white">{row.follow.dueDate}</p>
+            <p className="text-[12px] uppercase text-[#E4E4E7]">{row.follow.dueDate}</p>
             <div className="rounded-md border-[0.5px] border-[#2F5A38] bg-[#17301E] p-3 text-xs uppercase text-[#CDE8D2]">{row.follow.note}</div>
           </DashboardPanel>
           <DashboardPanel className="space-y-2 p-4">
-            <h3 className="text-xs uppercase text-white">Linked records</h3>
+            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Linked records</h3>
             {row.linked.length === 0 ? <p className="text-sm text-[#71717B]">None yet</p> : row.linked.map((item) => (
-              <div key={item.label} className="flex justify-between gap-2"><div><p className="text-sm text-white">{item.label}</p><p className="text-xs text-[#71717B]">{item.meta}</p></div><DashboardBadge variant={item.badge === "OPEN" ? "warning" : "operations"}>{item.badge}</DashboardBadge></div>
+              <div key={item.label} className="flex justify-between gap-2"><div><p className="text-[12px] uppercase text-[#E4E4E7]">{item.label}</p><p className="text-[12px] uppercase text-[#71717B]">{item.meta}</p></div><DashboardBadge pill variant={item.badge === "OPEN" ? "warning" : "operations"}>{item.badge}</DashboardBadge></div>
             ))}
           </DashboardPanel>
           <DashboardPanel className="space-y-2 p-4">
-            <h3 className="text-xs uppercase text-white">Photos · GPS · comments</h3>
-            {row.photos.map((item) => <div key={item.url || item.name}>{item.url ? <img src={item.url} alt={item.name} className="mb-2 h-32 w-full rounded-md object-cover" /> : null}<p className="text-sm text-white">{item.name}</p><p className="text-xs text-[#71717B]">{item.meta}</p></div>)}
-            <p className="text-sm text-white">{row.gps}</p>
-            <p className="text-sm text-[#E4E4E7]">{row.comment}</p>
+            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Photos · GPS · comments</h3>
+            {row.photos.map((item) => <div key={item.url || item.name}>{item.url ? <img src={item.url} alt={item.name} className="mb-2 h-32 w-full rounded-md object-cover" /> : null}<p className="text-[12px] uppercase text-[#E4E4E7]">{item.name}</p><p className="text-[12px] uppercase text-[#71717B]">{item.meta}</p></div>)}
+            <p className="text-[12px] uppercase text-[#E4E4E7]">{row.gps}</p>
+            <p className="text-[12px] uppercase text-[#E4E4E7]">{row.comment}</p>
           </DashboardPanel>
         </div>
       </div>

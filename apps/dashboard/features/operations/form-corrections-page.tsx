@@ -226,12 +226,7 @@ export function FormCorrectionsPage() {
         id: "status",
         header: "Status",
         cell: (row) => (
-          <span
-            className={cn(
-              "inline-flex rounded-md px-2 py-1 font-sans text-[12px] uppercase",
-              statusTone(row.status),
-            )}
-          >
+          <span className="font-sans text-[13px] uppercase text-[#E4E4E7] underline">
             {row.statusLabel}
           </span>
         ),
@@ -240,7 +235,7 @@ export function FormCorrectionsPage() {
         id: "requested",
         header: "Requested",
         cell: (row) => (
-          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
+          <span className={cn("inline-flex rounded-full px-2 py-0.5 font-sans text-[12px] uppercase", /APPROV/i.test(row.status) ? "bg-[#032E15] text-[#05DF72]" : "bg-[#460809] text-[#FF6467]")}>
             {row.requestedLabel}
           </span>
         ),
@@ -249,7 +244,7 @@ export function FormCorrectionsPage() {
         id: "original",
         header: "Original",
         cell: (row) => (
-          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
+          <span className="inline-flex rounded-full px-2 py-0.5 font-sans text-[12px] uppercase bg-[#461901] text-[#FFB900]">
             {row.originalStatus}
           </span>
         ),
@@ -258,7 +253,7 @@ export function FormCorrectionsPage() {
         id: "version",
         header: "Version",
         cell: (row) => (
-          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
+          <span className="inline-flex rounded-full px-2 py-0.5 font-sans text-[12px] uppercase bg-[#2E1065] text-[#A684FF]">
             {row.version}
           </span>
         ),

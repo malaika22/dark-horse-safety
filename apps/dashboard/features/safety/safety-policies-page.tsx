@@ -98,10 +98,10 @@ export function SafetyPoliciesPage() {
     { id: "name", header: "POLICY", cell: (row) => <div><p className="text-white">{row.name}</p><p className="text-[12px] text-[#71717B]">{row.code}{row.note ? ` · ${row.note}` : ""}</p></div> },
     { id: "version", header: "VERSION", cell: (row) => row.version },
     { id: "effective", header: "EFFECTIVE DATE", cell: (row) => row.effectiveDate },
-    { id: "category", header: "CATEGORY", cell: (row) => <DashboardBadge variant={categoryTone(row.category)}>{row.category}</DashboardBadge> },
-    { id: "ack", header: "ACK RATE", cell: (row) => <DashboardBadge variant={row.acknowledged < row.required ? "warning" : "success"}>{row.acknowledged} / {row.required}</DashboardBadge> },
+    { id: "category", header: "CATEGORY", cell: (row) => <DashboardBadge pill variant={categoryTone(row.category)}>{row.category}</DashboardBadge> },
+    { id: "ack", header: "ACK RATE", cell: (row) => <DashboardBadge pill variant={row.acknowledged < row.required ? "warning" : "success"}>{row.acknowledged} / {row.required}</DashboardBadge> },
     { id: "revised", header: "LAST REVISED", cell: (row) => row.lastRevised },
-    { id: "status", header: "STATUS", cell: (row) => <DashboardBadge variant={row.status === "ARCHIVED" ? "operations" : "success"}>{row.status}</DashboardBadge> },
+    { id: "status", header: "STATUS", cell: (row) => <DashboardBadge pill variant={row.status === "ARCHIVED" ? "operations" : "success"}>{row.status}</DashboardBadge> },
     { id: "menu", header: "", cell: (row) => (
       <DashboardRowActionMenu items={[
         { id: "view", label: "View", onSelect: () => router.push(`/safety/policies/${row.id}`) },
@@ -126,9 +126,9 @@ export function SafetyPoliciesPage() {
       </div>
       <DashboardStatGrid>
         <DashboardStatRow columns={3}>
-          <DashboardStatCell title="ACTIVE POLICIES" value={String(summary.active)} meta={summary.activeMeta} />
-          <DashboardStatCell title="PENDING ACKNOWLEDGEMENT" value={String(summary.pending)} meta={summary.pendingMeta} />
-          <DashboardStatCell title="UPDATED THIS MONTH" value={String(summary.updated)} meta={summary.updatedMeta} />
+          <DashboardStatCell icon="document" title="ACTIVE POLICIES" value={String(summary.active)} meta={summary.activeMeta} />
+          <DashboardStatCell icon="time" title="PENDING ACKNOWLEDGEMENT" value={String(summary.pending)} meta={summary.pendingMeta} />
+          <DashboardStatCell icon="alert" title="UPDATED THIS MONTH" value={String(summary.updated)} meta={summary.updatedMeta} />
         </DashboardStatRow>
       </DashboardStatGrid>
       <div className="flex flex-wrap items-center gap-2">

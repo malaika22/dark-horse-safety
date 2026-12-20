@@ -71,7 +71,7 @@ export function ToolboxTalksPage() {
     { id: "location", header: "Location", cell: (row) => row.location },
     { id: "facilitator", header: "Facilitator", cell: (row) => row.facilitator },
     { id: "attendees", header: "Attendees", cell: (row) => `${row.signed} / ${row.expected}` },
-    { id: "status", header: "Sign-in status", cell: (row) => <DashboardBadge variant={tone(row.status)}>{row.status}</DashboardBadge> },
+    { id: "status", header: "Sign-in status", cell: (row) => <DashboardBadge pill variant={tone(row.status)}>{row.status}</DashboardBadge> },
     { id: "menu", header: "", cell: (row) => (
       <DashboardRowActionMenu items={[
         { id: "open", label: "Open", onSelect: () => router.push(`/safety/toolbox-talks/${row.id}`) },
@@ -87,10 +87,10 @@ export function ToolboxTalksPage() {
       {summary ? (
         <DashboardStatGrid>
           <DashboardStatRow columns={4}>
-            <DashboardStatCell title="This month" value={String(summary.month)} meta={new Date().toLocaleDateString("en-US", { month: "short", year: "numeric" })} />
-            <DashboardStatCell title="Attendance rate" value={`${summary.rate}%`} meta={`${summary.signed} of ${summary.expected} sign-ins`} />
-            <DashboardStatCell title="Topics covered" value={String(summary.topics)} meta={`Across ${summary.meetings} meetings`} />
-            <DashboardStatCell title="Missing attendance" value={String(summary.missing)} meta={summary.missingMeta} />
+            <DashboardStatCell icon="document" title="This month" value={String(summary.month)} meta={new Date().toLocaleDateString("en-US", { month: "short", year: "numeric" })} />
+            <DashboardStatCell icon="time" title="Attendance rate" value={`${summary.rate}%`} meta={`${summary.signed} of ${summary.expected} sign-ins`} />
+            <DashboardStatCell icon="alert" title="Topics covered" value={String(summary.topics)} meta={`Across ${summary.meetings} meetings`} />
+            <DashboardStatCell icon="folder" title="Missing attendance" value={String(summary.missing)} meta={summary.missingMeta} />
           </DashboardStatRow>
         </DashboardStatGrid>
       ) : null}

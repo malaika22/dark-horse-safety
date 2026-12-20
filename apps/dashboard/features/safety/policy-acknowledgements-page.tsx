@@ -6,6 +6,8 @@ import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardExportMen
 import { useSetHeaderActions, useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type AckLog } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
+import { FlashIcon } from "@hugeicons/core-free-icons";
+import { Icon } from "@/features/dashboard/cockpit-ui";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 const SORTS = [
@@ -51,20 +53,20 @@ export function PolicyAcknowledgementsPage() {
     { id: "sent", header: "Sent", cell: (row) => row.sent },
     { id: "viewed", header: "Viewed", cell: (row) => row.viewed },
     { id: "acked", header: "Acknowledged", cell: (row) => row.acknowledged },
-    { id: "days", header: "Outstanding days", cell: (row) => row.outstandingDays ? <DashboardBadge variant="error">{row.outstandingDays} days outstanding</DashboardBadge> : "—" },
+    { id: "days", header: "Outstanding days", cell: (row) => row.outstandingDays ? <DashboardBadge pill variant="error">{row.outstandingDays} days outstanding</DashboardBadge> : "—" },
   ];
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
-        <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">{log.policy}</h1>
+        <h1 className="font-sans text-[22px] uppercase leading-7 text-[#E4E4E7]">{log.policy}</h1>
         <p className="text-xs uppercase text-[#71717B]">Published {log.published} · deadline {log.deadline}</p>
       </div>
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
-          <DashboardStatCell title="Sent" value={String(log.summary.sent)} meta="Jun 1 · all employees" />
-          <DashboardStatCell title="Viewed" value={String(log.summary.viewed)} meta="K. Osei hasn't opened it" />
-          <DashboardStatCell title="Acknowledged" value={String(log.summary.acknowledged)} meta="82%" />
-          <DashboardStatCell title="Outstanding" value={String(log.summary.outstanding)} meta="5 days past deadline" />
+          <DashboardStatCell icon="document" title="Sent" value={String(log.summary.sent)} meta="Jun 1 · all employees" />
+          <DashboardStatCell icon="time" title="Viewed" value={String(log.summary.viewed)} meta="K. Osei hasn't opened it" />
+          <DashboardStatCell icon="alert" title="Acknowledged" value={String(log.summary.acknowledged)} meta="82%" />
+          <DashboardStatCell icon="folder" title="Outstanding" value={String(log.summary.outstanding)} meta="5 days past deadline" />
         </DashboardStatRow>
       </DashboardStatGrid>
       <div className="flex flex-wrap items-center gap-2">
@@ -82,17 +84,17 @@ export function PolicyAcknowledgementsPage() {
       {sent.length ? <p className="text-xs uppercase text-[#3DDC97]">Reminder sent to {sent.join(", ")}</p> : null}
       <div className="grid gap-4 lg:grid-cols-2">
         <DashboardPanel className="space-y-2 p-4">
-          <h3 className="text-xs uppercase text-white">Mobile flow · technician</h3>
+          <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Mobile flow · technician</h3>
           <p className="text-sm text-[#E4E4E7]">1. Push notification — new version of H2S emergency response plan · sign by Jun 8</p>
           <p className="text-sm text-[#E4E4E7]">2. Open the policy — must scroll to the end before the sign button unlocks</p>
           <p className="text-sm text-[#E4E4E7]">3. Sign with name and timestamp — typed name, time stamped on the device</p>
           <p className="text-sm text-[#E4E4E7]">4. Submit — GPS recorded at the moment of acknowledgement</p>
         </DashboardPanel>
         <DashboardPanel className="space-y-2 p-4">
-          <h3 className="text-xs uppercase text-white">Reminders</h3>
-          <p className="text-sm text-white">Deadline reminder · 2 employees <DashboardBadge variant="success">Sent</DashboardBadge></p>
-          <p className="text-sm text-white">Overdue reminder · T. Whitlock, K. Osei <DashboardBadge variant="success">Sent</DashboardBadge></p>
-          <p className="text-sm text-[#E6D7A2]">Both are also blocked at the gate today · JSA-6611 · JSA-6612 <DashboardBadge variant="error">Hard-gate</DashboardBadge></p>
+          <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Reminders</h3>
+          <p className="text-sm text-white">Deadline reminder · 2 employees <DashboardBadge pill variant="success">Sent</DashboardBadge></p>
+          <p className="text-sm text-white">Overdue reminder · T. Whitlock, K. Osei <DashboardBadge pill variant="success">Sent</DashboardBadge></p>
+          <p className="text-sm text-[#E6D7A2]">Both are also blocked at the gate today · JSA-6611 · JSA-6612 <DashboardBadge pill variant="error">Hard-gate</DashboardBadge></p>
         </DashboardPanel>
       </div>
       <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setStatus("")}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => setOpen(false)}>Apply</DashboardToolbarButton></div>}>

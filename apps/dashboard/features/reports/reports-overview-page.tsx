@@ -6,7 +6,8 @@ import { DashboardPanel, DashboardToolbarButton, rowLinkProps } from "@dark-hors
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type ReportCatalogue } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
-import { AMBER, GREEN, Pill, RED, SectionHead, StatCard } from "@/features/dashboard/cockpit-ui";
+import { AMBER, GREEN, Icon, Pill, RED, SectionHead, StatCard } from "@/features/dashboard/cockpit-ui";
+import { Alert02Icon, Calendar03Icon, CheckmarkCircle02Icon, Clock01Icon, File02Icon, LockIcon } from "@hugeicons/core-free-icons";
 
 /** Reports → Reports Overview (Figma "Reports · Dashboard", 98038:113127). */
 
@@ -28,8 +29,13 @@ export function ReportsOverviewPage() {
   }, [load]);
 
   const firstAttention = data?.groups.flatMap((g) => g.rows).find((r) => r.status === "FAILED" || r.status.startsWith("DUE"));
+  const [syncedAt] = React.useState(() => new Date());
   useSetHeaderActions(
-    <div className="flex gap-2">
+    <>
+    <span className="order-0 hidden whitespace-nowrap font-sans text-[13px] uppercase leading-5 text-[#E4E4E7] md:inline">
+      Last synced {syncedAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
+    </span>
+    <div className="order-2 flex gap-2">
       <DashboardToolbarButton onClick={() => router.push("/reports/build")}>New report</DashboardToolbarButton>
       <DashboardToolbarButton
         variant="primary"
@@ -40,8 +46,9 @@ export function ReportsOverviewPage() {
       >
         Run now
       </DashboardToolbarButton>
-    </div>,
-    [firstAttention, router],
+    </div>
+    </>,
+    [firstAttention, router, syncedAt],
   );
 
   if (!data) {
@@ -58,10 +65,10 @@ export function ReportsOverviewPage() {
       <section>
         <SectionHead title="This cycle · 02 of 15" href="/reports/runs" action="Run history" />
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard title="In catalogue" value={s.catalogue} meta={`${s.groups} groups`} />
-          <StatCard title="Delivered" value={s.delivered} tone={GREEN} meta="On schedule" />
-          <StatCard title="Due" value={s.due} tone={AMBER} meta="Jul 5 · Jul 10" />
-          <StatCard title="Failed" value={s.failed} tone={RED} meta="Compliance docs · May" />
+          <StatCard icon={File02Icon} title="In catalogue" value={s.catalogue} meta={`${s.groups} groups`} />
+          <StatCard icon={CheckmarkCircle02Icon} title="Delivered" value={s.delivered} tone={GREEN} meta="On schedule" />
+          <StatCard icon={Calendar03Icon} title="Due" value={s.due} tone={AMBER} meta="Jul 5 · Jul 10" />
+          <StatCard icon={LockIcon} title="Failed" value={s.failed} tone={RED} meta="Compliance docs · May" />
         </div>
       </section>
 
@@ -104,10 +111,13 @@ export function ReportsOverviewPage() {
             <SectionHead title={`Needs attention · ${data.attention.length} reports`} href="/reports/catalogue" action="Run now" />
             <DashboardPanel className="divide-y-[0.5px] divide-[#27272A]">
               {data.attention.map((a) => (
-                <div key={a.name} className="flex items-start justify-between gap-3 p-4">
+                <div key={a.name} className="flex items-center justify-between gap-3 p-4">
+                  <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#09090B] text-[#71717B] shadow-[inset_0_0_0_0.5px_#3F3F46]"><Icon icon={a.status === "FAILED" ? Alert02Icon : Clock01Icon} /></span>
                   <div className="min-w-0">
                     <p className="font-sans text-[13px] uppercase leading-5 text-[#E4E4E7]">{a.name}</p>
                     <p className="font-sans text-[12px] uppercase leading-4 text-[#71717B]">{a.meta}</p>
+                  </div>
                   </div>
                   <Pill tone={tone(a.status)}>{a.status}</Pill>
                 </div>
@@ -118,9 +128,12 @@ export function ReportsOverviewPage() {
             <SectionHead title="Next scheduled runs" href="/reports/runs" action="Scheduled runs" />
             <DashboardPanel className="divide-y-[0.5px] divide-[#27272A]">
               {data.scheduled.map((a) => (
-                <div key={a.name} className="p-4">
-                  <p className="font-sans text-[13px] uppercase leading-5 text-[#E4E4E7]">{a.name}</p>
-                  <p className="font-sans text-[12px] uppercase leading-4 text-[#71717B]">{a.meta}</p>
+                <div key={a.name} className="flex items-center gap-3 p-4">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#09090B] text-[#71717B] shadow-[inset_0_0_0_0.5px_#3F3F46]"><Icon icon={Calendar03Icon} /></span>
+                  <div className="min-w-0">
+                    <p className="font-sans text-[13px] uppercase leading-5 text-[#E4E4E7]">{a.name}</p>
+                    <p className="font-sans text-[12px] uppercase leading-4 text-[#71717B]">{a.meta}</p>
+                  </div>
                 </div>
               ))}
             </DashboardPanel>

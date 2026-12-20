@@ -7,6 +7,8 @@ import { cn, DashboardDataTable, Dialog, DialogContent, type DashboardDataTableC
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type SyncIncident } from "@/lib/settings-api";
 import { fieldClass, SettingsPanel, settingsPageClass } from "./settings-frame";
+import { FlashIcon } from "@hugeicons/core-free-icons";
+import { Icon } from "@/features/dashboard/cockpit-ui";
 
 export function MobileSyncErrorPage({ code }: { code: string }) {
   const router = useRouter();
@@ -65,9 +67,9 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
     <div className={settingsPageClass}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
+          <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>
             {device.technician} · {device.deviceId}
-          </p>
+          </h3>
           <p className="mt-2 font-sans text-[12px] uppercase text-[#FB2C36]">
             <span className="mr-2 rounded-full bg-[#3B0A0D] px-2 py-1">{incident.discarded ? "DISCARDED" : "FAILED"}</span>
             {incident.occurredLabel} · {incident.statusNote}
@@ -98,7 +100,7 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
       <div className="grid gap-4 lg:grid-cols-[1.4fr_0.8fr]">
         <div className="flex flex-col gap-4">
           <SettingsPanel className="p-5">
-            <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">Error details</p>
+            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Error details</h3>
             <Detail label="Error code" value={`${incident.code} · ${incident.cases.find((item) => item.code === incident.code)?.title ?? ""}`} danger />
             <Detail label="Message" value={incident.message} />
             <Detail label="Technician" value={`${device.technician} · ${device.truck}`} />
@@ -113,7 +115,7 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
           </SettingsPanel>
 
           <SettingsPanel className="p-5">
-            <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">Resolution steps</p>
+            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Resolution steps</h3>
             <div className="mt-3 flex flex-col gap-2">
               {incident.steps.map((step) => (
                 <label key={step.id} className={cn("flex gap-3 rounded-lg border-[0.5px] border-[#27272A] px-3 py-3", step.done && "border-[#032E15]")}>
@@ -125,7 +127,7 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
           </SettingsPanel>
 
           <SettingsPanel className="p-5">
-            <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">Error cases · mobile sync</p>
+            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Error cases · mobile sync</h3>
             <div className="mt-3">
               <DashboardDataTable
                 embedded
@@ -141,7 +143,7 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
 
         <div className="flex flex-col gap-4">
           <SettingsPanel className="p-5">
-            <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">Attempt log</p>
+            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Attempt log</h3>
             <div className="mt-3 flex flex-col gap-3">
               {incident.attempts.map((attempt) => (
                 <div key={attempt.id}>
@@ -153,7 +155,7 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
           </SettingsPanel>
 
           <SettingsPanel className="p-5">
-            <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">Related records</p>
+            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Related records</h3>
             <Detail label="Work order" value={`${incident.workOrder}${incident.workOrderNote ? ` · ${incident.workOrderNote}` : ""}`} href="/operations/work-orders" />
             <Detail label="Queued with it" value={incident.queuedWith} />
             <Detail label="Device" value={`${device.deviceId} · view queue`} href={`/settings/mobile-sync?open=${device.id}`} />

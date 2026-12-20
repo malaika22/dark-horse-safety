@@ -6,6 +6,7 @@ import { DashboardBadge, DashboardModal, DashboardPanel, DashboardSelectField, D
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type CorrectiveAction } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
+import { SectionHead } from "@/features/dashboard/cockpit-ui";
 import { useStaffNames } from "@/lib/use-staff-names";
 
 
@@ -61,59 +62,74 @@ export function CorrectiveActionDetailPage() {
   }
 
   return (
-    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
-      <div>
-        <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">{row.id} · {row.description}</h1>
-        <p className="text-xs uppercase text-[#71717B]">{row.source} {row.sourceRef} · {row.equipment} · owner {row.owner}</p>
-        <div className="mt-2 flex gap-2">
-          <DashboardBadge variant={row.status === "CLOSED" ? "success" : "warning"}>{row.status}</DashboardBadge>
-          {row.status !== "CLOSED" ? <DashboardBadge variant="operations">Awaiting verification</DashboardBadge> : null}
+    <div className="overflow-x-hidden bg-[#09090B] p-5">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="space-y-5">
+          <section>
+            <SectionHead title={`${row.id} · ${row.summary || row.description}`} href={row.source === "INCIDENT" ? `/safety/incidents/${encodeURIComponent(row.sourceRef)}` : undefined} action="View source record" />
+            <DashboardPanel className="divide-y-[0.5px] divide-transparent px-4 py-2">
+              <KV label="Status" value={<span className="flex flex-wrap gap-2"><DashboardBadge pill variant={row.status === "CLOSED" ? "success" : "warning"}>{row.status}</DashboardBadge>{row.status !== "CLOSED" ? <DashboardBadge pill variant="warning">Awaiting verification</DashboardBadge> : null}</span>} />
+              <KV label="Source record" value={`${row.source} ${row.sourceRef}`} />
+              <KV label="Description" value={row.description} />
+              <KV label="Assigned owner" value={row.owner} />
+              <KV label="Due date" value={`${row.dueOn} · ${row.due}`} />
+              <KV label="Equipment" value={row.equipment || "—"} />
+            </DashboardPanel>
+          </section>
+          <section>
+            <SectionHead title="Completion evidence" />
+            <DashboardPanel className="space-y-2 p-4">
+              <p className="text-[12px] uppercase text-[#E4E4E7]">{row.note || "No completion note yet."}</p>
+              {row.evidence.map((file) => (
+                <div key={file.name} className="flex items-center justify-between rounded-md bg-[#09090B] px-3 py-2 text-[12px] uppercase">
+                  <span className="text-[#E4E4E7]">{file.name}</span>
+                  <span className="text-[#71717B]">{file.meta}</span>
+                </div>
+              ))}
+            </DashboardPanel>
+          </section>
+          <section>
+            <SectionHead title="Effectiveness review · after closure" />
+            <DashboardPanel className="px-4 py-2">
+              <KV label="Status" value={<DashboardBadge pill variant="operations">Not started</DashboardBadge>} />
+              <KV label="Review due" value="30 days after closure" />
+              <KV label="What it checks" value={`No repeat faults on ${(row.equipment || "the equipment").split("·")[0]} and no related incidents`} />
+              <KV label="Reviewer" value="Assigned when the action is verified" />
+            </DashboardPanel>
+          </section>
         </div>
-      </div>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="space-y-4">
-          <DashboardPanel className="space-y-2 p-4">
-            <h3 className="text-xs uppercase text-white">Summary</h3>
-            <p className="text-sm text-[#E4E4E7]">{row.summary}</p>
-            <p className="text-xs text-[#71717B]">{row.sourceRef} · source record</p>
-            {row.source === "INCIDENT" ? <button type="button" className="text-xs uppercase text-[#E6D7A2]" onClick={() => router.push(`/safety/incidents/${encodeURIComponent(row.sourceRef)}`)}>View incident</button> : null}
-            <p className="text-sm text-white">{row.equipment}</p>
-            <p className="text-sm text-white">{row.owner} · owner</p>
-            <p className="text-sm text-white">{row.dueOn} · due {row.due}</p>
-          </DashboardPanel>
-          <DashboardPanel className="space-y-2 p-4">
-            <h3 className="text-xs uppercase text-white">Completion evidence · Jun 13</h3>
-            <p className="text-sm text-[#E4E4E7]">{row.note || "No completion note yet."}</p>
-            {row.evidence.map((file) => <div key={file.name}><p className="text-sm text-white">{file.name}</p><p className="text-[12px] text-[#71717B]">{file.meta}</p></div>)}
-          </DashboardPanel>
-          <DashboardPanel className="p-4">
-            <h3 className="text-xs uppercase text-white">Effectiveness review · after closure</h3>
-            <p className="mt-2 text-sm text-white">30 days after closure</p>
-            <DashboardBadge variant="operations">Not started</DashboardBadge>
-            <p className="mt-2 text-xs text-[#71717B]">No repeat sensor faults on {row.equipment.split("·")[0]} and no related incidents</p>
-          </DashboardPanel>
-        </div>
-        <div className="space-y-4">
-          <DashboardPanel className="space-y-2 p-4">
-            <h3 className="text-xs uppercase text-white">Verification · second person</h3>
-            <div className="rounded-md border-[0.5px] border-[#6B5520] bg-[#3A3018] px-3 py-2 text-[12px] uppercase text-[#E6D7A2]">A corrective action closed by its owner is not verified. {row.owner} can't verify {row.id}</div>
-            <p className="text-[12px] uppercase text-[#71717B]">Eligible: S. Nguyen · D. Reed · R. Crowford</p>
-            <DashboardSelectField label="Verifier" placeholder="CHOOSE VERIFIER" value={verifier} onChange={(event) => setVerifier(event.target.value)} options={staff.filter((value) => !value.startsWith(row.owner)).map((value) => ({ value, label: value }))} />
-            <div className="flex gap-2">
-              <DashboardToolbarButton onClick={() => safetyRecordsApi.rejectAction(row.id).then((res) => setRow(res.data)).catch((error) => toastApiError(error))}>Reject</DashboardToolbarButton>
-              <DashboardToolbarButton variant="primary" disabled={!verifier || ownerBlocked} onClick={verify}>Verify closure</DashboardToolbarButton>
-            </div>
-          </DashboardPanel>
-          <DashboardPanel className="p-4">
-            <h3 className="text-xs uppercase text-white">Closure</h3>
-            <p className="mt-2 text-sm text-[#71717B]">{row.status === "CLOSED" ? row.due : "— closure date · set when verified"}</p>
-            <p className="text-sm text-[#71717B]">{row.status === "CLOSED" ? row.owner : "— closed by"}</p>
-          </DashboardPanel>
-          <DashboardPanel className="space-y-2 p-4">
-            <h3 className="text-xs uppercase text-white">History</h3>
-            {row.history.map((item) => <div key={item.text}><p className="text-sm text-white">{item.text}</p><p className="text-[12px] text-[#71717B]">{item.meta}</p></div>)}
-            <p className="text-[12px] uppercase text-[#E0B15A]">Awaiting second-person verification</p>
-          </DashboardPanel>
+        <div className="space-y-5">
+          <section>
+            <SectionHead title="Verification · second person" />
+            <DashboardPanel className="space-y-3 p-4">
+              <p className="text-[12px] uppercase text-[#E4E4E7]">A corrective action closed by its owner is not verified. {row.owner} can&apos;t verify {row.id}.</p>
+              <DashboardSelectField label="Verifier" placeholder="CHOOSE VERIFIER" value={verifier} onChange={(event) => setVerifier(event.target.value)} options={staff.filter((value) => !value.startsWith(row.owner)).map((value) => ({ value, label: value }))} />
+              <p className="text-[12px] uppercase text-[#71717B]">Eligible: S. Nguyen · D. Reed · R. Crowford</p>
+              <div className="grid grid-cols-2 gap-2">
+                <DashboardToolbarButton onClick={() => safetyRecordsApi.rejectAction(row.id).then((res) => setRow(res.data)).catch((error) => toastApiError(error))}>Reject</DashboardToolbarButton>
+                <DashboardToolbarButton variant="primary" disabled={!verifier || ownerBlocked} onClick={verify}>Verify closure</DashboardToolbarButton>
+              </div>
+            </DashboardPanel>
+          </section>
+          <section>
+            <SectionHead title="Closure" />
+            <DashboardPanel className="px-4 py-2">
+              <KV label="Closure date" value={row.status === "CLOSED" ? row.due : "— Set when verified"} />
+              <KV label="Closed by" value={row.status === "CLOSED" ? row.owner : "—"} />
+            </DashboardPanel>
+          </section>
+          <section>
+            <SectionHead title="History" />
+            <DashboardPanel className="divide-y-[0.5px] divide-[#27272A] px-4">
+              {row.history.map((item) => (
+                <div key={item.text} className="py-2.5">
+                  <p className="text-[12px] uppercase text-[#E4E4E7]">{item.text}</p>
+                  <p className="text-[12px] uppercase text-[#71717B]">{item.meta}</p>
+                </div>
+              ))}
+              {row.status !== "CLOSED" ? <p className="py-2.5 text-[12px] uppercase text-[#E4E4E7]">Awaiting second-person verification</p> : null}
+            </DashboardPanel>
+          </section>
         </div>
       </div>
       <DashboardModal
@@ -139,6 +155,15 @@ export function CorrectiveActionDetailPage() {
       >
         <DashboardSelectField label="New owner" placeholder="CHOOSE OWNER" value={newOwner} onChange={(event) => setNewOwner(event.target.value)} options={staff.filter((value) => value !== row.owner).map((value) => ({ value, label: value }))} />
       </DashboardModal>
+    </div>
+  );
+}
+
+function KV({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[140px_minmax(0,1fr)] gap-3 py-2 font-sans text-[12px] uppercase leading-5">
+      <span className="text-[#71717B]">{label}</span>
+      <span className="text-[#E4E4E7]">{value}</span>
     </div>
   );
 }

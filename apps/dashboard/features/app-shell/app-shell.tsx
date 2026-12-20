@@ -292,7 +292,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     breadcrumb: "Operations",
     pageTitle: "Dispatch Calendar",
   },
-  { path: "/operations", breadcrumb: "Operations", pageTitle: "Operations Dashboard" },
+  { path: "/operations", breadcrumb: "Operations / Operations Dashboard", pageTitle: null },
   {
     path: "/safety/toolbox-talks",
     breadcrumb: "Safety & Compliance / Toolbox Talks",
@@ -323,6 +323,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     breadcrumb: "Safety & Compliance / OSHA Log",
     pageTitle: "OSHA Log",
   },
+  { path: "/safety/compliance-packets", breadcrumb: "Safety & Compliance / Customer Compliance Packets", pageTitle: null },
   {
     path: "/safety/compliance-documents",
     breadcrumb: "Safety & Compliance / Compliance Documents",
@@ -331,7 +332,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   {
     path: "/safety/bbs",
     breadcrumb: "Safety & Compliance / BBS",
-    pageTitle: "BBS",
+    pageTitle: "BBS Observations",
   },
   {
     path: "/safety/forms",
@@ -348,7 +349,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     breadcrumb: "Safety & Compliance / Incident Investigation",
     pageTitle: "Incident Investigation",
   },
-  { path: "/safety", breadcrumb: "Safety & Compliance", pageTitle: "Safety Dashboard" },
+  { path: "/safety", breadcrumb: "Safety & Compliance / Safety Dashboard", pageTitle: null },
   {
     path: "/reports/quote-variance",
     breadcrumb: "Report",
@@ -366,7 +367,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   { path: "/reports/build", breadcrumb: "Reports / Reports Hub / Build Custom Report", pageTitle: "Build Custom Report" },
   { path: "/reports/runs", breadcrumb: "Reports / Run History", pageTitle: "Run History" },
-  { path: "/reports", breadcrumb: "Reports / Reports Overview", pageTitle: "Reports Overview" },
+  { path: "/reports", breadcrumb: "Reports / Reports Overview", pageTitle: null },
   { path: "/reports/catalogue", breadcrumb: "Reports / Report Catalogue", pageTitle: "Report Catalogue" },
   { path: "/settings/mobile-sync", breadcrumb: "Settings", pageTitle: "Mobile Sync" },
   { path: "/settings/access-control/users/invite", breadcrumb: "Settings", pageTitle: "Invite User" },
@@ -392,7 +393,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   { path: "/settings/on-call-rules", breadcrumb: "Settings", pageTitle: "On-Call Rules" },
   { path: "/settings/integrations", breadcrumb: "Settings", pageTitle: "Integrations" },
   { path: "/settings/users", breadcrumb: "Settings", pageTitle: "Access Control" },
-  { path: "/settings", breadcrumb: "Settings", pageTitle: null },
+  { path: "/settings", breadcrumb: "Settings / Settings Overview", pageTitle: null },
 ];
 
 function splitLegacyTitle(title: string): HeaderMeta {
@@ -753,7 +754,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       ? actionsOverride
       : staticHeaderActions(pathname);
   // Pages without a title (the main Dashboard) carry their actions in the top bar, as in Figma.
-  const actionsInHeader = !pageTitle && ["/dashboard", "/hr", "/fleet"].includes(pathname);
+  const actionsInHeader = !pageTitle && ["/dashboard", "/hr", "/fleet", "/operations", "/safety", "/reports", "/settings"].includes(pathname);
   const hasPageToolbar = Boolean(pageTitle) || (Boolean(actions) && !actionsInHeader);
 
   if (loading) {

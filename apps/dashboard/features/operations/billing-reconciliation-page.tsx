@@ -167,6 +167,7 @@ export function BillingReconciliationPage() {
       {
         id: "wo",
         header: "WO Number",
+        className: "min-w-[110px] max-w-[140px]",
         cell: (row) => (
           <div className="space-y-0.5">
             <p className="font-sans text-[12px] uppercase text-[#71717B]">
@@ -193,6 +194,7 @@ export function BillingReconciliationPage() {
       {
         id: "st",
         header: "Sales Ticket",
+        className: "min-w-[110px] max-w-[150px]",
         cell: (row) =>
           row.stMissing ? (
             <span className="rounded-full bg-[#3A1C1C] px-2 py-0.5 font-sans text-[12px] uppercase text-[#E86A6A]">
@@ -210,6 +212,7 @@ export function BillingReconciliationPage() {
       {
         id: "sub",
         header: "Submitted By",
+        className: "min-w-[110px] max-w-[170px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.submittedBy ?? row.customerName}
@@ -219,6 +222,7 @@ export function BillingReconciliationPage() {
       {
         id: "emp",
         header: "Employee",
+        className: "min-w-[110px] max-w-[150px]",
         cell: (row) => (
           <div className="space-y-0.5">
             <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">

@@ -164,7 +164,7 @@ export function SalesTicketsPage() {
       {
         id: "wo",
         header: "WO Number",
-        className: "min-w-[140px]",
+        className: "min-w-[110px] max-w-[130px]",
         cell: (row) => (
           <div className="space-y-0.5">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -200,7 +200,7 @@ export function SalesTicketsPage() {
       {
         id: "cust",
         header: "Customer / Location",
-        className: "min-w-[180px]",
+        className: "min-w-[110px] max-w-[130px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.locationLabel ?? row.customerName}
@@ -210,7 +210,7 @@ export function SalesTicketsPage() {
       {
         id: "tech",
         header: "Assigned Tech",
-        className: "min-w-[130px]",
+        className: "min-w-[90px] max-w-[110px]",
         cell: (row) => (
           <div>
             <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
@@ -248,7 +248,7 @@ export function SalesTicketsPage() {
       {
         id: "billed",
         header: "Billed / D Hrs",
-        className: "min-w-[110px]",
+        className: "min-w-[80px] max-w-[100px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.billedDeltaLabel ?? "—"}
@@ -258,7 +258,7 @@ export function SalesTicketsPage() {
       {
         id: "recon",
         header: "Reconciliation",
-        className: "min-w-[120px]",
+        className: "min-w-[90px] max-w-[110px]",
         cell: (row) => (
           <span
             className={cn(
@@ -283,7 +283,7 @@ export function SalesTicketsPage() {
       {
         id: "issue",
         header: "Issue",
-        className: "min-w-[100px]",
+        className: "min-w-[70px] max-w-[80px]",
         cell: (row) => (
           <span className="font-sans text-[12px] uppercase text-[#71717B]">
             {row.issueLabel ?? "—"}
@@ -293,7 +293,7 @@ export function SalesTicketsPage() {
       {
         id: "approval",
         header: "Approval",
-        className: "min-w-[130px]",
+        className: "min-w-[90px] max-w-[110px]",
         cell: (row) => (
           <span
             className={cn(
@@ -308,7 +308,7 @@ export function SalesTicketsPage() {
       {
         id: "ns",
         header: "NetSuite",
-        className: "min-w-[120px]",
+        className: "min-w-[80px] max-w-[100px]",
         cell: (row) => (
           <span
             className={cn(

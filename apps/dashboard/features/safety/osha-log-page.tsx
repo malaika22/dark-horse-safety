@@ -126,7 +126,7 @@ export function OshaLogPage() {
     { id: "date", header: "DATE", cell: (row) => row.date },
     { id: "where", header: "WHERE OCCURRED", cell: (row) => row.where },
     { id: "description", header: "DESCRIPTION", cell: (row) => row.description },
-    { id: "class", header: "CLASSIFY", cell: (row) => <DashboardBadge variant={classTone(row.classification)}>{row.classification}</DashboardBadge> },
+    { id: "class", header: "CLASSIFY", cell: (row) => <DashboardBadge pill variant={classTone(row.classification)}>{row.classification}</DashboardBadge> },
     { id: "away", header: "DAYS AWAY", cell: (row) => row.daysAway },
     { id: "restr", header: "DAYS RESTR", cell: (row) => row.daysRestricted },
     { id: "injury", header: "INJURY TYPE", cell: (row) => row.injuryType },
@@ -157,10 +157,10 @@ export function OshaLogPage() {
         <>
           <DashboardStatGrid>
             <DashboardStatRow columns={4}>
-              <DashboardStatCell title="TRIR" value={summary.trir.toFixed(1)} meta="ROLLING 12 MONTHS" />
-              <DashboardStatCell title="DART" value={summary.dart.toFixed(1)} meta={`${summary.daysAwayCases} DAYS-AWAY CASES`} />
-              <DashboardStatCell title="RECORDABLES YTD" value={String(summary.recordables)} meta={String(log.year)} />
-              <DashboardStatCell title="DAYS SINCE LAST" value={String(summary.daysSince ?? "—")} meta={summary.lastCase ? `RECORDABLE · ${summary.lastCase}` : "NONE"} />
+              <DashboardStatCell icon="document" title="TRIR" value={summary.trir.toFixed(1)} meta="ROLLING 12 MONTHS" />
+              <DashboardStatCell icon="time" title="DART" value={summary.dart.toFixed(1)} meta={`${summary.daysAwayCases} DAYS-AWAY CASES`} />
+              <DashboardStatCell icon="alert" title="RECORDABLES YTD" value={String(summary.recordables)} meta={String(log.year)} />
+              <DashboardStatCell icon="folder" title="DAYS SINCE LAST" value={String(summary.daysSince ?? "—")} meta={summary.lastCase ? `RECORDABLE · ${summary.lastCase}` : "NONE"} />
             </DashboardStatRow>
           </DashboardStatGrid>
           <button type="button" onMouseEnter={() => setFormula(true)} onMouseLeave={() => setFormula(false)} onClick={() => setFormula((value) => !value)} className="text-left text-[12px] uppercase tracking-wide text-[#71717B]">TRIR = (recordables × 200,000) ÷ hours worked</button>
@@ -216,7 +216,7 @@ export function OshaLogPage() {
             <DashboardPanel className="space-y-2 p-4">
               <h3 className="text-xs uppercase text-white">Certification and posting</h3>
               <p className="text-sm text-white">CERTIFY BY {log.company.certifyBy}</p>
-              <DashboardBadge variant="operations">YEAR IN PROGRESS</DashboardBadge>
+              <DashboardBadge pill variant="operations">YEAR IN PROGRESS</DashboardBadge>
               <p className="text-xs text-[#71717B]">{log.company.certifier}</p>
               <p className="text-sm text-white">POST {log.company.postWindow}</p>
               <p className="text-xs text-[#71717B]">WHERE EMPLOYEES CAN SEE IT</p>
@@ -243,7 +243,7 @@ function Metric({ label, value, note }: { label: string; value: number; note?: s
         <p className="text-sm text-white">{label}</p>
         {note ? <p className="text-[12px] text-[#71717B]">{note}</p> : null}
       </div>
-      <DashboardBadge variant={value > 0 ? "error" : "success"}>{value}</DashboardBadge>
+      <DashboardBadge pill variant={value > 0 ? "error" : "success"}>{value}</DashboardBadge>
     </div>
   );
 }
@@ -254,7 +254,7 @@ function Field({ label, value, badge }: { label: string; value: string; badge?: 
       <p className="text-[12px] uppercase text-[#71717B]">{label}</p>
       <div className="mt-1 flex items-center justify-between gap-2">
         <p className="text-sm text-white">{value}</p>
-        {badge ? <DashboardBadge variant="success">{badge}</DashboardBadge> : <DashboardBadge variant="success">FROM PROFILE</DashboardBadge>}
+        {badge ? <DashboardBadge pill variant="success">{badge}</DashboardBadge> : <DashboardBadge pill variant="success">FROM PROFILE</DashboardBadge>}
       </div>
     </div>
   );

@@ -210,7 +210,7 @@ export function PurchaseOrdersPage() {
         cell: (row) => (
           <span
             className={cn(
-              "inline-flex rounded-md px-2 py-1 font-sans text-[12px] uppercase",
+              "inline-flex rounded-full px-2 py-0.5 font-sans text-[12px] uppercase",
               statusTone(row.statusLabel),
             )}
           >
@@ -225,13 +225,6 @@ export function PurchaseOrdersPage() {
   if (loading) return <OpsLoadingListState />;
   if (error)
     return <OpsLoadFailedState description={error} onRetry={load} />;
-  if (items.length === 0) {
-    return (
-      <div className="bg-[#09090B] p-5">
-        <OpsNoPurchaseOrdersState />
-      </div>
-    );
-  }
 
   return (
     <div className="space-y-5 bg-[#09090B] p-5">
@@ -315,11 +308,15 @@ export function PurchaseOrdersPage() {
         </DashboardToolbarButton>
       </div>
 
-      <DashboardDataTable
-        columns={columns}
-        rows={filtered}
-        getRowId={(r) => r.id}
-      />
+      {items.length === 0 ? (
+        <OpsNoPurchaseOrdersState />
+      ) : (
+        <DashboardDataTable
+          columns={columns}
+          rows={filtered}
+          getRowId={(r) => r.id}
+        />
+      )}
     </div>
   );
 }

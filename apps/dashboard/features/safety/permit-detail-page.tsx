@@ -5,6 +5,8 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { DashboardBadge, DashboardModal, DashboardPanel, DashboardToolbarButton, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type PermitDetail } from "@/lib/safety-records-api";
+import { FlashIcon } from "@hugeicons/core-free-icons";
+import { Icon } from "@/features/dashboard/cockpit-ui";
 import { toastApiError } from "@/lib/toast";
 
 function tone(status: string): DashboardBadgeVariant {
@@ -96,17 +98,17 @@ export function PermitDetailPage() {
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">{row.id}</h1>
+          <h1 className="font-sans text-[22px] uppercase leading-7 text-[#E4E4E7]">{row.id}</h1>
           <p className="text-xs uppercase text-[#71717B]">{row.type} · {row.job} · WO {row.wo} · {row.customer} · {row.location}</p>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <DashboardBadge variant="operations">{row.type}</DashboardBadge>
-        <DashboardBadge variant={tone(row.status)}>{row.status}</DashboardBadge>
-        {row.hardGate && !row.overridden ? <DashboardBadge variant="error">Hard-gate · can't clock in</DashboardBadge> : null}
-        {row.overridden ? <DashboardBadge variant="warning">Overridden</DashboardBadge> : null}
-        {row.nonCompliant ? <DashboardBadge variant="error">Non-compliant</DashboardBadge> : null}
-        {row.expiring ? <DashboardBadge variant="error">{row.expiry}</DashboardBadge> : null}
+        <DashboardBadge pill variant="operations">{row.type}</DashboardBadge>
+        <DashboardBadge pill variant={tone(row.status)}>{row.status}</DashboardBadge>
+        {row.hardGate && !row.overridden ? <DashboardBadge pill variant="error">Hard-gate · can't clock in</DashboardBadge> : null}
+        {row.overridden ? <DashboardBadge pill variant="warning">Overridden</DashboardBadge> : null}
+        {row.nonCompliant ? <DashboardBadge pill variant="error">Non-compliant</DashboardBadge> : null}
+        {row.expiring ? <DashboardBadge pill variant="error">{row.expiry}</DashboardBadge> : null}
         <span className="text-[12px] uppercase text-[#71717B]">Technician {row.technician} · {row.truck} · submitted {row.submittedWhen}</span>
         {row.queueIndex ? <span className="ml-auto text-[12px] uppercase text-[#71717B]">{row.queueIndex} of {row.queueTotal} pending{row.nextId ? ` · next ${row.nextId} · ${row.nextTechnician}` : ""}</span> : <span className="ml-auto text-[12px] uppercase text-[#71717B]">{row.status === "APPROVED" || row.status === "EXTEND" ? "Active permit · not in the review queue" : ""}</span>}
         {row.nextId ? <DashboardToolbarButton onClick={() => { if (row.nextId) router.push("/safety/permits/" + encodeURIComponent(row.nextId)); }}>Next</DashboardToolbarButton> : null}
@@ -120,7 +122,7 @@ export function PermitDetailPage() {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-4">
           <DashboardPanel className="space-y-3 p-4">
-            <h3 className="text-xs uppercase text-white">{row.type === "PTW" ? "Submitted permit · read-only" : "Submitted form · read-only"}</h3>
+            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>{row.type === "PTW" ? "Submitted permit · read-only" : "Submitted form · read-only"}</h3>
             {row.fields.map((item) => (
               <div key={item.label} className="border-b-[0.5px] border-[#18181B] py-2">
                 <p className="text-sm text-white">{item.value}</p>
@@ -130,7 +132,7 @@ export function PermitDetailPage() {
           </DashboardPanel>
           {row.photos?.length ? (
             <DashboardPanel className="space-y-3 p-4">
-              <h3 className="text-xs uppercase text-white">Photos and signatures · {row.photos.length}</h3>
+              <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Photos and signatures · {row.photos.length}</h3>
               <div className="grid grid-cols-2 gap-2">
                 {row.photos.map((photo) => (
                   <a key={photo.url} href={photo.url} target="_blank" rel="noreferrer" className="block">
@@ -143,14 +145,14 @@ export function PermitDetailPage() {
           ) : null}
           {row.sections.map((section) => (
             <DashboardPanel key={section.title} className="space-y-3 p-4">
-              <h3 className="text-xs uppercase text-white">{section.title}</h3>
+              <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>{section.title}</h3>
               {section.items.map((item) => (
                 <div key={item.title} className="flex items-start justify-between gap-3 border-b-[0.5px] border-[#18181B] py-2">
                   <div>
                     <p className="text-sm text-white">{item.title}</p>
                     {item.note ? <p className="text-[12px] uppercase text-[#71717B]">{item.note}</p> : null}
                   </div>
-                  <DashboardBadge variant={tone(item.status)}>{item.status}</DashboardBadge>
+                  <DashboardBadge pill variant={tone(item.status)}>{item.status}</DashboardBadge>
                 </div>
               ))}
             </DashboardPanel>
@@ -158,38 +160,38 @@ export function PermitDetailPage() {
         </div>
         <div className="space-y-4">
           <DashboardPanel className="space-y-3 p-4">
-            <h3 className="text-xs uppercase text-white">Sign-offs</h3>
+            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Sign-offs</h3>
             {row.signoffs.map((person) => (
               <div key={person.name} className="flex items-start justify-between gap-2">
                 <div>
                   <p className="text-sm text-white">{person.name} · {person.role}</p>
                   <p className="text-[12px] uppercase text-[#71717B]">{person.meta}</p>
                 </div>
-                <DashboardBadge variant={tone(person.status)}>{person.status}</DashboardBadge>
+                <DashboardBadge pill variant={tone(person.status)}>{person.status}</DashboardBadge>
               </div>
             ))}
           </DashboardPanel>
           <DashboardPanel className="space-y-2 p-4">
-            <h3 className="text-xs uppercase text-white">Linked work order</h3>
+            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Linked work order</h3>
             <p className="text-sm text-white">WO {row.wo} · {row.job}</p>
             <p className="text-[12px] uppercase text-[#71717B]">{row.customer} · {row.location} · {row.date}</p>
             <DashboardToolbarButton onClick={() => router.push(`/operations/work-orders?q=${row.wo}`)}>View work order</DashboardToolbarButton>
           </DashboardPanel>
           <DashboardPanel className="space-y-3 p-4">
-            <h3 className="text-xs uppercase text-white">Review history</h3>
+            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Review history</h3>
             {row.history.map((item, index) => (
               <div key={`${item.title}-${index}`} className="flex items-start justify-between gap-2">
                 <div>
                   <p className="text-sm text-white">{item.title}</p>
                   <p className="text-[12px] uppercase text-[#71717B]">{item.meta}</p>
                 </div>
-                {item.badge ? <DashboardBadge variant={tone(item.badge)}>{item.badge}</DashboardBadge> : null}
+                {item.badge ? <DashboardBadge pill variant={tone(item.badge)}>{item.badge}</DashboardBadge> : null}
               </div>
             ))}
           </DashboardPanel>
           {row.priorOverrides.length ? (
             <DashboardPanel className="space-y-2 p-4">
-              <h3 className="text-xs uppercase text-white">Gate overrides · last 30 days</h3>
+              <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Gate overrides · last 30 days</h3>
               {row.priorOverrides.map((item) => (
                 <div key={item.title}>
                   <p className="text-sm text-white">{item.title}</p>

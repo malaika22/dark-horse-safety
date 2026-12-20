@@ -5,6 +5,8 @@ import { useParams } from "next/navigation";
 import { DashboardBadge, DashboardDataTable, DashboardPanel, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type ToolboxTalk } from "@/lib/safety-records-api";
+import { FlashIcon } from "@hugeicons/core-free-icons";
+import { Icon } from "@/features/dashboard/cockpit-ui";
 import { toastApiError } from "@/lib/toast";
 
 function roleTone(role: string): DashboardBadgeVariant {
@@ -46,52 +48,52 @@ export function ToolboxTalkDetailPage() {
     { id: "time", header: "Time", cell: (row) => row.time },
     { id: "gps", header: "GPS", cell: (row) => row.gps },
     { id: "method", header: "Method", cell: (row) => row.method },
-    { id: "role", header: "Role", cell: (row) => <DashboardBadge variant={roleTone(row.role)}>{row.role}</DashboardBadge> },
+    { id: "role", header: "Role", cell: (row) => <DashboardBadge pill variant={roleTone(row.role)}>{row.role}</DashboardBadge> },
   ];
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
-        <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">{talk.id} · {talk.topic}</h1>
+        <h1 className="font-sans text-[22px] uppercase leading-7 text-[#E4E4E7]">{talk.id} · {talk.topic}</h1>
         <p className="text-xs uppercase text-[#71717B]">{talk.date}, 2026 · 07:30 · {talk.location} · facilitator {talk.facilitator}</p>
         <div className="mt-2 flex flex-wrap gap-2">
-          <DashboardBadge variant={talk.missing ? "warning" : "success"}>{talk.status}</DashboardBadge>
-          <span className="text-xs text-[#71717B]">{talk.signed} / {talk.expected} signed</span>
-          {talk.missing ? <DashboardBadge variant="error">Missing 1 · T. Whitlock</DashboardBadge> : null}
+          <DashboardBadge pill variant={talk.missing ? "warning" : "success"}>{talk.status}</DashboardBadge>
+          <span className="text-[12px] uppercase text-[#71717B]">{talk.signed} / {talk.expected} signed</span>
+          {talk.missing ? <DashboardBadge pill variant="error">Missing 1 · T. Whitlock</DashboardBadge> : null}
         </div>
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-4">
           <DashboardPanel className="space-y-2 p-4">
-            <h3 className="text-xs uppercase text-white">Topic and content</h3>
-            <p className="text-sm text-white">{talk.topic}</p>
-            {talk.agenda.map((line, index) => <p key={line} className="text-sm text-[#E4E4E7]">{index + 1}. {line}</p>)}
+            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Topic and content</h3>
+            <p className="text-[12px] uppercase text-[#E4E4E7]">{talk.topic}</p>
+            {talk.agenda.map((line, index) => <p key={line} className="text-[12px] uppercase text-[#E4E4E7]">{index + 1}. {line}</p>)}
             {talk.notes ? <p className="text-xs uppercase text-[#E6D7A2]">{talk.notes}</p> : null}
           </DashboardPanel>
           <DashboardPanel className="space-y-3 p-4">
-            <h3 className="text-xs uppercase text-white">Attendance sign-in · {talk.signed} of {talk.expected}</h3>
+            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Attendance sign-in · {talk.signed} of {talk.expected}</h3>
             <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); safetyRecordsApi.addAttendee(talk.id, name).then((res) => { setTalk(res.data); setName(""); }).catch((error) => toastApiError(error)); }}>
               <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Add attendee name" className="flex-1 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 text-sm text-white" />
               <DashboardToolbarButton type="submit">Add attendance</DashboardToolbarButton>
             </form>
-            {talk.attendance.length ? <DashboardDataTable columns={columns} rows={talk.attendance} getRowId={(row) => row.name} /> : <p className="text-sm text-[#71717B]">Sign-in sheet is stored with this meeting.</p>}
+            {talk.attendance.length ? <DashboardDataTable fixedLayout columns={columns} rows={talk.attendance} getRowId={(row) => row.name} /> : <p className="text-sm text-[#71717B]">Sign-in sheet is stored with this meeting.</p>}
           </DashboardPanel>
         </div>
         <div className="space-y-4">
           <DashboardPanel className="space-y-2 p-4">
-            <h3 className="text-xs uppercase text-white">Mobile flow · facilitator in the field</h3>
+            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Mobile flow · facilitator in the field</h3>
             {["Open the meeting on mobile", "Share the QR code or tap each attendee", "Attendee signs on the facilitator device or their own after a push", "GPS and time recorded with every signature", "Meeting completes when the facilitator submits"].map((step, index) => (
-              <p key={step} className="text-sm text-[#E4E4E7]">{index + 1}. {step}</p>
+              <p key={step} className="text-[12px] uppercase text-[#E4E4E7]">{index + 1}. {step}</p>
             ))}
-            {talk.missing ? <p className="text-[12px] uppercase text-[#E0B15A]">Waiting · 1 signature missing</p> : <DashboardBadge variant="success">Done</DashboardBadge>}
+            {talk.missing ? <p className="text-[12px] uppercase text-[#E0B15A]">Waiting · 1 signature missing</p> : <DashboardBadge pill variant="success">Done</DashboardBadge>}
           </DashboardPanel>
           <DashboardPanel className="space-y-2 p-4">
-            <h3 className="text-xs uppercase text-white">Linked</h3>
-            <p className="text-sm text-white">WO 46006011 · tank washout</p>
+            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Linked</h3>
+            <p className="text-[12px] uppercase text-[#E4E4E7]">WO 46006011 · tank washout</p>
             <p className="text-[12px] text-[#71717B]">Permian Basin · {talk.location}</p>
-            <p className="text-sm text-white">JSA-6611 · T. Whitlock</p>
-            <DashboardBadge variant="error">Hard-gate</DashboardBadge>
-            <p className="text-sm text-white">H2S emergency response plan V3.2 covered in this talk</p>
-            <DashboardBadge variant="operations">In packet</DashboardBadge>
+            <p className="text-[12px] uppercase text-[#E4E4E7]">JSA-6611 · T. Whitlock</p>
+            <DashboardBadge pill variant="error">Hard-gate</DashboardBadge>
+            <p className="text-[12px] uppercase text-[#E4E4E7]">H2S emergency response plan V3.2 covered in this talk</p>
+            <DashboardBadge pill variant="operations">In packet</DashboardBadge>
           </DashboardPanel>
         </div>
       </div>

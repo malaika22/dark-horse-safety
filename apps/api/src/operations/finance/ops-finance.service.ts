@@ -390,7 +390,7 @@ export class OpsFinanceService implements OnModuleInit {
           reference: packet.netsuiteCorrection?.reference ?? 'NS-CORR-',
         },
         comparison: {
-          deltaLabel: `D ${delta >= 0 ? '+' : ''}${delta.toFixed(1)} H`,
+          deltaLabel: `Δ ${delta >= 0 ? '+' : ''}${delta.toFixed(1)} H`,
           workedHours: worked,
           workedLabel: `${worked.toFixed(1)} H`,
           workedMeta: `2 TECHS · ${t.jobDateLabel ?? 'JUN 12-14'}`,

@@ -56,21 +56,21 @@ export function PermitsPage() {
   );
 
   const columns: DashboardDataTableColumn<PermitRecord>[] = [
-    { id: "id", header: "Doc ID", cell: (row) => <div><p className="text-white">{row.id}</p><p className="text-[12px] text-[#71717B]">{row.date}</p></div> },
+    { id: "id", className: "min-w-[110px] max-w-[150px]", header: "Doc ID", cell: (row) => <div><p className="text-white">{row.id}</p><p className="text-[12px] text-[#71717B]">{row.date}</p></div> },
     { id: "type", header: "Type", cell: (row) => row.type },
     { id: "wo", header: "WO / job", cell: (row) => row.wo },
-    { id: "customer", header: "Customer", cell: (row) => row.customer },
-    { id: "by", header: "Submitted by", cell: (row) => <div><p>{row.submittedBy}</p><p className="text-[12px] text-[#71717B]">{row.submittedMeta}</p></div> },
+    { id: "customer", className: "min-w-[110px] max-w-[160px]", header: "Customer", cell: (row) => row.customer },
+    { id: "by", className: "min-w-[100px] max-w-[120px]", header: "Submitted by", cell: (row) => <div><p>{row.submittedBy}</p><p className="text-[12px] text-[#71717B]">{row.submittedMeta}</p></div> },
     { id: "reviewer", header: "Reviewer", cell: (row) => <div><p>{row.reviewer}</p><p className="text-[12px] text-[#71717B]">{row.reviewerMeta}</p></div> },
-    { id: "date", header: "Date", cell: (row) => row.expiring ? <DashboardBadge variant="error">{row.expiry}</DashboardBadge> : <span className="underline">{row.date}</span> },
+    { id: "date", header: "Date", cell: (row) => row.expiring ? <DashboardBadge pill variant="error">{row.expiry}</DashboardBadge> : <span className="underline">{row.date}</span> },
     { id: "hazards", header: "Hazards", cell: (row) => <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#3A1C1C] text-xs text-[#F3C7C7]">{row.hazards}</span> },
-    { id: "version", header: "Version", cell: (row) => row.version ? <DashboardBadge variant={row.version === "V1" ? "success" : "operations"}>{row.version}</DashboardBadge> : <span className="text-[#71717B]">—</span> },
+    { id: "version", header: "Version", cell: (row) => row.version ? <DashboardBadge pill variant={row.version === "V1" ? "success" : "operations"}>{row.version}</DashboardBadge> : <span className="text-[#71717B]">—</span> },
     { id: "status", header: "Status", cell: (row) => row.status === "IN QUEUE" ? (
       <span className="flex gap-2">
         <button type="button" className="rounded-md bg-white px-2 py-1 text-[12px] uppercase text-black" onClick={(event) => { event.stopPropagation(); safetyRecordsApi.approvePermit(row.id).then(() => load()).catch((error) => toastApiError(error)); }}>Approve</button>
         <button type="button" className="rounded-md border-[0.5px] border-[#6B3030] px-2 py-1 text-[12px] uppercase text-[#F3C7C7]" onClick={(event) => { event.stopPropagation(); router.push("/safety/permits/" + encodeURIComponent(row.id) + "?reject=1"); }}>Reject</button>
       </span>
-    ) : <DashboardBadge variant={statusVariant(row.status)}>{row.status}</DashboardBadge> },
+    ) : <DashboardBadge pill variant={statusVariant(row.status)}>{row.status}</DashboardBadge> },
     { id: "more", header: "", cell: (row) => (
       <DashboardRowActionMenu items={[
         { id: "open", label: "Open", onSelect: () => router.push(`/safety/permits/${encodeURIComponent(row.id)}`) },
@@ -95,11 +95,11 @@ export function PermitsPage() {
       <p className="font-sans text-[13px] uppercase text-[#71717B]">Pending {summary?.pending ?? 0} · hard-gate blocking {summary?.hardGate ?? 0} · expiring within 24h {summary?.expiring ?? 0} · showing {items.length} of {total}</p>
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>
-          <DashboardStatCell title="Pending" value={String(summary?.pending ?? 0)} meta={`${summary?.hardGate ?? 0} blocking the gate`} />
-          <DashboardStatCell title="Approved" value={String(summary?.approved ?? 0)} meta="Last 7 days" />
-          <DashboardStatCell title="Rejected" value={String(summary?.rejected ?? 0)} meta="Last 7 days" />
-          <DashboardStatCell title="Expiring" value={String(summary?.expiring ?? 0)} meta="PTW · within 24 hours" />
-          <DashboardStatCell title="Hard-gate" value={String(summary?.hardGate ?? 0)} meta="Technicians blocked right now" />
+          <DashboardStatCell icon="document" title="Pending" value={String(summary?.pending ?? 0)} meta={`${summary?.hardGate ?? 0} blocking the gate`} />
+          <DashboardStatCell icon="time" title="Approved" value={String(summary?.approved ?? 0)} meta="Last 7 days" />
+          <DashboardStatCell icon="alert" title="Rejected" value={String(summary?.rejected ?? 0)} meta="Last 7 days" />
+          <DashboardStatCell icon="folder" title="Expiring" value={String(summary?.expiring ?? 0)} meta="PTW · within 24 hours" />
+          <DashboardStatCell icon="lightning" title="Hard-gate" value={String(summary?.hardGate ?? 0)} meta="Technicians blocked right now" />
         </DashboardStatRow>
       </DashboardStatGrid>
       <div className="flex flex-wrap items-center gap-2">

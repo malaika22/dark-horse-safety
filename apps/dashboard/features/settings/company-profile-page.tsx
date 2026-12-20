@@ -3,6 +3,8 @@
 import * as React from "react";
 import { settingsApi, type CompanyProfile } from "@/lib/settings-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { FlashIcon } from "@hugeicons/core-free-icons";
+import { Icon } from "@/features/dashboard/cockpit-ui";
 import { fieldClass, labelClass, SettingsPanel, settingsPageClass } from "./settings-frame";
 
 const NAICS = [
@@ -44,7 +46,7 @@ export function CompanyProfilePage() {
       <SettingsPanel className="p-5">
         <div className="mb-5 flex items-center justify-between gap-3">
           <div>
-            <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.08em] text-[#E4E4E7]">Company profile</p>
+            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Company profile</h3>
             <p className="mt-1 font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">Establishment · used on OSHA 300, compliance packets and report headers</p>
           </div>
           <button type="button" onClick={() => void save()} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">Save profile</button>
@@ -56,6 +58,7 @@ export function CompanyProfilePage() {
           <label className={labelClass}>City · state · zip<input className={fieldClass} value={form.cityStateZip} onChange={(event) => set("cityStateZip", event.target.value)} /></label>
           <label className={labelClass}>Phone<input className={fieldClass} value={form.phone} onChange={(event) => set("phone", event.target.value)} /></label>
           <label className={labelClass}>EIN<input className={fieldClass} value={form.ein} onChange={(event) => set("ein", event.target.value)} /></label>
+          <p className="md:col-span-2 -mb-2 font-sans text-[12px] uppercase tracking-[0.08em] text-[#A1A1AA]">Industry classification</p>
           <label className={labelClass}>NAICS code
             <select className={fieldClass} value={form.naicsCode} onChange={(event) => set("naicsCode", event.target.value)}>
               {[form.naicsCode, ...NAICS.filter((item) => item !== form.naicsCode)].map((item) => <option key={item}>{item}</option>)}
@@ -66,6 +69,7 @@ export function CompanyProfilePage() {
               {[form.sicCode, ...SIC.filter((item) => item !== form.sicCode)].map((item) => <option key={item}>{item}</option>)}
             </select>
           </label>
+          <p className="md:col-span-2 -mb-2 font-sans text-[12px] uppercase tracking-[0.08em] text-[#A1A1AA]">OSHA recordkeeping</p>
           <label className={labelClass}>Annual average employees<input className={fieldClass} value={form.annualAverageEmployees} onChange={(event) => set("annualAverageEmployees", event.target.value)} /></label>
           <label className={labelClass}>Total hours worked<input className={fieldClass} value={form.totalHoursWorked} onChange={(event) => set("totalHoursWorked", event.target.value)} /></label>
           <label className={labelClass}>Company executive (certifies 300A)<input className={fieldClass} value={form.companyExecutive} placeholder="NAME - TITLE" onChange={(event) => set("companyExecutive", event.target.value)} /></label>
