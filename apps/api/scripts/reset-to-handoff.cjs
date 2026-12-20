@@ -8,11 +8,12 @@
  *   node apps/api/scripts/reset-to-handoff.cjs --drop-backup=<backup schema>   # once you are happy
  *
  * The backup is a copy of every cleared table in a `backup_<date>` schema of the same database
- * (the Render shell cannot download a dump file). Kept: logins, roles, invites and saved views.
+ * (the Render shell cannot download a dump file). Kept: logins, roles, invites, saved views and the encrypted
+ * restricted supplement (load-restricted-supplement.cjs), so it does not need reloading after a reset.
  */
 const { PrismaClient } = require('@prisma/client');
 
-const KEEP = ['_prisma_migrations', 'User', 'AccessRole', 'AccessUser', 'Invite', 'PasswordResetToken', 'MobileOtpCode', 'SavedView'];
+const KEEP = ['_prisma_migrations', 'User', 'AccessRole', 'AccessUser', 'Invite', 'PasswordResetToken', 'MobileOtpCode', 'SavedView', 'RestrictedRecord'];
 const FREE_PLAN_BYTES = 1024 ** 3; // Render free Postgres: 1 GB
 const q = (name) => `"${name.replace(/"/g, '""')}"`;
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];

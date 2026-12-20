@@ -3222,6 +3222,26 @@ model DataIntegration {
 }
 
 /// One client handoff row (v7.11). The payload is the seed object.
+/// The client's restricted supplement (SSN, bank and card last 4, birth dates, addresses, phones, pay rates,
+/// restricted forms), encrypted with AES-256-GCM. The key lives only in the RESTRICTED_DATA_KEY env var.
+/// Loaded from the owner's computer by scripts/load-restricted-supplement.cjs; kept across handoff resets.
+model RestrictedRecord {
+  id        String   @id @default(cuid())
+  dataset   String
+  recordKey String
+  /// Payroll name ("LAST, FIRST"), the same key Employee.displayName uses, so rows can be joined to employees.
+  personKey String?
+  /// First 16 hex characters of sha256(key): which key encrypted the row.
+  keyId     String
+  iv        Bytes
+  tag       Bytes
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  @@unique([dataset, recordKey])
+  @@index([personKey])
+}
+
 model HandoffRecord {
   id        String   @id @default(cuid())
   dataset   String
