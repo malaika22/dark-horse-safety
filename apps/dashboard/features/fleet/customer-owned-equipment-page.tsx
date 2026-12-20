@@ -210,7 +210,7 @@ export function CustomerOwnedEquipmentPage() {
         cell: (row) => (
           <button
             type="button"
-            className="font-sans text-[12px] uppercase text-[#A1A1AA] underline underline-offset-2"
+            className="font-sans text-[12px] uppercase text-[#E4E4E7] underline underline-offset-2"
             onClick={(e) => {
               e.stopPropagation();
               void openRecord(row);

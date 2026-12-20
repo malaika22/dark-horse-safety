@@ -307,12 +307,23 @@ export function TrucksPage() {
                   </div>
                 </div>
               ) : null}
-              <div className="mt-3 flex flex-wrap gap-2 font-sans text-[12px] uppercase text-[#C8C8C8]">
-                <span>{card.assets} assets</span>
-                <span>{card.repairs} repairs</span>
-                <span>{card.calibExpired} calib exp</span>
-                <span>{card.inspFailed} insp fail</span>
-                {card.lastAudit ? <span>{card.lastAudit} last audit</span> : null}
+              {/* Figma: counts sit in grey rounded chips, number highlighted. */}
+              <div className="mt-3 flex flex-wrap gap-1.5 font-sans text-[12px] uppercase leading-4 text-[#71717B]">
+                {([
+                  [card.assets, "assets"],
+                  [card.repairs, "repairs"],
+                  [card.calibExpired, "calib exp"],
+                  [card.inspFailed, "insp fail"],
+                ] as const).map(([n, label]) => (
+                  <span key={label} className="rounded-full bg-[#27272A] px-2 py-0.5">
+                    <span className="text-[#E4E4E7]">{n}</span> {label}
+                  </span>
+                ))}
+                {card.lastAudit ? (
+                  <span className="rounded-full bg-[#27272A] px-2 py-0.5">
+                    <span className="text-[#E4E4E7]">{card.lastAudit}</span> last audit
+                  </span>
+                ) : null}
               </div>
               <button
                 type="button"
