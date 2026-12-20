@@ -2194,7 +2194,8 @@ export type CrmJobPacket = {
     overtimeHours: number;
     ptoHours: number;
     otherHours: number;
-    grossPay: number;
+    /** Null for non-admins. */
+    grossPay: number | null;
     viaAlias: boolean;
   } | null;
   timeCorrections?: Array<{ submission: string | null; date: string | null; clockIn: string | null; clockOut: string | null; reason: string | null }>;

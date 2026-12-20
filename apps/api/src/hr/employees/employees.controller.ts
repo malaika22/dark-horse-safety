@@ -9,11 +9,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import {
-  ApiBearerAuth,
-  ApiOperation,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { AdminGuard } from '../../auth/guards/admin.guard';
 import { HidePayInterceptor } from './hide-pay.interceptor';
@@ -29,7 +25,10 @@ import {
 } from './dto/employee.dto';
 import { EmployeesService } from './employees.service';
 import { RestrictedService } from './restricted.service';
-import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
+import {
+  CurrentUser,
+  type AuthUser,
+} from '../../common/decorators/current-user.decorator';
 
 @ApiTags('hr-employees')
 @ApiBearerAuth()
@@ -104,35 +103,63 @@ export class EmployeesController {
 
   @Post(':id/offboarding/start')
   @ApiOperation({ summary: 'Start offboarding checklist' })
-  startOffboarding(
-    @Param('id') id: string,
-    @Body() dto: StartOffboardingDto,
-  ) {
+  startOffboarding(@Param('id') id: string, @Body() dto: StartOffboardingDto) {
     return this.service.startOffboarding(id, dto);
   }
 
   @Get(':id/restricted')
-  @ApiOperation({ summary: 'Restricted supplement fields, masked; ?reveal=1 shows full values to admins only' })
-  restrictedFields(@Param('id') id: string, @Query('reveal') reveal: string | undefined, @CurrentUser() user: AuthUser) {
-    return this.restricted.forEmployee(id, user, reveal === '1' || reveal === 'true');
+  @ApiOperation({
+    summary:
+      'Restricted supplement fields, masked; ?reveal=1 shows full values to admins only',
+  })
+  restrictedFields(
+    @Param('id') id: string,
+    @Query('reveal') reveal: string | undefined,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.restricted.forEmployee(
+      id,
+      user,
+      reveal === '1' || reveal === 'true',
+    );
   }
 
   @Patch(':id/restricted')
-  @ApiOperation({ summary: 'Admins only: change restricted fields; an empty value goes back to the delivered one' })
-  updateRestricted(@Param('id') id: string, @Body('fields') fields: unknown, @CurrentUser() user: AuthUser) {
+  @ApiOperation({
+    summary:
+      'Admins only: change restricted fields; an empty value goes back to the delivered one',
+  })
+  updateRestricted(
+    @Param('id') id: string,
+    @Body('fields') fields: unknown,
+    @CurrentUser() user: AuthUser,
+  ) {
     return this.restricted.update(id, user, fields);
   }
 
   @Get(':id/pay-checks')
   @UseGuards(AdminGuard)
   @ApiOperation({
-    summary: 'Admins only: pay checks from the payroll handoff, newest first, with ADP pay rate and payment (masked unless ?reveal=1)',
+    summary:
+      'Admins only: pay checks from the payroll handoff, newest first, with ADP pay rate and payment (masked unless ?reveal=1)',
   })
-  async payChecks(@Param('id') id: string, @Query('reveal') reveal: string | undefined, @CurrentUser() user: AuthUser) {
+  async payChecks(
+    @Param('id') id: string,
+    @Query('reveal') reveal: string | undefined,
+    @CurrentUser() user: AuthUser,
+  ) {
     const revealed = reveal === '1' || reveal === 'true';
-    const [checks, extras] = await Promise.all([this.service.payChecks(id), this.restricted.payCheckExtras(id, user, revealed)]);
+    const [checks, extras] = await Promise.all([
+      this.service.payChecks(id),
+      this.restricted.payCheckExtras(id, user, revealed),
+    ]);
     return {
-      data: checks.data.map((check) => ({ ...check, payRates: '', payment: '', ...extras.get(check.checkDate.slice(0, 10)) })),
+      data: checks.data.map((check) => ({
+        ...check,
+        payRates: '',
+        payment: '',
+        ...extras.get(check.checkDate.slice(0, 10)),
+      })),
       revealed,
     };
   }

@@ -22,7 +22,10 @@ import {
 } from './dto/work-order.dto';
 import { WorkOrdersService } from './work-orders.service';
 import { isAdmin } from '../../auth/guards/admin.guard';
-import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
+import {
+  CurrentUser,
+  type AuthUser,
+} from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 
 @ApiTags('crm-work-orders')
@@ -70,7 +73,8 @@ export class WorkOrdersController {
   async jobPacket(@Param('id') id: string, @CurrentUser() user: AuthUser) {
     const packet = await this.workOrders.jobPacket(id);
     // Gross pay is for admins only; hours stay visible.
-    if (packet.data.payrollSummary && !(await isAdmin(this.prisma, user.id))) packet.data.payrollSummary.grossPay = null;
+    if (packet.data.payrollSummary && !(await isAdmin(this.prisma, user.id)))
+      packet.data.payrollSummary.grossPay = null;
     return packet;
   }
 
@@ -141,7 +145,9 @@ export class WorkOrdersController {
   }
 
   @Patch(':id')
-  @ApiOperation({ summary: 'Update work order (complete / dispatch readiness)' })
+  @ApiOperation({
+    summary: 'Update work order (complete / dispatch readiness)',
+  })
   update(
     @Param('id') id: string,
     @Body()

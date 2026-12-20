@@ -46,7 +46,10 @@ export type HrRestrictedFields = {
   reason: string;
   canReveal: boolean;
   revealed: boolean;
-  fields: Array<{ label: string; value: string; masked: boolean }>;
+  /** Field keys an admin changed from the delivered value. */
+  edited: string[];
+  /** key is null when the field cannot be edited. */
+  fields: Array<{ key: string | null; label: string; value: string; masked: boolean }>;
 };
 
 export type HrPayCheck = {
@@ -56,6 +59,10 @@ export type HrPayCheck = {
   overtimeHours: number;
   ptoHours: number;
   gross: number;
+  /** ADP pay rates for this check; masked unless revealed. */
+  payRates: string;
+  /** Payment method for this check; masked unless revealed. */
+  payment: string;
 };
 
 export type HrEmployeeDetail = HrEmployee & {
@@ -712,10 +719,16 @@ export const hrApi = {
     api.get<ApiData<HrEmployeeFilterOptions>>("/hr/employees/filter-options"),
   getEmployee: (id: string) =>
     api.get<ApiData<HrEmployeeDetail>>(`/hr/employees/${id}`),
-  employeePayChecks: (id: string) =>
-    api.get<ApiData<HrPayCheck[]>>(`/hr/employees/${id}/pay-checks`),
+  /** Admins only (403 for others). */
+  employeePayChecks: (id: string, reveal = false) =>
+    api.get<ApiData<HrPayCheck[]> & { revealed: boolean }>(
+      `/hr/employees/${id}/pay-checks${reveal ? "?reveal=1" : ""}`,
+    ),
   employeeRestricted: (id: string, reveal = false) =>
     api.get<ApiData<HrRestrictedFields>>(`/hr/employees/${id}/restricted${reveal ? "?reveal=1" : ""}`),
+  /** Admins only. An empty value goes back to the delivered one. */
+  updateEmployeeRestricted: (id: string, fields: Record<string, string>) =>
+    api.patch<ApiData<HrRestrictedFields>>(`/hr/employees/${id}/restricted`, { fields }),
   createEmployee: (body: CreateEmployeeBody) =>
     api.post<ApiData<HrEmployee>>("/hr/employees", body),
   updateEmployee: (

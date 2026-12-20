@@ -21,6 +21,7 @@ import {
   type HrPayrollReviewKpi,
   type HrPayrollReviewRow,
 } from "@/lib/hr-api";
+import { ApiError } from "@dark-horse-safety/api-client";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { BrandLoader } from "@/features/loading/brand-loader";
 import {
@@ -227,6 +228,7 @@ export function PayrollReviewPage() {
   const [loading, setLoading] = React.useState(true);
   const [busy, setBusy] = React.useState(false);
   const [reloadKey, setReloadKey] = React.useState(0);
+  const [adminOnly, setAdminOnly] = React.useState(false);
   const [search, setSearch] = useUrlSearch();
   const [debouncedQ, setDebouncedQ] = React.useState("");
   const [page, setPage] = React.useState(1);
@@ -393,7 +395,9 @@ export function PayrollReviewPage() {
         setRows(listRes.data.items);
         setTotal(listRes.data.total);
       } catch (err) {
-        toastApiError(err);
+        // Payroll is admin-only on the API; show that instead of an error toast.
+        if (err instanceof ApiError && err.status === 403) setAdminOnly(true);
+        else toastApiError(err);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -420,6 +424,7 @@ export function PayrollReviewPage() {
   }, [kpi.cycleId]);
 
   useSetHeaderActions(
+    adminOnly ? null : (
     <div className="flex flex-wrap items-center justify-end gap-2">
       <DashboardToolbarButton disabled={busy} onClick={() => void openLockModal()}>
         Lock Cycle
@@ -432,9 +437,11 @@ export function PayrollReviewPage() {
       >
         Generate Payroll Report
       </DashboardToolbarButton>
-    </div>,
-    [busy, generateReport, kpi.cycleId],
+    </div>
+    ),
+    [adminOnly, busy, generateReport, kpi.cycleId],
   );
+
 
   async function approvePayroll() {
     setBusy(true);
@@ -581,6 +588,15 @@ export function PayrollReviewPage() {
       </div>
     );
   }
+
+  if (adminOnly)
+    return (
+      <div className="p-5">
+        <div className="rounded-lg border-[0.5px] border-divider bg-panel px-4 py-6 text-center">
+          <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">Only admins can see payroll.</p>
+        </div>
+      </div>
+    );
 
   return (
     <>
