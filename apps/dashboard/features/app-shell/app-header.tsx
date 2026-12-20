@@ -309,9 +309,12 @@ export function AppHeader({
   breadcrumb,
   menuOpen: mobileMenuOpen = false,
   onMenuClick,
+  actions,
   className,
 }: {
   breadcrumb: string;
+  /** Rendered in the top bar (Figma Dashboard). Children may use order-* to sit around the bell (order-1). */
+  actions?: ReactNode;
   menuOpen?: boolean;
   onMenuClick?: () => void;
   className?: string;
@@ -348,7 +351,10 @@ export function AppHeader({
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
-          <HeaderNotifications />
+          {actions}
+          <div className="order-1">
+            <HeaderNotifications />
+          </div>
         </div>
       </div>
     </header>

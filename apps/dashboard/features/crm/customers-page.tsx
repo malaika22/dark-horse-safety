@@ -339,7 +339,7 @@ export function CustomersPage() {
       {
         id: "customer",
         header: "Customer",
-        className: "min-w-[180px] max-w-[240px]",
+        className: "min-w-[130px] max-w-[180px]",
         cell: (row) => (
           <DashboardTablePrimaryCell
             title={row.name}
@@ -351,9 +351,9 @@ export function CustomersPage() {
       {
         id: "owner",
         header: "Account Owner",
-        className: "min-w-[150px] whitespace-nowrap",
+        className: "min-w-[100px] max-w-[120px]",
         cell: (row) => (
-          <DashboardTableTruncatedText className="min-w-0 max-w-[12rem] sm:max-w-[14rem] lg:max-w-none">
+          <DashboardTableTruncatedText className="min-w-0 max-w-[12rem] sm:max-w-[14rem]">
             {row.accountOwner}
           </DashboardTableTruncatedText>
         ),
@@ -361,7 +361,7 @@ export function CustomersPage() {
       {
         id: "status",
         header: "Status",
-        className: "min-w-[110px] max-w-[140px]",
+        className: "min-w-[90px] max-w-[130px]",
         cell: (row) => (
           <DashboardBadge variant={row.status.variant} pill className="max-w-full">
             {row.status.label}
@@ -371,9 +371,9 @@ export function CustomersPage() {
       {
         id: "contact",
         header: "Primary Contact",
-        className: "hidden min-w-[140px] whitespace-nowrap lg:table-cell",
+        className: "hidden min-w-[100px] max-w-[120px] lg:table-cell",
         cell: (row) => (
-          <DashboardTableTruncatedText className="min-w-0 max-w-[12rem] sm:max-w-[14rem] lg:max-w-none">
+          <DashboardTableTruncatedText className="min-w-0 max-w-[12rem] sm:max-w-[14rem]">
             {row.primaryContact}
           </DashboardTableTruncatedText>
         ),
@@ -382,15 +382,15 @@ export function CustomersPage() {
         id: "jobs",
         header: "Open jobs",
         align: "center",
-        className: "min-w-[90px] max-w-[110px]",
+        className: "min-w-[70px] max-w-[90px]",
         cell: (row) => row.openJobs,
       },
       {
         id: "locations",
         header: "Location / Wells",
-        className: "hidden min-w-[160px] whitespace-nowrap md:table-cell",
+        className: "hidden min-w-[110px] max-w-[140px] md:table-cell",
         cell: (row) => (
-          <DashboardTableTruncatedText className="min-w-0 max-w-[12rem] sm:max-w-[16rem] lg:max-w-none">
+          <DashboardTableTruncatedText className="min-w-0 max-w-[12rem] sm:max-w-[16rem]">
             {row.locationWell}
           </DashboardTableTruncatedText>
         ),
@@ -398,7 +398,7 @@ export function CustomersPage() {
       {
         id: "route",
         header: "Route / GPS",
-        className: "hidden min-w-[140px] max-w-[180px] xl:table-cell",
+        className: "hidden min-w-[110px] max-w-[150px] xl:table-cell",
         cell: (row) =>
           row.routeGps.length === 0 ? (
             "—"
@@ -415,7 +415,7 @@ export function CustomersPage() {
       {
         id: "requirements",
         header: "Requirements",
-        className: "hidden min-w-[140px] max-w-[180px] xl:table-cell",
+        className: "hidden min-w-[110px] max-w-[150px] xl:table-cell",
         cell: (row) =>
           row.requirements.length === 0 ? (
             "—"

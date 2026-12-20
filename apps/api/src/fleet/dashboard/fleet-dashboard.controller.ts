@@ -15,4 +15,10 @@ export class FleetDashboardController {
   overview() {
     return this.service.overview();
   }
+
+  @Get('cockpit')
+  @ApiOperation({ summary: 'Fleet dashboard cockpit (Figma layout)' })
+  cockpit() {
+    return this.service.cockpit();
+  }
 }

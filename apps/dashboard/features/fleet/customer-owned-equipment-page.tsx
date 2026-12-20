@@ -206,10 +206,11 @@ export function CustomerOwnedEquipmentPage() {
       {
         id: "code",
         header: "Code",
+        className: "w-[100px] max-w-[110px]",
         cell: (row) => (
           <button
             type="button"
-            className="font-sans text-[12px] uppercase text-[#A1A1AA] underline underline-offset-2"
+            className="font-sans text-[12px] uppercase text-[#E4E4E7] underline underline-offset-2"
             onClick={(e) => {
               e.stopPropagation();
               void openRecord(row);
@@ -222,12 +223,13 @@ export function CustomerOwnedEquipmentPage() {
       {
         id: "asset",
         header: "Equipment",
+        className: "min-w-[130px] max-w-[170px]",
         cell: (row) => (
           <div>
-            <div className="font-sans text-[12px] uppercase text-[#E4E4E7]">
+            <div className="truncate font-sans text-[12px] uppercase text-[#E4E4E7]" title={row.description}>
               {row.description}
             </div>
-            <DashboardBadge variant="review" className="mt-1">
+            <DashboardBadge pill variant="review" className="mt-1">
               Customer Owned
             </DashboardBadge>
           </div>
@@ -236,8 +238,9 @@ export function CustomerOwnedEquipmentPage() {
       {
         id: "type",
         header: "Type",
+        className: "min-w-[80px] max-w-[100px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span className="block truncate font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.type ?? "—"}
           </span>
         ),
@@ -245,8 +248,9 @@ export function CustomerOwnedEquipmentPage() {
       {
         id: "customer",
         header: "Owning Customer",
+        className: "min-w-[100px] max-w-[130px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span className="block truncate font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.customerName}
           </span>
         ),
@@ -254,8 +258,9 @@ export function CustomerOwnedEquipmentPage() {
       {
         id: "location",
         header: "Location / Well",
+        className: "min-w-[100px] max-w-[130px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span className="block truncate font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.wellSite}
           </span>
         ),
@@ -263,8 +268,9 @@ export function CustomerOwnedEquipmentPage() {
       {
         id: "last",
         header: "Last Inspected",
+        className: "min-w-[80px] max-w-[100px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span className="block truncate font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.dateLabel ?? "—"}
           </span>
         ),
@@ -272,8 +278,9 @@ export function CustomerOwnedEquipmentPage() {
       {
         id: "result",
         header: "Result",
+        className: "min-w-[70px] max-w-[100px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span className="block truncate font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.lastInspectionResult ?? "—"}
           </span>
         ),
@@ -281,8 +288,9 @@ export function CustomerOwnedEquipmentPage() {
       {
         id: "due",
         header: "Next Due",
+        className: "min-w-[80px] max-w-[100px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span className="block truncate font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.dueLabel ?? "—"}
           </span>
         ),
@@ -291,7 +299,7 @@ export function CustomerOwnedEquipmentPage() {
         id: "status",
         header: "Status",
         cell: (row) => (
-          <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>
+          <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>
             {row.statusLabel}
           </DashboardBadge>
         ),

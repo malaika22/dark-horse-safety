@@ -580,7 +580,7 @@ export function FormRulesPage() {
       {
         id: "customer",
         header: "Customer",
-        className: "min-w-[160px] max-w-[220px]",
+        className: "min-w-[110px] max-w-[150px]",
         cell: (row) => (
           <DashboardTablePrimaryCell
             title={row.customer}
@@ -592,13 +592,13 @@ export function FormRulesPage() {
       {
         id: "template",
         header: "Form Template",
-        className: "min-w-[140px] max-w-[180px]",
+        className: "min-w-[100px] max-w-[120px]",
         cell: (row) => row.formTemplate,
       },
       {
         id: "status",
         header: "Status",
-        className: "min-w-[100px] max-w-[120px]",
+        className: "min-w-[80px] max-w-[110px]",
         cell: (row) => (
           <DashboardBadge
             variant={row.status.variant}
@@ -612,13 +612,13 @@ export function FormRulesPage() {
       {
         id: "trigger",
         header: "Trigger",
-        className: "hidden min-w-[110px] max-w-[130px] md:table-cell",
+        className: "hidden min-w-[80px] max-w-[110px] md:table-cell",
         cell: (row) => row.trigger,
       },
       {
         id: "enforcement",
         header: "Enforcement",
-        className: "hidden min-w-[120px] max-w-[140px] md:table-cell",
+        className: "hidden min-w-[80px] max-w-[110px] md:table-cell",
         cell: (row) => (
           <DashboardBadge
             variant={row.enforcement.variant}
@@ -632,13 +632,13 @@ export function FormRulesPage() {
       {
         id: "appliesTo",
         header: "Applies To",
-        className: "hidden min-w-[100px] max-w-[130px] lg:table-cell",
+        className: "hidden min-w-[80px] max-w-[110px] lg:table-cell",
         cell: (row) => row.appliesTo,
       },
       {
         id: "version",
         header: "Version",
-        className: "hidden min-w-[70px] max-w-[90px] lg:table-cell",
+        className: "hidden min-w-[60px] max-w-[80px] lg:table-cell",
         cell: (row) => (
           <button
             type="button"
@@ -655,19 +655,19 @@ export function FormRulesPage() {
       {
         id: "owner",
         header: "Last Changed By",
-        className: "hidden min-w-[110px] max-w-[140px] xl:table-cell",
+        className: "hidden min-w-[80px] max-w-[100px] xl:table-cell",
         cell: (row) => row.owner,
       },
       {
         id: "dueBy",
         header: "Due By",
-        className: "hidden min-w-[110px] max-w-[140px] xl:table-cell",
+        className: "hidden min-w-[80px] max-w-[100px] xl:table-cell",
         cell: (row) => row.dueBy,
       },
       {
         id: "blocksPayroll",
         header: "Blocks Payroll",
-        className: "hidden min-w-[110px] max-w-[130px] xl:table-cell",
+        className: "hidden min-w-[80px] max-w-[110px] xl:table-cell",
         cell: (row) => (
           <DashboardBadge
             variant={row.blocksPayroll.variant}

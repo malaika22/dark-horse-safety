@@ -216,6 +216,7 @@ export function RepairRequestsPage() {
       {
         id: "code",
         header: "RR#",
+        className: "w-[100px] max-w-[110px]",
         cell: (row) => (
           <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
             {row.code}
@@ -225,8 +226,9 @@ export function RepairRequestsPage() {
       {
         id: "asset",
         header: "Asset",
+        className: "min-w-[110px] max-w-[130px]",
         cell: (row) => (
-          <div className="max-w-[160px]">
+          <div className="max-w-[130px]">
             <div className="truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
               {row.assetCode}
             </div>
@@ -239,8 +241,9 @@ export function RepairRequestsPage() {
       {
         id: "truck",
         header: "Parent Truck",
+        className: "min-w-[80px] max-w-[90px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span className="block truncate font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.parentTruck ?? "—"}
           </span>
         ),
@@ -248,8 +251,9 @@ export function RepairRequestsPage() {
       {
         id: "issue",
         header: "Issue",
+        className: "min-w-[130px] max-w-[160px]",
         cell: (row) => (
-          <span title={row.issue} className="line-clamp-2 font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span title={row.issue} className="line-clamp-2 whitespace-normal font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.issue}
           </span>
         ),
@@ -258,7 +262,7 @@ export function RepairRequestsPage() {
         id: "priority",
         header: "Priority",
         cell: (row) => (
-          <DashboardBadge variant={fleetBadgeTone(row.priorityTone)}>
+          <DashboardBadge pill variant={fleetBadgeTone(row.priorityTone)}>
             {row.priorityLabel}
           </DashboardBadge>
         ),
@@ -266,8 +270,9 @@ export function RepairRequestsPage() {
       {
         id: "vendor",
         header: "Vendor",
+        className: "min-w-[80px] max-w-[120px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span className="block truncate font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.vendor ?? "—"}
           </span>
         ),
@@ -275,8 +280,9 @@ export function RepairRequestsPage() {
       {
         id: "reported",
         header: "Reported By",
+        className: "min-w-[80px] max-w-[100px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span className="block truncate font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.reportedBy ?? row.assignedName ?? "—"}
           </span>
         ),
@@ -284,6 +290,7 @@ export function RepairRequestsPage() {
       {
         id: "eta",
         header: "ETA",
+        className: "min-w-[80px]",
         cell: (row) => (
           <span
             className={cn(
@@ -298,8 +305,9 @@ export function RepairRequestsPage() {
       {
         id: "days",
         header: "Days Open",
+        className: "w-[70px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <span className="block truncate font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.daysOpen ?? "—"}
           </span>
         ),
@@ -308,7 +316,7 @@ export function RepairRequestsPage() {
         id: "status",
         header: "Status",
         cell: (row) => (
-          <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>
+          <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>
             {row.statusLabel}
           </DashboardBadge>
         ),

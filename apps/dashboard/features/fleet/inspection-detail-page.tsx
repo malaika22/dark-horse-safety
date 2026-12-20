@@ -167,7 +167,7 @@ export function InspectionDetailPage() {
             <h1 className="font-sans text-[18px] font-[590] uppercase text-[#E4E4E7] md:text-[22px]">
               {data.code} · {data.assetLabel}
             </h1>
-            <DashboardBadge variant={fleetBadgeTone(data.resultTone)}>
+            <DashboardBadge pill variant={fleetBadgeTone(data.resultTone)}>
               {data.resultLabel}
             </DashboardBadge>
           </div>
@@ -404,7 +404,7 @@ export function InspectionDetailPage() {
                         {item.note || item.detail}
                       </p>
                     </div>
-                    <DashboardBadge
+                    <DashboardBadge pill
                       variant={
                         item.result === "FAIL"
                           ? "error"
@@ -581,7 +581,7 @@ export function InspectionDetailPage() {
           </p>
           <p className="font-sans text-[12px] uppercase text-[#C8C8C8]">
             Based on {data.code}{" "}
-            <DashboardBadge variant="error">{data.resultLabel}</DashboardBadge>{" "}
+            <DashboardBadge pill variant="error">{data.resultLabel}</DashboardBadge>{" "}
             {data.dateLabel}
           </p>
 

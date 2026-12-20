@@ -292,11 +292,13 @@ function Card({ row, late, children }: { row: FleetAsset; late?: number; childre
   return (
     <article className="space-y-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#141416] p-3">
       <div className="flex items-start justify-between gap-2">
-        <div>
-          <p className="font-sans text-[13px] font-semibold uppercase text-[#E4E4E7]">{row.assetLabel}</p>
+        <div className="min-w-0">
+          <p className="line-clamp-2 font-sans text-[13px] font-normal uppercase text-[#E4E4E7]" title={row.assetLabel}>
+            {row.assetLabel}
+          </p>
           <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.assetCode}</p>
         </div>
-        <DashboardBadge variant={fleetBadgeTone(late ? "danger" : row.status === "CHECKED_OUT" ? "warning" : "success")}>
+        <DashboardBadge pill className="shrink-0" variant={fleetBadgeTone(late ? "danger" : row.status === "CHECKED_OUT" ? "warning" : row.statusTone)}>
           {late ? "OVERDUE" : row.statusLabel}
         </DashboardBadge>
       </div>

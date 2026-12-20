@@ -395,7 +395,7 @@ export function PayrollExportPage() {
         id: "adp",
         header: "ADP Code",
         cell: (row) => (
-          <span className="uppercase text-[#6B9EFF] underline">{row.adpCode}</span>
+          <span className="uppercase text-[#E4E4E7] underline">{row.adpCode}</span>
         ),
       },
       {

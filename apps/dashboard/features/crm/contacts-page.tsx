@@ -26,7 +26,6 @@ import {
   type DashboardSortDirection,
 } from "@dark-horse-safety/ui";
 import { crmApi, downloadCsv, downloadPdf, downloadXlsx } from "@/lib/crm-api";
-import { assetUrl } from "@/lib/api";
 import { mapContactRow } from "@/lib/crm-mappers";
 import { kpiCellsFromApi } from "@/lib/crm-ui";
 import { useCrmList } from "@/lib/use-crm-list";
@@ -561,71 +560,51 @@ export function ContactsPage() {
     {
       id: "contact",
       header: "Contact",
-      className: "min-w-[180px] max-w-[240px]",
+      className: "min-w-[130px] max-w-[190px]",
       cell: (row) => (
-        <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border-[0.5px] border-[#27272A] bg-[#1E3A5F] font-sans text-[12px] font-[590] text-[#7EB6FF]">
-            {row.photoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={assetUrl(row.photoUrl)}
-                alt=""
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              row.name
-                .split(/\s+/)
-                .filter(Boolean)
-                .slice(0, 2)
-                .map((p) => p[0])
-                .join("")
-                .toUpperCase() || "CT"
-            )}
-          </div>
-          <DashboardTablePrimaryCell title={row.name} subtitle={row.code} underline />
-        </div>
+        <DashboardTablePrimaryCell title={row.name} subtitle={row.code} underline />
       ),
     },
     {
       id: "customer",
       header: "Customer",
-      className: "min-w-[160px] max-w-[220px]",
+      className: "min-w-[110px] max-w-[160px]",
       cell: (row) => row.customer,
     },
     {
       id: "role",
       header: "Role",
-      className: "min-w-[120px] max-w-[160px]",
+      className: "min-w-[90px] max-w-[140px]",
       cell: (row) => row.role,
     },
     {
       id: "email",
       header: "Email",
-      className: "hidden min-w-[160px] max-w-[220px] lg:table-cell",
+      className: "hidden min-w-[130px] max-w-[180px] lg:table-cell",
       cell: (row) => row.email,
     },
     {
       id: "phone",
       header: "Phone",
-      className: "hidden min-w-[120px] max-w-[160px] md:table-cell",
+      className: "hidden min-w-[110px] max-w-[140px] md:table-cell",
       cell: (row) => row.phone,
     },
     {
       id: "location",
       header: "Location",
-      className: "hidden min-w-[110px] max-w-[150px] lg:table-cell",
+      className: "hidden min-w-[100px] max-w-[130px] lg:table-cell",
       cell: (row) => row.location,
     },
     {
       id: "primary",
       header: "Primary",
-      className: "hidden min-w-[100px] max-w-[120px] md:table-cell",
+      className: "hidden min-w-[70px] max-w-[100px] md:table-cell",
       cell: (row) => row.primary,
     },
     {
       id: "status",
       header: "Status",
-      className: "min-w-[110px] max-w-[140px]",
+      className: "min-w-[90px] max-w-[120px]",
       cell: (row) => (
         <DashboardBadge variant={row.status.variant} pill className="max-w-full">
           {row.status.label}

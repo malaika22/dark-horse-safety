@@ -46,7 +46,8 @@ function dec(n: Prisma.Decimal | number | null | undefined) {
 }
 
 function typeLabel(type: TimeEditRequestType) {
-  return type.replaceAll('_', '-');
+  // Figma: "CLOCK-IN CHANGE", "ADMIN OVERRIDE".
+  return type.replace(/^CLOCK_(IN|OUT)/, 'CLOCK-$1').replaceAll('_', ' ');
 }
 
 function techName(row: Row) {

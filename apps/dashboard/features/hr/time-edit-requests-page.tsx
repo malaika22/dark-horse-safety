@@ -213,7 +213,7 @@ export function TimeEditRequestsPage() {
     <>
       <div className="space-y-5 bg-[#09090B] p-5">
         <DashboardStatGrid>
-          <DashboardStatRow>
+          <DashboardStatRow columns={3}>
             <DashboardStatCell
               title="Pending"
               value={String(kpi.pending)}

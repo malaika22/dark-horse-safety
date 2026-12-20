@@ -7,6 +7,7 @@ import { DashboardPanel, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { hrApi, type HrCockpit } from "@/lib/hr-api";
 import { toastApiError } from "@/lib/toast";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
+import { Calendar03Icon, Clock01Icon, FileValidationIcon, Location01Icon, LockIcon, Time04Icon, UserAdd01Icon, UserGroupIcon } from "@hugeicons/core-free-icons";
 import { BrandLoader } from "@/features/loading/brand-loader";
 import { AMBER, BLUE, GREEN, GREY, Legend, Pill, RED, Row, SectionHead, SegBar, StatCard, money } from "@/features/dashboard/cockpit-ui";
 
@@ -48,13 +49,19 @@ export function HrCockpitPage() {
     : "";
 
   useSetHeaderActions(
-    <div className="flex flex-wrap items-center gap-2">
-      {d ? <span className="hidden font-sans text-[12px] uppercase text-[#71717B] lg:inline">Last synced {synced}</span> : null}
+    <>
+      {d ? (
+        <span className="order-0 hidden whitespace-nowrap font-sans text-[13px] uppercase leading-5 text-[#E4E4E7] md:inline">
+          Last synced {synced}
+        </span>
+      ) : null}
+      <div className="order-2 flex gap-2">
       <DashboardToolbarButton onClick={() => router.push("/hr/payroll-review")}>Open payroll review</DashboardToolbarButton>
       <DashboardToolbarButton variant="primary" onClick={() => router.push("/hr/time-entries")}>
         Clear exceptions
       </DashboardToolbarButton>
-    </div>,
+      </div>
+    </>,
     [router, synced],
   );
 
@@ -102,10 +109,10 @@ export function HrCockpitPage() {
       <section>
         <SectionHead title={`This cycle · ${cyc}`} href="/hr/payroll-review" action="Open payroll review" />
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard title="Technicians" value={k.technicians} meta={`${k.blockedAtGate} blocked at the gate · ${k.leaving} leaving`} />
-          <StatCard title="Compliance docs" value={`${k.docsPct}%`} tone={GREEN} meta={`${k.docsSubmitted} of ${k.docsRequired} submitted`} />
-          <StatCard title="Awaiting your decision" value={k.decisions} tone={AMBER} meta={`Across ${k.queues} queues`} />
-          <StatCard title="Payroll locks in" value={d.cycle.lockIn} meta={`Day ${d.cycle.day} of ${d.cycle.totalDays} · ${k.blocking} blocking`} />
+          <StatCard title="Technicians" icon={UserGroupIcon} value={k.technicians} meta={`${k.blockedAtGate} blocked at the gate · ${k.leaving} leaving`} />
+          <StatCard title="Compliance docs" icon={FileValidationIcon} value={`${k.docsPct}%`} tone={GREEN} meta={`${k.docsSubmitted} of ${k.docsRequired} submitted`} />
+          <StatCard title="Awaiting your decision" icon={LockIcon} value={k.decisions} tone={AMBER} meta={`Across ${k.queues} queues`} />
+          <StatCard title="Payroll locks in" icon={Clock01Icon} value={d.cycle.lockIn} meta={`Day ${d.cycle.day} of ${d.cycle.totalDays} · ${k.blocking} blocking`} />
         </div>
       </section>
 
@@ -132,10 +139,10 @@ export function HrCockpitPage() {
           <section>
             <SectionHead title="Awaiting your decision" href="/hr/time-edit-requests" action="Open inbox" />
             <div className="grid gap-5 sm:grid-cols-2">
-              <StatCard title="Time edits" value={dd.timeEdits.count} tone={AMBER} meta={`${dd.timeEdits.clarify} need clarification`} href="/hr/time-edit-requests" />
-              <StatCard title="Time off" value={dd.timeOff.count} tone={AMBER} meta={`${dd.timeOff.needsCoverage} needs coverage`} href="/hr/time-off" />
-              <StatCard title="GPS flags" value={dd.gpsFlags.count} tone={RED} meta={`${dd.gpsFlags.explained} explained · ${dd.gpsFlags.awaiting} awaiting tech`} href="/hr/gps-flag-review" />
-              <StatCard title="Onboarding" value={dd.onboarding.count} meta="Hired in the last 30 days" href="/hr/employees" />
+              <StatCard title="Time edits" icon={Time04Icon} value={dd.timeEdits.count} tone={AMBER} meta={`${dd.timeEdits.clarify} need clarification`} href="/hr/time-edit-requests" />
+              <StatCard title="Time off" icon={Calendar03Icon} value={dd.timeOff.count} tone={AMBER} meta={`${dd.timeOff.needsCoverage} needs coverage`} href="/hr/time-off" />
+              <StatCard title="GPS flags" icon={Location01Icon} value={dd.gpsFlags.count} tone={RED} meta={`${dd.gpsFlags.explained} explained · ${dd.gpsFlags.awaiting} awaiting tech`} href="/hr/gps-flag-review" />
+              <StatCard title="Onboarding" icon={UserAdd01Icon} value={dd.onboarding.count} meta="Hired in the last 30 days" href="/hr/employees" />
             </div>
           </section>
 

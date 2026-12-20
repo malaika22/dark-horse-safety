@@ -175,7 +175,7 @@ export function UnaccountedPage() {
       {
         id: "status",
         header: "Status",
-        cell: (row) => <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>,
+        cell: (row) => <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>,
       },
       {
         id: "actions",

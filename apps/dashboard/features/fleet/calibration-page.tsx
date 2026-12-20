@@ -182,10 +182,17 @@ export function CalibrationPage() {
       {
         id: "asset",
         header: "Asset",
+        className: "min-w-[150px] max-w-[240px]",
+        // Figma: underlined asset code, then serial · truck (label as tooltip).
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
-            {row.assetLabel}
-          </span>
+          <div className="min-w-0" title={row.assetLabel}>
+            <div className="truncate font-sans text-[12px] uppercase text-[#E4E4E7] underline underline-offset-2">
+              {row.assetCode}
+            </div>
+            <div className="truncate font-sans text-[12px] uppercase text-[#71717B]">
+              {[row.serial, row.parentTruck].filter(Boolean).join(" · ") || row.assetLabel}
+            </div>
+          </div>
         ),
       },
       {
@@ -219,7 +226,7 @@ export function CalibrationPage() {
         id: "result",
         header: "Result",
         cell: (row) => (
-          <DashboardBadge variant={fleetBadgeTone(row.resultTone)}>
+          <DashboardBadge pill variant={fleetBadgeTone(row.resultTone)}>
             {row.resultLabel}
           </DashboardBadge>
         ),
@@ -228,7 +235,7 @@ export function CalibrationPage() {
         id: "status",
         header: "Status",
         cell: (row) => (
-          <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>
+          <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>
             {row.statusLabel}
           </DashboardBadge>
         ),

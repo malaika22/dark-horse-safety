@@ -166,7 +166,7 @@ export function InspectionEditPage() {
                       <span className="font-sans text-[12px] uppercase text-[#71717B]">
                         Original
                       </span>
-                      <DashboardBadge
+                      <DashboardBadge pill
                         variant={fleetBadgeTone(
                           item.result === "FAIL" ? "error" : "success",
                         )}
@@ -251,7 +251,7 @@ export function InspectionEditPage() {
               <span className="font-sans text-[12px] uppercase text-[#71717B]">
                 Original
               </span>
-              <DashboardBadge variant={fleetBadgeTone(data.resultTone)}>
+              <DashboardBadge pill variant={fleetBadgeTone(data.resultTone)}>
                 {data.resultLabel}
               </DashboardBadge>
               <select

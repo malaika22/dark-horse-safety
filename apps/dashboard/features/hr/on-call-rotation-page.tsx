@@ -78,19 +78,19 @@ function PeopleIcon() {
   );
 }
 
-/** Zone badges — saturated fills matching Figma. */
+/** Zone badges — small dark chips as in Figma. */
 function ZonePill({ zone }: { zone: string }) {
   const z = zone.toUpperCase();
   const tone =
     z === "NORTH"
-      ? "bg-[#2563EB] text-white"
+      ? "bg-[#162456] text-[#51A2FF]"
       : z === "SOUTH"
-        ? "bg-[#16A34A] text-white"
-        : "bg-[#D97706] text-white";
+        ? "bg-[#032E15] text-[#05DF72]"
+        : "bg-[#461901] text-[#FFB900]";
   return (
     <span
       className={cn(
-        "inline-flex rounded-full px-2 py-0.5 font-sans text-[12px] font-[590] uppercase tracking-[-0.01em]",
+        "inline-flex w-fit self-start rounded-full px-2 py-0.5 font-sans text-[11px] font-normal uppercase leading-4",
         tone,
       )}
     >

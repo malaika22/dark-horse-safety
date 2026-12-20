@@ -274,7 +274,7 @@ export function TruckDetailPage({ id }: { id: string }) {
                 </div>
               </div>
             ) : null}
-            <DashboardBadge variant={card.status === "READY" ? "success" : "warning"}>{card.statusLabel}</DashboardBadge>
+            <DashboardBadge pill variant={card.status === "READY" ? "success" : "warning"}>{card.statusLabel}</DashboardBadge>
           </div>
         </div>
       </section>
@@ -344,7 +344,7 @@ export function TruckDetailPage({ id }: { id: string }) {
                         <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{service.label}</span>
                         <span className="font-sans text-[12px] text-[#C8C8C8]">{service.due ?? "—"}</span>
                         {service.days != null ? (
-                          <DashboardBadge variant={fleetBadgeTone(service.tone)}>{service.days} days</DashboardBadge>
+                          <DashboardBadge pill variant={fleetBadgeTone(service.tone)}>{service.days} days</DashboardBadge>
                         ) : null}
                       </div>
                     ))
@@ -396,7 +396,7 @@ export function TruckDetailPage({ id }: { id: string }) {
                           <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.equipmentType} · {row.assetCode}</p>
                         </div>
                         <div className="flex items-center gap-2">
-                          <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>
+                          <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>
                           <AssetMenu row={row} onMove={() => openMove(row)} onMissing={() => void missing(row)} />
                         </div>
                       </div>
@@ -424,7 +424,7 @@ export function TruckDetailPage({ id }: { id: string }) {
                       <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.assetCode} · {row.assetLabel}</span>
                       <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">{row.lastCalibration ?? "—"}</span>
                       <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">{row.nextDue ?? "—"}</span>
-                      <DashboardBadge variant={row.calibration === "EXPIRED" ? "warning" : "success"}>
+                      <DashboardBadge pill variant={row.calibration === "EXPIRED" ? "warning" : "success"}>
                         {row.dueDays != null && row.dueDays >= 0 && row.dueDays <= 14 ? `DUE IN ${row.dueDays} DAYS` : row.calibration}
                       </DashboardBadge>
                     </div>
@@ -450,7 +450,7 @@ export function TruckDetailPage({ id }: { id: string }) {
                       <span className="font-sans text-[13px] uppercase text-[#8EB4FF]">{row.code}</span>
                       <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.assetLabel}</span>
                       <span className="truncate font-sans text-[12px] uppercase text-[#C8C8C8]">{row.issue}</span>
-                      <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>
+                      <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>
                     </button>
                   ))}
                 </div>
@@ -848,7 +848,7 @@ function ChildRow({ row, onMove, onMissing }: { row: FleetAsset; onMove?: () => 
         <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.assetCode}</p>
       </div>
       <p className="font-sans text-[13px] uppercase text-[#C8C8C8]">{row.equipmentType}</p>
-      <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>
+      <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>
       {onMove && onMissing ? <AssetMenu row={row} onMove={onMove} onMissing={onMissing} /> : null}
     </div>
   );

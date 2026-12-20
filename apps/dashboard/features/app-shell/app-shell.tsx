@@ -54,8 +54,8 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   { path: "/crm/contacts", breadcrumb: "Accounts / Contacts", pageTitle: "Contacts" },
   {
     path: "/crm/requirements",
-    breadcrumb: "Configuration / Customer Requirements",
-    pageTitle: "Customer Requirements",
+    breadcrumb: "Configuration / Customer Requests",
+    pageTitle: "Customer Requests",
   },
   {
     path: "/crm/pricing-rules",
@@ -189,7 +189,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   { path: "/hr/time-off", breadcrumb: "Employees & HR / Time Off", pageTitle: "Time Off" },
   { path: "/hr/employees", breadcrumb: "Employees & HR", pageTitle: "Employees" },
-  { path: "/hr", breadcrumb: "Employees & HR", pageTitle: "HR Dashboard" },
+  { path: "/hr", breadcrumb: "Employees & HR / HR Dashboard", pageTitle: null },
   {
     path: "/fleet/required-equipment-rules",
     breadcrumb: "Fleet & Assets",
@@ -236,7 +236,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     pageTitle: "Calibration",
   },
   { path: "/fleet/assets", breadcrumb: "Fleet & Assets", pageTitle: null },
-  { path: "/fleet", breadcrumb: "Fleet & Assets", pageTitle: "Fleet Dashboard" },
+  { path: "/fleet", breadcrumb: "Fleet & Assets / Fleet Dashboard", pageTitle: null },
   {
     path: "/operations/netsuite",
     breadcrumb: "Operations",
@@ -752,7 +752,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     actionsOverride !== undefined
       ? actionsOverride
       : staticHeaderActions(pathname);
-  const hasPageToolbar = Boolean(pageTitle) || Boolean(actions);
+  // Pages without a title (the main Dashboard) carry their actions in the top bar, as in Figma.
+  const actionsInHeader = !pageTitle && ["/dashboard", "/hr", "/fleet"].includes(pathname);
+  const hasPageToolbar = Boolean(pageTitle) || (Boolean(actions) && !actionsInHeader);
 
   if (loading) {
     return (
@@ -779,6 +781,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <AppHeader
           breadcrumb={breadcrumb}
+          actions={actionsInHeader ? actions : undefined}
           menuOpen={mobileOpen}
           onMenuClick={() =>
             setMobileMenuPath((prev) => (prev === pathname ? null : pathname))
@@ -792,7 +795,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             hasPageToolbar && "[&>*:last-child]:!pt-0",
           )}
         >
-          <AppPageToolbar pageTitle={pageTitle} actions={actions} />
+          <AppPageToolbar pageTitle={pageTitle} actions={actionsInHeader ? null : actions} />
           {children}
         </main>
       </div>

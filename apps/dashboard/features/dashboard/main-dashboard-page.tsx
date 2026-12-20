@@ -4,6 +4,32 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { DashboardPanel, DashboardToolbarButton } from "@dark-horse-safety/ui";
+import {
+  Alert02Icon,
+  ArrowRight01Icon,
+  Audit02Icon,
+  Calendar03Icon,
+  Cancel01Icon,
+  ChampionIcon,
+  CheckmarkCircle02Icon,
+  Clock04Icon,
+  FilterIcon,
+  HelpCircleIcon,
+  InvoiceIcon,
+  LicenseDraftIcon,
+  Loading03Icon,
+  Mailbox01Icon,
+  MinusSignCircleIcon,
+  SentIcon,
+  Shield01Icon,
+  SmartPhone01Icon,
+  TruckDeliveryIcon,
+  TruckIcon,
+  ViewIcon,
+  Wallet01Icon,
+  WifiOff01Icon,
+  Wrench01Icon,
+} from "@hugeicons/core-free-icons";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { BrandLoader } from "@/features/loading/brand-loader";
 import { crmApi, type CrmDashboardOverview } from "@/lib/crm-api";
@@ -12,7 +38,22 @@ import { hrApi, type HrCockpit } from "@/lib/hr-api";
 import { operationsApi, type OpsCockpit } from "@/lib/operations-api";
 import { safetyRecordsApi, type SafetyDashboard } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
-import { AMBER, BLUE, GREEN, GREY, Legend, Pill, RED, Row, SectionHead, SegBar, StatCard, money } from "./cockpit-ui";
+import {
+  AMBER,
+  BLUE,
+  BarRow,
+  GREEN,
+  Icon,
+  Legend,
+  Pill,
+  RED,
+  RingBadge,
+  Row,
+  SectionHead,
+  StatCard,
+  TickBar,
+  money,
+} from "./cockpit-ui";
 
 /** Main Dashboard (Figma 1765:60229). Aggregates the module cockpits. */
 
@@ -26,14 +67,32 @@ type All = {
 
 const k = (n: number) => (n >= 1_000_000 ? `$${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `$${Math.round(n / 1000)}K` : money(n));
 
-function Bar({ label, value, max, color }: { label: string; value: number; max: number; color: string }) {
+const OFF = "#71717B";
+
+/** Figma fleet / sync rows sit in a card with 8px between rows. */
+function RowsCard({ children }: { children: React.ReactNode }) {
+  return <DashboardPanel className="flex flex-col px-4 py-2.5">{children}</DashboardPanel>;
+}
+
+function Avatar({ name, color }: { name: string; color: string }) {
+  const initials = name
+    .replace(/[^A-Za-z .]/g, "")
+    .split(/[ .]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0])
+    .join("")
+    .toUpperCase();
   return (
-    <div className="flex items-center gap-3 py-1.5">
-      <span className="w-[34%] font-sans text-[12px] uppercase leading-4 text-[#71717B]">{label}</span>
-      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#27272A]">
-        <div className="h-full rounded-full" style={{ width: `${max ? Math.max(value ? 4 : 0, (value / max) * 100) : 0}%`, background: color }} />
-      </div>
-      <span className="w-8 text-right font-sans text-[13px] leading-5" style={{ color: label.includes("NO ") || label === "EXPIRED" ? RED : "#E4E4E7" }}>{value}</span>
+    <div className="flex min-w-0 flex-1 flex-col items-center gap-2">
+      <span className="relative flex size-10 items-center justify-center rounded-full border-[0.5px] border-[#27272A] bg-[#27272A] font-sans text-[12px] uppercase text-[#E4E4E7]">
+        {initials}
+        <span
+          className="absolute right-1 top-[31px] size-2 rounded-full border border-[#18181B]"
+          style={{ background: color }}
+        />
+      </span>
+      <span className="w-[61px] truncate text-center font-sans text-[13px] uppercase leading-5 text-[#E4E4E7]">{name}</span>
     </div>
   );
 }
@@ -42,6 +101,7 @@ export function MainDashboardPage() {
   const router = useRouter();
   const [d, setD] = React.useState<All | null>(null);
   const [syncing, setSyncing] = React.useState(false);
+  const [lastSync, setLastSync] = React.useState<string | null>(null);
 
   const load = React.useCallback(async () => {
     const pick = async <T,>(p: Promise<unknown>): Promise<T | null> => {
@@ -60,26 +120,35 @@ export function MainDashboardPage() {
       pick<FleetDashboardOverview>(fleetApi.dashboardOverview()),
     ]);
     setD({ ops, hr, safety, crm, fleet });
+    operationsApi.dashboardOverview().then((r) => setLastSync(r.data.lastSyncLabel)).catch(() => undefined);
   }, []);
   React.useEffect(() => {
     void load();
   }, [load]);
 
+  // Figma header: "Last synced …" · bell (order-1, from the shell) · Run sync · Generate payroll
   useSetHeaderActions(
-    <div className="flex gap-2">
-      <DashboardToolbarButton
-        onClick={() => {
-          setSyncing(true);
-          operationsApi.dashboardSync().then(() => load()).catch(toastApiError).finally(() => setSyncing(false));
-        }}
-      >
-        {syncing ? "Syncing…" : "Run sync"}
-      </DashboardToolbarButton>
-      <DashboardToolbarButton variant="primary" onClick={() => router.push("/hr/payroll-review")}>
-        Generate payroll
-      </DashboardToolbarButton>
-    </div>,
-    [syncing, load, router],
+    <>
+      {lastSync ? (
+        <span className="order-0 hidden whitespace-nowrap font-sans text-[13px] uppercase leading-5 text-[#E4E4E7] md:inline">
+          Last synced {lastSync.replace(/^last sync(ed)?( update)?\s*/i, "")}
+        </span>
+      ) : null}
+      <div className="order-2 flex gap-2">
+        <DashboardToolbarButton
+          onClick={() => {
+            setSyncing(true);
+            operationsApi.dashboardSync().then(() => load()).catch(toastApiError).finally(() => setSyncing(false));
+          }}
+        >
+          {syncing ? "Syncing…" : "Run sync"}
+        </DashboardToolbarButton>
+        <DashboardToolbarButton variant="primary" onClick={() => router.push("/hr/payroll-review")}>
+          Generate payroll
+        </DashboardToolbarButton>
+      </div>
+    </>,
+    [syncing, load, router, lastSync],
   );
 
   if (!d) {
@@ -93,59 +162,95 @@ export function MainDashboardPage() {
 
   const exceptions: Array<{ text: string; tag: string; tone: "red" | "amber" | "grey"; href: string }> = [];
   if (ops) {
-    if (ops.blockers.missingRequiredDocs.count) exceptions.push({ text: `${ops.blockers.missingRequiredDocs.count} work orders missing required docs · blocks payroll`, tag: "Safety", tone: "red", href: "/safety/compliance-documents" });
-    if (ops.ticketMatch.under) exceptions.push({ text: `${ops.ticketMatch.under} tickets under-billed · site hours not billed`, tag: "Billing", tone: "red", href: "/operations/work-orders" });
+    if (ops.blockers.missingRequiredDocs.count) exceptions.push({ text: `${ops.blockers.missingRequiredDocs.count} work orders missing required docs • blocks payroll`, tag: "Safety", tone: "red", href: "/safety/compliance-documents" });
+    if (ops.ticketMatch.under) exceptions.push({ text: `${ops.ticketMatch.under} tickets under-billed • site hours not billed`, tag: "Billing", tone: "red", href: "/operations/work-orders" });
     if (ops.blockers.missingSalesTicket.workOrders) exceptions.push({ text: `${ops.blockers.missingSalesTicket.workOrders} work orders missing ticket`, tag: "Operations", tone: "grey", href: "/operations/work-orders" });
   }
   if (fleet) {
     const cal = fleet.calibrationExpiring.length;
     if (cal) exceptions.push({ text: `${cal} equipment need calibration`, tag: "Fleet", tone: "grey", href: "/fleet/calibration" });
   }
-  if (safety?.blocked.length) exceptions.unshift({ text: `${safety.blocked.length} technicians blocked at the gate · JSA or permit incomplete`, tag: "Safety", tone: "red", href: "/safety/permits" });
+  if (safety?.blocked.length) exceptions.unshift({ text: `${safety.blocked.length} technicians blocked at the gate • JSA or permit incomplete`, tag: "Safety", tone: "red", href: "/safety/permits" });
 
   const cyc = ops?.cycle;
   const crmQ = crm?.quotes;
   const qMax = Math.max(1, crmQ?.draft ?? 0, crmQ?.sent ?? 0, crmQ?.approved ?? 0, crmQ?.converted ?? 0, crmQ?.expired ?? 0);
-  const flow = ops ? [
-    ["To dispatch", ops.dispatch.toDispatch, "#A1A1AA"],
-    ["Posted", ops.dispatch.posted, "#A1A1AA"],
-    ["Declined", ops.dispatch.declined, "#A1A1AA"],
-    ["Ready to start", ops.dispatch.readyToStart, "#A1A1AA"],
-    ["No ticket", ops.blockers.missingSalesTicket.workOrders, RED],
-  ] as const : [];
+  const flow = ops
+    ? ([
+        ["To dispatch", ops.dispatch.toDispatch, TruckDeliveryIcon, false],
+        ["Posted", ops.dispatch.posted, Mailbox01Icon, false],
+        ["Ready to start", ops.dispatch.readyToStart, Loading03Icon, false],
+        ["Declined", ops.dispatch.declined, ViewIcon, false],
+        ["No ticket", ops.blockers.missingSalesTicket.workOrders, Cancel01Icon, true],
+      ] as const)
+    : [];
   const fMax = Math.max(1, ...flow.map((f) => f[1]));
   const sync = ops?.mobileSync;
   const crew = ops?.liveCrew;
+  const crewPeople = crew
+    ? [
+        ...crew.blockedNames.map((n) => ({ name: n, color: RED })),
+        ...crew.unsyncedNames.filter((n) => !crew.blockedNames.includes(n)).map((n) => ({ name: n, color: AMBER })),
+      ].slice(0, 8)
+    : [];
+  const crewMore = crew ? crew.blockedNames.length + crew.unsyncedNames.length - crewPeople.length : 0;
+
+  const truckTone = { success: [GREEN, "Ready"], warning: [AMBER, "No audit"], error: [RED, "Missing"] } as const;
+  const fleetIcon = (title: string) =>
+    /truck/i.test(title) ? TruckIcon : /equip|asset/i.test(title) ? Wrench01Icon : /audit|review/i.test(title) ? Audit02Icon : HelpCircleIcon;
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <section>
         <SectionHead title="This cycle" href="/operations/billing" action="View full financials" />
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard title="Unbilled" value={ops ? money(ops.unbilled.value) : "—"} meta={ops ? `${ops.unbilled.unbilledHours.toFixed(1)}h · ${ops.unbilled.unbilledPct}% of worked${ops.unbilled.valueIsEstimate ? " (est.)" : ""}` : undefined} />
-          <StatCard title="Approved billing" value={ops ? money(ops.netsuite.value) : "—"} meta={ops ? `${ops.unbilled.billedHours.toFixed(0)}h · ${ops.ticketMatch.matchedPct}% matched` : undefined} />
-          <StatCard title="Gross payroll" value={hr ? money(hr.gross.total) : "—"} meta={hr ? `${hr.gross.hours.toFixed(1)}h · ${hr.gross.techs} techs` : undefined} />
-          <StatCard title="Open pipeline" value={crm ? k(crm.quotes.openPipeline) : "—"} meta={crm ? `${crm.quotes.draft + crm.quotes.sent + crm.quotes.approved} quotes · ${crm.sales.thisWeek} sales this week` : undefined} />
+          <StatCard
+            title="Unbilled"
+            icon={InvoiceIcon}
+            value={ops ? money(ops.unbilled.value) : "—"}
+            meta={ops ? `${ops.unbilled.unbilledHours.toFixed(1)}h • ${ops.unbilled.unbilledPct}% of worked${ops.unbilled.valueIsEstimate ? " (est.)" : ""}` : undefined}
+          />
+          <StatCard
+            title="Approved billing"
+            icon={CheckmarkCircle02Icon}
+            value={ops ? money(ops.netsuite.value) : "—"}
+            meta={ops ? `${ops.unbilled.billedHours.toFixed(0)}h • ${ops.ticketMatch.matchedPct}% matched` : undefined}
+          />
+          <StatCard
+            title="Gross payroll"
+            icon={Wallet01Icon}
+            value={hr ? money(hr.gross.total) : "—"}
+            meta={hr ? `${hr.gross.hours.toFixed(1)}h • ${hr.gross.techs} techs` : undefined}
+          />
+          <StatCard
+            title="Open pipeline"
+            icon={FilterIcon}
+            value={crm ? k(crm.quotes.openPipeline) : "—"}
+            meta={crm ? `${crm.quotes.draft + crm.quotes.sent + crm.quotes.approved} quotes • ${crm.sales.thisWeek} sales this week` : undefined}
+          />
         </div>
       </section>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,744fr)_minmax(0,380fr)]">
         <div className="space-y-5">
           {cyc ? (
             <section>
               <SectionHead title="Payroll" href="/hr/payroll-review" action="Manage payroll" />
-              <DashboardPanel className="space-y-3 p-4">
+              <DashboardPanel className="flex flex-col gap-3 px-4 py-3.5">
                 <div className="flex items-end justify-between">
                   <div>
-                    <p className="font-sans text-[12px] uppercase text-[#71717B]">Locks in</p>
-                    <p className="font-sans text-[20px] uppercase leading-7 text-[#E4E4E7]">{cyc.lockIn}</p>
+                    <p className="font-sans text-[13px] uppercase leading-5 text-[#71717B]">Locks in</p>
+                    <p className="font-sans text-[20px] font-[450] uppercase leading-7 tracking-[-0.01em] text-[#E4E4E7]">{cyc.lockIn}</p>
                   </div>
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">Day {cyc.day}/{cyc.totalDays}</p>
+                  <p className="font-sans text-[13px] uppercase leading-5 text-[#E4E4E7]">
+                    Day {cyc.day}
+                    <span className="text-[#71717B]">/{cyc.totalDays}</span>
+                  </p>
                 </div>
-                <SegBar height={14} parts={[{ value: cyc.approved, color: GREEN }, { value: cyc.notReady, color: AMBER }, { value: cyc.blocked, color: RED }]} />
+                <TickBar parts={[{ value: cyc.approved, color: GREEN }, { value: cyc.notReady, color: AMBER }, { value: cyc.blocked, color: RED }]} />
                 <div className="flex items-center justify-between">
                   <Legend items={[{ color: GREEN, label: `${cyc.approved} approved` }, { color: AMBER, label: `${cyc.notReady} WOs not ready` }, { color: RED, label: `${cyc.blocked} blocked` }]} />
-                  <span className="font-sans text-[12px] uppercase text-[#71717B]">{cyc.total} total</span>
+                  <span className="font-sans text-[12px] uppercase leading-4 text-[#71717B]">{cyc.total} total</span>
                 </div>
               </DashboardPanel>
             </section>
@@ -154,32 +259,35 @@ export function MainDashboardPage() {
           {ops ? (
             <section>
               <SectionHead title="Unbilled hours" href="/operations/billing" action="View billing" />
-              <DashboardPanel className="space-y-3 p-4">
-                {[
-                  ["Worked", ops.unbilled.workedHours, GREEN],
-                  ["Billed", ops.unbilled.billedHours, AMBER],
-                  ["Unbilled", ops.unbilled.unbilledHours, RED],
-                ].map(([label, v, c]) => (
-                  <Bar key={label as string} label={label as string} value={Math.round((v as number) * 10) / 10} max={Math.max(1, ops.unbilled.workedHours)} color={c as string} />
-                ))}
-                <p className="font-sans text-[11px] uppercase text-[#71717B]">Current cycle only · per-cycle history not stored yet</p>
+              <DashboardPanel className="flex flex-col gap-2 px-4 py-3.5">
+                <BarRow label="Worked" value={Math.round(ops.unbilled.workedHours * 10) / 10} max={Math.max(1, ops.unbilled.workedHours)} />
+                <BarRow label="Billed" value={Math.round(ops.unbilled.billedHours * 10) / 10} max={Math.max(1, ops.unbilled.workedHours)} />
+                <BarRow label="Unbilled" value={Math.round(ops.unbilled.unbilledHours * 10) / 10} max={Math.max(1, ops.unbilled.workedHours)} danger />
+                <div className="mt-1 flex items-center justify-between border-t-[0.5px] border-[#27272A] pt-3">
+                  <Legend items={[{ color: RED, label: `${ops.ticketMatch.under} underbilled` }, { color: AMBER, label: `${ops.ticketMatch.over} overbilled` }]} />
+                  <span className="font-sans text-[12px] uppercase leading-4 text-[#71717B]">Current cycle</span>
+                </div>
               </DashboardPanel>
             </section>
           ) : null}
 
           <section>
             <SectionHead title="Exception queue" href="/operations/work-orders" action="View all" />
-            <DashboardPanel className="divide-y-[0.5px] divide-[#27272A]">
+            <DashboardPanel className="overflow-hidden">
               {exceptions.length === 0 ? (
-                <p className="p-4 font-sans text-[12px] uppercase text-[#71717B]">No open exceptions.</p>
+                <p className="px-4 py-3 font-sans text-[13px] uppercase leading-5 text-[#71717B]">No open exceptions.</p>
               ) : (
                 exceptions.map((e) => (
-                  <Link key={e.text} href={e.href} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-[#27272A]/40">
-                    <span className="flex min-w-0 items-center gap-2 font-sans text-[12px] uppercase text-[#71717B]">
+                  <Link
+                    key={e.text}
+                    href={e.href}
+                    className="flex items-center gap-2.5 border-b-[0.5px] border-[#27272A] px-4 py-3 last:border-b-0 hover:bg-[#27272A]/40"
+                  >
+                    <span className="flex min-w-0 flex-1 items-center gap-2 font-sans text-[13px] uppercase leading-5 text-[#71717B]">
                       <span className="truncate">{e.text}</span>
                       <Pill tone={e.tone}>{e.tag}</Pill>
                     </span>
-                    <span className="text-[#71717B]">›</span>
+                    <Icon icon={ArrowRight01Icon} color="#71717B" />
                   </Link>
                 ))
               )}
@@ -188,17 +296,28 @@ export function MainDashboardPage() {
 
           {crew ? (
             <section>
-              <SectionHead title="Live crew" href="/operations/dispatch" action="View crew" />
-              <DashboardPanel className="space-y-3 p-4">
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-                  {[["Clocked in", crew.clockedIn, GREEN], ["Blocked", crew.blocked, RED], ["Unsynced", crew.unsynced, AMBER], ["On call", crew.onCall, BLUE], ["Standby", crew.standby, GREY]].map(([l, v, c]) => (
-                    <div key={l as string} className="rounded-[8px] border-[0.5px] border-[#27272A] p-3 text-center">
-                      <p className="font-sans text-[20px] leading-7" style={{ color: c as string }}>{v as number}</p>
-                      <p className="font-sans text-[11px] uppercase text-[#71717B]">{l as string}</p>
-                    </div>
-                  ))}
+              <SectionHead title="Live crew" href="/operations/dispatch" action={crewMore > 0 ? `View +${crewMore} more` : "View crew"} />
+              <DashboardPanel className="overflow-hidden">
+                <div className="flex gap-3.5 px-4 py-3.5">
+                  {crewPeople.length ? (
+                    crewPeople.map((p) => <Avatar key={p.name} name={p.name} color={p.color} />)
+                  ) : (
+                    <p className="font-sans text-[13px] uppercase leading-5 text-[#71717B]">
+                      {crew.clockedIn} clocked in • {crew.onCall} on call • {crew.standby} off
+                    </p>
+                  )}
                 </div>
-                {crew.blockedNames.length ? <p className="font-sans text-[12px] uppercase text-[#71717B]">Blocked: <span className="text-[#E4E4E7]">{crew.blockedNames.join(" · ")}</span></p> : null}
+                <div className="border-t-[0.5px] border-[#27272A] px-4 py-3">
+                  <Legend
+                    items={[
+                      { color: GREEN, label: `${crew.clockedIn} clocked in` },
+                      { color: RED, label: `${crew.blocked} blocked` },
+                      { color: AMBER, label: `${crew.unsynced} offline` },
+                      { color: BLUE, label: `${crew.onCall} on call` },
+                      { color: OFF, label: `${crew.standby} off` },
+                    ]}
+                  />
+                </div>
               </DashboardPanel>
             </section>
           ) : null}
@@ -206,11 +325,19 @@ export function MainDashboardPage() {
           {safety ? (
             <section>
               <SectionHead title="Reports due" href="/reports" action="View reports" />
-              <DashboardPanel className="divide-y-[0.5px] divide-[#27272A]">
+              <DashboardPanel className="overflow-hidden">
                 {safety.reports.map((r) => (
-                  <div key={r.name} className="flex items-center justify-between gap-3 px-4 py-3 font-sans text-[12px] uppercase">
-                    <span className="flex items-center gap-2 text-[#71717B]">{r.name} <Pill tone={r.status.includes("FAILED") || r.status.includes("NOT") ? "red" : "grey"}>{r.status}</Pill></span>
-                    <span className="text-[#71717B]">{r.to} · Due {r.due}</span>
+                  <div
+                    key={r.name}
+                    className="flex items-center justify-between gap-3 border-b-[0.5px] border-[#27272A] px-4 py-3 font-sans text-[13px] uppercase leading-5 last:border-b-0"
+                  >
+                    <span className="flex min-w-0 items-center gap-2 text-[#71717B]">
+                      <span className="truncate">{r.name}</span>
+                      <Pill tone={r.status.includes("FAILED") ? "red" : "grey"}>{r.status}</Pill>
+                    </span>
+                    <span className="shrink-0 text-[#E4E4E7]">
+                      {r.to} • Due {r.due}
+                    </span>
                   </div>
                 ))}
               </DashboardPanel>
@@ -222,21 +349,31 @@ export function MainDashboardPage() {
           {safety ? (
             <section>
               <SectionHead title="Safety record" href="/safety" action="View safety" />
-              <DashboardPanel className="px-4 py-2">
-                <Row label="Days · no recordable" value={safety.record.daysSince} />
-                <Row label="TRIR" value={safety.record.trir} />
-                <Row label="Blocked now" value={safety.blocked.length} tone={safety.blocked.length ? RED : undefined} />
-              </DashboardPanel>
+              <RowsCard>
+                <Row icon={Calendar03Icon} label="Days • no recordable" value={safety.record.daysSince ?? "—"} />
+                <Row icon={Shield01Icon} label="TRIR" value={safety.record.trir} />
+                <Row icon={MinusSignCircleIcon} label="Blocked now" value={safety.blocked.length} tone={safety.blocked.length ? RED : undefined} />
+              </RowsCard>
             </section>
           ) : null}
 
           {fleet ? (
             <section>
               <SectionHead title="Fleet" href="/fleet" action="View fleet dash" />
-              <DashboardPanel className="px-4 py-2">
-                {fleet.stats.slice(0, 5).map((s) => (
-                  <Row key={s.title} label={s.title} value={s.value} />
-                ))}
+              <DashboardPanel className="overflow-hidden">
+                {fleet.truckReadiness.length ? (
+                  <div className="flex justify-center gap-3.5 border-b-[0.5px] border-[#27272A] px-4 py-3.5">
+                    {fleet.truckReadiness.slice(0, 4).map((t) => {
+                      const [color, caption] = truckTone[t.tone];
+                      return <RingBadge key={t.truck} icon={TruckIcon} color={color} title={t.truck} caption={caption} />;
+                    })}
+                  </div>
+                ) : null}
+                <div className="flex flex-col px-4 py-2.5">
+                  {fleet.stats.slice(0, 4).map((s) => (
+                    <Row key={s.title} icon={fleetIcon(s.title)} label={s.title} value={s.value} />
+                  ))}
+                </div>
               </DashboardPanel>
             </section>
           ) : null}
@@ -244,16 +381,20 @@ export function MainDashboardPage() {
           {sync ? (
             <section>
               <SectionHead title="Mobile sync" href="/settings/mobile-sync" action="Sync details" />
-              <DashboardPanel className="space-y-2 p-4">
-                <div className="grid grid-cols-4 gap-2 text-center">
-                  {[["Up to date", sync.upToDate, GREEN], ["Failed", sync.failed, RED], ["Queued", sync.queued, AMBER], ["Offline", sync.offline, "#A1A1AA"]].map(([l, v, c]) => (
-                    <div key={l as string}>
-                      <p className="font-sans text-[20px] leading-7" style={{ color: c as string }}>{v as number}</p>
-                      <p className="font-sans text-[11px] uppercase text-[#71717B]">{l as string}</p>
-                    </div>
-                  ))}
+              <DashboardPanel className="overflow-hidden">
+                <div className="flex justify-center gap-3.5 px-4 py-3.5">
+                  <RingBadge icon={CheckmarkCircle02Icon} color={GREEN} title={sync.upToDate} caption="Up to date" />
+                  <RingBadge icon={Alert02Icon} color={RED} title={sync.failed} caption="Failed" />
+                  <RingBadge icon={Clock04Icon} color={AMBER} title={sync.queued} caption="Queued" />
+                  <RingBadge icon={WifiOff01Icon} color={OFF} title={sync.offline} caption="Offline" />
                 </div>
-                {sync.attention.map((a) => <Row key={a.who} label={a.who} value={a.detail} />)}
+                {sync.attention.length ? (
+                  <div className="flex flex-col border-t-[0.5px] border-[#27272A] px-4 py-2.5">
+                    {sync.attention.map((a) => (
+                      <Row key={a.who} icon={SmartPhone01Icon} label={a.who} value={a.detail} />
+                    ))}
+                  </div>
+                ) : null}
               </DashboardPanel>
             </section>
           ) : null}
@@ -261,8 +402,10 @@ export function MainDashboardPage() {
           {ops ? (
             <section>
               <SectionHead title="Job flow" href="/operations/work-orders" action="View operations" />
-              <DashboardPanel className="px-4 py-2">
-                {flow.map(([l, v, c]) => <Bar key={l} label={l} value={v} max={fMax} color={c} />)}
+              <DashboardPanel className="flex flex-col gap-2 px-4 py-3.5">
+                {flow.map(([l, v, icon, danger]) => (
+                  <BarRow key={l} label={l} value={v} max={fMax} icon={icon} danger={danger} />
+                ))}
               </DashboardPanel>
             </section>
           ) : null}
@@ -270,12 +413,12 @@ export function MainDashboardPage() {
           {crmQ ? (
             <section>
               <SectionHead title="Quote pipeline" href="/crm/quotes" action="View CRM" />
-              <DashboardPanel className="px-4 py-2">
-                <Bar label="Draft" value={crmQ.draft} max={qMax} color="#A1A1AA" />
-                <Bar label="Sent" value={crmQ.sent} max={qMax} color="#A1A1AA" />
-                <Bar label="Approved" value={crmQ.approved} max={qMax} color="#A1A1AA" />
-                <Bar label="Won" value={crmQ.converted} max={qMax} color="#A1A1AA" />
-                <Bar label="Expired" value={crmQ.expired} max={qMax} color={RED} />
+              <DashboardPanel className="flex flex-col gap-2 px-4 py-3.5">
+                <BarRow label="Draft" value={crmQ.draft} max={qMax} icon={LicenseDraftIcon} />
+                <BarRow label="Sent" value={crmQ.sent} max={qMax} icon={SentIcon} />
+                <BarRow label="Approved" value={crmQ.approved} max={qMax} icon={CheckmarkCircle02Icon} />
+                <BarRow label="Won" value={crmQ.converted} max={qMax} icon={ChampionIcon} />
+                <BarRow label="Expired" value={crmQ.expired} max={qMax} icon={Cancel01Icon} danger />
               </DashboardPanel>
             </section>
           ) : null}

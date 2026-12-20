@@ -785,7 +785,7 @@ export function QuotesPage() {
       {
         id: "quoteNumber",
         header: "Quote #",
-        className: "min-w-[110px] max-w-[140px]",
+        className: "min-w-[100px] max-w-[130px]",
         cell: (row) => (
           <DashboardTablePrimaryCell
             title={row.quoteNumber}
@@ -803,7 +803,7 @@ export function QuotesPage() {
       {
         id: "customer",
         header: "Customer",
-        className: "min-w-[120px] max-w-[160px]",
+        className: "min-w-[110px] max-w-[150px]",
         cell: (row) => (
           <span className="block truncate underline underline-offset-2">
             {row.customer}
@@ -813,7 +813,7 @@ export function QuotesPage() {
       {
         id: "contact",
         header: "Contact",
-        className: "min-w-[110px] hidden md:table-cell",
+        className: "min-w-[90px] max-w-[130px] hidden md:table-cell",
         cell: (row) => (
           <span className="block truncate underline underline-offset-2">
             {row.contact}
@@ -844,7 +844,7 @@ export function QuotesPage() {
       {
         id: "expires",
         header: "Expires",
-        className: "min-w-[120px] hidden lg:table-cell",
+        className: "min-w-[90px] max-w-[120px] hidden lg:table-cell",
         cell: (row) => (
           <div className={row.expiresExpired ? "text-[#FF6B6B]" : undefined}>
             <div>{row.expires}</div>
@@ -863,7 +863,7 @@ export function QuotesPage() {
       {
         id: "owner",
         header: "Owner",
-        className: "min-w-[110px] hidden lg:table-cell",
+        className: "min-w-[90px] max-w-[120px] hidden lg:table-cell",
         cell: (row) => (
           <span className="underline underline-offset-2">{row.owner}</span>
         ),

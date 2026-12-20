@@ -145,7 +145,7 @@ export function InventoryPage() {
     {
       id: "status",
       header: "Status",
-      cell: (row) => <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>{row.status}</DashboardBadge>,
+      cell: (row) => <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>{row.status}</DashboardBadge>,
     },
     {
       id: "counted",

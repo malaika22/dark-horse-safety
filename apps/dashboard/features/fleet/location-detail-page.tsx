@@ -53,7 +53,7 @@ export function LocationDetailPage({ id }: { id: string }) {
             {detail.card.lastAudit ? ` · audited ${detail.card.lastAudit}` : ""}
           </p>
         </div>
-        <DashboardBadge variant={detail.card.status === "ACTIVE" ? "success" : "warning"}>{detail.card.statusLabel}</DashboardBadge>
+        <DashboardBadge pill variant={detail.card.status === "ACTIVE" ? "success" : "warning"}>{detail.card.statusLabel}</DashboardBadge>
       </div>
       <div className="grid gap-3 md:grid-cols-4">
         <Stat label="Capacity used" value={capacity ? `${used}%` : "—"} meta={capacity ? `${detail.children.length} of ${capacity}` : "No capacity set"} />
@@ -117,7 +117,7 @@ export function LocationDetailPage({ id }: { id: string }) {
                 <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.assetCode}</p>
               </div>
               <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">{row.equipmentType}</span>
-              <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>
+              <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>
               <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">Calib {row.calibration} · Repair {row.repair}</span>
             </div>
           ))}
@@ -131,7 +131,7 @@ export function LocationDetailPage({ id }: { id: string }) {
                   <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.assetLabel}</p>
                   <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.equipmentType} · {row.assetCode}</p>
                 </div>
-                <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>
+                <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>
               </div>
               <p className="mt-3 font-sans text-[12px] uppercase text-[#C8C8C8]">Calib {row.calibration} · Repair {row.repair}</p>
             </article>
