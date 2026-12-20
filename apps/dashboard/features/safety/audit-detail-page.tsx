@@ -2,12 +2,13 @@
 
 import * as React from "react";
 import { useParams, useRouter } from "next/navigation";
-import { DashboardBadge, DashboardDataTable, DashboardPanel, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
+import { DashboardBadge, DashboardDataTable, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardPanel, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type AuditRecord } from "@/lib/safety-records-api";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 import { toastApiError } from "@/lib/toast";
+import { PageLoader } from "@/features/loading/brand-loader";
 
 function tone(value: string): DashboardBadgeVariant {
   if (value === "MAJOR" || value === "OPEN") return "error";
@@ -33,11 +34,7 @@ export function AuditDetailPage() {
     [audit],
   );
   if (!audit) {
-    return (
-      <div className="overflow-x-hidden bg-[#09090B] p-5">
-        <p className="font-sans text-[13px] uppercase text-[#71717B]">Loading audit...</p>
-      </div>
-    );
+    return <PageLoader label="Loading audit" />;
   }
   const finding = audit.items[selected];
   const columns: DashboardDataTableColumn<(typeof audit.items)[number]>[] = [
@@ -58,6 +55,14 @@ export function AuditDetailPage() {
           <span className="text-xs text-[#71717B]">{audit.findings} findings · {audit.open} open</span>
         </div>
       </div>
+      <DashboardStatGrid>
+        <DashboardStatRow columns={4}>
+          <DashboardStatCell icon="document" title="Findings" value={String(audit.items.length)} meta={`${audit.open} open`} />
+          <DashboardStatCell icon="alert" title="Major" value={String(audit.items.filter((i) => /major|critical|high/i.test(i.severity)).length)} meta="Fix before next job" />
+          <DashboardStatCell icon="time" title="Minor" value={String(audit.items.filter((i) => /minor|medium|low/i.test(i.severity)).length)} meta="Within 30 days" />
+          <DashboardStatCell icon="folder" title="Observation" value={String(audit.items.filter((i) => /observ/i.test(i.severity)).length)} meta="No corrective action required" />
+        </DashboardStatRow>
+      </DashboardStatGrid>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-3">
           <DashboardDataTable fixedLayout columns={columns} rows={audit.items} getRowId={(row) => row.id} onRowClick={(row) => setSelected(audit.items.findIndex((item) => item.id === row.id))} />
