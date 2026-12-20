@@ -41,12 +41,12 @@ export function AuditDetailPage() {
   }
   const finding = audit.items[selected];
   const columns: DashboardDataTableColumn<(typeof audit.items)[number]>[] = [
-    { id: "id", header: "#", cell: (row) => row.id },
-    { id: "text", header: "Finding", cell: (row) => <div><p>{row.text}</p>{row.clause ? <p className="text-[12px] text-[#71717B]">{row.clause}</p> : null}</div> },
-    { id: "severity", header: "Severity", cell: (row) => <DashboardBadge pill variant={tone(row.severity)}>{row.severity}</DashboardBadge> },
-    { id: "owner", header: "Owner", cell: (row) => row.owner },
-    { id: "due", header: "Due", cell: (row) => row.due },
-    { id: "status", header: "Status", cell: (row) => <DashboardBadge pill variant={tone(row.status)}>{row.status}</DashboardBadge> },
+    { id: "id", className: "w-[48px]", header: "#", cell: (row) => row.id },
+    { id: "text", className: "w-[40%]", header: "Finding", cell: (row) => <div className="whitespace-normal"><p>{row.text}</p>{row.clause ? <p className="text-[12px] text-[#71717B]">{row.clause}</p> : null}</div> },
+    { id: "severity", className: "w-[100px]", header: "Severity", cell: (row) => <DashboardBadge pill variant={tone(row.severity)}>{row.severity}</DashboardBadge> },
+    { id: "owner", className: "w-[130px]", header: "Owner", cell: (row) => <span className="whitespace-nowrap">{row.owner}</span> },
+    { id: "due", className: "w-[80px]", header: "Due", cell: (row) => <span className="whitespace-nowrap">{row.due}</span> },
+    { id: "status", className: "w-[100px]", header: "Status", cell: (row) => <DashboardBadge pill variant={tone(row.status)}>{row.status}</DashboardBadge> },
   ];
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
@@ -60,7 +60,7 @@ export function AuditDetailPage() {
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-3">
-          <DashboardDataTable columns={columns} rows={audit.items} getRowId={(row) => row.id} onRowClick={(row) => setSelected(audit.items.findIndex((item) => item.id === row.id))} />
+          <DashboardDataTable fixedLayout columns={columns} rows={audit.items} getRowId={(row) => row.id} onRowClick={(row) => setSelected(audit.items.findIndex((item) => item.id === row.id))} />
           <p className="text-[12px] uppercase text-[#E6D7A2]">Closing the audit needs every finding closed with evidence</p>
         </div>
         {finding ? (

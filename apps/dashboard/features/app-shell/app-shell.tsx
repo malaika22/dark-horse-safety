@@ -332,7 +332,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   {
     path: "/safety/bbs",
     breadcrumb: "Safety & Compliance / BBS",
-    pageTitle: "BBS",
+    pageTitle: "BBS Observations",
   },
   {
     path: "/safety/forms",

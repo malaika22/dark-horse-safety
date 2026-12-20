@@ -7,6 +7,8 @@ import { useSetHeaderActions } from "@/features/app-shell/header-actions-context
 import { safetyRecordsApi, type ComplianceDoc } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
 import { assetUrl } from "@/lib/api";
+import { FlashIcon } from "@hugeicons/core-free-icons";
+import { Icon } from "@/features/dashboard/cockpit-ui";
 import { crmApi } from "@/lib/crm-api";
 
 function badgeTone(value: string): DashboardBadgeVariant {
@@ -98,10 +100,10 @@ export function ComplianceDocumentDetailPage() {
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
-        <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">{doc.id}</h1>
-        <p className="text-xs uppercase tracking-wide text-[#71717B]">{detail.subtitle}</p>
+        <h1 className="font-sans text-[22px] uppercase leading-7 text-[#E4E4E7]">{doc.id}</h1>
+        <p className="mt-1 font-sans text-[14px] uppercase text-[#A1A1AA]">{detail.subtitle.replace(/_/g, " ")}</p>
         <div className="mt-2 flex flex-wrap gap-2">
-          {detail.badges.map((badge) => <DashboardBadge key={badge} variant={badgeTone(badge)}>{badge}</DashboardBadge>)}
+          {detail.badges.map((badge) => <DashboardBadge pill key={badge} variant={badgeTone(badge)}>{badge}</DashboardBadge>)}
           <span className="text-xs text-[#71717B]">SUBMITTED BY {doc.submittedAt}</span>
         </div>
       </div>
@@ -115,10 +117,10 @@ export function ComplianceDocumentDetailPage() {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <DashboardPanel className="p-4">
           <div className="mb-3 flex justify-between text-[12px] uppercase tracking-wide text-[#71717B]">
-            <span>{detail.fileName}</span><span>Page 1 of 1 · 100%</span>
+            <span>{detail.fileName.replace(/_/g, " ")}</span><span>Page 1 of 1 · 100%</span>
           </div>
           <div className="space-y-3 rounded-lg bg-[#141414] p-6">
-            <h2 className="text-center text-lg uppercase text-white">{doc.documentType}</h2>
+            <h2 className="text-center text-lg uppercase text-white">{doc.documentType.replace(/_/g, " ")}</h2>
             {detail.preview.map((row) => (
               <div key={row.label} className={`flex justify-between gap-4 border-b-[0.5px] border-[#18181B] py-2 text-sm ${row.highlight ? "bg-[#3A3218] px-2" : ""}`}>
                 <span className="text-[#71717B]">{row.label}</span>
@@ -154,20 +156,20 @@ export function ComplianceDocumentDetailPage() {
         </DashboardPanel>
         <div className="space-y-4">
           <DashboardPanel className="space-y-3 p-4">
-            <h3 className="text-xs uppercase tracking-wide text-white">Fields</h3>
+            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Fields</h3>
             {detail.fields.map((field) => (
-              <div key={field.label} className="border-b-[0.5px] border-[#18181B] pb-2">
-                <p className="text-[12px] uppercase tracking-wide text-[#71717B]">{field.label}</p>
-                <div className="mt-1 flex items-center justify-between gap-2">
-                  <p className="text-sm text-white">{field.value}</p>
-                  {field.badge ? <DashboardBadge pill variant={badgeTone(field.badge)}>{field.badge}</DashboardBadge> : null}
+              <div key={field.label} className="flex items-center justify-between gap-2 border-b-[0.5px] border-[#27272A] pb-2.5 last:border-0">
+                <div className="min-w-0">
+                  <p className="text-[12px] uppercase leading-4 text-[#E4E4E7]">{String(field.value ?? "—").replace(/_/g, " ")}</p>
+                  <p className="mt-1 text-[12px] uppercase leading-4 text-[#71717B]">{field.label}</p>
                 </div>
+                {field.badge ? <DashboardBadge pill variant={badgeTone(field.badge)}>{field.badge}</DashboardBadge> : null}
               </div>
             ))}
           </DashboardPanel>
           {detail.photos?.length ? (
             <DashboardPanel className="space-y-3 p-4">
-              <h3 className="text-xs uppercase tracking-wide text-white">Photos · {detail.photos.length}</h3>
+              <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Photos · {detail.photos.length}</h3>
               <div className="grid grid-cols-2 gap-2">
                 {detail.photos.map((photo) => (
                   <a key={photo.url} href={photo.url} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#141414]">
@@ -180,7 +182,7 @@ export function ComplianceDocumentDetailPage() {
             </DashboardPanel>
           ) : null}
           <DashboardPanel className="space-y-3 p-4">
-            <h3 className="text-xs uppercase tracking-wide text-white">Version history</h3>
+            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Version history</h3>
             {detail.versions.map((version) => (
               <div key={version.name} className="flex items-start justify-between gap-2 border-b-[0.5px] border-[#18181B] pb-2">
                 <div>
@@ -192,7 +194,7 @@ export function ComplianceDocumentDetailPage() {
             ))}
           </DashboardPanel>
           <DashboardPanel id="audit-trail" className="space-y-3 p-4">
-            <h3 className="text-xs uppercase tracking-wide text-white">Audit trail</h3>
+            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Audit trail</h3>
             {detail.audit.map((entry) => (
               <div key={entry.title} className="flex items-start justify-between gap-2 border-b-[0.5px] border-[#18181B] pb-2">
                 <div>
