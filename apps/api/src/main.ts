@@ -1,13 +1,11 @@
 import { spawn } from 'child_process';
 import { existsSync } from 'fs';
 import { join } from 'path';
-import { PrismaClient } from '@prisma/client';
 import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
-import { ensureMobileTesterData } from './mobile/mobile-tester-seed';
 import { ApiExceptionFilter } from './common/filters/api-exception.filter';
 import { UploadsService } from './common/services/uploads.service';
 import { formatValidationErrors } from './common/validators/validation.util';
@@ -143,10 +141,6 @@ async function bootstrap() {
   const port = Number(process.env.PORT ?? 3002);
   await app.listen(port, '0.0.0.0');
   console.log(`API running on http://0.0.0.0:${port}`);
-  const tester = new PrismaClient();
-  void ensureMobileTesterData(tester).finally(() => {
-    void tester.$disconnect();
-  });
   console.log(`Swagger docs: http://localhost:${port}/docs`);
   console.log(`Uploads dir: ${uploads.root()} (served at /uploads/)`);
 }
