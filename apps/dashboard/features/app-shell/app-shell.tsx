@@ -348,7 +348,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     breadcrumb: "Safety & Compliance / Incident Investigation",
     pageTitle: "Incident Investigation",
   },
-  { path: "/safety", breadcrumb: "Safety & Compliance", pageTitle: "Safety Dashboard" },
+  { path: "/safety", breadcrumb: "Safety & Compliance / Safety Dashboard", pageTitle: null },
   {
     path: "/reports/quote-variance",
     breadcrumb: "Report",
@@ -753,7 +753,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       ? actionsOverride
       : staticHeaderActions(pathname);
   // Pages without a title (the main Dashboard) carry their actions in the top bar, as in Figma.
-  const actionsInHeader = !pageTitle && ["/dashboard", "/hr", "/fleet", "/operations"].includes(pathname);
+  const actionsInHeader = !pageTitle && ["/dashboard", "/hr", "/fleet", "/operations", "/safety"].includes(pathname);
   const hasPageToolbar = Boolean(pageTitle) || (Boolean(actions) && !actionsInHeader);
 
   if (loading) {
