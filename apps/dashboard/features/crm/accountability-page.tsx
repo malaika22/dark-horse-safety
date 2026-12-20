@@ -3,19 +3,26 @@
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  DashboardBadge,
   DashboardDataTable,
+  DashboardExportMenu,
+  DashboardListToolbar,
+  DashboardMenuPopover,
   DashboardModal,
   DashboardRowActionMenu,
   DashboardSearchInput,
+  DashboardSortMenu,
   DashboardStatCell,
   DashboardStatGrid,
   DashboardStatRow,
   DashboardToolbarButton,
+  DashboardToolbarIcons,
   type DashboardDataTableColumn,
+  type DashboardSortDirection,
 } from "@dark-horse-safety/ui";
+import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import {
   crmApi,
+  downloadCsv,
   type AccountabilityAttention,
   type AccountabilityOverview,
   type BookClubRow,
@@ -25,12 +32,17 @@ import {
 import { kpiCellsFromApi } from "@/lib/crm-ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { EOD_KPI_SHELL } from "./crm-constants";
-import { EodReportsPage } from "./eod-reports-page";
+import { AttentionPanel, ClockIcon, EodReportsPage } from "./eod-reports-page";
 import { EodSendReminderModal, type SendReminderPayload } from "./eod-flow-modals";
 
 const TABS = ["overview", "daily", "weekly", "monthly"] as const;
 type Tab = (typeof TABS)[number];
 const KIND_LABEL = { EOD: "EOD report", WEEKLY: "Weekly report", MONTHLY: "Book club" } as const;
+const REMIND_MESSAGE = {
+  ALL: "Your report is missing or late. Please submit it as soon as possible — reach out if you're blocked.",
+  WEEKLY: "Your weekly report is missing or late. Please submit it as soon as possible — reach out if you're blocked.",
+  MONTHLY: "Your book club entry is missing or late. Please submit it as soon as possible — reach out if you're blocked.",
+};
 
 /** One dot per report: filled = on time, ring = late, × = missing, dash = not due yet. */
 function StatusDot({ status }: { status: ReportStatus }) {
@@ -43,18 +55,15 @@ function StatusDot({ status }: { status: ReportStatus }) {
 
 const attentionId = (item: AccountabilityAttention) => `${item.repId}|${item.kind}|${item.label}`;
 
-/** Reminder modal for missing reports; email is the only channel these go out on. */
-function useReminders(onDone?: () => void) {
+/** Reminder modal for missing or late reports: in-app (a follow-up on the rep, like EOD reminders) and/or email. */
+function useReminders(defaultMessage: string, onDone?: () => void) {
   const [items, setItems] = React.useState<AccountabilityAttention[] | null>(null);
-  const send = async ({ ids, message, viaEmail }: SendReminderPayload) => {
-    if (!viaEmail) {
-      toastApiError(new Error("These reminders go out by email. Tick Email to send them."));
-      return;
-    }
+  const send = async ({ ids, message, viaEmail, viaPush }: SendReminderPayload) => {
     const targets = (items ?? []).filter((item) => ids.includes(attentionId(item))).map((item) => ({ repId: item.repId, kind: item.kind, label: item.label }));
     try {
-      const res = await crmApi.remindReps({ targets, message });
-      toastSuccess(`Reminder emailed to ${res.data.sent} rep${res.data.sent === 1 ? "" : "s"}${res.data.skipped.length ? ` · ${res.data.skipped.length} without an email` : ""}`);
+      const { data } = await crmApi.remindReps({ targets, message, viaEmail, viaPush });
+      const reps = Math.max(data.sent, data.pushed);
+      toastSuccess(`Reminder sent to ${reps} rep${reps === 1 ? "" : "s"}${data.skipped.length ? ` · ${data.skipped.length} without an email` : ""}`);
       setItems(null);
       onDone?.();
     } catch (error) {
@@ -65,36 +74,29 @@ function useReminders(onDone?: () => void) {
     <EodSendReminderModal
       open={items !== null}
       onClose={() => setItems(null)}
-      items={(items ?? []).map((item) => ({ id: attentionId(item), kind: "missing", repName: item.rep, dateLabel: item.label, detail: KIND_LABEL[item.kind] }))}
+      items={(items ?? []).map((item) => ({
+        id: attentionId(item),
+        kind: item.status === "LATE" ? "late" : "missing",
+        repName: item.rep,
+        dateLabel: item.label,
+        detail: `${KIND_LABEL[item.kind]} · ${item.detail}`,
+      }))}
       onSend={send}
+      defaultMessage={defaultMessage}
     />
   );
   return { open: setItems, modal };
 }
 
-function AttentionList({ items, onRemind }: { items: AccountabilityAttention[]; onRemind: (items: AccountabilityAttention[]) => void }) {
-  if (!items.length) return null;
-  return (
-    <div className="overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-panel">
-      <p className="border-b-[0.5px] border-[#27272A] px-4 py-3 font-sans text-[12px] uppercase text-[#E4E4E7] sm:px-5">
-        <span className="text-[#E8C07A]" aria-hidden>⚠ </span>
-        Needs attention — not submitted <span className="text-[#71717B]">· {items.length} missing</span>
-      </p>
-      <ul className="divide-y divide-[#27272A]">
-        {items.map((item) => (
-          <li key={attentionId(item)} className="flex flex-wrap items-center justify-between gap-3 bg-[#2A1618]/40 px-4 py-3 sm:px-5">
-            <div className="flex flex-wrap items-center gap-3 font-sans text-[13px] uppercase text-[#E4E4E7]">
-              <DashboardBadge variant="error" pill>Missing</DashboardBadge>
-              <span>{item.label}</span>
-              <span>{item.rep}</span>
-            </div>
-            <DashboardToolbarButton variant="primary" onClick={() => onRemind([item])}>Remind</DashboardToolbarButton>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
+const panelItems = (items: AccountabilityAttention[]) =>
+  items.map((item) => ({ id: attentionId(item), kind: item.status === "LATE" ? ("late" as const) : ("missing" as const), date: item.label, rep: item.rep, detail: item.detail }));
+
+const csvCell = (value: string | number | null) => {
+  const text = value == null ? "" : String(value);
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+};
+const toCsv = (rows: Array<Record<string, string | number | null>>) =>
+  rows.length ? [Object.keys(rows[0]), ...rows.map((row) => Object.values(row))].map((line) => line.map(csvCell).join(",")).join("\n") : "";
 
 function OverviewTab() {
   const [week, setWeek] = React.useState<string | undefined>();
@@ -103,13 +105,14 @@ function OverviewTab() {
     crmApi.accountabilityOverview(week).then((res) => setData(res.data)).catch(toastApiError);
   }, [week]);
   React.useEffect(load, [load]);
-  const reminders = useReminders(load);
+  const reminders = useReminders(REMIND_MESSAGE.ALL, load);
   if (!data) return <p className="font-sans text-[13px] uppercase text-[#71717B]">Loading…</p>;
 
   const groups = (["EOD", "WEEKLY", "MONTHLY"] as const)
-    .map((kind) => ({ kind, items: data.attention.filter((item) => item.kind === kind) }))
+    .map((kind) => ({ kind, items: data.attention.filter((item) => item.kind === kind && item.status === "MISSING") }))
     .filter((group) => group.items.length);
   const who = (items: AccountabilityAttention[]) => {
+    if (items.length === 1) return `${items[0].rep}, ${items[0].detail.split(" · ").pop()}`;
     const names = [...new Set(items.map((item) => item.rep))];
     return names.length > 3 ? `${names.slice(0, 3).join(", ")} +${names.length - 3}` : names.join(", ");
   };
@@ -206,30 +209,68 @@ const reviewedCell = (row: { reviewed: boolean; reviewNote: string | null }) => 
 );
 const submittedCell = (status: ReportStatus) => <span className={status === "LATE" ? "text-[#E8C07A]" : ""}>{status === "LATE" ? "Late" : "Yes"}</span>;
 
-/** Weekly reports and book club entries share one layout: stats, search, missing list, table. */
-function ReportsTab<T extends { id: string; reviewed: boolean }>({
+type ReviewFilter = { review: "all" | "reviewed" | "awaiting"; rep: string | null };
+
+/** Weekly reports and book club entries share one layout: stats, toolbar, missing/late list, table. */
+function ReportsTab<T extends { id: string; rep: string; reviewed: boolean }>({
   load,
   columns,
   noun,
   review,
+  kind,
+  csv,
 }: {
   load: (params: { q?: string; sort?: string }) => Promise<{ data: { items: T[]; attention: AccountabilityAttention[] } }>;
   columns: DashboardDataTableColumn<T>[];
   noun: string;
   review: (id: string, note: string) => Promise<unknown>;
+  kind: "WEEKLY" | "MONTHLY";
+  csv: (row: T) => Record<string, string | number | null>;
 }) {
   const [query, setQuery] = React.useState("");
-  const [sort, setSort] = React.useState<"newest" | "oldest">("newest");
+  const [direction, setDirection] = React.useState<DashboardSortDirection>("desc");
   const [rows, setRows] = React.useState<T[]>([]);
   const [attention, setAttention] = React.useState<AccountabilityAttention[]>([]);
   const [kpi, setKpi] = React.useState<Record<string, number>>({});
   const [reviewing, setReviewing] = React.useState<T | null>(null);
+  const [filter, setFilter] = React.useState<ReviewFilter>({ review: "all", rep: null });
+  const [filterOpen, setFilterOpen] = React.useState(false);
+  const filterRef = React.useRef<HTMLButtonElement>(null);
   const refresh = React.useCallback(() => {
-    load({ q: query || undefined, sort }).then((res) => { setRows(res.data.items); setAttention(res.data.attention); }).catch(toastApiError);
-  }, [load, query, sort]);
+    load({ q: query || undefined, sort: direction === "asc" ? "oldest" : "newest" }).then((res) => { setRows(res.data.items); setAttention(res.data.attention); }).catch(toastApiError);
+  }, [load, query, direction]);
   React.useEffect(refresh, [refresh]);
   React.useEffect(() => { crmApi.eodReportsKpi().then((res) => setKpi(res.data)).catch(() => undefined); }, []);
-  const reminders = useReminders(refresh);
+  const reminders = useReminders(REMIND_MESSAGE[kind], refresh);
+  useSetHeaderActions(
+    <DashboardToolbarButton variant="primary" leftIcon={<ClockIcon className="shrink-0" />} onClick={() => reminders.open(attention)}>
+      Send reminder
+    </DashboardToolbarButton>,
+    [attention],
+  );
+  const shown = rows.filter(
+    (row) =>
+      (filter.review === "all" || row.reviewed === (filter.review === "reviewed")) && (!filter.rep || row.rep === filter.rep),
+  );
+  const pick = (next: Partial<ReviewFilter>) => setFilter((current) => ({ ...current, ...next }));
+  const mark = (on: boolean) => (on ? "✓" : undefined);
+  const filterItems = [
+    { id: "review-all", label: "All reports", hint: mark(filter.review === "all"), onSelect: () => pick({ review: "all" }) },
+    { id: "review-awaiting", label: "Awaiting review", hint: mark(filter.review === "awaiting"), onSelect: () => pick({ review: "awaiting" }) },
+    { id: "review-done", label: "Reviewed", hint: mark(filter.review === "reviewed"), onSelect: () => pick({ review: "reviewed" }) },
+    { id: "rep-all", label: "All reps", hint: mark(!filter.rep), onSelect: () => pick({ rep: null }) },
+    ...[...new Set(rows.map((row) => row.rep))].sort().map((rep) => ({ id: `rep-${rep}`, label: rep, hint: mark(filter.rep === rep), onSelect: () => pick({ rep }) })),
+  ];
+  const exportRows = (list: T[]) => {
+    if (!list.length) return toastApiError(new Error("Nothing to export"));
+    downloadCsv(toCsv(list.map(csv)), `${kind === "WEEKLY" ? "weekly-reports" : "book-club"}.csv`);
+    toastSuccess("Export downloaded");
+  };
+  const openLate = (id: string) => {
+    const reportId = attention.find((item) => attentionId(item) === id)?.reportId;
+    const row = rows.find((item) => item.id === reportId);
+    if (row) setReviewing(row);
+  };
   const save = (note: string) => {
     if (!reviewing) return;
     review(reviewing.id, note).then(() => { setReviewing(null); refresh(); }).catch(toastApiError);
@@ -246,12 +287,30 @@ function ReportsTab<T extends { id: string; reviewed: boolean }>({
           {kpiCellsFromApi(EOD_KPI_SHELL, kpi).map((cell) => <DashboardStatCell key={cell.title} {...cell} />)}
         </DashboardStatRow>
       </DashboardStatGrid>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <DashboardSearchInput placeholder={`Rep · ${noun === "book club entry" ? "month · book" : "week · wins"}`} value={query} onChange={(event) => setQuery(event.target.value)} containerClassName="w-full max-w-[260px]" />
-        <DashboardToolbarButton onClick={() => setSort(sort === "newest" ? "oldest" : "newest")}>Sort: date ({sort === "newest" ? "descending" : "ascending"})</DashboardToolbarButton>
-      </div>
-      <AttentionList items={attention} onRemind={reminders.open} />
-      <DashboardDataTable columns={withMenu} rows={rows} getRowId={(row) => row.id} emptyMessage={`No ${noun === "book club entry" ? "book club entries" : "weekly reports"} yet. Reps submit them from their own account.`} />
+      <DashboardListToolbar
+        search={<DashboardSearchInput placeholder={kind === "WEEKLY" ? "Rep · Date · Wins" : "Rep · Month · Book"} value={query} onChange={(event) => setQuery(event.target.value)} />}
+        filters={
+          <>
+            <DashboardToolbarButton ref={filterRef} leftIcon={<DashboardToolbarIcons.Filter className="shrink-0" />} onClick={() => setFilterOpen((open) => !open)}>
+              Filter{filter.review !== "all" || filter.rep ? " · 1+" : ""}
+            </DashboardToolbarButton>
+            <DashboardMenuPopover open={filterOpen} onClose={() => setFilterOpen(false)} anchorRef={filterRef} className="max-h-[360px] min-w-[220px] overflow-y-auto" items={filterItems} />
+          </>
+        }
+        actions={
+          <>
+            <DashboardSortMenu options={[{ id: "date", label: "Date" }]} field="date" direction={direction} onFieldChange={() => undefined} onDirectionChange={setDirection} showDirectionInTrigger directionFormat="long" />
+            <DashboardExportMenu
+              items={[
+                { id: "view-csv", label: "Export current view • CSV", onSelect: () => exportRows(shown) },
+                { id: "all-csv", label: "Export all • CSV", onSelect: () => exportRows(rows) },
+              ]}
+            />
+          </>
+        }
+      />
+      <AttentionPanel items={panelItems(attention)} onRemind={(id) => reminders.open(attention.filter((item) => attentionId(item) === id))} onView={openLate} />
+      <DashboardDataTable columns={withMenu} rows={shown} getRowId={(row) => row.id} emptyMessage={rows.length ? "No reports match this filter." : `No ${noun === "book club entry" ? "book club entries" : "weekly reports"} yet. Reps submit them from their own account.`} />
       <ReviewModal key={reviewing?.id ?? "closed"} title={reviewing ? `Review ${noun}` : null} onClose={() => setReviewing(null)} onSave={save} />
       {reminders.modal}
     </div>
@@ -277,6 +336,30 @@ const MONTHLY_COLUMNS: DashboardDataTableColumn<BookClubRow>[] = [
   { id: "submitted", header: "Submitted", width: "8%", align: "center", cell: (row) => submittedCell(row.status) },
   { id: "reviewed", header: "Reviewed", width: "14%", cell: reviewedCell },
 ];
+
+const weeklyCsv = (row: WeeklyReportRow) => ({
+  "Week ending": row.weekEnding,
+  Rep: row.rep,
+  Submitted: row.submittedLabel,
+  Status: row.status,
+  Wins: row.wins,
+  Issues: row.issuesCount,
+  "Next focus": row.nextFocus,
+  "Pipeline commentary": row.pipelineCommentary,
+  "Pipeline areas": row.pipelineAreas,
+  Reviewed: row.reviewed ? "Yes" : "No",
+  "Review note": row.reviewNote,
+});
+const monthlyCsv = (row: BookClubRow) => ({
+  Month: row.month,
+  Book: row.book,
+  Rep: row.rep,
+  Rating: row.rating,
+  Takeaway: row.takeaway,
+  Status: row.status,
+  Reviewed: row.reviewed ? "Yes" : "No",
+  "Review note": row.reviewNote,
+});
 
 const loadWeekly = (params: { q?: string; sort?: string }) => crmApi.accountabilityWeekly(params);
 const loadMonthly = (params: { q?: string; sort?: string }) => crmApi.accountabilityMonthly(params);
@@ -307,8 +390,8 @@ export function AccountabilityPage() {
       </div>
       {tab === "overview" ? <OverviewTab /> : null}
       {tab === "daily" ? <EodReportsPage /> : null}
-      {tab === "weekly" ? <ReportsTab load={loadWeekly} columns={WEEKLY_COLUMNS} noun="weekly report" review={crmApi.reviewWeeklyReport} /> : null}
-      {tab === "monthly" ? <ReportsTab load={loadMonthly} columns={MONTHLY_COLUMNS} noun="book club entry" review={crmApi.reviewBookClub} /> : null}
+      {tab === "weekly" ? <ReportsTab load={loadWeekly} columns={WEEKLY_COLUMNS} noun="weekly report" review={crmApi.reviewWeeklyReport} kind="WEEKLY" csv={weeklyCsv} /> : null}
+      {tab === "monthly" ? <ReportsTab load={loadMonthly} columns={MONTHLY_COLUMNS} noun="book club entry" review={crmApi.reviewBookClub} kind="MONTHLY" csv={monthlyCsv} /> : null}
     </div>
   );
 }

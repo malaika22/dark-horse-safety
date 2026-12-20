@@ -103,7 +103,7 @@ function FilterCheckMarkIcon({ className }: { className?: string }) {
   );
 }
 
-function ClockIcon({ className }: { className?: string }) {
+export function ClockIcon({ className }: { className?: string }) {
   return (
     <svg
       width="14"
@@ -405,7 +405,7 @@ function StackedCell({
   );
 }
 
-function AttentionPanel({
+export function AttentionPanel({
   items,
   onRemind,
   onView,

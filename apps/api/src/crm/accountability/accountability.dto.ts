@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 
 export class WeeklyReportDto {
   @ApiPropertyOptional({ description: 'Defaults to the signed-in user' })
@@ -111,4 +111,14 @@ export class RemindDto {
   @IsString()
   @MaxLength(1000)
   message?: string;
+
+  @ApiPropertyOptional({ description: 'Email the reps (default true)' })
+  @IsOptional()
+  @IsBoolean()
+  viaEmail?: boolean;
+
+  @ApiPropertyOptional({ description: 'Add an in-app reminder to each rep (default false)' })
+  @IsOptional()
+  @IsBoolean()
+  viaPush?: boolean;
 }
