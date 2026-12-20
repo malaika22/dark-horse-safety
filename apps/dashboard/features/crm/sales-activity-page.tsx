@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
   DashboardBadge,
+  DashboardTableTruncatedText,
   DashboardBulkSelectBar,
   DashboardDataTable,
   DashboardExportMenu,
@@ -934,7 +935,7 @@ export function SalesActivityPage() {
       {
         id: "activityId",
         header: "Activity ID",
-        className: "min-w-[120px] max-w-[160px]",
+        className: "min-w-[100px] max-w-[130px]",
         cell: (row) => (
           <DashboardTablePrimaryCell title={row.activityId} subtitle={row.time} underline />
         ),
@@ -948,31 +949,31 @@ export function SalesActivityPage() {
       {
         id: "type",
         header: "Type",
-        className: "min-w-[90px]",
+        className: "min-w-[80px]",
         cell: (row) => row.type,
       },
       {
         id: "customer",
         header: "Customer",
-        className: "min-w-[120px] max-w-[160px]",
+        className: "min-w-[110px] max-w-[130px]",
         cell: (row) => row.customer,
       },
       {
         id: "contact",
         header: "Contact",
-        className: "min-w-[110px] hidden md:table-cell",
+        className: "min-w-[90px] max-w-[130px] hidden md:table-cell",
         cell: (row) => row.contact,
       },
       {
         id: "rep",
         header: "Rep",
-        className: "min-w-[110px] hidden lg:table-cell",
+        className: "min-w-[90px] max-w-[100px] hidden lg:table-cell",
         cell: (row) => row.rep,
       },
       {
         id: "subject",
         header: "Subject",
-        className: "min-w-[130px] hidden lg:table-cell",
+        className: "min-w-[90px] max-w-[140px] hidden lg:table-cell",
         cell: (row) => (
           <span className="underline underline-offset-2">{row.subject}</span>
         ),
@@ -980,17 +981,16 @@ export function SalesActivityPage() {
       {
         id: "outcome",
         header: "Outcome",
-        className: "min-w-[110px]",
+        className: "min-w-[90px] max-w-[130px]",
+        // Figma shows outcome as plain text; status carries the chip.
         cell: (row) => (
-          <DashboardBadge variant={row.outcome.variant} pill className="max-w-full">
-            {row.outcome.label}
-          </DashboardBadge>
+          <DashboardTableTruncatedText className="min-w-0">{row.outcome.label}</DashboardTableTruncatedText>
         ),
       },
       {
         id: "status",
         header: "Status",
-        className: "min-w-[120px]",
+        className: "min-w-[90px] max-w-[130px]",
         cell: (row) => (
           <DashboardBadge variant={row.status.variant} pill className="max-w-full">
             {row.status.label}

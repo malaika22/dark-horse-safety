@@ -926,7 +926,7 @@ export function EodReportsPage() {
       {
         id: "visits",
         header: "Visits",
-        className: "min-w-[110px] hidden lg:table-cell",
+        className: "min-w-[70px] hidden lg:table-cell",
         cell: (row) => (
           <StackedCell title={row.visits} subtitle={row.visitsDetail} />
         ),
@@ -971,7 +971,7 @@ export function EodReportsPage() {
       {
         id: "reviewed",
         header: "Reviewed",
-        className: "min-w-[140px] hidden lg:table-cell",
+        className: "min-w-[110px] max-w-[150px] hidden lg:table-cell",
         cell: (row) =>
           row.reviewed.state === "reviewed" ? (
             <span className="inline-flex min-w-0 items-center gap-1.5 font-sans text-[12px] uppercase text-[#4ADE80]">

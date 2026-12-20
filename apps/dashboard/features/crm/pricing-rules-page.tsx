@@ -589,7 +589,7 @@ export function PricingRulesPage() {
       {
         id: "customer",
         header: "Customer",
-        className: "min-w-[180px] max-w-[240px]",
+        className: "min-w-[160px] max-w-[240px]",
         cell: (row) => (
           <DashboardTablePrimaryCell
             title={row.customer}
@@ -607,7 +607,7 @@ export function PricingRulesPage() {
       {
         id: "status",
         header: "Status",
-        className: "min-w-[110px] max-w-[140px]",
+        className: "min-w-[90px] max-w-[140px]",
         cell: (row) => (
           <DashboardBadge
             variant={row.status.variant}
@@ -627,19 +627,19 @@ export function PricingRulesPage() {
       {
         id: "unit",
         header: "Unit",
-        className: "hidden min-w-[90px] max-w-[110px] md:table-cell",
+        className: "hidden min-w-[70px] max-w-[110px] md:table-cell",
         cell: (row) => row.unit,
       },
       {
         id: "effective",
         header: "Effective",
-        className: "hidden min-w-[110px] max-w-[140px] lg:table-cell",
+        className: "hidden min-w-[100px] max-w-[140px] lg:table-cell",
         cell: (row) => row.effective,
       },
       {
         id: "expires",
         header: "Expires",
-        className: "hidden min-w-[110px] max-w-[140px] lg:table-cell",
+        className: "hidden min-w-[100px] max-w-[140px] lg:table-cell",
         cell: (row) => row.expires,
       },
       {

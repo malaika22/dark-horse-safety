@@ -21,8 +21,8 @@ export function formatCrmSyncLabel(syncedAt?: string | null) {
 export const CUSTOMERS_KPI_SHELL: KpiCell[] = [
   { title: "Active customers", value: "—", icon: "folder" },
   { title: "Open jobs", value: "—", icon: "time" },
-  { title: "Needs review", value: "—", icon: "document" },
-  { title: "Archived", value: "—", icon: "lightning" },
+  { title: "Requirements to review", value: "—", icon: "document" },
+  { title: "Pricing rules missing", value: "—", icon: "lightning" },
 ];
 
 export const CONTACTS_KPI_SHELL: KpiCell[] = [
@@ -34,7 +34,7 @@ export const CONTACTS_KPI_SHELL: KpiCell[] = [
 
 export const LOCATIONS_KPI_SHELL: KpiCell[] = [
   { title: "Total Locations", value: "—", icon: "document" },
-  { title: "Active Locations", value: "—", icon: "time" },
+  { title: "Active Wells", value: "—", icon: "time" },
   { title: "Inactive", value: "—", icon: "document" },
   { title: "Missing GPS", value: "—", icon: "lightning" },
 ];
@@ -190,6 +190,8 @@ export const KPI_KEY_ORDER = [
   "total",
   "active",
   "openJobs",
+  "requirementsToReview",
+  "pricingRulesMissing",
   "needsReview",
   "archived",
   "customersConfigured",

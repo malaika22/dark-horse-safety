@@ -148,7 +148,7 @@ export class CustomersService {
   }
 
   async kpi() {
-    const [active, openJobs, archived, needsReview] = await Promise.all([
+    const [active, openJobs, archived, needsReview, requirementsToReview, pricingRulesMissing] = await Promise.all([
       this.prisma.customer.count({
         where: { archivedAt: null, status: CrmRecordStatus.ACTIVE },
       }),
@@ -157,11 +157,25 @@ export class CustomersService {
       this.prisma.customer.count({
         where: { archivedAt: null, status: CrmRecordStatus.NEEDS_REVIEW },
       }),
+      this.prisma.customerRequirement.count({
+        where: { archivedAt: null, status: CrmRecordStatus.NEEDS_REVIEW },
+      }),
+      // Active customers with no live pricing rule (Figma "Pricing rules missing").
+      this.prisma.customer.count({
+        where: {
+          archivedAt: null,
+          status: CrmRecordStatus.ACTIVE,
+          pricingRules: { none: { archivedAt: null } },
+        },
+      }),
     ]);
+    // Key order drives the four Figma cards: active · open jobs · requirements to review · pricing rules missing.
     return {
       data: {
         active,
         openJobs,
+        requirementsToReview,
+        pricingRulesMissing,
         needsReview,
         archived,
       },
