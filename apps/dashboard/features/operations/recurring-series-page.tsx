@@ -326,10 +326,7 @@ export function RecurringSeriesPage() {
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-sans text-[22px] font-[590] uppercase text-[#E4E4E7]">
-          Recurring Work Order Series
-        </h1>
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <DashboardToolbarButton
           variant="primary"
           leftIcon={<PlusIcon />}

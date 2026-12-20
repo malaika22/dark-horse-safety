@@ -279,8 +279,8 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   {
     path: "/operations/recurring-series",
-    breadcrumb: "Operations",
-    pageTitle: "Recurring Series",
+    breadcrumb: "Operations / Recurring Series",
+    pageTitle: "Recurring Work Order Series",
   },
   {
     path: "/operations/work-orders/new",
