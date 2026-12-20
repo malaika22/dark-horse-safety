@@ -662,6 +662,10 @@ export class SalesTicketsService implements OnModuleInit {
     if (!(adjustedRate > 0)) {
       throw new BadRequestException('adjustedRate must be greater than 0');
     }
+    // Rentals, mileage and inspections are priced per item: a rate x 0 hours would wipe the ticket value.
+    if (!(hrs > 0)) {
+      throw new BadRequestException('This ticket has no hourly line, so its hourly rate cannot be adjusted.');
+    }
     const submittedValue = money(row.submittedValue);
     const adjustedValue = Math.round(adjustedRate * hrs * 100) / 100;
     const rateDifference =
