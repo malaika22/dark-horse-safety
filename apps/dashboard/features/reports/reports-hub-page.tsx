@@ -86,10 +86,10 @@ export function ReportsHubPage() {
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
-          <DashboardStatCell title="In catalogue" value={String(summary?.catalogue ?? 0)} meta={`${summary?.operational ?? 0} operational · ${summary?.compliance ?? 0} compliance`} />
-          <DashboardStatCell title="Due this cycle" value={String(summary?.due ?? 0)} meta={summary?.dueMeta ?? ""} />
-          <DashboardStatCell title="Failed" value={String(summary?.failed ?? 0)} meta={summary?.failedMeta ?? ""} />
-          <DashboardStatCell title="Last run" value={summary?.lastRun ?? "—"} meta={summary?.lastRunMeta ?? ""} />
+          <DashboardStatCell icon="lightning" title="In catalogue" value={String(summary?.catalogue ?? 0)} meta={`${summary?.operational ?? 0} operational · ${summary?.compliance ?? 0} compliance`} />
+          <DashboardStatCell icon="time" className={(summary?.due ?? 0) > 0 ? "!bg-[#3A2A06]" : undefined} title="Due this cycle" value={String(summary?.due ?? 0)} meta={summary?.dueMeta ?? ""} />
+          <DashboardStatCell icon="alert" className={(summary?.failed ?? 0) > 0 ? "!bg-[#460809]" : undefined} title="Failed" value={String(summary?.failed ?? 0)} meta={summary?.failedMeta ?? ""} />
+          <DashboardStatCell icon="document" title="Last run" value={summary?.lastRun ?? "—"} meta={summary?.lastRunMeta ?? ""} />
         </DashboardStatRow>
       </DashboardStatGrid>
       <div className="flex flex-wrap items-center gap-2">

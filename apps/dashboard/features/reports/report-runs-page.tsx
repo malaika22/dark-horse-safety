@@ -48,10 +48,10 @@ export function ReportRunsPage() {
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
-          <DashboardStatCell title="Total runs" value={String(summary.total)} meta="All runs" />
-          <DashboardStatCell title="Ready" value={String(summary.delivered)} meta="Built and available" />
-          <DashboardStatCell title="Failed" value={String(summary.failed)} meta="Open a failed run to retry it" />
-          <DashboardStatCell title="Generating" value={String(summary.generating)} meta="Still building" />
+          <DashboardStatCell icon="lightning" title="Total runs" value={String(summary.total)} meta="All runs" />
+          <DashboardStatCell icon="document" title="Ready" value={String(summary.delivered)} meta="Built and available" />
+          <DashboardStatCell icon="alert" className={summary.failed > 0 ? "!bg-[#460809]" : undefined} title="Failed" value={String(summary.failed)} meta="Open a failed run to retry it" />
+          <DashboardStatCell icon="time" title="Generating" value={String(summary.generating)} meta="Still building" />
         </DashboardStatRow>
       </DashboardStatGrid>
       <div className="flex flex-wrap gap-2">
