@@ -1,6 +1,7 @@
 /**
  * Remove the mobile tester records the API used to write on every start (src/mobile/mobile-tester-seed.ts,
- * now deleted). Logins stay; only the sample employees, jobs and records made for them go.
+ * now deleted), and the sample closeouts HR Closeouts used to make when its queue was empty. Logins stay; only the
+ * sample employees, jobs, closeouts and records made for them go.
  *
  *   node apps/api/scripts/remove-mobile-tester-data.cjs                              # counts only, changes nothing
  *   node apps/api/scripts/remove-mobile-tester-data.cjs --apply --confirm=<db name>  # delete
@@ -35,6 +36,8 @@ const ROOTS = [
   ['FleetRepairRequest', `code = 'REP-M-4602'`],
   ['MobileNotification', `"dedupeKey" IN ('job-posted-seed', 'closeout-seed', 'ticket-seed') OR "dedupeKey" LIKE 'gps:%'`],
   ['MobileProfile', `"homeAddress" = '410 W Texas Ave, Midland, TX 79701'`],
+  // Real closeouts take submittedAt from the insert itself; the sample ones were back-dated 2 to 23 hours.
+  ['CloseoutReview', `"createdAt" - "submittedAt" >= interval '1 hour'`],
 ];
 
 class DryRun extends Error {}
