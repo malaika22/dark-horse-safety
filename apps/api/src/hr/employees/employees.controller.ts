@@ -25,13 +25,18 @@ import {
   UpdateOffboardingDto,
 } from './dto/employee.dto';
 import { EmployeesService } from './employees.service';
+import { RestrictedService } from './restricted.service';
+import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
 
 @ApiTags('hr-employees')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
 @Controller('hr/employees')
 export class EmployeesController {
-  constructor(private readonly service: EmployeesService) {}
+  constructor(
+    private readonly service: EmployeesService,
+    private readonly restricted: RestrictedService,
+  ) {}
 
   @Get('kpi')
   @ApiOperation({ summary: 'Employee list KPIs' })
@@ -100,6 +105,12 @@ export class EmployeesController {
     @Body() dto: StartOffboardingDto,
   ) {
     return this.service.startOffboarding(id, dto);
+  }
+
+  @Get(':id/restricted')
+  @ApiOperation({ summary: 'Restricted supplement fields, masked; ?reveal=1 shows full values to admins only' })
+  restrictedFields(@Param('id') id: string, @Query('reveal') reveal: string | undefined, @CurrentUser() user: AuthUser) {
+    return this.restricted.forEmployee(id, user.id, reveal === '1' || reveal === 'true');
   }
 
   @Get(':id/pay-checks')

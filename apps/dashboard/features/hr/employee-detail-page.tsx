@@ -16,6 +16,7 @@ import {
   hrApi,
   type HrEmployeeDetail,
   type HrPayCheck,
+  type HrRestrictedFields,
 } from "@/lib/hr-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import {
@@ -130,6 +131,60 @@ function Field({
         className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
       />
     </label>
+  );
+}
+
+/** Encrypted fields from the client's restricted supplement: masked by default, revealed for admins only. */
+function RestrictedPanel({ employeeId }: { employeeId: string }) {
+  const [state, setState] = React.useState<HrRestrictedFields | null>(null);
+  const [busy, setBusy] = React.useState(false);
+
+  const load = React.useCallback(
+    async (reveal: boolean) => {
+      setBusy(true);
+      try {
+        setState((await hrApi.employeeRestricted(employeeId, reveal)).data);
+      } catch (err) {
+        toastApiError(err);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [employeeId],
+  );
+
+  React.useEffect(() => {
+    void load(false);
+  }, [load]);
+
+  const action = state?.canReveal && state.available ? (
+    <DashboardToolbarButton disabled={busy} onClick={() => void load(!state.revealed)}>
+      {state.revealed ? "Hide" : "Reveal"}
+    </DashboardToolbarButton>
+  ) : null;
+
+  return (
+    <SectionPanel icon={<LightningIcon />} title="Restricted (Encrypted)" meta={state?.revealed ? "REVEALED" : "MASKED"}>
+      {!state ? (
+        <EmptyBlock label="Loading restricted fields." />
+      ) : !state.available ? (
+        <EmptyBlock label={state.reason || "Restricted fields are not available."} />
+      ) : (
+        <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-3">
+            {state.fields.map((field) => (
+              <Field key={field.label} label={field.label} value={field.value} />
+            ))}
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">
+              {state.reason || (state.canReveal ? "Admins can reveal full values." : "Only admins can reveal full values.")}
+            </span>
+            {action}
+          </div>
+        </div>
+      )}
+    </SectionPanel>
   );
 }
 
@@ -567,6 +622,8 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                     <Field label="Home Address" value={dash(d.homeAddress)} />
                   </div>
                 </SectionPanel>
+
+                <RestrictedPanel employeeId={employeeId} />
 
                 <SectionPanel icon={<LightningIcon />} title="Employment Lifecycle">
                   <div className="grid gap-3 sm:grid-cols-3">

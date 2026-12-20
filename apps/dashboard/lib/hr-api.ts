@@ -40,6 +40,15 @@ export type HrEmployee = {
 };
 
 /** One pay check from the client's payroll export. */
+/** Restricted supplement fields: masked unless an admin asked to reveal them. */
+export type HrRestrictedFields = {
+  available: boolean;
+  reason: string;
+  canReveal: boolean;
+  revealed: boolean;
+  fields: Array<{ label: string; value: string; masked: boolean }>;
+};
+
 export type HrPayCheck = {
   id: string;
   checkDate: string;
@@ -705,6 +714,8 @@ export const hrApi = {
     api.get<ApiData<HrEmployeeDetail>>(`/hr/employees/${id}`),
   employeePayChecks: (id: string) =>
     api.get<ApiData<HrPayCheck[]>>(`/hr/employees/${id}/pay-checks`),
+  employeeRestricted: (id: string, reveal = false) =>
+    api.get<ApiData<HrRestrictedFields>>(`/hr/employees/${id}/restricted${reveal ? "?reveal=1" : ""}`),
   createEmployee: (body: CreateEmployeeBody) =>
     api.post<ApiData<HrEmployee>>("/hr/employees", body),
   updateEmployee: (
