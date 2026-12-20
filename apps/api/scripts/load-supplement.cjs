@@ -13,6 +13,9 @@ const crypto = require('crypto');
 const { PrismaClient } = require('@prisma/client');
 
 const VERSION = 'v7.11';
+// The steps that match the raw records to app records. Bump when a step is added, so it also runs on a database
+// that already has this supplement version loaded.
+const LINK_STEPS = 'customers,quotes,employees,fleet';
 
 /** Same rule as the handoff loaders: UTF8 keeps text as sent (minus NUL); WIN1252 drops what it can't store. */
 let latin1Only = false;
@@ -259,12 +262,15 @@ async function main() {
     const [enc] = await prisma.$queryRaw`SHOW server_encoding`;
     latin1Only = !/UTF8/i.test(String(enc.server_encoding));
     const done = await prisma.handoffLoad.findUnique({ where: { id: 'supplement' } });
-    if (done?.version === VERSION) {
+    const linked = await prisma.handoffLoad.findUnique({ where: { id: 'supplement-links' } });
+    if (done?.version === VERSION && linked?.version === LINK_STEPS) {
       console.log(`Supplement ${VERSION} already loaded`);
       return;
     }
     const counts = {};
-    for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.json.gz')).sort()) {
+    // When this version's raw records are already in, only the link steps below run.
+    const files = done?.version === VERSION ? [] : fs.readdirSync(dir).filter((f) => f.endsWith('.json.gz')).sort();
+    for (const file of files) {
       // One table at a time keeps the heap small on the 512 MB instance.
       const { table, rows } = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(dir, file))).toString('utf8'));
       const dataset = `supp_${table}`;
@@ -279,15 +285,25 @@ async function main() {
       if (stored !== rows.length) throw new Error(`${dataset}: ${stored} stored, ${rows.length} in the file`);
       counts[table] = rows.length;
     }
-    // Runs with the load, once per version, so later edits in the app are not overwritten.
-    Object.assign(counts, await linkCustomers(prisma));
-    Object.assign(counts, await linkQuotes(prisma));
-    Object.assign(counts, await linkEmployees(prisma));
-    Object.assign(counts, await linkFleet(prisma));
+    // Runs once per version and set of steps, so later edits in the app are not overwritten. Each step skips or
+    // fills only what is missing, so running it on an already loaded database is safe.
+    const linkCounts = {};
+    Object.assign(linkCounts, await linkCustomers(prisma));
+    Object.assign(linkCounts, await linkQuotes(prisma));
+    Object.assign(linkCounts, await linkEmployees(prisma));
+    Object.assign(linkCounts, await linkFleet(prisma));
+    Object.assign(counts, linkCounts);
+    if (files.length) {
+      await prisma.handoffLoad.upsert({
+        where: { id: 'supplement' },
+        update: { version: VERSION, loadedAt: new Date(), counts },
+        create: { id: 'supplement', version: VERSION, counts },
+      });
+    }
     await prisma.handoffLoad.upsert({
-      where: { id: 'supplement' },
-      update: { version: VERSION, loadedAt: new Date(), counts },
-      create: { id: 'supplement', version: VERSION, counts },
+      where: { id: 'supplement-links' },
+      update: { version: LINK_STEPS, loadedAt: new Date(), counts: linkCounts },
+      create: { id: 'supplement-links', version: LINK_STEPS, counts: linkCounts },
     });
     console.log(`Supplement ${VERSION} loaded`, counts);
   } finally {
