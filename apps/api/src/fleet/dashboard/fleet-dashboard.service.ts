@@ -13,6 +13,8 @@ import { CalibrationService } from '../calibration/calibration.service';
 import { CustomerOwnedService } from '../customer-owned/customer-owned.service';
 import { InspectionsService } from '../inspections/inspections.service';
 import { RepairRequestsService } from '../repair-requests/repair-requests.service';
+import { TrucksService } from '../trucks/trucks.service';
+import { loadFleetPlaces } from '../trucks/trucks.snapshot';
 
 function ageLabel(from: Date) {
   const ms = Math.max(0, Date.now() - from.getTime());
@@ -49,6 +51,7 @@ export class FleetDashboardService {
     private readonly inspections: InspectionsService,
     private readonly customerOwned: CustomerOwnedService,
     private readonly assets: AssetsService,
+    private readonly trucksService: TrucksService,
   ) {}
 
   /** Touch seeders so dashboard always has related rows when empty. */
@@ -77,6 +80,10 @@ export class FleetDashboardService {
       passInsp,
       dueSoonCalib,
       overdueCalib,
+      openRepairCount,
+      places,
+      assetCatalog,
+      inventory,
     ] = await Promise.all([
       this.prisma.employee.findMany({
         where: {
@@ -141,6 +148,12 @@ export class FleetDashboardService {
         select: { parentTruck: true },
         take: 40,
       }),
+      this.prisma.fleetRepairRequest.count({
+        where: { archivedAt: null, status: { in: ['OPEN', 'IN_REPAIR', 'AWAITING_PARTS'] } },
+      }),
+      loadFleetPlaces(this.prisma),
+      this.assets.catalog(),
+      this.trucksService.listInventory(),
     ]);
     const calibCount = (status: string) =>
       calibGroups.find((row) => row.status === status)?._count._all ?? 0;
@@ -157,20 +170,17 @@ export class FleetDashboardService {
     const assetsReady = calibCount('CURRENT');
     const calibTotal = calibGroups.reduce((sum, row) => sum + row._count._all, 0);
     const assetsNeedReview = needsReviewInspCount + customerNeedsReview;
-    const trucksReady = Math.max(
-      0,
-      truckList.length - Math.min(truckList.length, needsReviewInspCount),
-    );
-    const checkedOut = Math.min(5, Math.max(1, Math.floor(truckList.length / 3)));
-    const lowConsumables = Math.max(
-      2,
-      Math.min(4, expiredCalibCount + openRepairs.length),
-    );
+    // Same sources as the Trucks, Assets and Inventory pages, so the numbers agree.
+    const truckCards = places.cards.filter((card) => card.kind === 'TRUCK');
+    const trucksReady = truckCards.filter((card) => card.status === 'READY').length;
+    const assetsReadyCount = assetCatalog.filter((row) => row.status === 'READY').length;
+    const checkedOut = assetCatalog.filter((row) => row.status === 'CHECKED_OUT').length;
+    const lowConsumables = inventory.data.items.filter((row) => row.status !== 'STOCKED').length;
 
     const stats = [
       {
         title: 'Total Trucks',
-        value: String(Math.max(truckList.length, 1)),
+        value: String(truckCards.length),
         meta: 'ACTIVE FLEET',
         icon: 'time',
       },
@@ -188,13 +198,13 @@ export class FleetDashboardService {
       },
       {
         title: 'Assets Ready',
-        value: String(assetsReady),
+        value: String(assetsReadyCount),
         meta: 'IN CALIBRATION',
         icon: 'time',
       },
       {
         title: 'Assets',
-        value: String(Math.max(calibTotal, customerOwnedTotal)),
+        value: String(assetCatalog.length),
         meta: 'TRACKED UNITS',
         icon: 'time',
       },
@@ -206,7 +216,7 @@ export class FleetDashboardService {
       },
       {
         title: 'Open Repairs',
-        value: String(openRepairs.length),
+        value: String(openRepairCount),
         meta: 'IN PIPELINE',
         icon: 'time',
       },

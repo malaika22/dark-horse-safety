@@ -158,9 +158,11 @@ export class OpsDashboardService {
           status: CrmRecordStatus.NEEDS_REVIEW,
         },
       }),
+      // Active dispatches only: accepted assignments on work orders that are still open.
       this.prisma.dispatchAssignment.count({
         where: {
           status: DispatchAssignmentStatus.ACCEPTED,
+          workOrder: openWorkOrderWhere(),
         },
       }),
       this.prisma.dispatchAssignment.count({
