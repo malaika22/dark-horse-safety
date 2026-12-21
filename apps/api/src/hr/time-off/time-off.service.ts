@@ -28,6 +28,17 @@ const SORT_MAP: Record<string, string> = {
   employee: 'employeeId',
 };
 
+// A request is covered when someone is assigned; the stored `coverage` column defaults to COVERED on import.
+const COVERED: Prisma.TimeOffRequestWhereInput = {
+  OR: [{ coveragePersonId: { not: null } }, { coveragePersonName: { not: null } }],
+};
+const NEEDED: Prisma.TimeOffRequestWhereInput = { coveragePersonId: null, coveragePersonName: null };
+function coverageWhere(coverage?: string) {
+  if (coverage === 'COVERED') return COVERED;
+  if (coverage === 'NEEDED') return NEEDED;
+  return undefined;
+}
+
 const employeeInclude = {
   employee: {
     select: {
@@ -175,7 +186,7 @@ export class TimeOffService {
       dayCount: row.dayCount,
       hoursRequested: dec(row.hoursRequested),
       balanceAfter: row.balanceAfter != null ? dec(row.balanceAfter) : null,
-      coverage: row.coverage,
+      coverage: row.coveragePersonId || row.coveragePersonName ? 'COVERED' : 'NEEDED',
       durationMode: row.durationMode,
       partialHours:
         row.partialHours != null ? dec(row.partialHours) : null,
@@ -246,7 +257,7 @@ export class TimeOffService {
         this.prisma.timeOffRequest.count({
           where: {
             ...base,
-            coverage: 'NEEDED',
+            ...NEEDED,
             status: { in: [TimeOffStatus.PENDING, TimeOffStatus.APPROVED] },
           },
         }),
@@ -285,9 +296,8 @@ export class TimeOffService {
     if (query.type && query.type !== 'ANY') {
       and.push({ type: query.type as TimeOffType });
     }
-    if (query.coverage && query.coverage !== 'ANY') {
-      and.push({ coverage: query.coverage });
-    }
+    const coverage = coverageWhere(query.coverage);
+    if (coverage) and.push(coverage);
     if (query.employeeId && query.employeeId !== 'ANY') {
       and.push({ employeeId: query.employeeId });
     }
@@ -353,6 +363,8 @@ export class TimeOffService {
     if (query.type && query.type !== 'ANY') {
       and.push({ type: query.type as TimeOffType });
     }
+    const coverage = coverageWhere(query.coverage);
+    if (coverage) and.push(coverage);
     if (query.q?.trim()) {
       const q = query.q.trim();
       and.push({

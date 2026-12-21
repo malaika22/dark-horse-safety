@@ -404,6 +404,11 @@ export function BillingReconciliationPage() {
           window.location.href = `/operations/billing/${row.id}`;
         }}
       />
+      {kpi.needsCorrection === 0 && items.length < kpi.ticketsThisCycle ? (
+        <p className="font-sans text-[12px] uppercase text-[#71717B]">
+          No variances. Showing the {items.length} most recently updated of {kpi.ticketsThisCycle} tickets.
+        </p>
+      ) : null}
     </div>
   );
 }

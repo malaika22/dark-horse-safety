@@ -4,7 +4,9 @@ import { Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
+  IsDateString,
   IsEmail,
+  IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -21,8 +23,9 @@ export class ContactListQueryDto extends ListQueryDto {
   @IsString()
   status?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Rep id, or "unassigned"' })
   @IsOptional()
+  @ValidateIf((o: { assignedRepId?: string }) => o.assignedRepId !== 'unassigned')
   @IsUUID()
   assignedRepId?: string;
 
@@ -30,6 +33,36 @@ export class ContactListQueryDto extends ListQueryDto {
   @IsOptional()
   @IsUUID()
   customerId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  roleTitle?: string;
+
+  @ApiPropertyOptional({ enum: ['true', 'false'] })
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  isPrimary?: string;
+
+  @ApiPropertyOptional({ enum: ['true', 'false'] })
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  hasEmail?: string;
+
+  @ApiPropertyOptional({ enum: ['true', 'false'] })
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  hasPhone?: string;
+
+  @ApiPropertyOptional({ description: 'ISO date YYYY-MM-DD' })
+  @IsOptional()
+  @IsDateString()
+  lastActivityFrom?: string;
+
+  @ApiPropertyOptional({ description: 'ISO date YYYY-MM-DD' })
+  @IsOptional()
+  @IsDateString()
+  lastActivityTo?: string;
 
   @ApiPropertyOptional()
   @IsOptional()

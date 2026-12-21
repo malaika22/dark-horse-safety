@@ -159,7 +159,8 @@ export class SalesTicketsService implements OnModuleInit {
       amountLabel: `$${amount.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`,
       issueLabel: row.issueLabel ?? '-',
       approvalStatus: row.approvalStatus,
-      approvalLabel: (row.approvalStatus ?? row.status)
+      // Same value the Status filter uses (list() filters on status).
+      approvalLabel: row.status
         .replace(/_/g, ' ')
         .toUpperCase(),
       netsuiteStatus: row.netsuiteStatus,

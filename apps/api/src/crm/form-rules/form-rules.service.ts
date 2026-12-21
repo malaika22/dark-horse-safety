@@ -46,6 +46,7 @@ export class FormRulesService {
       and.push({ formTemplate: containsCi(query.formTemplate) });
     if (query.jobType) and.push({ jobType: containsCi(query.jobType) });
     if (query.hardGate !== undefined) and.push({ hardGate: query.hardGate });
+    if (query.blocksToggle !== undefined) and.push({ blocksToggle: query.blocksToggle });
     if (query.q?.trim()) {
       const q = query.q.trim();
       and.push({

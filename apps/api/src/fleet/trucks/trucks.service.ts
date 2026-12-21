@@ -60,7 +60,7 @@ export class TrucksService {
       data: {
         cells: [
           { title: 'Total Trucks', value: String(trucks.length), meta: 'IN FLEET' },
-          { title: 'Ready', value: String(ready), meta: 'NO OPEN ISSUES' },
+          { title: 'Ready', value: String(ready), meta: 'NO OPEN ISSUES', filterKey: 'READY' },
           {
             title: 'Needs Review',
             value: String(needsReview),

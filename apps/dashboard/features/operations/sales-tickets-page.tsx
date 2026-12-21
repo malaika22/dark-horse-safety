@@ -298,7 +298,7 @@ export function SalesTicketsPage() {
           <span
             className={cn(
               "inline-flex rounded-full border-[0.5px] px-2.5 py-1 font-sans text-[12px] uppercase",
-              approvalTone(row.approvalStatus),
+              approvalTone(row.approvalStatus ?? row.status),
             )}
           >
             {row.approvalLabel ?? row.status}

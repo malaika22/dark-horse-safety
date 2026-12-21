@@ -59,23 +59,9 @@ export function DashboardFiltersDrawer({
   onChange,
   onApply,
   onClearAll,
-  statusOptions = [
-    { value: "", label: "Any" },
-    { value: "active", label: "Active" },
-    { value: "needs-review", label: "Needs review" },
-    { value: "offline", label: "Offline" },
-  ],
-  msaOptions = [
-    { value: "", label: "Any" },
-    { value: "current", label: "Current" },
-    { value: "expiring", label: "Expiring" },
-    { value: "expired", label: "Expired" },
-  ],
-  repOptions = [
-    { value: "", label: "Any" },
-    { value: "reps-created", label: "Reps created" },
-    { value: "all", label: "All reps" },
-  ],
+  statusOptions = [],
+  msaOptions = [],
+  repOptions = [],
 }: DashboardFiltersDrawerProps) {
   function patch(partial: Partial<DashboardListFiltersState>) {
     onChange({ ...value, ...partial });
@@ -204,6 +190,8 @@ function FilterSelect({
         onChange={(e) => onChange(e.target.value)}
         className={cn(filterControlClass, "max-w-none appearance-none pr-8")}
       >
+        {/* Lists without a blank entry still need a way back to "Any". */}
+        {options.some((opt) => opt.value === "") ? null : <option value="">Any</option>}
         {options.map((opt) => (
           <option key={opt.value || "__blank"} value={opt.value}>
             {opt.label}

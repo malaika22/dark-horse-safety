@@ -58,7 +58,6 @@ const INSPECTION_STATUSES = [
   "COMPLETE",
   "REVIEWED",
   "REPAIR_RAISED",
-  "EXPIRED",
   "MISSING",
 ];
 
@@ -74,6 +73,7 @@ export function InspectionsPage() {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [kpi, setKpi] = React.useState<FleetKpiCell[]>([]);
+  const [typeOptions, setTypeOptions] = React.useState<string[]>([]);
   const [emptyHints, setEmptyHints] = React.useState<
     Record<string, FleetEmptyHint>
   >({});
@@ -116,6 +116,7 @@ export function InspectionsPage() {
       setRows(listRes.data.items ?? []);
       setTotal(listRes.data.total ?? 0);
       setKpi(kpiRes.data.cells ?? []);
+      setTypeOptions(kpiRes.data.types ?? []);
       setEmptyHints(kpiRes.data.emptyHints ?? {});
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load");
@@ -296,7 +297,7 @@ export function InspectionsPage() {
   return (
     <div className="space-y-5 bg-[#09090B] p-5">
       <DashboardStatGrid>
-        <DashboardStatRow columns={4}>
+        <DashboardStatRow columns={3}>
           {kpi.map((cell) => {
             const key = cell.filterKey ?? "";
             const active = Boolean(key && statusFilter === key);
@@ -513,10 +514,10 @@ export function InspectionsPage() {
           "dateFrom",
           "dateTo",
           "hasLinkedRepair",
-          "payrollBlocking",
         ]}
         statusOptions={INSPECTION_STATUSES}
         resultOptions={INSPECTION_RESULTS}
+        typeOptions={typeOptions}
         onClearAll={() => {
           setDraftFilters(DEFAULT_FLEET_FILTERS);
           setAppliedFilters(DEFAULT_FLEET_FILTERS);

@@ -266,9 +266,7 @@ function chipsFromFilters(
   if (f.repId) {
     chips.push({ id: "rep", label: optionLabel(opts.reps, f.repId) });
   }
-  if (f.status === "NEEDS_REVIEW" || f.status === "PENDING") {
-    chips.push({ id: "exceptions", label: "Exceptions" });
-  } else if (f.status) {
+  if (f.status) {
     chips.push({
       id: "status",
       label: optionLabel(opts.statuses, f.status),
@@ -340,12 +338,14 @@ function EodFiltersDrawer({
         </div>
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 scrollbar-hidden">
-          <FilterSelectRow
-            label="Rep"
-            value={value.repId}
-            options={repOptions}
-            onChange={(v) => patch({ repId: v })}
-          />
+          {repOptions.length > 0 ? (
+            <FilterSelectRow
+              label="Rep"
+              value={value.repId}
+              options={repOptions}
+              onChange={(v) => patch({ repId: v })}
+            />
+          ) : null}
           <FilterSelectRow
             label="Status"
             value={value.status}
@@ -570,13 +570,10 @@ export function EodReportsPage() {
   }, [attentionTick]);
 
   const { lookups, reps } = useCrmLookups({ includeLocations: false });
-  const statusOptions = React.useMemo(() => {
-    const base = lookupOptions(lookups, "eodStatuses");
-    if (!base.some((o) => o.value === "NEEDS_REVIEW")) {
-      return [...base, { value: "NEEDS_REVIEW", label: "Needs review" }];
-    }
-    return base;
-  }, [lookups]);
+  const statusOptions = React.useMemo(
+    () => lookupOptions(lookups, "eodStatuses"),
+    [lookups],
+  );
 
   const chips = React.useMemo(
     () =>
@@ -816,7 +813,7 @@ export function EodReportsPage() {
 
   function clearChip(id: string) {
     let next = { ...appliedFilters };
-    if (id === "exceptions" || id === "status") {
+    if (id === "status") {
       next = { ...next, status: "" };
     } else if (id === "rep") {
       next = { ...next, repId: "" };

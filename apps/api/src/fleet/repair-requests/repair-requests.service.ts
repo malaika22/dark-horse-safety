@@ -456,9 +456,9 @@ export class RepairRequestsService {
             filterKey: 'OVERDUE',
           },
           {
-            title: 'Closed this cycle',
+            title: 'Closed',
             value: String(closed),
-            meta: 'RESOLVED THIS CYCLE',
+            meta: 'RESOLVED',
             filterKey: 'CLOSED',
           },
         ],

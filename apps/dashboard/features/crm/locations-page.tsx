@@ -44,9 +44,7 @@ type LocationFilters = {
   county: string;
   status: string;
   hasOpenJobs: boolean;
-  gpsRuleSet: boolean;
-  geofenceFrom: string;
-  geofenceTo: string;
+  gps: string;
   lastVisitedFrom: string;
   lastVisitedTo: string;
 };
@@ -56,12 +54,15 @@ const DEFAULT_LOCATION_FILTERS: LocationFilters = {
   county: "",
   status: "",
   hasOpenJobs: false,
-  gpsRuleSet: false,
-  geofenceFrom: "",
-  geofenceTo: "",
+  gps: "",
   lastVisitedFrom: "",
   lastVisitedTo: "",
 };
+
+const GPS_OPTIONS = [
+  { value: "set", label: "GPS Set" },
+  { value: "missing", label: "GPS Missing" },
+];
 
 function FilterCheckMarkIcon({ className }: { className?: string }) {
   return (
@@ -190,7 +191,7 @@ function FilterRangeRow({
       </p>
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
         <input
-          type="text"
+          type="date"
           value={from}
           onChange={(e) => onFromChange(e.target.value)}
           className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none sm:w-[72px] sm:flex-none"
@@ -199,7 +200,7 @@ function FilterRangeRow({
           -
         </span>
         <input
-          type="text"
+          type="date"
           value={to}
           onChange={(e) => onToChange(e.target.value)}
           className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none sm:w-[72px] sm:flex-none"
@@ -282,17 +283,11 @@ function LocationsFiltersDrawer({
             checked={value.hasOpenJobs}
             onChange={(v) => patch({ hasOpenJobs: v })}
           />
-          <FilterToggleRow
-            label="GPS Rule Set?"
-            checked={value.gpsRuleSet}
-            onChange={(v) => patch({ gpsRuleSet: v })}
-          />
-          <FilterRangeRow
-            label="Geofence Radius"
-            from={value.geofenceFrom}
-            to={value.geofenceTo}
-            onFromChange={(v) => patch({ geofenceFrom: v })}
-            onToChange={(v) => patch({ geofenceTo: v })}
+          <FilterSelectRow
+            label="GPS"
+            value={value.gps}
+            options={GPS_OPTIONS}
+            onChange={(v) => patch({ gps: v })}
           />
           <FilterRangeRow
             label="Last Visited"
@@ -363,7 +358,7 @@ export function LocationsPage() {
   } = useCrmSavedViews("LOCATIONS");
 
   const { lookups, customers } = useCrmLookups({ includeLocations: false });
-  const countyOptions = lookupOptions(lookups, "counties");
+  const countyOptions = lookupOptions(lookups, "countiesInUse");
   const statusOptions = lookupOptions(lookups, "locationStatuses");
 
   const extraParams = React.useMemo(() => {
@@ -372,7 +367,10 @@ export function LocationsPage() {
     if (appliedFilters.customer) params.customerId = appliedFilters.customer;
     if (appliedFilters.county) params.county = appliedFilters.county;
     if (appliedFilters.status) params.status = appliedFilters.status;
-    if (appliedFilters.gpsRuleSet) params.gpsRequired = true;
+    if (appliedFilters.gps) params.gps = appliedFilters.gps;
+    if (appliedFilters.hasOpenJobs) params.hasOpenJobs = "yes";
+    if (appliedFilters.lastVisitedFrom) params.lastVisitedFrom = appliedFilters.lastVisitedFrom;
+    if (appliedFilters.lastVisitedTo) params.lastVisitedTo = appliedFilters.lastVisitedTo;
     return Object.keys(params).length ? params : undefined;
   }, [appliedFilters, filtersApplied]);
 

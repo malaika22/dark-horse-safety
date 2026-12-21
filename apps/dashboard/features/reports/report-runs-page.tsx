@@ -76,8 +76,8 @@ export function ReportRunsPage() {
       <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => { if (row.status === "FAILED") router.push("/reports/runs/" + row.id); }} rowHref={(row) => (row.status === "FAILED" ? "/reports/runs/" + row.id : undefined)} emptyMessage="No runs match these filters." />
       <DashboardDrawer open={filtersOpen} onClose={() => setFiltersOpen(false)} title="Filters" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => { setStatus(""); setTriggered(""); }}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => setFiltersOpen(false)}>Apply</DashboardToolbarButton></div>}>
         <div className="space-y-3">
-          <DashboardSelectField label="Status" value={status} onChange={(event) => setStatus(event.target.value)} options={["READY", "GENERATING", "FAILED", "EXPIRED", "STATUTORY"].map((value) => ({ value, label: value }))} />
-          <DashboardSelectField label="Triggered by" value={triggered} onChange={(event) => setTriggered(event.target.value)} options={[{ value: "AUTO", label: "Auto-run" }, { value: "MANUAL", label: "Manual" }]} />
+          <DashboardSelectField label="Status" value={status} onChange={(event) => setStatus(event.target.value)} options={["READY"].map((value) => ({ value, label: value }))} />
+          <DashboardSelectField label="Triggered by" value={triggered} onChange={(event) => setTriggered(event.target.value)} options={[{ value: "MANUAL", label: "Manual" }]} />
         </div>
       </DashboardDrawer>
     </div>

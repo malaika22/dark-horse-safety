@@ -33,7 +33,7 @@ export class WorkOrderListQueryDto extends ListQueryDto {
   @IsString()
   status?: string;
 
-  @ApiPropertyOptional({ description: 'Comma-separated date chips: TODAY, WEEK, FUTURE, MULTI-DAY, ROLLED OVER' })
+  @ApiPropertyOptional({ description: 'Comma-separated date chips: TODAY, THIS WEEK, FUTURE, MULTI-DAY, ROLLED OVER' })
   @IsOptional()
   @IsString()
   dates?: string;

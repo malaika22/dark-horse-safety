@@ -18,6 +18,7 @@ export type RouteMapSite = {
   id: string;
   locationId: string;
   label: string;
+  customerId: string;
   customer: string;
   latitude: number | null;
   longitude: number | null;

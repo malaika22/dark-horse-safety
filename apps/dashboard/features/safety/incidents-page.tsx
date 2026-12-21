@@ -49,12 +49,14 @@ export function IncidentsPage() {
   const [chip, setChip] = React.useState("");
   const [rows, setRows] = React.useState<IncidentRecord[]>([]);
   const [employees, setEmployees] = React.useState<string[]>([]);
-  const [summary, setSummary] = React.useState({ open: 0, nearMiss: 0, recordable: 0, daysSince: 0, overdue: 0, openMeta: "", nearMissMeta: "", recordableMeta: "", daysMeta: "", overdueMeta: "" });
+  const [types, setTypes] = React.useState<string[]>([]);
+  const [locations, setLocations] = React.useState<string[]>([]);
+  const [summary, setSummary] = React.useState({ open: 0, investigating: 0, nearMiss: 0, recordable: 0, daysSince: 0, overdue: 0, openMeta: "", nearMissMeta: "", recordableMeta: "", daysMeta: "", overdueMeta: "" });
   const [drafts, setDrafts] = React.useState(0);
   const [logOpen, setLogOpen] = React.useState(false);
   const [refresh, setRefresh] = React.useState(0);
   const [open, setOpen] = React.useState(false);
-  const [draft, setDraft] = React.useState({ type: "", severity: "", osha: "", status: "", employee: "", lostTime: false, openActions: false });
+  const [draft, setDraft] = React.useState({ type: "", severity: "", osha: "", status: "", employee: "", location: "", lostTime: false, openActions: false });
   const [applied, setApplied] = React.useState(draft);
 
   useSetHeaderActions(
@@ -74,6 +76,7 @@ export function IncidentsPage() {
         osha: applied.osha || undefined,
         status: applied.status || undefined,
         employee: applied.employee || undefined,
+        location: applied.location || undefined,
         lostTime: applied.lostTime ? "yes" : undefined,
         openActions: applied.openActions ? "yes" : undefined,
       })
@@ -82,6 +85,8 @@ export function IncidentsPage() {
         setSummary(res.data.summary);
         setDrafts(res.data.drafts);
         setEmployees(res.data.employees ?? []);
+        setTypes(res.data.types ?? []);
+        setLocations(res.data.locations ?? []);
       })
       .catch((error) => toastApiError(error));
   }, [query, sort, chip, applied, refresh]);
@@ -103,14 +108,13 @@ export function IncidentsPage() {
     { id: "open", label: `OPEN · ${summary.open}` },
     { id: "near-miss", label: `NEAR MISS · ${summary.nearMiss}` },
     { id: "recordable", label: `RECORDABLE · ${summary.recordable}` },
-    { id: "overdue", label: "OVERDUE CORRECTIVE ACTION" },
     { id: "drafts", label: `DRAFTS · ${drafts}` },
   ];
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
-        <p className="font-sans text-[13px] uppercase text-[#71717B]">Incident investigation · open {summary.open} · under investigation 5 · recordable {summary.recordable}</p>
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">Incident investigation · open {summary.open} · under investigation {summary.investigating} · recordable {summary.recordable}</p>
       </div>
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>
@@ -142,18 +146,18 @@ export function IncidentsPage() {
         footer={
           <div className="flex justify-end gap-2">
             <DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton>
-            <DashboardToolbarButton onClick={() => setDraft({ type: "", severity: "", osha: "", status: "", employee: "", lostTime: false, openActions: false })}>Clear all</DashboardToolbarButton>
+            <DashboardToolbarButton onClick={() => setDraft({ type: "", severity: "", osha: "", status: "", employee: "", location: "", lostTime: false, openActions: false })}>Clear all</DashboardToolbarButton>
             <DashboardToolbarButton variant="primary" onClick={() => { setApplied(draft); setOpen(false); }}>Apply</DashboardToolbarButton>
           </div>
         }
       >
         <div className="space-y-3">
-          <DashboardSelectField label="TYPE" value={draft.type} onChange={(event) => setDraft({ ...draft, type: event.target.value })} hint="Injury · illness · near miss · property · environmental · vehicle · fire." options={["", "NEAR MISS", "FIRST AID", "RECORDABLE", "PROPERTY"].map((item) => ({ value: item, label: item || "ALL TYPES" }))} />
-          <DashboardSelectField label="SEVERITY" value={draft.severity} onChange={(event) => setDraft({ ...draft, severity: event.target.value })} hint="Low · medium · high · critical." options={["", "LOW", "MEDIUM", "HIGH", "CRITICAL"].map((item) => ({ value: item, label: item || "ALL SEVERITIES" }))} />
+          <DashboardSelectField label="TYPE" value={draft.type} onChange={(event) => setDraft({ ...draft, type: event.target.value })} options={["", ...types].map((item) => ({ value: item, label: item || "ALL TYPES" }))} />
+          <DashboardSelectField label="SEVERITY" value={draft.severity} onChange={(event) => setDraft({ ...draft, severity: event.target.value })} options={["", "MEDIUM", "HIGH"].map((item) => ({ value: item, label: item || "ALL SEVERITIES" }))} />
           <DashboardSelectField label="OSHA RECORDABLE" value={draft.osha} onChange={(event) => setDraft({ ...draft, osha: event.target.value })} options={[{ value: "", label: "YES OR NO" }, { value: "yes", label: "YES" }, { value: "no", label: "NO" }]} />
-          <DashboardSelectField label="STATUS" value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value })} hint="Open · under investigation · closed." options={["", "OPEN", "INVESTIGATING", "CLOSED"].map((item) => ({ value: item, label: item || "ANY STATUS" }))} />
-          <DashboardSelectField label="EMPLOYEE" value={draft.employee} onChange={(event) => setDraft({ ...draft, employee: event.target.value })} options={["", ...employees].map((item) => ({ value: item, label: item || "ALL EMPLOYEES" }))} />
-          <DashboardSelectField label="LOCATION" value="" onChange={() => undefined} options={[{ value: "", label: "ALL LOCATIONS" }]} hint="Wells and pads from the incident log." />
+          <DashboardSelectField label="STATUS" value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value })} options={["", "RECORDED", "DRAFT", "INVESTIGATING", "CLOSED"].map((item) => ({ value: item, label: item || "ANY STATUS" }))} />
+          <DashboardSelectField label="INVESTIGATOR" value={draft.employee} onChange={(event) => setDraft({ ...draft, employee: event.target.value })} options={["", ...employees].map((item) => ({ value: item, label: item || "ALL INVESTIGATORS" }))} />
+          <DashboardSelectField label="LOCATION" value={draft.location} onChange={(event) => setDraft({ ...draft, location: event.target.value })} options={["", ...locations].map((item) => ({ value: item, label: item || "ALL LOCATIONS" }))} />
           <DashboardToggle label="LOST TIME?" checked={draft.lostTime} onCheckedChange={(checked) => setDraft({ ...draft, lostTime: checked })} />
           <DashboardToggle label="HAS OPEN CORRECTIVE ACTIONS?" checked={draft.openActions} onCheckedChange={(checked) => setDraft({ ...draft, openActions: checked })} />
         </div>

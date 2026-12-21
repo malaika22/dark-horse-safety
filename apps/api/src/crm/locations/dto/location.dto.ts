@@ -4,6 +4,8 @@ import { Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
+  IsDateString,
+  IsIn,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -34,6 +36,26 @@ export class LocationListQueryDto extends ListQueryDto {
   @IsBoolean()
   @Type(() => Boolean)
   gpsRequired?: boolean;
+
+  @ApiPropertyOptional({ enum: ['set', 'missing'], description: 'Matches the GPS Set / GPS Missing badge' })
+  @IsOptional()
+  @IsIn(['set', 'missing'])
+  gps?: string;
+
+  @ApiPropertyOptional({ enum: ['yes'] })
+  @IsOptional()
+  @IsIn(['yes'])
+  hasOpenJobs?: string;
+
+  @ApiPropertyOptional({ description: 'ISO date YYYY-MM-DD' })
+  @IsOptional()
+  @IsDateString()
+  lastVisitedFrom?: string;
+
+  @ApiPropertyOptional({ description: 'ISO date YYYY-MM-DD' })
+  @IsOptional()
+  @IsDateString()
+  lastVisitedTo?: string;
 
   @ApiPropertyOptional()
   @IsOptional()

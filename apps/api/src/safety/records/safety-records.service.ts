@@ -123,8 +123,8 @@ export class SafetyRecordsService {
       filters: {
         types: ['ALL DOCUMENT TYPES', ...new Set(documents.map((row) => row.documentType))],
         statuses: ['ANY STATUS', ...new Set(documents.map((row) => row.status))],
-        customers: ['ALL CUSTOMERS', ...[...new Set(documents.map((row) => row.customer))].slice(0, 100)],
-        workOrders: ['ALL WORK ORDERS', ...[...new Set(documents.map((row) => row.woNumber))].slice(0, 100)],
+        customers: ['ALL CUSTOMERS', ...[...new Set(documents.map((row) => row.customer))].sort()],
+        workOrders: ['ALL WORK ORDERS', ...[...new Set(documents.map((row) => row.woNumber))].sort()],
       },
     };
   }
@@ -182,6 +182,7 @@ export class SafetyRecordsService {
       if (query.osha === 'yes' && !row.recordable) return false;
       if (query.osha === 'no' && row.recordable) return false;
       if (query.employee && query.employee !== 'ALL' && !text(row.investigator).includes(text(query.employee))) return false;
+      if (query.location && row.location !== query.location) return false;
       if (query.lostTime === 'yes' && row.detail.osha.daysAway < 1) return false;
       if (query.openActions === 'yes' && !row.detail.actions.some((action) => action.status !== 'CLOSED')) return false;
       if (!q) return true;
@@ -199,6 +200,7 @@ export class SafetyRecordsService {
     const summary = {
           open: incidents.filter((row) => row.open).length,
           openMeta: 'RECORDED ON THE SOURCE FORM',
+          investigating: incidents.filter((row) => row.status === 'INVESTIGATING').length,
           nearMiss: incidents.filter((row) => row.nearMiss).length,
           nearMissMeta: 'MARKED NEAR MISS',
           recordable: incidents.filter((row) => row.recordable).length,
@@ -209,7 +211,9 @@ export class SafetyRecordsService {
           overdueMeta: 'PAST DUE',
         };
     const employees = [...new Set(incidents.map((row) => row.investigator).filter((name) => name && name !== '—'))].sort();
-    return { summary, items, total: items.length, drafts: incidents.filter((row) => row.status === 'DRAFT').length, ids: incidents.map((row) => row.id), employees };
+    const types = [...new Set(incidents.map((row) => row.type))].sort();
+    const locations = [...new Set(incidents.map((row) => row.location))].sort();
+    return { summary, items, total: items.length, drafts: incidents.filter((row) => row.status === 'DRAFT').length, ids: incidents.map((row) => row.id), employees, types, locations };
   }
 
   incident(id: string) {
@@ -393,6 +397,7 @@ export class SafetyRecordsService {
           retrainsMeta: 'RETRAIN NOT ON THE CARD',
           closed: observations.filter((row) => row.closed).length,
           closedMeta: 'NO FOLLOW-UP NEEDED',
+          followUp: observations.filter((row) => !row.closed).length,
         };
     const total = items.length;
     return { summary, items: items.slice(0, 100), total };
@@ -536,6 +541,7 @@ export class SafetyRecordsService {
       year,
       years: [0, 1, 2, 3, 4].map((back) => thisYear - back),
       items,
+      locations: [...new Set(oshaCases.map((row) => row.location).filter((value) => value && value !== '—'))].sort(),
       summary: {
         trir: rate(recordables),
         dart: rate(daysAwayCases),

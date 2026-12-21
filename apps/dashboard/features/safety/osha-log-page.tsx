@@ -228,7 +228,7 @@ export function OshaLogPage() {
         <div className="space-y-3">
           <DashboardSelectField label="CLASSIFICATION" placeholder="ALL" value={draft.classification} onChange={(event) => setDraft({ ...draft, classification: event.target.value })} hint="Days away · job transfer or restriction · other recordable · death." options={["DAYS AWAY", "OTHER RECORDABLE", "RESTRICTED / TRANSFER", "DEATH"].map((item) => ({ value: item, label: item }))} />
           <DashboardSelectField label="INJURY TYPE" placeholder="ALL" value={draft.injury} onChange={(event) => setDraft({ ...draft, injury: event.target.value })} hint="Injury · skin · respiratory · poisoning · hearing loss · other illness." options={["INJURY", "SKIN", "RESPIRATORY", "POISONING", "HEARING LOSS", "OTHER ILLNESS"].map((item) => ({ value: item, label: item }))} />
-          <DashboardSelectField label="LOCATION" placeholder="ALL" value={draft.location} onChange={(event) => setDraft({ ...draft, location: event.target.value })} options={["BONE SPRING", "LEONARD", "AVALON", "WOLFCAMP"].map((item) => ({ value: item, label: item }))} />
+          <DashboardSelectField label="LOCATION" placeholder="ALL" value={draft.location} onChange={(event) => setDraft({ ...draft, location: event.target.value })} options={(log?.locations ?? []).map((item) => ({ value: item, label: item }))} />
           <DashboardSelectField label="PRIVACY CASE" placeholder="ALL" value={draft.privacy} onChange={(event) => setDraft({ ...draft, privacy: event.target.value })} hint="Yes · no." options={[{ value: "yes", label: "YES" }, { value: "no", label: "NO" }]} />
         </div>
       </DashboardDrawer>

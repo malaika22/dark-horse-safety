@@ -33,7 +33,7 @@ import { crmApi, downloadCsv, downloadPdf, downloadXlsx } from "@/lib/crm-api";
 import { mapCustomerRow } from "@/lib/crm-mappers";
 import { kpiCellsFromApi } from "@/lib/crm-ui";
 import { useCrmList } from "@/lib/use-crm-list";
-import { useCrmLookups, lookupOptions } from "@/lib/use-crm-lookups";
+import { useCrmLookups, lookupOptions, optionLabel } from "@/lib/use-crm-lookups";
 import { useCrmSavedViews } from "@/lib/use-crm-saved-views";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
@@ -50,7 +50,25 @@ const CUSTOMERS_DEFAULT_FILTERS: DashboardListFiltersState = {
   ...DEFAULT_LIST_FILTERS,
 };
 
-function chipsFromFilters(filters: DashboardListFiltersState) {
+type Opts = { value: string; label: string }[];
+
+/** What removing each chip resets. */
+const CHIP_RESET: Record<string, Partial<DashboardListFiltersState>> = {
+  field: { field: "" },
+  type: { type: "" },
+  status: { status: "" },
+  msa: { msaStatus: "" },
+  "open-jobs": { hasOpenJobs: false },
+  pricing: { pricing: "any" },
+  "req-forms": { reqForms: "any" },
+  "route-rules": { routeRules: "any" },
+  rep: { assignedReps: "" },
+};
+
+function chipsFromFilters(
+  filters: DashboardListFiltersState,
+  opts: { statuses: Opts; msa: Opts; reps: Opts },
+) {
   const chips: { id: string; label: string }[] = [];
   if (filters.field.trim()) {
     chips.push({ id: "field", label: filters.field.trim() });
@@ -59,10 +77,10 @@ function chipsFromFilters(filters: DashboardListFiltersState) {
     chips.push({ id: "type", label: filters.type.trim() });
   }
   if (filters.status) {
-    chips.push({ id: "status", label: filters.status.replace("-", " ") });
+    chips.push({ id: "status", label: optionLabel(opts.statuses, filters.status) });
   }
   if (filters.msaStatus) {
-    chips.push({ id: "msa", label: `Msa ${filters.msaStatus}` });
+    chips.push({ id: "msa", label: `MSA: ${optionLabel(opts.msa, filters.msaStatus)}` });
   }
   if (filters.hasOpenJobs) {
     chips.push({ id: "open-jobs", label: "Has open jobs" });
@@ -75,6 +93,9 @@ function chipsFromFilters(filters: DashboardListFiltersState) {
   }
   if (filters.routeRules !== "any") {
     chips.push({ id: "route-rules", label: `Route rules: ${filters.routeRules}` });
+  }
+  if (filters.assignedReps) {
+    chips.push({ id: "rep", label: optionLabel(opts.reps, filters.assignedReps) });
   }
   return chips;
 }
@@ -109,15 +130,28 @@ export function CustomersPage() {
   const { lookups, reps } = useCrmLookups({ includeLocations: false });
   const statusOptions = lookupOptions(lookups, "customerStatuses");
   const msaOptions = lookupOptions(lookups, "msaStatuses");
+  // Every customer today has no rep, so "Unassigned" is the one rep value the data holds.
+  const repOptions = React.useMemo(
+    () => [{ value: "unassigned", label: "Unassigned" }, ...reps],
+    [reps],
+  );
+  const chipOpts = { statuses: statusOptions, msa: msaOptions, reps: repOptions };
 
   const extraParams = React.useMemo(() => {
     if (!filtersApplied) return undefined;
+    const f = appliedFilters;
     const params: Record<string, string | boolean | undefined> = {};
-    if (appliedFilters.status) params.status = appliedFilters.status;
-    if (appliedFilters.assignedReps)
-      params.assignedRepId = appliedFilters.assignedReps;
+    if (f.status) params.status = f.status;
+    if (f.assignedReps) params.assignedRepId = f.assignedReps;
+    if (f.field.trim()) params.industry = f.field.trim();
+    if (f.type.trim()) params.customerType = f.type.trim();
+    if (f.msaStatus) params.msaStatus = f.msaStatus;
+    if (f.hasOpenJobs) params.hasOpenJobs = "yes";
+    if (f.pricing !== "any") params.hasPricing = f.pricing;
+    if (f.reqForms !== "any") params.hasRequirements = f.reqForms;
+    if (f.routeRules !== "any") params.hasRouteRules = f.routeRules;
     return Object.keys(params).length ? params : undefined;
-  }, [appliedFilters.status, appliedFilters.assignedReps, filtersApplied]);
+  }, [appliedFilters, filtersApplied]);
 
   const { rows, total, kpiData, loading, initialLoading, error, reload } = useCrmList({
     list: (p) => crmApi.listCustomers(p),
@@ -173,7 +207,7 @@ export function CustomersPage() {
     };
     if (p.filters) {
       const nextFilters = { ...CUSTOMERS_DEFAULT_FILTERS, ...p.filters };
-      const nextChips = chipsFromFilters(nextFilters);
+      const nextChips = chipsFromFilters(nextFilters, chipOpts);
       setAppliedFilters(nextFilters);
       setDraftFilters(nextFilters);
       setChips(nextChips);
@@ -625,15 +659,12 @@ export function CustomersPage() {
               <DashboardFilterChips
                 chips={chips}
                 onRemove={(id) => {
-                  setChips((prev) => {
-                    const next = prev.filter((c) => c.id !== id);
-                    if (next.length === 0) {
-                      setFiltersApplied(false);
-                      setAppliedFilters(CUSTOMERS_DEFAULT_FILTERS);
-                      setDraftFilters(CUSTOMERS_DEFAULT_FILTERS);
-                    }
-                    return next;
-                  });
+                  const next = { ...appliedFilters, ...CHIP_RESET[id] };
+                  const nextChips = chipsFromFilters(next, chipOpts);
+                  setAppliedFilters(next);
+                  setDraftFilters(next);
+                  setChips(nextChips);
+                  setFiltersApplied(nextChips.length > 0);
                 }}
                 onClearAll={() => {
                   clearListFilters();
@@ -680,7 +711,7 @@ export function CustomersPage() {
         onChange={setDraftFilters}
         onApply={() => {
           setAppliedFilters(draftFilters);
-          setChips(chipsFromFilters(draftFilters));
+          setChips(chipsFromFilters(draftFilters, chipOpts));
           setFiltersApplied(true);
         }}
         onClearAll={() => {
@@ -691,7 +722,7 @@ export function CustomersPage() {
         }}
         statusOptions={statusOptions}
         msaOptions={msaOptions}
-        repOptions={reps}
+        repOptions={repOptions}
       />
 
       <DashboardSaveViewsModal

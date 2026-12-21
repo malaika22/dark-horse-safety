@@ -56,7 +56,7 @@ export function BbsPage() {
   const [viewsOpen, setViewsOpen] = React.useState(false);
   const viewRef = React.useRef<HTMLButtonElement>(null);
   const [rows, setRows] = React.useState<BbsRecord[]>([]);
-  const [summary, setSummary] = React.useState({ thisWeek: 0, safe: 0, atRisk: 0, retrains: 0, closed: 0, thisWeekMeta: "", safeMeta: "", atRiskMeta: "", retrainsMeta: "", closedMeta: "" });
+  const [summary, setSummary] = React.useState({ thisWeek: 0, followUp: 0, safe: 0, atRisk: 0, retrains: 0, closed: 0, thisWeekMeta: "", safeMeta: "", atRiskMeta: "", retrainsMeta: "", closedMeta: "" });
 
   const [newOpen, setNewOpen] = React.useState(false);
   useSetHeaderActions(
@@ -90,7 +90,7 @@ export function BbsPage() {
   const chips = [
     { id: "safe", label: `SAFE · ${summary.safe}` },
     { id: "at-risk", label: `AT-RISK · ${summary.atRisk}` },
-    { id: "follow-up", label: "OPEN FOLLOW-UP · 3" },
+    { id: "follow-up", label: `OPEN FOLLOW-UP · ${summary.followUp}` },
     { id: "retrain", label: `RETRAIN · ${summary.retrains}` },
     { id: "closed", label: `CLOSED · ${summary.closed}` },
   ];

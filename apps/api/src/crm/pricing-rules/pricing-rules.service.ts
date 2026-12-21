@@ -69,9 +69,11 @@ export class PricingRulesService {
     const and: Prisma.PricingRuleWhereInput[] = [];
     if (!query.includeArchived) and.push({ archivedAt: null });
     if (query.customerId) and.push({ customerId: query.customerId });
+    // Exact match: options are the stored values, and contains would also pull in longer names.
     if (query.serviceItem)
-      and.push({ serviceItem: containsCi(query.serviceItem) });
-    if (query.rateType) and.push({ rateType: containsCi(query.rateType) });
+      and.push({ serviceItem: { equals: query.serviceItem, mode: 'insensitive' } });
+    if (query.rateType)
+      and.push({ rateType: { equals: query.rateType, mode: 'insensitive' } });
     const status = parseCrmRecordStatus(query.status);
     if (status) and.push({ status });
     if (query.effectiveFrom || query.effectiveTo) {

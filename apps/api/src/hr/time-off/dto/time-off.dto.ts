@@ -66,6 +66,11 @@ export class TimeOffCalendarQueryDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  coverage?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
   q?: string;
 }
 

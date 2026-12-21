@@ -608,8 +608,9 @@ export function RepairRequestsPage() {
         onClose={() => setFiltersOpen(false)}
         draft={draftFilters}
         onDraftChange={setDraftFilters}
-        fields={["status", "asset", "parentTruck", "dateFrom", "dateTo"]}
+        fields={["status", "priority", "asset", "parentTruck", "dateFrom", "dateTo"]}
         statusOptions={REPAIR_STATUSES}
+        priorityOptions={REPAIR_PRIORITIES}
         onClearAll={() => {
           setDraftFilters(DEFAULT_FLEET_FILTERS);
           setAppliedFilters(DEFAULT_FLEET_FILTERS);

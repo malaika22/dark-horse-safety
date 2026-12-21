@@ -134,7 +134,7 @@ export function AccessUsersPage() {
           { label: `Active · ${summary?.active ?? 0}`, status: "ACTIVE" },
           { label: `Invited · ${summary?.invited ?? 0}`, status: "INVITED" },
           { label: `Suspended · ${summary?.suspended ?? 0}`, status: "SUSPENDED" },
-          { label: "All roles", status: "ALL" },
+          { label: "All", status: "ALL" },
         ].map((chip) => (
           <button key={chip.status} type="button" onClick={() => { setPage(1); setFilters({ ...filters, status: chip.status, role: chip.status === "ALL" ? "ALL" : filters.role }); }} className={cn("rounded-full border-[0.5px] px-3 py-1 font-sans text-[12px] uppercase", filters.status === chip.status ? "border-white text-white" : "border-[#27272A] text-[#71717B]")}>
             {chip.label}
@@ -179,9 +179,9 @@ export function AccessUsersPage() {
               <button type="button" onClick={() => setFilterOpen(false)} className="text-[#E4E4E7]">×</button>
             </div>
             <Select label="Role" hint="Admin · supervisor · technician · dispatcher · billing." value={draft.role} options={["ALL", ...(data?.roles ?? [])]} onChange={(role) => setDraft({ ...draft, role })} />
-            <Select label="Team" value={draft.team} options={["ALL", ...(data?.teams ?? [])]} onChange={(team) => setDraft({ ...draft, team })} />
+            {data?.teams.length ? <Select label="Team" value={draft.team} options={["ALL", ...data.teams]} onChange={(team) => setDraft({ ...draft, team })} /> : null}
             <Select label="Status" hint="Active · invited · suspended." value={draft.status} options={["ALL", "ACTIVE", "INVITED", "SUSPENDED"]} onChange={(status) => setDraft({ ...draft, status })} />
-            <Select label="MFA" hint="On · off · pending." value={draft.mfa} options={["ALL", "ON", "OFF", "PENDING"]} onChange={(mfa) => setDraft({ ...draft, mfa })} />
+            <Select label="MFA" hint="Off · pending." value={draft.mfa} options={["ALL", "OFF", "PENDING"]} onChange={(mfa) => setDraft({ ...draft, mfa })} />
             <Select label="Mobile app" hint="Enabled · disabled." value={draft.mobile} options={["ALL", "ENABLED", "DISABLED"]} onChange={(mobile) => setDraft({ ...draft, mobile })} />
             <div className="mt-auto flex justify-end gap-2">
               <button type="button" onClick={() => setFilterOpen(false)} className="rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 text-[12px] uppercase text-[#E4E4E7]">Close</button>

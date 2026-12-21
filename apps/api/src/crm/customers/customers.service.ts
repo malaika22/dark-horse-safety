@@ -56,8 +56,32 @@ export class CustomersService {
     if (!query.includeArchived) and.push({ archivedAt: null });
     const status = parseCrmRecordStatus(query.status);
     if (status) and.push({ status });
-    if (query.assignedRepId) and.push({ assignedRepId: query.assignedRepId });
+    if (query.assignedRepId)
+      and.push({ assignedRepId: query.assignedRepId === 'unassigned' ? null : query.assignedRepId });
     if (query.industry) and.push({ industry: containsCi(query.industry) });
+    if (query.customerType) and.push({ customerType: containsCi(query.customerType) });
+    if (query.msaStatus) {
+      const now = new Date();
+      // Same 90-day horizon as the dashboard's MSA renewals card.
+      const horizon = new Date(now);
+      horizon.setDate(horizon.getDate() + 90);
+      const m = query.msaStatus;
+      and.push({
+        msaExpiry:
+          m === 'none' ? null
+          : m === 'expired' ? { lt: now }
+          : m === 'expiring' ? { gte: now, lte: horizon }
+          : { gt: horizon },
+      });
+    }
+    if (query.hasOpenJobs === 'yes') and.push({ workOrders: { some: openWorkOrderWhere() } });
+    const live = { archivedAt: null };
+    if (query.hasPricing)
+      and.push({ pricingRules: query.hasPricing === 'yes' ? { some: live } : { none: live } });
+    if (query.hasRequirements)
+      and.push({ requirements: query.hasRequirements === 'yes' ? { some: live } : { none: live } });
+    if (query.hasRouteRules)
+      and.push({ routeRules: query.hasRouteRules === 'yes' ? { some: live } : { none: live } });
     if (query.q?.trim()) {
       const q = query.q.trim();
       and.push({

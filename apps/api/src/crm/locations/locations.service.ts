@@ -22,6 +22,20 @@ import {
   UpdateLocationDto,
 } from './dto/location.dto';
 
+/** Same rule as the GPS Set / GPS Missing badge (crm-mappers mapLocationCard) and the Missing GPS KPI. */
+const GPS_STATUS_MISSING: Prisma.LocationWhereInput[] = ['Missing', 'Offline', 'Not set', 'Unset'].map(
+  (word) => ({ gpsStatus: { contains: word, mode: 'insensitive' } }),
+);
+const GPS_MISSING: Prisma.LocationWhereInput = {
+  OR: [{ latitude: null }, { longitude: null }, ...GPS_STATUS_MISSING],
+};
+// Spelled out rather than NOT GPS_MISSING, which would drop rows whose gpsStatus is null.
+const GPS_SET: Prisma.LocationWhereInput = {
+  latitude: { not: null },
+  longitude: { not: null },
+  OR: [{ gpsStatus: null }, { NOT: { OR: GPS_STATUS_MISSING } }],
+};
+
 const SORT_MAP: Record<string, string> = {
   name: 'name',
   code: 'code',
@@ -107,6 +121,18 @@ export class LocationsService {
     if (status) and.push({ status });
     if (query.gpsRequired !== undefined)
       and.push({ gpsRequired: query.gpsRequired });
+    if (query.gps) and.push(query.gps === 'missing' ? GPS_MISSING : GPS_SET);
+    if (query.hasOpenJobs === 'yes') and.push({ workOrders: { some: openWorkOrderWhere() } });
+    if (query.lastVisitedFrom || query.lastVisitedTo) {
+      // Last visit = latest past serviceDate (see lastVisits): one visit in range, none after it.
+      const now = new Date();
+      const to = query.lastVisitedTo ? new Date(`${query.lastVisitedTo}T23:59:59.999`) : now;
+      const visit = { archivedAt: null, serviceDate: { lte: to < now ? to : now } as Prisma.DateTimeNullableFilter };
+      if (query.lastVisitedFrom) visit.serviceDate.gte = new Date(`${query.lastVisitedFrom}T00:00:00`);
+      and.push({ workOrders: { some: visit } });
+      if (to < now)
+        and.push({ workOrders: { none: { archivedAt: null, serviceDate: { gt: to, lte: now } } } });
+    }
     if (query.q?.trim()) {
       const q = query.q.trim();
       and.push({
@@ -203,14 +229,7 @@ export class LocationsService {
         this.prisma.location.count({
           where: {
             ...base,
-            OR: [
-              { latitude: null },
-              { longitude: null },
-              { gpsStatus: { contains: 'Missing', mode: 'insensitive' } },
-              { gpsStatus: { contains: 'Offline', mode: 'insensitive' } },
-              { gpsStatus: { contains: 'Not set', mode: 'insensitive' } },
-              { gpsStatus: { contains: 'Unset', mode: 'insensitive' } },
-            ],
+            ...GPS_MISSING,
           },
         }),
         this.prisma.location.findFirst({

@@ -340,7 +340,6 @@ function RouteRulesFiltersDrawer({
   onClearAll,
   customerOptions,
   siteOptions,
-  onCustomerChange,
 }: {
   open: boolean;
   onClose: () => void;
@@ -350,7 +349,6 @@ function RouteRulesFiltersDrawer({
   onClearAll: () => void;
   customerOptions: { value: string; label: string }[];
   siteOptions: { value: string; label: string }[];
-  onCustomerChange?: (customerId: string) => void;
 }) {
   function patch(p: Partial<RouteFilters>) {
     onChange({ ...value, ...p });
@@ -370,7 +368,6 @@ function RouteRulesFiltersDrawer({
         options={customerOptions}
         onChange={(v) => {
           patch({ customer: v, site: "" });
-          onCustomerChange?.(v);
         }}
       />
       <FilterSelectRow
@@ -633,7 +630,7 @@ export function RouteRulesPage() {
     deleteView,
   } = useCrmSavedViews("ROUTE_RULES");
 
-  const { customers, locations, reloadEntities } = useCrmLookups({
+  const { customers, locations } = useCrmLookups({
     includeLocations: true,
   });
 
@@ -699,13 +696,7 @@ export function RouteRulesPage() {
     }));
 
     if (filtersApplied && appliedFilters.customer) {
-      const label =
-        customers.find((c) => c.value === appliedFilters.customer)?.label ?? "";
-      if (label) {
-        rows = rows.filter((r) =>
-          r.name.toLowerCase().includes(label.toLowerCase()),
-        );
-      }
+      rows = rows.filter((r) => r.customerId === appliedFilters.customer);
     }
 
     if (q) {
@@ -732,7 +723,6 @@ export function RouteRulesPage() {
     query,
     filtersApplied,
     appliedFilters,
-    customers,
     sortField,
     sortDirection,
   ]);
@@ -749,11 +739,7 @@ export function RouteRulesPage() {
 
     rows = rows.filter((r) => {
       if (filtersApplied && appliedFilters.customer) {
-        const label =
-          customers.find((c) => c.value === appliedFilters.customer)?.label ??
-          "";
-        if (label && !r.customer.toLowerCase().includes(label.toLowerCase()))
-          return false;
+        if (r.customerId !== appliedFilters.customer) return false;
       }
       if (filtersApplied && appliedFilters.site) {
         if (r.locationId !== appliedFilters.site) return false;
@@ -801,7 +787,6 @@ export function RouteRulesPage() {
     query,
     filtersApplied,
     appliedFilters,
-    customers,
     flagCountByLocation,
     sortField,
     sortDirection,
@@ -813,11 +798,7 @@ export function RouteRulesPage() {
 
     sites = sites.filter((s) => {
       if (filtersApplied && appliedFilters.customer) {
-        const label =
-          customers.find((c) => c.value === appliedFilters.customer)?.label ??
-          "";
-        if (label && !s.customer.toLowerCase().includes(label.toLowerCase()))
-          return false;
+        if (s.customerId !== appliedFilters.customer) return false;
       }
       if (filtersApplied && appliedFilters.site) {
         if (s.locationId !== appliedFilters.site) return false;
@@ -852,7 +833,6 @@ export function RouteRulesPage() {
     query,
     filtersApplied,
     appliedFilters,
-    customers,
     sortField,
     sortDirection,
   ]);
@@ -1170,6 +1150,22 @@ export function RouteRulesPage() {
     [],
   );
 
+  // Site filter options come from the sites the overview lists (lookups.locations caps at 50).
+  const filterSiteOptions = React.useMemo(() => {
+    const customerId = draftFilters.customer;
+    const seen = new Map<string, string>();
+    for (const s of overview?.mapSites ?? []) {
+      if (!customerId || s.customerId === customerId) seen.set(s.locationId, s.label);
+    }
+    for (const r of overview?.siteOverrides ?? []) {
+      if (r.locationId && (!customerId || r.customerId === customerId))
+        seen.set(r.locationId, r.name);
+    }
+    return [...seen]
+      .map(([value, label]) => ({ value, label }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [overview, draftFilters.customer]);
+
   const copyLocationOptions = React.useMemo(() => {
     const excludeLocationId =
       overview?.siteOverrides.find((r) => r.id === copyRuleId)?.locationId ??
@@ -1336,15 +1332,9 @@ export function RouteRulesPage() {
             setDraftFilters(DEFAULT_FILTERS);
             setAppliedFilters(DEFAULT_FILTERS);
             setFiltersApplied(false);
-            void reloadEntities();
           }}
           customerOptions={customers}
-          siteOptions={locations}
-          onCustomerChange={(customerId) => {
-            void reloadEntities({
-              customerId: customerId || undefined,
-            });
-          }}
+          siteOptions={filterSiteOptions}
         />
 
         <GpsFlagsFiltersDrawer

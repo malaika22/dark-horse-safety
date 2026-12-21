@@ -113,6 +113,18 @@ const CONTACT_VIEW_PRESETS: CrmSavedViewItem[] = [
   },
 ];
 
+/** What removing each chip resets. */
+const CHIP_RESET: Record<string, Partial<ContactFilters>> = {
+  customer: { customer: "" },
+  role: { role: "" },
+  primary: { isPrimary: false },
+  email: { hasEmail: false },
+  phone: { hasPhone: false },
+  rep: { assignedRep: "" },
+  from: { lastActivityFrom: "" },
+  to: { lastActivityTo: "" },
+};
+
 /* ── filter chips ── */
 function chipsFromFilters(
   f: ContactFilters,
@@ -232,7 +244,7 @@ function ContactsFiltersDrawer({
           </p>
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <input
-              type="text"
+              type="date"
               value={value.lastActivityFrom}
               onChange={(e) => patch({ lastActivityFrom: e.target.value })}
               className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none sm:w-[72px] sm:flex-none"
@@ -241,7 +253,7 @@ function ContactsFiltersDrawer({
               -
             </span>
             <input
-              type="text"
+              type="date"
               value={value.lastActivityTo}
               onChange={(e) => patch({ lastActivityTo: e.target.value })}
               className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none sm:w-[72px] sm:flex-none"
@@ -375,15 +387,31 @@ export function ContactsPage() {
   }, [activeViewId, setActiveViewId]);
 
   const { lookups, customers, reps } = useCrmLookups({ includeLocations: false });
-  const roleOptions = lookupOptions(lookups, "contactRoles");
+  const roleOptions = lookupOptions(lookups, "contactRolesInUse");
+  // Every contact today has no rep, so "Unassigned" is the one rep value the data holds.
+  const repOptions = React.useMemo(
+    () => [{ value: "unassigned", label: "Unassigned" }, ...reps],
+    [reps],
+  );
+
+  const [viewFlags, setViewFlags] = React.useState<{
+    missingEmail?: boolean;
+  }>({});
 
   const extraParams = React.useMemo(() => {
+    const f = appliedFilters;
     const params: Record<string, string | undefined> = {};
-    if (appliedFilters.customer) params.customerId = appliedFilters.customer;
-    if (appliedFilters.assignedRep)
-      params.assignedRepId = appliedFilters.assignedRep;
+    if (f.customer) params.customerId = f.customer;
+    if (f.assignedRep) params.assignedRepId = f.assignedRep;
+    if (f.role) params.roleTitle = f.role;
+    if (f.isPrimary) params.isPrimary = "true";
+    if (f.hasEmail) params.hasEmail = "true";
+    else if (viewFlags.missingEmail) params.hasEmail = "false";
+    if (f.hasPhone) params.hasPhone = "true";
+    if (f.lastActivityFrom) params.lastActivityFrom = f.lastActivityFrom;
+    if (f.lastActivityTo) params.lastActivityTo = f.lastActivityTo;
     return Object.keys(params).length ? params : undefined;
-  }, [appliedFilters.customer, appliedFilters.assignedRep]);
+  }, [appliedFilters, viewFlags.missingEmail]);
 
   const { rows, total, kpiData, loading, initialLoading, error, reload } = useCrmList({
     list: (p) => crmApi.listContacts(p),
@@ -396,27 +424,6 @@ export function ContactsPage() {
     direction: sortDir,
     extraParams,
   });
-
-  const [viewFlags, setViewFlags] = React.useState<{
-    missingEmail?: boolean;
-  }>({});
-
-  const displayRows = React.useMemo(() => {
-    let next = rows;
-    if (appliedFilters.isPrimary) {
-      next = next.filter((r) => r.primary === "Primary");
-    }
-    if (viewFlags.missingEmail) {
-      next = next.filter((r) => !r.hasEmail);
-    }
-    if (appliedFilters.hasEmail) {
-      next = next.filter((r) => r.hasEmail);
-    }
-    if (appliedFilters.hasPhone) {
-      next = next.filter((r) => r.hasPhone);
-    }
-    return next;
-  }, [rows, appliedFilters.isPrimary, appliedFilters.hasEmail, appliedFilters.hasPhone, viewFlags.missingEmail]);
 
   const kpiCells = React.useMemo(
     () => kpiCellsFromApi(CONTACTS_KPI_SHELL, kpiData),
@@ -451,7 +458,7 @@ export function ContactsPage() {
       const nextChips = chipsFromFilters(nextFilters, {
         customers,
         roles: roleOptions,
-        reps,
+        reps: repOptions,
       });
       setAppliedFilters(nextFilters);
       setDraftFilters(nextFilters);
@@ -794,17 +801,14 @@ export function ContactsPage() {
               <DashboardFilterChips
                 chips={chips}
                 onRemove={(id) => {
-                  setChips((prev) => {
-                    const next = prev.filter((c) => c.id !== id);
-                    if (next.length === 0) {
-                      setAppliedFilters(DEFAULT_FILTERS);
-                      setDraftFilters(DEFAULT_FILTERS);
-                    }
-                    return next;
-                  });
+                  setChips((prev) => prev.filter((c) => c.id !== id));
+                  const next = { ...appliedFilters, ...CHIP_RESET[id] };
+                  setAppliedFilters(next);
+                  setDraftFilters(next);
                 }}
                 onClearAll={() => {
                   setChips([]);
+                  setViewFlags({});
                   setAppliedFilters(DEFAULT_FILTERS);
                   setDraftFilters(DEFAULT_FILTERS);
                 }}
@@ -817,7 +821,7 @@ export function ContactsPage() {
       {/* table */}
       <DashboardDataTable
         columns={columns}
-        rows={displayRows}
+        rows={rows}
         getRowId={(row) => row.id}
         emptyMessage={
           <CrmListEmptyState
@@ -861,7 +865,7 @@ export function ContactsPage() {
             chipsFromFilters(draftFilters, {
               customers,
               roles: roleOptions,
-              reps,
+              reps: repOptions,
             }),
           );
         }}
@@ -869,10 +873,11 @@ export function ContactsPage() {
           setDraftFilters(DEFAULT_FILTERS);
           setAppliedFilters(DEFAULT_FILTERS);
           setChips([]);
+          setViewFlags({});
         }}
         customerOptions={customers}
         roleOptions={roleOptions}
-        repOptions={reps}
+        repOptions={repOptions}
       />
 
       {/* saved views */}

@@ -275,7 +275,7 @@ function RequirementsFiltersDrawer({
             onChange={(v) => patch({ enforcement: v })}
           />
           <FilterSelectRow
-            label="Status"
+            label="Record Status"
             value={value.status}
             options={statusOptions}
             onChange={(v) => patch({ status: v })}

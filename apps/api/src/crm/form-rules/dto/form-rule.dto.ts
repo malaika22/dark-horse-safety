@@ -38,6 +38,12 @@ export class FormRuleListQueryDto extends ListQueryDto {
   @Type(() => Boolean)
   hardGate?: boolean;
 
+  @ApiPropertyOptional({ description: 'Payroll blocking' })
+  @IsOptional()
+  @IsBoolean()
+  @Type(() => Boolean)
+  blocksToggle?: boolean;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsBoolean()

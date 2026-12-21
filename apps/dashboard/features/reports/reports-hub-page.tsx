@@ -115,7 +115,7 @@ export function ReportsHubPage() {
         <div className="space-y-3">
           <DashboardSelectField label="Category" value={category} onChange={(event) => setCategory(event.target.value)} options={["PAYROLL", "BILLING", "SAFETY", "OPERATIONS", "CRM", "HR", "FLEET", "FINANCE"].map((value) => ({ value, label: value }))} />
           <DashboardSelectField label="Cadence" value={cadence} onChange={(event) => setCadence(event.target.value)} options={["DAILY", "WEEKLY", "BI-WEEKLY", "MONTHLY", "QUARTERLY", "ANNUAL", "ON DEMAND", "PER PAY CYCLE"].map((value) => ({ value, label: value }))} />
-          <DashboardSelectField label="Status" value={status} onChange={(event) => setStatus(event.target.value)} options={["ACTIVE", "DUE THIS CYCLE", "FAILED", "STATUTORY", "DRAFT", "NEEDS MODULE"].map((value) => ({ value, label: value }))} />
+          <DashboardSelectField label="Status" value={status} onChange={(event) => setStatus(event.target.value)} options={["ACTIVE", "DRAFT"].map((value) => ({ value, label: value }))} />
           <DashboardSelectField label="Has recipients" value={recipients} onChange={(event) => setRecipients(event.target.value)} options={[{ value: "SET", label: "Has recipients" }, { value: "NONE", label: "No recipients" }]} />
         </div>
       </DashboardDrawer>

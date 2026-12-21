@@ -39,12 +39,17 @@ export function ToolboxTalksPage() {
   const [direction, setDirection] = React.useState<DashboardSortDirection>("desc");
   const [chip, setChip] = React.useState("");
   const [open, setOpen] = React.useState(false);
-  const [draft, setDraft] = React.useState({ topic: "", facilitator: "", sign: "" });
+  const [draft, setDraft] = React.useState({ topic: "", facilitator: "", location: "", sign: "", range: "" });
   const [applied, setApplied] = React.useState(draft);
+  const [options, setOptions] = React.useState<{ topics: string[]; facilitators: string[]; locations: string[] }>({ topics: [], facilitators: [], locations: [] });
 
   const load = React.useCallback(() => {
-    safetyRecordsApi.talks({ q, sort, chip, topic: applied.topic, facilitator: applied.facilitator, sign: applied.sign })
-      .then((res) => { setItems(res.data.items); setSummary(res.data.summary); })
+    safetyRecordsApi.talks({ q, sort, chip, topic: applied.topic, facilitator: applied.facilitator, location: applied.location, sign: applied.sign, range: applied.range })
+      .then((res) => {
+        setItems(res.data.items);
+        setSummary(res.data.summary);
+        setOptions({ topics: res.data.topics ?? [], facilitators: res.data.facilitators ?? [], locations: res.data.locations ?? [] });
+      })
       .catch((error) => toastApiError(error));
   }, [q, sort, chip, applied]);
   React.useEffect(() => { load(); }, [load]);
@@ -109,13 +114,13 @@ export function ToolboxTalksPage() {
       </div>
       <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => router.push(`/safety/toolbox-talks/${row.id}`)} rowHref={(row) => `/safety/toolbox-talks/${row.id}`} />
       <p className="text-[12px] uppercase text-[#71717B]">Attendance feeds the customer compliance packet and the monthly safety report automatically</p>
-      <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setDraft({ topic: "", facilitator: "", sign: "" })}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => { setApplied(draft); setOpen(false); }}>Apply</DashboardToolbarButton></div>}>
+      <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setDraft({ topic: "", facilitator: "", location: "", sign: "", range: "" })}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => { setApplied(draft); setOpen(false); }}>Apply</DashboardToolbarButton></div>}>
         <div className="space-y-3">
-          <DashboardSelectField label="Topic" value={draft.topic} onChange={(event) => setDraft({ ...draft, topic: event.target.value })} placeholder="ALL" hint="H2S · confined space · PPE · hot work · monthly." options={["H2S", "CONFINED", "PPE", "HOT WORK", "MONTHLY"].map((value) => ({ value, label: value }))} />
-          <DashboardSelectField label="Facilitator" value={draft.facilitator} onChange={(event) => setDraft({ ...draft, facilitator: event.target.value })} placeholder="ALL" options={["J. MARTINEZ", "S. NGUYEN", "A. COOK", "T. WHITLOCK", "D. REED", "C. HOLLIS", "L. ORTEGA"].map((value) => ({ value, label: value }))} />
-          <DashboardSelectField label="Location" value="" onChange={() => undefined} placeholder="ALL" options={[{ value: "yard", label: "MAIN YARD" }]} />
-          <DashboardSelectField label="Sign-in status" value={draft.sign} onChange={(event) => setDraft({ ...draft, sign: event.target.value })} placeholder="ALL" hint="Complete · missing · complete with absences." options={[{ value: "COMPLETE", label: "COMPLETE" }, { value: "MISSING", label: "MISSING" }, { value: "ABSENT", label: "COMPLETE WITH ABSENCES" }]} />
-          <DashboardSelectField label="Date range" value="" onChange={() => undefined} placeholder="ALL" options={[{ value: "month", label: "THIS MONTH" }]} />
+          <DashboardSelectField label="Topic" value={draft.topic} onChange={(event) => setDraft({ ...draft, topic: event.target.value })} placeholder="ALL" options={options.topics.map((value) => ({ value, label: value }))} />
+          <DashboardSelectField label="Facilitator" value={draft.facilitator} onChange={(event) => setDraft({ ...draft, facilitator: event.target.value })} placeholder="ALL" options={options.facilitators.map((value) => ({ value, label: value }))} />
+          <DashboardSelectField label="Location" value={draft.location} onChange={(event) => setDraft({ ...draft, location: event.target.value })} placeholder="ALL" options={options.locations.map((value) => ({ value, label: value }))} />
+          <DashboardSelectField label="Sign-in status" value={draft.sign} onChange={(event) => setDraft({ ...draft, sign: event.target.value })} placeholder="ALL" hint="Complete · scheduled · missing · complete with absences." options={[{ value: "COMPLETE", label: "COMPLETE" }, { value: "SCHEDULED", label: "SCHEDULED" }, { value: "MISSING", label: "MISSING" }, { value: "ABSENT", label: "COMPLETE WITH ABSENCES" }]} />
+          <DashboardSelectField label="Date range" value={draft.range} onChange={(event) => setDraft({ ...draft, range: event.target.value })} placeholder="ALL" options={[{ value: "month", label: "THIS MONTH" }]} />
         </div>
       </DashboardDrawer>
     </div>

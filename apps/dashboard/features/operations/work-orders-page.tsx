@@ -38,22 +38,25 @@ import { CloseRuleModal, CancelWorkOrderModal } from "@/features/operations/work
 import { useUrlSearch } from "@/lib/use-url-search";
 import type { CrmHoursByPayCycle } from "@/lib/crm-api";
 
+// Chip labels use the Status badge's wording (statusBadge below).
 const STATUS_API: Record<string, string> = {
-  SCHEDULED: "OPEN",
+  DRAFT: "DRAFT",
+  OPEN: "OPEN",
   "IN PROGRESS": "IN_PROGRESS",
   "ON HOLD": "ON_HOLD",
-  CLOSED: "COMPLETE",
+  COMPLETE: "COMPLETE",
+  CANCELLED: "ARCHIVED",
 };
 const DATE_CHIPS = ["TODAY", "THIS WEEK", "FUTURE", "MULTI-DAY", "ROLLED OVER"];
-const EXCEPTION_CHIPS = ["MISSING ST", "MISSING FORMS", "UNDERBILLED", "OVERBILLED", "UNASSIGNED", "TIME PENDING", "WO MISMATCH"];
-const STATUS_CHIPS = ["SCHEDULED", "IN PROGRESS", "ON HOLD", "CLOSED"];
+const EXCEPTION_CHIPS = ["MISSING ST", "MISSING FORMS", "UNDERBILLED", "UNASSIGNED", "TIME PENDING", "WO MISMATCH"];
+const STATUS_CHIPS = Object.keys(STATUS_API);
 
 const SORT_OPTIONS = [
   { id: "createdAt", label: "Created" },
   { id: "code", label: "WO Number" },
   { id: "serviceDate", label: "Job Date" },
   { id: "status", label: "Status" },
-  { id: "title", label: "Customer" },
+  { id: "customer", label: "Customer" },
 ];
 
 function statusBadge(status?: string | null): {

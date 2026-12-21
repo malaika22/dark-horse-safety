@@ -79,12 +79,6 @@ const VIEW_PRESETS: CrmSavedViewItem[] = [
     },
   },
   {
-    id: "__preset_missing_bbs",
-    label: "Missing BBS This Week",
-    builtin: true,
-    payload: { filters: { ...DEFAULT_FILTERS, missingBbs: true } },
-  },
-  {
     id: "__preset_on_leave",
     label: "On Leave",
     builtin: true,
@@ -945,12 +939,14 @@ export function EmployeesPage() {
             options={options?.roles ?? [{ value: "ANY", label: "Any" }]}
             onChange={(v) => setDraftFilters((f) => ({ ...f, role: v }))}
           />
-          <FieldSelect
-            label="Crew"
-            value={draftFilters.crew}
-            options={options?.crews ?? [{ value: "ANY", label: "Any" }]}
-            onChange={(v) => setDraftFilters((f) => ({ ...f, crew: v }))}
-          />
+          {(options?.crews.length ?? 0) > 1 ? (
+            <FieldSelect
+              label="Crew"
+              value={draftFilters.crew}
+              options={options?.crews ?? [{ value: "ANY", label: "Any" }]}
+              onChange={(v) => setDraftFilters((f) => ({ ...f, crew: v }))}
+            />
+          ) : null}
           <FieldSelect
             label="Type"
             value={draftFilters.staffType}
@@ -977,16 +973,18 @@ export function EmployeesPage() {
               setDraftFilters((f) => ({ ...f, assignedTruck: v }))
             }
           />
-          <FieldSelect
-            label="Certification Held"
-            value={draftFilters.certificationHeld}
-            options={
-              options?.certifications ?? [{ value: "ANY", label: "Any" }]
-            }
-            onChange={(v) =>
-              setDraftFilters((f) => ({ ...f, certificationHeld: v }))
-            }
-          />
+          {(options?.certifications.length ?? 0) > 1 ? (
+            <FieldSelect
+              label="Certification Held"
+              value={draftFilters.certificationHeld}
+              options={
+                options?.certifications ?? [{ value: "ANY", label: "Any" }]
+              }
+              onChange={(v) =>
+                setDraftFilters((f) => ({ ...f, certificationHeld: v }))
+              }
+            />
+          ) : null}
           <label className="flex items-center justify-between gap-3 py-2.5">
             <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
               Certification Expiring Within N Days
@@ -1026,17 +1024,6 @@ export function EmployeesPage() {
               checked={draftFilters.hasOpenTimeEdit}
               onChange={(v) =>
                 setDraftFilters((f) => ({ ...f, hasOpenTimeEdit: v }))
-              }
-            />
-          </label>
-          <label className="flex items-center justify-between gap-3 py-2.5">
-            <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
-              Missing BBS
-            </span>
-            <Toggle
-              checked={draftFilters.missingBbs}
-              onChange={(v) =>
-                setDraftFilters((f) => ({ ...f, missingBbs: v }))
               }
             />
           </label>

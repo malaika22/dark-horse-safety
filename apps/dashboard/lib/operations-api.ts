@@ -321,6 +321,8 @@ export const operationsApi = {
 
   dispatchAcceptance: (params?: {
     q?: string;
+    crew?: string;
+    customerId?: string;
     status?: string;
     from?: string;
     to?: string;

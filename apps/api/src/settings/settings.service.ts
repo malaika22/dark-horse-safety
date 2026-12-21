@@ -1191,9 +1191,8 @@ export class SettingsService implements OnModuleInit {
     if (actor && actor !== 'ALL') where.actor = actor;
     if (range === 'TODAY') where.occurredAt = { gte: dayAgo };
     if (range === 'WEEK') where.occurredAt = { gte: weekAgo };
-    if (chip === 'PERMISSION' || chip === 'USER' || chip === 'SYSTEM') where.type = chip;
-    if (chip === 'LOGIN') where.action = 'LOGIN';
-    if (chip === 'FAILED') where.result = 'FAILED';
+    // Chips are the types writeAudit and restricted-data reveal/edit produce; nothing writes SYSTEM, LOGIN or FAILED.
+    if (chip === 'PERMISSION' || chip === 'USER' || chip === 'AUTH' || chip === 'DATA') where.type = chip;
     const orderBy =
       sort === 'NEWEST' ? { occurredAt: 'desc' as const }
       : sort === 'ACTOR' ? { actor: 'asc' as const }
@@ -1217,9 +1216,8 @@ export class SettingsService implements OnModuleInit {
           failed: all.filter((row) => inWeek(row.occurredAt) && row.result === 'FAILED').length,
           permission: all.filter((row) => row.type === 'PERMISSION').length,
           user: all.filter((row) => row.type === 'USER').length,
-          login: all.filter((row) => row.action === 'LOGIN').length,
-          failedAll: all.filter((row) => row.result === 'FAILED').length,
-          system: all.filter((row) => row.type === 'SYSTEM').length,
+          auth: all.filter((row) => row.type === 'AUTH').length,
+          data: all.filter((row) => row.type === 'DATA').length,
         },
         actors,
         page: current,

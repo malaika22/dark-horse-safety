@@ -8,6 +8,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { ListQueryDto } from '../../../common/dto/list-query.dto';
@@ -18,8 +19,9 @@ export class QuoteListQueryDto extends ListQueryDto {
   @IsUUID()
   customerId?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Owner id, or "unassigned"' })
   @IsOptional()
+  @ValidateIf((o: { ownerId?: string }) => o.ownerId !== 'unassigned')
   @IsUUID()
   ownerId?: string;
 

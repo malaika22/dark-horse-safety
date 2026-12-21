@@ -78,9 +78,8 @@ export class QuoteVarianceService {
   async options() {
     const [customers, reps] = await Promise.all([
       this.prisma.customer.findMany({
-        where: { archivedAt: null },
+        where: { archivedAt: null, quotes: { some: { archivedAt: null } } },
         orderBy: { name: 'asc' },
-        take: 200,
         select: { id: true, name: true },
       }),
       this.prisma.user.findMany({
@@ -141,13 +140,15 @@ export class QuoteVarianceService {
     if (query.customerId?.trim()) where.customerId = query.customerId.trim();
     if (query.repId?.trim()) where.ownerId = query.repId.trim();
     if (from || to) {
-      where.convertedAt = {};
-      if (from) where.convertedAt.gte = from;
+      const range: Prisma.DateTimeFilter = {};
+      if (from) range.gte = from;
       if (to) {
         const end = new Date(to);
         end.setUTCHours(23, 59, 59, 999);
-        where.convertedAt.lte = end;
+        range.lte = end;
       }
+      // Quotes counted as WON or by their work order have no convertedAt; date those by when they were quoted.
+      where.AND = [{ OR: [{ convertedAt: range }, { convertedAt: null, createdAt: range }] }];
     }
 
     const quotes = await this.prisma.quote.findMany({

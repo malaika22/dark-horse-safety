@@ -50,7 +50,10 @@ export class EodReportsService {
     const and: Prisma.EodReportWhereInput[] = [];
     if (query.repId) and.push({ repId: query.repId });
     const status = parseCrmRecordStatus(query.status);
-    if (status) and.push({ status });
+    // The table shows IN_PROGRESS as "Missing" too, so the Missing filter covers both.
+    if (status === CrmRecordStatus.PENDING)
+      and.push({ status: { in: [CrmRecordStatus.PENDING, CrmRecordStatus.IN_PROGRESS] } });
+    else if (status) and.push({ status });
     if (query.dateFrom || query.dateTo) {
       and.push({
         reportDate: {

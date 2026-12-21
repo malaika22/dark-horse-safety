@@ -50,6 +50,7 @@ export function ComplianceDocumentsPage() {
   const [direction, setDirection] = React.useState<DashboardSortDirection>("asc");
   const [chip, setChip] = React.useState("");
   const [rows, setRows] = React.useState<ComplianceDoc[]>([]);
+  const [total, setTotal] = React.useState(0);
   const [summary, setSummary] = React.useState({ required: 0, blocksPayroll: 0, missing: 0, expired: 0, mismatch: 0, submittedPct: 0, requiredMeta: "", blocksMeta: "", missingMeta: "", expiredMeta: "", mismatchMeta: "" });
   const [filters, setFilters] = React.useState({ types: [] as string[], statuses: [] as string[], customers: [] as string[], workOrders: [] as string[] });
   const [open, setOpen] = React.useState(false);
@@ -81,6 +82,7 @@ export function ComplianceDocumentsPage() {
       .then((res) => {
         if (!live) return;
         setRows(res.data.items);
+        setTotal(res.data.total);
         setSummary(res.data.summary);
         setFilters(res.data.filters);
       })
@@ -141,6 +143,9 @@ export function ComplianceDocumentsPage() {
         ))}
       </div>
       <DashboardDataTable columns={columns} rows={rows} getRowId={(row) => row.id} onRowClick={(row) => router.push(`/safety/compliance-documents/${row.id}`)} rowHref={(row) => `/safety/compliance-documents/${row.id}`} emptyMessage={loading ? "Loading documents..." : "No documents match these filters."} />
+      {total > rows.length ? (
+        <p className="text-[12px] uppercase text-[#71717B]">Showing the first {rows.length} of {total} · search or filter to narrow the list</p>
+      ) : null}
       <DashboardDrawer
         open={open}
         onClose={() => setOpen(false)}
@@ -154,12 +159,12 @@ export function ComplianceDocumentsPage() {
         }
       >
         <div className="space-y-3">
-          <DashboardSelectField label="TYPE" placeholder="ALL DOCUMENT TYPES" value={draft.type} onChange={(event) => setDraft({ ...draft, type: event.target.value })} options={filters.types.filter((item) => !item.startsWith("ALL")).map((item) => ({ value: item, label: item }))} />
+          <DashboardSelectField label="TYPE" placeholder="ALL DOCUMENT TYPES" value={draft.type} onChange={(event) => setDraft({ ...draft, type: event.target.value })} options={filters.types.filter((item) => !item.startsWith("ALL")).map((item) => ({ value: item, label: item.replace(/_/g, " ") }))} />
           <DashboardSelectField label="STATUS" placeholder="ANY STATUS" value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value })} options={filters.statuses.filter((item) => !item.startsWith("ANY")).map((item) => ({ value: item, label: item }))} hint="Complete · missing · expired · mismatched." />
           <DashboardSelectField label="CUSTOMER" placeholder="ALL CUSTOMERS" value={draft.customer} onChange={(event) => setDraft({ ...draft, customer: event.target.value })} options={filters.customers.filter((item) => !item.startsWith("ALL")).map((item) => ({ value: item, label: item }))} />
           <DashboardSelectField label="WO" placeholder="ALL WORK ORDERS" value={draft.wo} onChange={(event) => setDraft({ ...draft, wo: event.target.value })} options={filters.workOrders.filter((item) => !item.startsWith("ALL")).map((item) => ({ value: item, label: item }))} />
           <DashboardToggle label="BLOCKS PAYROLL?" checked={draft.blocksPayroll} onCheckedChange={(checked) => setDraft({ ...draft, blocksPayroll: checked })} />
-          <DashboardSelectField label="EXPIRING WITHIN" value={draft.expiringWithin} onChange={(event) => setDraft({ ...draft, expiringWithin: event.target.value })} options={[{ value: "", label: "30 DAYS" }, { value: "today", label: "TODAY" }]} hint="7 · 14 · 30 · 60 · 90 days." />
+          <DashboardSelectField label="EXPIRING WITHIN" value={draft.expiringWithin} onChange={(event) => setDraft({ ...draft, expiringWithin: event.target.value })} options={[{ value: "", label: "ANY" }, { value: "today", label: "TODAY" }]} />
         </div>
       </DashboardDrawer>
     </div>

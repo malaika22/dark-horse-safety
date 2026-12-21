@@ -864,7 +864,9 @@ export class OpsFinanceService implements OnModuleInit {
       const exportStatus =
         recon.includes('UNDER')
           ? 'UNDER BILLED'
-          : recon.includes('OVER') || recon.includes('NOT')
+          : recon.includes('OVER')
+            ? 'OVER BILLED'
+            : recon.includes('NOT')
             ? 'NOT BILL'
             : recon.includes('MISSING')
               ? 'NOT BILL'
@@ -909,29 +911,16 @@ export class OpsFinanceService implements OnModuleInit {
         workflowStep: t.workflowStep,
         stMissing: recon.includes('MISSING') || recon === 'NOT_BILL',
         ready,
-        failed: ns.includes('FAIL') || exportStatus === 'NOT BILL',
+        failed: ns.includes('FAIL') || exportStatus === 'NOT BILL' || exportStatus === 'OVER BILLED',
       };
     });
-
-    // Ensure a couple of failed rows for the error queue / KPI demo.
-    const failedCandidates = items.filter((i) => i.failed);
-    if (failedCandidates.length === 0 && items.length > 0) {
-      for (const row of items.slice(0, 2)) {
-        row.failed = true;
-        row.exportStatus = 'NOT BILL';
-        row.actionStatus = 'PENDING';
-        row.ready = false;
-      }
-    }
 
     const ready = items.filter((i) => i.ready || i.netsuiteStatus === 'READY_TO_SEND');
     const sent = items.filter((i) => i.netsuiteStatus.includes('SENT'));
     const corrected = items.filter((i) =>
       i.netsuiteStatus.includes('CORRECTED'),
     );
-    const failed = items.filter(
-      (i) => i.failed || i.exportStatus === 'NOT BILL',
-    ).slice(0, 2);
+    const failed = items.filter((i) => i.failed);
     const readyValue = ready.reduce((s, i) => s + i.amount, 0);
     const sentValue = sent.reduce((s, i) => s + i.amount, 0);
 
@@ -950,7 +939,7 @@ export class OpsFinanceService implements OnModuleInit {
           corrected: corrected.length,
           correctedMeta: 'HELD FROM EXPORT',
           failed: failed.length,
-          failedMeta: 'NS-4012 · CUSTOMER NOT MAPPED',
+          failedMeta: failed.length ? 'NOT BILL, OVER BILLED OR FAILED' : 'NONE',
         },
         items,
       },

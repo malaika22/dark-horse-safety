@@ -19,7 +19,7 @@ export class LookupsService {
           opt('INACTIVE', 'Inactive'),
           opt('DRAFT', 'Draft'),
           opt('ARCHIVED', 'Archived'),
-          opt('NEEDS_REVIEW', 'Needs review'),
+          opt('NEEDS_REVIEW', 'Needs Review'),
           opt('EXPIRED', 'Expired'),
           opt('PENDING', 'Pending'),
           opt('COMPLETE', 'Complete'),
@@ -34,23 +34,25 @@ export class LookupsService {
         customerStatuses: [
           opt('ACTIVE', 'Active'),
           opt('INACTIVE', 'Inactive'),
-          opt('NEEDS_REVIEW', 'Needs review'),
+          opt('NEEDS_REVIEW', 'Needs Review'),
         ],
         locationStatuses: [
           opt('ACTIVE', 'Active'),
           opt('INACTIVE', 'Inactive'),
-          opt('NEEDS_REVIEW', 'Needs review'),
+          opt('NEEDS_REVIEW', 'Needs Review'),
         ],
         pricingStatuses: [
           opt('ACTIVE', 'Active'),
           opt('EXPIRED', 'Expired'),
-          opt('PENDING', 'Pending'),
+          opt('PENDING', 'Pending approval'),
+          opt('DRAFT', 'Draft'),
         ],
         requirementStatuses: [
           opt('ACTIVE', 'Active'),
-          opt('NEEDS_REVIEW', 'Needs review'),
+          opt('NEEDS_REVIEW', 'Needs Review'),
           opt('EXPIRED', 'Expired'),
           opt('PENDING', 'Pending'),
+          opt('COMPLETE', 'Complete'),
         ],
         formRuleStatuses: [
           opt('ACTIVE', 'Active'),
@@ -61,15 +63,18 @@ export class LookupsService {
           opt('ACTIVE', 'Active'),
           opt('INACTIVE', 'Inactive'),
         ],
+        // PENDING also matches IN_PROGRESS: the table shows both as "Missing".
         eodStatuses: [
           opt('SUBMITTED', 'Submitted'),
-          opt('DRAFT', 'Draft'),
-          opt('PENDING', 'Pending'),
+          opt('PENDING', 'Missing'),
+          opt('NEEDS_REVIEW', 'Needs Review'),
+          opt('COMPLETE', 'Complete'),
         ],
         msaStatuses: [
           opt('current', 'Current'),
           opt('expiring', 'Expiring'),
           opt('expired', 'Expired'),
+          opt('none', 'No MSA'),
         ],
         industries: [
           labelOpt('Oil & Gas'),
@@ -231,8 +236,8 @@ export class LookupsService {
         ],
         enforcementLevels: [
           opt('HARD_GATE', 'Hard Gate'),
-          opt('SOFT_GATE', 'Soft Gate'),
-          opt('ADVISORY', 'Advisory'),
+          opt('SOFT_GATE', 'Warning'),
+          opt('ADVISORY', 'Informational'),
         ],
         appliesTo: [
           labelOpt('All'),
@@ -367,7 +372,7 @@ export class LookupsService {
           labelOpt('No Answer'),
         ],
         followUpStatuses: [
-          opt('NONE', 'None'),
+          opt('NONE', 'No Follow-up'),
           opt('OPEN', 'Open'),
           opt('OVERDUE', 'Overdue'),
           opt('DONE', 'Done'),
@@ -386,8 +391,6 @@ export class LookupsService {
           opt('WON', 'Won'),
           opt('LOST', 'Lost'),
           opt('EXPIRED', 'Expired'),
-          opt('PENDING', 'Pending'),
-          opt('OPEN', 'Open'),
           opt('CONVERTED', 'Converted'),
         ],
         expenseStatuses: [
@@ -653,6 +656,23 @@ export class LookupsService {
           jobTypesDb.map((r) => r.jobType),
         ),
         requiredForms: merge(base.requiredForms, requiredFormExtras),
+        // Filters list only values rows actually hold; the catalogs above stay for form pickers.
+        countiesInUse: merge(
+          [],
+          countiesDb.map((r) => r.county),
+        ),
+        serviceItemsInUse: merge(
+          [],
+          serviceItemsDb.map((r) => r.serviceItem),
+        ),
+        rateTypesInUse: merge(
+          [],
+          rateTypesDb.map((r) => r.rateType),
+        ),
+        contactRolesInUse: merge(
+          [],
+          contactRolesDb.map((r) => r.roleTitle),
+        ),
         expensePaymentMethods: merge(
           base.expensePaymentMethods,
           [

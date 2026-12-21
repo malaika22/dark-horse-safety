@@ -261,6 +261,7 @@ export class RouteRulesService {
         ).length;
         return {
           id: r.id,
+          customerId: r.customerId,
           name: r.customer?.name ?? 'Customer',
           geofenceRadius: r.geofenceRadius ?? '—',
           gpsRequired: r.gpsRequired,
@@ -290,6 +291,7 @@ export class RouteRulesService {
         return {
           id: r.id,
           name: r.location?.name ?? r.routeLabel ?? 'Site',
+          customerId: r.customerId,
           customer: r.customer?.name ?? '—',
           locationId: r.locationId,
           geofenceRadius: r.geofenceRadius ?? '—',
@@ -346,6 +348,7 @@ export class RouteRulesService {
           id: applied?.id ?? `system-${loc.id}`,
           locationId: loc.id,
           label: loc.name,
+          customerId: loc.customerId,
           customer: loc.customer?.name ?? '—',
           latitude: loc.latitude,
           longitude: loc.longitude,

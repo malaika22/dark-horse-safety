@@ -9,6 +9,7 @@ import {
 export type FleetFilterValues = {
   status: string;
   result: string;
+  priority: string;
   type: string;
   asset: string;
   parentTruck: string;
@@ -16,7 +17,6 @@ export type FleetFilterValues = {
   dateFrom: string;
   dateTo: string;
   hasLinkedRepair: boolean;
-  payrollBlocking: boolean;
 };
 
 export type FleetFilterField = keyof FleetFilterValues;
@@ -24,6 +24,7 @@ export type FleetFilterField = keyof FleetFilterValues;
 export const DEFAULT_FLEET_FILTERS: FleetFilterValues = {
   status: "",
   result: "",
+  priority: "",
   type: "",
   asset: "",
   parentTruck: "",
@@ -31,13 +32,13 @@ export const DEFAULT_FLEET_FILTERS: FleetFilterValues = {
   dateFrom: "",
   dateTo: "",
   hasLinkedRepair: false,
-  payrollBlocking: false,
 };
 
 export function countActiveFleetFilters(values: FleetFilterValues): number {
   let n = 0;
   if (values.status) n++;
   if (values.result) n++;
+  if (values.priority) n++;
   if (values.type) n++;
   if (values.asset) n++;
   if (values.parentTruck) n++;
@@ -45,7 +46,6 @@ export function countActiveFleetFilters(values: FleetFilterValues): number {
   if (values.dateFrom) n++;
   if (values.dateTo) n++;
   if (values.hasLinkedRepair) n++;
-  if (values.payrollBlocking) n++;
   return n;
 }
 
@@ -64,6 +64,8 @@ type FleetFiltersDrawerProps = {
   fields: FleetFilterField[];
   statusOptions?: string[];
   resultOptions?: string[];
+  typeOptions?: string[];
+  priorityOptions?: string[];
 };
 
 export function FleetFiltersDrawer({
@@ -76,6 +78,8 @@ export function FleetFiltersDrawer({
   fields,
   statusOptions = [],
   resultOptions = [],
+  typeOptions = [],
+  priorityOptions = [],
 }: FleetFiltersDrawerProps) {
   const active = countActiveFleetFilters(draft);
   const title =
@@ -140,17 +144,43 @@ export function FleetFiltersDrawer({
           </label>
         ) : null}
 
+        {show("priority") ? (
+          <label className="block">
+            <span className={labelClass}>Priority</span>
+            <select
+              value={draft.priority}
+              onChange={(e) =>
+                onDraftChange({ ...draft, priority: e.target.value })
+              }
+              className={inputClass}
+            >
+              <option value="">ANY</option>
+              {priorityOptions.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+
         {show("type") ? (
           <label className="block">
             <span className={labelClass}>Type</span>
-            <input
+            <select
               value={draft.type}
               onChange={(e) =>
                 onDraftChange({ ...draft, type: e.target.value })
               }
               className={inputClass}
-              placeholder="UNIT INSPECTION, TRUCK SAFETY…"
-            />
+            >
+              <option value="">ANY</option>
+              {typeOptions.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </select>
           </label>
         ) : null}
 
@@ -246,24 +276,7 @@ export function FleetFiltersDrawer({
           </label>
         ) : null}
 
-        {show("payrollBlocking") ? (
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={draft.payrollBlocking}
-              onChange={(e) =>
-                onDraftChange({
-                  ...draft,
-                  payrollBlocking: e.target.checked,
-                })
-              }
-              className="h-4 w-4 rounded border-[#27272A] bg-[#18181B]"
-            />
-            <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
-              Payroll Blocking
-            </span>
-          </label>
-        ) : null}
+
       </div>
     </DashboardDrawer>
   );
@@ -275,6 +288,7 @@ export function fleetFiltersToParams(
   return {
     status: filters.status || undefined,
     result: filters.result || undefined,
+    priority: filters.priority || undefined,
     type: filters.type.trim() || undefined,
     asset: filters.asset.trim() || undefined,
     parentTruck: filters.parentTruck.trim() || undefined,
@@ -282,6 +296,5 @@ export function fleetFiltersToParams(
     from: filters.dateFrom || undefined,
     to: filters.dateTo || undefined,
     hasLinkedRepair: filters.hasLinkedRepair || undefined,
-    payrollBlocking: filters.payrollBlocking || undefined,
   };
 }

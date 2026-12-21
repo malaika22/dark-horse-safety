@@ -60,7 +60,8 @@ export class QuotesService {
   private where(query: QuoteListQueryDto): Prisma.QuoteWhereInput {
     const and: Prisma.QuoteWhereInput[] = [{ archivedAt: null }];
     if (query.customerId) and.push({ customerId: query.customerId });
-    if (query.ownerId) and.push({ ownerId: query.ownerId });
+    if (query.ownerId)
+      and.push({ ownerId: query.ownerId === 'unassigned' ? null : query.ownerId });
     const status = parseCrmRecordStatus(query.status);
     if (status) and.push({ status });
     if (query.hasPo === 'true' || query.hasPo === '1') {

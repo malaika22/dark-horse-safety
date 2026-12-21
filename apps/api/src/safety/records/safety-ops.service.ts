@@ -16,7 +16,6 @@ import { addDays, dayLabel, isoDate, nextId, required, stamp, today } from './sa
 let actions: CorrectiveAction[] = [];
 let permits = handoffPermits();
 let audits = handoffAudits();
-let liveAudits = false;
 let talks: ToolboxTalk[] = [];
 let dashboardFigures: SafetyDashboard = emptySafetyDashboard();
 
@@ -28,10 +27,7 @@ export function applyLiveSafetyOps(next: {
   dashboard?: SafetyDashboard;
 }) {
   if (next.permits?.length) permits = next.permits;
-  if (next.audits?.length) {
-    audits = next.audits;
-    liveAudits = true;
-  }
+  if (next.audits?.length) audits = next.audits;
   if (next.actions) actions = next.actions;
   if (next.talks) talks = next.talks;
   if (next.dashboard) dashboardFigures = next.dashboard;
@@ -65,6 +61,11 @@ const LEGACY_REPORT_IDS: Record<string, string> = {
   hours: 'RPT-06',
   fleet: 'RPT-07',
 };
+
+/** Sorted unique values for a filter's options, without blanks or the '—' placeholder. */
+function distinct(values: string[]) {
+  return [...new Set(values.filter((value) => value && value !== '—'))].sort();
+}
 
 function text(value: string | null | undefined) {
   return (value ?? '').toLowerCase();
@@ -103,17 +104,25 @@ export class SafetyOpsService {
   actions(query: Record<string, string | undefined>) {
     const q = text(query.q);
     const sort = query.sort ?? 'overdue';
+    // Overdue and due-this-week move with the calendar, so work them out on every read.
+    const now = today();
+    for (const row of actions) {
+      row.overdueDays = row.open && row.dueOn && row.dueOn < now ? Math.round((Date.parse(now) - Date.parse(row.dueOn)) / 86_400_000) : 0;
+      row.dueThisWeek = row.open && Boolean(row.dueOn) && row.dueOn <= addDays(now, 7);
+    }
     let items = actions.filter((row) => {
-      if (query.view === 'closed') return !row.open;
-      if (!row.open && query.view !== 'all') return false;
+      if (query.view === 'closed' && row.open) return false;
+      if (!query.view && !row.open && !query.status) return false;
       if (query.chip === 'overdue' && row.overdueDays < 1) return false;
       if (query.chip === 'week' && !row.dueThisWeek) return false;
       if (query.chip === 'pending' && row.status !== 'PENDING CLOSURE') return false;
       if (query.chip === 'bbs' && row.source !== 'BBS') return false;
       if (query.source && query.source !== 'ALL' && row.source !== query.source) return false;
-      if (query.status && query.status !== 'ALL' && row.status !== query.status) return false;
+      if (query.status === 'OVERDUE' && row.overdueDays < 1) return false;
+      if (query.status && query.status !== 'ALL' && query.status !== 'OVERDUE' && row.status !== query.status) return false;
       if (query.owner && query.owner !== 'ALL' && row.owner !== query.owner) return false;
-      if (query.verify === 'yes' && row.verification === '—') return false;
+      if (query.due === 'week' && !row.dueThisWeek) return false;
+      if (query.verify === 'yes' && row.verification !== 'PENDING') return false;
       if (!q) return true;
       return [row.id, row.description, row.owner, row.source, row.sourceRef].some((part) => text(part).includes(q));
     });
@@ -141,6 +150,7 @@ export class SafetyOpsService {
       },
       items,
       total: items.length,
+      owners: distinct(actions.map((row) => row.owner)),
     };
   }
 
@@ -212,8 +222,12 @@ export class SafetyOpsService {
   audits(query: Record<string, string | undefined>) {
     const q = text(query.q);
     const sort = query.sort ?? 'overdue';
+    const now = today();
+    const month = Number(now.slice(5, 7));
+    const quarterStart = `${now.slice(0, 4)}-${String(month - ((month - 1) % 3)).padStart(2, '0')}-01`;
     let items = audits.filter((row) => {
       if (query.chip === 'open' && row.open < 1) return false;
+      if (query.range === 'quarter' && row.dateOn < quarterStart) return false;
       if (query.chip === 'overdue' && !row.overdue) return false;
       if (query.chip && ['CUSTOMER', 'REGULATORY', 'INTERNAL'].includes(query.chip) && row.type !== query.chip) return false;
       if (query.type && query.type !== 'ALL' && row.type !== query.type) return false;
@@ -228,19 +242,23 @@ export class SafetyOpsService {
       if (sort === 'findings') return b.open - a.open;
       return Number(b.overdue) - Number(a.overdue) || a.dateOn.localeCompare(b.dateOn);
     });
-    const summary = liveAudits
-      ? {
-          openFindings: audits.reduce((sum, row) => sum + row.open, 0),
-          overdue: audits.filter((row) => row.overdue).length,
-          closed: audits.filter((row) => row.status === 'CLOSED').length,
-          audits: audits.length,
-          linked: audits.filter((row) => row.items.some((item) => item.action)).length,
-        }
-      : { openFindings: 3, overdue: 1, closed: 7, audits: 4, linked: 1 };
+    const typeCount = (type: string) => audits.filter((row) => row.type === type).length;
+    const summary = {
+      openFindings: audits.reduce((sum, row) => sum + row.open, 0),
+      overdue: audits.filter((row) => row.overdue).length,
+      closed: audits.filter((row) => row.status === 'CLOSED').length,
+      audits: audits.length,
+      linked: audits.filter((row) => row.items.some((item) => item.action)).length,
+      openAudits: audits.filter((row) => row.open > 0).length,
+      internal: typeCount('INTERNAL'),
+      customer: typeCount('CUSTOMER'),
+      regulatory: typeCount('REGULATORY'),
+    };
     return {
       summary,
       items,
       total: items.length,
+      auditors: distinct(audits.map((row) => row.auditor)),
     };
   }
 
@@ -258,8 +276,11 @@ export class SafetyOpsService {
       if (query.chip === 'absences' && row.absences < 1) return false;
       if (query.chip === 'operator' && !row.requiredByOperator) return false;
       if (query.chip === 'packet' && !row.inPacket) return false;
-      if (query.topic && query.topic !== 'ALL' && !text(row.topic).includes(text(query.topic))) return false;
+      if (query.topic && query.topic !== 'ALL' && row.topic !== query.topic) return false;
       if (query.facilitator && query.facilitator !== 'ALL' && row.facilitator !== query.facilitator) return false;
+      if (query.location && row.location !== query.location) return false;
+      if (query.range === 'month' && !row.dateOn.startsWith(today().slice(0, 7))) return false;
+      if (query.sign === 'SCHEDULED' && row.status !== 'SCHEDULED') return false;
       if (query.sign && query.sign === 'MISSING' && !row.missing) return false;
       if (query.sign === 'ABSENT' && row.absences < 1) return false;
       if (query.sign === 'COMPLETE' && row.status !== 'COMPLETE') return false;
@@ -278,6 +299,9 @@ export class SafetyOpsService {
     return {
       summary: { meetings: talks.length, missingMeta: missing[0] ? `${missing[0].facilitator} · ${missing[0].date}` : '—', month: talks.filter((row) => row.dateOn.startsWith(today().slice(0, 7))).length, rate: expected ? Math.round((signed / expected) * 100) : 0, signed, expected, topics: new Set(talks.map((row) => row.topic)).size, missing: talks.filter((row) => row.missing).length, absences: talks.filter((row) => row.absences > 0).length, operator: talks.filter((row) => row.requiredByOperator).length, packet: talks.filter((row) => row.inPacket).length },
       items,
+      topics: distinct(talks.map((row) => row.topic)),
+      facilitators: distinct(talks.map((row) => row.facilitator)),
+      locations: distinct(talks.map((row) => row.location)),
     };
   }
 
@@ -377,6 +401,10 @@ export class SafetyOpsService {
         viewed: mine.filter((row) => row.viewed !== '—').length,
         acknowledged: mine.filter((row) => row.status === 'ACKNOWLEDGED').length,
         outstanding: mine.filter((row) => row.outstandingDays > 0).length,
+        // Counts for the chips, matched to each chip's filter above.
+        unsigned: mine.filter((row) => row.status === 'OUTSTANDING' || row.status === 'NOT VIEWED').length,
+        viewedOnly: mine.filter((row) => row.status === 'VIEWED').length,
+        notViewed: mine.filter((row) => row.status === 'NOT VIEWED').length,
       },
       items,
     };
@@ -531,7 +559,7 @@ export class SafetyOpsService {
       expiring: permits.filter((row) => row.expiring).length,
       hardGate: permits.filter(blocking).length,
     };
-    const distinct = (values: string[]) => [...new Set(values.filter((value) => value && value !== '—'))].sort();
+
     return { summary, items, total, customers: distinct(permits.map((row) => row.customer)), reviewers: distinct(permits.map((row) => row.reviewer)) };
   }
 
