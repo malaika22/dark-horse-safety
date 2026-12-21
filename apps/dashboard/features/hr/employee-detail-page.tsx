@@ -18,6 +18,7 @@ import {
   type HrPayCheck,
   type HrRestrictedFields,
 } from "@/lib/hr-api";
+import { ApiError } from "@dark-horse-safety/api-client";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import {
   useSetHeaderActions,
@@ -138,6 +139,8 @@ function Field({
 function RestrictedPanel({ employeeId }: { employeeId: string }) {
   const [state, setState] = React.useState<HrRestrictedFields | null>(null);
   const [busy, setBusy] = React.useState(false);
+  // Draft values while an admin edits; null when not editing.
+  const [draft, setDraft] = React.useState<Record<string, string> | null>(null);
 
   const load = React.useCallback(
     async (reveal: boolean) => {
@@ -157,11 +160,53 @@ function RestrictedPanel({ employeeId }: { employeeId: string }) {
     void load(false);
   }, [load]);
 
-  const action = state?.canReveal && state.available ? (
-    <DashboardToolbarButton disabled={busy} onClick={() => void load(!state.revealed)}>
-      {state.revealed ? "Hide" : "Reveal"}
-    </DashboardToolbarButton>
-  ) : null;
+  const editable = state?.fields.filter((field) => field.key) ?? [];
+  // Masked or empty values start blank; an untouched field is not sent.
+  const startValue = (field: HrRestrictedFields["fields"][number]) =>
+    field.masked || field.value === "—" ? "" : field.value;
+
+  const save = async () => {
+    if (!draft) return;
+    const changes: Record<string, string> = {};
+    for (const field of editable)
+      if (draft[field.key!] !== startValue(field)) changes[field.key!] = draft[field.key!].trim();
+    if (!Object.keys(changes).length) return setDraft(null);
+    setBusy(true);
+    try {
+      setState((await hrApi.updateEmployeeRestricted(employeeId, changes)).data);
+      setDraft(null);
+      toastSuccess("Restricted fields saved.");
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const action = !state?.canReveal || !state.available ? null : draft ? (
+    <div className="flex gap-2">
+      <DashboardToolbarButton disabled={busy} onClick={() => setDraft(null)}>
+        Cancel
+      </DashboardToolbarButton>
+      <DashboardToolbarButton disabled={busy} onClick={() => void save()}>
+        Save
+      </DashboardToolbarButton>
+    </div>
+  ) : (
+    <div className="flex gap-2">
+      {state.revealed && editable.length ? (
+        <DashboardToolbarButton
+          disabled={busy}
+          onClick={() => setDraft(Object.fromEntries(editable.map((field) => [field.key!, startValue(field)])))}
+        >
+          Edit
+        </DashboardToolbarButton>
+      ) : null}
+      <DashboardToolbarButton disabled={busy} onClick={() => void load(!state.revealed)}>
+        {state.revealed ? "Hide" : "Reveal"}
+      </DashboardToolbarButton>
+    </div>
+  );
 
   return (
     <SectionPanel icon={<LightningIcon />} title="Restricted (Encrypted)" meta={state?.revealed ? "REVEALED" : "MASKED"}>
@@ -172,9 +217,25 @@ function RestrictedPanel({ employeeId }: { employeeId: string }) {
       ) : (
         <div className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-3">
-            {state.fields.map((field) => (
-              <Field key={field.label} label={field.label} value={field.value} />
-            ))}
+            {state.fields.map((field) => {
+              const label = field.key && state.edited.includes(field.key) ? `${field.label} (Edited)` : field.label;
+              return draft && field.key ? (
+                <label key={field.label} className="block min-w-0">
+                  <span className="mb-1.5 block font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
+                    {label}
+                  </span>
+                  <input
+                    value={draft[field.key] ?? ""}
+                    placeholder={field.key === "ssn_last4" ? "Last 4 digits" : "Empty = delivered value"}
+                    maxLength={field.key === "ssn_last4" ? 4 : 200}
+                    onChange={(e) => setDraft({ ...draft, [field.key!]: e.target.value })}
+                    className="h-10 w-full rounded-lg border-[0.5px] border-[#3F3F46] bg-[#18181B] px-3 font-sans text-[12px] text-[#E4E4E7] outline-none focus:border-[#71717B]"
+                  />
+                </label>
+              ) : (
+                <Field key={field.label} label={label} value={field.value} />
+              );
+            })}
           </div>
           <div className="flex items-center justify-between gap-3">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">
@@ -332,6 +393,10 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
   const [error, setError] = React.useState<string | null>(null);
   const [detail, setDetail] = React.useState<HrEmployeeDetail | null>(null);
   const [payChecks, setPayChecks] = React.useState<HrPayCheck[]>([]);
+  // True when the API refused pay checks (non-admin login).
+  const [payChecksBlocked, setPayChecksBlocked] = React.useState(false);
+  const [payRevealed, setPayRevealed] = React.useState(false);
+  const [payBusy, setPayBusy] = React.useState(false);
   const [neighborIds, setNeighborIds] = React.useState<string[]>([]);
   const [offboardOpen, setOffboardOpen] = React.useState(false);
   const [terminateOpen, setTerminateOpen] = React.useState(false);
@@ -351,11 +416,17 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
           hrApi.getEmployee(employeeId),
           hrApi.listEmployees({ pageSize: 100, sort: "name", direction: "asc" }),
           // Pay checks are extra; the profile still loads if they fail.
-          hrApi.employeePayChecks(employeeId).catch(() => ({ data: [] as HrPayCheck[] })),
+          hrApi.employeePayChecks(employeeId).catch((err: unknown) => ({
+            data: [] as HrPayCheck[],
+            revealed: false,
+            blocked: err instanceof ApiError && err.status === 403,
+          })),
         ]);
         if (cancelled) return;
         setDetail(one.data);
         setPayChecks(checks.data);
+        setPayRevealed(false);
+        setPayChecksBlocked("blocked" in checks && checks.blocked);
         setNeighborIds(list.data.items.map((i) => i.id));
       } catch (err) {
         if (!cancelled) {
@@ -370,6 +441,19 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
       cancelled = true;
     };
   }, [employeeId, reloadKey]);
+
+  const togglePayReveal = async () => {
+    setPayBusy(true);
+    try {
+      const res = await hrApi.employeePayChecks(employeeId, !payRevealed);
+      setPayChecks(res.data);
+      setPayRevealed(res.revealed);
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setPayBusy(false);
+    }
+  };
 
   const printProfile = React.useCallback(() => {
     window.print();
@@ -726,16 +810,24 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                 <SectionPanel
                   icon={<LightningIcon />}
                   title="Pay Checks"
-                  meta={`${payChecks.length} Checks`}
+                  meta={payChecksBlocked ? "Admins Only" : `${payChecks.length} Checks`}
                 >
-                  {payChecks.length === 0 ? (
+                  {payChecksBlocked ? (
+                    <EmptyBlock label="Only admins can see pay checks." />
+                  ) : payChecks.length === 0 ? (
                     <EmptyBlock label="No pay checks on file." />
                   ) : (
+                    <>
+                    <div className="flex justify-end pb-2">
+                      <DashboardToolbarButton disabled={payBusy} onClick={() => void togglePayReveal()}>
+                        {payRevealed ? "Hide Pay Rate & Payment" : "Reveal Pay Rate & Payment"}
+                      </DashboardToolbarButton>
+                    </div>
                     <ul className="divide-y divide-[#18181B]">
                       {payChecks.slice(0, 12).map((pc) => (
                         <li
                           key={pc.id}
-                          className="flex items-center gap-3 py-3 first:pt-1 last:pb-1"
+                          className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3 first:pt-1 last:pb-1"
                         >
                           <span className="min-w-0 flex-1 truncate font-sans text-[13px] uppercase text-[#C8C8C8]">
                             {formatDateLabel(pc.checkDate)}, {pc.checkDate.slice(0, 4)}
@@ -746,9 +838,15 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                           <span className="w-24 shrink-0 text-right font-sans text-[13px] tabular-nums text-[#E4E4E7]">
                             {pc.gross.toLocaleString("en-US", { style: "currency", currency: "USD" })}
                           </span>
+                          {pc.payRates || pc.payment ? (
+                            <span className="basis-full font-sans text-[12px] uppercase text-[#71717B]">
+                              {[pc.payRates && `Rate ${pc.payRates}`, pc.payment && `Paid ${pc.payment}`].filter(Boolean).join(" · ")}
+                            </span>
+                          ) : null}
                         </li>
                       ))}
                     </ul>
+                    </>
                   )}
                 </SectionPanel>
 

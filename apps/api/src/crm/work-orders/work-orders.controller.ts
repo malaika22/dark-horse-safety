@@ -21,13 +21,22 @@ import {
   WorkOrderListQueryDto,
 } from './dto/work-order.dto';
 import { WorkOrdersService } from './work-orders.service';
+import { isAdmin } from '../../auth/guards/admin.guard';
+import {
+  CurrentUser,
+  type AuthUser,
+} from '../../common/decorators/current-user.decorator';
+import { PrismaService } from '../../prisma/prisma.service';
 
 @ApiTags('crm-work-orders')
 @ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('crm/work-orders')
 export class WorkOrdersController {
-  constructor(private readonly workOrders: WorkOrdersService) {}
+  constructor(
+    private readonly workOrders: WorkOrdersService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: 'List work orders (ops-enriched rows)' })
@@ -61,8 +70,12 @@ export class WorkOrdersController {
 
   @Get(':id/packet')
   @ApiOperation({ summary: 'Job packet detail aggregate' })
-  jobPacket(@Param('id') id: string) {
-    return this.workOrders.jobPacket(id);
+  async jobPacket(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    const packet = await this.workOrders.jobPacket(id);
+    // Gross pay is for admins only; hours stay visible.
+    if (packet.data.payrollSummary && !(await isAdmin(this.prisma, user.id)))
+      packet.data.payrollSummary.grossPay = null;
+    return packet;
   }
 
   @Get(':id/hours-by-pay-cycle')
@@ -132,7 +145,9 @@ export class WorkOrdersController {
   }
 
   @Patch(':id')
-  @ApiOperation({ summary: 'Update work order (complete / dispatch readiness)' })
+  @ApiOperation({
+    summary: 'Update work order (complete / dispatch readiness)',
+  })
   update(
     @Param('id') id: string,
     @Body()

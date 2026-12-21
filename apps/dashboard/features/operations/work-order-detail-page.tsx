@@ -307,7 +307,11 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                     />
                     <Row
                       label="Gross pay"
-                      value={`$${packet.payrollSummary.grossPay.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                      value={
+                        packet.payrollSummary.grossPay === null
+                          ? "Admins only"
+                          : `$${packet.payrollSummary.grossPay.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                      }
                     />
                   </dl>
                   <p className="mt-2 font-sans text-[11px] text-[#71717B]">
