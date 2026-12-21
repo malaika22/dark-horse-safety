@@ -421,6 +421,7 @@ export function TimeOffPage() {
           q: debouncedSearch || undefined,
           type: filters.type !== "ANY" ? filters.type : undefined,
           status: filters.status !== "ANY" ? filters.status : undefined,
+          coverage: filters.coverage !== "ANY" ? filters.coverage : undefined,
         });
         if (!cancelled) setCalendar(res.data);
       } catch (err) {

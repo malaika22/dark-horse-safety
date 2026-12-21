@@ -473,6 +473,7 @@ export const crmApi = {
         };
         customerDefaults: {
           id: string;
+          customerId: string;
           name: string;
           geofenceRadius: string;
           gpsRequired: boolean;
@@ -483,6 +484,7 @@ export const crmApi = {
         siteOverrides: {
           id: string;
           name: string;
+          customerId: string;
           customer: string;
           locationId: string | null;
           geofenceRadius: string;
@@ -495,6 +497,7 @@ export const crmApi = {
           id: string;
           locationId: string;
           label: string;
+          customerId: string;
           customer: string;
           latitude: number | null;
           longitude: number | null;

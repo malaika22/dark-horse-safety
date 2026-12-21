@@ -41,7 +41,31 @@ export class ContactsService {
     if (!query.includeArchived) and.push({ archivedAt: null });
     const status = parseCrmRecordStatus(query.status);
     if (status) and.push({ status });
-    if (query.assignedRepId) and.push({ assignedRepId: query.assignedRepId });
+    if (query.assignedRepId)
+      and.push({ assignedRepId: query.assignedRepId === 'unassigned' ? null : query.assignedRepId });
+    if (query.roleTitle)
+      and.push({ roleTitle: { equals: query.roleTitle, mode: 'insensitive' } });
+    if (query.isPrimary) and.push({ isPrimary: query.isPrimary === 'true' });
+    const noEmail: Prisma.ContactWhereInput = { OR: [{ email: null }, { email: '' }] };
+    if (query.hasEmail) and.push(query.hasEmail === 'true' ? { NOT: noEmail } : noEmail);
+    const noPhone: Prisma.ContactWhereInput = {
+      AND: [
+        { OR: [{ mobile: null }, { mobile: '' }] },
+        { OR: [{ officePhone: null }, { officePhone: '' }] },
+      ],
+    };
+    if (query.hasPhone) and.push(query.hasPhone === 'true' ? { NOT: noPhone } : noPhone);
+    if (query.lastActivityFrom || query.lastActivityTo) {
+      const range: Prisma.DateTimeNullableFilter = {};
+      if (query.lastActivityFrom) range.gte = new Date(`${query.lastActivityFrom}T00:00:00`);
+      if (query.lastActivityTo) range.lte = new Date(`${query.lastActivityTo}T23:59:59.999`);
+      // "Up to <date>" with no start also means never active ("No activity 90 days").
+      and.push(
+        query.lastActivityFrom
+          ? { lastActivityAt: range }
+          : { OR: [{ lastActivityAt: range }, { lastActivityAt: null }] },
+      );
+    }
     if (query.customerId) {
       and.push({
         OR: [

@@ -48,6 +48,7 @@ export type ComplianceDoc = {
 
 export type IncidentSummary = {
   open: number;
+  investigating: number;
   openMeta: string;
   nearMiss: number;
   nearMissMeta: string;
@@ -116,6 +117,7 @@ export type IncidentRecord = {
 
 export type BbsSummary = {
   thisWeek: number;
+  followUp: number;
   thisWeekMeta: string;
   safe: number;
   safeMeta: string;
@@ -211,7 +213,7 @@ export const safetyRecordsApi = {
     return api.post<ApiData<ComplianceDoc>>(`/safety/compliance-documents/${id}/resolve`, {});
   },
   incidents(params?: Record<string, string | undefined>) {
-    return api.get<ApiData<{ summary: IncidentSummary; items: IncidentRecord[]; total: number; drafts: number; employees: string[] }>>(
+    return api.get<ApiData<{ summary: IncidentSummary; items: IncidentRecord[]; total: number; drafts: number; employees: string[]; types?: string[]; locations?: string[] }>>(
       `/safety/incidents${q(params)}`,
     );
   },
@@ -305,7 +307,7 @@ export const safetyRecordsApi = {
     return api.get<ApiData<SafetyDashboard>>("/safety/dashboard");
   },
   actions(params?: Record<string, string | undefined>) {
-    return api.get<ApiData<{ summary: ActionSummary; items: CorrectiveAction[]; total: number }>>(`/safety/corrective-actions${q(params)}`);
+    return api.get<ApiData<{ summary: ActionSummary; items: CorrectiveAction[]; total: number; owners?: string[] }>>(`/safety/corrective-actions${q(params)}`);
   },
   action(id: string) {
     return api.get<ApiData<CorrectiveAction>>(`/safety/corrective-actions/${id}`);
@@ -329,7 +331,7 @@ export const safetyRecordsApi = {
     return api.post<ApiData<CorrectiveAction>>("/safety/corrective-actions", body);
   },
   audits(params?: Record<string, string | undefined>) {
-    return api.get<ApiData<{ summary: AuditSummary; items: AuditRecord[]; total: number }>>(`/safety/audits${q(params)}`);
+    return api.get<ApiData<{ summary: AuditSummary; items: AuditRecord[]; total: number; auditors?: string[] }>>(`/safety/audits${q(params)}`);
   },
   audit(id: string) {
     return api.get<ApiData<AuditRecord>>(`/safety/audits/${id}`);
@@ -374,7 +376,7 @@ export const safetyRecordsApi = {
     return api.post<ApiData<HubReport>>("/safety/reports-hub/custom", body);
   },
   talks(params?: Record<string, string | undefined>) {
-    return api.get<ApiData<{ summary: TalkSummary; items: ToolboxTalk[] }>>(`/safety/toolbox-talks${q(params)}`);
+    return api.get<ApiData<{ summary: TalkSummary; items: ToolboxTalk[]; topics?: string[]; facilitators?: string[]; locations?: string[] }>>(`/safety/toolbox-talks${q(params)}`);
   },
   talk(id: string) {
     return api.get<ApiData<ToolboxTalk>>(`/safety/toolbox-talks/${id}`);
@@ -529,6 +531,7 @@ export type OshaLog = {
   year: number;
   years: number[];
   items: OshaCase[];
+  locations?: string[];
   summary: {
     trir: number;
     dart: number;
@@ -617,7 +620,7 @@ export type AuditRecord = {
   photos?: Array<{ url: string; name: string; columnName?: string }>;
 };
 
-export type AuditSummary = { openFindings: number; overdue: number; closed: number; audits: number; linked: number };
+export type AuditSummary = { openFindings: number; overdue: number; closed: number; audits: number; linked: number; openAudits: number; internal: number; customer: number; regulatory: number };
 
 export type ToolboxTalk = {
   id: string;
@@ -656,7 +659,7 @@ export type AckLog = {
   policy: string;
   published: string;
   deadline: string;
-  summary: { sent: number; viewed: number; acknowledged: number; outstanding: number };
+  summary: { sent: number; viewed: number; acknowledged: number; outstanding: number; unsigned: number; viewedOnly: number; notViewed: number };
   items: Array<{ name: string; sent: string; viewed: string; acknowledged: string; outstandingDays: number; status: string }>;
 };
 

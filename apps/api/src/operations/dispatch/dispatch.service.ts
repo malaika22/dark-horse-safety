@@ -745,6 +745,12 @@ export class DispatchService {
       },
     };
     if (query.status) where.status = query.status;
+    if (query.crew?.trim()) {
+      where.employee = { crew: { equals: query.crew.trim(), mode: 'insensitive' } };
+    }
+    if (query.customerId?.trim()) {
+      where.workOrder = { customerId: query.customerId.trim() };
+    }
     if (query.from || query.to) {
       where.scheduledDate = {};
       if (query.from) where.scheduledDate.gte = parseDay(query.from)!;
@@ -1642,12 +1648,15 @@ export class DispatchService {
         where: { archivedAt: null, crew: { not: null } },
         distinct: ['crew'],
         select: { crew: true },
-        take: 50,
       }),
+      // Every customer that has dispatch rows, so the filter never hides a job on the board.
       this.prisma.customer.findMany({
-        where: { archivedAt: null },
+        where: {
+          workOrders: {
+            some: { dispatchAssignments: { some: { status: { not: DispatchAssignmentStatus.CANCELLED } } } },
+          },
+        },
         orderBy: { name: 'asc' },
-        take: 100,
         select: { id: true, name: true },
       }),
     ]);

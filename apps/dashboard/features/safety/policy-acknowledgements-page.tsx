@@ -37,7 +37,7 @@ export function PolicyAcknowledgementsPage() {
   useSetHeaderActions(
     <div className="flex gap-2">
       <DashboardExportMenu />
-      <DashboardToolbarButton variant="primary" onClick={() => params.id && safetyRecordsApi.remind(params.id).then((res) => setSent(res.data.sent)).catch((error) => toastApiError(error))}>Send reminder to all outstanding · {log?.summary.outstanding ?? 2}</DashboardToolbarButton>
+      <DashboardToolbarButton variant="primary" onClick={() => params.id && safetyRecordsApi.remind(params.id).then((res) => setSent(res.data.sent)).catch((error) => toastApiError(error))}>Send reminder to all outstanding · {log?.summary.outstanding ?? 0}</DashboardToolbarButton>
     </div>,
     [log, params.id],
   );
@@ -63,10 +63,10 @@ export function PolicyAcknowledgementsPage() {
       </div>
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
-          <DashboardStatCell icon="document" title="Sent" value={String(log.summary.sent)} meta="Jun 1 · all employees" />
-          <DashboardStatCell icon="time" title="Viewed" value={String(log.summary.viewed)} meta="K. Osei hasn't opened it" />
-          <DashboardStatCell icon="alert" title="Acknowledged" value={String(log.summary.acknowledged)} meta="82%" />
-          <DashboardStatCell icon="folder" title="Outstanding" value={String(log.summary.outstanding)} meta="5 days past deadline" />
+          <DashboardStatCell icon="document" title="Sent" value={String(log.summary.sent)} />
+          <DashboardStatCell icon="time" title="Viewed" value={String(log.summary.viewed)} />
+          <DashboardStatCell icon="alert" title="Acknowledged" value={String(log.summary.acknowledged)} meta={log.summary.sent ? `${Math.round((log.summary.acknowledged / log.summary.sent) * 100)}%` : undefined} />
+          <DashboardStatCell icon="folder" title="Outstanding" value={String(log.summary.outstanding)} />
         </DashboardStatRow>
       </DashboardStatGrid>
       <div className="flex flex-wrap items-center gap-2">
@@ -75,7 +75,7 @@ export function PolicyAcknowledgementsPage() {
         <div className="ml-auto"><DashboardSortMenu options={SORTS} field={sort} direction={direction} onFieldChange={setSort} onDirectionChange={setDirection} showDirectionInTrigger={false} /></div>
       </div>
       <div className="flex flex-wrap gap-2">
-        {[["", "All"], ["outstanding", "Outstanding · 2"], ["viewed", "Viewed, not signed · 1"], ["unopened", "Not viewed · 1"], ["acked", "Acknowledged · 9"]].map(([id, label]) => (
+        {[["", "All"], ["outstanding", `Outstanding · ${log.summary.unsigned}`], ["viewed", `Viewed, not signed · ${log.summary.viewedOnly}`], ["unopened", `Not viewed · ${log.summary.notViewed}`], ["acked", `Acknowledged · ${log.summary.acknowledged}`]].map(([id, label]) => (
           <button key={label} type="button" onClick={() => setChip(id)} className={`rounded-full px-3 py-1 text-[12px] uppercase ${chip === id ? "bg-white text-black" : "bg-[#18181B] text-[#E4E4E7]"}`}>{label}</button>
         ))}
       </div>
@@ -99,7 +99,7 @@ export function PolicyAcknowledgementsPage() {
       </div>
       <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setStatus("")}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => setOpen(false)}>Apply</DashboardToolbarButton></div>}>
         <DashboardSelectField label="Status" value={status} onChange={(event) => setStatus(event.target.value)} placeholder="ALL" hint="Acknowledged · viewed, not signed · not viewed." options={["ACKNOWLEDGED", "VIEWED", "NOT VIEWED", "OUTSTANDING"].map((value) => ({ value, label: value }))} />
-        <DashboardSelectField label="Crew" value="" onChange={() => undefined} placeholder="ALL" options={[{ value: "permian", label: "PERMIAN NORTH" }]} />
+
       </DashboardDrawer>
     </div>
   );

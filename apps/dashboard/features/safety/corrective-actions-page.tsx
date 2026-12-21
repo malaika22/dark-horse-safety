@@ -69,12 +69,13 @@ export function CorrectiveActionsPage() {
   const [view, setView] = React.useState("");
   const [open, setOpen] = React.useState(false);
   const [newOpen, setNewOpen] = React.useState(false);
-  const [draft, setDraft] = React.useState({ source: "", status: "", owner: "", verify: "" });
+  const [draft, setDraft] = React.useState({ source: "", status: "", owner: "", due: "", verify: "" });
   const [applied, setApplied] = React.useState(draft);
+  const [owners, setOwners] = React.useState<string[]>([]);
 
   const load = React.useCallback(() => {
-    safetyRecordsApi.actions({ q, sort, chip, view, source: applied.source, status: applied.status, owner: applied.owner, verify: applied.verify })
-      .then((res) => { setItems(res.data.items); setSummary(res.data.summary); })
+    safetyRecordsApi.actions({ q, sort, chip, view, source: applied.source, status: applied.status, owner: applied.owner, due: applied.due, verify: applied.verify })
+      .then((res) => { setItems(res.data.items); setSummary(res.data.summary); setOwners(res.data.owners ?? []); })
       .catch((error) => toastApiError(error));
   }, [q, sort, chip, view, applied]);
 
@@ -125,8 +126,8 @@ export function CorrectiveActionsPage() {
           <DashboardStatRow columns={4}>
             <DashboardStatCell icon="lightning" title="Open" value={String(summary.open)} meta={`${summary.pending} pending closure`} />
             <DashboardStatCell icon="time" title="Due this week" value={String(summary.week)} meta={summary.weekMeta} />
-            <DashboardStatCell icon="alert" title="Overdue" value={String(summary.overdue)} meta={`${summary.overdueMeta} · 2 days past due`} valueClassName="text-[#D45B5B]" />
-            <DashboardStatCell icon="document" title="Closed · Q2" value={String(summary.closed)} meta={summary.closedMeta} />
+            <DashboardStatCell icon="alert" title="Overdue" value={String(summary.overdue)} meta={summary.overdueMeta} valueClassName="text-[#D45B5B]" />
+            <DashboardStatCell icon="document" title="Closed" value={String(summary.closed)} meta={summary.closedMeta} />
           </DashboardStatRow>
         </DashboardStatGrid>
       ) : null}
@@ -149,7 +150,7 @@ export function CorrectiveActionsPage() {
       </div>
       {summary && summary.overdue > 0 && !view ? (
         <div className="flex items-center justify-between rounded-lg border-[0.5px] border-[#6B3030] bg-[#3A1C1C] px-4 py-3 text-xs uppercase text-[#F3C7C7]">
-          <span>{summary.overdue} corrective action is overdue — {summary.overdueMeta} · 2 days past due</span>
+          <span>{summary.overdue} corrective action is overdue — {summary.overdueMeta}</span>
           <button type="button" onClick={() => router.push(`/safety/corrective-actions/${summary.overdueMeta}`)}>Open {summary.overdueMeta}</button>
         </div>
       ) : null}
@@ -157,18 +158,18 @@ export function CorrectiveActionsPage() {
         <div className="rounded-lg border-[0.5px] border-[#18181B] px-6 py-16 text-center">
           <p className="text-sm uppercase text-white">No open corrective actions</p>
           <p className="mt-2 text-[12px] uppercase text-[#71717B]">New ones appear here from incidents, at-risk BBS cards, failed inspections, audits and customers</p>
-          <DashboardToolbarButton className="mt-4" onClick={() => setView("closed")}>View closed · {summary?.closed ?? 9}</DashboardToolbarButton>
+          <DashboardToolbarButton className="mt-4" onClick={() => setView("closed")}>View closed · {summary?.closed ?? 0}</DashboardToolbarButton>
         </div>
       ) : (
         <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => router.push(`/safety/corrective-actions/${row.id}`)} rowHref={(row) => `/safety/corrective-actions/${row.id}`} />
       )}
-      <p className="text-[12px] uppercase text-[#71717B]">Showing {items.length} open · {summary?.closed ?? 9} closed this quarter hidden by the open view</p>
-      <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setDraft({ source: "", status: "", owner: "", verify: "" })}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => { setApplied(draft); setOpen(false); }}>Apply</DashboardToolbarButton></div>}>
+      <p className="text-[12px] uppercase text-[#71717B]">Showing {items.length} open · {summary?.closed ?? 0} closed hidden by the open view</p>
+      <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setDraft({ source: "", status: "", owner: "", due: "", verify: "" })}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => { setApplied(draft); setOpen(false); }}>Apply</DashboardToolbarButton></div>}>
         <div className="space-y-3">
-          <DashboardSelectField label="Source" value={draft.source} onChange={(event) => setDraft({ ...draft, source: event.target.value })} placeholder="ALL" hint="Incident · BBS · inspection · audit · customer." options={["INCIDENT", "BBS", "INSPECTION", "AUDIT", "CUSTOMER"].map((value) => ({ value, label: value }))} />
-          <DashboardSelectField label="Status" value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value })} placeholder="ALL" hint="Open · overdue · pending closure · closed." options={["OPEN", "OVERDUE", "PENDING CLOSURE", "CLOSED"].map((value) => ({ value, label: value }))} />
-          <DashboardSelectField label="Owner" value={draft.owner} onChange={(event) => setDraft({ ...draft, owner: event.target.value })} placeholder="ALL" options={["C. HOLLIS", "D. REED", "S. NGUYEN"].map((value) => ({ value, label: value }))} />
-          <DashboardSelectField label="Due date" value="" onChange={() => undefined} placeholder="ALL" options={[{ value: "week", label: "THIS WEEK" }]} />
+          <DashboardSelectField label="Source" value={draft.source} onChange={(event) => setDraft({ ...draft, source: event.target.value })} placeholder="ALL" hint="Incident · BBS · inspection · audit · customer · internal." options={SOURCES.map((value) => ({ value, label: value }))} />
+          <DashboardSelectField label="Status" value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value })} placeholder="ALL" hint="Open · overdue · pending closure · closed · recorded." options={["OPEN", "OVERDUE", "PENDING CLOSURE", "CLOSED", "RECORDED"].map((value) => ({ value, label: value }))} />
+          <DashboardSelectField label="Owner" value={draft.owner} onChange={(event) => setDraft({ ...draft, owner: event.target.value })} placeholder="ALL" options={owners.map((value) => ({ value, label: value }))} />
+          <DashboardSelectField label="Due date" value={draft.due} onChange={(event) => setDraft({ ...draft, due: event.target.value })} placeholder="ALL" options={[{ value: "week", label: "THIS WEEK" }]} />
           <DashboardSelectField label="Needs verification" value={draft.verify} onChange={(event) => setDraft({ ...draft, verify: event.target.value })} placeholder="ALL" hint="Completed but not verified by a second person." options={[{ value: "yes", label: "NEEDS VERIFICATION" }]} />
         </div>
       </DashboardDrawer>

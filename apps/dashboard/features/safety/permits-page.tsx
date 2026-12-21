@@ -86,7 +86,6 @@ export function PermitsPage() {
   const chips = [
     ["pending", `Pending · ${summary?.pending ?? 0}`],
     ["hard-gate", `Hard-gate blocking · ${summary?.hardGate ?? 0}`],
-    ["expiring", `Expiring within 24h · ${summary?.expiring ?? 0}`],
     ["rejected", `Rejected · ${summary?.rejected ?? 0}`],
   ];
 
@@ -122,7 +121,7 @@ export function PermitsPage() {
       >
         <div className="space-y-3">
           <DashboardSelectField label="Type" value={type} onChange={(event) => setType(event.target.value)} options={[{ value: "JSA", label: "JSA" }, { value: "PTW", label: "PTW" }]} />
-          <DashboardSelectField label="Status" value={status} onChange={(event) => setStatus(event.target.value)} options={["IN QUEUE", "HARD-GATE", "PENDING", "APPROVED", "EXTEND", "REJECTED"].map((value) => ({ value, label: value }))} />
+          <DashboardSelectField label="Status" value={status} onChange={(event) => setStatus(event.target.value)} options={["IN QUEUE", "PENDING", "APPROVED", "NOT APPLICABLE", "REJECTED"].map((value) => ({ value, label: value }))} />
           <DashboardSelectField label="Customer" value={customer} onChange={(event) => setCustomer(event.target.value)} options={choices.customers.map((value) => ({ value, label: value }))} />
           <DashboardSelectField label="Reviewer" value={reviewer} onChange={(event) => setReviewer(event.target.value)} options={choices.reviewers.map((value) => ({ value, label: value }))} />
         </div>

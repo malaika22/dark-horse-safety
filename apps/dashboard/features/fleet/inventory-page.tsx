@@ -77,12 +77,12 @@ export function InventoryPage() {
   const filtered = lines.filter((line) => {
     const blob = `${line.item} ${line.sku} ${line.place}`.toLowerCase();
     if (q.trim() && !blob.includes(q.trim().toLowerCase())) return false;
-    if (status && line.status !== status) return false;
     if (place && line.place !== place) return false;
     return true;
   });
 
-  const grouped: Line[] =
+  // Status filters the grouped rows so it matches the badge shown on each row.
+  const grouped: Line[] = (
     view === "location"
       ? filtered.map((line) => ({ ...line, locations: 1 }))
       : Object.values(
@@ -105,7 +105,8 @@ export function InventoryPage() {
               current.status === "CRITICAL" ? "danger" : current.status === "LOW" ? "warning" : "success";
             return acc;
           }, {}),
-        );
+        )
+  ).filter((row) => !status || row.status === status);
 
   grouped.sort((a, b) => {
     const dir = sortDirection === "asc" ? 1 : -1;

@@ -350,8 +350,8 @@ export function PricingRulesPage() {
   } = useCrmSavedViews("PRICING_RULES");
 
   const { lookups, customers } = useCrmLookups({ includeLocations: false });
-  const serviceOptions = lookupOptions(lookups, "serviceItems");
-  const rateTypeOptions = lookupOptions(lookups, "rateTypes");
+  const serviceOptions = lookupOptions(lookups, "serviceItemsInUse");
+  const rateTypeOptions = lookupOptions(lookups, "rateTypesInUse");
   const statusOptions = lookupOptions(lookups, "pricingStatuses");
 
   const extraParams = React.useMemo(() => {

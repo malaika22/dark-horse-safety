@@ -94,6 +94,14 @@ function shortTechName(firstName: string, lastName: string, displayName?: string
   return `${f.charAt(0)}. ${l}`.toUpperCase();
 }
 
+const MISSING_CLOCK_OUT: Prisma.TimeEntryWhereInput = {
+  OR: [
+    { status: TimeEntryStatus.MISSING_CO },
+    { clockOut: null },
+    { clockOut: '' },
+  ],
+};
+
 @Injectable()
 export class TimeEntriesService {
   constructor(private readonly prisma: PrismaService) {}
@@ -127,7 +135,9 @@ export class TimeEntriesService {
         MISSINGCO: TimeEntryStatus.MISSING_CO,
         LOCKED: TimeEntryStatus.LOCKED,
       };
-      if (map[s]) and.push({ status: map[s] });
+      // Missing C.O means the same as the Missing Clock-Out toggle: imported entries stay APPROVED with no clock-out.
+      if (map[s] === TimeEntryStatus.MISSING_CO) and.push(MISSING_CLOCK_OUT);
+      else if (map[s]) and.push({ status: map[s] });
     }
 
     if (query.technicianId && query.technicianId !== 'ANY') {
@@ -157,13 +167,7 @@ export class TimeEntriesService {
     }
 
     if (query.missingClockOut === 'true' || query.missingClockOut === '1') {
-      and.push({
-        OR: [
-          { status: TimeEntryStatus.MISSING_CO },
-          { clockOut: null },
-          { clockOut: '' },
-        ],
-      });
+      and.push(MISSING_CLOCK_OUT);
     }
 
     if (query.billable === 'BILLABLE') and.push({ billable: true });
@@ -310,7 +314,7 @@ export class TimeEntriesService {
         where: { ...base, status: TimeEntryStatus.PENDING },
       }),
       this.prisma.timeEntry.count({
-        where: { ...base, status: TimeEntryStatus.MISSING_CO },
+        where: { ...base, ...MISSING_CLOCK_OUT },
       }),
       this.prisma.timeEntry.count({
         where: { ...base, status: TimeEntryStatus.APPROVED },
@@ -360,8 +364,9 @@ export class TimeEntriesService {
   }
 
   async filterOptions() {
+    // Everyone with a live entry, and nobody else, so every row's technician can be picked.
     const techs = await this.prisma.employee.findMany({
-      where: { archivedAt: null },
+      where: { archivedAt: null, timeEntryRecords: { some: { archivedAt: null } } },
       orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
       select: {
         id: true,
@@ -370,7 +375,6 @@ export class TimeEntriesService {
         lastName: true,
         displayName: true,
       },
-      take: 200,
     });
 
     return {

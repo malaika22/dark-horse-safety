@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   DashboardDataTable,
   DashboardFilterTabs,
+  DashboardPagination,
   DashboardPanelTitle,
   DashboardStatCell,
   DashboardStatGrid,
@@ -30,7 +31,7 @@ import {
   CertificateRecordModal,
 } from "@/features/hr/training-modals";
 
-type KindFilter = "ALL" | "BBS" | "FIT_TEST" | "SSE";
+type KindFilter = "ALL" | "GENERAL" | "BBS" | "FIT_TEST" | "SSE";
 
 const EMPTY_DASH: HrTrainingDashboard = {
   kpis: {
@@ -217,6 +218,10 @@ export function TrainingPage() {
   const router = useRouter();
   const [dash, setDash] = React.useState<HrTrainingDashboard>(EMPTY_DASH);
   const [kind, setKind] = React.useState<KindFilter>("ALL");
+  const [records, setRecords] = React.useState<HrTrainingRecord[]>([]);
+  const [page, setPage] = React.useState(1);
+  const [pageSize, setPageSize] = React.useState(25);
+  const [total, setTotal] = React.useState(0);
   const [loading, setLoading] = React.useState(true);
   const [reloadKey, setReloadKey] = React.useState(0);
   const [assignOpen, setAssignOpen] = React.useState(false);
@@ -242,6 +247,29 @@ export function TrainingPage() {
       cancelled = true;
     };
   }, [reloadKey]);
+
+  // The dashboard only carries the 50 newest records, so the table pages the full list server-side by kind.
+  React.useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await hrApi.listTrainingRecords({
+          kind: kind === "ALL" ? undefined : kind,
+          page,
+          pageSize,
+        });
+        if (!cancelled) {
+          setRecords(res.data.items ?? []);
+          setTotal(res.data.total ?? 0);
+        }
+      } catch (err) {
+        toastApiError(err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [kind, page, pageSize, reloadKey]);
 
   const openNew = React.useCallback(() => {
     router.push("/hr/training/new");
@@ -280,11 +308,6 @@ export function TrainingPage() {
     </div>,
     [openNew, exportCompliance],
   );
-
-  const records = React.useMemo(() => {
-    if (kind === "ALL") return dash.records;
-    return dash.records.filter((r) => r.kind === kind);
-  }, [dash.records, kind]);
 
   const columns = React.useMemo<DashboardDataTableColumn<HrTrainingRecord>[]>(
     () => [
@@ -414,12 +437,16 @@ export function TrainingPage() {
               <DashboardFilterTabs
                 tabs={[
                   { id: "ALL", label: "All" },
+                  { id: "GENERAL", label: "General" },
                   { id: "BBS", label: "BBS" },
                   { id: "FIT_TEST", label: "Fit Test" },
                   { id: "SSE", label: "SSE" },
                 ]}
                 value={kind}
-                onChange={(id) => setKind(id as KindFilter)}
+                onChange={(id) => {
+                  setKind(id as KindFilter);
+                  setPage(1);
+                }}
                 className="w-auto shrink-0"
               />
             }
@@ -431,6 +458,16 @@ export function TrainingPage() {
           getRowId={(r) => r.id}
           emptyMessage="No training records"
           embedded
+        />
+        <DashboardPagination
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setPage(1);
+          }}
         />
       </section>
 

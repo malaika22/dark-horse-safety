@@ -690,9 +690,8 @@ export type AccessAuditPage = {
     failed: number;
     permission: number;
     user: number;
-    login: number;
-    failedAll: number;
-    system: number;
+    auth: number;
+    data: number;
   };
   actors: string[];
   page: number;

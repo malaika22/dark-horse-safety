@@ -20,7 +20,8 @@ const STATUS_OPTIONS = [
   { value: "SYNCING", label: "Syncing" },
   { value: "QUEUED", label: "Queued" },
   { value: "ITEM_FAILED", label: "Item failed" },
-  { value: "OFFLINE", label: "Offline" },
+  // OFFLINE rows show "SIGNED OUT", "NO SYNC 24H" or "OFFLINE" in the Status column.
+  { value: "OFFLINE", label: "Offline / signed out / no sync 24h" },
 ];
 
 const SORTS = [
@@ -336,8 +337,8 @@ export function MobileSyncPage() {
 
       {filterOpen ? (
         <Drawer title="Filters" onClose={() => setFilterOpen(false)}>
-          <FilterSelect label="Status" hint="Up to date · syncing · queued · item failed · offline." value={draft.status} options={STATUS_OPTIONS} onChange={(status) => setDraft({ ...draft, status })} />
-          <FilterSelect label="Crew" value={draft.crew} options={[{ value: "ALL", label: "All" }, ...(data?.crews ?? []).map((crew) => ({ value: crew, label: crew }))]} onChange={(crew) => setDraft({ ...draft, crew })} />
+          <FilterSelect label="Status" hint="Up to date · syncing · queued · item failed · offline / signed out / no sync 24h." value={draft.status} options={STATUS_OPTIONS} onChange={(status) => setDraft({ ...draft, status })} />
+          {data?.crews.length ? <FilterSelect label="Crew" value={draft.crew} options={[{ value: "ALL", label: "All" }, ...data.crews.map((crew) => ({ value: crew, label: crew }))]} onChange={(crew) => setDraft({ ...draft, crew })} /> : null}
           <FilterSelect label="App version" hint="Latest · outdated." value={draft.version} options={[{ value: "ALL", label: "All" }, { value: "LATEST", label: "Latest" }, { value: "OUTDATED", label: "Outdated" }]} onChange={(version) => setDraft({ ...draft, version })} />
           <div className="mt-auto flex justify-end gap-2 pt-8">
             <button type="button" onClick={() => setFilterOpen(false)} className="rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 text-[12px] uppercase text-[#E4E4E7]">Close</button>

@@ -152,15 +152,20 @@ export class WorkOrdersService {
     private readonly codes: CodeGeneratorService,
   ) {}
 
-  private where(query: WorkOrderListQueryDto): Prisma.WorkOrderWhereInput {
-    const and: Prisma.WorkOrderWhereInput[] = [{ archivedAt: null }];
-    if (query.customerId) and.push({ customerId: query.customerId });
-    if (query.locationId) and.push({ locationId: query.locationId });
-    if (query.quoteId) and.push({ quoteId: query.quoteId });
+  private async where(query: WorkOrderListQueryDto): Promise<Prisma.WorkOrderWhereInput> {
     const statuses = (query.status ?? '')
       .split(',')
       .map((value) => parseCrmRecordStatus(value.trim()))
       .filter((value): value is CrmRecordStatus => Boolean(value));
+    // Cancelling archives the row, so the Cancelled filter has to look past archivedAt.
+    const and: Prisma.WorkOrderWhereInput[] = [
+      statuses.includes(CrmRecordStatus.ARCHIVED)
+        ? { OR: [{ archivedAt: null }, { status: CrmRecordStatus.ARCHIVED }] }
+        : { archivedAt: null },
+    ];
+    if (query.customerId) and.push({ customerId: query.customerId });
+    if (query.locationId) and.push({ locationId: query.locationId });
+    if (query.quoteId) and.push({ quoteId: query.quoteId });
     if (statuses.length === 1) and.push({ status: statuses[0] });
     if (statuses.length > 1) and.push({ status: { in: statuses } });
     const dates = (query.dates ?? '').split(',').map((value) => value.trim()).filter(Boolean);
@@ -172,18 +177,41 @@ export class WorkOrdersService {
       if (dates.includes('TODAY')) dateOr.push({ serviceDate: { gte: start, lt: end } });
       if (dates.includes('THIS WEEK')) dateOr.push({ serviceDate: { gte: start, lt: weekEnd } });
       if (dates.includes('FUTURE')) dateOr.push({ serviceDate: { gte: end } });
-      if (dates.includes('MULTI-DAY')) dateOr.push({ AND: [{ scheduledStart: { not: null } }, { scheduledEnd: { not: null } }] });
+      // Same rule as the Multi-Day KPI: dispatched on more than one distinct day.
+      if (dates.includes('MULTI-DAY')) {
+        const multi = await this.prisma.$queryRaw<Array<{ id: string }>>`
+          SELECT "workOrderId" AS id FROM "DispatchAssignment"
+          WHERE status <> 'CANCELLED' GROUP BY 1 HAVING count(DISTINCT "scheduledDate") > 1`;
+        dateOr.push({ id: { in: multi.map((r) => r.id) } });
+      }
       if (dates.includes('ROLLED OVER')) dateOr.push({ serviceDate: { lt: start }, status: { not: CrmRecordStatus.COMPLETE } });
       if (dateOr.length) and.push({ OR: dateOr });
     }
     const exceptions = (query.exceptions ?? '').split(',').map((value) => value.trim()).filter(Boolean);
     if (exceptions.length) {
       const exceptionOr: Prisma.WorkOrderWhereInput[] = [];
-      if (exceptions.includes('MISSING ST')) exceptionOr.push({ salesTickets: { none: {} } });
-      if (exceptions.includes('MISSING FORMS')) exceptionOr.push({ formsCompletedAt: null });
-      if (exceptions.includes('UNDERBILLED')) exceptionOr.push({ salesTickets: { some: { status: SalesTicketStatus.UNDER_REVIEW } } });
-      if (exceptions.includes('OVERBILLED')) exceptionOr.push({ salesTickets: { some: { status: SalesTicketStatus.ADJUSTED } } });
-      if (exceptions.includes('UNASSIGNED')) exceptionOr.push({ assignedRepId: null });
+      if (exceptions.includes('MISSING ST')) exceptionOr.push({ salesTickets: { none: { archivedAt: null } } });
+      if (exceptions.includes('MISSING FORMS')) {
+        // Matches the Docs column: closed handoff jobs count filed forms (filedCounts), the rest use formsCompletedAt.
+        // shortcut: ids of closed jobs with nothing filed go in an IN list; move to a SQL view if it gets slow.
+        const noneFiled = await this.prisma.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM "WorkOrder"
+          WHERE "archivedAt" IS NULL AND status = 'COMPLETE' AND "formsCompletedAt" IS NULL
+            AND id NOT IN (SELECT "workOrderId" FROM "SafetyFormSubmission" WHERE status <> 'DRAFT' AND "workOrderId" IS NOT NULL)
+            AND code NOT IN (SELECT payload->>'wo_number' FROM "HandoffRecord"
+              WHERE dataset IN ('air_report', 'equipment_inspection') AND payload->>'wo_number' IS NOT NULL)`;
+        exceptionOr.push({
+          formsCompletedAt: null,
+          OR: [
+            { status: { not: CrmRecordStatus.COMPLETE } },
+            { closeoutReviews: { some: {} } },
+            { id: { in: noneFiled.map((r) => r.id) } },
+          ],
+        });
+      }
+      if (exceptions.includes('UNDERBILLED')) exceptionOr.push({ salesTickets: { some: { archivedAt: null, status: SalesTicketStatus.UNDER_REVIEW } } });
+      // Same source as the Assigned Tech column: no live dispatch.
+      if (exceptions.includes('UNASSIGNED')) exceptionOr.push({ dispatchAssignments: { none: { status: { not: DispatchAssignmentStatus.CANCELLED } } } });
       if (exceptions.includes('TIME PENDING')) exceptionOr.push({ closeoutReviews: { some: { status: CloseoutStatus.PENDING } } });
       if (exceptions.includes('WO MISMATCH')) exceptionOr.push({ formCorrectionRequests: { some: {} } });
       if (exceptionOr.length) and.push({ OR: exceptionOr });
@@ -390,16 +418,19 @@ export class WorkOrdersService {
 
   async list(query: WorkOrderListQueryDto) {
     const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize);
-    const where = this.where(query);
+    const where = await this.where(query);
     const [total, items] = await this.prisma.$transaction([
       this.prisma.workOrder.count({ where }),
       this.prisma.workOrder.findMany({
         where,
         skip,
         take,
-        orderBy: orderByFrom(query.sort, query.direction, SORT_MAP, {
-          createdAt: 'desc',
-        }),
+        orderBy:
+          query.sort === 'customer'
+            ? { customer: { name: query.direction === 'asc' ? 'asc' : 'desc' } }
+            : orderByFrom(query.sort, query.direction, SORT_MAP, {
+                createdAt: 'desc',
+              }),
         include: {
           customer: { select: { id: true, name: true, code: true } },
           location: {

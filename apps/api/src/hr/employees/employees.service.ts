@@ -617,7 +617,7 @@ export class EmployeesService {
       and.push({ status: status as EmployeeStatus });
     }
     if (query.role?.trim() && query.role.toUpperCase() !== 'ANY') {
-      and.push({ roleTitle: containsCi(query.role.trim()) });
+      and.push({ roleTitle: { equals: query.role.trim(), mode: 'insensitive' } });
     }
     if (query.crew?.trim() && query.crew.toUpperCase() !== 'ANY') {
       and.push({ crew: { equals: query.crew.trim(), mode: 'insensitive' } });
@@ -656,21 +656,27 @@ export class EmployeesService {
     }
     if (query.hasOpenTimeEdit === 'true') and.push({ hasOpenTimeEdit: true });
     if (query.missingBbs === 'true') and.push({ missingBbs: true });
-    if (query.onLeave === 'true') and.push({ onLeave: true });
+    // Off on a day = an approved time-off request that covers it (the onLeave flag is never set).
+    const offOn = (day: Date): Prisma.EmployeeWhereInput => ({
+      timeOffRequests: {
+        some: { archivedAt: null, status: 'APPROVED', startDate: { lte: day }, endDate: { gte: day } },
+      },
+    });
+    const today = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
+    if (query.onLeave === 'true') and.push(offOn(today));
 
     const days = Number(query.certExpiringWithinDays);
     if (Number.isFinite(days) && days > 0) {
       and.push({
-        OR: [
-          { certExpiringTone: { equals: 'warning', mode: 'insensitive' } },
-          { certExpiringTone: { equals: 'error', mode: 'insensitive' } },
-          { certExpiringLabel: containsCi('DAY') },
-        ],
+        trainingRecords: {
+          some: { expiryAt: { gte: today, lte: new Date(today.getTime() + days * 86_400_000) } },
+        },
       });
     }
 
-    if (query.availableOnDate?.trim()) {
-      and.push({ onLeave: false, status: { not: EmployeeStatus.OFFLINE } });
+    const availableOn = new Date(`${query.availableOnDate?.trim()}T00:00:00.000Z`);
+    if (query.availableOnDate?.trim() && !Number.isNaN(availableOn.getTime())) {
+      and.push({ status: { not: EmployeeStatus.OFFLINE }, NOT: offOn(availableOn) });
     }
 
     return { AND: and };
@@ -1509,34 +1515,36 @@ export class EmployeesService {
   }
 
   async filterOptions() {
+    // Same rows the list shows: EXT- trainees are never listed, so their values would match nothing.
+    const listed = { archivedAt: null, NOT: { code: { startsWith: 'EXT-' } } };
     const [roles, crews, trucks, certs, supervisors] = await Promise.all([
       this.prisma.employee.findMany({
-        where: { archivedAt: null },
+        where: listed,
         distinct: ['roleTitle'],
         select: { roleTitle: true },
-        take: 100,
+        orderBy: { roleTitle: 'asc' },
       }),
       this.prisma.employee.findMany({
-        where: { archivedAt: null, crew: { not: null } },
+        where: { ...listed, crew: { not: null } },
         distinct: ['crew'],
         select: { crew: true },
-        take: 50,
+        orderBy: { crew: 'asc' },
       }),
       this.prisma.employee.findMany({
-        where: { archivedAt: null, assignedTruck: { not: null } },
+        where: { ...listed, assignedTruck: { not: null } },
         distinct: ['assignedTruck'],
         select: { assignedTruck: true },
-        take: 100,
+        orderBy: { assignedTruck: 'asc' },
       }),
       this.prisma.employee.findMany({
-        where: { archivedAt: null, certificationHeld: { not: null } },
+        where: { ...listed, certificationHeld: { not: null } },
         distinct: ['certificationHeld'],
         select: { certificationHeld: true },
-        take: 50,
+        orderBy: { certificationHeld: 'asc' },
       }),
       this.prisma.employee.findMany({
         where: {
-          archivedAt: null,
+          ...listed,
           OR: [
             { roleTitle: { contains: 'Supervisor', mode: 'insensitive' } },
             { reports: { some: {} } },
@@ -1549,7 +1557,6 @@ export class EmployeesService {
           code: true,
           displayName: true,
         },
-        take: 50,
       }),
     ]);
 

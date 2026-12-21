@@ -616,14 +616,12 @@ export class InspectionsService {
     const { page, pageSize } = parsePage(query.page, query.pageSize);
     const dir = query.direction === 'asc' ? 'asc' : 'desc';
     const q = query.q?.trim();
-    const dueRange = dateRangeWhere(query.from, query.to);
+    const dateRange = dateRangeWhere(query.from, query.to);
     const where: Prisma.FleetInspectionWhereInput = {
       archivedAt: null,
       ...(query.status ? { status: query.status } : {}),
       ...(query.result ? { result: query.result } : {}),
-      ...(query.type?.trim()
-        ? { type: { contains: query.type.trim(), mode: 'insensitive' } }
-        : {}),
+      ...(query.type?.trim() ? { type: query.type.trim() } : {}),
       ...(query.asset?.trim()
         ? {
             OR: [
@@ -661,7 +659,19 @@ export class InspectionsService {
       ...(query.payrollBlocking != null
         ? { payrollBlocking: query.payrollBlocking }
         : {}),
-      ...(dueRange ? { dueAt: dueRange } : {}),
+      // Matches the Date column: inspectedAt, falling back to dueAt when not yet inspected.
+      ...(dateRange
+        ? {
+            AND: [
+              {
+                OR: [
+                  { inspectedAt: dateRange },
+                  { inspectedAt: null, dueAt: dateRange },
+                ],
+              },
+            ],
+          }
+        : {}),
       ...(q
         ? {
             OR: [
@@ -696,34 +706,29 @@ export class InspectionsService {
   async kpi() {
     await this.ensureSeed();
     const where = { archivedAt: null, parentInspectionId: null };
-    const [groups, nextDue] = await Promise.all([
+    const [groups, typeGroups] = await Promise.all([
       this.prisma.fleetInspection.groupBy({
         by: ['status'],
         where,
         _count: { _all: true },
       }),
-      this.prisma.fleetInspection.findFirst({
-        where: { ...where, dueAt: { gte: new Date() } },
-        orderBy: { dueAt: 'asc' },
-        select: { parentTruck: true, assetLabel: true, type: true, dueAt: true },
+      this.prisma.fleetInspection.groupBy({
+        by: ['type'],
+        where: { archivedAt: null, type: { not: null } },
+        orderBy: { type: 'asc' },
       }),
     ]);
     const countOf = (status: FleetInspectionStatus) =>
       groups.find((row) => row.status === status)?._count._all ?? 0;
-    const complete = countOf('COMPLETE') + countOf('REVIEWED');
+    const complete = countOf('COMPLETE');
     const needsReview = countOf('NEEDS_REVIEW');
-    const expired = countOf('EXPIRED');
     const missing = countOf('MISSING');
     const rowCount = groups.reduce((sum, row) => sum + row._count._all, 0);
     const total = Math.max(rowCount, 1);
-    const nextDueHint = nextDue
-      ? asciiSafe(
-          `${nextDue.parentTruck ?? nextDue.assetLabel} ${nextDue.type ?? 'INSPECTION'} - ${fmtShortDate(nextDue.dueAt)}`,
-        )
-      : null;
 
     return {
       data: {
+        types: typeGroups.map((row) => row.type as string),
         cells: [
           {
             title: 'Complete',
@@ -737,12 +742,7 @@ export class InspectionsService {
             meta: 'FLAGS RAISED',
             filterKey: 'NEEDS_REVIEW',
           },
-          {
-            title: 'Expired',
-            value: String(expired),
-            meta: expired === 0 ? 'NONE OVERDUE' : 'PAST DUE',
-            filterKey: 'EXPIRED',
-          },
+
           {
             title: 'Missing',
             value: String(missing),
@@ -751,13 +751,6 @@ export class InspectionsService {
           },
         ],
         emptyHints: {
-          EXPIRED: {
-            title: 'NO EXPIRED INSPECTIONS',
-            subtitle: nextDueHint
-              ? `EVERY ASSET IS INSPECTION-CURRENT. NEXT DUE: ${nextDueHint}.`
-              : 'EVERY ASSET IS INSPECTION-CURRENT.',
-            actionLabel: 'VIEW ALL INSPECTIONS',
-          },
           MISSING: {
             title: 'NO MISSING INSPECTIONS',
             subtitle: 'ALL REQUIRED INSPECTIONS HAVE BEEN SUBMITTED.',

@@ -24,13 +24,17 @@ import { useUrlSearch } from "@/lib/use-url-search";
 type Tab = "TRUCKS" | "LOCATIONS" | "ALL";
 
 const FILTERS = [
-  { id: "NEEDS_REVIEW", label: "Needs review" },
+  { id: "READY", label: "Ready" },
+  { id: "NEEDS_REVIEW", label: "Need review" },
   { id: "REPAIRS", label: "Has open repairs" },
   { id: "CALIB", label: "Expired calib" },
   { id: "BAY", label: "In repair bay" },
+  { id: "ACTIVE", label: "Active" },
+  { id: "AT_CAPACITY", label: "At capacity" },
 ] as const;
 
 function matches(card: FleetPlaceCard, filter: string) {
+  if (filter === "READY" || filter === "ACTIVE" || filter === "AT_CAPACITY") return card.status === filter;
   if (filter === "NEEDS_REVIEW") return card.status === "NEED_REVIEW";
   if (filter === "REPAIRS") return card.repairs > 0;
   if (filter === "CALIB") return card.calibExpired > 0;

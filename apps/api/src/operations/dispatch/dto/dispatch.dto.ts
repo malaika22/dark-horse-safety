@@ -170,6 +170,14 @@ export class DispatchAcceptanceQueryDto {
   q?: string;
 
   @IsOptional()
+  @IsString()
+  crew?: string;
+
+  @IsOptional()
+  @IsString()
+  customerId?: string;
+
+  @IsOptional()
   @IsEnum(DispatchAssignmentStatus)
   status?: DispatchAssignmentStatus;
 

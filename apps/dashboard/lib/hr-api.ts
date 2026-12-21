@@ -908,6 +908,7 @@ export const hrApi = {
     month?: number;
     status?: string;
     type?: string;
+    coverage?: string;
     q?: string;
   }) =>
     api.get<ApiData<HrTimeOffCalendar>>(

@@ -298,6 +298,7 @@ export const fleetApi = {
       ApiData<{
         cells: FleetKpiCell[];
         emptyHints?: Record<string, FleetEmptyHint>;
+        types?: string[];
       }>
     >(`/fleet/inspections/kpi`),
 

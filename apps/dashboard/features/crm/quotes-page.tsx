@@ -122,6 +122,17 @@ const DEFAULT_FILTERS: QuoteFilters = {
   hasPo: false,
 };
 
+/** What removing each chip resets. */
+const CHIP_RESET: Record<string, Partial<QuoteFilters>> = {
+  status: { status: "" },
+  customer: { customer: "" },
+  rep: { rep: "" },
+  value: { valueMin: "", valueMax: "" },
+  created: { createdMin: "", createdMax: "" },
+  expires: { expiresMin: "", expiresMax: "" },
+  hasPo: { hasPo: false },
+};
+
 /* ─── sort ──────────────────────────────────────────────────── */
 
 
@@ -222,17 +233,17 @@ function QuotesFiltersDrawer({
     </div>
   );
 
-  const RangePair = ({ minKey, maxKey }: { minKey: keyof QuoteFilters; maxKey: keyof QuoteFilters }) => (
+  const RangePair = ({ minKey, maxKey, type = "text" }: { minKey: keyof QuoteFilters; maxKey: keyof QuoteFilters; type?: string }) => (
     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
       <input
-        type="text"
+        type={type}
         value={value[minKey] as string}
         onChange={(e) => range(minKey, maxKey, e.target.value, value[maxKey] as string)}
         className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none sm:w-[72px] sm:flex-none"
       />
       <span className="text-[#E4E4E7]" aria-hidden>-</span>
       <input
-        type="text"
+        type={type}
         value={value[maxKey] as string}
         onChange={(e) => range(minKey, maxKey, value[minKey] as string, e.target.value)}
         className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none sm:w-[72px] sm:flex-none"
@@ -270,10 +281,10 @@ function QuotesFiltersDrawer({
             <RangePair minKey="valueMin" maxKey="valueMax" />
           </Row>
           <Row label="Created">
-            <RangePair minKey="createdMin" maxKey="createdMax" />
+            <RangePair minKey="createdMin" maxKey="createdMax" type="date" />
           </Row>
           <Row label="Expires">
-            <RangePair minKey="expiresMin" maxKey="expiresMax" />
+            <RangePair minKey="expiresMin" maxKey="expiresMax" type="date" />
           </Row>
           <div className="flex items-center justify-between gap-3">
             <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
@@ -389,7 +400,12 @@ export function QuotesPage() {
     deleteView,
   } = useCrmSavedViews("QUOTES");
 
-  const { lookups, customers, reps } = useCrmLookups({ includeLocations: false });
+  const { lookups, customers, reps: repUsers } = useCrmLookups({ includeLocations: false });
+  // Every quote today has no owner, so "Unassigned" is the one owner value the data holds.
+  const reps = React.useMemo(
+    () => [{ value: "unassigned", label: "Unassigned" }, ...repUsers],
+    [repUsers],
+  );
   const statusOptions = lookupOptions(lookups, "quoteStatuses");
   const lookupJobTypes = lookupOptions(lookups, "jobTypes");
 
@@ -1046,14 +1062,10 @@ export function QuotesPage() {
               <DashboardFilterChips
                 chips={chips}
                 onRemove={(id) => {
-                  setChips((prev) => {
-                    const next = prev.filter((c) => c.id !== id);
-                    if (next.length === 0) {
-                      setAppliedFilters(DEFAULT_FILTERS);
-                      setDraftFilters(DEFAULT_FILTERS);
-                    }
-                    return next;
-                  });
+                  setChips((prev) => prev.filter((c) => c.id !== id));
+                  const next = { ...appliedFilters, ...CHIP_RESET[id] };
+                  setAppliedFilters(next);
+                  setDraftFilters(next);
                 }}
                 onClearAll={() => {
                   setChips(DEFAULT_CHIPS);

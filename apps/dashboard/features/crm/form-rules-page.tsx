@@ -49,6 +49,7 @@ type FormRuleFilters = {
   jobType: string;
   hardGate: boolean;
   payrollBlocking: boolean;
+  status: string;
 };
 
 const DEFAULT_FILTERS: FormRuleFilters = {
@@ -57,6 +58,7 @@ const DEFAULT_FILTERS: FormRuleFilters = {
   jobType: "",
   hardGate: false,
   payrollBlocking: false,
+  status: "",
 };
 
 function FilterCheckMarkIcon({ className }: { className?: string }) {
@@ -176,6 +178,7 @@ function FormRulesFiltersDrawer({
   customerOptions,
   formOptions,
   jobTypeOptions,
+  statusOptions,
 }: {
   open: boolean;
   onClose: () => void;
@@ -186,6 +189,7 @@ function FormRulesFiltersDrawer({
   customerOptions: { value: string; label: string }[];
   formOptions: { value: string; label: string }[];
   jobTypeOptions: { value: string; label: string }[];
+  statusOptions: { value: string; label: string }[];
 }) {
   function patch(p: Partial<FormRuleFilters>) {
     onChange({ ...value, ...p });
@@ -233,6 +237,12 @@ function FormRulesFiltersDrawer({
             value={value.jobType}
             options={jobTypeOptions}
             onChange={(v) => patch({ jobType: v })}
+          />
+          <FilterSelectRow
+            label="Status"
+            value={value.status}
+            options={statusOptions}
+            onChange={(v) => patch({ status: v })}
           />
           <FilterToggleRow
             label="Hard Gate"
@@ -325,6 +335,7 @@ export function FormRulesPage() {
   const { lookups, customers } = useCrmLookups({ includeLocations: false });
   const formOptions = lookupOptions(lookups, "formTemplates");
   const jobTypeOptions = lookupOptions(lookups, "jobTypes");
+  const statusOptions = lookupOptions(lookups, "formRuleStatuses");
 
   const extraParams = React.useMemo(() => {
     if (!filtersApplied) return undefined;
@@ -333,6 +344,8 @@ export function FormRulesPage() {
     if (appliedFilters.form) params.formTemplate = appliedFilters.form;
     if (appliedFilters.jobType) params.jobType = appliedFilters.jobType;
     if (appliedFilters.hardGate) params.hardGate = true;
+    if (appliedFilters.payrollBlocking) params.blocksToggle = true;
+    if (appliedFilters.status) params.status = appliedFilters.status;
     return Object.keys(params).length ? params : undefined;
   }, [appliedFilters, filtersApplied]);
 
@@ -997,6 +1010,7 @@ export function FormRulesPage() {
         customerOptions={customers}
         formOptions={formOptions}
         jobTypeOptions={jobTypeOptions}
+        statusOptions={statusOptions}
       />
 
       <DashboardSaveViewsModal

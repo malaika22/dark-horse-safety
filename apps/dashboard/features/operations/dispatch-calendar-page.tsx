@@ -196,6 +196,8 @@ export function DispatchCalendarPage() {
           const listRes = await operationsApi.dispatchAcceptance({
             from,
             to,
+            crew: crew || undefined,
+            customerId: customerId || undefined,
             q: q || undefined,
             pageSize: 50,
           });
@@ -548,18 +550,20 @@ export function DispatchCalendarPage() {
                 placeholder="Search WO, customer, location…"
               />
             </div>
-            <select
-              className="h-8 rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] px-2 font-sans text-[12px] uppercase text-[#E4E4E7]"
-              value={crew}
-              onChange={(e) => setCrew(e.target.value)}
-            >
-              <option value="">Filter Crew</option>
-              {(options?.crews ?? []).map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
+            {options?.crews.length ? (
+              <select
+                className="h-8 rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] px-2 font-sans text-[12px] uppercase text-[#E4E4E7]"
+                value={crew}
+                onChange={(e) => setCrew(e.target.value)}
+              >
+                <option value="">Filter Crew</option>
+                {options.crews.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            ) : null}
             <select
               className="h-8 rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] px-2 font-sans text-[12px] uppercase text-[#E4E4E7]"
               value={customerId}

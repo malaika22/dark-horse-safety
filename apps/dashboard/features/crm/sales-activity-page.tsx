@@ -341,13 +341,15 @@ function SalesFiltersDrawer({
             placeholder="All Types"
             onChange={(v) => patch({ type: v })}
           />
-          <FilterSelectRow
-            label="Rep"
-            value={value.repId}
-            options={repOptions}
-            placeholder="All Reps"
-            onChange={(v) => patch({ repId: v })}
-          />
+          {repOptions.length > 0 ? (
+            <FilterSelectRow
+              label="Rep"
+              value={value.repId}
+              options={repOptions}
+              placeholder="All Reps"
+              onChange={(v) => patch({ repId: v })}
+            />
+          ) : null}
           <FilterSelectRow
             label="Customer"
             value={value.customerId}

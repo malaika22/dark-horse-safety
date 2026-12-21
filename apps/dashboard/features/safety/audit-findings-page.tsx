@@ -41,12 +41,13 @@ export function AuditFindingsPage() {
   const [direction, setDirection] = React.useState<DashboardSortDirection>("asc");
   const [chip, setChip] = React.useState("");
   const [open, setOpen] = React.useState(false);
-  const [draft, setDraft] = React.useState({ type: "", status: "", auditor: "" });
+  const [draft, setDraft] = React.useState({ type: "", status: "", auditor: "", range: "" });
   const [applied, setApplied] = React.useState(draft);
+  const [auditors, setAuditors] = React.useState<string[]>([]);
 
   const load = React.useCallback(() => {
-    safetyRecordsApi.audits({ q, sort, chip, type: applied.type, status: applied.status, auditor: applied.auditor })
-      .then((res) => { setItems(res.data.items); setSummary(res.data.summary); })
+    safetyRecordsApi.audits({ q, sort, chip, type: applied.type, status: applied.status, auditor: applied.auditor, range: applied.range })
+      .then((res) => { setItems(res.data.items); setSummary(res.data.summary); setAuditors(res.data.auditors ?? []); })
       .catch((error) => toastApiError(error));
   }, [q, sort, chip, applied]);
   React.useEffect(() => { load(); }, [load]);
@@ -88,15 +89,15 @@ export function AuditFindingsPage() {
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
-      <p className="font-sans text-[13px] uppercase text-[#71717B]">Open findings {summary?.openFindings ?? 0} · overdue {summary?.overdue ?? 0} · closed this quarter {summary?.closed ?? 0}</p>
+      <p className="font-sans text-[13px] uppercase text-[#71717B]">Open findings {summary?.openFindings ?? 0} · overdue {summary?.overdue ?? 0} · closed audits {summary?.closed ?? 0}</p>
       {summary ? (
         <DashboardStatGrid>
           <DashboardStatRow columns={5}>
-            <DashboardStatCell icon="document" title="Open findings" value={String(summary.openFindings)} meta="Across 2 audits" />
-            <DashboardStatCell icon="time" title="Overdue" value={String(summary.overdue)} meta="OSHA site visit · Jun 3" />
-            <DashboardStatCell icon="folder" title="Closed · Q2" value={String(summary.closed)} meta="Across 3 audits" />
-            <DashboardStatCell icon="lightning" title="Audits · Q2" value={String(summary.audits)} meta="2 internal · 2 external" />
-            <DashboardStatCell icon="document" title="Linked CAs" value={String(summary.linked)} meta="CA-2044 open" />
+            <DashboardStatCell icon="document" title="Open findings" value={String(summary.openFindings)} meta={`Across ${summary.openAudits} audits`} />
+            <DashboardStatCell icon="time" title="Overdue" value={String(summary.overdue)} />
+            <DashboardStatCell icon="folder" title="Closed" value={String(summary.closed)} meta="Audits" />
+            <DashboardStatCell icon="lightning" title="Audits" value={String(summary.audits)} meta={`${summary.internal} internal · ${summary.audits - summary.internal} external`} />
+            <DashboardStatCell icon="document" title="Linked CAs" value={String(summary.linked)} />
           </DashboardStatRow>
         </DashboardStatGrid>
       ) : null}
@@ -109,18 +110,18 @@ export function AuditFindingsPage() {
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
-        {[["", "All"], ["open", "Open · 2"], ["overdue", "Overdue · 1"], ["CUSTOMER", "Customer · 1"], ["REGULATORY", "Regulatory · 1"]].map(([id, label]) => (
+        {[["", "All"], ["open", `Open · ${summary?.openAudits ?? 0}`], ["INTERNAL", `Internal · ${summary?.internal ?? 0}`], ["CUSTOMER", `Customer · ${summary?.customer ?? 0}`], ["REGULATORY", `Regulatory · ${summary?.regulatory ?? 0}`]].map(([id, label]) => (
           <button key={label} type="button" onClick={() => setChip(id)} className={`rounded-full px-3 py-1 text-[12px] uppercase ${chip === id ? "bg-white text-black" : "bg-[#18181B] text-[#E4E4E7]"}`}>{label}</button>
         ))}
       </div>
       <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => router.push("/safety/audits/" + encodeURIComponent(row.id))} rowHref={(row) => "/safety/audits/" + encodeURIComponent(row.id)} />
-      <p className="text-[12px] uppercase text-[#71717B]">Findings · {items.reduce((sum, row) => sum + row.findings, 0)} total · {summary?.openFindings ?? 0} open · {summary?.closed ?? 0} closed this quarter</p>
-      <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setDraft({ type: "", status: "", auditor: "" })}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => { setApplied(draft); setOpen(false); }}>Apply</DashboardToolbarButton></div>}>
+      <p className="text-[12px] uppercase text-[#71717B]">Findings · {items.reduce((sum, row) => sum + row.findings, 0)} total · {summary?.openFindings ?? 0} open · {summary?.closed ?? 0} closed audits</p>
+      <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setDraft({ type: "", status: "", auditor: "", range: "" })}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => { setApplied(draft); setOpen(false); }}>Apply</DashboardToolbarButton></div>}>
         <div className="space-y-3">
-          <DashboardSelectField label="Type" value={draft.type} onChange={(event) => setDraft({ ...draft, type: event.target.value })} placeholder="ALL" hint="Internal · customer · regulatory." options={["INTERNAL", "CUSTOMER", "REGULATORY"].map((value) => ({ value, label: value }))} />
-          <DashboardSelectField label="Status" value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value })} placeholder="ALL" hint="Open · overdue · closed." options={["OPEN", "OVERDUE", "CLOSED"].map((value) => ({ value, label: value }))} />
-          <DashboardSelectField label="Auditor" value={draft.auditor} onChange={(event) => setDraft({ ...draft, auditor: event.target.value })} placeholder="ALL" options={["OSHA", "C. RUIZ", "J. ALVAREZ"].map((value) => ({ value, label: value }))} />
-          <DashboardSelectField label="Date range" value="" onChange={() => undefined} placeholder="ALL" options={[{ value: "q2", label: "THIS QUARTER" }]} />
+          <DashboardSelectField label="Type" value={draft.type} onChange={(event) => setDraft({ ...draft, type: event.target.value })} placeholder="ALL" hint="Internal · customer · regulatory · third party." options={["INTERNAL", "CUSTOMER", "REGULATORY", "THIRD PARTY"].map((value) => ({ value, label: value }))} />
+          <DashboardSelectField label="Status" value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value })} placeholder="ALL" hint="Open · closed." options={["OPEN", "CLOSED"].map((value) => ({ value, label: value }))} />
+          <DashboardSelectField label="Auditor" value={draft.auditor} onChange={(event) => setDraft({ ...draft, auditor: event.target.value })} placeholder="ALL" options={auditors.map((value) => ({ value, label: value }))} />
+          <DashboardSelectField label="Date range" value={draft.range} onChange={(event) => setDraft({ ...draft, range: event.target.value })} placeholder="ALL" options={[{ value: "quarter", label: "THIS QUARTER" }]} />
         </div>
       </DashboardDrawer>
     </div>

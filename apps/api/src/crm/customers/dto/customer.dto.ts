@@ -27,8 +27,9 @@ export class CustomerListQueryDto extends ListQueryDto {
   @IsString()
   status?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Rep id, or "unassigned"' })
   @IsOptional()
+  @ValidateIf((o: { assignedRepId?: string }) => o.assignedRepId !== 'unassigned')
   @IsUUID()
   assignedRepId?: string;
 
@@ -36,6 +37,36 @@ export class CustomerListQueryDto extends ListQueryDto {
   @IsOptional()
   @IsString()
   industry?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  customerType?: string;
+
+  @ApiPropertyOptional({ enum: ['current', 'expiring', 'expired', 'none'] })
+  @IsOptional()
+  @IsIn(['current', 'expiring', 'expired', 'none'])
+  msaStatus?: string;
+
+  @ApiPropertyOptional({ enum: ['yes'] })
+  @IsOptional()
+  @IsIn(['yes'])
+  hasOpenJobs?: string;
+
+  @ApiPropertyOptional({ enum: ['yes', 'no'] })
+  @IsOptional()
+  @IsIn(['yes', 'no'])
+  hasPricing?: string;
+
+  @ApiPropertyOptional({ enum: ['yes', 'no'] })
+  @IsOptional()
+  @IsIn(['yes', 'no'])
+  hasRequirements?: string;
+
+  @ApiPropertyOptional({ enum: ['yes', 'no'] })
+  @IsOptional()
+  @IsIn(['yes', 'no'])
+  hasRouteRules?: string;
 
   @ApiPropertyOptional({ description: 'Include archived records' })
   @IsOptional()

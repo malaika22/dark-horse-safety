@@ -112,9 +112,8 @@ export function AccessAuditPage() {
         {[
           { id: "PERMISSION", label: `Permission changes · ${summary?.permission ?? 0}` },
           { id: "USER", label: `User changes · ${summary?.user ?? 0}` },
-          { id: "LOGIN", label: `Logins · ${summary?.login ?? 0}` },
-          { id: "FAILED", label: `Failed · ${summary?.failedAll ?? 0}` },
-          { id: "SYSTEM", label: `System · ${summary?.system ?? 0}` },
+          { id: "AUTH", label: `Auth · ${summary?.auth ?? 0}` },
+          { id: "DATA", label: `Data access · ${summary?.data ?? 0}` },
           { id: "ALL", label: "All" },
         ].map((item) => (
           <button key={item.id} type="button" onClick={() => { setPage(1); setChip(item.id); }} className={cn("rounded-full border-[0.5px] px-3 py-1 font-sans text-[12px] uppercase", chip === item.id ? "border-white text-white" : "border-[#27272A] text-[#71717B]")}>
@@ -146,8 +145,7 @@ export function AccessAuditPage() {
               <p className="font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">Filters</p>
               <button type="button" onClick={() => setFilterOpen(false)} className="text-[#E4E4E7]">×</button>
             </div>
-            <Select label="Type" hint="Permission · user · auth · system." value={draft.type} options={["ALL", "PERMISSION", "USER", "AUTH", "SYSTEM"]} onChange={(type) => setDraft({ ...draft, type })} />
-            <Select label="Result" hint="Success · failed." value={draft.result} options={["ALL", "SUCCESS", "FAILED"]} onChange={(result) => setDraft({ ...draft, result })} />
+            <Select label="Type" hint="Permission · user · auth · data." value={draft.type} options={["ALL", "PERMISSION", "USER", "AUTH", "DATA"]} onChange={(type) => setDraft({ ...draft, type })} />
             <Select label="Severity" hint="Info · warn." value={draft.severity} options={["ALL", "INFO", "WARN"]} onChange={(severity) => setDraft({ ...draft, severity })} />
             <Select label="Actor" value={draft.actor} options={["ALL", ...(data?.actors ?? [])]} onChange={(actor) => setDraft({ ...draft, actor })} />
             <Select label="Date range" value={draft.range} options={["ALL", "TODAY", "WEEK"]} onChange={(range) => setDraft({ ...draft, range })} />

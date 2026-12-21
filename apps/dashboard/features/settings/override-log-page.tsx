@@ -44,7 +44,8 @@ export function OverrideLogPage() {
   const selected = items.find((row) => row.id === selectedId) ?? null;
   const columns: DashboardDataTableColumn<RuleOverride>[] = [
     { id: "when", header: "When", width: "150px", cell: (row) => row.whenLabel },
-    { id: "rule", header: "Rule / domain", width: "200px", cell: (row) => row.ruleDomain },
+    // The Domain filter matches `domain`, so show it here too.
+    { id: "rule", header: "Rule / domain", width: "200px", cell: (row) => <>{row.ruleDomain}<span className="block text-[#71717B]">{row.domain}</span></> },
     { id: "record", header: "Record", width: "180px", cell: (row) => row.record },
     { id: "change", header: "Change", width: "240px", cell: (row) => row.change },
     { id: "by", header: "Approved by", width: "160px", cell: (row) => row.approvedBy },
