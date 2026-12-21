@@ -72,6 +72,7 @@ export class OpsCockpitService {
       gpsFlags,
       dRows,
       blockedAssignments,
+      historicRate,
     ] = await Promise.all([
       this.prisma.workOrder.count({ where: inCycle }),
       this.prisma.workOrder.count({
@@ -106,7 +107,10 @@ export class OpsCockpitService {
         where: { ...inCycle, closeoutReviews: { some: { purchaseOrders: { equals: Prisma.DbNull } } } },
       }),
       this.prisma.timeEntry.count({ where: { workDate: today, clockIn: { not: null }, clockOut: null } }),
-      this.prisma.employee.count({ where: { status: { not: EmployeeStatus.OFFLINE } } }),
+      // Same crew definition as the HR dashboard: imported EXT- contact records are not crew.
+      this.prisma.employee.count({
+        where: { status: { not: EmployeeStatus.OFFLINE }, NOT: { code: { startsWith: 'EXT-' } } },
+      }),
       this.prisma.onCallAssignment.count({ where: { date: today, employeeId: { not: null } } }),
       this.prisma.fieldDevice.findMany({
         select: { technician: true, truck: true, status: true, failed: true, queued: true, attention: true, lastSyncLabel: true, statusLabel: true, platform: true, connectivity: true, sessionLabel: true },
@@ -132,6 +136,10 @@ export class OpsCockpitService {
         distinct: ['employeeId'],
         select: { employee: { select: { firstName: true, lastName: true } } },
       }),
+      this.prisma.salesTicket.aggregate({
+        _sum: { submittedHours: true, submittedValue: true },
+        where: { status: { in: billedStatuses } },
+      }),
     ]);
 
     // ---- pay cycle lock bar
@@ -144,7 +152,15 @@ export class OpsCockpitService {
     const workedHours = num(workedAgg._sum.hours);
     const billedHours = billedTickets.reduce((a, t) => a + num(t.submittedHours), 0);
     const billedValue = billedTickets.reduce((a, t) => a + num(t.adjustedValue ?? t.submittedValue), 0);
-    const rate = billedHours > 0 ? billedValue / billedHours : 0;
+    // $/hour from this cycle's billed tickets; early in a cycle nothing is billed yet,
+    // so fall back to the all-time billed rate instead of valuing the hours at $0.
+    const historicHours = num(historicRate._sum.submittedHours);
+    const rate =
+      billedHours > 0
+        ? billedValue / billedHours
+        : historicHours > 0
+          ? num(historicRate._sum.submittedValue) / historicHours
+          : 0;
     const unbilledHours = Math.max(0, workedHours - billedHours);
     const workedValue = workedHours * rate;
 

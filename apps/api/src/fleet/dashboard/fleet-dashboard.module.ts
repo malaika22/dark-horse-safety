@@ -5,6 +5,7 @@ import { CalibrationModule } from '../calibration/calibration.module';
 import { CustomerOwnedModule } from '../customer-owned/customer-owned.module';
 import { InspectionsModule } from '../inspections/inspections.module';
 import { RepairRequestsModule } from '../repair-requests/repair-requests.module';
+import { TrucksModule } from '../trucks/trucks.module';
 import { FleetDashboardController } from './fleet-dashboard.controller';
 import { FleetDashboardService } from './fleet-dashboard.service';
 
@@ -16,6 +17,7 @@ import { FleetDashboardService } from './fleet-dashboard.service';
     CalibrationModule,
     InspectionsModule,
     CustomerOwnedModule,
+    TrucksModule,
   ],
   controllers: [FleetDashboardController],
   providers: [FleetDashboardService],
