@@ -1,0 +1,468 @@
+/**
+ * Handoff v8.7: fills the app tables from the v8 supplement rows (supp_*, loaded by load-supplement.cjs) and the
+ * v8.7 seed fields in data/handoff/v8_fields.json.gz (scripts/extract-v8-fields.cjs). Runs at startup after load-supplement.cjs and skips itself once these steps are loaded.
+ * Every step adds only missing rows, or changes only values the handoff owns, so running it again changes nothing.
+ * Not loaded: sales_reps (no logins for legacy reps), off_cycle_runs (kept as supp rows), card numbers (restricted).
+ *
+ *   node scripts/load-handoff-v8.cjs
+ */
+const fs = require('fs');
+const path = require('path');
+const zlib = require('zlib');
+const crypto = require('crypto');
+const { PrismaClient } = require('@prisma/client');
+
+// Bump when a step is added or changed, so it runs once more on a database that already has these steps.
+const STEPS = 'customer_merges,contact_merges,expenses,sales_activity,eod,pay_cycles,purchase_orders,yards,extras,locations,emergency,calibration,invoiced_total,work_orders';
+const SEEDS = path.join(__dirname, '..', 'data', 'handoff', 'seeds');
+
+const readSeed = (name) => JSON.parse(fs.readFileSync(path.join(SEEDS, name), 'utf8'));
+// The seed fields these steps need, from scripts/extract-v8-fields.cjs: parsing the full seeds here would need ~430 MB.
+const FIELDS = path.join(SEEDS, '..', 'v8_fields.json.gz');
+let fields;
+const v8Fields = () => (fields ??= JSON.parse(zlib.gunzipSync(fs.readFileSync(FIELDS)).toString('utf8')));
+const slug = (value) => crypto.createHash('sha1').update(String(value).toLowerCase()).digest('hex').slice(0, 12);
+const text = (v) => (v === null || v === undefined ? '' : String(v).trim());
+
+/** Same rule as the other loaders: UTF8 keeps text as sent (minus NUL); WIN1252 drops what it can't store. */
+let latin1Only = false;
+function storable(value) {
+  if (typeof value === 'string') return latin1Only ? value.replace(/[^\u0000-\u00FF]/g, '') : value.replace(/\u0000/g, '');
+  if (Array.isArray(value)) return value.map(storable);
+  if (value && typeof value === 'object' && !(value instanceof Date)) {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, storable(item)]));
+  }
+  return value;
+}
+
+/** JSON with sorted keys, to compare a stored jsonb value with a new one. */
+function canonical(value) {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (value && typeof value === 'object') return `{${Object.keys(value).sort().map((k) => `${JSON.stringify(k)}:${canonical(value[k])}`).join(',')}}`;
+  return JSON.stringify(value ?? null);
+}
+
+/** UPDATE many rows by id in batches: values go in as text arrays and are cast per column. */
+async function updateById(prisma, table, rows, columns) {
+  const names = Object.keys(columns);
+  let changed = 0;
+  for (let i = 0; i < rows.length; i += 500) {
+    const chunk = rows.slice(i, i + 500);
+    const params = [chunk.map((r) => r.id), ...names.map((c) => chunk.map((r) => (r[c] == null ? null : String(r[c]))))];
+    changed += await prisma.$executeRawUnsafe(
+      `UPDATE "${table}" t SET ${names.map((c, n) => `"${c}" = v.c${n}::${columns[c]}`).join(', ')}, "updatedAt" = now()
+       FROM unnest(${params.map((_, n) => `$${n + 1}::text[]`).join(', ')}) AS v(id, ${names.map((_, n) => `c${n}`).join(', ')})
+       WHERE t.id = v.id`,
+      ...params,
+    );
+  }
+  return changed;
+}
+
+// SQL for "the customer with this NetSuite id": its code first (work orders use the internal id), then netsuiteId.
+const customerOf = (expr) => `COALESCE((SELECT c.id FROM "Customer" c WHERE c.code = ${expr}),
+  (SELECT min(c.id) FROM "Customer" c WHERE c."netsuiteId" = ${expr}))`;
+
+async function foreignKeys(prisma, table) {
+  return prisma.$queryRawUnsafe(`
+    SELECT c.conrelid::regclass::text AS t, a.attname::text AS col
+    FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
+    WHERE c.contype = 'f' AND c.confrelid = '"${table}"'::regclass`);
+}
+async function refsTo(tx, refs, id) {
+  let n = 0;
+  for (const { t, col } of refs) {
+    const [{ count }] = await tx.$queryRawUnsafe(`SELECT count(*)::int AS count FROM ${t} WHERE "${col}" = $1`, id);
+    n += count;
+  }
+  return n;
+}
+
+/**
+ * Points every row that references the source record at the target, fills the target's empty fields, then archives
+ * the source. One transaction per merge; it rolls back unless nothing references the source afterwards. Contact /
+ * customer links the target already has are dropped instead of duplicated. Returns the rows moved.
+ */
+async function merge(prisma, table, refs, srcId, dstId, fill, ...fillParams) {
+  return prisma.$transaction(async (tx) => {
+    const before = await refsTo(tx, refs, srcId);
+    const other = table === 'Customer' ? 'contactId' : 'customerId';
+    if (fill) await tx.$executeRawUnsafe(fill, srcId, dstId, ...fillParams);
+    for (const { t, col } of refs) {
+      if (t === '"ContactCustomer"') {
+        await tx.$executeRawUnsafe(`UPDATE "ContactCustomer" l SET "${col}" = $2 WHERE l."${col}" = $1
+          AND NOT EXISTS (SELECT 1 FROM "ContactCustomer" d WHERE d."${col}" = $2 AND d."${other}" = l."${other}")`, srcId, dstId);
+        await tx.$executeRawUnsafe(`DELETE FROM "ContactCustomer" WHERE "${col}" = $1`, srcId);
+      } else if (t === `"${table}"`) {
+        await tx.$executeRawUnsafe(`UPDATE ${t} SET "${col}" = $2 WHERE "${col}" = $1 AND id <> $2`, srcId, dstId);
+      } else {
+        await tx.$executeRawUnsafe(`UPDATE ${t} SET "${col}" = $2 WHERE "${col}" = $1`, srcId, dstId);
+      }
+    }
+    await tx.$executeRawUnsafe(`UPDATE "${table}" SET "archivedAt" = COALESCE("archivedAt", now()), status = 'ARCHIVED', "updatedAt" = now() WHERE id = $1`, srcId);
+    if (await refsTo(tx, refs, srcId)) throw new Error(`${table} merge left rows on the source`);
+    return before;
+  }, { timeout: 60000 });
+}
+
+// keep_email_on_merge: the merged row's email wins (the client's choice); otherwise only empty fields are filled.
+const CONTACT_FILL = (keepEmail) => `UPDATE "Contact" t SET email = ${keepEmail ? 'COALESCE($3, s.email, t.email)' : 'COALESCE(t.email, s.email)'},
+  mobile = COALESCE(t.mobile, s.mobile), "officePhone" = COALESCE(t."officePhone", s."officePhone"), "updatedAt" = now()
+  FROM "Contact" s WHERE s.id = $1 AND t.id = $2`;
+
+/**
+ * Typed-name (NM-) customers the client tied to a NetSuite customer (aliases, merged_into_v83): load-handoff-links.cjs
+ * moves only their work orders; this moves everything else (tickets, contacts, locations, quotes...) and archives
+ * the emptied NM- customer. A moved contact that the links loader has meanwhile created again under the target
+ * (contacts are keyed by customer code + name) is merged into that one.
+ */
+async function mergeCustomers(prisma, counts) {
+  const pairs = new Map();
+  for (const a of readSeed('dhs_customer_name_aliases.json').applied || []) {
+    if (text(a.raw_name) && text(a.customer_id)) pairs.set(`NM-${slug(text(a.raw_name))}`, text(a.customer_id));
+  }
+  const merged = await prisma.$queryRaw`
+    SELECT payload->>'customer_code' AS src, payload->>'merged_into_v83' AS dst FROM "HandoffRecord"
+    WHERE dataset = 'supp_customer_extras' AND COALESCE(payload->>'merged_into_v83', '') <> ''`;
+  for (const { src, dst } of merged) pairs.set(src, dst);
+
+  const customers = await prisma.customer.findMany({ select: { id: true, code: true, netsuiteId: true, archivedAt: true } });
+  const byCode = new Map(customers.map((c) => [c.code, c.id]));
+  const archived = new Set(customers.filter((c) => c.archivedAt).map((c) => c.id));
+  const byNetsuite = new Map(customers.filter((c) => c.netsuiteId).map((c) => [c.netsuiteId, c.id]));
+  const refs = await foreignKeys(prisma, 'Customer');
+  const contactRefs = await foreignKeys(prisma, 'Contact');
+  const fill = `UPDATE "Customer" t SET phone = COALESCE(t.phone, s.phone), email = COALESCE(t.email, s.email),
+    "billingAddress" = COALESCE(t."billingAddress", s."billingAddress"), "updatedAt" = now()
+    FROM "Customer" s WHERE s.id = $1 AND t.id = $2`;
+  Object.assign(counts, { customersMerged: 0, customerRowsMoved: 0, contactsMergedAfterMove: 0 });
+  for (const [srcCode, dstRef] of pairs) {
+    const srcId = byCode.get(srcCode);
+    const dstId = byCode.get(dstRef) || byNetsuite.get(dstRef);
+    if (!srcId || !dstId || srcId === dstId || archived.has(srcId)) continue;
+    counts.customerRowsMoved += await merge(prisma, 'Customer', refs, srcId, dstId, fill);
+    counts.customersMerged += 1;
+    const moved = await prisma.contact.findMany({ where: { primaryCustomerId: dstId, archivedAt: null, code: { startsWith: 'CON-H-' } }, select: { id: true, code: true, fullName: true } });
+    for (const c of moved) {
+      const name = c.fullName.toLowerCase();
+      if (c.code !== `CON-H-${slug(`${srcCode}|${name}`)}`) continue;
+      const twin = await prisma.contact.findUnique({ where: { code: `CON-H-${slug(`${dstRef}|${name}`)}` }, select: { id: true, archivedAt: true } });
+      if (!twin || twin.archivedAt || twin.id === c.id) continue;
+      await merge(prisma, 'Contact', contactRefs, c.id, twin.id, CONTACT_FILL(false));
+      counts.contactsMergedAfterMove += 1;
+    }
+  }
+}
+
+/** contact_extras merge_into_v85: the client's list of contacts the loader created twice. */
+async function mergeContacts(prisma, counts) {
+  const refs = await foreignKeys(prisma, 'Contact');
+  const rows = await prisma.$queryRaw`
+    SELECT s.id AS src, d.id AS dst, (h.payload->>'keep_email_on_merge')::boolean IS TRUE AS keep,
+      NULLIF(h.payload->>'email', '') AS email
+    FROM "HandoffRecord" h
+    JOIN "Contact" s ON s.code = h.payload->>'contact_code_expected' AND s."archivedAt" IS NULL
+    JOIN "Contact" d ON d.code = h.payload->>'merge_into_v85' AND d.id <> s.id AND d."archivedAt" IS NULL
+    WHERE h.dataset = 'supp_contact_extras' AND COALESCE(h.payload->>'merge_into_v85', '') <> ''`;
+  for (const row of rows) {
+    await (row.keep ? merge(prisma, 'Contact', refs, row.src, row.dst, CONTACT_FILL(true), row.email) : merge(prisma, 'Contact', refs, row.src, row.dst, CONTACT_FILL(false)));
+  }
+  counts.contactsMerged = rows.length;
+}
+
+/** Typed supplement rows → their app tables. Existing codes are skipped, so app edits stay. */
+async function loadTyped(prisma, counts) {
+  const p = `h.payload`;
+  const from = (table) => `FROM "HandoffRecord" h WHERE h.dataset = 'supp_${table}'`;
+  const num = (field) => `CASE WHEN jsonb_typeof(${p}->'${field}') = 'number' THEN (${p}->>'${field}')::numeric END`;
+  const customer = customerOf(`NULLIF(${p}->>'customer_netsuite_id', '')`);
+
+  counts.expensesAdded = await prisma.$executeRawUnsafe(`
+    INSERT INTO "Expense" (id, code, "expenseDate", merchant, category, "paymentMethod", amount, reimbursable, "noReceipt",
+      notes, "customerId", "repName", "updatedAt")
+    SELECT gen_random_uuid()::text, ${p}->>'code', (${p}->>'expenseDate')::timestamp,
+      COALESCE(${p}->>'merchant', ''), COALESCE(${p}->>'category', ${p}->>'category_raw', ''), ${p}->>'paymentMethod',
+      (${p}->>'amount')::numeric, COALESCE((${p}->>'reimbursable')::boolean, false), COALESCE((${p}->>'noReceipt')::boolean, false),
+      ${p}->>'notes', ${customer}, ${p}->>'rep_name', now()
+    ${from('expenses')}
+    ON CONFLICT (code) DO NOTHING`);
+
+  counts.salesActivitiesAdded = await prisma.$executeRawUnsafe(`
+    INSERT INTO "SalesActivity" (id, "activityCode", type, subject, outcome, notes, "nextAction", "activityAt", "repName",
+      "customerId", "createFollowUpTask", "logExpense", "updatedAt")
+    SELECT gen_random_uuid()::text, ${p}->>'activityCode',
+      (CASE WHEN ${p}->>'type' IN ('CALL', 'VISIT', 'MEETING', 'EMAIL', 'OTHER') THEN ${p}->>'type' ELSE 'CALL' END)::"SalesActivityType",
+      ${p}->>'subject', ${p}->>'outcome', ${p}->>'notes', ${p}->>'nextAction', (${p}->>'activityAt')::timestamp,
+      ${p}->>'salesperson_name', ${customer},
+      COALESCE((${p}->>'createFollowUpTask')::boolean, false), COALESCE((${p}->>'logExpense')::boolean, false), now()
+    ${from('sales_activity')}
+    ON CONFLICT ("activityCode") DO NOTHING`);
+
+  counts.eodReportsAdded = await prisma.$executeRawUnsafe(`
+    INSERT INTO "EodReport" (id, "reportCode", "reportDate", "submittedAt", "activitiesCount", "callsCount", "visitsCount",
+      "meetingsCount", "quotesSent", "pipelineValue", notes, "repName", "updatedAt")
+    SELECT gen_random_uuid()::text, ${p}->>'reportCode', (${p}->>'reportDate')::timestamp, (${p}->>'submittedAt')::timestamp,
+      COALESCE((${p}->>'activitiesCount')::int, 0), COALESCE((${p}->>'callsCount')::int, 0), COALESCE((${p}->>'visitsCount')::int, 0),
+      COALESCE((${p}->>'meetingsCount')::int, 0), COALESCE((${p}->>'quotesSent')::int, 0), ${num('pipelineValue')},
+      ${p}->>'notes', ${p}->>'rep_name', now()
+    ${from('eod_reports')}
+    ON CONFLICT ("reportCode") DO NOTHING`);
+  // Lines have no code: a report's lines go in only while it has none.
+  counts.eodLinesAdded = await prisma.$executeRawUnsafe(`
+    INSERT INTO "EodActivityLine" (id, "eodReportId", summary, "sortOrder")
+    SELECT gen_random_uuid()::text, r.id, COALESCE(${p}->>'summary', ''), COALESCE((${p}->>'sortOrder')::int, 0)
+    FROM "HandoffRecord" h JOIN "EodReport" r ON r."reportCode" = ${p}->>'eodReportCode'
+    WHERE h.dataset = 'supp_eod_activity_lines' AND NOT EXISTS (SELECT 1 FROM "EodActivityLine" l WHERE l."eodReportId" = r.id)`);
+
+  counts.payCyclesAdded = await prisma.$executeRawUnsafe(`
+    INSERT INTO "PayCycle" (id, code, label, "cycleNumber", "startDate", "endDate", status, "totalHours", "totalAmount", "updatedAt")
+    SELECT gen_random_uuid()::text, ${p}->>'code', ${p}->>'label', (${p}->>'cycleNumber')::int, (${p}->>'startDate')::date,
+      (${p}->>'endDate')::date, (${p}->>'status')::"PayCycleStatus", ${num('totalHours')}, ${num('totalAmount')}, now()
+    ${from('pay_cycles')}
+    ON CONFLICT (code) DO NOTHING`);
+
+  // code = the record key, "<source_file>|<source_row>".
+  counts.purchaseOrdersAdded = await prisma.$executeRawUnsafe(`
+    INSERT INTO "PurchaseOrder" (id, code, "poKind", "poNumber", "poDate", "vendorName", "purchaseType", "itemDescription",
+      quantity, "unitPrice", "lineTotal", "invoiceOrSalesOrder", "approvedBy", "billedBackToCustomer", "salesTicketNumber",
+      "assetNumber", "employeeName", "submissionNumber", "workOrderId", "customerId", "updatedAt")
+    SELECT gen_random_uuid()::text, h."recordKey", ${p}->>'po_kind', ${p}->>'po_number', (NULLIF(${p}->>'po_date', ''))::timestamp,
+      ${p}->>'vendor_name', ${p}->>'purchase_type', ${p}->>'item_description', ${num('quantity')}, ${num('unit_price')},
+      ${num('line_total')}, ${p}->>'invoice_or_sales_order', ${p}->>'approved_by', ${p}->>'billed_back_to_customer',
+      ${p}->>'sales_ticket_number_raw', ${p}->>'asset_number', ${p}->>'employee_name', ${p}->>'submission_number',
+      (SELECT w.id FROM "WorkOrder" w WHERE w.code = NULLIF(${p}->>'wo_number', '')), ${customer}, now()
+    ${from('purchase_orders_v8')}
+    ON CONFLICT (code) DO NOTHING`);
+
+  counts.yardsAdded = await prisma.$executeRawUnsafe(`
+    INSERT INTO "FleetLocation" (id, name, type, address, city, state, latitude, longitude, "updatedAt")
+    SELECT gen_random_uuid()::text, ${p}->>'name', COALESCE(${p}->>'type', 'YARD'), ${p}->>'address', ${p}->>'city', ${p}->>'state',
+      ${num('latitude_derived')}, ${num('longitude_derived')}, now()
+    ${from('yards')} AND NOT EXISTS (SELECT 1 FROM "FleetLocation" f WHERE lower(f.name) = lower(${p}->>'name'))`);
+}
+
+/** customer_extras / contact_extras / employee_extras: only empty fields are filled, so app edits stay. */
+async function fillExtras(prisma, counts) {
+  const has = (field) => `COALESCE(h.payload->>'${field}', '') <> ''`;
+  counts.customersFilled = await prisma.$executeRawUnsafe(`
+    UPDATE "Customer" c SET phone = COALESCE(c.phone, NULLIF(h.payload->>'phone', '')),
+      email = COALESCE(c.email, NULLIF(h.payload->>'email', '')),
+      "billingAddress" = COALESCE(c."billingAddress", NULLIF(h.payload->>'billing_address', '')),
+      "paymentTerms" = COALESCE(c."paymentTerms", NULLIF(h.payload->>'payment_terms', '')),
+      "legalEntityName" = COALESCE(c."legalEntityName", NULLIF(h.payload->>'legal_entity_name', '')), "updatedAt" = now()
+    FROM "HandoffRecord" h
+    WHERE h.dataset = 'supp_customer_extras' AND c.code = h.payload->>'customer_code' AND c."archivedAt" IS NULL
+      AND ((c.phone IS NULL AND ${has('phone')}) OR (c.email IS NULL AND ${has('email')})
+        OR (c."billingAddress" IS NULL AND ${has('billing_address')}) OR (c."paymentTerms" IS NULL AND ${has('payment_terms')})
+        OR (c."legalEntityName" IS NULL AND ${has('legal_entity_name')}))`);
+  // The links loader keeps a work order contact's phone in mobile.
+  counts.contactsFilled = await prisma.$executeRawUnsafe(`
+    UPDATE "Contact" c SET mobile = COALESCE(c.mobile, NULLIF(h.payload->>'phone', '')),
+      email = COALESCE(c.email, NULLIF(h.payload->>'email', '')), "updatedAt" = now()
+    FROM "HandoffRecord" h
+    WHERE h.dataset = 'supp_contact_extras' AND c.code = h.payload->>'contact_code_expected' AND c."archivedAt" IS NULL
+      AND ((c.mobile IS NULL AND ${has('phone')}) OR (c.email IS NULL AND ${has('email')}))`);
+  // Matched like load-supplement.cjs linkEmployees: the payroll employee (PAY-*) with that payroll name.
+  const supervisor = `(SELECT s.id FROM "Employee" s WHERE s.code = h.payload->>'supervisor_code_expected' AND s.id <> e.id)`;
+  counts.employeesFilled = await prisma.$executeRawUnsafe(`
+    UPDATE "Employee" e SET email = COALESCE(e.email, NULLIF(h.payload->>'email', '')),
+      "assignedTruck" = COALESCE(e."assignedTruck", NULLIF(h.payload->>'assigned_truck', '')),
+      "hireDate" = COALESCE(e."hireDate", (NULLIF(h.payload->>'hire_date', ''))::timestamp),
+      "supervisorId" = COALESCE(e."supervisorId", ${supervisor}), "updatedAt" = now()
+    FROM "HandoffRecord" h
+    WHERE h.dataset = 'supp_employee_extras' AND e.code LIKE 'PAY-%' AND upper(e."displayName") = upper(h.payload->>'payroll_name')
+      AND ((e.email IS NULL AND ${has('email')}) OR (e."assignedTruck" IS NULL AND ${has('assigned_truck')})
+        OR (e."hireDate" IS NULL AND ${has('hire_date')}) OR (e."supervisorId" IS NULL AND ${supervisor} IS NOT NULL))`);
+  await prisma.$executeRaw`
+    UPDATE "Employee" e SET "directReportsCount" = (SELECT count(*) FROM "Employee" r WHERE r."supervisorId" = e.id)
+    WHERE e.code LIKE 'PAY-%'`;
+}
+
+const KINDS = { police: ['policeEmergency'], fire: ['fireEmergency'], ems: ['emsEmergency'], hospital: ['nearestHospital', 'hospitalPhone', 'hospitalAddress'] };
+const COLUMNS = Object.values(KINDS).flat();
+/** What an emergencySource says was imported into each column. */
+function importedValues(source) {
+  const out = {};
+  for (const [kind, columns] of Object.entries(KINDS)) {
+    const entry = source?.[kind];
+    for (const column of columns) out[column] = entry ? (entry.columns ? entry.columns[column] : entry.value) ?? null : null;
+  }
+  return out;
+}
+
+/**
+ * Locations (one per load-handoff.cjs location key; its first locations-seed row made it):
+ *  - county / state / city (R12) and GPS, only where the location has none; trainee-name rows are not sites.
+ *  - emergency numbers (DEV_ACTIONS v8.7): per kind the seed's JSA / permit value (verified or work_order), else an
+ *    R18 county value whose detail label is "verify". emergencySource = { police|fire|ems|hospital: { value, source,
+ *    label, detail } } records what was imported; a column is replaced (or cleared when withdrawn) only while it still
+ *    holds the value imported before, so a value changed in the app is kept.
+ */
+async function loadLocations(prisma, counts) {
+  const seed = v8Fields().locations;
+  const firstRow = new Map();
+  seed.forEach((row, index) => {
+    if (row.code && !firstRow.has(row.code)) firstRow.set(row.code, index);
+  });
+  // R18 rows by seed position (one-based), only when the key and coordinates agree with that seed row.
+  const county = new Map();
+  counts.emergencyRowsMismatched = 0;
+  for (const { payload: r } of await prisma.handoffRecord.findMany({ where: { dataset: 'supp_site_emergency_contacts' }, select: { payload: true } })) {
+    const s = seed[r.location_position - 1];
+    const same = s && s.key === r.location_key_v81
+      && Math.abs(s.latitude - r.latitude) < 1e-6 && Math.abs(s.longitude - r.longitude) < 1e-6;
+    if (same) county.set(r.location_position - 1, r);
+    else counts.emergencyRowsMismatched += 1;
+  }
+  const firstOf = (i) => firstRow.get(seed[i].code) === i;
+  // Same site name under another customer: load-handoff.cjs made one location per name, so these have none of their own.
+  counts.emergencyRowsWithoutOwnLocation = [...county.keys()].filter((i) => !firstOf(i)).length;
+  counts.seedEmergencyRowsWithoutOwnLocation = seed.filter((s, i) => s.emergency && !firstOf(i)).length;
+
+  const wanted = (index) => {
+    const s = seed[index];
+    const r = county.get(index);
+    const source = {};
+    for (const kind of Object.keys(KINDS)) {
+      const own = s.emergency?.[kind];
+      if (own && text(own.value)) {
+        const { value, label, ...detail } = own;
+        const entry = { value: text(value), source: 'jsa_or_permit', label: label || null, detail };
+        // A JSA / permit hospital entry is one typed field: a phone number or a name.
+        if (kind === 'hospital') entry.columns = { nearestHospital: null, hospitalPhone: null, hospitalAddress: null, [/^[\d\s().+-]+$/.test(entry.value) ? 'hospitalPhone' : 'nearestHospital']: entry.value };
+        source[kind] = entry;
+      } else if (r && text(r[kind]) && r[`${kind}_detail`]?.label === 'verify' && r[`${kind}_source`] !== 'jsa_or_permit') {
+        const detail = { ...r[`${kind}_detail`], fallback: r.label, rule_id: r.rule_id };
+        const entry = { value: text(r[kind]), source: r[`${kind}_source`], label: 'verify', detail };
+        if (kind === 'hospital') entry.columns = { nearestHospital: text(detail.name) || null, hospitalPhone: text(detail.phone) || null, hospitalAddress: text(detail.address) || null };
+        source[kind] = entry;
+      }
+    }
+    return source;
+  };
+
+  const locations = await prisma.location.findMany({
+    where: { code: { startsWith: 'LOC-' } },
+    select: { id: true, code: true, latitude: true, longitude: true, county: true, state: true, city: true, emergencySource: true, ...Object.fromEntries(COLUMNS.map((c) => [c, true])) },
+  });
+  const geo = [];
+  const emergency = [];
+  for (const loc of locations) {
+    const index = firstRow.get(loc.code);
+    const s = index === undefined || seed[index].kind === 'trainee_name_not_site' ? null : seed[index];
+    if (s) {
+      const noGps = loc.latitude == null && loc.longitude == null;
+      const fill = {
+        county: loc.county ?? s.county,
+        state: loc.state ?? s.state,
+        city: loc.city ?? s.city,
+        latitude: noGps ? s.latitude ?? null : loc.latitude,
+        longitude: noGps ? s.longitude ?? null : loc.longitude,
+      };
+      if (Object.keys(fill).some((k) => fill[k] !== loc[k])) geo.push({ id: loc.id, ...storable(fill) });
+    }
+    const found = s ? wanted(index) : {};
+    const emergencySource = Object.keys(found).length ? storable(found) : null;
+    const before = importedValues(loc.emergencySource);
+    const after = importedValues(emergencySource);
+    const next = {};
+    for (const column of COLUMNS) next[column] = (loc[column] ?? null) === before[column] ? after[column] : loc[column];
+    if (COLUMNS.some((c) => next[c] !== (loc[c] ?? null)) || canonical(emergencySource) !== canonical(loc.emergencySource)) {
+      emergency.push({ id: loc.id, ...next, emergencySource: emergencySource && JSON.stringify(emergencySource) });
+    }
+  }
+  counts.locationsGeoFilled = await updateById(prisma, 'Location', geo, { county: 'text', state: 'text', city: 'text', latitude: 'float8', longitude: 'float8' });
+  counts.locationsEmergencyUpdated = await updateById(prisma, 'Location', emergency, { ...Object.fromEntries(COLUMNS.map((c) => [c, 'text'])), emergencySource: 'jsonb' });
+}
+
+async function loadCalibration(prisma, counts) {
+  // R13 observed intervals; no interval means no due date. An interval an admin set (anything but the old invented
+  // 365) is kept.
+  counts.calibrationsUpdated = await prisma.$executeRaw`
+    UPDATE "FleetCalibration" c SET "frequencyDays" = v.freq, "nextDueAt" = v.next,
+      status = (CASE WHEN c.status::text NOT IN ('CURRENT', 'DUE_SOON', 'OVERDUE') THEN c.status::text
+        WHEN v.next IS NULL THEN 'CURRENT' WHEN v.next < now() THEN 'OVERDUE'
+        WHEN v.next <= now() + interval '30 days' THEN 'DUE_SOON' ELSE 'CURRENT' END)::"FleetCalibrationStatus",
+      "updatedAt" = now()
+    FROM (SELECT payload->>'asset_number' AS asset, (payload->>'calibration_interval_derived')::int AS freq,
+            (NULLIF(payload->>'next_due_derived', ''))::timestamp AS next
+          FROM "HandoffRecord" WHERE dataset = 'supp_calibration_next_due_v83') v
+    WHERE c."assetCode" = v.asset AND c.code LIKE 'CAL-H-%' AND (c."frequencyDays" IS NULL OR c."frequencyDays" = 365)
+      AND (c."frequencyDays" IS DISTINCT FROM v.freq OR c."nextDueAt" IS DISTINCT FROM v.next)`;
+}
+
+async function loadInvoicedTotals(prisma, counts) {
+  // A ticket row is one per WO and holds its ticket numbers ("n1, n2"); its total needs an R15 total for every number.
+  counts.salesTicketsInvoiced = await prisma.$executeRaw`
+    WITH t AS (
+      SELECT st.id, unnest(string_to_array(st."submissionNumber", ', ')) AS n FROM "SalesTicket" st WHERE st."submissionNumber" IS NOT NULL),
+    s AS (
+      SELECT t.id, CASE WHEN count(h.payload->>'invoiced_total_derived') = count(*)
+        THEN sum((h.payload->>'invoiced_total_derived')::numeric) END AS total
+      FROM t LEFT JOIN "HandoffRecord" h ON h.dataset = 'supp_sales_ticket_derived' AND h.payload->>'sales_ticket' = t.n
+      GROUP BY t.id)
+    UPDATE "SalesTicket" st SET "invoicedTotal" = s.total, "updatedAt" = now()
+    FROM s WHERE st.id = s.id AND s.total IS NOT NULL AND st."invoicedTotal" IS DISTINCT FROM s.total`;
+  const [row] = await prisma.$queryRaw`
+    WITH t AS (SELECT unnest(string_to_array("submissionNumber", ', ')) AS n FROM "SalesTicket")
+    SELECT count(*)::int AS matched FROM "HandoffRecord" h
+    WHERE h.dataset = 'supp_sales_ticket_derived' AND h.payload->>'sales_ticket' IN (SELECT n FROM t)`;
+  counts.ticketNumbersMatched = row.matched;
+}
+
+/** job_type / record_kind / is_test on work orders, and the title no longer falls back to the submission number. */
+async function loadWorkOrders(prisma, counts) {
+  const rows = v8Fields().workOrders.map(storable);
+  counts.workOrdersUpdated = 0;
+  for (let i = 0; i < rows.length; i += 1000) {
+    const chunk = rows.slice(i, i + 1000);
+    counts.workOrdersUpdated += await prisma.$executeRawUnsafe(`
+      UPDATE "WorkOrder" w SET "jobType" = v.jt, "recordKind" = v.rk, "isTest" = v.test,
+        title = CASE WHEN w.title = v.sub THEN v.title ELSE w.title END, "updatedAt" = now()
+      FROM unnest($1::text[], $2::text[], $3::text[], $4::boolean[], $5::text[], $6::text[]) AS v(code, jt, rk, test, sub, title)
+      WHERE w.code = v.code AND (w."jobType" IS DISTINCT FROM v.jt OR w."recordKind" IS DISTINCT FROM v.rk
+        OR w."isTest" <> v.test OR (w.title = v.sub AND w.title IS DISTINCT FROM v.title))`,
+      ...['code', 'jobType', 'recordKind', 'isTest', 'submission', 'title'].map((k) => chunk.map((r) => r[k])));
+  }
+}
+
+async function main() {
+  if (!fs.existsSync(FIELDS)) {
+    console.log('No data/handoff/v8_fields.json.gz, skipping v8');
+    return;
+  }
+  const prisma = new PrismaClient();
+  try {
+    const [enc] = await prisma.$queryRaw`SHOW server_encoding`;
+    latin1Only = !/UTF8/i.test(String(enc.server_encoding));
+    const done = await prisma.handoffLoad.findUnique({ where: { id: 'handoff-v8' } });
+    if (done?.version === STEPS) {
+      console.log('Handoff v8.7 steps already loaded');
+      return;
+    }
+    if (!(await prisma.handoffRecord.count({ where: { dataset: 'supp_expenses' } }))) {
+      console.log('Supplement v8 rows not loaded yet, skipping v8');
+      return;
+    }
+    const counts = {};
+    for (const [name, step] of [['customer merges', mergeCustomers], ['contact merges', mergeContacts], ['typed tables', loadTyped],
+      ['extras', fillExtras], ['locations', loadLocations], ['calibration', loadCalibration], ['invoiced totals', loadInvoicedTotals],
+      ['work orders', loadWorkOrders]]) {
+      console.log(`Handoff v8: ${name}`);
+      await step(prisma, counts);
+    }
+    await prisma.handoffLoad.upsert({
+      where: { id: 'handoff-v8' },
+      update: { version: STEPS, loadedAt: new Date(), counts },
+      create: { id: 'handoff-v8', version: STEPS, counts },
+    });
+    console.log('Handoff v8.7 loaded', counts);
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+main().catch((error) => {
+  console.error('Handoff v8 load failed:', error.message);
+  process.exitCode = 1;
+});

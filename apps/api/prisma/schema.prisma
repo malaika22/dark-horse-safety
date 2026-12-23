@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider  = "postgresql"
   url       = env("DATABASE_URL")
   directUrl = env("DIRECT_URL")
 }
@@ -52,28 +52,28 @@ model User {
   invitesReceived     Invite[]             @relation("Invitee")
 
   // CRM ownership
-  customersOwned      Customer[]           @relation("CustomerAssignedRep")
-  contactsOwned       Contact[]            @relation("ContactAssignedRep")
-  pricingRulesOwned   PricingRule[]        @relation("PricingRuleOwner")
-  requirementsOwned   CustomerRequirement[] @relation("RequirementOwner")
-  formRulesOwned      FormRule[]           @relation("FormRuleOwner")
-  routeRulesOwned     RouteRule[]          @relation("RouteRuleOwner")
-  eodReports          EodReport[]          @relation("EodReportRep")
-  weeklyReports       WeeklyReport[]       @relation("WeeklyReportRep")
-  bookClubEntries     BookClubSubmission[] @relation("BookClubRep")
-  salesActivities     SalesActivity[]      @relation("SalesActivityRep")
-  expenses            Expense[]            @relation("ExpenseRep")
-  cardReconciliations CardReconciliation[] @relation("CardReconCardholder")
-  paymentCardsOwned   PaymentCard[]        @relation("PaymentCardOwner")
-  bonusDeductions     BonusDeduction[]     @relation("BonusDeductionUser")
-  quotesOwned         Quote[]              @relation("QuoteOwner")
-  quotesConverted     Quote[]              @relation("QuoteConvertedBy")
-  quoteVersions       QuoteVersion[]       @relation("QuoteVersionAuthor")
-  workOrdersOwned     WorkOrder[]          @relation("WorkOrderAssignedRep")
-  tasksAssigned       CrmTask[]            @relation("CrmTaskAssignee")
-  tasksCreated        CrmTask[]            @relation("CrmTaskCreator")
-  savedViews          SavedView[]
-  gpsFlags            GpsFlag[]            @relation("GpsFlagTechnician")
+  customersOwned            Customer[]            @relation("CustomerAssignedRep")
+  contactsOwned             Contact[]             @relation("ContactAssignedRep")
+  pricingRulesOwned         PricingRule[]         @relation("PricingRuleOwner")
+  requirementsOwned         CustomerRequirement[] @relation("RequirementOwner")
+  formRulesOwned            FormRule[]            @relation("FormRuleOwner")
+  routeRulesOwned           RouteRule[]           @relation("RouteRuleOwner")
+  eodReports                EodReport[]           @relation("EodReportRep")
+  weeklyReports             WeeklyReport[]        @relation("WeeklyReportRep")
+  bookClubEntries           BookClubSubmission[]  @relation("BookClubRep")
+  salesActivities           SalesActivity[]       @relation("SalesActivityRep")
+  expenses                  Expense[]             @relation("ExpenseRep")
+  cardReconciliations       CardReconciliation[]  @relation("CardReconCardholder")
+  paymentCardsOwned         PaymentCard[]         @relation("PaymentCardOwner")
+  bonusDeductions           BonusDeduction[]      @relation("BonusDeductionUser")
+  quotesOwned               Quote[]               @relation("QuoteOwner")
+  quotesConverted           Quote[]               @relation("QuoteConvertedBy")
+  quoteVersions             QuoteVersion[]        @relation("QuoteVersionAuthor")
+  workOrdersOwned           WorkOrder[]           @relation("WorkOrderAssignedRep")
+  tasksAssigned             CrmTask[]             @relation("CrmTaskAssignee")
+  tasksCreated              CrmTask[]             @relation("CrmTaskCreator")
+  savedViews                SavedView[]
+  gpsFlags                  GpsFlag[]             @relation("GpsFlagTechnician")
   netsuiteItemMappingsOwned NetSuiteItemMapping[] @relation("NetSuiteItemMappingOwner")
   itemRateMappingsOwned     ItemRateMapping[]     @relation("ItemRateMappingOwner")
   employeeProfile           Employee?             @relation("EmployeeUser")
@@ -240,6 +240,7 @@ enum TimeOffType {
 
 model Customer {
   id                   String          @id @default(uuid())
+  purchaseOrders       PurchaseOrder[]
   code                 String          @unique
   name                 String
   legalEntityName      String?
@@ -286,25 +287,25 @@ model Customer {
   createdAt            DateTime        @default(now())
   updatedAt            DateTime        @updatedAt
 
-  contacts      Contact[]
-  locations     Location[]
-  pricingRules  PricingRule[]
-  requirements  CustomerRequirement[]
-  formRules     FormRule[]
-  routeRules    RouteRule[]
-  quotes        Quote[]
-  workOrders    WorkOrder[]
+  contacts               Contact[]
+  locations              Location[]
+  pricingRules           PricingRule[]
+  requirements           CustomerRequirement[]
+  formRules              FormRule[]
+  routeRules             RouteRule[]
+  quotes                 Quote[]
+  workOrders             WorkOrder[]
   customerOwnedEquipment CustomerOwnedEquipment[]
-  salesTickets  SalesTicket[]
-  recurringSeries RecurringWorkOrderSeries[]
-  closeoutReviews CloseoutReview[]
-  activities    SalesActivity[]
-  expenses      Expense[]
-  tasks         CrmTask[]
-  cardReconciliations CardReconciliation[]
-  documents     CrmDocument[]
-  contactLinks  ContactCustomer[]
-  gpsFlags      GpsFlag[]
+  salesTickets           SalesTicket[]
+  recurringSeries        RecurringWorkOrderSeries[]
+  closeoutReviews        CloseoutReview[]
+  activities             SalesActivity[]
+  expenses               Expense[]
+  tasks                  CrmTask[]
+  cardReconciliations    CardReconciliation[]
+  documents              CrmDocument[]
+  contactLinks           ContactCustomer[]
+  gpsFlags               GpsFlag[]
 
   @@index([status])
   @@index([assignedRepId])
@@ -315,7 +316,9 @@ model Customer {
   @@index([netsuiteId])
 }
 
-/** Local NetSuite customer catalog for name-based auto-match (until external connector exists). */
+/**
+ * Local NetSuite customer catalog for name-based auto-match (until external connector exists).
+ */
 model NetSuiteCustomerDirectory {
   id           String   @id @default(cuid())
   netsuiteId   String   @unique
@@ -328,7 +331,9 @@ model NetSuiteCustomerDirectory {
   @@index([name])
 }
 
-/** Catalog items mapped to NetSuite item IDs (pricing/service catalog). */
+/**
+ * Catalog items mapped to NetSuite item IDs (pricing/service catalog).
+ */
 model NetSuiteItemMapping {
   id              String    @id @default(uuid())
   code            String    @unique
@@ -355,7 +360,9 @@ model NetSuiteItemMapping {
   @@index([lastSyncAt])
 }
 
-/** Local NetSuite item catalog for name-based auto-match. */
+/**
+ * Local NetSuite item catalog for name-based auto-match.
+ */
 model NetSuiteItemDirectory {
   id             String   @id @default(cuid())
   netsuiteItemId String   @unique
@@ -368,7 +375,9 @@ model NetSuiteItemDirectory {
   @@index([name])
 }
 
-/** Catalog item rates mapped to NetSuite item rates (1:1 / variance review). */
+/**
+ * Catalog item rates mapped to NetSuite item rates (1:1 / variance review).
+ */
 model ItemRateMapping {
   id              String    @id @default(uuid())
   code            String    @unique
@@ -396,38 +405,38 @@ model ItemRateMapping {
 // ─── Contact ─────────────────────────────────────────────────────────────────
 
 model Contact {
-  id               String          @id @default(uuid())
-  code             String          @unique
-  fullName         String
-  roleTitle        String?
-  email            String?
-  mobile           String?
-  officePhone      String?
-  preferredMethod  String?
-  isPrimary        Boolean         @default(false)
-  notes            String?
-  linkedFromScan   String?
-  photoUrl         String?
-  linkedIn         String?
-  timeZone         String?
-  doNotContact     Boolean         @default(false)
-  howWeMet         String?
-  status           CrmRecordStatus @default(ACTIVE)
-  lastActivityAt   DateTime?
-  archivedAt       DateTime?
-  assignedRepId    String?
-  assignedRep      User?           @relation("ContactAssignedRep", fields: [assignedRepId], references: [id], onDelete: SetNull)
+  id                String          @id @default(uuid())
+  code              String          @unique
+  fullName          String
+  roleTitle         String?
+  email             String?
+  mobile            String?
+  officePhone       String?
+  preferredMethod   String?
+  isPrimary         Boolean         @default(false)
+  notes             String?
+  linkedFromScan    String?
+  photoUrl          String?
+  linkedIn          String?
+  timeZone          String?
+  doNotContact      Boolean         @default(false)
+  howWeMet          String?
+  status            CrmRecordStatus @default(ACTIVE)
+  lastActivityAt    DateTime?
+  archivedAt        DateTime?
+  assignedRepId     String?
+  assignedRep       User?           @relation("ContactAssignedRep", fields: [assignedRepId], references: [id], onDelete: SetNull)
   /// Primary / default customer (also mirrored in ContactCustomer)
   primaryCustomerId String?
-  primaryCustomer   Customer?      @relation(fields: [primaryCustomerId], references: [id], onDelete: SetNull)
-  locationLabel    String?
-  createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @updatedAt
+  primaryCustomer   Customer?       @relation(fields: [primaryCustomerId], references: [id], onDelete: SetNull)
+  locationLabel     String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
 
-  customers       ContactCustomer[]
-  quotes          Quote[]
-  activities      SalesActivity[]
-  siteLocations   Location[]       @relation("LocationSiteContact")
+  customers     ContactCustomer[]
+  quotes        Quote[]
+  activities    SalesActivity[]
+  siteLocations Location[]        @relation("LocationSiteContact")
 
   @@index([status])
   @@index([assignedRepId])
@@ -436,14 +445,14 @@ model Contact {
 }
 
 model ContactCustomer {
-  id         String   @id @default(uuid())
-  contactId  String
-  customerId String
+  id             String   @id @default(uuid())
+  contactId      String
+  customerId     String
   roleAtCustomer String?
-  isPrimary  Boolean  @default(false)
-  contact    Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
-  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  createdAt  DateTime @default(now())
+  isPrimary      Boolean  @default(false)
+  contact        Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  customer       Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  createdAt      DateTime @default(now())
 
   @@unique([contactId, customerId])
   @@index([customerId])
@@ -452,51 +461,54 @@ model ContactCustomer {
 // ─── Location / Well ─────────────────────────────────────────────────────────
 
 model Location {
-  id              String          @id @default(uuid())
-  code            String          @unique
-  name            String
-  wellPadNumber   String?
-  apiNumber       String?
-  county          String?
-  state           String?
-  latitude        Float?
-  longitude       Float?
-  siteType        String?
-  status          CrmRecordStatus @default(ACTIVE)
-  accessNotes     String?
-  siteContact     String?
-  siteContactId   String?
-  siteContactRef  Contact?        @relation("LocationSiteContact", fields: [siteContactId], references: [id], onDelete: SetNull)
-  geofenceRadius  String?
-  geofenceOverride Boolean        @default(false)
-  gpsRequired     Boolean         @default(false)
-  nearestHospital String?
-  hospitalPhone   String?
-  hospitalAddress String?
-  hospitalDriveTime String?
-  fireEmergency   String?
-  fireNonEmergency String?
-  policeEmergency String?
+  id                 String          @id @default(uuid())
+  code               String          @unique
+  name               String
+  wellPadNumber      String?
+  apiNumber          String?
+  county             String?
+  state              String?
+  latitude           Float?
+  longitude          Float?
+  siteType           String?
+  status             CrmRecordStatus @default(ACTIVE)
+  accessNotes        String?
+  siteContact        String?
+  siteContactId      String?
+  siteContactRef     Contact?        @relation("LocationSiteContact", fields: [siteContactId], references: [id], onDelete: SetNull)
+  geofenceRadius     String?
+  geofenceOverride   Boolean         @default(false)
+  gpsRequired        Boolean         @default(false)
+  nearestHospital    String?
+  hospitalPhone      String?
+  hospitalAddress    String?
+  hospitalDriveTime  String?
+  fireEmergency      String?
+  fireNonEmergency   String?
+  policeEmergency    String?
   policeNonEmergency String?
-  ambulance       String?
-  musterPoint     String?
-  sitePhotos      Json?
-  evacuationMapUrl String?        @db.Text
-  openJobs        Int             @default(0)
-  gpsStatus       String?
-  city            String?
-  archivedAt      DateTime?
-  customerId      String
-  customer        Customer        @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
+  emsEmergency       String?
+  // Where each imported emergency number came from (handoff site_emergency_contacts), incl. the "verify" label.
+  emergencySource    Json?
+  ambulance          String?
+  musterPoint        String?
+  sitePhotos         Json?
+  evacuationMapUrl   String?         @db.Text
+  openJobs           Int             @default(0)
+  gpsStatus          String?
+  city               String?
+  archivedAt         DateTime?
+  customerId         String
+  customer           Customer        @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
 
-  routeRules RouteRule[] @relation("RouteRuleSiteLocation")
-  routeRulesAsOrigin RouteRule[] @relation("RouteRuleOriginLocation")
-  workOrders WorkOrder[]
-  gpsFlags   GpsFlag[]
-  activities SalesActivity[]
-  expenses   Expense[]
+  routeRules         RouteRule[]     @relation("RouteRuleSiteLocation")
+  routeRulesAsOrigin RouteRule[]     @relation("RouteRuleOriginLocation")
+  workOrders         WorkOrder[]
+  gpsFlags           GpsFlag[]
+  activities         SalesActivity[]
+  expenses           Expense[]
 
   @@index([customerId])
   @@index([status])
@@ -507,34 +519,34 @@ model Location {
 // ─── Pricing Rule ────────────────────────────────────────────────────────────
 
 model PricingRule {
-  id                  String          @id @default(uuid())
-  code                String          @unique
-  serviceItem         String
-  rateType            String?
-  rate                Decimal         @db.Decimal(14, 2)
-  unit                String?
-  minimumCharge       Decimal?        @db.Decimal(14, 2)
-  overtimeMultiplier  String?
-  overtimeThreshold   String?
-  halfDayRate         Decimal?        @db.Decimal(14, 2)
-  minimumQuantity     Decimal?        @db.Decimal(14, 2)
-  effectiveFrom       DateTime?
-  effectiveTo         DateTime?
-  notes               String?
-  netsuiteItem        String?
-  appliesTo           String?
-  appliesToWells      Json?
-  approvalStatus      String?
-  approvedBy          String?
-  approvedAt          DateTime?
-  status              CrmRecordStatus @default(ACTIVE)
-  archivedAt          DateTime?
-  customerId          String
-  customer            Customer        @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  ownerId             String?
-  owner               User?           @relation("PricingRuleOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  createdAt           DateTime        @default(now())
-  updatedAt           DateTime        @updatedAt
+  id                 String          @id @default(uuid())
+  code               String          @unique
+  serviceItem        String
+  rateType           String?
+  rate               Decimal         @db.Decimal(14, 2)
+  unit               String?
+  minimumCharge      Decimal?        @db.Decimal(14, 2)
+  overtimeMultiplier String?
+  overtimeThreshold  String?
+  halfDayRate        Decimal?        @db.Decimal(14, 2)
+  minimumQuantity    Decimal?        @db.Decimal(14, 2)
+  effectiveFrom      DateTime?
+  effectiveTo        DateTime?
+  notes              String?
+  netsuiteItem       String?
+  appliesTo          String?
+  appliesToWells     Json?
+  approvalStatus     String?
+  approvedBy         String?
+  approvedAt         DateTime?
+  status             CrmRecordStatus @default(ACTIVE)
+  archivedAt         DateTime?
+  customerId         String
+  customer           Customer        @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  ownerId            String?
+  owner              User?           @relation("PricingRuleOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
 
   @@index([customerId])
   @@index([status])
@@ -544,40 +556,40 @@ model PricingRule {
 // ─── Customer Requirement ────────────────────────────────────────────────────
 
 model CustomerRequirement {
-  id                   String           @id @default(uuid())
-  code                 String           @unique
-  name                 String
-  requirementType      String?
-  source               String?
-  issuingBody          String?
-  minimumGrade         String?
-  appliesTo            String?
-  appliesToRoles       Json?
-  enforcementLevel     EnforcementLevel @default(SOFT_GATE)
-  evidenceRequired     Boolean          @default(false)
-  evidenceType         String?
-  evidenceUrl          String?
-  verificationMethod   String?
-  overrideRoles        Json?
-  requireOverrideReason Boolean         @default(false)
-  rolloutMode          String?
-  effectiveFrom        DateTime?
-  renewalLeadDays      Int?
-  validityPeriod       String?
-  autoCheckable        Boolean          @default(true)
-  renewalPeriod        String?
-  notes                String?
-  dueDate              DateTime?
-  reviewCycle          String?
-  docsRequired         Boolean          @default(false)
-  status               CrmRecordStatus  @default(ACTIVE)
-  archivedAt           DateTime?
-  customerId           String
-  customer             Customer         @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  ownerId              String?
-  owner                User?            @relation("RequirementOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  createdAt            DateTime         @default(now())
-  updatedAt            DateTime         @updatedAt
+  id                    String           @id @default(uuid())
+  code                  String           @unique
+  name                  String
+  requirementType       String?
+  source                String?
+  issuingBody           String?
+  minimumGrade          String?
+  appliesTo             String?
+  appliesToRoles        Json?
+  enforcementLevel      EnforcementLevel @default(SOFT_GATE)
+  evidenceRequired      Boolean          @default(false)
+  evidenceType          String?
+  evidenceUrl           String?
+  verificationMethod    String?
+  overrideRoles         Json?
+  requireOverrideReason Boolean          @default(false)
+  rolloutMode           String?
+  effectiveFrom         DateTime?
+  renewalLeadDays       Int?
+  validityPeriod        String?
+  autoCheckable         Boolean          @default(true)
+  renewalPeriod         String?
+  notes                 String?
+  dueDate               DateTime?
+  reviewCycle           String?
+  docsRequired          Boolean          @default(false)
+  status                CrmRecordStatus  @default(ACTIVE)
+  archivedAt            DateTime?
+  customerId            String
+  customer              Customer         @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  ownerId               String?
+  owner                 User?            @relation("RequirementOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
 
   @@index([customerId])
   @@index([status])
@@ -587,32 +599,32 @@ model CustomerRequirement {
 // ─── Form Rule ───────────────────────────────────────────────────────────────
 
 model FormRule {
-  id                   String          @id @default(uuid())
-  code                 String          @unique
-  jobType              String?
-  formTemplate         String
-  required             Boolean         @default(true)
-  hardGate             Boolean         @default(false)
-  blocksToggle         Boolean         @default(false)
-  due                  String?
-  appliesFrom          DateTime?
-  appliesToEnd         DateTime?
-  trigger              String?
-  appliesTo            String?
-  scope                String?
-  version              String?
-  versionMode          String?
-  overrideRoles        Json?
-  requireOverrideReason Boolean        @default(false)
-  rolloutMode          String?
-  status               CrmRecordStatus @default(ACTIVE)
-  archivedAt           DateTime?
-  customerId           String
-  customer             Customer        @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  ownerId              String?
-  owner                User?           @relation("FormRuleOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  createdAt            DateTime        @default(now())
-  updatedAt            DateTime        @updatedAt
+  id                    String          @id @default(uuid())
+  code                  String          @unique
+  jobType               String?
+  formTemplate          String
+  required              Boolean         @default(true)
+  hardGate              Boolean         @default(false)
+  blocksToggle          Boolean         @default(false)
+  due                   String?
+  appliesFrom           DateTime?
+  appliesToEnd          DateTime?
+  trigger               String?
+  appliesTo             String?
+  scope                 String?
+  version               String?
+  versionMode           String?
+  overrideRoles         Json?
+  requireOverrideReason Boolean         @default(false)
+  rolloutMode           String?
+  status                CrmRecordStatus @default(ACTIVE)
+  archivedAt            DateTime?
+  customerId            String
+  customer              Customer        @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  ownerId               String?
+  owner                 User?           @relation("FormRuleOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
 
   @@index([customerId])
   @@index([status])
@@ -622,40 +634,40 @@ model FormRule {
 // ─── Route / GPS Rule ────────────────────────────────────────────────────────
 
 model RouteRule {
-  id                      String          @id @default(uuid())
-  code                    String          @unique
-  geofenceRadius          String?
-  geofenceIsOverride      Boolean         @default(true)
-  gpsRequired             Boolean         @default(false)
-  clockInWindow           String?
-  clockInBeforeMin        Int?
-  clockInAfterMin         Int?
-  routeFrom               String?
-  originType              String?
-  originLocationId        String?
-  originLocation          Location?       @relation("RouteRuleOriginLocation", fields: [originLocationId], references: [id], onDelete: SetNull)
-  preferredRoute          String?
-  expectedTravelTime      String?
-  travelTimeAuto          Boolean         @default(true)
-  mileageRateOverride     String?
-  mileageRateIsOverride   Boolean         @default(false)
-  gpsAccuracyMeters       String?
-  gpsAccuracyIsOverride   Boolean         @default(false)
-  gpsUnavailableBehavior  String?
-  routeLabel              String?
-  effectiveFrom           DateTime?
-  effectiveTo             DateTime?
-  status                  CrmRecordStatus @default(ACTIVE)
-  archivedAt              DateTime?
-  customerId              String
-  customer                Customer        @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  locationId              String?
-  location                Location?       @relation("RouteRuleSiteLocation", fields: [locationId], references: [id], onDelete: SetNull)
-  ownerId                 String?
-  owner                   User?           @relation("RouteRuleOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  createdAt               DateTime        @default(now())
-  updatedAt               DateTime        @updatedAt
-  gpsFlags                GpsFlag[]
+  id                     String          @id @default(uuid())
+  code                   String          @unique
+  geofenceRadius         String?
+  geofenceIsOverride     Boolean         @default(true)
+  gpsRequired            Boolean         @default(false)
+  clockInWindow          String?
+  clockInBeforeMin       Int?
+  clockInAfterMin        Int?
+  routeFrom              String?
+  originType             String?
+  originLocationId       String?
+  originLocation         Location?       @relation("RouteRuleOriginLocation", fields: [originLocationId], references: [id], onDelete: SetNull)
+  preferredRoute         String?
+  expectedTravelTime     String?
+  travelTimeAuto         Boolean         @default(true)
+  mileageRateOverride    String?
+  mileageRateIsOverride  Boolean         @default(false)
+  gpsAccuracyMeters      String?
+  gpsAccuracyIsOverride  Boolean         @default(false)
+  gpsUnavailableBehavior String?
+  routeLabel             String?
+  effectiveFrom          DateTime?
+  effectiveTo            DateTime?
+  status                 CrmRecordStatus @default(ACTIVE)
+  archivedAt             DateTime?
+  customerId             String
+  customer               Customer        @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  locationId             String?
+  location               Location?       @relation("RouteRuleSiteLocation", fields: [locationId], references: [id], onDelete: SetNull)
+  ownerId                String?
+  owner                  User?           @relation("RouteRuleOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
+  gpsFlags               GpsFlag[]
 
   @@index([customerId])
   @@index([locationId])
@@ -666,7 +678,7 @@ model RouteRule {
 // ─── GPS Flag (clock-in / geofence violations) ────────────────────────────────
 
 model GpsFlag {
-  id              String   @id @default(uuid())
+  id              String     @id @default(uuid())
   flaggedAt       DateTime
   flagType        String
   distanceOutside String?
@@ -674,15 +686,15 @@ model GpsFlag {
   ruleSource      String
   outcome         String
   locationId      String
-  location        Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  location        Location   @relation(fields: [locationId], references: [id], onDelete: Cascade)
   customerId      String
-  customer        Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customer        Customer   @relation(fields: [customerId], references: [id], onDelete: Cascade)
   technicianId    String?
-  technician      User?    @relation("GpsFlagTechnician", fields: [technicianId], references: [id], onDelete: SetNull)
+  technician      User?      @relation("GpsFlagTechnician", fields: [technicianId], references: [id], onDelete: SetNull)
   routeRuleId     String?
   routeRule       RouteRule? @relation(fields: [routeRuleId], references: [id], onDelete: SetNull)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
 
   @@index([locationId])
   @@index([customerId])
@@ -693,29 +705,31 @@ model GpsFlag {
 // ─── EOD Report ──────────────────────────────────────────────────────────────
 
 model EodReport {
-  id             String          @id @default(uuid())
-  reportCode     String          @unique
-  reportDate     DateTime
-  submittedAt    DateTime?
-  activitiesCount Int            @default(0)
-  callsCount     Int             @default(0)
-  callsDetail    String?
-  visitsCount    Int             @default(0)
-  visitsDetail   String?
-  meetingsCount  Int             @default(0)
-  meetingsNote   String?
-  quotesNote     String?
-  pipelineNote   String?
-  notes          String?
-  status         CrmRecordStatus @default(SUBMITTED)
-  pipelineValue  Decimal?        @db.Decimal(14, 2)
-  quotesSent     Int             @default(0)
-  closedToday    Decimal?        @db.Decimal(14, 2)
-  nextDayPlan    String?
-  repId          String
-  rep            User            @relation("EodReportRep", fields: [repId], references: [id], onDelete: Cascade)
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
+  id              String          @id @default(uuid())
+  reportCode      String          @unique
+  reportDate      DateTime
+  submittedAt     DateTime?
+  activitiesCount Int             @default(0)
+  callsCount      Int             @default(0)
+  callsDetail     String?
+  visitsCount     Int             @default(0)
+  visitsDetail    String?
+  meetingsCount   Int             @default(0)
+  meetingsNote    String?
+  quotesNote      String?
+  pipelineNote    String?
+  notes           String?
+  status          CrmRecordStatus @default(SUBMITTED)
+  pipelineValue   Decimal?        @db.Decimal(14, 2)
+  quotesSent      Int             @default(0)
+  closedToday     Decimal?        @db.Decimal(14, 2)
+  nextDayPlan     String?
+  // Imported reports keep the rep's name; legacy reps have no login.
+  repId           String?
+  rep             User?           @relation("EodReportRep", fields: [repId], references: [id], onDelete: Cascade)
+  repName         String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
 
   activityLines EodActivityLine[]
 
@@ -781,35 +795,36 @@ model BookClubSubmission {
 }
 
 model SalesActivity {
-  id           String             @id @default(uuid())
-  activityCode String             @unique
-  type         SalesActivityType  @default(CALL)
-  subject      String?
-  outcome      String?
-  duration     String?
-  notes        String?
-  nextAction   String?
-  followUpAt   DateTime?
-  createFollowUpTask Boolean      @default(false)
-  logExpense   Boolean            @default(false)
-  attendees    Json?
-  status       CrmRecordStatus    @default(COMPLETE)
-  activityAt   DateTime           @default(now())
-  archivedAt   DateTime?
-  customerId   String?
-  customer     Customer?          @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  contactId    String?
-  contact      Contact?           @relation(fields: [contactId], references: [id], onDelete: SetNull)
-  locationId   String?
-  location     Location?          @relation(fields: [locationId], references: [id], onDelete: SetNull)
-  repId        String?
-  rep          User?              @relation("SalesActivityRep", fields: [repId], references: [id], onDelete: SetNull)
-  linkedQuoteId String?
-  linkedQuote  Quote?             @relation(fields: [linkedQuoteId], references: [id], onDelete: SetNull)
-  expenses     Expense[]
-  tasks        CrmTask[]
-  createdAt    DateTime           @default(now())
-  updatedAt    DateTime           @updatedAt
+  id                 String            @id @default(uuid())
+  activityCode       String            @unique
+  type               SalesActivityType @default(CALL)
+  subject            String?
+  outcome            String?
+  duration           String?
+  notes              String?
+  nextAction         String?
+  followUpAt         DateTime?
+  createFollowUpTask Boolean           @default(false)
+  logExpense         Boolean           @default(false)
+  attendees          Json?
+  status             CrmRecordStatus   @default(COMPLETE)
+  activityAt         DateTime          @default(now())
+  archivedAt         DateTime?
+  customerId         String?
+  customer           Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  contactId          String?
+  contact            Contact?          @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  locationId         String?
+  location           Location?         @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  repId              String?
+  rep                User?             @relation("SalesActivityRep", fields: [repId], references: [id], onDelete: SetNull)
+  repName            String?
+  linkedQuoteId      String?
+  linkedQuote        Quote?            @relation(fields: [linkedQuoteId], references: [id], onDelete: SetNull)
+  expenses           Expense[]
+  tasks              CrmTask[]
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
 
   @@index([customerId])
   @@index([contactId])
@@ -860,40 +875,42 @@ model CrmTask {
 // ─── Expense ─────────────────────────────────────────────────────────────────
 
 model Expense {
-  id              String        @id @default(uuid())
-  code            String        @unique
-  expenseDate     DateTime
-  merchant        String
-  category        String
-  paymentMethod   String?
-  amount          Decimal       @db.Decimal(14, 2)
-  status          ExpenseStatus @default(PENDING)
-  reimbursable    Boolean       @default(false)
-  attendees       Json?
-  noReceipt       Boolean       @default(false)
+  id                   String               @id @default(uuid())
+  code                 String               @unique
+  expenseDate          DateTime
+  merchant             String
+  category             String
+  paymentMethod        String?
+  amount               Decimal              @db.Decimal(14, 2)
+  status               ExpenseStatus        @default(PENDING)
+  reimbursable         Boolean              @default(false)
+  attendees            Json?
+  noReceipt            Boolean              @default(false)
   missingReceiptReason String?
-  receiptUrl      String?
-  receiptFileName String?
+  receiptUrl           String?
+  receiptFileName      String?
   receiptFileSizeBytes Int?
   receiptCaptureMethod String?
-  receiptLat      Float?
-  receiptLng      Float?
-  receiptCapturedAt DateTime?
-  notes           String?
-  flaggedAt       DateTime?
-  approvedAt      DateTime?
-  archivedAt      DateTime?
-  customerId      String
-  customer        Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  locationId      String?
-  location        Location?     @relation(fields: [locationId], references: [id], onDelete: SetNull)
-  repId           String?
-  rep             User?         @relation("ExpenseRep", fields: [repId], references: [id], onDelete: SetNull)
-  salesActivityId String?
-  salesActivity   SalesActivity? @relation(fields: [salesActivityId], references: [id], onDelete: SetNull)
-  reconExceptions CardReconException[]
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  receiptLat           Float?
+  receiptLng           Float?
+  receiptCapturedAt    DateTime?
+  notes                String?
+  flaggedAt            DateTime?
+  approvedAt           DateTime?
+  archivedAt           DateTime?
+  // Imported card expenses name no matched customer.
+  customerId           String?
+  customer             Customer?            @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  locationId           String?
+  location             Location?            @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  repId                String?
+  rep                  User?                @relation("ExpenseRep", fields: [repId], references: [id], onDelete: SetNull)
+  repName              String?
+  salesActivityId      String?
+  salesActivity        SalesActivity?       @relation(fields: [salesActivityId], references: [id], onDelete: SetNull)
+  reconExceptions      CardReconException[]
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
 
   @@index([customerId])
   @@index([locationId])
@@ -935,17 +952,17 @@ enum CardExceptionSource {
 }
 
 model PaymentCard {
-  id            String    @id @default(uuid())
-  brand         String
-  last4         String
-  label         String
-  isCompanyCard Boolean   @default(true)
-  active        Boolean   @default(true)
-  archivedAt    DateTime?
-  ownerId       String?
-  owner         User?     @relation("PaymentCardOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id              String               @id @default(uuid())
+  brand           String
+  last4           String
+  label           String
+  isCompanyCard   Boolean              @default(true)
+  active          Boolean              @default(true)
+  archivedAt      DateTime?
+  ownerId         String?
+  owner           User?                @relation("PaymentCardOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
   reconciliations CardReconciliation[]
 
   @@index([active])
@@ -954,24 +971,24 @@ model PaymentCard {
 }
 
 model CardReconciliation {
-  id              String          @id @default(uuid())
-  code            String          @unique
+  id              String               @id @default(uuid())
+  code            String               @unique
   cardLabel       String
   statementLabel  String
   periodStart     DateTime
   periodEnd       DateTime
-  statementTotal  Decimal         @default(0) @db.Decimal(14, 2)
-  status          CardReconStatus @default(OPEN)
-  forceFinished   Boolean         @default(false)
+  statementTotal  Decimal              @default(0) @db.Decimal(14, 2)
+  status          CardReconStatus      @default(OPEN)
+  forceFinished   Boolean              @default(false)
   finishedAt      DateTime?
   customerId      String
-  customer        Customer        @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customer        Customer             @relation(fields: [customerId], references: [id], onDelete: Cascade)
   paymentCardId   String?
-  paymentCard     PaymentCard?    @relation(fields: [paymentCardId], references: [id], onDelete: SetNull)
+  paymentCard     PaymentCard?         @relation(fields: [paymentCardId], references: [id], onDelete: SetNull)
   cardholderId    String?
-  cardholder      User?           @relation("CardReconCardholder", fields: [cardholderId], references: [id], onDelete: SetNull)
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
+  cardholder      User?                @relation("CardReconCardholder", fields: [cardholderId], references: [id], onDelete: SetNull)
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
   exceptions      CardReconException[]
   bonusDeductions BonusDeduction[]
 
@@ -983,22 +1000,22 @@ model CardReconciliation {
 }
 
 model CardReconException {
-  id                 String                   @id @default(uuid())
+  id                 String                  @id @default(uuid())
   reconciliationId   String
-  reconciliation     CardReconciliation       @relation(fields: [reconciliationId], references: [id], onDelete: Cascade)
+  reconciliation     CardReconciliation      @relation(fields: [reconciliationId], references: [id], onDelete: Cascade)
   kind               CardExceptionKind
-  source             CardExceptionSource      @default(EXPENSE)
+  source             CardExceptionSource     @default(EXPENSE)
   exceptionDate      DateTime
   merchant           String
-  amount             Decimal                  @db.Decimal(14, 2)
-  resolved           Boolean                  @default(false)
-  resolution         CardExceptionResolution  @default(NONE)
+  amount             Decimal                 @db.Decimal(14, 2)
+  resolved           Boolean                 @default(false)
+  resolution         CardExceptionResolution @default(NONE)
   waiveReason        String?
   receiptRequestedAt DateTime?
   expenseId          String?
-  expense            Expense?                 @relation(fields: [expenseId], references: [id], onDelete: SetNull)
-  createdAt          DateTime                 @default(now())
-  updatedAt          DateTime                 @updatedAt
+  expense            Expense?                @relation(fields: [expenseId], references: [id], onDelete: SetNull)
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
 
   @@index([reconciliationId])
   @@index([expenseId])
@@ -1008,15 +1025,15 @@ model CardReconException {
 }
 
 model BonusDeduction {
-  id               String   @id @default(uuid())
+  id               String              @id @default(uuid())
   userId           String
-  user             User     @relation("BonusDeductionUser", fields: [userId], references: [id], onDelete: Cascade)
-  amount           Decimal  @db.Decimal(14, 2)
+  user             User                @relation("BonusDeductionUser", fields: [userId], references: [id], onDelete: Cascade)
+  amount           Decimal             @db.Decimal(14, 2)
   quarterLabel     String
   reason           String
   reconciliationId String?
   reconciliation   CardReconciliation? @relation(fields: [reconciliationId], references: [id], onDelete: SetNull)
-  createdAt        DateTime @default(now())
+  createdAt        DateTime            @default(now())
 
   @@index([userId])
   @@index([reconciliationId])
@@ -1025,35 +1042,35 @@ model BonusDeduction {
 // ─── Quote ───────────────────────────────────────────────────────────────────
 
 model Quote {
-  id             String              @id @default(uuid())
-  quoteNumber    String              @unique
-  amount         Decimal             @default(0) @db.Decimal(14, 2)
-  status         CrmRecordStatus     @default(DRAFT)
-  approvalStatus QuoteApprovalStatus @default(NOT_REQUIRED)
-  revision       Int                 @default(1)
-  hasPo          Boolean             @default(false)
-  poNumber       String?
-  expiresAt      DateTime?
-  sentAt         DateTime?
-  scheduledSendAt DateTime?
-  scheduledTo     String?
-  scheduledSubject String?
-  scheduledMessage String?
-  terms          String?
-  notes          String?
-  convertedAt    DateTime?
+  id                       String              @id @default(uuid())
+  quoteNumber              String              @unique
+  amount                   Decimal             @default(0) @db.Decimal(14, 2)
+  status                   CrmRecordStatus     @default(DRAFT)
+  approvalStatus           QuoteApprovalStatus @default(NOT_REQUIRED)
+  revision                 Int                 @default(1)
+  hasPo                    Boolean             @default(false)
+  poNumber                 String?
+  expiresAt                DateTime?
+  sentAt                   DateTime?
+  scheduledSendAt          DateTime?
+  scheduledTo              String?
+  scheduledSubject         String?
+  scheduledMessage         String?
+  terms                    String?
+  notes                    String?
+  convertedAt              DateTime?
   conversionOverrideReason String?
-  convertedById  String?
-  convertedBy    User?               @relation("QuoteConvertedBy", fields: [convertedById], references: [id], onDelete: SetNull)
-  archivedAt     DateTime?
-  customerId     String
-  customer       Customer            @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  contactId      String?
-  contact        Contact?            @relation(fields: [contactId], references: [id], onDelete: SetNull)
-  ownerId        String?
-  owner          User?               @relation("QuoteOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  createdAt      DateTime            @default(now())
-  updatedAt      DateTime            @updatedAt
+  convertedById            String?
+  convertedBy              User?               @relation("QuoteConvertedBy", fields: [convertedById], references: [id], onDelete: SetNull)
+  archivedAt               DateTime?
+  customerId               String
+  customer                 Customer            @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  contactId                String?
+  contact                  Contact?            @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  ownerId                  String?
+  owner                    User?               @relation("QuoteOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  createdAt                DateTime            @default(now())
+  updatedAt                DateTime            @updatedAt
 
   lineItems   QuoteLineItem[]
   activities  SalesActivity[]
@@ -1070,31 +1087,31 @@ model Quote {
 }
 
 model QuoteVersion {
-  id          String   @id @default(uuid())
+  id          String    @id @default(uuid())
   quoteId     String
-  quote       Quote    @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  quote       Quote     @relation(fields: [quoteId], references: [id], onDelete: Cascade)
   revision    Int
   status      String
-  amount      Decimal  @db.Decimal(14, 2)
+  amount      Decimal   @db.Decimal(14, 2)
   snapshot    Json
   sentAt      DateTime?
   createdById String?
-  createdBy   User?    @relation("QuoteVersionAuthor", fields: [createdById], references: [id], onDelete: SetNull)
-  createdAt   DateTime @default(now())
+  createdBy   User?     @relation("QuoteVersionAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime  @default(now())
 
   @@unique([quoteId, revision])
   @@index([quoteId])
 }
 
 model QuoteLineItem {
-  id          String  @id @default(uuid())
-  quoteId     String
-  quote       Quote   @relation(fields: [quoteId], references: [id], onDelete: Cascade)
-  item        String
-  quantity    Decimal @default(1) @db.Decimal(14, 2)
-  rate        Decimal @default(0) @db.Decimal(14, 2)
-  amount      Decimal @default(0) @db.Decimal(14, 2)
-  sortOrder   Int     @default(0)
+  id        String  @id @default(uuid())
+  quoteId   String
+  quote     Quote   @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  item      String
+  quantity  Decimal @default(1) @db.Decimal(14, 2)
+  rate      Decimal @default(0) @db.Decimal(14, 2)
+  amount    Decimal @default(0) @db.Decimal(14, 2)
+  sortOrder Int     @default(0)
 
   @@index([quoteId])
 }
@@ -1115,44 +1132,49 @@ model QuoteAttachment {
 // ─── Work Order ──────────────────────────────────────────────────────────────
 
 model WorkOrder {
-  id             String          @id @default(uuid())
-  code           String          @unique
-  title          String?
-  category       String?
-  status         CrmRecordStatus @default(DRAFT)
-  serviceDate    DateTime?
-  scheduledStart String?
-  scheduledEnd   String?
-  notes          String?
-  amount         Decimal?        @db.Decimal(14, 2)
-  lineItemsSnapshot Json?
-  crewAssignedAt DateTime?
-  equipmentAssignedAt DateTime?
-  formsCompletedAt DateTime?
-  eligibilityVerifiedAt DateTime?
-  customerId     String
-  customer       Customer        @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  locationId     String?
-  location       Location?       @relation(fields: [locationId], references: [id], onDelete: SetNull)
-  quoteId        String?
-  quote          Quote?          @relation(fields: [quoteId], references: [id], onDelete: SetNull)
-  assignedRepId  String?
-  assignedRep    User?           @relation("WorkOrderAssignedRep", fields: [assignedRepId], references: [id], onDelete: SetNull)
-  dispatchAssignments DispatchAssignment[]
-  salesTickets   SalesTicket[]
-  closeoutReviews CloseoutReview[]
+  id                     String                  @id @default(uuid())
+  purchaseOrders         PurchaseOrder[]
+  code                   String                  @unique
+  title                  String?
+  // From the handoff: job_type, and record_kind (work_order / sales_fragment / other_revenue_fragment); test records are hidden.
+  jobType                String?
+  recordKind             String?
+  isTest                 Boolean                 @default(false)
+  category               String?
+  status                 CrmRecordStatus         @default(DRAFT)
+  serviceDate            DateTime?
+  scheduledStart         String?
+  scheduledEnd           String?
+  notes                  String?
+  amount                 Decimal?                @db.Decimal(14, 2)
+  lineItemsSnapshot      Json?
+  crewAssignedAt         DateTime?
+  equipmentAssignedAt    DateTime?
+  formsCompletedAt       DateTime?
+  eligibilityVerifiedAt  DateTime?
+  customerId             String
+  customer               Customer                @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  locationId             String?
+  location               Location?               @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  quoteId                String?
+  quote                  Quote?                  @relation(fields: [quoteId], references: [id], onDelete: SetNull)
+  assignedRepId          String?
+  assignedRep            User?                   @relation("WorkOrderAssignedRep", fields: [assignedRepId], references: [id], onDelete: SetNull)
+  dispatchAssignments    DispatchAssignment[]
+  salesTickets           SalesTicket[]
+  closeoutReviews        CloseoutReview[]
   formCorrectionRequests FormCorrectionRequest[]
   additionalFormRequests AdditionalFormRequest[]
-  fleetInspections FleetInspection[]
-  assets           WorkOrderAsset[]
-  photos           WorkOrderPhoto[]
+  fleetInspections       FleetInspection[]
+  assets                 WorkOrderAsset[]
+  photos                 WorkOrderPhoto[]
   /// Where the job's revenue came from in the client handoff: sales_ticket, customer_field_ticket, cash_sale, ...
-  revenueSource    String?
+  revenueSource          String?
   /// GoCanvas submission number of the work order form.
-  submissionNumber String?
-  archivedAt     DateTime?
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
+  submissionNumber       String?
+  archivedAt             DateTime?
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
 
   @@index([customerId])
   @@index([locationId])
@@ -1163,16 +1185,16 @@ model WorkOrder {
 // ─── CRM sync state ──────────────────────────────────────────────────────────
 
 model CrmSyncState {
-  id                 String   @id @default("crm")
-  syncedAt           DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  id               String   @id @default("crm")
+  syncedAt         DateTime @default(now())
+  updatedAt        DateTime @updatedAt
   /// Weekly baseline targets (scaled by weekday range in dashboard).
-  targetActivities   Int      @default(10)
-  targetCalls        Int      @default(15)
-  targetVisits       Int      @default(8)
-  targetQuotes       Int      @default(6)
-  targetPipeline     Decimal  @default(150000) @db.Decimal(14, 2)
-  targetEodPct       Int      @default(100)
+  targetActivities Int      @default(10)
+  targetCalls      Int      @default(15)
+  targetVisits     Int      @default(8)
+  targetQuotes     Int      @default(6)
+  targetPipeline   Decimal  @default(150000) @db.Decimal(14, 2)
+  targetEodPct     Int      @default(100)
 }
 
 // ─── Documents (customer hub) ────────────────────────────────────────────────
@@ -1200,21 +1222,21 @@ enum PayCycleStatus {
 }
 
 model PayCycle {
-  id          String         @id @default(uuid())
-  code        String         @unique
-  label       String
-  cycleNumber Int
-  startDate   DateTime       @db.Date
-  endDate     DateTime       @db.Date
-  status      PayCycleStatus @default(UPCOMING)
-  lockAt      DateTime?
-  totalHours  Decimal?       @db.Decimal(12, 1)
-  totalAmount Decimal?       @db.Decimal(14, 2)
-  closedAt    DateTime?
+  id                String         @id @default(uuid())
+  code              String         @unique
+  label             String
+  cycleNumber       Int
+  startDate         DateTime       @db.Date
+  endDate           DateTime       @db.Date
+  status            PayCycleStatus @default(UPCOMING)
+  lockAt            DateTime?
+  totalHours        Decimal?       @db.Decimal(12, 1)
+  totalAmount       Decimal?       @db.Decimal(14, 2)
+  closedAt          DateTime?
   payrollApprovedAt DateTime?
   payrollReportAt   DateTime?
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
 
   @@index([startDate])
   @@index([cycleNumber])
@@ -1223,38 +1245,38 @@ model PayCycle {
 
 /// Singleton org-wide pay cycle / OT / PTO policy (id = "default").
 model PayCycleSettings {
-  id                     String   @id @default("default")
-  dailyOtThresholdHrs    Decimal  @default(8) @db.Decimal(6, 1)
-  weeklyOtThresholdHrs   Decimal  @default(40) @db.Decimal(6, 1)
-  otMultiplier           Decimal  @default(1.5) @db.Decimal(4, 2)
-  doubleTimeAfterHrs     Decimal  @default(12) @db.Decimal(6, 1)
-  minBillableBlock       String   @default("15 MIN")
-  roundTo                String   @default("15 MIN")
-  annualPtoDays          Decimal  @default(20) @db.Decimal(6, 1)
-  accrualRatePerPeriod   Decimal  @default(0.77) @db.Decimal(6, 2)
-  annualSickDays         Decimal  @default(10) @db.Decimal(6, 1)
-  carryoverCapDays       Decimal  @default(5) @db.Decimal(6, 1)
-  noticeRequiredDays     Int      @default(14)
-  blackout               String   @default("NONE")
-  cadence                String   @default("BI-WEEKLY")
-  cycleLengthDays        Int      @default(14)
-  lockTime               String   @default("11:59 PM CT")
-  autoApproveRules       String   @default("NO EXCEPTIONS, AFTER 48H")
-  gracePeriodDays        Int      @default(2)
-  notes                  String?
-  createdAt              DateTime @default(now())
-  updatedAt              DateTime @updatedAt
+  id                   String   @id @default("default")
+  dailyOtThresholdHrs  Decimal  @default(8) @db.Decimal(6, 1)
+  weeklyOtThresholdHrs Decimal  @default(40) @db.Decimal(6, 1)
+  otMultiplier         Decimal  @default(1.5) @db.Decimal(4, 2)
+  doubleTimeAfterHrs   Decimal  @default(12) @db.Decimal(6, 1)
+  minBillableBlock     String   @default("15 MIN")
+  roundTo              String   @default("15 MIN")
+  annualPtoDays        Decimal  @default(20) @db.Decimal(6, 1)
+  accrualRatePerPeriod Decimal  @default(0.77) @db.Decimal(6, 2)
+  annualSickDays       Decimal  @default(10) @db.Decimal(6, 1)
+  carryoverCapDays     Decimal  @default(5) @db.Decimal(6, 1)
+  noticeRequiredDays   Int      @default(14)
+  blackout             String   @default("NONE")
+  cadence              String   @default("BI-WEEKLY")
+  cycleLengthDays      Int      @default(14)
+  lockTime             String   @default("11:59 PM CT")
+  autoApproveRules     String   @default("NO EXCEPTIONS, AFTER 48H")
+  gracePeriodDays      Int      @default(2)
+  notes                String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
 }
 
 model ObservedHoliday {
-  id             String   @id @default(uuid())
-  year           Int
-  observedOn     DateTime @db.Date
-  name           String
-  hoursCredited  Decimal  @default(8) @db.Decimal(6, 1)
-  sortOrder      Int      @default(0)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id            String   @id @default(uuid())
+  year          Int
+  observedOn    DateTime @db.Date
+  name          String
+  hoursCredited Decimal  @default(8) @db.Decimal(6, 1)
+  sortOrder     Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   @@unique([year, observedOn])
   @@index([year, sortOrder])
@@ -1279,47 +1301,47 @@ model SavedView {
 // ─── HR Employees ────────────────────────────────────────────────────────────
 
 model Employee {
-  id                      String         @id @default(uuid())
-  code                    String         @unique
+  id                      String                @id @default(uuid())
+  code                    String                @unique
   firstName               String
   lastName                String
   displayName             String?
   roleTitle               String
-  status                  EmployeeStatus @default(ACTIVE)
+  status                  EmployeeStatus        @default(ACTIVE)
   email                   String?
   phone                   String?
   homeAddress             String?
   hireDate                DateTime?
-  employmentType          String?        @default("FULL-TIME")
-  payType                 String?        @default("HOURLY")
+  employmentType          String?               @default("FULL-TIME")
+  payType                 String?               @default("HOURLY")
   assignedTruck           String?
-  hoursThisCycle          Decimal        @default(0) @db.Decimal(10, 1)
+  hoursThisCycle          Decimal               @default(0) @db.Decimal(10, 1)
   certExpiringLabel       String?
   certExpiringTone        String?
-  bbsThisWeek             String         @default("N/A")
+  bbsThisWeek             String                @default("N/A")
   crew                    String?
   certificationHeld       String?
-  hasOpenTimeEdit         Boolean        @default(false)
-  missingBbs              Boolean        @default(false)
-  onLeave                 Boolean        @default(false)
-  directReportsCount      Int            @default(0)
-  maxClockInRadiusEnabled Boolean        @default(false)
+  hasOpenTimeEdit         Boolean               @default(false)
+  missingBbs              Boolean               @default(false)
+  onLeave                 Boolean               @default(false)
+  directReportsCount      Int                   @default(0)
+  maxClockInRadiusEnabled Boolean               @default(false)
   maxClockInRadius        String?
   minBillableBlock        String?
   autoFlagNoShow          String?
-  ptoBalance              Decimal        @default(0) @db.Decimal(10, 1)
-  ptoAnnual               Decimal        @default(0) @db.Decimal(10, 1)
-  ptoUsed                 Decimal        @default(0) @db.Decimal(10, 1)
-  ptoScheduled            Decimal        @default(0) @db.Decimal(10, 1)
-  sickBalance             Decimal        @default(0) @db.Decimal(10, 1)
-  sickAnnual              Decimal        @default(0) @db.Decimal(10, 1)
-  sickUsed                Decimal        @default(0) @db.Decimal(10, 1)
-  holidayBalance          Decimal        @default(0) @db.Decimal(10, 1)
-  holidayObserved         Decimal        @default(0) @db.Decimal(10, 1)
-  holidayTaken            Decimal        @default(0) @db.Decimal(10, 1)
-  cycleRt                 Decimal        @default(0) @db.Decimal(10, 1)
-  cycleOt                 Decimal        @default(0) @db.Decimal(10, 1)
-  cyclePto                Decimal        @default(0) @db.Decimal(10, 1)
+  ptoBalance              Decimal               @default(0) @db.Decimal(10, 1)
+  ptoAnnual               Decimal               @default(0) @db.Decimal(10, 1)
+  ptoUsed                 Decimal               @default(0) @db.Decimal(10, 1)
+  ptoScheduled            Decimal               @default(0) @db.Decimal(10, 1)
+  sickBalance             Decimal               @default(0) @db.Decimal(10, 1)
+  sickAnnual              Decimal               @default(0) @db.Decimal(10, 1)
+  sickUsed                Decimal               @default(0) @db.Decimal(10, 1)
+  holidayBalance          Decimal               @default(0) @db.Decimal(10, 1)
+  holidayObserved         Decimal               @default(0) @db.Decimal(10, 1)
+  holidayTaken            Decimal               @default(0) @db.Decimal(10, 1)
+  cycleRt                 Decimal               @default(0) @db.Decimal(10, 1)
+  cycleOt                 Decimal               @default(0) @db.Decimal(10, 1)
+  cyclePto                Decimal               @default(0) @db.Decimal(10, 1)
   lastDay                 DateTime?
   terminatedAt            DateTime?
   offboardingStartedAt    DateTime?
@@ -1334,53 +1356,53 @@ model Employee {
   emergencyContactName    String?
   emergencyContactPhone   String?
   jobTitle                String?
-  payRate                 Decimal?       @db.Decimal(10, 2)
-  overtimeEligible        Boolean        @default(true)
+  payRate                 Decimal?              @db.Decimal(10, 2)
+  overtimeEligible        Boolean               @default(true)
   adpEmployeeId           String?
-  defaultTimeCategory     String?        @default("REGULAR")
+  defaultTimeCategory     String?               @default("REGULAR")
   roleTemplate            String?
   moduleOverrides         String?
-  mobileAppAccess         Boolean        @default(true)
-  sendInvite              Boolean        @default(true)
-  sseEnabled              Boolean        @default(false)
+  mobileAppAccess         Boolean               @default(true)
+  sendInvite              Boolean               @default(true)
+  sseEnabled              Boolean               @default(false)
   sseMentorId             String?
-  ssePeriodDays           Int?           @default(90)
-  sseEvaluationSchedule   String?        @default("WEEKLY")
-  companyCreditCard       Boolean        @default(false)
+  ssePeriodDays           Int?                  @default(90)
+  sseEvaluationSchedule   String?               @default("WEEKLY")
+  companyCreditCard       Boolean               @default(false)
   cardLast4               String?
   ppeIssued               Json?
   assignedEquipment       Json?
-  certReminderLeadDays    Int?           @default(30)
+  certReminderLeadDays    Int?                  @default(30)
   certIssuingBody         String?
   certIssueDate           DateTime?
   certExpiryDate          DateTime?
   payHistory              Json?
   archivedAt              DateTime?
   supervisorId            String?
-  supervisor              Employee?      @relation("EmployeeSupervisor", fields: [supervisorId], references: [id], onDelete: SetNull)
-  reports                 Employee[]     @relation("EmployeeSupervisor")
+  supervisor              Employee?             @relation("EmployeeSupervisor", fields: [supervisorId], references: [id], onDelete: SetNull)
+  reports                 Employee[]            @relation("EmployeeSupervisor")
   timeEntryRecords        TimeEntry[]
   timeEditRequests        TimeEditRequest[]
   timeOffRequests         TimeOffRequest[]
-  supervisorRoutes        SupervisorRoute[] @relation("RouteSupervisor")
-  trainingRecords         TrainingRecord[]  @relation("TrainingEmployee")
-  trainingAsMentor        TrainingRecord[]  @relation("TrainingMentor")
+  supervisorRoutes        SupervisorRoute[]     @relation("RouteSupervisor")
+  trainingRecords         TrainingRecord[]      @relation("TrainingEmployee")
+  trainingAsMentor        TrainingRecord[]      @relation("TrainingMentor")
   trainingAssignments     TrainingAssignment[]
   trainingCertificates    TrainingCertificate[]
-  sseAsMentor             SsePairing[]      @relation("SseMentor")
-  sseAsMentee             SsePairing[]      @relation("SseMentee")
-  onCallAssignments       OnCallAssignment[] @relation("OnCallPrimary")
-  onCallBackups           OnCallAssignment[] @relation("OnCallBackup")
-  onCallSwapsFrom         OnCallSwapRequest[] @relation("OnCallSwapFrom")
-  onCallSwapsTo           OnCallSwapRequest[] @relation("OnCallSwapTo")
+  sseAsMentor             SsePairing[]          @relation("SseMentor")
+  sseAsMentee             SsePairing[]          @relation("SseMentee")
+  onCallAssignments       OnCallAssignment[]    @relation("OnCallPrimary")
+  onCallBackups           OnCallAssignment[]    @relation("OnCallBackup")
+  onCallSwapsFrom         OnCallSwapRequest[]   @relation("OnCallSwapFrom")
+  onCallSwapsTo           OnCallSwapRequest[]   @relation("OnCallSwapTo")
   hrGpsFlags              HrGpsFlag[]
   dispatchAssignments     DispatchAssignment[]
   salesTickets            SalesTicket[]
   closeoutReviews         CloseoutReview[]
-  userId                  String?        @unique
-  user                    User?          @relation("EmployeeUser", fields: [userId], references: [id], onDelete: SetNull)
-  createdAt               DateTime       @default(now())
-  updatedAt               DateTime       @updatedAt
+  userId                  String?               @unique
+  user                    User?                 @relation("EmployeeUser", fields: [userId], references: [id], onDelete: SetNull)
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
 
   @@index([status])
   @@index([supervisorId])
@@ -1497,43 +1519,43 @@ model TimeEntry {
 // ─── HR Time Edit Requests ───────────────────────────────────────────────────
 
 model TimeEditRequest {
-  id                 String                 @id @default(uuid())
+  id                 String                @id @default(uuid())
   employeeId         String
-  employee           Employee               @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  employee           Employee              @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   timeEntryId        String?
-  workDate           DateTime               @db.Date
+  workDate           DateTime              @db.Date
   dateLabel          String
   cycleLabel         String
   workOrderCode      String?
   customerName       String?
   type               TimeEditRequestType
-  status             TimeEditRequestStatus  @default(PENDING)
-  deltaHours         Decimal                @default(0) @db.Decimal(10, 1)
+  status             TimeEditRequestStatus @default(PENDING)
+  deltaHours         Decimal               @default(0) @db.Decimal(10, 1)
   deltaLabel         String
-  differenceKind     String                 @default("REGULAR TIME")
+  differenceKind     String                @default("REGULAR TIME")
   relativeTime       String?
   originalClockIn    String?
   originalClockOut   String?
-  originalHours      Decimal?               @db.Decimal(10, 1)
+  originalHours      Decimal?              @db.Decimal(10, 1)
   requestedClockIn   String?
   requestedClockOut  String?
-  requestedHours     Decimal?               @db.Decimal(10, 1)
+  requestedHours     Decimal?              @db.Decimal(10, 1)
   technicianReason   String?
   gpsContext         String?
   adminNote          String?
-  needsClarification Boolean                @default(false)
-  lockedCycle        Boolean                @default(false)
+  needsClarification Boolean               @default(false)
+  lockedCycle        Boolean               @default(false)
   payrollCycleLabel  String?
   cycleClosedLabel   String?
-  dollarDelta        Decimal?               @db.Decimal(10, 2)
+  dollarDelta        Decimal?              @db.Decimal(10, 2)
   dollarDeltaLabel   String?
   auditWarning       String?
   offCycleRunLabel   String?
   overrideByName     String?
   overrideAt         DateTime?
   resolvedAt         DateTime?
-  createdAt          DateTime               @default(now())
-  updatedAt          DateTime               @updatedAt
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
 
   @@index([employeeId])
   @@index([status])
@@ -1546,38 +1568,38 @@ model TimeEditRequest {
 // ─── HR Time Off Requests ────────────────────────────────────────────────────
 
 model TimeOffRequest {
-  id                   String        @id @default(uuid())
-  employeeId           String
-  employee             Employee      @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  type                 TimeOffType   @default(PTO)
-  status               TimeOffStatus @default(PENDING)
-  startDate            DateTime      @db.Date
-  endDate              DateTime      @db.Date
-  startLabel           String
-  endLabel             String
-  dayCount             Int           @default(1)
-  hoursRequested       Decimal       @default(0) @db.Decimal(10, 1)
-  balanceAfter         Decimal?      @db.Decimal(10, 1)
-  coverage             String        @default("COVERED")
-  durationMode         String        @default("ALL_DAY")
-  partialHours         Decimal?      @db.Decimal(10, 1)
-  coveragePersonId     String?
-  coveragePersonName   String?
-  allowOverride        Boolean       @default(false)
-  overrideRoles        Json?
-  requireOverrideReason Boolean      @default(false)
-  notifySupervisor     Boolean       @default(true)
-  attachments          Json?
-  requestedAt          DateTime      @default(now())
-  requestedLabel       String
-  reason               String?
-  adminNote            String?
-  crossesPayCycle      Boolean       @default(false)
-  onCallDates          Json?
-  assignedJobs         Json?
-  archivedAt           DateTime?
-  createdAt            DateTime      @default(now())
-  updatedAt            DateTime      @updatedAt
+  id                    String        @id @default(uuid())
+  employeeId            String
+  employee              Employee      @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  type                  TimeOffType   @default(PTO)
+  status                TimeOffStatus @default(PENDING)
+  startDate             DateTime      @db.Date
+  endDate               DateTime      @db.Date
+  startLabel            String
+  endLabel              String
+  dayCount              Int           @default(1)
+  hoursRequested        Decimal       @default(0) @db.Decimal(10, 1)
+  balanceAfter          Decimal?      @db.Decimal(10, 1)
+  coverage              String        @default("COVERED")
+  durationMode          String        @default("ALL_DAY")
+  partialHours          Decimal?      @db.Decimal(10, 1)
+  coveragePersonId      String?
+  coveragePersonName    String?
+  allowOverride         Boolean       @default(false)
+  overrideRoles         Json?
+  requireOverrideReason Boolean       @default(false)
+  notifySupervisor      Boolean       @default(true)
+  attachments           Json?
+  requestedAt           DateTime      @default(now())
+  requestedLabel        String
+  reason                String?
+  adminNote             String?
+  crossesPayCycle       Boolean       @default(false)
+  onCallDates           Json?
+  assignedJobs          Json?
+  archivedAt            DateTime?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
 
   @@index([employeeId])
   @@index([status])
@@ -1625,36 +1647,36 @@ model TrainingCourse {
   createdAt DateTime          @default(now())
   updatedAt DateTime          @updatedAt
 
-  records      TrainingRecord[]
-  assignments  TrainingAssignment[]
+  records     TrainingRecord[]
+  assignments TrainingAssignment[]
 }
 
 model TrainingRecord {
-  id              String                @id @default(uuid())
+  id              String               @id @default(uuid())
   employeeId      String
-  employee        Employee              @relation("TrainingEmployee", fields: [employeeId], references: [id], onDelete: Cascade)
+  employee        Employee             @relation("TrainingEmployee", fields: [employeeId], references: [id], onDelete: Cascade)
   courseId        String?
-  course          TrainingCourse?       @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  course          TrainingCourse?      @relation(fields: [courseId], references: [id], onDelete: SetNull)
   topic           String
   topicCode       String?
-  kind            TrainingTopicKind     @default(GENERAL)
-  completedAt     DateTime?             @db.Date
-  expiryAt        DateTime?             @db.Date
+  kind            TrainingTopicKind    @default(GENERAL)
+  completedAt     DateTime?            @db.Date
+  expiryAt        DateTime?            @db.Date
   mentorId        String?
-  mentor          Employee?             @relation("TrainingMentor", fields: [mentorId], references: [id], onDelete: SetNull)
+  mentor          Employee?            @relation("TrainingMentor", fields: [mentorId], references: [id], onDelete: SetNull)
   mentorName      String?
   score           String?
   cost            String?
   issuingBody     String?
   instructor      String?
-  verification    TrainingVerification  @default(PENDING)
-  status          TrainingRecordStatus  @default(PENDING)
+  verification    TrainingVerification @default(PENDING)
+  status          TrainingRecordStatus @default(PENDING)
   certificateName String?
   certificateSize String?
   reminderLead    String?
   notes           String?
-  createdAt       DateTime              @default(now())
-  updatedAt       DateTime              @updatedAt
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
 
   @@index([employeeId])
   @@index([kind])
@@ -1663,37 +1685,37 @@ model TrainingRecord {
 }
 
 model TrainingAssignment {
-  id             String               @id @default(uuid())
-  courseId       String?
-  course         TrainingCourse?      @relation(fields: [courseId], references: [id], onDelete: SetNull)
-  courseName     String
-  employeeId     String
-  employee       Employee             @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  dueDate        DateTime?            @db.Date
-  reason         TrainingAssignReason @default(NEW_HIRE)
-  notify         Boolean              @default(true)
-  linkedSource   String?
-  status         String               @default("MISSING")
-  createdAt      DateTime             @default(now())
-  updatedAt      DateTime             @updatedAt
+  id           String               @id @default(uuid())
+  courseId     String?
+  course       TrainingCourse?      @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  courseName   String
+  employeeId   String
+  employee     Employee             @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  dueDate      DateTime?            @db.Date
+  reason       TrainingAssignReason @default(NEW_HIRE)
+  notify       Boolean              @default(true)
+  linkedSource String?
+  status       String               @default("MISSING")
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
 
   @@index([employeeId])
   @@index([status])
 }
 
 model TrainingCertificate {
-  id             String               @id @default(uuid())
-  employeeId     String
-  employee       Employee             @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  label          String
-  expiryAt       DateTime?            @db.Date
-  verification   TrainingVerification @default(PENDING)
-  issuingBody    String?
-  fileName       String?
-  fileSize       String?
-  renewalReminder Boolean             @default(true)
-  createdAt      DateTime             @default(now())
-  updatedAt      DateTime             @updatedAt
+  id              String               @id @default(uuid())
+  employeeId      String
+  employee        Employee             @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  label           String
+  expiryAt        DateTime?            @db.Date
+  verification    TrainingVerification @default(PENDING)
+  issuingBody     String?
+  fileName        String?
+  fileSize        String?
+  renewalReminder Boolean              @default(true)
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
 
   @@index([employeeId])
   @@index([verification])
@@ -1764,18 +1786,18 @@ enum OnCallPattern {
 }
 
 model OnCallAssignment {
-  id           String       @id @default(uuid())
-  date         DateTime     @db.Date
+  id           String              @id @default(uuid())
+  date         DateTime            @db.Date
   employeeId   String?
-  employee     Employee?    @relation("OnCallPrimary", fields: [employeeId], references: [id], onDelete: SetNull)
+  employee     Employee?           @relation("OnCallPrimary", fields: [employeeId], references: [id], onDelete: SetNull)
   backupId     String?
-  backup       Employee?    @relation("OnCallBackup", fields: [backupId], references: [id], onDelete: SetNull)
+  backup       Employee?           @relation("OnCallBackup", fields: [backupId], references: [id], onDelete: SetNull)
   zone         OnCallZone?
-  status       OnCallStatus @default(UNASSIGNED)
+  status       OnCallStatus        @default(UNASSIGNED)
   notes        String?
-  published    Boolean      @default(false)
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
+  published    Boolean             @default(false)
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
   swapRequests OnCallSwapRequest[]
 
   @@unique([date])
@@ -1785,18 +1807,18 @@ model OnCallAssignment {
 }
 
 model OnCallSwapRequest {
-  id             String          @id @default(uuid())
+  id             String           @id @default(uuid())
   assignmentId   String
   assignment     OnCallAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
   fromEmployeeId String?
-  fromEmployee   Employee?       @relation("OnCallSwapFrom", fields: [fromEmployeeId], references: [id], onDelete: SetNull)
+  fromEmployee   Employee?        @relation("OnCallSwapFrom", fields: [fromEmployeeId], references: [id], onDelete: SetNull)
   toEmployeeId   String?
-  toEmployee     Employee?       @relation("OnCallSwapTo", fields: [toEmployeeId], references: [id], onDelete: SetNull)
-  swapType       OnCallSwapType  @default(FULL_SHIFT)
+  toEmployee     Employee?        @relation("OnCallSwapTo", fields: [toEmployeeId], references: [id], onDelete: SetNull)
+  swapType       OnCallSwapType   @default(FULL_SHIFT)
   reason         String?
   status         OnCallSwapStatus @default(PENDING)
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
 
   @@index([assignmentId])
   @@index([status])
@@ -1828,30 +1850,30 @@ enum HrGpsRejectReason {
 }
 
 model HrGpsFlag {
-  id              String             @id @default(uuid())
-  employeeId      String
-  employee        Employee           @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  type            HrGpsFlagType
-  eventAt         DateTime
-  distanceMi      Decimal            @db.Decimal(8, 2)
-  geofenceFt      Int                @default(500)
-  workOrder       String?
-  customer        String?
-  eventType       String             @default("CLOCK-IN")
-  explanation     String?
-  photoLabel      String?
-  photoMeta       String?
-  jobLat          Float?
-  jobLng          Float?
-  clockLat        Float?
-  clockLng        Float?
-  decision        HrGpsFlagDecision  @default(PENDING)
-  rejectReason    HrGpsRejectReason?
-  decisionNotes   String?
-  notifyVia       HrGpsNotifyVia?
-  resolvedAt      DateTime?
-  createdAt       DateTime           @default(now())
-  updatedAt       DateTime           @updatedAt
+  id            String             @id @default(uuid())
+  employeeId    String
+  employee      Employee           @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  type          HrGpsFlagType
+  eventAt       DateTime
+  distanceMi    Decimal            @db.Decimal(8, 2)
+  geofenceFt    Int                @default(500)
+  workOrder     String?
+  customer      String?
+  eventType     String             @default("CLOCK-IN")
+  explanation   String?
+  photoLabel    String?
+  photoMeta     String?
+  jobLat        Float?
+  jobLng        Float?
+  clockLat      Float?
+  clockLng      Float?
+  decision      HrGpsFlagDecision  @default(PENDING)
+  rejectReason  HrGpsRejectReason?
+  decisionNotes String?
+  notifyVia     HrGpsNotifyVia?
+  resolvedAt    DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
 
   @@index([employeeId])
   @@index([decision])
@@ -1890,30 +1912,30 @@ enum DispatchConflictKind {
 }
 
 model DispatchAssignment {
-  id                String                   @id @default(uuid())
-  workOrderId       String
-  workOrder         WorkOrder                @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
-  employeeId        String?
-  employee          Employee?                @relation(fields: [employeeId], references: [id], onDelete: SetNull)
-  scheduledDate     DateTime                 @db.Date
-  startTime         String?
-  endTime           String?
-  jobType           DispatchJobType          @default(VISIT)
-  status            DispatchAssignmentStatus @default(TO_DISPATCH)
-  conflictKind      DispatchConflictKind     @default(NONE)
-  conflictLabel     String?
-  declineReason     String?
-  notes             String?
-  postedAt          DateTime?
-  acceptedAt        DateTime?
-  declinedAt        DateTime?
-  responseMinutes   Int?
-  overrideReason    String?
-  overrideByName    String?
-  overriddenAt      DateTime?
-  notifyTechnician  Boolean                  @default(true)
-  createdAt         DateTime                 @default(now())
-  updatedAt         DateTime                 @updatedAt
+  id               String                   @id @default(uuid())
+  workOrderId      String
+  workOrder        WorkOrder                @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  employeeId       String?
+  employee         Employee?                @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  scheduledDate    DateTime                 @db.Date
+  startTime        String?
+  endTime          String?
+  jobType          DispatchJobType          @default(VISIT)
+  status           DispatchAssignmentStatus @default(TO_DISPATCH)
+  conflictKind     DispatchConflictKind     @default(NONE)
+  conflictLabel    String?
+  declineReason    String?
+  notes            String?
+  postedAt         DateTime?
+  acceptedAt       DateTime?
+  declinedAt       DateTime?
+  responseMinutes  Int?
+  overrideReason   String?
+  overrideByName   String?
+  overriddenAt     DateTime?
+  notifyTechnician Boolean                  @default(true)
+  createdAt        DateTime                 @default(now())
+  updatedAt        DateTime                 @updatedAt
 
   @@index([scheduledDate])
   @@index([employeeId])
@@ -1933,64 +1955,66 @@ enum SalesTicketStatus {
 }
 
 model SalesTicket {
-  id                 String            @id @default(uuid())
-  code               String            @unique
-  workOrderId        String?
-  workOrder          WorkOrder?        @relation(fields: [workOrderId], references: [id], onDelete: SetNull)
-  customerId         String
-  customer           Customer          @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  employeeId         String?
-  employee           Employee?         @relation(fields: [employeeId], references: [id], onDelete: SetNull)
-  serviceItem        String
-  status             SalesTicketStatus @default(SUBMITTED)
+  id          String            @id @default(uuid())
+  code        String            @unique
+  workOrderId String?
+  workOrder   WorkOrder?        @relation(fields: [workOrderId], references: [id], onDelete: SetNull)
+  customerId  String
+  customer    Customer          @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  employeeId  String?
+  employee    Employee?         @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  serviceItem String
+  status      SalesTicketStatus @default(SUBMITTED)
 
-  submittedRate      Decimal           @db.Decimal(14, 2)
-  submittedHours     Decimal           @db.Decimal(10, 1)
-  hoursLocked        Boolean           @default(true)
-  rateSource         String            @default("CUSTOMER PRICING RULE")
-  submittedValue     Decimal           @db.Decimal(14, 2)
+  submittedRate  Decimal @db.Decimal(14, 2)
+  submittedHours Decimal @db.Decimal(10, 1)
+  hoursLocked    Boolean @default(true)
+  rateSource     String  @default("CUSTOMER PRICING RULE")
+  submittedValue Decimal @db.Decimal(14, 2)
 
-  adjustedRate       Decimal?          @db.Decimal(14, 2)
-  adjustedValue      Decimal?          @db.Decimal(14, 2)
-  rateDifference     Decimal?          @db.Decimal(14, 2)
+  adjustedRate       Decimal?  @db.Decimal(14, 2)
+  adjustedValue      Decimal?  @db.Decimal(14, 2)
+  rateDifference     Decimal?  @db.Decimal(14, 2)
   rateAdjustReason   String?
   rateAdjustedAt     DateTime?
   rateAdjustedByName String?
   rateAdjustedById   String?
 
   /// [{ field, issue, expected }]
-  corrections        Json?
-  returnNote         String?
-  dueBackBy          DateTime?
-  notifyPush         Boolean           @default(true)
-  notifyEmail        Boolean           @default(true)
-  returnedAt         DateTime?
-  returnedByName     String?
-  returnedById       String?
+  corrections    Json?
+  returnNote     String?
+  dueBackBy      DateTime?
+  notifyPush     Boolean   @default(true)
+  notifyEmail    Boolean   @default(true)
+  returnedAt     DateTime?
+  returnedByName String?
+  returnedById   String?
 
-  locationLabel      String?
-  jobDateLabel       String?
-  workedHours        Decimal?          @db.Decimal(10, 1)
-  billedHours        Decimal?          @db.Decimal(10, 1)
-  deltaHours         Decimal?          @db.Decimal(10, 1)
-  amount             Decimal?          @db.Decimal(14, 2)
-  reconciliation     String?
-  issueLabel         String?
-  approvalStatus     String?
-  netsuiteStatus     String?
-  techStatus         String?
-  techExtraCount     Int               @default(0)
-  stMissing          Boolean           @default(false)
-  billingFlag        String?
-  workflowStep       String?
+  locationLabel    String?
+  jobDateLabel     String?
+  workedHours      Decimal? @db.Decimal(10, 1)
+  billedHours      Decimal? @db.Decimal(10, 1)
+  deltaHours       Decimal? @db.Decimal(10, 1)
+  amount           Decimal? @db.Decimal(14, 2)
+  // Handoff v8.4 invoiced total (sales_ticket_derived.invoiced_total_derived); amount stays the WO revenue.
+  invoicedTotal    Decimal? @db.Decimal(14, 2)
+  reconciliation   String?
+  issueLabel       String?
+  approvalStatus   String?
+  netsuiteStatus   String?
+  techStatus       String?
+  techExtraCount   Int      @default(0)
+  stMissing        Boolean  @default(false)
+  billingFlag      String?
+  workflowStep     String?
   /// Full detail packet (company, lines, variance, route, POs, netsuite, audit)
-  detailPacket       Json?
-  formName           String?
-  submissionNumber   String?
+  detailPacket     Json?
+  formName         String?
+  submissionNumber String?
 
-  archivedAt         DateTime?
-  createdAt          DateTime          @default(now())
-  updatedAt          DateTime          @updatedAt
+  archivedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 
   @@index([customerId])
   @@index([workOrderId])
@@ -2017,30 +2041,30 @@ enum RecurringSeriesStatus {
 }
 
 model RecurringWorkOrderSeries {
-  id                     String                   @id @default(uuid())
-  code                   String                   @unique
+  id                     String                      @id @default(uuid())
+  code                   String                      @unique
   customerId             String
-  customer               Customer                 @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customer               Customer                    @relation(fields: [customerId], references: [id], onDelete: Cascade)
   jobType                String
-  frequency              RecurringSeriesFrequency @default(MONTHLY)
+  frequency              RecurringSeriesFrequency    @default(MONTHLY)
   nextOccurrence         DateTime?
-  generatedCount         Int                      @default(0)
-  remainingCount         Int                      @default(0)
-  status                 RecurringSeriesStatus    @default(ACTIVE)
+  generatedCount         Int                         @default(0)
+  remainingCount         Int                         @default(0)
+  status                 RecurringSeriesStatus       @default(ACTIVE)
   /// e.g. SAME DATE - 1ST
-  dayRule                String                   @default("SAME DATE - 1ST")
-  generateAheadDays      Int                      @default(14)
-  endsAfterOccurrences   Int                      @default(12)
+  dayRule                String                      @default("SAME DATE - 1ST")
+  generateAheadDays      Int                         @default(14)
+  endsAfterOccurrences   Int                         @default(12)
   endsOnDate             DateTime?
-  endsNever              Boolean                  @default(true)
+  endsNever              Boolean                     @default(true)
   crewTemplate           String?
-  estimatedDurationHours Decimal?                 @db.Decimal(8, 1)
+  estimatedDurationHours Decimal?                    @db.Decimal(8, 1)
   requiredForms          String?
   requiredEquipment      String?
   notes                  String?
   archivedAt             DateTime?
-  createdAt              DateTime                 @default(now())
-  updatedAt              DateTime                 @updatedAt
+  createdAt              DateTime                    @default(now())
+  updatedAt              DateTime                    @updatedAt
   occurrences            RecurringSeriesOccurrence[]
 
   @@index([customerId])
@@ -2077,39 +2101,39 @@ enum CloseoutStatus {
 }
 
 model CloseoutReview {
-  id              String         @id @default(uuid())
-  workOrderId     String
-  workOrder       WorkOrder      @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
-  customerId      String
-  customer        Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  submittedById   String?
-  submittedBy     Employee?      @relation(fields: [submittedById], references: [id], onDelete: SetNull)
-  submittedAt     DateTime       @default(now())
-  serviceDate     DateTime?      @db.Date
-  status          CloseoutStatus @default(PENDING)
-  locationLabel   String?
-  flagCount       Int            @default(0)
+  id             String         @id @default(uuid())
+  workOrderId    String
+  workOrder      WorkOrder      @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  customerId     String
+  customer       Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  submittedById  String?
+  submittedBy    Employee?      @relation(fields: [submittedById], references: [id], onDelete: SetNull)
+  submittedAt    DateTime       @default(now())
+  serviceDate    DateTime?      @db.Date
+  status         CloseoutStatus @default(PENDING)
+  locationLabel  String?
+  flagCount      Int            @default(0)
   /// [{ code, message }]
-  flags           Json?
-  avgDistanceMi   Decimal?       @db.Decimal(8, 2)
+  flags          Json?
+  avgDistanceMi  Decimal?       @db.Decimal(8, 2)
   /// [{ technician, clocked, billable, nonBillable }]
-  timeRows        Json?
+  timeRows       Json?
   /// [{ name, status: SUBMITTED|MISSING }]
-  forms           Json?
+  forms          Json?
   /// [{ label, locked }]
-  photos          Json?
+  photos         Json?
   /// [{ item, hours, total }]
-  salesLines      Json?
-  salesTotal      Decimal?       @db.Decimal(14, 2)
+  salesLines     Json?
+  salesTotal     Decimal?       @db.Decimal(14, 2)
   /// [{ code, label, amount, overThreshold }]
-  purchaseOrders  Json?
-  salesTicketId   String?
-  decisionNote    String?
-  decidedAt       DateTime?
-  decidedByName   String?
-  decidedById     String?
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
+  purchaseOrders Json?
+  salesTicketId  String?
+  decisionNote   String?
+  decidedAt      DateTime?
+  decidedByName  String?
+  decidedById    String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
 
   @@unique([workOrderId])
   @@index([customerId])
@@ -2117,7 +2141,6 @@ model CloseoutReview {
   @@index([status])
   @@index([submittedAt])
 }
-
 
 enum SafetyFormStatus {
   DRAFT
@@ -2132,15 +2155,15 @@ enum SafetySubmissionStatus {
 }
 
 model SafetyForm {
-  id          String           @id @default(cuid())
-  code        String           @unique
+  id          String                 @id @default(cuid())
+  code        String                 @unique
   title       String
-  version     String           @default("V1.0")
-  status      SafetyFormStatus @default(DRAFT)
+  version     String                 @default("V1.0")
+  status      SafetyFormStatus       @default(DRAFT)
   /// [{ id, title, required, fields: [{ id, type, label, placeholder, required, options?, value? }] }]
   definition  Json
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
   submissions SafetyFormSubmission[]
 
   @@index([status])
@@ -2148,27 +2171,27 @@ model SafetyForm {
 }
 
 model SafetyFormSubmission {
-  id            String                 @id @default(cuid())
-  code          String                 @unique
-  formId        String
-  form          SafetyForm             @relation(fields: [formId], references: [id], onDelete: Cascade)
-  workOrderId   String?
-  workOrderCode String?
-  formName      String?
+  id               String                 @id @default(cuid())
+  code             String                 @unique
+  formId           String
+  form             SafetyForm             @relation(fields: [formId], references: [id], onDelete: Cascade)
+  workOrderId      String?
+  workOrderCode    String?
+  formName         String?
   submissionNumber String?
-  customerName  String?
-  locationLabel String?
-  status        SafetySubmissionStatus @default(DRAFT)
+  customerName     String?
+  locationLabel    String?
+  status           SafetySubmissionStatus @default(DRAFT)
   /// Field values keyed by field id
-  values        Json
+  values           Json
   /// Preview/print metadata (employee, company, equipment, signature, gps)
-  meta          Json?
-  submittedById String?
-  submittedByName String?
-  submittedAt   DateTime?
-  lockedAt      DateTime?
-  createdAt     DateTime               @default(now())
-  updatedAt     DateTime               @updatedAt
+  meta             Json?
+  submittedById    String?
+  submittedByName  String?
+  submittedAt      DateTime?
+  lockedAt         DateTime?
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
 
   @@index([formId])
   @@index([status])
@@ -2273,22 +2296,22 @@ enum EquipmentRuleStatus {
 }
 
 model EquipmentRule {
-  id           String               @id @default(uuid())
-  code         String               @unique
-  equipment    String
-  qty          Int                  @default(1)
-  per          EquipmentPerUnit     @default(JOB)
-  enforcement  EquipmentEnforcement @default(BLOCKS_DISPATCH)
-  substitutes  String?
-  appliesTo    String               @default("ALL JOBS")
-  condition    String?
-  jobType      String
-  status       EquipmentRuleStatus  @default(ACTIVE)
+  id          String               @id @default(uuid())
+  code        String               @unique
+  equipment   String
+  qty         Int                  @default(1)
+  per         EquipmentPerUnit     @default(JOB)
+  enforcement EquipmentEnforcement @default(BLOCKS_DISPATCH)
+  substitutes String?
+  appliesTo   String               @default("ALL JOBS")
+  condition   String?
+  jobType     String
+  status      EquipmentRuleStatus  @default(ACTIVE)
   /// [{ customerId, customerName, qty, standardQty }]
-  overrides    Json?
-  archivedAt   DateTime?
-  createdAt    DateTime             @default(now())
-  updatedAt    DateTime             @updatedAt
+  overrides   Json?
+  archivedAt  DateTime?
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
 
   @@index([jobType])
   @@index([status])
@@ -2351,8 +2374,8 @@ enum CustomerOwnedStatus {
 }
 
 model FleetInspection {
-  id                 String                @id @default(uuid())
-  code               String                @unique
+  id                 String                  @id @default(uuid())
+  code               String                  @unique
   assetCode          String
   assetLabel         String
   parentTruck        String?
@@ -2364,8 +2387,8 @@ model FleetInspection {
   type               String?
   flags              Json?
   failedItems        Json?
-  payrollBlocking    Boolean               @default(false)
-  hasLinkedRepair    Boolean               @default(false)
+  payrollBlocking    Boolean                 @default(false)
+  hasLinkedRepair    Boolean                 @default(false)
   reviewedBy         String?
   reviewedAt         DateTime?
   customerName       String?
@@ -2374,7 +2397,7 @@ model FleetInspection {
   workOrderId        String?
   formName           String?
   submissionNumber   String?
-  workOrder          WorkOrder?            @relation(fields: [workOrderId], references: [id], onDelete: SetNull)
+  workOrder          WorkOrder?              @relation(fields: [workOrderId], references: [id], onDelete: SetNull)
   repairCode         String?
   serial             String?
   source             String?
@@ -2382,7 +2405,7 @@ model FleetInspection {
   checklistItems     Json?
   photos             Json?
   actionsTaken       Json?
-  version            Int                   @default(1)
+  version            Int                     @default(1)
   parentInspectionId String?
   reInspectionId     String?
   reInspectionDueAt  DateTime?
@@ -2392,8 +2415,8 @@ model FleetInspection {
   editedAt           DateTime?
   originalSnapshot   Json?
   archivedAt         DateTime?
-  createdAt          DateTime              @default(now())
-  updatedAt          DateTime              @updatedAt
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
   correctiveActions  FleetCorrectiveAction[]
 
   @@index([status])
@@ -2435,7 +2458,8 @@ model FleetCalibration {
   result        FleetCalibrationResult
   status        FleetCalibrationStatus
   serial        String?
-  frequencyDays Int                    @default(365)
+  // Null until the client gives the interval; no form states one.
+  frequencyDays Int?
   archivedAt    DateTime?
   createdAt     DateTime               @default(now())
   updatedAt     DateTime               @updatedAt
@@ -2608,15 +2632,15 @@ model CustomerOwnedEquipment {
 // ─── Mobile app (additive; no relations to existing models) ──────────────────
 
 model MobileProfile {
-  id                  String    @id @default(uuid())
-  userId              String    @unique
-  homeAddress         String?
-  homeLat             Float?
-  homeLng             Float?
-  homeLocationSetAt   DateTime?
-  notificationsEnabled Boolean  @default(true)
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
+  id                   String    @id @default(uuid())
+  userId               String    @unique
+  homeAddress          String?
+  homeLat              Float?
+  homeLng              Float?
+  homeLocationSetAt    DateTime?
+  notificationsEnabled Boolean   @default(true)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 }
 
 model MobileDevice {
@@ -2673,15 +2697,15 @@ model MobileRequestLog {
 }
 
 model HomeLocationChangeRequest {
-  id         String   @id @default(uuid())
+  id         String    @id @default(uuid())
   userId     String
   employeeId String
   address    String
   lat        Float
   lng        Float
   reason     String?
-  status     String   @default("PENDING_REVIEW")
-  createdAt  DateTime @default(now())
+  status     String    @default("PENDING_REVIEW")
+  createdAt  DateTime  @default(now())
   decidedAt  DateTime?
   reviewer   String?
 
@@ -2705,26 +2729,26 @@ model TimeEntryPause {
 }
 
 model SupervisorMessage {
-  id          String   @id @default(uuid())
-  userId      String
-  employeeId  String
+  id           String   @id @default(uuid())
+  userId       String
+  employeeId   String
   supervisorId String?
-  kind        String   @default("MESSAGE")
-  subject     String?
-  body        String
-  workOrderId String?
-  createdAt   DateTime @default(now())
+  kind         String   @default("MESSAGE")
+  subject      String?
+  body         String
+  workOrderId  String?
+  createdAt    DateTime @default(now())
 
   @@index([employeeId])
 }
 
 model LocationAccessRequest {
-  id         String   @id @default(uuid())
+  id         String    @id @default(uuid())
   userId     String
   employeeId String
   note       String?
-  status     String   @default("SENT")
-  createdAt  DateTime @default(now())
+  status     String    @default("SENT")
+  createdAt  DateTime  @default(now())
   reviewer   String?
   decidedAt  DateTime?
 
@@ -2871,23 +2895,23 @@ model TimeCategory {
 }
 
 model PayrollRules {
-  id                  String   @id @default("default")
-  payCycleLength      String
-  currentCycleStart   String
-  overtimeThreshold   String
-  longShiftFlag       String
-  seventhDayRule      Boolean  @default(true)
-  autoApproveClean    Boolean  @default(false)
-  roundClockEntries   String
-  requireAdminNote    Boolean  @default(false)
-  gracePeriod         String
-  minimumShift        String
-  exportTo            String
-  lastExportLabel     String
-  lastExportDate      String
-  nextCloseLabel      String
-  nextCloseDate       String
-  updatedAt           DateTime @updatedAt
+  id                String   @id @default("default")
+  payCycleLength    String
+  currentCycleStart String
+  overtimeThreshold String
+  longShiftFlag     String
+  seventhDayRule    Boolean  @default(true)
+  autoApproveClean  Boolean  @default(false)
+  roundClockEntries String
+  requireAdminNote  Boolean  @default(false)
+  gracePeriod       String
+  minimumShift      String
+  exportTo          String
+  lastExportLabel   String
+  lastExportDate    String
+  nextCloseLabel    String
+  nextCloseDate     String
+  updatedAt         DateTime @updatedAt
 }
 
 model FieldDevice {
@@ -3084,17 +3108,17 @@ model AccessTeam {
 }
 
 model AccessRole {
-  id           String   @id @default(uuid())
-  code         String   @unique
-  name         String
-  description  String
-  modules      String
-  dashboards   String
-  hidden       String
-  accessLabel  String
-  kind         String   @default("SYSTEM")
-  sortOrder    Int      @default(0)
-  updatedAt    DateTime @updatedAt
+  id          String   @id @default(uuid())
+  code        String   @unique
+  name        String
+  description String
+  modules     String
+  dashboards  String
+  hidden      String
+  accessLabel String
+  kind        String   @default("SYSTEM")
+  sortOrder   Int      @default(0)
+  updatedAt   DateTime @updatedAt
 }
 
 model AccessAuditEvent {
@@ -3133,11 +3157,11 @@ model OnCallRules {
 }
 
 model FormLibraryStat {
-  id               String @id @default("default")
-  submissions      Int
-  missingRequired  Int
-  failedImports    Int
-  pendingReview    Int
+  id              String @id @default("default")
+  submissions     Int
+  missingRequired Int
+  failedImports   Int
+  pendingReview   Int
 }
 
 model FormTemplate {
@@ -3316,4 +3340,35 @@ model CompliancePacket {
   @@unique([customerId, packetType, periodLabel])
   @@index([status])
   @@index([periodStart])
+}
+
+/// Purchase orders from the handoff (purchase_orders_v8): one row per form line, as sent.
+model PurchaseOrder {
+  id                   String     @id @default(uuid())
+  code                 String     @unique
+  poKind               String?
+  poNumber             String?
+  poDate               DateTime?
+  vendorName           String?
+  purchaseType         String?
+  itemDescription      String?
+  quantity             Decimal?   @db.Decimal(14, 3)
+  unitPrice            Decimal?   @db.Decimal(14, 2)
+  lineTotal            Decimal?   @db.Decimal(14, 2)
+  invoiceOrSalesOrder  String?
+  approvedBy           String?
+  billedBackToCustomer String?
+  salesTicketNumber    String?
+  assetNumber          String?
+  employeeName         String?
+  submissionNumber     String?
+  workOrderId          String?
+  workOrder            WorkOrder? @relation(fields: [workOrderId], references: [id], onDelete: SetNull)
+  customerId           String?
+  customer             Customer?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  createdAt            DateTime   @default(now())
+  updatedAt            DateTime   @updatedAt
+
+  @@index([workOrderId])
+  @@index([poDate])
 }

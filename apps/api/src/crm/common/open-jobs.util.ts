@@ -10,13 +10,20 @@ export const OPEN_WORK_ORDER_STATUSES: CrmRecordStatus[] = [
   CrmRecordStatus.ON_HOLD,
 ];
 
+/** Hidden by default: test rows and handoff revenue fragments (null recordKind = app-made WO). */
+export const REAL_WORK_ORDER: Prisma.WorkOrderWhereInput = {
+  isTest: false,
+  OR: [{ recordKind: null }, { recordKind: 'work_order' }],
+};
+
 export function openWorkOrderWhere(
   extra: Prisma.WorkOrderWhereInput = {},
 ): Prisma.WorkOrderWhereInput {
   return {
-    archivedAt: null,
-    status: { in: OPEN_WORK_ORDER_STATUSES },
-    ...extra,
+    AND: [
+      REAL_WORK_ORDER,
+      { archivedAt: null, status: { in: OPEN_WORK_ORDER_STATUSES }, ...extra },
+    ],
   };
 }
 

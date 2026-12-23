@@ -989,6 +989,46 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
                   </div>
                 </SectionCard>
 
+                <SectionCard title="Emergency Numbers">
+                  <div className="space-y-1">
+                    {(
+                      [
+                        ["EMS", "ems", "emsEmergency", location.emsEmergency],
+                        ["Fire", "fire", "fireEmergency", location.fireEmergency],
+                        ["Police", "police", "policeEmergency", location.policeEmergency],
+                        [
+                          "Hospital",
+                          "hospital",
+                          "hospitalPhone",
+                          [location.nearestHospital, location.hospitalPhone].filter(Boolean).join(" · "),
+                        ],
+                      ] as const
+                    ).map(([label, kind, field, number]) => {
+                      const src =
+                        location.emergencySource?.[kind] ??
+                        location.emergencySource?.[field];
+                      return (
+                        <RelatedRow
+                          key={kind}
+                          label={label}
+                          value={
+                            <span className="inline-flex items-center gap-2">
+                              {number || "—"}
+                              {number && src?.label?.toLowerCase().includes("verify") ? (
+                                <span title={src.source ?? undefined}>
+                                  <DashboardBadge variant="warning" pill>
+                                    <span className="normal-case">{src.label}</span>
+                                  </DashboardBadge>
+                                </span>
+                              ) : null}
+                            </span>
+                          }
+                        />
+                      );
+                    })}
+                  </div>
+                </SectionCard>
+
                 <SectionCard
                   title="GPS Rule · Resolved"
                   trailing={

@@ -23,11 +23,11 @@ export type QuoteVarianceRow = {
   quoteNumber: string;
   quoted: number;
   quotedLabel: string;
-  invoiced: number;
+  invoiced: number | null;
   invoicedLabel: string;
-  varianceAmount: number;
+  varianceAmount: number | null;
   varianceAmountLabel: string;
-  variancePct: number;
+  variancePct: number | null;
   variancePctLabel: string;
   tone: "neg" | "pos" | "neutral" | string;
   reason: string;

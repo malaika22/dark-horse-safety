@@ -581,7 +581,7 @@ export function SalesActivityDetailPage({ activityId }: { activityId: string }) 
                   label="Contact"
                   value={shortName(detail.contact?.fullName)}
                 />
-                <DetailPair label="Rep" value={userShort(detail.rep)} />
+                <DetailPair label="Rep" value={detail.rep ? userShort(detail.rep) : detail.repName || "—"} />
                 <DetailPair label="Date" value={dateFieldLabel} />
                 <DetailPair
                   label="Duration"
@@ -681,7 +681,7 @@ export function SalesActivityDetailPage({ activityId }: { activityId: string }) 
                   </p>
                   <div className="flex items-center gap-4">
                     <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                      {userShort(detail.rep)}
+                      {detail.rep ? userShort(detail.rep) : detail.repName || "—"}
                     </p>
                     <p className="font-sans text-[12px] uppercase tabular-nums text-[#71717B]">
                       {formatShortDate(detail.activityAt)}

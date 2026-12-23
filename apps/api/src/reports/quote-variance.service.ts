@@ -168,6 +168,7 @@ export class QuoteVarianceService {
             salesTickets: {
               where: { archivedAt: null },
               select: {
+                invoicedTotal: true,
                 submittedValue: true,
                 adjustedValue: true,
               },
@@ -196,9 +197,10 @@ export class QuoteVarianceService {
       customerName: string;
       quoteNumber: string;
       quoted: number;
-      invoiced: number;
-      varianceAmount: number;
-      variancePct: number;
+      // null = nothing invoiced yet: no variance, left out of totals.
+      invoiced: number | null;
+      varianceAmount: number | null;
+      variancePct: number | null;
       reason: string;
       repId: string | null;
       repName: string;
@@ -209,21 +211,16 @@ export class QuoteVarianceService {
       let invoiced = 0;
       for (const wo of q.workOrders) {
         const ticketSum = wo.salesTickets.reduce(
-          (s, t) => s + money(t.adjustedValue ?? t.submittedValue),
+          (s, t) => s + money(t.invoicedTotal ?? t.adjustedValue ?? t.submittedValue),
           0,
         );
         if (ticketSum > 0) invoiced += ticketSum;
         else invoiced += money(wo.amount);
       }
-      if (invoiced <= 0) {
-        invoiced = quoted;
-      }
-
-      const varianceAmount = Math.round((invoiced - quoted) * 100) / 100;
+      const hasInvoice = invoiced > 0;
+      const varianceAmount = hasInvoice ? Math.round((invoiced - quoted) * 100) / 100 : null;
       const variancePct =
-        quoted > 0
-          ? Math.round((varianceAmount / quoted) * 1000) / 10
-          : 0;
+        varianceAmount == null ? null : quoted > 0 ? Math.round((varianceAmount / quoted) * 1000) / 10 : 0;
       const reason =
         q.conversionOverrideReason?.trim().toUpperCase() || 'NOT SPECIFIED';
 
@@ -233,7 +230,7 @@ export class QuoteVarianceService {
         customerName: q.customer.name,
         quoteNumber: q.quoteNumber,
         quoted,
-        invoiced,
+        invoiced: hasInvoice ? invoiced : null,
         varianceAmount,
         variancePct,
         reason,
@@ -253,22 +250,26 @@ export class QuoteVarianceService {
 
     const filtered =
       threshold > 0
-        ? rows.filter((r) => Math.abs(r.variancePct) >= threshold)
+        ? rows.filter((r) => r.variancePct != null && Math.abs(r.variancePct) >= threshold)
         : rows;
+    const measured = filtered.filter(
+      (r): r is Row & { invoiced: number; varianceAmount: number; variancePct: number } =>
+        r.invoiced != null,
+    );
 
-    const totalQuoted = filtered.reduce((s, r) => s + r.quoted, 0);
-    const totalInvoiced = filtered.reduce((s, r) => s + r.invoiced, 0);
+    const totalQuoted = measured.reduce((s, r) => s + r.quoted, 0);
+    const totalInvoiced = measured.reduce((s, r) => s + r.invoiced, 0);
     const totalVariance = Math.round((totalInvoiced - totalQuoted) * 100) / 100;
     const avgVariancePct =
       totalQuoted > 0
         ? Math.round((totalVariance / totalQuoted) * 1000) / 10
         : 0;
-    const underBilled = filtered.filter((r) => r.varianceAmount < 0).length;
+    const underBilled = measured.filter((r) => r.varianceAmount < 0).length;
 
     const counts: Record<string, number> = Object.fromEntries(
       BUCKETS.map((b) => [b.key, 0]),
     );
-    for (const r of filtered) {
+    for (const r of measured) {
       counts[bucketFor(r.variancePct)] =
         (counts[bucketFor(r.variancePct)] ?? 0) + 1;
     }
@@ -286,8 +287,8 @@ export class QuoteVarianceService {
       filtered.length === 0
         ? 'No converted quotes match these filters.'
         : underBilled > 0
-          ? `${underBilled} of ${filtered.length} converted quotes were invoiced below quote — a systematic under-billing pattern, not isolated exceptions.`
-          : `${filtered.length} converted quotes reviewed with no under-billing pattern detected.`;
+          ? `${underBilled} of ${measured.length} invoiced quotes were invoiced below quote.`
+          : `${measured.length} invoiced quotes reviewed; none invoiced below quote.`;
 
     const year = now.getUTCFullYear();
     const qtr = quarterOf(now);
@@ -364,12 +365,18 @@ export class QuoteVarianceService {
           quoted: r.quoted,
           quotedLabel: moneyLabel(Math.round(r.quoted)),
           invoiced: r.invoiced,
-          invoicedLabel: moneyLabel(Math.round(r.invoiced)),
+          invoicedLabel: r.invoiced == null ? '—' : moneyLabel(Math.round(r.invoiced)),
           varianceAmount: r.varianceAmount,
-          varianceAmountLabel: moneySigned(Math.round(r.varianceAmount)),
+          varianceAmountLabel:
+            r.varianceAmount == null ? '—' : moneySigned(Math.round(r.varianceAmount)),
           variancePct: r.variancePct,
-          variancePctLabel: pctLabel(r.variancePct),
-          tone: r.varianceAmount < 0 ? 'neg' : r.varianceAmount > 0 ? 'pos' : 'neutral',
+          variancePctLabel: r.variancePct == null ? '—' : pctLabel(r.variancePct),
+          tone:
+            r.varianceAmount == null || r.varianceAmount === 0
+              ? 'neutral'
+              : r.varianceAmount < 0
+                ? 'neg'
+                : 'pos',
           reason: r.reason,
           repName: r.repName,
         })),

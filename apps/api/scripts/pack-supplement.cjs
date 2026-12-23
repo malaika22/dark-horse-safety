@@ -11,7 +11,14 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 
-const CARD_FIELDS = { credit_card_expenses: { top: ['card_last4'], fields: ['LAST 4 DIGITS OF CARD'] } };
+const CARD_FIELDS = {
+  credit_card_expenses: { top: ['card_last4'], fields: ['LAST 4 DIGITS OF CARD'] },
+  // v8 expenses carry the same card last 4 again; the restricted payment_details has it.
+  expenses: { top: ['card_last4'], fields: [] },
+};
+// shortcut: jsa_details (54,692 rows, 135 MB of JSON) is detail text no screen reads yet, and parsing it at once needs
+// more than the 256 MB loader heap on the free instance. Pack it in parts when a screen needs it.
+const SKIP_TABLES = new Set(['jsa_details']);
 
 const source = process.argv[2];
 if (!source || !fs.existsSync(source)) {
@@ -25,6 +32,7 @@ for (const file of fs.readdirSync(source).filter((f) => f.endsWith('.json')).sor
   const doc = JSON.parse(fs.readFileSync(path.join(source, file), 'utf8'));
   if (!doc.tables) continue;
   for (const [table, rows] of Object.entries(doc.tables)) {
+    if (SKIP_TABLES.has(table)) continue;
     if (rows.some((row) => /^restricted$/.test(row.access_tier))) throw new Error(`${file} ${table} has restricted rows`);
     const strip = CARD_FIELDS[table];
     if (strip) {
@@ -35,6 +43,6 @@ for (const file of fs.readdirSync(source).filter((f) => f.endsWith('.json')).sor
     }
     const body = JSON.stringify({ dataset: doc.dataset, table, rows });
     fs.writeFileSync(path.join(out, `${table}.json.gz`), zlib.gzipSync(body, { level: 9 }));
-    console.log(`${table.padEnd(30)} ${rows.length}`);
+    console.log(`${table.padEnd(34)} ${rows.length}`);
   }
 }

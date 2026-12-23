@@ -99,65 +99,49 @@ export class InvoicesService {
     const row = await this.findTicket(idOrCode);
     const packet = this.packet(row);
     const invoiceCode = invoiceCodeFromTicket(row.code);
-    const amount = money(row.amount ?? row.submittedValue);
-    const rate = money(row.submittedRate) || 160;
+    const amount = money(row.invoicedTotal ?? row.amount ?? row.submittedValue);
+    const rate = money(row.submittedRate);
     const billed = hours(row.billedHours ?? row.submittedHours);
     const worked = hours(row.workedHours ?? row.submittedHours);
     const delta = hours(row.deltaHours);
     const invoiceSend = packet.invoiceSend ?? null;
 
+    // Stored lines, else the ticket's own billed hours x rate; nothing invented.
     const lineItems = Array.isArray(packet.lineItems)
       ? packet.lineItems
-      : [
-          {
-            item: 'SITE SAFETY TECHNICIAN (PER HOUR)',
-            qty: billed,
-            qtyDelta: delta,
-            rate,
-            amount: Math.round(billed * rate * 100) / 100,
-            woLink: packet.listWoCode ?? row.workOrder?.code,
-            note: 'SERVICE CODES FROM BILLABLE LINE COMPARISON',
-          },
-          {
-            item: 'MILEAGE - ROUND TRIP',
-            qty: 240,
-            qtyDelta: 0,
-            rateLabel: 'CONOCOPHILLIPS',
-            rate: 0,
-            amount: 444,
-            woLink: packet.listWoCode ?? row.workOrder?.code,
-          },
-          {
-            item: 'EQUIPMENT - MONITOR M-04',
-            qty: 1,
-            qtyDelta: 0,
-            rate: 220,
-            amount: 220,
-            woLink: packet.listWoCode ?? row.workOrder?.code,
-          },
-        ];
+      : billed && rate
+        ? [
+            {
+              item: 'BILLED HOURS',
+              qty: billed,
+              qtyDelta: delta,
+              rate,
+              amount: Math.round(billed * rate * 100) / 100,
+              woLink: packet.listWoCode ?? row.workOrder?.code,
+            },
+          ]
+        : [];
 
     const lineTotal = lineItems.reduce(
       (s: number, l: any) => s + money(l.amount),
       0,
     );
-    const total = amount || lineTotal || 10904;
+    const total = amount || lineTotal;
 
     const quoted = money(row.workOrder?.quote?.amount);
     const rep = row.customer.assignedRep;
-    const repName = rep
-      ? `${rep.firstName?.[0] ?? 'R'}. ${(rep.lastName ?? 'CRAWFORD').toUpperCase()}`
-      : 'R. CRAWFORD';
-    const repEmail =
-      rep?.email?.toUpperCase() ?? 'RCRAWFORD@DARKHORSESAFETY.COM';
+    const repName =
+      [rep?.firstName?.[0] ? `${rep.firstName[0]}.` : '', (rep?.lastName ?? '').toUpperCase()]
+        .filter(Boolean)
+        .join(' ') || '—';
+    const repEmail = rep?.email?.toUpperCase() ?? '';
 
     const contactName =
-      packet.company?.primaryContact ??
-      packet.summary?.customer ??
-      'J. WHITFIELD';
+      packet.company?.primaryContact ?? packet.summary?.customer ?? row.customer.name;
     const contactEmail =
       (packet.company?.email as string | undefined)?.toUpperCase() ??
-      'JWHITFIELD@PERMIANBASIN.COM';
+      row.customer.email?.toUpperCase() ??
+      '';
 
     const status =
       invoiceSend?.status === 'SENT'
@@ -194,14 +178,14 @@ export class InvoicesService {
         stepperMeta:
           status === 'SENT'
             ? `SENT ${invoiceSend?.sentAtLabel ?? ''}`.trim()
-            : 'CREATED JUN 15, 2026 · 11:00 CT · AWAITING SEND',
+            : 'AWAITING SEND',
         jobRef: {
           ticketCode: row.code,
           customer: row.customer.name.toUpperCase(),
           location: (row.locationLabel ?? packet.summary?.location ?? 'SITE')
             .toString()
             .toUpperCase(),
-          dateRange: row.jobDateLabel ?? packet.summary?.date ?? 'JUN 12-14',
+          dateRange: row.jobDateLabel ?? packet.summary?.date ?? '—',
         },
         terms: packet.summary?.paymentTerms ?? row.customer.paymentTerms ?? 'NET 30',
         subtotal: total,
@@ -235,19 +219,19 @@ export class InvoicesService {
           netsuiteRef:
             packet.netsuiteRef ??
             packet.netsuiteCorrection?.reference ??
-            'NS-CORR-',
+            '',
         },
         compose: {
-          recipient: `${contactName} - ${contactEmail}`,
+          recipient: contactEmail ? `${contactName} - ${contactEmail}` : contactName,
           recipientEmail: contactEmail,
-          cc: `${repName} (ASSIGNED REP) - ${repEmail}`,
+          cc: repEmail ? `${repName} (ASSIGNED REP) - ${repEmail}` : '',
           ccEmail: repEmail,
           subject: `INVOICE ${invoiceCode} FROM DARK HORSE SAFETY - ${`$${total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}`,
-          message: `HI JORDAN, PLEASE FIND ATTACHED INVOICE ${invoiceCode} FOR $${total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}, DUE JUL 15, 2026 (NET 30). THIS COVERS SITE SAFETY SERVICES AT ${(packet.summary?.location ?? 'SPRABERRY 31-4H').toString().toUpperCase()}, JUN 12-14, 2026.`,
-          signature: `- ${repName} - DARK HORSE SAFETY - (432) 555-0100`,
+          message: `HI, PLEASE FIND ATTACHED INVOICE ${invoiceCode} FOR $${total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${row.customer.paymentTerms ? ` (${row.customer.paymentTerms.toUpperCase()})` : ''}. THIS COVERS SERVICES AT ${(row.locationLabel ?? packet.summary?.location ?? '—').toString().toUpperCase()}${row.jobDateLabel ? `, ${row.jobDateLabel}` : ''}.`,
+          signature: `- ${repName} - DARK HORSE SAFETY`,
           attachmentName: `INVOICE ${invoiceCode}.PDF`,
-          attachmentSize: '240 KB',
-          scheduleDefault: 'JUL 15, 2026 - 9:00 AM',
+          attachmentSize: null,
+          scheduleDefault: '',
         },
         lastSend: invoiceSend,
         workOrderId: row.workOrderId,
@@ -287,10 +271,7 @@ export class InvoicesService {
       dto.recipient.split(/\s-\s/).pop()?.trim().toUpperCase() ??
       dto.recipient.toUpperCase();
 
-    const forceFail =
-      dto.forceFail === true ||
-      /bounce|fail|full/i.test(dto.recipient) ||
-      /bounce|fail/i.test(recipientEmail);
+    const forceFail = dto.forceFail === true;
 
     if (!dto.recipient?.trim() || !dto.subject?.trim()) {
       throw new BadRequestException('Recipient and subject are required');
@@ -305,12 +286,12 @@ export class InvoicesService {
         subject: asciiSafe(dto.subject.trim().toUpperCase()),
         message: asciiSafe((dto.message ?? '').trim().toUpperCase()) || null,
         attachmentName: `INVOICE ${invoiceCode}.PDF`,
-        attachmentSize: '240 KB',
+        attachmentSize: null,
         triedAt: now.toISOString(),
         triedAtLabel: formatSentAt(now),
-        reason: 'MAILBOX FULL. THE INVOICE WAS NOT RECEIVED.',
+        reason: 'SEND MARKED AS FAILED.',
         invoiceCode,
-        amountLabel: `$${money(row.amount ?? row.submittedValue).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+        amountLabel: `$${money(row.invoicedTotal ?? row.amount ?? row.submittedValue).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
       };
       packet.invoiceSend = failed;
       await this.prisma.salesTicket.update({
@@ -333,13 +314,13 @@ export class InvoicesService {
       subject: asciiSafe(dto.subject.trim().toUpperCase()),
       message: asciiSafe((dto.message ?? '').trim().toUpperCase()) || null,
       attachmentName: `INVOICE ${invoiceCode}.PDF`,
-      attachmentSize: '240 KB',
+      attachmentSize: null,
       sentAt: now.toISOString(),
       sentAtLabel: formatSentAt(now),
       scheduleMode: dto.scheduleMode ?? 'NOW',
       scheduledAt: dto.scheduledAt ? asciiSafe(dto.scheduledAt) : null,
       invoiceCode,
-      amountLabel: `$${money(row.amount ?? row.submittedValue).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      amountLabel: `$${money(row.invoicedTotal ?? row.amount ?? row.submittedValue).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
     };
     packet.invoiceSend = sent;
 

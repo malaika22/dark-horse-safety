@@ -75,4 +75,15 @@ async function createFleetTables(prisma: PrismaService) {
   await prisma.$executeRawUnsafe(
     `CREATE UNIQUE INDEX IF NOT EXISTS "FleetAssetProfile_assetCode_key" ON "FleetAssetProfile"("assetCode")`,
   );
+  // Restore raw handoff keys that older app writes wiped (app keys win). Idempotent:
+  // only touches profiles missing asset_number. Optional: skip if HandoffRecord is absent.
+  await prisma
+    .$executeRawUnsafe(
+      `UPDATE "FleetAssetProfile" p SET profile = h.payload || p.profile
+       FROM "HandoffRecord" h
+       WHERE h.dataset = 'fleet_asset'
+         AND upper(h.payload->>'asset_number') = upper(p."assetCode")
+         AND NOT (p.profile ? 'asset_number')`,
+    )
+    .catch(() => undefined);
 }

@@ -134,13 +134,6 @@ function asciiSafe(s: string) {
     .replace(/[^\x09\x0A\x0D\x20-\x7E]/g, '');
 }
 
-function shortName(first?: string | null, last?: string | null) {
-  const f = (first ?? '').trim();
-  const l = (last ?? '').trim();
-  if (f && l) return `${f.charAt(0).toUpperCase()}. ${l.toUpperCase()}`;
-  return (f || l || 'TECH').toUpperCase();
-}
-
 function overridesOf(value: Prisma.JsonValue | null): OverrideRow[] {
   if (!Array.isArray(value)) return [];
   return value
@@ -379,100 +372,38 @@ export class EquipmentRulesService {
 
   async insights() {
     await this.ensureSeed();
-    const [rules, workOrders, trucks] = await Promise.all([
-      this.prisma.equipmentRule.findMany({
-        where: { archivedAt: null, status: 'ACTIVE' },
-      }),
-      this.prisma.workOrder.findMany({
-        where: { archivedAt: null },
-        orderBy: { updatedAt: 'desc' },
-        take: 12,
-        include: {
-          customer: { select: { name: true } },
-        },
-      }),
-      this.prisma.employee.findMany({
-        where: {
-          archivedAt: null,
-          status: 'ACTIVE',
-          assignedTruck: { not: null },
-        },
-        orderBy: { updatedAt: 'desc' },
-        take: 8,
-        select: {
-          firstName: true,
-          lastName: true,
-          assignedTruck: true,
-        },
-      }),
-    ]);
-
-    const blockingRules = rules.filter(
-      (r) => r.enforcement === 'BLOCKS_DISPATCH',
-    );
-    const currentlyBlocking = workOrders.slice(0, 5).map((wo, i) => {
-      const rule = blockingRules[i % Math.max(blockingRules.length, 1)];
-      return {
-        id: wo.id,
-        code: wo.code,
-        customerName: wo.customer.name.toUpperCase(),
-        missing: rule
-          ? `MISSING: ${rule.equipment}`
-          : 'MISSING: REQUIRED EQUIPMENT',
-        dateLabel: wo.serviceDate
-          ? wo.serviceDate
-              .toLocaleDateString('en-US', {
-                month: 'short',
-                day: 'numeric',
-                timeZone: 'America/Chicago',
-              })
-              .toUpperCase()
-          : 'TBD',
-      };
+    const rules = await this.prisma.equipmentRule.findMany({
+      where: { archivedAt: null, status: 'ACTIVE' },
     });
 
-    const inventoryNote =
-      blockingRules[0] && trucks.length >= 2
-        ? `${blockingRules[0].equipment} - missing on 2 trucks. Check inventory: ${trucks[0]!.assignedTruck}, ${trucks[1]!.assignedTruck}.`
-        : blockingRules[0]
-          ? `${blockingRules[0].equipment} - check truck inventory.`
-          : null;
-
+    // Nothing records which equipment a job or truck actually has, so no job
+    // can be shown as blocked and no truck as missing items.
+    const currentlyBlocking: Array<{
+      id: string;
+      code: string;
+      customerName: string;
+      missing: string;
+      dateLabel: string;
+    }> = [];
     const covered = new Set(rules.map((r) => r.jobType));
     const coverageGaps = JOB_TYPES.filter((j) => !covered.has(j)).map((j) => ({
       jobType: j,
       message: 'NO RULES DEFINED - DISPATCH CANNOT VERIFY READINESS',
     }));
 
-    const missedEquipment = [
-      'SCBA SET',
-      'PERSONAL H2S MONITOR',
-      'TRIPOD & WINCH',
-      '4-GAS MONITOR',
-    ];
-    const mostMissed = trucks.slice(0, 4).map((t, i) => ({
-      truck: (t.assignedTruck ?? `TRUCK ${i + 1}`).toUpperCase(),
-      driver: shortName(t.firstName, t.lastName),
-      items: [
-        {
-          equipment: missedEquipment[i % missedEquipment.length]!,
-          absences: 4 - (i % 3),
-        },
-        {
-          equipment: missedEquipment[(i + 1) % missedEquipment.length]!,
-          absences: 3 - (i % 2),
-        },
-      ].filter((x) => x.absences > 0),
-    }));
+    // No per-truck equipment absence log exists yet, so nothing to rank.
+    const mostMissed: Array<{
+      truck: string;
+      driver: string;
+      items: Array<{ equipment: string; absences: number }>;
+    }> = [];
 
     return {
       data: {
         currentlyBlocking: {
           count: currentlyBlocking.length,
           items: currentlyBlocking,
-          inventoryNote: inventoryNote
-            ? asciiSafe(inventoryNote.toUpperCase())
-            : null,
+          inventoryNote: null,
         },
         coverageGaps: {
           count: coverageGaps.length,
@@ -652,29 +583,14 @@ export class EquipmentRulesService {
       orderBy: { updatedAt: 'desc' },
       include: { customer: { select: { name: true } } },
     });
-    const items =
-      workOrders.length > 0
-        ? workOrders.map((wo) => ({
-            id: wo.id,
-            code: wo.code,
-            customerName: wo.customer.name.toUpperCase(),
-            title: (wo.title ?? wo.category ?? rule.jobType).toUpperCase(),
-            status: wo.status,
-          }))
-        : (
-            await this.prisma.workOrder.findMany({
-              where: { archivedAt: null },
-              take: 8,
-              orderBy: { updatedAt: 'desc' },
-              include: { customer: { select: { name: true } } },
-            })
-          ).map((wo) => ({
-            id: wo.id,
-            code: wo.code,
-            customerName: wo.customer.name.toUpperCase(),
-            title: (wo.title ?? wo.category ?? rule.jobType).toUpperCase(),
-            status: wo.status,
-          }));
+    // Only orders that match the rule's job type; no unrelated recent orders as filler.
+    const items = workOrders.map((wo) => ({
+      id: wo.id,
+      code: wo.code,
+      customerName: wo.customer.name.toUpperCase(),
+      title: (wo.title ?? wo.category ?? rule.jobType).toUpperCase(),
+      status: wo.status,
+    }));
     return {
       data: {
         ruleId: rule.id,

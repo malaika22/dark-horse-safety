@@ -660,6 +660,7 @@ export const crmApi = {
           detail: string;
           selectedByDefault?: boolean;
           rep?: CrmUserRef | null;
+          repName?: string | null;
         }[];
       }>
     >("/crm/eod-reports/attention"),
@@ -1497,6 +1498,12 @@ export type CrmLocation = {
   fireNonEmergency?: string | null;
   policeEmergency?: string | null;
   policeNonEmergency?: string | null;
+  emsEmergency?: string | null;
+  /** Per kind: where each imported number came from; label "verify" = unconfirmed. */
+  emergencySource?: Record<
+    string,
+    { value?: string | null; source?: string | null; detail?: unknown; label?: string | null }
+  > | null;
   ambulance?: string | null;
   musterPoint?: string | null;
   sitePhotos?: unknown;
@@ -1704,6 +1711,8 @@ export type CrmEodReport = {
   closedToday?: string | number | null;
   nextDayPlan?: string | null;
   rep?: CrmUserRef | null;
+  /** Handoff rep name when no app user is linked. */
+  repName?: string | null;
   activityLines?: { id: string; summary: string }[];
   createdAt: string;
 };
@@ -1734,6 +1743,7 @@ export type CrmSalesActivity = {
   } | null;
   locationId?: string | null;
   rep?: CrmUserRef | null;
+  repName?: string | null;
   linkedQuoteId?: string | null;
   linkedQuote?: {
     id: string;
@@ -1857,9 +1867,10 @@ export type CrmExpense = {
   notes?: string | null;
   flaggedAt?: string | null;
   approvedAt?: string | null;
-  customerId: string;
+  customerId: string | null;
   locationId?: string | null;
   repId?: string | null;
+  repName?: string | null;
   salesActivityId?: string | null;
   customer?: { id: string; name: string; code?: string } | null;
   location?: {
@@ -2304,7 +2315,7 @@ export type CrmWorkOrderFormOptions = {
     status: string;
     tone: "success" | "warning" | "review" | string;
   }>;
-  pricingRules?: Array<{ value: string; label: string }>;
+  pricingRules?: Array<{ value: string; label: string; customerId?: string | null }>;
   requiredForms: Array<{
     id: string;
     label: string;

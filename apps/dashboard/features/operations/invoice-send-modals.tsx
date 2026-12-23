@@ -138,7 +138,7 @@ export function SendInvoiceModal({
           <Row label="Sent At" value={result.sentAtLabel ?? "—"} />
           <Row
             label="Attachment"
-            value={`${result.attachmentName} (${result.attachmentSize})`}
+            value={result.attachmentSize ? `${result.attachmentName} (${result.attachmentSize})` : result.attachmentName}
           />
         </div>
         <button

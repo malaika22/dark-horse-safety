@@ -63,12 +63,12 @@ export function ReportsOverviewPage() {
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <section>
-        <SectionHead title="This cycle · 02 of 15" href="/reports/runs" action="Run history" />
+        <SectionHead title="This cycle" href="/reports/runs" action="Run history" />
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard icon={File02Icon} title="In catalogue" value={s.catalogue} meta={`${s.groups} groups`} />
-          <StatCard icon={CheckmarkCircle02Icon} title="Delivered" value={s.delivered} tone={GREEN} meta="On schedule" />
-          <StatCard icon={Calendar03Icon} title="Due" value={s.due} tone={AMBER} meta="Jul 5 · Jul 10" />
-          <StatCard icon={LockIcon} title="Failed" value={s.failed} tone={RED} meta="Compliance docs · May" />
+          <StatCard icon={CheckmarkCircle02Icon} title="Delivered" value={s.delivered} tone={GREEN} />
+          <StatCard icon={Calendar03Icon} title="Due" value={s.due} tone={AMBER} />
+          <StatCard icon={LockIcon} title="Failed" value={s.failed} tone={RED} />
         </div>
       </section>
 

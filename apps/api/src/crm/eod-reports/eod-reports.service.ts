@@ -190,6 +190,7 @@ export class EodReportsService {
           kind: pending ? ('missing' as const) : ('late' as const),
           detail,
           rep: r.rep,
+          repName: r.repName,
           selectedByDefault: true,
         };
       })
@@ -281,7 +282,7 @@ export class EodReportsService {
   private async attachLiveActivityCounts<
     T extends {
       id: string;
-      repId: string;
+      repId: string | null;
       reportDate: Date;
       activitiesCount: number;
       callsCount: number;
@@ -300,7 +301,9 @@ export class EodReportsService {
     }));
     const minFrom = new Date(Math.min(...dayKeys.map((d) => d.from.getTime())));
     const maxTo = new Date(Math.max(...dayKeys.map((d) => d.to.getTime())));
-    const repIds = [...new Set(items.map((r) => r.repId))];
+    const repIds = [
+      ...new Set(items.map((r) => r.repId).filter((id): id is string => !!id)),
+    ];
 
     const activities = await this.prisma.salesActivity.findMany({
       where: {
@@ -316,6 +319,7 @@ export class EodReportsService {
       const to = endOfDay(report.reportDate).getTime();
       const dayActs = activities.filter(
         (a) =>
+          report.repId != null &&
           a.repId === report.repId &&
           a.activityAt.getTime() >= from &&
           a.activityAt.getTime() <= to,
@@ -401,6 +405,7 @@ export class EodReportsService {
 
     const repName =
       [report.rep?.firstName, report.rep?.lastName].filter(Boolean).join(' ') ||
+      report.repName ||
       'there';
     const to = report.rep?.email?.trim();
 
@@ -431,7 +436,7 @@ export class EodReportsService {
       emailed = true;
     }
 
-    if (viaPush) {
+    if (viaPush && report.repId) {
       await this.prisma.salesActivity.create({
         data: {
           activityCode: await this.codes.next('salesActivity'),
@@ -547,6 +552,7 @@ export class EodReportsService {
 
     const repName =
       [report.rep?.firstName, report.rep?.lastName].filter(Boolean).join(' ') ||
+      report.repName ||
       'there';
     let emailed = false;
     let pushed = false;
@@ -563,7 +569,7 @@ export class EodReportsService {
       emailed = true;
     }
 
-    if (viaPush) {
+    if (viaPush && report.repId) {
       await this.prisma.salesActivity.create({
         data: {
           activityCode: await this.codes.next('salesActivity'),
@@ -659,7 +665,11 @@ export class EodReportsService {
         header: 'Date',
         value: (r: Row) => isoDate(r.reportDate),
       },
-      { key: 'rep', header: 'Rep', value: (r: Row) => userLabel(r.rep) },
+      {
+        key: 'rep',
+        header: 'Rep',
+        value: (r: Row) => userLabel(r.rep) || r.repName || '',
+      },
       { key: 'status', header: 'Status', value: (r: Row) => r.status },
       {
         key: 'activities',

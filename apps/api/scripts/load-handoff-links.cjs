@@ -953,8 +953,8 @@ async function main() {
       if (cals.length) {
         const c = cals[0];
         const last = day(c.date);
-        // cal_gas_expiry_date is the calibration gas cylinder's expiry, not the instrument's due date.
-        const next = addDays(last, 365);
+        // No form gives the interval (cal_gas_expiry_date is the gas cylinder's expiry): the due date stays empty
+        // until the client or an admin sets one. load-handoff-v8.cjs fills the observed intervals (R13).
         calibrations.push({
           code: `CAL-H-${slug(a.asset_number)}`,
           assetCode: a.asset_number,
@@ -962,11 +962,11 @@ async function main() {
           model: text(a.model) || text(a.asset_type) || 'Gas detector',
           parentTruck: text(a.current_truck) || null,
           lastCalAt: last,
-          nextDueAt: next,
+          nextDueAt: null,
           result: text(c.result).toUpperCase().startsWith('FAIL') ? 'FAILED' : 'PASS',
-          status: calStatus(next),
+          status: calStatus(null),
           serial: text(c.serial_number) || text(a.serial_number) || null,
-          frequencyDays: 365,
+          frequencyDays: null,
         });
       }
       for (const r of a.repair_requests || []) {
@@ -993,7 +993,7 @@ async function main() {
         status = (CASE WHEN "lastCalAt" + make_interval(days => "frequencyDays") < now() THEN 'OVERDUE'
           WHEN "lastCalAt" + make_interval(days => "frequencyDays") <= now() + interval '30 days' THEN 'DUE_SOON'
           ELSE 'CURRENT' END)::"FleetCalibrationStatus"
-      WHERE code LIKE 'CAL-H-%' AND "lastCalAt" IS NOT NULL AND status IN ('CURRENT', 'DUE_SOON', 'OVERDUE')`;
+      WHERE code LIKE 'CAL-H-%' AND "lastCalAt" IS NOT NULL AND "frequencyDays" IS NOT NULL AND status IN ('CURRENT', 'DUE_SOON', 'OVERDUE')`;
     await create(prisma, 'fleetRepairRequest', repairs, 200);
     counts.fleetInspections = inspections.length;
     counts.fleetCalibrations = calibrations.length;

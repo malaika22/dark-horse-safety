@@ -43,7 +43,6 @@ export function IncidentDetailPage() {
       <div className="flex flex-wrap items-center gap-2">
         <DashboardToolbarButton ref={moreRef} onClick={() => setMore((value) => !value)}>More</DashboardToolbarButton>
         <DashboardMenuPopover open={more} onClose={() => setMore(false)} anchorRef={moreRef} items={[
-          { id: "osha", label: "Generate OSHA entry", onSelect: () => { safetyRecordsApi.addIncidentNote(row.id, "OSHA ENTRY GENERATED"); router.push("/safety/osha"); } },
           { id: "export", label: "Export report", onSelect: () => window.print() },
           { id: "note", label: "Add note", onSelect: () => setNoteOpen(true) },
         ]} />

@@ -201,6 +201,1646 @@
       "core": "tornado",
       "confidence": "high",
       "wo_count": 1
+    },
+    {
+      "raw_name": "ALLIANCE FIELD SERVICES",
+      "customer_name": "ALLIANCE FIELD SERVICES",
+      "customer_id": "331",
+      "core": "alliancefieldservices",
+      "confidence": "high_v81",
+      "wo_count": 32
+    },
+    {
+      "raw_name": "WELL BOSS",
+      "customer_name": "WELL BOSS",
+      "customer_id": "695",
+      "core": "wellboss",
+      "confidence": "high_v81",
+      "wo_count": 35
+    },
+    {
+      "raw_name": "KAY SERVICES",
+      "customer_name": "KAY SERVICES",
+      "customer_id": "407",
+      "core": "kayservices",
+      "confidence": "high_v81",
+      "wo_count": 9
+    },
+    {
+      "raw_name": "A-TEX SERVICES",
+      "customer_name": "A-TEX SERVICES",
+      "customer_id": "221",
+      "core": "atexservices",
+      "confidence": "high_v81",
+      "wo_count": 15
+    },
+    {
+      "raw_name": "ARISMENDEZ CONSTRUCTION",
+      "customer_name": "ARISMENDEZ CONSTRUCTION",
+      "customer_id": "339",
+      "core": "arismendezconstruction",
+      "confidence": "high_v81",
+      "wo_count": 27
+    },
+    {
+      "raw_name": "LONE STAR WELL SERVICE",
+      "customer_name": "LONE STAR WELL SERVICE",
+      "customer_id": "414",
+      "core": "lonestarwellservice",
+      "confidence": "high_v81",
+      "wo_count": 40
+    },
+    {
+      "raw_name": "PALOMA PRESSURE CONTROL",
+      "customer_name": "PALOMA PRESSURE CONTROL",
+      "customer_id": "434",
+      "core": "palomapressurecontrol",
+      "confidence": "high_v81",
+      "wo_count": 46
+    },
+    {
+      "raw_name": "HIGH PEAK ENERGY GP LLC",
+      "customer_name": "HIGH PEAK ENERGY GP LLC",
+      "customer_id": "395",
+      "core": "highpeakenergygp",
+      "confidence": "high_v81",
+      "wo_count": 25
+    },
+    {
+      "raw_name": "Lonestar",
+      "customer_name": "LONE STAR CORPORATION",
+      "customer_id": "11092",
+      "core": "lonestar",
+      "confidence": "high_v81",
+      "wo_count": 2
+    },
+    {
+      "raw_name": "WESTEX WELL SERVICES",
+      "customer_name": "WESTEX WELL SERVICES",
+      "customer_id": "487",
+      "core": "westexwellservices",
+      "confidence": "high_v81",
+      "wo_count": 160
+    },
+    {
+      "raw_name": "BASIN OIL & GAS",
+      "customer_name": "BASIN OIL & GAS",
+      "customer_id": "343",
+      "core": "basinoilgas",
+      "confidence": "high_v81",
+      "wo_count": 97
+    },
+    {
+      "raw_name": "Lonestar Well Service",
+      "customer_name": "LONE STAR WELL SERVICE",
+      "customer_id": "414",
+      "core": "lonestarwellservice",
+      "confidence": "high_v81",
+      "wo_count": 4
+    },
+    {
+      "raw_name": "Lonestar well service",
+      "customer_name": "LONE STAR WELL SERVICE",
+      "customer_id": "414",
+      "core": "lonestarwellservice",
+      "confidence": "high_v81",
+      "wo_count": 2
+    },
+    {
+      "raw_name": "LONESTAR WELL SERVICE",
+      "customer_name": "LONE STAR WELL SERVICE",
+      "customer_id": "414",
+      "core": "lonestarwellservice",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "SP TRANSPORT, LLC",
+      "customer_name": "SP TRANSPORT, LLC",
+      "customer_id": "463",
+      "core": "sptransport",
+      "confidence": "high_v81",
+      "wo_count": 14
+    },
+    {
+      "raw_name": "CP WELL TESTING",
+      "customer_name": "CP WELL TESTING",
+      "customer_id": "373",
+      "core": "cpwelltesting",
+      "confidence": "high_v81",
+      "wo_count": 35
+    },
+    {
+      "raw_name": "L&M BACKHOE & ROUSTABOUT",
+      "customer_name": "L&M BACKHOE & ROUSTABOUT",
+      "customer_id": "410",
+      "core": "lmbackhoeroustabout",
+      "confidence": "high_v81",
+      "wo_count": 20
+    },
+    {
+      "raw_name": "KNIGHT ENERGY SERVICES",
+      "customer_name": "KNIGHT ENERGY SERVICES",
+      "customer_id": "408",
+      "core": "knightenergyservices",
+      "confidence": "high_v81",
+      "wo_count": 2
+    },
+    {
+      "raw_name": "INFINITI INTEGRATION SERVICES",
+      "customer_name": "INFINITI INTEGRATION SERVICES",
+      "customer_id": "397",
+      "core": "infinitiintegrationservices",
+      "confidence": "high_v81",
+      "wo_count": 4
+    },
+    {
+      "raw_name": "ACQUIRE OILFIELD SERVICE",
+      "customer_name": "ACQUIRE OILFIELD SERVICE",
+      "customer_id": "328",
+      "core": "acquireoilfieldservice",
+      "confidence": "high_v81",
+      "wo_count": 6
+    },
+    {
+      "raw_name": "DEVON ENERGY PRODUCTION COMPANY, LP",
+      "customer_name": "DEVON ENERGY PRODUCTION COMPANY, LP",
+      "customer_id": "379",
+      "core": "devonenergyproduction",
+      "confidence": "high_v81",
+      "wo_count": 117
+    },
+    {
+      "raw_name": "MONTROSE OPERATING LLC",
+      "customer_name": "MONTROSE OPERATING LLC",
+      "customer_id": "428",
+      "core": "montroseoperating",
+      "confidence": "high_v81",
+      "wo_count": 30
+    },
+    {
+      "raw_name": "1888 INDUSTRIAL SERVICES LLC",
+      "customer_name": "1888 INDUSTRIAL SERVICES LLC",
+      "customer_id": "219",
+      "core": "1888industrialservices",
+      "confidence": "high_v81",
+      "wo_count": 5
+    },
+    {
+      "raw_name": "RIG WORKS",
+      "customer_name": "RIGWORKS, INC.",
+      "customer_id": "451",
+      "core": "rigworks",
+      "confidence": "high_v81",
+      "wo_count": 2
+    },
+    {
+      "raw_name": "Innovex Downhole Solutions",
+      "customer_name": "INNOVEX DOWNHOLE SOLUTIONS",
+      "customer_id": "82",
+      "core": "innovexdownholesolutions",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "Bear oil field services",
+      "customer_name": "BEAR OILFIELD SERVICES",
+      "customer_id": "345",
+      "core": "bearoilfieldservices",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "Cp well service",
+      "customer_name": "CP WELL SERVICE",
+      "customer_id": "57",
+      "core": "cpwellservice",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "DICO",
+      "customer_name": "DICO",
+      "customer_id": "382",
+      "core": "dico",
+      "confidence": "high_v81",
+      "wo_count": 3
+    },
+    {
+      "raw_name": "BRIGADE ENERGY SERVICES",
+      "customer_name": "BRIGADE ENERGY SERVICES",
+      "customer_id": "352",
+      "core": "brigadeenergyservices",
+      "confidence": "high_v81",
+      "wo_count": 828
+    },
+    {
+      "raw_name": "PERMIAN RESOURCES PRODUCTION, LLC",
+      "customer_name": "PERMIAN RESOURCES PRODUCTION, LLC",
+      "customer_id": "435",
+      "core": "permianresourcesproduction",
+      "confidence": "high_v81",
+      "wo_count": 619
+    },
+    {
+      "raw_name": "VAQUERO ENERGY",
+      "customer_name": "VAQUERO ENERGY",
+      "customer_id": "479",
+      "core": "vaqueroenergy",
+      "confidence": "high_v81",
+      "wo_count": 12
+    },
+    {
+      "raw_name": "HUNT ENERGY SERVICES",
+      "customer_name": "HUNT ENERGY SERVICES",
+      "customer_id": "396",
+      "core": "huntenergyservices",
+      "confidence": "high_v81",
+      "wo_count": 49
+    },
+    {
+      "raw_name": "DeARCO INC",
+      "customer_name": "DeARCO INC",
+      "customer_id": "377",
+      "core": "dearco",
+      "confidence": "high_v81",
+      "wo_count": 3
+    },
+    {
+      "raw_name": "SIGNAL SAFETY SERVICES",
+      "customer_name": "SIGNAL SAFETY SERVICES",
+      "customer_id": "458",
+      "core": "signalsafetyservices",
+      "confidence": "high_v81",
+      "wo_count": 12
+    },
+    {
+      "raw_name": "PROTORQUE ENERGY INC",
+      "customer_name": "PROTORQUE ENERGY INC",
+      "customer_id": "441",
+      "core": "protorqueenergy",
+      "confidence": "high_v81",
+      "wo_count": 79
+    },
+    {
+      "raw_name": "HARPER WELDING & FABRICATION INC",
+      "customer_name": "HARPER WELDING & FABRICATION INC",
+      "customer_id": "9951",
+      "core": "harperweldingfabrication",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "MULHOLLAND ENERGY SERVICES LLC",
+      "customer_name": "MULHOLLAND ENERGY SERVICES LLC",
+      "customer_id": "429",
+      "core": "mulhollandenergyservices",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "SIX GUN ENERGY SERVICES",
+      "customer_name": "SIXGUN ENERGY SERVICES, LLC",
+      "customer_id": "460",
+      "core": "sixgunenergyservices",
+      "confidence": "high_v81",
+      "wo_count": 10
+    },
+    {
+      "raw_name": "BP SUPPLY",
+      "customer_name": "BP SUPPLY",
+      "customer_id": "813",
+      "core": "bpsupply",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "SIXGUN ENERGY SERVICES, LLC",
+      "customer_name": "SIXGUN ENERGY SERVICES, LLC",
+      "customer_id": "460",
+      "core": "sixgunenergyservices",
+      "confidence": "high_v81",
+      "wo_count": 28
+    },
+    {
+      "raw_name": "SUPERIOR OPTIMIZATION",
+      "customer_name": "SUPERIOR OPTIMIZATION",
+      "customer_id": "468",
+      "core": "superioroptimization",
+      "confidence": "high_v81",
+      "wo_count": 35
+    },
+    {
+      "raw_name": "ENXL",
+      "customer_name": "ENXL",
+      "customer_id": "391",
+      "core": "enxl",
+      "confidence": "high_v81",
+      "wo_count": 28
+    },
+    {
+      "raw_name": "MAPLE ENERGY HOLDING LLC",
+      "customer_name": "MAPLE ENERGY HOLDING LLC",
+      "customer_id": "422",
+      "core": "mapleenergyholding",
+      "confidence": "high_v81",
+      "wo_count": 30
+    },
+    {
+      "raw_name": "Q2 ARTIFICIAL LIFT SERVICES LLC",
+      "customer_name": "Q2 ARTIFICIAL LIFT SERVICES LLC",
+      "customer_id": "443",
+      "core": "q2artificialliftservices",
+      "confidence": "high_v81",
+      "wo_count": 3
+    },
+    {
+      "raw_name": "COUGAR COMPLETION SERVICES",
+      "customer_name": "COUGAR COMPLETION SERVICES",
+      "customer_id": "372",
+      "core": "cougarcompletionservices",
+      "confidence": "high_v81",
+      "wo_count": 8
+    },
+    {
+      "raw_name": "J&J RENTAL",
+      "customer_name": "J&J RENTAL",
+      "customer_id": "399",
+      "core": "jjrental",
+      "confidence": "high_v81",
+      "wo_count": 4
+    },
+    {
+      "raw_name": "5 ACES SERVICES INC",
+      "customer_name": "5 ACES SERVICES INC",
+      "customer_id": "701",
+      "core": "5acesservices",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "Cp Well Service",
+      "customer_name": "CP WELL SERVICE",
+      "customer_id": "57",
+      "core": "cpwellservice",
+      "confidence": "high_v81",
+      "wo_count": 2
+    },
+    {
+      "raw_name": "MUSTANG WELL SERVICE",
+      "customer_name": "MUSTANG WELL SERVICE",
+      "customer_id": "430",
+      "core": "mustangwellservice",
+      "confidence": "high_v81",
+      "wo_count": 6
+    },
+    {
+      "raw_name": "MARATHON PETROLEUM COMPANY",
+      "customer_name": "MARATHON PETROLEUM COMPANY",
+      "customer_id": "423",
+      "core": "marathonpetroleum",
+      "confidence": "high_v81",
+      "wo_count": 17
+    },
+    {
+      "raw_name": "QUAD C LLC",
+      "customer_name": "QUAD C LLC",
+      "customer_id": "444",
+      "core": "quadc",
+      "confidence": "high_v81",
+      "wo_count": 12
+    },
+    {
+      "raw_name": "W&W ENERGY SERVICES",
+      "customer_name": "W&W ENERGY SERVICES",
+      "customer_id": "483",
+      "core": "wwenergyservices",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "Wellboss",
+      "customer_name": "WELL BOSS",
+      "customer_id": "695",
+      "core": "wellboss",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "WELLBOSS",
+      "customer_name": "WELL BOSS",
+      "customer_id": "695",
+      "core": "wellboss",
+      "confidence": "high_v81",
+      "wo_count": 14
+    },
+    {
+      "raw_name": "CARBONE P&A LLC",
+      "customer_name": "CARBONE P&A LLC",
+      "customer_id": "354",
+      "core": "carbonepa",
+      "confidence": "high_v81",
+      "wo_count": 10
+    },
+    {
+      "raw_name": "CALVARY ENERGY SERVICES",
+      "customer_name": "CALVARY ENERGY SERVICES",
+      "customer_id": "682",
+      "core": "calvaryenergyservices",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "RED DIAMOND ENERGY SERVICES",
+      "customer_name": "RED DIAMOND ENERGY SERVICES",
+      "customer_id": "447",
+      "core": "reddiamondenergyservices",
+      "confidence": "high_v81",
+      "wo_count": 227
+    },
+    {
+      "raw_name": "VITAL ENERGY",
+      "customer_name": "VITAL ENERGY",
+      "customer_id": "683",
+      "core": "vitalenergy",
+      "confidence": "high_v81",
+      "wo_count": 4
+    },
+    {
+      "raw_name": "BASIN OIL&GAS",
+      "customer_name": "BASIN OIL & GAS",
+      "customer_id": "343",
+      "core": "basinoilgas",
+      "confidence": "high_v81",
+      "wo_count": 17
+    },
+    {
+      "raw_name": "ANDREWS FAB SHOP & RIG WELDING",
+      "customer_name": "ANDREWS FAB SHOP & RIG WELDING",
+      "customer_id": "335",
+      "core": "andrewsfabshoprigwelding",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "ACE RECERTIFICATION & SERVICES LLC",
+      "customer_name": "ACE RECERTIFICATION & SERVICES LLC",
+      "customer_id": "326",
+      "core": "acerecertificationservices",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "HENRY PUMP",
+      "customer_name": "HENRY PUMP",
+      "customer_id": "394",
+      "core": "henrypump",
+      "confidence": "high_v81",
+      "wo_count": 8
+    },
+    {
+      "raw_name": "QUAD-C",
+      "customer_name": "QUAD C LLC",
+      "customer_id": "444",
+      "core": "quadc",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "CP WELL SERVICE",
+      "customer_name": "CP WELL SERVICE",
+      "customer_id": "57",
+      "core": "cpwellservice",
+      "confidence": "high_v81",
+      "wo_count": 8
+    },
+    {
+      "raw_name": "CITY OF ANDREWS",
+      "customer_name": "CITY OF ANDREWS",
+      "customer_id": "364",
+      "core": "cityofandrews",
+      "confidence": "high_v81",
+      "wo_count": 2
+    },
+    {
+      "raw_name": "BLS ELECTRICAL INC",
+      "customer_name": "BLS ELECTRICAL INC",
+      "customer_id": "674",
+      "core": "blselectrical",
+      "confidence": "high_v81",
+      "wo_count": 3
+    },
+    {
+      "raw_name": "BEAR OILFIELD SERVICES",
+      "customer_name": "BEAR OILFIELD SERVICES",
+      "customer_id": "345",
+      "core": "bearoilfieldservices",
+      "confidence": "high_v81",
+      "wo_count": 51
+    },
+    {
+      "raw_name": "A-1 BACKHOE SERVICE",
+      "customer_name": "A-1 BACKHOE SERVICE",
+      "customer_id": "220",
+      "core": "a1backhoeservice",
+      "confidence": "high_v81",
+      "wo_count": 3
+    },
+    {
+      "raw_name": "INNOVEX DOWNHOLE SOLUTIONS",
+      "customer_name": "INNOVEX DOWNHOLE SOLUTIONS",
+      "customer_id": "82",
+      "core": "innovexdownholesolutions",
+      "confidence": "high_v81",
+      "wo_count": 13
+    },
+    {
+      "raw_name": "MIDSTATES OPERATING",
+      "customer_name": "MIDSTATES OPERATING",
+      "customer_id": "425",
+      "core": "midstatesoperating",
+      "confidence": "high_v81",
+      "wo_count": 10
+    },
+    {
+      "raw_name": "CASH SALE",
+      "customer_name": "CASH SALE",
+      "customer_id": "676",
+      "core": "cashsale",
+      "confidence": "high_v81",
+      "wo_count": 54
+    },
+    {
+      "raw_name": "EXCELLENCE LOGGING LLC",
+      "customer_name": "EXCELLENCE LOGGING LLC",
+      "customer_id": "392",
+      "core": "excellencelogging",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "LONGROAD ENERGY SERVICES, LLC",
+      "customer_name": "LONGROAD ENERGY SERVICES, LLC",
+      "customer_id": "417",
+      "core": "longroadenergyservices",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "DIAMONDBACK - E&P",
+      "customer_name": "DIAMONDBACK - E&P",
+      "customer_id": "380",
+      "core": "diamondbackep",
+      "confidence": "high_v81",
+      "wo_count": 70
+    },
+    {
+      "raw_name": "INNOVEX INC",
+      "customer_name": "INNOVEX INC",
+      "customer_id": "398",
+      "core": "innovex",
+      "confidence": "high_v81",
+      "wo_count": 13
+    },
+    {
+      "raw_name": "Diamondback E & P",
+      "customer_name": "DIAMONDBACK - E&P",
+      "customer_id": "380",
+      "core": "diamondbackep",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "Diamond Back E&P",
+      "customer_name": "DIAMONDBACK - E&P",
+      "customer_id": "380",
+      "core": "diamondbackep",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "RED TAIL EXPLORATION LLC",
+      "customer_name": "RED TAIL EXPLORATION LLC",
+      "customer_id": "1442",
+      "core": "redtailexploration",
+      "confidence": "high_v81",
+      "wo_count": 2
+    },
+    {
+      "raw_name": "VIPER ENERGY SERVICES & TRANSPORT LLC",
+      "customer_name": "VIPER ENERGY SERVICES & TRANSPORT LLC",
+      "customer_id": "1658",
+      "core": "viperenergyservicestransport",
+      "confidence": "high_v81",
+      "wo_count": 5
+    },
+    {
+      "raw_name": "DEEP BLUE OPERATING, LLC",
+      "customer_name": "DEEP BLUE OPERATING, LLC",
+      "customer_id": "1659",
+      "core": "deepblueoperating",
+      "confidence": "high_v81",
+      "wo_count": 33
+    },
+    {
+      "raw_name": "CHD FIBERGLASS & PAINT LLC",
+      "customer_name": "CHD FIBERGLASS & PAINT LLC",
+      "customer_id": "1549",
+      "core": "chdfiberglasspaint",
+      "confidence": "high_v81",
+      "wo_count": 2
+    },
+    {
+      "raw_name": "PATRIOT ENVIRONMENTAL LLC",
+      "customer_name": "PATRIOT ENVIRONMENTAL LLC",
+      "customer_id": "9586",
+      "core": "patriotenvironmental",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "TORNADO PRODUCTION SERVICES LLC",
+      "customer_name": "TORNADO PRODUCTION SERVICES LLC",
+      "customer_id": "10490",
+      "core": "tornadoproductionservices",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "DIAMONDBACK E& P",
+      "customer_name": "DIAMONDBACK - E&P",
+      "customer_id": "380",
+      "core": "diamondbackep",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "DARK HORSE SAFETY, INC.",
+      "customer_name": "DARK HORSE SAFETY, INC.",
+      "customer_id": "375",
+      "core": "darkhorsesafety",
+      "confidence": "high_v81",
+      "wo_count": 4
+    },
+    {
+      "raw_name": "XTO ENERGY",
+      "customer_name": "XTO ENERGY",
+      "customer_id": "490",
+      "core": "xtoenergy",
+      "confidence": "high_v81",
+      "wo_count": 2
+    },
+    {
+      "raw_name": "JACH ROUSTABOUT",
+      "customer_name": "JACH ROUSTABOUT",
+      "customer_id": "401",
+      "core": "jachroustabout",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "BEI OILFIELD SERVICES",
+      "customer_name": "BEI OILFIELD SERVICES",
+      "customer_id": "2064",
+      "core": "beioilfieldservices",
+      "confidence": "high_v81",
+      "wo_count": 111
+    },
+    {
+      "raw_name": "NOV FIBERGLASS SYSTEMS",
+      "customer_name": "NOV FIBERGLASS SYSTEMS",
+      "customer_id": "1447",
+      "core": "novfiberglasssystems",
+      "confidence": "high_v81",
+      "wo_count": 2
+    },
+    {
+      "raw_name": "RANCHAND WELDING & FABRICATION",
+      "customer_name": "RANCHAND WELDING & FABRICATION",
+      "customer_id": "1554",
+      "core": "ranchandweldingfabrication",
+      "confidence": "high_v81",
+      "wo_count": 8
+    },
+    {
+      "raw_name": "STINGRAY OILFIELD SERVICES, LLC.",
+      "customer_name": "STINGRAY OILFIELD SERVICES, LLC.",
+      "customer_id": "467",
+      "core": "stingrayoilfieldservices",
+      "confidence": "high_v81",
+      "wo_count": 5
+    },
+    {
+      "raw_name": "JSJ LEE TRUCKING",
+      "customer_name": "JSJ LEE TRUCKING",
+      "customer_id": "406",
+      "core": "jsjleetrucking",
+      "confidence": "high_v81",
+      "wo_count": 19
+    },
+    {
+      "raw_name": "CDR SERVICES",
+      "customer_name": "CDR SERVICES",
+      "customer_id": "361",
+      "core": "cdrservices",
+      "confidence": "high_v81",
+      "wo_count": 8
+    },
+    {
+      "raw_name": "ARUNA NETWORK INC",
+      "customer_name": "ARUNA NETWORK INC",
+      "customer_id": "1806",
+      "core": "arunanetwork",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "A&V BACKHOE SERVICES",
+      "customer_name": "A&V BACKHOE SERVICES",
+      "customer_id": "675",
+      "core": "avbackhoeservices",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "VERSATILE OIL TOOLS LLC",
+      "customer_name": "VERSATILE OIL TOOLS LLC",
+      "customer_id": "9908",
+      "core": "versatileoiltools",
+      "confidence": "high_v81",
+      "wo_count": 4
+    },
+    {
+      "raw_name": "PARALLEL PETROLEUM LLC",
+      "customer_name": "PARALLEL PETROLEUM LLC",
+      "customer_id": "9922",
+      "core": "parallelpetroleum",
+      "confidence": "high_v81",
+      "wo_count": 2
+    },
+    {
+      "raw_name": "COMMANDER AUTOMATION & OILFIELD SERVICES",
+      "customer_name": "COMMANDER AUTOMATION & OILFIELD SERVICES",
+      "customer_id": "9907",
+      "core": "commanderautomationoilfieldservices",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "STEWART'S INC",
+      "customer_name": "STEWART'S INC",
+      "customer_id": "465",
+      "core": "stewarts",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "CHEMICAL SERVICES",
+      "customer_name": "CHEMICAL SERVICES",
+      "customer_id": "363",
+      "core": "chemicalservices",
+      "confidence": "high_v81",
+      "wo_count": 2
+    },
+    {
+      "raw_name": "TEX-MEX DRILLING, INC",
+      "customer_name": "TEX-MEX DRILLING, INC",
+      "customer_id": "474",
+      "core": "texmexdrilling",
+      "confidence": "high_v81",
+      "wo_count": 2
+    },
+    {
+      "raw_name": "AXIS ENERGY SERVICES",
+      "customer_name": "AXIS ENERGY SERVICES",
+      "customer_id": "9909",
+      "core": "axisenergyservices",
+      "confidence": "high_v81",
+      "wo_count": 11
+    },
+    {
+      "raw_name": "PARALLEL OPERATING",
+      "customer_name": "PARALLEL OPERATING",
+      "customer_id": "258",
+      "core": "paralleloperating",
+      "confidence": "high_v81",
+      "wo_count": 3
+    },
+    {
+      "raw_name": "ANDREWS PUMP & SUPPLY",
+      "customer_name": "ANDREWS PUMP & SUPPLY",
+      "customer_id": "677",
+      "core": "andrewspumpsupply",
+      "confidence": "high_v81",
+      "wo_count": 2
+    },
+    {
+      "raw_name": "PLATINUM OILFIELD SERVICES",
+      "customer_name": "PLATINUM OILFIELD SERVICES",
+      "customer_id": "438",
+      "core": "platinumoilfieldservices",
+      "confidence": "high_v81",
+      "wo_count": 7
+    },
+    {
+      "raw_name": "ANDREWS POLICE DEPARTMENT",
+      "customer_name": "ANDREWS POLICE DEPARTMENT",
+      "customer_id": "337",
+      "core": "andrewspolicedepartment",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "JLB PROPERTIES.",
+      "customer_name": "JLB PROPERTIES.",
+      "customer_id": "404",
+      "core": "jlbproperties",
+      "confidence": "high_v81",
+      "wo_count": 2
+    },
+    {
+      "raw_name": "LOTUS, LLC",
+      "customer_name": "LOTUS, LLC",
+      "customer_id": "418",
+      "core": "lotus",
+      "confidence": "high_v81",
+      "wo_count": 5
+    },
+    {
+      "raw_name": "CASED HOLE WELL SERVICES",
+      "customer_name": "CASED HOLE WELL SERVICES",
+      "customer_id": "356",
+      "core": "casedholewellservices",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "MURPHY WELL CONTROL",
+      "customer_name": "MURPHY WELL CONTROL",
+      "customer_id": "678",
+      "core": "murphywellcontrol",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "XRI HOLDINGS LLC",
+      "customer_name": "XRI HOLDINGS LLC",
+      "customer_id": "489",
+      "core": "xriholdings",
+      "confidence": "high_v81",
+      "wo_count": 2
+    },
+    {
+      "raw_name": "NH COMMUNICATIONS, INC.",
+      "customer_name": "NH COMMUNICATIONS, INC.",
+      "customer_id": "432",
+      "core": "nhcommunications",
+      "confidence": "high_v81",
+      "wo_count": 2
+    },
+    {
+      "raw_name": "JETTA OPERATING COMPANY, INC",
+      "customer_name": "JETTA OPERATING COMPANY, INC",
+      "customer_id": "403",
+      "core": "jettaoperating",
+      "confidence": "high_v81",
+      "wo_count": 4
+    },
+    {
+      "raw_name": "MARLIN OPERATING, LLC",
+      "customer_name": "MARLIN OPERATING, LLC",
+      "customer_id": "424",
+      "core": "marlinoperating",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "SCA OIL TOOLS",
+      "customer_name": "SCA OIL TOOLS",
+      "customer_id": "456",
+      "core": "scaoiltools",
+      "confidence": "high_v81",
+      "wo_count": 22
+    },
+    {
+      "raw_name": "CHARGER ENERGY SERVICES",
+      "customer_name": "CHARGER ENERGY SERVICES",
+      "customer_id": "362",
+      "core": "chargerenergyservices",
+      "confidence": "high_v81",
+      "wo_count": 8
+    },
+    {
+      "raw_name": "STINGRAY OILFIELD SERVICES",
+      "customer_name": "STINGRAY OILFIELD SERVICES, LLC.",
+      "customer_id": "467",
+      "core": "stingrayoilfieldservices",
+      "confidence": "high_v81",
+      "wo_count": 3
+    },
+    {
+      "raw_name": "NAVA CONTROL SOLUTIONS",
+      "customer_name": "NAVA CONTROL SOLUTIONS",
+      "customer_id": "431",
+      "core": "navacontrolsolutions",
+      "confidence": "high_v81",
+      "wo_count": 4
+    },
+    {
+      "raw_name": "Hunt Energy Services",
+      "customer_name": "HUNT ENERGY SERVICES",
+      "customer_id": "396",
+      "core": "huntenergyservices",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "VERSA ENTERPRISES LLC",
+      "customer_name": "VERSA ENTERPRISES LLC",
+      "customer_id": "1016",
+      "core": "versaenterprises",
+      "confidence": "high_v81",
+      "wo_count": 5
+    },
+    {
+      "raw_name": "Lone star well service",
+      "customer_name": "LONE STAR WELL SERVICE",
+      "customer_id": "414",
+      "core": "lonestarwellservice",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "Paloma pressure control",
+      "customer_name": "PALOMA PRESSURE CONTROL",
+      "customer_id": "434",
+      "core": "palomapressurecontrol",
+      "confidence": "high_v81",
+      "wo_count": 9
+    },
+    {
+      "raw_name": "Basin Oil &Gas",
+      "customer_name": "BASIN OIL & GAS",
+      "customer_id": "343",
+      "core": "basinoilgas",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "Cp well testing",
+      "customer_name": "CP WELL TESTING",
+      "customer_id": "373",
+      "core": "cpwelltesting",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "CASH - CANDIS SALE",
+      "customer_name": "CASH - CANDIS SALE",
+      "customer_id": "358",
+      "core": "cashcandissale",
+      "confidence": "high_v81",
+      "wo_count": 72
+    },
+    {
+      "raw_name": "CASH - NICOLE SALE",
+      "customer_name": "CASH - NICOLE SALE",
+      "customer_id": "360",
+      "core": "cashnicolesale",
+      "confidence": "high_v81",
+      "wo_count": 24
+    },
+    {
+      "raw_name": "JSJ Lee trucking",
+      "customer_name": "JSJ LEE TRUCKING",
+      "customer_id": "406",
+      "core": "jsjleetrucking",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "Bear oilfield services",
+      "customer_name": "BEAR OILFIELD SERVICES",
+      "customer_id": "345",
+      "core": "bearoilfieldservices",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "XRI holdings",
+      "customer_name": "XRI HOLDINGS LLC",
+      "customer_id": "489",
+      "core": "xriholdings",
+      "confidence": "high_v81",
+      "wo_count": 3
+    },
+    {
+      "raw_name": "Nh communications",
+      "customer_name": "NH COMMUNICATIONS, INC.",
+      "customer_id": "432",
+      "core": "nhcommunications",
+      "confidence": "high_v81",
+      "wo_count": 3
+    },
+    {
+      "raw_name": "CP Well Testing",
+      "customer_name": "CP WELL TESTING",
+      "customer_id": "373",
+      "core": "cpwelltesting",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "Infiniti Integration Services",
+      "customer_name": "INFINITI INTEGRATION SERVICES",
+      "customer_id": "397",
+      "core": "infinitiintegrationservices",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "INSTANT ENERGY OILFIELD SERVICES LLC",
+      "customer_name": "INSTANT ENERGY OILFIELD SERVICES LLC",
+      "customer_id": "1011",
+      "core": "instantenergyoilfieldservices",
+      "confidence": "high_v81",
+      "wo_count": 5
+    },
+    {
+      "raw_name": "LONE STAR COATING LLC",
+      "customer_name": "LONE STAR COATING LLC",
+      "customer_id": "412",
+      "core": "lonestarcoating",
+      "confidence": "high_v81",
+      "wo_count": 3
+    },
+    {
+      "raw_name": "Paloma Pressure Control",
+      "customer_name": "PALOMA PRESSURE CONTROL",
+      "customer_id": "434",
+      "core": "palomapressurecontrol",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "STEWARTS INC",
+      "customer_name": "STEWART'S INC",
+      "customer_id": "465",
+      "core": "stewarts",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "Sixgun energy services",
+      "customer_name": "SIXGUN ENERGY SERVICES, LLC",
+      "customer_id": "460",
+      "core": "sixgunenergyservices",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "DIRCKS CONCRETE SERVICES LLC",
+      "customer_name": "DIRCKS CONCRETE SERVICES LLC",
+      "customer_id": "685",
+      "core": "dircksconcreteservices",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "Andrews pump & Supply",
+      "customer_name": "ANDREWS PUMP & SUPPLY",
+      "customer_id": "677",
+      "core": "andrewspumpsupply",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "JODY'S OILFIELD SERVICES",
+      "customer_name": "JODY'S OILFIELD SERVICES",
+      "customer_id": "405",
+      "core": "jodysoilfieldservices",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "PREMIERE INC",
+      "customer_name": "PREMIERE INC",
+      "customer_id": "440",
+      "core": "premiere",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "Henry pump",
+      "customer_name": "HENRY PUMP",
+      "customer_id": "394",
+      "core": "henrypump",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "Premiere",
+      "customer_name": "PREMIERE INC",
+      "customer_id": "440",
+      "core": "premiere",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "CDR Services",
+      "customer_name": "CDR SERVICES",
+      "customer_id": "361",
+      "core": "cdrservices",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "Andrews pump & supply",
+      "customer_name": "ANDREWS PUMP & SUPPLY",
+      "customer_id": "677",
+      "core": "andrewspumpsupply",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "Quad - c",
+      "customer_name": "QUAD C LLC",
+      "customer_id": "444",
+      "core": "quadc",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "Innovex Downhole solutions",
+      "customer_name": "INNOVEX DOWNHOLE SOLUTIONS",
+      "customer_id": "82",
+      "core": "innovexdownholesolutions",
+      "confidence": "high_v81",
+      "wo_count": 2
+    },
+    {
+      "raw_name": "RENEGADE SERVICE",
+      "customer_name": "RENEGADE SERVICE",
+      "customer_id": "448",
+      "core": "renegadeservice",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "Jetta operating",
+      "customer_name": "JETTA OPERATING COMPANY, INC",
+      "customer_id": "403",
+      "core": "jettaoperating",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "1888 Industrial Services",
+      "customer_name": "1888 INDUSTRIAL SERVICES LLC",
+      "customer_id": "219",
+      "core": "1888industrialservices",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "Henry Pump",
+      "customer_name": "HENRY PUMP",
+      "customer_id": "394",
+      "core": "henrypump",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "ROGUE PRESSURE SERVICES, LTD",
+      "customer_name": "ROGUE PRESSURE SERVICES, LTD",
+      "customer_id": "454",
+      "core": "roguepressureservices",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "Stewarts Inc",
+      "customer_name": "STEWART'S INC",
+      "customer_id": "465",
+      "core": "stewarts",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "Stewart’s inc",
+      "customer_name": "STEWART'S INC",
+      "customer_id": "465",
+      "core": "stewarts",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "RHINO COATING & SANDBLASTING",
+      "customer_name": "RHINO COATING & SANDBLASTING",
+      "customer_id": "449",
+      "core": "rhinocoatingsandblasting",
+      "confidence": "high_v81",
+      "wo_count": 2
+    },
+    {
+      "raw_name": "RIGWORKS, INC.",
+      "customer_name": "RIGWORKS, INC.",
+      "customer_id": "451",
+      "core": "rigworks",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "Z3 ELITE OILFIELD SERVICES LLC",
+      "customer_name": "Z3 ELITE OILFIELD SERVICES LLC",
+      "customer_id": "491",
+      "core": "z3eliteoilfieldservices",
+      "confidence": "high_v81",
+      "wo_count": 2
+    },
+    {
+      "raw_name": "COMPLETE SOLIDS CONTROL",
+      "customer_name": "COMPLETE SOLIDS CONTROL",
+      "customer_id": "368",
+      "core": "completesolidscontrol",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "SKY ENERPRISES",
+      "customer_name": "SKY ENERPRISES",
+      "customer_id": "461",
+      "core": "skyenerprises",
+      "confidence": "high_v81",
+      "wo_count": 1
+    },
+    {
+      "raw_name": "AMARO OILFIELD CONSTRUCTION LLC",
+      "customer_name": "AMARO OILFIELD CONSTRUCTION LLC",
+      "customer_id": "332",
+      "core": "amarooilfieldconstruction",
+      "confidence": "high_v81",
+      "wo_count": 3
+    },
+    {
+      "raw_name": "RUGER PROPERTIES",
+      "customer_name": "RUGER PROPERTIES",
+      "customer_id": "455",
+      "core": "rugerproperties",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 11,
+      "basis": "Q4: duplicate NetSuite customers; mapped to the id with more data (phone / email / terms, then records)",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "QUAIL ENERGY SERVICES LP",
+      "customer_name": "QUAIL ENERGY SERVICES LP",
+      "customer_id": "9912",
+      "core": "quailenergyservices",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 7,
+      "basis": "Q4: duplicate NetSuite customers; mapped to the id with more data (phone / email / terms, then records)",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "SUPERIOR WELDING",
+      "customer_name": "SUPERIOR WELDING",
+      "customer_id": "469",
+      "core": "superiorwelding",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 8,
+      "basis": "Q4: duplicate NetSuite customers; mapped to the id with more data (phone / email / terms, then records)",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "Long road Energy",
+      "customer_name": "LONGROAD ENERGY SERVICES, LLC",
+      "customer_id": "417",
+      "core": "longroadenergy",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 1,
+      "basis": "Q4: medium alias (same name after removing industry words), confirmed by the client",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "EnXL / Midstream",
+      "customer_name": "ENXL",
+      "customer_id": "391",
+      "core": "enxlmidstream",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 2,
+      "basis": "Q4: medium alias (same name after removing industry words), confirmed by the client",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "WEST TEXAS WATER WELL SERVICE",
+      "customer_name": "WEST TEXAS WATER WELL SERVICE",
+      "customer_id": "486",
+      "core": "westtexaswaterwellservice",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 6,
+      "basis": "Q4: duplicate NetSuite customers; mapped to the id with more data (phone / email / terms, then records)",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "SIX GUN ENERGY",
+      "customer_name": "SIXGUN ENERGY SERVICES, LLC",
+      "customer_id": "460",
+      "core": "sixgunenergy",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 15,
+      "basis": "Q4: medium alias (same name after removing industry words), confirmed by the client",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "Six Gun",
+      "customer_name": "SIXGUN ENERGY SERVICES, LLC",
+      "customer_id": "460",
+      "core": "sixgun",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 19,
+      "basis": "Q4: medium alias (same name after removing industry words), confirmed by the client",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "MARATHON OIL",
+      "customer_name": "MARATHON PETROLEUM COMPANY",
+      "customer_id": "423",
+      "core": "marathonoil",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 1,
+      "basis": "Q4: medium alias (same name after removing industry words), confirmed by the client",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "SABALO II OPERATING",
+      "customer_name": "SABALO II OPERATING",
+      "customer_id": "1828",
+      "core": "sabaloiioperating",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 13,
+      "basis": "Q4: duplicate NetSuite customers; mapped to the id with more data (phone / email / terms, then records)",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "POWER STANDARD",
+      "customer_name": "POWER STANDARD",
+      "customer_id": "1827",
+      "core": "powerstandard",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 1,
+      "basis": "Q4: duplicate NetSuite customers; mapped to the id with more data (phone / email / terms, then records)",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "3W ENERGY SERVICES",
+      "customer_name": "3W ENERGY SERVICES",
+      "customer_id": "9900",
+      "core": "3wenergyservices",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 2,
+      "basis": "Q4: duplicate NetSuite customers; mapped to the id with more data (phone / email / terms, then records)",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "MUSTANG CONSTRUCTION",
+      "customer_name": "MUSTANG CONSTRUCTION",
+      "customer_id": "9906",
+      "core": "mustangconstruction",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 2,
+      "basis": "Q4: duplicate NetSuite customers; mapped to the id with more data (phone / email / terms, then records)",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "CO-JO POWER LLC",
+      "customer_name": "CO-JO POWER LLC",
+      "customer_id": "9899",
+      "core": "jopower",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 4,
+      "basis": "Q4: duplicate NetSuite customers; mapped to the id with more data (phone / email / terms, then records)",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "BLACKHAWK",
+      "customer_name": "BLACK HAWK ENERGY SERVICES",
+      "customer_id": "9930",
+      "core": "blackhawk",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 1,
+      "basis": "Q4: medium alias (same name after removing industry words), confirmed by the client",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "Permian Resources",
+      "customer_name": "PERMIAN RESOURCES PRODUCTION, LLC",
+      "customer_id": "435",
+      "core": "permianresources",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 0,
+      "basis": "Q4: medium alias (same name after removing industry words), confirmed by the client",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "Brigade",
+      "customer_name": "BRIGADE ENERGY SERVICES",
+      "customer_id": "352",
+      "core": "brigade",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 0,
+      "basis": "Q4: medium alias (same name after removing industry words), confirmed by the client",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "CHARGER ENERGY",
+      "customer_name": "CHARGER ENERGY SERVICES",
+      "customer_id": "362",
+      "core": "chargerenergy",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 0,
+      "basis": "Q4: medium alias (same name after removing industry words), confirmed by the client",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "VAQUERO",
+      "customer_name": "VAQUERO ENERGY",
+      "customer_id": "479",
+      "core": "vaquero",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 0,
+      "basis": "Q4: medium alias (same name after removing industry words), confirmed by the client",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "Westex well service",
+      "customer_name": "WESTEX WELL SERVICES",
+      "customer_id": "487",
+      "core": "westexwellservice",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 0,
+      "basis": "Q4: medium alias (same name after removing industry words), confirmed by the client",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "Q2 ARTIFICIAL LIFT",
+      "customer_name": "Q2 ARTIFICIAL LIFT SERVICES LLC",
+      "customer_id": "443",
+      "core": "q2artificiallift",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 0,
+      "basis": "Q4: medium alias (same name after removing industry words), confirmed by the client",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "Signal Safety",
+      "customer_name": "SIGNAL SAFETY SERVICES",
+      "customer_id": "458",
+      "core": "signalsafety",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 0,
+      "basis": "Q4: medium alias (same name after removing industry words), confirmed by the client",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "Stingray Oilfield",
+      "customer_name": "STINGRAY OILFIELD SERVICES, LLC.",
+      "customer_id": "467",
+      "core": "stingrayoilfield",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 0,
+      "basis": "Q4: medium alias (same name after removing industry words), confirmed by the client",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "ACE RECERTIFICATION",
+      "customer_name": "ACE RECERTIFICATION & SERVICES LLC",
+      "customer_id": "326",
+      "core": "acerecertification",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 0,
+      "basis": "Q4: medium alias (same name after removing industry words), confirmed by the client",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "Knight energy",
+      "customer_name": "KNIGHT ENERGY SERVICES",
+      "customer_id": "408",
+      "core": "knightenergy",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 0,
+      "basis": "Q4: medium alias (same name after removing industry words), confirmed by the client",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "Platinum Oilfield Service",
+      "customer_name": "PLATINUM OILFIELD SERVICES",
+      "customer_id": "438",
+      "core": "platinumoilfieldservice",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 0,
+      "basis": "Q4: medium alias (same name after removing industry words), confirmed by the client",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "Montrose",
+      "customer_name": "MONTROSE OPERATING LLC",
+      "customer_id": "428",
+      "core": "montrose",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 0,
+      "basis": "Q4: medium alias (same name after removing industry words), confirmed by the client",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "Knight Energy Service",
+      "customer_name": "KNIGHT ENERGY SERVICES",
+      "customer_id": "408",
+      "core": "knightenergyservice",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 0,
+      "basis": "Q4: medium alias (same name after removing industry words), confirmed by the client",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "TORNADO PRODUCTION",
+      "customer_name": "TORNADO PRODUCTION SERVICES LLC",
+      "customer_id": "10490",
+      "core": "tornadoproduction",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 0,
+      "basis": "Q4: medium alias (same name after removing industry words), confirmed by the client",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "HUNT ENERGY",
+      "customer_name": "HUNT ENERGY SERVICES",
+      "customer_id": "396",
+      "core": "huntenergy",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 0,
+      "basis": "Q4: medium alias (same name after removing industry words), confirmed by the client",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "Lone Star Well Services",
+      "customer_name": "LONE STAR WELL SERVICE",
+      "customer_id": "414",
+      "core": "lonestarwellservices",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 0,
+      "basis": "Q4: medium alias (same name after removing industry words), confirmed by the client",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "MUSTANG WELL SERVICES",
+      "customer_name": "MUSTANG WELL SERVICE",
+      "customer_id": "430",
+      "core": "mustangwellservices",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 0,
+      "basis": "Q4: medium alias (same name after removing industry words), confirmed by the client",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "Lonestar Well Services",
+      "customer_name": "LONE STAR WELL SERVICE",
+      "customer_id": "414",
+      "core": "lonestarwellservices",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 0,
+      "basis": "Q4: medium alias (same name after removing industry words), confirmed by the client",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "RENEGADE SERVICES",
+      "customer_name": "RENEGADE SERVICE",
+      "customer_id": "448",
+      "core": "renegadeservices",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 0,
+      "basis": "Q4: medium alias (same name after removing industry words), confirmed by the client",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "Varsity Hotshot",
+      "customer_name": "VARSITY HOT SHOT SERVICES, LLC",
+      "customer_id": "480",
+      "core": "varsityhotshot",
+      "confidence": "client_confirmed_v83",
+      "wo_count": 0,
+      "basis": "Q4: medium alias (same name after removing industry words), confirmed by the client",
+      "source": "client answer 2026-12-22"
+    },
+    {
+      "raw_name": "Lone star",
+      "customer_name": "LONE STAR CORPORATION",
+      "customer_id": "11092",
+      "core": "lonestar",
+      "confidence": "exact_name_v83",
+      "wo_count": 2,
+      "basis": "Q19: exact name match (similarity 1.00 after removing punctuation and legal suffixes)",
+      "source": "client answer 2026-12-22"
     }
   ],
   "ambiguous_not_applied": [

@@ -388,7 +388,7 @@ export function ExpenseDetailsModal({
               )}
             </DetailRow>
             <DetailRow label="Submitted By">
-              {submittedByLabel(expense.rep)}
+              {expense.rep ? submittedByLabel(expense.rep) : expense.repName?.toUpperCase() || "—"}
             </DetailRow>
             <DetailRow label="Reimbursable">
               {reimbursableLabel(expense)}

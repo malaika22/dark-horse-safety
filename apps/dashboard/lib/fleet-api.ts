@@ -891,7 +891,8 @@ export type FleetCalibration = {
   status: string;
   statusLabel: string;
   statusTone: string;
-  frequencyDays: number;
+  /** null = interval not in the source data */
+  frequencyDays: number | null;
 };
 
 export type FleetCalibrationReading = {

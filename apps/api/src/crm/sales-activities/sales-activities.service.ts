@@ -685,7 +685,11 @@ export class SalesActivitiesService {
         header: 'Contact',
         value: (r: Row) => r.contact?.fullName,
       },
-      { key: 'rep', header: 'Rep', value: (r: Row) => userLabel(r.rep) },
+      {
+        key: 'rep',
+        header: 'Rep',
+        value: (r: Row) => userLabel(r.rep) || r.repName || '',
+      },
       { key: 'subject', header: 'Subject', value: (r: Row) => r.subject },
       { key: 'outcome', header: 'Outcome', value: (r: Row) => r.outcome },
       { key: 'duration', header: 'Duration', value: (r: Row) => r.duration },

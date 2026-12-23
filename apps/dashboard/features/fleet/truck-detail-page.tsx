@@ -307,7 +307,7 @@ export function TruckDetailPage({ id }: { id: string }) {
                     <>
                       <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{detail.workOrder.code}</p>
                       <p className="mt-1 font-sans text-[13px] uppercase text-[#C8C8C8]">{detail.workOrder.customer ?? "—"}</p>
-                      <p className="font-sans text-[13px] text-[#71717B]">{detail.workOrder.title ?? detail.workOrder.status ?? ""}</p>
+                      <p className="font-sans text-[13px] text-[#71717B]">{detail.workOrder.title ?? "—"}</p>
                     </>
                   ) : (
                     <p className="font-sans text-[13px] uppercase text-[#71717B]">No work order is linked to this truck.</p>

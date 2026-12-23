@@ -454,7 +454,8 @@ export class SalesTicketsService implements OnModuleInit {
         total: allActive.length,
         approvedValue: Math.round(approvedValue),
         approvedValueLabel: `$${(Math.round(approvedValue)).toLocaleString('en-US')}`,
-        periodLabel: 'CURRENT BILLING PERIOD: JUN 1-JUN 14, 2026',
+        // KPIs cover every active ticket, not a billing period.
+        periodLabel: 'ALL TICKETS',
         billedHours: Math.round(billedHoursSum * 10) / 10,
         billableHours: Math.round(workedHoursSum * 10) / 10,
         underbilledHours: Math.round(

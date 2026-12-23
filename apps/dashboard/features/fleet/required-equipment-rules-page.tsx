@@ -596,6 +596,11 @@ export function RequiredEquipmentRulesPage() {
                 </li>
               ))}
             </ul>
+            {!insights?.currentlyBlocking.items?.length ? (
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                No equipment check records yet
+              </p>
+            ) : null}
             {insights?.currentlyBlocking.inventoryNote ? (
               <div className="mt-3 rounded-lg border-[0.5px] border-[#E8C547]/40 bg-[#3A3218] px-3 py-2 font-sans text-[12px] uppercase leading-relaxed text-[#E8C547]">
                 {insights.currentlyBlocking.inventoryNote}
@@ -657,6 +662,11 @@ export function RequiredEquipmentRulesPage() {
                 </li>
               ))}
             </ul>
+            {!insights?.mostMissed.items?.length ? (
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                No missed-equipment records yet
+              </p>
+            ) : null}
           </DashboardPanel>
         </aside>
       </div>

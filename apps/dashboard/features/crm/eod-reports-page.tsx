@@ -543,7 +543,7 @@ export function EodReportsPage() {
             id: r.id,
             kind: r.kind,
             date: fmtAttentionDate(r.reportDate),
-            rep: shortRepName(r.rep),
+            rep: r.rep ? shortRepName(r.rep) : r.repName?.toUpperCase() || "—",
             detail: r.detail,
           })),
         );
@@ -551,7 +551,7 @@ export function EodReportsPage() {
           raw.map((r) => ({
             id: r.id,
             kind: r.kind,
-            repName: shortRepName(r.rep),
+            repName: r.rep ? shortRepName(r.rep) : r.repName?.toUpperCase() || "—",
             dateLabel: fmtAttentionDate(r.reportDate),
             detail: r.detail,
             selectedByDefault: r.selectedByDefault !== false,

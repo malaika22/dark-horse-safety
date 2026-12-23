@@ -68,7 +68,6 @@ export class FleetDashboardService {
     await this.ensureRelated();
 
     const [
-      trucks,
       openRepairs,
       closedRepairs,
       calibGroups,
@@ -77,29 +76,12 @@ export class FleetDashboardService {
       customerOwnedTotal,
       customerNeedsReview,
       failedInsp,
-      passInsp,
       dueSoonCalib,
-      overdueCalib,
       openRepairCount,
       places,
       assetCatalog,
       inventory,
     ] = await Promise.all([
-      this.prisma.employee.findMany({
-        where: {
-          archivedAt: null,
-          status: 'ACTIVE',
-          assignedTruck: { not: null },
-        },
-        orderBy: { lastName: 'asc' },
-        take: 40,
-        select: {
-          firstName: true,
-          lastName: true,
-          assignedTruck: true,
-          updatedAt: true,
-        },
-      }),
       this.prisma.fleetRepairRequest.findMany({
         where: {
           archivedAt: null,
@@ -133,20 +115,10 @@ export class FleetDashboardService {
         orderBy: { updatedAt: 'desc' },
         take: 30,
       }),
-      this.prisma.fleetInspection.findMany({
-        where: { archivedAt: null, result: 'PASS' },
-        orderBy: { updatedAt: 'desc' },
-        take: 2,
-      }),
       this.prisma.fleetCalibration.findMany({
         where: { archivedAt: null, status: { in: ['DUE_SOON', 'OVERDUE'] } },
         orderBy: { nextDueAt: 'asc' },
         take: 5,
-      }),
-      this.prisma.fleetCalibration.findMany({
-        where: { archivedAt: null, status: 'OVERDUE' },
-        select: { parentTruck: true },
-        take: 40,
       }),
       this.prisma.fleetRepairRequest.count({
         where: { archivedAt: null, status: { in: ['OPEN', 'IN_REPAIR', 'AWAITING_PARTS'] } },
@@ -157,13 +129,6 @@ export class FleetDashboardService {
     ]);
     const calibCount = (status: string) =>
       calibGroups.find((row) => row.status === status)?._count._all ?? 0;
-
-    const uniqueTrucks = new Map<string, (typeof trucks)[0]>();
-    for (const t of trucks) {
-      const key = (t.assignedTruck ?? '').toUpperCase();
-      if (key && !uniqueTrucks.has(key)) uniqueTrucks.set(key, t);
-    }
-    const truckList = [...uniqueTrucks.entries()];
 
     const expiredCalibCount = calibCount('OVERDUE');
     const oosCalibCount = calibCount('OUT_OF_SERVICE');
@@ -273,10 +238,7 @@ export class FleetDashboardService {
       };
     });
 
-    const failedInspectionItems = [
-      ...failedInsp.slice(0, 5),
-      ...passInsp,
-    ]
+    const failedInspectionItems = failedInsp
       .slice(0, 5)
       .map((i) => ({
         id: i.id,
@@ -295,25 +257,20 @@ export class FleetDashboardService {
               : 'warning',
       }));
 
-    const truckReadiness = truckList.slice(0, 6).map(([truck, emp], idx) => {
-      const openOnTruck = openRepairs.filter(
-        (r) => (r.parentTruck ?? '').toUpperCase() === truck,
-      ).length;
-      const failedOnTruck = failedInsp.filter(
-        (i) => (i.parentTruck ?? '').toUpperCase() === truck,
-      ).length;
-      const calibOnTruck = overdueCalib.filter(
-        (c) => (c.parentTruck ?? '').toUpperCase() === truck,
-      ).length;
-      const penalty = openOnTruck * 8 + failedOnTruck * 12 + calibOnTruck * 10;
-      const pct = Math.max(55, Math.min(100, 100 - penalty - (idx % 3) * 3));
-      return {
-        truck,
-        driver: shortName(emp.firstName, emp.lastName),
-        percent: pct,
-        tone: pct >= 90 ? 'success' : pct >= 75 ? 'warning' : 'error',
-      };
-    });
+    // Same readiness the Trucks page shows (trucks.snapshot), lowest first.
+    const truckReadiness = truckCards
+      .filter((card) => card.readiness != null)
+      .sort((a, b) => a.readiness! - b.readiness!)
+      .slice(0, 6)
+      .map((card) => {
+        const pct = card.readiness!;
+        return {
+          truck: card.name,
+          driver: card.driver ?? '—',
+          percent: pct,
+          tone: pct >= 90 ? 'success' : pct >= 75 ? 'warning' : 'error',
+        };
+      });
 
     const movement: Array<{
       id: string;
@@ -326,7 +283,7 @@ export class FleetDashboardService {
         id: `mv-r-${r.id}`,
         text: asciiSafe(`${r.assetLabel} → REPAIR BAY`),
         meta: asciiSafe(
-          `MOVED BY ${(r.assignedName ?? 'FLEET').toUpperCase()}`,
+          r.assignedName ? `MOVED BY ${r.assignedName.toUpperCase()}` : `REPAIR ${r.code}`,
         ),
         when: ageLabel(r.updatedAt),
       });
@@ -334,7 +291,7 @@ export class FleetDashboardService {
     for (const c of closedRepairs.slice(0, 2)) {
       movement.push({
         id: `mv-c-${c.id}`,
-        text: asciiSafe(`${c.assetLabel} → TRUCK ${c.parentTruck ?? 'BAY'}`),
+        text: asciiSafe(`${c.assetLabel} → ${c.parentTruck ? `TRUCK ${c.parentTruck}` : '—'}`),
         meta: asciiSafe(`RETURNED · ${c.code}`),
         when: ageLabel(c.updatedAt),
       });
@@ -348,25 +305,16 @@ export class FleetDashboardService {
       });
     }
 
-    const consumableNames = [
-      'CAL GAS CYLINDERS',
-      'H2S SENSOR FILTERS',
-      'SCBA CYLINDERS',
-      'GLOVE BOXES',
-    ];
-    const lowInventory = consumableNames.slice(0, lowConsumables).map((name, i) => {
-      const left = Math.max(1, 4 - i);
-      const min = 5 + (i % 2);
-      const truck =
-        truckList[i % Math.max(truckList.length, 1)]?.[0] ?? 'YARD STORE';
-      return {
-        id: `inv-${i}`,
-        name,
-        location: truck,
-        stockLabel: asciiSafe(`${left} LEFT - MIN ${min}`),
-        tone: left < min ? 'error' : 'warning',
-      };
-    });
+    const lowInventory = inventory.data.items
+      .filter((row) => row.status !== 'STOCKED')
+      .slice(0, 4)
+      .map((row) => ({
+        id: row.id,
+        name: asciiSafe(row.item.toUpperCase()),
+        location: row.place,
+        stockLabel: asciiSafe(`${row.qty} LEFT - MIN ${row.minimum}`),
+        tone: row.status === 'CRITICAL' ? 'error' : 'warning',
+      }));
 
     const assetHealth = [
       {

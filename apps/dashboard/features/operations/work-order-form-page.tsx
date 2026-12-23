@@ -84,16 +84,16 @@ export function WorkOrderFormPage() {
   const [poAfe, setPoAfe] = React.useState("");
   const [countyState, setCountyState] = React.useState("");
   const [contact, setContact] = React.useState("");
-  const [pricingRule, setPricingRule] = React.useState("MSA - $160 / HR");
-  const [jobType, setJobType] = React.useState("CONFINED SPACE STANDBY");
-  const [subcategory, setSubcategory] = React.useState("VESSEL ENTRY - H2S");
+  const [pricingRule, setPricingRule] = React.useState("");
+  const [jobType, setJobType] = React.useState("");
+  const [subcategory, setSubcategory] = React.useState("");
   const [jobStart, setJobStart] = React.useState(() => defaultDateTime(0, 6));
   const [estimatedEnd, setEstimatedEnd] = React.useState(() =>
     defaultDateTime(1, 18),
   );
   const [quoteId, setQuoteId] = React.useState(quoteIdParam);
   const [truck, setTruck] = React.useState("");
-  const [assetPackage, setAssetPackage] = React.useState("CONFINED-SPACE KIT");
+  const [assetPackage, setAssetPackage] = React.useState("");
   const [techIds, setTechIds] = React.useState<string[]>([]);
   const [forms, setForms] = React.useState<Record<string, boolean>>({
     jsa: true,
@@ -116,10 +116,7 @@ export function WorkOrderFormPage() {
         if (!customerIdParam && res.data.customers[0]) {
           setCustomer((prev) => prev || res.data.customers[0]!.value);
         }
-        const defaultTruck =
-          res.data.trucks.find((t) => t.value.includes("DHS-1017"))?.value ||
-          res.data.trucks.find((t) => t.value)?.value ||
-          "";
+        const defaultTruck = res.data.trucks.find((t) => t.value)?.value || "";
         setTruck((prev) => prev || defaultTruck);
         // Pre-select first two techs like Figma
         const seedTechs = res.data.technicians.slice(0, 2).map((t) => t.value);
@@ -161,10 +158,7 @@ export function WorkOrderFormPage() {
 
   const assetRows = React.useMemo(() => {
     const all = options?.assetItems ?? [];
-    const matched = all.filter((a) => a.packageId === assetPackage);
-    return matched.length
-      ? matched
-      : all.filter((a) => a.packageId === "CONFINED-SPACE KIT");
+    return all.filter((a) => a.packageId === assetPackage);
   }, [options, assetPackage]);
 
   const selectedTechs = React.useMemo(
@@ -339,29 +333,27 @@ export function WorkOrderFormPage() {
                 label="Pricing Rule"
                 value={pricingRule}
                 onChange={(e) => setPricingRule(e.target.value)}
-                options={
-                  options?.pricingRules?.length
-                    ? options.pricingRules
-                    : [
-                        {
-                          value: "MSA - $160 / HR",
-                          label: "MSA - $160 / HR",
-                        },
-                      ]
-                }
+                options={[
+                  { value: "", label: "—" },
+                  ...(options?.pricingRules ?? []).filter(
+                    (p) => !p.customerId || p.customerId === customer,
+                  ),
+                ]}
               />
               <DashboardSelectField
                 label="Job Type"
                 value={jobType}
                 onChange={(e) => setJobType(e.target.value)}
-                options={options?.jobTypes ?? []}
+                options={[{ value: "", label: "—" }, ...(options?.jobTypes ?? [])]}
               />
-              <DashboardSelectField
-                label="Subcategory"
-                value={subcategory}
-                onChange={(e) => setSubcategory(e.target.value)}
-                options={options?.subcategories ?? []}
-              />
+              {options?.subcategories?.length ? (
+                <DashboardSelectField
+                  label="Subcategory"
+                  value={subcategory}
+                  onChange={(e) => setSubcategory(e.target.value)}
+                  options={[{ value: "", label: "—" }, ...options.subcategories]}
+                />
+              ) : null}
               <DashboardTextField
                 label="Job Start"
                 type="datetime-local"
@@ -508,15 +500,17 @@ export function WorkOrderFormPage() {
                   options={options?.trucks ?? [{ value: "", label: "SELECT…" }]}
                   containerClassName="md:col-span-2"
                 />
-                <DashboardSelectField
-                  label="Asset Package"
-                  value={assetPackage}
-                  onChange={(e) => setAssetPackage(e.target.value)}
-                  options={options?.assetPackages ?? []}
-                  containerClassName="md:col-span-2"
-                />
+                {options?.assetPackages?.length ? (
+                  <DashboardSelectField
+                    label="Asset Package"
+                    value={assetPackage}
+                    onChange={(e) => setAssetPackage(e.target.value)}
+                    options={[{ value: "", label: "—" }, ...options.assetPackages]}
+                    containerClassName="md:col-span-2"
+                  />
+                ) : null}
               </DashboardFormGrid>
-              <div className="space-y-2 rounded-lg border-[0.5px] border-[#18181B] bg-[#161616] p-3">
+              <div hidden={!assetRows.length} className="space-y-2 rounded-lg border-[0.5px] border-[#18181B] bg-[#161616] p-3">
                 {assetRows.map((a) => (
                   <div
                     key={a.name}
@@ -584,15 +578,17 @@ export function WorkOrderFormPage() {
                             {t.label}
                           </span>
                         </div>
-                        <DashboardBadge
-                          variant={t.eligible === false ? "error" : "success"}
-                          pill
-                        >
-                          {t.eligibilityLabel ??
-                            (t.eligible === false
-                              ? "MISSING TRAINING"
-                              : "ELIGIBLE")}
-                        </DashboardBadge>
+                        {t.eligible != null ? (
+                          <DashboardBadge
+                            variant={t.eligible === false ? "error" : "success"}
+                            pill
+                          >
+                            {t.eligibilityLabel ??
+                              (t.eligible === false
+                                ? "MISSING TRAINING"
+                                : "ELIGIBLE")}
+                          </DashboardBadge>
+                        ) : null}
                       </div>
                     ))}
                   </div>

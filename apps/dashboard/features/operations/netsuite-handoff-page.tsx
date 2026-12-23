@@ -225,7 +225,7 @@ export function NetsuiteHandoffPage() {
         cell: (row) => (
           <div className="space-y-0.5">
             <p className="font-sans text-[12px] uppercase text-[#71717B]">
-              {row.workOrderYear ?? "2026"}
+              {row.workOrderYear ?? "—"}
             </p>
             {row.workOrderId ? (
               <Link

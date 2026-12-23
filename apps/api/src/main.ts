@@ -48,8 +48,10 @@ async function bootstrap() {
   // The loaders run before the API too: running beside it went over the instance's 512 MB and Render restarted it.
   await runHandoffScript('load-handoff.cjs');
   await runHandoffScript('load-handoff-links.cjs');
-  // The client's supplement (v7.11) goes in as raw records, after the handoff it extends.
+  // The client's supplement (v8.7) goes in as raw records, after the handoff it extends.
   await runHandoffScript('load-supplement.cjs');
+  // Then the v8.7 rows fill their app tables (expenses, sales activity, POs, emergency numbers...).
+  await runHandoffScript('load-handoff-v8.cjs');
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
   // Mobile requests can carry a photo or signature inline as base64.
