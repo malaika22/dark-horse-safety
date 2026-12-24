@@ -236,9 +236,11 @@ export function OpsCockpitPage() {
           <DashboardPanel className="space-y-3 p-4">
             <div className="flex items-center justify-between gap-3">
               <p className="font-sans text-[20px] leading-7 text-[#FB2C36]">
-                {money(d.unbilled.value)}{" "}
+                {d.unbilled.workedHours > 0 ? money(d.unbilled.value) : "—"}{" "}
                 <span className="text-[12px] uppercase text-[#71717B]">
-                  +{d.unbilled.unbilledHours.toFixed(1)}h unbilled{d.unbilled.valueIsEstimate ? " (est.)" : ""}
+                  {d.unbilled.workedHours > 0
+                    ? `+${d.unbilled.unbilledHours.toFixed(1)}h unbilled${d.unbilled.valueIsEstimate ? " (est.)" : ""}`
+                    : "No timesheet hours this cycle"}
                 </span>
               </p>
               {d.unbilled.ticketsNeedCorrection > 0 ? (
@@ -265,7 +267,7 @@ export function OpsCockpitPage() {
           <SectionHead title={`Payroll blockers · must clear before ${lockDate}`} href="/operations/work-orders" action="View all" />
           <div className="grid gap-5 sm:grid-cols-2">
             <BlockerCard icon={Invoice01Icon} title="Missing sales ticket" count={d.blockers.missingSalesTicket.count} meta={`Blocks payroll · ${d.blockers.missingSalesTicket.workOrders} work orders`} />
-            <BlockerCard icon={FileValidationIcon} title="Missing required docs" count={d.blockers.missingRequiredDocs.count} meta="Blocks payroll · forms not completed" />
+            <BlockerCard icon={FileValidationIcon} title="Missing required docs" count={d.blockers.missingRequiredDocs.count} meta="Blocks payroll · no forms filed on the WO" />
             <BlockerCard icon={File02Icon} title="PO missing" count={d.blockers.poMissing.count} meta="Not ready · customer PO required" />
             <BlockerCard icon={Time04Icon} title="Time edits pending" count={d.blockers.timeEditsPending.count} meta="Not ready · supervisor approval" red={false} />
           </div>

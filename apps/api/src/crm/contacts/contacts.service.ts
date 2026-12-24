@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { CrmRecordStatus, Prisma } from '@prisma/client';
+import { accountOwnerWhere } from '../common/rep.util';
 import { CodeGeneratorService } from '../../common/services/code-generator.service';
 import {
   ExportService,
@@ -41,8 +42,10 @@ export class ContactsService {
     if (!query.includeArchived) and.push({ archivedAt: null });
     const status = parseCrmRecordStatus(query.status);
     if (status) and.push({ status });
-    if (query.assignedRepId)
-      and.push({ assignedRepId: query.assignedRepId === 'unassigned' ? null : query.assignedRepId });
+    if (query.assignedRepId === 'unassigned') and.push({ assignedRepId: null });
+    // A user id, or a name-only rep (handoff v8.7): contacts of the accounts that rep owns.
+    else if (query.assignedRepId)
+      and.push({ OR: [{ assignedRepId: query.assignedRepId }, { assignedRepId: null, primaryCustomer: accountOwnerWhere(query.assignedRepId) }] });
     if (query.roleTitle)
       and.push({ roleTitle: { equals: query.roleTitle, mode: 'insensitive' } });
     if (query.isPrimary) and.push({ isPrimary: query.isPrimary === 'true' });
@@ -285,7 +288,14 @@ export class ContactsService {
         location: { select: { id: true, name: true, code: true } },
       },
     });
-    return { data: { items, total: items.length } };
+    // Lifetime value: the tickets on these work orders, valued as on the customer page (amount, else submitted value).
+    const [value] = await this.prisma.$queryRaw<{ total: Prisma.Decimal | null }[]>`
+      SELECT sum(COALESCE(t.amount, t."submittedValue")) AS total FROM "SalesTicket" t
+      JOIN "WorkOrder" w ON w.id = t."workOrderId"
+      WHERE t."archivedAt" IS NULL AND w."archivedAt" IS NULL AND w."customerId" IN (${Prisma.join(customerIds)})`;
+    return {
+      data: { items, total: items.length, lifetimeValue: value?.total == null ? null : Number(value.total) },
+    };
   }
 
   async create(dto: CreateContactDto) {

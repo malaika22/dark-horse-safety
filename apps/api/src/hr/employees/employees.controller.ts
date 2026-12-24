@@ -164,6 +164,18 @@ export class EmployeesController {
     };
   }
 
+  @Get(':id/sse')
+  @ApiOperation({ summary: 'SSE / mentor rating forms this person is the SSE or the mentor on' })
+  sse(@Param('id') id: string) {
+    return this.service.sseForms(id);
+  }
+
+  @Get(':id/expenses')
+  @ApiOperation({ summary: 'Card expenses whose rep name is exactly this person (none when the name is shared)' })
+  expenses(@Param('id') id: string) {
+    return this.service.expenses(id);
+  }
+
   @Get(':id/offboarding')
   @ApiOperation({ summary: 'Get offboarding checklist' })
   getOffboarding(@Param('id') id: string) {

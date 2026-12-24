@@ -400,8 +400,7 @@ export function QuotesPage() {
     deleteView,
   } = useCrmSavedViews("QUOTES");
 
-  const { lookups, customers, reps: repUsers } = useCrmLookups({ includeLocations: false });
-  // Every quote today has no owner, so "Unassigned" is the one owner value the data holds.
+  const { lookups, customers, repFilters: repUsers } = useCrmLookups({ includeLocations: false });
   const reps = React.useMemo(
     () => [{ value: "unassigned", label: "Unassigned" }, ...repUsers],
     [repUsers],

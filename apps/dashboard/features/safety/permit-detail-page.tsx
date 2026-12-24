@@ -10,9 +10,10 @@ import { Icon } from "@/features/dashboard/cockpit-ui";
 import { toastApiError } from "@/lib/toast";
 
 function tone(status: string): DashboardBadgeVariant {
-  if (["COMPLETE", "CONTROLLED", "SIGNED", "APPROVED", "SENT"].includes(status)) return "success";
+  if (["COMPLETE", "COMPLETED", "CONTROLLED", "SIGNED", "APPROVED", "SENT", "RECORDED"].includes(status)) return "success";
   if (["HARD-GATE", "MISSING CONTROL", "REJECTED", "NON-COMPLIANT"].includes(status)) return "error";
-  if (status === "NOT APPLICABLE") return "review";
+  // Pre-job check answers from the client's JSA form are facts, not a pass or fail.
+  if (["NOT APPLICABLE", "YES", "NO", "N/A", "NA", "NONE"].includes(status)) return "review";
   if (status === "OVERRIDE" || status === "NOTIFIED" || status === "EXTENDED") return "operations";
   return "warning";
 }
@@ -146,8 +147,8 @@ export function PermitDetailPage() {
           {row.sections.map((section) => (
             <DashboardPanel key={section.title} className="space-y-3 p-4">
               <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>{section.title}</h3>
-              {section.items.map((item) => (
-                <div key={item.title} className="flex items-start justify-between gap-3 border-b-[0.5px] border-[#18181B] py-2">
+              {section.items.map((item, index) => (
+                <div key={`${item.title}-${index}`} className="flex items-start justify-between gap-3 border-b-[0.5px] border-[#18181B] py-2">
                   <div>
                     <p className="text-sm text-white">{item.title}</p>
                     {item.note ? <p className="text-[12px] uppercase text-[#71717B]">{item.note}</p> : null}
@@ -161,8 +162,8 @@ export function PermitDetailPage() {
         <div className="space-y-4">
           <DashboardPanel className="space-y-3 p-4">
             <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Sign-offs</h3>
-            {row.signoffs.map((person) => (
-              <div key={person.name} className="flex items-start justify-between gap-2">
+            {row.signoffs.map((person, index) => (
+              <div key={`${person.name}-${index}`} className="flex items-start justify-between gap-2">
                 <div>
                   <p className="text-sm text-white">{person.name} · {person.role}</p>
                   <p className="text-[12px] uppercase text-[#71717B]">{person.meta}</p>

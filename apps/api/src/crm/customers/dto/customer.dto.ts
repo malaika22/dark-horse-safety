@@ -231,7 +231,7 @@ export class CreateCustomerDto {
   @IsOptional()
   @Transform(emptyToUndefined)
   @IsString()
-  @Matches(/^NS-\d{7}$/i, { message: 'Must match format NS-#######.' })
+  @Matches(/^(?:\d{1,10}|NS-\d{7})$/i, { message: 'Use the numeric NetSuite internal ID.' })
   netsuiteId?: string;
 
   @ApiPropertyOptional()

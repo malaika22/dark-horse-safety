@@ -499,25 +499,38 @@ export class SettingsService implements OnModuleInit {
   async payrollRules() {
     await this.ensure();
     const row = await this.prisma.payrollRules.findUniqueOrThrow({ where: { id: 'default' } });
-    return { data: row };
+    return { data: await this.withPayrollReadouts(row) };
   }
 
   async savePayrollRules(dto: PayrollRulesDto) {
     await this.ensure();
     const row = await this.prisma.payrollRules.update({ where: { id: 'default' }, data: dto });
-    return { data: row };
+    return { data: await this.withPayrollReadouts(row) };
   }
 
+  /** Records the export on the latest pay cycle, the same stamp /hr/payroll-export sets. */
   async exportPayroll() {
     await this.ensure();
-    const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-    const now = new Date();
-    const lastExportDate = `${months[now.getUTCMonth()]} ${now.getUTCDate()}, ${now.getUTCFullYear()}`;
-    const row = await this.prisma.payrollRules.update({
-      where: { id: 'default' },
-      data: { lastExportDate },
-    });
-    return { data: row };
+    const latest = await this.prisma.payCycle.findFirst({ orderBy: { startDate: 'desc' }, select: { id: true } });
+    if (latest) await this.prisma.payCycle.update({ where: { id: latest.id }, data: { payrollReportAt: new Date() } });
+    return this.payrollRules();
+  }
+
+  /** Last export / next close come from the pay cycles; the stored text was sample data. */
+  private async withPayrollReadouts<T extends object>(row: T) {
+    const [exported, next] = await Promise.all([
+      this.prisma.payCycle.findFirst({ where: { payrollReportAt: { not: null } }, orderBy: { payrollReportAt: 'desc' } }),
+      this.prisma.payCycle.findFirst({ where: { lockAt: { gt: new Date() } }, orderBy: { lockAt: 'asc' } }),
+    ]);
+    const day = (d: Date) =>
+      d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).toUpperCase();
+    return {
+      ...row,
+      lastExportLabel: exported ? `CYCLE ${exported.code} · ${day(exported.startDate)} – ${day(exported.endDate)}` : 'NO PAYROLL EXPORTED YET',
+      lastExportDate: exported?.payrollReportAt ? day(exported.payrollReportAt) : '—',
+      nextCloseLabel: next?.lockAt ? `CYCLE ${next.code} LOCKS ${day(next.lockAt)}` : 'NO CYCLE LOCK SCHEDULED',
+      nextCloseDate: next ? day(next.endDate) : '—',
+    };
   }
 
   async mobileSync(

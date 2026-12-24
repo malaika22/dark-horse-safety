@@ -134,7 +134,10 @@ function MapPinPopover({
             Geofence Radius
           </span>
           <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
-            {pin.geofenceRadius?.trim() || "—"}
+            {/* Bare numbers are feet; with none set, clock-in uses the 500 ft system default (as the detail page shows). */}
+            {pin.geofenceRadius?.trim()
+              ? /[a-z]/i.test(pin.geofenceRadius) ? pin.geofenceRadius.trim() : `${pin.geofenceRadius.trim()} FT`
+              : "500 FT (default)"}
           </span>
         </div>
       </div>

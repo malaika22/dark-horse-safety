@@ -15,6 +15,7 @@ import {
 import { parsePage, paginate } from '../../common/utils/pagination.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PayrollReviewQueryDto } from './dto/payroll-review.dto';
+import { cycleChecks } from './cycle-checks';
 
 function dec(n: Prisma.Decimal | number | null | undefined, fallback = 0) {
   if (n == null) return fallback;
@@ -89,6 +90,8 @@ type PayrollRow = {
   missingDocs: number;
   adpEmployeeId?: string | null;
   reviewerName?: string;
+  /** Actual pay from the cycle's pay checks (set only when the cycle has no time entries). */
+  pay?: { rt: number; ot: number; leave: number };
 };
 
 @Injectable()
@@ -119,6 +122,7 @@ export class PayrollReviewService {
 
   private async buildRows(cycle: {
     id: string;
+    code: string;
     startDate: Date;
     endDate: Date;
   }): Promise<PayrollRow[]> {
@@ -340,6 +344,27 @@ export class PayrollReviewService {
       }
     }
 
+    // No timesheet rows in this cycle (imported timesheets can end before it): use the pay checks issued for it.
+    if (!entries.length) {
+      const idByName = new Map(
+        employees
+          .filter((e) => e.code.startsWith('PAY-') && e.displayName)
+          .map((e) => [e.displayName!.trim(), e.id]),
+      );
+      for (const c of await cycleChecks(this.prisma, cycle.code)) {
+        const row = byEmp.get(idByName.get(c.employeeName.trim()) ?? '');
+        if (!row) continue;
+        row.rtHours += c.regularHours;
+        row.otHours += c.overtimeHours;
+        row.vacationHours += c.ptoHours;
+        row.pay = {
+          rt: (row.pay?.rt ?? 0) + c.regularPay,
+          ot: (row.pay?.ot ?? 0) + c.overtimePay,
+          leave: (row.pay?.leave ?? 0) + c.ptoPay,
+        };
+      }
+    }
+
     const rows: PayrollRow[] = [];
     for (const row of byEmp.values()) {
       row.rtHours = Math.round(row.rtHours * 10) / 10;
@@ -360,9 +385,11 @@ export class PayrollReviewService {
       const leave =
         row.holidayHours + row.sickHours + row.vacationHours;
       row.gross = money(
-        row.rtHours * row.payRate +
-          row.otHours * row.payRate * otMultiplier +
-          leave * row.payRate,
+        row.pay
+          ? row.pay.rt + row.pay.ot + row.pay.leave
+          : row.rtHours * row.payRate +
+              row.otHours * row.payRate * otMultiplier +
+              leave * row.payRate,
       );
 
       const exceptions: ExceptionChip[] = [];
@@ -435,7 +462,8 @@ export class PayrollReviewService {
         row.status = 'READY';
       }
 
-      if (row.totalHours > 0 || exceptions.length > 0) {
+      // row.pay: salaried checks carry gross pay with no hours.
+      if (row.totalHours > 0 || row.pay || exceptions.length > 0) {
         rows.push(row);
       }
     }
@@ -484,9 +512,9 @@ export class PayrollReviewService {
       ot += r.otHours;
       const leaveHrs = r.holidayHours + r.sickHours + r.vacationHours;
       leave += leaveHrs;
-      rtPay += r.rtHours * r.payRate;
-      otPay += r.otHours * r.payRate * otMultiplier;
-      leavePay += leaveHrs * r.payRate;
+      rtPay += r.pay ? r.pay.rt : r.rtHours * r.payRate;
+      otPay += r.pay ? r.pay.ot : r.otHours * r.payRate * otMultiplier;
+      leavePay += r.pay ? r.pay.leave : leaveHrs * r.payRate;
       if (r.exceptions.length > 0) exceptions += 1;
       missingDocs += r.missingDocs;
     }
@@ -501,8 +529,9 @@ export class PayrollReviewService {
         cycleLabel: cycle.label,
         dateRange: `${cycle.startDate.toISOString().slice(0, 10)} – ${cycle.endDate.toISOString().slice(0, 10)}`,
         payrollApprovedAt: cycle.payrollApprovedAt?.toISOString() ?? null,
-        banner:
-          'Payroll totals come from approved billable time entries. Non-billable time (breaks, travel, standby) is excluded from RT / OT.',
+        banner: rows.some((r) => r.pay)
+          ? `No timesheet rows for cycle ${cycle.code}: totals are the pay checks from the payroll export (recent exports do not split RT / OT, so all hours show as RT).`
+          : 'Payroll totals come from approved billable time entries. Non-billable time (breaks, travel, standby) is excluded from RT / OT.',
         regularTimeTotal: hoursLabel(Math.round(rt * 10) / 10),
         regularTimeMeta: moneyLabel(money(rtPay)),
         overTimeTotal: hoursLabel(Math.round(ot * 10) / 10),

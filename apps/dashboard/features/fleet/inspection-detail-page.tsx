@@ -154,7 +154,7 @@ export function InspectionDetailPage() {
   const checklist = data.checklistItems ?? [];
   const passed = data.itemsPassed ?? checklist.filter((c) => c.result === "PASS").length;
   const failed = data.itemsFailed ?? checklist.filter((c) => c.result === "FAIL").length;
-  const totalItems = data.checklistTotal ?? (checklist.length || 5);
+  const totalItems = data.checklistTotal ?? checklist.length;
   const failItems = checklist.filter((c) => c.result === "FAIL");
 
   return (
@@ -345,14 +345,14 @@ export function InspectionDetailPage() {
           <DashboardStatCell
             icon="safety"
             title="Items Passed"
-            value={`${passed}/${totalItems}`}
-            meta={`OF ${totalItems} CHECKLIST ITEMS`}
+            value={totalItems ? `${passed}/${totalItems}` : "—"}
+            meta={totalItems ? `OF ${totalItems} CHECKLIST ITEMS` : "NO CHECKLIST ON FILE"}
           />
           <DashboardStatCell
             icon="lightning"
             title="Items Failed"
-            value={String(failed)}
-            meta={`OF ${totalItems} · SEE CHECKLIST`}
+            value={totalItems || failed ? String(failed) : "—"}
+            meta={totalItems ? `OF ${totalItems} · SEE CHECKLIST` : "NO CHECKLIST ON FILE"}
           />
           <DashboardStatCell
             icon="document"
@@ -379,7 +379,23 @@ export function InspectionDetailPage() {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-5">
         <DashboardPanel className="p-4 sm:p-5 lg:col-span-2">
-          <DashboardPanelTitle icon="clipboard" title="Checklist Results" />
+          <DashboardPanelTitle icon="clipboard" title={checklist.length ? "Checklist Results" : "Recorded on the Form"} />
+          {!checklist.length ? (
+            data.recordedAnswers?.length ? (
+              <dl className="mt-4 space-y-0">
+                {data.recordedAnswers.map((row) => (
+                  <div key={row.label} className="flex items-start justify-between gap-3 border-b-[0.5px] border-[#18181B] py-3 last:border-b-0">
+                    <dt className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">{row.label}</dt>
+                    <dd className="text-right font-sans text-[12px] uppercase text-[#C8C8C8]">{row.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <p className="mt-4 font-sans text-[12px] uppercase text-[#71717B]">
+                No checklist was recorded for this inspection.
+              </p>
+            )
+          ) : null}
           <ul className="mt-4 list-none space-y-0">
             {checklist.map((item) => {
               const fail = item.result === "FAIL";
@@ -622,7 +638,7 @@ export function InspectionDetailPage() {
                 />
                 <span>
                   <span className="block font-sans text-[12px] uppercase text-[#E4E4E7]">
-                    Include All {totalItems} Items
+                    Include All Items
                   </span>
                   <span className="block font-sans text-[12px] uppercase text-[#71717B]">
                     Optional

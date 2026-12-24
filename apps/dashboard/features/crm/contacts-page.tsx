@@ -386,9 +386,9 @@ export function ContactsPage() {
     if (!activeViewId) setActiveViewId(CONTACT_VIEW_PRESETS[0]!.id);
   }, [activeViewId, setActiveViewId]);
 
-  const { lookups, customers, reps } = useCrmLookups({ includeLocations: false });
+  const { lookups, customers, repFilters: reps } = useCrmLookups({ includeLocations: false });
   const roleOptions = lookupOptions(lookups, "contactRolesInUse");
-  // Every contact today has no rep, so "Unassigned" is the one rep value the data holds.
+  // A name-only rep matches contacts of the accounts that rep owns.
   const repOptions = React.useMemo(
     () => [{ value: "unassigned", label: "Unassigned" }, ...reps],
     [reps],
@@ -426,7 +426,13 @@ export function ContactsPage() {
   });
 
   const kpiCells = React.useMemo(
-    () => kpiCellsFromApi(CONTACTS_KPI_SHELL, kpiData),
+    () =>
+      // A loaded count of 0 is a real 0 (no contact is marked primary), not missing data.
+      kpiCellsFromApi(CONTACTS_KPI_SHELL, kpiData).map((cell) =>
+        cell.title === "Primary Contacts" && kpiData.primary === 0
+          ? { ...cell, value: "0" }
+          : cell,
+      ),
     [kpiData],
   );
 

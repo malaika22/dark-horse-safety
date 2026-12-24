@@ -8,6 +8,7 @@ import { ReportsHubService } from './reports-hub.service';
 import { SafetySaveInterceptor } from './safety-save.interceptor';
 import { PrismaService } from '../../prisma/prisma.service';
 import { actorLabel } from './safety-input';
+import { JsaDetailsService } from './jsa-details';
 
 @ApiTags('safety-records')
 @ApiBearerAuth()
@@ -20,6 +21,7 @@ export class SafetyRecordsController {
     private readonly ops: SafetyOpsService,
     private readonly hub: ReportsHubService,
     private readonly prisma: PrismaService,
+    private readonly jsa: JsaDetailsService,
   ) {}
 
   /** The signed-in user as the safety screens show people ("R. CRAWFORD"). */
@@ -76,24 +78,25 @@ export class SafetyRecordsController {
     return { data: this.ops.createPermit(body.type === 'PTW' ? 'PTW' : 'JSA', await this.actor(user)) };
   }
 
+  // The permit endpoints answer with the JSA's form details (supp_jsa_details), read when it is opened.
   @Get('permits/:id')
-  permit(@Param('id') id: string) {
-    return { data: this.ops.permit(id) };
+  async permit(@Param('id') id: string) {
+    return { data: await this.jsa.enrich(this.ops.permit(id)) };
   }
 
   @Post('permits/:id/approve')
   async approvePermit(@Param('id') id: string, @CurrentUser() user: AuthUser) {
-    return { data: this.ops.approvePermit(id, await this.actor(user)) };
+    return { data: await this.jsa.enrich(this.ops.approvePermit(id, await this.actor(user))) };
   }
 
   @Post('permits/:id/reject')
   async rejectPermit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { reason?: string }) {
-    return { data: this.ops.rejectPermit(id, body.reason ?? '', await this.actor(user)) };
+    return { data: await this.jsa.enrich(this.ops.rejectPermit(id, body.reason ?? '', await this.actor(user))) };
   }
 
   @Post('permits/:id/return')
-  returnPermit(@Param('id') id: string, @Body() body: { reason?: string }) {
-    return { data: this.ops.returnPermit(id, body.reason ?? '') };
+  async returnPermit(@Param('id') id: string, @Body() body: { reason?: string }) {
+    return { data: await this.jsa.enrich(this.ops.returnPermit(id, body.reason ?? '')) };
   }
 
   @Post('permits/:id/extend')
@@ -103,17 +106,19 @@ export class SafetyRecordsController {
 
   @Post('permits/:id/override')
   async overridePermit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { reason?: string }) {
-    return { data: this.ops.overridePermit(id, body.reason ?? '', user.role, await this.actor(user)) };
+    return { data: await this.jsa.enrich(this.ops.overridePermit(id, body.reason ?? '', user.role, await this.actor(user))) };
   }
 
   @Get('report-catalogue')
   reportCatalogue() {
-    return { data: this.ops.reports() };
+    return { data: this.hub.overview() };
   }
 
+  /** Builds the report for real (a run in run history), then returns the refreshed overview. */
   @Post('report-catalogue/:id/run')
-  runReport(@Param('id') id: string) {
-    return { data: this.ops.runReport(id) };
+  async runReport(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    this.hub.generate(id, await this.actor(user));
+    return { data: this.hub.overview() };
   }
 
   @Post('audits/:id/findings')

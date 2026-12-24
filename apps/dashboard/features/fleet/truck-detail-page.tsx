@@ -296,9 +296,10 @@ export function TruckDetailPage({ id }: { id: string }) {
             <div className="space-y-4">
               <div className="grid gap-3 md:grid-cols-2">
                 <Panel title="Truck identity">
-                  <Fact label="Unit" value={card.unit} />
-                  <Fact label="Fleet no." value={detail.fleetNo} />
-                  <Fact label="Model" value={detail.model ?? "Not on file"} />
+                  <Fact label="Fleet no." value={detail.fleetNo ?? "—"} />
+                  <Fact label="Model" value={detail.model ?? "—"} />
+                  <Fact label="VIN" value={detail.vin ?? "—"} />
+                  <Fact label="Plate" value={detail.plate ?? "—"} />
                   <Fact label="Assigned technician" value={detail.technician ?? "—"} />
                   <Fact label="Base location" value={detail.baseLocation ?? "—"} />
                 </Panel>

@@ -1,4 +1,5 @@
-import { correctiveActions, recordTable, relatedRecords, toolboxTalks } from './safety-live.sync';
+import { correctiveActions, ptwDetail, ptwFromSheet, recordTable, relatedRecords, toolboxTalks } from './safety-live.sync';
+import { weekStart } from './safety-input';
 import type { AuditRecord } from './safety-ops.data';
 import type { IncidentRecord } from './safety-records.data';
 
@@ -76,5 +77,51 @@ describe('toolboxTalks', () => {
       ['TT-2025-0002', '2025-03-18', 1],
       ['TT-2025-0001', '2025-01-14', 2],
     ]);
+  });
+});
+
+describe('ptwDetail', () => {
+  it('maps checks, gas readings, entry log and crew sign-offs from a permit form', () => {
+    const { sections, signoffs } = ptwDetail({
+      have_you_installed_adequate_signage: 'YES',
+      scba_s: 'NOTREQUIRED',
+      fire_watch_required: 'NO',
+      purpose_of_entry: 'TANK CLEANING',
+      atmospheric_readings: [{ o2: '20.9', lel: '0', h2s: '0', co: '0', testing_time: '03:30 PM' }],
+      entry_log: [{ name: 'Ann Lee', entry_time: '08:00 AM', exit_time: '' }],
+      personnel: [{ name: 'Ann Lee', signature: 'x', time_stamp: '08:28 AM' }, { name: 'Bo Ray', time_stamp: '' }],
+    });
+    expect(sections.map((s) => s.title)).toEqual(['PERMIT CONDITIONS · 3', 'GAS READINGS · 1', 'ENTRY LOG · 1']);
+    expect(sections[0].items.map((i) => i.status)).toEqual(['COMPLETE', 'NOT APPLICABLE', 'NO']);
+    expect(sections[1].items[0]).toEqual({ title: '03:30 PM', note: 'O2 20.9 · LEL 0 · H2S 0 · CO 0', status: 'RECORDED' });
+    expect(sections[2].items[0].note).toBe('IN 08:00 AM · OUT —');
+    expect(signoffs).toEqual([
+      { name: 'A. LEE', role: 'CREW', meta: '08:28 AM', status: 'SIGNED' },
+      { name: 'B. RAY', role: 'CREW', meta: '—', status: 'NOT SIGNED' },
+    ]);
+  });
+});
+
+describe('weekStart', () => {
+  it('is the Monday on or before the day', () => {
+    expect(weekStart('2026-12-25')).toBe('2026-12-21'); // Friday
+    expect(weekStart('2026-12-21')).toBe('2026-12-21'); // Monday
+    expect(weekStart('2026-12-27')).toBe('2026-12-21'); // Sunday
+  });
+});
+
+describe('ptwFromSheet', () => {
+  it('rebuilds a permit from the supplement sheet rows', () => {
+    const form = { 'EXPIRATION TIME': '11:00 AM', 'SECURED AREA': 'COMPLETED', 'Section Name': 'a' };
+    const permit = ptwFromSheet([
+      { ...form, DUTY: 'RESCUE', 'NAME & COMPANY': 'Ann Lee', SIGNATURE: 'url', 'TIME STAMP': '07:48 AM' },
+      { ...form, 'O2 (19.5% - 23.5%)': '20.9', 'LEL (10%-20%)': '0', 'CO (35PPM - 200PPM)': 'NA', 'TESTING TIME': '09:14 AM' },
+      { ...form, 'NAME OF ENTRANT': 'Bo Ray', 'ENTRY TIME': '09:19 AM', 'EXIT TIME': '10:01 AM' },
+    ]);
+    const { sections, signoffs } = ptwDetail(permit);
+    expect(permit.expiration_time).toBe('11:00 AM');
+    expect(sections.map((s) => s.title)).toEqual(['PERMIT CONDITIONS · 1', 'GAS READINGS · 1', 'ENTRY LOG · 1']);
+    expect(sections[1].items[0].note).toBe('O2 20.9 · LEL 0 · CO NA');
+    expect(signoffs).toEqual([{ name: 'A. LEE', role: 'RESCUE', meta: '07:48 AM', status: 'SIGNED' }]);
   });
 });

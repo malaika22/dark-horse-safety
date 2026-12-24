@@ -20,7 +20,8 @@ import {
 
 type RateStatus = 'MAPPED' | 'REVIEW' | 'UNMAPPED';
 
-const NS_ITEM_RE = /^NS-ITM-[A-Z0-9-]+$/i;
+// NetSuite internal IDs are numeric (item_catalog / Items918); NS-ITM-## is the older placeholder form.
+const NS_ITEM_RE = /^(?:\d{1,10}|NS-ITM-[A-Z0-9-]+)$/i;
 
 function money(value: Prisma.Decimal | number | null | undefined): number | null {
   if (value == null) return null;
@@ -279,7 +280,7 @@ export class ItemRateMappingService {
 
     const netsuiteItemId = dto.netsuiteItemId.trim().toUpperCase();
     if (!NS_ITEM_RE.test(netsuiteItemId)) {
-      throw new BadRequestException('NetSuite Item ID must match NS-ITM-##');
+      throw new BadRequestException('NetSuite Item ID must be the numeric NetSuite internal ID');
     }
 
     const clash = await this.prisma.itemRateMapping.findFirst({

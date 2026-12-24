@@ -129,7 +129,21 @@ export class AccountabilityService {
   async overview(anchor?: string) {
     const now = new Date();
     const today = localDay(now);
-    const days = workWeek(anchor && /^\d{4}-\d{2}-\d{2}$/.test(anchor) ? anchor : today);
+    const asked = anchor && /^\d{4}-\d{2}-\d{2}$/.test(anchor) ? anchor : null;
+    let day = asked ?? today;
+    // No week asked for and no EOD or sales activity since this week began: open on the week of the latest data.
+    let latestData = false;
+    if (!asked) {
+      const [row] = await this.prisma.$queryRaw<{ at: Date | null }[]>`
+        SELECT max(d) AS at FROM (SELECT max("reportDate") d FROM "EodReport"
+          UNION ALL SELECT max("activityAt") FROM "SalesActivity" WHERE "archivedAt" IS NULL) x`;
+      const latest = row?.at ? storedDay(row.at) : null;
+      if (latest && latest < workWeek(today)[0]) {
+        day = latest;
+        latestData = true;
+      }
+    }
+    const days = workWeek(day);
     const friday = days[4];
     const month = friday.slice(0, 7);
     const start = dateOnly(addDays(days[0], -1));
@@ -181,7 +195,7 @@ export class AccountabilityService {
     });
     return {
       data: {
-        week: { days, label: `${dayLabel(days[0])}–${Number(friday.slice(8, 10))}`, previous: addDays(days[0], -7), next: addDays(days[0], 7) },
+        week: { days, label: `${dayLabel(days[0])}–${Number(friday.slice(8, 10))}`, previous: addDays(days[0], -7), next: addDays(days[0], 7), latestData },
         month: monthLabel(month),
         reps: rows,
         attention,

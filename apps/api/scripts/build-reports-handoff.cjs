@@ -67,7 +67,7 @@ function line(cells, tone) {
 
 function doc(partial) {
   return {
-    generated: 'HANDOFF V7.11',
+    generated: 'HANDOFF V8.7',
     layout: 'table',
     columns: [],
     rows: [],
@@ -75,7 +75,7 @@ function doc(partial) {
   };
 }
 
-// The client's standard supplement (v7.11), packed by pack-supplement.cjs. Missing files give empty tables.
+// The client's standard supplement (v8.7), packed by pack-supplement.cjs. Missing files give empty tables.
 function supp(table) {
   const file = path.join(__dirname, '..', 'data', 'supplement', `${table}.json.gz`);
   return fs.existsSync(file) ? JSON.parse(zlib.gunzipSync(fs.readFileSync(file)).toString('utf8')).rows : [];
@@ -445,7 +445,7 @@ reports['RPT-16'] = doc({
     cell(String(revenueByMonth.get(key).docs)),
   ])),
   footnote: 'NO QUOTE IS TIED TO A WORK ORDER OR INVOICE, SO MONTHS ARE COMPARED AND NO PER-JOB VARIANCE PERCENT IS SHOWN',
-  source: 'DATA SOURCED FROM CUSTOMER QUOTE FORMS (SUPPLEMENT V7.11) · WORK ORDER REVENUE',
+  source: 'DATA SOURCED FROM CUSTOMER QUOTE FORMS (SUPPLEMENT V8.7) · WORK ORDER REVENUE',
 });
 
 reports['RPT-18'] = doc({
@@ -512,7 +512,7 @@ reports['RPT-07'] = doc({
     cell(item.open ? String(item.open) : '0', item.open ? 'warn' : 'good'),
   ], item.last ? undefined : 'warn')),
   footnote: 'NEXT SERVICE AND DOT ANNUAL DUE DATES ARE NOT IN THE SOURCE DATA · OIL CHANGE AND REGISTRATION ARE FROM THE LATEST COMPANY VEHICLE INSPECTION',
-  source: 'DATA SOURCED FROM THE FLEET ASSET REGISTER · INSPECTION HISTORY · VEHICLE INSPECTIONS AND TRUCK ASSIGNMENTS (SUPPLEMENT V7.11)',
+  source: 'DATA SOURCED FROM THE FLEET ASSET REGISTER · INSPECTION HISTORY · VEHICLE INSPECTIONS AND TRUCK ASSIGNMENTS (SUPPLEMENT V8.7)',
 });
 
 reports['RPT-08'] = doc({
@@ -828,7 +828,7 @@ reports['RPT-21'] = doc({
     cell(money(row.reimbursed)),
   ])),
   footnote: 'TOP 25 REASONS BY AMOUNT · PAYROLL OTHER PAY IS NOT TREATED AS A FIELD EXPENSE',
-  source: 'DATA SOURCED FROM CREDIT CARD EXPENSE AND REIMBURSEMENT FORMS (SUPPLEMENT V7.11)',
+  source: 'DATA SOURCED FROM CREDIT CARD EXPENSE AND REIMBURSEMENT FORMS (SUPPLEMENT V8.7)',
 });
 
 // The client's register "Needs Review" sheet: assets last seen on a truck and not confirmed on its latest inventory.
@@ -859,10 +859,10 @@ reports['RPT-22'] = doc({
     cell(String(row['Times Reported'] || '—')),
   ], 'warn')),
   footnote: `SHOWING ${Math.min(40, unconfirmed.length)} OF ${unconfirmed.length} UNCONFIRMED ASSETS · UNCONFIRMED MEANS NOT YET FOUND, NOT A CONFIRMED LOSS`,
-  source: 'DATA SOURCED FROM THE CLIENT ASSET REGISTER NEEDS REVIEW SHEET (SUPPLEMENT V7.11) · FLEET REPAIR REQUESTS',
+  source: 'DATA SOURCED FROM THE CLIENT ASSET REGISTER NEEDS REVIEW SHEET (SUPPLEMENT V8.7) · FLEET REPAIR REQUESTS',
 });
 
-fs.writeFileSync(outFile, JSON.stringify({ generatedFrom: 'handoff v7.11', payWeek, busiestDay, reports }));
+fs.writeFileSync(outFile, JSON.stringify({ generatedFrom: 'handoff v8.7', payWeek, busiestDay, reports }));
 const size = fs.statSync(outFile).size;
 console.log(JSON.stringify({
   out: outFile,

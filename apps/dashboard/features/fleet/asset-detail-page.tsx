@@ -127,15 +127,15 @@ export function AssetDetailPage({ code }: { code: string }) {
           <h1 className="font-sans text-[20px] uppercase text-[#E4E4E7]">{asset.name}</h1>
           <div className="mt-3 grid gap-3 font-sans text-[12px] uppercase text-[#C8C8C8] sm:grid-cols-4">
             <Info label="Serial" value={asset.serial || "—"} />
-            <Info label="Location" value={asset.checkedOutTo ? `Checked out · ${asset.checkedOutTo}` : "On parent truck"} />
+            <Info label="Location" value={asset.checkedOutTo ? `Checked out · ${asset.checkedOutTo}` : asset.home ? `On ${asset.home}` : "—"} />
             <Info label="Home" value={asset.home || "—"} />
             <Info label="Technician" value={asset.technician || "—"} />
           </div>
         </div>
         <div className="text-right">
-          <div className="font-sans text-[28px] text-[#7DCEA0]">{score}%</div>
-          <DashboardBadge pill variant={score >= 85 ? "success" : "warning"}>{asset.status || "READY"}</DashboardBadge>
-          <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">Equal-weight average</p>
+          <div className="font-sans text-[28px] text-[#7DCEA0]">{score != null ? `${score}%` : "—"}</div>
+          <DashboardBadge pill variant={score != null && score >= 85 ? "success" : "warning"}>{asset.status || "READY"}</DashboardBadge>
+          <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">Readiness</p>
         </div>
       </section>
 
@@ -237,7 +237,7 @@ export function AssetDetailPage({ code }: { code: string }) {
               </div>
             ))}
           </div>
-          <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">Equal-weight average · {record.weighted}%</p>
+          <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">Readiness · {record.weighted != null ? `${record.weighted}%` : "—"}</p>
           <DashboardToolbarButton className="mt-4" onClick={() => setAction(asset.checkedOutTo ? "checkin" : "checkout")}>
             {asset.checkedOutTo ? `Check in from ${asset.checkedOutTo}` : "Check out"}
           </DashboardToolbarButton>

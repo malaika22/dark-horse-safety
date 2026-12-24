@@ -218,6 +218,20 @@ export class SafetyLiveSync implements OnModuleInit {
       if (!list.some((item) => item.label === extra.label)) list.push({ label: extra.label, value: extra.value.trim().toUpperCase() });
       jsaExtras.set(extra.sub, list);
     }
+    // Seed permits from 2026 carry only a summary; their answers, gas readings and crew are in the supplement sheet.
+    const bare = rows
+      .flatMap((row) => { const list = asRecord(row.payload).ptw_forms; return Array.isArray(list) ? list.map(asRecord) : []; })
+      .filter((form) => !Array.isArray(form.personnel) && !Array.isArray(form.atmospheric_readings))
+      .map((form) => String(form.submission_number || ''))
+      .filter(Boolean);
+    const sheetRows = bare.length
+      ? await this.prisma.$queryRaw<Array<{ sub: string; fields: unknown }>>`
+          SELECT payload->>'submission_number' AS sub, payload->'fields' AS fields FROM "HandoffRecord"
+          WHERE dataset = 'supp_permit_to_work_details' AND payload->>'submission_number' = ANY(${bare})
+          ORDER BY (payload->>'source_row')::int`
+      : [];
+    const sheets = new Map<string, Array<Record<string, unknown>>>();
+    for (const row of sheetRows) sheets.set(row.sub, [...(sheets.get(row.sub) ?? []), asRecord(row.fields)]);
     const permits: PermitRecord[] = [];
     for (const row of rows) {
       const order = asRecord(row.payload);
@@ -230,7 +244,9 @@ export class SafetyLiveSync implements OnModuleInit {
         permits.push(jsa);
       }
       for (const form of Array.isArray(order.ptw_forms) ? order.ptw_forms : []) {
-        permits.push(mapPtw(asRecord(form), order, customer, location));
+        const ptw = asRecord(form);
+        const sheet = sheets.get(String(ptw.submission_number || ''));
+        permits.push(mapPtw(sheet ? { ...ptwFromSheet(sheet), ...ptw } : ptw, order, customer, location));
       }
     }
     return permits;
@@ -437,6 +453,8 @@ export function dashboardFigures(
     behaviours.set(row.behavior, (behaviours.get(row.behavior) ?? 0) + (row.closed ? 0 : 1));
   }
   const onFile = documents.filter((row) => !row.missing).length;
+  const year = String(new Date().getFullYear());
+  const thisYear = incidents.filter((row) => row.detail.when.startsWith(year));
   return {
     blocked: [],
     record: {
@@ -449,10 +467,10 @@ export function dashboardFigures(
       dartCases,
     },
     incidents: {
-      logged: incidents.length,
-      investigating: incidents.filter((row) => row.open).length,
-      recordable: recordable.length,
-      closed: incidents.filter((row) => !row.open).length,
+      logged: thisYear.length,
+      investigating: thisYear.filter((row) => row.open).length,
+      recordable: thisYear.filter((row) => row.recordable).length,
+      closed: thisYear.filter((row) => !row.open).length,
     },
     leading: {
       bbs: `${counts.bbsTechs}/${counts.activeTechs}`,
@@ -498,7 +516,8 @@ function mapIncident(row: Record<string, unknown>, photos: PhotoMap): IncidentRe
     type: String(row.incident_type || 'INCIDENT'),
     date: monthLabel(row.incident_date),
     severity: row.employee_hospitalized ? 'HIGH' : 'MEDIUM',
-    investigator: shortName(row.investigator || row.employee_name),
+    // The form's investigator only; the employee involved is not the investigator.
+    investigator: row.investigator ? shortName(row.investigator) : '—',
     rootCause: String(row.root_cause || '—'),
     action: String(row.corrective_actions || '—'),
     status: 'RECORDED',
@@ -517,7 +536,7 @@ function mapIncident(row: Record<string, unknown>, photos: PhotoMap): IncidentRe
       summary: [
         { label: 'TYPE', value: String(row.incident_type || '') },
         { label: 'CUSTOMER', value: String(row.customer_name || '—') },
-        { label: 'INVESTIGATOR', value: shortName(row.investigator) },
+        { label: 'INVESTIGATOR', value: row.investigator ? shortName(row.investigator) : '—' },
         { label: 'SOURCE', value: String(row.source_form || 'HANDOFF') },
       ],
       people: row.employee_name ? [{ name: String(row.employee_name), role: 'EMPLOYEE' }] : [],
@@ -529,7 +548,7 @@ function mapIncident(row: Record<string, unknown>, photos: PhotoMap): IncidentRe
       rootCauseNote: String(row.root_cause || 'No root cause was written on the form.'),
       photos: photoCards(photos, id),
       documents: relatedRecords(row.related_records),
-      equipment: [],
+      equipment: /[a-z0-9]{2}/i.test(String(row.equipment_involved || '')) ? [{ name: String(row.equipment_involved), meta: 'AS WRITTEN ON THE FORM', badge: '' }] : [],
       gps,
       osha: {
         banner: 'The source form did not mark this OSHA recordable.',
@@ -561,6 +580,7 @@ function mapObservation(row: Record<string, unknown>, photos: PhotoMap): BbsReco
     truck: '',
     observer: shortName(row.observer || row.employee_name),
     date: monthLabel(row.date),
+    dateOn: String(row.date || '').slice(0, 10),
     well: String(row.location || row.customer_name || '—'),
     behavior: String(row.observation_type || row.job_type || 'OBSERVATION'),
     followUp: atRisk ? 'COACHING' : 'NONE',
@@ -753,9 +773,76 @@ function mapJsa(form: Record<string, unknown>, order: Record<string, unknown>, c
   });
 }
 
+const CHECK_ANSWERS: Record<string, string> = { YES: 'COMPLETE', COMPLETED: 'COMPLETE', COMPLETE: 'COMPLETE', TRUE: 'COMPLETE', NO: 'NO', 'NOT REQUIRED': 'NOT APPLICABLE', NOTREQUIRED: 'NOT APPLICABLE', 'N/A': 'NOT APPLICABLE', NA: 'NOT APPLICABLE' };
+const listOf = (value: unknown) => (Array.isArray(value) ? value.map(asRecord) : []);
+
+/**
+ * A permit from the supplement's permit_to_work_details sheet (one row per crew member / gas reading / entrant,
+ * the form's own answers repeated on every row) in the shape of a seed ptw_forms entry.
+ */
+export function ptwFromSheet(rows: Array<Record<string, unknown>>): Record<string, unknown> {
+  if (!rows.length) return {};
+  const on = (key: string) => rows.filter((row) => textOf(row[key]));
+  // The form's own answers are the fields every row carries.
+  const shared = Object.fromEntries(Object.entries(rows[0]).filter(([key]) => key !== 'Section Name' && rows.every((row) => key in row)));
+  return {
+    ...shared,
+    expiration_time: shared['EXPIRATION TIME'],
+    entry_start_time: shared['START TIME'],
+    name_of_supervisor_in_charge_of_crew_phone_number: shared['NAME OF SUPERVISOR ON SITE IN CHARGE OF CREW'],
+    contact_name_phone_number: shared['CONTACT NAME & PHONE NUMBER'],
+    purpose_of_entry: shared['PURPOSE OF PERMIT (JOB DESCRIPTION)'],
+    comment_section: shared['NOTES & COMMENTS'],
+    atmosphere_monitoring_device_s: on('MAKE & MODEL')[0]?.['MAKE & MODEL'],
+    atmospheric_readings: on('O2 (19.5% - 23.5%)').map((row) => ({
+      o2: row['O2 (19.5% - 23.5%)'], lel: row['LEL (10%-20%)'], h2s: row['H2S (0PPM - 10PPM)'], co: row['CO (35PPM - 200PPM)'],
+      benzene: row['BENZENE (0PPM - 1PPM / 1PPM TWA)'], norm: row['NORM (<50 uR/Hr)'], testing_time: row['TESTING TIME'],
+    })),
+    personnel: on('NAME & COMPANY').map((row) => ({ name_company: row['NAME & COMPANY'], duty: row.DUTY, signature: row.SIGNATURE, time_stamp: row['TIME STAMP'] })),
+    entry_log: on('NAME OF ENTRANT').map((row) => ({ name: row['NAME OF ENTRANT'], entry_time: row['ENTRY TIME'], exit_time: row['EXIT TIME'] })),
+  };
+}
+
+/** What the crew filled in on a permit to work: the yes / no / completed checks, gas readings, entry log and the crew who signed. */
+export function ptwDetail(form: Record<string, unknown>) {
+  const conditions = Object.entries(form)
+    .map(([key, value]) => ({ key, status: CHECK_ANSWERS[textOf(value).toUpperCase()] }))
+    .filter((item) => item.status)
+    .map((item) => ({ title: item.key.replace(/_/g, ' ').toUpperCase(), note: '', status: item.status }));
+  const gas = listOf(form.atmospheric_readings).map((row, index) => ({
+    title: textOf(row.testing_time) || textOf(row.test_time) || `READING ${index + 1}`,
+    note: (['o2', 'lel', 'h2s', 'co', 'benzene', 'norm'] as const)
+      .filter((k) => textOf(row[k]))
+      .map((k) => `${k.toUpperCase()} ${textOf(row[k])}`)
+      .join(' · '),
+    status: 'RECORDED',
+  }));
+  const entries = listOf(form.entry_log).map((row, index) => ({
+    title: textOf(row.name) ? shortName(row.name) : `ENTRANT ${index + 1}`,
+    note: `IN ${textOf(row.entry_time) || '—'} · OUT ${textOf(row.exit_time) || textOf(row.time_out) || '—'}`,
+    status: 'RECORDED',
+  }));
+  const sections = [
+    ...(conditions.length ? [{ title: `PERMIT CONDITIONS · ${conditions.length}`, items: conditions }] : []),
+    ...(gas.length ? [{ title: `GAS READINGS · ${gas.length}`, items: gas }] : []),
+    ...(entries.length ? [{ title: `ENTRY LOG · ${entries.length}`, items: entries }] : []),
+  ];
+  const signoffs = listOf(form.personnel)
+    .filter((row) => textOf(row.name) || textOf(row.name_company))
+    .map((row) => ({
+      name: shortName(row.name || row.name_company),
+      role: textOf(row.duty).toUpperCase() || 'CREW',
+      meta: [textOf(row.time_stamp), textOf(row.is_confined_space_training_valid) ? `CS TRAINING ${textOf(row.is_confined_space_training_valid).toUpperCase()}` : ''].filter(Boolean).join(' · ') || '—',
+      status: textOf(row.signature) ? 'SIGNED' : 'NOT SIGNED',
+    }));
+  return { sections, signoffs };
+}
+
 function mapPtw(form: Record<string, unknown>, order: Record<string, unknown>, customer: string, location: string): PermitRecord {
   const permitType = String(form.permit_type || form.source_form || 'permit').replace(/_/g, ' ').toUpperCase();
   const technician = form.technician || (Array.isArray(form.personnel) ? asRecord(form.personnel[0]).name : '');
+  const { sections, signoffs } = ptwDetail(form);
+  const field = (label: string, value: unknown) => ({ label, value: textOf(value) || '—' });
   return permit({
     id: String(form.submission_number || ''),
     type: 'PTW',
@@ -770,10 +857,23 @@ function mapPtw(form: Record<string, unknown>, order: Record<string, unknown>, c
     submittedWhen: [form.date, form.submission_time].filter(Boolean).join(' · '),
     expiry: String(form.expiration_time || ''),
     reviewerMeta: form.expiration_time ? `UNTIL ${form.expiration_time}` : '',
+    hazards: 0,
+    truck: '—',
     fields: [
       { label: 'PERMIT TYPE AND WORK', value: permitType },
       { label: 'LOCATION / WELL', value: String(form.location_name_well_number_rig || location || '—') },
-    ],
+      field('VALID FROM', [textOf(form.date), textOf(form.submission_time) || textOf(form.entry_start_time)].filter(Boolean).join(' · ')),
+      field('VALID UNTIL', form.expiration_time),
+      field('SUPERVISOR ON SITE', form.name_of_supervisor_in_charge_of_crew_phone_number),
+      field('COMPANY REP', form.company_rep_name),
+      field('CONTACT', form.contact_name_phone_number),
+      field('PURPOSE OF ENTRY', form.purpose_of_entry),
+      field('MONITORING DEVICE', form.atmosphere_monitoring_device_s),
+      field('COMMENTS', form.comment_section),
+    ].filter((item, index) => index < 4 || item.value !== '—'),
+    sections,
+    // Crew sign-offs from the form; with no crew list, the technician who submitted it.
+    signoffs: signoffs.length ? signoffs : technician ? [{ name: shortName(technician), role: 'TECHNICIAN', meta: String(form.date || ''), status: 'SIGNED' }] : [],
     history: [{ title: `SUBMITTED · ${form.submission_number}`, meta: `${permitType} · ${form.date || ''}`, badge: 'APPROVED' }],
     source: 'handoff',
   });

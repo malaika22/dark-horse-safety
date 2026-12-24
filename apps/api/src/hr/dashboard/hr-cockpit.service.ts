@@ -9,6 +9,8 @@ import {
   TimeOffStatus,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { cycleChecks } from '../payroll-review/cycle-checks';
+import { workOrdersWithFiledForms } from '../../operations/common/filed-forms';
 
 const num = (v: unknown) => (v == null ? 0 : Number(v));
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
@@ -118,9 +120,19 @@ export class HrCockpitService {
       if (e.category === TimeEntryCategory.OVERTIME) { otH += h; otV += h * rate * 1.5; }
       else { regH += h; regV += h * rate; }
     }
-    const ptoH = ptoApproved.reduce((a, r) => a + num(r.hoursRequested), 0);
-    const ptoV = ptoApproved.reduce((a, r) => a + num(r.hoursRequested) * num(r.employee.payRate), 0);
+    let ptoH = ptoApproved.reduce((a, r) => a + num(r.hoursRequested), 0);
+    let ptoV = ptoApproved.reduce((a, r) => a + num(r.hoursRequested) * num(r.employee.payRate), 0);
     const techIds = new Set(entryGroups.map((e) => e.employeeId));
+    let techCount = techIds.size;
+    // No timesheet rows in this cycle (imported timesheets can end before it): use the pay checks issued for it.
+    const checks = !entryGroups.length && cycle ? await cycleChecks(this.prisma, cycle.code) : [];
+    if (checks.length) {
+      const sum = (f: (c: (typeof checks)[number]) => number) => checks.reduce((a, c) => a + f(c), 0);
+      regH = sum((c) => c.regularHours); regV = sum((c) => c.regularPay);
+      otH = sum((c) => c.overtimeHours); otV = sum((c) => c.overtimePay);
+      ptoH = sum((c) => c.ptoHours); ptoV = sum((c) => c.ptoPay);
+      techCount = checks.length;
+    }
     const countGroups = (rows: typeof entryGroups) => rows.reduce((sum, row) => sum + row._count._all, 0);
 
     // ---- time entry approval
@@ -131,8 +143,21 @@ export class HrCockpitService {
     const blocked = countGroups(entryGroups.filter((e) => e.status === TimeEntryStatus.MISSING_CO || e.status === TimeEntryStatus.REJECTED));
 
     // ---- docs
-    const docsSub = entryGroups.reduce((a, e) => a + num(e._sum.docsSubmitted), 0);
-    const docsReq = entryGroups.reduce((a, e) => a + num(e._sum.docsRequired), 0);
+    let docsSub = entryGroups.reduce((a, e) => a + num(e._sum.docsSubmitted), 0);
+    let docsReq = entryGroups.reduce((a, e) => a + num(e._sum.docsRequired), 0);
+    // No timesheet rows this cycle: the cycle's work orders with a form filed (the work-order Docs column's rule).
+    if (!entryGroups.length) {
+      const orders = await this.prisma.workOrder.findMany({
+        where: { archivedAt: null, serviceDate: { gte: start, lt: endEx } },
+        select: { id: true, code: true },
+      });
+      docsReq = orders.length;
+      docsSub = (await workOrdersWithFiledForms(this.prisma, orders)).size;
+    }
+    // BBS cards this quarter (imported cards carry a date and names, not employee ids).
+    const [bbsQuarter] = await this.prisma.$queryRaw<Array<{ n: number; latest: string | null }>>`
+      SELECT COUNT(*) FILTER (WHERE payload->>'date' >= ${qStart.toISOString().slice(0, 10)})::int AS n, MAX(payload->>'date') AS latest
+      FROM "HandoffRecord" WHERE dataset = 'bbs'`.catch((): Array<{ n: number; latest: string | null }> => []);
     const workedH = entryGroups.filter((e) => e.billable).reduce((a, e) => a + num(e._sum.hours), 0);
     const billedH = num(ticketAgg._sum.submittedHours);
 
@@ -202,7 +227,8 @@ export class HrCockpitService {
           decisions, queues, blocking: pending + blocked,
         },
         gross: {
-          total: regV + otV + ptoV, hours: regH + otH, techs: techIds.size,
+          total: regV + otV + ptoV, hours: regH + otH, techs: techCount,
+          cycleCode: cycle?.code ?? null, source: checks.length ? 'PAY_CHECKS' : 'TIME_ENTRIES',
           regular: { hours: regH, value: regV }, overtime: { hours: otH, value: otV }, pto: { hours: ptoH, value: ptoV },
         },
         timeEntry: { pct: pct(approved, total), approved, total, pending, gps, blocked },
@@ -215,6 +241,7 @@ export class HrCockpitService {
         bonus: {
           quarter, billingPct: pct(billedH, workedH), docPct: pct(docsSub, docsReq),
           deductionCount: deductions.length, deductionTotal: deductions.reduce((a, d) => a + num(d.amount), 0),
+          bbsCards: bbsQuarter?.n ?? 0, bbsLatest: bbsQuarter?.latest ?? null,
         },
         certs: {
           expiring: certs.map((c) => ({

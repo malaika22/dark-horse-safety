@@ -92,9 +92,10 @@ export const PAYROLL_RULES = {
   gracePeriod: '2H',
   minimumShift: '4H',
   exportTo: 'ADP WORKFORCE NOW',
-  lastExportLabel: 'CYCLE 01 · MAY 18 – MAY 31 · 142 RECORDS',
-  lastExportDate: 'JUN 1, 2026',
-  nextCloseLabel: 'CYCLE 02 LOCKS JUN 15, 11:59 PM CT',
-  nextCloseDate: 'JUN 14, 2026',
+  // Read-outs are derived from PayCycle at read time (settings.service withPayrollReadouts).
+  lastExportLabel: '—',
+  lastExportDate: '—',
+  nextCloseLabel: '—',
+  nextCloseDate: '—',
 };
 

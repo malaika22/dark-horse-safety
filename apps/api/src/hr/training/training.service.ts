@@ -13,6 +13,8 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { paginate, parsePage } from '../../common/utils/pagination.util';
+import { today, weekStart } from '../../safety/records/safety-input';
+import { loadSseForms, sseProgrammeFromForms } from './sse-forms';
 import {
   AssignTrainingDto,
   CreateCertificateDto,
@@ -54,6 +56,9 @@ function kindLabel(kind: TrainingTopicKind, topic?: string) {
     }
   }
 }
+
+/** The Employees page's active rule. */
+const ACTIVE_STAFF: Prisma.EmployeeWhereInput = { archivedAt: null, status: 'ACTIVE', NOT: { code: { startsWith: 'EXT-' } } };
 
 const COURSE_SEED: Array<{
   name: string;
@@ -109,6 +114,7 @@ export class TrainingService {
 
     const [
       activeEmployees,
+      enrolled,
       recordsOnFile,
       topics,
       expiringSoon,
@@ -119,7 +125,9 @@ export class TrainingService {
       completions,
       expiryRows,
     ] = await Promise.all([
-      this.prisma.employee.count({ where: { status: 'ACTIVE' } }),
+      // Same active rule as the Employees page (training-only and external people are not staff).
+      this.prisma.employee.count({ where: ACTIVE_STAFF }),
+      this.prisma.employee.count({ where: { ...ACTIVE_STAFF, trainingRecords: { some: {} } } }),
       this.prisma.trainingRecord.count(),
       this.prisma.trainingCourse.count(),
       this.prisma.trainingRecord.count({
@@ -218,7 +226,7 @@ export class TrainingService {
       data: {
         kpis: {
           activeEmployees,
-          enrolledLabel: 'All enrolled',
+          enrolledLabel: `${enrolled} with training on file`,
           recordsOnFile,
           topicsLabel: `Across ${topics} topics`,
           expiringSoon,
@@ -553,6 +561,9 @@ export class TrainingService {
         mentee: { select: { firstName: true, lastName: true } },
       },
     });
+
+    // No pairings set up in the app yet: show the client's SSE / mentor rating forms.
+    if (!pairings.length) return { data: sseProgrammeFromForms(await loadSseForms(this.prisma), weekStart(today())) };
 
     const active = pairings.filter((p) => p.status === SsePairingStatus.ACTIVE);
     const evalsDue = pairings.filter((p) => p.evalStatus === 'DUE');

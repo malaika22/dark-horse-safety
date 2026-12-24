@@ -11,8 +11,10 @@ import { openWorkOrderWhere } from '../common/open-jobs.util';
 import {
   accountOwnerWhere,
   activityRepWhere,
+  defaultRepRange,
   eodRepWhere,
   expenseRepWhere,
+  latestRepDataAt,
   quoteOwnerWhere,
 } from '../common/rep.util';
 import { NetSuiteCustomerMappingService } from '../netsuite-customer-mapping/netsuite-customer-mapping.service';
@@ -27,6 +29,11 @@ function endOfDay(d: Date) {
   const x = new Date(d);
   x.setHours(23, 59, 59, 999);
   return x;
+}
+
+/** Local calendar day (from/to are local-day bounds; toISOString would shift them a day in UTC+ zones). */
+function isoDay(d: Date) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 function parseDay(value: string | undefined, fallback: Date) {
@@ -370,12 +377,17 @@ export class DashboardService {
   }
 
   async managerSalesSummary(params?: { from?: string; to?: string }) {
+    // No range asked for: the last two weeks, or the two weeks up to the latest data when that is older.
+    const range =
+      params?.from || params?.to
+        ? null
+        : defaultRepRange(startOfDay(new Date()), await latestRepDataAt(this.prisma));
     const today = startOfDay(new Date());
     const defaultFrom = new Date(today);
     defaultFrom.setDate(defaultFrom.getDate() - 13);
 
-    const from = startOfDay(parseDay(params?.from, defaultFrom));
-    const to = endOfDay(parseDay(params?.to, today));
+    const from = startOfDay(range?.from ?? parseDay(params?.from, defaultFrom));
+    const to = endOfDay(range?.to ?? parseDay(params?.to, today));
     const weekdayCount = countWeekdays(from, to);
 
     const openQuoteStatuses: CrmRecordStatus[] = [
@@ -553,8 +565,9 @@ export class DashboardService {
 
     return {
       data: {
-        from: from.toISOString().slice(0, 10),
-        to: to.toISOString().slice(0, 10),
+        from: isoDay(from),
+        to: isoDay(to),
+        latestData: range?.latest ?? false,
         repCount,
         kpis: {
           activities: totals.activities,
@@ -578,15 +591,39 @@ export class DashboardService {
     };
   }
 
+  /** Does this user (or name-only rep) own any quote, activity, EOD, expense or account? */
+  private async hasRepData(rep: string) {
+    const found = await Promise.all([
+      this.prisma.quote.findFirst({ where: quoteOwnerWhere(rep), select: { id: true } }),
+      this.prisma.salesActivity.findFirst({ where: activityRepWhere(rep), select: { id: true } }),
+      this.prisma.eodReport.findFirst({ where: eodRepWhere(rep), select: { id: true } }),
+      this.prisma.expense.findFirst({ where: expenseRepWhere(rep), select: { id: true } }),
+      this.prisma.customer.findFirst({ where: accountOwnerWhere(rep), select: { id: true } }),
+    ]);
+    return found.some(Boolean);
+  }
+
   async repDashboard(
     userId: string,
     params?: { from?: string; to?: string; rep?: string },
   ) {
     // The signed-in user, or another rep: a user id, or the name of a rep with no login.
     const rep = params?.rep?.trim() || userId;
-    const summary = await this.managerSalesSummary(params);
-    const from = startOfDay(parseDay(params?.from, new Date(summary.data.from)));
-    const to = endOfDay(parseDay(params?.to, new Date(summary.data.to)));
+    const [summary, ownsData] = await Promise.all([
+      this.managerSalesSummary(params),
+      params?.rep?.trim() ? true : this.hasRepData(rep),
+    ]);
+    // Signed in but not a rep (e.g. an admin): the "My" cards show the team instead of zeros.
+    const team = !ownsData;
+    const from = startOfDay(parseDay(summary.data.from, new Date()));
+    const to = endOfDay(parseDay(summary.data.to, new Date()));
+    const quoteWhere = team ? {} : quoteOwnerWhere(rep);
+    const eodWhere = team ? {} : eodRepWhere(rep);
+    const activityWhere = team ? {} : activityRepWhere(rep);
+    const accountWhere = team
+      ? { OR: [{ assignedRepId: { not: null } }, { accountOwnerName: { not: null } }] }
+      : accountOwnerWhere(rep);
+    const expenseWhere = team ? {} : expenseRepWhere(rep);
 
     const todayStart = startOfDay(new Date());
     const todayEnd = endOfDay(new Date());
@@ -617,10 +654,11 @@ export class DashboardService {
       expenseClosedAgg,
       expensePending,
       expenseMissingNotes,
+      eodInRange,
     ] = await Promise.all([
       this.prisma.quote.count({
         where: {
-          AND: [quoteOwnerWhere(rep)],
+          AND: [quoteWhere],
           archivedAt: null,
           createdAt: { gte: from, lte: to },
           status: {
@@ -634,7 +672,7 @@ export class DashboardService {
       }),
       this.prisma.quote.count({
         where: {
-          AND: [quoteOwnerWhere(rep)],
+          AND: [quoteWhere],
           archivedAt: null,
           createdAt: { gte: from, lte: to },
           OR: [
@@ -645,7 +683,7 @@ export class DashboardService {
       }),
       this.prisma.quote.count({
         where: {
-          AND: [quoteOwnerWhere(rep)],
+          AND: [quoteWhere],
           archivedAt: null,
           createdAt: { gte: from, lte: to },
           OR: [
@@ -656,14 +694,14 @@ export class DashboardService {
       }),
       this.prisma.quote.count({
         where: {
-          AND: [quoteOwnerWhere(rep)],
+          AND: [quoteWhere],
           archivedAt: null,
           createdAt: { gte: from, lte: to },
         },
       }),
       this.prisma.quote.aggregate({
         where: {
-          AND: [quoteOwnerWhere(rep)],
+          AND: [quoteWhere],
           archivedAt: null,
           status: { in: openQuoteStatuses },
         },
@@ -671,7 +709,7 @@ export class DashboardService {
       }),
       this.prisma.eodReport.findFirst({
         where: {
-          AND: [eodRepWhere(rep)],
+          AND: [eodWhere],
           reportDate: { gte: todayStart, lte: todayEnd },
         },
         orderBy: { submittedAt: 'desc' },
@@ -682,7 +720,7 @@ export class DashboardService {
       }),
       this.prisma.salesActivity.findMany({
         where: {
-          AND: [activityRepWhere(rep)],
+          AND: [activityWhere],
           archivedAt: null,
           followUpAt: { gte: todayStart, lte: todayEnd },
         },
@@ -694,7 +732,7 @@ export class DashboardService {
       }),
       this.prisma.salesActivity.findMany({
         where: {
-          AND: [activityRepWhere(rep)],
+          AND: [activityWhere],
           archivedAt: null,
           followUpAt: { lt: todayStart, not: null },
           status: { not: CrmRecordStatus.COMPLETE },
@@ -707,7 +745,7 @@ export class DashboardService {
       }),
       this.prisma.salesActivity.findMany({
         where: {
-          AND: [activityRepWhere(rep)],
+          AND: [activityWhere],
           archivedAt: null,
           activityAt: { gte: todayStart, lte: todayEnd },
         },
@@ -719,7 +757,7 @@ export class DashboardService {
       }),
       this.prisma.customer.findMany({
         where: {
-          AND: [accountOwnerWhere(rep)],
+          AND: [accountWhere],
           archivedAt: null,
         },
         select: {
@@ -746,7 +784,7 @@ export class DashboardService {
       }),
       this.prisma.expense.aggregate({
         where: {
-          AND: [expenseRepWhere(rep)],
+          AND: [expenseWhere],
           archivedAt: null,
           expenseDate: { gte: from, lte: to },
           status: {
@@ -762,7 +800,7 @@ export class DashboardService {
       }),
       this.prisma.expense.count({
         where: {
-          AND: [expenseRepWhere(rep)],
+          AND: [expenseWhere],
           archivedAt: null,
           expenseDate: { gte: from, lte: to },
           status: ExpenseStatus.PENDING,
@@ -770,11 +808,14 @@ export class DashboardService {
       }),
       this.prisma.expense.count({
         where: {
-          AND: [expenseRepWhere(rep)],
+          AND: [expenseWhere],
           archivedAt: null,
           expenseDate: { gte: from, lte: to },
           status: ExpenseStatus.MISSING_RECEIPT,
         },
+      }),
+      this.prisma.eodReport.count({
+        where: { AND: [eodWhere], reportDate: { gte: from, lte: to } },
       }),
     ]);
 
@@ -808,7 +849,7 @@ export class DashboardService {
       (a, b) => b.activities - a.activities || b.pipeline - a.pipeline,
     );
 
-    const myRankIdx = leaderboard.findIndex((r) => r.id === rep);
+    const myRankIdx = team ? -1 : leaderboard.findIndex((r) => r.id === rep);
     const myRank = myRankIdx >= 0 ? myRankIdx + 1 : null;
 
     const mapTask = (
@@ -826,6 +867,9 @@ export class DashboardService {
       data: {
         from: summary.data.from,
         to: summary.data.to,
+        latestData: summary.data.latestData,
+        // 'team': the signed-in user has no rep data, so the KPI cards are team totals.
+        scope: team ? ('team' as const) : ('rep' as const),
         me: {
           id: rep,
           name: me ? shortRepName(me.firstName, me.lastName) : rep.toUpperCase(),
@@ -841,6 +885,7 @@ export class DashboardService {
           winRate,
           eodStatus: eodDone ? 'DONE' : eodToday ? 'PENDING' : 'MISSING',
           eodSubmittedAt: eodToday?.submittedAt?.toISOString() ?? null,
+          eodInRange,
           tasksToday: tasksDueToday.length,
           overdue: tasksOverdue.length,
         },

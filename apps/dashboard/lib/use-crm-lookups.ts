@@ -28,6 +28,8 @@ export type CrmLookupsState = {
   customers: SelectOption[];
   locations: SelectOption[];
   reps: SelectOption[];
+  /** For rep filters: users, then reps known only by name (filters accept a name). */
+  repFilters: SelectOption[];
   /** Reload live lists (customers / locations / reps). */
   reloadEntities: (opts?: { customerId?: string }) => Promise<void>;
 };
@@ -51,18 +53,21 @@ export function useCrmLookups(options?: {
   const [customers, setCustomers] = React.useState<SelectOption[]>([]);
   const [locations, setLocations] = React.useState<SelectOption[]>([]);
   const [reps, setReps] = React.useState<SelectOption[]>([]);
+  const [repNames, setRepNames] = React.useState<SelectOption[]>([]);
 
   const reloadEntities = React.useCallback(
     async (opts?: { customerId?: string }) => {
       const cid = opts?.customerId ?? customerId;
       try {
-        const [custRes, repRes, locRes] = await Promise.all([
+        const [custRes, repRes, locRes, nameRes] = await Promise.all([
           crmApi.lookupCustomers(),
           crmApi.lookupReps(),
           includeLocations
             ? crmApi.lookupLocations(undefined, cid)
             : Promise.resolve({ data: [] as { id: string; name: string; code: string }[] }),
+          crmApi.lookupRepNames().catch(() => ({ data: [] as string[] })),
         ]);
+        setRepNames(nameRes.data.map((name) => ({ value: name, label: name })));
         setCustomers(
           (Array.isArray(custRes.data) ? custRes.data : []).map((c) => ({
             value: c.id,
@@ -109,12 +114,15 @@ export function useCrmLookups(options?: {
     };
   }, [customerId, reloadEntities]);
 
+  const repFilters = React.useMemo(() => [...reps, ...repNames], [reps, repNames]);
+
   return {
     loading,
     lookups,
     customers,
     locations,
     reps,
+    repFilters,
     reloadEntities,
   };
 }

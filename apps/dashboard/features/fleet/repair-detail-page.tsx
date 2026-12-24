@@ -212,6 +212,9 @@ export function RepairDetailPage({ code }: { code: string }) {
               <Row label="Downtime" value={repair.daysOpen != null ? `${repair.daysOpen} days` : null} />
               <Row label="Vendor / shop" value={repair.vendor} />
               <Row label="ETA" value={repair.etaLabel} />
+              <Row label="Repair type" value={repair.category} />
+              <Row label="Repairs made" value={repair.resolution} />
+              <Row label="Repair cost" value={money(repair.actualCost)} />
             </dl>
           </Panel>
           <Panel

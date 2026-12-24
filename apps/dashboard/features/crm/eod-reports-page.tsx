@@ -569,7 +569,7 @@ export function EodReportsPage() {
     };
   }, [attentionTick]);
 
-  const { lookups, reps } = useCrmLookups({ includeLocations: false });
+  const { lookups, repFilters: reps } = useCrmLookups({ includeLocations: false });
   const statusOptions = React.useMemo(
     () => lookupOptions(lookups, "eodStatuses"),
     [lookups],

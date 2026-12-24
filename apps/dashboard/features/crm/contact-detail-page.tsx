@@ -430,6 +430,8 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
   const [activityTotal, setActivityTotal] = React.useState(0);
   const [quotes, setQuotes] = React.useState<CrmQuote[]>([]);
   const [workOrders, setWorkOrders] = React.useState<CrmWorkOrder[]>([]);
+  // Ticket value of the contact's work orders (quotes carry no contact link in the handoff data).
+  const [ticketValue, setTicketValue] = React.useState<number | null>(null);
   const [overviewActivities, setOverviewActivities] = React.useState<CrmSalesActivity[]>([]);
   const [overviewQuotes, setOverviewQuotes] = React.useState<CrmQuote[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -521,6 +523,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
         setOverviewQuotes(qts.data.items ?? []);
         setQuotes(qts.data.items ?? []);
         setWorkOrders(wos.data.items ?? []);
+        setTicketValue(wos.data.lifetimeValue ?? null);
       } catch {
         /* keep nested getById data */
       }
@@ -674,10 +677,10 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
     (sum, q) => sum + (Number(q.amount) || 0),
     0,
   );
-  const lifetimeValue = wonQuotes.reduce(
-    (sum, q) => sum + (Number(q.amount) || 0),
-    0,
-  );
+  // Billed tickets when there are any (a won quote becomes a work order, so adding both would count it twice).
+  const lifetimeValue =
+    ticketValue ||
+    wonQuotes.reduce((sum, q) => sum + (Number(q.amount) || 0), 0);
   const lastActivity = overviewActivities[0] ?? contact?.activities?.[0] ?? null;
   const nextTask = overviewActivities.find((a) => a.followUpAt) ?? null;
   const recentPreview = overviewActivities.slice(0, 3);

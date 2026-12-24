@@ -283,7 +283,7 @@ export function NetsuiteHandoffPage() {
         header: "Amount",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
-            {row.hoursLabel ?? row.amountLabel}
+            {row.amountLabel}
           </span>
         ),
       },
@@ -292,7 +292,7 @@ export function NetsuiteHandoffPage() {
         header: "NetSuite ID",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
-            {row.netsuiteIdLabel ?? row.amountLabel}
+            {row.netsuiteIdLabel ?? "—"}
           </span>
         ),
       },

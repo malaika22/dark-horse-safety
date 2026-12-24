@@ -56,7 +56,7 @@ function normalizeWebsite(raw: string) {
   if (/^https?:\/\//i.test(v)) return v;
   return `https://${v}`;
 }
-const NS_RE = /^NS-\d{7}$/i;
+const NS_RE = /^(?:\d{1,10}|NS-\d{7})$/i;
 const ISN_RE = /^ISN-\d{8}$/i;
 const VF_RE = /^VF-\d{7}$/i;
 
@@ -451,11 +451,11 @@ export function CustomerFormPage({
           serializeAddress(mail) === serializeAddress(billingParsed);
         setSameAsBilling(same);
         setMailing(same ? billingParsed : mail);
-        setPaymentTerms(c.paymentTerms ?? "Net 30");
+        setPaymentTerms(c.paymentTerms ?? "");
         setCreditLimit(c.creditLimit != null ? String(c.creditLimit) : "");
         setTaxExempt(Boolean(c.taxExempt));
         setTaxId(c.taxId ?? "");
-        setPricingTier(c.pricingTier ?? "Standard");
+        setPricingTier(c.pricingTier ?? "");
         setNetsuiteId(c.netsuiteId ?? "");
         setIsnId(c.isnId ?? "");
         setVeriforceId(c.veriforceId ?? "");
@@ -513,7 +513,7 @@ export function CustomerFormPage({
       if (n == null || Number.isNaN(n)) next.creditLimit = "Enter a number.";
     }
     if (netsuiteId.trim() && !NS_RE.test(netsuiteId.trim())) {
-      next.netsuiteId = "Must match format NS-#######.";
+      next.netsuiteId = "Use the numeric NetSuite internal ID.";
     }
     if (isnId.trim() && !ISN_RE.test(isnId.trim())) {
       next.isnId = "Must match format ISN-########.";

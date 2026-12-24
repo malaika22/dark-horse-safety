@@ -239,7 +239,8 @@ export class EodReportsService {
                 CrmRecordStatus.PENDING,
               ],
             },
-            updatedAt: { gte: weekAgo },
+            // Quotes dated this week (updatedAt is the import/edit time, not the quote's date).
+            createdAt: { gte: weekAgo },
           },
           _sum: { amount: true },
         }),

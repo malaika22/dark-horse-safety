@@ -15,6 +15,8 @@ import {
 import {
   hrApi,
   type HrEmployeeDetail,
+  type HrEmployeeExpense,
+  type HrEmployeeSseForm,
   type HrPayCheck,
   type HrRestrictedFields,
 } from "@/lib/hr-api";
@@ -393,6 +395,8 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
   const [error, setError] = React.useState<string | null>(null);
   const [detail, setDetail] = React.useState<HrEmployeeDetail | null>(null);
   const [payChecks, setPayChecks] = React.useState<HrPayCheck[]>([]);
+  const [sseForms, setSseForms] = React.useState<HrEmployeeSseForm[]>([]);
+  const [expenses, setExpenses] = React.useState<{ items: HrEmployeeExpense[]; total: number; totalAmount: number; shared: boolean }>({ items: [], total: 0, totalAmount: 0, shared: false });
   // True when the API refused pay checks (non-admin login).
   const [payChecksBlocked, setPayChecksBlocked] = React.useState(false);
   const [payRevealed, setPayRevealed] = React.useState(false);
@@ -412,7 +416,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
     setError(null);
     void (async () => {
       try {
-        const [one, list, checks] = await Promise.all([
+        const [one, list, checks, sse, spend] = await Promise.all([
           hrApi.getEmployee(employeeId),
           hrApi.listEmployees({ pageSize: 100, sort: "name", direction: "asc" }),
           // Pay checks are extra; the profile still loads if they fail.
@@ -421,9 +425,13 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
             revealed: false,
             blocked: err instanceof ApiError && err.status === 403,
           })),
+          hrApi.employeeSse(employeeId).catch(() => ({ data: [] as HrEmployeeSseForm[] })),
+          hrApi.employeeExpenses(employeeId).catch(() => ({ data: [] as HrEmployeeExpense[], total: 0, totalAmount: 0, shared: false })),
         ]);
         if (cancelled) return;
         setDetail(one.data);
+        setSseForms(sse.data);
+        setExpenses({ items: spend.data, total: spend.total, totalAmount: spend.totalAmount, shared: spend.shared });
         setPayChecks(checks.data);
         setPayRevealed(false);
         setPayChecksBlocked("blocked" in checks && checks.blocked);
@@ -853,9 +861,22 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                 <SectionPanel
                   icon={<LightningIcon />}
                   title="Time Off"
-                  meta="0 Requests"
+                  meta={`${d.timeOff?.length ?? 0} Requests`}
                 >
-                  <EmptyBlock label="No time off requests submitted." />
+                  {!d.timeOff?.length ? (
+                    <EmptyBlock label="No time off requests submitted." />
+                  ) : (
+                    <ul className="divide-y divide-[#18181B]">
+                      {d.timeOff.map((t) => (
+                        <li key={t.id} className="flex items-center gap-3 py-3 first:pt-1 last:pb-1">
+                          <span className="min-w-0 flex-1 truncate font-sans text-[13px] uppercase text-[#C8C8C8]">
+                            {t.type.replaceAll("_", " ")} · {t.startLabel}{t.endLabel && t.endLabel !== t.startLabel ? ` – ${t.endLabel}` : ""} · {t.dayCount} {t.dayCount === 1 ? "day" : "days"}
+                          </span>
+                          <StatusPill status={t.status} />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </SectionPanel>
 
                 <SectionPanel
@@ -888,9 +909,24 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                 <SectionPanel
                   icon={<LightningIcon />}
                   title="SSE"
-                  meta="0 Observations"
+                  meta={`${sseForms.length} Rating Forms`}
                 >
-                  <EmptyBlock label="No SSE observations logged." />
+                  {sseForms.length === 0 ? (
+                    <EmptyBlock label="No SSE rating forms on file." />
+                  ) : (
+                    <ul className="divide-y divide-[#18181B]">
+                      {sseForms.slice(0, 10).map((f) => (
+                        <li key={f.id} className="flex items-center gap-3 py-3 first:pt-1 last:pb-1">
+                          <span className="min-w-0 flex-1 truncate font-sans text-[13px] uppercase text-[#C8C8C8]">
+                            {f.date} · {f.role === "SSE" ? `SSE · mentor ${f.with}` : `Mentor to ${f.with}`}
+                          </span>
+                          <span className="shrink-0 font-sans text-[12px] uppercase text-[#71717B]">
+                            {f.submitter ? `By ${f.submitter.toLowerCase()}` : ""}{f.rating != null ? ` · overall ${f.rating}` : ""}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </SectionPanel>
 
                 <SectionPanel
@@ -940,9 +976,24 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                   <SectionPanel
                     icon={<LightningIcon />}
                     title="Expenses"
-                    meta="0 Submitted"
+                    meta={`${expenses.total} Submitted${expenses.total ? ` · ${expenses.totalAmount.toLocaleString("en-US", { style: "currency", currency: "USD" })}` : ""}`}
                   >
-                    <EmptyBlock label="No expenses submitted." />
+                    {expenses.items.length === 0 ? (
+                      <EmptyBlock label={expenses.shared ? "Another employee has the same name, so card expenses can't be matched." : "No expenses submitted."} />
+                    ) : (
+                      <ul className="divide-y divide-[#18181B]">
+                        {expenses.items.map((x) => (
+                          <li key={x.id} className="flex items-center gap-3 py-3 first:pt-1 last:pb-1">
+                            <span className="min-w-0 flex-1 truncate font-sans text-[13px] uppercase text-[#C8C8C8]">
+                              {x.expenseDate} · {x.merchant}
+                            </span>
+                            <span className="shrink-0 font-sans text-[13px] tabular-nums text-[#E4E4E7]">
+                              {x.amount.toLocaleString("en-US", { style: "currency", currency: "USD" })}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </SectionPanel>
                   <SectionPanel
                     icon={<LightningIcon />}

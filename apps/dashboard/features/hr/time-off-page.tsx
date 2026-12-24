@@ -497,10 +497,11 @@ export function TimeOffPage() {
         cell: (row) => (
           <div>
             <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
-              {Number(row.hoursRequested).toFixed(1)}
+              {/* Imported requests carry days, not hours. */}
+              {Number(row.hoursRequested) > 0 ? Number(row.hoursRequested).toFixed(1) : `${row.dayCount} day${row.dayCount === 1 ? "" : "s"}`}
             </p>
             <p className="mt-0.5 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#6B6B6B]">
-              Requested
+              {Number(row.hoursRequested) > 0 ? "Hours requested" : "No hours on form"}
             </p>
           </div>
         ),

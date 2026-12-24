@@ -1086,7 +1086,10 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
   const ticketRows = (apiDetail?.salesTickets ?? []).map((ticket) => ({
     id: ticket.id,
     title: ticket.code,
-    subtitle: ticket.jobDateLabel ?? formatDate(ticket.createdAt),
+    // Job date (YYYY-MM-DD, read at noon so it doesn't shift a day); never the import date.
+    subtitle: /^\d{4}-\d{2}-\d{2}$/.test(ticket.jobDateLabel ?? "")
+      ? formatDate(`${ticket.jobDateLabel}T12:00:00`)
+      : ticket.jobDateLabel || "—",
     amount: formatMoney(ticket.amount ?? ticket.submittedValue),
     status: {
       label: titleCaseStatus(ticket.status),

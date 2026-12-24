@@ -73,7 +73,7 @@ export class SalesTicketsService implements OnModuleInit {
 
   private include = {
     customer: { select: { id: true, name: true } },
-    workOrder: { select: { id: true, code: true } },
+    workOrder: { select: { id: true, code: true, serviceDate: true } },
     employee: {
       select: {
         id: true,
@@ -87,7 +87,7 @@ export class SalesTicketsService implements OnModuleInit {
   private mapTicket(
     row: SalesTicket & {
       customer: { id: string; name: string };
-      workOrder: { id: string; code: string } | null;
+      workOrder: { id: string; code: string; serviceDate?: Date | null } | null;
       employee: {
         id: string;
         firstName: string;
@@ -146,7 +146,11 @@ export class SalesTicketsService implements OnModuleInit {
       techExtraCount: listTech?.extra ?? row.techExtraCount ?? 0,
       serviceItem: row.serviceItem,
       status: row.status,
-      jobDateLabel: row.jobDateLabel,
+      // Imported tickets often have no job date of their own; the linked work order's service date is the job date.
+      jobDateLabel:
+        row.jobDateLabel ??
+        row.workOrder?.serviceDate?.toISOString().slice(0, 10) ??
+        null,
       hours: workedHours,
       billedHours,
       deltaHours,
@@ -213,7 +217,7 @@ export class SalesTicketsService implements OnModuleInit {
   private mapDetail(
     row: SalesTicket & {
       customer: { id: string; name: string };
-      workOrder: { id: string; code: string } | null;
+      workOrder: { id: string; code: string; serviceDate?: Date | null } | null;
       employee: {
         id: string;
         firstName: string;
@@ -254,7 +258,8 @@ export class SalesTicketsService implements OnModuleInit {
     const list = (v: unknown) => (Array.isArray(v) ? v : []) as Array<Record<string, unknown>>;
     const num = (v: unknown) => Number(v) || 0;
     const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
-    const woNumber = str(p.wo_number);
+    // Records with no WO number (cash sales, SUB- codes) are still linked to this work order.
+    const woNumber = str(p.wo_number) ?? code;
     const jobDate = str(p.job_date) ? new Date(String(p.job_date)) : null;
     const dateLabel =
       jobDate && !Number.isNaN(jobDate.getTime())
@@ -281,7 +286,7 @@ export class SalesTicketsService implements OnModuleInit {
       qty: num(line.quantity),
       rate: num(line.unit_price),
       amount: num(line.line_total),
-      woLink: woNumber ?? '—',
+      woLink: woNumber,
     }));
     const subtotal = Math.round(lineItems.reduce((sum, line) => sum + line.amount, 0) * 100) / 100;
     const ticketNumbers = list(p.sales_ticket_numbers).map(String).join(', ');
@@ -315,7 +320,7 @@ export class SalesTicketsService implements OnModuleInit {
       locationCard: {
         address: str(p.location_name) ?? undefined,
         serviceDate: dateLabel ?? undefined,
-        woNumber: woNumber ?? undefined,
+        woNumber,
         source: 'GOCANVAS IMPORT',
       },
       photos,

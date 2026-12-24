@@ -863,6 +863,8 @@ export type FleetInspectionDetail = FleetInspection & {
     inspectorName: string;
   } | null;
   correctiveActionRaised: boolean;
+  /** What the tech wrote on the handoff form, for an inspection with no checklist. */
+  recordedAnswers?: Array<{ label: string; value: string }>;
   nextCode?: string;
   nav: {
     index: number;
@@ -978,7 +980,7 @@ export type FleetRepair = {
   purchaseOrder: string | null;
   contactPhone: string | null;
   inspectionCode: string | null;
-  daysOpen?: number;
+  daysOpen?: number | null;
   reportedBy?: string | null;
 };
 
@@ -1229,7 +1231,7 @@ export type FleetAssetDetail = {
   linkedWorkOrders?: Array<{ id: string; code: string; date: string; customer: string }>;
   record: {
     readiness: number | null;
-    weighted: number;
+    weighted: number | null;
     health: Array<{ label: string; value: number }>;
     history: Array<{ id: string; kind: string; code: string; label: string; date: string; result: string; href: string }>;
     movements: Array<{ from: string; to: string; who: string; when: string; why: string }>;
@@ -1270,8 +1272,10 @@ export type FleetTruckDetail = {
   baseLocation: string | null;
   lastInspection: string | null;
   openIssues: string;
-  fleetNo: string;
+  fleetNo: string | null;
   model: string | null;
+  vin?: string | null;
+  plate?: string | null;
   breakdown: {
     equipment: number;
     calibration: number;

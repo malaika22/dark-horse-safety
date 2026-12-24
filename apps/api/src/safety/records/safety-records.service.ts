@@ -3,7 +3,7 @@ import { BbsRecord, ComplianceDoc, IncidentRecord } from './safety-records.data'
 import { SafetyPolicy, oshaCompanyDefaults, type OshaCase, type OshaCompany } from './safety-library.data';
 import { handoffIncidents, handoffObservations } from './handoff-safety.loader';
 import { registerArray, registerMap } from './safety-store';
-import { dayLabel, isoDate, nextId, required, stamp, today } from './safety-input';
+import { dayLabel, isoDate, nextId, required, stamp, today, weekStart } from './safety-input';
 import { isStoredUploadUrl } from '../../common/r2-media';
 
 export type IncidentReportBody = {
@@ -386,9 +386,11 @@ export class SafetyRecordsService {
       return b.date.localeCompare(a.date);
     });
     const atRisk = observations.filter((row) => row.atRisk);
+    const monday = weekStart(today());
+    const latest = observations.reduce((max, row) => (row.dateOn && row.dateOn > max ? row.dateOn : max), '');
     const summary = {
-          thisWeek: observations.length,
-          thisWeekMeta: 'FROM THE HANDOFF',
+          thisWeek: observations.filter((row) => row.dateOn && row.dateOn >= monday).length,
+          thisWeekMeta: latest ? `LATEST CARD ${dayLabel(latest)}, ${latest.slice(0, 4)} · ${observations.length} ON FILE` : 'NO CARDS ON FILE',
           safe: observations.filter((row) => !row.atRisk).length,
           safeMeta: 'SAFE OBSERVATIONS',
           atRisk: atRisk.length,

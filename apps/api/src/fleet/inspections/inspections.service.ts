@@ -149,6 +149,46 @@ function checklistOf(value: Prisma.JsonValue | null): ChecklistItem[] {
     .filter((r): r is ChecklistItem => r != null);
 }
 
+const norm = (value: unknown) => String(value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+/** The answers on one form line, minus signatures, photos and links. */
+function answersOf(fields: Record<string, unknown>) {
+  return Object.entries(fields)
+    .map(([label, value]) => ({ label: asciiSafe(label.toUpperCase()), value: asciiSafe(String(value ?? '').trim()) }))
+    .filter(
+      (row) =>
+        row.value &&
+        !/SIGNATURE|PICTURE|PHOTO/.test(row.label) &&
+        !/^https?:\/\//i.test(row.value),
+    );
+}
+
+export function answersForAsset(lines: Array<Record<string, unknown>>, assetLabel: string) {
+  const label = norm(assetLabel);
+  const description = (fields: Record<string, unknown>) => norm(fields['ASSET DESCRIPTION'] ?? fields.DESCRIPTION);
+  // One set of answers shared by every given line, else null.
+  const shared = (rows: Array<Record<string, unknown>>, drop: string[] = []) => {
+    const sets = new Map(
+      rows.map((fields) => {
+        const answers = answersOf(fields).filter((row) => !drop.includes(row.label));
+        return [JSON.stringify(answers), answers] as const;
+      }),
+    );
+    return sets.size === 1 ? [...sets.values()][0] : null;
+  };
+  if (lines.length <= 1) return shared(lines) ?? [];
+  const described = lines.filter((fields) => {
+    const value = description(fields);
+    return value !== '' && (value === label || value.replace(/S$/, '') === label);
+  });
+  // Otherwise only answers every line of the form shares (the descriptions differ per line).
+  return (
+    (described.length ? shared(described) : null) ??
+    shared(lines, ['ASSET DESCRIPTION', 'DESCRIPTION']) ??
+    []
+  );
+}
+
 function inspectionResultTone(result: FleetInspectionResult) {
   if (result === 'FAILED') return 'danger';
   if (result === 'PASS') return 'success';
@@ -551,11 +591,8 @@ export class InspectionsService {
     editedAt?: Date | null;
   }) {
     const findings = findingsOf(row.failedItems);
-    let checklist = checklistOf(row.checklistItems ?? null);
-    if (!checklist.length) {
-      const failLabels = findings.filter((f) => f.failed !== false).map((f) => f.label);
-      checklist = buildChecklist(failLabels);
-    }
+    // Handoff inspections have no checklist: never fill one in from the built-in list.
+    const checklist = checklistOf(row.checklistItems ?? null);
     const itemsFailed = checklist.filter((c) => c.result === 'FAIL').length;
     const itemsPassed = checklist.filter((c) => c.result === 'PASS').length;
     return {
@@ -578,7 +615,7 @@ export class InspectionsService {
       type: row.type,
       itemsFailed: itemsFailed || countFailedItems(row.failedItems),
       itemsPassed,
-      checklistTotal: checklist.length || 5,
+      checklistTotal: checklist.length,
       failedItems: findings,
       findings,
       checklistItems: checklist,
@@ -907,10 +944,14 @@ export class InspectionsService {
 
     const prevId = navPrev?.id ?? null;
     const nextId = navNext?.id ?? null;
+    const recordedAnswers = mapped.checklistItems.length
+      ? []
+      : await this.recordedAnswers(row.submissionNumber, row.assetLabel);
 
     return {
       data: {
         ...mapped,
+        recordedAnswers,
         correctiveActions: correctiveActions.map((a) => ({
           id: a.id,
           code: a.code,
@@ -970,6 +1011,20 @@ export class InspectionsService {
     };
   }
 
+  /**
+   * What the tech wrote on the handoff form (supplement fleet_inspection_details), for an inspection with no
+   * checklist. A form lists several assets with no asset number per line, so lines are matched by description;
+   * when they still differ the answers can't be tied to this asset and none are shown.
+   */
+  private async recordedAnswers(submission: string | null, assetLabel: string) {
+    if (!submission) return [];
+    const rows = await this.prisma.$queryRaw<Array<{ fields: Record<string, unknown> | null }>>`
+      SELECT payload->'fields' AS fields FROM "HandoffRecord"
+      WHERE dataset = 'supp_fleet_inspection_details' AND payload->>'submission_number' = ${submission}
+      LIMIT 200`;
+    return answersForAsset(rows.map((row) => row.fields ?? {}), assetLabel);
+  }
+
   async reinspect(id: string, dto: ReinspectDto) {
     await this.ensureSeed();
     const parent = await this.findInspection(id);
@@ -977,8 +1032,10 @@ export class InspectionsService {
     const failLabels = mapped.checklistItems
       .filter((c) => c.result === 'FAIL')
       .map((c) => c.label);
-    const selected = dto.includeAll
-      ? mapped.checklistItems.map((c) => c.label)
+    // A handoff inspection has no checklist, so its re-inspection gets the full app checklist.
+    const includeAll = dto.includeAll || !mapped.checklistItems.length;
+    const selected = includeAll
+      ? (mapped.checklistItems.length ? mapped.checklistItems : buildChecklist([])).map((c) => c.label)
       : (dto.recheckLabels?.length ? dto.recheckLabels : failLabels).map((l) =>
           l.toUpperCase(),
         );
@@ -998,13 +1055,13 @@ export class InspectionsService {
       ? asciiSafe(dto.source.trim().toUpperCase())
       : parent.source ?? 'MOBILE_APP';
     const checklist = buildChecklist(
-      selected.filter((l) => failLabels.includes(l) || dto.includeAll),
+      selected.filter((l) => failLabels.includes(l) || includeAll),
     ).map((item) =>
       selected.includes(item.label)
         ? item
         : { ...item, result: 'PASS' as const, detail: item.detail },
     );
-    const recheckChecklist = dto.includeAll
+    const recheckChecklist = includeAll
       ? buildChecklist([])
       : buildChecklist(selected);
 
@@ -1026,7 +1083,7 @@ export class InspectionsService {
         findingsSummary: dto.notes?.trim()
           ? asciiSafe(dto.notes.trim())
           : asciiSafe(`RE-CHECK BASED ON ${parent.code}`),
-        checklistItems: (dto.includeAll
+        checklistItems: (includeAll
           ? buildChecklist([])
           : recheckChecklist) as unknown as Prisma.InputJsonValue,
         failedItems: Prisma.JsonNull,

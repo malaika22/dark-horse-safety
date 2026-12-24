@@ -266,13 +266,13 @@ export function NetSuiteCustomerMappingPage() {
     const value = await askPrompt({
       title: `Map NetSuite ID · ${row.name}`,
       label: "NetSuite ID",
-      placeholder: "NS-0004471",
+      placeholder: "NetSuite internal ID, e.g. 1234",
       confirmLabel: "Map",
     });
     if (value == null) return;
     const netsuiteId = value.trim().toUpperCase();
-    if (!/^NS-\d{7}$/i.test(netsuiteId)) {
-      toastApiError(new Error("NetSuite ID must match NS-#######"));
+    if (!/^(?:\d{1,10}|NS-\d{7})$/i.test(netsuiteId)) {
+      toastApiError(new Error("NetSuite ID must be the numeric NetSuite internal ID"));
       return;
     }
     try {
@@ -753,21 +753,6 @@ export function NetSuiteCustomerMappingPage() {
                   id: "map",
                   label: "Map to a NetSuite Record",
                   onSelect: () => void openMap(rowMenu),
-                },
-                {
-                  id: "create",
-                  label: "Create in NetSuite",
-                  onSelect: () => {
-                    void (async () => {
-                      try {
-                        await crmApi.createNetSuiteCustomer(rowMenu.id);
-                        toastSuccess("Created in NetSuite");
-                        setReloadKey((k) => k + 1);
-                      } catch (err) {
-                        toastApiError(err);
-                      }
-                    })();
-                  },
                 },
                 {
                   id: "retry",

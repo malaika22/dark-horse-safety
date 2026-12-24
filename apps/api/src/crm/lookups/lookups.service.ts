@@ -737,6 +737,19 @@ export class LookupsService {
     return { data: items };
   }
 
+  /** Rep names on rows with no user (handoff v8.7 reps have no login); rep filters accept a name. */
+  async repNames() {
+    const rows = await this.prisma.$queryRaw<{ name: string }[]>`
+      SELECT min(trim(n)) AS name FROM (
+        SELECT "repName" n FROM "SalesActivity" WHERE "repId" IS NULL AND "archivedAt" IS NULL
+        UNION ALL SELECT "repName" FROM "EodReport" WHERE "repId" IS NULL
+        UNION ALL SELECT "repName" FROM "Expense" WHERE "repId" IS NULL AND "archivedAt" IS NULL
+        UNION ALL SELECT "ownerName" FROM "Quote" WHERE "ownerId" IS NULL AND "archivedAt" IS NULL
+        UNION ALL SELECT "accountOwnerName" FROM "Customer" WHERE "assignedRepId" IS NULL AND "archivedAt" IS NULL) x
+      WHERE trim(n) <> '' GROUP BY upper(trim(n)) ORDER BY 1`;
+    return { data: rows.map((r) => r.name) };
+  }
+
   async reps() {
     const items = await this.prisma.user.findMany({
       where: {

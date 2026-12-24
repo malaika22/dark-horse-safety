@@ -32,10 +32,10 @@ export class ItemRateMappingQueryDto extends ListQueryDto {
 }
 
 export class MapItemRateDto {
-  @ApiPropertyOptional({ example: 'NS-ITM-01' })
+  @ApiPropertyOptional({ example: '1234' })
   @IsString()
-  @Matches(/^NS-ITM-[A-Z0-9-]+$/i, {
-    message: 'NetSuite Item ID must match NS-ITM-##',
+  @Matches(/^(?:\d{1,10}|NS-ITM-[A-Z0-9-]+)$/i, {
+    message: 'NetSuite Item ID must be the numeric NetSuite internal ID',
   })
   netsuiteItemId!: string;
 

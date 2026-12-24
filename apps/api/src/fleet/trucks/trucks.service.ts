@@ -100,23 +100,6 @@ export class TrucksService {
   async detail(id: string) {
     const base = await fleetDetail(this.prisma, id);
     const profile = await this.readProfile(base.data.card.name);
-    const tracked = profile.inventory.length;
-    const short = profile.inventory.filter((item) => item.qty < item.minimum).length;
-    const inventory = tracked ? Math.max(0, Math.round(100 - (short / tracked) * 100)) : 100;
-    const weighted = Math.max(
-      0,
-      Math.min(
-        100,
-        Math.round(
-          base.data.breakdown.equipment * 0.3 +
-            base.data.breakdown.calibration * 0.25 +
-            base.data.breakdown.inspections * 0.2 +
-            base.data.breakdown.repair * 0.15 +
-            inventory * 0.1,
-        ),
-      ),
-    );
-    if (base.data.card.kind === 'TRUCK') base.data.card.readiness = weighted;
     const register = await this.registerSummary(base.data.card.name);
     return {
       data: {
@@ -126,7 +109,6 @@ export class TrucksService {
         inventory: profile.inventory,
         audit: profile.audit,
         movements: profile.movements,
-        breakdown: { ...base.data.breakdown, inventory, weighted },
       },
     };
   }

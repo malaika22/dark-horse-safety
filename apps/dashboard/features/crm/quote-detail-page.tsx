@@ -997,13 +997,17 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
   const subtotal = lines.reduce((sum, line) => sum + Number(line.amount || 0), 0);
   const tax = 0;
   const total = Number(quote.amount) || subtotal + tax;
-  const contactName = shortName(quote.contact?.fullName);
+  const typed = quote.sourceContact;
+  const contactName = quote.contact
+    ? shortName(quote.contact.fullName)
+    : typed?.name?.toUpperCase() ?? "—";
   const contactRole = quote.contact?.roleTitle ?? "—";
   const contactEmail =
-    quote.contact?.email ?? quote.customer?.email ?? "—";
+    quote.contact?.email ?? typed?.email ?? quote.customer?.email ?? "—";
   const contactPhone =
     quote.contact?.officePhone ??
     quote.contact?.mobile ??
+    typed?.phone ??
     quote.customer?.phone ??
     "—";
   const ownerName = shortName(
@@ -1022,8 +1026,8 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
     (quote.notes?.match(/net\s*\d+/i)?.[0]?.toUpperCase() ?? "—");
 
   const recipientDisplay =
-    quote.contact?.fullName && contactEmail !== "—"
-      ? `${shortName(quote.contact.fullName)} · ${contactEmail}`
+    contactName !== "—" && contactEmail !== "—"
+      ? `${contactName} · ${contactEmail}`
       : contactEmail !== "—"
         ? contactEmail
         : "";
@@ -1033,7 +1037,7 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
       ? `${ownerName} (Assigned Rep) · ${ownerEmail}`
       : ownerEmail || "";
   const sendSubject = `Quote ${quote.quoteNumber} from Dark Horse Safety — ${money(total)}`;
-  const sendMessage = `Hi ${quote.contact?.fullName?.split(/\s+/)[0] ?? "there"},
+  const sendMessage = `Hi ${(quote.contact?.fullName ?? typed?.name)?.split(/\s+/)[0] ?? "there"},
 
 Attached is quote ${quote.quoteNumber} for ${money(total)}, valid until ${fmtDate(quote.expiresAt)}.
 
@@ -1174,7 +1178,7 @@ ${ownerName !== "—" ? ownerName : sessionDisplayName(user)} · Dark Horse Safe
         <SectionCard title="Customer & Contact">
           <div className="mb-5 flex items-center gap-3">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#18181B] font-sans text-[13px] font-normal text-[#E4E4E7] ring-1 ring-[#27272A]">
-              {initials(quote.contact?.fullName ?? quote.customer?.name)}
+              {initials(quote.contact?.fullName ?? typed?.name ?? quote.customer?.name)}
             </div>
             <div className="min-w-0">
               <p className="font-sans text-[13px] font-[590] uppercase leading-none text-[#E4E4E7]">
@@ -1565,7 +1569,7 @@ ${ownerName !== "—" ? ownerName : sessionDisplayName(user)} · Dark Horse Safe
         quoteNumber={quote.quoteNumber}
         createdAt={quote.createdAt}
         expiresAt={quote.expiresAt}
-        terms={paymentTerms}
+        terms={paymentTerms !== "—" ? paymentTerms : null}
         amount={quote.amount}
         customerName={quote.customer?.name}
         contactName={contactName}

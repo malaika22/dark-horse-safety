@@ -65,6 +65,11 @@ export type HrPayCheck = {
   payment: string;
 };
 
+/** An SSE / mentor rating form the employee is on. */
+export type HrEmployeeSseForm = { id: string; date: string; role: "SSE" | "MENTOR"; with: string; submitter: string; rating: number | null };
+
+export type HrEmployeeExpense = { id: string; code: string; expenseDate: string; merchant: string; category: string; amount: number; status: string };
+
 export type HrEmployeeDetail = HrEmployee & {
   displayName: string;
   /** Other spellings used on job tickets (nicknames, first name only). */
@@ -151,6 +156,8 @@ export type HrEmployeeDetail = HrEmployee & {
     detail?: string | null;
   }>;
   notes: Array<{ id: string; text: string; createdAt: string }>;
+  /** Latest time off requests (detail only). */
+  timeOff?: Array<{ id: string; type: string; status: string; startLabel: string; endLabel: string; dayCount: number }>;
 };
 
 export type HrOffboardingTask = {
@@ -688,6 +695,8 @@ export type HrCockpit = {
   };
   gross: {
     total: number; hours: number; techs: number;
+    /** Cycle shown; source PAY_CHECKS = the cycle had no timesheet rows, totals are its pay checks. */
+    cycleCode: string | null; source: "TIME_ENTRIES" | "PAY_CHECKS";
     regular: { hours: number; value: number }; overtime: { hours: number; value: number }; pto: { hours: number; value: number };
   };
   timeEntry: { pct: number; approved: number; total: number; pending: number; gps: number; blocked: number };
@@ -697,7 +706,7 @@ export type HrCockpit = {
     gpsFlags: { count: number; explained: number; awaiting: number };
     onboarding: { count: number };
   };
-  bonus: { quarter: number; billingPct: number; docPct: number; deductionCount: number; deductionTotal: number };
+  bonus: { quarter: number; billingPct: number; docPct: number; deductionCount: number; deductionTotal: number; bbsCards?: number; bbsLatest?: string | null };
   certs: { expiring: Array<{ label: string; who: string; days: number }>; assignmentsDue: number; sseOpen: number };
   crew: Array<{ name: string; hours: number; docs: string; docsOk: boolean; bbs: number; certs: string; bonus: string }>;
   onCall: { weekends: Array<{ date: string; label: string; person: string | null }>; unassigned: string[]; weekendsLeft: number };
@@ -725,6 +734,10 @@ export const hrApi = {
     api.get<ApiData<HrPayCheck[]> & { revealed: boolean }>(
       `/hr/employees/${id}/pay-checks${reveal ? "?reveal=1" : ""}`,
     ),
+  employeeSse: (id: string) => api.get<ApiData<HrEmployeeSseForm[]>>(`/hr/employees/${id}/sse`),
+  /** `shared`: another employee has the same name, so the card expenses can't be told apart. */
+  employeeExpenses: (id: string) =>
+    api.get<ApiData<HrEmployeeExpense[]> & { total: number; totalAmount: number; shared: boolean }>(`/hr/employees/${id}/expenses`),
   employeeRestricted: (id: string, reveal = false) =>
     api.get<ApiData<HrRestrictedFields>>(`/hr/employees/${id}/restricted${reveal ? "?reveal=1" : ""}`),
   /** Admins only. An empty value goes back to the delivered one. */

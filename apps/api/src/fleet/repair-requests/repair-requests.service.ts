@@ -57,7 +57,30 @@ type RepairExtra = {
   partsNeeded?: string;
   expectedDowntime?: string;
   reportedBy?: string;
+  /** Set once someone picks a priority in the app; handoff repairs came with none. */
+  prioritySet?: boolean;
 };
+
+export type RepairInfo = { reportedBy: string | null; priorityUnset: boolean; closedAt: Date | null };
+
+/** Who reported it, whether its priority is real, and when it was closed (from the app timeline). */
+export function repairInfo(
+  row: { code: string; status: FleetRepairStatus },
+  extra: RepairExtra,
+  handoffReporter: string | null,
+): RepairInfo {
+  const closing = (extra.timeline ?? []).find((event) => /^(RESOLVED|CLOSED|CANCELLED)/.test(event.label));
+  return {
+    reportedBy: extra.reportedBy || handoffReporter || null,
+    // The handoff has no priority; the loader stored MEDIUM on every row.
+    priorityUnset: row.code.startsWith('REP-H-') && !extra.prioritySet,
+    closedAt:
+      (row.status === 'CLOSED' || row.status === 'CANCELLED') && closing ? new Date(closing.at) : null,
+  };
+}
+
+// Handoff repair id -> reporter name; the handoff does not change while the API runs.
+let handoffReporters: Promise<Map<string, string>> | null = null;
 
 function repairPriorityTone(priority: FleetRepairPriority) {
   if (priority === 'URGENT') return 'danger';
@@ -274,7 +297,10 @@ export class RepairRequestsService {
     contactPhone: string | null;
     reportedAt: Date;
     inspectionCode: string | null;
-  }) {
+  }, info?: RepairInfo) {
+    const closed = row.status === 'CLOSED' || row.status === 'CANCELLED';
+    // Downtime stops when the repair closes; handoff repairs have no close date, so none is shown.
+    const endAt = closed ? info?.closedAt ?? null : new Date();
     const overdue =
       row.etaAt &&
       row.etaAt.getTime() < Date.now() &&
@@ -288,8 +314,8 @@ export class RepairRequestsService {
       issue: row.issue,
       parentTruck: row.parentTruck,
       priority: row.priority,
-      priorityLabel: labelOf(row.priority),
-      priorityTone: repairPriorityTone(row.priority),
+      priorityLabel: info?.priorityUnset ? '—' : labelOf(row.priority),
+      priorityTone: info?.priorityUnset ? 'muted' : repairPriorityTone(row.priority),
       status: row.status,
       statusLabel: labelOf(row.status),
       statusTone: repairStatusTone(row.status),
@@ -305,12 +331,52 @@ export class RepairRequestsService {
       contactPhone: row.contactPhone,
       reportedAt: row.reportedAt,
       inspectionCode: row.inspectionCode,
-      daysOpen: Math.max(
-        0,
-        Math.floor((Date.now() - row.reportedAt.getTime()) / DAY_MS),
-      ),
-      reportedBy: row.assignedName,
+      daysOpen: endAt
+        ? Math.max(0, Math.floor((endAt.getTime() - row.reportedAt.getTime()) / DAY_MS))
+        : null,
+      reportedBy: info?.reportedBy ?? null,
     };
+  }
+
+  /** repairInfo for many rows: one read of the detail table plus the cached handoff reporters. */
+  async infoFor(rows: Array<{ id: string; code: string; status: FleetRepairStatus }>) {
+    const result = new Map<string, RepairInfo>();
+    if (!rows.length) return result;
+    await this.ensureDetailTable();
+    const [details, reporters] = await Promise.all([
+      this.prisma.$queryRaw<Array<{ repairId: string; detail: RepairExtra }>>`
+        SELECT "repairId", detail FROM "FleetRepairDetail" WHERE "repairId" = ANY(${rows.map((row) => row.id)})`,
+      this.handoffReporters(),
+    ]);
+    const extras = new Map(details.map((row) => [row.repairId, row.detail ?? {}]));
+    for (const row of rows) {
+      result.set(row.id, repairInfo(row, extras.get(row.id) ?? {}, reporters.get(row.id) ?? null));
+    }
+    return result;
+  }
+
+  /**
+   * The tech on the client's REPAIR / REPLACE REQUEST form behind each handoff repair: the asset's repair entry
+   * (same asset and date) gives the form's submission number.
+   */
+  private handoffReporters() {
+    handoffReporters ??= this.prisma.$queryRaw<Array<{ id: string; name: string }>>`
+      SELECT DISTINCT ON (r.id) r.id, f.payload->>'employee_name' AS name
+      FROM "FleetRepairRequest" r
+      JOIN "HandoffRecord" a ON a.dataset = 'fleet_asset' AND a."recordKey" = r."assetCode"
+      CROSS JOIN LATERAL jsonb_array_elements(a.payload->'repair_requests') e
+      JOIN "HandoffRecord" f ON f.dataset = 'supp_fleet_inspection_details'
+        AND f.payload->>'form_name' = 'REPAIR / REPLACE REQUEST FORM'
+        AND f.payload->>'submission_number' = e->>'submission_number'
+      WHERE r.code LIKE 'REP-H-%' AND left(e->>'date', 10) = to_char(r."reportedAt", 'YYYY-MM-DD')
+        AND COALESCE(f.payload->>'employee_name', '') <> ''
+      ORDER BY r.id`
+      .then((rows) => new Map(rows.map((row) => [row.id, asciiSafe(row.name.trim().toUpperCase())])))
+      .catch((err) => {
+        handoffReporters = null;
+        throw err;
+      });
+    return handoffReporters;
   }
 
   async list(query: RepairListQueryDto) {
@@ -375,7 +441,8 @@ export class RepairRequestsService {
     }
 
     const sort = (query.sort ?? 'reportedAt').toLowerCase();
-    const mapped = rows.map((r) => this.mapRow(r));
+    const info = await this.infoFor(rows);
+    const mapped = rows.map((r) => this.mapRow(r, info.get(r.id)));
     mapped.sort((a, b) => {
       const pin =
         repairPinScore({
@@ -508,6 +575,7 @@ export class RepairRequestsService {
       'CLOSED',
       'CANCELLED',
     ];
+    const info = await this.infoFor(rows);
     const columns = stages.map((status) => ({
       status,
       statusLabel: labelOf(status),
@@ -515,7 +583,7 @@ export class RepairRequestsService {
       items: rows
         .filter((r) => r.status === status)
         .slice(0, 8)
-        .map((r) => this.mapRow(r)),
+        .map((r) => this.mapRow(r, info.get(r.id))),
     }));
     return { data: { columns } };
   }
@@ -536,6 +604,8 @@ export class RepairRequestsService {
       this.pushEvent(extra, `MOVED TO ${dto.location}`, dto.assignedName ?? existing.assignedName);
     }
     if (dto.notes?.trim()) this.pushEvent(extra, dto.notes, dto.assignedName ?? existing.assignedName);
+    // The edit form always sends a priority; only a changed one counts as picked.
+    if (dto.priority !== undefined && dto.priority !== existing.priority) extra.prioritySet = true;
     await this.writeExtra(existing.id, extra);
 
     const row = await this.prisma.fleetRepairRequest.update({
@@ -803,7 +873,7 @@ export class RepairRequestsService {
     reportedAt: Date;
     inspectionCode: string | null;
   }) {
-    const [extra, calibration, inspection, peers] = await Promise.all([
+    const [extra, calibration, inspection, peers, reporters] = await Promise.all([
       this.readExtra(row.id),
       this.prisma.fleetCalibration.findFirst({
         where: { assetCode: row.assetCode, archivedAt: null },
@@ -819,7 +889,9 @@ export class RepairRequestsService {
         orderBy: { reportedAt: 'desc' },
         select: { id: true, code: true },
       }),
+      row.code.startsWith('REP-H-') ? this.handoffReporters() : Promise.resolve(new Map<string, string>()),
     ]);
+    const info = repairInfo({ code: row.code, status: row.status }, extra, reporters.get(row.id) ?? null);
     const timeline = extra.timeline?.length
       ? extra.timeline
       : [
@@ -827,11 +899,11 @@ export class RepairRequestsService {
             id: row.id,
             label: 'REPORTED',
             at: row.reportedAt.toISOString(),
-            by: row.assignedName ?? undefined,
+            by: info.reportedBy ?? undefined,
           },
         ];
     return {
-      ...this.mapRow(row),
+      ...this.mapRow(row, info),
       serial: extra.serial || calibration?.serial || null,
       category: extra.category || null,
       location: extra.location || row.parentTruck,

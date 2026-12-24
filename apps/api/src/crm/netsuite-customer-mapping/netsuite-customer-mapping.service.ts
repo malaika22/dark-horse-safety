@@ -19,7 +19,8 @@ import {
 
 type MappingStatus = 'MAPPED' | 'PENDING' | 'UNMATCHED' | 'FAILED';
 
-const NS_ID_RE = /^NS-\d{7}$/i;
+// NetSuite internal IDs are numeric (the handoff's 290 are 2–5 digits); NS-####### is the older placeholder form.
+const NS_ID_RE = /^(?:\d{1,10}|NS-\d{7})$/i;
 
 /** Prisma `NOT: { field: 'FAILED' }` excludes NULL in SQL — keep null/other non-failed. */
 function notFailedResult(): Prisma.CustomerWhereInput {
@@ -88,6 +89,7 @@ export class NetSuiteCustomerMappingService {
       netsuiteLastResult: true,
       netsuiteSyncError: true,
       netsuiteAutoExport: true,
+      accountOwnerName: true,
       assignedRep: {
         select: { id: true, firstName: true, lastName: true },
       },
@@ -155,6 +157,7 @@ export class NetSuiteCustomerMappingService {
     netsuiteLastResult: string | null;
     netsuiteSyncError: string | null;
     netsuiteAutoExport: boolean;
+    accountOwnerName: string | null;
     assignedRep: {
       id: string;
       firstName: string | null;
@@ -180,7 +183,10 @@ export class NetSuiteCustomerMappingService {
               row.assignedRep.lastName,
             ),
           }
-        : null,
+        : // Handoff v8.7 account owners are names with no login.
+          row.accountOwnerName
+          ? { id: row.accountOwnerName, name: row.accountOwnerName.toUpperCase() }
+          : null,
     };
   }
 
@@ -198,24 +204,6 @@ export class NetSuiteCustomerMappingService {
         `NetSuite ID already mapped to ${clash.code}`,
       );
     }
-  }
-
-  private async nextNetSuiteId(): Promise<string> {
-    const fromCustomers = await this.prisma.customer.findMany({
-      where: { netsuiteId: { startsWith: 'NS-' } },
-      select: { netsuiteId: true },
-    });
-    const fromDirectory = await this.prisma.$queryRaw<
-      { netsuiteId: string }[]
-    >`SELECT "netsuiteId" FROM "NetSuiteCustomerDirectory"`;
-
-    let max = 0;
-    for (const row of [...fromCustomers, ...fromDirectory]) {
-      const n = Number(String(row.netsuiteId ?? '').replace(/^NS-/i, ''));
-      if (Number.isFinite(n) && n > max) max = n;
-    }
-    const next = max > 0 ? max + 1 : 1_000_000;
-    return `NS-${String(next).padStart(7, '0')}`;
   }
 
   private async ensureDirectoryEntry(input: {
@@ -328,7 +316,7 @@ export class NetSuiteCustomerMappingService {
 
     const netsuiteId = dto.netsuiteId.trim().toUpperCase();
     if (!NS_ID_RE.test(netsuiteId)) {
-      throw new BadRequestException('NetSuite ID must match NS-#######');
+      throw new BadRequestException('NetSuite ID must be the numeric NetSuite internal ID');
     }
     await this.assertNetSuiteIdAvailable(netsuiteId, id);
     await this.ensureDirectoryEntry({
@@ -365,35 +353,22 @@ export class NetSuiteCustomerMappingService {
     return { data: this.mapRow(updated) };
   }
 
+  /**
+   * There is no NetSuite connection to create a customer in, and an ID made up here would not exist in NetSuite:
+   * create the customer in NetSuite, then map its internal ID.
+   */
   async createInNetSuite(id: string) {
     const existing = await this.prisma.customer.findFirst({
       where: { id, archivedAt: null },
+      select: { netsuiteId: true },
     });
     if (!existing) throw new NotFoundException('Customer not found');
     if (existing.netsuiteId?.trim()) {
       throw new BadRequestException('Customer is already mapped to NetSuite');
     }
-
-    const netsuiteId = await this.nextNetSuiteId();
-    await this.ensureDirectoryEntry({
-      netsuiteId,
-      name: existing.name,
-      legalName: existing.legalEntityName,
-      customerType: existing.customerType,
-    });
-
-    const updated = await this.prisma.customer.update({
-      where: { id },
-      data: {
-        netsuiteId,
-        netsuiteLastSyncAt: null,
-        netsuiteLastResult: null,
-        netsuiteSyncError: null,
-        netsuiteAutoExport: true,
-      },
-      select: this.customerSelect(),
-    });
-    return { data: this.mapRow(updated) };
+    throw new BadRequestException(
+      'NetSuite is not connected: create the customer in NetSuite, then map its internal ID here',
+    );
   }
 
   async unmap(id: string) {
@@ -447,7 +422,7 @@ export class NetSuiteCustomerMappingService {
           data: {
             netsuiteLastSyncAt: now,
             netsuiteLastResult: 'FAILED',
-            netsuiteSyncError: `ST-${c.code.replace(/\D/g, '').slice(-5).padStart(5, '0')} - Invalid NetSuite ID format (expected NS-#######)`,
+            netsuiteSyncError: `ST-${c.code.replace(/\D/g, '').slice(-5).padStart(5, '0')} - Invalid NetSuite ID format (expected the numeric internal ID)`,
           },
         });
         failed += 1;

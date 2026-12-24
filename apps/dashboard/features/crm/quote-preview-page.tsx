@@ -56,7 +56,9 @@ export function QuotePreviewPage({ quoteId }: { quoteId: string }) {
     );
   }
 
-  const contactName = shortName(quote.contact?.fullName);
+  const contactName = quote.contact
+    ? shortName(quote.contact.fullName)
+    : quote.sourceContact?.name?.toUpperCase() ?? shortName(null);
   const contactRole = quote.contact?.roleTitle ?? null;
 
   return (
@@ -74,7 +76,7 @@ export function QuotePreviewPage({ quoteId }: { quoteId: string }) {
         quoteNumber={quote.quoteNumber}
         createdAt={quote.createdAt}
         expiresAt={quote.expiresAt}
-        terms={quote.terms}
+        terms={quote.terms || quote.customer?.paymentTerms}
         amount={quote.amount}
         customerName={quote.customer?.name}
         contactName={contactName}
