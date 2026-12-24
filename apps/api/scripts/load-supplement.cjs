@@ -12,7 +12,7 @@ const zlib = require('zlib');
 const crypto = require('crypto');
 const { PrismaClient } = require('@prisma/client');
 
-const VERSION = 'v7.11';
+const VERSION = 'v8.7';
 // The steps that match the raw records to app records. Bump when a step is added, so it also runs on a database
 // that already has this supplement version loaded.
 const LINK_STEPS = 'customers,quotes,employees,fleet';
@@ -275,11 +275,20 @@ async function main() {
       const { table, rows } = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(dir, file))).toString('utf8'));
       const dataset = `supp_${table}`;
       const keys = recordKeys(rows);
+      // A new version replaces each row by key (v8 changes values on existing rows) and drops rows the client removed.
       for (let i = 0; i < rows.length; i += 200) {
-        await prisma.handoffRecord.createMany({
-          data: rows.slice(i, i + 200).map((row, j) => ({ dataset, recordKey: storable(keys[i + j]), payload: storable(row) })),
-          skipDuplicates: true,
-        });
+        const batch = rows.slice(i, i + 200).map((row, j) => ({ dataset, recordKey: storable(keys[i + j]), payload: storable(row) }));
+        await prisma.$transaction([
+          prisma.handoffRecord.deleteMany({ where: { dataset, recordKey: { in: batch.map((row) => row.recordKey) } } }),
+          prisma.handoffRecord.createMany({ data: batch }),
+        ]);
+      }
+      const kept = new Set(keys.map(storable));
+      const stale = (await prisma.handoffRecord.findMany({ where: { dataset }, select: { recordKey: true } }))
+        .map((row) => row.recordKey)
+        .filter((key) => !kept.has(key));
+      for (let i = 0; i < stale.length; i += 500) {
+        await prisma.handoffRecord.deleteMany({ where: { dataset, recordKey: { in: stale.slice(i, i + 500) } } });
       }
       const stored = await prisma.handoffRecord.count({ where: { dataset } });
       if (stored !== rows.length) throw new Error(`${dataset}: ${stored} stored, ${rows.length} in the file`);

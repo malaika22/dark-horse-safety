@@ -71,6 +71,17 @@ function isSeededPo(po: PoStored) {
   return /^PO-44(7\d|8[01])$/.test(po.code) && SEEDED_PO_VENDORS.includes(po.vendor ?? '');
 }
 
+function techLabel(e: { firstName: string | null; lastName: string | null } | null) {
+  if (!e) return '—';
+  const first = e.firstName?.trim();
+  const last = (e.lastName ?? '').trim().toUpperCase();
+  return [first ? `${first[0]}.` : '', last].filter(Boolean).join(' ') || '—';
+}
+
+function woYear(date: Date | null | undefined) {
+  return date ? String(date.getUTCFullYear()) : null;
+}
+
 @Injectable()
 export class OpsFinanceService implements OnModuleInit {
   constructor(private readonly prisma: PrismaService) {}
@@ -118,20 +129,19 @@ export class OpsFinanceService implements OnModuleInit {
       orderBy: { updatedAt: 'desc' },
       include: {
         customer: { select: { name: true } },
-        workOrder: { select: { id: true, code: true } },
+        workOrder: { select: { id: true, code: true, serviceDate: true } },
         employee: { select: { firstName: true, lastName: true } },
       },
     });
 
     const all = tickets.map((t) => {
       const delta = hours(t.deltaHours);
-      const amt = money(t.amount ?? t.submittedValue);
-      const rate = money(t.submittedRate) || 160;
+      const amt = money(t.invoicedTotal ?? t.amount ?? t.submittedValue);
+      // No ticket rate = the dollar value of an hours gap is unknown.
+      const rate = money(t.submittedRate);
       const issueValue = Math.round(Math.abs(delta) * rate * 100) / 100;
       const recon = (t.reconciliation ?? 'MATCHED').toUpperCase();
-      const tech = t.employee
-        ? `${t.employee.firstName?.[0] ?? 'J'}. ${(t.employee.lastName ?? 'MARTINEZ').toUpperCase()}`
-        : 'J. MARTINEZ';
+      const tech = techLabel(t.employee);
       const ns =
         recon === 'UNDER_BILLED' || recon === 'OVER_BILLED'
           ? 'NEEDED'
@@ -143,7 +153,7 @@ export class OpsFinanceService implements OnModuleInit {
         code: t.code,
         workOrderId: t.workOrderId,
         workOrderCode: t.workOrder?.code ?? null,
-        workOrderYear: '2026',
+        workOrderYear: woYear(t.workOrder?.serviceDate),
         customerName: t.customer.name,
         locationLabel: t.locationLabel,
         submittedBy: t.customer.name.toUpperCase(),
@@ -161,7 +171,7 @@ export class OpsFinanceService implements OnModuleInit {
         netsuiteStatus: ns,
         amount: amt,
         amountLabel: moneyLabel(amt),
-        issueLabel: t.issueLabel ?? moneyLabel(issueValue),
+        issueLabel: t.issueLabel ?? (rate ? moneyLabel(issueValue) : '—'),
         approvalStatus: t.approvalStatus,
         jobDateLabel: t.jobDateLabel,
         stMissing: !t.code || recon === 'MISSING_TIME' || recon === 'NOT_BILL',
@@ -210,7 +220,7 @@ export class OpsFinanceService implements OnModuleInit {
       data: {
         kpis: {
           ticketsThisCycle: all.length,
-          cycleLabel: 'CYCLE 2026-12',
+          cycleLabel: 'ALL TICKETS',
           matched: matched.length,
           matchedPct: all.length
               ? Math.round((matched.length / all.length) * 100)
@@ -221,7 +231,7 @@ export class OpsFinanceService implements OnModuleInit {
           unbilledValueLabel: moneyLabel(
             Math.round(underValue),
           ),
-          unbilledMeta: `${underHours.toFixed(1)} H AT $160/HR`,
+          unbilledMeta: `${underHours.toFixed(1)} H UNDERBILLED`,
           readyForNetsuite: readyForNs.length,
           readyForNetsuiteValueLabel: moneyLabel(
             Math.round(readyValue),
@@ -233,7 +243,7 @@ export class OpsFinanceService implements OnModuleInit {
           missing: missing.length,
           underValue: Math.round(underValue),
           underValueLabel: moneyLabel(Math.round(underValue)),
-          periodLabel: 'CURRENT BILLING PERIOD: JUN 1-JUN 14, 2026',
+          periodLabel: 'ALL TICKETS',
         },
         items: varianceItems.length > 0 ? varianceItems : all.slice(0, 25),
       },
@@ -273,7 +283,7 @@ export class OpsFinanceService implements OnModuleInit {
     const worked = hours(t.workedHours ?? t.submittedHours);
     const billed = hours(t.billedHours ?? t.submittedHours);
     const delta = hours(t.deltaHours);
-    const rate = money(t.submittedRate) || 160;
+    const rate = money(t.submittedRate);
     const unbilled = Math.round(Math.abs(delta) * rate * 100) / 100;
     // No sample fallbacks: an imported ticket shows its own values or a dash.
     const tech = t.employee
@@ -318,7 +328,7 @@ export class OpsFinanceService implements OnModuleInit {
         code: t.code,
         billingFlag: recon.replace(/_/g, ''),
         statusLabel: recon.replace(/_/g, ' '),
-        headerBreadcrumb: `RECONCILIATION / 2026 ${t.workOrder?.code ?? t.code}`,
+        headerBreadcrumb: `RECONCILIATION / ${t.workOrder?.code ?? t.code}`,
         title: 'BILLING RECONCILIATION DETAIL',
         subtitle: `${t.customer.name.toUpperCase()} · ${String(location).toUpperCase()} · ${jobDate}`,
         exceptionIndex: idx + 1,
@@ -346,7 +356,9 @@ export class OpsFinanceService implements OnModuleInit {
         netsuiteCorrection: {
           status: packet.netsuiteCorrection?.status ?? 'REVIEW',
           type: `${Math.abs(delta).toFixed(1)} H`,
-          action: `REVIEW ${Math.abs(delta).toFixed(1)} H UNBILLED · ${moneyLabel(unbilled)} AT $${rate}/H`,
+          action: rate
+            ? `REVIEW ${Math.abs(delta).toFixed(1)} H UNBILLED · ${moneyLabel(unbilled)} AT $${rate}/H`
+            : `REVIEW ${Math.abs(delta).toFixed(1)} H UNBILLED · NO RATE ON TICKET`,
           reason:
             packet.netsuiteCorrection?.reason ??
             `${t.code} BILLED ${billed.toFixed(1)} H AGAINST ${worked.toFixed(1)} H WORKED. REVIEW THE ${Math.abs(delta).toFixed(1)} H / ${moneyLabel(unbilled)} VARIANCE.`,
@@ -476,16 +488,10 @@ export class OpsFinanceService implements OnModuleInit {
         | { items?: PoStored[]; alert?: string }
         | undefined;
       const pos = Array.isArray(vendorBlock?.items) ? vendorBlock!.items! : [];
-      const tech = t.employee
-        ? `${t.employee.firstName?.[0] ?? 'J'}. ${(t.employee.lastName ?? 'MARTINEZ').toUpperCase()}`
-        : 'J. MARTINEZ';
+      const tech = techLabel(t.employee);
       for (const po of pos) {
-        const amount =
-          typeof po.amount === 'number'
-            ? po.amount
-            : po.code === 'PO-7781'
-              ? 1290
-              : money(t.amount);
+        // A PO without its own amount has no value (never the ticket's amount).
+        const amount = typeof po.amount === 'number' ? po.amount : 0;
         const status = (po.status ?? 'NEEDS_REVIEW').toUpperCase();
         items.push({
           id: `${t.id}:${po.code}`,
@@ -521,7 +527,10 @@ export class OpsFinanceService implements OnModuleInit {
       if (!byCode.has(row.code)) byCode.set(row.code, row);
     }
     const unique = Array.from(byCode.values());
-    for (const row of await this.clientPurchaseOrders()) if (!byCode.has(row.code)) unique.push(row);
+    // Handoff POs: the PurchaseOrder table once loaded, else the older supplement forms.
+    const handoffPos = await this.tablePurchaseOrders();
+    const handoffRows = handoffPos.length ? handoffPos : await this.clientPurchaseOrders();
+    for (const row of handoffRows) if (!byCode.has(row.code)) unique.push(row);
 
     const received = unique.filter((p) => p.received).length;
     const billedBack = unique.filter((p) => p.billBack).length;
@@ -552,7 +561,7 @@ export class OpsFinanceService implements OnModuleInit {
             Math.round(billedBackAmt),
           ),
           missingBeforeInvoice: missing,
-          missingMeta: `${Math.min(2, missing)} BLOCK PAYROLL`,
+          missingMeta: '',
           overThreshold: overThreshold,
           overThresholdMeta: 'NEED APPROVAL',
           notOnTicket: unique.filter((p) =>
@@ -562,6 +571,70 @@ export class OpsFinanceService implements OnModuleInit {
         items: unique,
       },
     };
+  }
+
+  /** Handoff PO lines (PurchaseOrder table) grouped into one row per PO, newest first. */
+  private async tablePurchaseOrders() {
+    const lines = await this.prisma.purchaseOrder.findMany({
+      orderBy: [{ poDate: 'desc' }, { code: 'asc' }],
+      include: {
+        customer: { select: { name: true } },
+        workOrder: {
+          select: {
+            id: true,
+            code: true,
+            customer: { select: { name: true } },
+            salesTickets: { where: { archivedAt: null }, select: { id: true, code: true }, take: 1 },
+          },
+        },
+      },
+    });
+    const text = (value: string | null | undefined) => (value ?? '').trim();
+    const byCode = new Map<string, ReturnType<typeof toRow>>();
+    function toRow(l: (typeof lines)[0], code: string) {
+      const billed = text(l.billedBackToCustomer).toUpperCase() === 'YES';
+      const employee = text(l.employeeName).toUpperCase();
+      const customer = l.customer?.name ?? l.workOrder?.customer.name ?? '';
+      const ticket = l.workOrder?.salesTickets[0];
+      return {
+        id: `po:${code}`,
+        code,
+        status: billed ? 'BILLED_BACK' : 'RECORDED',
+        statusLabel: billed ? 'BILLED BACK' : 'RECORDED',
+        vendor: text(l.vendorName).toUpperCase(),
+        type: text(l.purchaseType || l.poKind).toUpperCase(),
+        employs: customer ? `${employee} / ${customer.toUpperCase()}` : employee,
+        employsName: employee,
+        employsCompany: customer.toUpperCase(),
+        approvedBy: text(l.approvedBy).toUpperCase(),
+        customerName: customer,
+        workOrderId: l.workOrder?.id ?? null,
+        workOrderCode: l.workOrder?.code ?? null,
+        ticketId: ticket?.id ?? '',
+        ticketCode: text(l.salesTicketNumber) || ticket?.code || '',
+        amount: 0,
+        amountLabel: '',
+        note: null as string | null,
+        received: true,
+        billBack: billed,
+        overThreshold: false,
+      };
+    }
+    for (const l of lines) {
+      const code = text(l.poNumber) || text(l.submissionNumber) || l.code;
+      const row = byCode.get(code) ?? toRow(l, code);
+      byCode.set(code, row);
+      row.amount +=
+        l.lineTotal != null
+          ? Number(l.lineTotal)
+          : Number(l.quantity ?? 0) * Number(l.unitPrice ?? 0);
+    }
+    return [...byCode.values()].map((row) => ({
+      ...row,
+      amount: Math.round(row.amount * 100) / 100,
+      amountLabel: moneyLabel(row.amount),
+      overThreshold: row.amount >= 3000,
+    }));
   }
 
   /** The client's vendor purchase order forms (supplement v7.11), newest first, one row per submission. */
@@ -621,6 +694,14 @@ export class OpsFinanceService implements OnModuleInit {
       amountLabel: moneyLabel(row.amount),
       overThreshold: row.amount >= 3000,
     }));
+  }
+
+  /** App-made PO codes: PO-APP-0001 upward, from POs already stored on tickets. */
+  private async nextAppPoCode() {
+    const [row] = await this.prisma.$queryRaw<Array<{ n: number }>>`
+      SELECT COALESCE(SUM(jsonb_array_length("detailPacket"->'vendorPos'->'items')), 0)::int AS n
+      FROM "SalesTicket" WHERE jsonb_typeof("detailPacket"->'vendorPos'->'items') = 'array'`;
+    return `PO-APP-${String((row?.n ?? 0) + 1).padStart(4, '0')}`;
   }
 
   async createPurchaseOrder(dto: {
@@ -697,7 +778,7 @@ export class OpsFinanceService implements OnModuleInit {
           {
             item: dto.description,
             qty: 1,
-            unitPrice: 310,
+            unitPrice: 0,
           },
         ]
     ).map((l) => ({
@@ -712,11 +793,8 @@ export class OpsFinanceService implements OnModuleInit {
       Math.round(subtotal * (1 + markup / 100) * 100) / 100;
     const overThreshold = subtotal >= 1000;
 
-    const count = await this.prisma.salesTicket.count();
-    const code = `PO-${7740 + (count % 900)}`;
-    const tech = ticket.employee
-      ? `${ticket.employee.firstName?.[0] ?? 'J'}. ${(ticket.employee.lastName ?? 'MARTINEZ').toUpperCase()}`
-      : 'J. MARTINEZ';
+    const code = await this.nextAppPoCode();
+    const tech = techLabel(ticket.employee);
 
     const po: PoStored = {
       code,
@@ -737,7 +815,7 @@ export class OpsFinanceService implements OnModuleInit {
       ticketId: ticket.id,
       ticketCode: ticket.code,
       customerName: ticket.customer.name,
-      orderDate: dto.orderDate ?? 'JUN 12, 2026',
+      orderDate: dto.orderDate ?? new Date().toISOString().slice(0, 10),
       category: asciiSafe((dto.category ?? 'CONSUMABLES').toUpperCase()),
       description: asciiSafe(dto.description.trim().toUpperCase()),
       lineItems: lines,
@@ -794,7 +872,7 @@ export class OpsFinanceService implements OnModuleInit {
   }
 
   async purchaseOrderFormOptions() {
-    const [workOrders, tickets] = await Promise.all([
+    const [workOrders, tickets, staff] = await Promise.all([
       this.prisma.workOrder.findMany({
         where: { archivedAt: null },
         take: 40,
@@ -810,6 +888,11 @@ export class OpsFinanceService implements OnModuleInit {
         take: 40,
         orderBy: { updatedAt: 'desc' },
         select: { id: true, code: true },
+      }),
+      this.prisma.employee.findMany({
+        where: { archivedAt: null, status: 'ACTIVE', NOT: { code: { startsWith: 'EXT-' } } },
+        orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+        select: { firstName: true, lastName: true },
       }),
     ]);
 
@@ -830,7 +913,7 @@ export class OpsFinanceService implements OnModuleInit {
           'HARDWARE',
         ],
         deliveryLocations: ['YARD', 'JOB SITE', 'WAREHOUSE'],
-        receivers: ['J. MARTINEZ', 'T. WHITLOCK', 'R. CRAWFORD'],
+        receivers: [...new Set(staff.map((e) => techLabel(e)).filter((v) => v !== '—'))],
         markupOptions: [0, 10, 15, 20],
         workOrders: workOrders.map((w) => ({
           id: w.id,
@@ -838,7 +921,7 @@ export class OpsFinanceService implements OnModuleInit {
           customerName: w.customer.name,
         })),
         salesTickets: tickets.map((t) => ({ id: t.id, code: t.code })),
-        nextPoCode: `PO-${7740 + tickets.length}-AUTO`,
+        nextPoCode: await this.nextAppPoCode(),
       },
     };
   }
@@ -849,12 +932,12 @@ export class OpsFinanceService implements OnModuleInit {
       orderBy: { updatedAt: 'desc' },
       include: {
         customer: { select: { name: true } },
-        workOrder: { select: { id: true, code: true } },
+        workOrder: { select: { id: true, code: true, serviceDate: true } },
       },
     });
 
     const items = tickets.map((t) => {
-      const amount = money(t.amount ?? t.submittedValue);
+      const amount = money(t.invoicedTotal ?? t.amount ?? t.submittedValue);
       const ns = (t.netsuiteStatus ?? 'NOT_SENT').toUpperCase();
       const recon = (t.reconciliation ?? '').toUpperCase();
       const ready =
@@ -887,12 +970,12 @@ export class OpsFinanceService implements OnModuleInit {
         code: t.code,
         workOrderId: t.workOrderId,
         workOrderCode: t.workOrder?.code ?? null,
-        workOrderYear: '2026',
+        workOrderYear: woYear(t.workOrder?.serviceDate),
         customerName: t.customer.name,
         locationLabel: t.locationLabel,
         locationWell: locParts[0] ?? loc,
         locationField: locParts[1] ?? '',
-        serviceDate: t.jobDateLabel ?? 'JUN 12',
+        serviceDate: t.jobDateLabel ?? '—',
         hoursLabel: `${hours(t.billedHours ?? t.submittedHours).toFixed(1)}${
           hours(t.deltaHours)
             ? ` (${hours(t.deltaHours) >= 0 ? '+' : ''}${hours(t.deltaHours).toFixed(1)})`
@@ -999,43 +1082,32 @@ export class OpsFinanceService implements OnModuleInit {
     if (!row) throw new NotFoundException('Sales ticket not found');
 
     const packet = this.packet(row);
-    const amount = money(row.amount ?? row.submittedValue);
+    const amount = money(row.invoicedTotal ?? row.amount ?? row.submittedValue);
     const digits = row.code.replace(/\D/g, '') || '00000';
-    const attempts =
-      typeof packet.netsuiteError?.attempts === 'number'
-        ? packet.netsuiteError.attempts
-        : 2;
-    const followUp = packet.netsuiteError?.followUp === true;
-    const errorCode = packet.netsuiteError?.code ?? 'NS-4012';
-    const message =
-      packet.netsuiteError?.message ?? 'CUSTOMER NETSUITE ID NOT MAPPED';
+    // Only what was recorded on the ticket; nothing filled in.
+    const recorded = packet.netsuiteError ?? null;
+    const attempts = typeof recorded?.attempts === 'number' ? recorded.attempts : 0;
+    const followUp = recorded?.followUp === true;
+    const errorCode = recorded?.code ?? '—';
+    const message = recorded?.message ?? 'NO NETSUITE ERROR RECORDED';
 
     return {
       data: {
         id: row.id,
         code: row.code,
         title: `NETSUITE ERROR · ${row.code}`,
-        status: 'FAILED',
-        occurredLabel: `OCCURRED JUN 12 · 2:14P · ${attempts} ATTEMPTS`,
+        status: recorded ? 'FAILED' : 'NO ERROR',
+        occurredLabel: attempts ? `${attempts} ATTEMPT${attempts === 1 ? '' : 'S'}` : '—',
         salesTicket: row.code,
-        workOrder: row.workOrder?.code ?? 'WO-2026-0142',
+        workOrder: row.workOrder?.code ?? '—',
         workOrderId: row.workOrderId,
         customer: row.customer.name.toUpperCase(),
         errorCode,
         message,
-        syncLog: Array.isArray(packet.netsuiteError?.syncLog)
-          ? packet.netsuiteError.syncLog
-          : [
-              { when: '2:14P', text: `ATTEMPT ${attempts} FAILED · ${errorCode}` },
-              {
-                when: '2:09P',
-                text: `ATTEMPT ${Math.max(1, attempts - 1)} FAILED · ${errorCode}`,
-              },
-              { when: '2:08P', text: 'SEND INITIATED BY R. CRAWFORD' },
-            ],
+        syncLog: Array.isArray(recorded?.syncLog) ? recorded.syncLog : [],
         affected: {
           invoice: `INV-${digits} - ${moneyLabel(amount)}`,
-          lineItems: 3,
+          lineItems: Array.isArray(packet.lineItems) ? packet.lineItems.length : 0,
           netsuiteResult: 'NOT CREATED',
         },
         resolution: [
@@ -1058,10 +1130,6 @@ export class OpsFinanceService implements OnModuleInit {
     packet.netsuiteError = {
       ...(packet.netsuiteError ?? {}),
       followUp: true,
-      code: packet.netsuiteError?.code ?? 'NS-4012',
-      message:
-        packet.netsuiteError?.message ?? 'CUSTOMER NETSUITE ID NOT MAPPED',
-      attempts: packet.netsuiteError?.attempts ?? 2,
     };
     await this.prisma.salesTicket.update({
       where: { id: row.id },
@@ -1073,7 +1141,7 @@ export class OpsFinanceService implements OnModuleInit {
   async retryNetsuiteSend(id: string) {
     const row = await this.prisma.salesTicket.findFirst({
       where: { OR: [{ id }, { code: id }], archivedAt: null },
-      include: { customer: { select: { name: true } } },
+      include: { customer: { select: { name: true, netsuiteId: true } } },
     });
     if (!row) throw new NotFoundException('Sales ticket not found');
 
@@ -1081,14 +1149,14 @@ export class OpsFinanceService implements OnModuleInit {
     const attempts =
       (typeof packet.netsuiteError?.attempts === 'number'
         ? packet.netsuiteError.attempts
-        : 2) + 1;
-    const mapped = packet.netsuiteError?.customerMapped === true;
+        : 0) + 1;
+    const mapped =
+      Boolean(row.customer.netsuiteId) || packet.netsuiteError?.customerMapped === true;
 
     if (!mapped) {
       packet.netsuiteError = {
         ...(packet.netsuiteError ?? {}),
         attempts,
-        code: 'NS-4012',
         message: 'CUSTOMER NETSUITE ID NOT MAPPED',
         followUp: packet.netsuiteError?.followUp === true,
         syncLog: [
@@ -1098,7 +1166,7 @@ export class OpsFinanceService implements OnModuleInit {
               minute: '2-digit',
               hour12: true,
             }).toUpperCase().replace(' ', ''),
-            text: `ATTEMPT ${attempts} FAILED · NS-4012`,
+            text: `ATTEMPT ${attempts} FAILED · CUSTOMER NOT MAPPED`,
           },
           ...(Array.isArray(packet.netsuiteError?.syncLog)
             ? packet.netsuiteError.syncLog
@@ -1117,7 +1185,7 @@ export class OpsFinanceService implements OnModuleInit {
         data: {
           ...detail.data,
           ok: false,
-          message: 'Retry failed - customer not mapped (NS-4012)',
+          message: 'Retry failed - customer has no NetSuite ID',
         },
       };
     }

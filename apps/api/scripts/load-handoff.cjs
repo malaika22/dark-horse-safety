@@ -338,7 +338,10 @@ async function main() {
       const place = locKey(order.location_name, order.customer_name);
       workRows.push({
         code,
-        title: order.job_type || order.wo_type || order.submission_number,
+        title: order.job_type || order.wo_type || null,
+        jobType: order.job_type || null,
+        recordKind: order.record_kind || null,
+        isTest: order.is_test === true,
         category: order.wo_type || null,
         status: 'COMPLETE',
         serviceDate: day(order.job_date || order.wo_date),

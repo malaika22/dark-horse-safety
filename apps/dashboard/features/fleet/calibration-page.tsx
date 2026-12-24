@@ -79,7 +79,7 @@ export function CalibrationPage() {
 
   const [freqOpen, setFreqOpen] = React.useState(false);
   const [freqRow, setFreqRow] = React.useState<FleetCalibration | null>(null);
-  const [freqDays, setFreqDays] = React.useState(365);
+  const [freqDays, setFreqDays] = React.useState<number | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [confirm, confirmDialog] = useConfirm();
 
@@ -155,7 +155,7 @@ export function CalibrationPage() {
   }
 
   async function submitFrequency() {
-    if (!freqRow) return;
+    if (!freqRow || !freqDays) return;
     setBusy(true);
     try {
       await fleetApi.adjustCalibrationFrequency(freqRow.id, freqDays);
@@ -522,7 +522,7 @@ export function CalibrationPage() {
             </DashboardToolbarButton>
             <DashboardToolbarButton
               variant="primary"
-              disabled={busy}
+              disabled={busy || !freqDays}
               onClick={() => void submitFrequency()}
             >
               Save
@@ -537,8 +537,8 @@ export function CalibrationPage() {
           <input
             type="number"
             min={1}
-            value={freqDays}
-            onChange={(e) => setFreqDays(Number(e.target.value) || 1)}
+            value={freqDays ?? ""}
+            onChange={(e) => setFreqDays(Number(e.target.value) || null)}
             className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] text-[#E4E4E7] outline-none"
           />
         </label>

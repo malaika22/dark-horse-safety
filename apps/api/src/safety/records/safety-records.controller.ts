@@ -72,8 +72,8 @@ export class SafetyRecordsController {
   }
 
   @Post('permits')
-  createPermit(@Body() body: { type?: 'JSA' | 'PTW' }) {
-    return { data: this.ops.createPermit(body.type === 'PTW' ? 'PTW' : 'JSA') };
+  async createPermit(@Body() body: { type?: 'JSA' | 'PTW' }, @CurrentUser() user: AuthUser) {
+    return { data: this.ops.createPermit(body.type === 'PTW' ? 'PTW' : 'JSA', await this.actor(user)) };
   }
 
   @Get('permits/:id')

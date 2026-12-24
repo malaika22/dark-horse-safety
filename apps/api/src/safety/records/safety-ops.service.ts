@@ -597,7 +597,7 @@ export class SafetyOpsService {
     row.status = 'REJECTED';
     row.active = false;
     row.reviewer = actor;
-    row.history.unshift({ title: 'REJECTED', meta: `${reason.trim()} · SENT TO ${row.technician}`, badge: 'REJECTED' });
+    row.history.unshift({ title: 'REJECTED', meta: reason.trim(), badge: 'REJECTED' });
     return this.permit(id);
   }
 
@@ -606,7 +606,7 @@ export class SafetyOpsService {
     if (!row) throw new NotFoundException('Permit not found');
     row.version = row.version === 'V1' || !row.version ? 'V2' : 'V3';
     row.reviewerMeta = 'RETURNED';
-    row.history.unshift({ title: `RETURNED FOR CORRECTION · ${row.version}`, meta: reason?.trim() || `SENT BACK TO ${row.technician}`, badge: 'RETURNED' });
+    row.history.unshift({ title: `RETURNED FOR CORRECTION · ${row.version}`, meta: reason?.trim() || '—', badge: 'RETURNED' });
     return this.permit(id);
   }
 
@@ -618,7 +618,7 @@ export class SafetyOpsService {
     row.expiry = expiry.trim();
     row.expiring = false;
     row.status = 'APPROVED';
-    row.history.unshift({ title: 'PERMIT EXTENDED', meta: `${expiry.trim()} · ${reason.trim()} · SENT TO ${row.technician} AND THE SUPERVISOR`, badge: 'EXTENDED' });
+    row.history.unshift({ title: 'PERMIT EXTENDED', meta: `${expiry.trim()} · ${reason.trim()}`, badge: 'EXTENDED' });
     return this.permit(id);
   }
 
@@ -636,39 +636,49 @@ export class SafetyOpsService {
     row.hardGate = false;
     row.history.unshift(
       { title: `GATE OVERRIDDEN · ${row.technician} UNBLOCKED`, meta: `${actor} · ${stamp()} · REASON: ${reason.trim()}`, badge: 'OVERRIDE' },
-      { title: 'NOTIFICATION SENT · SAFETY ADMIN + LEADERSHIP', meta: 'IMMEDIATE', badge: 'SENT' },
-      { title: `WO ${row.wo} FLAGGED NON-COMPLIANT`, meta: 'ALSO WRITTEN TO THE WORK ORDER AUDIT LOG', badge: 'NON-COMPLIANT' },
+      { title: `WO ${row.wo} FLAGGED NON-COMPLIANT`, meta: 'ON THIS PERMIT', badge: 'NON-COMPLIANT' },
     );
     return { ...this.permit(id), denied: false as const };
   }
 
-  createPermit(type: 'JSA' | 'PTW' = 'JSA') {
+  /** A new permit holds only what was submitted (type, who created it); no fields copied from another permit. */
+  createPermit(type: 'JSA' | 'PTW' = 'JSA', actor = '—') {
     const numbers = permits.map((row) => Number(row.id.replace(/\D/g, ''))).filter((value) => Number.isFinite(value));
     const id = `${type}-${Math.max(6600, ...numbers) + 1}`;
-    const sample = permits[0];
-    if (!sample) throw new NotFoundException('Permit seed is empty');
+    const now = new Date();
+    const job = type === 'PTW' ? 'NEW PERMIT · AWAITING REVIEW' : 'NEW JSA · AWAITING REVIEW';
     permits.unshift({
-      ...sample,
       id,
       type,
+      wo: '—',
+      customer: '—',
+      location: '—',
+      job,
+      submittedBy: actor,
+      submittedMeta: stamp(),
+      reviewer: 'UNASSIGNED',
+      reviewerMeta: 'IN QUEUE',
+      date: dayLabel(today()),
+      dateOn: now.toISOString().slice(0, 10),
+      hazards: 0,
+      version: '',
       status: 'IN QUEUE',
       hardGate: true,
-      active: true,
       expiring: false,
       expiry: '',
+      active: true,
+      technician: actor,
+      truck: '—',
+      submittedWhen: stamp(),
       overridden: false,
       nonCompliant: false,
       overrideReason: '',
-      version: '',
-      reviewer: 'UNASSIGNED',
-      reviewerMeta: 'IN QUEUE',
-      submittedBy: 'A. COOK',
-      technician: 'A. COOK',
-      job: type === 'PTW' ? 'NEW PERMIT · AWAITING REVIEW' : 'NEW JSA · AWAITING REVIEW',
-      fields: [{ label: type === 'PTW' ? 'PERMIT TYPE AND WORK' : 'JOB DESCRIPTION', value: type === 'PTW' ? 'NEW PERMIT · AWAITING REVIEW' : 'NEW JSA · AWAITING REVIEW' }],
-      sections: [{ title: type === 'PTW' ? 'PERMIT CONDITIONS' : 'LIFE SAVING RULES', items: [{ title: 'WORK AUTHORIZATION', note: 'NOT REVIEWED YET', status: 'PENDING' }] }],
+      fields: [],
+      sections: [],
+      signoffs: [],
       history: [{ title: 'CREATED FOR REVIEW', meta: stamp(), badge: '' }],
-      signoffs: [{ name: 'A. COOK', role: 'TECHNICIAN', meta: 'NOT SIGNED YET', status: 'PENDING' }],
+      priorOverrides: [],
+      photos: [],
     });
     return this.permit(id);
   }

@@ -4,10 +4,12 @@
  *
  *   export DATABASE_URL='<Render external database URL>'
  *   export RESTRICTED_DATA_KEY='<the same base64 key set on Render>'   # make one with: openssl rand -base64 32
- *   node apps/api/scripts/load-restricted-supplement.cjs ~/Downloads/DHS_supplement_v7.11_restricted.zip
+ *   node apps/api/scripts/load-restricted-supplement.cjs ~/Downloads/DHS_handoff_v8.7_restricted.zip
  *   node apps/api/scripts/load-restricted-supplement.cjs <zip> --apply --confirm=<database name>
  *
- * Without --apply it only checks the zip against its SHA-256 manifest and prints what it would load.
+ * Without --apply it only checks the zip against its SHA-256 manifest and prints what it would load. The v7.11 zip
+ * holds supplement/ with its manifest; the v8 zip holds handoff/supplement/ and no manifest, so the v8 package
+ * manifest in the repo (data/handoff/MANIFEST_SHA256.txt, which lists the restricted files) is used.
  * --apply replaces every restricted row in one transaction, so a rerun (or a new key) re-encrypts everything.
  *
  * Kept to the last 4, as agreed for the screens: SSN, TIN, bank account. Dropped: bank routing numbers, full card
@@ -25,7 +27,12 @@ const zip = args.find((arg) => !arg.startsWith('--'));
 const apply = args.includes('--apply');
 const confirm = (args.find((arg) => arg.startsWith('--confirm=')) || '').slice('--confirm='.length);
 
-const TABLE_FILES = ['employee_pii.json', 'employee_ssn_bank.json', 'payment_details.json', 'restricted_forms.json'];
+// Not loaded: review_employee_aliases_v81 (a review list for the client) and review_ssn_shaped_v82 (withdrawn in v8.3).
+const TABLE_FILES = [
+  'employee_pii.json', 'employee_ssn_bank.json', 'payment_details.json', 'restricted_forms.json',
+  'eod_mileage_expenses.json', 'extra_forms_restricted.json', 'payroll_check_details.json', 'safety_incident_details.json',
+  'timesheet_details.json', 'training_details.json', 'timesheet_gps_derived.json',
+];
 const LAST4 = { ssn_as_exported: 'ssn_last4', tin_as_exported: 'tin_last4', bank_account_number: 'bank_account_last4' };
 const DROP = ['bank_routing_number', 'full_card_number', 'card_expiry'];
 
@@ -65,7 +72,8 @@ function minimize(row) {
 function recordKeys(rows) {
   const seen = new Map();
   return rows.map((row, index) => {
-    const base = [row.source_file, row.source_sheet, row.source_row].filter((part) => part != null && part !== '').join('|') || `#${index}`;
+    const base = [row.source_file, row.source_sheet, row.source_row].filter((part) => part != null && part !== '').join('|')
+      || (row.entry_id != null ? `entry|${row.entry_id}` : `#${index}`);
     const count = (seen.get(base) || 0) + 1;
     seen.set(base, count);
     return count === 1 ? base : `${base}|${count}`;
@@ -87,21 +95,27 @@ function decrypt(key, aad, row) {
   return JSON.parse(Buffer.concat([decipher.update(row.data), decipher.final()]).toString('utf8'));
 }
 
-/** Every file in the zip's SHA-256 manifest must match, so a damaged or edited zip is never loaded. */
+/**
+ * Every restricted file the manifest lists must be in the zip and match, and every file loaded must be listed, so a
+ * damaged or edited zip is never loaded. The manifest's other (standard) files are not in this zip.
+ */
 function verifyManifest(root) {
-  const manifest = fs.readdirSync(path.join(root, 'supplement')).find((name) => /_SHA256\.txt$/.test(name));
-  if (!manifest) fail('No SHA-256 manifest in the zip');
-  let checked = 0;
-  for (const lineText of fs.readFileSync(path.join(root, 'supplement', manifest), 'utf8').split(/\r?\n/)) {
+  const own = fs.readdirSync(path.join(root, 'supplement')).find((name) => /_SHA256\.txt$/.test(name));
+  const manifest = own ? path.join(root, 'supplement', own) : path.join(__dirname, '..', 'data', 'handoff', 'MANIFEST_SHA256.txt');
+  if (!fs.existsSync(manifest)) fail('No SHA-256 manifest in the zip or the repo');
+  const listed = new Set();
+  for (const lineText of fs.readFileSync(manifest, 'utf8').split(/\r?\n/)) {
     const match = lineText.match(/^([0-9a-f]{64})\s+\*?(.+)$/);
-    if (!match) continue;
+    if (!match || !match[2].trim().startsWith('supplement/restricted/')) continue;
     const file = path.join(root, match[2].trim());
     if (!fs.existsSync(file)) fail(`Missing from the zip: ${match[2].trim()}`);
     const sum = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
     if (sum !== match[1]) fail(`Checksum mismatch: ${match[2].trim()}`);
-    checked += 1;
+    listed.add(match[2].trim());
   }
-  return checked;
+  const unlisted = TABLE_FILES.filter((name) => !listed.has(`supplement/restricted/${name}`));
+  if (unlisted.length) fail(`Not in the SHA-256 manifest: ${unlisted.join(', ')}`);
+  return { checked: listed.size, manifest: own ? `zip ${own}` : 'repo data/handoff/MANIFEST_SHA256.txt' };
 }
 
 async function main() {
@@ -117,8 +131,10 @@ async function main() {
   const prisma = new PrismaClient();
   try {
     execFileSync('unzip', ['-q', zip, '-d', tmp]);
-    const checked = verifyManifest(tmp);
-    const folder = path.join(tmp, 'supplement', 'restricted');
+    const root = [tmp, path.join(tmp, 'handoff')].find((dir) => fs.existsSync(path.join(dir, 'supplement', 'restricted')));
+    if (!root) fail('No supplement/restricted folder in the zip');
+    const { checked, manifest } = verifyManifest(root);
+    const folder = path.join(root, 'supplement', 'restricted');
 
     const records = [];
     const counts = {};
@@ -133,7 +149,8 @@ async function main() {
           records.push({
             dataset,
             recordKey,
-            personKey: row.person_key || row.subject_person_key || null,
+            // timesheet_gps_derived names the person by employee_key, the same payroll name.
+            personKey: row.person_key || row.subject_person_key || row.employee_key || null,
             keyId,
             ...encrypt(key, `${dataset}|${recordKey}`, value),
             check: value,
@@ -146,7 +163,7 @@ async function main() {
     const [{ db }] = await prisma.$queryRaw`SELECT current_database() AS db`;
     const [{ existing }] = await prisma.$queryRaw`SELECT count(*)::int AS existing FROM "RestrictedRecord"`;
     console.log(`Database: ${db}`);
-    console.log(`Manifest: ${checked} files match their SHA-256`);
+    console.log(`Manifest (${manifest}): ${checked} restricted files match their SHA-256`);
     console.log(`Key id: ${keyId} (compare with the key set on Render)`);
     console.log(`Rows now in RestrictedRecord: ${existing}`);
     console.log('Rows to load:', counts);

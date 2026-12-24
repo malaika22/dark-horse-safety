@@ -23,12 +23,6 @@ export type FleetPlaceCard = {
   statusLabel: string;
 };
 
-function unitOf(name: string) {
-  let n = 0;
-  for (const ch of name) n = (n * 33 + ch.charCodeAt(0)) % 8000;
-  return `UNIT ${2000 + n}`;
-}
-
 function slug(name: string) {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
@@ -146,11 +140,12 @@ export async function loadFleetPlaces(prisma: PrismaService) {
     for (const row of [...cals, ...insps, ...openRepairs]) {
       if (row.assetCode) assetIds.add(row.assetCode);
     }
+    // No due date = interval unknown, so it can't count as expired.
     const calibExpired = cals.filter(
       (row) =>
-        row.status === 'OVERDUE' ||
         row.status === 'OUT_OF_SERVICE' ||
-        (row.nextDueAt && row.nextDueAt.getTime() < now),
+        (row.nextDueAt != null &&
+          (row.status === 'OVERDUE' || row.nextDueAt.getTime() < now)),
     ).length;
     const inspFailed = insps.filter((row) => row.result === 'FAILED').length;
     const latest = insps
@@ -184,9 +179,10 @@ export async function loadFleetPlaces(prisma: PrismaService) {
       id: slug(name),
       kind: location ? 'LOCATION' : 'TRUCK',
       name,
-      unit: location ? (saved?.type ?? name) : unitOf(name),
+      // No unit number exists in the data for trucks.
+      unit: location ? (saved?.type ?? name) : '—',
       driver: drivers[0] ?? saved?.responsibleName ?? null,
-      site: location ? [saved?.city, saved?.state].filter(Boolean).join(', ') || 'MIDLAND HQ' : null,
+      site: location ? [saved?.city, saved?.state].filter(Boolean).join(', ') || '—' : null,
       readiness,
       assets: assetIds.size,
       repairs: openRepairs.length,

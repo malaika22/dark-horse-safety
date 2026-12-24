@@ -678,7 +678,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
   const repName = shortName(
     detail.rep
       ? [detail.rep.firstName, detail.rep.lastName].filter(Boolean).join(" ")
-      : null,
+      : detail.repName ?? null,
   );
   const onTime = isOnTime(detail.submittedAt, detail.reportDate);
   const submittedLate = Boolean(detail.submittedAt) && !onTime;

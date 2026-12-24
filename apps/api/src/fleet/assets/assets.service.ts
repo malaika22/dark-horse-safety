@@ -162,17 +162,20 @@ export class AssetsService {
       const row = touch(cal.assetCode, cal.assetLabel || cal.model || cal.assetCode);
       if (!row.parentTruck && cal.parentTruck) row.parentTruck = asciiSafe(cal.parentTruck.toUpperCase());
       row.calibrationId = row.calibrationId ?? cal.id;
+      // No due date = interval unknown: not expired, no readiness penalty.
+      const dueKnown = cal.nextDueAt != null;
       const expired =
-        cal.status === 'OVERDUE' ||
         cal.status === 'OUT_OF_SERVICE' ||
-        (cal.nextDueAt && cal.nextDueAt.getTime() < Date.now());
+        (dueKnown && (cal.status === 'OVERDUE' || cal.nextDueAt!.getTime() < Date.now()));
       if (expired) {
         row.calibration = 'EXPIRED';
         row.calibrationTone = 'danger';
+      } else if (!dueKnown) {
+        if (row.calibration === 'N/A') row.calibration = 'DUE DATE UNKNOWN';
       } else if (cal.status === 'DUE_SOON' && row.calibration !== 'EXPIRED') {
         row.calibration = 'DUE SOON';
         row.calibrationTone = 'warning';
-      } else if (row.calibration === 'N/A') {
+      } else if (row.calibration === 'N/A' || row.calibration === 'DUE DATE UNKNOWN') {
         row.calibration = 'CURRENT';
         row.calibrationTone = 'success';
       }
@@ -847,7 +850,7 @@ export class AssetsService {
         nextDueAt: next,
         result: 'PASS',
         status,
-        frequencyDays: frequency || 90,
+        frequencyDays: frequency || null,
       },
     });
   }
@@ -1001,14 +1004,20 @@ export class AssetsService {
     }
   }
 
+  /** Merges into the stored JSON so the client's raw handoff keys survive every app write. */
   private async writeProfile(assetCode: string, profile: AssetProfile) {
+    // shortcut: read-then-write, so two writes at the same moment can race; move the merge into SQL (jsonb ||) if that shows up.
+    const rows = await this.prisma.$queryRawUnsafe<Array<{ profile: unknown }>>(
+      `SELECT profile FROM "FleetAssetProfile" WHERE "assetCode" = $1 LIMIT 1`,
+      assetCode,
+    );
     await this.prisma.$executeRawUnsafe(
       `INSERT INTO "FleetAssetProfile" (id, "assetCode", profile, "updatedAt")
        VALUES ($1, $2, $3::jsonb, NOW())
        ON CONFLICT ("assetCode") DO UPDATE SET profile = EXCLUDED.profile, "updatedAt" = NOW()`,
       randomUUID(),
       assetCode,
-      JSON.stringify(profile),
+      JSON.stringify(mergeStoredProfile(rows[0]?.profile, profile)),
     );
   }
 
@@ -1228,7 +1237,15 @@ function asProfile(value: unknown): AssetProfileInput {
   return value as AssetProfileInput;
 }
 
+/** App keys overwrite; keys the app doesn't know (raw handoff data) are kept. */
+export function mergeStoredProfile(stored: unknown, next: object): Record<string, unknown> {
+  const base = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
+  return { ...(base as Record<string, unknown>), ...next };
+}
+
 function normalizeProfile(base: AssetProfile, patch: AssetProfileInput): AssetProfile {
+  // Raw handoff keys (serial_number, asset_type, current_truck) fill app fields left empty.
+  const raw = patch as Record<string, unknown>;
   const clocks = Array.isArray(patch.clocks)
     ? patch.clocks.map((clock) => ({
         test: text(clock?.test),
@@ -1252,11 +1269,11 @@ function normalizeProfile(base: AssetProfile, patch: AssetProfileInput): AssetPr
     ...base,
     kind: kindOf(patch.kind ?? base.kind),
     name: text(patch.name ?? base.name),
-    category: text(patch.category ?? base.category),
-    serial: text(patch.serial ?? base.serial),
+    category: text(patch.category ?? base.category) || text(raw.asset_type),
+    serial: text(patch.serial ?? base.serial) || text(raw.serial_number),
     manufacturer: text(patch.manufacturer ?? base.manufacturer),
     model: text(patch.model ?? base.model),
-    home: text(patch.home ?? base.home).toUpperCase(),
+    home: (text(patch.home ?? base.home) || text(raw.current_truck)).toUpperCase(),
     technician: text(patch.technician ?? base.technician),
     status: text(patch.status ?? base.status).toUpperCase(),
     replacementValue: patch.replacementValue !== undefined ? num(patch.replacementValue) : base.replacementValue,

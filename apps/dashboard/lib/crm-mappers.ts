@@ -500,7 +500,7 @@ export function mapEodReportRow(r: CrmEodReport): EodReportRow {
       ? `Submitted ${time.replace(/\s/g, "").replace(/([AP])M$/i, "$1").toUpperCase()}`
       : "",
     date: fmtShortDate(r.reportDate),
-    rep: shortUserName(r.rep),
+    rep: r.rep ? shortUserName(r.rep) : r.repName?.toUpperCase() || "—",
     repId: r.rep?.id ?? null,
     activities: r.activitiesCount ?? 0,
     calls: String(r.callsCount ?? 0),
@@ -537,7 +537,7 @@ export function mapSalesActivityRow(a: CrmSalesActivity): SalesActivityRow {
     customer: a.customer?.name ?? "—",
     customerId: a.customerId ?? a.customer?.id ?? null,
     contact: a.contact?.fullName ?? "—",
-    rep: userName(a.rep),
+    rep: a.rep ? userName(a.rep) : a.repName || "—",
     subject: a.subject ?? "—",
     outcome: a.outcome
       ? statusBadge(a.outcome.replace(/\s+/g, "_").toUpperCase())

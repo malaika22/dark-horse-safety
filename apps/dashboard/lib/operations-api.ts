@@ -896,7 +896,7 @@ export type BillingVarianceItem = {
   code: string;
   workOrderId?: string | null;
   workOrderCode?: string | null;
-  workOrderYear?: string;
+  workOrderYear?: string | null;
   customerName: string;
   locationLabel?: string | null;
   submittedBy?: string;
@@ -1044,7 +1044,7 @@ export type NetsuiteHandoffItem = {
   code: string;
   workOrderId?: string | null;
   workOrderCode?: string | null;
-  workOrderYear?: string;
+  workOrderYear?: string | null;
   customerName: string;
   locationLabel?: string | null;
   locationWell?: string;
@@ -1313,7 +1313,7 @@ export type InvoicePreview = {
     message: string;
     signature: string;
     attachmentName: string;
-    attachmentSize: string;
+    attachmentSize: string | null;
     scheduleDefault: string;
   };
   lastSend?: Record<string, unknown> | null;
@@ -1329,7 +1329,7 @@ export type InvoiceSendResult = {
   cc?: string | null;
   subject?: string;
   attachmentName: string;
-  attachmentSize: string;
+  attachmentSize: string | null;
   sentAtLabel?: string;
   triedAtLabel?: string;
   reason?: string;

@@ -331,13 +331,13 @@ function FrequencyModal({
   open, days, busy, onClose, onSave,
 }: {
   open: boolean;
-  days: number;
+  days: number | null;
   busy: boolean;
   onClose: () => void;
   onSave: (days: number) => void;
 }) {
-  const [value, setValue] = React.useState(String(days));
-  React.useEffect(() => setValue(String(days)), [days, open]);
+  const [value, setValue] = React.useState(days == null ? "" : String(days));
+  React.useEffect(() => setValue(days == null ? "" : String(days)), [days, open]);
   return (
     <DashboardModal
       open={open}
@@ -346,7 +346,7 @@ function FrequencyModal({
       footer={
         <div className="flex justify-end gap-2">
           <DashboardToolbarButton onClick={onClose}>Cancel</DashboardToolbarButton>
-          <DashboardToolbarButton variant="primary" disabled={busy} onClick={() => onSave(Number(value))}>Save</DashboardToolbarButton>
+          <DashboardToolbarButton variant="primary" disabled={busy || !(Number(value) >= 1)} onClick={() => onSave(Number(value))}>Save</DashboardToolbarButton>
         </div>
       }
     >

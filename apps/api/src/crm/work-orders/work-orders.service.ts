@@ -24,7 +24,7 @@ import {
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
 import { linkedWorkOrderPhotos } from '../../common/r2-media';
 import { PrismaService } from '../../prisma/prisma.service';
-import { openWorkOrderWhere } from '../common/open-jobs.util';
+import { openWorkOrderWhere, REAL_WORK_ORDER } from '../common/open-jobs.util';
 import type { ConvertQuoteToWorkOrderDto } from '../quotes/dto/quote.dto';
 import {
   AttachPurchaseOrderDto,
@@ -145,6 +145,11 @@ function locationLabelOf(loc: {
   return loc.name;
 }
 
+/** Handoff job type; app-made orders keep it in category. Never the title (often the submission number). */
+function woJobType(wo: { jobType: string | null; category: string | null; submissionNumber: string | null }) {
+  return (wo.jobType || (wo.submissionNumber ? null : wo.category) || '—').toUpperCase();
+}
+
 @Injectable()
 export class WorkOrdersService {
   constructor(
@@ -162,6 +167,7 @@ export class WorkOrdersService {
       statuses.includes(CrmRecordStatus.ARCHIVED)
         ? { OR: [{ archivedAt: null }, { status: CrmRecordStatus.ARCHIVED }] }
         : { archivedAt: null },
+      REAL_WORK_ORDER,
     ];
     if (query.customerId) and.push({ customerId: query.customerId });
     if (query.locationId) and.push({ locationId: query.locationId });
@@ -233,7 +239,7 @@ export class WorkOrdersService {
   }
 
   async kpi() {
-    const base = { archivedAt: null };
+    const base = { archivedAt: null, AND: [REAL_WORK_ORDER] };
     const weekAgo = new Date(Date.now() - 7 * 86_400_000);
     const startToday = startOfTodayUtc();
     const endToday = new Date(startToday.getTime() + 86_400_000);
@@ -288,7 +294,7 @@ export class WorkOrdersService {
 
   /** Operations Work Order list KPI strip (Figma). */
   async opsKpi() {
-    const base = { archivedAt: null as null };
+    const base = { archivedAt: null as null, AND: [REAL_WORK_ORDER] };
     const [
       active,
       activeCustomers,
@@ -1257,6 +1263,8 @@ export class WorkOrdersService {
     code: string;
     title: string | null;
     category: string | null;
+    jobType: string | null;
+    submissionNumber: string | null;
     status: CrmRecordStatus;
     serviceDate: Date | null;
     scheduledStart: string | null;
@@ -1406,7 +1414,7 @@ export class WorkOrdersService {
       customerName: row.customer.name,
       locationName: row.location?.name ?? '—',
       locationShort: (row.location?.name ?? '—').slice(0, 14),
-      jobType: (row.category ?? row.title ?? '—').toUpperCase(),
+      jobType: woJobType(row),
       jobDateLabel,
       jobDateMeta: daySpan ? `${daySpan} DAYS` : null,
       assignedTech: extra > 0 ? `${lead} +${extra}` : lead,
@@ -2162,8 +2170,9 @@ export class WorkOrdersService {
           ...(!wo.formsCompletedAt && !filed.length ? ['LOGS PENDING'] : []),
         ],
         jobInfo: {
-          jobType: (wo.category ?? wo.title ?? '—').toUpperCase(),
-          subcategory: wo.title ?? '—',
+          jobType: woJobType(wo),
+          // Handoff rows with no title carry the submission number there.
+          subcategory: (wo.title !== wo.submissionNumber && wo.title) || '—',
           start: wo.serviceDate?.toISOString() ?? null,
           end: null,
           contact: contact[0]?.name?.trim() || wo.customer.name,
@@ -2540,7 +2549,7 @@ export class WorkOrdersService {
   }
 
   async formOptions() {
-    const [customers, locations, quotes, employees, trucks] = await Promise.all([
+    const [customers, locations, quotes, employees, trucks, jobTypeRows, appJobTypeRows, pricingRules] = await Promise.all([
       this.prisma.customer.findMany({
         where: { archivedAt: null },
         orderBy: { name: 'asc' },
@@ -2592,15 +2601,35 @@ export class WorkOrdersService {
         select: { assignedTruck: true },
         take: 50,
       }),
+      this.prisma.workOrder.findMany({
+        where: { archivedAt: null, jobType: { not: null } },
+        distinct: ['jobType'],
+        select: { jobType: true },
+      }),
+      // App-made orders keep the job type in category.
+      this.prisma.workOrder.findMany({
+        where: { archivedAt: null, submissionNumber: null, category: { not: null } },
+        distinct: ['category'],
+        select: { category: true },
+      }),
+      this.prisma.pricingRule.findMany({
+        where: { archivedAt: null, status: CrmRecordStatus.ACTIVE },
+        orderBy: [{ serviceItem: 'asc' }],
+        select: { id: true, serviceItem: true, rate: true, unit: true, customerId: true },
+      }),
     ]);
 
     const truckLabels = trucks
       .map((t) => t.assignedTruck)
       .filter(Boolean)
       .map((t) => String(t));
-    if (!truckLabels.some((t) => t.toUpperCase().includes('DHS-1017'))) {
-      truckLabels.unshift('DHS-1017 · AIR TRUCK');
-    }
+    const jobTypes = [
+      ...new Set(
+        [...jobTypeRows.map((r) => r.jobType), ...appJobTypeRows.map((r) => r.category)]
+          .map((v) => v?.trim().toUpperCase())
+          .filter((v): v is string => !!v),
+      ),
+    ].sort();
 
     return {
       data: {
@@ -2621,13 +2650,11 @@ export class WorkOrdersService {
           status: q.status,
           amount: q.amount != null ? Number(q.amount) : null,
         })),
-        technicians: employees.map((e, idx) => ({
+        // No customer/site context here, so training eligibility isn't known: send none.
+        technicians: employees.map((e) => ({
           value: e.id,
           label: shortEmployeeName(e),
           role: e.roleTitle,
-          eligible: idx % 3 !== 1,
-          eligibilityLabel:
-            idx % 3 === 1 ? 'MISSING EXXON TRAINING' : 'ELIGIBLE',
         })),
         trucks: [
           { value: '', label: 'SELECT TRUCK…' },
@@ -2636,71 +2663,16 @@ export class WorkOrdersService {
             label: t.toUpperCase(),
           })),
         ],
-        jobTypes: [
-          { value: 'CONFINED SPACE STANDBY', label: 'CONFINED SPACE STANDBY' },
-          { value: 'SITE SAFETY', label: 'SITE SAFETY' },
-          { value: 'H2S MONITORING', label: 'H2S MONITORING' },
-          { value: 'FALL PROTECTION', label: 'FALL PROTECTION' },
-        ],
-        subcategories: [
-          { value: 'VESSEL ENTRY - H2S', label: 'VESSEL ENTRY - H2S' },
-          { value: 'GENERAL STANDBY', label: 'GENERAL STANDBY' },
-          { value: 'HOLE WATCH', label: 'HOLE WATCH' },
-        ],
-        assetPackages: [
-          { value: 'CONFINED-SPACE KIT', label: 'CONFINED-SPACE KIT' },
-          { value: 'H2S PACKAGE', label: 'H2S PACKAGE' },
-          { value: 'FALL PROTECTION KIT', label: 'FALL PROTECTION KIT' },
-        ],
-        assetItems: [
-          {
-            packageId: 'CONFINED-SPACE KIT',
-            name: 'GAS MONITOR - MX6',
-            status: 'READY',
-            tone: 'success',
-          },
-          {
-            packageId: 'CONFINED-SPACE KIT',
-            name: 'SCBA SET x2',
-            status: 'EXPIRES JUN 14',
-            tone: 'warning',
-          },
-          {
-            packageId: 'CONFINED-SPACE KIT',
-            name: 'TRIPOD & WINCH',
-            status: 'ASSIGNED',
-            tone: 'review',
-          },
-          {
-            packageId: 'H2S PACKAGE',
-            name: 'H2S DETECTOR',
-            status: 'READY',
-            tone: 'success',
-          },
-          {
-            packageId: 'H2S PACKAGE',
-            name: 'ESCAPE PACK x2',
-            status: 'READY',
-            tone: 'success',
-          },
-          {
-            packageId: 'FALL PROTECTION KIT',
-            name: 'HARNESS SET',
-            status: 'READY',
-            tone: 'success',
-          },
-          {
-            packageId: 'FALL PROTECTION KIT',
-            name: 'SRL UNIT',
-            status: 'ASSIGNED',
-            tone: 'review',
-          },
-        ],
-        pricingRules: [
-          { value: 'MSA - $160 / HR', label: 'MSA - $160 / HR' },
-          { value: 'MSA - $180 / HR', label: 'MSA - $180 / HR' },
-          { value: 'SPOT - $200 / HR', label: 'SPOT - $200 / HR' },
-        ],
+        jobTypes: jobTypes.map((v) => ({ value: v, label: v })),
+        // No subcategory or asset-package catalogue exists in the data yet.
+        subcategories: [] as { value: string; label: string }[],
+        assetPackages: [] as { value: string; label: string }[],
+        assetItems: [] as { packageId: string; name: string; status: string; tone: string }[],
+        pricingRules: pricingRules.map((p) => {
+          const label = `${p.serviceItem} - $${Number(p.rate).toLocaleString('en-US')}${p.unit ? ` / ${p.unit}` : ''}`.toUpperCase();
+          return { value: label, label, customerId: p.customerId };
+        }),
+        // Fixed catalogue: the app's three required-form types and their gates.
         requiredForms: [
           {
             id: 'jsa',

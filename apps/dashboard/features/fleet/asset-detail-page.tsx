@@ -349,7 +349,6 @@ function AssetActionModal({
           technician: person.trim(),
           result,
           lastCalAt: when ? new Date(when).toISOString() : new Date().toISOString(),
-          frequencyDays: 90,
           notes: notes.trim() || undefined,
           calType: "FULL CALIBRATION",
         });
