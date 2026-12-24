@@ -98,6 +98,8 @@ function ActionChip({
   label: string;
   tone?: "plan" | "renew";
 }) {
+  // Rows read from the client's rating forms carry no action.
+  if (!label) return null;
   return (
     <span
       className={cn(
@@ -148,7 +150,13 @@ function WidgetCard({
           titleClassName="text-[13px] md:text-[13px]"
         />
       </div>
-      <div className="flex-1 px-4 py-2">{children}</div>
+      <div className="flex-1 px-4 py-2">
+        {React.Children.count(children) === 0 ? (
+          <p className="py-3 font-sans text-[12px] uppercase text-[#71717B]">None on file</p>
+        ) : (
+          children
+        )}
+      </div>
       {footer ? (
         <div className="border-t-[0.5px] border-[#18181B] px-4 py-3">{footer}</div>
       ) : null}

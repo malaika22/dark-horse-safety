@@ -10,7 +10,7 @@ import {
 } from './safety-ops.data';
 import type { PermitRecord } from './permits.data';
 import { handoffAudits, handoffPermits } from './handoff-safety.loader';
-import { registerArray, registerMap, registerObject } from './safety-store';
+import { registerArray, registerMap } from './safety-store';
 import { addDays, dayLabel, isoDate, nextId, required, stamp, today } from './safety-input';
 
 let actions: CorrectiveAction[] = [];
@@ -35,12 +35,6 @@ export function applyLiveSafetyOps(next: {
 let acks: AckRow[] = [];
 const roots: Record<string, RootCause> = {};
 const notes: Record<string, string[]> = {};
-let reportCatalogue: {
-  summary: { catalogue: number; groups: number; delivered: number; due: number; failed: number };
-  groups: Array<{ name: string; rows: Array<{ id: string; name: string; cadence: string; lastRun: string; to: string; status: string }> }>;
-  attention: Array<{ name: string; meta: string; status: string }>;
-  scheduled: Array<{ name: string; meta: string }>;
-} | null = null;
 
 registerArray('corrective-action', () => actions, (rows) => (actions = rows));
 registerArray('permit', () => permits, (rows) => (permits = rows));
@@ -49,18 +43,6 @@ registerArray('toolbox-talk', () => talks, (rows) => (talks = rows));
 registerArray('policy-ack', () => acks, (rows) => (acks = rows), (row) => `${row.policy ?? ''}|${row.name}`);
 registerMap('incident-root-cause', () => roots);
 registerMap('incident-note', () => notes);
-registerObject('report-catalogue', () => reportCatalogue, (value) => (reportCatalogue = value));
-
-const LEGACY_REPORT_IDS: Record<string, string> = {
-  payroll: 'RPT-01',
-  billing: 'RPT-02',
-  'bbs-report': 'RPT-09',
-  trir: 'RPT-10',
-  docs: 'RPT-03',
-  ops: 'RPT-04',
-  hours: 'RPT-06',
-  fleet: 'RPT-07',
-};
 
 /** Sorted unique values for a filter's options, without blanks or the '—' placeholder. */
 function distinct(values: string[]) {
@@ -488,43 +470,6 @@ export class SafetyOpsService {
     return row;
   }
 
-  reports() {
-    if (reportCatalogue) {
-      // Catalogues saved before the rows used report-hub ids link to reports that don't exist.
-      for (const row of reportCatalogue.groups.flatMap((group) => group.rows)) row.id = LEGACY_REPORT_IDS[row.id] ?? row.id;
-      return reportCatalogue;
-    }
-    reportCatalogue = {
-      summary: { catalogue: 8, groups: 3, delivered: 5, due: 2, failed: 1 },
-      groups: [
-        { name: 'PAYROLL & BILLING', rows: [
-          { id: 'RPT-01', name: 'PAYROLL-READY', cadence: 'BI-WEEKLY', lastRun: 'MAY 31', to: 'ADP ENTRY', status: 'DELIVERED' },
-          { id: 'RPT-02', name: 'BILLING RECONCILIATION', cadence: 'WEEKLY', lastRun: 'JUN 10', to: 'FINANCE', status: 'DELIVERED' },
-        ] },
-        { name: 'COMPLIANCE · EXTERNAL SUBMISSION', rows: [
-          { id: 'RPT-09', name: 'SAFETY OBSERVATION (BBS)', cadence: 'MONTHLY', lastRun: 'NEVER', to: 'ISN · VERIFORCE', status: 'DUE JUL 5' },
-          { id: 'RPT-10', name: 'SAFETY STATISTICS · TRIR', cadence: 'QUARTERLY', lastRun: 'NEVER', to: 'ISN · VERIFORCE', status: 'NOT BUILT' },
-          { id: 'RPT-03', name: 'COMPLIANCE DOCUMENTS', cadence: 'MONTHLY', lastRun: 'JUN 13', to: 'INTERNAL', status: 'FAILED' },
-        ] },
-        { name: 'OPERATIONS & PEOPLE', rows: [
-          { id: 'RPT-04', name: 'OPERATIONAL SUMMARY', cadence: 'DAILY', lastRun: 'JUN 13', to: 'LEADERSHIP', status: 'DELIVERED' },
-          { id: 'RPT-06', name: 'EMPLOYEE HOURS', cadence: 'BI-WEEKLY', lastRun: 'MAY 31', to: 'HR', status: 'DELIVERED' },
-          { id: 'RPT-07', name: 'FLEET READINESS', cadence: 'WEEKLY', lastRun: 'JUN 13', to: 'FLEET OPS', status: 'DELIVERED' },
-        ] },
-      ],
-      attention: [
-        { name: 'SAFETY OBSERVATION · JUN', meta: 'NEVER GENERATED · DUE JUL 5 · 22 DAYS', status: 'DUE' },
-        { name: 'COMPLIANCE DOCS · MAY', meta: 'FAILED JUN 13 · SOURCE DATA INCOMPLETE', status: 'FAILED' },
-      ],
-      scheduled: [
-        { name: 'OPERATIONAL SUMMARY · DAILY', meta: 'JUN 14 · 6:00 AM · TO LEADERSHIP' },
-        { name: 'PAYROLL-READY · BI-WEEKLY', meta: 'JUN 15 · 6:00 AM · TO C. RUIZ' },
-        { name: 'BILLING RECONCILIATION · WEEKLY', meta: 'JUN 17 · 6:00 AM · TO FINANCE' },
-      ],
-    };
-    return reportCatalogue;
-  }
-
   permitsList(query: Record<string, string | undefined>) {
     const q = text(query.q);
     const chip = query.chip ?? '';
@@ -681,17 +626,5 @@ export class SafetyOpsService {
       photos: [],
     });
     return this.permit(id);
-  }
-
-  runReport(id: string) {
-    const catalogue = this.reports();
-    for (const group of catalogue.groups) {
-      const row = group.rows.find((item) => item.id === id);
-      if (row) {
-        row.lastRun = dayLabel(today());
-        row.status = 'DELIVERED';
-      }
-    }
-    return catalogue;
   }
 }

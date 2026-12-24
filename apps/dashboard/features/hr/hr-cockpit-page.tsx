@@ -123,6 +123,7 @@ export function HrCockpitPage() {
                 {money(d.gross.total)}{" "}
                 <span className="text-[12px] uppercase text-[#71717B]">
                   {d.gross.hours.toFixed(1)}h · {d.gross.techs} techs
+                  {d.gross.cycleCode ? ` · cycle ${d.gross.cycleCode}${d.gross.source === "PAY_CHECKS" ? " pay checks (no timesheets)" : ""}` : ""}
                 </span>
               </p>
               <SegBar parts={[{ value: d.gross.regular.value, color: GREEN }, { value: d.gross.overtime.value, color: AMBER }, { value: d.gross.pto.value, color: BLUE }]} />
@@ -223,7 +224,7 @@ export function HrCockpitPage() {
             <DashboardPanel className="p-4">
               <Bar label="Billing · 25%" pct={d.bonus.billingPct} color={GREEN} />
               <Bar label="Doc submittal · 25%" pct={d.bonus.docPct} color={AMBER} />
-              <Bar label="BBS submissions" pct={null} color={RED} />
+              <Row label={`BBS submissions · ${d.bonus.bbsCards ?? 0} cards this quarter`} value={d.bonus.bbsLatest ? `Latest ${d.bonus.bbsLatest}` : "—"} />
               <div className="flex items-center justify-between py-1.5">
                 <span className="font-sans text-[12px] uppercase text-[#71717B]">Driving · cleanliness</span>
                 <Pill tone="grey">Manual entry</Pill>

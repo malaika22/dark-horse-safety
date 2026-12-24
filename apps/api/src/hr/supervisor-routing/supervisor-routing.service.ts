@@ -81,10 +81,16 @@ export class SupervisorRoutingService {
   }
 
   async kpi() {
-    const [routes, unassignedMembers, crews, regions] = await Promise.all([
+    // Active staff, as on the Employees page (not every imported person).
+    const staff: Prisma.EmployeeWhereInput = { archivedAt: null, status: 'ACTIVE', NOT: { code: { startsWith: 'EXT-' } } };
+    const [routes, unassignedMembers, supervised, crews, regions] = await Promise.all([
       this.prisma.supervisorRoute.findMany(),
       this.prisma.employee.count({
-        where: { archivedAt: null, supervisorId: null },
+        where: { ...staff, supervisorId: null },
+      }),
+      this.prisma.employee.findMany({
+        where: { ...staff, supervisorId: { not: null } },
+        select: { supervisorId: true },
       }),
       this.prisma.supervisorRoute.findMany({
         where: { crew: { not: null } },
@@ -104,12 +110,14 @@ export class SupervisorRoutingService {
     const unrouted = routes.filter(
       (r) => r.status === SupervisorRouteStatus.UNROUTED,
     ).length;
-    const members = routes.reduce((s, r) => s + r.memberCount, 0);
+    // No routes set up yet: count the supervisors set on employee records instead.
+    const fromRecords = supervisors === 0;
+    const members = fromRecords ? supervised.length : routes.reduce((s, r) => s + r.memberCount, 0);
 
     return {
       data: {
-        supervisors,
-        supervisorsMeta: 'Active this pay cycle',
+        supervisors: fromRecords ? new Set(supervised.map((e) => e.supervisorId)).size : supervisors,
+        supervisorsMeta: fromRecords ? 'Set on employee records' : 'Active this pay cycle',
         crews: crews.length,
         crewsMeta: `${crews.length} active crew${crews.length === 1 ? '' : 's'}`,
         members,

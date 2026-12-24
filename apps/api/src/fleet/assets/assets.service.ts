@@ -61,6 +61,15 @@ function equipmentType(label: string) {
   return value.slice(0, 28);
 }
 
+/** The one asset readiness rule: the Assets list, Asset Readiness and asset detail all read it. */
+export function assetReadiness(input: { calibration: string; failed: boolean; open: boolean; out: boolean }) {
+  const calibration = input.calibration === 'EXPIRED' ? 55 : input.calibration === 'DUE SOON' ? 88 : 100;
+  const inspection = input.failed ? 70 : 100;
+  const repair = input.open ? 80 : 100;
+  const readiness = input.out ? 0 : Math.max(0, calibration + inspection + repair - 200);
+  return { calibration, inspection, repair, readiness };
+}
+
 function isPlace(name: string | null) {
   return Boolean(name && /yard|bay|shop|hq|location|storage/i.test(name));
 }
@@ -256,14 +265,9 @@ export class AssetsService {
     const out = row.status === 'OUT_OF_SERVICE';
     const low = row.exceptions.includes('LOW_STOCK');
     const checked = row.status === 'CHECKED_OUT';
-    let readiness: number | null = 100;
-    if (expired) readiness -= 45;
-    else if (row.calibration === 'DUE SOON') readiness -= 12;
-    if (failed) readiness -= 30;
-    if (open) readiness -= 20;
-    if (out) readiness = 0;
-    if (missing) readiness = null;
-    else readiness = Math.max(0, Math.min(100, readiness));
+    const readiness = missing
+      ? null
+      : assetReadiness({ calibration: row.calibration, failed, open, out }).readiness;
 
     const exceptions: string[] = [];
     if (missing) exceptions.push('MISSING');
@@ -394,7 +398,7 @@ export class AssetsService {
     const stored = await this.readProfile(key);
     // Unknown codes used to render as a healthy, check-out-able asset.
     if (!row && !stored.name) throw new NotFoundException(`Asset ${key} not found`);
-    const [calibration, repair, snap, photos, rawProfile] = await Promise.all([
+    const [calibration, repair, snap, photos, rawProfile, [register]] = await Promise.all([
       this.prisma.fleetCalibration.findFirst({
         where: { assetCode: key, archivedAt: null },
         orderBy: { updatedAt: 'desc' },
@@ -406,6 +410,11 @@ export class AssetsService {
       loadFleetPlaces(this.prisma),
       linkedRecordPhotos(this.prisma, 'dhs_fleet_seed', key),
       this.prisma.fleetAssetProfile.findUnique({ where: { assetCode: key }, select: { profile: true } }),
+      // Client asset register (supplement): last condition the techs recorded for the asset.
+      this.prisma.$queryRaw<Array<{ condition: string | null }>>`
+        SELECT payload->'fields'->>'Last Condition' AS condition FROM "HandoffRecord"
+        WHERE dataset = 'supp_ref_register_asset_register' AND upper(payload->'fields'->>'Asset #') = ${key}
+        LIMIT 1`,
     ]);
     // Handoff history kept in the asset profile: vehicle maintenance reports and the work orders the asset was used on.
     const handoffProfile = (rawProfile?.profile ?? {}) as Record<string, unknown>;
@@ -465,7 +474,7 @@ export class AssetsService {
       unitCost: stored.unitCost,
       preferredVendor: stored.preferredVendor || '',
       lastPurchaseOrder: stored.lastPurchaseOrder || '',
-      condition: stored.condition || 'GOOD',
+      condition: stored.condition || asciiSafe((register?.condition ?? '').trim().toUpperCase()),
       sizeClass: stored.sizeClass || '',
       agent: stored.agent || '',
       clocks: stored.clocks.length
@@ -493,7 +502,7 @@ export class AssetsService {
       readiness: row?.readiness ?? null,
       exists: true,
     };
-    const record = await this.recordFor(key, asset, row?.readiness ?? null);
+    const record = await this.recordFor(key, asset, row);
     return {
       data: {
         asset,
@@ -871,7 +880,7 @@ export class AssetsService {
       calibrationInterval: string;
       clocks: AssetClock[];
     },
-    readiness: number | null,
+    row: FleetAssetRow | undefined,
   ) {
     const [inspections, calibrations, repairs] = await Promise.all([
       this.prisma.fleetInspection.findMany({
@@ -911,18 +920,20 @@ export class AssetsService {
     } catch {
       movements = [];
     }
-    const calibrationScore = asset.calibration === 'EXPIRED' ? 40 : asset.calibration === 'DUE SOON' ? 75 : 100;
-    const inspectionScore = inspections.some((row) => row.result === 'FAILED') ? 45 : 100;
-    const repairScore = asset.repairCode ? 60 : 100;
-    const conditionScore = asset.condition === 'POOR' ? 40 : asset.condition === 'FAIR' ? 70 : asset.condition === 'OUT OF SERVICE' ? 0 : 90;
-    const weighted = Math.round((calibrationScore + inspectionScore + repairScore + conditionScore) / 4);
+    // Same rule and inputs as the Assets list row, so list, readiness page and detail agree.
+    const parts = assetReadiness({
+      calibration: row?.calibration ?? asset.calibration,
+      failed: row ? row.exceptions.includes('FAILED_INSPECTION') : false,
+      open: row ? row.repair === 'OPEN' : Boolean(asset.repairCode),
+      out: row?.status === 'OUT_OF_SERVICE',
+    });
+    const weighted = row ? row.readiness : parts.readiness;
     return {
-      readiness: readiness ?? weighted,
+      readiness: weighted,
       health: [
-        { label: 'Calibration', value: calibrationScore },
-        { label: 'Inspection', value: inspectionScore },
-        { label: 'Repair', value: repairScore },
-        { label: 'Condition', value: conditionScore },
+        { label: 'Calibration', value: parts.calibration },
+        { label: 'Inspection', value: parts.inspection },
+        { label: 'Repair', value: parts.repair },
       ],
       weighted,
       history: [

@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { CrmRecordStatus, Prisma } from '@prisma/client';
+import { accountOwnerWhere } from '../common/rep.util';
 import { CodeGeneratorService } from '../../common/services/code-generator.service';
 import {
   ExportService,
@@ -56,8 +57,8 @@ export class CustomersService {
     if (!query.includeArchived) and.push({ archivedAt: null });
     const status = parseCrmRecordStatus(query.status);
     if (status) and.push({ status });
-    if (query.assignedRepId)
-      and.push({ assignedRepId: query.assignedRepId === 'unassigned' ? null : query.assignedRepId });
+    if (query.assignedRepId === 'unassigned') and.push({ assignedRepId: null, accountOwnerName: null });
+    else if (query.assignedRepId) and.push(accountOwnerWhere(query.assignedRepId));
     if (query.industry) and.push({ industry: containsCi(query.industry) });
     if (query.customerType) and.push({ customerType: containsCi(query.customerType) });
     if (query.msaStatus) {
@@ -228,7 +229,7 @@ export class CustomersService {
           where: { archivedAt: null },
           take: 20,
           orderBy: { createdAt: 'desc' },
-          select: { id: true, code: true, jobDateLabel: true, createdAt: true, amount: true, submittedValue: true, status: true },
+          select: { id: true, code: true, jobDateLabel: true, createdAt: true, amount: true, submittedValue: true, status: true, workOrder: { select: { serviceDate: true } } },
         },
         activities: { take: 20, orderBy: { activityAt: 'desc' } },
       },
@@ -237,7 +238,12 @@ export class CustomersService {
     const openJobs = await this.prisma.workOrder.count({
       where: openWorkOrderWhere({ customerId: id }),
     });
-    return { data: { ...customer, openJobs } };
+    // Imported tickets often have no job date; the linked work order's service date is the job date (not the import date).
+    const salesTickets = customer.salesTickets.map(({ workOrder, ...t }) => ({
+      ...t,
+      jobDateLabel: t.jobDateLabel ?? workOrder?.serviceDate?.toISOString().slice(0, 10) ?? null,
+    }));
+    return { data: { ...customer, salesTickets, openJobs } };
   }
 
   private async assertUniqueName(name: string, excludeId?: string) {

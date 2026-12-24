@@ -1305,13 +1305,12 @@ export function QuotePreviewOverlay({
   const total = Number(amount) || subtotal;
   const previewTitle = `Quote-${quoteNumber.replace(/^Q-?/i, "")} · Preview`;
   const billAddress = formatAddress(billingAddress);
+  // Only real terms: no boilerplate validity text or default "Net 30".
   const termsBody =
-    terms?.trim() && !/^net\s*\d+/i.test(terms.trim())
-      ? terms.trim()
-      : "Quote valid for 30 days from the date above. Prices subject to change after expiry. Work scheduled upon signed acceptance.";
+    terms?.trim() && !/^net\s*\d+/i.test(terms.trim()) ? terms.trim() : null;
   const termsLabel = /^net\s*\d+/i.test(terms?.trim() ?? "")
     ? terms!.trim().toUpperCase()
-    : "Net 30";
+    : "—";
 
   const moneyFmt = (v: string | number | null | undefined) => {
     const n = typeof v === "number" ? v : Number(v);
@@ -1551,12 +1550,16 @@ export function QuotePreviewOverlay({
           </div>
 
           <div className="mt-10 border-t-[0.5px] border-[#27272A] pt-5">
-            <p className="font-sans text-[12px] font-normal uppercase text-[#71717B]">
-              Terms
-            </p>
-            <p className="mt-2.5 max-w-xl font-sans text-[12px] uppercase leading-relaxed text-[#C8C8C8]">
-              {termsBody}
-            </p>
+            {termsBody ? (
+              <>
+                <p className="font-sans text-[12px] font-normal uppercase text-[#71717B]">
+                  Terms
+                </p>
+                <p className="mt-2.5 max-w-xl font-sans text-[12px] uppercase leading-relaxed text-[#C8C8C8]">
+                  {termsBody}
+                </p>
+              </>
+            ) : null}
             <p className="mt-8 font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
               Thank you for the opportunity to serve {customerName ?? "you"}.
             </p>

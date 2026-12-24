@@ -283,7 +283,7 @@ export function AssetEditPage({ code }: { code: string }) {
           <div className="grid gap-3 md:grid-cols-3">
             <Field label="Condition">
               <select className={control} value={draft.condition} onChange={(event) => set("condition", event.target.value)}>
-                {["GOOD", "FAIR", "POOR", "OUT OF SERVICE"].map((item) => <option key={item}>{item}</option>)}
+                {[...new Set([draft.condition, "GOOD", "FAIR", "POOR", "OUT OF SERVICE"])].map((item) => <option key={item} value={item}>{item || "—"}</option>)}
               </select>
             </Field>
             {layout === "SCBA" ? (
@@ -363,7 +363,7 @@ export function AssetEditPage({ code }: { code: string }) {
           <div className="mb-3 grid gap-3 md:grid-cols-3">
             <Field label="Condition">
               <select className={control} value={draft.condition} onChange={(event) => set("condition", event.target.value)}>
-                {["GOOD", "FAIR", "POOR", "OUT OF SERVICE"].map((item) => <option key={item}>{item}</option>)}
+                {[...new Set([draft.condition, "GOOD", "FAIR", "POOR", "OUT OF SERVICE"])].map((item) => <option key={item} value={item}>{item || "—"}</option>)}
               </select>
             </Field>
             <Field label="Size & class *"><input className={control} value={draft.sizeClass} onChange={(event) => set("sizeClass", event.target.value)} /></Field>

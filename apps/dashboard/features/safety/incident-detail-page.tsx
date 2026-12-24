@@ -158,7 +158,7 @@ export function IncidentDetailPage() {
             </DashboardPanel>
           </div>
           <div className="space-y-4">
-            <DashboardPanel className="p-4"><PanelTitle>Investigator</PanelTitle><p className="mt-2 text-sm text-white">{row.investigator}</p><DashboardBadge pill variant="warning">DAY 3</DashboardBadge></DashboardPanel>
+            <DashboardPanel className="p-4"><PanelTitle>Investigator</PanelTitle><p className="mt-2 text-sm text-white">{row.investigator || "—"}</p>{row.open && row.daysOpen ? <DashboardBadge pill variant="warning">{`DAY ${row.daysOpen}`}</DashboardBadge> : null}</DashboardPanel>
             <DashboardPanel className="p-4"><PanelTitle>Root cause analysis</PanelTitle><p className="mt-2 text-sm text-[#E6D7A2]">{detail.rootCauseNote}</p><DashboardToolbarButton className="mt-3" onClick={() => router.push(`/safety/incidents/${row.id}/root-cause`)}>Open analysis</DashboardToolbarButton></DashboardPanel>
           </div>
         </div>
@@ -187,7 +187,7 @@ export function IncidentDetailPage() {
             <DashboardPanel className="space-y-2 p-4"><PanelTitle>Documents · {detail.documents.length}</PanelTitle>{detail.documents.map((item) => <div key={item.name}><p className="text-[12px] uppercase text-[#E4E4E7]">{item.name}</p><p className="text-[12px] uppercase text-[#71717B]">{item.meta}</p></div>)}</DashboardPanel>
           </div>
           <div className="space-y-4">
-            <DashboardPanel className="space-y-2 p-4"><PanelTitle>Equipment involved</PanelTitle>{detail.equipment.map((item) => <div key={item.name} className="flex justify-between"><div><p className="text-[12px] uppercase text-[#E4E4E7]">{item.name}</p><p className="text-[12px] uppercase text-[#71717B]">{item.meta}</p></div><DashboardBadge pill variant={item.badge === "IN SERVICE" ? "success" : "error"}>{item.badge}</DashboardBadge></div>)}</DashboardPanel>
+            <DashboardPanel className="space-y-2 p-4"><PanelTitle>Equipment involved</PanelTitle>{detail.equipment.length === 0 ? <p className="text-[12px] uppercase text-[#71717B]">None recorded on the form</p> : null}{detail.equipment.map((item) => <div key={item.name} className="flex justify-between"><div><p className="text-[12px] uppercase text-[#E4E4E7]">{item.name}</p><p className="text-[12px] uppercase text-[#71717B]">{item.meta}</p></div>{item.badge ? <DashboardBadge pill variant={item.badge === "IN SERVICE" ? "success" : "error"}>{item.badge}</DashboardBadge> : null}</div>)}</DashboardPanel>
             <DashboardPanel className="p-4"><PanelTitle>GPS</PanelTitle><p className="mt-2 text-sm text-white">{detail.gps}</p></DashboardPanel>
           </div>
         </div>

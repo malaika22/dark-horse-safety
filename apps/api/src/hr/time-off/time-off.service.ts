@@ -199,7 +199,8 @@ export class TimeOffService {
       attachments: Array.isArray(row.attachments)
         ? (row.attachments as Array<{ name: string; size?: string }>)
         : [],
-      requestedAt: row.requestedAt.toISOString(),
+      // Imported requests keep the form's request date in requestedLabel; requestedAt is the import day.
+      requestedAt: /^\d{4}-\d{2}-\d{2}$/.test(row.requestedLabel) ? `${row.requestedLabel}T00:00:00.000Z` : row.requestedAt.toISOString(),
       requestedLabel: row.requestedLabel,
       reason: row.reason,
       adminNote: row.adminNote,

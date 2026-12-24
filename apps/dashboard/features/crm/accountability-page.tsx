@@ -144,7 +144,7 @@ function OverviewTab() {
               <th className="w-[230px] py-3 font-normal">
                 <span className="inline-flex items-center gap-2">
                   <button type="button" aria-label="Previous week" onClick={() => setWeek(data.week.previous)} className="text-[#71717B] hover:text-white">‹</button>
-                  Daily ({data.week.label})
+                  Daily ({data.week.label}{data.week.latestData ? " · latest data" : ""})
                   <button type="button" aria-label="Next week" onClick={() => setWeek(data.week.next)} className="text-[#71717B] hover:text-white">›</button>
                 </span>
               </th>

@@ -35,9 +35,52 @@ function clamp(value: number) {
   return Math.max(0, Math.min(100, Math.round(value)));
 }
 
+/** The one truck readiness rule: the Trucks list, truck detail and fleet dashboard all read it. */
+export function truckReadiness(input: {
+  assets: number;
+  calibrations: number;
+  calibExpired: number;
+  inspections: number;
+  inspFailed: number;
+  openRepairs: number;
+  inventoryTracked: number;
+  inventoryShort: number;
+}) {
+  const equipment = clamp(100 - input.inspFailed * 20 - (input.assets ? 0 : 40));
+  const calibration = input.calibrations
+    ? clamp(100 - (input.calibExpired / input.calibrations) * 100)
+    : 100;
+  const inspections = input.inspections
+    ? clamp(100 - (input.inspFailed / input.inspections) * 100)
+    : 100;
+  const repair = clamp(100 - input.openRepairs * 15);
+  const inventory = input.inventoryTracked
+    ? clamp(100 - (input.inventoryShort / input.inventoryTracked) * 100)
+    : 100;
+  const weighted = clamp(
+    equipment * 0.3 + calibration * 0.25 + inspections * 0.2 + repair * 0.15 + inventory * 0.1,
+  );
+  return { equipment, calibration, inspections, repair, inventory, weighted };
+}
+
+/** No due date = interval unknown, so it can't count as expired. */
+function calibrationExpired(row: { status: string; nextDueAt: Date | null }, now: number) {
+  return (
+    row.status === 'OUT_OF_SERVICE' ||
+    (row.nextDueAt != null && (row.status === 'OVERDUE' || row.nextDueAt.getTime() < now))
+  );
+}
+
+type TruckRecord = {
+  label: string;
+  model: string | null;
+  vin: string | null;
+  plate: string | null;
+};
+
 export async function loadFleetPlaces(prisma: PrismaService) {
   await ensureFleetTables(prisma);
-  const [employees, calibrations, inspections, repairs, savedLocations] = await Promise.all([
+  const [employees, calibrations, inspections, repairs, savedLocations, vehicles, profiles] = await Promise.all([
     prisma.employee.findMany({
       where: { archivedAt: null, status: 'ACTIVE', NOT: { code: { startsWith: 'EXT-' } } },
       select: {
@@ -106,7 +149,40 @@ export async function loadFleetPlaces(prisma: PrismaService) {
       where: { archivedAt: null },
       orderBy: { name: 'asc' },
     }),
+    // Client vehicle list (supplement truck_assignments, 18 rows): label, model, year, VIN, plate.
+    prisma.$queryRaw<Array<{ p: Record<string, string | null> }>>`
+      SELECT payload AS p FROM "HandoffRecord" WHERE dataset = 'supp_truck_assignments'`,
+    prisma.$queryRaw<Array<{ name: string; inventory: unknown }>>`
+      SELECT name, inventory FROM "FleetTruckProfile"`.catch(() => []),
   ]);
+  const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+  const vehicleByName = new Map<string, TruckRecord>();
+  for (const { p } of vehicles) {
+    const label = asciiSafe(text(p.vehicle_label || p.asset_number).toUpperCase());
+    if (!label) continue;
+    const model = asciiSafe([text(p.model_year), text(p.model)].filter(Boolean).join(' ').toUpperCase());
+    const plate = text(p.license_plate);
+    vehicleByName.set(label, {
+      label,
+      model: model || null,
+      vin: text(p.vin) || null,
+      // The export fills unknown plates with zeros.
+      plate: plate && !/^0+$/.test(plate) ? asciiSafe(plate.toUpperCase()) : null,
+    });
+  }
+  const inventoryByName = new Map<string, { tracked: number; short: number }>();
+  for (const row of profiles) {
+    const items = Array.isArray(row.inventory)
+      ? (row.inventory as Array<{ qty?: number; minimum?: number }>)
+      : [];
+    inventoryByName.set(asciiSafe(row.name.toUpperCase()), {
+      tracked: items.length,
+      short: items.filter((item) => Number(item.qty) < Number(item.minimum)).length,
+    });
+  }
+  // Base yard: shown only while the client has a single yard (client answer: Andrews HQ is the only yard).
+  const yards = savedLocations.filter((location) => location.type === 'YARD' && location.status !== 'INACTIVE');
+  const baseYard = yards.length === 1 ? asciiSafe(yards[0].name.toUpperCase()) : null;
 
   const names = new Set<string>();
   for (const employee of employees) {
@@ -118,6 +194,8 @@ export async function loadFleetPlaces(prisma: PrismaService) {
     if (truck) names.add(asciiSafe(truck.toUpperCase()));
   }
   for (const location of savedLocations) names.add(asciiSafe(location.name.toUpperCase()));
+  // Every vehicle on the client's list is a truck, even with no crew or assets on it yet.
+  for (const label of vehicleByName.keys()) names.add(label);
 
   const now = Date.now();
   const cards: FleetPlaceCard[] = [...names].sort().map((name) => {
@@ -140,13 +218,7 @@ export async function loadFleetPlaces(prisma: PrismaService) {
     for (const row of [...cals, ...insps, ...openRepairs]) {
       if (row.assetCode) assetIds.add(row.assetCode);
     }
-    // No due date = interval unknown, so it can't count as expired.
-    const calibExpired = cals.filter(
-      (row) =>
-        row.status === 'OUT_OF_SERVICE' ||
-        (row.nextDueAt != null &&
-          (row.status === 'OVERDUE' || row.nextDueAt.getTime() < now)),
-    ).length;
+    const calibExpired = cals.filter((row) => calibrationExpired(row, now)).length;
     const inspFailed = insps.filter((row) => row.result === 'FAILED').length;
     const latest = insps
       .map((row) => row.inspectedAt)
@@ -158,8 +230,19 @@ export async function loadFleetPlaces(prisma: PrismaService) {
     const location = Boolean(saved) || isLocationName(name);
     let readiness: number | null = null;
     let status: CardStatus = 'READY';
+    const vehicle = vehicleByName.get(name);
     if (!location) {
-      readiness = clamp(100 - openRepairs.length * 8 - calibExpired * 6 - inspFailed * 10);
+      const stock = inventoryByName.get(name);
+      readiness = truckReadiness({
+        assets: assetIds.size,
+        calibrations: cals.length,
+        calibExpired,
+        inspections: insps.length,
+        inspFailed,
+        openRepairs: openRepairs.length,
+        inventoryTracked: stock?.tracked ?? 0,
+        inventoryShort: stock?.short ?? 0,
+      }).weighted;
       status =
         inspFailed > 0 || calibExpired > 0 || openRepairs.length > 0 || readiness < 85
           ? 'NEED_REVIEW'
@@ -179,8 +262,8 @@ export async function loadFleetPlaces(prisma: PrismaService) {
       id: slug(name),
       kind: location ? 'LOCATION' : 'TRUCK',
       name,
-      // No unit number exists in the data for trucks.
-      unit: location ? (saved?.type ?? name) : '—',
+      // Trucks have no unit number of their own; the client's vehicle list gives year and model.
+      unit: location ? (saved?.type ?? name) : (vehicle?.model ?? '—'),
       driver: drivers[0] ?? saved?.responsibleName ?? null,
       site: location ? [saved?.city, saved?.state].filter(Boolean).join(', ') || '—' : null,
       readiness,
@@ -194,7 +277,7 @@ export async function loadFleetPlaces(prisma: PrismaService) {
     };
   });
 
-  return { employees, calibrations, inspections, repairs, savedLocations, cards, now };
+  return { employees, calibrations, inspections, repairs, savedLocations, cards, now, vehicleByName, inventoryByName, baseYard };
 }
 
 export async function fleetDetail(prisma: PrismaService, id: string) {
@@ -264,10 +347,7 @@ export async function fleetDetail(prisma: PrismaService, id: string) {
   for (const row of cals) {
     const child = ensure(row.assetCode, row.assetLabel, row.model);
     child.calibrationId = row.id;
-    const expired =
-      row.status === 'OVERDUE' ||
-      row.status === 'OUT_OF_SERVICE' ||
-      (row.nextDueAt && row.nextDueAt.getTime() < snap.now);
+    const expired = calibrationExpired(row, snap.now);
     child.calibration = expired ? 'EXPIRED' : 'CURRENT';
     child.lastCalibration = fmtShortDate(row.lastCalAt);
     child.nextDue = fmtShortDate(row.nextDueAt);
@@ -302,18 +382,19 @@ export async function fleetDetail(prisma: PrismaService, id: string) {
   }
 
   const childList = [...children.values()];
-  const withCal = childList.filter((row) => row.calibration !== 'N/A');
-  const expired = withCal.filter((row) => row.calibration === 'EXPIRED').length;
-  const failed = insps.filter((row) => row.result === 'FAILED').length;
-  const equipment = clamp(100 - failed * 20 - (childList.length ? 0 : 40));
-  const calibration = withCal.length ? clamp(100 - (expired / withCal.length) * 100) : 100;
-  const inspectionScore = insps.length ? clamp(100 - (failed / insps.length) * 100) : 100;
-  const repair = clamp(100 - openRepairs.length * 15);
-  const inventory = 100;
-  const weighted = clamp(
-    equipment * 0.3 + calibration * 0.25 + inspectionScore * 0.2 + repair * 0.15 + inventory * 0.1,
-  );
-  if (card.kind === 'TRUCK') card.readiness = weighted;
+  const expired = card.calibExpired;
+  const stock = snap.inventoryByName.get(card.name);
+  const breakdown = truckReadiness({
+    assets: card.assets,
+    calibrations: cals.length,
+    calibExpired: card.calibExpired,
+    inspections: insps.length,
+    inspFailed: card.inspFailed,
+    openRepairs: openRepairs.length,
+    inventoryTracked: stock?.tracked ?? 0,
+    inventoryShort: stock?.short ?? 0,
+  });
+  const vehicle = card.kind === 'TRUCK' ? snap.vehicleByName.get(card.name) : undefined;
 
   const activity = [...insps]
     .sort((a, b) => (b.inspectedAt?.getTime() ?? 0) - (a.inspectedAt?.getTime() ?? 0))
@@ -356,19 +437,14 @@ export async function fleetDetail(prisma: PrismaService, id: string) {
       index,
       total: peers.length,
       technician: card.driver,
-      baseLocation: card.site,
+      baseLocation: card.site ?? (card.kind === 'TRUCK' ? snap.baseYard : null),
       lastInspection: card.lastAudit,
       openIssues: `${openRepairs.length} REPAIR · ${expired} CALIB`,
-      fleetNo: card.unit,
-      model: null,
-      breakdown: {
-        equipment,
-        calibration,
-        inspections: inspectionScore,
-        repair,
-        inventory,
-        weighted,
-      },
+      fleetNo: vehicle?.label ?? null,
+      model: vehicle?.model ?? null,
+      vin: vehicle?.vin ?? null,
+      plate: vehicle?.plate ?? null,
+      breakdown,
       workOrder: null,
       services,
       activity,

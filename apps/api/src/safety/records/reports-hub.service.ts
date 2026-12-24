@@ -72,6 +72,33 @@ export class ReportsHubService {
     };
   }
 
+  /** Reports overview: the real catalogue grouped by category, with each report's latest run (runs are newest first). */
+  overview() {
+    const latest = (id: string) => runs.find((row) => row.reportId === id);
+    const categories = [...new Set(catalogue.map((row) => row.category))];
+    const failing = catalogue.filter((row) => latest(row.id)?.status === 'FAILED' || row.status === 'DUE THIS CYCLE');
+    return {
+      summary: {
+        catalogue: catalogue.length,
+        groups: categories.length,
+        delivered: runs.filter((row) => row.status === 'READY').length,
+        due: catalogue.filter((row) => row.status === 'DUE THIS CYCLE').length,
+        failed: runs.filter((row) => row.status === 'FAILED').length,
+      },
+      groups: categories.map((name) => ({
+        name,
+        rows: catalogue
+          .filter((row) => row.category === name)
+          .map((row) => ({ id: row.id, name: row.name, cadence: row.cadence, lastRun: row.lastRun, to: row.goesTo, status: latest(row.id)?.status ?? 'NEVER RUN' })),
+      })),
+      attention: failing.map((row) => ({ id: row.id, name: row.name, meta: `LAST RUN ${row.lastRun} · NEXT ${row.nextRun}`, status: latest(row.id)?.status === 'FAILED' ? 'FAILED' : 'DUE' })),
+      scheduled: catalogue
+        .filter((row) => row.nextRun !== '—' && !row.paused)
+        .sort((a, b) => byDay(a.nextRun, b.nextRun, 1))
+        .map((row) => ({ name: `${row.name} · ${row.cadence}`, meta: `${row.nextRun} · TO ${row.goesTo}` })),
+    };
+  }
+
   report(id: string, scope?: string) {
     const hub = catalogue.find((item) => item.id === id);
     const fromHandoff = handoffReportDocument(id, scope);

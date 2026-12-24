@@ -1047,13 +1047,13 @@ export type NetsuiteHandoffItem = {
   workOrderYear?: string | null;
   customerName: string;
   locationLabel?: string | null;
-  locationWell?: string;
+  locationWell?: string | null;
   locationField?: string;
   serviceDate?: string;
   hoursLabel?: string;
   amount: number;
   amountLabel: string;
-  netsuiteIdLabel?: string;
+  netsuiteIdLabel?: string | null;
   approvalStatus?: string | null;
   netsuiteStatus: string;
   netsuiteLabel: string;

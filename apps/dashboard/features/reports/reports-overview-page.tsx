@@ -14,7 +14,7 @@ import { Alert02Icon, Calendar03Icon, CheckmarkCircle02Icon, Clock01Icon, File02
 function tone(status: string): "green" | "amber" | "red" | "grey" {
   if (status === "FAILED" || status === "NOT BUILT") return "red";
   if (status.startsWith("DUE")) return "amber";
-  if (status === "DELIVERED") return "green";
+  if (status === "DELIVERED" || status === "READY") return "green";
   return "grey";
 }
 
@@ -110,6 +110,7 @@ export function ReportsOverviewPage() {
           <section>
             <SectionHead title={`Needs attention · ${data.attention.length} reports`} href="/reports/catalogue" action="Run now" />
             <DashboardPanel className="divide-y-[0.5px] divide-[#27272A]">
+              {data.attention.length === 0 ? <p className="p-4 font-sans text-[12px] uppercase text-[#71717B]">No failed or due reports.</p> : null}
               {data.attention.map((a) => (
                 <div key={a.name} className="flex items-center justify-between gap-3 p-4">
                   <div className="flex min-w-0 items-center gap-3">
@@ -127,6 +128,7 @@ export function ReportsOverviewPage() {
           <section>
             <SectionHead title="Next scheduled runs" href="/reports/runs" action="Scheduled runs" />
             <DashboardPanel className="divide-y-[0.5px] divide-[#27272A]">
+              {data.scheduled.length === 0 ? <p className="p-4 font-sans text-[12px] uppercase text-[#71717B]">No schedules set. Set one from the catalogue.</p> : null}
               {data.scheduled.map((a) => (
                 <div key={a.name} className="flex items-center gap-3 p-4">
                   <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#09090B] text-[#71717B] shadow-[inset_0_0_0_0.5px_#3F3F46]"><Icon icon={Calendar03Icon} /></span>

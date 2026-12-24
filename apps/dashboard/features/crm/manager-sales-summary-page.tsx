@@ -392,10 +392,12 @@ function CompareToggle({
 function DateRangePicker({
   from,
   to,
+  latest,
   onChange,
 }: {
   from: string;
   to: string;
+  latest?: boolean;
   onChange: (from: string, to: string) => void;
 }) {
   const [open, setOpen] = React.useState(false);
@@ -411,6 +413,7 @@ function DateRangePicker({
         aria-expanded={open}
       >
         {formatRangeLabel(from, to)}
+        {latest ? " · Latest data" : ""}
       </DashboardToolbarButton>
       <DashboardMenuPopover
         open={open}
@@ -565,8 +568,9 @@ export function ManagerSalesSummaryPage() {
   const router = useRouter();
   const presets = React.useMemo(() => buildPresets(), []);
   const initial = presets[0]!;
-  const [from, setFrom] = React.useState(initial.from);
-  const [to, setTo] = React.useState(initial.to);
+  // Empty = the server's default range (the last two weeks, or up to the latest data when that is older).
+  const [fromPick, setFrom] = React.useState("");
+  const [toPick, setTo] = React.useState("");
   const [compareAvg, setCompareAvg] = React.useState(false);
   const [search, setSearch] = useUrlSearch();
   const [sortKey, setSortKey] = React.useState<SortKey>("eodPct");
@@ -586,7 +590,10 @@ export function ManagerSalesSummaryPage() {
   const load = React.useCallback(async () => {
     setLoading(true);
     try {
-      const res = await crmApi.managerSalesSummary({ from, to });
+      const res = await crmApi.managerSalesSummary({
+        from: fromPick || undefined,
+        to: toPick || undefined,
+      });
       setData(res.data);
     } catch (err) {
       toastApiError(err);
@@ -594,7 +601,9 @@ export function ManagerSalesSummaryPage() {
     } finally {
       setLoading(false);
     }
-  }, [from, to]);
+  }, [fromPick, toPick]);
+  const from = fromPick || data?.from || initial.from;
+  const to = toPick || data?.to || initial.to;
 
   React.useEffect(() => {
     void load();
@@ -861,6 +870,7 @@ export function ManagerSalesSummaryPage() {
         <DateRangePicker
           from={from}
           to={to}
+          latest={!fromPick && Boolean(data?.latestData)}
           onChange={(nextFrom, nextTo) => {
             setFrom(nextFrom);
             setTo(nextTo);

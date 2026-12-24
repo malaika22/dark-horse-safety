@@ -127,13 +127,13 @@ export function CustomersPage() {
     deleteView,
   } = useCrmSavedViews("CUSTOMERS");
 
-  const { lookups, reps } = useCrmLookups({ includeLocations: false });
+  const { lookups, reps, repFilters } = useCrmLookups({ includeLocations: false });
   const statusOptions = lookupOptions(lookups, "customerStatuses");
   const msaOptions = lookupOptions(lookups, "msaStatuses");
-  // Every customer today has no rep, so "Unassigned" is the one rep value the data holds.
+  // Users, then account owners known only by name (handoff v8.7 reps have no login).
   const repOptions = React.useMemo(
-    () => [{ value: "unassigned", label: "Unassigned" }, ...reps],
-    [reps],
+    () => [{ value: "unassigned", label: "Unassigned" }, ...repFilters],
+    [repFilters],
   );
   const chipOpts = { statuses: statusOptions, msa: msaOptions, reps: repOptions };
 

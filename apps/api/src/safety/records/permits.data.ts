@@ -39,27 +39,27 @@ export type PermitRecord = {
 function permit(row: Partial<PermitRecord> & Pick<PermitRecord, 'id' | 'type' | 'wo' | 'customer' | 'submittedBy' | 'status'>): PermitRecord {
   const technician = row.technician ?? row.submittedBy;
   return {
-    location: 'WOLFCAMP 12-4H',
+    location: '—',
     job: row.type === 'PTW' ? 'HOT WORK' : 'MAINTENANCE',
-    submittedMeta: 'TODAY',
+    submittedMeta: '',
     reviewer: 'UNASSIGNED',
     reviewerMeta: 'IN QUEUE',
-    date: 'JUN 13',
-    dateOn: '2026-06-13',
-    hazards: 3,
+    date: '—',
+    dateOn: '',
+    hazards: 0,
     version: '',
     hardGate: false,
     expiring: false,
     expiry: '',
     active: false,
-    truck: 'TRUCK 11',
-    submittedWhen: 'JUN 13, 2026 · 06:52',
+    truck: '—',
+    submittedWhen: '—',
     overridden: false,
     nonCompliant: false,
     overrideReason: '',
     fields: [
-      { label: row.type === 'PTW' ? 'PERMIT TYPE AND WORK' : 'JOB DESCRIPTION', value: row.job ?? 'FIELD WORK' },
-      { label: 'LOCATION / WELL', value: row.location ?? 'WOLFCAMP 12-4H' },
+      { label: row.type === 'PTW' ? 'PERMIT TYPE AND WORK' : 'JOB DESCRIPTION', value: row.job ?? '—' },
+      { label: 'LOCATION / WELL', value: row.location ?? '—' },
     ],
     sections: [
       {

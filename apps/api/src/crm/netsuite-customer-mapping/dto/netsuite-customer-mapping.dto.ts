@@ -35,10 +35,10 @@ export class NetSuiteCustomerMappingQueryDto extends ListQueryDto {
 }
 
 export class MapNetSuiteCustomerDto {
-  @ApiPropertyOptional({ example: 'NS-0004471' })
+  @ApiPropertyOptional({ example: '1234' })
   @IsString()
-  @Matches(/^NS-\d{7}$/i, {
-    message: 'NetSuite ID must match NS-#######',
+  @Matches(/^(?:\d{1,10}|NS-\d{7})$/i, {
+    message: 'NetSuite ID must be the numeric NetSuite internal ID',
   })
   netsuiteId!: string;
 }

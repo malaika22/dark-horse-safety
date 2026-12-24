@@ -14,7 +14,7 @@ const crypto = require('crypto');
 const { PrismaClient } = require('@prisma/client');
 
 // Bump when a step is added or changed, so it runs once more on a database that already has these steps.
-const STEPS = 'customer_merges,contact_merges,expenses,sales_activity,eod,pay_cycles,purchase_orders,yards,extras,locations,emergency,calibration,invoiced_total,work_orders,time_entry_links,ticket_employees,activity_links,rep_owners';
+const STEPS = 'customer_merges,contact_merges,expenses,sales_activity,eod,pay_cycles,purchase_orders,yards,extras,locations,emergency,calibration,invoiced_total,work_orders,time_entry_links,ticket_employees,activity_links,rep_owners,crm_backfills';
 const SEEDS = path.join(__dirname, '..', 'data', 'handoff', 'seeds');
 
 const readSeed = (name) => JSON.parse(fs.readFileSync(path.join(SEEDS, name), 'utf8'));
@@ -572,6 +572,7 @@ async function main() {
     // work orders' job types.
     for (const [name, step] of [['customer merges', mergeCustomers], ['contact merges', mergeContacts], ['typed tables', loadTyped],
       ['extras', fillExtras], ['sales activity links', linkSalesActivities], ['rep owners', loadRepOwners],
+      ['crm backfills', async (db, counts) => { counts.crm = await require('./v8-steps/crm.cjs').run(db); }],
       ['ticket employees', linkTicketEmployees], ['locations', loadLocations], ['calibration', loadCalibration],
       ['invoiced totals', loadInvoicedTotals], ['work orders', loadWorkOrders], ['time entry links', linkTimeEntries]]) {
       console.log(`Handoff v8: ${name}`);

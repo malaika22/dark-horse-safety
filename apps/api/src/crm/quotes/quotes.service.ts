@@ -17,6 +17,7 @@ import {
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { quoteOwnerWhere } from '../common/rep.util';
+import { splitQuoteContact } from './quote-contact.util';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { WorkOrdersService } from '../work-orders/work-orders.service';
 import {
@@ -358,10 +359,25 @@ export class QuotesService {
     return {
       data: {
         ...quote,
+        sourceContact: quote.contact ? null : await this.sourceContact(quote.quoteNumber),
         currentRevision,
         convertedWorkOrder: quote.workOrders[0] ?? null,
       },
     };
+  }
+
+  /** Handoff quotes have no contact record, only the form's typed contact (supp_customer_quotes, one row per line). */
+  private async sourceContact(quoteNumber: string) {
+    const rows = await this.prisma.$queryRaw<{ contact: string | null; email: string | null }[]>`
+      SELECT payload->'fields'->>'CONTACT NAME & PHONE NUMBER' AS contact, payload->'fields'->>'EMAIL ADDRESS' AS email
+      FROM "HandoffRecord" WHERE dataset = 'supp_customer_quotes' AND payload->>'submission_number' = ${quoteNumber}`;
+    if (!rows.length) return null;
+    const typed = rows.map((r) => splitQuoteContact(r.contact));
+    const name = typed.find((t) => t.name)?.name ?? null;
+    const phone = typed.find((t) => t.phone)?.phone ?? null;
+    const email =
+      rows.map((r) => r.email?.trim()).find((e) => e && e.includes('@')) ?? typed.find((t) => t.email)?.email ?? null;
+    return name || phone || email ? { name, phone, email } : null;
   }
 
   async create(dto: CreateQuoteDto) {

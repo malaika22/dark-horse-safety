@@ -276,13 +276,13 @@ export function ItemRateMappingPage() {
     const value = await askPrompt({
       title: `Map NetSuite Item · ${row.name}`,
       label: "NetSuite Item ID",
-      placeholder: "NS-ITM-01",
+      placeholder: "NetSuite internal ID, e.g. 1234",
       confirmLabel: "Map",
     });
     if (value == null) return;
     const netsuiteItemId = value.trim().toUpperCase();
-    if (!/^NS-ITM-[A-Z0-9-]+$/i.test(netsuiteItemId)) {
-      toastApiError(new Error("NetSuite Item ID must match NS-ITM-##"));
+    if (!/^(?:\d{1,10}|NS-ITM-[A-Z0-9-]+)$/i.test(netsuiteItemId)) {
+      toastApiError(new Error("NetSuite Item ID must be the numeric NetSuite internal ID"));
       return;
     }
     try {

@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { EmployeeStatus, Prisma } from '@prisma/client';
+import { EmployeeStatus, PayCycleStatus, Prisma } from '@prisma/client';
 import {
   containsCi,
   orderByFrom,
@@ -13,6 +13,9 @@ import {
 import { AuthService } from '../../auth/auth.service';
 import { AssetsService } from '../../fleet/assets/assets.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { cycleChecks } from '../payroll-review/cycle-checks';
+import { loadSseForms } from '../training/sse-forms';
+import { today as yardToday, weekStart } from '../../safety/records/safety-input';
 import {
   AddNoteDto,
   AddTrainingDto,
@@ -687,7 +690,7 @@ export class EmployeesService {
     monthStart.setDate(1);
     monthStart.setHours(0, 0, 0, 0);
 
-    const [active, newThisMonth, hoursAgg, pendingEdits, timeOff, trainingFlags] =
+    const [active, newThisMonth, pendingEdits, timeOff, trainingFlags] =
       await this.prisma.$transaction([
         this.prisma.employee.count({
           where: { archivedAt: null, status: EmployeeStatus.ACTIVE, NOT: { code: { startsWith: 'EXT-' } } },
@@ -696,15 +699,10 @@ export class EmployeesService {
           where: {
             archivedAt: null,
             status: EmployeeStatus.ACTIVE,
-            createdAt: { gte: monthStart },
+            // Hired this month (createdAt is the import day, not a hire).
+            hireDate: { gte: monthStart },
             NOT: { code: { startsWith: 'EXT-' } },
           },
-        }),
-        this.prisma.employee.aggregate({
-          where: { archivedAt: null, NOT: { code: { startsWith: 'EXT-' } } },
-          _sum: { hoursThisCycle: true },
-          _avg: { hoursThisCycle: true },
-          _count: true,
         }),
         this.prisma.employee.count({
           where: { archivedAt: null, hasOpenTimeEdit: true },
@@ -721,8 +719,10 @@ export class EmployeesService {
       where: { archivedAt: null, status: EmployeeStatus.NEED_REVIEW },
     });
 
-    const hours = Number(hoursAgg._sum.hoursThisCycle ?? 0);
-    const avg = Number(hoursAgg._avg.hoursThisCycle ?? 0);
+    // Same per-person cycle hours the list rows show.
+    const cycleHours = [...(await this.cycleHours()).values()];
+    const hours = cycleHours.reduce((sum, h) => sum + h, 0);
+    const avg = cycleHours.length ? hours / cycleHours.length : 0;
 
     return {
       data: {
@@ -755,13 +755,112 @@ export class EmployeesService {
       }),
     ]);
 
+    const [hours, bbs] = await Promise.all([this.cycleHours(), this.bbsThisWeek(rows.map((r) => r.displayName ?? ''))]);
     return {
       data: paginate(
-        rows.map((r) => this.mapListRow(r)),
+        rows.map((r) => {
+          const card = bbs.get(r.displayName ?? '');
+          const bbsThisWeek = card?.week ? 'SUBMITTED' : card && r.bbsThisWeek === 'N/A' ? 'NONE' : r.bbsThisWeek;
+          return this.mapListRow({ ...r, hoursThisCycle: new Prisma.Decimal(hours.get(r.id) ?? 0), bbsThisWeek });
+        }),
         total,
         page,
         pageSize,
       ),
+    };
+  }
+
+  /**
+   * Hours per employee id for the current pay cycle (open, else latest): timesheet hours, or that cycle's pay
+   * checks when it has no timesheets (the HR cockpit's rule). Employee.hoursThisCycle holds each person's own
+   * latest check, whatever cycle that was, so it is not used here.
+   */
+  private async cycleHours() {
+    const hours = new Map<string, number>();
+    const cycle =
+      (await this.prisma.payCycle.findFirst({ where: { status: PayCycleStatus.OPEN }, orderBy: { startDate: 'desc' } })) ??
+      (await this.prisma.payCycle.findFirst({ orderBy: { startDate: 'desc' } }));
+    if (!cycle) return hours;
+    const entries = await this.prisma.timeEntry.groupBy({
+      by: ['employeeId'],
+      where: { workDate: { gte: cycle.startDate, lte: cycle.endDate } },
+      _sum: { hours: true },
+    });
+    for (const e of entries) hours.set(e.employeeId, Number(e._sum.hours ?? 0));
+    if (entries.length) return hours;
+    const checks = await cycleChecks(this.prisma, cycle.code);
+    const people = await this.prisma.employee.findMany({
+      where: { archivedAt: null, code: { startsWith: 'PAY-' }, displayName: { in: checks.map((c) => c.employeeName) } },
+      select: { id: true, displayName: true },
+    });
+    const idOf = new Map(people.map((p) => [p.displayName, p.id]));
+    for (const c of checks) {
+      const id = idOf.get(c.employeeName);
+      if (id) hours.set(id, (hours.get(id) ?? 0) + c.regularHours + c.overtimeHours + c.ptoHours);
+    }
+    return hours;
+  }
+
+  /** BBS cards per payroll name: this week (Monday on) and ever. Card names map to payroll names through the person name map. */
+  private async bbsThisWeek(names: string[]) {
+    const wanted = names.filter(Boolean);
+    if (!wanted.length) return new Map<string, { week: number; total: number }>();
+    const rows = await this.prisma.$queryRaw<Array<{ name: string; week: number; total: number }>>`
+      SELECT m.payload->>'employee_key' AS name,
+             COUNT(*) FILTER (WHERE b.payload->>'date' >= ${weekStart(yardToday())})::int AS week,
+             COUNT(*)::int AS total
+      FROM "HandoffRecord" b
+      JOIN "HandoffRecord" m ON m.dataset = 'person_name_map' AND lower(m."recordKey") = lower(b.payload->>'employee_name')
+      WHERE b.dataset = 'bbs' AND m.payload->>'employee_key' = ANY(${wanted})
+      GROUP BY 1`;
+    return new Map(rows.map((r) => [r.name, { week: r.week, total: r.total }]));
+  }
+
+  /** SSE / mentor rating forms the person is on (matched by payroll name), newest first. */
+  async sseForms(id: string) {
+    const employee = await this.prisma.employee.findFirst({ where: { id, archivedAt: null }, select: { displayName: true } });
+    if (!employee) throw new NotFoundException('Employee not found');
+    if (!employee.displayName) return { data: [] };
+    const forms = await loadSseForms(this.prisma, employee.displayName);
+    return {
+      data: forms.map((f) => {
+        const asSse = f.sseKey === employee.displayName;
+        return { id: f.id, date: f.date, role: asSse ? 'SSE' : 'MENTOR', with: asSse ? f.mentor : f.sse, submitter: f.submitter, rating: f.submitter === 'SSE' ? f.mentorRating : f.sseRating };
+      }),
+    };
+  }
+
+  /**
+   * Card expenses carry a rep name, not a person id. They are shown here only when the rep name is exactly this
+   * person's name and no other employee has that name.
+   */
+  async expenses(id: string) {
+    const employee = await this.prisma.employee.findFirst({
+      where: { id, archivedAt: null },
+      select: { firstName: true, lastName: true, displayName: true },
+    });
+    if (!employee) throw new NotFoundException('Employee not found');
+    const names = [...new Set([employee.displayName, `${employee.firstName} ${employee.lastName}`].map((n) => (n ?? '').trim().toUpperCase()).filter(Boolean))];
+    const [clash] = await this.prisma.$queryRaw<Array<{ n: number }>>`
+      SELECT count(*)::int AS n FROM "Employee"
+      WHERE "archivedAt" IS NULL AND id <> ${id}
+        AND (upper(trim("displayName")) = ANY(${names}) OR upper(trim("firstName") || ' ' || trim("lastName")) = ANY(${names}))`;
+    if (clash?.n) return { data: [], total: 0, totalAmount: 0, shared: true };
+    const where: Prisma.ExpenseWhereInput = { archivedAt: null, OR: names.map((n) => ({ repName: { equals: n, mode: 'insensitive' as const } })) };
+    const [rows, agg] = await Promise.all([
+      this.prisma.expense.findMany({
+        where,
+        orderBy: { expenseDate: 'desc' },
+        take: 8,
+        select: { id: true, code: true, expenseDate: true, merchant: true, category: true, amount: true, status: true },
+      }),
+      this.prisma.expense.aggregate({ where, _count: { _all: true }, _sum: { amount: true } }),
+    ]);
+    return {
+      data: rows.map((r) => ({ ...r, expenseDate: r.expenseDate.toISOString().slice(0, 10), amount: Number(r.amount) })),
+      total: agg._count._all,
+      totalAmount: Number(agg._sum.amount ?? 0),
+      shared: false,
     };
   }
 
@@ -814,8 +913,36 @@ export class EmployeesService {
       },
     });
     if (!row) throw new NotFoundException('Employee not found');
-    const otherNames = await this.otherSpellings(row.displayName, [`${row.firstName} ${row.lastName}`, row.displayName ?? '']);
-    return { data: { ...this.mapDetail(row), otherNames } };
+    const [otherNames, records, timeOff] = await Promise.all([
+      this.otherSpellings(row.displayName, [`${row.firstName} ${row.lastName}`, row.displayName ?? '']),
+      this.prisma.trainingRecord.findMany({
+        where: { employeeId: id },
+        orderBy: { completedAt: 'desc' },
+        take: 25,
+        select: { id: true, topic: true, completedAt: true, expiryAt: true, status: true },
+      }),
+      this.prisma.timeOffRequest.findMany({
+        where: { employeeId: id, archivedAt: null },
+        orderBy: { startDate: 'desc' },
+        take: 10,
+        select: { id: true, type: true, status: true, startLabel: true, endLabel: true, dayCount: true },
+      }),
+    ]);
+    const detail = this.mapDetail(row);
+    // The JSON columns are only filled by app edits; imported people have their training rows and truck instead.
+    if (!detail.trainingCerts.length) {
+      detail.trainingCerts = records.map((r) => ({
+        id: r.id,
+        name: r.topic,
+        subtitle: r.completedAt ? `Completed ${r.completedAt.toISOString().slice(0, 10)}` : null,
+        expiresAt: r.expiryAt?.toISOString().slice(0, 10) ?? null,
+        status: r.status,
+      }));
+    }
+    if (!detail.equipment.length && row.assignedTruck) {
+      detail.equipment = [{ id: 'eq-truck', label: 'Assigned Truck', value: row.assignedTruck.toUpperCase(), action: 'VIEW TRUCK', href: '/fleet/assets' }];
+    }
+    return { data: { ...detail, otherNames, timeOff } };
   }
 
   private async nextCode() {

@@ -108,7 +108,7 @@ export const crmApi = {
       `/crm/contacts/${id}/quotes`,
     ),
   getContactWorkOrders: (id: string) =>
-    api.get<ApiData<{ items: CrmWorkOrder[]; total: number }>>(
+    api.get<ApiData<{ items: CrmWorkOrder[]; total: number; lifetimeValue?: number | null }>>(
       `/crm/contacts/${id}/work-orders`,
     ),
   createContact: (body: Record<string, unknown>) =>
@@ -1320,6 +1320,7 @@ export const crmApi = {
         }[]
       >
     >(`/crm/lookups/locations${q({ q: search, customerId })}`),
+  lookupRepNames: () => api.get<ApiData<string[]>>("/crm/lookups/rep-names"),
   lookupReps: () =>
     api.get<
       ApiData<{
@@ -1993,6 +1994,8 @@ export type CrmQuote = {
   owner?: CrmUserRef | null;
   /** A rep with no login (handoff v8.7); owner wins when set. */
   ownerName?: string | null;
+  /** Handoff quotes: the contact typed on the quote form, when there is no contact record. */
+  sourceContact?: { name: string | null; phone: string | null; email: string | null } | null;
   lineItems?: {
     id: string;
     item: string;
@@ -2503,6 +2506,8 @@ export type CrmDashboardOverview = {
 export type CrmManagerSalesSummary = {
   from: string;
   to: string;
+  /** No range was asked for and the data ends before the last two weeks: the range ends on the latest data day. */
+  latestData?: boolean;
   repCount: number;
   kpis: {
     activities: number;
@@ -2551,6 +2556,9 @@ export type CrmManagerSalesSummary = {
 export type CrmRepDashboard = {
   from: string;
   to: string;
+  latestData?: boolean;
+  /** "team": the signed-in user has no rep data, so the KPI cards are team totals. */
+  scope?: "rep" | "team";
   me: { id: string; name: string };
   rank: number | null;
   kpis: {
@@ -2563,6 +2571,7 @@ export type CrmRepDashboard = {
     winRate: number;
     eodStatus: string;
     eodSubmittedAt: string | null;
+    eodInRange?: number;
     tasksToday: number;
     overdue: number;
   };
@@ -2670,7 +2679,7 @@ export type AccountabilityAttention = {
 };
 
 export type AccountabilityOverview = {
-  week: { days: string[]; label: string; previous: string; next: string };
+  week: { days: string[]; label: string; previous: string; next: string; latestData?: boolean };
   month: string;
   reps: Array<{
     id: string;

@@ -35,6 +35,12 @@ function titleCaseStatus(status: string) {
     .join(" ");
 }
 
+/** Handoff sales calls have no outcome, only the 1–5 "potential opportunity" score, which the loader put in outcome. */
+export function activityOutcomeLabel(outcome?: string | null) {
+  const v = outcome?.trim() ?? "";
+  return /^[1-5]$/.test(v) ? `Potential ${v}/5` : v;
+}
+
 function statusBadge(status: string): {
   label: string;
   variant: DashboardBadgeVariant;
@@ -539,9 +545,11 @@ export function mapSalesActivityRow(a: CrmSalesActivity): SalesActivityRow {
     contact: a.contact?.fullName ?? "—",
     rep: a.rep ? userName(a.rep) : a.repName || "—",
     subject: a.subject ?? "—",
-    outcome: a.outcome
-      ? statusBadge(a.outcome.replace(/\s+/g, "_").toUpperCase())
-      : { label: "—", variant: "neutral" },
+    outcome: !a.outcome
+      ? { label: "—", variant: "neutral" }
+      : /^[1-5]$/.test(a.outcome.trim())
+        ? { label: activityOutcomeLabel(a.outcome), variant: "neutral" }
+        : statusBadge(a.outcome.replace(/\s+/g, "_").toUpperCase()),
     followUp: followUpStatus,
     followUpAt: a.followUpAt ?? null,
     status: followUpStatus,

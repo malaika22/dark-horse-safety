@@ -205,8 +205,8 @@ export function MainDashboardPage() {
           <StatCard
             title="Unbilled"
             icon={InvoiceIcon}
-            value={ops ? money(ops.unbilled.value) : "—"}
-            meta={ops ? `${ops.unbilled.unbilledHours.toFixed(1)}h • ${ops.unbilled.unbilledPct}% of worked${ops.unbilled.valueIsEstimate ? " (est.)" : ""}` : undefined}
+            value={ops && ops.unbilled.workedHours > 0 ? money(ops.unbilled.value) : "—"}
+            meta={ops ? (ops.unbilled.workedHours > 0 ? `${ops.unbilled.unbilledHours.toFixed(1)}h • ${ops.unbilled.unbilledPct}% of worked${ops.unbilled.valueIsEstimate ? " (est.)" : ""}` : "No timesheet hours this cycle") : undefined}
           />
           <StatCard
             title="Approved billing"
@@ -218,7 +218,7 @@ export function MainDashboardPage() {
             title="Gross payroll"
             icon={Wallet01Icon}
             value={hr ? money(hr.gross.total) : "—"}
-            meta={hr ? `${hr.gross.hours.toFixed(1)}h • ${hr.gross.techs} techs` : undefined}
+            meta={hr ? `${hr.gross.hours.toFixed(1)}h • ${hr.gross.techs} techs${hr.gross.cycleCode ? ` • cycle ${hr.gross.cycleCode}${hr.gross.source === "PAY_CHECKS" ? " pay checks" : ""}` : ""}` : undefined}
           />
           <StatCard
             title="Open pipeline"

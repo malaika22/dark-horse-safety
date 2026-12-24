@@ -20,7 +20,8 @@ import {
 type MatchStatus = 'MATCHED' | 'PENDING' | 'UNMATCHED' | 'FAILED';
 type SyncStatus = 'SYNCED' | 'PENDING' | 'UNMATCHED' | 'FAILED';
 
-const NS_ITEM_RE = /^NS-ITM-[A-Z0-9-]+$/i;
+// NetSuite internal IDs are numeric (item_catalog / Items918); NS-ITM-## is the older placeholder form.
+const NS_ITEM_RE = /^(?:\d{1,10}|NS-ITM-[A-Z0-9-]+)$/i;
 
 function notFailedResult(): Prisma.NetSuiteItemMappingWhereInput {
   return {
@@ -318,7 +319,7 @@ export class NetSuiteItemMappingService {
 
     const netsuiteItemId = dto.netsuiteItemId.trim().toUpperCase();
     if (!NS_ITEM_RE.test(netsuiteItemId)) {
-      throw new BadRequestException('NetSuite Item ID must match NS-ITM-##');
+      throw new BadRequestException('NetSuite Item ID must be the numeric NetSuite internal ID');
     }
 
     const clash = await this.prisma.netSuiteItemMapping.findFirst({
@@ -390,56 +391,19 @@ export class NetSuiteItemMappingService {
     return { data: this.mapRow(updated) };
   }
 
-  private async nextItemId(): Promise<string> {
-    const rows = await this.prisma.netSuiteItemMapping.findMany({
-      where: { netsuiteItemId: { startsWith: 'NS-ITM-' } },
-      select: { netsuiteItemId: true },
-    });
-    const dir = await this.prisma.$queryRaw<{ netsuiteItemId: string }[]>`
-      SELECT "netsuiteItemId" FROM "NetSuiteItemDirectory"
-    `;
-    let max = 0;
-    for (const row of [...rows, ...dir]) {
-      const n = Number(
-        String(row.netsuiteItemId ?? '')
-          .replace(/^NS-ITM-/i, '')
-          .replace(/\D/g, ''),
-      );
-      if (Number.isFinite(n) && n > max) max = n;
-    }
-    return `NS-ITM-${String(max + 1).padStart(2, '0')}`;
-  }
-
+  /** No NetSuite connection: an item ID made up here would not exist in NetSuite. Create it there, then map it. */
   async createInNetSuite(id: string) {
     const existing = await this.prisma.netSuiteItemMapping.findFirst({
       where: { id, archivedAt: null },
+      select: { netsuiteItemId: true },
     });
     if (!existing) throw new NotFoundException('Item not found');
     if (existing.netsuiteItemId?.trim()) {
       throw new BadRequestException('Item is already mapped to NetSuite');
     }
-
-    const netsuiteItemId = await this.nextItemId();
-    await this.ensureDirectory({
-      netsuiteItemId,
-      name: existing.name,
-      category: existing.category,
-    });
-
-    const updated = await this.prisma.netSuiteItemMapping.update({
-      where: { id },
-      data: {
-        netsuiteItemId,
-        lastSyncAt: null,
-        lastResult: null,
-        syncError: null,
-        autoSync: true,
-        health: 'HEALTHY',
-        direction: existing.direction || 'OUTBOUND',
-      },
-      select: this.itemSelect(),
-    });
-    return { data: this.mapRow(updated) };
+    throw new BadRequestException(
+      'NetSuite is not connected: create the item in NetSuite, then map its internal ID here',
+    );
   }
 
   async syncNow(ids?: string[]) {

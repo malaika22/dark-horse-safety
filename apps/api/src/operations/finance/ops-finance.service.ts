@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { filedForms } from '../common/filed-forms';
 
 function money(n: Prisma.Decimal | number | null | undefined) {
   const v = n == null ? 0 : Number(n);
@@ -140,7 +141,7 @@ export class OpsFinanceService implements OnModuleInit {
       // No ticket rate = the dollar value of an hours gap is unknown.
       const rate = money(t.submittedRate);
       const issueValue = Math.round(Math.abs(delta) * rate * 100) / 100;
-      const recon = (t.reconciliation ?? 'MATCHED').toUpperCase();
+      const recon = (t.reconciliation ?? 'NOT_RECONCILED').toUpperCase();
       const tech = techLabel(t.employee);
       const ns =
         recon === 'UNDER_BILLED' || recon === 'OVER_BILLED'
@@ -173,7 +174,7 @@ export class OpsFinanceService implements OnModuleInit {
         amountLabel: moneyLabel(amt),
         issueLabel: t.issueLabel ?? (rate ? moneyLabel(issueValue) : '—'),
         approvalStatus: t.approvalStatus,
-        jobDateLabel: t.jobDateLabel,
+        jobDateLabel: t.jobDateLabel ?? t.workOrder?.serviceDate?.toISOString().slice(0, 10) ?? null,
         stMissing: !t.code || recon === 'MISSING_TIME' || recon === 'NOT_BILL',
       };
     });
@@ -290,12 +291,13 @@ export class OpsFinanceService implements OnModuleInit {
       ? `${t.employee.firstName?.[0] ?? ''}. ${(t.employee.lastName ?? '').toUpperCase()}`
       : '—';
     const jobDate = t.jobDateLabel ?? t.workOrder?.serviceDate?.toISOString().slice(0, 10) ?? '—';
-    const recon = (t.reconciliation ?? 'UNDER_BILLED').toUpperCase();
+    // Under-billed only when the ticket's reconciliation says so; most imported tickets have none yet.
+    const recon = (t.reconciliation ?? 'NOT_RECONCILED').toUpperCase();
     const location =
       t.locationLabel ??
       t.workOrder?.location?.name ??
       packet.summary?.location ??
-      'SITE';
+      '—';
 
     const exceptions = await this.prisma.salesTicket.findMany({
       where: {
@@ -316,7 +318,13 @@ export class OpsFinanceService implements OnModuleInit {
 
     const techTime = Array.isArray(packet.techTime) ? packet.techTime : [];
 
-    const compliance = Array.isArray(packet.complianceDocs) ? packet.complianceDocs : [];
+    // Imported tickets carry no packet docs: use the forms filed on the work order (as the WO page lists them).
+    const compliance =
+      Array.isArray(packet.complianceDocs) && packet.complianceDocs.length
+        ? packet.complianceDocs
+        : t.workOrder
+          ? await filedForms(this.prisma, t.workOrder.id, t.workOrder.code)
+          : [];
 
     const submittedCount = compliance.filter(
       (d: any) => String(d.status).toUpperCase() === 'SUBMITTED',
@@ -362,7 +370,7 @@ export class OpsFinanceService implements OnModuleInit {
           reason:
             packet.netsuiteCorrection?.reason ??
             `${t.code} BILLED ${billed.toFixed(1)} H AGAINST ${worked.toFixed(1)} H WORKED. REVIEW THE ${Math.abs(delta).toFixed(1)} H / ${moneyLabel(unbilled)} VARIANCE.`,
-          reference: packet.netsuiteCorrection?.reference ?? 'NS-CORR-',
+          reference: packet.netsuiteCorrection?.reference ?? '—',
         },
         comparison: {
           deltaLabel: `Δ ${delta >= 0 ? '+' : ''}${delta.toFixed(1)} H`,
@@ -932,7 +940,7 @@ export class OpsFinanceService implements OnModuleInit {
       orderBy: { updatedAt: 'desc' },
       include: {
         customer: { select: { name: true } },
-        workOrder: { select: { id: true, code: true, serviceDate: true } },
+        workOrder: { select: { id: true, code: true, serviceDate: true, location: { select: { name: true } } } },
       },
     });
 
@@ -962,7 +970,7 @@ export class OpsFinanceService implements OnModuleInit {
             : ns.includes('CORRECT')
               ? 'CORRECT'
               : 'PENDING';
-      const loc = (t.locationLabel ?? 'SITE').toString();
+      const loc = t.locationLabel ?? t.workOrder?.location?.name ?? '';
       const locParts = loc.split(/[\/·-]/).map((s) => s.trim()).filter(Boolean);
 
       return {
@@ -973,9 +981,9 @@ export class OpsFinanceService implements OnModuleInit {
         workOrderYear: woYear(t.workOrder?.serviceDate),
         customerName: t.customer.name,
         locationLabel: t.locationLabel,
-        locationWell: locParts[0] ?? loc,
+        locationWell: locParts[0] ?? (loc || null),
         locationField: locParts[1] ?? '',
-        serviceDate: t.jobDateLabel ?? '—',
+        serviceDate: t.jobDateLabel ?? t.workOrder?.serviceDate?.toISOString().slice(0, 10) ?? '—',
         hoursLabel: `${hours(t.billedHours ?? t.submittedHours).toFixed(1)}${
           hours(t.deltaHours)
             ? ` (${hours(t.deltaHours) >= 0 ? '+' : ''}${hours(t.deltaHours).toFixed(1)})`
@@ -983,7 +991,8 @@ export class OpsFinanceService implements OnModuleInit {
         }`,
         amount,
         amountLabel: moneyLabel(amount),
-        netsuiteIdLabel: moneyLabel(amount),
+        // No NetSuite transaction id is stored for tickets yet (nothing exported).
+        netsuiteIdLabel: null,
         approvalStatus: t.approvalStatus,
         netsuiteStatus: ns,
         netsuiteLabel: ns

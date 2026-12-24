@@ -162,7 +162,7 @@ export class CalibrationService {
         _count: { _all: true },
       }),
       this.prisma.fleetCalibration.findFirst({
-        where: { archivedAt: null, status: { in: ['DUE_SOON', 'CURRENT'] } },
+        where: { archivedAt: null, status: { in: ['DUE_SOON', 'CURRENT'] }, nextDueAt: { not: null } },
         orderBy: { nextDueAt: 'asc' },
         select: { assetCode: true, nextDueAt: true },
       }),
@@ -279,11 +279,17 @@ export class CalibrationService {
   }
 
   private async findRow(id: string) {
+    // Asset pages link by asset code (DHS-...), the calibration list by CAL- code.
     const row = await this.prisma.fleetCalibration.findFirst({
       where: {
         archivedAt: null,
-        OR: [{ id }, { code: { equals: id, mode: 'insensitive' } }],
+        OR: [
+          { id },
+          { code: { equals: id, mode: 'insensitive' } },
+          { assetCode: { equals: id, mode: 'insensitive' } },
+        ],
       },
+      orderBy: { updatedAt: 'desc' },
     });
     if (!row) throw new NotFoundException('Calibration not found');
     return row;

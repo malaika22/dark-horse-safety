@@ -314,8 +314,9 @@ function Panel({
 export function CrmRepDashboardPage() {
   const router = useRouter();
   const presets = React.useMemo(() => buildPresets(), []);
-  const [from, setFrom] = React.useState(presets[0]!.from);
-  const [to, setTo] = React.useState(presets[0]!.to);
+  // Empty = the server's default range (the last two weeks, or up to the latest data when that is older).
+  const [from, setFrom] = React.useState("");
+  const [to, setTo] = React.useState("");
   const [rangeOpen, setRangeOpen] = React.useState(false);
   const rangeRef = React.useRef<HTMLButtonElement>(null);
   const [data, setData] = React.useState<CrmRepDashboard | null>(null);
@@ -331,7 +332,11 @@ export function CrmRepDashboardPage() {
       setLoading(true);
       setError(null);
       try {
-        const res = await crmApi.repDashboard({ from, to, rep });
+        const res = await crmApi.repDashboard({
+          from: from || undefined,
+          to: to || undefined,
+          rep,
+        });
         if (!cancelled) setData(res.data);
       } catch (err) {
         toastApiError(err);
@@ -378,6 +383,8 @@ export function CrmRepDashboardPage() {
     .toLocaleDateString("en-US", { month: "short", day: "numeric" })
     .toUpperCase();
   const pipelinePct = data.kpis.pipelinePct ?? 0;
+  const team = data.scope === "team";
+  const my = team ? "Team" : "My";
   const expenses = data.expenses ?? {
     submittedThisCycle: 0,
     pendingApproval: 0,
@@ -388,7 +395,7 @@ export function CrmRepDashboardPage() {
     <div className="space-y-5 overflow-x-hidden bg-shell p-5">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <KpiCard
-          title="My Pipeline"
+          title={`${my} Pipeline`}
           value={formatPipeline(data.kpis.pipeline)}
           meta={
             <span>
@@ -401,35 +408,44 @@ export function CrmRepDashboardPage() {
           progressColor="#E8C47C"
         />
         <KpiCard
-          title="My Quotes Sent"
+          title={`${my} Quotes Sent`}
           value={String(data.kpis.quotesSent)}
           meta="This Period"
           icon={<DocIcon />}
         />
         <KpiCard
-          title="My Win Rate (Quotes)"
+          title={`${my} Win Rate (Quotes)`}
           value={`${data.kpis.winRate}%`}
           meta={`${data.kpis.quotesWon ?? 0} Won / ${data.kpis.quotesClosed ?? 0} Closed`}
           icon={<ChartIcon />}
         />
+        {team ? (
+          <KpiCard
+            title="Team Eod Reports"
+            value={String(data.kpis.eodInRange ?? 0)}
+            meta="This Period"
+            icon={<CheckDocIcon />}
+          />
+        ) : (
+          <KpiCard
+            title="My Eod Status"
+            value={data.kpis.eodStatus}
+            meta={
+              data.kpis.eodSubmittedAt
+                ? `Submitted ${formatClock(data.kpis.eodSubmittedAt)}`
+                : "Not submitted"
+            }
+            icon={<CheckDocIcon />}
+          />
+        )}
         <KpiCard
-          title="My Eod Status"
-          value={data.kpis.eodStatus}
-          meta={
-            data.kpis.eodSubmittedAt
-              ? `Submitted ${formatClock(data.kpis.eodSubmittedAt)}`
-              : "Not submitted"
-          }
-          icon={<CheckDocIcon />}
-        />
-        <KpiCard
-          title="My Tasks Today"
+          title={`${my} Tasks Today`}
           value={String(data.kpis.tasksToday)}
           meta="Due Today"
           icon={<ListIcon />}
         />
         <KpiCard
-          title="My Overdue"
+          title={`${my} Overdue`}
           value={String(data.kpis.overdue)}
           meta="Past Due"
           icon={<LightningIcon />}
@@ -443,7 +459,10 @@ export function CrmRepDashboardPage() {
           onClick={() => setRangeOpen((v) => !v)}
           className="inline-flex h-9 max-w-full items-center gap-2 truncate rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#27272A]"
         >
-          <span className="min-w-0 truncate">{formatRangeLabel(from, to)}</span>
+          <span className="min-w-0 truncate">
+            {formatRangeLabel(data.from, data.to)}
+            {data.latestData ? " · Latest data" : ""}
+          </span>
           <ChevronDown />
         </button>
         <DashboardMenuPopover
@@ -458,6 +477,11 @@ export function CrmRepDashboardPage() {
           className="min-w-[180px]"
         />
       </div>
+      {team ? (
+        <p className="font-sans text-[12px] uppercase text-[#71717B]">
+          You have no rep activity — showing team totals.
+        </p>
+      ) : null}
 
       <Panel
         title={
@@ -575,7 +599,7 @@ export function CrmRepDashboardPage() {
         <Panel
           title={
             <span>
-              My Tasks
+              {my} Tasks
               <span className="text-[#71717B]">
                 {" "}
                 — {data.kpis.tasksToday} Today — {data.kpis.overdue} Overdue
@@ -648,7 +672,7 @@ export function CrmRepDashboardPage() {
         <Panel
           title={
             <span>
-              My Calendar
+              {my} Calendar
               <span className="text-[#71717B]"> — Today — {todayLabel}</span>
             </span>
           }
@@ -693,7 +717,7 @@ export function CrmRepDashboardPage() {
           </div>
         </Panel>
 
-        <Panel title="My Expenses">
+        <Panel title={`${my} Expenses`}>
           <div className="divide-y divide-[#27272A] px-4 sm:px-5">
             {[
               {
@@ -728,7 +752,7 @@ export function CrmRepDashboardPage() {
       <Panel
         title={
           <span>
-            My Accounts
+            {my} Accounts
             <span className="text-[#71717B]">
               {" "}
               — {data.accounts.length} Accounts Assigned To You

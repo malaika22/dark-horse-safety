@@ -62,7 +62,7 @@ export function handoffIncidents(): IncidentRecord[] {
       type: String(row.type || 'INCIDENT'),
       date: monthLabel(row.date),
       severity: row.hospitalized ? 'HIGH' : 'MEDIUM',
-      investigator: shortName(row.investigator || row.employee),
+      investigator: row.investigator ? shortName(row.investigator) : '—',
       rootCause: String(row.rootCause || '—'),
       action: String(row.corrective || '—'),
       status: 'RECORDED',

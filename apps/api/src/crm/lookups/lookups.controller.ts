@@ -30,6 +30,12 @@ export class LookupsController {
     return this.lookups.reps();
   }
 
+  @Get('rep-names')
+  @ApiOperation({ summary: 'Names of reps with no login (handoff v8.7), for rep filters' })
+  repNames() {
+    return this.lookups.repNames();
+  }
+
   @Get('locations')
   @ApiOperation({ summary: 'Location autocomplete' })
   locations(

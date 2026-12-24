@@ -36,7 +36,7 @@ import {
   type CrmSalesActivitySummary,
   type CrmTask,
 } from "@/lib/crm-api";
-import { mapSalesActivityRow } from "@/lib/crm-mappers";
+import { activityOutcomeLabel, mapSalesActivityRow } from "@/lib/crm-mappers";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { kpiCellsFromApi } from "@/lib/crm-ui";
 import { useCrmList } from "@/lib/use-crm-list";
@@ -473,7 +473,7 @@ export function SalesActivityPage() {
     deleteView,
   } = useCrmSavedViews("SALES_ACTIVITIES");
 
-  const { lookups, reps, customers, reloadEntities } = useCrmLookups({
+  const { lookups, reps, repFilters, customers, reloadEntities } = useCrmLookups({
     includeLocations: false,
   });
   const [locationOptions, setLocationOptions] = React.useState<
@@ -515,7 +515,7 @@ export function SalesActivityPage() {
       filtersApplied
         ? chipsFromFilters(appliedFilters, {
             types: typeOptions,
-            reps,
+            reps: repFilters,
             customers,
             locations: locationOptions,
             outcomes: outcomeOptions,
@@ -525,7 +525,7 @@ export function SalesActivityPage() {
     [
       appliedFilters,
       filtersApplied,
-      reps,
+      repFilters,
       typeOptions,
       customers,
       locationOptions,
@@ -1311,7 +1311,7 @@ export function SalesActivityPage() {
                       <p
                         className={`font-sans text-[12px] uppercase ${tone.label}`}
                       >
-                        {o.label}
+                        {activityOutcomeLabel(o.label)}
                       </p>
                       <p className="mt-2 font-sans text-[18px] font-normal uppercase text-[#E4E4E7] md:text-[20px]">
                         {o.count} · {o.percent}%
@@ -1430,7 +1430,7 @@ export function SalesActivityPage() {
           setFiltersApplied(false);
         }}
         typeOptions={typeOptions}
-        repOptions={reps}
+        repOptions={repFilters}
         customerOptions={customers}
         locationOptions={locationOptions}
         outcomeOptions={outcomeOptions}

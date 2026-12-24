@@ -13,6 +13,7 @@ import {
   DashboardToolbarButton,
 } from "@dark-horse-safety/ui";
 import { crmApi, type CrmSalesActivity, type CrmTask } from "@/lib/crm-api";
+import { activityOutcomeLabel } from "@/lib/crm-mappers";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { CrmDetailStateGate } from "@/features/crm/crm-states";
 import {
@@ -611,7 +612,7 @@ export function SalesActivityDetailPage({ activityId }: { activityId: string }) 
                       variant={outcomeVariant(detail.outcome)}
                       pill
                     >
-                      {detail.outcome}
+                      {activityOutcomeLabel(detail.outcome)}
                     </DashboardBadge>
                   ) : (
                     "—"

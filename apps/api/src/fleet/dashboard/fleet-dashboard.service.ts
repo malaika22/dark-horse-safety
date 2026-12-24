@@ -205,6 +205,7 @@ export class FleetDashboardService {
       },
     ];
 
+    const repairInfo = await this.repairs.infoFor(openRepairs.slice(0, 5));
     const openRepairItems = openRepairs.slice(0, 5).map((r) => ({
       id: r.id,
       code: r.code,
@@ -212,9 +213,10 @@ export class FleetDashboardService {
       truck: r.parentTruck ?? '—',
       ageLabel: ageLabel(r.reportedAt),
       priority: r.priority,
-      priorityLabel: r.priority.replace(/_/g, ' '),
-      priorityTone:
-        r.priority === 'URGENT' || r.priority === 'HIGH'
+      priorityLabel: repairInfo.get(r.id)?.priorityUnset ? '—' : r.priority.replace(/_/g, ' '),
+      priorityTone: repairInfo.get(r.id)?.priorityUnset
+        ? 'info'
+        : r.priority === 'URGENT' || r.priority === 'HIGH'
           ? 'error'
           : r.priority === 'MEDIUM'
             ? 'warning'
@@ -375,7 +377,7 @@ export class FleetDashboardService {
     const in14 = new Date(now.getTime() + 14 * DAY);
     const in30 = new Date(now.getTime() + 30 * DAY);
 
-    const [catalog, crew, calibrations, unaccounted, truckInspections] = await Promise.all([
+    const [catalog, crew, calibrations, unaccounted, truckInspections, places] = await Promise.all([
       this.assets.catalog(),
       this.prisma.employee.findMany({
         where: { archivedAt: null, status: 'ACTIVE', assignedTruck: { not: null } },
@@ -383,7 +385,7 @@ export class FleetDashboardService {
       }),
       this.prisma.fleetCalibration.findMany({
         where: { archivedAt: null },
-        select: { assetCode: true, nextDueAt: true },
+        select: { assetCode: true, nextDueAt: true, status: true },
       }),
       this.prisma.unaccountedAsset.findMany({
         where: { archivedAt: null, status: { not: 'RECOVERED' } },
@@ -393,6 +395,7 @@ export class FleetDashboardService {
         where: { archivedAt: null, parentTruck: { not: null }, inspectedAt: { not: null } },
         select: { parentTruck: true, inspectedAt: true },
       }),
+      loadFleetPlaces(this.prisma),
     ]);
 
     const key = (t: string | null | undefined) => (t ?? '').trim().toUpperCase();
@@ -460,7 +463,9 @@ export class FleetDashboardService {
     const rank = (r: (typeof truckRows)[number]) =>
       r.statusTone === 'error' ? 0 : r.statusTone === 'warning' ? 1 : 2;
     truckRows.sort((a, b) => rank(a) - rank(b) || a.truck.localeCompare(b.truck));
-    const roadReady = truckRows.filter((r) => r.statusTone === 'success').length;
+    // Same truck cards and READY rule as the Trucks page.
+    const truckCards = places.cards.filter((card) => card.kind === 'TRUCK');
+    const roadReady = truckCards.filter((card) => card.status === 'READY').length;
     const inShop = truckRows.filter((r) => r.status === 'IN SHOP').length;
     const audited = [...trucks.values()].filter((t) => t.lastAudit && t.lastAudit >= monthStart).length;
 
@@ -485,7 +490,8 @@ export class FleetDashboardService {
     const due7 = calibrations.filter((c) => due(c) !== null && due(c)! >= now.getTime() && due(c)! <= in7.getTime()).length;
     const due30 = calibrations.filter((c) => due(c) !== null && due(c)! > in7.getTime() && due(c)! <= in30.getTime()).length;
     const due14 = calibrations.filter((c) => due(c) !== null && due(c)! >= now.getTime() && due(c)! <= in14.getTime()).length;
-    const calibrated = calibrations.filter((c) => due(c) !== null && due(c)! >= now.getTime()).length;
+    // Same status the Calibration page counts as calibrated (CURRENT or DUE SOON).
+    const calibrated = calibrations.filter((c) => c.status === 'CURRENT' || c.status === 'DUE_SOON').length;
     const firstOverdue = overdue[0];
 
     const missingValue = unaccounted.reduce((s, u) => s + Number(u.replacementValue), 0);
@@ -500,7 +506,7 @@ export class FleetDashboardService {
         syncedAt: now.toISOString(),
         health: {
           trucksReady: roadReady,
-          trucksTotal: truckRows.length,
+          trucksTotal: truckCards.length,
           trucksInShop: inShop,
           accountedPct: catalog.length ? Math.round((accounted / catalog.length) * 100) : 0,
           accountedValue,

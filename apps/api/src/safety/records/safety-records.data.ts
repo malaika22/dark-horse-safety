@@ -88,6 +88,8 @@ export type BbsRecord = {
   truck: string;
   observer: string;
   date: string;
+  /** YYYY-MM-DD the card was filled in (handoff rows). */
+  dateOn?: string;
   well: string;
   behavior: string;
   followUp: string;

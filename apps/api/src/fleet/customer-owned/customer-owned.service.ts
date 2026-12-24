@@ -481,7 +481,19 @@ export class CustomerOwnedService {
       },
     });
     if (!row) throw new NotFoundException('Customer-owned equipment not found');
-    const extras = await this.extraMap([row.id]);
-    return { data: this.mapRow(row, extras.get(row.id)) };
+    const [extras, [brand]] = await Promise.all([
+      this.extraMap([row.id]),
+      // No model on the source forms; the device's brand is on the client's calibration forms, by serial.
+      row.model || !row.serial
+        ? Promise.resolve([] as Array<{ brand: string }>)
+        : this.prisma.$queryRaw<Array<{ brand: string }>>`
+            SELECT payload->'fields'->>'BRAND' AS brand FROM "HandoffRecord"
+            WHERE dataset = 'supp_calibration_gas_readings'
+              AND upper(trim(payload->>'device_serial')) = upper(trim(${row.serial}))
+              AND COALESCE(payload->'fields'->>'BRAND', '') <> ''
+            ORDER BY payload->>'submission_date' DESC LIMIT 1`,
+    ]);
+    const data = this.mapRow(row, extras.get(row.id));
+    return { data: { ...data, model: data.model ?? (brand ? asciiSafe(brand.brand.trim().toUpperCase()) : null) } };
   }
 }

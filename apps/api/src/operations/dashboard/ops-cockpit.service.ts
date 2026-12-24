@@ -13,6 +13,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { openWorkOrderWhere } from '../../crm/common/open-jobs.util';
+import { workOrdersWithFiledForms } from '../common/filed-forms';
 
 const num = (v: unknown) => (v == null ? 0 : Number(v));
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
@@ -79,7 +80,7 @@ export class OpsCockpitService {
         where: { ...inCycle, formsCompletedAt: { not: null }, salesTickets: { some: { status: { in: billedStatuses } } } },
       }),
       this.prisma.workOrder.count({ where: { ...inCycle, salesTickets: { none: {} } } }),
-      this.prisma.workOrder.count({ where: { ...inCycle, formsCompletedAt: null } }),
+      this.prisma.workOrder.findMany({ where: { ...inCycle, formsCompletedAt: null }, select: { id: true, code: true } }),
       this.prisma.payCycle.count(),
       this.prisma.timeEntry.aggregate({
         _sum: { hours: true },
@@ -141,6 +142,10 @@ export class OpsCockpitService {
         where: { status: { in: billedStatuses } },
       }),
     ]);
+
+    // ---- missing docs: same rule as the work-order Forms tab (no filed form on the WO)
+    const filed = await workOrdersWithFiledForms(this.prisma, cycleDocsMissing);
+    const docsMissing = cycleDocsMissing.filter((w) => !filed.has(w.id)).length;
 
     // ---- pay cycle lock bar
     const cycleBlocked = cycleNoTicket;
@@ -223,7 +228,7 @@ export class OpsCockpitService {
         },
         blockers: {
           missingSalesTicket: { count: cycleNoTicket, workOrders: cycleNoTicket },
-          missingRequiredDocs: { count: cycleDocsMissing },
+          missingRequiredDocs: { count: docsMissing },
           poMissing: { count: pendingCloseoutsNoPo },
           timeEditsPending: { count: timeEdits },
         },

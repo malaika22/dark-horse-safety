@@ -10,7 +10,8 @@
  * Without --apply it only checks the zip against its SHA-256 manifest and prints what it would load. The v7.11 zip
  * holds supplement/ with its manifest; the v8 zip holds handoff/supplement/ and no manifest, so the v8 package
  * manifest in the repo (data/handoff/MANIFEST_SHA256.txt, which lists the restricted files) is used.
- * --apply replaces every restricted row in one transaction, so a rerun (or a new key) re-encrypts everything.
+ * --apply replaces the restricted rows one dataset at a time (each in its own transaction, retried if the connection
+ * drops), so a rerun (or a new key) re-encrypts everything and a failed run can simply be run again.
  *
  * Kept to the last 4, as agreed for the screens: SSN, TIN, bank account. Dropped: bank routing numbers, full card
  * numbers and card expiry. Everything else is stored as delivered. Prints counts only, never values.
@@ -173,18 +174,33 @@ async function main() {
     }
     if (confirm !== db) fail(`--confirm must name the database (${db})`);
 
-    await prisma.$transaction(
-      async (tx) => {
-        // Admin edits made in the app (app.* datasets) are kept.
-        await tx.restrictedRecord.deleteMany({ where: { NOT: { dataset: { startsWith: 'app.' } } } });
-        for (let i = 0; i < records.length; i += 500) {
-          await tx.restrictedRecord.createMany({
-            data: records.slice(i, i + 500).map(({ check, ...row }) => row),
-          });
+    // One transaction per dataset, retried on a dropped connection: a single transaction for all ~65k rows kept
+    // losing the connection to Render part-way and rolling everything back. Admin edits (app.* datasets) are kept.
+    for (const dataset of Object.keys(counts)) {
+      const rows = records.filter((row) => row.dataset === dataset).map(({ check, ...row }) => row);
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          await prisma.$transaction(
+            async (tx) => {
+              await tx.restrictedRecord.deleteMany({ where: { dataset } });
+              for (let i = 0; i < rows.length; i += 500) await tx.restrictedRecord.createMany({ data: rows.slice(i, i + 500) });
+            },
+            { timeout: 300000, maxWait: 60000 },
+          );
+          console.log(`  ${dataset}: ${rows.length}`);
+          break;
+        } catch (err) {
+          if (attempt >= 3) throw err;
+          console.log(`  ${dataset}: attempt ${attempt} failed (${err.message.split('\n').pop().trim()}), retrying`);
+          await new Promise((resolve) => setTimeout(resolve, 5000 * attempt));
         }
-      },
-      { timeout: 300000 },
-    );
+      }
+    }
+    // Datasets from an older package that this one no longer has.
+    const removed = await prisma.restrictedRecord.deleteMany({
+      where: { NOT: [{ dataset: { startsWith: 'app.' } }, { dataset: { in: Object.keys(counts) } }] },
+    });
+    if (removed.count) console.log(`  removed ${removed.count} rows of datasets not in this package`);
 
     // Read back and decrypt one row per dataset, and check the totals.
     for (const dataset of Object.keys(counts)) {

@@ -31,6 +31,11 @@ export function stamp(now = new Date()) {
   return `${dayLabel(today(now))}, ${time}`;
 }
 
+/** The Monday on or before a YYYY-MM-DD day (weeks run Monday to Sunday). */
+export function weekStart(iso: string) {
+  return addDays(iso, -((new Date(`${iso}T12:00:00Z`).getUTCDay() + 6) % 7));
+}
+
 /** "R. CRAWFORD" from a user's name, else the email's local part. */
 export function actorLabel(first?: string | null, last?: string | null, email?: string | null) {
   if (first?.trim() && last?.trim()) return `${first.trim()[0]}. ${last.trim()}`.toUpperCase();

@@ -418,9 +418,9 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
                 }
               >
                 <ul className="space-y-2">
-                  {detail.compliance.items.map((d) => (
+                  {detail.compliance.items.map((d, i) => (
                     <li
-                      key={d.name}
+                      key={`${d.name}-${i}`}
                       className="flex items-center justify-between gap-3"
                     >
                       <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
