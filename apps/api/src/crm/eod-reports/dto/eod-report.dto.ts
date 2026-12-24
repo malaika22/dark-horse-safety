@@ -19,9 +19,9 @@ function toOptionalBool(value: unknown): boolean | undefined {
 }
 
 export class EodReportListQueryDto extends ListQueryDto {
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Rep user id, or the name of a rep with no login' })
   @IsOptional()
-  @IsUUID()
+  @IsString()
   repId?: string;
 
   @ApiPropertyOptional()

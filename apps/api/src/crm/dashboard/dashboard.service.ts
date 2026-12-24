@@ -8,6 +8,13 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { openWorkOrderWhere } from '../common/open-jobs.util';
+import {
+  accountOwnerWhere,
+  activityRepWhere,
+  eodRepWhere,
+  expenseRepWhere,
+  quoteOwnerWhere,
+} from '../common/rep.util';
 import { NetSuiteCustomerMappingService } from '../netsuite-customer-mapping/netsuite-customer-mapping.service';
 
 function startOfDay(d: Date) {
@@ -243,6 +250,7 @@ export class DashboardService {
         select: {
           type: true,
           repId: true,
+          repName: true,
           rep: { select: { id: true, firstName: true, lastName: true } },
         },
       }),
@@ -292,10 +300,12 @@ export class DashboardService {
       }
     >();
     for (const a of weekActivitiesByRep) {
-      if (!a.repId || !a.rep) continue;
-      const existing = repAgg.get(a.repId) ?? {
-        id: a.repId,
-        name: shortRepName(a.rep.firstName, a.rep.lastName),
+      // A rep with no login is known by name only.
+      const id = a.rep ? a.rep.id : a.repName?.trim().toUpperCase();
+      if (!id) continue;
+      const existing = repAgg.get(id) ?? {
+        id,
+        name: a.rep ? shortRepName(a.rep.firstName, a.rep.lastName) : id,
         activities: 0,
         calls: 0,
         visits: 0,
@@ -303,7 +313,7 @@ export class DashboardService {
       existing.activities += 1;
       if (a.type === SalesActivityType.CALL) existing.calls += 1;
       if (a.type === SalesActivityType.VISIT) existing.visits += 1;
-      repAgg.set(a.repId, existing);
+      repAgg.set(id, existing);
     }
     const repPerformance = Array.from(repAgg.values())
       .sort((a, b) => b.activities - a.activities)
@@ -347,7 +357,7 @@ export class DashboardService {
           subject: a.subject,
           customer: a.customer?.name ?? null,
           contact: a.contact?.fullName ?? null,
-          rep: [a.rep?.firstName, a.rep?.lastName].filter(Boolean).join(' ') || null,
+          rep: [a.rep?.firstName, a.rep?.lastName].filter(Boolean).join(' ') || a.repName || null,
           activityAt: a.activityAt,
           outcome: a.outcome,
           status: a.status,
@@ -375,7 +385,7 @@ export class DashboardService {
       CrmRecordStatus.PENDING,
     ];
 
-    const reps = await this.prisma.user.findMany({
+    const users = await this.prisma.user.findMany({
       where: {
         status: AccountStatus.ACTIVE,
         OR: [
@@ -410,6 +420,20 @@ export class DashboardService {
       select: { id: true, firstName: true, lastName: true },
       orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
     });
+    // Reps with no login (handoff v8.7), by the same rule: work in the range, or customers they own.
+    const names = await this.prisma.$queryRaw<{ name: string }[]>`
+      SELECT DISTINCT upper(trim(name)) AS name FROM (
+        SELECT "repName" AS name FROM "SalesActivity"
+          WHERE "repId" IS NULL AND "archivedAt" IS NULL AND "activityAt" BETWEEN ${from} AND ${to}
+        UNION ALL SELECT "repName" FROM "EodReport" WHERE "repId" IS NULL AND "reportDate" BETWEEN ${from} AND ${to}
+        UNION ALL SELECT "ownerName" FROM "Quote"
+          WHERE "ownerId" IS NULL AND "archivedAt" IS NULL AND "createdAt" BETWEEN ${from} AND ${to}
+        UNION ALL SELECT "accountOwnerName" FROM "Customer" WHERE "assignedRepId" IS NULL AND "archivedAt" IS NULL) n
+      WHERE trim(name) <> '' ORDER BY 1`;
+    const reps = [
+      ...users.map((u) => ({ id: u.id, name: shortRepName(u.firstName, u.lastName) })),
+      ...names.map(({ name }) => ({ id: name, name })),
+    ];
 
     const repRows = await Promise.all(
       reps.map(async (rep) => {
@@ -423,14 +447,14 @@ export class DashboardService {
         ] = await Promise.all([
           this.prisma.salesActivity.count({
             where: {
-              repId: rep.id,
+              ...activityRepWhere(rep.id),
               archivedAt: null,
               activityAt: { gte: from, lte: to },
             },
           }),
           this.prisma.salesActivity.count({
             where: {
-              repId: rep.id,
+              ...activityRepWhere(rep.id),
               archivedAt: null,
               activityAt: { gte: from, lte: to },
               type: SalesActivityType.CALL,
@@ -438,7 +462,7 @@ export class DashboardService {
           }),
           this.prisma.salesActivity.count({
             where: {
-              repId: rep.id,
+              ...activityRepWhere(rep.id),
               archivedAt: null,
               activityAt: { gte: from, lte: to },
               type: SalesActivityType.VISIT,
@@ -446,14 +470,14 @@ export class DashboardService {
           }),
           this.prisma.quote.count({
             where: {
-              ownerId: rep.id,
+              ...quoteOwnerWhere(rep.id),
               archivedAt: null,
               createdAt: { gte: from, lte: to },
             },
           }),
           this.prisma.quote.aggregate({
             where: {
-              ownerId: rep.id,
+              ...quoteOwnerWhere(rep.id),
               archivedAt: null,
               status: { in: openQuoteStatuses },
             },
@@ -461,7 +485,7 @@ export class DashboardService {
           }),
           this.prisma.eodReport.count({
             where: {
-              repId: rep.id,
+              ...eodRepWhere(rep.id),
               reportDate: { gte: from, lte: to },
               status: {
                 in: [
@@ -483,7 +507,7 @@ export class DashboardService {
 
         return {
           id: rep.id,
-          name: shortRepName(rep.firstName, rep.lastName),
+          name: rep.name,
           activities,
           calls,
           visits,
@@ -556,8 +580,10 @@ export class DashboardService {
 
   async repDashboard(
     userId: string,
-    params?: { from?: string; to?: string },
+    params?: { from?: string; to?: string; rep?: string },
   ) {
+    // The signed-in user, or another rep: a user id, or the name of a rep with no login.
+    const rep = params?.rep?.trim() || userId;
     const summary = await this.managerSalesSummary(params);
     const from = startOfDay(parseDay(params?.from, new Date(summary.data.from)));
     const to = endOfDay(parseDay(params?.to, new Date(summary.data.to)));
@@ -573,7 +599,7 @@ export class DashboardService {
     ];
 
     const me = await this.prisma.user.findUnique({
-      where: { id: userId },
+      where: { id: rep },
       select: { id: true, firstName: true, lastName: true },
     });
 
@@ -594,7 +620,7 @@ export class DashboardService {
     ] = await Promise.all([
       this.prisma.quote.count({
         where: {
-          ownerId: userId,
+          AND: [quoteOwnerWhere(rep)],
           archivedAt: null,
           createdAt: { gte: from, lte: to },
           status: {
@@ -608,7 +634,7 @@ export class DashboardService {
       }),
       this.prisma.quote.count({
         where: {
-          ownerId: userId,
+          AND: [quoteOwnerWhere(rep)],
           archivedAt: null,
           createdAt: { gte: from, lte: to },
           OR: [
@@ -619,7 +645,7 @@ export class DashboardService {
       }),
       this.prisma.quote.count({
         where: {
-          ownerId: userId,
+          AND: [quoteOwnerWhere(rep)],
           archivedAt: null,
           createdAt: { gte: from, lte: to },
           OR: [
@@ -630,14 +656,14 @@ export class DashboardService {
       }),
       this.prisma.quote.count({
         where: {
-          ownerId: userId,
+          AND: [quoteOwnerWhere(rep)],
           archivedAt: null,
           createdAt: { gte: from, lte: to },
         },
       }),
       this.prisma.quote.aggregate({
         where: {
-          ownerId: userId,
+          AND: [quoteOwnerWhere(rep)],
           archivedAt: null,
           status: { in: openQuoteStatuses },
         },
@@ -645,7 +671,7 @@ export class DashboardService {
       }),
       this.prisma.eodReport.findFirst({
         where: {
-          repId: userId,
+          AND: [eodRepWhere(rep)],
           reportDate: { gte: todayStart, lte: todayEnd },
         },
         orderBy: { submittedAt: 'desc' },
@@ -656,7 +682,7 @@ export class DashboardService {
       }),
       this.prisma.salesActivity.findMany({
         where: {
-          repId: userId,
+          AND: [activityRepWhere(rep)],
           archivedAt: null,
           followUpAt: { gte: todayStart, lte: todayEnd },
         },
@@ -668,7 +694,7 @@ export class DashboardService {
       }),
       this.prisma.salesActivity.findMany({
         where: {
-          repId: userId,
+          AND: [activityRepWhere(rep)],
           archivedAt: null,
           followUpAt: { lt: todayStart, not: null },
           status: { not: CrmRecordStatus.COMPLETE },
@@ -681,7 +707,7 @@ export class DashboardService {
       }),
       this.prisma.salesActivity.findMany({
         where: {
-          repId: userId,
+          AND: [activityRepWhere(rep)],
           archivedAt: null,
           activityAt: { gte: todayStart, lte: todayEnd },
         },
@@ -693,7 +719,7 @@ export class DashboardService {
       }),
       this.prisma.customer.findMany({
         where: {
-          assignedRepId: userId,
+          AND: [accountOwnerWhere(rep)],
           archivedAt: null,
         },
         select: {
@@ -720,7 +746,7 @@ export class DashboardService {
       }),
       this.prisma.expense.aggregate({
         where: {
-          repId: userId,
+          AND: [expenseRepWhere(rep)],
           archivedAt: null,
           expenseDate: { gte: from, lte: to },
           status: {
@@ -736,7 +762,7 @@ export class DashboardService {
       }),
       this.prisma.expense.count({
         where: {
-          repId: userId,
+          AND: [expenseRepWhere(rep)],
           archivedAt: null,
           expenseDate: { gte: from, lte: to },
           status: ExpenseStatus.PENDING,
@@ -744,7 +770,7 @@ export class DashboardService {
       }),
       this.prisma.expense.count({
         where: {
-          repId: userId,
+          AND: [expenseRepWhere(rep)],
           archivedAt: null,
           expenseDate: { gte: from, lte: to },
           status: ExpenseStatus.MISSING_RECEIPT,
@@ -782,7 +808,7 @@ export class DashboardService {
       (a, b) => b.activities - a.activities || b.pipeline - a.pipeline,
     );
 
-    const myRankIdx = leaderboard.findIndex((r) => r.id === userId);
+    const myRankIdx = leaderboard.findIndex((r) => r.id === rep);
     const myRank = myRankIdx >= 0 ? myRankIdx + 1 : null;
 
     const mapTask = (
@@ -801,8 +827,8 @@ export class DashboardService {
         from: summary.data.from,
         to: summary.data.to,
         me: {
-          id: userId,
-          name: shortRepName(me?.firstName, me?.lastName),
+          id: rep,
+          name: me ? shortRepName(me.firstName, me.lastName) : rep.toUpperCase(),
         },
         rank: myRank,
         kpis: {

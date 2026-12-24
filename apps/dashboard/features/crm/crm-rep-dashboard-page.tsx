@@ -11,6 +11,7 @@ import {
 } from "@dark-horse-safety/ui";
 import { crmApi, type CrmRepDashboard } from "@/lib/crm-api";
 import { toastApiError } from "@/lib/toast";
+import { useUrlSearch } from "@/lib/use-url-search";
 import { PageLoader } from "@/features/loading/brand-loader";
 import { CrmEmptyTabState, CrmLoadFailedState } from "@/features/crm/crm-states";
 
@@ -321,6 +322,8 @@ export function CrmRepDashboardPage() {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [reloadKey, setReloadKey] = React.useState(0);
+  // Another rep's view (a user id, or the name of a rep with no login); empty = the signed-in user.
+  const [rep, setRep] = useUrlSearch("rep");
 
   React.useEffect(() => {
     let cancelled = false;
@@ -328,7 +331,7 @@ export function CrmRepDashboardPage() {
       setLoading(true);
       setError(null);
       try {
-        const res = await crmApi.repDashboard({ from, to });
+        const res = await crmApi.repDashboard({ from, to, rep });
         if (!cancelled) setData(res.data);
       } catch (err) {
         toastApiError(err);
@@ -343,7 +346,7 @@ export function CrmRepDashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [from, to, reloadKey]);
+  }, [from, to, rep, reloadKey]);
 
   function applyPreset(p: DatePreset) {
     setFrom(p.from);
@@ -468,7 +471,7 @@ export function CrmRepDashboardPage() {
             ) : null}
           </span>
         }
-        trailing="Other reps' rows are read-only"
+        trailing="Select a rep to view their dashboard"
       >
         {data.leaderboard.length === 0 ? (
           <div className="p-4">
@@ -504,8 +507,9 @@ export function CrmRepDashboardPage() {
                   return (
                     <tr
                       key={row.id}
+                      {...rowLinkProps(() => setRep(row.id), `/crm/rep-dashboard?rep=${encodeURIComponent(row.id)}`)}
                       className={cn(
-                        "border-b-[0.5px] border-[#27272A] last:border-b-0",
+                        "cursor-pointer border-b-[0.5px] border-[#27272A] last:border-b-0 hover:bg-[#27272A]/40 focus-visible:bg-[#27272A]/40",
                         isMe && "bg-[#14352C]/70",
                       )}
                     >
@@ -516,7 +520,7 @@ export function CrmRepDashboardPage() {
                         )}
                       >
                         {row.name}
-                        {isMe ? " — You" : ""}
+                        {isMe && !rep ? " — You" : ""}
                       </td>
                       <td className="px-4 py-3.5 font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7] sm:px-5">
                         {row.activities}

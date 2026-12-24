@@ -26,9 +26,9 @@ export class ExpenseListQueryDto extends ListQueryDto {
   @IsUUID()
   locationId?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Rep user id, or the name of a rep with no login' })
   @IsOptional()
-  @IsUUID()
+  @IsString()
   repId?: string;
 
   @ApiPropertyOptional({ enum: ExpenseStatus })

@@ -281,6 +281,8 @@ model Customer {
   archivedAt           DateTime?
   assignedRepId        String?
   assignedRep          User?           @relation("CustomerAssignedRep", fields: [assignedRepId], references: [id], onDelete: SetNull)
+  /// Handoff v8.7 account owner: a legacy sales rep's name (reps have no login); assignedRep wins when set.
+  accountOwnerName     String?
   parentCompanyId      String?
   parentCompany        Customer?       @relation("CustomerParent", fields: [parentCompanyId], references: [id], onDelete: SetNull)
   subsidiaries         Customer[]      @relation("CustomerParent")
@@ -1069,6 +1071,8 @@ model Quote {
   contact                  Contact?            @relation(fields: [contactId], references: [id], onDelete: SetNull)
   ownerId                  String?
   owner                    User?               @relation("QuoteOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  /// Handoff v8.7 quote owner: a legacy sales rep's name (reps have no login); owner wins when set.
+  ownerName                String?
   createdAt                DateTime            @default(now())
   updatedAt                DateTime            @updatedAt
 

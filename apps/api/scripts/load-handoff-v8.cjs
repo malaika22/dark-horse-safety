@@ -2,7 +2,8 @@
  * Handoff v8.7: fills the app tables from the v8 supplement rows (supp_*, loaded by load-supplement.cjs) and the
  * v8.7 seed fields in data/handoff/v8_fields.json.gz (scripts/extract-v8-fields.cjs). Runs at startup after load-supplement.cjs and skips itself once these steps are loaded.
  * Every step adds only missing rows, or changes only values the handoff owns, so running it again changes nothing.
- * Not loaded: sales_reps (no logins for legacy reps), off_cycle_runs (kept as supp rows), card numbers (restricted).
+ * Not loaded: sales_reps as logins (reps stay names: repName, accountOwnerName, ownerName), off_cycle_runs (kept as supp
+ * rows), card numbers (restricted).
  *
  *   node scripts/load-handoff-v8.cjs
  */
@@ -13,7 +14,7 @@ const crypto = require('crypto');
 const { PrismaClient } = require('@prisma/client');
 
 // Bump when a step is added or changed, so it runs once more on a database that already has these steps.
-const STEPS = 'customer_merges,contact_merges,expenses,sales_activity,eod,pay_cycles,purchase_orders,yards,extras,locations,emergency,calibration,invoiced_total,work_orders';
+const STEPS = 'customer_merges,contact_merges,expenses,sales_activity,eod,pay_cycles,purchase_orders,yards,extras,locations,emergency,calibration,invoiced_total,work_orders,time_entry_links,ticket_employees,activity_links,rep_owners';
 const SEEDS = path.join(__dirname, '..', 'data', 'handoff', 'seeds');
 
 const readSeed = (name) => JSON.parse(fs.readFileSync(path.join(SEEDS, name), 'utf8'));
@@ -426,6 +427,128 @@ async function loadWorkOrders(prisma, counts) {
   }
 }
 
+/**
+ * Handoff time entries → their work order (the typed WO number, or "2026 46006514-WO" read as 46006514): job type,
+ * customer and location names from the WO, and the WO's sales ticket when it has exactly one (else the one of this
+ * employee, when exactly one). Only empty fields are filled.
+ */
+async function linkTimeEntries(prisma, counts) {
+  counts.timeEntriesLinked = await prisma.$executeRaw`
+    WITH m AS (
+      SELECT te.id, w."jobType" AS jt, c.name AS customer, l.name AS location, COALESCE(t.only, t.mine) AS ticket
+      FROM "TimeEntry" te
+      JOIN "WorkOrder" w ON w.code = te."workOrderCode" OR w.code = substring(te."workOrderCode" from '^20[0-9]{2} ?([0-9]{8})-WO$')
+      LEFT JOIN "Customer" c ON c.id = w."customerId"
+      LEFT JOIN "Location" l ON l.id = w."locationId"
+      CROSS JOIN LATERAL (
+        SELECT CASE WHEN count(*) = 1 THEN min(s.id) END AS only,
+          CASE WHEN count(*) FILTER (WHERE s."employeeId" = te."employeeId") = 1
+            THEN min(s.id) FILTER (WHERE s."employeeId" = te."employeeId") END AS mine
+        FROM "SalesTicket" s WHERE s."workOrderId" = w.id AND s."archivedAt" IS NULL) t
+      WHERE te."jobSiteLabel" = 'HANDOFF')
+    UPDATE "TimeEntry" te SET "jobType" = COALESCE(te."jobType", m.jt), "salesTicketId" = COALESCE(te."salesTicketId", m.ticket),
+      "customerName" = COALESCE(te."customerName", m.customer), "jobLocation" = COALESCE(te."jobLocation", m.location),
+      "updatedAt" = now()
+    FROM m WHERE te.id = m.id
+      AND ((te."jobType" IS NULL AND m.jt IS NOT NULL) OR (te."salesTicketId" IS NULL AND m.ticket IS NOT NULL)
+        OR (te."customerName" IS NULL AND m.customer IS NOT NULL) OR (te."jobLocation" IS NULL AND m.location IS NOT NULL))`;
+}
+
+/**
+ * Sales ticket technician from sales_ticket_extras (one row per ticket line; submission_number "2023 38002710-ST"):
+ * every ticket number on the row must name the same payroll / training employee, matched the way the links loader
+ * matches people (person_key = the payroll name; medium-confidence aliases and unmatched names wait for the client).
+ */
+async function linkTicketEmployees(prisma, counts) {
+  counts.salesTicketEmployeesFilled = await prisma.$executeRaw`
+    WITH t AS (
+      SELECT st.id, unnest(string_to_array(st."submissionNumber", ', ')) AS n
+      FROM "SalesTicket" st WHERE st."employeeId" IS NULL AND st."submissionNumber" IS NOT NULL),
+    v AS (
+      SELECT t.id, min(e.id) AS emp FROM t
+      LEFT JOIN "HandoffRecord" h ON h.dataset = 'supp_sales_ticket_extras'
+        AND substring(h.payload->>'submission_number' from '([0-9]+)-ST$') = t.n
+      LEFT JOIN "Employee" e ON e."displayName" = h.payload->>'person_key' AND (e.code LIKE 'PAY-%' OR e.code LIKE 'TRN-%')
+        AND h.payload->>'person_match' IN ('name_order', 'alias_confirmed', 'alias_high')
+      GROUP BY t.id HAVING count(DISTINCT e.id) = 1 AND count(*) FILTER (WHERE e.id IS NULL) = 0)
+    UPDATE "SalesTicket" st SET "employeeId" = v.emp, "updatedAt" = now() FROM v WHERE st.id = v.id`;
+}
+
+/** key → value, with a key that maps to two different values left out. */
+function uniqueMap(pairs) {
+  const map = new Map();
+  for (const [key, value] of pairs) if (key) map.set(key, map.has(key) && map.get(key) !== value ? null : value);
+  for (const [key, value] of map) if (value === null) map.delete(key);
+  return map;
+}
+
+// A name with case, spacing and punctuation ignored ("A&B Oil, LLC" = "a and b oil llc").
+const normSql = (expr) => `regexp_replace(replace(lower(${expr}), '&', ' and '), '[^a-z0-9]+', '', 'g')`;
+
+/**
+ * Sales activity customer / contact from the typed form fields (activities with a NetSuite match got theirs on insert):
+ * the one live customer with the same normalized name, else the client's name alias (customer_name_aliases); the
+ * contact only when one contact of that customer has the typed email, else the typed name. Only empty links are
+ * filled. Done in SQL: loading the contacts here would add ~25 MB to the 256 MB loader.
+ */
+async function linkSalesActivities(prisma, counts) {
+  const aliases = (readSeed('dhs_customer_name_aliases.json').applied || []).filter((a) => text(a.raw_name) && text(a.customer_id));
+  const typed = (field) => `(SELECT h.payload->>'${field}' FROM "HandoffRecord" h WHERE h.dataset = 'supp_sales_activity' AND h.payload->>'activityCode' = a."activityCode")`;
+  counts.salesActivityCustomersLinked = await prisma.$executeRawUnsafe(`
+    WITH named AS (
+      SELECT ${normSql('name')} AS k, min(id) AS id FROM "Customer" WHERE "archivedAt" IS NULL GROUP BY 1 HAVING count(*) = 1),
+    alias AS (
+      SELECT ${normSql('v.raw')} AS k, min(c.id) AS id FROM unnest($1::text[], $2::text[]) AS v(raw, ref)
+      JOIN "Customer" c ON c."archivedAt" IS NULL AND (c.code = v.ref OR c."netsuiteId" = v.ref) GROUP BY 1 HAVING count(DISTINCT c.id) = 1),
+    m AS (
+      SELECT a.id, ${normSql(typed('customer_raw'))} AS k FROM "SalesActivity" a WHERE a."customerId" IS NULL)
+    UPDATE "SalesActivity" a SET "customerId" = COALESCE(n.id, al.id), "updatedAt" = now()
+    FROM m LEFT JOIN named n ON n.k = m.k LEFT JOIN alias al ON al.k = m.k
+    WHERE a.id = m.id AND m.k <> '' AND COALESCE(n.id, al.id) IS NOT NULL`,
+    aliases.map((a) => text(a.raw_name)), aliases.map((a) => text(a.customer_id)));
+  counts.salesActivityContactsLinked = await prisma.$executeRawUnsafe(`
+    WITH c AS (
+      SELECT DISTINCT ct.id, x.customer, lower(trim(ct.email)) AS email, ${normSql('ct."fullName"')} AS name
+      FROM "Contact" ct
+      CROSS JOIN LATERAL (SELECT ct."primaryCustomerId" AS customer UNION SELECT l."customerId" FROM "ContactCustomer" l WHERE l."contactId" = ct.id) x
+      WHERE ct."archivedAt" IS NULL AND x.customer IS NOT NULL),
+    m AS (
+      SELECT a.id, a."customerId" AS customer, lower(trim(${typed('contact_email_raw')})) AS email, ${normSql(typed('contact_name_raw'))} AS name
+      FROM "SalesActivity" a WHERE a."contactId" IS NULL AND a."customerId" IS NOT NULL),
+    pick AS (
+      SELECT m.id, COALESCE(
+        (SELECT CASE WHEN count(*) = 1 THEN min(c.id) END FROM c WHERE c.customer = m.customer AND m.email <> '' AND c.email = m.email),
+        (SELECT CASE WHEN count(*) = 1 THEN min(c.id) END FROM c WHERE c.customer = m.customer AND m.name <> '' AND c.name = m.name)) AS contact
+      FROM m)
+    UPDATE "SalesActivity" a SET "contactId" = pick.contact, "updatedAt" = now()
+    FROM pick WHERE a.id = pick.id AND pick.contact IS NOT NULL`);
+}
+
+/**
+ * Sales reps stay names (no logins). Account owner (customer_extras R10, a typed variant) → the rep whose R16 variant
+ * list holds it; quote owner → the rep of the quote's sales_rep_key_v83. Only filled while there is no user and no name.
+ */
+async function loadRepOwners(prisma, counts) {
+  const reps = (await prisma.handoffRecord.findMany({ where: { dataset: 'supp_sales_reps' }, select: { payload: true } })).map((r) => r.payload);
+  const byVariant = uniqueMap(reps.flatMap((r) => [r.rep, ...text(r.variants).split(';')].map((v) => [text(v).toLowerCase(), text(r.rep)])));
+  const owners = [];
+  for (const { payload: c } of await prisma.handoffRecord.findMany({ where: { dataset: 'supp_customer_extras' }, select: { payload: true } })) {
+    const rep = byVariant.get(text(c.account_owner_derived).toLowerCase());
+    if (rep && text(c.customer_code)) owners.push([text(c.customer_code), rep]);
+  }
+  counts.accountOwnersFilled = await prisma.$executeRaw`
+    UPDATE "Customer" c SET "accountOwnerName" = v.rep, "updatedAt" = now()
+    FROM unnest(${owners.map((o) => o[0])}::text[], ${owners.map((o) => o[1])}::text[]) AS v(code, rep)
+    WHERE c.code = v.code AND c."archivedAt" IS NULL AND c."assignedRepId" IS NULL AND c."accountOwnerName" IS NULL`;
+  counts.quoteOwnersFilled = await prisma.$executeRaw`
+    WITH k AS (
+      SELECT payload->>'submission_number' AS n, min(payload->>'sales_rep_key_v83') AS k FROM "HandoffRecord"
+      WHERE dataset = 'supp_customer_quotes' GROUP BY 1 HAVING count(DISTINCT payload->>'sales_rep_key_v83') = 1)
+    UPDATE "Quote" q SET "ownerName" = r.payload->>'rep', "updatedAt" = now()
+    FROM k JOIN "HandoffRecord" r ON r.dataset = 'supp_sales_reps' AND r.payload->>'rep_key' = k.k
+    WHERE q."quoteNumber" = k.n AND q."ownerId" IS NULL AND q."ownerName" IS NULL`;
+}
+
 async function main() {
   if (!fs.existsSync(FIELDS)) {
     console.log('No data/handoff/v8_fields.json.gz, skipping v8');
@@ -445,9 +568,12 @@ async function main() {
       return;
     }
     const counts = {};
+    // The steps that read many rows run before locations, which holds the large seed fields; time entry links need the
+    // work orders' job types.
     for (const [name, step] of [['customer merges', mergeCustomers], ['contact merges', mergeContacts], ['typed tables', loadTyped],
-      ['extras', fillExtras], ['locations', loadLocations], ['calibration', loadCalibration], ['invoiced totals', loadInvoicedTotals],
-      ['work orders', loadWorkOrders]]) {
+      ['extras', fillExtras], ['sales activity links', linkSalesActivities], ['rep owners', loadRepOwners],
+      ['ticket employees', linkTicketEmployees], ['locations', loadLocations], ['calibration', loadCalibration],
+      ['invoiced totals', loadInvoicedTotals], ['work orders', loadWorkOrders], ['time entry links', linkTimeEntries]]) {
       console.log(`Handoff v8: ${name}`);
       await step(prisma, counts);
     }

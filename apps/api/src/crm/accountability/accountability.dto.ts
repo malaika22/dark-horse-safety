@@ -83,8 +83,9 @@ export class ReviewDto {
 }
 
 export class ReminderTargetDto {
-  @ApiProperty()
-  @IsUUID()
+  @ApiProperty({ description: 'Rep user id, or the name of a rep with no login (skipped)' })
+  @IsString()
+  @MaxLength(200)
   repId!: string;
 
   @ApiProperty({ enum: ['EOD', 'WEEKLY', 'MONTHLY'] })

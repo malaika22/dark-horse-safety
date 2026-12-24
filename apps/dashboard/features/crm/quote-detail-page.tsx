@@ -1009,7 +1009,7 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
   const ownerName = shortName(
     quote.owner
       ? [quote.owner.firstName, quote.owner.lastName].filter(Boolean).join(" ")
-      : null,
+      : quote.ownerName,
   );
   const ownerEmail = quote.owner?.email ?? user?.email ?? "";
   const converted =
@@ -1027,8 +1027,9 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
       : contactEmail !== "—"
         ? contactEmail
         : "";
+  // A rep with no login has no email: the CC stays the sender.
   const ccDisplay =
-    ownerName !== "—" && ownerEmail
+    quote.owner && ownerName !== "—" && ownerEmail
       ? `${ownerName} (Assigned Rep) · ${ownerEmail}`
       : ownerEmail || "";
   const sendSubject = `Quote ${quote.quoteNumber} from Dark Horse Safety — ${money(total)}`;

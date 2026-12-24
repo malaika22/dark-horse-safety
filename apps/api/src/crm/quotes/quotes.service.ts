@@ -16,6 +16,7 @@ import {
 } from '../../common/utils/pagination.util';
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
 import { PrismaService } from '../../prisma/prisma.service';
+import { quoteOwnerWhere } from '../common/rep.util';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { WorkOrdersService } from '../work-orders/work-orders.service';
 import {
@@ -60,8 +61,8 @@ export class QuotesService {
   private where(query: QuoteListQueryDto): Prisma.QuoteWhereInput {
     const and: Prisma.QuoteWhereInput[] = [{ archivedAt: null }];
     if (query.customerId) and.push({ customerId: query.customerId });
-    if (query.ownerId)
-      and.push({ ownerId: query.ownerId === 'unassigned' ? null : query.ownerId });
+    if (query.ownerId === 'unassigned') and.push({ ownerId: null, ownerName: null });
+    else if (query.ownerId) and.push(quoteOwnerWhere(query.ownerId));
     const status = parseCrmRecordStatus(query.status);
     if (status) and.push({ status });
     if (query.hasPo === 'true' || query.hasPo === '1') {
@@ -1101,7 +1102,7 @@ export class QuotesService {
       {
         key: 'owner',
         header: 'Owner',
-        value: (r: Row) => userLabel(r.owner),
+        value: (r: Row) => userLabel(r.owner) || r.ownerName || '',
       },
       {
         key: 'created',
