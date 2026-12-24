@@ -410,7 +410,7 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                   {[
                     entry.workOrderCode,
                     entry.customerName,
-                    entry.jobLocation?.split(" - ").pop(),
+                    entry.jobLocation,
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -556,7 +556,7 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                       {dash(entry.workOrderCode)}
                     </p>
                     <p className="mt-1.5 font-sans text-[12px] uppercase text-[#71717B]">
-                      {[entry.customerName, entry.jobLocation?.split(" - ").pop()]
+                      {[entry.customerName, entry.jobLocation]
                         .filter(Boolean)
                         .join(" · ") || "—"}
                     </p>
@@ -568,7 +568,7 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                       <p className="font-sans text-[12px] uppercase text-[#71717B]">
                         ST:{" "}
                         <span className="text-[#E4E4E7]">
-                          {dash(entry.salesTicketId ?? entry.workOrderShort)}
+                          {dash(entry.salesTicketCode)}
                         </span>
                       </p>
                     </div>

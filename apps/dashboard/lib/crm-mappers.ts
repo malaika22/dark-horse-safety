@@ -121,7 +121,7 @@ export function mapCustomerRow(c: CrmCustomerListItem): CustomerRow {
     name: c.name,
     // The client knows customers by their NetSuite ID; customers not in NetSuite keep our code.
     code: c.netsuiteId || c.code,
-    accountOwner: userName(c.assignedRep),
+    accountOwner: c.assignedRep ? userName(c.assignedRep) : c.accountOwnerName || "—",
     status: statusBadge(c.status),
     primaryContact,
     openJobs: c.openJobs ?? 0,
@@ -668,7 +668,7 @@ export function mapQuoteRow(q: CrmQuote): QuoteRow {
       ? `Expired ${relativeFrom(expiresAt)}`
       : relativeFrom(expiresAt),
     expiresExpired: expired,
-    owner: shortPersonName(userName(q.owner) === "—" ? null : userName(q.owner)),
+    owner: shortPersonName(q.owner ? userName(q.owner) : q.ownerName),
     status: quoteStatusBadge(q.status, q.approvalStatus),
     approval,
     approvedOn:

@@ -14,6 +14,7 @@ import {
 } from '../../common/utils/pagination.util';
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
 import { PrismaService } from '../../prisma/prisma.service';
+import { activityRepWhere } from '../common/rep.util';
 import {
   CreateSalesActivityDto,
   FollowUpDto,
@@ -60,7 +61,7 @@ export class SalesActivitiesService {
     if (query.customerId) and.push({ customerId: query.customerId });
     if (query.contactId) and.push({ contactId: query.contactId });
     if (query.locationId) and.push({ locationId: query.locationId });
-    if (query.repId) and.push({ repId: query.repId });
+    if (query.repId) and.push(activityRepWhere(query.repId));
     if (query.type) and.push({ type: query.type });
     const status = parseCrmRecordStatus(query.status);
     if (status) and.push({ status });
@@ -247,7 +248,7 @@ export class SalesActivitiesService {
         },
       }),
       this.prisma.salesActivity.groupBy({
-        by: ['repId', 'type'],
+        by: ['repId', 'repName', 'type'],
         where: weekBase,
         _count: { _all: true },
       }),
@@ -323,10 +324,12 @@ export class SalesActivitiesService {
       }
     >();
     for (const row of byRepRaw) {
-      const key = row.repId ?? 'none';
+      // A rep with no login (handoff v8.7) is known by name only.
+      const name = row.repId ? null : row.repName?.trim().toUpperCase() || null;
+      const key = row.repId ?? name ?? 'none';
       const cur = byRepMap.get(key) ?? {
-        repId: row.repId,
-        repName: repName(row.repId),
+        repId: row.repId ?? name,
+        repName: name ?? repName(row.repId),
         calls: 0,
         visits: 0,
         emails: 0,

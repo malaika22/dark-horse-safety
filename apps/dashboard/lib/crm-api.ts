@@ -27,7 +27,7 @@ export const crmApi = {
     api.get<ApiData<CrmManagerSalesSummary>>(
       `/crm/dashboard/manager-sales-summary${q(params)}`,
     ),
-  repDashboard: (params?: { from?: string; to?: string }) =>
+  repDashboard: (params?: { from?: string; to?: string; rep?: string }) =>
     api.get<ApiData<CrmRepDashboard>>(
       `/crm/dashboard/rep-dashboard${q(params)}`,
     ),
@@ -1359,6 +1359,8 @@ export type CrmCustomer = {
   lastActivityAt?: string | null;
   createdAt: string;
   assignedRep?: CrmUserRef | null;
+  /** A rep with no login (handoff v8.7); assignedRep wins when set. */
+  accountOwnerName?: string | null;
   parentCompany?: { id: string; name: string; code?: string } | null;
   _count?: { contacts?: number; locations?: number };
 };
@@ -1989,6 +1991,8 @@ export type CrmQuote = {
     mobile?: string | null;
   } | null;
   owner?: CrmUserRef | null;
+  /** A rep with no login (handoff v8.7); owner wins when set. */
+  ownerName?: string | null;
   lineItems?: {
     id: string;
     item: string;

@@ -466,7 +466,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
               .filter(Boolean)
               .join(" ")
               .trim() || d.assignedRep.email || "—"
-          : "—";
+          : d.accountOwnerName || "—";
         const primary = d.contacts?.find((c) => c.isPrimary) ?? d.contacts?.[0];
         setDetail({
           id: d.id,
@@ -610,7 +610,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
             .filter(Boolean)
             .join(" ")
             .trim() || d.assignedRep.email || "—"
-        : "—";
+        : d.accountOwnerName || "—";
       const primary = d.contacts?.find((c) => c.isPrimary) ?? d.contacts?.[0];
       setDetail((prev) => ({
         ...prev,

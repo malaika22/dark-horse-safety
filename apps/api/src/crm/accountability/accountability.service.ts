@@ -132,12 +132,22 @@ export class AccountabilityService {
     const days = workWeek(anchor && /^\d{4}-\d{2}-\d{2}$/.test(anchor) ? anchor : today);
     const friday = days[4];
     const month = friday.slice(0, 7);
-    const reps = await this.reps();
-    const ids = reps.map((rep) => rep.id);
+    const start = dateOnly(addDays(days[0], -1));
+    const end = dateOnly(addDays(friday, 2));
+    const users = await this.reps();
+    const ids = users.map((rep) => rep.id);
+    // Reps with no login (handoff v8.7) are known by name: those with an EOD report or sales activity this week.
+    const names = await this.prisma.$queryRaw<{ name: string }[]>`
+      SELECT DISTINCT upper(trim(name)) AS name FROM (
+        SELECT "repName" AS name FROM "EodReport" WHERE "repId" IS NULL AND "reportDate" >= ${start} AND "reportDate" < ${end}
+        UNION ALL SELECT "repName" FROM "SalesActivity"
+          WHERE "repId" IS NULL AND "archivedAt" IS NULL AND "activityAt" >= ${start} AND "activityAt" < ${end}) n
+      WHERE trim(name) <> '' ORDER BY 1`;
+    const reps: Rep[] = [...users, ...names.map(({ name }) => ({ id: name, firstName: null, lastName: name, email: null }))];
     const [eods, weeklies, books] = await Promise.all([
       this.prisma.eodReport.findMany({
-        where: { repId: { in: ids }, reportDate: { gte: dateOnly(addDays(days[0], -1)), lt: dateOnly(addDays(friday, 2)) } },
-        select: { repId: true, reportDate: true, submittedAt: true, status: true },
+        where: { OR: [{ repId: { in: ids } }, { repId: null }], reportDate: { gte: start, lt: end } },
+        select: { repId: true, repName: true, reportDate: true, submittedAt: true, status: true },
       }),
       this.prisma.weeklyReport.findMany({ where: { repId: { in: ids }, weekEnding: dateOnly(friday) }, select: { id: true, repId: true, submittedAt: true } }),
       this.prisma.bookClubSubmission.findMany({ where: { repId: { in: ids }, month: dateOnly(`${month}-01`) }, select: { id: true, repId: true, submittedAt: true } }),
@@ -145,7 +155,11 @@ export class AccountabilityService {
     const filed = new Map<string, Date | null>();
     for (const row of eods) {
       const done = row.status === CrmRecordStatus.SUBMITTED || row.status === CrmRecordStatus.COMPLETE;
-      filed.set(`${row.repId}|${storedDay(row.reportDate)}`, done ? (row.submittedAt ?? null) : null);
+      const key = `${row.repId ?? row.repName?.trim().toUpperCase()}|${storedDay(row.reportDate)}`;
+      const at = done ? (row.submittedAt ?? null) : null;
+      // Several reports on one day: the first one submitted counts.
+      const prev = filed.get(key) ?? null;
+      filed.set(key, prev && (!at || prev < at) ? prev : at);
     }
     const attention: Attention[] = [];
     const flag = (item: Attention | null) => item && attention.push(item);
@@ -292,6 +306,8 @@ export class AccountabilityService {
       byRep.set(target.repId, [...(byRep.get(target.repId) ?? []), what]);
     }
     const users = await this.prisma.user.findMany({ where: { id: { in: [...byRep.keys()] } }, select: { id: true, firstName: true, email: true } });
+    // A rep with no login (known by name only) can't be reminded.
+    const skipped: string[] = [...byRep.keys()].filter((id) => !users.some((user) => user.id === id));
     const message = dto.message?.trim() || "Your report is missing or late. Please submit it as soon as possible — reach out if you're blocked.";
     const viaEmail = dto.viaEmail !== false;
     const viaPush = dto.viaPush === true;
@@ -299,7 +315,6 @@ export class AccountabilityService {
     const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     let sent = 0;
     let pushed = 0;
-    const skipped: string[] = [];
     for (const user of users) {
       const items = byRep.get(user.id) ?? [];
       if (viaPush) {

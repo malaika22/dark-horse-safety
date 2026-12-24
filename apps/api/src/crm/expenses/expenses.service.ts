@@ -8,6 +8,7 @@ import {
   parsePage,
 } from '../../common/utils/pagination.util';
 import { PrismaService } from '../../prisma/prisma.service';
+import { expenseRepWhere } from '../common/rep.util';
 import {
   CreateExpenseDto,
   ExpenseListQueryDto,
@@ -48,7 +49,7 @@ export class ExpensesService {
     const and: Prisma.ExpenseWhereInput[] = [{ archivedAt: null }];
     if (query.customerId) and.push({ customerId: query.customerId });
     if (query.locationId) and.push({ locationId: query.locationId });
-    if (query.repId) and.push({ repId: query.repId });
+    if (query.repId) and.push(expenseRepWhere(query.repId));
     if (query.status) and.push({ status: query.status });
     if (query.from || query.to) {
       const expenseDate: Prisma.DateTimeFilter = {};

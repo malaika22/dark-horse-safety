@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { CrmRecordStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { quoteOwnerWhere } from '../crm/common/rep.util';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { QuoteVarianceQueryDto } from './dto/quote-variance.dto';
 
@@ -76,7 +77,7 @@ export class QuoteVarianceService {
   constructor(private readonly prisma: PrismaService) {}
 
   async options() {
-    const [customers, reps] = await Promise.all([
+    const [customers, reps, named] = await Promise.all([
       this.prisma.customer.findMany({
         where: { archivedAt: null, quotes: { some: { archivedAt: null } } },
         orderBy: { name: 'asc' },
@@ -93,6 +94,12 @@ export class QuoteVarianceService {
         orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
         take: 100,
         select: { id: true, firstName: true, lastName: true, email: true },
+      }),
+      this.prisma.quote.findMany({
+        where: { archivedAt: null, ownerId: null, ownerName: { not: null } },
+        distinct: ['ownerName'],
+        orderBy: { ownerName: 'asc' },
+        select: { ownerName: true },
       }),
     ]);
 
@@ -111,6 +118,7 @@ export class QuoteVarianceService {
             value: u.id,
             label: shortName(u.firstName, u.lastName, u.email),
           })),
+          ...named.map((q) => ({ value: q.ownerName!, label: q.ownerName!.toUpperCase() })),
         ],
         varianceThresholds: [
           { value: '', label: 'Any' },
@@ -138,7 +146,8 @@ export class QuoteVarianceService {
     };
 
     if (query.customerId?.trim()) where.customerId = query.customerId.trim();
-    if (query.repId?.trim()) where.ownerId = query.repId.trim();
+    const and: Prisma.QuoteWhereInput[] = [];
+    if (query.repId?.trim()) and.push(quoteOwnerWhere(query.repId.trim()));
     if (from || to) {
       const range: Prisma.DateTimeFilter = {};
       if (from) range.gte = from;
@@ -148,8 +157,9 @@ export class QuoteVarianceService {
         range.lte = end;
       }
       // Quotes counted as WON or by their work order have no convertedAt; date those by when they were quoted.
-      where.AND = [{ OR: [{ convertedAt: range }, { convertedAt: null, createdAt: range }] }];
+      and.push({ OR: [{ convertedAt: range }, { convertedAt: null, createdAt: range }] });
     }
+    if (and.length) where.AND = and;
 
     const quotes = await this.prisma.quote.findMany({
       where,
@@ -234,12 +244,11 @@ export class QuoteVarianceService {
         varianceAmount,
         variancePct,
         reason,
-        repId: q.ownerId,
-        repName: shortName(
-          q.owner?.firstName,
-          q.owner?.lastName,
-          q.owner?.email,
-        ),
+        // A rep with no login (handoff v8.7) is known by name only.
+        repId: q.ownerId ?? (q.ownerName?.toUpperCase() || null),
+        repName: q.owner
+          ? shortName(q.owner.firstName, q.owner.lastName, q.owner.email)
+          : q.ownerName?.toUpperCase() || '—',
       };
     });
 

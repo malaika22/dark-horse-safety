@@ -14,6 +14,7 @@ import {
 } from '../../common/utils/pagination.util';
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
 import { PrismaService } from '../../prisma/prisma.service';
+import { eodRepWhere } from '../common/rep.util';
 import { endOfDay, startOfDay } from '../common/open-jobs.util';
 import {
   CreateEodReportDto,
@@ -48,7 +49,7 @@ export class EodReportsService {
 
   private where(query: EodReportListQueryDto): Prisma.EodReportWhereInput {
     const and: Prisma.EodReportWhereInput[] = [];
-    if (query.repId) and.push({ repId: query.repId });
+    if (query.repId) and.push(eodRepWhere(query.repId));
     const status = parseCrmRecordStatus(query.status);
     // The table shows IN_PROGRESS as "Missing" too, so the Missing filter covers both.
     if (status === CrmRecordStatus.PENDING)

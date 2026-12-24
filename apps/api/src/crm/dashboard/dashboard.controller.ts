@@ -41,8 +41,10 @@ export class DashboardController {
     @CurrentUser() user: AuthUser,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    // Another rep's view: a user id, or the name of a rep with no login.
+    @Query('rep') rep?: string,
   ) {
-    return this.dashboard.repDashboard(user.id, { from, to });
+    return this.dashboard.repDashboard(user.id, { from, to, rep });
   }
 
   @Post('sync')

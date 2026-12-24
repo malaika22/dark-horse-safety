@@ -655,7 +655,7 @@ export class CustomersService {
       {
         key: 'assignedRep',
         header: 'Assigned Rep',
-        value: (r: Row) => userLabel(r.assignedRep),
+        value: (r: Row) => userLabel(r.assignedRep) || r.accountOwnerName || '',
       },
       {
         key: 'contactsCount',

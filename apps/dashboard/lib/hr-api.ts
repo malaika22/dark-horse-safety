@@ -267,6 +267,7 @@ export type HrTimeEntry = {
   jobLocation?: string | null;
   jobType?: string | null;
   salesTicketId?: string | null;
+  salesTicketCode?: string | null;
   customerName?: string | null;
   missingDocs?: boolean;
   docsSubmitted?: number;

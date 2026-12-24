@@ -246,10 +246,13 @@ export class TimeEntriesService {
       jobSiteLabel: row.jobSiteLabel,
       payrollHours:
         row.payrollHours == null ? dec(row.hours) : dec(row.payrollHours),
+      // Same rule as the mobile app: with no split recorded, a non-billable entry bills nothing.
       billableHours:
         row.billableHours == null
           ? row.workHours == null
-            ? dec(row.hours)
+            ? row.billable
+              ? dec(row.hours)
+              : 0
             : dec(row.workHours)
           : dec(row.billableHours),
       nonBillableReason: row.nonBillableReason,
@@ -277,6 +280,17 @@ export class TimeEntriesService {
       detail,
     });
     return history;
+  }
+
+  /** One entry with its sales ticket's code: salesTicketId is a plain id, not a relation. */
+  private async mapOne(row: TimeEntryWithEmployee) {
+    const ticket = row.salesTicketId
+      ? await this.prisma.salesTicket.findUnique({
+          where: { id: row.salesTicketId },
+          select: { code: true },
+        })
+      : null;
+    return { ...this.mapRow(row), salesTicketCode: ticket?.code ?? null };
   }
 
   private async loadRow(id: string) {
@@ -442,7 +456,7 @@ export class TimeEntriesService {
   }
 
   async getOne(id: string) {
-    return { data: this.mapRow(await this.loadRow(id)) };
+    return { data: await this.mapOne(await this.loadRow(id)) };
   }
 
   async bulkApprove(dto: BulkApproveTimeEntriesDto) {
@@ -519,7 +533,7 @@ export class TimeEntriesService {
       },
       include: employeeInclude,
     });
-    return { data: this.mapRow(updated) };
+    return { data: await this.mapOne(updated) };
   }
 
   async reject(id: string, dto: RejectTimeEntryDto) {
@@ -540,7 +554,7 @@ export class TimeEntriesService {
       },
       include: employeeInclude,
     });
-    return { data: this.mapRow(updated) };
+    return { data: await this.mapOne(updated) };
   }
 
   async updateAdmin(id: string, dto: UpdateTimeEntryAdminDto) {
@@ -571,7 +585,7 @@ export class TimeEntriesService {
       },
       include: employeeInclude,
     });
-    return { data: this.mapRow(updated) };
+    return { data: await this.mapOne(updated) };
   }
 
   async saveAdminNote(id: string, dto: SaveAdminNoteDto) {
@@ -584,7 +598,7 @@ export class TimeEntriesService {
       },
       include: employeeInclude,
     });
-    return { data: this.mapRow(updated) };
+    return { data: await this.mapOne(updated) };
   }
 
   async requestCorrection(id: string, dto: RequestCorrectionDto) {
@@ -632,7 +646,7 @@ export class TimeEntriesService {
       data: { hasOpenTimeEdit: true },
     });
 
-    return { data: this.mapRow(updated) };
+    return { data: await this.mapOne(updated) };
   }
 
   async addNote(id: string, dto: AddTimeEntryNoteDto) {
@@ -656,6 +670,6 @@ export class TimeEntriesService {
       },
       include: employeeInclude,
     });
-    return { data: this.mapRow(updated) };
+    return { data: await this.mapOne(updated) };
   }
 }
