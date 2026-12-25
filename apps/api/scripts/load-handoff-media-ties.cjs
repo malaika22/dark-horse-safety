@@ -31,6 +31,36 @@ function mediaFile() {
     .find((file) => fs.existsSync(file));
 }
 
+/** Writes the ties (skipDuplicates); compact-handoff-records.cjs reuses this. */
+async function loadMediaTies(prisma, file) {
+  const { labels, tables } = JSON.parse(zlib.gunzipSync(fs.readFileSync(file)).toString('utf8'));
+  let rows = [];
+  let total = 0;
+  const flush = async () => {
+    for (let i = 0; i < rows.length; i += 50) {
+      await prisma.handoffRecord.createMany({ data: rows.slice(i, i + 50), skipDuplicates: true });
+    }
+    rows = [];
+  };
+  for (const [table, byId] of Object.entries(tables)) {
+    for (const [id, items] of Object.entries(byId)) {
+      const used = [...new Set(items.map(([, label]) => label))];
+      const local = new Map(used.map((label, index) => [label, index]));
+      rows.push({
+        dataset: 'media_record',
+        recordKey: `${table}|${id}`,
+        payload: { labels: used.map((label) => labels[label]), photos: items.map(([name, label]) => [name, local.get(label)]) },
+      });
+      total++;
+      if (rows.length >= 400) await flush();
+    }
+    console.log(`${table}: ${Object.keys(byId).length} records`);
+  }
+  await flush();
+  console.log(`Media ties checked: ${total} records`);
+  return total;
+}
+
 async function main() {
   const file = mediaFile();
   if (!file) {
@@ -40,31 +70,7 @@ async function main() {
   }
   const prisma = new PrismaClient();
   try {
-    const { labels, tables } = JSON.parse(zlib.gunzipSync(fs.readFileSync(file)).toString('utf8'));
-    let rows = [];
-    let total = 0;
-    const flush = async () => {
-      for (let i = 0; i < rows.length; i += 50) {
-        await prisma.handoffRecord.createMany({ data: rows.slice(i, i + 50), skipDuplicates: true });
-      }
-      rows = [];
-    };
-    for (const [table, byId] of Object.entries(tables)) {
-      for (const [id, items] of Object.entries(byId)) {
-        const used = [...new Set(items.map(([, label]) => label))];
-        const local = new Map(used.map((label, index) => [label, index]));
-        rows.push({
-          dataset: 'media_record',
-          recordKey: `${table}|${id}`,
-          payload: { labels: used.map((label) => labels[label]), photos: items.map(([name, label]) => [name, local.get(label)]) },
-        });
-        total++;
-        if (rows.length >= 400) await flush();
-      }
-      console.log(`${table}: ${Object.keys(byId).length} records`);
-    }
-    await flush();
-    console.log(`Media ties checked: ${total} records`);
+    await loadMediaTies(prisma, file);
   } catch (error) {
     console.error('Media tie load failed', error);
     process.exitCode = 1;
@@ -72,4 +78,6 @@ async function main() {
     await prisma.$disconnect();
   }
 }
-main();
+if (require.main === module) main();
+
+module.exports = { mediaFile, loadMediaTies };

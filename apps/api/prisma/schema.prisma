@@ -3278,7 +3278,6 @@ model HandoffRecord {
   createdAt DateTime @default(now())
 
   @@unique([dataset, recordKey])
-  @@index([dataset])
 }
 
 /// A safety record someone changed in the dashboard (incident, audit, observation, policy, ...).
