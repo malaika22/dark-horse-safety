@@ -25,6 +25,7 @@ import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
 import { linkedWorkOrderPhotos } from '../../common/r2-media';
 import { PrismaService } from '../../prisma/prisma.service';
 import { openWorkOrderWhere, REAL_WORK_ORDER } from '../common/open-jobs.util';
+import { cycleWorkOrderGaps, opsPayCycle } from '../../operations/common/cycle-work-orders';
 import type { ConvertQuoteToWorkOrderDto } from '../quotes/dto/quote.dto';
 import {
   AttachPurchaseOrderDto,
@@ -301,7 +302,6 @@ export class WorkOrdersService {
       multiDayAssignments,
       closeoutPending,
       oldestCloseout,
-      missingDocs,
       payrollReady,
       crossed,
     ] = await Promise.all([
@@ -340,9 +340,6 @@ export class WorkOrdersService {
         select: { submittedAt: true },
       }),
       this.prisma.workOrder.count({
-        where: openWorkOrderWhere({ formsCompletedAt: null }),
-      }),
-      this.prisma.workOrder.count({
         where: {
           ...base,
           formsCompletedAt: { not: null },
@@ -378,9 +375,10 @@ export class WorkOrdersService {
       }),
     ]);
 
-    const missingStLink = await this.prisma.workOrder.count({
-      where: openWorkOrderWhere({ salesTickets: { none: {} } }),
-    });
+    // Same pay-cycle scope and rules as the operations dashboard, so both screens show the same counts.
+    const { cycle, inCycle } = await opsPayCycle(this.prisma);
+    const { noTicket: missingStLink, docsMissing } = await cycleWorkOrderGaps(this.prisma, inCycle);
+    const cycleLabel = cycle ? `pay cycle ${cycle.code}` : 'this pay cycle';
 
     const daysByWo = new Map<string, Set<string>>();
     for (const a of multiDayAssignments) {
@@ -408,14 +406,14 @@ export class WorkOrdersService {
             ? `${Math.min(crossed, multiDay || crossed)} crossed pay cycles`
             : 'Multi-day schedules',
         missingStLink,
-        missingStLinkMeta: missingStLink > 0 ? 'ST link not found' : 'All linked',
+        missingStLinkMeta: missingStLink > 0 ? `No sales ticket · ${cycleLabel}` : 'All linked',
         closeoutNotSubmitted: closeoutPending,
         closeoutMeta:
           closeoutPending > 0
             ? `${closeoutPending} jobs · oldest ${oldestDays} day${oldestDays === 1 ? '' : 's'}`
             : 'All submitted',
-        missingReqDocs: missingDocs,
-        missingDocsMeta: `Across ${Math.min(missingDocs, active)} active WO.`,
+        missingReqDocs: docsMissing,
+        missingDocsMeta: `No filed forms · ${cycleLabel}`,
         payrollReadyWos: payrollReady,
         payrollReadyMeta: 'Time and req docs approved',
       },
@@ -1614,7 +1612,7 @@ export class WorkOrdersService {
     const techIds = new Set(
       wo.dispatchAssignments.map((a) => a.employeeId).filter(Boolean),
     );
-    const technicianCount = Math.max(techIds.size, wo.dispatchAssignments.length, 3);
+    const technicianCount = Math.max(techIds.size, wo.dispatchAssignments.length);
 
     const closeout = await this.prisma.closeoutReview.findFirst({
       where: { workOrderId: id },
@@ -1627,17 +1625,28 @@ export class WorkOrdersService {
       (s, r) => s + Number(r.clocked ?? r.billable ?? 0),
       0,
     );
-    const hoursValue = hours > 0 ? hours : 12.5;
+    const hoursValue = hours;
     const hoursLabel = `${hoursValue.toFixed(1)} H`;
 
     const poMeta = this.parsePoMeta(wo.notes);
-    const purchaseOrders = [
-      {
-        code: poMeta.poNumber || 'PO-7741',
-        vendor: 'AIRGAS',
-        amountLabel: '$1,240.00',
-      },
-    ];
+    // Real POs on this work order; else the PO number noted on it, with nothing invented for vendor or amount.
+    const poRows = await this.prisma.purchaseOrder.findMany({
+      where: { workOrderId: id },
+      select: { code: true, poNumber: true, vendorName: true, lineTotal: true },
+    });
+    const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const byPo = new Map<string, { code: string; vendor: string; amount: number | null }>();
+    for (const po of poRows) {
+      const code = po.poNumber || po.code;
+      const row = byPo.get(code) ?? { code, vendor: po.vendorName || '—', amount: null };
+      if (po.lineTotal != null) row.amount = (row.amount ?? 0) + Number(po.lineTotal);
+      byPo.set(code, row);
+    }
+    const purchaseOrders = byPo.size
+      ? [...byPo.values()].map((po) => ({ code: po.code, vendor: po.vendor, amountLabel: po.amount == null ? '—' : money(po.amount) }))
+      : poMeta.poNumber
+        ? [{ code: poMeta.poNumber, vendor: '—', amountLabel: '—' }]
+        : [];
 
     const blocked = Boolean(blockingTicket);
 
@@ -1987,7 +1996,7 @@ export class WorkOrdersService {
           nonBillable?: number;
         }>)
       : await this.timesheetRows(wo.code);
-    const [contact, assetLinks] = await Promise.all([
+    const [contact, assetLinks, jobHoursByType] = await Promise.all([
       this.prisma.$queryRaw<
         Array<{ name: string | null; phone: string | null; otherRevenue: unknown; payroll: unknown; corrections: unknown }>
       >`
@@ -1999,6 +2008,11 @@ export class WorkOrdersService {
           AND (payload->>'wo_number' = ${wo.code} OR payload->>'submission_number' = ${wo.submissionNumber ?? ''})
         LIMIT 1`,
       this.prisma.workOrderAsset.findMany({ where: { workOrderId: wo.id }, select: { assetCode: true }, orderBy: { assetCode: 'asc' } }),
+      this.prisma.timeEntry.groupBy({
+        by: ['category'],
+        where: { workOrderCode: wo.code, archivedAt: null },
+        _sum: { hours: true },
+      }),
     ]);
     const handoff = contact[0];
     const fleetAssets = assetLinks.map((link) => link.assetCode);
@@ -2011,7 +2025,13 @@ export class WorkOrdersService {
           regularHours: num(payrollRaw.regular_hours),
           overtimeHours: num(payrollRaw.overtime_hours),
           ptoHours: num(payrollRaw.pto_hours),
-          otherHours: num(payrollRaw.other_hours) + num(payrollRaw.unclassified_hours),
+          otherHours: num(payrollRaw.other_hours),
+          // Check hours the payroll file does not split into regular / OT / PTO.
+          unclassifiedHours: num(payrollRaw.unclassified_hours),
+          // This job's own timesheet hours by time type (REGULAR, NON BILLABLE, ON JOB TRAINING).
+          jobHours: jobHoursByType
+            .map((g) => ({ type: g.category.replace(/_/g, ' '), hours: Math.round(Number(g._sum.hours ?? 0) * 10) / 10 }))
+            .filter((g) => g.hours > 0),
           // null when the viewer is not an admin (set in the controller)
           grossPay: num(payrollRaw.gross_pay) as number | null,
           viaAlias: Boolean(payrollRaw.matched_via_alias),

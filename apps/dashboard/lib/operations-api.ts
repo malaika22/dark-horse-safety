@@ -905,7 +905,7 @@ export type BillingVarianceItem = {
   employsCompany?: string;
   reconciliation?: string | null;
   reconciliationLabel: string;
-  workedHours: number;
+  workedHours: number | null;
   billedHours: number;
   deltaHours: number;
   workedLabel?: string;
@@ -959,13 +959,13 @@ export type BillingDetail = {
   };
   comparison: {
     deltaLabel: string;
-    workedHours: number;
+    workedHours: number | null;
     workedLabel: string;
     workedMeta: string;
-    billedHours: number;
+    billedHours: number | null;
     billedLabel: string;
     billedMeta: string;
-    varianceHours: number;
+    varianceHours: number | null;
     varianceLabel: string;
     varianceMeta: string;
   };
@@ -1370,9 +1370,9 @@ export type SalesTicket = {
   serviceItem: string;
   status: SalesTicketStatus;
   jobDateLabel?: string | null;
-  hours?: number;
+  hours?: number | null;
   billedHours?: number;
-  deltaHours?: number;
+  deltaHours?: number | null;
   billedDeltaLabel?: string;
   reconciliation?: string | null;
   reconciliationLabel?: string;

@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { asciiSafe, DAY_MS, fmtShortDate, shortName } from '../common/fleet.util';
 import { ensureFleetTables } from '../ensure-fleet-tables';
+import { NOT_STAFF } from '../../hr/employees/staff';
 
 export type CardStatus = 'NEED_REVIEW' | 'READY' | 'ACTIVE' | 'IN_REPAIR' | 'AT_CAPACITY';
 
@@ -82,7 +83,7 @@ export async function loadFleetPlaces(prisma: PrismaService) {
   await ensureFleetTables(prisma);
   const [employees, calibrations, inspections, repairs, savedLocations, vehicles, profiles] = await Promise.all([
     prisma.employee.findMany({
-      where: { archivedAt: null, status: 'ACTIVE', NOT: { code: { startsWith: 'EXT-' } } },
+      where: { archivedAt: null, status: 'ACTIVE', NOT: NOT_STAFF },
       select: {
         id: true,
         firstName: true,

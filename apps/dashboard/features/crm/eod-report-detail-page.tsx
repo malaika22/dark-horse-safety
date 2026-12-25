@@ -700,11 +700,11 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
     detail.meetingsCount ??
     activities.filter((a) => a.type === "MEETING").length;
   const totalActs = detail.activitiesCount ?? activities.length;
+  const reportLines = (detail.activityLines ?? []).filter((l) => l.summary.trim());
 
   const eodNotes =
     parsed.body ||
     detail.nextDayPlan ||
-    detail.activityLines?.map((l) => l.summary).join(" ") ||
     "No end-of-day notes.";
 
   const nextDayPlan =
@@ -948,9 +948,23 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Card title="Activities Today">
-              {activities.length === 0 ? (
+              {activities.length === 0 && reportLines.length > 0 ? (
+                // Reps with no login: the activities are the lines typed on the report.
+                <ul className="space-y-2.5">
+                  {reportLines.map((l) => (
+                    <li
+                      key={l.id}
+                      className="font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]"
+                    >
+                      {l.summary}
+                    </li>
+                  ))}
+                </ul>
+              ) : activities.length === 0 ? (
                 <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                  No activities logged
+                  {totalActs > 0
+                    ? `${totalActs} counted · no activity detail on file`
+                    : "No activities logged"}
                 </p>
               ) : (
                 <ul className="space-y-2.5">

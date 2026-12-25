@@ -12,6 +12,9 @@ describe('splitQuoteContact', () => {
     expect(splitQuoteContact("'+1 (432) 555-0100")).toEqual({ name: null, phone: '+1 (432) 555-0100', email: null });
     expect(splitQuoteContact('jd@example.com').email).toBe('jd@example.com');
     expect(splitQuoteContact('.')).toEqual({ name: null, phone: null, email: null });
+    expect(splitQuoteContact('N/A').name).toBeNull();
+    expect(splitQuoteContact('none given').name).toBeNull();
+    expect(splitQuoteContact('Nate').name).toBe('Nate');
     expect(splitQuoteContact(null)).toEqual({ name: null, phone: null, email: null });
   });
 });

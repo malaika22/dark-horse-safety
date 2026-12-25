@@ -13,7 +13,11 @@ function shortDate(value: string) {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }).toUpperCase();
+  // Date-only values (UTC midnight) would show the day before in US time zones.
+  const dateOnly = /^\d{4}-\d{2}-\d{2}(T00:00:00(\.000)?Z)?$/.test(value);
+  return date
+    .toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", ...(dateOnly ? { timeZone: "UTC" } : {}) })
+    .toUpperCase();
 }
 
 export function AssetDetailPage({ code }: { code: string }) {
@@ -237,7 +241,7 @@ export function AssetDetailPage({ code }: { code: string }) {
               </div>
             ))}
           </div>
-          <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">Readiness · {record.weighted != null ? `${record.weighted}%` : "—"}</p>
+          <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">Readiness · {record.readinessNote ?? (record.weighted != null ? `${record.weighted}%` : "—")}</p>
           <DashboardToolbarButton className="mt-4" onClick={() => setAction(asset.checkedOutTo ? "checkin" : "checkout")}>
             {asset.checkedOutTo ? `Check in from ${asset.checkedOutTo}` : "Check out"}
           </DashboardToolbarButton>

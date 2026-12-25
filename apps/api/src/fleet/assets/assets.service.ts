@@ -80,7 +80,7 @@ export class AssetsService {
 
   async catalog() {
     await ensureUnaccountedTable(this.prisma);
-    const [calibrations, inspections, repairs, missing] = await Promise.all([
+    const [calibrations, inspections, repairs, missing, registerConditions] = await Promise.all([
       this.prisma.$queryRaw<
         Array<{
           id: string;
@@ -121,7 +121,15 @@ export class AssetsService {
       this.prisma.unaccountedAsset.findMany({
         where: { archivedAt: null, status: { not: 'RECOVERED' } },
       }),
+      // Client asset register: the last condition the techs recorded (the asset detail's Condition).
+      this.prisma.$queryRaw<Array<{ code: string; condition: string }>>`
+        SELECT DISTINCT ON (upper(payload->'fields'->>'Asset #'))
+          upper(payload->'fields'->>'Asset #') AS code, upper(trim(payload->'fields'->>'Last Condition')) AS condition
+        FROM "HandoffRecord"
+        WHERE dataset = 'supp_ref_register_asset_register' AND COALESCE(payload->'fields'->>'Last Condition', '') <> ''
+      `,
     ]);
+    const conditionByCode = new Map(registerConditions.map((r) => [r.code, r.condition]));
 
     const byCode = new Map<string, FleetAssetRow>();
     const touch = (code: string, label: string) => {
@@ -240,6 +248,7 @@ export class AssetsService {
       if (saved.profile.status === 'OUT OF SERVICE' || saved.profile.status === 'RETIRED') {
         row.status = 'OUT_OF_SERVICE';
       }
+      if (saved.profile.condition) conditionByCode.set(row.assetCode, saved.profile.condition.toUpperCase());
       const kind = inferKind(saved.code, saved.profile.name || saved.profile.category, saved.profile.kind);
       if (
         kind === 'CONSUMABLE' &&
@@ -250,6 +259,12 @@ export class AssetsService {
       ) {
         row.exceptions.push('LOW_STOCK');
       }
+    }
+
+    // Same condition field the asset detail shows, so its "Out of service" is counted here too.
+    for (const [code, condition] of conditionByCode) {
+      const row = byCode.get(code);
+      if (row && condition === 'OUT OF SERVICE' && row.status !== 'CHECKED_OUT') row.status = 'OUT_OF_SERVICE';
     }
 
     const rows = [...byCode.values()].map((row) => this.score(row));
@@ -928,8 +943,16 @@ export class AssetsService {
       out: row?.status === 'OUT_OF_SERVICE',
     });
     const weighted = row ? row.readiness : parts.readiness;
+    const out = row?.status === 'OUT_OF_SERVICE';
     return {
       readiness: weighted,
+      // How the total comes from the parts shown: 100 minus each part's shortfall, or 0 when out of service.
+      readinessNote:
+        weighted == null
+          ? null
+          : out
+            ? 'Out of service = 0%'
+            : `100 − ${100 - parts.calibration} − ${100 - parts.inspection} − ${100 - parts.repair} = ${weighted}%`,
       health: [
         { label: 'Calibration', value: parts.calibration },
         { label: 'Inspection', value: parts.inspection },

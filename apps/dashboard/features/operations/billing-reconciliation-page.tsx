@@ -215,7 +215,7 @@ export function BillingReconciliationPage() {
         className: "min-w-[110px] max-w-[170px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
-            {row.submittedBy ?? row.customerName}
+            {row.submittedBy ?? "—"}
           </span>
         ),
       },
@@ -239,7 +239,7 @@ export function BillingReconciliationPage() {
         header: "Worked",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
-            {row.workedLabel ?? `${row.workedHours.toFixed(1)}H`}
+            {row.workedLabel ?? (row.workedHours == null ? "—" : `${row.workedHours.toFixed(1)}H`)}
           </span>
         ),
       },

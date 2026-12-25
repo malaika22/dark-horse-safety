@@ -52,7 +52,8 @@ function reconTone(v?: string | null) {
   if (s.includes("UNDER")) return "bg-[#3A3218] text-[#E8C547]";
   if (s.includes("OVER") || s.includes("MISSING") || s.includes("NOT BILL"))
     return "bg-[#3A1C1C] text-[#E86A6A]";
-  if (s.includes("BILLED")) return "bg-[#1C3A2A] text-[#5ECF8E]";
+  if (s.includes("BILLED") || s.includes("MATCHED"))
+    return "bg-[#1C3A2A] text-[#5ECF8E]";
   return "bg-[#18181B] text-[#71717B]";
 }
 
@@ -241,7 +242,7 @@ export function SalesTicketsPage() {
         className: "min-w-[70px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
-            {(row.hours ?? row.submittedHours).toFixed(1)}
+            {row.hours == null ? "—" : row.hours.toFixed(1)}
           </span>
         ),
       },

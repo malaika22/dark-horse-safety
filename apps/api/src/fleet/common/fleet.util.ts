@@ -30,11 +30,14 @@ export function parseDate(value?: string | null) {
 
 export function fmtShortDate(d: Date | null | undefined) {
   if (!d) return null;
+  // Date-only values are stored at UTC midnight: read them in UTC or Chicago shows the day before.
+  const dateOnly = d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0;
   return d
     .toLocaleDateString('en-US', {
       month: 'short',
       day: 'numeric',
-      timeZone: FLEET_TZ,
+      year: 'numeric',
+      timeZone: dateOnly ? 'UTC' : FLEET_TZ,
     })
     .toUpperCase();
 }

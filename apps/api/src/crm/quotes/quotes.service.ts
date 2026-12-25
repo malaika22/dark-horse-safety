@@ -244,7 +244,15 @@ export class QuotesService {
         },
       }),
     ]);
-    return { data: paginate(items, total, page, pageSize) };
+    const typed = await this.sourceContacts(items.filter((q) => !q.contact).map((q) => q.quoteNumber));
+    return {
+      data: paginate(
+        items.map((q) => ({ ...q, sourceContact: typed.get(q.quoteNumber) ?? null })),
+        total,
+        page,
+        pageSize,
+      ),
+    };
   }
 
   async kpi() {
@@ -359,7 +367,7 @@ export class QuotesService {
     return {
       data: {
         ...quote,
-        sourceContact: quote.contact ? null : await this.sourceContact(quote.quoteNumber),
+        sourceContact: quote.contact ? null : (await this.sourceContacts([quote.quoteNumber])).get(quote.quoteNumber) ?? null,
         currentRevision,
         convertedWorkOrder: quote.workOrders[0] ?? null,
       },
@@ -367,17 +375,23 @@ export class QuotesService {
   }
 
   /** Handoff quotes have no contact record, only the form's typed contact (supp_customer_quotes, one row per line). */
-  private async sourceContact(quoteNumber: string) {
-    const rows = await this.prisma.$queryRaw<{ contact: string | null; email: string | null }[]>`
-      SELECT payload->'fields'->>'CONTACT NAME & PHONE NUMBER' AS contact, payload->'fields'->>'EMAIL ADDRESS' AS email
-      FROM "HandoffRecord" WHERE dataset = 'supp_customer_quotes' AND payload->>'submission_number' = ${quoteNumber}`;
-    if (!rows.length) return null;
-    const typed = rows.map((r) => splitQuoteContact(r.contact));
-    const name = typed.find((t) => t.name)?.name ?? null;
-    const phone = typed.find((t) => t.phone)?.phone ?? null;
-    const email =
-      rows.map((r) => r.email?.trim()).find((e) => e && e.includes('@')) ?? typed.find((t) => t.email)?.email ?? null;
-    return name || phone || email ? { name, phone, email } : null;
+  private async sourceContacts(quoteNumbers: string[]) {
+    const found = new Map<string, { name: string | null; phone: string | null; email: string | null }>();
+    if (!quoteNumbers.length) return found;
+    const all = await this.prisma.$queryRaw<{ quote: string; contact: string | null; email: string | null }[]>`
+      SELECT payload->>'submission_number' AS quote, payload->'fields'->>'CONTACT NAME & PHONE NUMBER' AS contact,
+        payload->'fields'->>'EMAIL ADDRESS' AS email
+      FROM "HandoffRecord" WHERE dataset = 'supp_customer_quotes' AND payload->>'submission_number' IN (${Prisma.join(quoteNumbers)})`;
+    for (const quoteNumber of new Set(quoteNumbers)) {
+      const rows = all.filter((r) => r.quote === quoteNumber);
+      const typed = rows.map((r) => splitQuoteContact(r.contact));
+      const name = typed.find((t) => t.name)?.name ?? null;
+      const phone = typed.find((t) => t.phone)?.phone ?? null;
+      const email =
+        rows.map((r) => r.email?.trim()).find((e) => e && e.includes('@')) ?? typed.find((t) => t.email)?.email ?? null;
+      if (name || phone || email) found.set(quoteNumber, { name, phone, email });
+    }
+    return found;
   }
 
   async create(dto: CreateQuoteDto) {

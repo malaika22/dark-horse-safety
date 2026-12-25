@@ -13,6 +13,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { linkedRecordPhotos, linkedWorkOrderPhotos } from '../../common/r2-media';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { paginate, parsePage } from '../../common/utils/pagination.util';
+import { linkedTicketHours, reconcileTicket, ticketDelta } from '../common/ticket-hours';
 import {
   AdjustSalesTicketRateDto,
   ReturnSalesTicketDto,
@@ -95,6 +96,7 @@ export class SalesTicketsService implements OnModuleInit {
         roleTitle: string;
       } | null;
     },
+    worked: number | null = null,
   ) {
     const hrs = hours(row.submittedHours);
     const submittedRate = money(row.submittedRate);
@@ -111,12 +113,16 @@ export class SalesTicketsService implements OnModuleInit {
     const amount = row.amount != null ? money(row.amount) : submittedValue;
     const billedHours =
       row.billedHours != null ? hours(row.billedHours) : hrs;
+    // Worked = linked technician time; never a copy of the billed hours.
     const workedHours =
-      row.workedHours != null ? hours(row.workedHours) : hrs;
-    const deltaHours =
-      row.deltaHours != null
-        ? hours(row.deltaHours)
-        : Math.round((billedHours - workedHours) * 10) / 10;
+      worked ?? (row.workedHours != null ? hours(row.workedHours) : null);
+    const billedKnown = row.billedHours != null ? billedHours : null;
+    const deltaHours = ticketDelta(
+      row.deltaHours != null ? hours(row.deltaHours) : null,
+      workedHours,
+      billedKnown,
+    );
+    const reconciliation = reconcileTicket(row.reconciliation, workedHours, billedKnown);
     const packet =
       row.detailPacket && typeof row.detailPacket === 'object'
         ? (row.detailPacket as Record<string, any>)
@@ -154,14 +160,17 @@ export class SalesTicketsService implements OnModuleInit {
       hours: workedHours,
       billedHours,
       deltaHours,
-      billedDeltaLabel: `${billedHours.toFixed(1)} (${deltaHours >= 0 ? '+' : ''}${deltaHours.toFixed(1)})`,
-      reconciliation: row.reconciliation,
-      reconciliationLabel: (row.reconciliation ?? '-')
-        .replace(/_/g, ' ')
-        .toUpperCase(),
+      billedDeltaLabel:
+        deltaHours == null
+          ? billedHours.toFixed(1)
+          : `${billedHours.toFixed(1)} (${deltaHours >= 0 ? '+' : ''}${deltaHours.toFixed(1)})`,
+      reconciliation,
+      reconciliationLabel: reconciliation.replace(/_/g, ' '),
       amount,
       amountLabel: `$${amount.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`,
-      issueLabel: row.issueLabel ?? '-',
+      issueLabel:
+        row.issueLabel ??
+        (deltaHours ? `${deltaHours > 0 ? '+' : ''}${deltaHours.toFixed(1)}H` : '-'),
       approvalStatus: row.approvalStatus,
       // Same value the Status filter uses (list() filters on status).
       approvalLabel: row.status
@@ -215,6 +224,7 @@ export class SalesTicketsService implements OnModuleInit {
   }
 
   private mapDetail(
+    worked: number | null,
     row: SalesTicket & {
       customer: { id: string; name: string };
       workOrder: { id: string; code: string; serviceDate?: Date | null } | null;
@@ -226,7 +236,7 @@ export class SalesTicketsService implements OnModuleInit {
       } | null;
     },
   ) {
-    const base = this.mapTicket(row);
+    const base = this.mapTicket(row, worked);
     const packet =
       row.detailPacket && typeof row.detailPacket === 'object'
         ? (row.detailPacket as Record<string, unknown>)
@@ -238,14 +248,15 @@ export class SalesTicketsService implements OnModuleInit {
   }
 
   /** Tickets imported from GoCanvas have no stored packet: build one from their handoff record. Saved edits win. */
-  private async detailOf(row: Parameters<SalesTicketsService['mapDetail']>[0]) {
-    const base = this.mapDetail(row);
+  private async detailOf(row: Parameters<SalesTicketsService['mapDetail']>[1]) {
+    const worked = (await linkedTicketHours(this.prisma, [row.id])).get(row.id) ?? null;
+    const base = this.mapDetail(worked, row);
     const code = row.workOrder?.code;
-    const imported = code ? await this.handoffPacket(row.customerId, code) : null;
+    const imported = code ? await this.handoffPacket(row.customerId, code, row.id) : null;
     return imported ? { ...base, detail: { ...imported, ...base.detail } } : base;
   }
 
-  private async handoffPacket(customerId: string, code: string) {
+  private async handoffPacket(customerId: string, code: string, ticketId: string) {
     // Records with no WO get the code SUB-<submission number with spaces as dashes>.
     const submission = code.startsWith('SUB-') ? code.slice(4).replace(/^(\d{4})-/, '$1 ') : null;
     const [record] = await this.prisma.$queryRaw<Array<{ payload: Record<string, unknown> }>>`
@@ -268,7 +279,10 @@ export class SalesTicketsService implements OnModuleInit {
     const [customer, photos, entries] = await Promise.all([
       this.prisma.customer.findUnique({
         where: { id: customerId },
-        select: { name: true, status: true, phone: true, email: true, billingAddress: true, paymentTerms: true, industry: true },
+        select: {
+          name: true, status: true, phone: true, email: true, billingAddress: true, paymentTerms: true, industry: true,
+          accountOwnerName: true, assignedRep: { select: { firstName: true, lastName: true, email: true } },
+        },
       }),
       submission
         ? linkedRecordPhotos(this.prisma, 'dhs_seed_records_without_wo', submission)
@@ -276,7 +290,8 @@ export class SalesTicketsService implements OnModuleInit {
             all.filter((photo) => /SALES TICKET|CASH SALE/i.test(photo.formName ?? '')),
           ),
       this.prisma.timeEntry.findMany({
-        where: { workOrderCode: code, archivedAt: null },
+        // Only the time linked to this ticket, so the rows add up to its worked hours.
+        where: { salesTicketId: ticketId, archivedAt: null },
         orderBy: { workDate: 'asc' },
         select: { clockIn: true, clockOut: true, hours: true, status: true, employee: { select: { firstName: true, lastName: true } } },
       }),
@@ -293,6 +308,9 @@ export class SalesTicketsService implements OnModuleInit {
     return {
       company: {
         name: customer?.name,
+        // Same owner rule as CRM accounts: the assigned user, else the imported owner name.
+        accountOwner:
+          (customer?.assignedRep ? displayUser(customer.assignedRep) : customer?.accountOwnerName) ?? undefined,
         status: customer?.status,
         phone: customer?.phone ?? undefined,
         email: customer?.email ?? undefined,
@@ -373,7 +391,7 @@ export class SalesTicketsService implements OnModuleInit {
           ? { code: 'desc' }
           : { createdAt: 'desc' };
 
-    const [total, rows, allActive] = await Promise.all([
+    const [total, rows, allActive, worked] = await Promise.all([
       this.prisma.salesTicket.count({ where }),
       this.prisma.salesTicket.findMany({
         where,
@@ -385,6 +403,7 @@ export class SalesTicketsService implements OnModuleInit {
       this.prisma.salesTicket.findMany({
         where: { archivedAt: null },
         select: {
+          id: true,
           status: true,
           amount: true,
           billedHours: true,
@@ -394,7 +413,12 @@ export class SalesTicketsService implements OnModuleInit {
           submittedValue: true,
         },
       }),
+      linkedTicketHours(this.prisma),
     ]);
+    const workedOf = (t: { id: string; workedHours: Prisma.Decimal | null }) =>
+      worked.get(t.id) ?? (t.workedHours != null ? hours(t.workedHours) : null);
+    const reconOf = (t: (typeof allActive)[number]) =>
+      reconcileTicket(t.reconciliation, workedOf(t), t.billedHours != null ? hours(t.billedHours) : null);
 
     const approvedValue = allActive
       .filter(
@@ -409,7 +433,7 @@ export class SalesTicketsService implements OnModuleInit {
       0,
     );
     const workedHoursSum = allActive.reduce(
-      (s, t) => s + hours(t.workedHours),
+      (s, t) => s + (workedOf(t) ?? 0),
       0,
     );
     const matched = allActive.filter(
@@ -422,15 +446,13 @@ export class SalesTicketsService implements OnModuleInit {
         t.status === SalesTicketStatus.SUBMITTED,
     ).length;
     const under = allActive.filter(
-      (t) => t.reconciliation === 'UNDER_BILLED',
+      (t) => reconOf(t) === 'UNDER_BILLED',
     ).length;
     const over = allActive.filter(
-      (t) => t.reconciliation === 'OVER_BILLED',
+      (t) => reconOf(t) === 'OVER_BILLED',
     ).length;
     const missing = allActive.filter(
-      (t) =>
-        t.reconciliation === 'MISSING_TIME' ||
-        t.reconciliation === 'NOT_BILL',
+      (t) => reconOf(t) === 'MISSING_TIME' || reconOf(t) === 'NOT_BILL',
     ).length;
 
     const waiting = allActive.filter(
@@ -447,7 +469,7 @@ export class SalesTicketsService implements OnModuleInit {
 
     return {
       data: paginate(
-        rows.map((r) => this.mapTicket(r)),
+        rows.map((r) => this.mapTicket(r, worked.get(r.id) ?? null)),
         total,
         page,
         pageSize,

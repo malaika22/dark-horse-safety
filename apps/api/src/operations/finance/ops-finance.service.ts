@@ -7,6 +7,8 @@ import {
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { filedForms } from '../common/filed-forms';
+import { EXCEPTION_STATUSES, linkedTicketHours, reconcileTicket, ticketDelta } from '../common/ticket-hours';
+import { NOT_STAFF } from '../../hr/employees/staff';
 
 function money(n: Prisma.Decimal | number | null | undefined) {
   const v = n == null ? 0 : Number(n);
@@ -124,24 +126,42 @@ export class OpsFinanceService implements OnModuleInit {
   }
 
 
+  /** Worked hours (linked time), billed hours, delta and status of a ticket, computed the same way on every billing screen. */
+  private ticketHours(
+    t: { id: string; workedHours: Prisma.Decimal | null; billedHours: Prisma.Decimal | null; deltaHours: Prisma.Decimal | null; reconciliation: string | null },
+    linked: Map<string, number>,
+  ) {
+    const worked = linked.get(t.id) ?? (t.workedHours != null ? hours(t.workedHours) : null);
+    const billed = t.billedHours != null ? hours(t.billedHours) : null;
+    return {
+      worked,
+      billed,
+      delta: ticketDelta(t.deltaHours != null ? hours(t.deltaHours) : null, worked, billed),
+      recon: reconcileTicket(t.reconciliation, worked, billed),
+    };
+  }
+
   async billingOverview() {
-    const tickets = await this.prisma.salesTicket.findMany({
-      where: { archivedAt: null },
-      orderBy: { updatedAt: 'desc' },
-      include: {
-        customer: { select: { name: true } },
-        workOrder: { select: { id: true, code: true, serviceDate: true } },
-        employee: { select: { firstName: true, lastName: true } },
-      },
-    });
+    const [tickets, linked] = await Promise.all([
+      this.prisma.salesTicket.findMany({
+        where: { archivedAt: null },
+        orderBy: { updatedAt: 'desc' },
+        include: {
+          customer: { select: { name: true } },
+          workOrder: { select: { id: true, code: true, serviceDate: true } },
+          employee: { select: { firstName: true, lastName: true } },
+        },
+      }),
+      linkedTicketHours(this.prisma),
+    ]);
 
     const all = tickets.map((t) => {
-      const delta = hours(t.deltaHours);
+      const { worked, billed, delta: knownDelta, recon } = this.ticketHours(t, linked);
+      const delta = knownDelta ?? 0;
       const amt = money(t.invoicedTotal ?? t.amount ?? t.submittedValue);
       // No ticket rate = the dollar value of an hours gap is unknown.
       const rate = money(t.submittedRate);
       const issueValue = Math.round(Math.abs(delta) * rate * 100) / 100;
-      const recon = (t.reconciliation ?? 'NOT_RECONCILED').toUpperCase();
       const tech = techLabel(t.employee);
       const ns =
         recon === 'UNDER_BILLED' || recon === 'OVER_BILLED'
@@ -157,18 +177,19 @@ export class OpsFinanceService implements OnModuleInit {
         workOrderYear: woYear(t.workOrder?.serviceDate),
         customerName: t.customer.name,
         locationLabel: t.locationLabel,
-        submittedBy: t.customer.name.toUpperCase(),
+        // The technician who filed the ticket; the customer is a separate column.
+        submittedBy: tech,
         employs: `${tech} / ${t.customer.name.toUpperCase()}`,
         employsName: tech,
         employsCompany: t.customer.name.toUpperCase(),
         reconciliation: recon,
         reconciliationLabel: recon.replace(/_/g, ' '),
-        workedHours: hours(t.workedHours ?? t.submittedHours),
-        billedHours: hours(t.billedHours ?? t.submittedHours),
+        workedHours: worked,
+        billedHours: billed ?? 0,
         deltaHours: delta,
-        workedLabel: `${hours(t.workedHours ?? t.submittedHours).toFixed(1)}H`,
-        billedLabel: `${hours(t.billedHours ?? t.submittedHours).toFixed(1)}H`,
-        differenceLabel: `${delta >= 0 ? '+' : ''}${delta.toFixed(1)}H`,
+        workedLabel: worked == null ? '—' : `${worked.toFixed(1)}H`,
+        billedLabel: billed == null ? '—' : `${billed.toFixed(1)}H`,
+        differenceLabel: knownDelta == null ? '—' : `${delta >= 0 ? '+' : ''}${delta.toFixed(1)}H`,
         netsuiteStatus: ns,
         amount: amt,
         amountLabel: moneyLabel(amt),
@@ -179,14 +200,7 @@ export class OpsFinanceService implements OnModuleInit {
       };
     });
 
-    const varianceItems = all.filter(
-      (i) =>
-        i.reconciliation === 'UNDER_BILLED' ||
-        i.reconciliation === 'OVER_BILLED' ||
-        i.reconciliation === 'MISSING_TIME' ||
-        i.reconciliation === 'NOT_BILL' ||
-        i.deltaHours !== 0,
-    );
+    const varianceItems = all.filter((i) => EXCEPTION_STATUSES.includes(i.reconciliation));
 
     const under = all.filter((i) => i.reconciliation === 'UNDER_BILLED');
     const over = all.filter((i) => i.reconciliation === 'OVER_BILLED');
@@ -196,13 +210,9 @@ export class OpsFinanceService implements OnModuleInit {
         i.reconciliation === 'NOT_BILL' ||
         i.stMissing,
     );
+    // Same statuses the rows show: only MATCHED / BILLED tickets count as matched.
     const matched = all.filter(
-      (i) =>
-        i.reconciliation === 'MATCHED' ||
-        i.reconciliation === 'BILLED' ||
-        (i.deltaHours === 0 &&
-          i.reconciliation !== 'UNDER_BILLED' &&
-          i.reconciliation !== 'OVER_BILLED'),
+      (i) => i.reconciliation === 'MATCHED' || i.reconciliation === 'BILLED',
     );
     const underValue = under.reduce((s, i) => {
       const n = Number(String(i.issueLabel).replace(/[^0-9.]/g, ''));
@@ -281,9 +291,31 @@ export class OpsFinanceService implements OnModuleInit {
     if (!t) throw new NotFoundException('Billing reconciliation not found');
 
     const packet = this.packet(t);
-    const worked = hours(t.workedHours ?? t.submittedHours);
-    const billed = hours(t.billedHours ?? t.submittedHours);
-    const delta = hours(t.deltaHours);
+    const [linkedEntries, allTickets, linked] = await Promise.all([
+      this.prisma.timeEntry.findMany({
+        where: { salesTicketId: t.id, archivedAt: null },
+        orderBy: [{ workDate: 'asc' }, { clockIn: 'asc' }],
+        select: {
+          employeeId: true,
+          workDate: true,
+          clockIn: true,
+          clockOut: true,
+          hours: true,
+          category: true,
+          status: true,
+          employee: { select: { firstName: true, lastName: true } },
+        },
+      }),
+      this.prisma.salesTicket.findMany({
+        where: { archivedAt: null },
+        orderBy: { updatedAt: 'desc' },
+        select: { id: true, workedHours: true, billedHours: true, deltaHours: true, reconciliation: true },
+      }),
+      linkedTicketHours(this.prisma),
+    ]);
+    const { worked, billed: billedKnown, delta: knownDelta, recon } = this.ticketHours(t, linked);
+    const billed = billedKnown ?? 0;
+    const delta = knownDelta ?? 0;
     const rate = money(t.submittedRate);
     const unbilled = Math.round(Math.abs(delta) * rate * 100) / 100;
     // No sample fallbacks: an imported ticket shows its own values or a dash.
@@ -291,32 +323,34 @@ export class OpsFinanceService implements OnModuleInit {
       ? `${t.employee.firstName?.[0] ?? ''}. ${(t.employee.lastName ?? '').toUpperCase()}`
       : '—';
     const jobDate = t.jobDateLabel ?? t.workOrder?.serviceDate?.toISOString().slice(0, 10) ?? '—';
-    // Under-billed only when the ticket's reconciliation says so; most imported tickets have none yet.
-    const recon = (t.reconciliation ?? 'NOT_RECONCILED').toUpperCase();
     const location =
       t.locationLabel ??
       t.workOrder?.location?.name ??
       packet.summary?.location ??
       '—';
 
-    const exceptions = await this.prisma.salesTicket.findMany({
-      where: {
-        archivedAt: null,
-        OR: [
-          { reconciliation: { in: ['UNDER_BILLED', 'OVER_BILLED', 'MISSING_TIME', 'NOT_BILL'] } },
-          { deltaHours: { not: 0 } },
-        ],
-      },
-      orderBy: { updatedAt: 'desc' },
-      select: { id: true, code: true },
-      take: 40,
-    });
-    const idx = Math.max(
-      0,
-      exceptions.findIndex((e) => e.id === t.id),
+    // Only real exceptions (the billing list's rule); 0 = this ticket is not one of them.
+    const exceptions = allTickets.filter((e) =>
+      EXCEPTION_STATUSES.includes(this.ticketHours(e, linked).recon),
     );
+    const idx = exceptions.findIndex((e) => e.id === t.id);
 
-    const techTime = Array.isArray(packet.techTime) ? packet.techTime : [];
+    const techTime = linkedEntries.length
+      ? linkedEntries.map((e) => ({
+          name: techLabel(e.employee),
+          date: e.workDate.toISOString().slice(0, 10),
+          clockIn: e.clockIn ?? '—',
+          clockOut: e.clockOut ?? '—',
+          hours: hours(e.hours),
+          category: e.category.replace(/_/g, ' '),
+          status: e.status,
+        }))
+      : Array.isArray(packet.techTime)
+        ? packet.techTime
+        : [];
+    const techCount = linkedEntries.length
+      ? new Set(linkedEntries.map((e) => e.employeeId)).size
+      : techTime.length;
 
     // Imported tickets carry no packet docs: use the forms filed on the work order (as the WO page lists them).
     const compliance =
@@ -340,7 +374,7 @@ export class OpsFinanceService implements OnModuleInit {
         title: 'BILLING RECONCILIATION DETAIL',
         subtitle: `${t.customer.name.toUpperCase()} · ${String(location).toUpperCase()} · ${jobDate}`,
         exceptionIndex: idx + 1,
-        exceptionTotal: Math.max(exceptions.length, 1),
+        exceptionTotal: exceptions.length,
         exceptionIds: exceptions.map((e) => e.id),
         workOrder: {
           id: t.workOrderId,
@@ -369,20 +403,26 @@ export class OpsFinanceService implements OnModuleInit {
             : `REVIEW ${Math.abs(delta).toFixed(1)} H UNBILLED · NO RATE ON TICKET`,
           reason:
             packet.netsuiteCorrection?.reason ??
-            `${t.code} BILLED ${billed.toFixed(1)} H AGAINST ${worked.toFixed(1)} H WORKED. REVIEW THE ${Math.abs(delta).toFixed(1)} H / ${moneyLabel(unbilled)} VARIANCE.`,
+            (worked == null
+              ? `${t.code} HAS NO LINKED TECHNICIAN TIME TO COMPARE AGAINST.`
+              : billedKnown == null
+                ? `${t.code} HAS NO BILLED HOURS; ${worked.toFixed(1)} H WORKED.`
+                : `${t.code} BILLED ${billed.toFixed(1)} H AGAINST ${worked.toFixed(1)} H WORKED. REVIEW THE ${Math.abs(delta).toFixed(1)} H / ${moneyLabel(unbilled)} VARIANCE.`),
           reference: packet.netsuiteCorrection?.reference ?? '—',
         },
         comparison: {
-          deltaLabel: `Δ ${delta >= 0 ? '+' : ''}${delta.toFixed(1)} H`,
+          deltaLabel: knownDelta == null ? 'Δ —' : `Δ ${delta >= 0 ? '+' : ''}${delta.toFixed(1)} H`,
           workedHours: worked,
-          workedLabel: `${worked.toFixed(1)} H`,
-          workedMeta: `${techTime.length || 1} TECH${techTime.length > 1 ? 'S' : ''} · ${jobDate}`,
-          billedHours: billed,
-          billedLabel: `${billed.toFixed(1)} H`,
+          workedLabel: worked == null ? '—' : `${worked.toFixed(1)} H`,
+          workedMeta: techCount
+            ? `${techCount} TECH${techCount > 1 ? 'S' : ''} · ${jobDate}`
+            : 'NO LINKED TECHNICIAN TIME',
+          billedHours: billedKnown,
+          billedLabel: billedKnown == null ? '—' : `${billed.toFixed(1)} H`,
           billedMeta: `FROM ${t.code}`,
-          varianceHours: delta,
-          varianceLabel: `${delta >= 0 ? '+' : ''}${delta.toFixed(1)} H`,
-          varianceMeta: `${moneyLabel(unbilled)} UNBILLED`,
+          varianceHours: knownDelta,
+          varianceLabel: knownDelta == null ? '—' : `${delta >= 0 ? '+' : ''}${delta.toFixed(1)} H`,
+          varianceMeta: knownDelta == null ? '—' : `${moneyLabel(unbilled)} UNBILLED`,
         },
         techTime,
         compliance: {
@@ -898,7 +938,7 @@ export class OpsFinanceService implements OnModuleInit {
         select: { id: true, code: true },
       }),
       this.prisma.employee.findMany({
-        where: { archivedAt: null, status: 'ACTIVE', NOT: { code: { startsWith: 'EXT-' } } },
+        where: { archivedAt: null, status: 'ACTIVE', NOT: NOT_STAFF },
         orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
         select: { firstName: true, lastName: true },
       }),
@@ -935,35 +975,43 @@ export class OpsFinanceService implements OnModuleInit {
   }
 
   async netsuiteOverview() {
-    const tickets = await this.prisma.salesTicket.findMany({
-      where: { archivedAt: null },
-      orderBy: { updatedAt: 'desc' },
-      include: {
-        customer: { select: { name: true } },
-        workOrder: { select: { id: true, code: true, serviceDate: true, location: { select: { name: true } } } },
-      },
-    });
+    const [tickets, linked] = await Promise.all([
+      this.prisma.salesTicket.findMany({
+        where: { archivedAt: null },
+        orderBy: { updatedAt: 'desc' },
+        include: {
+          customer: { select: { name: true } },
+          workOrder: { select: { id: true, code: true, serviceDate: true, location: { select: { name: true } } } },
+        },
+      }),
+      linkedTicketHours(this.prisma),
+    ]);
 
     const items = tickets.map((t) => {
       const amount = money(t.invoicedTotal ?? t.amount ?? t.submittedValue);
       const ns = (t.netsuiteStatus ?? 'NOT_SENT').toUpperCase();
-      const recon = (t.reconciliation ?? '').toUpperCase();
-      const ready =
+      // "NOT_SENT" contains "SENT": only SENT_* statuses mean the ticket was exported.
+      const sent = ns.startsWith('SENT');
+      const { recon } = this.ticketHours(t, linked);
+      const approvedUnsent =
         ns === 'READY_TO_SEND' ||
         (ns === 'NOT_SENT' &&
           (t.status === 'APPROVED' || t.approvalStatus === 'APPROVED'));
       const exportStatus =
-        recon.includes('UNDER')
-          ? 'UNDER BILLED'
-          : recon.includes('OVER')
-            ? 'OVER BILLED'
-            : recon.includes('NOT')
-            ? 'NOT BILL'
-            : recon.includes('MISSING')
-              ? 'NOT BILL'
-              : 'BILLED';
+        recon === 'NOT_RECONCILED'
+          ? 'NOT RECONCILED'
+          : recon.includes('UNDER')
+            ? 'UNDER BILLED'
+            : recon.includes('OVER')
+              ? 'OVER BILLED'
+              : recon.includes('NOT') || recon.includes('MISSING')
+                ? 'NOT BILL'
+                : 'BILLED';
+      const failed = ns.includes('FAIL') || exportStatus === 'NOT BILL' || exportStatus === 'OVER BILLED';
+      // A ticket that failed (over billed / not bill) is not ready to export.
+      const ready = approvedUnsent && !failed;
       const action =
-        ns.includes('SENT')
+        sent
           ? 'CORRECT'
           : ready
             ? 'INPROGRESS'
@@ -1003,12 +1051,13 @@ export class OpsFinanceService implements OnModuleInit {
         workflowStep: t.workflowStep,
         stMissing: recon.includes('MISSING') || recon === 'NOT_BILL',
         ready,
-        failed: ns.includes('FAIL') || exportStatus === 'NOT BILL' || exportStatus === 'OVER BILLED',
+        sent,
+        failed,
       };
     });
 
-    const ready = items.filter((i) => i.ready || i.netsuiteStatus === 'READY_TO_SEND');
-    const sent = items.filter((i) => i.netsuiteStatus.includes('SENT'));
+    const ready = items.filter((i) => i.ready);
+    const sent = items.filter((i) => i.sent);
     const corrected = items.filter((i) =>
       i.netsuiteStatus.includes('CORRECTED'),
     );
@@ -1064,9 +1113,7 @@ export class OpsFinanceService implements OnModuleInit {
 
   async exportAllReady() {
     const overview = await this.netsuiteOverview();
-    const ready = overview.data.items.filter(
-      (i) => i.ready || i.netsuiteStatus === 'READY_TO_SEND',
-    );
+    const ready = overview.data.items.filter((i) => i.ready);
     let count = 0;
     for (const row of ready.slice(0, 25)) {
       await this.markNetsuiteSent(row.id);

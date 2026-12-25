@@ -400,7 +400,8 @@ export class FleetDashboardService {
 
     const key = (t: string | null | undefined) => (t ?? '').trim().toUpperCase();
 
-    // Trucks: every truck that carries assets or has crew assigned.
+    // Trucks: the Trucks page's truck list, so counts here match it.
+    const truckCards = places.cards.filter((card) => card.kind === 'TRUCK');
     type Truck = {
       name: string;
       assignedTo: string | null;
@@ -411,23 +412,19 @@ export class FleetDashboardService {
       value: number;
       lastAudit: Date | null;
     };
-    const trucks = new Map<string, Truck>();
-    const truck = (name: string) => {
-      const k = key(name);
-      let t = trucks.get(k);
-      if (!t) {
-        t = { name: k, assignedTo: null, total: 0, ready: 0, missing: 0, inShop: false, value: 0, lastAudit: null };
-        trucks.set(k, t);
-      }
-      return t;
-    };
+    const trucks = new Map<string, Truck>(
+      truckCards.map((card) => [
+        key(card.name),
+        { name: key(card.name), assignedTo: null, total: 0, ready: 0, missing: 0, inShop: false, value: 0, lastAudit: null },
+      ]),
+    );
     for (const e of crew) {
-      const t = truck(e.assignedTruck!);
-      t.assignedTo ??= shortName(`${e.firstName} ${e.lastName}`);
+      const t = trucks.get(key(e.assignedTruck));
+      if (t) t.assignedTo ??= shortName(`${e.firstName} ${e.lastName}`);
     }
     for (const a of catalog) {
-      if (!a.parentTruck) continue;
-      const t = truck(a.parentTruck);
+      const t = trucks.get(key(a.parentTruck));
+      if (!t) continue;
       t.total += 1;
       if (a.status === 'READY') t.ready += 1;
       if (a.exceptions.includes('MISSING')) t.missing += 1;
@@ -464,7 +461,6 @@ export class FleetDashboardService {
       r.statusTone === 'error' ? 0 : r.statusTone === 'warning' ? 1 : 2;
     truckRows.sort((a, b) => rank(a) - rank(b) || a.truck.localeCompare(b.truck));
     // Same truck cards and READY rule as the Trucks page.
-    const truckCards = places.cards.filter((card) => card.kind === 'TRUCK');
     const roadReady = truckCards.filter((card) => card.status === 'READY').length;
     const inShop = truckRows.filter((r) => r.status === 'IN SHOP').length;
     const audited = [...trucks.values()].filter((t) => t.lastAudit && t.lastAudit >= monthStart).length;
@@ -527,7 +523,7 @@ export class FleetDashboardService {
         expiry: {
           overdue: overdue.length,
           overdueFirst: firstOverdue
-            ? `${asciiSafe(firstOverdue.assetCode)} overdue ${Math.max(1, Math.round((now.getTime() - due(firstOverdue)!) / DAY))}d`
+            ? `${asciiSafe(firstOverdue.assetCode)} due ${fmtShortDate(firstOverdue.nextDueAt)} · overdue ${Math.max(1, Math.round((now.getTime() - due(firstOverdue)!) / DAY))}d`
             : null,
           due7,
           due30,

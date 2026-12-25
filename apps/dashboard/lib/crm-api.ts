@@ -1737,6 +1737,8 @@ export type CrmSalesActivity = {
   activityAt: string;
   customer?: { id: string; name: string; code?: string } | null;
   contact?: { id: string; fullName: string } | null;
+  /** Imported activities: the contact name typed on the form, when there is no contact record. */
+  sourceContact?: string | null;
   location?: {
     id: string;
     name: string;
@@ -2215,6 +2217,8 @@ export type CrmJobPacket = {
     overtimeHours: number;
     ptoHours: number;
     otherHours: number;
+    unclassifiedHours?: number;
+    jobHours?: Array<{ type: string; hours: number }>;
     /** Null for non-admins. */
     grossPay: number | null;
     viaAlias: boolean;
@@ -2563,8 +2567,9 @@ export type CrmRepDashboard = {
   rank: number | null;
   kpis: {
     pipeline: number;
-    pipelineTarget: number;
-    pipelinePct: number;
+    /** null: no saved target (or team scope). */
+    pipelineTarget: number | null;
+    pipelinePct: number | null;
     quotesSent: number;
     quotesWon: number;
     quotesClosed: number;
@@ -2575,6 +2580,8 @@ export type CrmRepDashboard = {
     tasksToday: number;
     overdue: number;
   };
+  /** All accounts in scope; `accounts` holds the first 25. */
+  accountsTotal?: number;
   leaderboard: {
     id: string;
     name: string;

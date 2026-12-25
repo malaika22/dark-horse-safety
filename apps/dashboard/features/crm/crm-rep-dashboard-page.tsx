@@ -382,7 +382,8 @@ export function CrmRepDashboardPage() {
   const todayLabel = new Date()
     .toLocaleDateString("en-US", { month: "short", day: "numeric" })
     .toUpperCase();
-  const pipelinePct = data.kpis.pipelinePct ?? 0;
+  const pipelinePct = data.kpis.pipelinePct;
+  const accountsTotal = data.accountsTotal ?? data.accounts.length;
   const team = data.scope === "team";
   const my = team ? "Team" : "My";
   const expenses = data.expenses ?? {
@@ -398,13 +399,17 @@ export function CrmRepDashboardPage() {
           title={`${my} Pipeline`}
           value={formatPipeline(data.kpis.pipeline)}
           meta={
-            <span>
-              / {formatPipeline(data.kpis.pipelineTarget ?? 0)} Target —{" "}
-              {pipelinePct}%
-            </span>
+            data.kpis.pipelineTarget == null ? (
+              <span>Target —</span>
+            ) : (
+              <span>
+                / {formatPipeline(data.kpis.pipelineTarget)} Target —{" "}
+                {pipelinePct}%
+              </span>
+            )
           }
           icon={<LightningIcon />}
-          progressPct={pipelinePct}
+          progressPct={pipelinePct ?? undefined}
           progressColor="#E8C47C"
         />
         <KpiCard
@@ -755,7 +760,8 @@ export function CrmRepDashboardPage() {
             {my} Accounts
             <span className="text-[#71717B]">
               {" "}
-              — {data.accounts.length} Accounts Assigned To You
+              — {accountsTotal} {team ? "Accounts With An Owner" : "Accounts Assigned To You"}
+              {accountsTotal > data.accounts.length ? ` · First ${data.accounts.length}` : ""}
             </span>
           </span>
         }
@@ -763,7 +769,7 @@ export function CrmRepDashboardPage() {
         {data.accounts.length === 0 ? (
           <div className="p-4">
             <CrmEmptyTabState
-              description="No accounts are assigned to you yet."
+              description={team ? "No accounts have an owner yet." : "No accounts are assigned to you yet."}
               addLabel="View Customers"
               onAdd={() => router.push("/crm/accounts")}
             />

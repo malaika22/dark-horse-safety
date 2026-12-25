@@ -22,6 +22,7 @@ import {
   CreateTrainingRecordDto,
   TrainingQueryDto,
 } from './dto/training.dto';
+import { NOT_STAFF } from '../employees/staff';
 
 function parseDate(value?: string | null) {
   if (!value?.trim()) return null;
@@ -58,7 +59,7 @@ function kindLabel(kind: TrainingTopicKind, topic?: string) {
 }
 
 /** The Employees page's active rule. */
-const ACTIVE_STAFF: Prisma.EmployeeWhereInput = { archivedAt: null, status: 'ACTIVE', NOT: { code: { startsWith: 'EXT-' } } };
+const ACTIVE_STAFF: Prisma.EmployeeWhereInput = { archivedAt: null, status: 'ACTIVE', NOT: NOT_STAFF };
 
 const COURSE_SEED: Array<{
   name: string;

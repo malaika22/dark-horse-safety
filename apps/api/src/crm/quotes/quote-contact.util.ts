@@ -12,7 +12,8 @@ export function splitQuoteContact(raw?: string | null) {
   const name = (i < 0 ? rest : rest.slice(0, i)).replace(/[\s\-'(/:,]+$/, '').trim();
   const phone = i < 0 ? '' : rest.slice(i).trim();
   return {
-    name: /[A-Za-z]/.test(name) ? name : null,
+    // "NA", "N/A", "NONE GIVEN": nothing typed.
+    name: /[A-Za-z]/.test(name) && !/^(n\/?a|none( given)?)$/i.test(name) ? name : null,
     phone: /\d{3}/.test(phone) ? phone : null,
     email,
   };
