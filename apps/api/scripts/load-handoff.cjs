@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { PrismaClient } = require('@prisma/client');
+const { DROP_DATASETS, trimPayload } = require('./handoff-trim.cjs');
 
 const VERSION = 'v7.11';
 const DEMO_WORK_ORDERS = ['WO-46005950', 'WO-46005951', 'WO-46005952', 'WO-46005953'];
@@ -102,13 +103,75 @@ function storable(value) {
 }
 
 async function insertRecords(prisma, dataset, rows, size = 20) {
+  if (DROP_DATASETS.has(dataset)) return;
   await batches(rows, size, async (chunk) => {
     await prisma.handoffRecord.createMany({
-      data: chunk.map((row) => ({ dataset, recordKey: storable(String(row.recordKey)), payload: storable(row.payload) })),
+      data: chunk.map((row) => ({ dataset, recordKey: storable(String(row.recordKey)), payload: storable(trimPayload(dataset, row.payload)) })),
       skipDuplicates: true,
     });
   });
 }
+
+/** Each raw dataset's HandoffRecord rows, from its seed file. compact-handoff-records.cjs rebuilds the table with these. */
+const RAW = {
+  payroll_check: {
+    file: 'seeds/dhs_employee_payroll_seed.json',
+    rows: (payroll) => payroll.map((row, index) => ({ recordKey: `${row.employee_name}|${row.check_date}|${index}`, payload: row })),
+  },
+  // The raw record of every asset is kept (DHS-4055 too), so the stored handoff matches the client's file;
+  // excluded assets only stay out of the register.
+  fleet_asset: { file: 'seeds/dhs_fleet_seed.json', rows: (fleet) => fleet.map((row) => ({ recordKey: row.asset_number, payload: row })) },
+  work_order: { file: 'seeds/dhs_seed.json', rows: (orders) => orders.map((order) => ({ recordKey: String(order.submission_number), payload: order })) },
+  incident: { file: 'seeds/dhs_safety_seed.json', rows: (safety) => (safety.incidents || []).map((row) => ({ recordKey: String(row.incident_id), payload: row })) },
+  bbs: { file: 'seeds/dhs_safety_seed.json', rows: (safety) => (safety.bbs_observations || []).map((row) => ({ recordKey: String(row.observation_id), payload: row })) },
+  audit: { file: 'seeds/dhs_safety_seed.json', rows: (safety) => (safety.audits || []).map((row) => ({ recordKey: String(row.audit_id), payload: row })) },
+  air_report: {
+    file: 'seeds/dhs_jobsite_compliance_seed.json',
+    rows: (compliance) => (compliance.air_quality_readings || []).map((row) => ({ recordKey: String(row.report_id), payload: row })),
+  },
+  equipment_inspection: {
+    file: 'seeds/dhs_jobsite_compliance_seed.json',
+    rows: (compliance) => (compliance.site_equipment_inspections || []).map((row) => ({ recordKey: String(row.inspection_id), payload: row })),
+  },
+  training_person: {
+    file: 'seeds/dhs_training_seed.json',
+    rows: (training) => training.map((row, index) => ({ recordKey: row.payroll_name || row.employee_name || String(index), payload: row })),
+  },
+  time_off: {
+    file: 'seeds/dhs_timeoff_seed.json',
+    // One submission can repeat a start date; later repeats get |2, |3 so no record is dropped as a duplicate.
+    rows: (timeOff) => {
+      const offKeys = new Map();
+      return timeOff.map((row) => {
+        const key = `${row.submission_number}|${row.start_date}`;
+        const n = (offKeys.get(key) || 0) + 1;
+        offKeys.set(key, n);
+        return { recordKey: n === 1 ? key : `${key}|${n}`, payload: row };
+      });
+    },
+  },
+  time_correction: {
+    file: 'seeds/dhs_unmatched_time_corrections.json',
+    rows: (corrections) => corrections.map((row, index) => ({ recordKey: `${row.submission_number}|${row.date}|${index}`, payload: row })),
+  },
+  timesheet: { file: 'seeds/dhs_timesheet_entries_seed.json', rows: (sheets) => sheets.map((row) => ({ recordKey: String(row.entry_id), payload: row })) },
+  media_wo: {
+    file: 'media_index/media_by_wo.json',
+    rows: (media) => Object.entries(media).map(([wo, items]) => ({
+      recordKey: wo,
+      payload: (items || [])
+        .filter((item) => item.storage_key && !String(item.storage_key).startsWith('media-restricted/'))
+        .map((item) => ({
+          link_id: item.link_id,
+          storage_key: item.storage_key,
+          kind: item.kind,
+          form_name: item.form_name,
+          column_name: item.column_name,
+          tie_method: item.tie_method,
+        })),
+    })),
+  },
+};
 
 async function removeDemo(prisma) {
   // EMP-4602, WO-46005950–53, SF-MOBILE, and MOBILE pay cycles stay.
@@ -258,10 +321,7 @@ async function main() {
     for (const row of await prisma.employee.findMany({ where: { code: { startsWith: 'PAY-' } }, select: { id: true, displayName: true } })) {
       if (row.displayName) employeeIds.set(row.displayName, row.id);
     }
-    await insertRecords(prisma, 'payroll_check', payroll.map((row, index) => ({
-      recordKey: `${row.employee_name}|${row.check_date}|${index}`,
-      payload: row,
-    })));
+    await insertRecords(prisma, 'payroll_check', RAW.payroll_check.rows(payroll));
     counts.employees = employeeRows.length;
     counts.payrollChecks = payroll.length;
 
@@ -322,13 +382,10 @@ async function main() {
       data: chunk.map((row) => ({ assetCode: storable(row.asset_number), profile: storable(row) })),
       skipDuplicates: true,
     }));
-    // The raw record of every asset is kept (DHS-4055 too), so the stored handoff matches the client's file;
-    // excluded assets only stay out of the register above.
-    await insertRecords(prisma, 'fleet_asset', allFleet.map((row) => ({ recordKey: row.asset_number, payload: row })));
+    await insertRecords(prisma, 'fleet_asset', RAW.fleet_asset.rows(allFleet));
     counts.fleet = fleet.length;
 
     const workRows = [];
-    const handoffOrders = [];
     const seenCodes = new Set();
     for (const order of orders) {
       const customerCode = order.customer_id ? String(order.customer_id) : (order.customer_name || '').trim() ? `NM-${slug(order.customer_name.trim())}` : 'UNASSIGNED';
@@ -350,10 +407,9 @@ async function main() {
         customerId: customerIds.get(customerCode) || customerIds.get('UNASSIGNED'),
         locationId: place ? locationIds.get(locationCodes.get(place)) || null : null,
       });
-      handoffOrders.push({ recordKey: String(order.submission_number), payload: order });
     }
     await batches(workRows, 200, (chunk) => prisma.workOrder.createMany({ data: chunk.map(storable), skipDuplicates: true }));
-    await insertRecords(prisma, 'work_order', handoffOrders);
+    await insertRecords(prisma, 'work_order', RAW.work_order.rows(orders));
     counts.workOrders = workRows.length;
 
     const workIds = new Map();
@@ -411,21 +467,15 @@ async function main() {
 
     console.log('Safety, compliance, training, time, and media');
     const safety = readJson(root, 'seeds/dhs_safety_seed.json');
-    await insertRecords(prisma, 'incident', (safety.incidents || []).map((row) => ({ recordKey: String(row.incident_id), payload: row })));
-    await insertRecords(prisma, 'bbs', (safety.bbs_observations || []).map((row) => ({ recordKey: String(row.observation_id), payload: row })));
-    await insertRecords(prisma, 'audit', (safety.audits || []).map((row) => ({ recordKey: String(row.audit_id), payload: row })));
+    for (const dataset of ['incident', 'bbs', 'audit']) await insertRecords(prisma, dataset, RAW[dataset].rows(safety));
     counts.safety = (safety.incidents || []).length + (safety.bbs_observations || []).length + (safety.audits || []).length;
 
     const compliance = readJson(root, 'seeds/dhs_jobsite_compliance_seed.json');
-    await insertRecords(prisma, 'air_report', (compliance.air_quality_readings || []).map((row) => ({ recordKey: String(row.report_id), payload: row })));
-    await insertRecords(prisma, 'equipment_inspection', (compliance.site_equipment_inspections || []).map((row) => ({ recordKey: String(row.inspection_id), payload: row })));
+    for (const dataset of ['air_report', 'equipment_inspection']) await insertRecords(prisma, dataset, RAW[dataset].rows(compliance));
     counts.compliance = (compliance.air_quality_readings || []).length + (compliance.site_equipment_inspections || []).length;
 
     const training = readJson(root, 'seeds/dhs_training_seed.json');
-    await insertRecords(prisma, 'training_person', training.map((row, index) => ({
-      recordKey: row.payroll_name || row.employee_name || String(index),
-      payload: row,
-    })));
+    await insertRecords(prisma, 'training_person', RAW.training_person.rows(training));
     await prisma.trainingCertificate.deleteMany({ where: { employee: { code: { startsWith: 'PAY-' } } } });
     const certs = [];
     for (const person of training) {
@@ -468,21 +518,11 @@ async function main() {
       });
     }
     await batches(offRows, 200, (chunk) => prisma.timeOffRequest.createMany({ data: chunk.map(storable) }));
-    // One submission can repeat a start date; later repeats get |2, |3 so no record is dropped as a duplicate.
-    const offKeys = new Map();
-    await insertRecords(prisma, 'time_off', timeOff.map((row) => {
-      const key = `${row.submission_number}|${row.start_date}`;
-      const n = (offKeys.get(key) || 0) + 1;
-      offKeys.set(key, n);
-      return { recordKey: n === 1 ? key : `${key}|${n}`, payload: row };
-    }));
+    await insertRecords(prisma, 'time_off', RAW.time_off.rows(timeOff));
     counts.timeOff = offRows.length;
 
     const corrections = readJson(root, 'seeds/dhs_unmatched_time_corrections.json');
-    await insertRecords(prisma, 'time_correction', corrections.map((row, index) => ({
-      recordKey: `${row.submission_number}|${row.date}|${index}`,
-      payload: row,
-    })));
+    await insertRecords(prisma, 'time_correction', RAW.time_correction.rows(corrections));
     counts.timeCorrections = corrections.length;
 
     const sheets = readJson(root, 'seeds/dhs_timesheet_entries_seed.json');
@@ -509,25 +549,12 @@ async function main() {
       });
     }
     await batches(entryRows, 200, (chunk) => prisma.timeEntry.createMany({ data: chunk.map(storable) }));
-    await insertRecords(prisma, 'timesheet', sheets.map((row) => ({ recordKey: String(row.entry_id), payload: row })));
+    await insertRecords(prisma, 'timesheet', RAW.timesheet.rows(sheets));
     counts.timesheets = entryRows.length;
 
-    const mediaPath = path.join(root, 'media_index', 'media_by_wo.json');
+    const mediaPath = path.join(root, RAW.media_wo.file);
     if (fs.existsSync(mediaPath)) {
-      const media = JSON.parse(fs.readFileSync(mediaPath, 'utf8'));
-      const mediaRows = Object.entries(media).map(([wo, items]) => ({
-        recordKey: wo,
-        payload: (items || [])
-          .filter((item) => item.storage_key && !String(item.storage_key).startsWith('media-restricted/'))
-          .map((item) => ({
-            link_id: item.link_id,
-            storage_key: item.storage_key,
-            kind: item.kind,
-            form_name: item.form_name,
-            column_name: item.column_name,
-            tie_method: item.tie_method,
-          })),
-      }));
+      const mediaRows = RAW.media_wo.rows(JSON.parse(fs.readFileSync(mediaPath, 'utf8')));
       await insertRecords(prisma, 'media_wo', mediaRows);
       counts.mediaWorkOrders = mediaRows.length;
     }
@@ -545,4 +572,6 @@ async function main() {
   }
 }
 
-main();
+if (require.main === module) main();
+
+module.exports = { RAW, handoffDir, readJson, checkEncoding, insertRecords };

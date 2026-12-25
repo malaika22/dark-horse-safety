@@ -1,7 +1,8 @@
 /**
  * Load the client's standard supplement (data/supplement/*.json.gz, built by pack-supplement.cjs)
  * into HandoffRecord, one dataset per table: "supp_<table>", recordKey "<source_file>|<source_row>"
- * (or the row's position when a table has no source row). Payloads are the rows exactly as sent.
+ * (or the row's position when a table has no source row). Payloads are the rows as sent, minus the datasets and
+ * fields no code reads (handoff-trim.cjs).
  * Runs at startup after the handoff loaders; skips itself once this version is loaded.
  *
  *   node scripts/load-supplement.cjs
@@ -11,6 +12,7 @@ const path = require('path');
 const zlib = require('zlib');
 const crypto = require('crypto');
 const { PrismaClient } = require('@prisma/client');
+const { DROP_DATASETS, trimPayload } = require('./handoff-trim.cjs');
 
 // v8.7.1: adds jsa_details (packed in parts). A new version reloads every table once, by key.
 const VERSION = 'v8.7.1';
@@ -20,6 +22,10 @@ const LINK_STEPS = 'customers,quotes,employees,fleet';
 
 /** Same rule as the handoff loaders: UTF8 keeps text as sent (minus NUL); WIN1252 drops what it can't store. */
 let latin1Only = false;
+async function checkEncoding(prisma) {
+  const [enc] = await prisma.$queryRaw`SHOW server_encoding`;
+  latin1Only = !/UTF8/i.test(String(enc.server_encoding));
+}
 function storable(value) {
   if (typeof value === 'string') return latin1Only ? value.replace(/[^\u0000-ÿ]/g, '') : value.replace(/\u0000/g, '');
   if (Array.isArray(value)) return value.map(storable);
@@ -252,6 +258,63 @@ async function linkFleet(prisma) {
   return { truckInventories: trucks };
 }
 
+/**
+ * Each table into its dataset. Only rows whose payload changed are written, and only keys the client removed are
+ * deleted: a delete + insert of every row left the old copies as dead space Postgres keeps, so each version bump
+ * grew the table by its whole size. compact-handoff-records.cjs reuses this on an emptied table.
+ */
+async function loadTables(prisma, dir, files) {
+  const counts = {};
+  // <table>.json.gz, or <table>.part01.json.gz, <table>.part02.json.gz, ... for a table packed in parts.
+  const tables = new Map();
+  for (const file of files) {
+    const name = file.split('.')[0];
+    tables.set(name, [...(tables.get(name) || []), file]);
+  }
+  for (const [name, parts] of tables) {
+    const dataset = `supp_${name}`;
+    if (DROP_DATASETS.has(dataset)) continue;
+    const seen = new Map();
+    const kept = new Set();
+    let total = 0;
+    let written = 0;
+    for (const file of parts) {
+      // One file at a time keeps the heap small on the 512 MB instance.
+      const { table, rows } = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(dir, file))).toString('utf8'));
+      if (table !== name) throw new Error(`${file} holds table ${table}`);
+      const keys = recordKeys(rows, seen, total).map(storable);
+      for (let i = 0; i < rows.length; i += 200) {
+        const batch = keys.slice(i, i + 200);
+        const payloads = rows.slice(i, i + 200).map((row) => JSON.stringify(storable(trimPayload(dataset, row))));
+        // jsonb compares by value, so an unchanged row is left as it is (no new row version).
+        written += await prisma.$executeRaw`
+          INSERT INTO "HandoffRecord" (id, dataset, "recordKey", payload)
+          SELECT gen_random_uuid()::text, ${dataset}, v.k, v.p::jsonb FROM unnest(${batch}::text[], ${payloads}::text[]) AS v(k, p)
+          ON CONFLICT (dataset, "recordKey") DO UPDATE SET payload = EXCLUDED.payload
+          WHERE "HandoffRecord".payload IS DISTINCT FROM EXCLUDED.payload`;
+      }
+      for (const key of keys) kept.add(key);
+      total += rows.length;
+    }
+    const stale = (await prisma.handoffRecord.findMany({ where: { dataset }, select: { recordKey: true } }))
+      .map((row) => row.recordKey)
+      .filter((key) => !kept.has(key));
+    for (let i = 0; i < stale.length; i += 500) {
+      await prisma.handoffRecord.deleteMany({ where: { dataset, recordKey: { in: stale.slice(i, i + 500) } } });
+    }
+    const stored = await prisma.handoffRecord.count({ where: { dataset } });
+    if (stored !== total) throw new Error(`${dataset}: ${stored} stored, ${total} in the file`);
+    counts[name] = total;
+    if (written || stale.length) console.log(`${dataset}: ${written} written, ${stale.length} removed`);
+  }
+  if (files.length) {
+    // Datasets handoff-trim.cjs leaves out (seed and supplement), from databases loaded before it.
+    const dropped = await prisma.handoffRecord.deleteMany({ where: { dataset: { in: [...DROP_DATASETS] } } });
+    if (dropped.count) console.log(`${dropped.count} rows of unread datasets removed`);
+  }
+  return counts;
+}
+
 async function main() {
   const dir = path.join(__dirname, '..', 'data', 'supplement');
   if (!fs.existsSync(dir)) {
@@ -260,54 +323,16 @@ async function main() {
   }
   const prisma = new PrismaClient();
   try {
-    const [enc] = await prisma.$queryRaw`SHOW server_encoding`;
-    latin1Only = !/UTF8/i.test(String(enc.server_encoding));
+    await checkEncoding(prisma);
     const done = await prisma.handoffLoad.findUnique({ where: { id: 'supplement' } });
     const linked = await prisma.handoffLoad.findUnique({ where: { id: 'supplement-links' } });
     if (done?.version === VERSION && linked?.version === LINK_STEPS) {
       console.log(`Supplement ${VERSION} already loaded`);
       return;
     }
-    const counts = {};
     // When this version's raw records are already in, only the link steps below run.
     const files = done?.version === VERSION ? [] : fs.readdirSync(dir).filter((f) => f.endsWith('.json.gz')).sort();
-    // <table>.json.gz, or <table>.part01.json.gz, <table>.part02.json.gz, ... for a table packed in parts.
-    const tables = new Map();
-    for (const file of files) {
-      const name = file.split('.')[0];
-      tables.set(name, [...(tables.get(name) || []), file]);
-    }
-    for (const [name, parts] of tables) {
-      const dataset = `supp_${name}`;
-      const seen = new Map();
-      const kept = new Set();
-      let total = 0;
-      for (const file of parts) {
-        // One file at a time keeps the heap small on the 512 MB instance.
-        const { table, rows } = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(dir, file))).toString('utf8'));
-        if (table !== name) throw new Error(`${file} holds table ${table}`);
-        const keys = recordKeys(rows, seen, total);
-        // A new version replaces each row by key (v8 changes values on existing rows) and drops rows the client removed.
-        for (let i = 0; i < rows.length; i += 200) {
-          const batch = rows.slice(i, i + 200).map((row, j) => ({ dataset, recordKey: storable(keys[i + j]), payload: storable(row) }));
-          await prisma.$transaction([
-            prisma.handoffRecord.deleteMany({ where: { dataset, recordKey: { in: batch.map((row) => row.recordKey) } } }),
-            prisma.handoffRecord.createMany({ data: batch }),
-          ]);
-        }
-        for (const key of keys) kept.add(storable(key));
-        total += rows.length;
-      }
-      const stale = (await prisma.handoffRecord.findMany({ where: { dataset }, select: { recordKey: true } }))
-        .map((row) => row.recordKey)
-        .filter((key) => !kept.has(key));
-      for (let i = 0; i < stale.length; i += 500) {
-        await prisma.handoffRecord.deleteMany({ where: { dataset, recordKey: { in: stale.slice(i, i + 500) } } });
-      }
-      const stored = await prisma.handoffRecord.count({ where: { dataset } });
-      if (stored !== total) throw new Error(`${dataset}: ${stored} stored, ${total} in the file`);
-      counts[name] = total;
-    }
+    const counts = await loadTables(prisma, dir, files);
     // Runs once per version and set of steps, so later edits in the app are not overwritten. Each step skips or
     // fills only what is missing, so running it on an already loaded database is safe.
     const linkCounts = {};
@@ -334,7 +359,11 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error('Supplement load failed:', error.message);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  main().catch((error) => {
+    console.error('Supplement load failed:', error.message);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { VERSION, checkEncoding, loadTables };
