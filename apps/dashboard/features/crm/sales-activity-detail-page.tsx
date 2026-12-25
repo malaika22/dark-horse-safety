@@ -13,7 +13,7 @@ import {
   DashboardToolbarButton,
 } from "@dark-horse-safety/ui";
 import { crmApi, type CrmSalesActivity, type CrmTask } from "@/lib/crm-api";
-import { activityOutcomeLabel } from "@/lib/crm-mappers";
+import { activityOutcomeLabel, isDateOnlyActivity } from "@/lib/crm-mappers";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { CrmDetailStateGate } from "@/features/crm/crm-states";
 import {
@@ -52,9 +52,11 @@ function userShort(
 function formatActivityWhen(iso: string, sep: "," | "·" = ",") {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
+  const dateOnly = isDateOnlyActivity(iso);
   const date = d
-    .toLocaleDateString("en-US", { month: "short", day: "numeric" })
+    .toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: dateOnly ? "UTC" : undefined })
     .toUpperCase();
+  if (dateOnly) return date;
   let h = d.getHours();
   const m = d.getMinutes();
   const am = h < 12;
@@ -68,7 +70,7 @@ function formatShortDate(iso?: string | null) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
   return d
-    .toLocaleDateString("en-US", { month: "short", day: "numeric" })
+    .toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: isDateOnlyActivity(iso) ? "UTC" : undefined })
     .toUpperCase();
 }
 
@@ -580,7 +582,7 @@ export function SalesActivityDetailPage({ activityId }: { activityId: string }) 
               <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-3">
                 <DetailPair
                   label="Contact"
-                  value={shortName(detail.contact?.fullName)}
+                  value={shortName(detail.contact?.fullName ?? detail.sourceContact)}
                 />
                 <DetailPair label="Rep" value={detail.rep ? userShort(detail.rep) : detail.repName || "—"} />
                 <DetailPair label="Date" value={dateFieldLabel} />

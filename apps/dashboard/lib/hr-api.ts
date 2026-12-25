@@ -1173,7 +1173,7 @@ export const hrApi = {
         ptoHours: number;
         ptoDays: number;
         gross: number;
-        adpCode: string;
+        adpCode: string | null;
         batchCode: string;
         reviewerName: string;
         status: string;

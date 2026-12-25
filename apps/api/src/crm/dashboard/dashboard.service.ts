@@ -104,6 +104,8 @@ export class DashboardService {
       quotes: Math.max(1, Math.round((row?.targetQuotes ?? 6) * scale)),
       pipeline: Math.max(1, Math.round(pipelineBase * scale)),
       eodPct: row?.targetEodPct ?? 100,
+      // false: no targets saved, the numbers above are only defaults.
+      set: Boolean(row),
     };
   }
 
@@ -655,6 +657,7 @@ export class DashboardService {
       expensePending,
       expenseMissingNotes,
       eodInRange,
+      accountsTotal,
     ] = await Promise.all([
       this.prisma.quote.count({
         where: {
@@ -817,6 +820,7 @@ export class DashboardService {
       this.prisma.eodReport.count({
         where: { AND: [eodWhere], reportDate: { gte: from, lte: to } },
       }),
+      this.prisma.customer.count({ where: { AND: [accountWhere], archivedAt: null } }),
     ]);
 
     const pipeline =
@@ -831,14 +835,12 @@ export class DashboardService {
           : Math.round((quotesWon / quotesTotal) * 100)
         : Math.round((quotesWon / quotesClosed) * 100);
 
+    // A rep's saved weekly pipeline target; none for the team or when no target was ever set.
     const teamTargets = await this.loadSalesTargets(1);
-    const pipelineTarget =
-      pipeline <= 0
-        ? teamTargets.pipeline
-        : Math.max(pipeline, teamTargets.pipeline);
+    const pipelineTarget = !team && teamTargets.set ? teamTargets.pipeline : null;
     const pipelinePct =
-      pipelineTarget <= 0
-        ? 0
+      pipelineTarget == null
+        ? null
         : Math.min(100, Math.round((pipeline / pipelineTarget) * 100));
 
     const eodDone =
@@ -889,6 +891,7 @@ export class DashboardService {
           tasksToday: tasksDueToday.length,
           overdue: tasksOverdue.length,
         },
+        accountsTotal,
         leaderboard,
         tasks: {
           today: tasksDueToday.map((a) => mapTask(a, 'today')),

@@ -40,7 +40,8 @@ type ExportRow = {
   ptoHours: number;
   ptoDays: number;
   gross: number;
-  adpCode: string;
+  adpCode: string | null;
+  errorReason?: string | null;
   batchCode: string;
   reviewerName: string;
   status: string;
@@ -400,7 +401,11 @@ export function PayrollExportPage() {
         id: "adp",
         header: "ADP Code",
         cell: (row) => (
-          <span className="uppercase text-[#E4E4E7] underline">{row.adpCode}</span>
+          row.adpCode ? (
+            <span className="uppercase text-[#E4E4E7] underline">{row.adpCode}</span>
+          ) : (
+            <span className="text-[#71717B]">—</span>
+          )
         ),
       },
       {
@@ -416,7 +421,14 @@ export function PayrollExportPage() {
       {
         id: "status",
         header: "Status",
-        cell: (row) => <StatusPill status={row.status} />,
+        cell: (row) => (
+          <div>
+            <StatusPill status={row.status} />
+            {row.errorReason ? (
+              <p className="mt-0.5 text-[12px] text-[#E86A6A]">{row.errorReason}</p>
+            ) : null}
+          </div>
+        ),
       },
       {
         id: "actions",

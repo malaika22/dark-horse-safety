@@ -302,8 +302,27 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                   <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 font-sans uppercase">
                     <Row label="Checks matched" value={String(packet.payrollSummary.checks)} />
                     <Row
-                      label="Hours"
-                      value={`${packet.payrollSummary.regularHours} reg · ${packet.payrollSummary.overtimeHours} OT · ${packet.payrollSummary.ptoHours} PTO${packet.payrollSummary.otherHours ? ` · ${packet.payrollSummary.otherHours} other` : ""}`}
+                      label="Hours on this job"
+                      value={
+                        packet.payrollSummary.jobHours?.length
+                          ? packet.payrollSummary.jobHours.map((h) => `${h.hours} ${h.type}`).join(" · ")
+                          : "—"
+                      }
+                    />
+                    <Row
+                      label="Hours on matched checks"
+                      value={
+                        [
+                          [packet.payrollSummary.regularHours, "reg"],
+                          [packet.payrollSummary.overtimeHours, "OT"],
+                          [packet.payrollSummary.ptoHours, "PTO"],
+                          [packet.payrollSummary.otherHours, "other"],
+                          [packet.payrollSummary.unclassifiedHours ?? 0, "not split by type"],
+                        ]
+                          .filter(([h]) => Number(h) > 0)
+                          .map(([h, label]) => `${Math.round(Number(h) * 10) / 10} ${label}`)
+                          .join(" · ") || "—"
+                      }
                     />
                     <Row
                       label="Gross pay"

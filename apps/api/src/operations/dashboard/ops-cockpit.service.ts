@@ -6,14 +6,14 @@ import {
   EmployeeStatus,
   FormCorrectionStatus,
   HrGpsFlagDecision,
-  PayCycleStatus,
   Prisma,
   SalesTicketStatus,
   TimeEditRequestStatus,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { openWorkOrderWhere } from '../../crm/common/open-jobs.util';
-import { workOrdersWithFiledForms } from '../common/filed-forms';
+import { cycleWorkOrderGaps, opsPayCycle } from '../common/cycle-work-orders';
+import { NOT_STAFF } from '../../hr/employees/staff';
 
 const num = (v: unknown) => (v == null ? 0 : Number(v));
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
@@ -34,17 +34,7 @@ export class OpsCockpitService {
 
   async cockpit() {
     const now = new Date();
-    const cycle =
-      (await this.prisma.payCycle.findFirst({
-        where: { status: PayCycleStatus.OPEN },
-        orderBy: { startDate: 'desc' },
-      })) ??
-      (await this.prisma.payCycle.findFirst({ orderBy: { startDate: 'desc' } }));
-
-    const start = cycle?.startDate ?? new Date(now.getFullYear(), now.getMonth(), 1);
-    const end = cycle?.endDate ?? now;
-    const endExclusive = new Date(end.getTime() + 86_400_000);
-    const inCycle = { archivedAt: null as null, serviceDate: { gte: start, lt: endExclusive } };
+    const { cycle, start, end, endExclusive, inCycle } = await opsPayCycle(this.prisma, now);
     const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
     const tomorrow = new Date(today.getTime() + 86_400_000);
 
@@ -53,8 +43,7 @@ export class OpsCockpitService {
     const [
       cycleTotal,
       cycleApproved,
-      cycleNoTicket,
-      cycleDocsMissing,
+      { noTicket: cycleNoTicket, docsMissing },
       cycleCount,
       workedAgg,
       billedTickets,
@@ -79,8 +68,7 @@ export class OpsCockpitService {
       this.prisma.workOrder.count({
         where: { ...inCycle, formsCompletedAt: { not: null }, salesTickets: { some: { status: { in: billedStatuses } } } },
       }),
-      this.prisma.workOrder.count({ where: { ...inCycle, salesTickets: { none: {} } } }),
-      this.prisma.workOrder.findMany({ where: { ...inCycle, formsCompletedAt: null }, select: { id: true, code: true } }),
+      cycleWorkOrderGaps(this.prisma, inCycle),
       this.prisma.payCycle.count(),
       this.prisma.timeEntry.aggregate({
         _sum: { hours: true },
@@ -110,7 +98,7 @@ export class OpsCockpitService {
       this.prisma.timeEntry.count({ where: { workDate: today, clockIn: { not: null }, clockOut: null } }),
       // Same crew definition as the HR dashboard: imported EXT- contact records are not crew.
       this.prisma.employee.count({
-        where: { status: { not: EmployeeStatus.OFFLINE }, NOT: { code: { startsWith: 'EXT-' } } },
+        where: { status: { not: EmployeeStatus.OFFLINE }, NOT: NOT_STAFF },
       }),
       this.prisma.onCallAssignment.count({ where: { date: today, employeeId: { not: null } } }),
       this.prisma.fieldDevice.findMany({
@@ -143,9 +131,6 @@ export class OpsCockpitService {
       }),
     ]);
 
-    // ---- missing docs: same rule as the work-order Forms tab (no filed form on the WO)
-    const filed = await workOrdersWithFiledForms(this.prisma, cycleDocsMissing);
-    const docsMissing = cycleDocsMissing.filter((w) => !filed.has(w.id)).length;
 
     // ---- pay cycle lock bar
     const cycleBlocked = cycleNoTicket;

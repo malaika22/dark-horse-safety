@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import {
   DashboardBadge,
   DashboardToolbarButton,
@@ -275,6 +276,7 @@ function formatHistoryAt(iso: string) {
 }
 
 export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
+  const router = useRouter();
   const { askPrompt, askConfirm, dialogs } = useCrmDialogs();
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -765,14 +767,16 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                       </p>
                     </div>
                   </div>
-                  <DashboardToolbarButton
-                    className="mt-4 w-full"
-                    onClick={() =>
-                      toastSuccess("Billing detail opens in payroll review")
-                    }
-                  >
-                    Open Billing Detail
-                  </DashboardToolbarButton>
+                  {entry.salesTicketId ? (
+                    <DashboardToolbarButton
+                      className="mt-4 w-full"
+                      onClick={() =>
+                        router.push(`/operations/billing/${entry.salesTicketId}`)
+                      }
+                    >
+                      Open Billing Detail
+                    </DashboardToolbarButton>
+                  ) : null}
                 </Panel>
 
                 <Panel title="Non-Billable Reason">

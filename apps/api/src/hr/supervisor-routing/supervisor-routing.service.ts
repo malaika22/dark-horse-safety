@@ -10,6 +10,7 @@ import {
   CreateSupervisorRouteDto,
   SupervisorRoutingQueryDto,
 } from './dto/supervisor-routing.dto';
+import { NOT_STAFF } from '../employees/staff';
 
 const STRUCTURE_DRIVES = [
   {
@@ -82,7 +83,7 @@ export class SupervisorRoutingService {
 
   async kpi() {
     // Active staff, as on the Employees page (not every imported person).
-    const staff: Prisma.EmployeeWhereInput = { archivedAt: null, status: 'ACTIVE', NOT: { code: { startsWith: 'EXT-' } } };
+    const staff: Prisma.EmployeeWhereInput = { archivedAt: null, status: 'ACTIVE', NOT: NOT_STAFF };
     const [routes, unassignedMembers, supervised, crews, regions] = await Promise.all([
       this.prisma.supervisorRoute.findMany(),
       this.prisma.employee.count({

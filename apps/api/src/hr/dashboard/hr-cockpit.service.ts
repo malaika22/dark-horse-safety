@@ -11,6 +11,7 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { cycleChecks } from '../payroll-review/cycle-checks';
 import { workOrdersWithFiledForms } from '../../operations/common/filed-forms';
+import { NOT_STAFF } from '../employees/staff';
 
 const num = (v: unknown) => (v == null ? 0 : Number(v));
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
@@ -57,9 +58,9 @@ export class HrCockpitService {
       ptoApproved, certs, assignmentsDue, sseOpen, deductions, ticketAgg,
       employees, oncall,
     ] = await Promise.all([
-      this.prisma.employee.count({ where: { status: { not: EmployeeStatus.OFFLINE }, NOT: { code: { startsWith: 'EXT-' } } } }),
-      this.prisma.employee.count({ where: { status: EmployeeStatus.NEED_REVIEW, NOT: { code: { startsWith: 'EXT-' } } } }),
-      this.prisma.employee.count({ where: { terminatedAt: { gte: today }, NOT: { code: { startsWith: 'EXT-' } } } }),
+      this.prisma.employee.count({ where: { status: { not: EmployeeStatus.OFFLINE }, NOT: NOT_STAFF } }),
+      this.prisma.employee.count({ where: { status: EmployeeStatus.NEED_REVIEW, NOT: NOT_STAFF } }),
+      this.prisma.employee.count({ where: { terminatedAt: { gte: today }, NOT: NOT_STAFF } }),
       this.prisma.timeEntry.groupBy({
         by: ['employeeId', 'category', 'status', 'gpsFlagged', 'billable'],
         where: inCycle,
@@ -72,7 +73,7 @@ export class HrCockpitService {
       this.prisma.timeOffRequest.count({ where: { status: TimeOffStatus.PENDING, NOT: { coverage: 'COVERED' } } }),
       this.prisma.hrGpsFlag.count({ where: { decision: { in: [HrGpsFlagDecision.PENDING, HrGpsFlagDecision.MORE_INFO] } } }),
       this.prisma.hrGpsFlag.count({ where: { explanation: { not: null }, decision: HrGpsFlagDecision.PENDING } }),
-      this.prisma.employee.count({ where: { hireDate: { gte: monthAgo }, NOT: { code: { startsWith: 'EXT-' } } } }),
+      this.prisma.employee.count({ where: { hireDate: { gte: monthAgo }, NOT: NOT_STAFF } }),
       this.prisma.timeOffRequest.findMany({
         where: { status: TimeOffStatus.APPROVED, startDate: { lt: endEx }, endDate: { gte: start } },
         select: { hoursRequested: true, employee: { select: { payRate: true } } },
@@ -91,7 +92,7 @@ export class HrCockpitService {
         where: { status: { in: ['APPROVED', 'ADJUSTED'] }, workOrder: { serviceDate: { gte: start, lt: endEx } } },
       }),
       this.prisma.employee.findMany({
-        where: { status: { not: EmployeeStatus.OFFLINE }, NOT: { code: { startsWith: 'EXT-' } } },
+        where: { status: { not: EmployeeStatus.OFFLINE }, NOT: NOT_STAFF },
         select: { id: true, firstName: true, lastName: true },
         take: 200,
       }),

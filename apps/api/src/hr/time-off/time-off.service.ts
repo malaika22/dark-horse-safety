@@ -84,6 +84,12 @@ function daysBetween(start: Date, end: Date) {
   return Math.max(1, Math.floor(ms / 86400000) + 1);
 }
 
+/** Days shown for a request: the form's day count when it fits the dates, else the inclusive date span. */
+export function requestDays(start: Date, end: Date, stored: number | null | undefined) {
+  const span = daysBetween(start, end);
+  return stored != null && stored >= 1 && stored <= span ? stored : span;
+}
+
 function overlapDays(aStart: Date, aEnd: Date, bStart: Date, bEnd: Date) {
   const start = Math.max(aStart.getTime(), bStart.getTime());
   const end = Math.min(aEnd.getTime(), bEnd.getTime());
@@ -183,7 +189,7 @@ export class TimeOffService {
       endDate: isoDay(row.endDate),
       startLabel: row.startLabel,
       endLabel: row.endLabel,
-      dayCount: row.dayCount,
+      dayCount: requestDays(row.startDate, row.endDate, row.dayCount),
       hoursRequested: dec(row.hoursRequested),
       balanceAfter: row.balanceAfter != null ? dec(row.balanceAfter) : null,
       coverage: row.coveragePersonId || row.coveragePersonName ? 'COVERED' : 'NEEDED',

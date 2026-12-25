@@ -1232,6 +1232,7 @@ export type FleetAssetDetail = {
   record: {
     readiness: number | null;
     weighted: number | null;
+    readinessNote?: string | null;
     health: Array<{ label: string; value: number }>;
     history: Array<{ id: string; kind: string; code: string; label: string; date: string; result: string; href: string }>;
     movements: Array<{ from: string; to: string; who: string; when: string; why: string }>;

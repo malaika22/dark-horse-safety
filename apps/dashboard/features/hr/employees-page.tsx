@@ -53,7 +53,8 @@ const DEFAULT_FILTERS: EmployeeFilters = {
   status: "ANY",
   role: "ANY",
   crew: "ANY",
-  staffType: "ANY",
+  // Employees only by default; "Any" adds training-file (TRN-) records.
+  staffType: "STAFF",
   supervisorId: "",
   assignedTruck: "ANY",
   certificationHeld: "ANY",
@@ -339,7 +340,7 @@ export function EmployeesPage() {
             filters.status !== "ANY" ? filters.status : undefined,
           role: filters.role !== "ANY" ? filters.role : undefined,
           crew: filters.crew !== "ANY" ? filters.crew : undefined,
-          staffType: filters.staffType !== "ANY" ? filters.staffType : undefined,
+          staffType: filters.staffType,
           supervisorId: filters.supervisorId || undefined,
           assignedTruck:
             filters.assignedTruck !== "ANY"

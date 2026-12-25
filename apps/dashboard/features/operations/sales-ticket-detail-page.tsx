@@ -23,6 +23,9 @@ import {
   ReturnTicketForCorrectionModal,
 } from "@/features/operations/sales-ticket-modals";
 
+
+/** No linked time = worked hours unknown, shown as a dash rather than 0. */
+const hoursLabel = (h?: number | null) => (h == null ? "—" : `${h.toFixed(1)}H`);
 function money(n: number | undefined | null) {
   return (n ?? 0).toLocaleString("en-US", {
     minimumFractionDigits: 2,
@@ -398,10 +401,7 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
                       Worked Hours
                     </p>
                     <p className="mt-1 font-sans text-[20px] font-[590] uppercase text-[#E4E4E7]">
-                      {(d?.variance?.workedHours ?? detail.hours ?? 0).toFixed(
-                        1,
-                      )}
-                      H
+                      {hoursLabel(d?.variance?.workedHours ?? detail.hours)}
                     </p>
                   </div>
                   <div>
@@ -422,12 +422,7 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
                       Variance
                     </p>
                     <p className="mt-1 font-sans text-[20px] font-[590] uppercase text-[#E86A6A]">
-                      {(
-                        d?.variance?.varianceHours ??
-                        detail.deltaHours ??
-                        0
-                      ).toFixed(1)}{" "}
-                      H
+                      {hoursLabel(d?.variance?.varianceHours ?? detail.deltaHours)}
                     </p>
                     <p className="font-sans text-[12px] uppercase text-[#71717B]">
                       {d?.variance?.unbilledLabel}

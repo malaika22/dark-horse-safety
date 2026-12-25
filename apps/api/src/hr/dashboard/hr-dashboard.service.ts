@@ -11,6 +11,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { openWorkOrderWhere } from '../../crm/common/open-jobs.util';
+import { NOT_STAFF } from '../employees/staff';
 
 function shortName(first?: string | null, last?: string | null) {
   const f = (first ?? '').trim();
@@ -96,18 +97,18 @@ export class HrDashboardService {
       payCycle,
     ] = await Promise.all([
       this.prisma.employee.count({
-        where: { archivedAt: null, status: EmployeeStatus.ACTIVE, NOT: { code: { startsWith: 'EXT-' } } },
+        where: { archivedAt: null, status: EmployeeStatus.ACTIVE, NOT: NOT_STAFF },
       }),
       this.prisma.employee.count({
         where: {
           archivedAt: null,
           status: EmployeeStatus.ACTIVE,
           createdAt: { gte: monthStart },
-          NOT: { code: { startsWith: 'EXT-' } },
+          NOT: NOT_STAFF,
         },
       }),
       this.prisma.employee.aggregate({
-        where: { archivedAt: null, status: EmployeeStatus.ACTIVE, NOT: { code: { startsWith: 'EXT-' } } },
+        where: { archivedAt: null, status: EmployeeStatus.ACTIVE, NOT: NOT_STAFF },
         _sum: { hoursThisCycle: true },
       }),
       this.prisma.timeEntry.findMany({
@@ -149,13 +150,13 @@ export class HrDashboardService {
         },
       }),
       this.prisma.employee.count({
-        where: { archivedAt: null, status: EmployeeStatus.NEED_REVIEW, NOT: { code: { startsWith: 'EXT-' } } },
+        where: { archivedAt: null, status: EmployeeStatus.NEED_REVIEW, NOT: NOT_STAFF },
       }),
       this.prisma.supervisorRoute.count({
         where: { status: SupervisorRouteStatus.UNROUTED },
       }),
       this.prisma.employee.count({
-        where: { archivedAt: null, supervisorId: null, NOT: { code: { startsWith: 'EXT-' } } },
+        where: { archivedAt: null, supervisorId: null, NOT: NOT_STAFF },
       }),
       this.prisma.employee.count({
         where: {
@@ -163,11 +164,11 @@ export class HrDashboardService {
           status: EmployeeStatus.ACTIVE,
           hasOpenTimeEdit: false,
           missingBbs: false,
-          NOT: { code: { startsWith: 'EXT-' } },
+          NOT: NOT_STAFF,
         },
       }),
       this.prisma.employee.count({
-        where: { archivedAt: null, status: EmployeeStatus.ACTIVE, NOT: { code: { startsWith: 'EXT-' } } },
+        where: { archivedAt: null, status: EmployeeStatus.ACTIVE, NOT: NOT_STAFF },
       }),
       this.prisma.workOrder.count({
         where: openWorkOrderWhere({

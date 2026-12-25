@@ -26,6 +26,8 @@ import {
   UpdateEmployeeDto,
   UpdateOffboardingDto,
 } from './dto/employee.dto';
+import { NOT_STAFF } from './staff';
+import { requestDays } from '../time-off/time-off.service';
 
 const SORT_MAP: Record<string, string> = {
   name: 'lastName',
@@ -626,9 +628,10 @@ export class EmployeesService {
       and.push({ crew: { equals: query.crew.trim(), mode: 'insensitive' } });
     }
     // TRN- rows come from the training file: people Dark Horse lists as staff who are not in the payroll file.
+    // Default (and STAFF) = employees only, so each person is listed once; ANY adds the TRN- rows.
     const staffType = (query.staffType ?? '').trim().toUpperCase();
-    if (staffType === 'STAFF') and.push({ NOT: { code: { startsWith: 'TRN-' } } });
     if (staffType === 'NOT_ON_PAYROLL') and.push({ code: { startsWith: 'TRN-' } });
+    else if (staffType !== 'ANY') and.push({ NOT: { code: { startsWith: 'TRN-' } } });
     if (query.supervisorId?.trim()) {
       and.push({ supervisorId: query.supervisorId.trim() });
     }
@@ -693,7 +696,7 @@ export class EmployeesService {
     const [active, newThisMonth, pendingEdits, timeOff, trainingFlags] =
       await this.prisma.$transaction([
         this.prisma.employee.count({
-          where: { archivedAt: null, status: EmployeeStatus.ACTIVE, NOT: { code: { startsWith: 'EXT-' } } },
+          where: { archivedAt: null, status: EmployeeStatus.ACTIVE, NOT: NOT_STAFF },
         }),
         this.prisma.employee.count({
           where: {
@@ -701,7 +704,7 @@ export class EmployeesService {
             status: EmployeeStatus.ACTIVE,
             // Hired this month (createdAt is the import day, not a hire).
             hireDate: { gte: monthStart },
-            NOT: { code: { startsWith: 'EXT-' } },
+            NOT: NOT_STAFF,
           },
         }),
         this.prisma.employee.count({
@@ -925,7 +928,7 @@ export class EmployeesService {
         where: { employeeId: id, archivedAt: null },
         orderBy: { startDate: 'desc' },
         take: 10,
-        select: { id: true, type: true, status: true, startLabel: true, endLabel: true, dayCount: true },
+        select: { id: true, type: true, status: true, startLabel: true, endLabel: true, dayCount: true, startDate: true, endDate: true },
       }),
     ]);
     const detail = this.mapDetail(row);
@@ -942,7 +945,13 @@ export class EmployeesService {
     if (!detail.equipment.length && row.assignedTruck) {
       detail.equipment = [{ id: 'eq-truck', label: 'Assigned Truck', value: row.assignedTruck.toUpperCase(), action: 'VIEW TRUCK', href: '/fleet/assets' }];
     }
-    return { data: { ...detail, otherNames, timeOff } };
+    return {
+      data: {
+        ...detail,
+        otherNames,
+        timeOff: timeOff.map(({ startDate, endDate, ...t }) => ({ ...t, dayCount: requestDays(startDate, endDate, t.dayCount) })),
+      },
+    };
   }
 
   private async nextCode() {

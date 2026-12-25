@@ -16,6 +16,7 @@ import { parsePage, paginate } from '../../common/utils/pagination.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PayrollReviewQueryDto } from './dto/payroll-review.dto';
 import { cycleChecks } from './cycle-checks';
+import { NOT_STAFF } from '../employees/staff';
 
 function dec(n: Prisma.Decimal | number | null | undefined, fallback = 0) {
   if (n == null) return fallback;
@@ -92,6 +93,8 @@ type PayrollRow = {
   reviewerName?: string;
   /** Actual pay from the cycle's pay checks (set only when the cycle has no time entries). */
   pay?: { rt: number; ot: number; leave: number };
+  /** Hours before per-row rounding, so cycle totals match the dashboard (which sums unrounded hours). */
+  raw?: { rt: number; ot: number; leave: number };
 };
 
 @Injectable()
@@ -133,7 +136,7 @@ export class PayrollReviewService {
 
     const [employees, entries, timeOff, editRequests] = await Promise.all([
       this.prisma.employee.findMany({
-        where: { archivedAt: null, NOT: { code: { startsWith: 'EXT-' } } },
+        where: { archivedAt: null, NOT: NOT_STAFF },
         select: {
           id: true,
           code: true,
@@ -367,6 +370,11 @@ export class PayrollReviewService {
 
     const rows: PayrollRow[] = [];
     for (const row of byEmp.values()) {
+      row.raw = {
+        rt: row.rtHours,
+        ot: row.otHours,
+        leave: row.holidayHours + row.sickHours + row.vacationHours,
+      };
       row.rtHours = Math.round(row.rtHours * 10) / 10;
       row.otHours = Math.round(row.otHours * 10) / 10;
       row.holidayHours = Math.round(row.holidayHours * 10) / 10;
@@ -508,10 +516,10 @@ export class PayrollReviewService {
     const otMultiplier = dec(settings?.otMultiplier, 1.5);
 
     for (const r of rows) {
-      rt += r.rtHours;
-      ot += r.otHours;
       const leaveHrs = r.holidayHours + r.sickHours + r.vacationHours;
-      leave += leaveHrs;
+      rt += r.raw?.rt ?? r.rtHours;
+      ot += r.raw?.ot ?? r.otHours;
+      leave += r.raw?.leave ?? leaveHrs;
       rtPay += r.pay ? r.pay.rt : r.rtHours * r.payRate;
       otPay += r.pay ? r.pay.ot : r.otHours * r.payRate * otMultiplier;
       leavePay += r.pay ? r.pay.leave : leaveHrs * r.payRate;
@@ -1082,7 +1090,10 @@ export class PayrollReviewService {
       },
     });
     const active = rows.length;
-    const totalHours = rows.reduce((s, r) => s + r.totalHours, 0);
+    const totalHours = rows.reduce(
+      (s, r) => s + (r.raw ? r.raw.rt + r.raw.ot + r.raw.leave : r.totalHours),
+      0,
+    );
     const gross = rows.reduce((s, r) => s + r.gross, 0);
     return {
       data: {
@@ -1424,9 +1435,8 @@ export class PayrollReviewService {
     } else if (cycle.payrollReportAt) {
       exportStatus = 'EXPORTED';
     }
-    const adpCode =
-      row.adpEmployeeId?.trim() ||
-      `ADP-${row.code.replace(/\D/g, '') || '000'}`;
+    // Never made up: no ADP employee ID on file shows as missing.
+    const adpCode = row.adpEmployeeId?.trim() || null;
     return {
       id: row.employeeId,
       employeeId: row.employeeId,
@@ -1443,10 +1453,7 @@ export class PayrollReviewService {
       batchCode: `B-${String(cycle.cycleNumber).padStart(3, '0')}`,
       reviewerName: row.reviewerName || '—',
       status: exportStatus,
-      errorReason:
-        exportStatus === 'ERROR'
-          ? 'Missing valid ADP / SSN on file'
-          : null,
+      errorReason: exportStatus === 'ERROR' ? 'Missing ADP employee ID' : null,
     };
   }
 
@@ -1471,7 +1478,7 @@ export class PayrollReviewService {
         holds,
         holdsMeta: 'Missing time approval',
         errors,
-        errorsMeta: 'Missing required fields',
+        errorsMeta: errors ? 'Missing ADP employee ID' : 'None',
         gross: moneyLabel(gross),
         grossMeta: 'Before deductions, this cycle',
       },
@@ -1491,7 +1498,7 @@ export class PayrollReviewService {
           r.name.toLowerCase().includes(q) ||
           r.code.toLowerCase().includes(q) ||
           r.cycleCode.toLowerCase().includes(q) ||
-          r.adpCode.toLowerCase().includes(q) ||
+          (r.adpCode ?? '').toLowerCase().includes(q) ||
           r.batchCode.toLowerCase().includes(q),
       );
     }
@@ -1579,10 +1586,10 @@ export class PayrollReviewService {
       return {
         data: {
           ok: false as const,
-          errorReason: `ADP rejected the file — ${missingAdp.length} employee${missingAdp.length === 1 ? ' is' : 's are'} missing a valid SSN on file. Correct these records and retry the export.`,
+          errorReason: `${missingAdp.length} employee${missingAdp.length === 1 ? ' has' : 's have'} no ADP employee ID on file. Add the ADP employee ID to these records and retry the export.`,
           missingCount: missingAdp.length,
           log: missingAdp
-            .map((r) => `${r.code} ${r.name}: missing ADP/SSN`)
+            .map((r) => `${r.code} ${r.name}: missing ADP employee ID`)
             .join('\n'),
         },
       };

@@ -181,7 +181,10 @@ export class ContactsService {
         message: 'Contact not found',
       });
     }
-    return { data: contact };
+    // Nothing stamps lastActivityAt; the newest activity linked to the contact is the last time they were contacted.
+    const lastActivityAt =
+      contact.lastActivityAt ?? contact.activities.find((a) => !a.archivedAt)?.activityAt ?? null;
+    return { data: { ...contact, lastActivityAt } };
   }
 
   private async ensureContact(id: string) {

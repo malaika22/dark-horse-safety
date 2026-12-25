@@ -15,6 +15,7 @@ import {
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { activityRepWhere } from '../common/rep.util';
+import { splitQuoteContact } from '../quotes/quote-contact.util';
 import {
   CreateSalesActivityDto,
   FollowUpDto,
@@ -164,7 +165,29 @@ export class SalesActivitiesService {
         },
       }),
     ]);
-    return { data: paginate(items, total, page, pageSize) };
+    const typed = await this.typedContacts(items.filter((a) => !a.contact).map((a) => a.activityCode));
+    return {
+      data: paginate(
+        items.map((a) => ({ ...a, sourceContact: typed.get(a.activityCode) ?? null })),
+        total,
+        page,
+        pageSize,
+      ),
+    };
+  }
+
+  /** Imported activities: the contact name typed on the form (supp_sales_activity), for those with no contact record. */
+  private async typedContacts(codes: string[]) {
+    const found = new Map<string, string>();
+    if (!codes.length) return found;
+    const rows = await this.prisma.$queryRaw<{ code: string; name: string | null }[]>`
+      SELECT payload->>'activityCode' AS code, payload->>'contact_name_raw' AS name FROM "HandoffRecord"
+      WHERE dataset = 'supp_sales_activity' AND payload->>'activityCode' IN (${Prisma.join(codes)})`;
+    for (const r of rows) {
+      const name = splitQuoteContact(r.name).name;
+      if (name) found.set(r.code, name);
+    }
+    return found;
   }
 
   async archive(id: string) {
@@ -489,7 +512,10 @@ export class SalesActivitiesService {
           ? 'OVERDUE'
           : t.status,
     }));
-    return { data: { ...activity, tasks } };
+    const sourceContact = activity.contact
+      ? null
+      : (await this.typedContacts([activity.activityCode])).get(activity.activityCode) ?? null;
+    return { data: { ...activity, tasks, sourceContact } };
   }
 
   async create(dto: CreateSalesActivityDto) {

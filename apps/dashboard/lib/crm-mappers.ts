@@ -68,7 +68,7 @@ function userName(user?: CrmUserRef | null) {
   return name || user.email || "—";
 }
 
-function fmtDate(value?: string | null) {
+function fmtDate(value?: string | null, timeZone?: string) {
   if (!value) return "—";
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return value;
@@ -76,7 +76,13 @@ function fmtDate(value?: string | null) {
     month: "short",
     day: "2-digit",
     year: "numeric",
+    timeZone,
   });
+}
+
+/** Imported sales activities carry a date only, stored as UTC midnight: there is no time, and the day is the UTC day. */
+export function isDateOnlyActivity(iso?: string | null) {
+  return Boolean(iso?.endsWith("T00:00:00.000Z"));
 }
 
 function money(value?: string | number | null) {
@@ -535,14 +541,15 @@ export function mapSalesActivityRow(a: CrmSalesActivity): SalesActivityRow {
   return {
     id: a.id,
     activityId: a.activityCode,
-    time: Number.isNaN(at.getTime())
-      ? ""
-      : at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }),
-    date: fmtDate(a.activityAt),
+    time:
+      Number.isNaN(at.getTime()) || isDateOnlyActivity(a.activityAt)
+        ? ""
+        : at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }),
+    date: fmtDate(a.activityAt, isDateOnlyActivity(a.activityAt) ? "UTC" : undefined),
     type: a.type,
     customer: a.customer?.name ?? "—",
     customerId: a.customerId ?? a.customer?.id ?? null,
-    contact: a.contact?.fullName ?? "—",
+    contact: a.contact?.fullName ?? a.sourceContact ?? "—",
     rep: a.rep ? userName(a.rep) : a.repName || "—",
     subject: a.subject ?? "—",
     outcome: !a.outcome
@@ -666,7 +673,7 @@ export function mapQuoteRow(q: CrmQuote): QuoteRow {
     createdAt: q.createdAt,
     createdDate: fmtShortDate(q.createdAt),
     customer: q.customer?.name ?? "—",
-    contact: shortPersonName(q.contact?.fullName),
+    contact: shortPersonName(q.contact?.fullName ?? q.sourceContact?.name),
     amount: money(q.amount),
     amountValue: Number.isFinite(amountNum) ? amountNum : 0,
     created: fmtShortDate(q.createdAt),

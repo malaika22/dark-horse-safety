@@ -163,10 +163,11 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
 
   function goException(dir: -1 | 1) {
     if (!detail?.exceptionIds?.length) return;
+    // exceptionIndex 0 = this ticket is not an exception: step to the first / last one.
+    const base = detail.exceptionIndex ? detail.exceptionIndex - 1 : dir > 0 ? -1 : 0;
     const next =
       detail.exceptionIds[
-        (detail.exceptionIndex - 1 + dir + detail.exceptionIds.length) %
-          detail.exceptionIds.length
+        (base + dir + detail.exceptionIds.length) % detail.exceptionIds.length
       ];
     if (next) router.push(`/operations/billing/${next}`);
   }
@@ -212,7 +213,9 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
                 &lt;
               </button>
               <span>
-                {detail.exceptionIndex} Of {detail.exceptionTotal} Exceptions
+                {detail.exceptionIndex
+                  ? `${detail.exceptionIndex} Of ${detail.exceptionTotal} Exceptions`
+                  : `Not An Exception · ${detail.exceptionTotal} Exceptions`}
               </span>
               <button type="button" onClick={() => goException(1)}>
                 &gt;

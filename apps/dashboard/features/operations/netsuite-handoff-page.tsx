@@ -36,6 +36,7 @@ import { useUrlSearch } from "@/lib/use-url-search";
 function exportTone(v?: string | null) {
   const s = (v ?? "").toUpperCase();
   if (s.includes("UNDER")) return "bg-[#3A3218] text-[#E8C547]";
+  if (s.includes("NOT RECONCILED")) return "bg-[#18181B] text-[#71717B]";
   if (s.includes("NOT") || s.includes("OVER") || s.includes("FAIL"))
     return "bg-[#3A1C1C] text-[#E86A6A]";
   return "bg-[#1C3A2A] text-[#5ECF8E]";
