@@ -356,7 +356,7 @@ export function TrainingPage() {
       },
       {
         id: "mentor",
-        header: "Mentor",
+        header: "Mentor / Instructor",
         cell: (row) => (
           <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.mentor || "—"}

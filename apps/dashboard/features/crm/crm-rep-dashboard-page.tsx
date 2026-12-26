@@ -420,8 +420,8 @@ export function CrmRepDashboardPage() {
         />
         <KpiCard
           title={`${my} Win Rate (Quotes)`}
-          value={`${data.kpis.winRate}%`}
-          meta={`${data.kpis.quotesWon ?? 0} Won / ${data.kpis.quotesClosed ?? 0} Closed`}
+          value={data.kpis.winRate == null ? "—" : `${data.kpis.winRate}%`}
+          meta={data.kpis.quotesClosed ? `${data.kpis.quotesWon ?? 0} Won / ${data.kpis.quotesClosed} Closed` : "No quote marked won or lost"}
           icon={<ChartIcon />}
         />
         {team ? (

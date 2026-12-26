@@ -783,7 +783,7 @@ export class InspectionsService {
           {
             title: 'Missing',
             value: String(missing),
-            meta: missing > 0 ? 'PAYROLL-BLOCK' : 'NONE MISSING',
+            meta: missing > 0 ? `${Math.round((missing / total) * 100)}% OF ${rowCount} TOTAL` : 'NONE MISSING',
             filterKey: 'MISSING',
           },
         ],

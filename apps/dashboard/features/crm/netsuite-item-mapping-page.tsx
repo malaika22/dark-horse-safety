@@ -550,13 +550,13 @@ export function NetSuiteItemMappingPage() {
           <DashboardStatCell
             title="Mapped"
             value={String(kpi.mapped)}
-            meta="Mapped"
+            meta="Synced to NetSuite"
             icon="lightning"
           />
           <DashboardStatCell
             title="Pending"
             value={String(kpi.pending)}
-            meta="Awaiting"
+            meta="NetSuite id, not synced yet"
             icon="document"
           />
           <DashboardStatCell
@@ -572,7 +572,7 @@ export function NetSuiteItemMappingPage() {
             icon="document"
           />
           <DashboardStatCell
-            title="Mapped"
+            title="Last sync"
             value={formatRelativeShort(kpi.lastSyncAt)}
             meta="Auto · 15m"
             icon="folder"

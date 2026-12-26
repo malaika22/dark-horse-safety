@@ -629,7 +629,8 @@ export type FormSubmission = {
   weather: string;
   customer: string;
   submittedBy: string;
-  attachments: number;
+  /** null: not counted (imported filings) */
+  attachments: number | null;
   review: string;
   source: string;
   linked: string;

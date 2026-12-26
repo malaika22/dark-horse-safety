@@ -14,8 +14,10 @@ const crypto = require('crypto');
 const { PrismaClient } = require('@prisma/client');
 const { DROP_DATASETS, trimPayload } = require('./handoff-trim.cjs');
 
-// v8.7.1: adds jsa_details (packed in parts). A new version reloads every table once, by key.
-const VERSION = 'v8.7.1';
+// v8.7.1: adds jsa_details (packed in parts). v8.7.2: keeps work_order_extras, extra_forms_v8, employee_pto_by_type,
+// login_users, off_cycle_runs, expense receipts and the ticket PO again (handoff-trim.cjs).
+// A new version reloads every table once, by key; only changed rows are written.
+const VERSION = 'v8.7.2';
 // The steps that match the raw records to app records. Bump when a step is added, so it also runs on a database
 // that already has this supplement version loaded.
 const LINK_STEPS = 'customers,quotes,employees,fleet';

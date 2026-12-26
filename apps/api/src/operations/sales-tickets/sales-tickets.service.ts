@@ -13,7 +13,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { linkedRecordPhotos, linkedWorkOrderPhotos } from '../../common/r2-media';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { paginate, parsePage } from '../../common/utils/pagination.util';
-import { findAllTickets, linkedTicketHours, reconcileTicket, ticketDelta } from '../common/ticket-hours';
+import { EXCEPTION_STATUSES, findAllTickets, linkedTicketHours, reconcileTicket, ticketDelta, ticketPoNumber } from '../common/ticket-hours';
 import {
   AdjustSalesTicketRateDto,
   ReturnSalesTicketDto,
@@ -74,7 +74,7 @@ export class SalesTicketsService implements OnModuleInit {
 
   private include = {
     customer: { select: { id: true, name: true } },
-    workOrder: { select: { id: true, code: true, serviceDate: true } },
+    workOrder: { select: { id: true, code: true, serviceDate: true, location: { select: { name: true } } } },
     employee: {
       select: {
         id: true,
@@ -88,7 +88,7 @@ export class SalesTicketsService implements OnModuleInit {
   private mapTicket(
     row: SalesTicket & {
       customer: { id: string; name: string };
-      workOrder: { id: string; code: string; serviceDate?: Date | null } | null;
+      workOrder: { id: string; code: string; serviceDate?: Date | null; location?: { name: string } | null } | null;
       employee: {
         id: string;
         firstName: string;
@@ -144,7 +144,8 @@ export class SalesTicketsService implements OnModuleInit {
         null,
       customerId: row.customerId,
       customerName: row.customer.name,
-      locationLabel: row.locationLabel,
+      // Most imported tickets carry no location of their own; the work order's location is the job site.
+      locationLabel: row.locationLabel ?? row.workOrder?.location?.name ?? null,
       employeeId: row.employeeId,
       employeeName: listTech?.name ?? empName,
       techName: listTech?.name ?? empName,
@@ -227,7 +228,7 @@ export class SalesTicketsService implements OnModuleInit {
     worked: number | null,
     row: SalesTicket & {
       customer: { id: string; name: string };
-      workOrder: { id: string; code: string; serviceDate?: Date | null } | null;
+      workOrder: { id: string; code: string; serviceDate?: Date | null; location?: { name: string } | null } | null;
       employee: {
         id: string;
         firstName: string;
@@ -252,11 +253,11 @@ export class SalesTicketsService implements OnModuleInit {
     const worked = (await linkedTicketHours(this.prisma, [row.id])).get(row.id) ?? null;
     const base = this.mapDetail(worked, row);
     const code = row.workOrder?.code;
-    const imported = code ? await this.handoffPacket(row.customerId, code, row.id) : null;
+    const imported = code ? await this.handoffPacket(row.customerId, code, row.id, row.submissionNumber) : null;
     return imported ? { ...base, detail: { ...imported, ...base.detail } } : base;
   }
 
-  private async handoffPacket(customerId: string, code: string, ticketId: string) {
+  private async handoffPacket(customerId: string, code: string, ticketId: string, ticketForms: string | null) {
     // Records with no WO get the code SUB-<submission number with spaces as dashes>.
     const submission = code.startsWith('SUB-') ? code.slice(4).replace(/^(\d{4})-/, '$1 ') : null;
     const [record] = await this.prisma.$queryRaw<Array<{ payload: Record<string, unknown> }>>`
@@ -276,12 +277,12 @@ export class SalesTicketsService implements OnModuleInit {
       jobDate && !Number.isNaN(jobDate.getTime())
         ? jobDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).toUpperCase()
         : null;
-    const [customer, photos, entries] = await Promise.all([
+    const [customer, photos, entries, poNumber] = await Promise.all([
       this.prisma.customer.findUnique({
         where: { id: customerId },
         select: {
           name: true, status: true, phone: true, email: true, billingAddress: true, paymentTerms: true, industry: true,
-          accountOwnerName: true, assignedRep: { select: { firstName: true, lastName: true, email: true } },
+          accountOwnerName: true, createdAt: true, assignedRep: { select: { firstName: true, lastName: true, email: true } },
         },
       }),
       submission
@@ -295,6 +296,7 @@ export class SalesTicketsService implements OnModuleInit {
         orderBy: { workDate: 'asc' },
         select: { clockIn: true, clockOut: true, hours: true, status: true, employee: { select: { firstName: true, lastName: true } } },
       }),
+      ticketPoNumber(this.prisma, ticketForms),
     ]);
     const lineItems = [...list(p.sales_line_items), ...list(p.other_revenue_line_items)].map((line) => ({
       item: str(line.item) ?? '—',
@@ -317,6 +319,8 @@ export class SalesTicketsService implements OnModuleInit {
         billingAddress: customer?.billingAddress ?? undefined,
         industry: customer?.industry ?? undefined,
         primaryContact: str(p.contact_name) ?? undefined,
+        // Same as the account page: the customer's first job on record.
+        customerSince: customer?.createdAt.toISOString().slice(0, 10),
       },
       summary: {
         ticketId: ticketNumbers || str(p.submission_number) || undefined,
@@ -339,6 +343,7 @@ export class SalesTicketsService implements OnModuleInit {
         address: str(p.location_name) ?? undefined,
         serviceDate: dateLabel ?? undefined,
         woNumber,
+        poNumber: poNumber ?? undefined,
         source: 'GOCANVAS IMPORT',
       },
       photos,
@@ -384,12 +389,13 @@ export class SalesTicketsService implements OnModuleInit {
     }
 
     const sort = (query.sort ?? 'date').toLowerCase();
-    const orderBy: Prisma.SalesTicketOrderByWithRelationInput =
+    const orderBy: Prisma.SalesTicketOrderByWithRelationInput | Prisma.SalesTicketOrderByWithRelationInput[] =
       sort === 'amount'
         ? { amount: 'desc' }
         : sort === 'code'
           ? { code: 'desc' }
-          : { createdAt: 'desc' };
+          : // The job date (every ticket has a work order with a service date), not the import time.
+            [{ workOrder: { serviceDate: 'desc' } }, { code: 'desc' }];
 
     const [total, rows, allActive, worked] = await Promise.all([
       this.prisma.salesTicket.count({ where }),
@@ -436,14 +442,15 @@ export class SalesTicketsService implements OnModuleInit {
       (s, t) => s + (workedOf(t) ?? 0),
       0,
     );
-    const matched = allActive.filter(
-      (t) => t.reconciliation === 'BILLED' || t.approvalStatus === 'APPROVED',
-    ).length;
+    // Same rule as billing reconciliation: billed hours equal the linked worked hours.
+    const matched = allActive.filter((t) => ['MATCHED', 'BILLED'].includes(reconOf(t))).length;
+    // Waiting on a reviewer, or an hours exception (the counts in needsReviewMeta).
     const needsReview = allActive.filter(
       (t) =>
         t.approvalStatus === 'PENDING_REVIEW' ||
         t.status === SalesTicketStatus.UNDER_REVIEW ||
-        t.status === SalesTicketStatus.SUBMITTED,
+        t.status === SalesTicketStatus.SUBMITTED ||
+        EXCEPTION_STATUSES.includes(reconOf(t)),
     ).length;
     const under = allActive.filter(
       (t) => reconOf(t) === 'UNDER_BILLED',
@@ -485,9 +492,12 @@ export class SalesTicketsService implements OnModuleInit {
         periodLabel: 'ALL TICKETS',
         billedHours: Math.round(billedHoursSum * 10) / 10,
         billableHours: Math.round(workedHoursSum * 10) / 10,
+        // Hours worked but not billed, on the under-billed tickets only (billing reconciliation's figure).
         underbilledHours: Math.round(
-              Math.max(0, workedHoursSum - billedHoursSum) * 10,
-            ) / 10,
+          allActive
+            .filter((t) => reconOf(t) === 'UNDER_BILLED')
+            .reduce((s, t) => s + Math.max(0, (workedOf(t) ?? 0) - hours(t.billedHours)), 0) * 10,
+        ) / 10,
         matched: matched,
         matchedPct: allActive.length
             ? Math.round((matched / allActive.length) * 100)

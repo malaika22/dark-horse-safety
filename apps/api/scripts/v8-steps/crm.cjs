@@ -7,6 +7,7 @@
  *    and customer quote emails, only
  *    on an exact (case/space-insensitive) name match with exactly one contact of the same customer, and only when the
  *    sources agree on one email.
+ *  - primaryContactsMarked: see primaryContacts. expenseReceiptsNoted: see expenseReceipts.
  *  - item mappings: see itemMappings.
  */
 const crypto = require('crypto');
@@ -75,10 +76,11 @@ async function accountOwnersFromMerged(prisma, customers, pairs) {
     WHERE c.id = v.id AND c."archivedAt" IS NULL AND c."assignedRepId" IS NULL AND c."accountOwnerName" IS NULL`;
 }
 
-async function contactEmails(prisma, customers, pairs) {
+/** Customer code or NetSuite id → the live customer's id: itself, or the customer it was merged into. */
+function liveCustomer(customers, pairs) {
   const byCode = new Map(customers.map((c) => [c.code, c]));
   const byNetsuite = new Map(customers.filter((c) => c.netsuiteId && !c.archivedAt).map((c) => [c.netsuiteId, c]));
-  const live = (ref) => {
+  return (ref) => {
     const c = byCode.get(ref) || byNetsuite.get(ref);
     if (!c) return null;
     if (!c.archivedAt) return c.id;
@@ -86,6 +88,58 @@ async function contactEmails(prisma, customers, pairs) {
     const t = dst && (byCode.get(dst) || byNetsuite.get(dst));
     return t && !t.archivedAt ? t.id : null;
   };
+}
+
+// A contact of each live customer: the customer it is filed under and every customer it is linked to.
+const CONTACTS_BY_CUSTOMER = (norm) => `c AS (
+      SELECT DISTINCT ct.id, x.customer, ${norm('ct."fullName"')} AS name
+      FROM "Contact" ct
+      CROSS JOIN LATERAL (SELECT ct."primaryCustomerId" AS customer UNION SELECT l."customerId" FROM "ContactCustomer" l WHERE l."contactId" = ct.id) x
+      WHERE ct."archivedAt" IS NULL AND x.customer IS NOT NULL),
+    one AS (SELECT customer, name, min(id) AS id FROM c GROUP BY 1, 2 HAVING count(DISTINCT id) = 1)`;
+const normName = (sql) => `lower(regexp_replace(trim(${sql}), '\\s+', ' ', 'g'))`;
+
+/**
+ * customer_extras primary_contact_name_derived (the client's pick) → Contact.isPrimary: only on an exact
+ * (case/space-insensitive) name match with exactly one contact of the live customer, one name per customer, and only
+ * for a customer that has no primary contact yet (one set in the app stays).
+ */
+async function primaryContacts(prisma, customers, pairs) {
+  const live = liveCustomer(customers, pairs);
+  const ids = [];
+  const names = [];
+  for (const { payload: x } of await prisma.handoffRecord.findMany({ where: { dataset: 'supp_customer_extras' }, select: { payload: true } })) {
+    const id = live(text(x.customer_code));
+    if (id && text(x.primary_contact_name_derived)) {
+      ids.push(id);
+      names.push(text(x.primary_contact_name_derived));
+    }
+  }
+  if (!ids.length) return 0;
+  return prisma.$executeRawUnsafe(`
+    WITH ${CONTACTS_BY_CUSTOMER(normName)},
+    v AS (SELECT customer, min(${normName('name')}) AS name FROM unnest($1::text[], $2::text[]) AS u(customer, name)
+      GROUP BY 1 HAVING count(DISTINCT ${normName('name')}) = 1),
+    pick AS (SELECT one.id, v.customer FROM v JOIN one ON one.customer = v.customer AND one.name = v.name
+      WHERE NOT EXISTS (SELECT 1 FROM c JOIN "Contact" p ON p.id = c.id WHERE c.customer = v.customer AND p."isPrimary"))
+    UPDATE "Contact" ct SET "isPrimary" = true, "updatedAt" = now()
+    FROM pick WHERE ct.id = pick.id AND NOT ct."isPrimary"`, ids, names);
+}
+
+/**
+ * Card expenses: the statement form's receipt pictures are restricted media (media-restricted/), which the app never
+ * links. The expense says how many the statement has instead of showing no receipt. Only while it has none from the app.
+ */
+async function expenseReceipts(prisma) {
+  return prisma.$executeRaw`
+    UPDATE "Expense" e SET "receiptCaptureMethod" = 'CARD STATEMENT FORM HAS ' || h.n || ' RECEIPT IMAGES (RESTRICTED)', "updatedAt" = now()
+    FROM (SELECT payload->>'code' AS code, jsonb_array_length(payload->'receipt_storage_keys') AS n FROM "HandoffRecord"
+      WHERE dataset = 'supp_expenses' AND jsonb_typeof(payload->'receipt_storage_keys') = 'array') h
+    WHERE e.code = h.code AND h.n > 0 AND e."receiptUrl" IS NULL AND e."receiptCaptureMethod" IS NULL`;
+}
+
+async function contactEmails(prisma, customers, pairs) {
+  const live = liveCustomer(customers, pairs);
   const cand = { customer: [], name: [], email: [] };
   const add = (customer, name, email) => {
     const e = text(email);
@@ -114,17 +168,11 @@ async function contactEmails(prisma, customers, pairs) {
     WHERE h.dataset = 'supp_customer_quotes' AND COALESCE(h.payload->'fields'->>'EMAIL ADDRESS', '') LIKE '%@%'`;
   for (const q of quotes) add(q.customer, splitContact(q.name).name, q.email);
   if (!cand.email.length) return 0;
-  const norm = (sql) => `lower(regexp_replace(trim(${sql}), '\\s+', ' ', 'g'))`;
   return prisma.$executeRawUnsafe(`
-    WITH c AS (
-      SELECT DISTINCT ct.id, x.customer, ${norm('ct."fullName"')} AS name
-      FROM "Contact" ct
-      CROSS JOIN LATERAL (SELECT ct."primaryCustomerId" AS customer UNION SELECT l."customerId" FROM "ContactCustomer" l WHERE l."contactId" = ct.id) x
-      WHERE ct."archivedAt" IS NULL AND x.customer IS NOT NULL),
-    one AS (SELECT customer, name, min(id) AS id FROM c GROUP BY 1, 2 HAVING count(DISTINCT id) = 1),
+    WITH ${CONTACTS_BY_CUSTOMER(normName)},
     m AS (
       SELECT one.id, min(v.email) AS email FROM unnest($1::text[], $2::text[], $3::text[]) AS v(customer, name, email)
-      JOIN one ON one.customer = v.customer AND one.name = ${norm('v.name')}
+      JOIN one ON one.customer = v.customer AND one.name = ${normName('v.name')}
       GROUP BY one.id HAVING count(DISTINCT lower(v.email)) = 1)
     UPDATE "Contact" ct SET email = m.email, "updatedAt" = now()
     FROM m WHERE ct.id = m.id AND ct.email IS NULL`, cand.customer, cand.name, cand.email);
@@ -182,6 +230,8 @@ async function run(prisma) {
   return {
     accountOwnersFromMerged: await accountOwnersFromMerged(prisma, customers, pairs),
     contactEmailsFilled: await contactEmails(prisma, customers, pairs),
+    primaryContactsMarked: await primaryContacts(prisma, customers, pairs),
+    expenseReceiptsNoted: await expenseReceipts(prisma),
     ...(await itemMappings(prisma)),
   };
 }

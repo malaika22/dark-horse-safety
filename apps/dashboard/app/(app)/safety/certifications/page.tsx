@@ -1,5 +1,5 @@
-﻿import { ModulePlaceholder } from "@/features/app-shell/module-placeholder";
+﻿import { CertificationsPage } from "@/features/safety/certifications-page";
 
 export default function Page() {
-  return <ModulePlaceholder title="Certifications" />;
+  return <CertificationsPage />;
 }

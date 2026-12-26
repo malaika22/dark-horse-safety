@@ -79,7 +79,7 @@ export type SafetyDashboard = {
   blocked: Array<{ name: string; truck: string; reason: string }>;
   record: { daysSince: number | null; since: string; trir: number; recordables: number; hours: string; dart: number; dartCases: number };
   incidents: { logged: number; investigating: number; recordable: number; closed: number };
-  leading: { bbs: string; inspections: string; training: string; jsaRejected: number };
+  leading: { bbs: string; inspections: string; training: string; jsaRejected: number; cycle?: string };
   behaviours: Array<{ name: string; open: number; state: string }>;
   documents: { submitted: string; missing: number; expiring: number; mismatch: number };
   reports: Array<{ name: string; to: string; due: string; status: string }>;

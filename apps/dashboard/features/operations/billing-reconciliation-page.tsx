@@ -318,7 +318,7 @@ export function BillingReconciliationPage() {
       <DashboardStatGrid>
         <DashboardStatRow>
           <DashboardStatCell
-            title="Tickets This Cycle"
+            title="Tickets"
             value={String(kpi.ticketsThisCycle)}
             meta={kpi.cycleLabel}
             icon="document"

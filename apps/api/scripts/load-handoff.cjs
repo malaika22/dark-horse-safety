@@ -33,6 +33,9 @@ function slug(value) {
 
 function day(value) {
   if (!value) return null;
+  // A bare date-time like 2023-08-31T00:00:00 parses as local time, so take the date part as written.
+  const ymd = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value));
+  if (ymd) return new Date(Date.UTC(+ymd[1], +ymd[2] - 1, +ymd[3]));
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return null;
   return new Date(Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate()));
@@ -173,6 +176,27 @@ const RAW = {
   },
 };
 
+// Raw datasets handoff-trim.cjs once left out and keeps again. The full load above is not run again for them (it rebuilds
+// sales tickets and time entries), so they are added once to a database that already has this handoff version.
+const RESTORED = ['time_correction'];
+async function restoreRaw(prisma, root) {
+  const marker = RESTORED.join(',');
+  const done = await prisma.handoffLoad.findUnique({ where: { id: 'handoff-restored' } });
+  if (done?.version === marker) return;
+  const counts = {};
+  for (const dataset of RESTORED) {
+    const before = await prisma.handoffRecord.count({ where: { dataset } });
+    await insertRecords(prisma, dataset, RAW[dataset].rows(readJson(root, RAW[dataset].file)));
+    counts[dataset] = (await prisma.handoffRecord.count({ where: { dataset } })) - before;
+  }
+  await prisma.handoffLoad.upsert({
+    where: { id: 'handoff-restored' },
+    update: { version: marker, loadedAt: new Date(), counts },
+    create: { id: 'handoff-restored', version: marker, counts },
+  });
+  console.log('Restored handoff datasets', counts);
+}
+
 async function removeDemo(prisma) {
   // EMP-4602, WO-46005950–53, SF-MOBILE, and MOBILE pay cycles stay.
   // Those rows are the mobile tester account the app uses to open every screen.
@@ -280,6 +304,7 @@ async function main() {
   const counts = {};
   try {
     await checkEncoding(prisma);
+    await restoreRaw(prisma, root);
     const done = await prisma.handoffLoad.findUnique({ where: { id: 'handoff' } });
     if (done?.version === VERSION) {
       console.log(`Handoff ${VERSION} already loaded`);

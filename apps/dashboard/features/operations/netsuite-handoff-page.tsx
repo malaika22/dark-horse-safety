@@ -45,7 +45,7 @@ function exportTone(v?: string | null) {
 function actionTone(v?: string | null) {
   const s = (v ?? "").toUpperCase();
   if (s.includes("CORRECT")) return "bg-[#1C3A2A] text-[#5ECF8E]";
-  if (s.includes("PROGRESS")) return "bg-[#2A1C3A] text-[#B794F4]";
+  if (s.includes("PROGRESS") || s === "READY") return "bg-[#2A1C3A] text-[#B794F4]";
   return "bg-[#3A3218] text-[#E8C547]";
 }
 

@@ -228,7 +228,8 @@ export class CustomersService {
         salesTickets: {
           where: { archivedAt: null },
           take: 20,
-          orderBy: { createdAt: 'desc' },
+          // Most recent jobs first: the work order's service date, not the import time.
+          orderBy: [{ workOrder: { serviceDate: 'desc' } }, { createdAt: 'desc' }],
           select: { id: true, code: true, jobDateLabel: true, createdAt: true, amount: true, submittedValue: true, status: true, workOrder: { select: { serviceDate: true } } },
         },
         activities: { take: 20, orderBy: { activityAt: 'desc' } },

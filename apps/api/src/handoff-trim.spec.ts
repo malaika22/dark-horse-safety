@@ -19,7 +19,20 @@ describe('handoff-trim (what HandoffRecord keeps)', () => {
     expect(trimPayload('work_order', order)).toEqual({ wo_number: 'W', payroll_summary: { matched: true, gross_pay: 5 } });
     const incident = { incident_id: 1, anything: 'kept' };
     expect(trimPayload('incident', incident)).toBe(incident);
-    expect(DROP_DATASETS.has('supp_work_order_extras')).toBe(true);
+    expect(DROP_DATASETS.has('supp_extra_forms')).toBe(true);
     expect(DROP_DATASETS.has('work_order')).toBe(false);
+  });
+
+  it('keeps the datasets and fields the screens read again', () => {
+    for (const dataset of ['time_correction', 'supp_work_order_extras', 'supp_extra_forms_v8', 'supp_employee_pto_by_type',
+      'supp_login_users', 'supp_off_cycle_runs', 'supp_expenses']) expect(DROP_DATASETS.has(dataset)).toBe(false);
+    const ticket = { submission_number: '2023 1-ST', person_key: 'P', email: 'x', fields: { 'PURCHASE ORDER (IF APPLICABLE)': 'PO1', COMMENTS: 'c' } };
+    expect(trimPayload('supp_sales_ticket_extras', ticket)).toEqual({
+      submission_number: '2023 1-ST', person_key: 'P', fields: { 'PURCHASE ORDER (IF APPLICABLE)': 'PO1' },
+    });
+    const order = { submission_number: '2023 1-WOR', employee_name: 'E', fields: { 'BE ON LOCATION BY': '08:00 AM', 'EQUIPMENT NEEDED': 'x' } };
+    expect(trimPayload('supp_work_order_extras', order)).toEqual({ submission_number: '2023 1-WOR', fields: { 'BE ON LOCATION BY': '08:00 AM' } });
+    const expense = { code: 'E1', receipt_storage_keys: ['media-restricted/1.jpg'] };
+    expect(trimPayload('supp_expenses', expense)).toBe(expense);
   });
 });

@@ -237,7 +237,7 @@ export class SafetyOpsService {
       overdue: audits.filter((row) => row.overdue).length,
       closed: audits.filter((row) => row.status === 'CLOSED').length,
       audits: audits.length,
-      linked: audits.filter((row) => row.items.some((item) => item.action)).length,
+      linked: audits.reduce((sum, row) => sum + row.items.filter((item) => item.action).length, 0),
       openAudits: audits.filter((row) => row.open > 0).length,
       internal: typeCount('INTERNAL'),
       customer: typeCount('CUSTOMER'),

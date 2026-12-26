@@ -116,7 +116,8 @@ export function WorkOrdersPage() {
   const statusFilter = searchParams.get("status")?.trim() || "";
 
   const [query, setQuery] = useUrlSearch();
-  const [sortField, setSortField] = React.useState("createdAt");
+  // Job date by default: imported jobs were all created on the import day.
+  const [sortField, setSortField] = React.useState("serviceDate");
   const [sortDirection, setSortDirection] =
     React.useState<DashboardSortDirection>("desc");
   const [page, setPage] = React.useState(1);

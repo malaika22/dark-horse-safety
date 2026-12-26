@@ -13,6 +13,7 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { openWorkOrderWhere } from '../../crm/common/open-jobs.util';
 import { cycleWorkOrderGaps, opsPayCycle } from '../common/cycle-work-orders';
+import { linkedTicketHours, reconcileTicket } from '../common/ticket-hours';
 import { NOT_STAFF } from '../../hr/employees/staff';
 
 const num = (v: unknown) => (v == null ? 0 : Number(v));
@@ -48,8 +49,7 @@ export class OpsCockpitService {
       workedAgg,
       billedTickets,
       returnedTickets,
-      underTickets,
-      overTickets,
+      cycleRecon,
       allTicketsInCycle,
       timeEdits,
       pendingCloseoutsNoPo,
@@ -79,11 +79,19 @@ export class OpsCockpitService {
         select: { submittedHours: true, submittedValue: true, adjustedValue: true },
       }),
       this.prisma.salesTicket.count({ where: { status: SalesTicketStatus.RETURNED } }),
-      this.prisma.salesTicket.count({
-        where: { status: SalesTicketStatus.UNDER_REVIEW, workOrder: { serviceDate: { gte: start, lt: endExclusive } } },
-      }),
-      this.prisma.salesTicket.count({
-        where: { status: SalesTicketStatus.ADJUSTED, workOrder: { serviceDate: { gte: start, lt: endExclusive } } },
+      // Under / over billed the billing screen's way: billed hours vs the ticket's linked worked hours.
+      this.prisma.salesTicket.findMany({
+        where: { archivedAt: null, workOrder: { serviceDate: { gte: start, lt: endExclusive } } },
+        select: { id: true, workedHours: true, billedHours: true, reconciliation: true },
+      }).then(async (tickets) => {
+        const linked = await linkedTicketHours(this.prisma, tickets.map((t) => t.id));
+        return tickets.map((t) =>
+          reconcileTicket(
+            t.reconciliation,
+            linked.get(t.id) ?? (t.workedHours != null ? num(t.workedHours) : null),
+            t.billedHours != null ? num(t.billedHours) : null,
+          ),
+        );
       }),
       this.prisma.salesTicket.findMany({
         where: { workOrder: { serviceDate: { gte: start, lt: endExclusive } } },
@@ -232,8 +240,8 @@ export class OpsCockpitService {
           matchedPct: pct(matched, cycleTotal),
           matched,
           total: cycleTotal,
-          under: underTickets,
-          over: overTickets,
+          under: cycleRecon.filter((r) => r === 'UNDER_BILLED').length,
+          over: cycleRecon.filter((r) => r === 'OVER_BILLED').length,
           missing: cycleNoTicket,
         },
         dispatch: {

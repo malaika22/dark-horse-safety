@@ -68,6 +68,16 @@ export const lateBy = (ms: number) => {
 };
 const submittedLabel = (at: Date) => `${weekdayFormat.format(at).toUpperCase()} ${timeFormat.format(at).replace(' ', '').toUpperCase()}`;
 
+/** "YYYY-MM" an imported book club form is for: its MONTH answer ("FEB", "February") in the year filed, else the filing month. */
+export function bookClubMonth(monthField: string | null | undefined, submissionDate: string) {
+  const filed = submissionDate.slice(0, 7);
+  const index = MONTHS.indexOf(String(monthField ?? '').trim().slice(0, 3).toUpperCase());
+  if (index < 0) return filed;
+  // A December entry filed in January belongs to the year before.
+  const year = Number(filed.slice(0, 4)) - (index === 11 && filed.endsWith('-01') ? 1 : 0);
+  return `${year}-${String(index + 1).padStart(2, '0')}`;
+}
+
 export type Attention = {
   repId: string;
   rep: string;
@@ -158,14 +168,24 @@ export class AccountabilityService {
           WHERE "repId" IS NULL AND "archivedAt" IS NULL AND "activityAt" >= ${start} AND "activityAt" < ${end}) n
       WHERE trim(name) <> '' ORDER BY 1`;
     const reps: Rep[] = [...users, ...names.map(({ name }) => ({ id: name, firstName: null, lastName: name, email: null }))];
-    const [eods, weeklies, books] = await Promise.all([
+    const [eods, weeklies, books, importedBooks] = await Promise.all([
       this.prisma.eodReport.findMany({
         where: { OR: [{ repId: { in: ids } }, { repId: null }], reportDate: { gte: start, lt: end } },
         select: { repId: true, repName: true, reportDate: true, submittedAt: true, status: true },
       }),
       this.prisma.weeklyReport.findMany({ where: { repId: { in: ids }, weekEnding: dateOnly(friday) }, select: { id: true, repId: true, submittedAt: true } }),
       this.prisma.bookClubSubmission.findMany({ where: { repId: { in: ids }, month: dateOnly(`${month}-01`) }, select: { id: true, repId: true, submittedAt: true } }),
+      // The client's GoCanvas book club forms (supplement extra_forms_v8), matched to reps by the name on the form.
+      this.prisma.$queryRaw<Array<{ name: string; date: string; month: string | null }>>`
+        SELECT upper(trim(payload->>'employee_name')) AS name, payload->>'submission_date' AS date, payload->'fields'->>'MONTH' AS month
+        FROM "HandoffRecord" WHERE dataset = 'supp_extra_forms_v8' AND payload->>'form_name' LIKE 'BOOK SUBMISSION%'`,
     ]);
+    const importedBook = (rep: Rep) => {
+      const name = (rep.firstName ? `${rep.firstName} ${rep.lastName ?? ''}` : rep.lastName ?? '').trim().toUpperCase();
+      const dates = importedBooks.filter((b) => b.name === name && bookClubMonth(b.month, b.date) === month).map((b) => b.date).sort();
+      // Date-only: read as midday so the yard-time day stays the filing day.
+      return dates[0] ? new Date(`${dates[0].slice(0, 10)}T12:00:00Z`) : null;
+    };
     const filed = new Map<string, Date | null>();
     for (const row of eods) {
       const done = row.status === CrmRecordStatus.SUBMITTED || row.status === CrmRecordStatus.COMPLETE;
@@ -189,8 +209,9 @@ export class AccountabilityService {
       const weekly = reportStatus(weeklyRow?.submittedAt ?? null, friday, now);
       flag(attentionFor({ repId: rep.id, rep: name, kind: 'WEEKLY', label: dayLabel(friday), reportId: weeklyRow?.id }, weekly, friday, weeklyRow?.submittedAt ?? null, now));
       const bookRow = books.find((row) => row.repId === rep.id);
-      const monthly = reportStatus(bookRow?.submittedAt ?? null, lastDayOfMonth(month), now);
-      flag(attentionFor({ repId: rep.id, rep: name, kind: 'MONTHLY', label: monthLabel(month), reportId: bookRow?.id }, monthly, lastDayOfMonth(month), bookRow?.submittedAt ?? null, now));
+      const bookAt = bookRow?.submittedAt ?? importedBook(rep);
+      const monthly = reportStatus(bookAt, lastDayOfMonth(month), now);
+      flag(attentionFor({ repId: rep.id, rep: name, kind: 'MONTHLY', label: monthLabel(month), reportId: bookRow?.id }, monthly, lastDayOfMonth(month), bookAt, now));
       return { id: rep.id, name, daily, weekly, monthly, score: accountabilityScore([...daily.map((item) => item.status), weekly, monthly]) };
     });
     return {
@@ -253,6 +274,29 @@ export class AccountabilityService {
         reviewNote: row.reviewNote,
       };
     });
+    // The client's GoCanvas book club forms (supplement extra_forms_v8); read-only, so ids start with "import:".
+    const imported = await this.prisma.$queryRaw<Array<{ sub: string; name: string | null; date: string; f: Record<string, string | null> }>>`
+      SELECT payload->>'submission_number' AS sub, payload->>'employee_name' AS name, payload->>'submission_date' AS date, payload->'fields' AS f
+      FROM "HandoffRecord" WHERE dataset = 'supp_extra_forms_v8' AND payload->>'form_name' LIKE 'BOOK SUBMISSION%'`;
+    const now = new Date();
+    for (const row of imported) {
+      const month = bookClubMonth(row.f.MONTH, row.date);
+      const [first, ...rest] = (row.name ?? '').trim().split(/\s+/);
+      items.push({
+        id: `import:${row.sub}`,
+        repId: '',
+        rep: (rest.length ? `${first[0]}. ${rest[rest.length - 1]}` : first || '—').toUpperCase(),
+        month,
+        monthLabel: monthLabel(month),
+        status: reportStatus(new Date(`${row.date.slice(0, 10)}T12:00:00Z`), lastDayOfMonth(month), now),
+        book: row.f['BOOK TITLE & AUTHOR']?.trim() || '—',
+        rating: Number(row.f['OVERALL RATING']) || 0,
+        takeaway: row.f['WRITE ONE CONCRETE CHANGE.']?.trim() || null,
+        reviewed: false,
+        reviewNote: null,
+      });
+    }
+    items.sort((a, b) => (query.sort === 'oldest' ? a.month.localeCompare(b.month) : b.month.localeCompare(a.month)));
     return { data: { items: this.search(items, query.q, (row) => [row.rep, row.monthLabel, row.book]), attention: await this.missing('MONTHLY') } };
   }
 

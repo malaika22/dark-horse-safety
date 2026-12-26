@@ -374,7 +374,7 @@ function activityLine(a: CrmSalesActivity) {
   const bits = [
     a.activityCode,
     a.type,
-    a.customer?.name,
+    a.customer?.name ?? a.sourceCustomer,
     a.subject,
     a.outcome,
   ]

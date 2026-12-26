@@ -3,19 +3,19 @@
  * are left out when the loaders write them (load-handoff.cjs, load-supplement.cjs, compact-handoff-records.cjs).
  * The repo files stay as sent: build-reports-handoff.cjs reads some of these fields from data/supplement directly.
  *
- * To read a left-out field later: remove it here, bump VERSION in load-supplement.cjs (or 'handoff' in
- * load-handoff.cjs), and the loader rewrites only the rows that change.
+ * To read a left-out field later: remove it here and bump VERSION in load-supplement.cjs; the loader rewrites only
+ * the rows that change. For a seed dataset add it to RESTORED in load-handoff.cjs (its full load is not re-run).
  */
 
 // No code reads these datasets from the database (checked with grep over src/ and scripts/).
 const DROP_DATASETS = new Set([
   // seed files: training certificates, time off and time entries are loaded into their own tables from the files
-  'training_person', 'time_off', 'time_correction', 'timesheet',
+  'training_person', 'time_off', 'timesheet',
   // supplement tables
-  'supp_work_order_extras', 'supp_extra_forms', 'supp_extra_forms_v8', 'supp_unlinked_safety_forms',
+  'supp_extra_forms', 'supp_unlinked_safety_forms',
   'supp_unmatched_asset_inspections', 'supp_calibration_due', 'supp_department_by_check', 'supp_other_revenue_details',
-  'supp_document_submittals', 'supp_internal_requests', 'supp_safety_form_details', 'supp_employee_pto_by_type',
-  'supp_login_users', 'supp_observed_cadence', 'supp_off_cycle_runs', 'supp_purchase_orders', 'supp_sales_rep_review',
+  'supp_document_submittals', 'supp_internal_requests', 'supp_safety_form_details',
+  'supp_observed_cadence', 'supp_purchase_orders', 'supp_sales_rep_review',
   'supp_ref_customers_rd', 'supp_ref_asset_ids_2024_07_16', 'supp_ref_items_rd', 'supp_ref_jsa_steps_list',
   'supp_ref_non_emergency_phone_numbers', 'supp_ref_register_description_key', 'supp_ref_register_lines_missing_asset',
   'supp_ref_timesheet_sheet1', 'supp_ref_timesheet_sheet2', 'supp_ref_timesheet_sheet3', 'supp_ref_vehicles',
@@ -36,8 +36,17 @@ const KEEP = {
   supp_form_gps: { top: ['form_name', 'parsed', 'latitude', 'longitude', 'submission_date', 'submission_time'] },
   // assets.service.ts reportedHydro
   supp_asset_hydro_6yr_dates: { top: ['asset_number', 'date_parsed', 'submission_date'] },
-  // load-handoff-v8.cjs linkTicketEmployees / loadInvoicedTotals
-  supp_sales_ticket_extras: { top: ['person_key', 'person_match'] },
+  // load-handoff-v8.cjs linkTicketEmployees / loadInvoicedTotals; the PO on the ST and billing detail
+  supp_sales_ticket_extras: {
+    top: ['person_key', 'person_match', 'fields'],
+    fields: ['PURCHASE ORDER (IF APPLICABLE)', 'IS THERE A PO, AFE OR COST CODE?'],
+  },
+  // work-orders.service.ts WO detail: schedule, PO / AFE and subcategory from the client's work order form
+  supp_work_order_extras: {
+    top: ['fields'],
+    fields: ['BE ON LOCATION BY', 'ESTIMATED END DATE', 'ESTIMATED END TIME', 'IS THERE A PO, AFE OR COST CODE REQUIRED?',
+      'PO / AFE / COST CODE', 'FIELD SERVICE SUBCATEGORY'],
+  },
   supp_sales_ticket_derived: { top: ['sales_ticket', 'invoiced_total_derived'] },
   // safety-live.sync.ts
   supp_jsa_calibration_due_dates: { top: ['calibration_due_date', 'calibration_due_raw'] },
@@ -51,8 +60,6 @@ const DROP = {
     field: (label, value) => /SIGNATURE|PICTURE|PHOTO/.test(label.toUpperCase())
       || value == null || String(value).trim() === '' || /^https?:\/\//i.test(String(value).trim()),
   },
-  // load-handoff-v8.cjs reads the expense columns only; receipts are not loaded
-  supp_expenses: { top: ['receipt_storage_keys'] },
 };
 
 const pick = (object, keys) => {

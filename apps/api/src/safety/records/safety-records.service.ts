@@ -202,6 +202,8 @@ export class SafetyRecordsService {
       if (sort === 'overdue') return Number(b.overdue) - Number(a.overdue);
       return b.date.localeCompare(a.date);
     });
+    // Same rule as the safety dashboard: days since the latest recordable, or none when no incident is marked recordable.
+    const lastRecordable = Math.max(...incidents.filter((row) => row.recordable).map((row) => Date.parse(row.detail.when)).filter((t) => !Number.isNaN(t)));
     const summary = {
           open: incidents.filter((row) => row.open).length,
           openMeta: 'RECORDED ON THE SOURCE FORM',
@@ -210,8 +212,8 @@ export class SafetyRecordsService {
           nearMissMeta: 'MARKED NEAR MISS',
           recordable: incidents.filter((row) => row.recordable).length,
           recordableMeta: 'OSHA FLAG WAS NOT ON THE FORM',
-          daysSince: 0,
-          daysMeta: 'NO OSHA RECORDABLE DATE',
+          daysSince: Number.isFinite(lastRecordable) ? Math.max(0, Math.floor((Date.now() - lastRecordable) / 86400000)) : null,
+          daysMeta: Number.isFinite(lastRecordable) ? 'SINCE THE LAST RECORDABLE' : 'NO OSHA RECORDABLE DATE',
           overdue: incidents.filter((row) => row.overdue).length,
           overdueMeta: 'PAST DUE',
         };

@@ -828,12 +828,8 @@ export class DashboardService {
         ? 0
         : Number(pipelineAgg._sum.amount.toString());
     const quotesClosed = quotesWon + quotesLost;
-    const winRate =
-      quotesClosed === 0
-        ? quotesTotal === 0
-          ? 0
-          : Math.round((quotesWon / quotesTotal) * 100)
-        : Math.round((quotesWon / quotesClosed) * 100);
+    // No win rate until a quote is marked won or lost (imported quotes carry no outcome, so all read SENT).
+    const winRate = quotesClosed === 0 ? null : Math.round((quotesWon / quotesClosed) * 100);
 
     // A rep's saved weekly pipeline target; none for the team or when no target was ever set.
     const teamTargets = await this.loadSalesTargets(1);
@@ -883,7 +879,7 @@ export class DashboardService {
           pipelinePct,
           quotesSent,
           quotesWon,
-          quotesClosed: quotesClosed || quotesTotal,
+          quotesClosed,
           winRate,
           eodStatus: eodDone ? 'DONE' : eodToday ? 'PENDING' : 'MISSING',
           eodSubmittedAt: eodToday?.submittedAt?.toISOString() ?? null,

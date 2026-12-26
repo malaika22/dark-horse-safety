@@ -7,7 +7,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { filedForms } from '../common/filed-forms';
-import { EXCEPTION_STATUSES, findAllTickets, linkedTicketHours, reconcileTicket, ticketDelta } from '../common/ticket-hours';
+import { EXCEPTION_STATUSES, findAllTickets, jobSpan, linkedTicketHours, reconcileTicket, ticketDelta, ticketPoNumber } from '../common/ticket-hours';
 import { NOT_STAFF } from '../../hr/employees/staff';
 
 function money(n: Prisma.Decimal | number | null | undefined) {
@@ -231,7 +231,7 @@ export class OpsFinanceService implements OnModuleInit {
       data: {
         kpis: {
           ticketsThisCycle: all.length,
-          cycleLabel: 'ALL TICKETS',
+          cycleLabel: 'ALL TIME',
           matched: matched.length,
           matchedPct: all.length
               ? Math.round((matched.length / all.length) * 100)
@@ -291,7 +291,7 @@ export class OpsFinanceService implements OnModuleInit {
     if (!t) throw new NotFoundException('Billing reconciliation not found');
 
     const packet = this.packet(t);
-    const [linkedEntries, allTickets, linked] = await Promise.all([
+    const [linkedEntries, allTickets, linked, formPo] = await Promise.all([
       this.prisma.timeEntry.findMany({
         where: { salesTicketId: t.id, archivedAt: null },
         orderBy: [{ workDate: 'asc' }, { clockIn: 'asc' }],
@@ -311,12 +311,16 @@ export class OpsFinanceService implements OnModuleInit {
         select: { id: true, updatedAt: true, workedHours: true, billedHours: true, deltaHours: true, reconciliation: true },
       }).then((rows) => rows.sort((x, y) => y.updatedAt.getTime() - x.updatedAt.getTime())),
       linkedTicketHours(this.prisma),
+      packet.locationCard?.poNumber ? null : ticketPoNumber(this.prisma, t.submissionNumber),
     ]);
     const { worked, billed: billedKnown, delta: knownDelta, recon } = this.ticketHours(t, linked);
     const billed = billedKnown ?? 0;
     const delta = knownDelta ?? 0;
     const rate = money(t.submittedRate);
     const unbilled = Math.round(Math.abs(delta) * rate * 100) / 100;
+    // Over billed = billed more than worked; otherwise the gap is worked time not billed.
+    const varianceWord = delta > 0 ? 'OVER BILLED' : 'UNBILLED';
+    const span = jobSpan(linkedEntries);
     // No sample fallbacks: an imported ticket shows its own values or a dash.
     const tech = t.employee
       ? `${t.employee.firstName?.[0] ?? ''}. ${(t.employee.lastName ?? '').toUpperCase()}`
@@ -382,8 +386,9 @@ export class OpsFinanceService implements OnModuleInit {
           serviceDate: jobDate,
           customer: t.customer.name.toUpperCase(),
           assigned: [tech],
-          jobStart: t.workOrder?.scheduledStart ?? '—',
-          jobEnd: t.workOrder?.scheduledEnd ?? '—',
+          // Imported jobs have no schedule: the linked time's first clock-in and last clock-out.
+          jobStart: t.workOrder?.scheduledStart ?? span.start ?? '—',
+          jobEnd: t.workOrder?.scheduledEnd ?? span.end ?? '—',
         },
         salesTicket: {
           id: t.id,
@@ -391,15 +396,15 @@ export class OpsFinanceService implements OnModuleInit {
           linkedLabel: `${t.code} LINKED`,
           hoursLabel: `${billed.toFixed(1)} SITE SAFETY HOURS BILLED`,
           source: 'SALES TICKET',
-          poNumber: packet.locationCard?.poNumber ?? '—',
+          poNumber: packet.locationCard?.poNumber ?? formPo ?? '—',
           status: recon.replace(/_/g, ' '),
         },
         netsuiteCorrection: {
           status: packet.netsuiteCorrection?.status ?? 'REVIEW',
           type: `${Math.abs(delta).toFixed(1)} H`,
           action: rate
-            ? `REVIEW ${Math.abs(delta).toFixed(1)} H UNBILLED · ${moneyLabel(unbilled)} AT $${rate}/H`
-            : `REVIEW ${Math.abs(delta).toFixed(1)} H UNBILLED · NO RATE ON TICKET`,
+            ? `REVIEW ${Math.abs(delta).toFixed(1)} H ${varianceWord} · ${moneyLabel(unbilled)} AT $${rate}/H`
+            : `REVIEW ${Math.abs(delta).toFixed(1)} H ${varianceWord} · NO RATE ON TICKET`,
           reason:
             packet.netsuiteCorrection?.reason ??
             (worked == null
@@ -421,7 +426,7 @@ export class OpsFinanceService implements OnModuleInit {
           billedMeta: `FROM ${t.code}`,
           varianceHours: knownDelta,
           varianceLabel: knownDelta == null ? '—' : `${delta >= 0 ? '+' : ''}${delta.toFixed(1)} H`,
-          varianceMeta: knownDelta == null ? '—' : `${moneyLabel(unbilled)} UNBILLED`,
+          varianceMeta: knownDelta == null ? '—' : `${moneyLabel(unbilled)} ${varianceWord}`,
         },
         techTime,
         compliance: {
@@ -524,8 +529,11 @@ export class OpsFinanceService implements OnModuleInit {
       amount: number;
       amountLabel: string;
       note: string | null;
-      received: boolean;
+      // null: the imported POs carry no receipt status
+      received: boolean | null;
       billBack: boolean;
+      dateLabel?: string | null;
+      itemsLabel?: string | null;
       overThreshold: boolean;
     }> = [];
 
@@ -579,7 +587,8 @@ export class OpsFinanceService implements OnModuleInit {
     const handoffRows = handoffPos.length ? handoffPos : await this.clientPurchaseOrders();
     for (const row of handoffRows) if (!byCode.has(row.code)) unique.push(row);
 
-    const received = unique.filter((p) => p.received).length;
+    const received = unique.filter((p) => p.received === true).length;
+    const awaiting = unique.filter((p) => p.received === false).length;
     const billedBack = unique.filter((p) => p.billBack).length;
     const billedBackAmt = unique
       .filter((p) => p.billBack)
@@ -602,7 +611,7 @@ export class OpsFinanceService implements OnModuleInit {
             Math.round(totalAmount),
           ),
           received: received,
-          awaiting: Math.max(0, unique.length - received),
+          awaiting,
           billedBack: billedBack,
           billedBackAmountLabel: moneyLabel(
             Math.round(billedBackAmt),
@@ -662,22 +671,27 @@ export class OpsFinanceService implements OnModuleInit {
         amount: 0,
         amountLabel: '',
         note: null as string | null,
-        received: true,
+        received: null as boolean | null,
         billBack: billed,
         overThreshold: false,
+        dateLabel: l.poDate?.toISOString().slice(0, 10) ?? null,
+        items: [] as string[],
       };
     }
     for (const l of lines) {
       const code = text(l.poNumber) || text(l.submissionNumber) || l.code;
       const row = byCode.get(code) ?? toRow(l, code);
       byCode.set(code, row);
+      const item = text(l.itemDescription);
+      if (item) row.items.push(l.quantity != null ? `${Number(l.quantity)} × ${item}` : item);
       row.amount +=
         l.lineTotal != null
           ? Number(l.lineTotal)
           : Number(l.quantity ?? 0) * Number(l.unitPrice ?? 0);
     }
-    return [...byCode.values()].map((row) => ({
+    return [...byCode.values()].map(({ items, ...row }) => ({
       ...row,
+      itemsLabel: items.join(' · ') || null,
       amount: Math.round(row.amount * 100) / 100,
       amountLabel: moneyLabel(row.amount),
       overThreshold: row.amount >= 3000,
@@ -723,7 +737,8 @@ export class OpsFinanceService implements OnModuleInit {
         amount: 0,
         amountLabel: '',
         note: text(r.f['WHY WAS THIS NOT BILLED TO THE CUSTOMER?'] || r.f['WHY NOT?'] || r.f['COMMENTS']) || null,
-        received: true,
+        received: null as boolean | null,
+        dateLabel: text(r.date).slice(0, 10) || null,
         billBack: billed === 'YES',
         overThreshold: false,
       };
@@ -1007,13 +1022,13 @@ export class OpsFinanceService implements OnModuleInit {
                 ? 'NOT BILL'
                 : 'BILLED';
       const failed = ns.includes('FAIL') || exportStatus === 'NOT BILL' || exportStatus === 'OVER BILLED';
-      // A ticket that failed (over billed / not bill) is not ready to export.
-      const ready = approvedUnsent && !failed;
+      // Only a reconciled ticket (billed hours = worked hours) is ready: the billing screen's rule.
+      const ready = approvedUnsent && !failed && exportStatus === 'BILLED';
       const action =
         sent
           ? 'CORRECT'
           : ready
-            ? 'INPROGRESS'
+            ? 'READY'
             : ns.includes('CORRECT')
               ? 'CORRECT'
               : 'PENDING';

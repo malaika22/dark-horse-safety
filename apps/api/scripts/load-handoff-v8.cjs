@@ -14,7 +14,7 @@ const crypto = require('crypto');
 const { PrismaClient } = require('@prisma/client');
 
 // Bump when a step is added or changed, so it runs once more on a database that already has these steps.
-const STEPS = 'customer_merges,contact_merges,expenses,sales_activity,eod,pay_cycles,purchase_orders,yards,extras,locations,emergency,calibration,invoiced_total,work_orders,time_entry_links,ticket_employees,activity_links,rep_owners,crm_backfills';
+const STEPS = 'customer_merges,contact_merges,expenses,sales_activity,eod,pay_cycles,purchase_orders,yards,extras,locations,emergency,calibration,invoiced_total,work_orders,time_entry_links,ticket_employees,activity_links,rep_owners,crm_backfills,customer_dupes,activity_core,primary_contacts,expense_receipts';
 const SEEDS = path.join(__dirname, '..', 'data', 'handoff', 'seeds');
 
 const readSeed = (name) => JSON.parse(fs.readFileSync(path.join(SEEDS, name), 'utf8'));
@@ -133,26 +133,95 @@ async function mergeCustomers(prisma, counts) {
   const byNetsuite = new Map(customers.filter((c) => c.netsuiteId).map((c) => [c.netsuiteId, c.id]));
   const refs = await foreignKeys(prisma, 'Customer');
   const contactRefs = await foreignKeys(prisma, 'Contact');
-  const fill = `UPDATE "Customer" t SET phone = COALESCE(t.phone, s.phone), email = COALESCE(t.email, s.email),
-    "billingAddress" = COALESCE(t."billingAddress", s."billingAddress"), "updatedAt" = now()
-    FROM "Customer" s WHERE s.id = $1 AND t.id = $2`;
   Object.assign(counts, { customersMerged: 0, customerRowsMoved: 0, contactsMergedAfterMove: 0 });
   for (const [srcCode, dstRef] of pairs) {
     const srcId = byCode.get(srcCode);
     const dstId = byCode.get(dstRef) || byNetsuite.get(dstRef);
     if (!srcId || !dstId || srcId === dstId || archived.has(srcId)) continue;
-    counts.customerRowsMoved += await merge(prisma, 'Customer', refs, srcId, dstId, fill);
+    const done = await mergeCustomer(prisma, refs, contactRefs, { id: srcId, code: srcCode }, { id: dstId, code: dstRef });
+    counts.customerRowsMoved += done.rows;
     counts.customersMerged += 1;
-    const moved = await prisma.contact.findMany({ where: { primaryCustomerId: dstId, archivedAt: null, code: { startsWith: 'CON-H-' } }, select: { id: true, code: true, fullName: true } });
-    for (const c of moved) {
-      const name = c.fullName.toLowerCase();
-      if (c.code !== `CON-H-${slug(`${srcCode}|${name}`)}`) continue;
-      const twin = await prisma.contact.findUnique({ where: { code: `CON-H-${slug(`${dstRef}|${name}`)}` }, select: { id: true, archivedAt: true } });
-      if (!twin || twin.archivedAt || twin.id === c.id) continue;
-      await merge(prisma, 'Contact', contactRefs, c.id, twin.id, CONTACT_FILL(false));
-      counts.contactsMergedAfterMove += 1;
-    }
+    counts.contactsMergedAfterMove += done.contacts;
   }
+}
+
+const CUSTOMER_FILL = `UPDATE "Customer" t SET phone = COALESCE(t.phone, s.phone), email = COALESCE(t.email, s.email),
+  "billingAddress" = COALESCE(t."billingAddress", s."billingAddress"), "updatedAt" = now()
+  FROM "Customer" s WHERE s.id = $1 AND t.id = $2`;
+
+/** Ids of the rows that reference `id`, per "Table.column": what a merge moves, kept so it can be undone. */
+async function referencing(prisma, refs, id) {
+  const out = {};
+  for (const { t, col } of refs) {
+    const rows = await prisma.$queryRawUnsafe(`SELECT id FROM ${t} WHERE "${col}" = $1`, id);
+    if (rows.length) out[`${t.replace(/"/g, '')}.${col}`] = rows.map((r) => r.id);
+  }
+  return out;
+}
+
+/**
+ * One customer into another (dst.code: its code or NetSuite id, as the links loader keys contacts). A moved contact
+ * that the links loader has also created under the target is merged into that one. With `log`, every merge is
+ * recorded there first: the rows it moves and the target's fields before the fill.
+ */
+async function mergeCustomer(prisma, refs, contactRefs, src, dst, log) {
+  const record = async (table, tableRefs, srcId, dstId, columns) => {
+    if (!log) return;
+    const [before] = await prisma.$queryRawUnsafe(`SELECT ${columns} FROM "${table}" WHERE id = $1`, dstId);
+    const [source] = await prisma.$queryRawUnsafe(`SELECT status FROM "${table}" WHERE id = $1`, srcId);
+    log.push({ table, src: srcId, srcStatus: source?.status, dst: dstId, moved: await referencing(prisma, tableRefs, srcId),
+      targetBefore: before, at: new Date() });
+  };
+  await record('Customer', refs, src.id, dst.id, 'phone, email, "billingAddress"');
+  const rows = await merge(prisma, 'Customer', refs, src.id, dst.id, CUSTOMER_FILL);
+  let contacts = 0;
+  const moved = await prisma.contact.findMany({ where: { primaryCustomerId: dst.id, archivedAt: null, code: { startsWith: 'CON-H-' } }, select: { id: true, code: true, fullName: true } });
+  for (const c of moved) {
+    const name = c.fullName.toLowerCase();
+    if (c.code !== `CON-H-${slug(`${src.code}|${name}`)}`) continue;
+    const twin = await prisma.contact.findUnique({ where: { code: `CON-H-${slug(`${dst.code}|${name}`)}` }, select: { id: true, archivedAt: true } });
+    if (!twin || twin.archivedAt || twin.id === c.id) continue;
+    await record('Contact', contactRefs, c.id, twin.id, 'email, mobile, "officePhone"');
+    await merge(prisma, 'Contact', contactRefs, c.id, twin.id, CONTACT_FILL(false));
+    contacts += 1;
+  }
+  return { rows, contacts };
+}
+
+/**
+ * Typed-name customers that are the same company as another live customer (v8-steps/customer-dupes.cjs says which):
+ * merged like mergeCustomers, the typed one archived. Each merge is appended to HandoffLoad 'customer-dupe-merges'
+ * (moved row ids, the target's fields before), which is enough to undo it; HandoffRecord is rebuilt from the files.
+ */
+async function mergeDuplicateCustomers(prisma, counts) {
+  const [customers, workOrders] = await Promise.all([
+    prisma.customer.findMany({ where: { archivedAt: null }, select: { id: true, code: true, name: true, netsuiteId: true } }),
+    prisma.workOrder.groupBy({ by: ['customerId'], _count: { _all: true } }),
+  ]);
+  const woCount = new Map(workOrders.map((w) => [w.customerId, w._count._all]));
+  const byId = new Map(customers.map((c) => [c.id, { ...c, workOrders: woCount.get(c.id) || 0 }]));
+  const merges = require('./v8-steps/customer-dupes.cjs').pickMerges([...byId.values()]);
+  const refs = await foreignKeys(prisma, 'Customer');
+  const contactRefs = await foreignKeys(prisma, 'Contact');
+  const log = [];
+  Object.assign(counts, { customerDupesMerged: 0, customerDupeRowsMoved: 0 });
+  for (const { src, dst, rule } of merges) {
+    const s = byId.get(src);
+    const d = byId.get(dst);
+    const entries = [];
+    const done = await mergeCustomer(prisma, refs, contactRefs, s, d, entries);
+    log.push(...entries.map((e) => ({ ...e, rule })));
+    counts.customerDupesMerged += 1;
+    counts.customerDupeRowsMoved += done.rows;
+  }
+  if (!log.length) return;
+  const prev = await prisma.handoffLoad.findUnique({ where: { id: 'customer-dupe-merges' } });
+  const all = [...(prev?.counts?.merges || []), ...log];
+  await prisma.handoffLoad.upsert({
+    where: { id: 'customer-dupe-merges' },
+    update: { version: String(all.length), loadedAt: new Date(), counts: { merges: all } },
+    create: { id: 'customer-dupe-merges', version: String(all.length), counts: { merges: all } },
+  });
 }
 
 /** contact_extras merge_into_v85: the client's list of contacts the loader created twice. */
@@ -484,11 +553,16 @@ function uniqueMap(pairs) {
 
 // A name with case, spacing and punctuation ignored ("A&B Oil, LLC" = "a and b oil llc").
 const normSql = (expr) => `regexp_replace(replace(lower(${expr}), '&', ' and '), '[^a-z0-9]+', '', 'g')`;
+// The client's alias rule (dhs_customer_name_aliases.json `rule`): the name without company suffixes; same as coreKey.
+const coreSql = (expr) => `regexp_replace(regexp_replace(lower(${expr}),
+  '\\y(llc|inc|lp|ltd|co|corp|company|operating|energy|resources|services?|production|oil|gas|e ?& ?p|usa|holdings?|partners)\\y', ' ', 'g'),
+  '[^a-z0-9]+', '', 'g')`;
 
 /**
  * Sales activity customer / contact from the typed form fields (activities with a NetSuite match got theirs on insert):
- * the one live customer with the same normalized name, else the client's name alias (customer_name_aliases); the
- * contact only when one contact of that customer has the typed email, else the typed name. Only empty links are
+ * the one live customer with the same normalized name, else the client's name alias (customer_name_aliases), else the
+ * one NetSuite customer with the same core name (the aliases' own rule, 5+ characters); location_raw is where the rep
+ * logged the call (GPS), not a site, so no location is linked. The contact only when one contact of that customer has the typed email, else the typed name. Only empty links are
  * filled. Done in SQL: loading the contacts here would add ~25 MB to the 256 MB loader.
  */
 async function linkSalesActivities(prisma, counts) {
@@ -500,11 +574,15 @@ async function linkSalesActivities(prisma, counts) {
     alias AS (
       SELECT ${normSql('v.raw')} AS k, min(c.id) AS id FROM unnest($1::text[], $2::text[]) AS v(raw, ref)
       JOIN "Customer" c ON c."archivedAt" IS NULL AND (c.code = v.ref OR c."netsuiteId" = v.ref) GROUP BY 1 HAVING count(DISTINCT c.id) = 1),
+    core AS (
+      SELECT ${coreSql('name')} AS k, min(id) AS id FROM "Customer" WHERE "archivedAt" IS NULL AND "netsuiteId" IS NOT NULL
+      GROUP BY 1 HAVING count(*) = 1 AND length(${coreSql('name')}) >= 5),
     m AS (
-      SELECT a.id, ${normSql(typed('customer_raw'))} AS k FROM "SalesActivity" a WHERE a."customerId" IS NULL)
-    UPDATE "SalesActivity" a SET "customerId" = COALESCE(n.id, al.id), "updatedAt" = now()
-    FROM m LEFT JOIN named n ON n.k = m.k LEFT JOIN alias al ON al.k = m.k
-    WHERE a.id = m.id AND m.k <> '' AND COALESCE(n.id, al.id) IS NOT NULL`,
+      SELECT a.id, ${normSql(typed('customer_raw'))} AS k, ${coreSql(typed('customer_raw'))} AS ck
+      FROM "SalesActivity" a WHERE a."customerId" IS NULL)
+    UPDATE "SalesActivity" a SET "customerId" = COALESCE(n.id, al.id, co.id), "updatedAt" = now()
+    FROM m LEFT JOIN named n ON n.k = m.k LEFT JOIN alias al ON al.k = m.k LEFT JOIN core co ON co.k = m.ck
+    WHERE a.id = m.id AND m.k <> '' AND COALESCE(n.id, al.id, co.id) IS NOT NULL`,
     aliases.map((a) => text(a.raw_name)), aliases.map((a) => text(a.customer_id)));
   counts.salesActivityContactsLinked = await prisma.$executeRawUnsafe(`
     WITH c AS (
@@ -570,7 +648,7 @@ async function main() {
     const counts = {};
     // The steps that read many rows run before locations, which holds the large seed fields; time entry links need the
     // work orders' job types.
-    for (const [name, step] of [['customer merges', mergeCustomers], ['contact merges', mergeContacts], ['typed tables', loadTyped],
+    for (const [name, step] of [['customer merges', mergeCustomers], ['duplicate customers', mergeDuplicateCustomers], ['contact merges', mergeContacts], ['typed tables', loadTyped],
       ['extras', fillExtras], ['sales activity links', linkSalesActivities], ['rep owners', loadRepOwners],
       ['crm backfills', async (db, counts) => { counts.crm = await require('./v8-steps/crm.cjs').run(db); }],
       ['ticket employees', linkTicketEmployees], ['locations', loadLocations], ['calibration', loadCalibration],

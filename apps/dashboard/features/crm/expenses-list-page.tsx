@@ -281,7 +281,7 @@ export function ExpensesListPage({ customerId }: { customerId: string }) {
           <div className="p-4">
             <CrmEmptyTabState
               title="No expenses"
-              description="Add an expense for this customer to see it here."
+              description="Imported card expenses name no customer, so none are linked here. Add an expense for this customer to see it here."
               addLabel="Add Expense"
               onAdd={() => setNewOpen(true)}
             />

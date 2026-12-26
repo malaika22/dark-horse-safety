@@ -25,16 +25,33 @@ export function personShort(key: string, raw: unknown) {
   return parts.length === 1 ? parts[0].toUpperCase() : `${parts[0][0]}. ${parts[parts.length - 1]}`.toUpperCase();
 }
 
-export function toSseForm(id: string, p: Record<string, unknown>): SseForm {
-  const sseKey = String(p.sse_person_key ?? '');
-  const mentorKey = String(p.mentor_person_key ?? '');
+const fieldsOf = (p: Record<string, unknown>) =>
+  (p.fields && typeof p.fields === 'object' ? p.fields : {}) as Record<string, unknown>;
+const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+
+/** Raw names on a form that have no payroll key yet (looked up in the person name map by `loadSseForms`). */
+export function unkeyedNames(p: Record<string, unknown>) {
+  const sseName = text(fieldsOf(p)['SSE NAME']);
+  return [sseName, p.mentor_person_key ? '' : text(p.mentor_name)].filter(Boolean);
+}
+
+/**
+ * `keyOf` gives the payroll key for a raw name ('' when none). On the mentor's form ("ARE YOU THE MENTOR OR SSE?"
+ * = MENTOR) NAME is the mentor who filled it in and SSE NAME is the SSE; the import read NAME as the SSE.
+ */
+export function toSseForm(id: string, p: Record<string, unknown>, keyOf: (raw: string) => string = () => ''): SseForm {
+  const sseName = text(fieldsOf(p)['SSE NAME']);
+  const mentorForm = String(p.role_of_submitter ?? '').toUpperCase() === 'MENTOR' && Boolean(sseName);
+  const mentorRaw = mentorForm ? text(p.mentor_name) || text(fieldsOf(p).NAME) || text(p.employee_name) : text(p.mentor_name);
+  const sseKey = mentorForm ? keyOf(sseName) : String(p.sse_person_key ?? '');
+  const mentorKey = String(p.mentor_person_key || (mentorForm ? p.sse_person_key : '') || '') || keyOf(mentorRaw);
   return {
     id,
     date: String(p.submission_date ?? '').slice(0, 10),
     sseKey,
     mentorKey,
-    sse: personShort(sseKey, p.sse_name),
-    mentor: personShort(mentorKey, p.mentor_name),
+    sse: personShort(sseKey, mentorForm ? sseName : p.sse_name),
+    mentor: personShort(mentorKey, mentorRaw),
     submitter: String(p.role_of_submitter ?? '').toUpperCase(),
     sseRating: rating(p.overall_rating_sse),
     mentorRating: rating(p.overall_rating_mentor),
@@ -43,18 +60,24 @@ export function toSseForm(id: string, p: Record<string, unknown>): SseForm {
 
 /** Rating forms, newest first; with a payroll name, only the forms that person is the SSE or the mentor on. */
 export async function loadSseForms(prisma: PrismaService, payrollName?: string): Promise<SseForm[]> {
+  // A small sheet (79 forms): read it whole, since a person's name can sit unkeyed in SSE NAME / MENTOR NAME.
   const rows = await prisma.handoffRecord.findMany({
-    where: {
-      dataset: 'supp_sse_mentor_ratings',
-      ...(payrollName
-        ? { OR: [{ payload: { path: ['sse_person_key'], equals: payrollName } }, { payload: { path: ['mentor_person_key'], equals: payrollName } }] }
-        : {}),
-    },
+    where: { dataset: 'supp_sse_mentor_ratings' },
     select: { id: true, payload: true },
     take: 2000,
   });
+  const names = [...new Set(rows.flatMap((r) => unkeyedNames(r.payload as Record<string, unknown>)).map((n) => n.toLowerCase()))];
+  const keys = new Map<string, string>();
+  if (names.length) {
+    const found = await prisma.$queryRaw<Array<{ name: string; key: string }>>`
+      SELECT lower("recordKey") AS name, min(payload->>'employee_key') AS key FROM "HandoffRecord"
+      WHERE dataset = 'person_name_map' AND lower("recordKey") = ANY(${names}) AND COALESCE(payload->>'employee_key', '') <> ''
+      GROUP BY 1 HAVING count(DISTINCT payload->>'employee_key') = 1`;
+    for (const row of found) keys.set(row.name, row.key);
+  }
   return rows
-    .map((r) => toSseForm(r.id, r.payload as Record<string, unknown>))
+    .map((r) => toSseForm(r.id, r.payload as Record<string, unknown>, (raw) => keys.get(raw.toLowerCase()) ?? ''))
+    .filter((f) => !payrollName || f.sseKey === payrollName || f.mentorKey === payrollName)
     .sort((a, b) => b.date.localeCompare(a.date));
 }
 

@@ -467,7 +467,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
               .join(" ")
               .trim() || d.assignedRep.email || "—"
           : d.accountOwnerName || "—";
-        const primary = d.contacts?.find((c) => c.isPrimary) ?? d.contacts?.[0];
+        const primary = d.contacts?.find((c) => c.isPrimary);
         setDetail({
           id: d.id,
           name: d.name,
@@ -611,7 +611,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
             .join(" ")
             .trim() || d.assignedRep.email || "—"
         : d.accountOwnerName || "—";
-      const primary = d.contacts?.find((c) => c.isPrimary) ?? d.contacts?.[0];
+      const primary = d.contacts?.find((c) => c.isPrimary);
       setDetail((prev) => ({
         ...prev,
         id: d.id,
@@ -1105,8 +1105,9 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
       label: titleCaseStatus(wo.category || "Billable"),
       variant: statusVariant(wo.category || "BILLABLE"),
     },
-    clockIn: formatClock(wo.scheduledStart),
-    clockOut: formatClock(wo.scheduledEnd),
+    // Imported jobs have no schedule; their clock times are on the timesheets.
+    clockIn: wo.scheduledStart ? formatClock(wo.scheduledStart) : wo.firstClockIn ?? "—",
+    clockOut: wo.scheduledEnd ? formatClock(wo.scheduledEnd) : wo.lastClockOut ?? "—",
     hours: wo.hoursWorked ? wo.hoursWorked.toFixed(1) : formatHours(wo.scheduledStart, wo.scheduledEnd),
     status: {
       label: titleCaseStatus(wo.status || "Pending"),

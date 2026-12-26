@@ -335,7 +335,7 @@ export function TruckDetailPage({ id }: { id: string }) {
               </Panel>
               {detail.register ? (
                 <Panel title="Last inventory & vehicle inspection · client records">
-                  <Fact label="Last inventory" value={detail.register.lastInventory ?? "—"} />
+                  <Fact label="Last asset register count" value={detail.register.lastInventory ?? "—"} />
                   <Fact label="Submitted by" value={detail.register.submittedBy ?? "—"} />
                   <Fact label="Mileage" value={detail.register.mileage != null ? detail.register.mileage.toLocaleString("en-US") : "—"} />
                   <Fact label="Assets confirmed on truck" value={String(detail.register.assetsConfirmed ?? "—")} />
@@ -459,7 +459,10 @@ export function TruckDetailPage({ id }: { id: string }) {
                 <DashboardToolbarButton variant="primary" onClick={() => router.push(`/fleet/repair-requests/new?truck=${encodeURIComponent(detail.card.name)}`)}>Create repair</DashboardToolbarButton>
               </div>
               {repairs.length === 0 ? (
-                <p className="font-sans text-[13px] uppercase text-[#71717B]">No repair requests are filed against this truck.</p>
+                <p className="font-sans text-[13px] uppercase text-[#71717B]">
+                  No repair requests are filed against this truck
+                  {detail.register?.openRepair?.toUpperCase() === "YES" ? ", but the client's truck register marks a repair request open." : "."}
+                </p>
               ) : (
                 <div className="space-y-2">
                   {repairs.map((row) => (
