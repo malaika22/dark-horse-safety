@@ -7,7 +7,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { filedForms } from '../common/filed-forms';
-import { EXCEPTION_STATUSES, linkedTicketHours, reconcileTicket, ticketDelta } from '../common/ticket-hours';
+import { EXCEPTION_STATUSES, findAllTickets, linkedTicketHours, reconcileTicket, ticketDelta } from '../common/ticket-hours';
 import { NOT_STAFF } from '../../hr/employees/staff';
 
 function money(n: Prisma.Decimal | number | null | undefined) {
@@ -143,9 +143,8 @@ export class OpsFinanceService implements OnModuleInit {
 
   async billingOverview() {
     const [tickets, linked] = await Promise.all([
-      this.prisma.salesTicket.findMany({
+      findAllTickets(this.prisma, {
         where: { archivedAt: null },
-        orderBy: { updatedAt: 'desc' },
         include: {
           customer: { select: { name: true } },
           workOrder: { select: { id: true, code: true, serviceDate: true } },
@@ -154,6 +153,7 @@ export class OpsFinanceService implements OnModuleInit {
       }),
       linkedTicketHours(this.prisma),
     ]);
+    tickets.sort((x, y) => y.updatedAt.getTime() - x.updatedAt.getTime());
 
     const all = tickets.map((t) => {
       const { worked, billed, delta: knownDelta, recon } = this.ticketHours(t, linked);
@@ -306,11 +306,10 @@ export class OpsFinanceService implements OnModuleInit {
           employee: { select: { firstName: true, lastName: true } },
         },
       }),
-      this.prisma.salesTicket.findMany({
+      findAllTickets(this.prisma, {
         where: { archivedAt: null },
-        orderBy: { updatedAt: 'desc' },
-        select: { id: true, workedHours: true, billedHours: true, deltaHours: true, reconciliation: true },
-      }),
+        select: { id: true, updatedAt: true, workedHours: true, billedHours: true, deltaHours: true, reconciliation: true },
+      }).then((rows) => rows.sort((x, y) => y.updatedAt.getTime() - x.updatedAt.getTime())),
       linkedTicketHours(this.prisma),
     ]);
     const { worked, billed: billedKnown, delta: knownDelta, recon } = this.ticketHours(t, linked);
@@ -976,9 +975,8 @@ export class OpsFinanceService implements OnModuleInit {
 
   async netsuiteOverview() {
     const [tickets, linked] = await Promise.all([
-      this.prisma.salesTicket.findMany({
+      findAllTickets(this.prisma, {
         where: { archivedAt: null },
-        orderBy: { updatedAt: 'desc' },
         include: {
           customer: { select: { name: true } },
           workOrder: { select: { id: true, code: true, serviceDate: true, location: { select: { name: true } } } },
@@ -986,6 +984,7 @@ export class OpsFinanceService implements OnModuleInit {
       }),
       linkedTicketHours(this.prisma),
     ]);
+    tickets.sort((x, y) => y.updatedAt.getTime() - x.updatedAt.getTime());
 
     const items = tickets.map((t) => {
       const amount = money(t.invoicedTotal ?? t.amount ?? t.submittedValue);
