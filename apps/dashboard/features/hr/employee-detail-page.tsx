@@ -543,6 +543,11 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
 
   const d = detail;
   const leave = d?.leave ?? EMPTY_LEAVE;
+  // No accrual or balance is in the import: show "—", not 0.0 H. Used / taken counts are days off this year.
+  const balanceLabel = (balance: number, annual: number) => (balance || annual ? `${balance.toFixed(1)} H` : "—");
+  const paid = d?.leave?.paid;
+  const paidLabel = (h: number) =>
+    paid ? ` · ${h}H paid ${paid.from?.slice(0, 4) ?? ""}–${paid.to?.slice(0, 4) ?? ""}` : "";
   const cycleTotals = d?.cycleTotals ?? EMPTY_CYCLE;
   const timeEntries = d?.timeEntries ?? [];
   const trainingCerts = d?.trainingCerts ?? [];
@@ -679,20 +684,20 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
               <DashboardStatRow>
                 <DashboardStatCell
                   title="PTO Balance"
-                  value={`${leave.pto.balance.toFixed(1)} H`}
-                  meta={`${leave.pto.annual}H Annual · ${leave.pto.used}H Used · ${leave.pto.scheduled}H Scheduled`}
+                  value={balanceLabel(leave.pto.balance, leave.pto.annual)}
+                  meta={`${leave.pto.used}D off this year · ${leave.pto.scheduled}D scheduled${paidLabel(paid?.pto ?? 0)}`}
                   icon="document"
                 />
                 <DashboardStatCell
                   title="Sick Balance"
-                  value={`${leave.sick.balance.toFixed(1)} H`}
-                  meta={`${leave.sick.annual}H Annual · ${leave.sick.used}H Used`}
+                  value={balanceLabel(leave.sick.balance, leave.sick.annual)}
+                  meta={`${leave.sick.used}D off this year${paidLabel(paid?.sick ?? 0)}`}
                   icon="time"
                 />
                 <DashboardStatCell
                   title="Holiday"
-                  value={`${leave.holiday.balance.toFixed(1)} H`}
-                  meta={`${leave.holiday.observed}H Observed · ${leave.holiday.taken}H Taken`}
+                  value={balanceLabel(leave.holiday.balance, leave.holiday.observed)}
+                  meta={`${leave.holiday.taken}D off this year${paidLabel(paid?.holiday ?? 0)}`}
                   icon="lightning"
                 />
               </DashboardStatRow>
@@ -922,6 +927,29 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                           </span>
                           <span className="shrink-0 font-sans text-[12px] uppercase text-[#71717B]">
                             {f.submitter ? `By ${f.submitter.toLowerCase()}` : ""}{f.rating != null ? ` · overall ${f.rating}` : ""}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </SectionPanel>
+
+                <SectionPanel
+                  icon={<LightningIcon />}
+                  title="Time Corrections"
+                  meta={`${d?.timeCorrections?.length ?? 0} Imported Forms`}
+                >
+                  {!d?.timeCorrections?.length ? (
+                    <EmptyBlock label="No imported time corrections." />
+                  ) : (
+                    <ul className="divide-y divide-[#18181B]">
+                      {d.timeCorrections.slice(0, 10).map((c) => (
+                        <li key={`${c.submission}|${c.date}`} className="flex items-center gap-3 py-3 first:pt-1 last:pb-1">
+                          <span className="min-w-0 flex-1 truncate font-sans text-[13px] uppercase text-[#C8C8C8]">
+                            {c.date ?? "—"} · {c.clockIn ?? "—"} – {c.clockOut ?? "—"}{c.reason ? ` · ${c.reason}` : ""}
+                          </span>
+                          <span className="shrink-0 font-sans text-[12px] uppercase text-[#71717B]" title={c.unmatched ?? undefined}>
+                            {c.submission}
                           </span>
                         </li>
                       ))}

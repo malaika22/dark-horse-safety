@@ -26,6 +26,7 @@ import { linkedWorkOrderPhotos } from '../../common/r2-media';
 import { PrismaService } from '../../prisma/prisma.service';
 import { openWorkOrderWhere, REAL_WORK_ORDER } from '../common/open-jobs.util';
 import { cycleWorkOrderGaps, opsPayCycle } from '../../operations/common/cycle-work-orders';
+import { pickTicketPo } from '../../operations/common/ticket-hours';
 import type { ConvertQuoteToWorkOrderDto } from '../quotes/dto/quote.dto';
 import {
   AttachPurchaseOrderDto,
@@ -120,6 +121,8 @@ function fmtShortDate(d?: Date | null) {
     .toLocaleDateString('en-US', {
       month: 'short',
       day: 'numeric',
+      // Most jobs are historical imports: show the year unless it is this year.
+      ...(d.getUTCFullYear() !== new Date().getUTCFullYear() ? { year: 'numeric' as const } : {}),
       timeZone: 'UTC',
     })
     .toUpperCase();
@@ -497,13 +500,21 @@ export class WorkOrdersService {
         by: ['workOrderCode'],
         where: { workOrderCode: { in: items.map((row) => row.code) }, archivedAt: null },
         _sum: { hours: true },
+        // shortcut: earliest "HH:MM" in and latest out across all of the job's entries; a night shift or multi-day job reads as one span.
+        _min: { clockIn: true },
+        _max: { clockOut: true },
       }),
     ]);
-    const hoursByCode = new Map(worked.map((row) => [row.workOrderCode, Number(row._sum.hours ?? 0)]));
-    const mapped = items.map((row) => ({
-      ...this.mapOpsListRow(row, filed.get(row.code) ?? 0),
-      hoursWorked: hoursByCode.get(row.code) ?? null,
-    }));
+    const workedByCode = new Map(worked.map((row) => [row.workOrderCode, row]));
+    const mapped = items.map((row) => {
+      const w = workedByCode.get(row.code);
+      return {
+        ...this.mapOpsListRow(row, filed.get(row.code) ?? 0),
+        hoursWorked: w ? Number(w._sum.hours ?? 0) : null,
+        firstClockIn: w?._min.clockIn ?? null,
+        lastClockOut: w?._max.clockOut ?? null,
+      };
+    });
     return { data: paginate(mapped, total, page, pageSize) };
   }
 
@@ -2002,13 +2013,18 @@ export class WorkOrdersService {
           nonBillable?: number;
         }>)
       : await this.timesheetRows(wo.code);
-    const [contact, assetLinks, jobHoursByType] = await Promise.all([
+    const [contact, assetLinks, jobHoursByType, extrasRows] = await Promise.all([
       this.prisma.$queryRaw<
-        Array<{ name: string | null; phone: string | null; otherRevenue: unknown; payroll: unknown; corrections: unknown }>
+        Array<{
+          name: string | null; phone: string | null; otherRevenue: unknown; payroll: unknown; corrections: unknown;
+          jobDate: string | null; woDate: string | null; netsuite: string | null; derived: string | null;
+        }>
       >`
         SELECT payload->>'contact_name' AS name, payload->>'contact_phone' AS phone,
                payload->'other_revenue_documents' AS "otherRevenue",
-               payload->'payroll_summary' AS payroll, payload->'time_corrections' AS corrections
+               payload->'payroll_summary' AS payroll, payload->'time_corrections' AS corrections,
+               payload->>'job_date' AS "jobDate", payload->>'wo_date' AS "woDate",
+               payload->>'netsuite_status_derived' AS netsuite, payload->>'status_derived' AS derived
         FROM "HandoffRecord"
         WHERE dataset = 'work_order'
           AND (payload->>'wo_number' = ${wo.code} OR payload->>'submission_number' = ${wo.submissionNumber ?? ''})
@@ -2019,8 +2035,25 @@ export class WorkOrdersService {
         where: { workOrderCode: wo.code, archivedAt: null },
         _sum: { hours: true },
       }),
+      // The client's work order form: schedule, PO / AFE and subcategory (supplement work_order_extras).
+      wo.submissionNumber
+        ? this.prisma.$queryRaw<Array<{ f: Record<string, string | null> }>>`
+            SELECT payload->'fields' f FROM "HandoffRecord"
+            WHERE dataset = 'supp_work_order_extras' AND payload->>'submission_number' = ${wo.submissionNumber}
+            LIMIT 1`
+        : [],
     ]);
     const handoff = contact[0];
+    const extras = extrasRows[0]?.f ?? {};
+    const field = (key: string) => (extras[key] ?? '').replace(/\s*\r?\n\s*/g, ' · ').trim() || null;
+    const jobDay = handoff?.jobDate?.slice(0, 10) ?? wo.serviceDate?.toISOString().slice(0, 10) ?? null;
+    // ESTIMATED END DATE is MM/DD/YYYY.
+    const endDay = field('ESTIMATED END DATE')?.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, '$3-$1-$2') ?? null;
+    const scheduleStart = wo.scheduledStart ?? ([jobDay, field('BE ON LOCATION BY')].filter(Boolean).join(' ') || null);
+    const scheduleEnd = wo.scheduledEnd ?? ([endDay, field('ESTIMATED END TIME')].filter(Boolean).join(' ') || null);
+    const poAfe = pickTicketPo([
+      { po: field('PO / AFE / COST CODE'), required: field('IS THERE A PO, AFE OR COST CODE REQUIRED?') },
+    ]);
     const fleetAssets = assetLinks.map((link) => link.assetCode);
     const payrollRaw = (handoff?.payroll ?? null) as Record<string, unknown> | null;
     const num = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
@@ -2135,8 +2168,9 @@ export class WorkOrdersService {
     }> = [
       {
         id: 'created',
-        at: wo.createdAt.toISOString(),
-        label: `Work order ${wo.code} created`,
+        // Imported jobs: when the work order form was filled in, not when it was imported.
+        at: handoff?.woDate ? new Date(`${handoff.woDate.slice(0, 19)}Z`).toISOString() : wo.createdAt.toISOString(),
+        label: handoff?.woDate ? `Work order ${wo.code} form submitted` : `Work order ${wo.code} created`,
       },
     ];
     if (wo.crewAssignedAt) {
@@ -2172,8 +2206,8 @@ export class WorkOrdersService {
         status: wo.status,
         category: wo.category,
         serviceDate: wo.serviceDate?.toISOString() ?? null,
-        scheduledStart: wo.scheduledStart,
-        scheduledEnd: wo.scheduledEnd,
+        scheduledStart: scheduleStart,
+        scheduledEnd: scheduleEnd,
         notes: wo.notes,
         amount: wo.amount != null ? Number(wo.amount) : null,
         customer: wo.customer,
@@ -2194,13 +2228,15 @@ export class WorkOrdersService {
             ? ['HOURS REVIEW']
             : []),
           ...(!wo.formsCompletedAt && !filed.length ? ['LOGS PENDING'] : []),
+          ...(handoff?.derived === 'LEGACY_IMPORTED' ? ['LEGACY IMPORT'] : []),
         ],
         jobInfo: {
           jobType: woJobType(wo),
           // Handoff rows with no title carry the submission number there.
-          subcategory: (wo.title !== wo.submissionNumber && wo.title) || '—',
+          subcategory: field('FIELD SERVICE SUBCATEGORY') ?? ((wo.title !== wo.submissionNumber && wo.title) || '—'),
           start: wo.serviceDate?.toISOString() ?? null,
-          end: null,
+          end: scheduleEnd,
+          poAfe,
           contact: contact[0]?.name?.trim() || wo.customer.name,
           phone: contact[0]?.phone?.trim() || wo.customer.phone || null,
         },
@@ -2264,7 +2300,10 @@ export class WorkOrdersService {
         },
         hoursByPayCycle: hoursByCycle.data,
         audit,
-        netsuiteStatus: wo.formsCompletedAt
+        // The handoff's own NetSuite status (PRE_PLATFORM = before the platform) wins over the app's rule.
+        netsuiteStatus: handoff?.netsuite
+          ? handoff.netsuite.replace(/_/g, ' ')
+          : wo.formsCompletedAt
           ? 'READY TO SYNC'
           : 'PENDING HOURS REVIEW',
         closeRule:

@@ -56,6 +56,11 @@ export class TrucksService {
     const needsReview = trucks.filter((card) => card.status === 'NEED_REVIEW').length;
     const ready = trucks.filter((card) => card.status === 'READY').length;
     const expiredCalib = trucks.reduce((sum, card) => sum + card.calibExpired, 0);
+    // In the shop = an open repair request here, or one the client's truck register marks open.
+    const registerOpen = await this.prisma.$queryRaw<Array<{ truck: string }>>`
+      SELECT DISTINCT upper(payload->>'asset_number') AS truck FROM "HandoffRecord"
+      WHERE dataset = 'supp_register_truck_summary' AND upper(trim(payload->>'Open Repair Request?')) = 'YES'`;
+    const inShop = trucks.filter((card) => card.repairs > 0 || registerOpen.some((r) => r.truck === card.name.toUpperCase())).length;
     return {
       data: {
         cells: [
@@ -69,8 +74,8 @@ export class TrucksService {
           },
           {
             title: 'On the Road',
-            value: String(trucks.length),
-            meta: `${locations.length} LOCATIONS`,
+            value: String(trucks.length - inShop),
+            meta: `${inShop} WITH AN OPEN REPAIR · ${locations.length} LOCATIONS`,
           },
           {
             title: 'Open Repairs',

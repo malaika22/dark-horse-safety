@@ -150,8 +150,9 @@ export function InventoryPage() {
     },
     {
       id: "counted",
-      header: "Last counted",
-      cell: (row) => (row.countedAt ? new Date(row.countedAt).toLocaleDateString() : "—"),
+      // The truck's latest consumables checklist; the truck page's "asset register count" is a different form.
+      header: "Last consumables check",
+      cell: (row) => (row.countedAt ? row.countedAt.slice(0, 10) : "—"),
     },
     { id: "docs", header: "Docs", cell: (row) => (row.docs ? `${row.docs} DOCS` : "—") },
     {

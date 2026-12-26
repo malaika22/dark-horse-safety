@@ -193,7 +193,7 @@ function mapActivity(a: CrmSalesActivity): CalEvent | null {
       ? "UNASSIGNED"
       : shortRepName(a.rep?.firstName, a.rep?.lastName);
   const kind = activityKind(a);
-  const customer = (a.customer?.name ?? a.subject ?? "Activity").toUpperCase();
+  const customer = (a.customer?.name ?? a.sourceCustomer ?? a.subject ?? "Activity").toUpperCase();
   const time = formatEventTime(a.activityAt);
   const mins = durationMinutes(a.duration);
   const startMs = when.getTime();

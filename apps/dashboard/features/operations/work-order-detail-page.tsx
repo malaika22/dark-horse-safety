@@ -245,6 +245,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                     label="Schedule"
                     value={`${packet.scheduledStart ?? "—"} – ${packet.scheduledEnd ?? "—"}`}
                   />
+                  <Row label="PO / AFE" value={packet.jobInfo.poAfe ?? "—"} />
                   <Row
                     label="Contact"
                     value={`${packet.jobInfo.contact}${packet.jobInfo.phone ? ` · ${packet.jobInfo.phone}` : ""}`}

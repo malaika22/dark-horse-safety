@@ -98,9 +98,7 @@ function money(value?: string | number | null) {
 
 export function mapCustomerRow(c: CrmCustomerListItem): CustomerRow {
   const primaryContact =
-    c.contacts?.find((x) => x.isPrimary)?.fullName ??
-    c.contacts?.[0]?.fullName ??
-    "—";
+    c.contacts?.find((x) => x.isPrimary)?.fullName ?? "—";
   const locationWell = c.locations?.[0]?.name ?? "—";
   const requirements = (c.requirements ?? []).map((r) => ({
     label: r.name.toUpperCase(),
@@ -547,7 +545,7 @@ export function mapSalesActivityRow(a: CrmSalesActivity): SalesActivityRow {
         : at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }),
     date: fmtDate(a.activityAt, isDateOnlyActivity(a.activityAt) ? "UTC" : undefined),
     type: a.type,
-    customer: a.customer?.name ?? "—",
+    customer: a.customer?.name ?? a.sourceCustomer ?? a.location?.name ?? a.sourceLocation ?? "—",
     customerId: a.customerId ?? a.customer?.id ?? null,
     contact: a.contact?.fullName ?? a.sourceContact ?? "—",
     rep: a.rep ? userName(a.rep) : a.repName || "—",

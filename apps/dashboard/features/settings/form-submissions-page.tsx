@@ -34,7 +34,7 @@ export function FormSubmissionsPage() {
   function exportCsv() {
     if (!data) return;
     const header = "Submitted,Form type,Form #,Customer,Submitted by,Attachments,Review,Source,Linked";
-    const lines = data.items.map((row) => [row.submittedLabel, row.formType, row.formNumber, row.customer, row.submittedBy, row.attachments, row.review, row.source, row.linked].join(","));
+    const lines = data.items.map((row) => [row.submittedLabel, row.formType, row.formNumber, row.customer, row.submittedBy, row.attachments ?? "", row.review, row.source, row.linked].join(","));
     const blob = new Blob([[header, ...lines].join("\n")], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -74,7 +74,7 @@ const columns: DashboardDataTableColumn<FormSubmission>[] = [
   { id: "number", header: "Form #", width: "9%", cell: (row) => row.formNumber },
   { id: "customer", header: "Customer / location", width: "18%", cell: (row) => row.customer },
   { id: "by", header: "Submitted by", width: "12%", cell: (row) => row.submittedBy },
-  { id: "att", header: "Att", width: "5%", align: "center", cell: (row) => String(row.attachments) },
+  { id: "att", header: "Att", width: "5%", align: "center", cell: (row) => (row.attachments == null ? "—" : String(row.attachments)) },
   { id: "review", header: "Review", width: "13%", cell: (row) => <SettingsStatusBadge value={row.review} /> },
   { id: "source", header: "Source", width: "8%", cell: (row) => <SettingsStatusBadge value={row.source} /> },
   { id: "linked", header: "Linked", width: "8%", cell: (row) => row.linked },

@@ -1448,6 +1448,7 @@ export class SettingsService implements OnModuleInit {
         review: row.status,
         source: 'MOBILE',
         linked: row.workOrderCode || '—',
+        attachments: 0 as number | null,
       })),
       ...filings.map(({ templateId, filing }) => ({
         id: filing.id,
@@ -1460,10 +1461,12 @@ export class SettingsService implements OnModuleInit {
         review: filing.review,
         source: 'HANDOFF',
         linked: filing.workOrder,
+        // Imported filings' photos sit on the work order / record, not counted per form here: unknown, not 0.
+        attachments: null as number | null,
       })),
     ]
       .sort((a, b) => b.day - a.day)
-      .map(({ day: _day, ...row }, index) => ({ ...row, weather: '—', attachments: 0, sortOrder: index }));
+      .map(({ day: _day, ...row }, index) => ({ ...row, weather: '—', sortOrder: index }));
     const needle = q?.trim().toLowerCase();
     const items = all.filter(
       (row) =>

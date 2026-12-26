@@ -51,6 +51,12 @@ describe('jsaDetail', () => {
     expect([...detail.mediaIds].sort()).toEqual(['111', '222']);
   });
 
+  it('adds the ticked "other hazards" to the count, but not NONE', () => {
+    const ticked = (value: string) => jsaDetail([...rows, { source_row: 0, fields: { 'CHECK ALL THAT APPLY:': value } }], null).hazards;
+    expect(ticked('MOVING OBJECTS\r\nSIMOPS')).toBe(4);
+    expect(ticked('NONE')).toBe(2);
+  });
+
   it('merges into a copy and keeps the record’s own location and the technician once', () => {
     const record = {
       id: 'X-JSA', type: 'JSA', wo: '1', hazards: 0, photos: [],

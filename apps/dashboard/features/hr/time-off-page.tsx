@@ -350,7 +350,8 @@ export function TimeOffPage() {
   const [draftFilters, setDraftFilters] = React.useState<Filters>(DEFAULT_FILTERS);
   const [filterOpen, setFilterOpen] = React.useState(false);
   const [sortKey, setSortKey] = React.useState<SortKey>("startDate");
-  const [sortDir, setSortDir] = React.useState<"asc" | "desc">("asc");
+  // Newest first: the requests are historical, so "nearest" ascending opened on 2020.
+  const [sortDir, setSortDir] = React.useState<"asc" | "desc">("desc");
   const [sortOpen, setSortOpen] = React.useState(false);
   const [view, setView] = React.useState<ViewMode>("list");
   const [employees, setEmployees] = React.useState<HrEmployee[]>([]);
@@ -560,7 +561,7 @@ export function TimeOffPage() {
 
   const sortLabel =
     sortKey === "startDate"
-      ? `Notice Start (${sortDir === "asc" ? "Nearest" : "Farthest"})`
+      ? `Start Date (${sortDir === "asc" ? "Oldest" : "Newest"})`
       : sortKey === "requestedAt"
         ? "Requested Date"
         : sortKey === "hours"
@@ -713,7 +714,7 @@ export function TimeOffPage() {
                   items={[
                     {
                       id: "start-asc",
-                      label: "Notice Start (Nearest)",
+                      label: "Start Date (Oldest)",
                       onSelect: () => {
                         setSortKey("startDate");
                         setSortDir("asc");
@@ -722,7 +723,7 @@ export function TimeOffPage() {
                     },
                     {
                       id: "start-desc",
-                      label: "Notice Start (Farthest)",
+                      label: "Start Date (Newest)",
                       onSelect: () => {
                         setSortKey("startDate");
                         setSortDir("desc");

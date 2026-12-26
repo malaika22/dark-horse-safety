@@ -266,6 +266,8 @@ export class TimeOffService {
             ...base,
             ...NEEDED,
             status: { in: [TimeOffStatus.PENDING, TimeOffStatus.APPROVED] },
+            // Past time off needs no cover any more.
+            endDate: { gte: now },
           },
         }),
         this.prisma.timeOffRequest.count({

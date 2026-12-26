@@ -320,7 +320,9 @@ export class TrainingService {
     topicCode: string | null;
     kind: TrainingTopicKind;
     completedAt: Date | null;
+    expiryAt?: Date | null;
     mentorName: string | null;
+    instructor?: string | null;
     score: string | null;
     verification: TrainingVerification;
     status: TrainingRecordStatus;
@@ -351,7 +353,9 @@ export class TrainingService {
             .toUpperCase()
         : null,
       dateRaw: r.completedAt?.toISOString().slice(0, 10) ?? null,
-      mentor: r.mentorName,
+      expiry: r.expiryAt?.toISOString().slice(0, 10) ?? null,
+      // Imported certificates name the course instructor, not a mentor.
+      mentor: r.mentorName ?? r.instructor ?? null,
       score: r.score,
       verification:
         r.status === TrainingRecordStatus.EXPIRED

@@ -758,13 +758,20 @@ export class EmployeesService {
       }),
     ]);
 
-    const [hours, bbs] = await Promise.all([this.cycleHours(), this.bbsThisWeek(rows.map((r) => r.displayName ?? ''))]);
+    const [hours, bbs, usual] = await Promise.all([
+      this.cycleHours(),
+      this.bbsThisWeek(rows.map((r) => r.displayName ?? '')),
+      this.usualSupervisors(rows.filter((r) => !r.supervisor).map((r) => r.displayName ?? '')),
+    ]);
     return {
       data: paginate(
         rows.map((r) => {
           const card = bbs.get(r.displayName ?? '');
           const bbsThisWeek = card?.week ? 'SUBMITTED' : card && r.bbsThisWeek === 'N/A' ? 'NONE' : r.bbsThisWeek;
-          return this.mapListRow({ ...r, hoursThisCycle: new Prisma.Decimal(hours.get(r.id) ?? 0), bbsThisWeek });
+          const mapped = this.mapListRow({ ...r, hoursThisCycle: new Prisma.Decimal(hours.get(r.id) ?? 0), bbsThisWeek });
+          const usualName = usual.get(r.displayName ?? '');
+          // Not linkable to an employee record: show the name the payroll file gives (no id, so no link).
+          return !mapped.supervisor && usualName ? { ...mapped, supervisor: { id: '', code: '', name: usualName } } : mapped;
         }),
         total,
         page,
@@ -916,7 +923,7 @@ export class EmployeesService {
       },
     });
     if (!row) throw new NotFoundException('Employee not found');
-    const [otherNames, records, timeOff] = await Promise.all([
+    const [otherNames, records, timeOff, paid, usual, timeCorrections] = await Promise.all([
       this.otherSpellings(row.displayName, [`${row.firstName} ${row.lastName}`, row.displayName ?? '']),
       this.prisma.trainingRecord.findMany({
         where: { employeeId: id },
@@ -930,8 +937,13 @@ export class EmployeesService {
         take: 10,
         select: { id: true, type: true, status: true, startLabel: true, endLabel: true, dayCount: true, startDate: true, endDate: true },
       }),
+      this.paidLeave(row.displayName),
+      row.supervisor ? new Map<string, string>() : this.usualSupervisors([row.displayName ?? '']),
+      this.importedTimeCorrections(row.displayName),
     ]);
     const detail = this.mapDetail(row);
+    const usualName = usual.get(row.displayName ?? '');
+    if (!detail.supervisor && usualName) detail.supervisor = { id: '', code: '', name: usualName };
     // The JSON columns are only filled by app edits; imported people have their training rows and truck instead.
     if (!detail.trainingCerts.length) {
       detail.trainingCerts = records.map((r) => ({
@@ -949,8 +961,61 @@ export class EmployeesService {
       data: {
         ...detail,
         otherNames,
+        leave: { ...detail.leave, paid },
+        timeCorrections,
         timeOff: timeOff.map(({ startDate, endDate, ...t }) => ({ ...t, dayCount: requestDays(startDate, endDate, t.dayCount) })),
       },
+    };
+  }
+
+  /**
+   * GoCanvas time correction forms the handoff could not tie to a work order (dhs_unmatched_time_corrections), by the
+   * name spellings the person name map gives this payroll name. Newest first, at most 25.
+   */
+  private async importedTimeCorrections(name: string | null) {
+    if (!name) return [];
+    return this.prisma.$queryRaw<
+      Array<{ submission: string; date: string | null; clockIn: string | null; clockOut: string | null; reason: string | null; unmatched: string | null }>
+    >`
+      SELECT payload->>'submission_number' submission, payload->>'date' date, payload->>'requested_clock_in' "clockIn",
+             payload->>'requested_clock_out' "clockOut", payload->>'reason' reason, payload->>'unmatched_reason' unmatched
+      FROM "HandoffRecord"
+      WHERE dataset = 'time_correction' AND lower(payload->>'employee_name') IN (
+        SELECT lower("recordKey") FROM "HandoffRecord"
+        WHERE dataset IN ('person_name_map', 'payroll_name_alias') AND COALESCE(payload->>'employee_key', payload->>'adp_name') = ${name})
+      ORDER BY payload->>'date' DESC NULLS LAST
+      LIMIT 25`;
+  }
+
+  /** The supervisor the client's profile names most often (supp_profile.usual_supervisor), by payroll name. */
+  private async usualSupervisors(names: string[]) {
+    const keys = names.filter(Boolean);
+    if (!keys.length) return new Map<string, string>();
+    const rows = await this.prisma.$queryRaw<Array<{ k: string; s: string }>>`
+      SELECT payload->>'person_key' k, payload->>'usual_supervisor' s FROM "HandoffRecord"
+      WHERE dataset = 'supp_profile' AND payload->>'person_key' = ANY(${keys}) AND COALESCE(payload->>'usual_supervisor', '') <> ''`;
+    return new Map(rows.map((r) => [r.k, r.s.trim().toUpperCase()]));
+  }
+
+  /** PTO, sick and holiday hours paid on the ADP earnings records (supp_employee_pto_by_type), or null when none. */
+  private async paidLeave(name: string | null) {
+    if (!name) return null;
+    const rows = await this.prisma.$queryRaw<Array<{ type: string; hours: number; first: string | null; last: string | null }>>`
+      SELECT payload->>'pto_type' AS type, sum((payload->>'hours')::numeric)::float AS hours,
+             min(payload->>'check_date') AS first, max(payload->>'check_date') AS last
+      FROM "HandoffRecord"
+      WHERE dataset = 'supp_employee_pto_by_type' AND payload->>'person_key' = ${name}
+        AND payload->>'row_kind' = 'dated'
+      GROUP BY 1`;
+    if (!rows.length) return null;
+    const sum = (...types: string[]) => Math.round(rows.filter((r) => types.includes(r.type)).reduce((s, r) => s + r.hours, 0) * 10) / 10;
+    // period_total rows repeat the dated rows' sums, so only dated rows are added up.
+    return {
+      pto: sum('vacation', 'personal'),
+      sick: sum('sick'),
+      holiday: sum('holiday'),
+      from: rows.map((r) => r.first).filter(Boolean).sort()[0] ?? null,
+      to: rows.map((r) => r.last).filter(Boolean).sort().pop() ?? null,
     };
   }
 

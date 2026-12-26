@@ -161,7 +161,7 @@ export function MainDashboardPage() {
   const exceptions: Array<{ text: string; tag: string; tone: "red" | "amber" | "grey"; href: string }> = [];
   if (ops) {
     if (ops.blockers.missingRequiredDocs.count) exceptions.push({ text: `${ops.blockers.missingRequiredDocs.count} work orders missing required docs • blocks payroll`, tag: "Safety", tone: "red", href: "/safety/compliance-documents" });
-    if (ops.ticketMatch.under) exceptions.push({ text: `${ops.ticketMatch.under} tickets under-billed • site hours not billed`, tag: "Billing", tone: "red", href: "/operations/work-orders" });
+    if (ops.ticketMatch.under) exceptions.push({ text: `${ops.ticketMatch.under} tickets under-billed • site hours not billed`, tag: "Billing", tone: "red", href: "/operations/billing" });
     if (ops.blockers.missingSalesTicket.workOrders) exceptions.push({ text: `${ops.blockers.missingSalesTicket.workOrders} work orders missing ticket`, tag: "Operations", tone: "grey", href: "/operations/work-orders" });
   }
   if (fleet) {
@@ -212,7 +212,7 @@ export function MainDashboardPage() {
             title="Approved billing"
             icon={CheckmarkCircle02Icon}
             value={ops ? money(ops.netsuite.value) : "—"}
-            meta={ops ? `${ops.unbilled.billedHours.toFixed(0)}h • ${ops.ticketMatch.matchedPct}% matched` : undefined}
+            meta={ops ? `${ops.unbilled.billedHours.toFixed(0)}h • ${ops.ticketMatch.matchedPct}% of WOs have a ticket` : undefined}
           />
           <StatCard
             title="Gross payroll"

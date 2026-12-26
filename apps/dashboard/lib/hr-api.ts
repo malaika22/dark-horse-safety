@@ -121,8 +121,12 @@ export type HrEmployeeDetail = HrEmployee & {
     pto: { balance: number; annual: number; used: number; scheduled: number };
     sick: { balance: number; annual: number; used: number };
     holiday: { balance: number; observed: number; taken: number };
+    /** Hours paid by type on the ADP earnings records (check dates from–to), or null when none */
+    paid?: { pto: number; sick: number; holiday: number; from: string | null; to: string | null } | null;
   };
   cycleTotals: { rt: number; ot: number; pto: number; total: number };
+  /** Imported time correction forms not tied to a work order (newest 25) */
+  timeCorrections?: Array<{ submission: string; date: string | null; clockIn: string | null; clockOut: string | null; reason: string | null; unmatched: string | null }>;
   lastDay?: string | null;
   terminatedAt?: string | null;
   offboardingStartedAt?: string | null;
@@ -1119,6 +1123,8 @@ export const hrApi = {
         runStatus: string;
         pendingCount: number;
         processedCount: number;
+        /** Off-cycle check runs already paid in ADP (from the import) */
+        pastRuns?: Array<{ code: string; checkDate: string; periodStart: string; periodEnd: string; checks: number; hours: number; status: string }>;
       }>
     >(`/hr/payroll-review/off-cycle/kpi`),
   listOffCycle: (params?: HrListParams) =>
@@ -1595,6 +1601,8 @@ export type HrTrainingRecord = {
   topicCode?: string | null;
   date?: string | null;
   dateRaw?: string | null;
+  /** YYYY-MM-DD; blank on every imported record. */
+  expiry?: string | null;
   mentor?: string | null;
   score?: string | null;
   verification: string;

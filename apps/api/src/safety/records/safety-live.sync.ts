@@ -136,22 +136,36 @@ export class SafetyLiveSync implements OnModuleInit, OnModuleDestroy {
   /** Hours worked and headcount for TRIR / DART and the OSHA 300A, plus this cycle's leading indicators. */
   private async counts() {
     const [time] = await this.prisma.$queryRaw<
-      Array<{ rolling: number; ytd: number; employees: number; active: number }>
+      Array<{ rolling: number; ytd: number; employees: number }>
     >`
       SELECT COALESCE(SUM(hours) FILTER (WHERE "workDate" >= now() - interval '12 months'), 0)::float AS rolling,
              COALESCE(SUM(hours) FILTER (WHERE "workDate" >= date_trunc('year', now())), 0)::float AS ytd,
-             COUNT(DISTINCT "employeeId") FILTER (WHERE "workDate" >= now() - interval '12 months')::int AS employees,
-             COUNT(DISTINCT "employeeId") FILTER (WHERE "workDate" >= now() - interval '14 days')::int AS active
+             COUNT(DISTINCT "employeeId") FILTER (WHERE "workDate" >= now() - interval '12 months')::int AS employees
       FROM "TimeEntry"`;
-    const [cycle] = await this.prisma.$queryRaw<Array<{ bbs: number; done: number; due: number; trained: number }>>`
+    // The cycle the HR screens use (the open pay cycle, else the latest) and the payroll staff (NOT_STAFF in hr/employees/staff.ts).
+    const pay =
+      (await this.prisma.payCycle.findFirst({ where: { status: 'OPEN' }, orderBy: { startDate: 'desc' } })) ??
+      (await this.prisma.payCycle.findFirst({ orderBy: { startDate: 'desc' } }));
+    const start = (pay?.startDate ?? new Date(Date.now() - 13 * 86400000)).toISOString().slice(0, 10);
+    const end = (pay?.endDate ?? new Date()).toISOString().slice(0, 10);
+    const [cycle] = await this.prisma.$queryRaw<Array<{ staff: number; bbs: number; done: number; due: number; trained: number }>>`
+      WITH staff AS (
+        SELECT id, "displayName" FROM "Employee"
+        WHERE code NOT LIKE 'EXT-%' AND code NOT LIKE 'TRN-%' AND status <> 'OFFLINE'
+      )
       SELECT
-        (SELECT COUNT(DISTINCT lower(payload->>'employee_name'))::int FROM "HandoffRecord"
-          WHERE dataset = 'bbs' AND COALESCE(payload->>'date', '') >= to_char(now() - interval '14 days', 'YYYY-MM-DD')) AS bbs,
-        (SELECT COUNT(*)::int FROM "FleetInspection" WHERE "inspectedAt" >= now() - interval '14 days' AND result <> 'NOT_DONE') AS done,
-        (SELECT COUNT(*)::int FROM "FleetInspection" WHERE COALESCE("inspectedAt", "dueAt") >= now() - interval '14 days') AS due,
-        (SELECT COUNT(DISTINCT t."employeeId")::int FROM "TimeEntry" t
-          WHERE t."workDate" >= now() - interval '14 days'
-            AND EXISTS (SELECT 1 FROM "TrainingRecord" r WHERE r."employeeId" = t."employeeId" AND r."completedAt" IS NOT NULL
+        (SELECT COUNT(*)::int FROM staff) AS staff,
+        -- Card names map to payroll names through the person name map, as on the employee screens.
+        (SELECT COUNT(DISTINCT s.id)::int FROM "HandoffRecord" b
+          JOIN "HandoffRecord" m ON m.dataset = 'person_name_map' AND lower(m."recordKey") = lower(b.payload->>'employee_name')
+          JOIN staff s ON s."displayName" = m.payload->>'employee_key'
+          WHERE b.dataset = 'bbs' AND b.payload->>'date' BETWEEN ${start} AND ${end}) AS bbs,
+        (SELECT COUNT(*)::int FROM "FleetInspection"
+          WHERE "inspectedAt" >= ${start}::date AND "inspectedAt" < ${end}::date + 1 AND result <> 'NOT_DONE') AS done,
+        (SELECT COUNT(*)::int FROM "FleetInspection"
+          WHERE COALESCE("inspectedAt", "dueAt") >= ${start}::date AND COALESCE("inspectedAt", "dueAt") < ${end}::date + 1) AS due,
+        (SELECT COUNT(*)::int FROM staff s
+          WHERE EXISTS (SELECT 1 FROM "TrainingRecord" r WHERE r."employeeId" = s.id AND r."completedAt" IS NOT NULL
                           AND (r."expiryAt" IS NULL OR r."expiryAt" >= now()))) AS trained`;
     const profile = await this.prisma.companyProfile.findUnique({ where: { id: 'default' } });
     return {
@@ -169,8 +183,9 @@ export class SafetyLiveSync implements OnModuleInit, OnModuleDestroy {
       },
       dashboard: {
         hoursRolling: time?.rolling ?? 0,
+        cycle: pay?.code ?? `${start} – ${end}`,
         bbsTechs: cycle?.bbs ?? 0,
-        activeTechs: time?.active ?? 0,
+        activeTechs: cycle?.staff ?? 0,
         inspectionsDone: cycle?.done ?? 0,
         inspectionsDue: cycle?.due ?? 0,
         trained: cycle?.trained ?? 0,
@@ -238,6 +253,35 @@ export class SafetyLiveSync implements OnModuleInit, OnModuleDestroy {
       FROM "HandoffRecord"
       WHERE dataset = 'supp_form_gps' AND payload->>'form_name' = 'JOB SAFETY ANALYSIS' AND payload->>'parsed' = 'true'
     `;
+    // Hazards per JSA, counted in the database the way the review screen counts them (jsaDetail: distinct job step,
+    // hazard and control, plus the ticked "other hazards"), so the list needn't hold the 55k detail rows.
+    const hazardRows = await this.prisma.$queryRaw<Array<{ sub: string; hazards: number }>>`
+      SELECT payload->>'submission_number' AS sub,
+        COUNT(DISTINCT (title, hazard, control)) FILTER (WHERE title <> '' OR hazard <> '')::int
+          + COALESCE((array_agg(other ORDER BY (payload->>'source_row')::int) FILTER (WHERE other IS NOT NULL))[1], 0) AS hazards
+      FROM (
+        SELECT payload,
+          CASE WHEN lsr <> '' THEN COALESCE(NULLIF(step, ''), 'STEP NOT COVERED IN LSR') ELSE js END AS title,
+          CASE WHEN lsr <> '' THEN phc ELSE hz END AS hazard,
+          CASE WHEN lsr <> '' THEN msa ELSE mit END AS control,
+          -- "Other hazards" ticked on the form (one per line; NONE is not one)
+          CASE WHEN checked IS NOT NULL THEN (SELECT COUNT(*)::int FROM regexp_split_to_table(replace(checked, chr(13), ''), chr(10)) item
+            WHERE trim(item) <> '' AND upper(trim(item)) <> 'NONE') END AS other
+        FROM (
+          SELECT payload,
+            COALESCE(NULLIF(trim(payload->'fields'->>'POTENTIAL HAZARDS & CONSEQUENCES'), ''), trim(payload->'fields'->>'HIGH POTENTIAL CONSEQUENCES TASK STEP'), '') AS lsr,
+            COALESCE(trim(payload->'fields'->>'HIGH POTENTIAL CONSEQUENCES TASK STEP'), '') AS step,
+            COALESCE(trim(payload->'fields'->>'POTENTIAL HAZARDS & CONSEQUENCES'), '') AS phc,
+            COALESCE(trim(payload->'fields'->>'MITIGATION / SAFEGUARDS / ACTIONS'), '') AS msa,
+            COALESCE(trim(payload->'fields'->>'JOB STEP'), '') AS js,
+            COALESCE(trim(payload->'fields'->>'HAZARD'), '') AS hz,
+            COALESCE(trim(payload->'fields'->>'MITIGATION'), '') AS mit,
+            NULLIF(trim(payload->'fields'->>'CHECK ALL THAT APPLY:'), '') AS checked
+          FROM "HandoffRecord" WHERE dataset = 'supp_jsa_details'
+        ) r
+      ) s GROUP BY 1
+    `;
+    const hazards = new Map(hazardRows.map((row) => [row.sub, row.hazards]));
     for (const extra of extraRows) {
       if (!extra.value?.trim()) continue;
       const list = jsaExtras.get(extra.sub) ?? [];
@@ -267,6 +311,7 @@ export class SafetyLiveSync implements OnModuleInit, OnModuleDestroy {
       for (const form of Array.isArray(order.jsa_forms) ? order.jsa_forms : []) {
         const jsa = mapJsa(asRecord(form), order, customer, location, job);
         jsa.fields.push(...(jsaExtras.get(jsa.id) ?? []));
+        jsa.hazards = hazards.get(jsa.id) ?? 0;
         permits.push(jsa);
       }
       for (const form of Array.isArray(order.ptw_forms) ? order.ptw_forms : []) {
@@ -282,6 +327,8 @@ export class SafetyLiveSync implements OnModuleInit, OnModuleDestroy {
     const rows = await this.prisma.safetyFormSubmission.findMany({
       where: {
         status: { in: ['SUBMITTED', 'LOCKED'] },
+        // The handoff's own JSA / PTW copies (load-handoff-links) are already listed from the work orders.
+        form: { code: { notIn: ['SF-HANDOFF-JSA', 'SF-HANDOFF-PTW'] } },
         OR: [
           { form: { title: { contains: 'JSA', mode: 'insensitive' } } },
           { form: { title: { contains: 'PERMIT', mode: 'insensitive' } } },
@@ -388,9 +435,11 @@ export function correctiveActions(incidents: IncidentRecord[], audits: AuditReco
     if (audit.status === 'CLOSED') continue;
     for (const finding of audit.items) {
       if (finding.status !== 'OPEN') continue;
+      // The audit screens show the finding as linked to its corrective action.
+      finding.action = `CA-${audit.id}-${finding.id}`;
       rows.push({
         ...base,
-        id: `CA-${audit.id}-${finding.id}`,
+        id: finding.action,
         source: 'AUDIT',
         sourceRef: `${audit.id} · ${finding.id}`,
         description: finding.text,
@@ -453,6 +502,7 @@ export function toolboxTalks(rows: Array<{ topic: string; day: string; instructo
 
 type DashboardCounts = {
   hoursRolling: number;
+  cycle: string;
   bbsTechs: number;
   activeTechs: number;
   inspectionsDone: number;
@@ -460,7 +510,7 @@ type DashboardCounts = {
   trained: number;
 };
 
-/** The safety dashboard from real records; "this cycle" is the last 14 days. */
+/** The safety dashboard from real records; "this cycle" is the HR pay cycle (the open one, else the latest). */
 export function dashboardFigures(
   incidents: IncidentRecord[],
   observations: BbsRecord[],
@@ -503,6 +553,7 @@ export function dashboardFigures(
       inspections: counts.inspectionsDue ? `${Math.round((counts.inspectionsDone / counts.inspectionsDue) * 100)}%` : '—',
       training: `${counts.trained}/${counts.activeTechs}`,
       jsaRejected: permits.filter((row) => row.status === 'REJECTED').length,
+      cycle: counts.cycle,
     },
     behaviours: [...behaviours.entries()]
       .sort((a, b) => b[1] - a[1])
@@ -536,8 +587,9 @@ function mapIncident(row: Record<string, unknown>, photos: PhotoMap): IncidentRe
   const gps = gpsOf(row) ?? '—';
   return {
     id,
-    location: String(row.location || row.customer_name || 'FIELD'),
-    well: String(row.location || '—'),
+    location: String(row.location || row.customer_name || '—'),
+    // Most forms name no site but carry the form's GPS.
+    well: String(row.location || (gps !== '—' ? `GPS ${gps}` : '—')),
     customer: String(row.customer_name || '—'),
     type: String(row.incident_type || 'INCIDENT'),
     date: monthLabel(row.incident_date),

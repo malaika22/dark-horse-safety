@@ -121,7 +121,7 @@ export function ComplianceDocumentsPage() {
       </div>
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>
-          <DashboardStatCell icon="document" title="REQUIRED (CYCLE)" value={String(summary.required)} meta={summary.requiredMeta} />
+          <DashboardStatCell icon="document" title="ON FILE · ALL TIME" value={String(summary.required)} meta={summary.requiredMeta} />
           <DashboardStatCell icon="time" title="BLOCKS PAYROLL" value={String(summary.blocksPayroll)} meta={summary.blocksMeta} />
           <DashboardStatCell icon="alert" title="MISSING" value={String(summary.missing)} meta={summary.missingMeta} />
           <DashboardStatCell icon="folder" title="EXPIRED / EXPIRING" value={String(summary.expired)} meta={summary.expiredMeta} />

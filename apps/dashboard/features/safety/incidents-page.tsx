@@ -51,7 +51,7 @@ export function IncidentsPage() {
   const [employees, setEmployees] = React.useState<string[]>([]);
   const [types, setTypes] = React.useState<string[]>([]);
   const [locations, setLocations] = React.useState<string[]>([]);
-  const [summary, setSummary] = React.useState({ open: 0, investigating: 0, nearMiss: 0, recordable: 0, daysSince: 0, overdue: 0, openMeta: "", nearMissMeta: "", recordableMeta: "", daysMeta: "", overdueMeta: "" });
+  const [summary, setSummary] = React.useState({ open: 0, investigating: 0, nearMiss: 0, recordable: 0, daysSince: null as number | null, overdue: 0, openMeta: "", nearMissMeta: "", recordableMeta: "", daysMeta: "", overdueMeta: "" });
   const [drafts, setDrafts] = React.useState(0);
   const [logOpen, setLogOpen] = React.useState(false);
   const [refresh, setRefresh] = React.useState(0);
@@ -121,7 +121,7 @@ export function IncidentsPage() {
           <DashboardStatCell icon="document" title="OPEN" value={String(summary.open)} meta={summary.openMeta} />
           <DashboardStatCell icon="time" title="NEAR MISS" value={String(summary.nearMiss)} meta={summary.nearMissMeta} />
           <DashboardStatCell icon="alert" title="RECORDABLE" value={String(summary.recordable)} meta={summary.recordableMeta} />
-          <DashboardStatCell icon="folder" title="DAYS SINCE" value={String(summary.daysSince)} meta={summary.daysMeta} />
+          <DashboardStatCell icon="folder" title="DAYS SINCE" value={String(summary.daysSince ?? "—")} meta={summary.daysMeta} />
           <DashboardStatCell icon="lightning" title="OVERDUE" value={String(summary.overdue)} meta={summary.overdueMeta} />
         </DashboardStatRow>
       </DashboardStatGrid>

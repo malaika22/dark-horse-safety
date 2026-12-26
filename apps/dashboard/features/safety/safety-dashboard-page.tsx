@@ -135,10 +135,10 @@ export function SafetyDashboardPage() {
       <section>
         <SectionHead title="Leading indicators · what prevents the next one" href="/safety/bbs" action="View BBS" />
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard icon={EyeIcon} title="BBS submitted" value={leading.bbs} tone={AMBER} meta={bbsMissing != null ? `${bbsMissing} techs missing this cycle` : undefined} href="/safety/bbs" />
-          <StatCard icon={CheckListIcon} title="Inspections" value={leading.inspections} tone={leadTone(leading.inspections)} meta="Completion this cycle" href="/fleet/inspections" />
-          <StatCard icon={Certificate01Icon} title="Training enrolled" value={leading.training} tone={GREEN} href="/hr/training" />
-          <StatCard icon={Cancel01Icon} title="JSA rejected" value={leading.jsaRejected} tone={AMBER} meta="Quality issue this cycle" href="/safety/permits" />
+          <StatCard icon={EyeIcon} title="BBS submitted" value={leading.bbs} tone={AMBER} meta={bbsMissing != null ? `${bbsMissing} staff missing · cycle ${leading.cycle ?? "—"}` : undefined} href="/safety/bbs" />
+          <StatCard icon={CheckListIcon} title="Inspections" value={leading.inspections} tone={leadTone(leading.inspections)} meta={`Completion · cycle ${leading.cycle ?? "—"}`} href="/fleet/inspections" />
+          <StatCard icon={Certificate01Icon} title="Training enrolled" value={leading.training} tone={GREEN} meta="Payroll staff with a training record" href="/hr/training" />
+          <StatCard icon={Cancel01Icon} title="JSA rejected" value={leading.jsaRejected} tone={AMBER} meta="All time" href="/safety/permits" />
         </div>
       </section>
 

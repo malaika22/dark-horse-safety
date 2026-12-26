@@ -1022,9 +1022,12 @@ export type OpsPurchaseOrderItem = {
   amount: number;
   amountLabel: string;
   note?: string | null;
-  received?: boolean;
+  /** null: the imported POs carry no receipt status */
+  received?: boolean | null;
   billBack?: boolean;
   overThreshold?: boolean;
+  dateLabel?: string | null;
+  itemsLabel?: string | null;
 };
 
 export type NetsuiteKpi = {

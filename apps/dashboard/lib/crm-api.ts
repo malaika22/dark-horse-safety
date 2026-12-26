@@ -1739,6 +1739,9 @@ export type CrmSalesActivity = {
   contact?: { id: string; fullName: string } | null;
   /** Imported activities: the contact name typed on the form, when there is no contact record. */
   sourceContact?: string | null;
+  /** Imported activities: the company / location typed on the form, when there is no linked record. */
+  sourceCustomer?: string | null;
+  sourceLocation?: string | null;
   location?: {
     id: string;
     name: string;
@@ -2021,6 +2024,9 @@ export type CrmQuote = {
 export type CrmWorkOrder = {
   /** Timesheet hours booked to this work order (list rows only). */
   hoursWorked?: number | null;
+  /** Earliest timesheet clock-in / latest clock-out ("HH:MM", list rows only). */
+  firstClockIn?: string | null;
+  lastClockOut?: string | null;
   id: string;
   code?: string | null;
   workOrderNumber?: string | null;
@@ -2205,6 +2211,8 @@ export type CrmJobPacket = {
     subcategory: string;
     start?: string | null;
     end?: string | null;
+    /** PO / AFE / cost code from the work order form, "NOT REQUIRED", or null */
+    poAfe?: string | null;
     contact: string;
     phone?: string | null;
   };
@@ -2574,7 +2582,8 @@ export type CrmRepDashboard = {
     quotesSent: number;
     quotesWon: number;
     quotesClosed: number;
-    winRate: number;
+    /** null until a quote is marked won or lost. */
+    winRate: number | null;
     eodStatus: string;
     eodSubmittedAt: string | null;
     eodInRange?: number;

@@ -127,7 +127,9 @@ export function jsaDetail(rows: JsaRow[], site: Site | null) {
     checks.length ? { title: 'PRE-JOB CHECKS', items: checks } : null,
     steps.length ? { title: `HAZARDS IDENTIFIED · ${steps.length}`, items: steps } : null,
   ].filter((section): section is { title: string; items: PermitCheck[] } => section !== null);
-  return { fields, sections, signoffs, hazards: steps.length, mediaIds };
+  // Hazards: the job steps' hazards plus the "other hazards" ticked on the form (NONE is not one).
+  const other = h('CHECK ALL THAT APPLY:').split(/\r?\n/).map((item) => item.trim()).filter((item) => item && item.toUpperCase() !== 'NONE');
+  return { fields, sections, signoffs, hazards: steps.length + other.length, mediaIds };
 }
 
 /** Lays the client's JSA detail rows (supp_jsa_details) over a JSA review record, read per JSA when it is opened. */

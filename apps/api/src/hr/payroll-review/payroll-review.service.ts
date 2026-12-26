@@ -1280,8 +1280,18 @@ export class PayrollReviewService {
     const deltaDollars = rows.reduce((s, r) => s + dec(r.dollarDelta), 0);
     const approvedBy =
       processed.find((r) => r.overrideByName)?.overrideByName || '—';
+    // Off-cycle check runs the client already paid in ADP (supp_off_cycle_runs); amounts left out.
+    const pastRuns = await this.prisma.$queryRaw<
+      Array<{ code: string; checkDate: string; periodStart: string; periodEnd: string; checks: number; hours: number; status: string }>
+    >`
+      SELECT payload->>'code' code, payload->>'check_date' "checkDate", payload->>'pay_period_start' "periodStart",
+             payload->>'pay_period_end' "periodEnd", (payload->>'checks')::int checks, (payload->>'hours')::float hours,
+             payload->>'status' status
+      FROM "HandoffRecord" WHERE dataset = 'supp_off_cycle_runs'
+      ORDER BY payload->>'check_date' DESC`;
     return {
       data: {
+        pastRuns,
         entriesReopened: rows.length,
         totalDeltaHours:
           deltaHours >= 0
@@ -1442,7 +1452,8 @@ export class PayrollReviewService {
       employeeId: row.employeeId,
       name: row.name,
       code: row.code,
-      exportCode: `PE-${row.code.replace(/\D/g, '').padStart(3, '0') || '000'}`,
+      // The employee code used on every other screen (PAY-0004), not a second made-up one.
+      exportCode: row.code,
       cycleCode: cycle.code,
       rtHours: row.rtHours,
       otHours: row.otHours,

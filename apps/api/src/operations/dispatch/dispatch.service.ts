@@ -1633,7 +1633,8 @@ export class DispatchService {
       }),
       this.prisma.workOrder.findMany({
         where: { archivedAt: null },
-        orderBy: { createdAt: 'desc' },
+        // The latest jobs by date; imported jobs all share one creation time.
+        orderBy: [{ serviceDate: { sort: 'desc', nulls: 'last' } }, { code: 'desc' }],
         take: 100,
         select: {
           id: true,

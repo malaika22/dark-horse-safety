@@ -277,7 +277,8 @@ function ReportsTab<T extends { id: string; rep: string; reviewed: boolean }>({
   };
   const withMenu: DashboardDataTableColumn<T>[] = [
     ...columns,
-    { id: "menu", header: "", width: "4%", cell: (row) => <DashboardRowActionMenu items={[{ id: "review", label: row.reviewed ? "Update review note" : "Mark reviewed", onSelect: () => setReviewing(row) }]} /> },
+    // Imported (GoCanvas) entries are read-only.
+    { id: "menu", header: "", width: "4%", cell: (row) => (row.id.startsWith("import:") ? null : <DashboardRowActionMenu items={[{ id: "review", label: row.reviewed ? "Update review note" : "Mark reviewed", onSelect: () => setReviewing(row) }]} />) },
   ];
 
   return (
@@ -332,7 +333,7 @@ const MONTHLY_COLUMNS: DashboardDataTableColumn<BookClubRow>[] = [
   { id: "month", header: "Month", width: "30%", cell: (row) => <div><p>{row.monthLabel}</p><p className={`text-[12px] underline ${row.status === "LATE" ? "text-[#E8C07A]" : "text-[#A1A1AA]"}`}>Submitted</p></div> },
   { id: "book", header: "Book", width: "18%", cell: (row) => row.book },
   { id: "rep", header: "Rep", width: "10%", cell: (row) => row.rep },
-  { id: "rating", header: "Rating", width: "8%", cell: (row) => `${row.rating}/5` },
+  { id: "rating", header: "Rating", width: "8%", cell: (row) => (row.rating ? `${row.rating}/5` : "—") },
   { id: "submitted", header: "Submitted", width: "8%", align: "center", cell: (row) => submittedCell(row.status) },
   { id: "reviewed", header: "Reviewed", width: "14%", cell: reviewedCell },
 ];

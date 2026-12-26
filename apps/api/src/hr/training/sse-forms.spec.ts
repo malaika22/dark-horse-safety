@@ -1,4 +1,4 @@
-import { personShort, sseProgrammeFromForms, toSseForm } from './sse-forms';
+import { personShort, sseProgrammeFromForms, toSseForm, unkeyedNames } from './sse-forms';
 
 describe('sse forms', () => {
   it('shortens payroll keys and raw names', () => {
@@ -19,5 +19,18 @@ describe('sse forms', () => {
     expect(widgets.evaluationsDue).toMatchObject({ completed: 2, total: 2 });
     expect(widgets.mentorScorecard).toEqual([{ id: '3', label: 'B. RAY · 3 forms', status: 'Avg SSE overall rating 70', action: '' }]);
     expect(widgets.feedback).toEqual([{ id: '2', label: 'A. LEE rates B. RAY', status: 'Overall 9 · 2026-11-02', action: '' }]);
+  });
+
+  it("reads the mentor's own form: NAME is the mentor, SSE NAME the SSE", () => {
+    const keyOf = (raw: string) => (raw === 'Ann Lee' ? 'LEE, ANN' : '');
+    const form = toSseForm(
+      '4',
+      { role_of_submitter: 'MENTOR', sse_person_key: 'RAY, BO', employee_name: 'Bo Ray', mentor_name: '', fields: { NAME: 'Bo Ray', 'SSE NAME': 'Ann Lee' } },
+      keyOf,
+    );
+    expect(form).toMatchObject({ sseKey: 'LEE, ANN', mentorKey: 'RAY, BO', sse: 'A. LEE', mentor: 'B. RAY' });
+    // An SSE's form keeps its keys; a typed mentor name is looked up.
+    expect(toSseForm('5', { role_of_submitter: 'SSE', sse_person_key: 'LEE, ANN', mentor_name: 'Jo Kim' }, () => 'KIM, JO')).toMatchObject({ mentorKey: 'KIM, JO', mentor: 'J. KIM' });
+    expect(unkeyedNames({ mentor_name: 'Jo Kim', fields: { 'SSE NAME': 'Ann Lee' } })).toEqual(['Ann Lee', 'Jo Kim']);
   });
 });

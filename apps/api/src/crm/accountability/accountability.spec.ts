@@ -1,4 +1,16 @@
-import { accountabilityScore, attentionFor, dueAt, reportStatus, workWeek } from './accountability.service';
+import { accountabilityScore, attentionFor, bookClubMonth, dueAt, reportStatus, workWeek } from './accountability.service';
+
+describe('bookClubMonth', () => {
+  it('reads the MONTH answer in the year filed', () => {
+    expect(bookClubMonth('February', '2026-02-26')).toBe('2026-02');
+    expect(bookClubMonth('MARCH', '2026-04-22')).toBe('2026-03');
+    expect(bookClubMonth('DEC', '2026-01-05')).toBe('2025-12');
+  });
+  it('falls back to the filing month', () => {
+    expect(bookClubMonth('', '2026-07-23')).toBe('2026-07');
+    expect(bookClubMonth(null, '2026-07-23 10:00')).toBe('2026-07');
+  });
+});
 
 // Yard time is America/Chicago: 6 PM on Dec 18, 2026 (CST) is 00:00 UTC on Dec 19.
 const at = (iso: string) => new Date(iso);

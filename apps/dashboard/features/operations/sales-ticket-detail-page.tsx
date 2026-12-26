@@ -391,7 +391,7 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
                 title="Under Billed or Over Billed"
                 right={
                   <span className="rounded-md bg-[#3A1C1C] px-2 py-1 font-sans text-[12px] uppercase text-[#E86A6A]">
-                    {d?.variance?.deltaLabel ?? "D —"}
+                    {d?.variance?.deltaLabel ?? detail.reconciliationLabel ?? "—"}
                   </span>
                 }
               >

@@ -347,13 +347,13 @@ export function SalesTicketsPage() {
           <DashboardStatCell
             title="Hours"
             value={kpi.billedHours.toFixed(1)}
-            meta={`BILLED HOURS · ${kpi.billableHours.toFixed(1)} BILLABLE · ${kpi.underbilledHours.toFixed(1)} UNDERBILLED`}
+            meta={`BILLED HOURS · ${kpi.billableHours.toFixed(1)} WORKED · ${kpi.underbilledHours.toFixed(1)} UNDERBILLED`}
             icon="time"
           />
           <DashboardStatCell
             title="Matched Sales Tickets"
             value={String(kpi.matched)}
-            meta={`${kpi.matchedPct}% OF REVIEWED TICKETS`}
+            meta={`${kpi.matchedPct}% OF ALL TICKETS`}
             icon="folder"
           />
           <DashboardStatCell

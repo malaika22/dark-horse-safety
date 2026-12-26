@@ -69,6 +69,7 @@ const SORT_OPTIONS = [
 ];
 
 const SORT_KEYS: Record<string, (r: OpsPurchaseOrderItem) => string | number> = {
+  date: (r) => r.dateLabel ?? "",
   code: (r) => r.code,
   vendor: (r) => r.vendor,
   amount: (r) => r.amount,
@@ -168,12 +169,26 @@ export function PurchaseOrdersPage() {
         ),
       },
       {
+        id: "date",
+        header: "Date",
+        cell: (row) => (
+          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
+            {row.dateLabel ?? "—"}
+          </span>
+        ),
+      },
+      {
         id: "type",
         header: "Type",
         cell: (row) => (
-          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
-            {row.type}
-          </span>
+          <div className="space-y-0.5">
+            <p className="font-sans text-[13px] uppercase text-[#C8C8C8]">{row.type}</p>
+            {row.itemsLabel ? (
+              <p className="max-w-[280px] truncate font-sans text-[12px] uppercase text-[#71717B]" title={row.itemsLabel}>
+                {row.itemsLabel}
+              </p>
+            ) : null}
+          </div>
         ),
       },
       {
@@ -242,8 +257,8 @@ export function PurchaseOrdersPage() {
           />
           <DashboardStatCell
             title="Received"
-            value={String(kpi.received)}
-            meta={`AWAITING ${kpi.awaiting}`}
+            value={kpi.received + kpi.awaiting ? String(kpi.received) : "—"}
+            meta={kpi.received + kpi.awaiting ? `AWAITING ${kpi.awaiting}` : "NO RECEIPT STATUS ON IMPORTED POS"}
             icon="time"
           />
           <DashboardStatCell

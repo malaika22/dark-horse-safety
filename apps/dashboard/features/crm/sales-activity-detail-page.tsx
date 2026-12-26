@@ -499,8 +499,9 @@ export function SalesActivityDetailPage({ activityId }: { activityId: string }) 
   const quote = detail.linkedQuote;
   const tasks = detail.tasks ?? [];
   const expenses = detail.expenses ?? [];
+  const customerName = detail.customer?.name ?? detail.sourceCustomer ?? null;
   const relatedLabel = [
-    detail.customer?.name,
+    customerName,
     detail.activityCode,
     quote?.quoteNumber,
   ]
@@ -568,11 +569,11 @@ export function SalesActivityDetailPage({ activityId }: { activityId: string }) 
             <div className="space-y-5 p-4 sm:p-5">
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#18181B] font-sans text-[13px] font-normal text-[#E4E4E7]">
-                  {(detail.customer?.name ?? "?").charAt(0).toUpperCase()}
+                  {(customerName ?? "?").charAt(0).toUpperCase()}
                 </div>
                 <div className="min-w-0">
                   <p className="truncate font-sans text-[13px] font-normal uppercase text-[#E4E4E7] md:text-[14px]">
-                    {detail.customer?.name ?? "—"}
+                    {customerName ?? "—"}
                   </p>
                   <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                     {detail.type}
@@ -593,6 +594,10 @@ export function SalesActivityDetailPage({ activityId }: { activityId: string }) 
                 <DetailPair
                   label="Subject"
                   value={(detail.subject ?? "—").toUpperCase()}
+                />
+                <DetailPair
+                  label="Location"
+                  value={(detail.location?.name ?? detail.sourceLocation ?? "—").toUpperCase()}
                 />
               </div>
             </div>

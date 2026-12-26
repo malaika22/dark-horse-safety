@@ -20,7 +20,7 @@ type Kpi = Awaited<ReturnType<typeof hrApi.offCycleKpi>>["data"];
 type Row = Awaited<ReturnType<typeof hrApi.listOffCycle>>["data"]["items"][number];
 
 function StatusPill({ status }: { status: string }) {
-  const done = /process/i.test(status);
+  const done = /process|closed/i.test(status);
   return (
     <span
       className={cn(
@@ -128,6 +128,23 @@ export function OffCycleRunPage() {
         </DashboardToolbarButton>
       </div>
       <DashboardDataTable fixedLayout columns={columns} rows={shown} getRowId={(r) => r.id} emptyMessage="No entries reopened for off-cycle processing" />
+      {kpi?.pastRuns?.length ? (
+        <div className="space-y-2">
+          <p className="font-sans text-[12px] uppercase text-[#71717B]">Past off-cycle runs (ADP payroll import)</p>
+          <DashboardDataTable
+            fixedLayout
+            rows={kpi.pastRuns}
+            getRowId={(r) => r.code}
+            columns={[
+              { id: "check", header: "Check date", cell: (r) => <span className="text-[#E4E4E7]">{r.checkDate}</span> },
+              { id: "period", header: "Pay period", cell: (r) => <span className="text-[#C8C8C8]">{r.periodStart} – {r.periodEnd}</span> },
+              { id: "checks", header: "Checks", cell: (r) => <span className="text-[#E4E4E7]">{r.checks}</span> },
+              { id: "hours", header: "Hours", cell: (r) => <span className="text-[#E4E4E7]">{r.hours.toFixed(1)}H</span> },
+              { id: "status", header: "Status", cell: (r) => <StatusPill status={r.status} /> },
+            ]}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -165,10 +165,12 @@ export class SalesActivitiesService {
         },
       }),
     ]);
-    const typed = await this.typedContacts(items.filter((a) => !a.contact).map((a) => a.activityCode));
+    const typed = await this.typedSource(
+      items.filter((a) => !a.contact || !a.customer || !a.location).map((a) => a.activityCode),
+    );
     return {
       data: paginate(
-        items.map((a) => ({ ...a, sourceContact: typed.get(a.activityCode) ?? null })),
+        items.map((a) => ({ ...a, ...this.sourceFields(a, typed.get(a.activityCode)) })),
         total,
         page,
         pageSize,
@@ -176,18 +178,38 @@ export class SalesActivitiesService {
     };
   }
 
-  /** Imported activities: the contact name typed on the form (supp_sales_activity), for those with no contact record. */
-  private async typedContacts(codes: string[]) {
-    const found = new Map<string, string>();
+  /** Imported activities: the contact, company and location typed on the form (supp_sales_activity). */
+  private async typedSource(codes: string[]) {
+    const found = new Map<string, { contact: string | null; customer: string | null; location: string | null }>();
     if (!codes.length) return found;
-    const rows = await this.prisma.$queryRaw<{ code: string; name: string | null }[]>`
-      SELECT payload->>'activityCode' AS code, payload->>'contact_name_raw' AS name FROM "HandoffRecord"
+    const rows = await this.prisma.$queryRaw<
+      { code: string; name: string | null; customer: string | null; location: string | null }[]
+    >`
+      SELECT payload->>'activityCode' AS code, payload->>'contact_name_raw' AS name,
+        COALESCE(NULLIF(payload->>'customer_raw', ''), payload->'fields'->>'COMPANY NAME') AS customer,
+        COALESCE(NULLIF(payload->>'location_raw', ''), payload->'fields'->>'LOCATION') AS location
+      FROM "HandoffRecord"
       WHERE dataset = 'supp_sales_activity' AND payload->>'activityCode' IN (${Prisma.join(codes)})`;
     for (const r of rows) {
-      const name = splitQuoteContact(r.name).name;
-      if (name) found.set(r.code, name);
+      found.set(r.code, {
+        contact: splitQuoteContact(r.name).name || null,
+        customer: r.customer?.trim() || null,
+        location: r.location?.trim() || null,
+      });
     }
     return found;
+  }
+
+  /** Typed names only where no linked record exists. */
+  private sourceFields(
+    a: { contact?: unknown; customer?: unknown; location?: unknown },
+    t?: { contact: string | null; customer: string | null; location: string | null },
+  ) {
+    return {
+      sourceContact: a.contact ? null : t?.contact ?? null,
+      sourceCustomer: a.customer ? null : t?.customer ?? null,
+      sourceLocation: a.location ? null : t?.location ?? null,
+    };
   }
 
   async archive(id: string) {
@@ -392,6 +414,9 @@ export class SalesActivitiesService {
 
     const followUpTracked = overdueFollowUps.length + followUpsPending;
     const onTrack = followUpsPending;
+    const overdueTyped = await this.typedSource(
+      overdueFollowUps.filter((a) => !a.customer && !a.location).map((a) => a.activityCode),
+    );
     const overdueItems = overdueFollowUps.map((a) => {
       const due = a.followUpAt ? new Date(a.followUpAt) : now;
       const days = Math.max(
@@ -401,7 +426,12 @@ export class SalesActivitiesService {
       return {
         id: a.id,
         activityCode: a.activityCode,
-        customerName: a.customer?.name ?? a.location?.name ?? '—',
+        customerName:
+          a.customer?.name ??
+          a.location?.name ??
+          overdueTyped.get(a.activityCode)?.customer ??
+          overdueTyped.get(a.activityCode)?.location ??
+          '—',
         subject: a.subject ?? a.type,
         daysOverdue: days,
         followUpAt: a.followUpAt,
@@ -512,10 +542,8 @@ export class SalesActivitiesService {
           ? 'OVERDUE'
           : t.status,
     }));
-    const sourceContact = activity.contact
-      ? null
-      : (await this.typedContacts([activity.activityCode])).get(activity.activityCode) ?? null;
-    return { data: { ...activity, tasks, sourceContact } };
+    const typed = (await this.typedSource([activity.activityCode])).get(activity.activityCode);
+    return { data: { ...activity, tasks, ...this.sourceFields(activity, typed) } };
   }
 
   async create(dto: CreateSalesActivityDto) {
