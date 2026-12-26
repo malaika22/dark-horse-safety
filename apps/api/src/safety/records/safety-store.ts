@@ -1,3 +1,5 @@
+import { createHash } from 'crypto';
+import { brotliCompressSync, brotliDecompressSync, constants } from 'zlib';
 import { ServiceUnavailableException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
@@ -74,10 +76,12 @@ const loaded = new Promise<void>((resolve) => (markLoaded = resolve));
 let queue: Promise<unknown> = Promise.resolve();
 
 const slot = (kind: string, key: string) => `${kind}\u0000${key}`;
+// A digest of each record, not its JSON: keeping every record's JSON a second time was half the Safety memory.
+const digest = (value: unknown) => createHash('sha1').update(JSON.stringify(value)).digest('base64');
 
 function snapshot() {
   baseline.clear();
-  for (const c of collections) for (const [key, value] of c.rows()) baseline.set(slot(c.kind, key), JSON.stringify(value));
+  for (const c of collections) for (const [key, value] of c.rows()) baseline.set(slot(c.kind, key), digest(value));
 }
 
 /** Call once after the handoff data is in place. */
@@ -112,11 +116,11 @@ export function saveChanges(prisma: PrismaService) {
   const run = queue.then(async () => {
     await loaded;
     if (state !== 'ready') throw new ServiceUnavailableException("Safety data didn't load, so changes can't be saved. Try again shortly.");
-    const changed: Array<{ kind: string; recordKey: string; json: string; value: unknown }> = [];
+    const changed: Array<{ kind: string; recordKey: string; hash: string; value: unknown }> = [];
     for (const c of collections) {
       for (const [recordKey, value] of c.rows()) {
-        const json = JSON.stringify(value);
-        if (baseline.get(slot(c.kind, recordKey)) !== json) changed.push({ kind: c.kind, recordKey, json, value });
+        const hash = digest(value);
+        if (baseline.get(slot(c.kind, recordKey)) !== hash) changed.push({ kind: c.kind, recordKey, hash, value });
       }
     }
     if (!changed.length) return 0;
@@ -129,9 +133,48 @@ export function saveChanges(prisma: PrismaService) {
         }),
       ),
     );
-    for (const row of changed) baseline.set(slot(row.kind, row.recordKey), row.json);
+    for (const row of changed) baseline.set(slot(row.kind, row.recordKey), row.hash);
     return changed.length;
   });
   queue = run.catch(() => undefined);
   return run;
+}
+
+/**
+ * Bulky detail fields kept out of the record and compressed (to about 40%), so the 16k permits and
+ * 6k compliance documents fit in the instance's memory. The keys stay on the record as undefined: key order is
+ * unchanged and the save baseline (JSON) leaves them out. A record edited later is made whole first (`whole`).
+ */
+const packed = new WeakMap<object, string>();
+
+export function pack<T extends object>(row: T, keys: Array<keyof T>): T {
+  const part: Partial<T> = {};
+  for (const key of keys) {
+    part[key] = row[key];
+    row[key] = undefined as T[keyof T];
+  }
+  // As a latin1 string: a Buffer per record keeps a 16 KB compressor chunk (or a pool slab) alive, 3x to 30x the data.
+  packed.set(row, brotliCompressSync(JSON.stringify(part), { params: { [constants.BROTLI_PARAM_QUALITY]: 4 } }).toString('latin1'));
+  return row;
+}
+
+function unpacked(row: object) {
+  const data = packed.get(row);
+  return data ? (JSON.parse(brotliDecompressSync(Buffer.from(data, 'latin1')).toString('utf8')) as object) : null;
+}
+
+/** The record with its detail, for an answer: a copy when it was packed; the stored record stays packed. */
+export function full<T extends object>(row: T): T {
+  const part = unpacked(row);
+  return part ? { ...row, ...part } : row;
+}
+
+/** Puts the detail back on the stored record before an edit; it stays whole, and is saved whole, from then on. */
+export function whole<T extends object>(row: T): T {
+  const part = unpacked(row);
+  if (part) {
+    Object.assign(row, part);
+    packed.delete(row);
+  }
+  return row;
 }

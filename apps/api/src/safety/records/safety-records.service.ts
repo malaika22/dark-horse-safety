@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { BbsRecord, ComplianceDoc, IncidentRecord } from './safety-records.data';
 import { SafetyPolicy, oshaCompanyDefaults, type OshaCase, type OshaCompany } from './safety-library.data';
 import { handoffIncidents, handoffObservations } from './handoff-safety.loader';
-import { registerArray, registerMap } from './safety-store';
+import { full, registerArray, registerMap, whole } from './safety-store';
 import { dayLabel, isoDate, nextId, required, stamp, today, weekStart } from './safety-input';
 import { isStoredUploadUrl } from '../../common/r2-media';
 
@@ -72,6 +72,13 @@ const OSHA_CLASSES: OshaCase['classification'][] = ['DAYS AWAY', 'RESTRICTED / T
 const certifications: Record<string, { name: string; title: string; date: string }> = {};
 registerMap('osha-certification', () => certifications);
 
+/** The stored document; its detail is packed until `whole` puts it back for an edit. */
+function storedDocument(id: string) {
+  const row = documents.find((item) => item.id === id || item.formNumber === id);
+  if (!row) throw new NotFoundException('Compliance document not found');
+  return row;
+}
+
 function text(value: string | null | undefined) {
   return (value ?? '').toLowerCase();
 }
@@ -118,7 +125,7 @@ export class SafetyRecordsService {
     const total = items.length;
     return {
       summary,
-      items: items.slice(0, 100),
+      items: items.slice(0, 100).map(full),
       total,
       filters: {
         types: ['ALL DOCUMENT TYPES', ...new Set(documents.map((row) => row.documentType))],
@@ -130,13 +137,11 @@ export class SafetyRecordsService {
   }
 
   document(id: string) {
-    const row = documents.find((item) => item.id === id || item.formNumber === id);
-    if (!row) throw new NotFoundException('Compliance document not found');
-    return row;
+    return full(storedDocument(id));
   }
 
   resolveMismatch(id: string, body: { resolution?: string; reason?: string } = {}) {
-    const row = this.document(id);
+    const row = whole(storedDocument(id));
     const reason = body.reason?.trim() || 'PAYROLL HOLD CLEARED';
     const resolution = body.resolution?.trim() || `CORRECT THE REFERENCE TO ${row.woNumber}`;
     row.mismatch = false;
@@ -153,13 +158,13 @@ export class SafetyRecordsService {
   }
 
   requestDocument(id: string) {
-    const row = this.document(id);
+    const row = whole(storedDocument(id));
     row.detail.audit.unshift({ title: 'REQUESTED FROM TECHNICIAN', meta: 'A REPLACEMENT UPLOAD WAS REQUESTED' });
     return row;
   }
 
   waiveDocument(id: string, reason?: string) {
-    const row = this.document(id);
+    const row = whole(storedDocument(id));
     row.blocksPayroll = false;
     row.detail.payrollBanner = null;
     row.detail.badges = row.detail.badges.filter((badge) => badge !== 'BLOCKS PAYROLL');
@@ -703,11 +708,12 @@ export class SafetyRecordsService {
   }
 
   replaceDocument(id: string, body: { fileName?: string; url?: string }) {
-    const row = this.document(id);
+    const stored = storedDocument(id);
     const fileName = required(body.fileName, 'File name');
     const url = required(body.url, 'File URL', 2000);
     // Only files this API stored (uploads route) — never an arbitrary link.
     if (!url.startsWith('/uploads/') && !isStoredUploadUrl(url)) throw new BadRequestException('Upload the file first.');
+    const row = whole(stored);
     const today = dayLabel(isoDate(null));
     for (const version of row.detail.versions) if (version.state === 'CURRENT') version.state = 'SUPERSEDED';
     row.detail.versions.unshift({ name: fileName.toUpperCase(), meta: `UPLOADED ${today}`, state: 'CURRENT', url });
