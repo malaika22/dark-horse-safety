@@ -10,7 +10,7 @@ import {
 } from './safety-ops.data';
 import type { PermitRecord } from './permits.data';
 import { handoffAudits, handoffPermits } from './handoff-safety.loader';
-import { registerArray, registerMap } from './safety-store';
+import { full, registerArray, registerMap, whole } from './safety-store';
 import { addDays, dayLabel, isoDate, nextId, required, stamp, today } from './safety-input';
 
 let actions: CorrectiveAction[] = [];
@@ -51,6 +51,13 @@ function distinct(values: string[]) {
 
 function text(value: string | null | undefined) {
   return (value ?? '').toLowerCase();
+}
+
+/** The stored permit, made whole for an edit (its detail is packed while it is only listed). */
+function editablePermit(id: string) {
+  const row = permits.find((item) => item.id === id);
+  if (!row) throw new NotFoundException('Permit not found');
+  return whole(row);
 }
 
 function blankRootCause(incidentId: string): RootCause {
@@ -495,7 +502,7 @@ export class SafetyOpsService {
     const review = items.filter((row) => !liveSource(row));
     const live = items.filter(liveSource).sort((a, b) => b.dateOn.localeCompare(a.dateOn) || a.id.localeCompare(b.id));
     const cap = q || chip || query.type || query.status || query.customer || query.reviewer ? 200 : 60;
-    items = [...live.slice(0, cap), ...review];
+    items = [...live.slice(0, cap), ...review].map(full);
     const summary = {
       pending: permits.filter(pendingStatus).length,
       pendingBlocking: permits.filter(blocking).length,
@@ -515,7 +522,7 @@ export class SafetyOpsService {
     const index = queue.findIndex((item) => item.id === id);
     const next = index >= 0 ? queue[index + 1] : undefined;
     return {
-      ...row,
+      ...full(row),
       queueIndex: index >= 0 ? index + 1 : 0,
       queueTotal: queue.length,
       nextId: next?.id ?? null,
@@ -525,8 +532,7 @@ export class SafetyOpsService {
   }
 
   approvePermit(id: string, actor: string) {
-    const row = permits.find((item) => item.id === id);
-    if (!row) throw new NotFoundException('Permit not found');
+    const row = editablePermit(id);
     row.status = 'APPROVED';
     row.hardGate = false;
     row.reviewer = actor;
@@ -537,8 +543,7 @@ export class SafetyOpsService {
 
   rejectPermit(id: string, reason: string, actor: string) {
     if (!reason?.trim()) throw new BadRequestException('A reason is required');
-    const row = permits.find((item) => item.id === id);
-    if (!row) throw new NotFoundException('Permit not found');
+    const row = editablePermit(id);
     row.status = 'REJECTED';
     row.active = false;
     row.reviewer = actor;
@@ -547,8 +552,7 @@ export class SafetyOpsService {
   }
 
   returnPermit(id: string, reason: string) {
-    const row = permits.find((item) => item.id === id);
-    if (!row) throw new NotFoundException('Permit not found');
+    const row = editablePermit(id);
     row.version = row.version === 'V1' || !row.version ? 'V2' : 'V3';
     row.reviewerMeta = 'RETURNED';
     row.history.unshift({ title: `RETURNED FOR CORRECTION · ${row.version}`, meta: reason?.trim() || '—', badge: 'RETURNED' });
@@ -560,6 +564,7 @@ export class SafetyOpsService {
     if (!row) throw new NotFoundException('Permit not found');
     if (row.type !== 'PTW') throw new BadRequestException('Only a permit to work can be extended');
     if (!expiry?.trim() || !reason?.trim()) throw new BadRequestException('A new expiry and a reason are required');
+    whole(row);
     row.expiry = expiry.trim();
     row.expiring = false;
     row.status = 'APPROVED';
@@ -575,6 +580,7 @@ export class SafetyOpsService {
       return { ...this.permit(id), denied: true as const };
     }
     if (!reason?.trim()) throw new BadRequestException('A reason is required');
+    whole(row);
     row.overridden = true;
     row.nonCompliant = true;
     row.overrideReason = reason.trim();

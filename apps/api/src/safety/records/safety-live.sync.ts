@@ -6,10 +6,12 @@ import { applyLiveSafetyRecords } from './safety-records.service';
 import type { AuditRecord, CorrectiveAction, SafetyDashboard, ToolboxTalk } from './safety-ops.data';
 import type { BbsRecord, ComplianceDoc, IncidentRecord } from './safety-records.data';
 import type { PermitRecord } from './permits.data';
-import { exclusive, restoreSaved } from './safety-store';
+import { exclusive, pack, restoreSaved } from './safety-store';
 
 /** Waits between boot sync attempts; the last one repeats until a sync gets through. */
 export const SYNC_RETRY_MS = [5_000, 15_000, 60_000, 5 * 60_000];
+
+const PERMIT_DETAIL: Array<keyof PermitRecord> = ['fields', 'sections', 'signoffs', 'history', 'priorOverrides', 'photos'];
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
@@ -90,10 +92,12 @@ export class SafetyLiveSync implements OnModuleInit, OnModuleDestroy {
       const incidentRows = incidents.map((row) => mapIncident(row, safetyPhotos));
       const observationRows = observations.map((row) => mapObservation(row, safetyPhotos));
       const auditRows = audits.map((row) => mapAudit(row, safetyPhotos));
+      // Lists, filters and figures read only the other fields; the detail is unpacked when a record is shown.
+      for (const row of documents) pack(row, ['detail']);
       applyLiveSafetyRecords({ incidents: incidentRows, observations: observationRows, documents, company: counts.company });
       const byId = new Map<string, PermitRecord>();
       for (const row of [...mobile, ...permits]) byId.set(row.id, row);
-      const permitRows = [...byId.values()];
+      const permitRows = [...byId.values()].map((row) => pack(row, PERMIT_DETAIL));
       applyLiveSafetyOps({
         permits: permitRows,
         audits: auditRows,
