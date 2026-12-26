@@ -101,9 +101,11 @@ export class ContactsService {
         where,
         skip,
         take,
-        orderBy: orderByFrom(query.sort, query.direction, SORT_MAP, {
-          createdAt: 'desc',
-        }),
+        // The id tie-break keeps pages stable: the handoff load gave most contacts the same createdAt.
+        orderBy: [
+          orderByFrom(query.sort, query.direction, SORT_MAP, { createdAt: 'desc' }),
+          { id: 'asc' },
+        ],
         include: {
           assignedRep: {
             select: { id: true, firstName: true, lastName: true, email: true },
@@ -117,7 +119,20 @@ export class ContactsService {
         },
       }),
     ]);
-    return { data: paginate(items, total, page, pageSize) };
+    return { data: paginate(await this.withLastActivity(items), total, page, pageSize) };
+  }
+
+  /** Nothing stamps lastActivityAt; fall back to each contact's newest linked activity, in one query for all the rows. */
+  private async withLastActivity<T extends { id: string; lastActivityAt: Date | null }>(rows: T[]) {
+    const missing = rows.filter((r) => !r.lastActivityAt).map((r) => r.id);
+    if (!missing.length) return rows;
+    const newest = await this.prisma.salesActivity.groupBy({
+      by: ['contactId'],
+      where: { contactId: { in: missing }, archivedAt: null },
+      _max: { activityAt: true },
+    });
+    const byContact = new Map(newest.map((n) => [n.contactId, n._max.activityAt]));
+    return rows.map((r) => (r.lastActivityAt ? r : { ...r, lastActivityAt: byContact.get(r.id) ?? null }));
   }
 
   async kpi() {
@@ -524,7 +539,7 @@ export class ContactsService {
     const where: Prisma.ContactWhereInput = ids?.length
       ? { id: { in: ids } }
       : this.where(query);
-    const rows = await this.prisma.contact.findMany({
+    const found = await this.prisma.contact.findMany({
       where,
       orderBy: { fullName: 'asc' },
       take: 5000,
@@ -535,6 +550,7 @@ export class ContactsService {
         },
       },
     });
+    const rows = await this.withLastActivity(found);
     type Row = (typeof rows)[number];
     const columns = [
       { key: 'code', header: 'Code', value: (r: Row) => r.code },

@@ -2108,7 +2108,8 @@ export type WorkOrderCancelPreview = {
   }>;
   technicianCount: number;
   notifyLabel: string;
-  warningLabel: string;
+  /** Null when no time is logged. */
+  warningLabel: string | null;
   ruleLabel: string;
 };
 
