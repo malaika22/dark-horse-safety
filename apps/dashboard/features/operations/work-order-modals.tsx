@@ -609,6 +609,11 @@ export function CancelWorkOrderModal({
             <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
               Purchase Orders
             </p>
+            {preview && preview.purchaseOrders.length === 0 ? (
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                None on this work order
+              </p>
+            ) : null}
             {(preview?.purchaseOrders ?? []).map((po) => (
               <div
                 key={po.code}
@@ -657,11 +662,13 @@ export function CancelWorkOrderModal({
           </span>
         </label>
 
-        <div className="rounded-lg border-[0.5px] border-[#5A4A1A] bg-[#2A2410] px-3 py-3">
-          <p className="font-sans text-[12px] uppercase leading-relaxed text-[#E8C547]">
-            ⚠ {preview?.warningLabel ?? "Technicians have logged time."}
-          </p>
-        </div>
+        {preview?.warningLabel ? (
+          <div className="rounded-lg border-[0.5px] border-[#5A4A1A] bg-[#2A2410] px-3 py-3">
+            <p className="font-sans text-[12px] uppercase leading-relaxed text-[#E8C547]">
+              ⚠ {preview.warningLabel}
+            </p>
+          </div>
+        ) : null}
 
         <p className="text-center font-sans text-[12px] uppercase text-[#71717B]">
           {preview?.ruleLabel ??

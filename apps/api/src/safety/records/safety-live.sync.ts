@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { recordPhotosMap, type LinkedPhoto } from '../../common/r2-media';
 import { applyLiveSafetyOps } from './safety-ops.service';
@@ -6,7 +6,10 @@ import { applyLiveSafetyRecords } from './safety-records.service';
 import type { AuditRecord, CorrectiveAction, SafetyDashboard, ToolboxTalk } from './safety-ops.data';
 import type { BbsRecord, ComplianceDoc, IncidentRecord } from './safety-records.data';
 import type { PermitRecord } from './permits.data';
-import { restoreSaved } from './safety-store';
+import { exclusive, restoreSaved } from './safety-store';
+
+/** Waits between boot sync attempts; the last one repeats until a sync gets through. */
+export const SYNC_RETRY_MS = [5_000, 15_000, 60_000, 5 * 60_000];
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
@@ -43,16 +46,32 @@ function asRecord(value: unknown) {
 }
 
 @Injectable()
-export class SafetyLiveSync implements OnModuleInit {
+export class SafetyLiveSync implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger(SafetyLiveSync.name);
+  private retry?: NodeJS.Timeout;
 
   constructor(private readonly prisma: PrismaService) {}
 
   onModuleInit() {
-    void this.load();
+    void this.sync(0);
   }
 
+  onModuleDestroy() {
+    clearTimeout(this.retry);
+  }
+
+  /** Loads in the background; if the database isn't answering, tries again later instead of leaving the screens empty. */
+  private async sync(attempt: number) {
+    if (await exclusive(() => this.load())) return;
+    const wait = SYNC_RETRY_MS[Math.min(attempt, SYNC_RETRY_MS.length - 1)];
+    this.log.warn(`Safety database sync retrying in ${wait / 1000}s (attempt ${attempt + 2})`);
+    this.retry = setTimeout(() => void this.sync(attempt + 1), wait);
+    this.retry.unref();
+  }
+
+  /** True once both the handoff data and the saved edits are in. */
   private async load() {
+    let ok = true;
     try {
       const [safetyPhotos, sitePhotos] = await Promise.all([
         recordPhotosMap(this.prisma, 'dhs_safety_seed'),
@@ -87,14 +106,17 @@ export class SafetyLiveSync implements OnModuleInit {
       );
     } catch (error) {
       this.log.warn(`Safety database sync skipped: ${(error as Error).message}`);
+      ok = false;
     }
     // After the handoff data, so dashboard edits win over it.
     try {
       const saved = await restoreSaved(this.prisma);
       this.log.log(`Safety edits restored · ${saved}`);
     } catch (error) {
-      this.log.error(`Safety edits not restored; saving is off until restart: ${(error as Error).message}`);
+      this.log.error(`Safety edits not restored; saving is off until a retry gets through: ${(error as Error).message}`);
+      ok = false;
     }
+    return ok;
   }
 
   /** Safety meetings signed off in the training records. */

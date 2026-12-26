@@ -83,6 +83,8 @@ function shortPersonName(user?: {
   return user.email?.trim() || '—';
 }
 
+const technicians = (n: number) => `${n} ${n === 1 ? 'TECHNICIAN' : 'TECHNICIANS'}`;
+
 function fmtMsaDate(d: Date) {
   return d
     .toLocaleDateString('en-US', {
@@ -1518,11 +1520,9 @@ export class WorkOrdersService {
     const notify = dto.notifyTechnicians !== false;
     const techCount = preview.data.technicianCount;
     const hoursLabel = preview.data.hoursLabel;
-    const poKeep =
-      preview.data.purchaseOrders
-        .filter((p) => (dto.poActions?.[p.code] ?? 'KEEP') === 'KEEP')
-        .map((p) => p.code)
-        .join(', ') || 'NONE';
+    const pos = preview.data.purchaseOrders;
+    const kept = pos.filter((p) => (dto.poActions?.[p.code] ?? 'KEEP') === 'KEEP').map((p) => p.code).join(', ') || 'NONE';
+    const poKeep = pos.length ? `${kept} KEPT` : 'NO PURCHASE ORDERS';
 
     if (notify && techCount > 0) {
       await this.prisma.dispatchAssignment.updateMany({
@@ -1569,8 +1569,11 @@ export class WorkOrdersService {
         reason,
         cancelled: true,
         technicianCount: techCount,
-        message: `${updated.code} CANCELLED. ${techCount} TECHNICIANS NOTIFIED AND UNASSIGNED.`,
-        banner: `${hoursBanner} · FORMS LOCKED · ${poKeep} KEPT`,
+        message:
+          notify && techCount > 0
+            ? `${updated.code} CANCELLED. ${technicians(techCount)} NOTIFIED AND UNASSIGNED.`
+            : `${updated.code} CANCELLED.`,
+        banner: `${hoursBanner} · FORMS LOCKED · ${poKeep}`,
       },
     };
   }
@@ -1618,15 +1621,13 @@ export class WorkOrdersService {
       where: { workOrderId: id },
       orderBy: { submittedAt: 'desc' },
     });
-    const timeRows = Array.isArray(closeout?.timeRows)
+    // Same source as the job packet: the closeout's time rows, else the timesheet entries for this job.
+    const timeRows: Array<{ clocked?: number; billable?: number }> = Array.isArray(closeout?.timeRows)
       ? (closeout!.timeRows as Array<{ clocked?: number; billable?: number }>)
-      : [];
-    const hours = timeRows.reduce(
-      (s, r) => s + Number(r.clocked ?? r.billable ?? 0),
-      0,
-    );
-    const hoursValue = hours;
+      : await this.timesheetRows(wo.code);
+    const hoursValue = Math.round(timeRows.reduce((s, r) => s + Number(r.clocked ?? r.billable ?? 0), 0) * 10) / 10;
     const hoursLabel = `${hoursValue.toFixed(1)} H`;
+    const loggedBy = timeRows.filter((r) => Number(r.clocked ?? r.billable ?? 0) > 0).length;
 
     const poMeta = this.parsePoMeta(wo.notes);
     // Real POs on this work order; else the PO number noted on it, with nothing invented for vendor or amount.
@@ -1677,8 +1678,13 @@ export class WorkOrdersService {
         formsLabel: 'RETAINED · LOCKED · READ-ONLY',
         purchaseOrders,
         technicianCount,
-        notifyLabel: `NOTIFY AND UNASSIGN ${technicianCount} DISPATCHED TECHNICIANS`,
-        warningLabel: `${technicianCount} TECHNICIANS HAVE LOGGED ${hoursLabel} AGAINST THIS WORK ORDER.`,
+        notifyLabel: technicianCount
+          ? `NOTIFY AND UNASSIGN ${technicianCount} DISPATCHED ${technicianCount === 1 ? 'TECHNICIAN' : 'TECHNICIANS'}`
+          : 'NO DISPATCHED TECHNICIANS TO NOTIFY',
+        // No warning when nothing is logged.
+        warningLabel: hoursValue
+          ? `${technicians(loggedBy)} ${loggedBy === 1 ? 'HAS' : 'HAVE'} LOGGED ${hoursLabel} AGAINST THIS WORK ORDER.`
+          : null,
         ruleLabel:
           'CANCELLATION IS BLOCKED AFTER A SALES TICKET IS SUBMITTED.',
       },

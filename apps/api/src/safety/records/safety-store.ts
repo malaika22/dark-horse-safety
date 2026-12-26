@@ -100,6 +100,13 @@ export async function restoreSaved(prisma: PrismaService) {
   }
 }
 
+/** Runs `fn` after pending saves and holds later saves until it ends, e.g. a reload that swaps the collections. */
+export function exclusive<T>(fn: () => Promise<T>) {
+  const run = queue.then(fn);
+  queue = run.catch(() => undefined);
+  return run;
+}
+
 /** Writes every record that changed since the last save. Runs one at a time. */
 export function saveChanges(prisma: PrismaService) {
   const run = queue.then(async () => {
