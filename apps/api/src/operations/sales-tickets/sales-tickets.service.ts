@@ -13,7 +13,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { linkedRecordPhotos, linkedWorkOrderPhotos } from '../../common/r2-media';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { paginate, parsePage } from '../../common/utils/pagination.util';
-import { linkedTicketHours, reconcileTicket, ticketDelta } from '../common/ticket-hours';
+import { findAllTickets, linkedTicketHours, reconcileTicket, ticketDelta } from '../common/ticket-hours';
 import {
   AdjustSalesTicketRateDto,
   ReturnSalesTicketDto,
@@ -400,7 +400,7 @@ export class SalesTicketsService implements OnModuleInit {
         orderBy,
         include: this.include,
       }),
-      this.prisma.salesTicket.findMany({
+      findAllTickets(this.prisma, {
         where: { archivedAt: null },
         select: {
           id: true,
