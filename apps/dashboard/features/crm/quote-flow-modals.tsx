@@ -20,7 +20,7 @@ import type {
   CrmQuoteConvertResult,
 } from "@/lib/crm-api";
 import { formatAddress } from "@/lib/crm-ui";
-import { formatYardDate } from "@/lib/yard-time";
+import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 
 const textareaClass =
   "min-h-[96px] w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[13px] font-normal uppercase leading-normal text-[#E4E4E7] outline-none transition-colors placeholder:text-[#71717B] focus:border-[#3F3F46] md:text-[13px]";
@@ -284,7 +284,11 @@ export function QuoteVersionHistoryModal({
       footer={
         <>
           <CloseTextBtn onClick={onClose} />
-          <DashboardToolbarButton onClick={() => onCompare?.()}>
+          <DashboardToolbarButton
+            disabled={versions.length < 2}
+            title={versions.length < 2 ? "Only one version so far" : undefined}
+            onClick={() => onCompare?.()}
+          >
             Compare Versions
           </DashboardToolbarButton>
           <DashboardToolbarButton variant="primary" onClick={() => onOpenCurrent?.()}>
@@ -363,6 +367,8 @@ export function QuoteCompareVersionsModal({
   onKeepLeft?: () => void;
   onSendRight?: () => void;
 }) {
+  // With one version both sides are the same (V1 → V1): nothing to keep or send.
+  const single = leftLabel.split("·")[0]?.trim() === rightLabel.split("·")[0]?.trim();
   return (
     <DashboardModal
       open={open}
@@ -372,15 +378,24 @@ export function QuoteCompareVersionsModal({
       footer={
         <>
           <CloseTextBtn onClick={onClose} />
-          <DashboardToolbarButton onClick={() => onKeepLeft?.()}>
-            Keep {leftLabel.split("·")[0]?.trim() || "V2"}
-          </DashboardToolbarButton>
-          <DashboardToolbarButton variant="primary" onClick={() => onSendRight?.()}>
-            Send {rightLabel.split("·")[0]?.trim() || "V3"}
-          </DashboardToolbarButton>
+          {single ? null : (
+            <>
+              <DashboardToolbarButton onClick={() => onKeepLeft?.()}>
+                Keep {leftLabel.split("·")[0]?.trim() || "V2"}
+              </DashboardToolbarButton>
+              <DashboardToolbarButton variant="primary" onClick={() => onSendRight?.()}>
+                Send {rightLabel.split("·")[0]?.trim() || "V3"}
+              </DashboardToolbarButton>
+            </>
+          )}
         </>
       }
     >
+      {single ? (
+        <p className="-mt-2 mb-4 font-sans text-[12px] uppercase text-[#71717B]">
+          This quote has one version so far.
+        </p>
+      ) : null}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <span className="rounded-full bg-[#18181B] px-2.5 py-1 font-sans text-[12px] font-normal uppercase text-[#C8C8C8]">
           {leftLabel}
@@ -913,16 +928,7 @@ function fmtStamp(iso?: string | Date | null) {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
-  return d
-    .toLocaleString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    })
-    .replace(",", " ·")
-    .toUpperCase();
+  return formatYardDateTime(d.toISOString()).toUpperCase();
 }
 
 export function QuoteSentSuccessModal({
@@ -1103,14 +1109,7 @@ export function MarkAsAcceptedModal({
     if (!open) return;
     setAcceptedBy(defaultAcceptedBy);
     setDateAccepted(
-      defaultDate ||
-        new Date()
-          .toLocaleDateString("en-US", {
-            month: "short",
-            day: "numeric",
-            year: "numeric",
-          })
-          .toUpperCase(),
+      defaultDate || formatYardDate(new Date().toISOString()).toUpperCase(),
     );
     setHow("EMAIL");
     setReference("");
@@ -1321,6 +1320,8 @@ export function QuotePreviewOverlay({
   const tax = subtotal * taxRate;
   // amount is the saved total before tax.
   const total = (Number(amount) || subtotal) + tax;
+  // 5 client quotes have a saved total above their lines; show the gap as its own line, never silently.
+  const otherCharges = Math.round(((Number(amount) || subtotal) - subtotal) * 100) / 100;
   const customerNotes = splitQuoteNotes(notes).customer;
   const previewTitle = `Quote-${quoteNumber.replace(/^Q-?/i, "")} · Preview`;
   const billAddress = formatAddress(billingAddress);
@@ -1550,13 +1551,19 @@ export function QuotePreviewOverlay({
           </table>
 
           <div className="mt-5 flex justify-end border-t-[0.5px] border-[#27272A] pt-4">
-            <div className="w-full max-w-[220px] space-y-2">
+            <div className="w-full max-w-[280px] space-y-2">
               <div className="flex items-center justify-between gap-8 font-sans text-[12px] uppercase">
                 <span className="text-[#71717B]">Subtotal</span>
                 <span className="tabular-nums text-[#E4E4E7]">
                   {moneyFmt(subtotal)}
                 </span>
               </div>
+              {otherCharges !== 0 ? (
+                <div className="flex items-center justify-between gap-8 font-sans text-[12px] uppercase">
+                  <span className="text-[#71717B]">Other charges / adjustment</span>
+                  <span className="tabular-nums text-[#E4E4E7]">{moneyFmt(otherCharges)}</span>
+                </div>
+              ) : null}
               <div className="flex items-center justify-between gap-8 font-sans text-[12px] uppercase">
                 <span className="text-[#71717B]">Tax ({+(taxRate * 100).toFixed(3)}%)</span>
                 <span className="tabular-nums text-[#E4E4E7]">{moneyFmt(tax)}</span>

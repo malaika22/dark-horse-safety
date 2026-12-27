@@ -11,6 +11,7 @@ import {
   type DashboardSelectOption,
 } from "@dark-horse-safety/ui";
 import type { CrmTask } from "@/lib/crm-api";
+import { formatYardDate, formatYardTime } from "@/lib/yard-time";
 
 function SuccessCheckIcon() {
   return (
@@ -240,18 +241,9 @@ export function CreateTaskModal({
 }
 
 function formatDueLabel(iso?: string | null) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  const date = d
-    .toLocaleDateString("en-US", { month: "short", day: "numeric" })
-    .toUpperCase();
-  let h = d.getHours();
-  const m = d.getMinutes();
-  const am = h < 12;
-  const h12 = h % 12 || 12;
-  const mm = m === 0 ? "" : `:${String(m).padStart(2, "0")}`;
-  return `${date} · ${h12}${mm}${am ? "A" : "P"} CT`;
+  const date = formatYardDate(iso).toUpperCase();
+  const time = formatYardTime(iso);
+  return time ? `${date} · ${time} CT` : date;
 }
 
 function userShort(

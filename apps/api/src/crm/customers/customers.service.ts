@@ -52,7 +52,7 @@ export class CustomersService {
     private readonly uploads: UploadsService,
   ) {}
 
-  private where(query: CustomerListQueryDto): Prisma.CustomerWhereInput {
+  private async where(query: CustomerListQueryDto): Promise<Prisma.CustomerWhereInput> {
     const and: Prisma.CustomerWhereInput[] = [];
     if (!query.includeArchived) and.push({ archivedAt: null });
     const status = parseCrmRecordStatus(query.status);
@@ -87,6 +87,13 @@ export class CustomersService {
       and.push({ routeRules: query.hasRouteRules === 'yes' ? { some: live } : { none: live } });
     if (query.q?.trim()) {
       const q = query.q.trim();
+      // Phones are stored as typed but shown formatted: a phone-looking search matches on digits, as on Contacts.
+      const digits = /^[\d\s().+-]+$/.test(q) ? q.replace(/\D/g, '') : '';
+      const phoneIds =
+        digits.length >= 3
+          ? await this.prisma.$queryRaw<{ id: string }[]>`
+              SELECT id FROM "Customer" WHERE regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g') LIKE ${`%${digits}%`}`
+          : [];
       and.push({
         OR: [
           { name: containsCi(q) },
@@ -94,6 +101,7 @@ export class CustomersService {
           { email: containsCi(q) },
           { phone: containsCi(q) },
           { legalEntityName: containsCi(q) },
+          ...(phoneIds.length ? [{ id: { in: phoneIds.map((c) => c.id) } }] : []),
         ],
       });
     }
@@ -120,7 +128,7 @@ export class CustomersService {
 
   async list(query: CustomerListQueryDto) {
     const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize);
-    const where = this.where(query);
+    const where = await this.where(query);
     const byCode = query.sort === 'code';
     const pageIds = byCode ? await this.idsByShownCode(where, query.direction === 'desc', skip, take) : null;
     const [total, found] = await this.prisma.$transaction([
@@ -271,8 +279,9 @@ export class CustomersService {
       },
     });
     if (!customer) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Customer not found' });
-    const [openJobs, activeLocations, requirementsToReview, neighbors] = await Promise.all([
+    const [openJobs, openJobsInProgress, activeLocations, requirementsToReview, neighbors] = await Promise.all([
       this.prisma.workOrder.count({ where: openWorkOrderWhere({ customerId: id }) }),
+      this.prisma.workOrder.count({ where: openWorkOrderWhere({ customerId: id, status: CrmRecordStatus.IN_PROGRESS }) }),
       this.prisma.location.count({
         where: { customerId: id, archivedAt: null, status: CrmRecordStatus.ACTIVE },
       }),
@@ -286,7 +295,7 @@ export class CustomersService {
       ...t,
       jobDateLabel: t.jobDateLabel ?? workOrder?.serviceDate?.toISOString().slice(0, 10) ?? null,
     }));
-    return { data: { ...customer, salesTickets, openJobs, activeLocations, requirementsToReview, neighbors } };
+    return { data: { ...customer, salesTickets, openJobs, openJobsInProgress, activeLocations, requirementsToReview, neighbors } };
   }
 
   /** Previous / next live customer in the list's name order (id breaks ties), for the detail page's pager. */
@@ -433,6 +442,10 @@ export class CustomersService {
           : {}),
         ...(dto.assignedRepId !== undefined
           ? { assignedRepId: dto.assignedRepId }
+          : {}),
+        // A name-only rep picked on the edit form replaces any user rep (the owner shows the user first).
+        ...(dto.accountOwnerName?.trim() && dto.assignedRepId === undefined
+          ? { accountOwnerName: dto.accountOwnerName.trim(), assignedRepId: null }
           : {}),
         ...(dto.industry !== undefined ? { industry: dto.industry } : {}),
         ...(dto.website !== undefined ? { website: dto.website } : {}),
@@ -672,7 +685,7 @@ export class CustomersService {
     const ids = this.exportService.parseIds(query.ids);
     const where: Prisma.CustomerWhereInput = ids?.length
       ? { id: { in: ids } }
-      : this.where(query);
+      : await this.where(query);
     const rows = await this.prisma.customer.findMany({
       where,
       orderBy: { name: 'asc' },

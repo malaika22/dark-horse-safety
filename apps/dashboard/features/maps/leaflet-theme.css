@@ -106,8 +106,9 @@
   align-items: center;
   justify-content: center;
   border-radius: 9999px;
-  background: rgba(74, 222, 128, 0.25);
-  border: 2px solid #4ade80;
+  /* Neutral: a cluster of mixed pins carries no single meaning (site-maps.tsx tints one-colour clusters). */
+  background: rgba(161, 161, 170, 0.25);
+  border: 2px solid #a1a1aa;
   color: #fdfdff;
   font-size: 11px;
   font-weight: 600;

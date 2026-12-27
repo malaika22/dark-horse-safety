@@ -1224,7 +1224,8 @@ ${ownerName !== "—" ? ownerName : sessionDisplayName(user)} · Dark Horse Safe
         </SectionCard>
 
         <SectionCard title="Quote Details">
-          <div className="grid grid-cols-1 gap-x-10 gap-y-1 sm:grid-cols-2">
+          {/* The card is half width from lg, so its two inner columns only fit again at 2xl. */}
+          <div className="grid grid-cols-1 gap-x-10 gap-y-1 sm:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2">
             <div className="min-w-0 space-y-0.5">
               <DetailPair label="Quote #" value={quote.quoteNumber} />
               <DetailPair label="Created" value={fmtDate(quote.createdAt)} />

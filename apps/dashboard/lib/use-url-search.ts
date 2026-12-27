@@ -66,6 +66,39 @@ export function useUrlParams<T extends Record<string, string>>(defaults: T) {
   return [value, update] as const;
 }
 
+/**
+ * False on the first render, true from the next one. On an in-app link the first render still reads the old URL;
+ * lists pass this as `enabled` so their first request already carries the link's ?rep= / filters.
+ */
+export function useUrlReady() {
+  const [ready, setReady] = React.useState(false);
+  // Set after the commit (Next has switched the URL by then); the microtask keeps it out of the effect pass itself.
+  React.useEffect(() => queueMicrotask(() => setReady(true)), []);
+  return ready;
+}
+
+const LIST_URL_KEY = (path: string) => `list-url:${path}`;
+
+/** A list page keeps its current URL (search, filters, page) so its detail page's Back returns to the same view. */
+export function useRememberListUrl() {
+  React.useEffect(() => {
+    try {
+      window.sessionStorage.setItem(LIST_URL_KEY(window.location.pathname), window.location.pathname + window.location.search);
+    } catch {
+      /* storage off: Back goes to the plain list */
+    }
+  });
+}
+
+/** Where a detail page's Back goes: the list as the user left it, else the plain list. */
+export function listBackHref(path: string) {
+  try {
+    return window.sessionStorage.getItem(LIST_URL_KEY(path)) ?? path;
+  } catch {
+    return path;
+  }
+}
+
 /** `value` once it has stopped changing for `ms` (search boxes: one request per pause, not per key). */
 export function useDebouncedValue<T>(value: T, ms = 300) {
   const [settled, setSettled] = React.useState(value);

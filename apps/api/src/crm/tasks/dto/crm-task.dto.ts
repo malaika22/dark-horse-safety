@@ -37,6 +37,16 @@ export class CrmTaskListQueryDto extends ListQueryDto {
   @IsOptional()
   @IsIn(['LOW', 'MEDIUM', 'HIGH'])
   priority?: 'LOW' | 'MEDIUM' | 'HIGH';
+
+  @ApiPropertyOptional({ description: 'Due on or after this yard day, YYYY-MM-DD' })
+  @IsOptional()
+  @IsDateString()
+  from?: string;
+
+  @ApiPropertyOptional({ description: 'Due on or before this yard day, YYYY-MM-DD' })
+  @IsOptional()
+  @IsDateString()
+  to?: string;
 }
 
 export class CreateCrmTaskDto {

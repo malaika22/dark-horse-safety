@@ -1135,6 +1135,7 @@ export function QuotesPage() {
           />
         }
         selectable
+        getRowLabel={(row) => `quote ${row.quoteNumber}`}
         selectedIds={selectedIds}
         onSelectedIdsChange={setSelectedIds}
         onRowClick={(row) => router.push(`/crm/quotes/${row.id}`)} rowHref={(row) => `/crm/quotes/${row.id}`}

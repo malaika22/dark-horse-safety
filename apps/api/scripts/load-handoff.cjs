@@ -158,6 +158,8 @@ const RAW = {
     rows: (corrections) => corrections.map((row, index) => ({ recordKey: `${row.submission_number}|${row.date}|${index}`, payload: row })),
   },
   timesheet: { file: 'seeds/dhs_timesheet_entries_seed.json', rows: (sheets) => sheets.map((row) => ({ recordKey: String(row.entry_id), payload: row })) },
+  // Keyed by seed position (one-based), as supp_site_emergency_contacts.location_position.
+  location: { file: 'seeds/dhs_locations_seed.json', rows: (sites) => sites.map((row, index) => ({ recordKey: String(index + 1), payload: row })) },
   media_wo: {
     file: 'media_index/media_by_wo.json',
     rows: (media) => Object.entries(media).map(([wo, items]) => ({
@@ -178,7 +180,7 @@ const RAW = {
 
 // Raw datasets handoff-trim.cjs once left out and keeps again. The full load above is not run again for them (it rebuilds
 // sales tickets and time entries), so they are added once to a database that already has this handoff version.
-const RESTORED = ['time_correction'];
+const RESTORED = ['time_correction', 'location'];
 async function restoreRaw(prisma, root) {
   const marker = RESTORED.join(',');
   const done = await prisma.handoffLoad.findUnique({ where: { id: 'handoff-restored' } });

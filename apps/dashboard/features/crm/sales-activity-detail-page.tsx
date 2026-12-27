@@ -564,10 +564,27 @@ export function SalesActivityDetailPage({ activityId }: { activityId: string }) 
                   label="Subject"
                   value={(detail.subject ?? "—").toUpperCase()}
                 />
-                <DetailPair
-                  label="Location"
-                  value={(detail.location?.name ?? detail.sourceLocation ?? "—").toUpperCase()}
-                />
+                {/* Imported calls keep only the GPS point where the form was filled: show it as such, with a map link. */}
+                {!detail.location && /^-?\d+(\.\d+)?,\s*-?\d+(\.\d+)?$/.test(detail.sourceLocation?.trim() ?? "") ? (
+                  <DetailPair
+                    label="Form GPS"
+                    value={
+                      <a
+                        href={`https://www.google.com/maps?q=${encodeURIComponent(detail.sourceLocation!.trim())}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="underline underline-offset-2 hover:opacity-80"
+                      >
+                        {detail.sourceLocation!.trim()} · Map
+                      </a>
+                    }
+                  />
+                ) : (
+                  <DetailPair
+                    label="Location"
+                    value={(detail.location?.name ?? detail.sourceLocation ?? "—").toUpperCase()}
+                  />
+                )}
               </div>
             </div>
           </DashboardPanel>

@@ -399,7 +399,7 @@ export function CustomerSiteLocationPanel({
                 });
               }}
               className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none focus:border-[#27272A]"
-              placeholder="15 MIN"
+              placeholder="Not set"
             />
           </div>
           <div>

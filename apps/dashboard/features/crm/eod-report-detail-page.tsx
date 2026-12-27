@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   DashboardBadge,
   DashboardMenuPopover,
+  DashboardModal,
   DashboardStatCell,
   DashboardStatGrid,
   DashboardStatRow,
@@ -40,6 +41,9 @@ type ThreadComment = {
   at: string;
   text: string;
 };
+
+/** The manager acknowledgement (and approval) the API keeps at the end of the notes. */
+type Ack = { by: string; at: string; note?: string | null; approvedBy?: string; approvedAt?: string };
 
 type FollowTask = {
   id: string;
@@ -234,13 +238,13 @@ function avatarTone(seed: string) {
 function parseNotesBlob(raw?: string | null) {
   const text = raw ?? "";
   const comments: ThreadComment[] = [];
-  let ack: { by: string; at: string } | null = null;
+  let ack: Ack | null = null;
   let body = text;
 
   const ackMatch = text.match(/---ACK---\s*(\{[\s\S]*?\})\s*$/m);
   if (ackMatch) {
     try {
-      ack = JSON.parse(ackMatch[1]!) as { by: string; at: string };
+      ack = JSON.parse(ackMatch[1]!) as Ack;
     } catch {
       /* ignore */
     }
@@ -269,7 +273,7 @@ function parseNotesBlob(raw?: string | null) {
 function serializeNotesBlob(
   body: string,
   comments: ThreadComment[],
-  ack: { by: string; at: string } | null,
+  ack: Ack | null,
 ) {
   const parts = [body.trim()];
   if (comments.length) {
@@ -311,6 +315,29 @@ function ClipboardCheckIcon({ className }: { className?: string }) {
   );
 }
 
+/** A typed report line; its customer links to the customer record when exactly one matches the name. */
+function ReportLine({ line }: { line: NonNullable<CrmEodReport["activityLines"]>[number] }) {
+  const name = line.customerName?.trim();
+  if (!name) return <>{line.summary}</>;
+  const customer = line.customerId ? (
+    <Link href={`/crm/accounts/${line.customerId}`} className="underline underline-offset-2 hover:opacity-80">
+      {name}
+    </Link>
+  ) : (
+    name
+  );
+  const at = line.summary.toUpperCase().indexOf(name.toUpperCase());
+  // Some lines were saved without their customer (a second customer column on the form): add it back.
+  if (at < 0) return <>{line.summary.replace(/[\s|]+$/, "")} | {customer}</>;
+  return (
+    <>
+      {line.summary.slice(0, at)}
+      {customer}
+      {line.summary.slice(at + name.length)}
+    </>
+  );
+}
+
 function activityLine(a: CrmSalesActivity) {
   const bits = [
     a.activityCode,
@@ -332,6 +359,8 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [reloadKey, setReloadKey] = React.useState(0);
   const [activities, setActivities] = React.useState<CrmSalesActivity[]>([]);
+  // Sales activities logged for this rep and day: what "View all" opens.
+  const [activitiesTotal, setActivitiesTotal] = React.useState(0);
   const [tasks, setTasks] = React.useState<FollowTask[]>([]);
   const [sameDayReports, setSameDayReports] = React.useState<CrmEodReport[]>([]);
   const [dateNeighbors, setDateNeighbors] = React.useState<{
@@ -340,6 +369,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
   }>({});
   const [noteDraft, setNoteDraft] = React.useState("");
   const [approveOpen, setApproveOpen] = React.useState(false);
+  const [approveConfirm, setApproveConfirm] = React.useState(false);
   const approveRef = React.useRef<HTMLButtonElement>(null);
   const [moreOpen, setMoreOpen] = React.useState(false);
   const moreRef = React.useRef<HTMLButtonElement>(null);
@@ -417,6 +447,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
 
         const dayActs = actsRes?.data.items ?? [];
         setActivities(dayActs);
+        setActivitiesTotal(actsRes?.data.total ?? dayActs.length);
 
         const followItems = (followRes?.data.items ?? []).filter((a) => {
           if (!a.followUpAt) return false;
@@ -477,7 +508,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
   async function persistNotes(
     body: string,
     comments: ThreadComment[],
-    ack: { by: string; at: string } | null,
+    ack: Ack | null,
   ) {
     if (!detail) return;
     const notes = serializeNotesBlob(body, comments, ack);
@@ -544,8 +575,8 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
   async function handleAcknowledge() {
     if (!detail) return;
     try {
-      const by = shortName(sessionDisplayName(user));
-      const res = await crmApi.acknowledgeEodReport(detail.id, { by });
+      // The API records the signed-in user and the time.
+      const res = await crmApi.acknowledgeEodReport(detail.id);
       setDetail((prev) => (prev ? { ...prev, ...res.data } : res.data));
       toastSuccess("Report acknowledged");
     } catch (err) {
@@ -556,9 +587,11 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
   async function handleApprove(mode: "approve" | "needs_review") {
     if (!detail) return;
     try {
-      const res = await crmApi.updateEodReport(detail.id, {
-        status: mode === "approve" ? "COMPLETE" : "NEEDS_REVIEW",
-      });
+      // Approving goes through acknowledge, which records who approved and when.
+      const res =
+        mode === "approve"
+          ? await crmApi.acknowledgeEodReport(detail.id, { approve: true })
+          : await crmApi.updateEodReport(detail.id, { status: "NEEDS_REVIEW" });
       setDetail((prev) => (prev ? { ...prev, ...res.data } : res.data));
       toastSuccess(
         mode === "approve" ? "Report approved" : "Marked needs review",
@@ -640,6 +673,8 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
         ? "Late"
         : detail.status.replace(/_/g, " ");
   const rawStatus = detail.status.toUpperCase();
+  const approved = rawStatus === "COMPLETE";
+  const missingReport = rawStatus === "PENDING" || rawStatus === "IN_PROGRESS";
   // Submitted with no time on file is not "not submitted".
   const timing = detail.submittedAt
     ? onTime
@@ -708,7 +743,11 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
           Eod Report · {detail.reportCode}
         </h1>
         <div className="flex flex-wrap items-center gap-2">
-          <DashboardToolbarButton onClick={() => setRequestDetailOpen(true)}>
+          <DashboardToolbarButton
+            onClick={() => setRequestDetailOpen(true)}
+            disabled={!detail.rep}
+            title={detail.rep ? undefined : "This rep has no login or email, so a request can't reach them"}
+          >
             Request Detail
           </DashboardToolbarButton>
           <DashboardToolbarButton
@@ -718,7 +757,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
             showChevron
             onClick={() => setApproveOpen((o) => !o)}
           >
-            Approve
+            {approved ? "Approved" : "Approve"}
           </DashboardToolbarButton>
           <DashboardMenuPopover
             open={approveOpen}
@@ -726,11 +765,15 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
             anchorRef={approveRef}
             align="right"
             items={[
-              {
-                id: "approve",
-                label: "Approve Report",
-                onSelect: () => void handleApprove("approve"),
-              },
+              ...(approved
+                ? []
+                : [
+                    {
+                      id: "approve",
+                      label: "Approve Report",
+                      onSelect: () => setApproveConfirm(true),
+                    },
+                  ]),
               {
                 id: "review",
                 label: "Needs Review",
@@ -757,16 +800,25 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
                 label: "View Reps Activities That Day",
                 onSelect: () => router.push(activitiesHref),
               },
-              {
-                id: "reminder",
-                label: "Send Reminder",
-                onSelect: () => setSendReminderOpen(true),
-              },
-              {
-                id: "ack",
-                label: "Acknowledge",
-                onSelect: () => void handleAcknowledge(),
-              },
+              // A reminder is for a report not in yet; acknowledging is once.
+              ...(missingReport
+                ? [
+                    {
+                      id: "reminder",
+                      label: "Send Reminder",
+                      onSelect: () => setSendReminderOpen(true),
+                    },
+                  ]
+                : []),
+              ...(parsed.ack
+                ? []
+                : [
+                    {
+                      id: "ack",
+                      label: "Acknowledge",
+                      onSelect: () => void handleAcknowledge(),
+                    },
+                  ]),
               {
                 id: "contact",
                 label: "Contact Rep",
@@ -907,7 +959,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
                       key={l.id}
                       className="font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]"
                     >
-                      {l.summary}
+                      <ReportLine line={l} />
                     </li>
                   ))}
                 </ul>
@@ -931,13 +983,16 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
                   ))}
                 </ul>
               )}
-              <button
-                type="button"
-                onClick={() => router.push(activitiesHref)}
-                className="mt-4 font-sans text-[12px] font-normal uppercase text-[#E4E4E7] underline underline-offset-2 hover:opacity-80"
-              >
-                View All {totalActs || activities.length} Activities →
-              </button>
+              {/* The count is what the Sales page will list for this rep and day; typed report lines aren't there. */}
+              {activitiesTotal > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => router.push(activitiesHref)}
+                  className="mt-4 font-sans text-[12px] font-normal uppercase text-[#E4E4E7] underline underline-offset-2 hover:opacity-80"
+                >
+                  View All {activitiesTotal} {activitiesTotal === 1 ? "Activity" : "Activities"} →
+                </button>
+              ) : null}
             </Card>
 
             <Card title="End-Of-Day Notes">
@@ -1045,7 +1100,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-baseline gap-2">
                       <span className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
-                        {c.author}
+                        {shortName(c.author)}
                       </span>
                       <span className="font-sans text-[12px] uppercase text-[#71717B]">
                         {fmtStamp(c.at)}
@@ -1087,12 +1142,41 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
             </DashboardToolbarButton>
             <p className="mt-3 text-center font-sans text-[12px] uppercase text-[#71717B]">
               {parsed.ack
-                ? `Acknowledged by ${parsed.ack.by} · ${fmtStamp(parsed.ack.at)}`
+                ? `Acknowledged by ${shortName(parsed.ack.by)} · ${fmtStamp(parsed.ack.at)}`
                 : "Not Yet Acknowledged"}
             </p>
+            {parsed.ack?.approvedBy ? (
+              <p className="mt-1 text-center font-sans text-[12px] uppercase text-[#71717B]">
+                Approved by {shortName(parsed.ack.approvedBy)} · {fmtStamp(parsed.ack.approvedAt)}
+              </p>
+            ) : null}
           </Card>
         </div>
       </div>
+
+      <DashboardModal
+        open={approveConfirm}
+        onClose={() => setApproveConfirm(false)}
+        title={`Approve ${detail.reportCode}?`}
+        footer={
+          <>
+            <DashboardToolbarButton onClick={() => setApproveConfirm(false)}>Cancel</DashboardToolbarButton>
+            <DashboardToolbarButton
+              variant="primary"
+              onClick={() => {
+                setApproveConfirm(false);
+                void handleApprove("approve");
+              }}
+            >
+              Approve Report
+            </DashboardToolbarButton>
+          </>
+        }
+      >
+        <p className="font-sans text-[13px] uppercase leading-relaxed text-[#A1A1AA]">
+          {repName} · {fmtLongDate(detail.reportDate)}. The report is marked approved with your name and the time.
+        </p>
+      </DashboardModal>
 
       <EodRequestDetailModal
         open={requestDetailOpen}

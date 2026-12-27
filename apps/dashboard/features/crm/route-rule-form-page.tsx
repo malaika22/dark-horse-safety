@@ -16,7 +16,7 @@ import { toIsoDate } from "@/lib/crm-ui";
 import { useCrmLookups, lookupOptions } from "@/lib/use-crm-lookups";
 import { toastApiError, toastSuccess, toastValidationError } from "@/lib/toast";
 import { CrmFormPageShell } from "./crm-form-page-shell";
-import { useCustomerOptions } from "./use-customer-options";
+import { useCustomerOptions, withoutPlaceholderCustomer } from "./use-customer-options";
 
 function parseRadiusFt(raw: string): number {
   const m = raw.match(/([\d.]+)/);
@@ -73,6 +73,13 @@ export function RouteRuleFormPage({
 
   const [customerId, setCustomerId] = React.useState(() => (isEdit ? "" : initialParam("customerId")));
   const [locationId, setLocationId] = React.useState(() => (isEdit ? "" : initialParam("locationId")));
+  // Opened from a site or customer page: Cancel and Save go back there.
+  const [backHref] = React.useState(() => {
+    if (isEdit) return "/crm/route-rules";
+    const loc = initialParam("locationId");
+    const cust = initialParam("customerId");
+    return loc ? `/crm/locations/${loc}` : cust ? `/crm/accounts/${cust}` : "/crm/route-rules";
+  });
   const [geofenceRadius, setGeofenceRadius] = React.useState("");
   const [geofenceIsOverride, setGeofenceIsOverride] = React.useState(false);
   const [gpsRequired, setGpsRequired] = React.useState(false);
@@ -84,7 +91,8 @@ export function RouteRuleFormPage({
   const [savedRouteFrom, setSavedRouteFrom] = React.useState("");
   const [preferredRoute, setPreferredRoute] = React.useState("");
   const [expectedTravelTime, setExpectedTravelTime] = React.useState("");
-  const [travelTimeAuto, setTravelTimeAuto] = React.useState(false);
+  // New rules start on Auto so the computed travel time shows once the yard and site are known.
+  const [travelTimeAuto, setTravelTimeAuto] = React.useState(!isEdit);
   const [mileageRate, setMileageRate] = React.useState("");
   const [mileageRateIsOverride, setMileageRateIsOverride] =
     React.useState(false);
@@ -396,7 +404,7 @@ export function RouteRuleFormPage({
         setTestResult(null);
         setTestCoords("");
       } else {
-        router.push("/crm/route-rules");
+        router.push(backHref);
       }
     } catch (err) {
       toastApiError(err);
@@ -468,7 +476,7 @@ export function RouteRuleFormPage({
 
   return (
     <CrmFormPageShell
-      cancelHref="/crm/route-rules"
+      cancelHref={backHref}
       submitLabel="Save"
       submitting={submitting}
       showTopCancel={false}
@@ -490,7 +498,7 @@ export function RouteRuleFormPage({
                     setCustomerId(e.target.value);
                     setLocationId("");
                   }}
-                  options={customers}
+                  options={withoutPlaceholderCustomer(customers)}
                   loading={customersLoading}
                   placeholder="Select customer"
                   emptyMessage="No record found"

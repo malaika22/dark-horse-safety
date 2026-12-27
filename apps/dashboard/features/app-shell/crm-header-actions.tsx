@@ -3,6 +3,7 @@
 import type { ReactElement } from "react";
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   DashboardToolbarButton,
   SyncIcon,
@@ -211,18 +212,19 @@ function QuoteDocIcon({ className }: { className?: string }) {
 }
 
 export function CreateQuoteHeaderButton() {
+  const router = useRouter();
+  // A button, not a button inside a link (invalid nested interactive content).
   return (
-    <Link href="/crm/quotes/new" className="inline-flex max-w-full shrink-0">
-      <DashboardToolbarButton
-        variant="primary"
-        leftIcon={<QuoteDocIcon className="shrink-0" />}
-        showChevron
-        className="!px-2.5 sm:!px-3"
-      >
-        <span className="hidden sm:inline">Create Quote</span>
-        <span className="sm:hidden">Quote</span>
-      </DashboardToolbarButton>
-    </Link>
+    <DashboardToolbarButton
+      variant="primary"
+      leftIcon={<QuoteDocIcon className="shrink-0" />}
+      showChevron
+      className="max-w-full !px-2.5 sm:!px-3"
+      onClick={() => router.push("/crm/quotes/new")}
+    >
+      <span className="hidden sm:inline">Create Quote</span>
+      <span className="sm:hidden">Quote</span>
+    </DashboardToolbarButton>
   );
 }
 

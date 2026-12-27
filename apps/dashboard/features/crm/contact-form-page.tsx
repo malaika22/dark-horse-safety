@@ -695,7 +695,7 @@ export function ContactFormPage({
                       }}
                       onBlur={() => void checkDuplicate(fullName, email)}
                       error={errors.fullName}
-                      placeholder="James Whitfield"
+                      placeholder="Full name"
                     />
                     <div className="space-y-1.5">
                       <DashboardTextField
@@ -703,7 +703,7 @@ export function ContactFormPage({
                         value={roleTitle}
                         onChange={(e) => setRoleTitle(e.target.value)}
                         list="contact-role-titles"
-                        placeholder="Operations Manager"
+                        placeholder="Job title"
                       />
                       <datalist id="contact-role-titles">
                         {roleOptions.map((o) => (
@@ -720,7 +720,7 @@ export function ContactFormPage({
                       label="LinkedIn"
                       value={linkedIn}
                       onChange={(e) => setLinkedIn(e.target.value)}
-                      placeholder="linkedin.com/in/jwhitfield"
+                      placeholder="LinkedIn profile URL"
                       containerClassName="md:col-span-2"
                     />
                   </DashboardFormGrid>
@@ -743,13 +743,13 @@ export function ContactFormPage({
                         }}
                         onBlur={() => void checkDuplicate(fullName, email)}
                         error={errors.email}
-                        placeholder="jwhitfield@example.com"
+                        placeholder="Email address"
                       />
                       <DashboardTextField
                         label="Mobile"
                         value={mobile}
                         onChange={(e) => setMobile(formatPhone(e.target.value))}
-                        placeholder="(432) 555-0178"
+                        placeholder="Mobile number"
                       />
                     </DashboardFormGrid>
 
@@ -809,7 +809,7 @@ export function ContactFormPage({
                         onChange={(e) =>
                           setOfficePhone(formatPhone(e.target.value))
                         }
-                        placeholder="(432) 555-0231"
+                        placeholder="Office number"
                       />
                       <DashboardSelectField
                         label="Preferred Contact Method"
@@ -902,7 +902,7 @@ export function ContactFormPage({
                               )
                             }
                             list={`contact-customer-role-${row.key}`}
-                            placeholder="Operations Manager"
+                            placeholder="Job title"
                           />
                           <datalist id={`contact-customer-role-${row.key}`}>
                             {roleOptions.map((o) => (
@@ -989,7 +989,7 @@ export function ContactFormPage({
                     label="Linked from Business Card Scan"
                     value={linkedFromScan}
                     onChange={(e) => setLinkedFromScan(e.target.value)}
-                    placeholder="Midland, TX"
+                    placeholder="City, state"
                   />
                 </div>
 
@@ -998,14 +998,14 @@ export function ContactFormPage({
                     label="Notes"
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Prefers morning calls. Decision-maker for site safety spend — renewals go through him."
+                    placeholder="Anything the team should know about this contact"
                     rows={5}
                   />
                   <DashboardTextField
                     label="How We Met / Source"
                     value={howWeMet}
                     onChange={(e) => setHowWeMet(e.target.value)}
-                    placeholder="Trade show"
+                    placeholder="Where you met them"
                   />
                 </div>
               </div>

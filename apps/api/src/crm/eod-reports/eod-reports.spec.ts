@@ -1,4 +1,4 @@
-import { dropRepeatedLines, eodFormDetails, parseSearchDay } from './eod-reports.service';
+import { dropRepeatedLines, eodFormDetails, lineCustomer, parseSearchDay, readAck } from './eod-reports.service';
 
 describe('parseSearchDay', () => {
   const today = '2026-12-27';
@@ -50,5 +50,32 @@ describe('eodFormDetails', () => {
   });
   it('is empty when the form has nothing', () => {
     expect(eodFormDetails([], 0)).toEqual([]);
+  });
+  it('reads the follow-up date under either header', () => {
+    expect(eodFormDetails([{ 'Follow-up Date (if required)': '09/17/2026' }, { 'Follow-up Date': '09/17/2026' }], 0)).toEqual([
+      { label: 'Follow-up date', value: '09/17/2026' },
+    ]);
+  });
+});
+
+describe('lineCustomer', () => {
+  it('reads the customer column, or its ".1" copy', () => {
+    expect(lineCustomer({ 'Customer / Company': ' Scout ' })).toBe('Scout');
+    expect(lineCustomer({ 'Customer / Company.1': 'Permian Resources' })).toBe('Permian Resources');
+    expect(lineCustomer({ 'Activity Type': 'Office / Admin' })).toBe('');
+    expect(lineCustomer(null)).toBe('');
+  });
+});
+
+describe('readAck', () => {
+  it('reads the acknowledgement at the end of the notes', () => {
+    expect(readAck('Notes\n---ACK---\n{"by":"C. R","at":"2026-09-10T00:00:00.000Z","approvedBy":"C. R"}')).toEqual({
+      by: 'C. R',
+      at: '2026-09-10T00:00:00.000Z',
+      approvedBy: 'C. R',
+    });
+    expect(readAck('Notes only')).toBeNull();
+    expect(readAck('---ACK---\n{broken}')).toBeNull();
+    expect(readAck(null)).toBeNull();
   });
 });

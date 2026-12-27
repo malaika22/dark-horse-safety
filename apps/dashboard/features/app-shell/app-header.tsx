@@ -4,6 +4,8 @@ import * as React from "react";
 import type { ReactNode } from "react";
 import { Fragment } from "react";
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { listBackHref } from "@/lib/use-url-search";
 import {
   cn,
   DashboardMenuPopover,
@@ -116,6 +118,33 @@ function UnfoldMoreIcon({ className }: { className?: string }) {
 }
 
 /** Figma Header / Breadcrumb — 13px, zinc/500 trail, zinc/200 current page. */
+/** Back arrow on detail, add and edit pages (3+ path segments): the previous in-app screen, else the parent page. */
+function HeaderBackButton() {
+  const pathname = usePathname() ?? "";
+  const router = useRouter();
+  const first = React.useRef(pathname);
+  const navigated = React.useRef(false);
+  React.useEffect(() => {
+    if (pathname !== first.current) navigated.current = true;
+  }, [pathname]);
+  const segments = pathname.split("/").filter(Boolean);
+  if (segments.length < 3) return null;
+  const parent = "/" + segments.slice(0, -1).join("/");
+  return (
+    <button
+      type="button"
+      aria-label="Back"
+      title="Back"
+      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border-[0.5px] border-[#27272A] bg-[#18181B] text-[#E4E4E7] transition-colors hover:bg-[#27272A]"
+      onClick={() => (navigated.current ? router.back() : router.push(segments.length === 3 ? listBackHref(parent) : parent))}
+    >
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
+        <path d="M15 18l-6-6 6-6" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </button>
+  );
+}
+
 function BreadcrumbTrail({ breadcrumb }: { breadcrumb: string }) {
   const parts = breadcrumb
     .split(/\s*(?:>|\/)\s*/)
@@ -346,6 +375,7 @@ export function AppHeader({
           </svg>
         </button>
 
+        <HeaderBackButton />
         <div className="min-w-0 flex-1">
           {breadcrumb ? <BreadcrumbTrail breadcrumb={breadcrumb} /> : null}
         </div>

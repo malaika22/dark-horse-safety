@@ -12,6 +12,8 @@ export interface DashboardDataTableColumn<T> {
   /** Locked column width, e.g. "160px". Used with packed so the header and the cell share one column. */
   width?: string;
   align?: "left" | "center" | "right";
+  /** Let long values wrap onto more lines instead of being cut off (default: one line). */
+  wrap?: boolean;
   cell: (row: T) => React.ReactNode;
 }
 
@@ -33,6 +35,8 @@ export interface DashboardDataTableProps<T> {
   onSelectedIdsChange?: (ids: string[]) => void;
   /** Show leading checkbox column */
   selectable?: boolean;
+  /** Names the row for its checkbox ("Select 21000312"); the default names it by row id. */
+  getRowLabel?: (row: T) => string;
   /** One shared column grid so headers and cells stay aligned. */
   fixedLayout?: boolean;
   /**
@@ -133,6 +137,7 @@ export function DashboardDataTable<T>({
   selectedIds,
   onSelectedIdsChange,
   selectable = false,
+  getRowLabel,
   fixedLayout = false,
   packed = false,
 }: DashboardDataTableProps<T>) {
@@ -303,7 +308,7 @@ export function DashboardDataTable<T>({
                         <Checkbox
                           checked={isSelected}
                           onChange={(checked) => toggleOne(id, checked)}
-                          ariaLabel={`Select row ${id}`}
+                          ariaLabel={getRowLabel ? `Select ${getRowLabel(row)}` : `Select row ${id}`}
                         />
                       </td>
                     ) : null}
@@ -315,12 +320,13 @@ export function DashboardDataTable<T>({
                           "box-border h-9 min-w-0 overflow-hidden px-3 py-2 align-middle font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7]",
                           packed && "h-auto min-h-9 px-3",
                           // One line per value; the table scrolls sideways instead of squeezing columns.
-                          !packed && !fixedLayout && "whitespace-nowrap [&_*]:!whitespace-nowrap",
+                          !packed && !fixedLayout && !col.wrap && "whitespace-nowrap [&_*]:!whitespace-nowrap",
+                          col.wrap && "h-auto whitespace-normal leading-snug [overflow-wrap:anywhere]",
                           alignClass(col.align),
                           col.className,
                         )}
                       >
-                        <div className={cn("min-w-0 max-w-full overflow-hidden", !packed && !fixedLayout && "max-w-[440px] text-ellipsis [&_*]:text-ellipsis")}>
+                        <div className={cn("min-w-0 max-w-full overflow-hidden", !packed && !fixedLayout && !col.wrap && "max-w-[440px] text-ellipsis [&_*]:text-ellipsis")}>
                           {renderTableCellContent(col.cell(row))}
                         </div>
                       </td>

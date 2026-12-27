@@ -501,11 +501,11 @@ export class LookupsService {
         distinct: ['netsuiteItem'],
         take: 100,
       }),
-      this.prisma.$queryRaw<{ netsuiteItemId: string }[]>`
-        SELECT "netsuiteItemId" FROM "NetSuiteItemDirectory"
+      this.prisma.$queryRaw<{ netsuiteItemId: string; name: string }[]>`
+        SELECT "netsuiteItemId", name FROM "NetSuiteItemDirectory"
         ORDER BY "netsuiteItemId" ASC
         LIMIT 200
-      `.catch(() => [] as { netsuiteItemId: string }[]),
+      `.catch(() => [] as { netsuiteItemId: string; name: string }[]),
       this.prisma.netSuiteItemMapping
         .findMany({
           where: { archivedAt: null, netsuiteItemId: { not: null } },
@@ -620,12 +620,14 @@ export class LookupsService {
           base.siteTypes,
           siteTypesDb.map((r) => r.siteType),
         ),
+        // Real items only: priced services and the NetSuite item catalog. Mapping rows with no NetSuite id are
+        // free-text invoice lines ("1/19/23 MILEAGE"), and the static list is made up.
         serviceItems: merge(
-          base.serviceItems,
+          [],
           [
             ...serviceItemsDb.map((r) => r.serviceItem),
-            ...netsuiteItemMapDb.map((r) => r.name),
-            ...itemRateMapDb.map((r) => r.name),
+            ...netsuiteDirDb.map((r) => r.name),
+            ...[...netsuiteItemMapDb, ...itemRateMapDb].filter((r) => r.netsuiteItemId).map((r) => r.name),
           ],
         ),
         rateTypes: merge(
@@ -644,7 +646,13 @@ export class LookupsService {
             ...netsuiteItemMapDb.map((r) => r.netsuiteItemId),
             ...itemRateMapDb.map((r) => r.netsuiteItemId),
           ],
-        ),
+        ).map((o) => {
+          // "404 · ROUND TRIP MILEAGE": the id alone means nothing to a user; the name comes from the NetSuite item directory.
+          const name =
+            netsuiteDirDb.find((r) => r.netsuiteItemId === o.value)?.name ??
+            [...netsuiteItemMapDb, ...itemRateMapDb].find((r) => r.netsuiteItemId === o.value)?.name;
+          return name ? { value: o.value, label: `${o.value} · ${name}` } : o;
+        }),
         industries: merge(
           base.industries,
           industriesDb.map((r) => r.industry),
@@ -701,17 +709,19 @@ export class LookupsService {
           OR: [
             { name: containsCi(q.trim()) },
             { code: containsCi(q.trim()) },
+            { netsuiteId: containsCi(q.trim()) },
           ],
         }
       : { archivedAt: null };
     const items = await this.prisma.customer.findMany({
       where,
-      select: { id: true, name: true, code: true },
+      select: { id: true, name: true, code: true, netsuiteId: true },
       orderBy: { name: 'asc' },
       // shortcut: pickers load the whole list into a select; move them to search-as-you-type past a few thousand customers
       take: 5000,
     });
-    return { data: items };
+    // `code` is the Customer ID the list shows (NetSuite id, else our code), so pickers name customers the same way.
+    return { data: items.map(({ netsuiteId, ...c }) => ({ ...c, code: netsuiteId?.trim() || c.code })) };
   }
 
   async locations(q?: string, customerId?: string) {

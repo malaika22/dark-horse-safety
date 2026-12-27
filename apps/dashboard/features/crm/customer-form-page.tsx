@@ -52,6 +52,8 @@ const EMPTY_ADDRESS: AddressParts = {
 const DEFAULT_CLOCK_IN_RADIUS = "500 FT";
 /** Select value for an account owner with no user; never sent to the API. */
 const OWNER_NAME_REP = "__owner_name__";
+/** Select values for the other reps known only by name: "name:<rep name>" (sent as accountOwnerName). */
+const NAME_REP_PREFIX = "name:";
 
 const URL_RE =
   /^(https?:\/\/)?([\w-]+\.)+[\w-]{2,}(\/\S*)?$/i;
@@ -378,10 +380,11 @@ export function CustomerFormPage({
     let cancelled = false;
     (async () => {
       try {
-        const [lookups, reps, parents] = await Promise.all([
+        const [lookups, reps, parents, repNames] = await Promise.all([
           crmApi.lookups(),
           crmApi.lookupReps(),
           crmApi.listCustomers({ pageSize: 100, sort: "name", direction: "asc" }),
+          crmApi.lookupRepNames().catch(() => ({ data: [] as string[] })),
         ]);
         if (cancelled) return;
         const data = lookups.data;
@@ -416,15 +419,17 @@ export function CustomerFormPage({
             })),
           );
         }
-        setRepOptions(
-          reps.data.map((r) => ({
+        // Users, then the reps known only by name (most of the client's reps have no login).
+        setRepOptions([
+          ...reps.data.map((r) => ({
             value: r.id,
             label:
               [r.firstName, r.lastName].filter(Boolean).join(" ").trim() ||
               r.email ||
               r.id,
           })),
-        );
+          ...repNames.data.map((n) => ({ value: `${NAME_REP_PREFIX}${n}`, label: n })),
+        ]);
         setParentOptions(
           (parents.data.items ?? [])
             .filter((c) => c.id !== customerId)
@@ -568,7 +573,9 @@ export function CustomerFormPage({
       name: name.trim(),
       legalEntityName: legalEntityName.trim() || undefined,
       status,
-      assignedRepId: assignedRep && assignedRep !== OWNER_NAME_REP ? assignedRep : undefined,
+      assignedRepId:
+        assignedRep && assignedRep !== OWNER_NAME_REP && !assignedRep.startsWith(NAME_REP_PREFIX) ? assignedRep : undefined,
+      accountOwnerName: assignedRep.startsWith(NAME_REP_PREFIX) ? assignedRep.slice(NAME_REP_PREFIX.length) : undefined,
       industry: industry || undefined,
       website: normalizeWebsite(website),
       // "" on an edit clears the email.
@@ -956,8 +963,14 @@ export function CustomerFormPage({
                   }}
                   options={
                     ownerName
-                      ? [{ value: OWNER_NAME_REP, label: ownerName }, ...repOptions]
-                      : repOptions
+                      ? [
+                          { value: OWNER_NAME_REP, label: ownerName },
+                          ...repOptions.filter((o) => o.value !== `${NAME_REP_PREFIX}${ownerName}`),
+                        ]
+                      : isEdit
+                        ? repOptions
+                        // A new customer needs a user rep (the API requires one).
+                        : repOptions.filter((o) => !o.value.startsWith(NAME_REP_PREFIX))
                   }
                   placeholder="Select rep"
                   error={errors.assignedRepId}

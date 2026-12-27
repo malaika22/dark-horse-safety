@@ -14,18 +14,25 @@ describe('customer rep filter', () => {
     },
   );
 
-  it('filters a rep name on accountOwnerName for customers with no user, and "unassigned" on neither', () => {
-    const where = (q: Partial<CustomerListQueryDto>) =>
-      (service({}) as unknown as { where(q: CustomerListQueryDto): { AND: unknown[] } }).where(q as CustomerListQueryDto).AND;
-    expect(where({ assignedRepId: 'STEVEN' })).toContainEqual({
+  it('filters a rep name on accountOwnerName for customers with no user, and "unassigned" on neither', async () => {
+    const where = async (q: Partial<CustomerListQueryDto>) =>
+      (await (service({}) as unknown as { where(q: CustomerListQueryDto): Promise<{ AND: unknown[] }> }).where(q as CustomerListQueryDto)).AND;
+    expect(await where({ assignedRepId: 'STEVEN' })).toContainEqual({
       OR: [{ assignedRepId: 'STEVEN' }, { assignedRepId: null, accountOwnerName: { equals: 'STEVEN', mode: 'insensitive' } }],
     });
-    expect(where({ assignedRepId: 'unassigned' })).toContainEqual({ assignedRepId: null, accountOwnerName: null });
+    expect(await where({ assignedRepId: 'unassigned' })).toContainEqual({ assignedRepId: null, accountOwnerName: null });
   });
 
-  it('"Req. forms" filters on form rules, not customer requirements', () => {
-    const where = (service({}) as unknown as { where(q: object): { AND: unknown[] } }).where({ hasFormRules: 'yes' }).AND;
-    expect(where).toContainEqual({ formRules: { some: { archivedAt: null } } });
+  it('"Req. forms" filters on form rules, not customer requirements', async () => {
+    const { AND } = await (service({}) as unknown as { where(q: object): Promise<{ AND: unknown[] }> }).where({ hasFormRules: 'yes' });
+    expect(AND).toContainEqual({ formRules: { some: { archivedAt: null } } });
+  });
+
+  it('a phone typed as shown matches by digits', async () => {
+    const queryRaw = jest.fn(async () => [{ id: 'c9' }]);
+    const { AND } = await (service({ $queryRaw: queryRaw }) as unknown as { where(q: object): Promise<{ AND: unknown[] }> }).where({ q: '(432) 563' });
+    expect(queryRaw).toHaveBeenCalled();
+    expect(JSON.stringify(AND)).toContain('{"id":{"in":["c9"]}}');
   });
 });
 

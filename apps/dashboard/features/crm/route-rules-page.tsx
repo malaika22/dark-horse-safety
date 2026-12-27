@@ -22,6 +22,7 @@ import {
 import { crmApi, downloadCsv, downloadPdf, downloadXlsx } from "@/lib/crm-api";
 import { kpiCellsFromApi } from "@/lib/crm-ui";
 import { useCrmLookups } from "@/lib/use-crm-lookups";
+import { withoutPlaceholderCustomer } from "./use-customer-options";
 import { useCrmSavedViews } from "@/lib/use-crm-saved-views";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
@@ -752,6 +753,7 @@ export function RouteRulesPage() {
       name: r.name,
       detail: r.detail,
       meta: `${r.sitesCount} sites`,
+      customerId: r.customerId,
       gpsTone: r.gpsRequired
         ? ("required" as const)
         : ("optional" as const),
@@ -814,6 +816,7 @@ export function RouteRulesPage() {
       detail: r.detail,
       meta: r.overrides,
       locationId: r.locationId,
+      customerId: r.customerId,
       gpsTone: /not required/i.test(r.gpsLabel)
         ? ("not_required" as const)
         : r.gpsRequired
@@ -1158,6 +1161,7 @@ export function RouteRulesPage() {
     onViewGpsFlags: (id, label) => void handleViewGpsFlags(id, label),
     onResetInherited: (id) => void handleResetInherited(id),
     onDelete: (id) => void handleDeleteRule(id),
+    onOpen: (href) => router.push(href),
   };
 
   const geofenceFields = React.useMemo(
@@ -1380,7 +1384,7 @@ export function RouteRulesPage() {
             setDraftFilters(DEFAULT_FILTERS);
             setAppliedFilters(DEFAULT_FILTERS);
           }}
-          customerOptions={customers}
+          customerOptions={withoutPlaceholderCustomer(customers)}
           siteOptions={filterSiteOptions}
         />
 

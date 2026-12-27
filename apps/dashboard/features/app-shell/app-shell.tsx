@@ -32,7 +32,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   {
     path: "/crm/pricing-rules/new",
-    breadcrumb: "Configuration / Pricing Rules / Add Pricing Rule",
+    breadcrumb: "CRM / Customer / Pricing Rules / Add Pricing Rule",
     pageTitle: null,
   },
   {
@@ -42,8 +42,8 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   {
     path: "/crm/route-rules/new",
-    breadcrumb: "CRM / Customer / Route / Ops Rules / Add Route Rule",
-    pageTitle: null,
+    breadcrumb: "CRM / Customer / Route & Ops Rules / Add Route Rule",
+    pageTitle: "Add Route Rule",
   },
   {
     path: "/crm/locations/new",
@@ -59,7 +59,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   {
     path: "/crm/pricing-rules",
-    breadcrumb: "Configuration / Pricing Rules",
+    breadcrumb: "CRM / Customer / Pricing Rules",
     pageTitle: "Pricing Rules",
   },
   {
@@ -69,7 +69,8 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   {
     path: "/crm/route-rules",
-    breadcrumb: "CRM / Customer / Route / Ops Rules",
+    // "&": the breadcrumb splits on every "/".
+    breadcrumb: "CRM / Customer / Route & Ops Rules",
     pageTitle: "Route / Ops Rules",
   },
   {
@@ -96,10 +97,10 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   { path: "/crm/accountability", breadcrumb: "CRM / Customer / Accountability", pageTitle: "Accountability" },
   {
     path: "/crm/quotes/new",
-    breadcrumb: "Sales / Quotes / Create Quote",
+    breadcrumb: "CRM / Customer / Quotes / Create Quote",
     pageTitle: null,
   },
-  { path: "/crm/quotes", breadcrumb: "Sales / Quotes", pageTitle: "Quotes" },
+  { path: "/crm/quotes", breadcrumb: "CRM / Customer / Quotes", pageTitle: "Quotes" },
   {
     path: "/crm/sales/new",
     breadcrumb: "Sales / Sales Activity / Log Activity",
@@ -434,7 +435,7 @@ function headerMetaForPath(pathname: string): HeaderMeta {
     return { breadcrumb: "Accounts / Locations / Wells / Edit Location", pageTitle: null };
   }
   if (/^\/crm\/pricing-rules\/[^/]+\/edit$/.test(pathname)) {
-    return { breadcrumb: "Configuration / Pricing Rules / Edit Pricing Rule", pageTitle: null };
+    return { breadcrumb: "CRM / Customer / Pricing Rules / Edit Pricing Rule", pageTitle: null };
   }
   if (/^\/crm\/requirements\/[^/]+\/edit$/.test(pathname)) {
     return {
@@ -447,12 +448,12 @@ function headerMetaForPath(pathname: string): HeaderMeta {
   }
   if (/^\/crm\/route-rules\/[^/]+\/edit$/.test(pathname)) {
     return {
-      breadcrumb: "CRM / Customer / Route / Ops Rules / Edit Route Rule",
-      pageTitle: null,
+      breadcrumb: "CRM / Customer / Route & Ops Rules / Edit Route Rule",
+      pageTitle: "Edit Route Rule",
     };
   }
   if (/^\/crm\/quotes\/[^/]+\/edit$/.test(pathname)) {
-    return { breadcrumb: "Sales / Quotes / Edit Quote", pageTitle: null };
+    return { breadcrumb: "CRM / Customer / Quotes / Edit Quote", pageTitle: null };
   }
   if (/^\/crm\/sales\/[^/]+\/edit$/.test(pathname)) {
     return { breadcrumb: "Sales / Sales Activity / Edit Activity", pageTitle: null };
@@ -495,10 +496,10 @@ function headerMetaForPath(pathname: string): HeaderMeta {
     return { breadcrumb: "CRM / Customer / EOD Reports / Detail", pageTitle: null };
   }
   if (/^\/crm\/quotes\/[^/]+\/preview$/.test(pathname)) {
-    return { breadcrumb: "Sales / Quotes / Preview", pageTitle: null };
+    return { breadcrumb: "CRM / Customer / Quotes / Preview", pageTitle: null };
   }
   if (/^\/crm\/quotes\/[^/]+$/.test(pathname) && pathname !== "/crm/quotes/new") {
-    return { breadcrumb: "Sales / Quotes / Detail", pageTitle: null };
+    return { breadcrumb: "CRM / Customer / Quotes / Detail", pageTitle: null };
   }
   if (/^\/crm\/sales\/[^/]+$/.test(pathname) && pathname !== "/crm/sales/new") {
     return { breadcrumb: "Sales / Sales Activity / Detail", pageTitle: null };

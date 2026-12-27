@@ -39,13 +39,8 @@ export class MobileFormsService {
         const names = await this.link.requiredFormNames(wo.id, wo.customerId);
         for (const name of names) required.add(name.toLowerCase());
       }
-    } else {
-      const rules = await this.prisma.formRule.findMany({ where: { status: 'ACTIVE', required: true } });
-      for (const rule of rules) {
-        const scope = `${rule.appliesTo ?? ''} ${rule.jobType ?? ''}`.trim().toUpperCase();
-        if (!scope || scope.includes('ALL')) required.add(rule.formTemplate.toLowerCase());
-      }
     }
+    // Without a work order there is no customer, and every form rule belongs to one customer: nothing is required.
     const isReq = (f: { title: string; code: string }) => {
       const title = f.title.toLowerCase();
       const code = f.code.toLowerCase();

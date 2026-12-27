@@ -75,12 +75,11 @@ export class PricingRulesService {
       and.push({ rateType: { equals: query.rateType, mode: 'insensitive' } });
     const status = parseCrmRecordStatus(query.status);
     if (status) and.push({ status });
-    if (query.effectiveFrom || query.effectiveTo) {
-      const range: Prisma.DateTimeFilter = {};
-      if (query.effectiveFrom) range.gte = new Date(query.effectiveFrom);
-      if (query.effectiveTo) range.lte = new Date(query.effectiveTo);
-      and.push({ effectiveFrom: range });
-    }
+    // Rules in effect at some point in the range; a rule with no start or end date is open on that side.
+    if (query.effectiveTo)
+      and.push({ OR: [{ effectiveFrom: null }, { effectiveFrom: { lte: new Date(query.effectiveTo) } }] });
+    if (query.effectiveFrom)
+      and.push({ OR: [{ effectiveTo: null }, { effectiveTo: { gte: new Date(query.effectiveFrom) } }] });
     if (query.q?.trim()) {
       const q = query.q.trim();
       and.push({

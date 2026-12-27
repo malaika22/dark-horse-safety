@@ -25,7 +25,8 @@ import {
   CrmTabLoadingState,
 } from "@/features/crm/crm-states";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { formatYardDate, yardTodayYmd, yardYmd } from "@/lib/yard-time";
+import { formatYardDate, formatYardDateTime, yardTodayYmd, yardYmd } from "@/lib/yard-time";
+import { useUrlSearch } from "@/lib/use-url-search";
 import {
   useSetHeaderActions,
   useSetHeaderBreadcrumb,
@@ -272,7 +273,10 @@ function SiteLocationMap({
 export function LocationDetailPage({ locationId }: { locationId: string }) {
   const router = useRouter();
   const { user } = useSession();
-  const [tab, setTab] = React.useState<DetailTab>("overview");
+  // The open tab sits in the URL (?tab=work-orders), so refresh and Back keep it.
+  const [tabParam, setTabParam] = useUrlSearch("tab");
+  const tab: DetailTab = CONTACT_DETAIL_TABS.find((t) => t.id === tabParam)?.id ?? "overview";
+  const setTab = (next: DetailTab) => setTabParam(next === "overview" ? "" : next);
   const [location, setLocation] = React.useState<CrmLocation | null>(null);
   const [routeRule, setRouteRule] = React.useState<CrmRouteRule | null>(null);
   const [ruleSource, setRuleSource] = React.useState<
@@ -299,7 +303,8 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
   const [titleMenuOpen, setTitleMenuOpen] = React.useState(false);
   const titleMenuRef = React.useRef<HTMLButtonElement>(null);
 
-  useSetHeaderBreadcrumb("CRM / Locations / Wells");
+  // Same root as the list (Accounts / Locations / Wells).
+  useSetHeaderBreadcrumb(location?.name ? `Accounts / Locations / Wells / ${location.name}` : "Accounts / Locations / Wells / Detail");
   useSetHeaderActions(null, [locationId]);
 
   React.useEffect(() => {
@@ -539,15 +544,8 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
         author.trim().split(/\s+/).length >= 2
           ? `${author.trim().split(/\s+/)[0]![0]}. ${author.trim().split(/\s+/).slice(-1)[0]}`
           : author;
-      const stamp = new Date()
-        .toLocaleString("en-US", {
-          month: "short",
-          day: "numeric",
-          year: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
-        })
-        .toUpperCase();
+      // Yard (Texas) time, whatever the viewer's zone.
+      const stamp = formatYardDateTime(new Date().toISOString()).toUpperCase();
       const entry = `${noteDraft.trim()}\n— ${short.toUpperCase()} · ${stamp}`;
       const nextNotes = location.accessNotes?.trim()
         ? `${location.accessNotes.trim()}\n\n${entry}`
@@ -778,7 +776,11 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
                     />
                     <DetailPair
                       label="Last Visited"
-                      value={formatFullDate(lastVisited)}
+                      value={
+                        lastVisited || !location.clientLastJobDate
+                          ? formatFullDate(lastVisited)
+                          : `${formatFullDate(`${location.clientLastJobDate}T00:00:00.000Z`)} (client job, no work order)`
+                      }
                     />
                     <DetailPair
                       label="Open Jobs"

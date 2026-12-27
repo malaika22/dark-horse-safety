@@ -29,8 +29,8 @@ export class AccountabilityController {
   }
 
   @Get('weekly')
-  weekly(@Query('q') q?: string, @Query('sort') sort?: string) {
-    return this.service.weekly({ q, sort });
+  weekly(@Query('q') q?: string, @Query('sort') sort?: string, @Query('attention') attention?: string) {
+    return this.service.weekly({ q, sort, attention });
   }
 
   @Post('weekly')
@@ -44,8 +44,8 @@ export class AccountabilityController {
   }
 
   @Get('monthly')
-  monthly(@Query('q') q?: string, @Query('sort') sort?: string) {
-    return this.service.monthly({ q, sort });
+  monthly(@Query('q') q?: string, @Query('sort') sort?: string, @Query('attention') attention?: string) {
+    return this.service.monthly({ q, sort, attention });
   }
 
   @Post('monthly')

@@ -14,6 +14,14 @@ function toOption(c: { id: string; name: string; code?: string | null }) {
 }
 
 /**
+ * Rule screens leave out the "Unassigned customer" placeholder (code UNASSIGNED, made by load-handoff.cjs for jobs with
+ * no customer): a rule needs a real customer.
+ */
+export function withoutPlaceholderCustomer<T extends { label: string }>(options: T[]) {
+  return options.filter((o) => !o.label.endsWith(" (UNASSIGNED)"));
+}
+
+/**
  * Loads customer options for rule/entity forms.
  * Prefers lookup endpoint; falls back to customers list if lookup is empty.
  */

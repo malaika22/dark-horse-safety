@@ -188,17 +188,19 @@ export class RequirementsService {
       });
     }
 
-    const leadDays = query.renewalLeadDays ?? 30;
+    // Only compare what the user entered; a blank lead time or validity has nothing to check.
+    const leadDays = query.renewalLeadDays;
     const validityDays = this.validityPeriodDays(query.validityPeriod);
-    const validityLabel = this.validityPeriodLabel(query.validityPeriod);
-    const leadOk =
-      validityDays == null || leadDays < validityDays;
-    checksOnSave.push({
-      ok: leadOk,
-      message: leadOk
-        ? `Renewal lead time is shorter than the validity period (${leadDays} days < ${validityLabel} — OK).`
-        : `Renewal lead time (${leadDays} days) must be shorter than the validity period (${validityLabel}).`,
-    });
+    if (leadDays != null && validityDays != null) {
+      const validityLabel = this.validityPeriodLabel(query.validityPeriod);
+      const leadOk = leadDays < validityDays;
+      checksOnSave.push({
+        ok: leadOk,
+        message: leadOk
+          ? `Renewal lead time is shorter than the validity period (${leadDays} days < ${validityLabel} — OK).`
+          : `Renewal lead time (${leadDays} days) must be shorter than the validity period (${validityLabel}).`,
+      });
+    }
 
     if (query.customerId) {
       const customer = await this.prisma.customer.findUnique({
@@ -270,7 +272,7 @@ export class RequirementsService {
   }
 
   private validityPeriodLabel(period?: string | null): string {
-    const key = (period ?? 'ANNUALLY').toUpperCase();
+    const key = (period ?? '').toUpperCase();
     const labels: Record<string, string> = {
       ONE_TIME: 'One-time',
       ANNUALLY: 'Annually',
@@ -280,11 +282,11 @@ export class RequirementsService {
       ON_CERTIFICATE_EXPIRY: 'On Certificate Expiry',
       NEVER: 'Never',
     };
-    return labels[key] ?? period ?? 'Annually';
+    return labels[key] ?? period ?? 'Not set';
   }
 
   private validityPeriodDays(period?: string | null): number | null {
-    switch ((period ?? 'ANNUALLY').toUpperCase()) {
+    switch ((period ?? '').toUpperCase()) {
       case 'ONE_TIME':
       case 'NEVER':
       case 'ON_CERTIFICATE_EXPIRY':
@@ -298,7 +300,7 @@ export class RequirementsService {
       case 'EVERY_5_YEARS':
         return 1825;
       default:
-        return 365;
+        return null;
     }
   }
 

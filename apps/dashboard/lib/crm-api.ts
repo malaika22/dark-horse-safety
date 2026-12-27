@@ -609,10 +609,11 @@ export const crmApi = {
   // ── Accountability (EOD, weekly report, book club) ───────────────────────
   accountabilityOverview: (week?: string) =>
     api.get<ApiData<AccountabilityOverview>>(`/crm/accountability/overview${week ? `?week=${week}` : ""}`),
-  accountabilityWeekly: (params?: { q?: string; sort?: string }) =>
-    api.get<ApiData<{ items: WeeklyReportRow[]; attention: AccountabilityAttention[] }>>(`/crm/accountability/weekly${q(params)}`),
-  accountabilityMonthly: (params?: { q?: string; sort?: string }) =>
-    api.get<ApiData<{ items: BookClubRow[]; attention: AccountabilityAttention[] }>>(`/crm/accountability/monthly${q(params)}`),
+  // attention "0": leave out the missing/late list (not sent back), for a search or sort.
+  accountabilityWeekly: (params?: { q?: string; sort?: string; attention?: "0" }) =>
+    api.get<ApiData<{ items: WeeklyReportRow[]; attention?: AccountabilityAttention[] }>>(`/crm/accountability/weekly${q(params)}`),
+  accountabilityMonthly: (params?: { q?: string; sort?: string; attention?: "0" }) =>
+    api.get<ApiData<{ items: BookClubRow[]; attention?: AccountabilityAttention[] }>>(`/crm/accountability/monthly${q(params)}`),
   reviewWeeklyReport: (id: string, note?: string) => api.patch<ApiData<unknown>>(`/crm/accountability/weekly/${id}/review`, { note }),
   reviewBookClub: (id: string, note?: string) => api.patch<ApiData<unknown>>(`/crm/accountability/monthly/${id}/review`, { note }),
   remindReps: (body: { targets: Array<{ repId: string; kind: AccountabilityAttention["kind"]; label?: string }>; message?: string; viaEmail: boolean; viaPush: boolean }) =>
@@ -681,7 +682,8 @@ export const crmApi = {
         dueBackBy: string | null;
       }>
     >(`/crm/eod-reports/${id}/request-detail`, body),
-  acknowledgeEodReport: (id: string, body?: { by?: string; note?: string }) =>
+  /** Acknowledge (or approve) as the signed-in user; the API records who and when. */
+  acknowledgeEodReport: (id: string, body?: { note?: string; approve?: boolean }) =>
     api.post<ApiData<CrmEodReport>>(
       `/crm/eod-reports/${id}/acknowledge`,
       body ?? {},
@@ -1385,6 +1387,8 @@ export type CrmCustomerDetail = CrmCustomer & {
   autoFlagNoShow?: string | null;
   requiresPo?: boolean;
   defaultRequiredForms?: string | null;
+  /** Open work orders that are in progress (the rest of openJobs are scheduled / pending). */
+  openJobsInProgress?: number;
   contacts?: CrmContact[];
   locations?: CrmLocation[];
   pricingRules?: CrmPricingRule[];
@@ -1505,6 +1509,8 @@ export type CrmLocation = {
   createdAt: string;
   updatedAt?: string;
   lastVisitedAt?: string | null;
+  /** The client's last job date at the site (YYYY-MM-DD, locations seed), shown when no work order visited it. */
+  clientLastJobDate?: string | null;
   /** Detail only: previous / next site in the list's default order (customer, site name). */
   neighbors?: { prevId: string | null; nextId: string | null; position: number; total: number };
   workOrders?: {
@@ -1704,7 +1710,8 @@ export type CrmEodReport = {
   rep?: CrmUserRef | null;
   /** Handoff rep name when no app user is linked. */
   repName?: string | null;
-  activityLines?: { id: string; summary: string }[];
+  /** customerName: as typed on the client's form; customerId when exactly one active customer has that name. */
+  activityLines?: { id: string; summary: string; customerName?: string | null; customerId?: string | null }[];
   /** Detail only: the rest of the client's form (workday, miles, expenses, open WOs…), as label/value rows. */
   formDetails?: { label: string; value: string }[];
   createdAt: string;
@@ -2532,6 +2539,8 @@ export type CrmManagerSalesSummary = {
     quotes: number;
     pipeline: number;
     eodPct: number;
+    /** false: no targets are saved; the numbers are only defaults. */
+    set?: boolean;
   };
   teamAvg: {
     activities: number;
@@ -2567,6 +2576,8 @@ export type CrmRepDashboard = {
   latestData?: boolean;
   /** "team": the signed-in user has no rep data, so the KPI cards are team totals. */
   scope?: "rep" | "team";
+  /** ?rep= matched no user and no rep in the data. */
+  unknownRep?: boolean;
   me: { id: string; name: string };
   rank: number | null;
   kpis: {

@@ -289,17 +289,13 @@ export class SalesActivitiesService {
   async kpi() {
     const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     const startOfToday = yardDayStart(yardTodayYmd());
-    const fiveDaysAgo = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000);
     const weekBase = { archivedAt: null, activityAt: { gte: weekAgo } };
 
     const [thisWeek, calls, visits, meetings, followUps] = await Promise.all([
       this.prisma.salesActivity.count({ where: weekBase }),
       this.prisma.salesActivity.count({
-        where: {
-          archivedAt: null,
-          type: SalesActivityType.CALL,
-          activityAt: { gte: fiveDaysAgo },
-        },
+        // Same 7-day window as the other "this week" counts.
+        where: { ...weekBase, type: SalesActivityType.CALL },
       }),
       this.prisma.salesActivity.count({
         where: { ...weekBase, type: SalesActivityType.VISIT },
@@ -319,7 +315,6 @@ export class SalesActivitiesService {
 
   async summary() {
     const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    const fiveDaysAgo = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000);
     const now = new Date();
     const startOfToday = yardDayStart(yardTodayYmd());
     const weekBase = { archivedAt: null as null, activityAt: { gte: weekAgo } };
@@ -337,11 +332,8 @@ export class SalesActivitiesService {
     ] = await Promise.all([
       this.prisma.salesActivity.count({ where: weekBase }),
       this.prisma.salesActivity.count({
-        where: {
-          archivedAt: null,
-          type: SalesActivityType.CALL,
-          activityAt: { gte: fiveDaysAgo },
-        },
+        // Same 7-day window as the other "this week" counts.
+        where: { ...weekBase, type: SalesActivityType.CALL },
       }),
       this.prisma.salesActivity.count({
         where: { ...weekBase, type: SalesActivityType.VISIT },

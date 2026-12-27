@@ -261,7 +261,7 @@ export class AccountabilityService {
     };
   }
 
-  async weekly(query: { q?: string; sort?: string }) {
+  async weekly(query: { q?: string; sort?: string; attention?: string }) {
     const rows = await this.prisma.weeklyReport.findMany({
       include: { rep: { select: { id: true, firstName: true, lastName: true, email: true } } },
       orderBy: [{ weekEnding: query.sort === 'oldest' ? 'asc' : 'desc' }, { submittedAt: 'desc' }],
@@ -286,10 +286,10 @@ export class AccountabilityService {
         reviewNote: row.reviewNote,
       };
     });
-    return { data: { items: this.search(items, query.q, (row) => [row.rep, row.weekLabel, row.wins, row.nextFocus]), attention: await this.missing('WEEKLY') } };
+    return { data: { items: this.search(items, query.q, (row) => [row.rep, row.weekLabel, row.wins, row.nextFocus]), attention: await this.missing('WEEKLY', query.attention) } };
   }
 
-  async monthly(query: { q?: string; sort?: string }) {
+  async monthly(query: { q?: string; sort?: string; attention?: string }) {
     const rows = await this.prisma.bookClubSubmission.findMany({
       include: { rep: { select: { id: true, firstName: true, lastName: true, email: true } } },
       orderBy: [{ month: query.sort === 'oldest' ? 'asc' : 'desc' }, { submittedAt: 'desc' }],
@@ -343,11 +343,15 @@ export class AccountabilityService {
     }
     const dir = query.sort === 'oldest' ? 1 : -1;
     items.sort((a, b) => dir * (a.month.localeCompare(b.month) || a.submittedAt.getTime() - b.submittedAt.getTime()));
-    return { data: { items: this.search(items, query.q, (row) => [row.rep, row.monthLabel, row.book]), attention: await this.missing('MONTHLY') } };
+    return { data: { items: this.search(items, query.q, (row) => [row.rep, row.monthLabel, row.book]), attention: await this.missing('MONTHLY', query.attention) } };
   }
 
-  /** This period's missing or late reports of one kind, from the overview. */
-  private async missing(kind: 'WEEKLY' | 'MONTHLY') {
+  /**
+   * This period's missing or late reports of one kind, from the overview. `attention=0` leaves them out (undefined):
+   * a search or sort doesn't change them, and the overview is the slow part of these requests.
+   */
+  private async missing(kind: 'WEEKLY' | 'MONTHLY', attention?: string) {
+    if (attention === '0') return undefined;
     const { data } = await this.overview();
     return data.attention.filter((item) => item.kind === kind);
   }

@@ -49,6 +49,8 @@ export interface DashboardFiltersDrawerProps {
   statusOptions?: { value: string; label: string }[];
   msaOptions?: { value: string; label: string }[];
   repOptions?: { value: string; label: string }[];
+  /** Leave out the free-text Field and Type boxes (for lists whose records have neither). Default false. */
+  hideTextFilters?: boolean;
 }
 
 /** Generalized CRM filters drawer matching Figma Filters panel. */
@@ -62,6 +64,7 @@ export function DashboardFiltersDrawer({
   statusOptions = [],
   msaOptions = [],
   repOptions = [],
+  hideTextFilters = false,
 }: DashboardFiltersDrawerProps) {
   function patch(partial: Partial<DashboardListFiltersState>) {
     onChange({ ...value, ...partial });
@@ -94,22 +97,26 @@ export function DashboardFiltersDrawer({
       }
     >
       <div className="space-y-5">
-        <FilterRow label="Field">
-          <input
-            value={value.field}
-            onChange={(e) => patch({ field: e.target.value })}
-            className={filterControlClass}
-            placeholder=""
-          />
-        </FilterRow>
-        <FilterRow label="Type">
-          <input
-            value={value.type}
-            onChange={(e) => patch({ type: e.target.value })}
-            className={filterControlClass}
-            placeholder=""
-          />
-        </FilterRow>
+        {hideTextFilters ? null : (
+          <>
+            <FilterRow label="Field">
+              <input
+                value={value.field}
+                onChange={(e) => patch({ field: e.target.value })}
+                className={filterControlClass}
+                placeholder=""
+              />
+            </FilterRow>
+            <FilterRow label="Type">
+              <input
+                value={value.type}
+                onChange={(e) => patch({ type: e.target.value })}
+                className={filterControlClass}
+                placeholder=""
+              />
+            </FilterRow>
+          </>
+        )}
         <FilterRow label="Status">
           <FilterSelect
             value={value.status}

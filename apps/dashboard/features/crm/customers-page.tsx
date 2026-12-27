@@ -44,13 +44,40 @@ import {
   CUSTOMERS_SORT_OPTIONS,
 } from "./crm-constants";
 import type { CustomerRow } from "./crm-types";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 
 const CUSTOMERS_DEFAULT_FILTERS: DashboardListFiltersState = {
   ...DEFAULT_LIST_FILTERS,
 };
 
 type Opts = { value: string; label: string }[];
+
+/** Filters, sort and page as they sit in the URL. ?rep= is also what the CRM dashboard's "View all" sends. */
+const URL_DEFAULTS = {
+  status: "", rep: "", field: "", type: "", msa: "", openJobs: "",
+  pricing: "any", reqForms: "any", routeRules: "any",
+  sort: "name", dir: "asc", page: "1", pageSize: "25",
+};
+type CustomerUrlState = typeof URL_DEFAULTS;
+
+const radio = (v: string) => (v === "yes" || v === "no" ? v : "any");
+
+function filtersFromUrl(u: CustomerUrlState): DashboardListFiltersState {
+  return {
+    ...CUSTOMERS_DEFAULT_FILTERS,
+    status: u.status, assignedReps: u.rep, field: u.field, type: u.type, msaStatus: u.msa,
+    hasOpenJobs: u.openJobs === "true",
+    pricing: radio(u.pricing), reqForms: radio(u.reqForms), routeRules: radio(u.routeRules),
+  };
+}
+
+function filtersToUrl(f: DashboardListFiltersState): Partial<CustomerUrlState> {
+  return {
+    status: f.status, rep: f.assignedReps, field: f.field.trim(), type: f.type.trim(), msa: f.msaStatus,
+    openJobs: f.hasOpenJobs ? "true" : "",
+    pricing: f.pricing, reqForms: f.reqForms, routeRules: f.routeRules, page: "1",
+  };
+}
 
 /** What removing each chip resets. */
 const CHIP_RESET: Record<string, Partial<DashboardListFiltersState>> = {
@@ -105,17 +132,22 @@ export function CustomersPage() {
   const { askConfirm, askPick, dialogs } = useCrmDialogs();
   const [query, setQuery] = useUrlSearch();
   const [filtersOpen, setFiltersOpen] = React.useState(false);
+  // Filters, sort and page live in the URL, so refresh, Back and shared links keep them.
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
+  const urlReady = useUrlReady();
+  useRememberListUrl();
+  const appliedFilters = React.useMemo(() => filtersFromUrl(url), [url]);
+  const setAppliedFilters = (f: DashboardListFiltersState) => setUrl(filtersToUrl(f));
   const [draftFilters, setDraftFilters] =
-    React.useState<DashboardListFiltersState>(CUSTOMERS_DEFAULT_FILTERS);
-  const [appliedFilters, setAppliedFilters] =
-    React.useState<DashboardListFiltersState>(CUSTOMERS_DEFAULT_FILTERS);
-  const [chips, setChips] = React.useState<{ id: string; label: string }[]>([]);
-  const [filtersApplied, setFiltersApplied] = React.useState(false);
-  const [sortField, setSortField] = React.useState("name");
-  const [sortDirection, setSortDirection] =
-    React.useState<DashboardSortDirection>("asc");
-  const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(25);
+    React.useState<DashboardListFiltersState>(appliedFilters);
+  const sortField = url.sort;
+  const sortDirection: DashboardSortDirection = url.dir === "desc" ? "desc" : "asc";
+  const setSortField = (sort: string) => setUrl({ sort, page: "1" });
+  const setSortDirection = (dir: DashboardSortDirection) => setUrl({ dir, page: "1" });
+  const page = Math.max(1, Number(url.page) || 1);
+  const pageSize = Number(url.pageSize) || 25;
+  const setPage = (p: number) => setUrl({ page: String(p) });
+  const setPageSize = (size: number) => setUrl({ pageSize: String(size), page: "1" });
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
   const [savedViewsOpen, setSavedViewsOpen] = React.useState(false);
   const [saveNewViewOpen, setSaveNewViewOpen] = React.useState(false);
@@ -136,9 +168,10 @@ export function CustomersPage() {
     [repFilters],
   );
   const chipOpts = { statuses: statusOptions, msa: msaOptions, reps: repOptions };
+  const chips = chipsFromFilters(appliedFilters, chipOpts);
+  const filtersApplied = chips.length > 0;
 
   const extraParams = React.useMemo(() => {
-    if (!filtersApplied) return undefined;
     const f = appliedFilters;
     const params: Record<string, string | boolean | undefined> = {};
     if (f.status) params.status = f.status;
@@ -151,7 +184,7 @@ export function CustomersPage() {
     if (f.reqForms !== "any") params.hasFormRules = f.reqForms;
     if (f.routeRules !== "any") params.hasRouteRules = f.routeRules;
     return Object.keys(params).length ? params : undefined;
-  }, [appliedFilters, filtersApplied]);
+  }, [appliedFilters]);
 
   const { rows, total, kpiData, loading, initialLoading, error, reload } = useCrmList({
     list: (p) => crmApi.listCustomers(p),
@@ -163,6 +196,7 @@ export function CustomersPage() {
     sort: sortField,
     direction: sortDirection,
     extraParams,
+    enabled: urlReady,
   });
 
   const kpiCells = React.useMemo(
@@ -173,8 +207,6 @@ export function CustomersPage() {
   const bulkOpen = selectedIds.length > 0;
 
   function clearListFilters() {
-    setChips([]);
-    setFiltersApplied(false);
     setAppliedFilters(CUSTOMERS_DEFAULT_FILTERS);
     setDraftFilters(CUSTOMERS_DEFAULT_FILTERS);
   }
@@ -182,27 +214,12 @@ export function CustomersPage() {
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const safePage = Math.min(page, pageCount);
 
-  React.useEffect(() => {
-    setPage(1);
-  }, [query, appliedFilters, sortField, sortDirection, pageSize]);
-
-  // The CRM dashboard's "View all" links here with ?rep=<user id or rep name>.
-  const [repParam] = useUrlSearch("rep");
-  const repApplied = React.useRef(false);
-  React.useEffect(() => {
-    if (!repParam || repApplied.current) return;
-    repApplied.current = true;
-    applySavedViewPayload({ filters: { assignedReps: repParam }, filtersApplied: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [repParam]);
-
   function currentViewPayload() {
     return {
       filters: appliedFilters,
       sortField,
       sortDirection,
       query,
-      filtersApplied,
     };
   }
 
@@ -213,22 +230,15 @@ export function CustomersPage() {
       sortField?: string;
       sortDirection?: DashboardSortDirection;
       query?: string;
-      filtersApplied?: boolean;
     };
-    if (p.filters) {
-      const nextFilters = { ...CUSTOMERS_DEFAULT_FILTERS, ...p.filters };
-      const nextChips = chipsFromFilters(nextFilters, chipOpts);
-      setAppliedFilters(nextFilters);
-      setDraftFilters(nextFilters);
-      setChips(nextChips);
-      setFiltersApplied(
-        p.filtersApplied ?? nextChips.length > 0,
-      );
-    }
-    if (typeof p.sortField === "string") setSortField(p.sortField);
-    if (p.sortDirection === "asc" || p.sortDirection === "desc") {
-      setSortDirection(p.sortDirection);
-    }
+    const nextFilters = { ...CUSTOMERS_DEFAULT_FILTERS, ...p.filters };
+    setUrl({
+      ...(p.filters ? filtersToUrl(nextFilters) : {}),
+      ...(typeof p.sortField === "string" ? { sort: p.sortField } : {}),
+      ...(p.sortDirection === "asc" || p.sortDirection === "desc" ? { dir: p.sortDirection } : {}),
+      page: "1",
+    });
+    if (p.filters) setDraftFilters(nextFilters);
     if (typeof p.query === "string") setQuery(p.query);
   }
 
@@ -612,7 +622,10 @@ export function CustomersPage() {
             <DashboardSearchInput
               placeholder="Search customers"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                if (page !== 1) setPage(1);
+              }}
             />
           }
           filters={
@@ -659,6 +672,8 @@ export function CustomersPage() {
                 options={CUSTOMERS_SORT_OPTIONS}
                 field={sortField}
                 direction={sortDirection}
+                // "Created (A-Z)" reads wrong; dates and ids say Ascending / Descending.
+                directionFormat={sortField === "name" ? "alpha" : "long"}
                 onFieldChange={setSortField}
                 onDirectionChange={setSortDirection}
               />
@@ -670,11 +685,8 @@ export function CustomersPage() {
                 chips={chips}
                 onRemove={(id) => {
                   const next = { ...appliedFilters, ...CHIP_RESET[id] };
-                  const nextChips = chipsFromFilters(next, chipOpts);
                   setAppliedFilters(next);
                   setDraftFilters(next);
-                  setChips(nextChips);
-                  setFiltersApplied(nextChips.length > 0);
                 }}
                 onClearAll={() => {
                   clearListFilters();
@@ -701,38 +713,37 @@ export function CustomersPage() {
           />
         }
         selectable
+        getRowLabel={(row) => row.name}
         selectedIds={selectedIds}
         onSelectedIdsChange={setSelectedIds}
         onRowClick={(row) => router.push(`/crm/accounts/${row.id}`)} rowHref={(row) => `/crm/accounts/${row.id}`}
       />
 
-      <DashboardPagination
-        page={safePage}
-        pageSize={pageSize}
-        total={total}
-        onPageChange={setPage}
-        onPageSizeChange={setPageSize}
-      />
+      {total > 0 ? (
+        <DashboardPagination
+          page={safePage}
+          pageSize={pageSize}
+          total={total}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+        />
+      ) : null}
 
       <DashboardFiltersDrawer
         open={filtersOpen}
         onClose={() => setFiltersOpen(false)}
         value={draftFilters}
         onChange={setDraftFilters}
-        onApply={() => {
-          setAppliedFilters(draftFilters);
-          setChips(chipsFromFilters(draftFilters, chipOpts));
-          setFiltersApplied(true);
-        }}
+        onApply={() => setAppliedFilters(draftFilters)}
         onClearAll={() => {
           setDraftFilters(CUSTOMERS_DEFAULT_FILTERS);
           setAppliedFilters(CUSTOMERS_DEFAULT_FILTERS);
-          setChips([]);
-          setFiltersApplied(false);
         }}
         statusOptions={statusOptions}
         msaOptions={msaOptions}
         repOptions={repOptions}
+        // No client customer has an industry or type, so those boxes could only return nothing.
+        hideTextFilters
       />
 
       <DashboardSaveViewsModal
@@ -744,6 +755,7 @@ export function CustomersPage() {
           setActiveViewId(viewId);
           const view = savedViews.find((v) => v.id === viewId);
           if (view?.payload != null) applySavedViewPayload(view.payload);
+          setSavedViewsOpen(false);
         }}
         onSaveNewView={() => setSaveNewViewOpen(true)}
         onViewAction={(viewId, action) => {

@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { CrmRecordStatus, Prisma } from '@prisma/client';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { CodeGeneratorService } from '../../common/services/code-generator.service';
 import {
   ExportService,
@@ -36,6 +36,35 @@ const GPS_SET: Prisma.LocationWhereInput = {
   longitude: { not: null },
   OR: [{ gpsStatus: null }, { NOT: { OR: GPS_STATUS_MISSING } }],
 };
+
+type ClientSiteRow = { location_name?: string | null; customer_name?: string | null; last_job_date?: string | null };
+
+const siteSlug = (value: string) => createHash('sha1').update(value.toLowerCase()).digest('hex').slice(0, 12);
+
+/**
+ * The client's last job date (YYYY-MM-DD) per location code, from the locations seed (HandoffRecord "location", in
+ * seed order). Codes as the handoff loader made them: LOC-<name key>, or LOC-<name key>|<customer> for a site the
+ * people-places step split off another customer's site (`splitCodes`, the ones that exist).
+ */
+export function clientLastJobByCode(rows: ClientSiteRow[], splitCodes: Set<string>) {
+  const out = new Map<string, string>();
+  for (const row of rows) {
+    const codes = siteCodes(row);
+    const day = /^\d{4}-\d{2}-\d{2}/.exec(String(row.last_job_date ?? ''))?.[0];
+    if (!codes || !day) continue;
+    const code = splitCodes.has(codes.split) ? codes.split : codes.code;
+    if (!out.has(code) || out.get(code)! < day) out.set(code, day);
+  }
+  return out;
+}
+
+/** A seed row's site code (load-handoff.cjs locKey) and the code it gets if split off (v8-steps/people-places.cjs). */
+export function siteCodes(row: ClientSiteRow) {
+  const compact = String(row.location_name ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  if (!compact) return null;
+  const key = /^rig\d+$/.test(compact) ? `${compact}|${String(row.customer_name ?? '').toLowerCase()}` : compact;
+  return { code: `LOC-${siteSlug(key)}`, split: `LOC-${siteSlug(`${key}|${String(row.customer_name ?? '').trim().toLowerCase()}`)}` };
+}
 
 const SORT_MAP: Record<string, string> = {
   name: 'name',
@@ -200,13 +229,35 @@ export class LocationsService {
         },
       }),
     ]);
-    const visits = await this.lastVisits(items.map((loc) => loc.id));
+    const [visits, clientJobs] = await Promise.all([this.lastVisits(items.map((loc) => loc.id)), this.clientLastJobs()]);
     const withOpenJobs = items.map(({ _count, ...loc }) => ({
       ...loc,
       openJobs: _count.workOrders,
       lastVisitedAt: visits.get(loc.id) ?? null,
+      clientLastJobDate: clientJobs.get(loc.code) ?? null,
     }));
     return { data: paginate(withOpenJobs, total, page, pageSize) };
+  }
+
+  private clientJobs?: Promise<Map<string, string>>;
+
+  /**
+   * The client's last job dates (seed last_job_date, from JSAs / permits as well as work orders), read once per process:
+   * the seed rows don't change after the startup load. 639 sites have them but no work order.
+   */
+  private clientLastJobs() {
+    this.clientJobs ??= (async () => {
+      const records = await this.prisma.handoffRecord.findMany({ where: { dataset: 'location' }, select: { recordKey: true, payload: true } });
+      const rows = records.sort((a, b) => Number(a.recordKey) - Number(b.recordKey)).map((r) => r.payload as ClientSiteRow);
+      // Which rows' sites were split off another customer's site: their split codes that exist.
+      const candidates = new Set(rows.map((row) => siteCodes(row)?.split).filter((c): c is string => Boolean(c)));
+      const existing = await this.prisma.location.findMany({ where: { code: { in: [...candidates] } }, select: { code: true } });
+      return clientLastJobByCode(rows, new Set(existing.map((l) => l.code)));
+    })().catch((err) => {
+      this.clientJobs = undefined;
+      throw err;
+    });
+    return this.clientJobs;
   }
 
   /** Latest past job date per location, from every work order (open or closed). */
@@ -351,11 +402,20 @@ export class LocationsService {
       });
     }
     const { _count, ...rest } = location;
-    const [visits, neighbors] = await Promise.all([
+    const [visits, neighbors, clientJobs] = await Promise.all([
       this.lastVisits([location.id]),
       this.neighbors(location.id, location.customer.name, location.name),
+      this.clientLastJobs(),
     ]);
-    return { data: { ...rest, openJobs: _count.workOrders, lastVisitedAt: visits.get(location.id) ?? null, neighbors } };
+    return {
+      data: {
+        ...rest,
+        openJobs: _count.workOrders,
+        lastVisitedAt: visits.get(location.id) ?? null,
+        clientLastJobDate: clientJobs.get(location.code) ?? null,
+        neighbors,
+      },
+    };
   }
 
   /**

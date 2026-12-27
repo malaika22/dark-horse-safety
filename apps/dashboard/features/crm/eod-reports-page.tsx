@@ -326,12 +326,13 @@ function EodFiltersDrawer({
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <SheetContent label="Filters" className="max-w-[360px]">
         <div className="flex shrink-0 items-center justify-between gap-3 border-b-[0.5px] border-[#27272A] px-5 py-4">
-          <h2 className="font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] md:text-[13px]">
+          {/* Screen readers get the sheet's own "Filters" title. */}
+          <p aria-hidden className="font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] md:text-[13px]">
             Filters
-          </h2>
+          </p>
           <button
             type="button"
-            aria-label="Close"
+            aria-label="Close filters"
             onClick={onClose}
             className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#E4E4E7] transition-colors hover:bg-[#27272A]"
           >
@@ -602,7 +603,9 @@ export function EodReportsPage() {
     };
   }, [attentionTick]);
 
-  const { lookups, repFilters: reps } = useCrmLookups({ includeLocations: false });
+  const { lookups, repFilters } = useCrmLookups({ includeLocations: false });
+  // "C. RUIZ", as the Rep column shows reps.
+  const reps = React.useMemo(() => repFilters.map((r) => ({ ...r, label: eodRepLabel(r.label) })), [repFilters]);
   const statusOptions = React.useMemo(
     () => lookupOptions(lookups, "eodStatuses"),
     [lookups],
@@ -800,7 +803,8 @@ export function EodReportsPage() {
 
   async function handleAcknowledge(id: string) {
     try {
-      await crmApi.acknowledgeEodReport(id, { by: "Manager" });
+      // The API records the signed-in user and the time.
+      await crmApi.acknowledgeEodReport(id);
       toastSuccess("Report acknowledged");
       reload();
       setAttentionTick((t) => t + 1);
@@ -901,11 +905,6 @@ export function EodReportsPage() {
             label: "Review Exceptions",
             onSelect: applyExceptionFilter,
           },
-          {
-            id: "views",
-            label: "Saved Views",
-            onSelect: () => setSavedViewsOpen(true),
-          },
         ]}
       />
     </div>,
@@ -917,7 +916,7 @@ export function EodReportsPage() {
       {
         id: "reportId",
         header: "Report ID",
-        className: "min-w-[200px]",
+        className: "min-w-[160px]",
         cell: (row) => (
           <DashboardTablePrimaryCell
             title={row.reportId}
@@ -953,7 +952,8 @@ export function EodReportsPage() {
       {
         id: "visits",
         header: "Visits",
-        className: "min-w-[70px] hidden lg:table-cell",
+        // Visits, Meetings, Quotes and Pipeline open up on wider screens so the table fits at about 1200 px.
+        className: "min-w-[70px] hidden xl:table-cell",
         cell: (row) => (
           <StackedCell title={row.visits} subtitle={row.visitsDetail} />
         ),
@@ -961,7 +961,7 @@ export function EodReportsPage() {
       {
         id: "meetings",
         header: "Meetings",
-        className: "min-w-[80px] hidden lg:table-cell",
+        className: "min-w-[80px] hidden 2xl:table-cell",
         cell: (row) =>
           row.meetingsMissing ? (
             <span className="text-[#71717B]">Missing</span>
@@ -972,13 +972,13 @@ export function EodReportsPage() {
       {
         id: "quotes",
         header: "Quotes",
-        className: "min-w-[80px] hidden xl:table-cell",
+        className: "min-w-[80px] hidden 2xl:table-cell",
         cell: (row) => row.quotesLabel,
       },
       {
         id: "pipeline",
         header: "Pipeline",
-        className: "min-w-[72px] hidden xl:table-cell",
+        className: "min-w-[72px] hidden 2xl:table-cell",
         cell: (row) => row.pipelineLabel,
       },
       {
@@ -1031,7 +1031,8 @@ export function EodReportsPage() {
                 label: "View Reps Activities That Day",
                 onSelect: () => router.push(repDayActivitiesHref(row.repId, row.reportDay)),
               },
-              {
+              // A reminder is for a report not in yet; acknowledging is once.
+              ...(row.status.label !== "Missing" ? [] : [{
                 id: "reminder",
                 label: "Send Reminder",
                 onSelect: () => {
@@ -1060,12 +1061,12 @@ export function EodReportsPage() {
                   });
                   setSendReminderOpen(true);
                 },
-              },
-              {
+              }]),
+              ...(row.reviewed.state === "reviewed" ? [] : [{
                 id: "ack",
                 label: "Acknowledge",
                 onSelect: () => void handleAcknowledge(row.id),
-              },
+              }]),
               {
                 id: "contact",
                 label: "Contact Rep",
@@ -1187,6 +1188,9 @@ export function EodReportsPage() {
           }
           actions={
             <>
+              <DashboardToolbarButton onClick={() => setSavedViewsOpen(true)}>
+                Saved Views
+              </DashboardToolbarButton>
               <DashboardSortMenu
                 options={EOD_SORT_OPTIONS}
                 field={sortField}
@@ -1262,6 +1266,7 @@ export function EodReportsPage() {
           />
         }
         selectable
+        getRowLabel={(row) => row.reportId}
         selectedIds={selectedIds}
         onSelectedIdsChange={setSelectedIds}
         onRowClick={(row) => router.push(`/crm/eod-reports/${row.id}`)} rowHref={(row) => `/crm/eod-reports/${row.id}`}

@@ -8,6 +8,7 @@ import {
   cn,
 } from "@dark-horse-safety/ui";
 import { useCrmLookups, lookupOptions } from "@/lib/use-crm-lookups";
+import { addDaysYmd, yardDateTimeToIso, yardTodayYmd } from "@/lib/yard-time";
 
 function CloseTextBtn({ onClick, label = "Cancel" }: { onClick: () => void; label?: string }) {
   return (
@@ -238,24 +239,13 @@ export type RequestDetailPayload = {
 const MISSING_OPTIONS_FALLBACK: { id: string; label: string }[] = [];
 const DUE_OPTIONS_FALLBACK: { value: string; label: string }[] = [];
 
+/** The preset's due moment in yard (Texas) time, whatever the browser's zone. */
 function dueIso(key: string) {
-  const d = new Date();
-  if (key === "tomorrow-9") {
-    d.setDate(d.getDate() + 1);
-    d.setHours(9, 0, 0, 0);
-  } else if (key === "tomorrow-17") {
-    d.setDate(d.getDate() + 1);
-    d.setHours(17, 0, 0, 0);
-  } else if (key === "in-2-days") {
-    d.setDate(d.getDate() + 2);
-    d.setHours(9, 0, 0, 0);
-  } else {
-    const day = d.getDay();
-    const toFri = (5 - day + 7) % 7 || 7;
-    d.setDate(d.getDate() + toFri);
-    d.setHours(17, 0, 0, 0);
-  }
-  return d.toISOString();
+  const today = yardTodayYmd();
+  const toFriday = (5 - new Date(`${today}T12:00:00Z`).getUTCDay() + 7) % 7 || 7;
+  const [days, time]: [number, string] =
+    key === "tomorrow-9" ? [1, "09:00"] : key === "tomorrow-17" ? [1, "17:00"] : key === "in-2-days" ? [2, "09:00"] : [toFriday, "17:00"];
+  return yardDateTimeToIso(`${addDaysYmd(today, days)}T${time}`);
 }
 
 export function EodRequestDetailModal({

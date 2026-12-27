@@ -15,7 +15,7 @@ import { toIsoDate } from "@/lib/crm-ui";
 import { useCrmLookups, lookupOptions } from "@/lib/use-crm-lookups";
 import { toastApiError, toastSuccess, toastValidationError } from "@/lib/toast";
 import { CrmFormPageShell } from "./crm-form-page-shell";
-import { useCustomerOptions } from "./use-customer-options";
+import { useCustomerOptions, withoutPlaceholderCustomer } from "./use-customer-options";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 function asRoles(value: unknown): string[] {
@@ -48,6 +48,7 @@ function BlueToggle({
         type="button"
         role="switch"
         aria-checked={checked}
+        aria-label={label}
         disabled={disabled}
         onClick={() => onCheckedChange(!checked)}
         className={cn(
@@ -374,7 +375,7 @@ export function FormRuleFormPage({
                   label="Customer *"
                   value={customerId}
                   onChange={(e) => setCustomerId(e.target.value)}
-                  options={customers}
+                  options={withoutPlaceholderCustomer(customers)}
                   loading={customersLoading}
                   placeholder="Select customer"
                   emptyMessage="No record found"

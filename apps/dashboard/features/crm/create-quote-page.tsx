@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   DashboardBadge,
@@ -42,7 +41,17 @@ type LineItem = {
   kind: LineKind;
   /** Catalog rate from pricing rules — used to detect manual override. */
   catalogRate: number | null;
+  /** The saved line's amount, kept while the line is as loaded (imported amounts can differ from qty × rate). */
+  stored?: { key: string; amount: number };
 };
+
+const lineKey = (l: LineItem) => [l.item, l.description, l.qty, l.rate, l.kind].join("|");
+
+/** The API keeps a saved line's amount until its item, quantity or rate changes; the form shows the same. */
+function lineTotal(line: LineItem) {
+  if (line.stored?.key === lineKey(line)) return line.stored.amount;
+  return (Number(line.qty) || 0) * (parseMoney(line.rate) ?? 0);
+}
 
 type PricingRuleOpt = {
   id: string;
@@ -247,8 +256,12 @@ export function CreateQuotePage({
   const [customerNotes, setCustomerNotes] = React.useState("");
   const [internalNotes, setInternalNotes] = React.useState("");
   const [contactEmail, setContactEmail] = React.useState("");
+  // Imported quotes name their contact only as typed text (no contact record to select).
+  const [typedContact, setTypedContact] = React.useState("");
   const [status, setStatus] = React.useState("");
   const [lines, setLines] = React.useState<LineItem[]>([newLine()]);
+  // The client's saved total minus its lines (5 imported quotes); the API keeps it on save.
+  const [otherCharges, setOtherCharges] = React.useState(0);
   const [pendingFiles, setPendingFiles] = React.useState<File[]>([]);
   const [savedAttachments, setSavedAttachments] = React.useState<
     CrmQuoteAttachment[]
@@ -312,6 +325,9 @@ export function CreateQuotePage({
         const q = res.data;
         setCustomerId(q.customer?.id ?? "");
         setContactId(q.contact?.id ?? "");
+        setTypedContact(
+          [q.sourceContact?.name, q.sourceContact?.phone, q.sourceContact?.email].filter(Boolean).join(" · "),
+        );
         setTerms(q.terms ?? "");
         setStatus((q.status || "DRAFT").toUpperCase());
         if (q.expiresAt) setValidUntil(yardYmd(q.expiresAt));
@@ -334,15 +350,18 @@ export function CreateQuotePage({
         const loaded = (q.lineItems ?? []).map((line) => {
           const raw = line.item ?? "";
           const custom = /\bcustom\b/i.test(raw);
-          return newLine({
+          const next = newLine({
             item: stripLineFlags(raw),
             qty: String(line.quantity ?? 1),
             rate: String(line.rate ?? ""),
             kind: custom ? "custom" : "standard",
             catalogRate: custom ? null : Number(line.rate) || null,
           });
+          return { ...next, stored: { key: lineKey(next), amount: Number(line.amount) || 0 } };
         });
         setLines(loaded.length ? loaded : [newLine()]);
+        const lineSum = loaded.reduce((sum, line) => sum + (line.stored?.amount ?? 0), 0);
+        setOtherCharges(Math.round((Number(q.amount) - lineSum) * 100) / 100 || 0);
         if (q.customer?.id && q.customer.name) {
           setCustomers((prev) =>
             prev.some((o) => o.value === q.customer!.id)
@@ -441,11 +460,7 @@ export function CreateQuotePage({
 
   const subtotal = React.useMemo(
     () =>
-      lines.reduce((sum, line) => {
-        const qty = Number(line.qty) || 0;
-        const rate = parseMoney(line.rate) ?? 0;
-        return sum + qty * rate;
-      }, 0),
+      lines.reduce((sum, line) => sum + lineTotal(line), 0),
     [lines],
   );
   const discount = React.useMemo(() => {
@@ -457,7 +472,7 @@ export function CreateQuotePage({
     const pct = Number(taxPct) || 0;
     return net * (pct / 100);
   }, [taxPct, net]);
-  const total = net + tax;
+  const total = net + tax + otherCharges;
   const customCount = lines.filter((l) => l.kind === "custom").length;
 
   function updateLine(key: string, patch: Partial<LineItem>) {
@@ -883,9 +898,7 @@ export function CreateQuotePage({
               Delete Draft
             </DashboardToolbarButton>
           ) : null}
-          <Link href={cancelHref}>
-            <DashboardToolbarButton>Discard</DashboardToolbarButton>
-          </Link>
+          <DashboardToolbarButton onClick={() => router.push(cancelHref)}>Discard</DashboardToolbarButton>
           <DashboardToolbarButton
             onClick={() => setTemplateOpen(true)}
           >
@@ -941,6 +954,7 @@ export function CreateQuotePage({
                 { value: "", label: "Select contact" },
                 ...contacts,
               ]}
+              hint={!contactId && typedContact ? `On the client's quote: ${typedContact}` : null}
             />
             <DashboardField label="Location">
               <select
@@ -1230,8 +1244,6 @@ export function CreateQuotePage({
               </thead>
               <tbody>
                 {lines.map((line) => {
-                  const qty = Number(line.qty) || 0;
-                  const rate = parseMoney(line.rate) ?? 0;
                   const manual = isManualOverride(line);
                   return (
                     <tr
@@ -1309,7 +1321,7 @@ export function CreateQuotePage({
                         />
                       </td>
                       <td className="py-3 pl-2 text-right align-middle font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
-                        {money(qty * rate)}
+                        {money(lineTotal(line))}
                       </td>
                       <td className="py-3 pl-2 text-right align-middle">
                         <button
@@ -1416,6 +1428,20 @@ export function CreateQuotePage({
                   +{money(tax)}
                 </dd>
               </div>
+              {otherCharges !== 0 ? (
+                <div className="flex items-center justify-between gap-6">
+                  <dt
+                    className="font-sans text-[12px] uppercase text-[#71717B]"
+                    title="The client's saved total differs from the sum of its lines. Saving keeps the difference."
+                  >
+                    Other charges / adjustment
+                  </dt>
+                  <dd className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
+                    {otherCharges > 0 ? "+" : "-"}
+                    {money(Math.abs(otherCharges))}
+                  </dd>
+                </div>
+              ) : null}
               <div className="flex items-center justify-between gap-6 border-t-[0.5px] border-divider pt-2">
                 <dt className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
                   Total
@@ -1430,9 +1456,7 @@ export function CreateQuotePage({
       </DashboardPanel>
 
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <Link href={cancelHref}>
-          <DashboardToolbarButton>Cancel</DashboardToolbarButton>
-        </Link>
+        <DashboardToolbarButton onClick={() => router.push(cancelHref)}>Cancel</DashboardToolbarButton>
         <DashboardToolbarButton
           disabled={submitting}
           onClick={() => void handleSave({ addAnother: true })}

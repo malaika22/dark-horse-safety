@@ -319,7 +319,8 @@ async function contactEmails(prisma, customers, pairs) {
  */
 async function itemMappings(prisma) {
   const h = (dataset) => `FROM "HandoffRecord" WHERE dataset = '${dataset}'`;
-  const num = (sql) => `CASE WHEN ${sql} ~ '^\\s*\\$?[0-9,]*\\.?[0-9]+\\s*$' THEN replace(replace(${sql}, '$', ''), ',', '')::numeric END`;
+  // A leading minus is kept: 614 SUBCONTRACTOR DISCOUNT has Base Price -20.
+  const num = (sql) => `CASE WHEN ${sql} ~ '^\\s*-?\\$?[0-9,]*\\.?[0-9]+\\s*$' THEN replace(replace(${sql}, '$', ''), ',', '')::numeric END`;
   const cat = `cat AS (
     SELECT DISTINCT ON (payload->>'item_key') payload->>'item_key' AS k, COALESCE(NULLIF(trim(payload->>'item'), ''), payload->>'item_key') AS name,
       NULLIF(trim(payload->>'netsuite_internal_id'), '') AS ns, ${num(`payload->>'list_price_derived'`)} AS lp,
@@ -338,6 +339,13 @@ async function itemMappings(prisma) {
       ${h('supp_item_catalog')}) x
     WHERE ns ~ '^[0-9]+$' AND COALESCE(name, '') <> '' ORDER BY ns, pri
     ON CONFLICT ("netsuiteItemId") DO NOTHING`);
+  // Rows loaded before negatives parsed have no rate: fill them from Items918 (only where still empty).
+  counts.netsuiteItemNegativeRatesFilled = await prisma.$executeRawUnsafe(`
+    UPDATE "NetSuiteItemDirectory" d SET rate = x.rate, "updatedAt" = now() FROM (
+      SELECT DISTINCT ON (trim(payload->'fields'->>'Internal ID')) trim(payload->'fields'->>'Internal ID') AS ns,
+        ${num(`payload->'fields'->>'Base Price'`)} AS rate
+      ${h('supp_ref_items918')} ORDER BY trim(payload->'fields'->>'Internal ID'), "recordKey") x
+    WHERE d."netsuiteItemId" = x.ns AND d.rate IS NULL AND x.rate < 0`);
   counts.netsuiteItemMappingsAdded = await prisma.$executeRawUnsafe(`
     WITH ${cat}
     INSERT INTO "NetSuiteItemMapping" (id, code, name, category, "netsuiteItemId", "autoSync", "updatedAt")
@@ -378,4 +386,4 @@ async function listedContacts(prisma) {
   return createListedContacts(prisma, customers, await mergeTargets(prisma));
 }
 
-module.exports = { run, listedContacts, splitContact, contactsFromActivityEmails };
+module.exports = { run, listedContacts, splitContact, contactsFromActivityEmails, itemMappings };

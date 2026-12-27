@@ -311,7 +311,15 @@ export class CreateCustomerDto {
   defaultRequiredForms?: string;
 }
 
-export class UpdateCustomerDto extends PartialType(CreateCustomerDto) {}
+export class UpdateCustomerDto extends PartialType(CreateCustomerDto) {
+  /** A rep known only by name (handoff reps have no login): becomes the account owner, with no user assigned. */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @IsString()
+  @MaxLength(120)
+  accountOwnerName?: string;
+}
 
 export class BulkCustomerIdsDto {
   @ApiProperty({ type: [String] })

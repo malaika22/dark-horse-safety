@@ -610,13 +610,14 @@ export class DashboardService {
     params?: { from?: string; to?: string; rep?: string },
   ) {
     // The signed-in user, or another rep: a user id, or the name of a rep with no login.
-    const rep = params?.rep?.trim() || userId;
+    const askedRep = params?.rep?.trim();
+    const rep = askedRep || userId;
     const [summary, ownsData] = await Promise.all([
       this.managerSalesSummary(params),
-      params?.rep?.trim() ? true : this.hasRepData(rep),
+      this.hasRepData(rep),
     ]);
     // Signed in but not a rep (e.g. an admin): the "My" cards show the team instead of zeros.
-    const team = !ownsData;
+    const team = !askedRep && !ownsData;
     const inRange = (field: string) => yardDayRangeWhere(field, summary.data.from, summary.data.to);
     const quoteWhere = team ? {} : quoteOwnerWhere(rep);
     const eodWhere = team ? {} : eodRepWhere(rep);
@@ -832,6 +833,8 @@ export class DashboardService {
     const eodDone =
       eodToday?.status === CrmRecordStatus.SUBMITTED ||
       eodToday?.status === CrmRecordStatus.COMPLETE;
+    // No EOD is due on a yard Saturday or Sunday: not "MISSING".
+    const weekend = [0, 6].includes(new Date(`${todayYmd}T12:00:00Z`).getUTCDay());
 
     const leaderboard = [...summary.data.reps].sort(
       (a, b) => b.activities - a.activities || b.pipeline - a.pipeline,
@@ -858,6 +861,8 @@ export class DashboardService {
         latestData: summary.data.latestData,
         // 'team': the signed-in user has no rep data, so the KPI cards are team totals.
         scope: team ? ('team' as const) : ('rep' as const),
+        // ?rep= names no user and no rep in the data: the page says so instead of showing zeros.
+        unknownRep: Boolean(askedRep) && !me && !ownsData,
         me: {
           id: rep,
           name: me ? shortRepName(me.firstName, me.lastName) : rep.toUpperCase(),
@@ -871,7 +876,7 @@ export class DashboardService {
           quotesWon,
           quotesClosed,
           winRate,
-          eodStatus: eodDone ? 'DONE' : eodToday ? 'PENDING' : 'MISSING',
+          eodStatus: eodDone ? 'DONE' : eodToday ? 'PENDING' : weekend ? 'WEEKEND' : 'MISSING',
           eodSubmittedAt: eodToday?.submittedAt?.toISOString() ?? null,
           eodInRange,
           tasksToday: tasksDueToday.length,

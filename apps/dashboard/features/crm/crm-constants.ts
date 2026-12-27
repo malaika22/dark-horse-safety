@@ -108,15 +108,14 @@ export const CUSTOMERS_SORT_OPTIONS: SortOption[] = [
 export const CONTACTS_SORT_OPTIONS: SortOption[] = [
   { id: "fullName", label: "Name" },
   { id: "code", label: "Code" },
-  { id: "createdAt", label: "Created" },
-  { id: "status", label: "Status" },
+  // No Created / Status: the handoff load gave every contact the same created time and status.
 ];
 
 export const LOCATIONS_SORT_OPTIONS: SortOption[] = [
   { id: "customer", label: "Customer" },
   { id: "name", label: "Well name" },
-  { id: "createdAt", label: "Created" },
-  { id: "status", label: "Status" },
+  // No Created / Status: every handoff site has the same created time and status.
+  { id: "county", label: "County" },
 ];
 
 export const PRICING_SORT_OPTIONS: SortOption[] = [
