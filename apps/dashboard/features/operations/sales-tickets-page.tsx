@@ -203,9 +203,10 @@ export function SalesTicketsPage() {
         header: "Customer / Location",
         className: "min-w-[110px] max-w-[130px]",
         cell: (row) => (
-          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
-            {row.locationLabel ?? row.customerName}
-          </span>
+          <div className="flex flex-col">
+            <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.customerName ?? "—"}</span>
+            {row.locationLabel ? <span className="font-sans text-[12px] uppercase text-[#71717B]">{row.locationLabel}</span> : null}
+          </div>
         ),
       },
       {

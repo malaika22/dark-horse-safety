@@ -290,7 +290,7 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
                     value={formatAddress(d?.company?.billingAddress)}
                   />
                   <Field
-                    label="Primary Contact"
+                    label="Site Contact"
                     value={d?.company?.primaryContact}
                   />
                   <Field

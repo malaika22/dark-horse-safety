@@ -14,7 +14,7 @@ const crypto = require('crypto');
 const { PrismaClient } = require('@prisma/client');
 
 // Bump when a step is added or changed, so it runs once more on a database that already has these steps.
-const STEPS = 'customer_merges,contact_merges,expenses,sales_activity,eod,pay_cycles,purchase_orders,yards,extras,locations,emergency,calibration,invoiced_total,work_orders,time_entry_links,ticket_employees,activity_links,rep_owners,crm_backfills,customer_dupes,activity_core,primary_contacts,expense_receipts';
+const STEPS = 'customer_merges,contact_merges,expenses,sales_activity,eod,pay_cycles,purchase_orders,yards,extras,locations,emergency,calibration,invoiced_total,work_orders,time_entry_links,ticket_employees,activity_links,rep_owners,crm_backfills,customer_dupes,activity_core,primary_contacts,expense_receipts,dupes_resource';
 const SEEDS = path.join(__dirname, '..', 'data', 'handoff', 'seeds');
 
 const readSeed = (name) => JSON.parse(fs.readFileSync(path.join(SEEDS, name), 'utf8'));

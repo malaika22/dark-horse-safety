@@ -16,15 +16,16 @@ export async function opsPayCycle(prisma: PrismaService, now = new Date()) {
   return { cycle, start, end, endExclusive, inCycle };
 }
 
-/** Work orders of the cycle with no sales ticket, and with no filed form (the WO Forms tab rule). */
+/** Work orders of the cycle: all of them, those with no sales ticket, and those with no filed form (the WO Forms tab rule). */
 export async function cycleWorkOrderGaps(
   prisma: PrismaService,
   inCycle: Awaited<ReturnType<typeof opsPayCycle>>['inCycle'],
 ) {
-  const [noTicket, formsOpen] = await Promise.all([
+  const [total, noTicket, formsOpen] = await Promise.all([
+    prisma.workOrder.count({ where: inCycle }),
     prisma.workOrder.count({ where: { ...inCycle, salesTickets: { none: {} } } }),
     prisma.workOrder.findMany({ where: { ...inCycle, formsCompletedAt: null }, select: { id: true, code: true } }),
   ]);
   const filed = await workOrdersWithFiledForms(prisma, formsOpen);
-  return { noTicket, docsMissing: formsOpen.filter((w) => !filed.has(w.id)).length };
+  return { total, noTicket, docsMissing: formsOpen.filter((w) => !filed.has(w.id)).length };
 }

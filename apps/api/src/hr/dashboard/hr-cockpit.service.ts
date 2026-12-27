@@ -10,7 +10,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { cycleChecks } from '../payroll-review/cycle-checks';
-import { workOrdersWithFiledForms } from '../../operations/common/filed-forms';
+import { cycleWorkOrderGaps } from '../../operations/common/cycle-work-orders';
 import { NOT_STAFF } from '../employees/staff';
 
 const num = (v: unknown) => (v == null ? 0 : Number(v));
@@ -146,14 +146,12 @@ export class HrCockpitService {
     // ---- docs
     let docsSub = entryGroups.reduce((a, e) => a + num(e._sum.docsSubmitted), 0);
     let docsReq = entryGroups.reduce((a, e) => a + num(e._sum.docsRequired), 0);
-    // No timesheet rows this cycle: the cycle's work orders with a form filed (the work-order Docs column's rule).
+    // No timesheet rows this cycle: the cycle's work orders with their forms filed, the rule the
+    // operations and safety dashboards use for "missing required docs", so the three agree.
     if (!entryGroups.length) {
-      const orders = await this.prisma.workOrder.findMany({
-        where: { archivedAt: null, serviceDate: { gte: start, lt: endEx } },
-        select: { id: true, code: true },
-      });
-      docsReq = orders.length;
-      docsSub = (await workOrdersWithFiledForms(this.prisma, orders)).size;
+      const gaps = await cycleWorkOrderGaps(this.prisma, { archivedAt: null, serviceDate: { gte: start, lt: endEx } });
+      docsReq = gaps.total;
+      docsSub = gaps.total - gaps.docsMissing;
     }
     // BBS cards this quarter (imported cards carry a date and names, not employee ids).
     const [bbsQuarter] = await this.prisma.$queryRaw<Array<{ n: number; latest: string | null }>>`
@@ -225,6 +223,7 @@ export class HrCockpitService {
         kpis: {
           technicians, blockedAtGate: needReview, leaving,
           docsPct: pct(docsSub, docsReq), docsSubmitted: docsSub, docsRequired: docsReq,
+          docsUnit: entryGroups.length ? 'time entry docs submitted' : 'work orders with forms filed',
           decisions, queues, blocking: pending + blocked,
         },
         gross: {

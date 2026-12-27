@@ -230,6 +230,7 @@ function ReportsTab<T extends { id: string; rep: string; reviewed: boolean }>({
   const [query, setQuery] = React.useState("");
   const [direction, setDirection] = React.useState<DashboardSortDirection>("desc");
   const [rows, setRows] = React.useState<T[]>([]);
+  const [loaded, setLoaded] = React.useState(false);
   const [attention, setAttention] = React.useState<AccountabilityAttention[]>([]);
   const [kpi, setKpi] = React.useState<Record<string, number>>({});
   const [reviewing, setReviewing] = React.useState<T | null>(null);
@@ -237,7 +238,7 @@ function ReportsTab<T extends { id: string; rep: string; reviewed: boolean }>({
   const [filterOpen, setFilterOpen] = React.useState(false);
   const filterRef = React.useRef<HTMLButtonElement>(null);
   const refresh = React.useCallback(() => {
-    load({ q: query || undefined, sort: direction === "asc" ? "oldest" : "newest" }).then((res) => { setRows(res.data.items); setAttention(res.data.attention); }).catch(toastApiError);
+    load({ q: query || undefined, sort: direction === "asc" ? "oldest" : "newest" }).then((res) => { setRows(res.data.items); setAttention(res.data.attention); }).catch(toastApiError).finally(() => setLoaded(true));
   }, [load, query, direction]);
   React.useEffect(refresh, [refresh]);
   React.useEffect(() => { crmApi.eodReportsKpi().then((res) => setKpi(res.data)).catch(() => undefined); }, []);
@@ -311,7 +312,7 @@ function ReportsTab<T extends { id: string; rep: string; reviewed: boolean }>({
         }
       />
       <AttentionPanel items={panelItems(attention)} onRemind={(id) => reminders.open(attention.filter((item) => attentionId(item) === id))} onView={openLate} />
-      <DashboardDataTable columns={withMenu} rows={shown} getRowId={(row) => row.id} emptyMessage={rows.length ? "No reports match this filter." : `No ${noun === "book club entry" ? "book club entries" : "weekly reports"} yet. Reps submit them from their own account.`} />
+      <DashboardDataTable columns={withMenu} rows={shown} getRowId={(row) => row.id} emptyMessage={!loaded ? "Loading…" : rows.length ? "No reports match this filter." : `No ${noun === "book club entry" ? "book club entries" : "weekly reports"} yet. Reps submit them from their own account.`} />
       <ReviewModal key={reviewing?.id ?? "closed"} title={reviewing ? `Review ${noun}` : null} onClose={() => setReviewing(null)} onSave={save} />
       {reminders.modal}
     </div>

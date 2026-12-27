@@ -174,7 +174,7 @@ export function AssetReadinessPage() {
         <DashboardToolbarButton onClick={() => setFiltersOpen(true)}>Filters</DashboardToolbarButton>
       </div>
       <div className="overflow-hidden rounded-lg border-[0.5px] border-[#27272A]">
-        <div className="grid grid-cols-[1.4fr_1fr_1fr_0.8fr_0.9fr_auto] gap-3 border-b-[0.5px] border-[#27272A] px-4 py-2 font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">
+        <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_240px] gap-3 border-b-[0.5px] border-[#27272A] px-4 py-2 font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">
           <span>Asset</span>
           <span>Exception</span>
           <span>Readiness / stock</span>
@@ -188,7 +188,7 @@ export function AssetReadinessPage() {
           </p>
         ) : (
           visible.map((row) => (
-            <div key={row.id} className="grid grid-cols-[1.4fr_1fr_1fr_0.8fr_0.9fr_auto] items-center gap-3 border-b-[0.5px] border-[#27272A] px-4 py-3 last:border-b-0">
+            <div key={row.id} className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_240px] items-center gap-3 border-b-[0.5px] border-[#27272A] px-4 py-3 last:border-b-0">
               <div>
                 <div className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.assetLabel}</div>
                 <div className="font-sans text-[12px] uppercase text-[#71717B]">

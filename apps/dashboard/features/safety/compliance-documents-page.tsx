@@ -116,7 +116,7 @@ export function ComplianceDocumentsPage() {
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
         <p className="font-sans text-[13px] uppercase text-[#71717B]">
-          Compliance documents · submitted {summary.submittedPct}% · missing {summary.missing} · blocks payroll {summary.blocksPayroll} · wo mismatch {summary.mismatch}
+          Compliance documents · {summary.required} on file · all time · missing {summary.missing} · blocks payroll {summary.blocksPayroll} · wo mismatch {summary.mismatch}
         </p>
       </div>
       <DashboardStatGrid>

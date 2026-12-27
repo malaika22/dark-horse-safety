@@ -999,7 +999,6 @@ export class OpsFinanceService implements OnModuleInit {
       }),
       linkedTicketHours(this.prisma),
     ]);
-    tickets.sort((x, y) => y.updatedAt.getTime() - x.updatedAt.getTime());
 
     const items = tickets.map((t) => {
       const amount = money(t.invoicedTotal ?? t.amount ?? t.submittedValue);
@@ -1067,8 +1066,11 @@ export class OpsFinanceService implements OnModuleInit {
         ready,
         sent,
         failed,
+        serviceTime: t.workOrder?.serviceDate?.getTime() ?? 0,
       };
     });
+    // Ready tickets first so they are not buried, then newest WO service date.
+    items.sort((x, y) => Number(y.ready) - Number(x.ready) || y.serviceTime - x.serviceTime);
 
     const ready = items.filter((i) => i.ready);
     const sent = items.filter((i) => i.sent);

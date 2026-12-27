@@ -334,7 +334,7 @@ export function NetsuiteHandoffPage() {
                 actionTone("PENDING"),
               )}
             >
-              View Error
+              Review
             </Link>
           ) : (
             <button
@@ -405,7 +405,7 @@ export function NetsuiteHandoffPage() {
             icon="alert"
           />
           <DashboardStatCell
-            title="Failed"
+            title="Needs Review"
             value={String(kpi.failed)}
             meta={kpi.failedMeta}
             icon="alert"

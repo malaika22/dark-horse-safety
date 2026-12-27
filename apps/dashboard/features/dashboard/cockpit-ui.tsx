@@ -134,13 +134,14 @@ export function BarRow({
   danger,
 }: {
   label: string;
-  value: number;
+  value: number | string;
   max: number;
   icon?: IconSvgElement;
   danger?: boolean;
 }) {
   const color = danger ? RED : "#71717B";
-  const pct = max ? Math.max(value ? 3 : 0, (value / max) * 100) : 0;
+  // Capped at the track: billed can exceed worked, and a string value ("—") draws no bar.
+  const pct = typeof value === "number" && max ? Math.min(100, Math.max(value ? 3 : 0, (value / max) * 100)) : 0;
   return (
     <div className="flex items-center gap-6" style={{ color: danger ? RED : undefined }}>
       <span
@@ -151,10 +152,10 @@ export function BarRow({
         <span className="truncate">{label}</span>
       </span>
       <div className="flex min-w-0 flex-1 items-center gap-6">
-        <div className="h-2 min-w-0 flex-1">
+        <div className="h-2 min-w-0 flex-1 overflow-hidden">
           <div className="h-full rounded-[2px]" style={{ width: `${pct}%`, background: color }} />
         </div>
-        <span className="w-8 shrink-0 text-right font-sans text-[13px] leading-5" style={{ color: danger ? RED : "#E4E4E7" }}>
+        <span className="w-14 shrink-0 text-right font-sans text-[13px] leading-5" style={{ color: danger ? RED : "#E4E4E7" }}>
           {value}
         </span>
       </div>
