@@ -40,7 +40,7 @@ import { CrmListEmptyState } from "@/features/crm/crm-states";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { REQUIREMENTS_KPI_SHELL, REQUIREMENTS_SORT_OPTIONS } from "./crm-constants";
 import type { RequirementRow } from "./crm-types";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 
 type AffectedTech = {
   id: string;
@@ -129,6 +129,12 @@ const DEFAULT_FILTERS: RequirementFilters = {
   requirementType: "",
   enforcement: "",
   status: "",
+};
+
+/** Filters and sort as they sit in the URL (?customerId=…&status=ACTIVE&sort=dueDate), so refresh and links keep them. */
+const URL_DEFAULTS = {
+  customerId: "", requirementType: "", enforcementLevel: "", status: "",
+  sort: "customer", dir: "asc", pageSize: "25",
 };
 
 function FilterCheckMarkIcon({ className }: { className?: string }) {
@@ -357,17 +363,35 @@ export function RequirementsPage() {
   const { askConfirm, askPick, askPrompt, dialogs } = useCrmDialogs();
 
   const [query, setQuery] = useUrlSearch();
-  const [sortField, setSortField] = React.useState("customer");
-  const [sortDir, setSortDir] = React.useState<DashboardSortDirection>("asc");
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
+  const sortField = url.sort;
+  const sortDir = url.dir as DashboardSortDirection;
+  const pageSize = Number(url.pageSize) || 25;
+  const setSortField = (sort: string) => setUrl({ sort });
+  const setSortDir = (dir: DashboardSortDirection) => setUrl({ dir });
+  const setPageSize = (n: number) => setUrl({ pageSize: String(n) });
   const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(25);
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [draftFilters, setDraftFilters] =
     React.useState<RequirementFilters>(DEFAULT_FILTERS);
-  const [appliedFilters, setAppliedFilters] =
-    React.useState<RequirementFilters>(DEFAULT_FILTERS);
-  const [filtersApplied, setFiltersApplied] = React.useState(false);
+  const appliedFilters = React.useMemo<RequirementFilters>(
+    () => ({
+      customer: url.customerId,
+      requirementType: url.requirementType,
+      enforcement: url.enforcementLevel,
+      status: url.status,
+    }),
+    [url.customerId, url.requirementType, url.enforcementLevel, url.status],
+  );
+  const setAppliedFilters = (f: RequirementFilters) =>
+    setUrl({
+      customerId: f.customer,
+      requirementType: f.requirementType,
+      enforcementLevel: f.enforcement,
+      status: f.status,
+    });
+  const filtersApplied = Object.values(appliedFilters).some(Boolean);
   const [savedViewsOpen, setSavedViewsOpen] = React.useState(false);
   const [saveNewOpen, setSaveNewOpen] = React.useState(false);
   const [affectedTechs, setAffectedTechs] = React.useState<AffectedTech[]>([]);
@@ -472,14 +496,8 @@ export function RequirementsPage() {
     };
     if (p.filters) {
       const nextFilters = { ...DEFAULT_FILTERS, ...p.filters };
-      setAppliedFilters(nextFilters);
+      setAppliedFilters(p.filtersApplied === false ? DEFAULT_FILTERS : nextFilters);
       setDraftFilters(nextFilters);
-      setFiltersApplied(
-        p.filtersApplied ??
-          Object.values(nextFilters).some((v) => Boolean(v)),
-      );
-    } else if (typeof p.filtersApplied === "boolean") {
-      setFiltersApplied(p.filtersApplied);
     }
     if (typeof p.sortField === "string") setSortField(p.sortField);
     if (p.sortDirection === "asc" || p.sortDirection === "desc") {
@@ -611,6 +629,8 @@ export function RequirementsPage() {
   async function runExport(opts?: {
     format?: "csv" | "pdf" | "xlsx";
     selectedOnly?: boolean;
+    /** Every requirement: ignore the search and filters. */
+    all?: boolean;
   }) {
     try {
       if (opts?.selectedOnly && selectedIds.length === 0) {
@@ -619,12 +639,12 @@ export function RequirementsPage() {
       }
       const format = opts?.format ?? "csv";
       const res = await crmApi.exportRequirements({
-        q: query || undefined,
+        q: opts?.all ? undefined : query || undefined,
         sort: sortField,
         direction: sortDir,
         format: format === "csv" ? undefined : format,
         ids: opts?.selectedOnly ? selectedIds.join(",") : undefined,
-        ...extraParams,
+        ...(opts?.all ? {} : extraParams),
       });
       if (format === "pdf") {
         if (!res.data.pdf) throw new Error("No PDF");
@@ -681,6 +701,27 @@ export function RequirementsPage() {
     }
   }
 
+  async function handleBulkSetStatus() {
+    const status = await askPick({
+      title: `Set status for ${selectedIds.length} requirement(s)`,
+      label: "Status",
+      confirmLabel: "Apply",
+      options: statusOptions,
+    });
+    if (!status) return;
+    const label = optionLabel(statusOptions, status);
+    try {
+      await Promise.all(
+        selectedIds.map((id) => crmApi.updateRequirement(id, { status })),
+      );
+      toastSuccess(`Status set to ${label}`);
+      setSelectedIds([]);
+      reload();
+    } catch (err) {
+      toastApiError(err);
+    }
+  }
+
   async function handleEnforcementLevel(id: string) {
     const level = await askPick({
       title: "Set enforcement level",
@@ -725,14 +766,17 @@ export function RequirementsPage() {
             mimeType: file.type || undefined,
             contentBase64,
           });
+          // Keep the user's notes and send the file for review instead of marking the requirement met.
+          const current = await crmApi.getRequirement(row.id);
+          const oldNotes = current.data.notes?.trim();
           await crmApi.updateRequirement(row.id, {
             evidenceRequired: true,
             docsRequired: true,
             evidenceUrl: uploaded.data.url,
-            status: "COMPLETE",
-            notes: `Evidence file: ${file.name}`,
+            status: "NEEDS_REVIEW",
+            notes: [oldNotes, `Evidence file: ${file.name}`].filter(Boolean).join("\n"),
           });
-          toastSuccess(`Evidence uploaded for ${row.requirement}`);
+          toastSuccess(`Evidence uploaded for ${row.requirement} · status set to Needs Review`);
           reload();
         } catch (err) {
           toastApiError(err);
@@ -780,7 +824,7 @@ export function RequirementsPage() {
       const woCount = res.data.workOrders?.length ?? 0;
       toastSuccess(
         focus === "techs"
-          ? `${techCount} technician(s) affected · ${label}`
+          ? `${techCount} customer contact(s) · ${label}`
           : `${woCount} blocked work order(s) · ${label}`,
       );
     } catch (err) {
@@ -802,7 +846,7 @@ export function RequirementsPage() {
       },
       {
         id: "techs",
-        label: "View Affected Technicians",
+        label: "View Customer Contacts",
         onSelect: () =>
           void handleViewAffected(row.id, row.requirement, "techs"),
       },
@@ -957,24 +1001,7 @@ export function RequirementsPage() {
               >
                 Delete
               </DashboardToolbarButton>
-              <DashboardToolbarButton
-                onClick={() => {
-                  void (async () => {
-                    try {
-                      await Promise.all(
-                        selectedIds.map((id) =>
-                          crmApi.updateRequirement(id, { status: "ACTIVE" }),
-                        ),
-                      );
-                      toastSuccess("Status set to Active");
-                      setSelectedIds([]);
-                      reload();
-                    } catch (err) {
-                      toastApiError(err);
-                    }
-                  })();
-                }}
-              >
+              <DashboardToolbarButton onClick={() => void handleBulkSetStatus()}>
                 Set Status
               </DashboardToolbarButton>
               <DashboardExportMenu
@@ -988,7 +1015,7 @@ export function RequirementsPage() {
                   {
                     id: "all",
                     label: "Export all • CSV",
-                    onSelect: () => void runExport(),
+                    onSelect: () => void runExport({ all: true }),
                   },
                   {
                     id: "xlsx",
@@ -1018,7 +1045,9 @@ export function RequirementsPage() {
             <DashboardToolbarButton
               leftIcon={<DashboardToolbarIcons.Filter className="shrink-0" />}
               rightIcon={
-                <FilterCheckMarkIcon className="shrink-0 text-[#71717B]" />
+                filtersApplied ? (
+                  <FilterCheckMarkIcon className="shrink-0 text-[#71717B]" />
+                ) : undefined
               }
               onClick={() => {
                 setDraftFilters(appliedFilters);
@@ -1030,6 +1059,9 @@ export function RequirementsPage() {
           }
           actions={
             <>
+              <DashboardToolbarButton onClick={() => setSavedViewsOpen(true)}>
+                Saved Views
+              </DashboardToolbarButton>
               <DashboardSortMenu
                 options={REQUIREMENTS_SORT_OPTIONS}
                 field={sortField}
@@ -1041,7 +1073,7 @@ export function RequirementsPage() {
               <DashboardExportMenu
                 items={[
                   { id: "view-csv", label: "Export current view • CSV", onSelect: () => void runExport() },
-                  { id: "all-csv", label: "Export all • CSV", onSelect: () => void runExport() },
+                  { id: "all-csv", label: "Export all • CSV", onSelect: () => void runExport({ all: true }) },
                   {
                     id: "xlsx",
                     label: "Export as Excel",
@@ -1068,14 +1100,10 @@ export function RequirementsPage() {
                   if (id === "status") next.status = "";
                   setAppliedFilters(next);
                   setDraftFilters(next);
-                  setFiltersApplied(
-                    Object.values(next).some((v) => Boolean(v)),
-                  );
                 }}
                 onClearAll={() => {
                   setAppliedFilters(DEFAULT_FILTERS);
                   setDraftFilters(DEFAULT_FILTERS);
-                  setFiltersApplied(false);
                 }}
               />
             ) : null
@@ -1095,7 +1123,6 @@ export function RequirementsPage() {
             createLabel="+ New Requirement"
             createHref="/crm/requirements/new"
             onClearFilters={() => {
-              setFiltersApplied(false);
               setDraftFilters(DEFAULT_FILTERS);
               setAppliedFilters(DEFAULT_FILTERS);
             }}
@@ -1123,18 +1150,18 @@ export function RequirementsPage() {
           <div className="px-4 pt-4 pb-2 sm:px-5">
             <DashboardPanelTitle
               icon="lightning"
-              title="Affected Technicians"
+              title="Customer Contacts"
               trailing={countTrailing(
                 affectedFocusLabel
-                  ? `${affectedTechs.length} Technicians · ${affectedFocusLabel}`
-                  : `${affectedTechs.length} Technicians · ${affectedTechs.filter((t) => t.status.label === "MET").length} Meet`,
+                  ? `${affectedTechs.length} Contacts · ${affectedFocusLabel}`
+                  : `${affectedTechs.length} Contacts · not checked against training`,
               )}
             />
           </div>
           <div className="divide-y divide-[#27272A] pb-1">
             {affectedTechs.length === 0 ? (
               <p className="px-4 py-3 font-sans text-[12px] uppercase text-[#71717B] sm:px-5">
-                No affected technicians
+                No customer contacts
               </p>
             ) : (
               affectedTechs.map((item) => (
@@ -1303,19 +1330,19 @@ export function RequirementsPage() {
             icon="lightning"
             title="Who / What This Blocks"
             trailing={countTrailing(
-              `${blockedTechs.length} Technicians · ${blockedActions.length} Actions`,
+              `${blockedTechs.length} Contacts · ${blockedActions.length} Actions`,
             )}
           />
         </div>
         <div className="grid grid-cols-1 gap-8 border-t-[0.5px] border-[#27272A] px-4 py-4 sm:grid-cols-2 sm:px-5 sm:py-5">
           <div>
             <p className="mb-3 font-sans text-[12px] font-normal uppercase text-[#71717B]">
-              Blocked Technicians · {blockedTechs.length}
+              Contacts at Customers with Unmet Requirements · {blockedTechs.length}
             </p>
             <ul className="flex list-none flex-col gap-3.5">
               {blockedTechs.length === 0 ? (
                 <li className="font-sans text-[12px] uppercase text-[#71717B]">
-                  No technicians blocked
+                  No contacts affected
                 </li>
               ) : (
                 blockedTechs.map((person) => (
@@ -1371,14 +1398,10 @@ export function RequirementsPage() {
         onClose={() => setFiltersOpen(false)}
         value={draftFilters}
         onChange={setDraftFilters}
-        onApply={() => {
-          setAppliedFilters(draftFilters);
-          setFiltersApplied(true);
-        }}
+        onApply={() => setAppliedFilters(draftFilters)}
         onClearAll={() => {
           setDraftFilters(DEFAULT_FILTERS);
           setAppliedFilters(DEFAULT_FILTERS);
-          setFiltersApplied(false);
         }}
         customerOptions={customers}
         typeOptions={typeOptions}

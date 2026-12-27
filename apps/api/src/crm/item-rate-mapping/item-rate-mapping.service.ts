@@ -12,6 +12,10 @@ import {
 } from '../../common/utils/pagination.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
+  NETSUITE_NOT_CONNECTED,
+  sameItemIgnoringCode,
+} from '../netsuite-item-mapping/netsuite-item-mapping.service';
+import {
   ItemRateMappingQueryDto,
   MapItemRateDto,
   UpdateItemRateAutoSyncDto,
@@ -121,15 +125,13 @@ export class ItemRateMappingService {
       autoSync: row.autoSync,
       variance,
       status,
+      // No owner in the client data: null shows as "—", not an invented ADMIN.
       owner: row.owner
         ? {
             id: row.owner.id,
-            name:
-              row.owner.role?.toUpperCase() === 'ADMIN'
-                ? 'ADMIN'
-                : `${(row.owner.firstName ?? '').charAt(0)}. ${(row.owner.lastName ?? '').trim()}`.toUpperCase().trim(),
+            name: `${(row.owner.firstName ?? '').charAt(0)}. ${(row.owner.lastName ?? '').trim()}`.toUpperCase().trim(),
           }
-        : { id: '', name: 'ADMIN' },
+        : null,
     };
   }
 
@@ -160,35 +162,6 @@ export class ItemRateMappingService {
       // Equal rates: handled post-filter for Decimal precision; approximate via raw later.
     } else if (status === 'REVIEW' || status === 'VARIANCE') {
       and.push({ netsuiteItemId: { not: null } });
-    }
-
-    const windows = (query.window ?? '')
-      .split(',')
-      .map((w) => w.trim().toUpperCase())
-      .filter(Boolean);
-    if (windows.length > 0 && windows.length < 3) {
-      const or: Prisma.ItemRateMappingWhereInput[] = [];
-      if (windows.includes('ACTIVE')) or.push({ autoSync: true });
-      if (windows.includes('CURRENT')) {
-        or.push({
-          effectiveFrom: { lte: new Date() },
-          OR: [{ effectiveDetail: { not: null } }],
-        });
-      }
-      if (windows.includes('FUTURE')) {
-        or.push({
-          OR: [
-            { effectiveFrom: { gt: new Date() } },
-            {
-              effectiveDetail: {
-                equals: 'TRAVELING',
-                mode: 'insensitive',
-              },
-            },
-          ],
-        });
-      }
-      if (or.length) and.push({ OR: or });
     }
 
     return { AND: and };
@@ -235,7 +208,7 @@ export class ItemRateMappingService {
       const all = await this.prisma.itemRateMapping.findMany({
         where,
         orderBy: orderByFrom(query.sort, query.direction, SORT_MAP, {
-          effectiveFrom: 'asc',
+          name: 'asc',
         }),
         select: this.select(),
       });
@@ -256,7 +229,7 @@ export class ItemRateMappingService {
         skip,
         take,
         orderBy: orderByFrom(query.sort, query.direction, SORT_MAP, {
-          effectiveFrom: 'asc',
+          name: 'asc',
         }),
         select: this.select(),
       }),
@@ -283,14 +256,16 @@ export class ItemRateMappingService {
       throw new BadRequestException('NetSuite Item ID must be the numeric NetSuite internal ID');
     }
 
-    const clash = await this.prisma.itemRateMapping.findFirst({
-      where: {
-        archivedAt: null,
-        netsuiteItemId: { equals: netsuiteItemId, mode: 'insensitive' },
-        NOT: { id },
-      },
-      select: { code: true },
-    });
+    const clash = (
+      await this.prisma.itemRateMapping.findMany({
+        where: {
+          archivedAt: null,
+          netsuiteItemId: { equals: netsuiteItemId, mode: 'insensitive' },
+          NOT: { id },
+        },
+        select: { code: true, name: true },
+      })
+    ).find((other) => !sameItemIgnoringCode(other.name, existing.name));
     if (clash) {
       throw new BadRequestException(
         `NetSuite Item already mapped to ${clash.code}`,
@@ -305,7 +280,8 @@ export class ItemRateMappingService {
         WHERE UPPER("netsuiteItemId") = ${netsuiteItemId}
         LIMIT 1
       `;
-      netsuiteRate = money(dir[0]?.rate) ?? Number(existing.dhsRate);
+      // No NetSuite base price stays null (Review); copying the DHS rate would fake a match.
+      netsuiteRate = money(dir[0]?.rate);
     }
 
     const updated = await this.prisma.itemRateMapping.update({
@@ -382,92 +358,27 @@ export class ItemRateMappingService {
     return { data: this.mapRow(updated) };
   }
 
+  /**
+   * There is no NetSuite API integration. The old push wrote the DHS rate over the client's NetSuite base price in the
+   * local directory, and the old sync copied the DHS rate in when NetSuite had none. Both refuse now.
+   */
   async pushDhsRate(id: string) {
     const existing = await this.prisma.itemRateMapping.findFirst({
       where: { id, archivedAt: null },
+      select: { id: true },
     });
     if (!existing) throw new NotFoundException('Item rate not found');
-    if (!existing.netsuiteItemId?.trim()) {
-      throw new BadRequestException('Item is not mapped to NetSuite');
-    }
-
-    const netsuiteItemId = existing.netsuiteItemId.trim().toUpperCase();
-    const dhsRate = Number(existing.dhsRate);
-    const dirId = `nsitem_${netsuiteItemId.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
-    await this.prisma.$executeRaw`
-      INSERT INTO "NetSuiteItemDirectory" ("id", "netsuiteItemId", "name", "category", "rate", "createdAt", "updatedAt")
-      VALUES (${dirId}, ${netsuiteItemId}, ${existing.name}, ${'SERVICE'}, ${dhsRate}, NOW(), NOW())
-      ON CONFLICT ("netsuiteItemId") DO UPDATE SET
-        "rate" = EXCLUDED."rate",
-        "name" = EXCLUDED."name",
-        "updatedAt" = NOW()
-    `;
-
-    const updated = await this.prisma.itemRateMapping.update({
-      where: { id },
-      data: { netsuiteRate: dhsRate },
-      select: this.select(),
-    });
-    return { data: this.mapRow(updated) };
+    throw new BadRequestException(NETSUITE_NOT_CONNECTED);
   }
 
-  async syncNow(ids?: string[]) {
-    const where: Prisma.ItemRateMappingWhereInput = {
-      archivedAt: null,
-      netsuiteItemId: { not: null },
-      ...(ids?.length ? { id: { in: ids } } : { autoSync: true }),
-    };
-    const items = await this.prisma.itemRateMapping.findMany({
-      where,
-      select: {
-        id: true,
-        name: true,
-        netsuiteItemId: true,
-        dhsRate: true,
-      },
-    });
-
-    let synced = 0;
-    let failed = 0;
-    for (const item of items) {
-      const netsuiteItemId = (item.netsuiteItemId ?? '').trim().toUpperCase();
-      if (!NS_ITEM_RE.test(netsuiteItemId)) {
-        failed += 1;
-        continue;
-      }
-
-      const dir = await this.prisma.$queryRaw<
-        { rate: Prisma.Decimal | null; name: string }[]
-      >`
-        SELECT "rate", "name" FROM "NetSuiteItemDirectory"
-        WHERE UPPER("netsuiteItemId") = ${netsuiteItemId}
-        LIMIT 1
-      `;
-
-      if (!dir.length) {
-        failed += 1;
-        continue;
-      }
-
-      const nsRate = money(dir[0]?.rate) ?? Number(item.dhsRate);
-      await this.prisma.itemRateMapping.update({
-        where: { id: item.id },
-        data: { netsuiteRate: nsRate },
-      });
-      synced += 1;
-    }
-
+  async syncNow(_ids?: string[]) {
     return {
-      data: {
-        attempted: items.length,
-        synced,
-        failed,
-        syncedAt: new Date(),
-      },
+      data: { connected: false, attempted: 0, synced: 0, failed: 0, syncedAt: null, message: NETSUITE_NOT_CONNECTED },
     };
   }
 
-  async autoMatchByName() {
+  /** `preview` counts the matches without writing, so the page can confirm the exact number first. */
+  async autoMatchByName(preview = false) {
     const [unmatched, directory, used] = await Promise.all([
       this.prisma.itemRateMapping.findMany({
         where: {
@@ -522,19 +433,16 @@ export class ItemRateMappingService {
       );
       if (options.length !== 1) continue;
       const pick = options[0]!;
-      await this.prisma.itemRateMapping.update({
+      if (!preview) await this.prisma.itemRateMapping.update({
         where: { id: item.id },
-        data: {
-          netsuiteItemId: pick.netsuiteItemId,
-          netsuiteRate: pick.rate ?? Number(item.dhsRate),
-        },
+        data: { netsuiteItemId: pick.netsuiteItemId, netsuiteRate: pick.rate },
       });
       taken.add(pick.netsuiteItemId);
       matched += 1;
     }
 
     return {
-      data: { matched, remaining: unmatched.length - matched },
+      data: { preview, matched, remaining: unmatched.length - matched },
     };
   }
 }

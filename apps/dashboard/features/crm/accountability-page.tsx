@@ -11,9 +11,6 @@ import {
   DashboardRowActionMenu,
   DashboardSearchInput,
   DashboardSortMenu,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
   DashboardToolbarIcons,
   type DashboardDataTableColumn,
@@ -29,9 +26,9 @@ import {
   type ReportStatus,
   type WeeklyReportRow,
 } from "@/lib/crm-api";
-import { kpiCellsFromApi } from "@/lib/crm-ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { EOD_KPI_SHELL } from "./crm-constants";
+import { useUrlSearch } from "@/lib/use-url-search";
+import { yardTodayYmd } from "@/lib/yard-time";
 import { AttentionPanel, ClockIcon, EodReportsPage } from "./eod-reports-page";
 import { EodSendReminderModal, type SendReminderPayload } from "./eod-flow-modals";
 
@@ -63,7 +60,8 @@ function useReminders(defaultMessage: string, onDone?: () => void) {
     try {
       const { data } = await crmApi.remindReps({ targets, message, viaEmail, viaPush });
       const reps = Math.max(data.sent, data.pushed);
-      toastSuccess(`Reminder sent to ${reps} rep${reps === 1 ? "" : "s"}${data.skipped.length ? ` · ${data.skipped.length} without an email` : ""}`);
+      const skipped = new Set(data.skipped).size;
+      toastSuccess(`Reminder sent to ${reps} rep${reps === 1 ? "" : "s"}${skipped ? ` · ${skipped} not reminded (no login or email)` : ""}`);
       setItems(null);
       onDone?.();
     } catch (error) {
@@ -80,6 +78,7 @@ function useReminders(defaultMessage: string, onDone?: () => void) {
         repName: item.rep,
         dateLabel: item.label,
         detail: `${KIND_LABEL[item.kind]} · ${item.detail}`,
+        noLogin: !item.hasLogin,
       }))}
       onSend={send}
       defaultMessage={defaultMessage}
@@ -99,10 +98,11 @@ const toCsv = (rows: Array<Record<string, string | number | null>>) =>
   rows.length ? [Object.keys(rows[0]), ...rows.map((row) => Object.values(row))].map((line) => line.map(csvCell).join(",")).join("\n") : "";
 
 function OverviewTab() {
-  const [week, setWeek] = React.useState<string | undefined>();
+  // The week is kept in the URL (?week=), so reload and Back stay on it.
+  const [week, setWeek] = useUrlSearch("week");
   const [data, setData] = React.useState<AccountabilityOverview | null>(null);
   const load = React.useCallback(() => {
-    crmApi.accountabilityOverview(week).then((res) => setData(res.data)).catch(toastApiError);
+    crmApi.accountabilityOverview(week || undefined).then((res) => setData(res.data)).catch(toastApiError);
   }, [week]);
   React.useEffect(load, [load]);
   const reminders = useReminders(REMIND_MESSAGE.ALL, load);
@@ -145,7 +145,10 @@ function OverviewTab() {
                 <span className="inline-flex items-center gap-2">
                   <button type="button" aria-label="Previous week" onClick={() => setWeek(data.week.previous)} className="text-[#71717B] hover:text-white">‹</button>
                   Daily ({data.week.label}{data.week.latestData ? " · latest data" : ""})
-                  <button type="button" aria-label="Next week" onClick={() => setWeek(data.week.next)} className="text-[#71717B] hover:text-white">›</button>
+                  <button type="button" aria-label="Next week" disabled={data.week.next > yardTodayYmd()} onClick={() => setWeek(data.week.next)} className="text-[#71717B] hover:text-white disabled:opacity-30">›</button>
+                </span>
+                <span className="mt-1 flex gap-[30px] text-[#71717B]" aria-hidden>
+                  {["M", "T", "W", "T", "F"].map((day, i) => <span key={i} className="flex w-[10px] justify-center">{day}</span>)}
                 </span>
               </th>
               <th className="w-[80px] py-3 text-center font-normal">Weekly</th>
@@ -171,7 +174,7 @@ function OverviewTab() {
                 </tr>
               ))
             ) : (
-              <tr><td colSpan={6} className="py-6 text-[#71717B]">No reps yet. People show up here once they own customers or file a report.</td></tr>
+              <tr><td colSpan={6} className="py-6 text-[#71717B]">No EOD reports or sales activity this week. Reps show up here for the weeks they report or log activity.</td></tr>
             )}
           </tbody>
         </table>
@@ -219,6 +222,7 @@ function ReportsTab<T extends { id: string; rep: string; reviewed: boolean }>({
   review,
   kind,
   csv,
+  detail,
 }: {
   load: (params: { q?: string; sort?: string }) => Promise<{ data: { items: T[]; attention: AccountabilityAttention[] } }>;
   columns: DashboardDataTableColumn<T>[];
@@ -226,14 +230,16 @@ function ReportsTab<T extends { id: string; rep: string; reviewed: boolean }>({
   review: (id: string, note: string) => Promise<unknown>;
   kind: "WEEKLY" | "MONTHLY";
   csv: (row: T) => Record<string, string | number | null>;
+  /** What a row shows when opened; rows without it don't open. */
+  detail?: (row: T) => React.ReactNode;
 }) {
   const [query, setQuery] = React.useState("");
   const [direction, setDirection] = React.useState<DashboardSortDirection>("desc");
   const [rows, setRows] = React.useState<T[]>([]);
   const [loaded, setLoaded] = React.useState(false);
   const [attention, setAttention] = React.useState<AccountabilityAttention[]>([]);
-  const [kpi, setKpi] = React.useState<Record<string, number>>({});
   const [reviewing, setReviewing] = React.useState<T | null>(null);
+  const [viewing, setViewing] = React.useState<T | null>(null);
   const [filter, setFilter] = React.useState<ReviewFilter>({ review: "all", rep: null });
   const [filterOpen, setFilterOpen] = React.useState(false);
   const filterRef = React.useRef<HTMLButtonElement>(null);
@@ -241,7 +247,6 @@ function ReportsTab<T extends { id: string; rep: string; reviewed: boolean }>({
     load({ q: query || undefined, sort: direction === "asc" ? "oldest" : "newest" }).then((res) => { setRows(res.data.items); setAttention(res.data.attention); }).catch(toastApiError).finally(() => setLoaded(true));
   }, [load, query, direction]);
   React.useEffect(refresh, [refresh]);
-  React.useEffect(() => { crmApi.eodReportsKpi().then((res) => setKpi(res.data)).catch(() => undefined); }, []);
   const reminders = useReminders(REMIND_MESSAGE[kind], refresh);
   useSetHeaderActions(
     <DashboardToolbarButton variant="primary" leftIcon={<ClockIcon className="shrink-0" />} onClick={() => reminders.open(attention)}>
@@ -284,17 +289,12 @@ function ReportsTab<T extends { id: string; rep: string; reviewed: boolean }>({
 
   return (
     <div className="space-y-4">
-      <DashboardStatGrid>
-        <DashboardStatRow columns={5}>
-          {kpiCellsFromApi(EOD_KPI_SHELL, kpi).map((cell) => <DashboardStatCell key={cell.title} {...cell} />)}
-        </DashboardStatRow>
-      </DashboardStatGrid>
       <DashboardListToolbar
         search={<DashboardSearchInput placeholder={kind === "WEEKLY" ? "Rep · Date · Wins" : "Rep · Month · Book"} value={query} onChange={(event) => setQuery(event.target.value)} />}
         filters={
           <>
             <DashboardToolbarButton ref={filterRef} leftIcon={<DashboardToolbarIcons.Filter className="shrink-0" />} onClick={() => setFilterOpen((open) => !open)}>
-              Filter{filter.review !== "all" || filter.rep ? " · 1+" : ""}
+              Filter{(filter.review !== "all" ? 1 : 0) + (filter.rep ? 1 : 0) ? ` · ${(filter.review !== "all" ? 1 : 0) + (filter.rep ? 1 : 0)}` : ""}
             </DashboardToolbarButton>
             <DashboardMenuPopover open={filterOpen} onClose={() => setFilterOpen(false)} anchorRef={filterRef} className="max-h-[360px] min-w-[220px] overflow-y-auto" items={filterItems} />
           </>
@@ -312,7 +312,12 @@ function ReportsTab<T extends { id: string; rep: string; reviewed: boolean }>({
         }
       />
       <AttentionPanel items={panelItems(attention)} onRemind={(id) => reminders.open(attention.filter((item) => attentionId(item) === id))} onView={openLate} />
-      <DashboardDataTable columns={withMenu} rows={shown} getRowId={(row) => row.id} emptyMessage={!loaded ? "Loading…" : rows.length ? "No reports match this filter." : `No ${noun === "book club entry" ? "book club entries" : "weekly reports"} yet. Reps submit them from their own account.`} />
+      <DashboardDataTable columns={withMenu} rows={shown} getRowId={(row) => row.id} onRowClick={detail ? setViewing : undefined} emptyMessage={!loaded ? "Loading…" : rows.length ? "No reports match this filter." : `No ${noun === "book club entry" ? "book club entries" : "weekly reports"} yet. Reps submit them from their own account.`} />
+      {detail ? (
+        <DashboardModal open={viewing !== null} onClose={() => setViewing(null)} title={`${noun} · ${viewing?.rep ?? ""}`} widthClassName="max-w-2xl">
+          {viewing ? detail(viewing) : null}
+        </DashboardModal>
+      ) : null}
       <ReviewModal key={reviewing?.id ?? "closed"} title={reviewing ? `Review ${noun}` : null} onClose={() => setReviewing(null)} onSave={save} />
       {reminders.modal}
     </div>
@@ -331,13 +336,31 @@ const WEEKLY_COLUMNS: DashboardDataTableColumn<WeeklyReportRow>[] = [
 ];
 
 const MONTHLY_COLUMNS: DashboardDataTableColumn<BookClubRow>[] = [
-  { id: "month", header: "Month", width: "30%", cell: (row) => <div><p>{row.monthLabel}</p><p className={`text-[12px] underline ${row.status === "LATE" ? "text-[#E8C07A]" : "text-[#A1A1AA]"}`}>Submitted</p></div> },
+  { id: "month", header: "Month", width: "16%", cell: (row) => <div><p>{row.monthLabel}</p><p className={`text-[12px] ${row.status === "LATE" ? "text-[#E8C07A]" : "text-[#A1A1AA]"}`}>Filed {row.submittedLabel}</p></div> },
   { id: "book", header: "Book", width: "18%", cell: (row) => row.book },
   { id: "rep", header: "Rep", width: "10%", cell: (row) => row.rep },
-  { id: "rating", header: "Rating", width: "8%", cell: (row) => (row.rating ? `${row.rating}/5` : "—") },
+  { id: "rating", header: "Rating", width: "7%", cell: (row) => (row.rating ? `${row.rating}/5` : "—") },
+  { id: "takeaway", header: "One concrete change", width: "23%", cell: (row) => <p className="line-clamp-2 normal-case">{row.takeaway || "—"}</p> },
   { id: "submitted", header: "Submitted", width: "8%", align: "center", cell: (row) => submittedCell(row.status) },
   { id: "reviewed", header: "Reviewed", width: "14%", cell: reviewedCell },
 ];
+
+/** A book club entry's answers, as filed. */
+const bookClubDetail = (row: BookClubRow) => (
+  <div className="max-h-[60vh] space-y-4 overflow-y-auto font-sans text-[13px] text-[#E4E4E7]">
+    <p className="uppercase text-[#A1A1AA]">{row.monthLabel} · {row.book} · Filed {row.submittedLabel}</p>
+    {row.answers.length ? (
+      row.answers.map((qa) => (
+        <div key={qa.question}>
+          <p className="text-[12px] uppercase text-[#71717B]">{qa.question}</p>
+          <p className="mt-1 whitespace-pre-line">{qa.answer}</p>
+        </div>
+      ))
+    ) : (
+      <p className="text-[#71717B]">{row.takeaway || "No answers on file."}</p>
+    )}
+  </div>
+);
 
 const weeklyCsv = (row: WeeklyReportRow) => ({
   "Week ending": row.weekEnding,
@@ -357,6 +380,7 @@ const monthlyCsv = (row: BookClubRow) => ({
   Book: row.book,
   Rep: row.rep,
   Rating: row.rating,
+  Filed: row.submittedLabel,
   Takeaway: row.takeaway,
   Status: row.status,
   Reviewed: row.reviewed ? "Yes" : "No",
@@ -393,7 +417,7 @@ export function AccountabilityPage() {
       {tab === "overview" ? <OverviewTab /> : null}
       {tab === "daily" ? <EodReportsPage /> : null}
       {tab === "weekly" ? <ReportsTab load={loadWeekly} columns={WEEKLY_COLUMNS} noun="weekly report" review={crmApi.reviewWeeklyReport} kind="WEEKLY" csv={weeklyCsv} /> : null}
-      {tab === "monthly" ? <ReportsTab load={loadMonthly} columns={MONTHLY_COLUMNS} noun="book club entry" review={crmApi.reviewBookClub} kind="MONTHLY" csv={monthlyCsv} /> : null}
+      {tab === "monthly" ? <ReportsTab load={loadMonthly} columns={MONTHLY_COLUMNS} noun="book club entry" review={crmApi.reviewBookClub} kind="MONTHLY" csv={monthlyCsv} detail={bookClubDetail} /> : null}
     </div>
   );
 }

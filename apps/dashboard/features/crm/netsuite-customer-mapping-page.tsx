@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   DashboardBadge,
   DashboardDataTable,
@@ -11,23 +12,39 @@ import {
   DashboardStatGrid,
   DashboardStatRow,
   DashboardToolbarButton,
-  cn,
   type DashboardDataTableColumn,
 } from "@dark-horse-safety/ui";
 import {
   crmApi,
   downloadCsv,
+  fetchAllPages,
   type CrmNetSuiteCustomerMapping,
 } from "@/lib/crm-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
-import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
-import { CreateWorkOrderHeaderButton } from "@/features/app-shell/crm-header-actions";
 import { useCrmDialogs } from "./use-crm-dialogs";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { useDebouncedValue, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 
-type SortKey = "lastSync" | "name" | "status" | "code";
-type StatusFilter = "" | "MAPPED" | "PENDING" | "UNMATCHED" | "FAILED";
+type StatusFilter = "" | "MAPPED" | "PENDING" | "UNMATCHED" | "FAILED" | "NEEDS_REVIEW";
+
+const STATUS_OPTIONS: { id: StatusFilter; label: string }[] = [
+  { id: "", label: "All statuses" },
+  { id: "MAPPED", label: "Synced" },
+  { id: "PENDING", label: "Pending (has ID)" },
+  { id: "UNMATCHED", label: "Unmatched" },
+  { id: "FAILED", label: "Failed" },
+  { id: "NEEDS_REVIEW", label: "Customer needs review" },
+];
+
+const SORT_OPTIONS = [
+  { id: "name-asc", sort: "name", dir: "asc", label: "Customer A–Z" },
+  { id: "name-desc", sort: "name", dir: "desc", label: "Customer Z–A" },
+  { id: "code-asc", sort: "code", dir: "asc", label: "Code" },
+] as const;
+
+const URL_DEFAULTS = { status: "", sort: "name", dir: "asc", page: "1", pageSize: "25" };
+
+const NOT_CONNECTED = "NetSuite connection not set up yet";
 
 function formatRelative(iso?: string | null) {
   if (!iso) return "—";
@@ -42,7 +59,6 @@ function formatRelative(iso?: string | null) {
   const days = Math.floor(hrs / 24);
   return `${days}d ago`;
 }
-
 function SearchIcon() {
   return (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
@@ -84,20 +100,6 @@ function SortIcon() {
   );
 }
 
-function ClockIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <circle cx="12" cy="12" r="8" stroke="currentColor" strokeWidth="1.75" />
-      <path
-        d="M12 8v4l3 2"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
 function ExportGlyph() {
   return (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
@@ -132,27 +134,21 @@ function statusBadgeVariant(
   return "neutral";
 }
 
-function resultTone(result?: string | null) {
-  const r = (result ?? "").toUpperCase();
-  if (r === "SUCCESS") return "bg-[#1F3A2E] text-[#6EE7B7]";
-  if (r === "PARTIAL") return "bg-[#3A2E1A] text-[#E8C47C]";
-  if (r === "FAILED") return "bg-[#3A1515] text-[#FF6B6B]";
-  return "bg-[#18181B] text-[#71717B]";
-}
-
 export function NetSuiteCustomerMappingPage() {
+  const router = useRouter();
   const { askConfirm, askPrompt, dialogs } = useCrmDialogs();
   const [loading, setLoading] = React.useState(true);
   const [busy, setBusy] = React.useState(false);
   const [rows, setRows] = React.useState<CrmNetSuiteCustomerMapping[]>([]);
   const [total, setTotal] = React.useState(0);
-  const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(25);
   const [search, setSearch] = useUrlSearch();
-  const [debouncedQ, setDebouncedQ] = React.useState("");
-  const [status, setStatus] = React.useState<StatusFilter>("");
-  const [sortKey, setSortKey] = React.useState<SortKey>("lastSync");
-  const [sortDir, setSortDir] = React.useState<"asc" | "desc">("asc");
+  const debouncedQ = useDebouncedValue(search.trim(), 250);
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
+  const status = url.status as StatusFilter;
+  const sortKey = url.sort;
+  const sortDir: "asc" | "desc" = url.dir === "desc" ? "desc" : "asc";
+  const page = Math.max(1, Number(url.page) || 1);
+  const pageSize = Number(url.pageSize) || 25;
   const [kpi, setKpi] = React.useState({
     mapped: 0,
     pending: 0,
@@ -162,55 +158,55 @@ export function NetSuiteCustomerMappingPage() {
   });
   const [filterOpen, setFilterOpen] = React.useState(false);
   const [sortOpen, setSortOpen] = React.useState(false);
-  const [exceptionsOpen, setExceptionsOpen] = React.useState(false);
   const [exportOpen, setExportOpen] = React.useState(false);
   const [rowMenuId, setRowMenuId] = React.useState<string | null>(null);
   const filterRef = React.useRef<HTMLButtonElement>(null);
   const sortRef = React.useRef<HTMLButtonElement>(null);
-  const exceptionsRef = React.useRef<HTMLButtonElement>(null);
   const exportRef = React.useRef<HTMLButtonElement>(null);
   const rowMenuRef = React.useRef<HTMLButtonElement>(null);
   const [reloadKey, setReloadKey] = React.useState(0);
 
+  // A new search starts at page 1; the first render keeps the page from the URL.
+  const lastQ = React.useRef(debouncedQ);
   React.useEffect(() => {
-    const t = window.setTimeout(() => setDebouncedQ(search.trim()), 250);
-    return () => window.clearTimeout(t);
-  }, [search]);
+    if (lastQ.current === debouncedQ) return;
+    lastQ.current = debouncedQ;
+    setUrl({ page: "1" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedQ]);
 
+  const listParams = React.useMemo(
+    () => ({
+      q: debouncedQ || undefined,
+      status: status || undefined,
+      sort: sortKey,
+      direction: sortDir,
+    }),
+    [debouncedQ, status, sortKey, sortDir],
+  );
+
+  // KPIs cover every row, so they reload only after a write, not on each search or page change.
   React.useEffect(() => {
-    setPage(1);
-  }, [debouncedQ, status, sortKey, sortDir]);
+    crmApi
+      .netsuiteCustomerMappingKpi()
+      .then((kpiRes) =>
+        setKpi({
+          mapped: kpiRes.data.mapped ?? 0,
+          pending: kpiRes.data.pending ?? 0,
+          unmatched: kpiRes.data.unmatched ?? 0,
+          errors: kpiRes.data.errors ?? 0,
+          lastSyncAt: kpiRes.data.lastSyncAt ?? null,
+        }),
+      )
+      .catch(toastApiError);
+  }, [reloadKey]);
 
   const load = React.useCallback(async () => {
     setLoading(true);
     try {
-      const [listRes, kpiRes] = await Promise.all([
-        crmApi.listNetSuiteCustomerMappings({
-          q: debouncedQ || undefined,
-          status: status || undefined,
-          page,
-          pageSize,
-          sort: sortKey === "status" ? "name" : sortKey,
-          direction: sortDir,
-        }),
-        crmApi.netsuiteCustomerMappingKpi(),
-      ]);
-      let items = listRes.data.items ?? [];
-      if (sortKey === "status") {
-        items = [...items].sort((a, b) => {
-          const cmp = a.status.localeCompare(b.status);
-          return sortDir === "asc" ? cmp : -cmp;
-        });
-      }
-      setRows(items);
+      const listRes = await crmApi.listNetSuiteCustomerMappings({ ...listParams, page, pageSize });
+      setRows(listRes.data.items ?? []);
       setTotal(listRes.data.total ?? 0);
-      setKpi({
-        mapped: kpiRes.data.mapped ?? 0,
-        pending: kpiRes.data.pending ?? 0,
-        unmatched: kpiRes.data.unmatched ?? 0,
-        errors: kpiRes.data.errors ?? 0,
-        lastSyncAt: kpiRes.data.lastSyncAt ?? null,
-      });
     } catch (err) {
       toastApiError(err);
       setRows([]);
@@ -218,30 +214,28 @@ export function NetSuiteCustomerMappingPage() {
     } finally {
       setLoading(false);
     }
-  }, [debouncedQ, status, page, pageSize, sortKey, sortDir, reloadKey]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listParams, page, pageSize, reloadKey]);
 
   React.useEffect(() => {
     void load();
   }, [load]);
 
-  async function handleSyncNow() {
-    setBusy(true);
-    try {
-      const res = await crmApi.syncNetSuiteCustomers();
-      toastSuccess(
-        `Synced ${res.data.synced} · ${res.data.failed} failed`,
-      );
-      setReloadKey((k) => k + 1);
-    } catch (err) {
-      toastApiError(err);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function handleAutoMatch() {
     setBusy(true);
     try {
+      const preview = await crmApi.autoMatchNetSuiteCustomers(true);
+      const n = preview.data.matched;
+      if (!n) {
+        toastSuccess("No unmatched customer has exactly one NetSuite directory name match");
+        return;
+      }
+      const ok = await askConfirm({
+        title: `Auto-match ${n} customer${n === 1 ? "" : "s"}?`,
+        description: `Sets the NetSuite ID on ${n} unmatched customer${n === 1 ? "" : "s"} whose name matches exactly one NetSuite directory customer. This only changes the IDs stored in this app; nothing is sent to NetSuite.`,
+        confirmLabel: `Match ${n}`,
+      });
+      if (!ok) return;
       const res = await crmApi.autoMatchNetSuiteCustomers();
       toastSuccess(`Auto-matched ${res.data.matched} customers`);
       setReloadKey((k) => k + 1);
@@ -252,22 +246,13 @@ export function NetSuiteCustomerMappingPage() {
     }
   }
 
-  async function toggleAutoExport(row: CrmNetSuiteCustomerMapping) {
-    try {
-      await crmApi.setNetSuiteAutoExport(row.id, !row.autoExport);
-      toastSuccess(`Auto-export ${!row.autoExport ? "on" : "off"}`);
-      setReloadKey((k) => k + 1);
-    } catch (err) {
-      toastApiError(err);
-    }
-  }
-
   async function openMap(row: CrmNetSuiteCustomerMapping) {
     const value = await askPrompt({
-      title: `Map NetSuite ID · ${row.name}`,
+      title: `${row.netsuiteId ? "Change" : "Map"} NetSuite ID · ${row.name}`,
       label: "NetSuite ID",
       placeholder: "NetSuite internal ID, e.g. 1234",
-      confirmLabel: "Map",
+      defaultValue: row.netsuiteId ?? "",
+      confirmLabel: row.netsuiteId ? "Save" : "Map",
     });
     if (value == null) return;
     const netsuiteId = value.trim().toUpperCase();
@@ -275,6 +260,7 @@ export function NetSuiteCustomerMappingPage() {
       toastApiError(new Error("NetSuite ID must be the numeric NetSuite internal ID"));
       return;
     }
+    if (netsuiteId === (row.netsuiteId ?? "").toUpperCase()) return;
     try {
       await crmApi.mapNetSuiteCustomer(row.id, netsuiteId);
       toastSuccess("Customer mapped");
@@ -284,41 +270,26 @@ export function NetSuiteCustomerMappingPage() {
     }
   }
 
-  function handleExport() {
-    const header = [
-      "Customer",
-      "Code",
-      "NetSuite ID",
-      "Status",
-      "Customer Type",
-      "Last Sync",
-      "Owner",
-      "Last Result",
-      "Auto Export",
-    ];
-    const lines = rows.map((r) =>
-      [
-        r.name,
-        r.code,
-        r.netsuiteId ?? "",
-        r.status,
-        r.customerType,
-        r.lastSyncAt ?? "",
-        r.owner?.name ?? "",
-        r.lastResult ?? "",
-        r.autoExport ? "ON" : "OFF",
-      ]
-        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
-        .join(","),
-    );
-    downloadCsv(
-      [header.join(","), ...lines].join("\n"),
-      "netsuite-customer-mapping.csv",
-    );
-    toastSuccess("Export downloaded");
+  async function handleExport() {
+    setBusy(true);
+    try {
+      const all = await fetchAllPages((p, size) =>
+        crmApi.listNetSuiteCustomerMappings({ ...listParams, page: p, pageSize: size }),
+      );
+      const header = ["Customer", "Code", "NetSuite ID", "Status", "Customer Type", "Account Owner"];
+      const lines = all.map((r) =>
+        [r.name, r.code, r.netsuiteId ?? "", r.status, r.customerType ?? "", r.owner?.name ?? ""]
+          .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+          .join(","),
+      );
+      downloadCsv([header.join(","), ...lines].join("\n"), "netsuite-customer-mapping.csv");
+      toastSuccess(`Exported ${all.length} customers`);
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setBusy(false);
+    }
   }
-
-  useSetHeaderActions(<CreateWorkOrderHeaderButton />, []);
 
   const columns = React.useMemo<
     DashboardDataTableColumn<CrmNetSuiteCustomerMapping>[]
@@ -327,10 +298,10 @@ export function NetSuiteCustomerMappingPage() {
         {
           id: "customer",
           header: "Customer",
-          className: "min-w-[160px]",
+          className: "min-w-[220px]",
           cell: (row) => (
             <div className="min-w-0">
-              <p className="truncate font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
+              <p className="truncate font-sans text-[13px] font-normal uppercase text-[#E4E4E7]" title={row.name}>
                 {row.name}
               </p>
               <Link
@@ -379,21 +350,12 @@ export function NetSuiteCustomerMappingPage() {
           id: "customerType",
           header: "Customer Type",
           className: "min-w-[110px]",
-          cell: (row) => (
-            <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
-              {row.customerType}
-            </span>
-          ),
-        },
-        {
-          id: "lastSync",
-          header: "Last Sync",
-          className: "min-w-[90px]",
-          cell: (row) => (
-            <span className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
-              {formatRelative(row.lastSyncAt)}
-            </span>
-          ),
+          cell: (row) =>
+            row.customerType ? (
+              <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.customerType}</span>
+            ) : (
+              <span className="text-[#71717B]">—</span>
+            ),
         },
         {
           id: "owner",
@@ -401,60 +363,10 @@ export function NetSuiteCustomerMappingPage() {
           className: "min-w-[120px]",
           cell: (row) =>
             row.owner?.name ? (
-              <span className="font-sans text-[13px] uppercase text-[#60A5FA] underline">
-                {row.owner.name}
-              </span>
+              <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.owner.name}</span>
             ) : (
               <span className="text-[#71717B]">—</span>
             ),
-        },
-        {
-          id: "lastResult",
-          header: "Last Result",
-          className: "min-w-[140px]",
-          cell: (row) => (
-            <div className="min-w-0">
-              {row.lastResult ? (
-                <span
-                  className={cn(
-                    "inline-flex rounded-full px-2.5 py-1 font-sans text-[12px] font-normal uppercase",
-                    resultTone(row.lastResult),
-                  )}
-                >
-                  {row.lastResult}
-                </span>
-              ) : (
-                <span className="text-[#71717B]">—</span>
-              )}
-              {row.syncError ? (
-                <p className="mt-1 truncate font-sans text-[12px] uppercase text-[#FF6B6B]">
-                  {row.syncError.replace(/\s*-\s*Export.*/i, "")} · View Error
-                </p>
-              ) : null}
-            </div>
-          ),
-        },
-        {
-          id: "autoExport",
-          header: "Auto-Export",
-          className: "min-w-[100px]",
-          cell: (row) => (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                void toggleAutoExport(row);
-              }}
-              className={cn(
-                "inline-flex rounded-full px-3 py-1 font-sans text-[12px] font-[590] uppercase",
-                row.autoExport
-                  ? "bg-[#1F3A2E] text-[#6EE7B7]"
-                  : "bg-[#18181B] text-[#71717B]",
-              )}
-            >
-              {row.autoExport ? "On" : "Off"}
-            </button>
-          ),
         },
         {
           id: "actions",
@@ -476,43 +388,47 @@ export function NetSuiteCustomerMappingPage() {
           ),
         },
       ],
+      // eslint-disable-next-line react-hooks/exhaustive-deps
       [],
     );
 
   const rowMenu = rows.find((r) => r.id === rowMenuId) ?? null;
+  const statusLabel = STATUS_OPTIONS.find((o) => o.id === status)?.label;
+  const sortLabel =
+    SORT_OPTIONS.find((o) => o.sort === sortKey && o.dir === sortDir)?.label ?? "Customer A–Z";
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-shell p-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>
           <DashboardStatCell
-            title="Mapped"
+            title="Synced"
             value={String(kpi.mapped)}
-            meta="Mapped"
+            meta="Confirmed with NetSuite"
             icon="lightning"
           />
           <DashboardStatCell
             title="Pending"
             value={String(kpi.pending)}
-            meta="Awaiting"
+            meta="Has NetSuite ID, never synced"
             icon="document"
           />
           <DashboardStatCell
             title="Unmatched"
             value={String(kpi.unmatched)}
-            meta="Need mapping"
+            meta="No NetSuite ID"
             icon="customers"
           />
           <DashboardStatCell
             title="Errors"
             value={String(kpi.errors)}
-            meta="Review"
+            meta="Failed syncs"
             icon="document"
           />
           <DashboardStatCell
             title="Last Sync"
-            value={formatRelative(kpi.lastSyncAt).replace(" ago", "")}
-            meta="Auto · 15m"
+            value={kpi.lastSyncAt ? formatRelative(kpi.lastSyncAt).replace(" ago", "") : "Never"}
+            meta="Not connected"
             icon="folder"
           />
         </DashboardStatRow>
@@ -520,14 +436,10 @@ export function NetSuiteCustomerMappingPage() {
 
       <div className="rounded-lg border-[0.5px] border-divider bg-panel px-4 py-3 sm:px-5">
         <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
-          → Customer records are exported to NetSuite. Changes made in NetSuite
-          are not imported.
+          {NOT_CONNECTED}. This page records which NetSuite customer ID each
+          customer has; nothing is sent to or read from NetSuite.
         </p>
       </div>
-      <p className="font-sans text-[12px] uppercase text-[#71717B]">
-        Auto-export: pushes changes to NetSuite automatically as they happen.
-        Off = export only when you click Sync Now.
-      </p>
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[200px] flex-1 sm:max-w-[280px]">
@@ -537,7 +449,7 @@ export function NetSuiteCustomerMappingPage() {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search customer or NetSuite…"
+            placeholder="Search customer, code or NetSuite ID…"
             className="h-8 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] pr-3 pl-9 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]"
           />
         </div>
@@ -547,37 +459,20 @@ export function NetSuiteCustomerMappingPage() {
             leftIcon={<FilterIcon />}
             onClick={() => setFilterOpen((o) => !o)}
           >
-            Filter
+            {status ? `Filter: ${statusLabel}` : "Filter"}
           </DashboardToolbarButton>
           <DashboardMenuPopover
             open={filterOpen}
             onClose={() => setFilterOpen(false)}
             anchorRef={filterRef}
             align="right"
-            className="min-w-[180px]"
-            items={[
-              { id: "all", label: "All statuses", onSelect: () => setStatus("") },
-              {
-                id: "mapped",
-                label: "Mapped",
-                onSelect: () => setStatus("MAPPED"),
-              },
-              {
-                id: "pending",
-                label: "Pending",
-                onSelect: () => setStatus("PENDING"),
-              },
-              {
-                id: "unmatched",
-                label: "Unmatched",
-                onSelect: () => setStatus("UNMATCHED"),
-              },
-              {
-                id: "failed",
-                label: "Failed",
-                onSelect: () => setStatus("FAILED"),
-              },
-            ]}
+            className="min-w-[200px]"
+            items={STATUS_OPTIONS.map((o) => ({
+              id: o.id || "all",
+              label: o.label,
+              hint: o.id === status ? "✓" : undefined,
+              onSelect: () => setUrl({ status: o.id, page: "1" }),
+            }))}
           />
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -588,106 +483,34 @@ export function NetSuiteCustomerMappingPage() {
               showChevron
               onClick={() => setSortOpen((o) => !o)}
             >
-              Sort:{" "}
-              {sortKey === "lastSync"
-                ? `Last sync (${sortDir === "asc" ? "oldest" : "newest"})`
-                : sortKey === "name"
-                  ? "Customer"
-                  : sortKey === "code"
-                    ? "Code"
-                    : "Status"}
+              Sort: {sortLabel}
             </DashboardToolbarButton>
             <DashboardMenuPopover
               open={sortOpen}
               onClose={() => setSortOpen(false)}
               anchorRef={sortRef}
               align="right"
-              className="min-w-[220px]"
-              items={[
-                {
-                  id: "sync-asc",
-                  label: "Last sync (oldest)",
-                  onSelect: () => {
-                    setSortKey("lastSync");
-                    setSortDir("asc");
-                  },
-                },
-                {
-                  id: "sync-desc",
-                  label: "Last sync (newest)",
-                  onSelect: () => {
-                    setSortKey("lastSync");
-                    setSortDir("desc");
-                  },
-                },
-                {
-                  id: "name",
-                  label: "Customer A–Z",
-                  onSelect: () => {
-                    setSortKey("name");
-                    setSortDir("asc");
-                  },
-                },
-                {
-                  id: "status",
-                  label: "Status",
-                  onSelect: () => {
-                    setSortKey("status");
-                    setSortDir("asc");
-                  },
-                },
-              ]}
-            />
-          </div>
-          <div className="relative">
-            <DashboardToolbarButton
-              ref={exceptionsRef}
-              leftIcon={<ClockIcon />}
-              showChevron
-              onClick={() => setExceptionsOpen((o) => !o)}
-            >
-              Review Exceptions
-            </DashboardToolbarButton>
-            <DashboardMenuPopover
-              open={exceptionsOpen}
-              onClose={() => setExceptionsOpen(false)}
-              anchorRef={exceptionsRef}
-              align="right"
               className="min-w-[200px]"
-              items={[
-                {
-                  id: "sync",
-                  label: "Sync Now",
-                  onSelect: () => void handleSyncNow(),
-                },
-                {
-                  id: "auto",
-                  label: "Auto-Match by Name",
-                  onSelect: () => void handleAutoMatch(),
-                },
-                {
-                  id: "failed",
-                  label: "Failed exports",
-                  onSelect: () => setStatus("FAILED"),
-                },
-                {
-                  id: "unmatched",
-                  label: "Unmatched customers",
-                  onSelect: () => setStatus("UNMATCHED"),
-                },
-                {
-                  id: "pending",
-                  label: "Pending sync",
-                  onSelect: () => setStatus("PENDING"),
-                },
-              ]}
+              items={SORT_OPTIONS.map((o) => ({
+                id: o.id,
+                label: o.label,
+                hint: o.label === sortLabel ? "✓" : undefined,
+                onSelect: () => setUrl({ sort: o.sort, dir: o.dir, page: "1" }),
+              }))}
             />
           </div>
+          <DashboardToolbarButton disabled={busy} onClick={() => void handleAutoMatch()}>
+            Auto-Match by Name
+          </DashboardToolbarButton>
+          <DashboardToolbarButton disabled title={NOT_CONNECTED}>
+            Sync Now · Not set up
+          </DashboardToolbarButton>
           <div className="relative">
             <DashboardToolbarButton
               ref={exportRef}
               leftIcon={<ExportGlyph />}
               showChevron
+              disabled={busy}
               onClick={() => setExportOpen((o) => !o)}
             >
               Export
@@ -701,8 +524,8 @@ export function NetSuiteCustomerMappingPage() {
               items={[
                 {
                   id: "csv",
-                  label: "Export CSV",
-                  onSelect: handleExport,
+                  label: "Export CSV (all filtered rows)",
+                  onSelect: () => void handleExport(),
                 },
               ]}
             />
@@ -724,11 +547,8 @@ export function NetSuiteCustomerMappingPage() {
             page={page}
             pageSize={pageSize}
             total={total}
-            onPageChange={setPage}
-            onPageSizeChange={(size) => {
-              setPageSize(size);
-              setPage(1);
-            }}
+            onPageChange={(p) => setUrl({ page: String(p) })}
+            onPageSizeChange={(size) => setUrl({ pageSize: String(size), page: "1" })}
           />
         </>
       )}
@@ -745,71 +565,55 @@ export function NetSuiteCustomerMappingPage() {
                 {
                   id: "open",
                   label: "Open Customer",
-                  onSelect: () => {
-                    window.location.href = `/crm/accounts/${rowMenu.id}`;
-                  },
+                  onSelect: () => router.push(`/crm/accounts/${rowMenu.id}`),
                 },
                 {
                   id: "map",
-                  label: "Map to a NetSuite Record",
+                  label: rowMenu.netsuiteId ? "Change NetSuite ID" : "Map to a NetSuite ID",
                   onSelect: () => void openMap(rowMenu),
                 },
-                {
-                  id: "retry",
-                  label: "Retry Export",
-                  onSelect: () => {
-                    void (async () => {
-                      try {
-                        await crmApi.syncNetSuiteCustomers([rowMenu.id]);
-                        toastSuccess("Export retried");
-                        setReloadKey((k) => k + 1);
-                      } catch (err) {
-                        toastApiError(err);
-                      }
-                    })();
-                  },
-                },
-                {
-                  id: "error",
-                  label: "View Error Detail",
-                  onSelect: () => {
-                    void askConfirm({
-                      title: "Export Error Detail",
-                      description:
-                        rowMenu.syncError?.trim() ||
-                        "No export error recorded for this customer.",
-                      confirmLabel: "OK",
-                    });
-                  },
-                },
-                {
-                  id: "auto",
-                  label: rowMenu.autoExport ? "Turn Auto Off" : "Turn Auto On",
-                  onSelect: () => void toggleAutoExport(rowMenu),
-                },
-                {
-                  id: "unmap",
-                  label: "Unmap",
-                  destructive: true,
-                  onSelect: () => {
-                    void (async () => {
-                      const ok = await askConfirm({
-                        title: "Unmap from NetSuite?",
-                        description: `Remove NetSuite mapping for ${rowMenu.name}.`,
-                        confirmLabel: "Unmap",
+                ...(rowMenu.syncError?.trim()
+                  ? [
+                      {
+                        id: "error",
+                        label: "View Error Detail",
+                        onSelect: () => {
+                          void askConfirm({
+                            title: "Export Error Detail",
+                            description: rowMenu.syncError ?? "",
+                            confirmLabel: "OK",
+                          });
+                        },
+                      },
+                    ]
+                  : []),
+                ...(rowMenu.netsuiteId
+                  ? [
+                      {
+                        id: "unmap",
+                        label: "Unmap",
                         destructive: true,
-                      });
-                      if (!ok) return;
-                      try {
-                        await crmApi.unmapNetSuiteCustomer(rowMenu.id);
-                        toastSuccess("Customer unmapped");
-                        setReloadKey((k) => k + 1);
-                      } catch (err) {
-                        toastApiError(err);
-                      }
-                    })();
-                  },
-                },
+                        onSelect: () => {
+                          void (async () => {
+                            const ok = await askConfirm({
+                              title: "Unmap from NetSuite?",
+                              description: `Remove NetSuite ID ${rowMenu.netsuiteId} from ${rowMenu.name}.`,
+                              confirmLabel: "Unmap",
+                              destructive: true,
+                            });
+                            if (!ok) return;
+                            try {
+                              await crmApi.unmapNetSuiteCustomer(rowMenu.id);
+                              toastSuccess("Customer unmapped");
+                              setReloadKey((k) => k + 1);
+                            } catch (err) {
+                              toastApiError(err);
+                            }
+                          })();
+                        },
+                      },
+                    ]
+                  : []),
               ]
             : []
         }

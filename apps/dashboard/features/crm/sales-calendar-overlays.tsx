@@ -186,6 +186,7 @@ export function NewActivityModal({
   const [lookupsLoading, setLookupsLoading] = React.useState(false);
   const fileRef = React.useRef<HTMLInputElement>(null);
 
+  // Start from the clicked slot: its day, hour and rep lane.
   React.useEffect(() => {
     if (!open || !prefill) return;
     setType("");
@@ -193,15 +194,16 @@ export function NewActivityModal({
     setContactId("");
     setLocationId("");
     setSubject("");
-    setRepId("");
-    setDate("");
-    setTime("");
+    setRepId(reps.some((r) => r.value === prefill.repId) ? prefill.repId : "");
+    setDate(prefill.dayKey);
+    setTime(`${String(prefill.hour).padStart(2, "0")}:00`);
     setDuration("");
     setRecurring("");
     setNotes("");
     setFile(null);
     setContactOptions([]);
     setLocationOptions([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when a slot opens the form
   }, [open, prefill]);
 
   React.useEffect(() => {

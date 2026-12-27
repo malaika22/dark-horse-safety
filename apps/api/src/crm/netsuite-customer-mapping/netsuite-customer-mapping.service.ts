@@ -29,6 +29,12 @@ function notFailedResult(): Prisma.CustomerWhereInput {
   };
 }
 
+/** "Unassigned customer" holds work orders with no customer; it is not a company to map to NetSuite. */
+const PLACEHOLDER_CODE = 'UNASSIGNED';
+
+export const NETSUITE_NOT_CONNECTED =
+  'NetSuite connection not set up yet: nothing was sent to NetSuite and no customer was changed.';
+
 const SORT_MAP: Record<string, string> = {
   name: 'name',
   code: 'code',
@@ -97,7 +103,7 @@ export class NetSuiteCustomerMappingService {
   }
 
   private where(query: NetSuiteCustomerMappingQueryDto): Prisma.CustomerWhereInput {
-    const and: Prisma.CustomerWhereInput[] = [{ archivedAt: null }];
+    const and: Prisma.CustomerWhereInput[] = [{ archivedAt: null, code: { not: PLACEHOLDER_CODE } }];
     if (query.q?.trim()) {
       const q = query.q.trim();
       and.push({
@@ -123,6 +129,8 @@ export class NetSuiteCustomerMappingService {
     }
 
     const status = (query.status ?? '').trim().toUpperCase();
+    // The customer's own review status (98 handoff customers), not a NetSuite state.
+    if (status === 'NEEDS_REVIEW') and.push({ status: 'NEEDS_REVIEW' });
     if (status === 'UNMATCHED') {
       and.push({
         OR: [{ netsuiteId: null }, { netsuiteId: '' }],
@@ -168,7 +176,8 @@ export class NetSuiteCustomerMappingService {
       id: row.id,
       code: row.code,
       name: row.name,
-      customerType: (row.customerType ?? 'CUSTOMER').toUpperCase(),
+      // The handoff has no customer type for app customers: null shows as "—", not an invented CUSTOMER.
+      customerType: row.customerType ? row.customerType.toUpperCase() : null,
       netsuiteId: row.netsuiteId,
       status: this.mappingStatus(row),
       lastSyncAt: row.netsuiteLastSyncAt,
@@ -206,30 +215,8 @@ export class NetSuiteCustomerMappingService {
     }
   }
 
-  private async ensureDirectoryEntry(input: {
-    netsuiteId: string;
-    name: string;
-    legalName?: string | null;
-    customerType?: string | null;
-  }) {
-    const netsuiteId = input.netsuiteId.toUpperCase();
-    const name = input.name;
-    const legalName = input.legalName ?? null;
-    const customerType = (input.customerType ?? 'CUSTOMER').toUpperCase();
-    const id = `nsdir_${netsuiteId.toLowerCase()}`;
-    await this.prisma.$executeRaw`
-      INSERT INTO "NetSuiteCustomerDirectory" ("id", "netsuiteId", "name", "legalName", "customerType", "createdAt", "updatedAt")
-      VALUES (${id}, ${netsuiteId}, ${name}, ${legalName}, ${customerType}, NOW(), NOW())
-      ON CONFLICT ("netsuiteId") DO UPDATE SET
-        "name" = EXCLUDED."name",
-        "legalName" = EXCLUDED."legalName",
-        "customerType" = EXCLUDED."customerType",
-        "updatedAt" = NOW()
-    `;
-  }
-
   async kpi() {
-    const base = { archivedAt: null } as const;
+    const base = { archivedAt: null, code: { not: PLACEHOLDER_CODE } } as const;
     const [mapped, pending, unmatched, errors, lastSync] =
       await this.prisma.$transaction([
         this.prisma.customer.count({
@@ -292,7 +279,7 @@ export class NetSuiteCustomerMappingService {
         skip,
         take,
         orderBy: orderByFrom(query.sort, query.direction, SORT_MAP, {
-          netsuiteLastSyncAt: 'asc',
+          name: 'asc',
         }),
         select: this.customerSelect(),
       }),
@@ -318,13 +305,8 @@ export class NetSuiteCustomerMappingService {
     if (!NS_ID_RE.test(netsuiteId)) {
       throw new BadRequestException('NetSuite ID must be the numeric NetSuite internal ID');
     }
+    // The NetSuite directory holds the client's NetSuite export; a mapping must not overwrite its names.
     await this.assertNetSuiteIdAvailable(netsuiteId, id);
-    await this.ensureDirectoryEntry({
-      netsuiteId,
-      name: existing.name,
-      legalName: existing.legalEntityName,
-      customerType: existing.customerType,
-    });
 
     const updated = await this.prisma.customer.update({
       where: { id },
@@ -390,97 +372,23 @@ export class NetSuiteCustomerMappingService {
     return { data: this.mapRow(updated) };
   }
 
-  async syncNow(ids?: string[]) {
-    const where: Prisma.CustomerWhereInput = {
-      archivedAt: null,
-      netsuiteId: { not: null },
-      ...(ids?.length ? { id: { in: ids } } : { netsuiteAutoExport: true }),
-    };
-    const customers = await this.prisma.customer.findMany({
-      where,
-      select: {
-        id: true,
-        code: true,
-        name: true,
-        netsuiteId: true,
-        legalEntityName: true,
-        customerType: true,
-      },
-    });
-
-    const now = new Date();
-    let synced = 0;
-    let failed = 0;
-
-    for (const c of customers) {
-      const netsuiteId = (c.netsuiteId ?? '').trim().toUpperCase();
-      const valid = NS_ID_RE.test(netsuiteId);
-
-      if (!valid) {
-        await this.prisma.customer.update({
-          where: { id: c.id },
-          data: {
-            netsuiteLastSyncAt: now,
-            netsuiteLastResult: 'FAILED',
-            netsuiteSyncError: `ST-${c.code.replace(/\D/g, '').slice(-5).padStart(5, '0')} - Invalid NetSuite ID format (expected the numeric internal ID)`,
-          },
-        });
-        failed += 1;
-        continue;
-      }
-
-      const known = await this.prisma.$queryRaw<{ netsuiteId: string }[]>`
-        SELECT "netsuiteId" FROM "NetSuiteCustomerDirectory"
-        WHERE UPPER("netsuiteId") = ${netsuiteId}
-        LIMIT 1
-      `;
-      if (!known.length) {
-        await this.prisma.customer.update({
-          where: { id: c.id },
-          data: {
-            netsuiteLastSyncAt: now,
-            netsuiteLastResult: 'FAILED',
-            netsuiteSyncError: `ST-${c.code.replace(/\D/g, '').slice(-5).padStart(5, '0')} - NetSuite ID not found in directory`,
-          },
-        });
-        failed += 1;
-        continue;
-      }
-
-      await this.ensureDirectoryEntry({
-        netsuiteId,
-        name: c.name,
-        legalName: c.legalEntityName,
-        customerType: c.customerType,
-      });
-
-      await this.prisma.customer.update({
-        where: { id: c.id },
-        data: {
-          netsuiteId,
-          netsuiteLastSyncAt: now,
-          netsuiteLastResult: 'SUCCESS',
-          netsuiteSyncError: null,
-        },
-      });
-      synced += 1;
-    }
-
+  /**
+   * There is no NetSuite API integration: the old "sync" only checked a local list and stamped SUCCESS/FAILED.
+   * Changes nothing and says so (also called by the CRM dashboard's Sync button).
+   */
+  async syncNow(_ids?: string[]) {
     return {
-      data: {
-        attempted: customers.length,
-        synced,
-        failed,
-        lastSyncAt: now,
-      },
+      data: { connected: false, attempted: 0, synced: 0, failed: 0, lastSyncAt: null, message: NETSUITE_NOT_CONNECTED },
     };
   }
 
-  async autoMatchByName() {
+  /** `preview` counts the matches without writing, so the page can confirm the exact number first. */
+  async autoMatchByName(preview = false) {
     const [unmatched, directory, usedIds] = await Promise.all([
       this.prisma.customer.findMany({
         where: {
           archivedAt: null,
+          code: { not: PLACEHOLDER_CODE },
           OR: [{ netsuiteId: null }, { netsuiteId: '' }],
         },
         select: {
@@ -548,7 +456,7 @@ export class NetSuiteCustomerMappingService {
       }
       if (!candidate) continue;
 
-      await this.prisma.customer.update({
+      if (!preview) await this.prisma.customer.update({
         where: { id: c.id },
         data: {
           netsuiteId: candidate.netsuiteId,
@@ -563,6 +471,7 @@ export class NetSuiteCustomerMappingService {
 
     return {
       data: {
+        preview,
         matched,
         remaining: unmatched.length - matched,
       },

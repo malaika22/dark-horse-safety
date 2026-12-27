@@ -25,6 +25,7 @@ import {
   useSetHeaderPageTitle,
 } from "@/features/app-shell/header-actions-context";
 import { useUrlSearch } from "@/lib/use-url-search";
+import { addDaysYmd, formatYardDate, yardTodayYmd } from "@/lib/yard-time";
 
 type DatePreset = {
   id: string;
@@ -111,17 +112,6 @@ const FILTER_OPTIONS: { id: FilterKey; label: string }[] = [
   { id: "eod-low", label: "Eod under 70%" },
 ];
 
-function isoDay(d: Date) {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
-function startOfDayLocal(d: Date) {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-}
-
 function formatRangeLabel(from: string, to: string) {
   const a = new Date(`${from}T12:00:00`);
   const b = new Date(`${to}T12:00:00`);
@@ -149,24 +139,14 @@ function formatRangeShort(from: string, to: string) {
     .toUpperCase()}`;
 }
 
+/** Yard (Texas) days. */
 function buildPresets(): DatePreset[] {
-  const today = startOfDayLocal(new Date());
-  const d = (offset: number) => {
-    const x = new Date(today);
-    x.setDate(x.getDate() + offset);
-    return isoDay(x);
-  };
-  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
+  const today = yardTodayYmd();
   return [
-    { id: "14", label: "Last 14 days", from: d(-13), to: isoDay(today) },
-    { id: "7", label: "Last 7 days", from: d(-6), to: isoDay(today) },
-    { id: "30", label: "Last 30 days", from: d(-29), to: isoDay(today) },
-    {
-      id: "month",
-      label: "This month",
-      from: isoDay(monthStart),
-      to: isoDay(today),
-    },
+    { id: "14", label: "Last 14 days", from: addDaysYmd(today, -13), to: today },
+    { id: "7", label: "Last 7 days", from: addDaysYmd(today, -6), to: today },
+    { id: "30", label: "Last 30 days", from: addDaysYmd(today, -29), to: today },
+    { id: "month", label: "This month", from: `${today.slice(0, 8)}01`, to: today },
   ];
 }
 
@@ -185,11 +165,7 @@ function formatMoney(n: number) {
 }
 
 function formatShortDate(iso: string) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d
-    .toLocaleDateString("en-US", { month: "short", day: "numeric" })
-    .toUpperCase();
+  return formatYardDate(iso, { month: "short", day: "numeric", year: "numeric" }).toUpperCase();
 }
 
 function barColor(ratio: number) {

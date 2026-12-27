@@ -16,6 +16,7 @@ import { useCrmLookups, lookupOptions } from "@/lib/use-crm-lookups";
 import { toastApiError, toastSuccess, toastValidationError } from "@/lib/toast";
 import { CrmFormPageShell } from "./crm-form-page-shell";
 import { useCustomerOptions } from "./use-customer-options";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 function asRoles(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
@@ -92,8 +93,12 @@ export function FormRuleFormPage({
     [overrideRoleOptions],
   );
 
+  // Opened from a customer page (?customerId=): preselect it and go back there afterwards.
+  const [customerFromUrl] = useUrlSearch("customerId");
+  const backHref = !isEdit && customerFromUrl ? `/crm/accounts/${customerFromUrl}` : "/crm/form-rules";
   const [submitting, setSubmitting] = React.useState(false);
   const [ready, setReady] = React.useState(!isEdit);
+  const [notFound, setNotFound] = React.useState(false);
   const [impactAck, setImpactAck] = React.useState(false);
   const [openWorkOrders, setOpenWorkOrders] = React.useState(0);
   const [startedWorkOrders, setStartedWorkOrders] = React.useState(0);
@@ -104,11 +109,12 @@ export function FormRuleFormPage({
   const [customerId, setCustomerId] = React.useState("");
   const [jobType, setJobType] = React.useState("");
   const [formTemplate, setFormTemplate] = React.useState("");
+  // New rules start with the API's own defaults: required, latest version, all jobs.
   const [versionMode, setVersionMode] = React.useState<"ALWAYS_LATEST" | "PINNED" | "">(
-    "",
+    "ALWAYS_LATEST",
   );
   const [version, setVersion] = React.useState("");
-  const [required, setRequired] = React.useState(false);
+  const [required, setRequired] = React.useState(true);
   const [hardGate, setHardGate] = React.useState(false);
   const [blocksPayroll, setBlocksPayroll] = React.useState(false);
   const [overrideRoles, setOverrideRoles] = React.useState<string[]>([]);
@@ -120,8 +126,12 @@ export function FormRuleFormPage({
   const [appliesFrom, setAppliesFrom] = React.useState("");
   const [appliesToEnd, setAppliesToEnd] = React.useState("");
   const [rolloutMode, setRolloutMode] = React.useState<"ALL" | "NEW_ONLY" | "">(
-    "",
+    "ALL",
   );
+
+  React.useEffect(() => {
+    if (!isEdit && customerFromUrl) setCustomerId(customerFromUrl);
+  }, [isEdit, customerFromUrl]);
 
   const showImpactBanner =
     !isEdit && showImpact && openWorkOrders > 0 && !impactAck;
@@ -164,6 +174,7 @@ export function FormRuleFormPage({
         setReady(true);
       } catch (err) {
         toastApiError(err);
+        setNotFound(true);
         setReady(true);
       }
     })();
@@ -272,7 +283,7 @@ export function FormRuleFormPage({
         rolloutMode,
         appliesFrom: toIsoDate(appliesFrom),
         appliesToEnd: toIsoDate(appliesToEnd),
-        status: "ACTIVE",
+        // No status: a new rule gets the API default (Active); an edit keeps the rule's own status.
       };
 
       if (isEdit && ruleId) {
@@ -286,11 +297,11 @@ export function FormRuleFormPage({
       if (addAnother && !isEdit) {
         setFormTemplate("");
         setVersion("");
-        setVersionMode("");
+        setVersionMode("ALWAYS_LATEST");
         setOverrideRoles([]);
         setImpactAck(false);
       } else {
-        router.push("/crm/form-rules");
+        router.push(backHref);
       }
     } catch (err) {
       toastApiError(err);
@@ -306,6 +317,16 @@ export function FormRuleFormPage({
       </div>
     );
   }
+  if (notFound) {
+    return (
+      <div className="space-y-3 bg-shell p-6 font-sans text-sm text-[#71717B]">
+        <p>Form rule not found. It may have been deleted.</p>
+        <DashboardToolbarButton onClick={() => router.push("/crm/form-rules")}>
+          Back to form rules
+        </DashboardToolbarButton>
+      </div>
+    );
+  }
 
   const customerLabel =
     previewCustomerName ||
@@ -314,7 +335,7 @@ export function FormRuleFormPage({
 
   return (
     <CrmFormPageShell
-      cancelHref="/crm/form-rules"
+      cancelHref={backHref}
       submitLabel="Save"
       submitting={submitting}
       onSave={() => handleSave(false)}
@@ -359,11 +380,11 @@ export function FormRuleFormPage({
                   emptyMessage="No record found"
                 />
                 <DashboardSelectField
-                  label="Job Type *"
+                  label="Job Type"
                   value={jobType}
                   onChange={(e) => setJobType(e.target.value)}
                   options={jobTypeOptions}
-                  placeholder="Select job type"
+                  placeholder="All job types"
                   emptyMessage="No record found"
                 />
               </DashboardFormGrid>
@@ -543,7 +564,7 @@ export function FormRuleFormPage({
 
               <DashboardFormGrid className="gap-x-4 gap-y-5">
                 <DashboardTextField
-                  label="Applies To"
+                  label="Applies Until"
                   type="date"
                   value={appliesToEnd}
                   onChange={(e) => setAppliesToEnd(e.target.value)}

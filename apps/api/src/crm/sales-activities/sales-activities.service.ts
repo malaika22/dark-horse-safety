@@ -3,7 +3,6 @@ import { CrmRecordStatus, Prisma, SalesActivityType } from '@prisma/client';
 import { CodeGeneratorService } from '../../common/services/code-generator.service';
 import {
   ExportService,
-  isoDate,
   userLabel,
 } from '../../common/services/export.service';
 import {
@@ -13,6 +12,12 @@ import {
   parsePage,
 } from '../../common/utils/pagination.util';
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
+import {
+  yardDayRangeWhere,
+  yardDayStart,
+  yardTodayYmd,
+  yardYmd,
+} from '../../common/utils/yard-time.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { activityRepWhere } from '../common/rep.util';
 import { splitQuoteContact } from '../quotes/quote-contact.util';
@@ -22,6 +27,15 @@ import {
   SalesActivityListQueryDto,
   UpdateSalesActivityDto,
 } from './dto/sales-activity.dto';
+
+/** What the rep typed on an imported call-log form. */
+type Typed = {
+  contact: string | null;
+  customer: string | null;
+  location: string | null;
+  phone: string | null;
+  email: string | null;
+};
 
 const SORT_MAP: Record<string, string> = {
   activityAt: 'activityAt',
@@ -44,18 +58,51 @@ export class SalesActivitiesService {
   private listOrderBy(
     sort?: string,
     direction?: 'asc' | 'desc',
-  ): Prisma.SalesActivityOrderByWithRelationInput {
+  ): Prisma.SalesActivityOrderByWithRelationInput[] {
     const dir = direction === 'asc' ? 'asc' : 'desc';
-    if (sort === 'rep') return { rep: { lastName: dir } };
-    if (sort === 'customer') return { customer: { name: dir } };
-    return orderByFrom(sort, direction, SORT_MAP, {
-      activityAt: 'desc',
-    }) as Prisma.SalesActivityOrderByWithRelationInput;
+    // Reps with no login are only a name; id breaks ties so pages never repeat or skip rows.
+    if (sort === 'rep') return [{ repName: dir }, { rep: { lastName: dir } }, { id: 'asc' }];
+    return orderByFrom(sort, direction, SORT_MAP, { activityAt: 'desc' }) as Prisma.SalesActivityOrderByWithRelationInput[];
   }
 
-  private where(
+  /**
+   * One page of ids sorted by the customer name the list shows: the linked customer, else the company typed on the form.
+   * shortcut: reads the filtered ids (1.7k today) to sort in SQL; store the typed name on SalesActivity if this grows.
+   */
+  private async idsByCustomer(
+    where: Prisma.SalesActivityWhereInput,
+    direction: 'asc' | 'desc' | undefined,
+    skip: number,
+    take: number,
+  ) {
+    const ids = (await this.prisma.salesActivity.findMany({ where, select: { id: true } })).map((r) => r.id);
+    if (!ids.length) return [];
+    const dir = Prisma.raw(direction === 'asc' ? 'ASC' : 'DESC');
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT a.id FROM "SalesActivity" a
+      LEFT JOIN "Customer" c ON c.id = a."customerId"
+      LEFT JOIN "HandoffRecord" h ON h.dataset = 'supp_sales_activity' AND h.payload->>'activityCode' = a."activityCode"
+      WHERE a.id = ANY(${ids}::text[])
+      ORDER BY lower(COALESCE(c.name, NULLIF(trim(h.payload->>'customer_raw'), ''),
+        NULLIF(trim(h.payload->'fields'->>'COMPANY NAME'), ''))) ${dir} NULLS LAST, a.id
+      LIMIT ${take} OFFSET ${skip}`;
+    return rows.map((r) => r.id);
+  }
+
+  /** Activity codes whose typed company or contact (imported form fields) contains `q`. */
+  private async typedMatches(q: string) {
+    const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const rows = await this.prisma.$queryRaw<{ code: string }[]>`
+      SELECT payload->>'activityCode' AS code FROM "HandoffRecord"
+      WHERE dataset = 'supp_sales_activity' AND (
+        COALESCE(NULLIF(payload->>'customer_raw', ''), payload->'fields'->>'COMPANY NAME') ILIKE ${like}
+        OR payload->>'contact_name_raw' ILIKE ${like})`;
+    return rows.map((r) => r.code);
+  }
+
+  private async where(
     query: SalesActivityListQueryDto,
-  ): Prisma.SalesActivityWhereInput {
+  ): Promise<Prisma.SalesActivityWhereInput> {
     const and: Prisma.SalesActivityWhereInput[] = [
       { archivedAt: null },
     ];
@@ -67,7 +114,9 @@ export class SalesActivitiesService {
     const status = parseCrmRecordStatus(query.status);
     if (status) and.push({ status });
     if (query.outcome?.trim()) {
-      and.push({ outcome: containsCi(query.outcome.trim()) });
+      const outcome = query.outcome.trim();
+      // Potential scores are single digits: "3" must not match "13" or free text with a 3 in it.
+      and.push({ outcome: /^\d$/.test(outcome) ? outcome : containsCi(outcome) });
     }
     if (query.hasLinkedQuote === true) {
       and.push({ linkedQuoteId: { not: null } });
@@ -80,8 +129,7 @@ export class SalesActivitiesService {
       and.push({ expenses: { none: { archivedAt: null } } });
     }
     if (query.followUpStatus) {
-      const startOfToday = new Date();
-      startOfToday.setHours(0, 0, 0, 0);
+      const startOfToday = yardDayStart(yardTodayYmd());
       switch (query.followUpStatus) {
         case 'NONE':
           and.push({ followUpAt: null });
@@ -107,27 +155,29 @@ export class SalesActivitiesService {
       }
     }
     if (query.from || query.to) {
-      const activityAt: Prisma.DateTimeFilter = {};
-      if (query.from) {
-        const from = new Date(`${query.from}T00:00:00`);
-        if (!Number.isNaN(from.getTime())) activityAt.gte = from;
-      }
-      if (query.to) {
-        const to = new Date(`${query.to}T23:59:59.999`);
-        if (!Number.isNaN(to.getTime())) activityAt.lte = to;
-      }
-      if (Object.keys(activityAt).length > 0) {
-        and.push({ activityAt });
-      }
+      // Yard (Texas) days; an open end reaches the first or last stored activity.
+      and.push(
+        yardDayRangeWhere(
+          'activityAt',
+          query.from?.slice(0, 10) || '1900-01-01',
+          query.to?.slice(0, 10) || '2999-12-31',
+        ),
+      );
     }
     if (query.q?.trim()) {
       const q = query.q.trim();
+      const typedCodes = await this.typedMatches(q);
       and.push({
         OR: [
           { subject: containsCi(q) },
           { activityCode: containsCi(q) },
           { notes: containsCi(q) },
           { outcome: containsCi(q) },
+          { repName: containsCi(q) },
+          { rep: { OR: [{ firstName: containsCi(q) }, { lastName: containsCi(q) }] } },
+          { customer: { name: containsCi(q) } },
+          { contact: { fullName: containsCi(q) } },
+          ...(typedCodes.length ? [{ activityCode: { in: typedCodes } }] : []),
         ],
       });
     }
@@ -136,14 +186,14 @@ export class SalesActivitiesService {
 
   async list(query: SalesActivityListQueryDto) {
     const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize);
-    const where = this.where(query);
-    const [total, items] = await this.prisma.$transaction([
+    const where = await this.where(query);
+    const byCustomer =
+      query.sort === 'customer' ? await this.idsByCustomer(where, query.direction, skip, take) : null;
+    const [total, found] = await this.prisma.$transaction([
       this.prisma.salesActivity.count({ where }),
       this.prisma.salesActivity.findMany({
-        where,
-        skip,
-        take,
-        orderBy: this.listOrderBy(query.sort, query.direction),
+        where: byCustomer ? { id: { in: byCustomer } } : where,
+        ...(byCustomer ? {} : { skip, take, orderBy: this.listOrderBy(query.sort, query.direction) }),
         include: {
           customer: { select: { id: true, name: true, code: true } },
           contact: { select: { id: true, fullName: true, code: true } },
@@ -165,6 +215,9 @@ export class SalesActivitiesService {
         },
       }),
     ]);
+    const items = byCustomer
+      ? byCustomer.map((id) => found.find((a) => a.id === id)!).filter(Boolean)
+      : found;
     const typed = await this.typedSource(
       items.filter((a) => !a.contact || !a.customer || !a.location).map((a) => a.activityCode),
     );
@@ -180,12 +233,20 @@ export class SalesActivitiesService {
 
   /** Imported activities: the contact, company and location typed on the form (supp_sales_activity). */
   private async typedSource(codes: string[]) {
-    const found = new Map<string, { contact: string | null; customer: string | null; location: string | null }>();
+    const found = new Map<string, Typed>();
     if (!codes.length) return found;
     const rows = await this.prisma.$queryRaw<
-      { code: string; name: string | null; customer: string | null; location: string | null }[]
+      {
+        code: string;
+        name: string | null;
+        customer: string | null;
+        location: string | null;
+        phone: string | null;
+        email: string | null;
+      }[]
     >`
       SELECT payload->>'activityCode' AS code, payload->>'contact_name_raw' AS name,
+        payload->>'contact_phone_raw' AS phone, payload->>'contact_email_raw' AS email,
         COALESCE(NULLIF(payload->>'customer_raw', ''), payload->'fields'->>'COMPANY NAME') AS customer,
         COALESCE(NULLIF(payload->>'location_raw', ''), payload->'fields'->>'LOCATION') AS location
       FROM "HandoffRecord"
@@ -195,6 +256,8 @@ export class SalesActivitiesService {
         contact: splitQuoteContact(r.name).name || null,
         customer: r.customer?.trim() || null,
         location: r.location?.trim() || null,
+        phone: r.phone?.trim() || null,
+        email: r.email?.trim() || null,
       });
     }
     return found;
@@ -203,10 +266,12 @@ export class SalesActivitiesService {
   /** Typed names only where no linked record exists. */
   private sourceFields(
     a: { contact?: unknown; customer?: unknown; location?: unknown },
-    t?: { contact: string | null; customer: string | null; location: string | null },
+    t?: Typed,
   ) {
     return {
       sourceContact: a.contact ? null : t?.contact ?? null,
+      sourcePhone: a.contact ? null : t?.phone ?? null,
+      sourceEmail: a.contact ? null : t?.email ?? null,
       sourceCustomer: a.customer ? null : t?.customer ?? null,
       sourceLocation: a.location ? null : t?.location ?? null,
     };
@@ -223,8 +288,7 @@ export class SalesActivitiesService {
 
   async kpi() {
     const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
+    const startOfToday = yardDayStart(yardTodayYmd());
     const fiveDaysAgo = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000);
     const weekBase = { archivedAt: null, activityAt: { gte: weekAgo } };
 
@@ -257,8 +321,7 @@ export class SalesActivitiesService {
     const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     const fiveDaysAgo = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000);
     const now = new Date();
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
+    const startOfToday = yardDayStart(yardTodayYmd());
     const weekBase = { archivedAt: null as null, activityAt: { gte: weekAgo } };
 
     const [
@@ -572,6 +635,7 @@ export class SalesActivitiesService {
         contactId: dto.contactId,
         locationId: dto.locationId,
         repId: dto.repId,
+        repName: dto.repId ? undefined : dto.repName?.trim() || undefined,
         activityAt: dto.activityAt ? new Date(dto.activityAt) : undefined,
         linkedQuoteId: dto.linkedQuoteId,
         status: (dto.status as CrmRecordStatus) ?? CrmRecordStatus.COMPLETE,
@@ -661,6 +725,7 @@ export class SalesActivitiesService {
           ? { locationId: dto.locationId || null }
           : {}),
         ...(dto.repId !== undefined ? { repId: dto.repId } : {}),
+        ...(dto.repName !== undefined ? { repName: dto.repName.trim() || null } : {}),
         ...(dto.activityAt !== undefined
           ? { activityAt: new Date(dto.activityAt) }
           : {}),
@@ -706,10 +771,10 @@ export class SalesActivitiesService {
     const ids = this.exportService.parseIds(query.ids);
     const where: Prisma.SalesActivityWhereInput = ids?.length
       ? { id: { in: ids } }
-      : this.where(query);
-    const rows = await this.prisma.salesActivity.findMany({
+      : await this.where(query);
+    const found = await this.prisma.salesActivity.findMany({
       where,
-      orderBy: { activityAt: 'desc' },
+      orderBy: this.listOrderBy(query.sort === 'customer' ? undefined : query.sort, query.direction),
       take: 5000,
       include: {
         customer: { select: { id: true, name: true, code: true } },
@@ -719,6 +784,14 @@ export class SalesActivitiesService {
         },
       },
     });
+    // Same names as the list: the typed company / contact where nothing is linked.
+    const typed = await this.typedSource(found.filter((a) => !a.contact || !a.customer).map((a) => a.activityCode));
+    const rows = found.map((a) => ({ ...a, ...this.sourceFields(a, typed.get(a.activityCode)) }));
+    if (query.sort === 'customer') {
+      const name = (r: (typeof rows)[number]) => (r.customer?.name ?? r.sourceCustomer ?? '').toLowerCase();
+      const sign = query.direction === 'asc' ? 1 : -1;
+      rows.sort((a, b) => (!name(a) ? 1 : !name(b) ? -1 : sign * name(a).localeCompare(name(b))));
+    }
     type Row = (typeof rows)[number];
     const columns = [
       {
@@ -729,18 +802,18 @@ export class SalesActivitiesService {
       {
         key: 'date',
         header: 'Date',
-        value: (r: Row) => isoDate(r.activityAt),
+        value: (r: Row) => (r.activityAt ? yardYmd(r.activityAt) : ''),
       },
       { key: 'type', header: 'Type', value: (r: Row) => r.type },
       {
         key: 'customer',
         header: 'Customer',
-        value: (r: Row) => r.customer?.name,
+        value: (r: Row) => r.customer?.name ?? r.sourceCustomer,
       },
       {
         key: 'contact',
         header: 'Contact',
-        value: (r: Row) => r.contact?.fullName,
+        value: (r: Row) => r.contact?.fullName ?? r.sourceContact,
       },
       {
         key: 'rep',
@@ -753,13 +826,13 @@ export class SalesActivitiesService {
       {
         key: 'followUp',
         header: 'Follow-up',
-        value: (r: Row) => isoDate(r.followUpAt),
+        value: (r: Row) => (r.followUpAt ? yardYmd(r.followUpAt) : ''),
       },
       { key: 'status', header: 'Status', value: (r: Row) => r.status },
       {
         key: 'createdAt',
         header: 'Created At',
-        value: (r: Row) => isoDate(r.createdAt),
+        value: (r: Row) => yardYmd(r.createdAt),
       },
     ];
     return this.exportService.buildExport(

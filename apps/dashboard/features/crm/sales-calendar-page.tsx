@@ -9,6 +9,16 @@ import {
 } from "@dark-horse-safety/ui";
 import { crmApi, type CrmSalesActivity, type CrmTask } from "@/lib/crm-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import {
+  addDaysYmd,
+  formatYardDate,
+  formatYardTime,
+  isStoredDateOnly,
+  yardDateTimeLocal,
+  yardDateTimeToIso,
+  yardTodayYmd,
+  yardYmd,
+} from "@/lib/yard-time";
 import { PageLoader } from "@/features/loading/brand-loader";
 import {
   EventDetailPopover,
@@ -25,7 +35,7 @@ import {
 type CalView = "day" | "week" | "month";
 type TabId = "training" | "calendar" | "activities";
 
-type EventKind = "CALL" | "VISIT" | "MEETING" | "TASK" | "OTHER";
+type EventKind = "CALL" | "VISIT" | "MEETING" | "EMAIL" | "TASK" | "OTHER";
 
 type CalEvent = {
   id: string;
@@ -34,6 +44,8 @@ type CalEvent = {
   repName: string;
   dayKey: string;
   hour: number;
+  /** Imported date-only activity: a day, no time. */
+  allDay: boolean;
   startMs: number;
   endMs: number;
   title: string;
@@ -58,57 +70,74 @@ const KIND_STYLE: Record<
   CALL: { bg: "#1F3A2E", border: "#22C55E", label: "Call", solid: true },
   VISIT: { bg: "#3A2E1A", border: "#CAC897", label: "Visit", solid: true },
   MEETING: { bg: "#3A1515", border: "#A33B3B", label: "Meeting", solid: true },
+  EMAIL: { bg: "#172A3A", border: "#60A5FA", label: "Email", solid: true },
   TASK: { bg: "transparent", border: "#38BDF8", label: "Task", solid: false },
   OTHER: { bg: "#18181B", border: "#27272A", label: "Other", solid: true },
 };
 
-function startOfMonth(d: Date) {
-  const x = new Date(d);
-  x.setDate(1);
-  x.setHours(0, 0, 0, 0);
-  return x;
+// Calendar days are yard (Texas) days, "YYYY-MM-DD"; noon UTC stands for a day in Date math.
+const noonUtc = (ymd: string) => new Date(`${ymd}T12:00:00Z`);
+
+function startOfMonth(ymd: string) {
+  return `${ymd.slice(0, 8)}01`;
 }
 
-function startOfWeek(d: Date) {
-  const x = new Date(d);
-  x.setHours(0, 0, 0, 0);
-  const day = x.getDay();
-  const diff = day === 0 ? -6 : 1 - day;
-  x.setDate(x.getDate() + diff);
-  return x;
+function startOfWeek(ymd: string) {
+  const day = noonUtc(ymd).getUTCDay();
+  return addDaysYmd(ymd, day === 0 ? -6 : 1 - day);
 }
 
-function daysInMonth(d: Date) {
-  return new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+function daysInMonth(ymd: string) {
+  const d = noonUtc(ymd);
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
 }
 
-function addDays(d: Date, n: number) {
-  const x = new Date(d);
-  x.setDate(x.getDate() + n);
-  return x;
+function addMonths(ymd: string, n: number) {
+  const d = noonUtc(startOfMonth(ymd));
+  d.setUTCMonth(d.getUTCMonth() + n);
+  return d.toISOString().slice(0, 10);
 }
 
-function dayKey(d: Date) {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+/** The first day the view shows for a date. */
+function anchorFor(view: CalView, ymd: string) {
+  return view === "month" ? startOfMonth(ymd) : view === "week" ? startOfWeek(ymd) : ymd;
 }
 
-function parseDayKey(key: string) {
-  const [y, m, d] = key.split("-").map(Number);
-  return new Date(y!, m! - 1, d!, 12, 0, 0, 0);
+/** A yard day in the shared formatter (a UTC midnight is that day, date-only). */
+function fmtDay(ymd: string, opts: Intl.DateTimeFormatOptions) {
+  return formatYardDate(`${ymd}T00:00:00.000Z`, opts).toUpperCase();
 }
 
-function formatRange(from: Date, to: Date) {
-  const a = from.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  const b = to.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  return `${a} – ${b}`.toUpperCase();
+function formatRange(from: string, to: string) {
+  const full = { month: "short", day: "numeric", year: "numeric" } as const;
+  if (from === to) return fmtDay(from, { weekday: "short", ...full });
+  const sameYear = from.slice(0, 4) === to.slice(0, 4);
+  return `${fmtDay(from, sameYear ? { month: "short", day: "numeric" } : full)} – ${fmtDay(to, full)}`;
 }
 
-function formatDayHeader(d: Date) {
-  const wd = d.toLocaleDateString("en-US", { weekday: "short" }).toUpperCase();
-  return `${wd} ${d.getDate()}`;
+function formatDayHeader(ymd: string) {
+  return `${fmtDay(ymd, { weekday: "short" })} ${Number(ymd.slice(8))}`;
+}
+
+/** Yard clock hour and minute of a stored moment. */
+function yardClock(iso: string) {
+  const local = yardDateTimeLocal(iso);
+  return { hour: Number(local.slice(11, 13)) || 0, minute: Number(local.slice(14, 16)) || 0 };
+}
+
+/** View, date, reps and tab kept in the URL (?view=&date=&rep=&rep=&tab=). */
+function calendarUrl() {
+  const u = new URLSearchParams(window.location.search);
+  const v = u.get("view");
+  const view: CalView = v === "day" || v === "month" ? v : "week";
+  const d = u.get("date") ?? "";
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : yardTodayYmd();
+  return {
+    view,
+    anchor: anchorFor(view, date),
+    reps: u.getAll("rep").filter(Boolean),
+    tab: (u.get("tab") === "training" ? "training" : "calendar") as TabId,
+  };
 }
 
 function shortRepName(first?: string | null, last?: string | null) {
@@ -125,12 +154,6 @@ function formatHourAm(h: number, m = 0) {
   return `${h12}${mm}${am ? "A" : "P"}`;
 }
 
-function formatEventTime(iso: string) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  return formatHourAm(d.getHours(), d.getMinutes());
-}
-
 function durationMinutes(duration?: string | null) {
   const dur = (duration ?? "").toUpperCase();
   if (dur.includes("15")) return 15;
@@ -142,68 +165,49 @@ function durationMinutes(duration?: string | null) {
 
 function activityKind(a: CrmSalesActivity): EventKind {
   const t = (a.type ?? "").toUpperCase();
-  if (t === "CALL" || t === "VISIT" || t === "MEETING") return t;
+  if (t === "CALL" || t === "VISIT" || t === "MEETING" || t === "EMAIL") return t;
   return "OTHER";
 }
 
 function formatWhenRange(iso: string, duration?: string | null) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  const wd = d.toLocaleDateString("en-US", { weekday: "short" }).toUpperCase();
-  const md = d
-    .toLocaleDateString("en-US", { month: "short", day: "numeric" })
-    .toUpperCase();
-  const start = formatHourAm(d.getHours(), d.getMinutes());
-  const mins = durationMinutes(duration);
-  const endDate = new Date(d.getTime() + mins * 60_000);
-  const end = formatHourAm(endDate.getHours(), endDate.getMinutes());
-  return `${wd}, ${md} · ${start}–${end}`;
+  const day = formatYardDate(iso, { weekday: "short", month: "short", day: "numeric", year: "numeric" }).toUpperCase();
+  const start = formatYardTime(iso);
+  if (!start) return day;
+  const end = formatYardTime(new Date(Date.parse(iso) + durationMinutes(duration) * 60_000).toISOString());
+  return `${day} · ${start}${end ? `–${end}` : ""} CT`;
 }
 
 function formatMoveLabel(iso: string) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  const wd = d.toLocaleDateString("en-US", { weekday: "short" }).toUpperCase();
-  const md = d
-    .toLocaleDateString("en-US", { month: "short", day: "numeric" })
-    .toUpperCase();
-  return `${wd} ${md}, ${formatHourAm(d.getHours(), d.getMinutes())}`;
+  const day = formatYardDate(iso, { weekday: "short", month: "short", day: "numeric", year: "numeric" }).toUpperCase();
+  const time = formatYardTime(iso);
+  return time ? `${day}, ${time}` : day;
 }
 
 function formatSlotLabel(day: string, hour: number) {
-  const d = parseDayKey(day);
-  const wd = d
-    .toLocaleDateString("en-US", { weekday: "short" })
-    .toUpperCase();
-  const md = d
-    .toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-    })
-    .toUpperCase();
-  return `${wd}, ${md} · ${formatHourAm(hour)} · Empty slot`;
+  return `${fmtDay(day, { weekday: "short", month: "short", day: "numeric", year: "numeric" })} · ${formatHourAm(hour)} · Empty slot`;
 }
 
 function mapActivity(a: CrmSalesActivity): CalEvent | null {
   const when = new Date(a.activityAt);
   if (Number.isNaN(when.getTime())) return null;
-  const repId = a.rep?.id ?? "unassigned";
-  const repName =
-    repId === "unassigned"
-      ? "UNASSIGNED"
-      : shortRepName(a.rep?.firstName, a.rep?.lastName);
+  // A rep with no login (handoff data) is known by name: the name is the lane.
+  const name = a.repName?.trim().toUpperCase();
+  const repId = a.rep?.id ?? name ?? "unassigned";
+  const repName = a.rep ? shortRepName(a.rep.firstName, a.rep.lastName) : name || "UNASSIGNED";
   const kind = activityKind(a);
   const customer = (a.customer?.name ?? a.sourceCustomer ?? a.subject ?? "Activity").toUpperCase();
-  const time = formatEventTime(a.activityAt);
+  const time = formatYardTime(a.activityAt);
   const mins = durationMinutes(a.duration);
   const startMs = when.getTime();
+  const allDay = isStoredDateOnly(a.activityAt);
   return {
     id: a.id,
     source: "activity",
     repId,
     repName,
-    dayKey: dayKey(when),
-    hour: when.getHours(),
+    dayKey: yardYmd(a.activityAt),
+    hour: allDay ? 9 : yardClock(a.activityAt).hour,
+    allDay,
     startMs,
     endMs: startMs + mins * 60_000,
     title: customer,
@@ -232,15 +236,17 @@ function mapTask(t: CrmTask): CalEvent | null {
       ? "UNASSIGNED"
       : shortRepName(t.assignee?.firstName, t.assignee?.lastName);
   const title = (t.title || t.relatedLabel || "Task").toUpperCase();
-  const time = formatEventTime(t.dueAt);
+  const time = formatYardTime(t.dueAt);
   const startMs = when.getTime();
+  const allDay = isStoredDateOnly(t.dueAt);
   return {
     id: `task-${t.id}`,
     source: "task",
     repId,
     repName,
-    dayKey: dayKey(when),
-    hour: when.getHours(),
+    dayKey: yardYmd(t.dueAt),
+    hour: allDay ? 9 : yardClock(t.dueAt).hour,
+    allDay,
     startMs,
     endMs: startMs + 30 * 60_000,
     title,
@@ -261,7 +267,9 @@ function mapTask(t: CrmTask): CalEvent | null {
 
 function markConflicts(events: CalEvent[]): CalEvent[] {
   const byKey = new Map<string, CalEvent[]>();
+  // Only timed events of a known rep can clash; date-only imports have no time.
   for (const ev of events) {
+    if (ev.allDay || ev.repId === "unassigned") continue;
     const key = `${ev.repId}|${ev.dayKey}`;
     const list = byKey.get(key) ?? [];
     list.push(ev);
@@ -464,18 +472,19 @@ function EventCard({
 
 export function SalesCalendarPage() {
   const router = useRouter();
-  const [anchor, setAnchor] = React.useState(() => startOfWeek(new Date()));
-  const [view, setView] = React.useState<CalView>("week");
-  const [tab, setTab] = React.useState<TabId>("calendar");
+  const [anchor, setAnchor] = React.useState(() => calendarUrl().anchor);
+  const [view, setView] = React.useState<CalView>(() => calendarUrl().view);
+  const [tab, setTab] = React.useState<TabId>(() => calendarUrl().tab);
   const [loading, setLoading] = React.useState(true);
   const [events, setEvents] = React.useState<CalEvent[]>([]);
   const [allReps, setAllReps] = React.useState<{ id: string; name: string }[]>(
     [],
   );
+  const [repNames, setRepNames] = React.useState<string[]>([]);
   const [customers, setCustomers] = React.useState<
     { value: string; label: string }[]
   >([]);
-  const [selectedReps, setSelectedReps] = React.useState<string[]>([]);
+  const [selectedReps, setSelectedReps] = React.useState<string[]>(() => calendarUrl().reps);
   const [filterOpen, setFilterOpen] = React.useState(false);
   const filterRef = React.useRef<HTMLButtonElement>(null);
   const [reloadKey, setReloadKey] = React.useState(0);
@@ -510,13 +519,28 @@ export function SalesCalendarPage() {
     if (view === "day") return [anchor];
     if (view === "month") {
       const start = startOfMonth(anchor);
-      const count = daysInMonth(anchor);
-      return Array.from({ length: count }, (_, i) => addDays(start, i));
+      return Array.from({ length: daysInMonth(anchor) }, (_, i) => addDaysYmd(start, i));
     }
-    return Array.from({ length: 5 }, (_, i) =>
-      addDays(startOfWeek(anchor), i),
-    );
+    // Reps also work weekends.
+    return Array.from({ length: 7 }, (_, i) => addDaysYmd(startOfWeek(anchor), i));
   }, [anchor, view]);
+
+  // Not on mount: an in-app link renders before the URL is this page's.
+  const urlWritten = React.useRef(false);
+  React.useEffect(() => {
+    if (!urlWritten.current) {
+      urlWritten.current = true;
+      return;
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.set("view", view);
+    url.searchParams.set("date", anchor);
+    url.searchParams.delete("rep");
+    for (const r of selectedReps) url.searchParams.append("rep", r);
+    if (tab === "training") url.searchParams.set("tab", "training");
+    else url.searchParams.delete("tab");
+    if (url.href !== window.location.href) window.history.replaceState(window.history.state, "", url);
+  }, [view, anchor, selectedReps, tab]);
 
   const rangeFrom = days[0]!;
   const rangeTo = days[days.length - 1]!;
@@ -525,11 +549,13 @@ export function SalesCalendarPage() {
     let cancelled = false;
     (async () => {
       try {
-        const [repsRes, custRes] = await Promise.all([
+        const [repsRes, custRes, namesRes] = await Promise.all([
           crmApi.lookupReps(),
           crmApi.lookupCustomers(),
+          crmApi.lookupRepNames().catch(() => ({ data: [] as string[] })),
         ]);
         if (cancelled) return;
+        setRepNames(namesRes.data ?? []);
         setAllReps(
           (repsRes.data ?? []).map((r) => ({
             id: r.id,
@@ -556,17 +582,27 @@ export function SalesCalendarPage() {
     (async () => {
       setLoading(true);
       try {
-        const from = dayKey(rangeFrom);
-        const to = dayKey(rangeTo);
-        const [actRes, taskRes] = await Promise.all([
-          crmApi.listSalesActivities({
-            from,
-            to,
-            page: 1,
-            pageSize: 200,
-            sort: "activityAt",
-            direction: "asc",
-          }),
+        const from = rangeFrom;
+        const to = rangeTo;
+        // A busy month has more than one page (Dec 2020: 366 activities).
+        const listAll = async () => {
+          const all: CrmSalesActivity[] = [];
+          for (let page = 1; ; page += 1) {
+            const res = await crmApi.listSalesActivities({
+              from,
+              to,
+              page,
+              pageSize: 200,
+              sort: "activityAt",
+              direction: "asc",
+            });
+            const items = res.data.items ?? [];
+            all.push(...items);
+            if (!items.length || all.length >= res.data.total) return all;
+          }
+        };
+        const [actItems, taskRes] = await Promise.all([
+          listAll(),
           crmApi.listTasks({
             page: 1,
             pageSize: 200,
@@ -576,15 +612,13 @@ export function SalesCalendarPage() {
           }),
         ]);
         if (cancelled) return;
-        const activities = (actRes.data.items ?? [])
+        const activities = actItems
           .map(mapActivity)
           .filter((e): e is CalEvent => Boolean(e));
-        const fromMs = parseDayKey(from).setHours(0, 0, 0, 0);
-        const toMs = parseDayKey(to).setHours(23, 59, 59, 999);
         const tasks = (taskRes.data.items ?? [])
           .map(mapTask)
           .filter((e): e is CalEvent => Boolean(e))
-          .filter((e) => e.startMs >= fromMs && e.startMs <= toMs);
+          .filter((e) => e.dayKey >= from && e.dayKey <= to);
         setEvents(markConflicts([...activities, ...tasks]));
       } catch (err) {
         toastApiError(err);
@@ -598,19 +632,24 @@ export function SalesCalendarPage() {
     };
   }, [rangeFrom, rangeTo, reloadKey]);
 
+  // Every rep: logins, and reps known only by name (keyed by the upper-case name, as mapActivity does).
   const reps = React.useMemo(() => {
     const map = new Map<string, string>();
     for (const r of allReps) map.set(r.id, r.name);
+    for (const n of repNames) map.set(n.trim().toUpperCase(), n.trim().toUpperCase());
     for (const e of events) map.set(e.repId, e.repName);
     return [...map.entries()]
       .map(([id, name]) => ({ id, name }))
       .sort((a, b) => a.name.localeCompare(b.name));
-  }, [allReps, events]);
+  }, [allReps, repNames, events]);
+  const loginIds = React.useMemo(() => new Set(allReps.map((r) => r.id)), [allReps]);
 
+  // Lanes: the chosen reps, else logins and reps with something in this range.
   const visibleReps = React.useMemo(() => {
-    if (selectedReps.length === 0) return reps;
-    return reps.filter((r) => selectedReps.includes(r.id));
-  }, [reps, selectedReps]);
+    if (selectedReps.length) return reps.filter((r) => selectedReps.includes(r.id));
+    const busy = new Set(events.map((e) => e.repId));
+    return reps.filter((r) => loginIds.has(r.id) || busy.has(r.id));
+  }, [reps, selectedReps, events, loginIds]);
 
   const visibleEvents = React.useMemo(() => {
     if (selectedReps.length === 0) return events;
@@ -626,35 +665,18 @@ export function SalesCalendarPage() {
   }, [visibleEvents]);
 
   const modalReps = React.useMemo(
-    () => reps.map((r) => ({ value: r.id, label: r.name })),
+    () => reps.filter((r) => r.id !== "unassigned").map((r) => ({ value: r.id, label: r.name })),
     [reps],
   );
 
   function shift(dir: -1 | 1) {
-    if (view === "day") {
-      setAnchor((prev) => addDays(prev, dir));
-      return;
-    }
-    if (view === "month") {
-      setAnchor((prev) => {
-        const next = startOfMonth(prev);
-        next.setMonth(next.getMonth() + dir);
-        return next;
-      });
-      return;
-    }
-    setAnchor((prev) => addDays(prev, dir * 7));
+    if (view === "day") setAnchor((prev) => addDaysYmd(prev, dir));
+    else if (view === "month") setAnchor((prev) => addMonths(prev, dir));
+    else setAnchor((prev) => addDaysYmd(prev, dir * 7));
   }
 
   function goToday() {
-    const today = new Date();
-    setAnchor(
-      view === "month"
-        ? startOfMonth(today)
-        : view === "week"
-          ? startOfWeek(today)
-          : today,
-    );
+    setAnchor(anchorFor(view, yardTodayYmd()));
   }
 
   function eventsForCell(repId: string, day: string) {
@@ -672,10 +694,10 @@ export function SalesCalendarPage() {
       subtitle: `${style.label.toUpperCase()} · ${ev.subject}`,
       when: formatWhenRange(ev.activityAt, ev.duration),
       rep: ev.repName,
-      status: ev.conflict
-        ? "CONFLICT"
-        : ev.external
-          ? "EXTERNAL"
+      status: ev.external
+        ? "EXTERNAL"
+        : ev.conflict
+          ? `${ev.status} · CONFLICT`
           : ev.status,
       href: ev.href,
       kindLabel: style.label,
@@ -737,25 +759,18 @@ export function SalesCalendarPage() {
   }
 
   function conflictCopy(conflict: CalEvent) {
-    const when = new Date(conflict.activityAt);
-    const time = formatHourAm(when.getHours(), when.getMinutes());
-    const day = when
-      .toLocaleDateString("en-US", {
-        weekday: "short",
-        month: "short",
-        day: "numeric",
-      })
-      .toUpperCase();
-    return `${conflict.repName} already has a ${KIND_STYLE[conflict.kind].label} at ${time} on ${day}.`;
+    const time = formatYardTime(conflict.activityAt);
+    const day = formatYardDate(conflict.activityAt, { weekday: "short", month: "short", day: "numeric" }).toUpperCase();
+    return `${conflict.repName} already has a ${KIND_STYLE[conflict.kind].label} at ${time} CT on ${day}.`;
   }
 
+  /** The picked slot in yard time, keeping the activity's minutes. */
   function proposedRescheduleIso() {
     if (!reschedulePick || !rescheduleConfirm) return null;
-    const prev = new Date(reschedulePick.activityAt);
-    const mins = Number.isNaN(prev.getTime()) ? 0 : prev.getMinutes();
+    const mins = reschedulePick.allDay ? 0 : yardClock(reschedulePick.activityAt).minute;
     const hh = String(rescheduleConfirm.hour).padStart(2, "0");
     const mm = String(mins).padStart(2, "0");
-    return `${rescheduleConfirm.dayKey}T${hh}:${mm}:00`;
+    return yardDateTimeToIso(`${rescheduleConfirm.dayKey}T${hh}:${mm}`) || null;
   }
 
   async function persistCreate(payload: NewActivityPayload) {
@@ -783,23 +798,21 @@ export function SalesCalendarPage() {
         const url = uploaded.data.url;
         notes = notes ? `${notes}\nAttachment: ${url}` : `Attachment: ${url}`;
       }
-      const activityAt = new Date(
-        `${payload.date}T${payload.time}:00`,
-      ).toISOString();
+      const activityAt = yardDateTimeToIso(`${payload.date}T${payload.time}`);
+      const login = loginIds.has(payload.repId);
       await crmApi.createSalesActivity({
         type: payload.type,
         customerId: payload.customerId,
         contactId: payload.contactId,
         locationId: payload.locationId,
-        repId: payload.repId || undefined,
+        repId: login ? payload.repId : undefined,
+        repName: !login && payload.repId ? payload.repId : undefined,
         activityAt,
         duration: payload.duration || undefined,
         notes: notes || undefined,
-        status: "COMPLETE",
-        subject:
-          payload.subject?.trim() ||
-          payload.notes?.slice(0, 120) ||
-          payload.type,
+        // A slot still ahead is planned, not done.
+        status: Date.parse(activityAt) > Date.now() ? "OPEN" : "COMPLETE",
+        subject: payload.subject?.trim() || undefined,
       });
       toastSuccess("Activity created");
       setNewOpen(false);
@@ -816,8 +829,7 @@ export function SalesCalendarPage() {
 
   async function handleCreate(payload: NewActivityPayload) {
     if (!payload.force) {
-      const start = new Date(`${payload.date}T${payload.time}:00`);
-      const startMs = start.getTime();
+      const startMs = Date.parse(yardDateTimeToIso(`${payload.date}T${payload.time}`));
       const endMs = startMs + durationMinutes(payload.duration) * 60_000;
       const conflict = findConflict(
         payload.repId,
@@ -914,6 +926,8 @@ export function SalesCalendarPage() {
     { key: "call", label: "Call", bg: "#22C55E", border: "#22C55E" },
     { key: "visit", label: "Visit", bg: "#CAC897", border: "#CAC897" },
     { key: "meeting", label: "Meeting", bg: "#A33B3B", border: "#A33B3B" },
+    { key: "email", label: "Email", bg: "#60A5FA", border: "#60A5FA" },
+    { key: "other", label: "Other", bg: "#27272A", border: "#27272A" },
     {
       key: "task",
       label: "Task",
@@ -961,6 +975,15 @@ export function SalesCalendarPage() {
           <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
             {formatRange(rangeFrom, rangeTo)}
           </p>
+          <input
+            type="date"
+            aria-label="Jump to date"
+            value={anchor}
+            onChange={(e) => {
+              if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) setAnchor(anchorFor(view, e.target.value));
+            }}
+            className="h-9 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] [color-scheme:dark]"
+          />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -971,8 +994,7 @@ export function SalesCalendarPage() {
                 type="button"
                 onClick={() => {
                   setView(v);
-                  if (v === "week") setAnchor(startOfWeek(anchor));
-                  if (v === "month") setAnchor(startOfMonth(anchor));
+                  setAnchor(anchorFor(v, anchor));
                 }}
                 className={cn(
                   "rounded-md px-3 py-1.5 font-sans text-[12px] uppercase transition-colors",
@@ -1131,7 +1153,7 @@ export function SalesCalendarPage() {
               <div className="border-b-[0.5px] border-divider bg-[#18181B] px-3 py-3" />
               {days.map((d) => (
                 <div
-                  key={dayKey(d)}
+                  key={d}
                   className="border-b-[0.5px] border-l-[0.5px] border-divider bg-[#18181B] px-3 py-3 text-center font-sans text-[12px] font-normal uppercase text-[#71717B]"
                 >
                   {formatDayHeader(d)}
@@ -1155,17 +1177,17 @@ export function SalesCalendarPage() {
                           {rep.name}
                         </p>
                         <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
-                          {count} This Week
+                          {count} {view === "day" ? "This Day" : view === "month" ? "This Month" : "This Week"}
                         </p>
                       </div>
-                      {days.map((d) => {
-                        const key = dayKey(d);
+                      {days.map((key) => {
                         const cellEvents = eventsForCell(rep.id, key);
                         return (
                           <div
                             key={`${rep.id}-${key}`}
                             role="button"
                             tabIndex={0}
+                            aria-label={`${reschedulePick ? "Move here" : "New activity"}: ${rep.name}, ${fmtDay(key, { weekday: "short", month: "short", day: "numeric" })}`}
                             onClick={() => {
                               handleEmptySlot(
                                 key,

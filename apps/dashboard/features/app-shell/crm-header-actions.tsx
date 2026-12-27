@@ -379,10 +379,7 @@ export const CRM_LIST_HEADER_ACTIONS: Record<string, () => ReactElement> = {
   "/crm/form-rules": AddFormRuleHeaderButton,
   "/crm/route-rules": AddRouteRuleHeaderButton,
   "/crm/eod-reports": CreateWorkOrderHeaderButton,
-  "/crm/sales-calendar": CreateWorkOrderHeaderButton,
-  "/crm/netsuite-item-mapping": CreateWorkOrderHeaderButton,
-  "/crm/netsuite-customer-mapping": CreateWorkOrderHeaderButton,
-  "/crm/item-rate-mapping": CreateWorkOrderHeaderButton,
+  "/crm/sales-calendar": LogActivityHeaderButton,
   "/crm/quotes": CreateQuoteHeaderButton,
   "/crm/sales": LogActivityHeaderButton,
 };

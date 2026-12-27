@@ -11,6 +11,7 @@ import {
   type DashboardSelectOption,
 } from "@dark-horse-safety/ui";
 import { crmApi } from "@/lib/crm-api";
+import { fleetApi } from "@/lib/fleet-api";
 import { toIsoDate } from "@/lib/crm-ui";
 import { useCrmLookups, lookupOptions } from "@/lib/use-crm-lookups";
 import { toastApiError, toastSuccess, toastValidationError } from "@/lib/toast";
@@ -38,6 +39,11 @@ function parseCoords(raw: string): { lat: number; lng: number } | null {
   return { lat, lng };
 }
 
+/** Create links pass the customer / site as ?customerId=&locationId= (customer and location pages). */
+function initialParam(key: string) {
+  return new URLSearchParams(window.location.search).get(key) ?? "";
+}
+
 /**
  * Add / Edit Route Rule — Figma layout + live API.
  */
@@ -60,19 +66,22 @@ export function RouteRuleFormPage({
 
   const [submitting, setSubmitting] = React.useState(false);
   const [ready, setReady] = React.useState(!isEdit);
+  const [notFound, setNotFound] = React.useState(false);
   const [sites, setSites] = React.useState<DashboardSelectOption[]>([]);
   const [yards, setYards] = React.useState<DashboardSelectOption[]>([]);
   const [sitesLoading, setSitesLoading] = React.useState(false);
 
-  const [customerId, setCustomerId] = React.useState("");
-  const [locationId, setLocationId] = React.useState("");
+  const [customerId, setCustomerId] = React.useState(() => (isEdit ? "" : initialParam("customerId")));
+  const [locationId, setLocationId] = React.useState(() => (isEdit ? "" : initialParam("locationId")));
   const [geofenceRadius, setGeofenceRadius] = React.useState("");
   const [geofenceIsOverride, setGeofenceIsOverride] = React.useState(false);
   const [gpsRequired, setGpsRequired] = React.useState(false);
   const [clockInBeforeMin, setClockInBeforeMin] = React.useState("");
   const [clockInAfterMin, setClockInAfterMin] = React.useState("");
   const [originType, setOriginType] = React.useState("");
+  // Origin yard: a DHS FleetLocation (Andrews HQ), saved by name in routeFrom.
   const [originLocationId, setOriginLocationId] = React.useState("");
+  const [savedRouteFrom, setSavedRouteFrom] = React.useState("");
   const [preferredRoute, setPreferredRoute] = React.useState("");
   const [expectedTravelTime, setExpectedTravelTime] = React.useState("");
   const [travelTimeAuto, setTravelTimeAuto] = React.useState(false);
@@ -88,6 +97,7 @@ export function RouteRuleFormPage({
   const [effectiveTo, setEffectiveTo] = React.useState("");
 
   const [inheritedRadius, setInheritedRadius] = React.useState("");
+  const [inheritedFrom, setInheritedFrom] = React.useState<"site" | "customer" | null>(null);
   const [systemDefaultRadius, setSystemDefaultRadius] = React.useState("");
   const [customerName, setCustomerName] = React.useState("");
   const [siteName, setSiteName] = React.useState("");
@@ -115,7 +125,6 @@ export function RouteRuleFormPage({
     (async () => {
       if (!customerId) {
         setSites([]);
-        setYards([]);
         return;
       }
       setSitesLoading(true);
@@ -128,27 +137,9 @@ export function RouteRuleFormPage({
           label: [l.name, l.county].filter(Boolean).join(" · "),
         }));
         setSites(opts);
-        const yardRows = rows.filter((l) => {
-          const t = (l.siteType ?? "").toLowerCase();
-          return (
-            t.includes("yard") ||
-            t.includes("facility") ||
-            t.includes("office") ||
-            t.includes("pad")
-          );
-        });
-        setYards(
-          (yardRows.length ? yardRows : rows).map((l) => ({
-            value: l.id,
-            label: [l.name, l.county].filter(Boolean).join(" · "),
-          })),
-        );
       } catch (err) {
         toastApiError(err);
-        if (!cancelled) {
-          setSites([]);
-          setYards([]);
-        }
+        if (!cancelled) setSites([]);
       } finally {
         if (!cancelled) setSitesLoading(false);
       }
@@ -158,6 +149,34 @@ export function RouteRuleFormPage({
     };
   }, [customerId]);
 
+  // Travel origins are DHS yards (FleetLocation), not the customer's own sites.
+  React.useEffect(() => {
+    let cancelled = false;
+    fleetApi
+      .listLocations()
+      .then((res) => {
+        if (cancelled) return;
+        setYards(
+          (res.data.items ?? [])
+            .filter((l) => l.type === "YARD" && l.status !== "ARCHIVED")
+            .map((l) => ({ value: l.id, label: [l.name, l.city].filter(Boolean).join(" · ") })),
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setYards([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Edit: the rule stores the yard by name (routeFrom); select it once yards load.
+  React.useEffect(() => {
+    if (!savedRouteFrom || originLocationId) return;
+    const match = yards.find((y) => y.label.split(" · ")[0] === savedRouteFrom);
+    if (match) setOriginLocationId(match.value);
+  }, [yards, savedRouteFrom, originLocationId]);
+
   React.useEffect(() => {
     if (!customerId) return;
     let cancelled = false;
@@ -166,12 +185,13 @@ export function RouteRuleFormPage({
         const res = await crmApi.routeRuleDefaults({
           customerId,
           locationId: locationId || undefined,
-          originLocationId: originLocationId || undefined,
+          originYardId: originLocationId || undefined,
         });
         if (cancelled) return;
         const d = res.data;
         setSystemDefaultRadius(d.systemDefaultRadius);
         setInheritedRadius(d.customerInheritedRadius ?? d.systemDefaultRadius);
+        setInheritedFrom(d.inheritedFrom);
         setCustomerName(d.customerName);
         setSiteName(d.siteName);
         setOriginName(d.originName);
@@ -180,8 +200,8 @@ export function RouteRuleFormPage({
         setSystemGpsAccuracy(d.systemGpsAccuracy);
         setSiteLat(d.siteLat ?? null);
         setSiteLng(d.siteLng ?? null);
-        if (!geofenceIsOverride && d.customerInheritedRadius) {
-          setGeofenceRadius(d.customerInheritedRadius);
+        if (!geofenceIsOverride) {
+          setGeofenceRadius(d.customerInheritedRadius ?? d.systemDefaultRadius);
         }
         if (travelTimeAuto && d.autoTravelMinutes != null) {
           setExpectedTravelTime(String(d.autoTravelMinutes));
@@ -228,12 +248,6 @@ export function RouteRuleFormPage({
   }, [locationId]);
 
   React.useEffect(() => {
-    if (parseRadiusFt(geofenceRadius) > 0) {
-      setGpsRequired(true);
-    }
-  }, [geofenceRadius]);
-
-  React.useEffect(() => {
     if (!isEdit || !ruleId) return;
     let cancelled = false;
     (async () => {
@@ -252,12 +266,10 @@ export function RouteRuleFormPage({
         setClockInAfterMin(
           r.clockInAfterMin != null ? String(r.clockInAfterMin) : "15",
         );
-        setOriginType(r.originType ?? "YARD");
-        setOriginLocationId(r.originLocationId ?? "");
+        setOriginType(r.originType ?? "");
+        setSavedRouteFrom(r.routeFrom ?? "");
         setPreferredRoute(r.preferredRoute ?? r.routeLabel ?? "");
-        setExpectedTravelTime(
-          (r.expectedTravelTime ?? "45").replace(/[^\d]/g, "") || "45",
-        );
+        setExpectedTravelTime((r.expectedTravelTime ?? "").replace(/[^\d]/g, ""));
         setTravelTimeAuto(r.travelTimeAuto !== false);
         setMileageRate(r.mileageRateOverride ?? "$0.67/mi");
         setMileageRateIsOverride(Boolean(r.mileageRateIsOverride));
@@ -272,8 +284,11 @@ export function RouteRuleFormPage({
         setEffectiveTo(r.effectiveTo ? String(r.effectiveTo).slice(0, 10) : "");
         setReady(true);
       } catch (err) {
-        toastApiError(err);
+        if (cancelled) return;
+        // Unknown or deleted rule: show a not-found state, not an empty form that would 404 on save.
+        setNotFound(true);
         setReady(true);
+        toastApiError(err);
       }
     })();
     return () => {
@@ -332,7 +347,8 @@ export function RouteRuleFormPage({
   }
 
   async function handleSave(addAnother = false) {
-    if (!customerId || !locationId || !geofenceRadius.trim()) {
+    // No site = a customer default for all of that customer's sites.
+    if (!customerId || !geofenceRadius.trim()) {
       toastValidationError();
       return;
     }
@@ -340,9 +356,10 @@ export function RouteRuleFormPage({
     try {
       const before = Number.parseInt(clockInBeforeMin, 10);
       const after = Number.parseInt(clockInAfterMin, 10);
+      const yardName = yards.find((y) => y.value === originLocationId)?.label.split(" · ")[0];
       const body = {
         customerId,
-        locationId,
+        locationId: locationId || (isEdit ? null : undefined),
         geofenceRadius: geofenceRadius.trim(),
         geofenceIsOverride,
         gpsRequired,
@@ -350,10 +367,9 @@ export function RouteRuleFormPage({
         clockInAfterMin: Number.isFinite(after) ? after : 15,
         clockInWindow: `${clockInBeforeMin || 15} min before · ${clockInAfterMin || 15} min after`,
         originType: originType || undefined,
-        originLocationId: originLocationId || undefined,
-        routeFrom: originName || yards.find((y) => y.value === originLocationId)?.label,
+        routeFrom: originType === "YARD" ? yardName || savedRouteFrom || undefined : undefined,
         preferredRoute: preferredRoute.trim() || undefined,
-        expectedTravelTime: `${expectedTravelTime.trim() || "45"} min`,
+        expectedTravelTime: expectedTravelTime.trim() ? `${expectedTravelTime.trim()} min` : undefined,
         travelTimeAuto,
         mileageRateOverride: mileageRate.trim() || undefined,
         mileageRateIsOverride,
@@ -362,7 +378,8 @@ export function RouteRuleFormPage({
         gpsUnavailableBehavior: gpsUnavailableBehavior || undefined,
         effectiveFrom: toIsoDate(effectiveFrom),
         effectiveTo: toIsoDate(effectiveTo),
-        status: "ACTIVE",
+        // Edit keeps the rule's status (a DRAFT copy stays a draft).
+        ...(isEdit ? {} : { status: "ACTIVE" }),
       };
 
       if (isEdit && ruleId) {
@@ -395,13 +412,23 @@ export function RouteRuleFormPage({
       </div>
     );
   }
+  if (notFound) {
+    return (
+      <div className="space-y-3 bg-shell p-6 font-sans text-sm uppercase text-[#71717B]">
+        <p>Route rule not found. It may have been deleted.</p>
+        <button type="button" onClick={() => router.push("/crm/route-rules")} className="text-[#60A5FA] hover:underline">
+          Back to Route / Ops Rules
+        </button>
+      </div>
+    );
+  }
 
   const displaySite =
-    siteName || sites.find((s) => s.value === locationId)?.label || "Site";
+    siteName || sites.find((s) => s.value === locationId)?.label || (customerId ? "All sites" : "Site");
   const displayOrigin =
     originName ||
     yards.find((y) => y.value === originLocationId)?.label ||
-    "Yard";
+    "Origin";
   const travelLabel = `${expectedTravelTime || "—"} min`;
   const geofenceScale = Math.min(0.42, Math.max(0.12, radiusFt / 2000));
 
@@ -462,7 +489,6 @@ export function RouteRuleFormPage({
                   onChange={(e) => {
                     setCustomerId(e.target.value);
                     setLocationId("");
-                    setOriginLocationId("");
                   }}
                   options={customers}
                   loading={customersLoading}
@@ -470,15 +496,13 @@ export function RouteRuleFormPage({
                   emptyMessage="No record found"
                 />
                 <DashboardSelectField
-                  label="Site *"
+                  label="Site"
                   value={locationId}
                   onChange={(e) => setLocationId(e.target.value)}
                   options={sites}
                   loading={sitesLoading}
-                  placeholder={
-                    customerId ? "Select site" : "Select customer first"
-                  }
-                  emptyMessage="No record found"
+                  placeholder="All sites (customer default)"
+                  emptyMessage={customerId ? "No record found" : "Select customer first"}
                 />
 
                 {/* Row 2: Geofence | GPS Required */}
@@ -517,9 +541,14 @@ export function RouteRuleFormPage({
                     </button>
                   </div>
                   <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                    Inherited: {inheritedRadius} from{" "}
-                    {customerName || "customer"}. System default:{" "}
-                    {systemDefaultRadius}.
+                    {inheritedFrom === "customer"
+                      ? `Inherited: ${inheritedRadius} from ${customerName || "customer"}. `
+                      : inheritedFrom === "site"
+                        ? `Site radius: ${inheritedRadius}. `
+                        : customerId
+                          ? "No customer radius set. "
+                          : ""}
+                    System default: {systemDefaultRadius || "500 ft"}.
                   </p>
                 </div>
 
@@ -535,6 +564,7 @@ export function RouteRuleFormPage({
                       type="button"
                       role="switch"
                       aria-checked={gpsRequired}
+                      aria-label="GPS required"
                       onClick={() => setGpsRequired(!gpsRequired)}
                       className={cn(
                         "relative h-5 w-9 shrink-0 rounded-full transition-colors",
@@ -550,8 +580,8 @@ export function RouteRuleFormPage({
                     </button>
                   </div>
                   <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                    A geofence cannot be enforced without GPS. On automatically
-                    because a geofence radius is set.
+                    Off by default (system default: GPS optional). Turn on to
+                    require GPS inside the geofence at clock-in.
                   </p>
                 </div>
 
@@ -627,15 +657,15 @@ export function RouteRuleFormPage({
                   </p>
                 </div>
 
-                {/* Row 4: Location | Preferred route */}
+                {/* Row 4: Origin yard | Preferred route */}
                 <DashboardSelectField
-                  label="Location"
+                  label="Origin Yard"
                   value={originLocationId}
                   onChange={(e) => setOriginLocationId(e.target.value)}
-                  options={yards.length ? yards : sites}
-                  loading={sitesLoading}
-                  placeholder="Select yard / origin"
-                  emptyMessage="No record found"
+                  options={originType === "YARD" ? yards : []}
+                  placeholder="Select yard"
+                  emptyMessage={originType === "YARD" ? "No yards set up" : "Only for origin type Yard"}
+                  disabled={originType !== "YARD"}
                 />
                 <div className="space-y-1.5">
                   <DashboardTextField
@@ -664,7 +694,7 @@ export function RouteRuleFormPage({
                         );
                         setTravelTimeAuto(false);
                       }}
-                      placeholder="45"
+                      placeholder="Not set"
                       className="min-w-0 flex-1 bg-transparent font-sans text-[13px] uppercase text-[#E4E4E7] outline-none md:text-[13px]"
                     />
                     <span className="shrink-0 font-sans text-[12px] uppercase text-[#71717B]">

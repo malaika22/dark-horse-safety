@@ -48,13 +48,12 @@ function isoDay(value?: Date | null) {
   return value.toISOString().slice(0, 10);
 }
 
-function cycleLabel(value?: Date | null) {
-  if (!value) return '—';
-  const year = value.getUTCFullYear();
-  const start = Date.UTC(year, 0, 1);
-  const day = Math.floor((value.getTime() - start) / 86_400_000) + 1;
-  const week = Math.max(1, Math.ceil(day / 7));
-  return `Effective Cycle ${year}-${String(week).padStart(2, '0')}`;
+/** "$1,200.00"; "—" when empty. */
+export function pricingMoney(value: Prisma.Decimal | number | null | undefined) {
+  if (value == null) return '—';
+  const n = Number(value);
+  if (Number.isNaN(n)) return '—';
+  return n.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 @Injectable()
@@ -99,12 +98,12 @@ export class PricingRulesService {
   private listOrderBy(
     sort?: string,
     direction?: 'asc' | 'desc',
-  ): Prisma.PricingRuleOrderByWithRelationInput {
+  ): Prisma.PricingRuleOrderByWithRelationInput[] {
     const dir = direction === 'asc' ? 'asc' : 'desc';
-    if (sort === 'customer') return { customer: { name: dir } };
+    if (sort === 'customer') return [{ customer: { name: dir } }, { id: 'asc' }];
     return orderByFrom(sort, direction, SORT_MAP, {
       createdAt: 'desc',
-    }) as Prisma.PricingRuleOrderByWithRelationInput;
+    }) as Prisma.PricingRuleOrderByWithRelationInput[];
   }
 
   async list(query: PricingRuleListQueryDto) {
@@ -481,6 +480,17 @@ export class PricingRulesService {
         unit: existing.unit,
         minimumCharge: existing.minimumCharge,
         overtimeMultiplier: existing.overtimeMultiplier,
+        overtimeThreshold: existing.overtimeThreshold,
+        halfDayRate: existing.halfDayRate,
+        minimumQuantity: existing.minimumQuantity,
+        netsuiteItem: existing.netsuiteItem,
+        // Wells belong to the source customer, so a copy for another customer starts with none chosen.
+        appliesTo:
+          existing.appliesTo === 'SPECIFIC_WELLS' && customerId && customerId !== existing.customerId
+            ? null
+            : existing.appliesTo,
+        appliesToWells:
+          customerId && customerId !== existing.customerId ? undefined : (existing.appliesToWells ?? undefined),
         effectiveFrom: existing.effectiveFrom,
         effectiveTo: existing.effectiveTo,
         notes: existing.notes,
@@ -560,14 +570,7 @@ export class PricingRulesService {
   }
 
   async sidePanels() {
-    const money = (value: Prisma.Decimal | number | null | undefined) => {
-      if (value == null) return '—';
-      const n = Number(value);
-      if (Number.isNaN(n)) return '—';
-      return `$${n.toLocaleString('en-US', {
-        maximumFractionDigits: 0,
-      })}`;
-    };
+    const money = pricingMoney;
 
     const ownerSelect = {
       id: true,
@@ -614,21 +617,20 @@ export class PricingRulesService {
       }),
     ]);
 
+    // Only rules edited after they were made; there is no rate audit log, so the earlier rate is unknown ("—").
     const changed = recentRules.filter(
       (r) => r.updatedAt.getTime() !== r.createdAt.getTime(),
     );
-    const historySource =
-      changed.length > 0 ? changed : recentRules.slice(0, 8);
 
-    const rateChanges = historySource.slice(0, 12).map((r) => ({
+    const rateChanges = changed.slice(0, 12).map((r) => ({
       id: r.id,
       label: `${r.customer.name} · ${r.serviceItem}`,
       from: '—',
       to: money(r.rate),
-      cycle: cycleLabel(r.effectiveFrom ?? r.updatedAt),
+      cycle: r.effectiveFrom ? `Effective ${isoDay(r.effectiveFrom)}` : undefined,
       changedBy: userShortLabel(r.owner),
-      date: isoDay(r.updatedAt),
-      reason: r.notes?.trim() || 'Current rate',
+      date: r.updatedAt.toISOString(),
+      reason: r.notes?.trim() || undefined,
     }));
 
     const scheduleChanges = scheduledRules.slice(0, 12).map((r) => ({
@@ -636,7 +638,7 @@ export class PricingRulesService {
       customer: `${r.customer.name} · ${r.serviceItem}`,
       from: undefined,
       to: money(r.rate),
-      cycle: cycleLabel(r.effectiveFrom),
+      cycle: undefined,
       scheduledBy: userShortLabel(r.owner),
       effective: isoDay(r.effectiveFrom),
     }));
@@ -671,25 +673,29 @@ export class PricingRulesService {
         message: 'Pricing rule not found',
       });
     }
+    // There is no audit log yet: show when the rule was made and its current values, not made-up changes.
+    const imported = rule.code.startsWith('PR-H-');
     const events: { id: string; at: string; label: string; detail: string }[] =
       [
         {
           id: `${id}-created`,
           at: rule.createdAt.toISOString(),
-          label: 'Created',
-          detail: `Rule ${rule.code} created for ${rule.serviceItem}`,
+          label: imported ? 'Imported' : 'Created',
+          detail: imported
+            ? `Rule ${rule.code} loaded from the client's price list for ${rule.serviceItem}`
+            : `Rule ${rule.code} created for ${rule.serviceItem}`,
         },
         {
-          id: `${id}-status`,
+          id: `${id}-current`,
           at: rule.updatedAt.toISOString(),
-          label: 'Status',
-          detail: rule.status,
-        },
-        {
-          id: `${id}-rate`,
-          at: rule.updatedAt.toISOString(),
-          label: 'Rate',
-          detail: `${Number(rule.rate)}${rule.unit ? ` / ${rule.unit}` : ''}${rule.rateType ? ` (${rule.rateType})` : ''}`,
+          label: 'Current values',
+          detail: [
+            `Rate ${pricingMoney(rule.rate)}${rule.unit ? ` / ${rule.unit}` : ''}`,
+            rule.rateType,
+            rule.status,
+          ]
+            .filter(Boolean)
+            .join(' · '),
         },
       ];
     if (rule.effectiveFrom) {
@@ -713,7 +719,7 @@ export class PricingRulesService {
         id: `${id}-updated`,
         at: rule.updatedAt.toISOString(),
         label: 'Updated',
-        detail: `Last modified ${rule.updatedAt.toISOString()}`,
+        detail: 'Last modified',
       });
     }
     events.sort((a, b) => b.at.localeCompare(a.at));

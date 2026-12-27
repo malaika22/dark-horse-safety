@@ -19,6 +19,8 @@ import {
   sessionRoleLabel,
   useSession,
 } from "@/features/app-shell/session-context";
+import { useDebouncedValue } from "@/lib/use-url-search";
+import { formatYardDate, yardYmd } from "@/lib/yard-time";
 import { CrmFormPageShell } from "./crm-form-page-shell";
 import { useCustomerOptions } from "./use-customer-options";
 
@@ -50,46 +52,17 @@ function rateTypeAbbrev(rateType?: string | null) {
   return key.replace(/_/g, " ").slice(0, 6);
 }
 
-function cycleShortLabel(label: string) {
-  const m = label.match(/cycle\s+(\d{4}-\d+)/i);
-  if (m) return `Cycle ${m[1]}`;
-  const parts = label.split("·");
-  return parts[0]?.trim() || label;
-}
+const normKey = (v: string) => v.trim().toUpperCase().replace(/[\s_-]+/g, "");
 
-function matchCycleValue(
-  isoDate: string | null | undefined,
-  options: DashboardSelectOption[],
-) {
-  if (!isoDate || !options.length) return "";
-  const day = isoDate.slice(0, 10);
-  const exact = options.find((o) => o.value === day);
-  if (exact) return exact.value;
-  const target = new Date(day).getTime();
-  let best = options[0]?.value ?? "";
-  let bestDiff = Number.POSITIVE_INFINITY;
-  for (const o of options) {
-    const diff = Math.abs(new Date(o.value).getTime() - target);
-    if (diff < bestDiff) {
-      bestDiff = diff;
-      best = o.value;
-    }
-  }
-  return best;
-}
-
-function nextAvailableCycleLabel(options: DashboardSelectOption[]) {
-  if (!options.length) return "—";
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const next =
-    options.find((o) => new Date(o.value) >= today) ?? options[0];
-  const datePart = next.label.split("·")[1]?.trim().split("–")[0]?.trim();
-  return datePart ?? next.label;
-}
-
-function wellLabelMap(options: DashboardSelectOption[]) {
-  return new Map(options.map((o) => [o.value, o.label]));
+/**
+ * The option a stored value means: imported rules hold "PER UNIT", "DAY" and "ALL" where the options are
+ * "Per Unit", "Day" and "ALL_SITES". A value no option matches is kept (and listed) so it is never dropped.
+ */
+export function matchOption(value: string, options: DashboardSelectOption[], aliases: Record<string, string> = {}) {
+  if (!value) return { value, options };
+  const key = aliases[normKey(value)] ?? normKey(value);
+  const hit = options.find((o) => normKey(o.value) === key || normKey(String(o.label)) === key);
+  return hit ? { value: hit.value, options } : { value, options: [...options, { value, label: value }] };
 }
 
 /**
@@ -124,8 +97,10 @@ export function PricingRuleFormPage({
   const [overtimeThreshold, setOvertimeThreshold] = React.useState("");
   const [halfDayRate, setHalfDayRate] = React.useState("");
   const [minimumQuantity, setMinimumQuantity] = React.useState("");
+  // "YYYY-MM-DD" yard days.
   const [effectiveFromCycle, setEffectiveFromCycle] = React.useState("");
   const [effectiveToCycle, setEffectiveToCycle] = React.useState("");
+  const [hadEffectiveFrom, setHadEffectiveFrom] = React.useState(false);
   const [notes, setNotes] = React.useState("");
   const [netsuiteItem, setNetsuiteItem] = React.useState("");
   const [appliesTo, setAppliesTo] = React.useState("");
@@ -133,6 +108,10 @@ export function PricingRuleFormPage({
   const [wellOptions, setWellOptions] = React.useState<DashboardSelectOption[]>(
     [],
   );
+  const [wellQuery, setWellQuery] = React.useState("");
+  const debouncedWellQuery = useDebouncedValue(wellQuery);
+  // Names of every well seen, so chips keep their label when a search no longer lists them.
+  const [wellNames, setWellNames] = React.useState<Map<string, string>>(new Map());
   const [addingWell, setAddingWell] = React.useState(false);
   const [serviceOptions, setServiceOptions] = React.useState<
     DashboardSelectOption[]
@@ -141,9 +120,6 @@ export function PricingRuleFormPage({
     DashboardSelectOption[]
   >([]);
   const [unitOptions, setUnitOptions] = React.useState<DashboardSelectOption[]>(
-    [],
-  );
-  const [cycleOptions, setCycleOptions] = React.useState<DashboardSelectOption[]>(
     [],
   );
   const [netsuiteOptions, setNetsuiteOptions] = React.useState<
@@ -163,19 +139,17 @@ export function PricingRuleFormPage({
   const [approvedBy, setApprovedBy] = React.useState("");
   const [approvedAt, setApprovedAt] = React.useState<string | null>(null);
 
+  const rateTypeMatch = matchOption(rateType, rateTypeOptions);
+  const unitMatch = matchOption(unit, unitOptions);
+  const appliesToMatch = matchOption(appliesTo, appliesToOptions, { ALL: "ALLSITES" });
   const rt = rateTypeKey(rateType);
   const showHourFields =
     rt.includes("HOUR") || rt === "PER_HR" || rt === "HR";
   const showDayFields = rt.includes("DAY") && !rt.includes("HALF");
   const showUnitFields = rt.includes("UNIT");
-  const isApprover =
-    user?.role === "ADMIN" || user?.role === "SUPERVISOR";
-  const [rawEffectiveFrom, setRawEffectiveFrom] = React.useState<string | null>(
-    null,
-  );
-  const [rawEffectiveTo, setRawEffectiveTo] = React.useState<string | null>(
-    null,
-  );
+  // The session role is lower case ("admin").
+  const role = user?.role?.toUpperCase();
+  const isApprover = role === "ADMIN" || role === "SUPERVISOR";
 
   const sessionApproverLabel = React.useMemo(() => {
     const name = sessionDisplayName(user);
@@ -201,10 +175,9 @@ export function PricingRuleFormPage({
         const d = lookups.data;
         if (d.serviceItems?.length) {
           setServiceOptions(
-            d.serviceItems.map((o) => ({
-              value: o.value || o.label,
-              label: o.label,
-            })),
+            d.serviceItems
+              .map((o) => ({ value: o.value || o.label, label: o.label }))
+              .sort((a, b) => a.label.localeCompare(b.label)),
           );
         }
         if (d.rateTypes?.length) {
@@ -222,13 +195,6 @@ export function PricingRuleFormPage({
               label: o.label,
             })),
           );
-        }
-        if (d.payCycles?.length) {
-          const cycles = d.payCycles.map((o) => ({
-            value: o.value,
-            label: o.label,
-          }));
-          setCycleOptions(cycles);
         }
         if (d.netsuiteItems?.length) {
           setNetsuiteOptions(
@@ -258,14 +224,18 @@ export function PricingRuleFormPage({
     let cancelled = false;
     (async () => {
       try {
-        const locs = await crmApi.listLocations({ customerId, pageSize: 100 });
+        // Searched on the server: a customer can have hundreds of wells (Permian has 952).
+        const locs = await crmApi.listLocations({
+          customerId,
+          q: debouncedWellQuery.trim() || undefined,
+          pageSize: 100,
+          sort: "name",
+          direction: "asc",
+        });
         if (cancelled) return;
-        setWellOptions(
-          (locs.data.items ?? []).map((l) => ({
-            value: l.id,
-            label: l.name,
-          })),
-        );
+        const opts = (locs.data.items ?? []).map((l) => ({ value: l.id, label: l.name }));
+        setWellOptions(opts);
+        setWellNames((prev) => new Map([...prev, ...opts.map((o) => [o.value, o.label] as const)]));
       } catch {
         /* ignore */
       }
@@ -273,7 +243,7 @@ export function PricingRuleFormPage({
     return () => {
       cancelled = true;
     };
-  }, [customerId]);
+  }, [customerId, debouncedWellQuery]);
 
   React.useEffect(() => {
     if (!customerId || !service) {
@@ -356,6 +326,7 @@ export function PricingRuleFormPage({
         setCustomerId(r.customerId);
         setService(r.serviceItem ?? "");
         setRateType(r.rateType ?? "");
+        setHadEffectiveFrom(Boolean(r.effectiveFrom));
         setRate(r.rate != null ? formatRateInput(String(r.rate)) : "");
         setUnit(r.unit ?? "");
         setMinimumCharge(
@@ -367,11 +338,11 @@ export function PricingRuleFormPage({
         setMinimumQuantity(
           r.minimumQuantity != null ? String(r.minimumQuantity) : "",
         );
-        setRawEffectiveFrom(r.effectiveFrom?.slice(0, 10) ?? null);
-        setRawEffectiveTo(r.effectiveTo?.slice(0, 10) ?? null);
+        setEffectiveFromCycle(yardYmd(r.effectiveFrom));
+        setEffectiveToCycle(yardYmd(r.effectiveTo));
         setNotes(r.notes ?? "");
         setNetsuiteItem(r.netsuiteItem ?? "");
-        setAppliesTo(r.appliesTo ?? "ALL_SITES");
+        setAppliesTo(r.appliesTo ?? "");
         const wellsRaw = r.appliesToWells;
         setWells(
           Array.isArray(wellsRaw) ? wellsRaw.map((w) => String(w)) : [],
@@ -390,16 +361,6 @@ export function PricingRuleFormPage({
     };
   }, [isEdit, ruleId]);
 
-  React.useEffect(() => {
-    if (!cycleOptions.length) return;
-    if (rawEffectiveFrom) {
-      setEffectiveFromCycle(matchCycleValue(rawEffectiveFrom, cycleOptions));
-    }
-    if (rawEffectiveTo) {
-      setEffectiveToCycle(matchCycleValue(rawEffectiveTo, cycleOptions));
-    }
-  }, [cycleOptions, rawEffectiveFrom, rawEffectiveTo]);
-
   function validateClient(): FieldErrors {
     const next: FieldErrors = {};
     if (!customerId.trim()) next.customerId = "Select a customer.";
@@ -409,15 +370,19 @@ export function PricingRuleFormPage({
     if (!rate.trim() || rateNum == null || rateNum < 0) {
       next.rate = "Enter a rate.";
     }
-    if (!effectiveFromCycle.trim()) {
-      next.effectiveFrom = "Select effective from.";
+    // Imported rules have no dates (the client gave none); editing one must not force a made-up start date.
+    if (!effectiveFromCycle.trim() && (!isEdit || hadEffectiveFrom)) {
+      next.effectiveFrom = "Enter effective from.";
+    }
+    if (effectiveFromCycle && effectiveToCycle && effectiveToCycle < effectiveFromCycle) {
+      next.effectiveTo = "Effective to is before effective from.";
     }
     if (!notes.trim()) next.notes = "Enter notes / justification.";
     else if (notes.trim().length > 500) next.notes = "Max 500 characters.";
     if (conflict && !conflictAck && !isEdit) {
       next.conflict = "Acknowledge the existing rate conflict to continue.";
     }
-    if (appliesTo === "SPECIFIC_WELLS" && wells.length === 0) {
+    if (appliesToMatch.value === "SPECIFIC_WELLS" && wells.length === 0) {
       next.wells = "Add at least one well, or set Applies To to All Sites.";
     }
     return next;
@@ -470,9 +435,9 @@ export function PricingRuleFormPage({
       const body = {
         customerId,
         serviceItem: service.trim(),
-        rateType: rateType.trim(),
+        rateType: rateTypeMatch.value.trim(),
         rate: parseMoney(rate)!,
-        unit: showUnitFields ? unit || undefined : undefined,
+        unit: showUnitFields ? unitMatch.value || undefined : undefined,
         minimumCharge:
           showHourFields || showDayFields
             ? parseMoney(minimumCharge)
@@ -487,13 +452,13 @@ export function PricingRuleFormPage({
         minimumQuantity: showUnitFields
           ? parseMoney(minimumQuantity)
           : undefined,
-        effectiveFrom: effectiveFromCycle,
-        effectiveTo: effectiveToCycle || undefined,
+        effectiveFrom: effectiveFromCycle || undefined,
+        effectiveTo: effectiveToCycle || (isEdit ? null : undefined),
         notes: notes.trim(),
         netsuiteItem: netsuiteItem || undefined,
-        appliesTo: appliesTo || undefined,
+        appliesTo: appliesToMatch.value || undefined,
         appliesToWells:
-          appliesTo === "SPECIFIC_WELLS" ? wells : undefined,
+          appliesToMatch.value === "SPECIFIC_WELLS" ? wells : undefined,
         status: "ACTIVE",
       };
 
@@ -559,16 +524,10 @@ export function PricingRuleFormPage({
 
   const customerLabel =
     customers.find((c) => c.value === customerId)?.label ?? "Customer";
-  const fromCycleOption = cycleOptions.find(
-    (c) => c.value === effectiveFromCycle,
-  );
-  const fromLabel =
-    impactCycleLabel ??
-    fromCycleOption?.label ??
-    effectiveFromCycle;
-  const fromCycleShort = cycleShortLabel(fromLabel);
-  const nextCycleHint = nextAvailableCycleLabel(cycleOptions);
-  const labels = wellLabelMap(wellOptions);
+  const fromCycleShort = effectiveFromCycle
+    ? impactCycleLabel ?? formatYardDate(`${effectiveFromCycle}T00:00:00.000Z`)
+    : "its effective date";
+  const labels = wellNames;
   const previewApprovalStatus = isEdit
     ? approvalStatus
     : isApprover
@@ -578,19 +537,11 @@ export function PricingRuleFormPage({
     if (previewApprovalStatus === "PENDING") {
       return "Pending admin approval";
     }
-    const who = approvedBy || sessionApproverLabel;
-    const when = approvedAt
-      ? new Date(approvedAt).toLocaleDateString("en-US", {
-          month: "short",
-          day: "numeric",
-          year: "numeric",
-        })
-      : new Date().toLocaleDateString("en-US", {
-          month: "short",
-          day: "numeric",
-          year: "numeric",
-        });
-    return `${who} · ${when}`;
+    // A new rule is approved by whoever saves it; a saved one shows what is stored.
+    if (!isEdit) return `${sessionApproverLabel} · on save`;
+    // Rules from the client's price list were loaded approved, with no approver.
+    const who = approvedBy || (approvedAt ? "—" : "Imported (client price list)");
+    return approvedAt ? `${who} · ${formatYardDate(approvedAt)}` : who;
   })();
   const approvalBadge =
     previewApprovalStatus.replace(/_/g, " ").toLowerCase() === "approved"
@@ -603,9 +554,7 @@ export function PricingRuleFormPage({
 
   return (
     <CrmFormPageShell
-      cancelHref={
-        isEdit && ruleId ? `/crm/pricing-rules/${ruleId}` : "/crm/pricing-rules"
-      }
+      cancelHref="/crm/pricing-rules"
       submitLabel="Save"
       submitting={submitting}
       saveError={saveError}
@@ -733,12 +682,12 @@ export function PricingRuleFormPage({
               <DashboardFormGrid className="gap-x-4 gap-y-5">
                 <DashboardSelectField
                   label="Rate Type *"
-                  value={rateType}
+                  value={rateTypeMatch.value}
                   onChange={(e) => {
                     setRateType(e.target.value);
                     clearError("rateType");
                   }}
-                  options={rateTypeOptions}
+                  options={rateTypeMatch.options}
                   placeholder="Select rate type"
                   error={errors.rateType}
                 />
@@ -848,9 +797,9 @@ export function PricingRuleFormPage({
                     <>
                       <DashboardSelectField
                         label="Unit of Measurement"
-                        value={unit}
+                        value={unitMatch.value}
                         onChange={(e) => setUnit(e.target.value)}
-                        options={unitOptions}
+                        options={unitMatch.options}
                         placeholder="Select unit"
                       />
                       <DashboardTextField
@@ -866,31 +815,30 @@ export function PricingRuleFormPage({
 
               <DashboardFormGrid className="gap-x-4 gap-y-5">
                 <div className="space-y-1.5">
-                  <DashboardSelectField
-                    label="Effective From *"
+                  <DashboardTextField
+                    label={isEdit && !hadEffectiveFrom ? "Effective From" : "Effective From *"}
+                    type="date"
                     value={effectiveFromCycle}
                     onChange={(e) => {
                       setEffectiveFromCycle(e.target.value);
                       clearError("effectiveFrom");
                     }}
-                    options={cycleOptions}
-                    placeholder="Select pay cycle"
                     error={errors.effectiveFrom}
                   />
                   <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                    Rate changes take effect at the start of a pay cycle. If a
-                    non-boundary date is entered: &apos;Next available:{" "}
-                    {nextCycleHint}&apos;.
+                    Rate changes should start on the first day of a pay cycle.
                   </p>
                 </div>
-                <DashboardSelectField
-                  label="Effective To"
+                <DashboardTextField
+                  label="Effective To (blank = open-ended)"
+                  type="date"
                   value={effectiveToCycle}
-                  onChange={(e) => setEffectiveToCycle(e.target.value)}
-                  options={[
-                    { value: "", label: "Open-ended" },
-                    ...cycleOptions,
-                  ]}
+                  min={effectiveFromCycle || undefined}
+                  onChange={(e) => {
+                    setEffectiveToCycle(e.target.value);
+                    clearError("effectiveTo");
+                  }}
+                  error={errors.effectiveTo}
                 />
               </DashboardFormGrid>
 
@@ -921,7 +869,7 @@ export function PricingRuleFormPage({
                 />
                 <DashboardSelectField
                   label="Applies To"
-                  value={appliesTo}
+                  value={appliesToMatch.value}
                   onChange={(e) => {
                     setAppliesTo(e.target.value);
                     if (e.target.value !== "SPECIFIC_WELLS") {
@@ -929,11 +877,11 @@ export function PricingRuleFormPage({
                       setAddingWell(false);
                     }
                   }}
-                  options={appliesToOptions}
+                  options={appliesToMatch.options}
                 />
               </DashboardFormGrid>
 
-              {appliesTo === "SPECIFIC_WELLS" ? (
+              {appliesToMatch.value === "SPECIFIC_WELLS" ? (
                 <div className="space-y-2">
                   <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
                     Wells This Rate Applies To
@@ -966,6 +914,13 @@ export function PricingRuleFormPage({
                   </div>
                   {addingWell ? (
                     <div className="flex flex-wrap gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-2">
+                      <input
+                        value={wellQuery}
+                        onChange={(e) => setWellQuery(e.target.value)}
+                        placeholder="Search wells…"
+                        aria-label="Search wells"
+                        className="h-8 w-full rounded-md border-[0.5px] border-[#27272A] bg-[#09090B] px-2.5 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
+                      />
                       {wellOptions
                         .filter((o) => !wells.includes(o.value))
                         .map((o) => (
@@ -984,7 +939,7 @@ export function PricingRuleFormPage({
                         ))}
                       {!wellOptions.length ? (
                         <span className="px-1 font-sans text-[12px] uppercase text-[#71717B]">
-                          No wells for this customer
+                          {wellQuery.trim() ? "No wells match" : "No wells for this customer"}
                         </span>
                       ) : null}
                     </div>

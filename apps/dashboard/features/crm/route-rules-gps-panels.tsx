@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import {
   DashboardPanel,
   DashboardPanelTitle,
@@ -305,17 +306,18 @@ export function RouteRulesHierarchyList({
   compact?: boolean;
   actions?: RouteRuleActions;
 }) {
-  const total = 1 + customerDefaults.length + siteOverrides.length;
+  // The system default is always there; count only the rules someone set up.
+  const custom = customerDefaults.length + siteOverrides.length;
 
   return (
     <DashboardPanel className="overflow-hidden">
       <div className="px-4 pt-4 pb-3 sm:px-5">
         <DashboardPanelTitle
           icon="activity"
-          title="GPS / Route Rules"
+          title="Route / Ops Rules"
           trailing={
             <span className="font-sans text-[12px] uppercase text-[#71717B]">
-              {total} Rules · Most specific wins
+              {custom} custom {custom === 1 ? "rule" : "rules"} · Most specific wins
             </span>
           }
         />
@@ -456,22 +458,30 @@ function MapPinPopover({
         ) : null}
       </div>
 
-      <button
-        type="button"
-        disabled={systemRule}
-        onClick={() => {
-          if (!systemRule) onEditRule?.(site.id);
-        }}
-        className={cn(
-          "mt-4 inline-flex items-center gap-1.5 font-sans text-[12px] font-normal uppercase transition-opacity",
-          systemRule
-            ? "cursor-not-allowed text-[#4ADE80]/40"
-            : "text-[#4ADE80] hover:opacity-80",
-        )}
+      {systemRule ? (
+        <Link
+          href={`/crm/route-rules/new?customerId=${site.customerId}&locationId=${site.locationId}`}
+          className="mt-4 inline-flex items-center gap-1.5 font-sans text-[12px] font-normal uppercase text-[#4ADE80] hover:opacity-80"
+        >
+          Create Site Rule
+          <span aria-hidden>→</span>
+        </Link>
+      ) : (
+        <button
+          type="button"
+          onClick={() => onEditRule?.(site.id)}
+          className="mt-4 inline-flex items-center gap-1.5 font-sans text-[12px] font-normal uppercase text-[#4ADE80] transition-opacity hover:opacity-80"
+        >
+          Edit Rule
+          <span aria-hidden>→</span>
+        </button>
+      )}
+      <Link
+        href={`/crm/locations/${site.locationId}`}
+        className="mt-2 block font-sans text-[12px] uppercase text-[#60A5FA] hover:underline"
       >
-        Edit Rule
-        <span aria-hidden>→</span>
-      </button>
+        Open site
+      </Link>
     </div>
   );
 }
@@ -537,6 +547,11 @@ export function RouteGeofenceMap({
       >
         {selectedPin ? (
           <MapPinPopover site={selectedPin} onEditRule={onEditRule} />
+        ) : null}
+        {sites.length === 0 ? (
+          <div className="absolute top-3 left-1/2 z-[1000] -translate-x-1/2 rounded-md bg-[#161616]/90 px-3 py-1.5 font-sans text-[12px] uppercase text-[#71717B]">
+            No sites match
+          </div>
         ) : null}
 
         <div className="absolute bottom-6 left-3 right-3 z-[1000] flex flex-wrap gap-x-4 gap-y-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#161616]/90 px-3 py-2 backdrop-blur-sm">

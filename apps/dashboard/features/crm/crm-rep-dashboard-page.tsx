@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   DashboardBadge,
   DashboardMenuPopover,
@@ -11,19 +11,11 @@ import {
 } from "@dark-horse-safety/ui";
 import { crmApi, type CrmRepDashboard } from "@/lib/crm-api";
 import { toastApiError } from "@/lib/toast";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { addDaysYmd, formatYardDate, formatYardTime, yardTodayYmd } from "@/lib/yard-time";
 import { PageLoader } from "@/features/loading/brand-loader";
 import { CrmEmptyTabState, CrmLoadFailedState } from "@/features/crm/crm-states";
 
 type DatePreset = { id: string; label: string; from: string; to: string };
-
-function isoDay(d: Date) {
-  return d.toISOString().slice(0, 10);
-}
-
-function startOfDayLocal(d: Date) {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-}
 
 function formatRangeLabel(from: string, to: string) {
   const a = new Date(`${from}T12:00:00`);
@@ -38,24 +30,15 @@ function formatRangeLabel(from: string, to: string) {
     .toUpperCase()}`;
 }
 
+/** Yard (Texas) days. "Latest data" clears the range: the server picks the newest two weeks of data. */
 function buildPresets(): DatePreset[] {
-  const today = startOfDayLocal(new Date());
-  const d = (offset: number) => {
-    const x = new Date(today);
-    x.setDate(x.getDate() + offset);
-    return isoDay(x);
-  };
-  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
+  const today = yardTodayYmd();
   return [
-    { id: "14", label: "Last 14 days", from: d(-13), to: isoDay(today) },
-    { id: "7", label: "Last 7 days", from: d(-6), to: isoDay(today) },
-    { id: "30", label: "Last 30 days", from: d(-29), to: isoDay(today) },
-    {
-      id: "month",
-      label: "This month",
-      from: isoDay(monthStart),
-      to: isoDay(today),
-    },
+    { id: "latest", label: "Latest data", from: "", to: "" },
+    { id: "14", label: "Last 14 days", from: addDaysYmd(today, -13), to: today },
+    { id: "7", label: "Last 7 days", from: addDaysYmd(today, -6), to: today },
+    { id: "30", label: "Last 30 days", from: addDaysYmd(today, -29), to: today },
+    { id: "month", label: "This month", from: `${today.slice(0, 8)}01`, to: today },
   ];
 }
 
@@ -86,35 +69,25 @@ function performanceBarColor(pct: number) {
 }
 
 function formatClock(iso?: string | null) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  let h = d.getHours();
-  const m = d.getMinutes();
-  const am = h < 12;
-  const h12 = h % 12 || 12;
-  const mm = m === 0 ? "" : `:${String(m).padStart(2, "0")}`;
-  return `${h12}${mm}${am ? "A" : "P"}`;
+  return formatYardTime(iso) || "—";
 }
 
-function formatClockLong(iso?: string | null) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d
-    .toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
-    .toUpperCase()
-    .replace(" ", "");
-}
-
+/** Yard day with the year: imported activities go back to 2020. */
 function formatShortDate(iso?: string | null) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d
-    .toLocaleDateString("en-US", { month: "short", day: "numeric" })
-    .toUpperCase();
+  return formatYardDate(iso).toUpperCase();
 }
+
+type BoardRow = CrmRepDashboard["leaderboard"][number];
+type BoardSort = { key: keyof BoardRow; dir: 1 | -1 } | null;
+const BOARD_COLUMNS: { label: string; key: keyof BoardRow }[] = [
+  { label: "Rep", key: "name" },
+  { label: "Activities", key: "activities" },
+  { label: "Calls", key: "calls" },
+  { label: "Visits", key: "visits" },
+  { label: "Quotes", key: "quotes" },
+  { label: "Pipeline", key: "pipeline" },
+  { label: "Eod %", key: "eodPct" },
+];
 
 function accountStatusVariant(status: string) {
   const u = status.toUpperCase();
@@ -314,17 +287,30 @@ function Panel({
 export function CrmRepDashboardPage() {
   const router = useRouter();
   const presets = React.useMemo(() => buildPresets(), []);
-  // Empty = the server's default range (the last two weeks, or up to the latest data when that is older).
-  const [from, setFrom] = React.useState("");
-  const [to, setTo] = React.useState("");
+  // The URL drives the view: ?rep= (a user id, or the name of a rep with no login; empty = the signed-in user) and
+  // ?from=&to= (empty = the server's default range: the last two weeks, or up to the latest data when that is older).
+  const search = useSearchParams();
+  const rep = search.get("rep") ?? "";
+  const from = search.get("from") ?? "";
+  const to = search.get("to") ?? "";
+  function setParams(next: Record<string, string>, push = false) {
+    const url = new URL(window.location.href);
+    for (const [k, v] of Object.entries(next)) {
+      if (v) url.searchParams.set(k, v);
+      else url.searchParams.delete(k);
+    }
+    const href = `${url.pathname}${url.search}`;
+    if (push) router.push(href);
+    else router.replace(href);
+  }
+  const setRep = (id: string) => setParams({ rep: id }, true);
+  const [sort, setSort] = React.useState<BoardSort>(null);
   const [rangeOpen, setRangeOpen] = React.useState(false);
   const rangeRef = React.useRef<HTMLButtonElement>(null);
   const [data, setData] = React.useState<CrmRepDashboard | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [reloadKey, setReloadKey] = React.useState(0);
-  // Another rep's view (a user id, or the name of a rep with no login); empty = the signed-in user.
-  const [rep, setRep] = useUrlSearch("rep");
 
   React.useEffect(() => {
     let cancelled = false;
@@ -354,8 +340,7 @@ export function CrmRepDashboardPage() {
   }, [from, to, rep, reloadKey]);
 
   function applyPreset(p: DatePreset) {
-    setFrom(p.from);
-    setTo(p.to);
+    setParams({ from: p.from, to: p.to });
     setRangeOpen(false);
   }
 
@@ -379,13 +364,19 @@ export function CrmRepDashboardPage() {
   if (!data) return null;
 
   const maxPipeline = Math.max(...data.leaderboard.map((r) => r.pipeline), 1);
-  const todayLabel = new Date()
-    .toLocaleDateString("en-US", { month: "short", day: "numeric" })
-    .toUpperCase();
+  const todayLabel = formatYardDate(`${yardTodayYmd()}T00:00:00.000Z`, { month: "short", day: "numeric" }).toUpperCase();
   const pipelinePct = data.kpis.pipelinePct;
   const accountsTotal = data.accountsTotal ?? data.accounts.length;
   const team = data.scope === "team";
-  const my = team ? "Team" : "My";
+  // Viewing another rep: their name, not "My" / "You".
+  const my = team ? "Team" : rep ? `${data.me.name}'s` : "My";
+  const leaderboard = sort
+    ? [...data.leaderboard].sort((a, b) => {
+        const x = a[sort.key];
+        const y = b[sort.key];
+        return sort.dir * (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y)));
+      })
+    : data.leaderboard;
   const expenses = data.expenses ?? {
     submittedThisCycle: 0,
     pendingApproval: 0,
@@ -433,7 +424,7 @@ export function CrmRepDashboardPage() {
           />
         ) : (
           <KpiCard
-            title="My Eod Status"
+            title={`${my} Eod Status`}
             value={data.kpis.eodStatus}
             meta={
               data.kpis.eodSubmittedAt
@@ -482,6 +473,15 @@ export function CrmRepDashboardPage() {
           className="min-w-[180px]"
         />
       </div>
+      {rep ? (
+        <button
+          type="button"
+          onClick={() => setRep("")}
+          className="ml-2 inline-flex h-9 items-center rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#27272A]"
+        >
+          ← Team view
+        </button>
+      ) : null}
       {team ? (
         <p className="font-sans text-[12px] uppercase text-[#71717B]">
           You have no rep activity — showing team totals.
@@ -495,7 +495,7 @@ export function CrmRepDashboardPage() {
             {data.rank ? (
               <span className="text-[#71717B]">
                 {" "}
-                — You&apos;re Ranked #{data.rank}
+                — {rep ? `${data.me.name} Ranked` : "You're Ranked"} #{data.rank}
               </span>
             ) : null}
           </span>
@@ -511,26 +511,38 @@ export function CrmRepDashboardPage() {
             <table className="w-full min-w-[720px] border-collapse text-left">
               <thead>
                 <tr className="border-b-[0.5px] border-[#27272A]">
-                  {[
-                    "Rep",
-                    "Activities",
-                    "Calls",
-                    "Visits",
-                    "Quotes",
-                    "Pipeline",
-                    "Eod %",
-                  ].map((h) => (
-                    <th
-                      key={h}
-                      className="px-4 py-3 font-sans text-[12px] font-normal uppercase text-[#71717B] sm:px-5"
-                    >
-                      {h}
-                    </th>
-                  ))}
+                  {BOARD_COLUMNS.map((c) => {
+                    const on = sort?.key === c.key;
+                    return (
+                      <th
+                        key={c.key}
+                        aria-sort={on ? (sort!.dir === 1 ? "ascending" : "descending") : "none"}
+                        className="px-4 py-3 font-sans text-[12px] font-normal uppercase text-[#71717B] sm:px-5"
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            // Numbers start high-to-low, names A-Z; a third click goes back to the ranking.
+                            setSort(
+                              !on
+                                ? { key: c.key, dir: c.key === "name" ? 1 : -1 }
+                                : sort!.dir === (c.key === "name" ? 1 : -1)
+                                  ? { key: c.key, dir: sort!.dir === 1 ? -1 : 1 }
+                                  : null,
+                            )
+                          }
+                          className={cn("uppercase hover:text-[#E4E4E7]", on && "text-[#E4E4E7]")}
+                        >
+                          {c.label}
+                          {on ? (sort!.dir === 1 ? " ↑" : " ↓") : ""}
+                        </button>
+                      </th>
+                    );
+                  })}
                 </tr>
               </thead>
               <tbody>
-                {data.leaderboard.map((row) => {
+                {leaderboard.map((row) => {
                   const isMe = row.id === data.me.id;
                   const pipePct = barPct(row.pipeline, maxPipeline);
                   return (
@@ -700,7 +712,7 @@ export function CrmRepDashboardPage() {
                         className="flex flex-wrap items-center gap-3 py-2.5 transition-opacity hover:opacity-80"
                       >
                         <span className="w-[4.5rem] shrink-0 font-sans text-[12px] uppercase tabular-nums text-[#71717B]">
-                          {formatClockLong(item.activityAt)}
+                          {formatClock(item.activityAt)}
                         </span>
                         <span
                           className={cn(
@@ -760,16 +772,33 @@ export function CrmRepDashboardPage() {
             {my} Accounts
             <span className="text-[#71717B]">
               {" "}
-              — {accountsTotal} {team ? "Accounts With An Owner" : "Accounts Assigned To You"}
+              — {accountsTotal} {accountsTotal === 1 ? "Account" : "Accounts"}{" "}
+              {team ? "With An Owner" : rep ? `Owned By ${data.me.name}` : "Assigned To You"}
               {accountsTotal > data.accounts.length ? ` · First ${data.accounts.length}` : ""}
             </span>
           </span>
+        }
+        trailing={
+          accountsTotal > data.accounts.length ? (
+            <Link
+              href={team ? "/crm/accounts" : `/crm/accounts?rep=${encodeURIComponent(data.me.id)}`}
+              className="underline underline-offset-2 hover:text-[#E4E4E7]"
+            >
+              View all {accountsTotal}
+            </Link>
+          ) : null
         }
       >
         {data.accounts.length === 0 ? (
           <div className="p-4">
             <CrmEmptyTabState
-              description={team ? "No accounts have an owner yet." : "No accounts are assigned to you yet."}
+              description={
+                team
+                  ? "No accounts have an owner yet."
+                  : rep
+                    ? `No accounts are assigned to ${data.me.name}.`
+                    : "No accounts are assigned to you yet."
+              }
               addLabel="View Customers"
               onAdd={() => router.push("/crm/accounts")}
             />

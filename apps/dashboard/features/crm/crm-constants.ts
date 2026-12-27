@@ -34,7 +34,7 @@ export const CONTACTS_KPI_SHELL: KpiCell[] = [
 
 export const LOCATIONS_KPI_SHELL: KpiCell[] = [
   { title: "Total Locations", value: "—", icon: "document" },
-  { title: "Active Wells", value: "—", icon: "time" },
+  { title: "Active Sites", value: "—", icon: "time" },
   { title: "Inactive", value: "—", icon: "document" },
   { title: "Missing GPS", value: "—", icon: "lightning" },
 ];
@@ -122,6 +122,8 @@ export const LOCATIONS_SORT_OPTIONS: SortOption[] = [
 export const PRICING_SORT_OPTIONS: SortOption[] = [
   { id: "customer", label: "Customer" },
   { id: "serviceItem", label: "Service" },
+  { id: "rate", label: "Rate" },
+  { id: "effectiveFrom", label: "Effective" },
   { id: "createdAt", label: "Created" },
   { id: "status", label: "Status" },
 ];
@@ -132,7 +134,8 @@ export const REQUIREMENTS_SORT_OPTIONS: SortOption[] = [
   { id: "dueDate", label: "Due date" },
   { id: "status", label: "Status" },
   { id: "enforcementLevel", label: "Enforcement level" },
-  { id: "techniciansAffected", label: "Technicians affected" },
+  // Sorts by the customer's contact count; nothing counts affected technicians yet.
+  { id: "techniciansAffected", label: "Customer contacts" },
 ];
 
 export const FORM_RULES_SORT_OPTIONS: SortOption[] = [

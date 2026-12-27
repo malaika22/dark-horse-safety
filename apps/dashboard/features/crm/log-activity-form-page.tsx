@@ -14,29 +14,10 @@ import {
 import { crmApi } from "@/lib/crm-api";
 import { useCrmLookups, lookupOptions } from "@/lib/use-crm-lookups";
 import { toastApiError, toastSuccess, toastValidationError } from "@/lib/toast";
+import { yardDateTimeLocal, yardDateTimeToIso } from "@/lib/yard-time";
 import { CrmFormPageShell } from "./crm-form-page-shell";
 
 type Attendee = { id: string; label: string; kind: "contact" | "user" };
-
-function nowDateTimeLocal() {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-function toIsoFromLocal(raw: string) {
-  if (!raw) return new Date().toISOString();
-  const d = new Date(raw);
-  return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
-}
-
-function toLocalFromIso(iso?: string | null) {
-  if (!iso) return nowDateTimeLocal();
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return nowDateTimeLocal();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
 
 function money(n: number) {
   return n.toLocaleString("en-US", {
@@ -98,7 +79,12 @@ export function LogActivityFormPage({
   const [sitesLoading, setSitesLoading] = React.useState(false);
 
   const [type, setType] = React.useState("");
+  // Date & time is yard (Texas) wall time; an edit sends it only when changed, so date-only imports keep their day.
   const [activityAt, setActivityAt] = React.useState("");
+  const loadedActivityAt = React.useRef("");
+  const [sourceCustomer, setSourceCustomer] = React.useState("");
+  const [subject, setSubject] = React.useState("");
+  const [nextAction, setNextAction] = React.useState("");
   const [duration, setDuration] = React.useState("");
   const [customerId, setCustomerId] = React.useState(
     searchParams.get("customerId") ?? "",
@@ -141,7 +127,11 @@ export function LogActivityFormPage({
         const a = res.data;
         skipContactClearRef.current = true;
         setType(a.type || "");
-        setActivityAt(toLocalFromIso(a.activityAt));
+        loadedActivityAt.current = yardDateTimeLocal(a.activityAt);
+        setActivityAt(loadedActivityAt.current);
+        setSourceCustomer(a.customer ? "" : a.sourceCustomer ?? "");
+        setSubject(a.subject ?? "");
+        setNextAction(a.nextAction ?? "");
         setDuration(a.duration || "");
         setCustomerId(a.customer?.id ?? "");
         setContactId(a.contact?.id ?? "");
@@ -252,26 +242,39 @@ export function LogActivityFormPage({
   }
 
   async function handleSave(addAnother = false) {
-    if (!customerId || !type || !activityAt || !outcome.trim() || !notes.trim()) {
+    // Imported activities may have no customer record (only the typed name), no score and no notes: an edit keeps them.
+    if (isEdit) {
+      if (!type || !activityAt || (!customerId && !sourceCustomer)) {
+        toastValidationError("Activity type, date and customer are required");
+        return;
+      }
+    } else if (!customerId || !type || !activityAt || !outcome.trim() || !notes.trim()) {
       toastValidationError("Activity type, date, customer, outcome, and notes are required");
+      return;
+    }
+    const activityIso = yardDateTimeToIso(activityAt);
+    if (!activityIso) {
+      toastValidationError("Enter a valid date and time");
       return;
     }
     setSubmitting(true);
     try {
       const body = {
-        customerId,
+        customerId: customerId || undefined,
         contactId: contactId || undefined,
         locationId: locationId || undefined,
         type,
-        outcome: outcome.trim(),
+        subject: subject.trim() || undefined,
+        outcome: outcome.trim() || undefined,
+        nextAction: nextAction.trim() || undefined,
         duration: duration || undefined,
-        notes: notes.trim(),
-        activityAt: toIsoFromLocal(activityAt),
+        notes: notes.trim() || undefined,
+        activityAt: isEdit && activityAt === loadedActivityAt.current ? undefined : activityIso,
         linkedQuoteId: linkedQuoteId || undefined,
         createFollowUpTask,
         logExpense,
         attendees: attendees.length ? attendees : [],
-        status: "COMPLETE",
+        ...(isEdit ? {} : { status: "COMPLETE" }),
       };
 
       if (isEdit && activityId) {
@@ -284,6 +287,8 @@ export function LogActivityFormPage({
         if (addAnother) {
           setType("");
           setActivityAt("");
+          setSubject("");
+          setNextAction("");
           setDuration("");
           setContactId("");
           setLocationId("");
@@ -347,7 +352,7 @@ export function LogActivityFormPage({
                   emptyMessage="No activity types found"
                 />
                 <DashboardTextField
-                  label="Date & Time *"
+                  label="Date & Time (Central) *"
                   type="datetime-local"
                   value={activityAt}
                   onChange={(e) => setActivityAt(e.target.value)}
@@ -372,13 +377,35 @@ export function LogActivityFormPage({
                     .
                   </p>
                 </div>
-                <DashboardSelectField
-                  label="Customer *"
-                  value={customerId}
-                  onChange={(e) => setCustomerId(e.target.value)}
-                  options={customerOptions}
-                  placeholder="Select customer"
-                  emptyMessage="No customers found"
+                <div className="space-y-1.5">
+                  <DashboardSelectField
+                    label={sourceCustomer ? "Customer" : "Customer *"}
+                    value={customerId}
+                    onChange={(e) => setCustomerId(e.target.value)}
+                    options={customerOptions}
+                    placeholder="Select customer"
+                    emptyMessage="No customers found"
+                  />
+                  {sourceCustomer && !customerId ? (
+                    <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                      Typed on the call log: {sourceCustomer} (no customer record). Pick one to link it.
+                    </p>
+                  ) : null}
+                </div>
+              </DashboardFormGrid>
+
+              <DashboardFormGrid className="gap-x-4 gap-y-5">
+                <DashboardTextField
+                  label="Subject"
+                  value={subject}
+                  onChange={(e) => setSubject(e.target.value)}
+                  placeholder="Intro, follow up, quote…"
+                />
+                <DashboardTextField
+                  label="Next Step"
+                  value={nextAction}
+                  onChange={(e) => setNextAction(e.target.value)}
+                  placeholder="Setup meeting, email info…"
                 />
               </DashboardFormGrid>
 
@@ -472,7 +499,7 @@ export function LogActivityFormPage({
 
               <DashboardFormGrid className="gap-x-4 gap-y-5">
                 <DashboardSelectField
-                  label="Outcome *"
+                  label={isEdit ? "Outcome" : "Outcome *"}
                   value={outcome}
                   onChange={(e) => setOutcome(e.target.value)}
                   options={outcomeOptions}
@@ -480,7 +507,7 @@ export function LogActivityFormPage({
                   emptyMessage="No outcomes found"
                 />
                 <DashboardTextAreaField
-                  label="Notes *"
+                  label={isEdit ? "Notes" : "Notes *"}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value.slice(0, 2000))}
                   placeholder="Discussed Q4 pricing…"

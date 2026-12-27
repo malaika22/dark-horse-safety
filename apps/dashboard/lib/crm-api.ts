@@ -139,8 +139,9 @@ export const crmApi = {
     api.get<ApiList<CrmLocation>>(`/crm/locations${q(params)}`),
   locationsKpi: () =>
     api.get<ApiData<Record<string, number | string>>>("/crm/locations/kpi"),
-  locationsMapPins: () =>
-    api.get<ApiData<CrmMapPin[]>>("/crm/locations/map-pins"),
+  /** Same search and filters as listLocations; no paging. */
+  locationsMapPins: (params?: CrmListParams) =>
+    api.get<ApiData<CrmMapPin[]>>(`/crm/locations/map-pins${q(params)}`),
   getLocation: (id: string) =>
     api.get<ApiData<CrmLocation>>(`/crm/locations/${id}`),
   createLocation: (body: Record<string, unknown>) =>
@@ -396,13 +397,6 @@ export const crmApi = {
   formRulesInsights: () =>
     api.get<
       ApiData<{
-        currentlyBlocked: {
-          total: number;
-          jobs: number;
-          technicians: number;
-          items: { id: string; label: string; reason: string }[];
-        };
-        mostMissed: { id: string; form: string; detail: string }[];
         coverageGaps: { id: string; name: string }[];
         coverageGapTotal?: number;
       }>
@@ -447,10 +441,6 @@ export const crmApi = {
     api.get<ApiData<{ csv?: string; pdf?: string; xlsx?: string; filename: string }>>(
       `/crm/form-rules/export${q(params)}`,
     ),
-  formRuleHistory: (id: string) =>
-    api.get<
-      ApiData<{ events: { id: string; at: string; label: string; detail?: string }[] }>
-    >(`/crm/form-rules/${id}/history`),
   testFormRule: (id: string, jobType: string) =>
     api.post<
       ApiData<{
@@ -474,6 +464,7 @@ export const crmApi = {
           id: string;
           name: string;
           detail: string;
+          gpsRequired: boolean;
           appliesTo: number;
         };
         customerDefaults: {
@@ -541,11 +532,13 @@ export const crmApi = {
     customerId?: string;
     locationId?: string;
     originLocationId?: string;
+    originYardId?: string;
   }) =>
     api.get<
       ApiData<{
         systemDefaultRadius: string;
         customerInheritedRadius: string | null;
+        inheritedFrom: "site" | "customer" | null;
         customerName: string;
         siteName: string;
         siteLat: number | null;
@@ -648,7 +641,7 @@ export const crmApi = {
     ids: string[],
     body?: { message?: string; viaEmail?: boolean; viaPush?: boolean },
   ) =>
-    api.post<ApiData<{ sent: number; ids: string[] }>>(
+    api.post<ApiData<{ sent: number; ids: string[]; results: Array<{ id: string; sent: boolean; reason?: "no_email" }> }>>(
       "/crm/eod-reports/bulk/remind",
       { ids, ...body },
     ),
@@ -860,7 +853,7 @@ export const crmApi = {
   // ── Quotes ───────────────────────────────────────────────────────────────
   listQuotes: (params?: CrmListParams) =>
     api.get<ApiList<CrmQuote>>(`/crm/quotes${q(params)}`),
-  quotesKpi: () => api.get<ApiData<Record<string, number>>>("/crm/quotes/kpi"),
+  quotesKpi: (params?: CrmListParams) => api.get<ApiData<Record<string, number>>>(`/crm/quotes/kpi${q(params)}`),
   getQuote: (id: string) => api.get<ApiData<CrmQuote>>(`/crm/quotes/${id}`),
   createQuote: (body: Record<string, unknown>) =>
     api.post<ApiData<CrmQuote>>("/crm/quotes", body),
@@ -1150,18 +1143,11 @@ export const crmApi = {
     api.get<ApiList<CrmNetSuiteCustomerMapping>>(
       `/crm/netsuite-customer-mapping${q(params)}`,
     ),
-  syncNetSuiteCustomers: (ids?: string[]) =>
-    api.post<
-      ApiData<{
-        attempted: number;
-        synced: number;
-        failed: number;
-        lastSyncAt: string;
-      }>
-    >("/crm/netsuite-customer-mapping/sync", ids?.length ? { ids } : {}),
-  autoMatchNetSuiteCustomers: () =>
+  // No NetSuite sync calls: there is no NetSuite connection (the API's sync changes nothing).
+  /** `preview` only counts the matches, so the page can confirm the number before writing. */
+  autoMatchNetSuiteCustomers: (preview = false) =>
     api.post<ApiData<{ matched: number; remaining: number }>>(
-      "/crm/netsuite-customer-mapping/auto-match",
+      `/crm/netsuite-customer-mapping/auto-match${preview ? "?preview=true" : ""}`,
     ),
   mapNetSuiteCustomer: (id: string, netsuiteId: string) =>
     api.patch<ApiData<CrmNetSuiteCustomerMapping>>(
@@ -1197,18 +1183,9 @@ export const crmApi = {
     api.get<ApiList<CrmNetSuiteItemMapping>>(
       `/crm/netsuite-item-mapping${q(params)}`,
     ),
-  syncNetSuiteItems: (ids?: string[]) =>
-    api.post<
-      ApiData<{
-        attempted: number;
-        synced: number;
-        failed: number;
-        lastSyncAt: string;
-      }>
-    >("/crm/netsuite-item-mapping/sync", ids?.length ? { ids } : {}),
-  autoMatchNetSuiteItems: () =>
+  autoMatchNetSuiteItems: (preview = false) =>
     api.post<ApiData<{ matched: number; remaining: number }>>(
-      "/crm/netsuite-item-mapping/auto-match",
+      `/crm/netsuite-item-mapping/auto-match${preview ? "?preview=true" : ""}`,
     ),
   mapNetSuiteItem: (id: string, netsuiteItemId: string) =>
     api.patch<ApiData<CrmNetSuiteItemMapping>>(
@@ -1244,18 +1221,9 @@ export const crmApi = {
     api.get<ApiList<CrmItemRateMapping>>(
       `/crm/item-rate-mapping${q(params)}`,
     ),
-  syncItemRates: (ids?: string[]) =>
-    api.post<
-      ApiData<{
-        attempted: number;
-        synced: number;
-        failed: number;
-        syncedAt: string;
-      }>
-    >("/crm/item-rate-mapping/sync", ids?.length ? { ids } : {}),
-  autoMatchItemRates: () =>
+  autoMatchItemRates: (preview = false) =>
     api.post<ApiData<{ matched: number; remaining: number }>>(
-      "/crm/item-rate-mapping/auto-match",
+      `/crm/item-rate-mapping/auto-match${preview ? "?preview=true" : ""}`,
     ),
   mapItemRate: (id: string, netsuiteItemId: string, netsuiteRate?: number) =>
     api.patch<ApiData<CrmItemRateMapping>>(
@@ -1282,10 +1250,6 @@ export const crmApi = {
   acceptItemRateNs: (id: string) =>
     api.post<ApiData<CrmItemRateMapping>>(
       `/crm/item-rate-mapping/${id}/accept-ns-rate`,
-    ),
-  pushItemRateDhs: (id: string) =>
-    api.post<ApiData<CrmItemRateMapping>>(
-      `/crm/item-rate-mapping/${id}/push-dhs-rate`,
     ),
 
   // ── Saved views ──────────────────────────────────────────────────────────
@@ -1333,6 +1297,7 @@ export const crmApi = {
         firstName: string | null;
         lastName: string | null;
         email: string | null;
+        role: string;
       }[]>
     >("/crm/lookups/reps"),
 };
@@ -1446,6 +1411,9 @@ export type CrmCustomerDetail = CrmCustomer & {
     requirements?: number;
     formRules?: number;
     routeRules?: number;
+    salesTickets?: number;
+    quotes?: number;
+    activities?: number;
   };
   activeLocations?: number;
   requirementsToReview?: number;
@@ -1537,6 +1505,8 @@ export type CrmLocation = {
   createdAt: string;
   updatedAt?: string;
   lastVisitedAt?: string | null;
+  /** Detail only: previous / next site in the list's default order (customer, site name). */
+  neighbors?: { prevId: string | null; nextId: string | null; position: number; total: number };
   workOrders?: {
     id: string;
     code?: string;
@@ -1735,6 +1705,8 @@ export type CrmEodReport = {
   /** Handoff rep name when no app user is linked. */
   repName?: string | null;
   activityLines?: { id: string; summary: string }[];
+  /** Detail only: the rest of the client's form (workday, miles, expenses, open WOs…), as label/value rows. */
+  formDetails?: { label: string; value: string }[];
   createdAt: string;
 };
 
@@ -1757,6 +1729,9 @@ export type CrmSalesActivity = {
   contact?: { id: string; fullName: string } | null;
   /** Imported activities: the contact name typed on the form, when there is no contact record. */
   sourceContact?: string | null;
+  /** Imported activities: the contact phone / email typed on the form, when there is no contact record. */
+  sourcePhone?: string | null;
+  sourceEmail?: string | null;
   /** Imported activities: the company / location typed on the form, when there is no linked record. */
   sourceCustomer?: string | null;
   sourceLocation?: string | null;
@@ -2019,6 +1994,8 @@ export type CrmQuote = {
   ownerName?: string | null;
   /** Handoff quotes: the contact typed on the quote form, when there is no contact record. */
   sourceContact?: { name: string | null; phone: string | null; email: string | null } | null;
+  /** Detail only: the company's yard, its address on the quote. */
+  companyYard?: { name: string; address: string | null; city: string | null; state: string | null } | null;
   lineItems?: {
     id: string;
     item: string;
@@ -2421,7 +2398,7 @@ export type CrmNetSuiteCustomerMapping = {
   id: string;
   code: string;
   name: string;
-  customerType: string;
+  customerType: string | null;
   netsuiteId?: string | null;
   status: "MAPPED" | "PENDING" | "UNMATCHED" | "FAILED" | string;
   lastSyncAt?: string | null;
@@ -2658,6 +2635,18 @@ export type CrmRepDashboard = {
   }[];
 };
 
+/** Every row of a paged list with the given filters (200 a page), for client-side CSV exports of the whole result. */
+export async function fetchAllPages<T>(
+  fetchPage: (page: number, pageSize: number) => Promise<ApiList<T>>,
+): Promise<T[]> {
+  const all: T[] = [];
+  for (let page = 1; ; page += 1) {
+    const { data } = await fetchPage(page, 200);
+    all.push(...(data.items ?? []));
+    if (!data.items?.length || all.length >= (data.total ?? 0)) return all;
+  }
+}
+
 /** Trigger browser download for CSV export payloads. */
 export function downloadCsv(csv: string, filename: string) {
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
@@ -2704,6 +2693,8 @@ export type ReportStatus = "SUBMITTED" | "LATE" | "MISSING" | "UPCOMING";
 export type AccountabilityAttention = {
   repId: string;
   rep: string;
+  /** False for a rep known by name only (no login): nobody to remind. */
+  hasLogin: boolean;
   kind: "EOD" | "WEEKLY" | "MONTHLY";
   label: string;
   status: "MISSING" | "LATE";
@@ -2719,6 +2710,7 @@ export type AccountabilityOverview = {
   reps: Array<{
     id: string;
     name: string;
+    hasLogin: boolean;
     daily: Array<{ day: string; label: string; status: ReportStatus }>;
     weekly: ReportStatus;
     monthly: ReportStatus;
@@ -2754,6 +2746,10 @@ export type BookClubRow = {
   book: string;
   rating: number;
   takeaway: string | null;
+  /** "MAR 26, 2026 · 8:19 AM" (yard time). */
+  submittedLabel: string;
+  /** The form's long answers (imported entries). */
+  answers: Array<{ question: string; answer: string }>;
   reviewed: boolean;
   reviewNote: string | null;
 };

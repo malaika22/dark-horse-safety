@@ -27,6 +27,8 @@ import type {
   StatusBadge,
 } from "@/features/crm/crm-types";
 import { formatPhone } from "@/lib/crm-ui";
+import { formatYardDate, formatYardTime } from "@/lib/yard-time";
+import { addDaysYmd, yardTodayYmd, yardYmd } from "@/lib/yard-time";
 
 function titleCaseStatus(status: string) {
   return status
@@ -36,10 +38,10 @@ function titleCaseStatus(status: string) {
     .join(" ");
 }
 
-/** Handoff sales calls have no outcome, only the 1–5 "potential opportunity" score, which the loader put in outcome. */
+/** Handoff sales calls have no outcome, only the 0–5 "potential" score, which the loader put in outcome. */
 export function activityOutcomeLabel(outcome?: string | null) {
   const v = outcome?.trim() ?? "";
-  return /^[1-5]$/.test(v) ? `Potential ${v}/5` : v;
+  return /^[0-5]$/.test(v) ? `Potential ${v}/5` : v;
 }
 
 function statusBadge(status: string): {
@@ -69,16 +71,9 @@ function userName(user?: CrmUserRef | null) {
   return name || user.email || "—";
 }
 
-function fmtDate(value?: string | null, timeZone?: string) {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return value;
-  return d.toLocaleDateString("en-US", {
-    month: "short",
-    day: "2-digit",
-    year: "numeric",
-    timeZone,
-  });
+// Yard (Texas) day; formatYardDate already keeps a date-only value's UTC day, so `_timeZone` is no longer needed.
+function fmtDate(value?: string | null, _timeZone?: string) {
+  return formatYardDate(value, { month: "short", day: "2-digit", year: "numeric" });
 }
 
 /** Imported sales activities carry a date only, stored as UTC midnight: there is no time, and the day is the UTC day. */
@@ -280,20 +275,19 @@ function requirementStatusBadge(r: CrmRequirement): {
   variant: DashboardBadgeVariant;
 } {
   const s = (r.status ?? "").toUpperCase();
-  const due = r.dueDate ? new Date(r.dueDate) : null;
-  const now = new Date();
-  const in30 = new Date();
-  in30.setDate(in30.getDate() + 30);
+  // Compare yard days, the same window as the API's Expiring KPI.
+  const due = yardYmd(r.dueDate);
+  const today = yardTodayYmd();
   const docsNeeded = Boolean(r.docsRequired || r.evidenceRequired);
 
-  if (
-    s === "EXPIRED" ||
-    (due != null && !Number.isNaN(due.getTime()) && due >= now && due <= in30)
-  ) {
+  if (s === "EXPIRED" || (due && due >= today && due <= addDaysYmd(today, 30))) {
     return { label: "EXPIRING", variant: "warning" };
   }
   if (docsNeeded && s !== "COMPLETE") {
     return { label: "MISSING", variant: "error" };
+  }
+  if (s === "NEEDS_REVIEW") {
+    return { label: "NEEDS REVIEW", variant: "warning" };
   }
   if (s === "COMPLETE" || s === "ACTIVE") {
     return { label: "MET", variant: "success" };
@@ -306,16 +300,11 @@ function requirementEvidenceBadge(r: CrmRequirement): {
   variant: DashboardBadgeVariant;
 } {
   const s = (r.status ?? "").toUpperCase();
-  const due = r.dueDate ? new Date(r.dueDate) : null;
-  const now = new Date();
+  // Overdue from the day after the due day (yard time), not from UTC midnight.
+  const due = yardYmd(r.dueDate);
   const docsNeeded = Boolean(r.docsRequired || r.evidenceRequired);
 
-  if (
-    due != null &&
-    !Number.isNaN(due.getTime()) &&
-    due < now &&
-    s !== "COMPLETE"
-  ) {
+  if (due && due < yardTodayYmd() && s !== "COMPLETE") {
     return { label: "OVERDUE", variant: "error" };
   }
   if (!docsNeeded || s === "COMPLETE" || Boolean(r.evidenceUrl?.trim())) {
@@ -346,12 +335,13 @@ export function mapFormRuleRow(r: CrmFormRule): FormRuleRow {
     formTemplate: (r.formTemplate ?? "—").toUpperCase(),
     jobType: r.jobType ?? r.appliesTo ?? "—",
     status: formRuleStatusBadge(r.status),
-    trigger: (r.trigger ?? "—").toUpperCase(),
+    // Trigger / scope / due are stored as codes (ON_DISPATCH); show them as words.
+    trigger: (r.trigger ?? "—").replace(/_/g, " ").toUpperCase(),
     enforcement: formRuleEnforcementBadge(r.hardGate, r.blocksToggle),
-    appliesTo: (r.appliesTo ?? r.jobType ?? "—").toUpperCase(),
+    appliesTo: (r.appliesTo ?? r.jobType ?? "—").replace(/_/g, " ").toUpperCase(),
     version: formatFormRuleVersion(r.version),
     owner: shortUserName(r.owner),
-    dueBy: (r.due ?? "—").toUpperCase(),
+    dueBy: (r.due ?? "—").replace(/_/g, " ").toUpperCase(),
     blocksPayroll: formRuleBlocksPayrollBadge(r.blocksToggle),
   };
 }
@@ -448,6 +438,13 @@ export function eodSubmittedLate(submittedAt?: string | null, reportDate?: strin
   return day > due || (day === due && hour >= 18);
 }
 
+/** A rep with no login, known by the name on the report: "C. RUIZ", as for reps with a login. */
+export function eodRepLabel(name?: string | null) {
+  const parts = name?.trim().split(/\s+/).filter(Boolean) ?? [];
+  if (!parts.length) return "—";
+  return (parts.length > 1 ? `${parts[0]![0]}. ${parts[parts.length - 1]}` : parts[0]!).toUpperCase();
+}
+
 export function mapEodReportRow(r: CrmEodReport): EodReportRow {
   const time = yardTime(r.submittedAt);
   const submittedLate = eodSubmittedLate(r.submittedAt, r.reportDate);
@@ -492,15 +489,7 @@ export function mapEodReportRow(r: CrmEodReport): EodReportRow {
       ackBy = null;
     }
   }
-  const noteSnippet =
-    reviewMatch?.[1]?.trim() ||
-    ackBy ||
-    (r.notes?.trim() && !r.notes.trim().startsWith("[") && !r.notes.includes("---ACK---")
-      ? r.notes.trim().slice(0, 40)
-      : "") ||
-    r.activityLines?.[0]?.summary?.trim()?.slice(0, 28) ||
-    "";
-
+  // Reviewed is a manager's mark ([REVIEWED], an acknowledgement or approval), never the rep's own notes.
   let reviewed: EodReportRow["reviewed"] = {
     state: "awaiting",
     detail: "Awaiting",
@@ -508,24 +497,19 @@ export function mapEodReportRow(r: CrmEodReport): EodReportRow {
   if (reviewMatch || ackMatch || rawStatus === "COMPLETE") {
     reviewed = {
       state: "reviewed",
-      detail: (noteSnippet || ackBy || "Acknowledged").toUpperCase(),
+      detail: (reviewMatch?.[1]?.trim() || ackBy || "Acknowledged").toUpperCase(),
     };
-  } else if (
-    noteSnippet &&
-    (displayStatus === "SUBMITTED" || displayStatus === "LATE")
-  ) {
-    reviewed = { state: "reviewed", detail: noteSnippet.toUpperCase() };
   }
 
   return {
     id: r.id,
     reportId: r.reportCode,
-    submittedTime: time
-      ? `Submitted ${time.replace(/\s/g, "").replace(/([AP])M$/i, "$1").toUpperCase()}`
-      : "",
-    date: fmtShortDate(r.reportDate),
-    rep: r.rep ? shortUserName(r.rep) : r.repName?.toUpperCase() || "—",
-    repId: r.rep?.id ?? null,
+    submittedTime: time ? `Submitted ${time}` : "",
+    date: formatYardDate(r.reportDate).toUpperCase(),
+    rep: r.rep ? shortUserName(r.rep) : eodRepLabel(r.repName),
+    // The API's rep filters take a user id, or the name of a rep with no login.
+    repId: r.rep?.id ?? (r.repName?.trim() || null),
+    reportDay: yardYmd(r.reportDate),
     activities: r.activitiesCount ?? 0,
     calls: String(r.callsCount ?? 0),
     callsDetail: r.callsDetail ?? "",
@@ -548,25 +532,22 @@ export function mapEodReportRow(r: CrmEodReport): EodReportRow {
 }
 
 export function mapSalesActivityRow(a: CrmSalesActivity): SalesActivityRow {
-  const at = new Date(a.activityAt);
   const followUpStatus = salesFollowUpStatus(a.followUpAt, a.status);
   return {
     id: a.id,
     activityId: a.activityCode,
-    time:
-      Number.isNaN(at.getTime()) || isDateOnlyActivity(a.activityAt)
-        ? ""
-        : at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }),
-    date: fmtDate(a.activityAt, isDateOnlyActivity(a.activityAt) ? "UTC" : undefined),
+    time: formatYardTime(a.activityAt),
+    date: formatYardDate(a.activityAt, { month: "short", day: "2-digit", year: "numeric" }),
     type: a.type,
     customer: a.customer?.name ?? a.sourceCustomer ?? a.location?.name ?? a.sourceLocation ?? "—",
     customerId: a.customerId ?? a.customer?.id ?? null,
     contact: a.contact?.fullName ?? a.sourceContact ?? "—",
     rep: a.rep ? userName(a.rep) : a.repName || "—",
+    repId: a.rep?.id ?? null,
     subject: a.subject ?? "—",
     outcome: !a.outcome
       ? { label: "—", variant: "neutral" }
-      : /^[1-5]$/.test(a.outcome.trim())
+      : /^[0-5]$/.test(a.outcome.trim())
         ? { label: activityOutcomeLabel(a.outcome), variant: "neutral" }
         : statusBadge(a.outcome.replace(/\s+/g, "_").toUpperCase()),
     followUp: followUpStatus,
@@ -587,11 +568,7 @@ function salesFollowUpStatus(
   const due = new Date(followUpAt);
   const dateLabel = Number.isNaN(due.getTime())
     ? ""
-    : due
-        .toLocaleDateString("en-US", { month: "short", day: "numeric" })
-        .toUpperCase();
-  const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
+    : formatYardDate(followUpAt, { month: "short", day: "numeric" }).toUpperCase();
   const complete = (status ?? "").toUpperCase() === "COMPLETE";
   if (complete) {
     return {
@@ -599,7 +576,7 @@ function salesFollowUpStatus(
       variant: "success",
     };
   }
-  if (!Number.isNaN(due.getTime()) && due.getTime() < startOfToday.getTime()) {
+  if (!Number.isNaN(due.getTime()) && yardYmd(followUpAt) < yardTodayYmd()) {
     return {
       label: dateLabel ? `${dateLabel} - Overdue` : "Overdue",
       variant: "error",
@@ -620,11 +597,11 @@ function fmtShortDate(value?: string | null) {
     .toUpperCase();
 }
 
+/** Whole yard days from `value` to today ("3 Days Ago", "In 2 Days"). */
 function relativeFrom(value?: string | null) {
-  if (!value) return "";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "";
-  const days = Math.round((Date.now() - d.getTime()) / 86_400_000);
+  const ymd = yardYmd(value);
+  if (!ymd) return "";
+  const days = Math.round((Date.parse(yardTodayYmd()) - Date.parse(ymd)) / 86_400_000);
   if (days === 0) return "Today";
   if (days === 1) return "1 Day Ago";
   if (days > 1) return `${days} Days Ago`;
@@ -634,7 +611,8 @@ function relativeFrom(value?: string | null) {
 
 function shortPersonName(full?: string | null) {
   if (!full?.trim()) return "—";
-  const parts = full.trim().split(/\s+/).filter(Boolean);
+  // "JR" / "SR" / "III" are suffixes, not the last name.
+  const parts = full.trim().split(/\s+/).filter((p, i) => i === 0 || !/^(jr|sr|ii|iii|iv)\.?$/i.test(p));
   if (parts.length === 1) return parts[0]!.toUpperCase();
   return `${parts[0]![0]}. ${parts[parts.length - 1]}`.toUpperCase();
 }
@@ -670,10 +648,12 @@ function quoteApprovalLabel(status?: string | null) {
 
 export function mapQuoteRow(q: CrmQuote): QuoteRow {
   const expiresAt = q.expiresAt ?? null;
+  // Valid through its whole valid-until day (a date-only value).
   const expired =
     Boolean(expiresAt) &&
-    (q.status.toUpperCase() === "EXPIRED" ||
-      new Date(expiresAt!).getTime() < Date.now());
+    (q.status.toUpperCase() === "EXPIRED" || yardYmd(expiresAt) < yardTodayYmd());
+  const quoteDate = (iso?: string | null) =>
+    formatYardDate(iso, { month: "short", day: "2-digit", year: "numeric" }).toUpperCase();
   const amountNum =
     typeof q.amount === "number" ? q.amount : Number(q.amount);
   const approval = quoteApprovalLabel(q.approvalStatus);
@@ -683,14 +663,14 @@ export function mapQuoteRow(q: CrmQuote): QuoteRow {
     quoteNumber: q.quoteNumber,
     version: q.revision ? `V${q.revision}` : "V1",
     createdAt: q.createdAt,
-    createdDate: fmtShortDate(q.createdAt),
+    createdDate: quoteDate(q.createdAt),
     customer: q.customer?.name ?? "—",
     contact: shortPersonName(q.contact?.fullName ?? q.sourceContact?.name),
     amount: money(q.amount),
     amountValue: Number.isFinite(amountNum) ? amountNum : 0,
-    created: fmtShortDate(q.createdAt),
+    created: quoteDate(q.createdAt),
     createdDetail: relativeFrom(q.createdAt),
-    expires: fmtShortDate(expiresAt),
+    expires: quoteDate(expiresAt),
     expiresDetail: expired
       ? `Expired ${relativeFrom(expiresAt)}`
       : relativeFrom(expiresAt),
@@ -700,31 +680,7 @@ export function mapQuoteRow(q: CrmQuote): QuoteRow {
     approval,
     approvedOn:
       approval === "Approved"
-        ? fmtShortDate(q.updatedAt ?? q.sentAt ?? q.createdAt)
+        ? quoteDate(q.updatedAt ?? q.sentAt ?? q.createdAt)
         : "—",
   };
-}
-
-/** Assign V1..Vn within each customer by created order (oldest = V1). */
-export function assignQuoteVersions(rows: QuoteRow[]): QuoteRow[] {
-  const byCustomer = new Map<string, QuoteRow[]>();
-  for (const row of rows) {
-    const key = row.customerId ?? row.id;
-    const list = byCustomer.get(key) ?? [];
-    list.push(row);
-    byCustomer.set(key, list);
-  }
-  const versionById = new Map<string, string>();
-  for (const list of byCustomer.values()) {
-    const ordered = [...list].sort((a, b) =>
-      a.createdAt.localeCompare(b.createdAt),
-    );
-    ordered.forEach((row, i) => {
-      versionById.set(row.id, `V${i + 1}`);
-    });
-  }
-  return rows.map((row) => ({
-    ...row,
-    version: versionById.get(row.id) ?? row.version,
-  }));
 }

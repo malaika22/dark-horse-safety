@@ -25,6 +25,7 @@ import {
   CrmTabLoadingState,
 } from "@/features/crm/crm-states";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { formatYardDate, yardTodayYmd, yardYmd } from "@/lib/yard-time";
 import {
   useSetHeaderActions,
   useSetHeaderBreadcrumb,
@@ -227,36 +228,15 @@ function initials(name: string) {
   return name.slice(0, 2).toUpperCase();
 }
 
+// Yard (Texas) day with the year: visits and activity span several years.
 function formatFullDate(iso?: string | null) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d
-    .toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    })
-    .toUpperCase();
+  return formatYardDate(iso).toUpperCase();
 }
+const formatActivityDate = formatFullDate;
+const formatShortDate = formatFullDate;
 
-function formatActivityDate(iso?: string | null) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d
-    .toLocaleDateString("en-US", { month: "short", day: "numeric" })
-    .toUpperCase();
-}
-
-function formatShortDate(iso?: string | null) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d
-    .toLocaleDateString("en-US", { month: "short", day: "numeric" })
-    .toUpperCase();
-}
+/** The site's newest work orders (real ones, newest first); the tab says how many of the total it shows. */
+const SITE_WO_PAGE = { page: 1, pageSize: 200, sort: "serviceDate", direction: "desc" as const };
 
 function statusLabel(status?: string | null) {
   if (!status) return "—";
@@ -312,7 +292,7 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
   const [forbidden, setForbidden] = React.useState(false);
   const [tabLoading, setTabLoading] = React.useState(false);
   const [reloadKey, setReloadKey] = React.useState(0);
-  const [neighborIds, setNeighborIds] = React.useState<string[]>([]);
+  const [woTotal, setWoTotal] = React.useState(0);
   const [noteDraft, setNoteDraft] = React.useState("");
   const [noteBusy, setNoteBusy] = React.useState(false);
   const [addingNote, setAddingNote] = React.useState(false);
@@ -329,13 +309,9 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
       setLoadError(null);
       setForbidden(false);
       try {
-        const [locRes, neighborsRes] = await Promise.all([
-          crmApi.getLocation(locationId),
-          crmApi.listLocations({ page: 1, pageSize: 100, sort: "name", direction: "asc" }),
-        ]);
+        const locRes = await crmApi.getLocation(locationId);
         if (cancelled) return;
         setLocation(locRes.data);
-        setNeighborIds((neighborsRes.data.items ?? []).map((l) => l.id));
 
         const customerId = locRes.data.customerId;
         const [siteRules, customerRules, overview, acts, qts, wos] =
@@ -353,15 +329,14 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
                 })
               : Promise.resolve(null),
             crmApi.routeRulesOverview(),
-            customerId
-              ? crmApi.listSalesActivities({
-                  customerId,
-                  page: 1,
-                  pageSize: 12,
-                  sort: "activityAt",
-                  direction: "desc",
-                })
-              : Promise.resolve(null),
+            // The site's own activity, not its customer's.
+            crmApi.listSalesActivities({
+              locationId,
+              page: 1,
+              pageSize: 12,
+              sort: "activityAt",
+              direction: "desc",
+            }),
             customerId
               ? crmApi.listQuotes({
                   customerId,
@@ -369,19 +344,7 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
                   pageSize: 50,
                 })
               : Promise.resolve(null),
-            crmApi.listWorkOrders({
-              locationId,
-              page: 1,
-              pageSize: 50,
-            }).catch(() =>
-              customerId
-                ? crmApi.listWorkOrders({
-                    customerId,
-                    page: 1,
-                    pageSize: 50,
-                  })
-                : Promise.resolve(null),
-            ),
+            crmApi.listWorkOrders({ locationId, ...SITE_WO_PAGE }),
           ]);
 
         if (cancelled) return;
@@ -439,13 +402,8 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
         setActivities(acts?.data.items ?? []);
         setActivityTotal(acts?.data.total ?? acts?.data.items?.length ?? 0);
         setQuotes(qts?.data.items ?? []);
-        setWorkOrders(wos?.data.items ?? locRes.data.workOrders?.map((w) => ({
-          id: w.id,
-          code: w.code ?? "",
-          status: w.status ?? "OPEN",
-          serviceDate: w.serviceDate,
-          createdAt: w.createdAt ?? "",
-        })) as CrmWorkOrder[] ?? []);
+        setWorkOrders(wos.data.items ?? []);
+        setWoTotal(wos.data.total ?? wos.data.items?.length ?? 0);
       } catch (err) {
         toastApiError(err);
         if (!cancelled) {
@@ -471,9 +429,9 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
     (async () => {
       setTabLoading(true);
       try {
-        if (tab === "activity" && location.customerId) {
+        if (tab === "activity") {
           const res = await crmApi.listSalesActivities({
-            customerId: location.customerId,
+            locationId,
             page: 1,
             pageSize: 50,
             sort: "activityAt",
@@ -493,22 +451,10 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
           if (!cancelled) setQuotes(res.data.items ?? []);
         }
         if (tab === "work-orders") {
-          try {
-            const res = await crmApi.listWorkOrders({
-              locationId,
-              page: 1,
-              pageSize: 50,
-            });
-            if (!cancelled) setWorkOrders(res.data.items ?? []);
-          } catch {
-            if (location.customerId) {
-              const res = await crmApi.listWorkOrders({
-                customerId: location.customerId,
-                page: 1,
-                pageSize: 50,
-              });
-              if (!cancelled) setWorkOrders(res.data.items ?? []);
-            }
+          const res = await crmApi.listWorkOrders({ locationId, ...SITE_WO_PAGE });
+          if (!cancelled) {
+            setWorkOrders(res.data.items ?? []);
+            setWoTotal(res.data.total ?? res.data.items?.length ?? 0);
           }
         }
       } catch (err) {
@@ -522,16 +468,11 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
     };
   }, [tab, location, locationId]);
 
-  const neighborIndex = neighborIds.indexOf(locationId);
-  const prevId = neighborIndex > 0 ? neighborIds[neighborIndex - 1] : null;
-  const nextId =
-    neighborIndex >= 0 && neighborIndex < neighborIds.length - 1
-      ? neighborIds[neighborIndex + 1]
-      : null;
-  const showingLabel =
-    neighborIndex >= 0
-      ? `Showing ${neighborIndex + 1} of ${neighborIds.length}`
-      : null;
+  const prevId = location?.neighbors?.prevId ?? null;
+  const nextId = location?.neighbors?.nextId ?? null;
+  const showingLabel = location?.neighbors
+    ? `Showing ${location.neighbors.position.toLocaleString("en-US")} of ${location.neighbors.total.toLocaleString("en-US")}`
+    : null;
 
   const radiusLabel =
     routeRule?.geofenceRadius?.trim() ||
@@ -543,8 +484,8 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
   const nextVisit = React.useMemo(() => {
     const upcoming = workOrders
       .filter((w) => {
-        if (!w.serviceDate) return false;
-        return new Date(w.serviceDate).getTime() >= Date.now() - 86400000;
+        // Today or later, on yard days.
+        return Boolean(w.serviceDate) && yardYmd(w.serviceDate) >= yardTodayYmd();
       })
       .sort(
         (a, b) =>
@@ -742,11 +683,9 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
               const count =
                 t.id === "activity"
                   ? activityTotal
-                  : t.id === "quotes"
-                    ? quotes.length
-                    : t.id === "work-orders"
-                      ? workOrders.length
-                      : null;
+                  : t.id === "work-orders"
+                    ? woTotal
+                    : null;
               return (
                 <button
                   key={t.id}
@@ -1082,7 +1021,7 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
                     </Link>
                   ) : (
                     <Link
-                      href="/crm/route-rules/new"
+                      href={`/crm/route-rules/new?${new URLSearchParams({ locationId, ...(location?.customerId ? { customerId: location.customerId } : {}) })}`}
                       className="mt-4 inline-flex items-center gap-1 font-sans text-[12px] font-normal uppercase text-[#4ADE80] hover:opacity-80"
                     >
                       Create Rule <ChevronRightIcon />
@@ -1119,7 +1058,7 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
             tabLoading ? (
               <CrmTabLoadingState />
             ) : activities.length === 0 ? (
-              <CrmEmptyTabState title="No Activity" description="No sales activity for this customer yet." />
+              <CrmEmptyTabState title="No Activity" description="No sales activity logged at this site yet." />
             ) : (
               <SectionCard title={`Activity · ${activityTotal} Entries`}>
                 <ul className="divide-y divide-[#27272A]">
@@ -1150,9 +1089,10 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
             tabLoading ? (
               <CrmTabLoadingState />
             ) : quotes.length === 0 ? (
-              <CrmEmptyTabState title="No Quotes" description="No quotes for this customer yet." />
+              <CrmEmptyTabState title="No Quotes" description="No quotes for this site's customer yet." />
             ) : (
-              <SectionCard title={`Quotes · ${quotes.length}`}>
+              // Quotes have no site link: these are the customer's quotes.
+              <SectionCard title={`Customer quotes · ${quotes.length}`}>
                 <ul className="divide-y divide-[#27272A]">
                   {quotes.map((q) => (
                     <li key={q.id} className="py-3">
@@ -1180,7 +1120,13 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
                 description="No work orders linked to this site yet."
               />
             ) : (
-              <SectionCard title={`Work Orders · ${workOrders.length}`}>
+              <SectionCard
+                title={
+                  woTotal > workOrders.length
+                    ? `Work Orders · latest ${workOrders.length} of ${woTotal}`
+                    : `Work Orders · ${woTotal}`
+                }
+              >
                 <ul className="divide-y divide-[#27272A]">
                   {workOrders.map((w) => (
                     <li key={w.id} className="py-3">

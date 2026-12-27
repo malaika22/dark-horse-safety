@@ -235,6 +235,7 @@ export class RouteRulesService {
           latitude: true,
           longitude: true,
           geofenceRadius: true,
+          gpsRequired: true,
           customer: { select: { name: true } },
         },
       }),
@@ -331,8 +332,8 @@ export class RouteRulesService {
           : customerRule
             ? ('CUSTOMER_DEFAULT' as const)
             : ('SYSTEM_DEFAULT' as const);
-        const gpsRequired = applied?.gpsRequired ?? true;
-        let gpsMode: 'required' | 'optional' | 'not_required' = 'required';
+        // No rule: the site's own flag applies (off unless set), the same as clock-in and the system default line.
+        let gpsMode: 'required' | 'optional' | 'not_required' = loc.gpsRequired ? 'required' : 'optional';
         if (applied) {
           if (applied.gpsRequired) gpsMode = 'required';
           else if (/signal|not required/i.test(applied.clockInWindow ?? ''))
@@ -401,29 +402,10 @@ export class RouteRulesService {
 
     const usingSystemDefault = kpi.data.usingSystemDefault ?? 0;
 
-    const radiusVotes = new Map<string, number>();
-    let gpsRequiredVotes = 0;
-    let gpsOptionalVotes = 0;
-    for (const r of customerDefaults) {
-      const radius = (r.geofenceRadius ?? '').trim() || `${SYSTEM_DEFAULTS.geofenceRadiusFt} FT`;
-      radiusVotes.set(radius, (radiusVotes.get(radius) ?? 0) + 1);
-      if (r.gpsRequired) gpsRequiredVotes += 1;
-      else gpsOptionalVotes += 1;
-    }
-    let systemRadius = `${SYSTEM_DEFAULTS.geofenceRadiusFt} FT`;
-    let bestVote = 0;
-    for (const [radius, vote] of radiusVotes) {
-      if (vote > bestVote) {
-        bestVote = vote;
-        systemRadius = radius;
-      }
-    }
-    // With no customer rule, a site's own gpsRequired applies, and it defaults to off.
-    const systemGpsRequired = customerDefaults.length > 0 && gpsRequiredVotes >= gpsOptionalVotes;
-    const systemDetail = [
-      systemRadius,
-      systemGpsRequired ? 'GPS REQUIRED' : 'GPS OPTIONAL',
-    ].join(' · ');
+    // The system default is what applies with no customer or site rule: the 500 ft clock-in default
+    // (client answer Q11) and the site's own GPS flag, which is off unless set.
+    const systemGpsRequired = false;
+    const systemDetail = `${SYSTEM_DEFAULTS.geofenceRadiusFt} FT · GPS OPTIONAL`;
 
     const uniqueSites = new Set(flags.map((f) => f.locationId)).size;
 
@@ -434,6 +416,7 @@ export class RouteRulesService {
           id: 'system-default',
           name: 'ALL SITES',
           detail: systemDetail,
+          gpsRequired: systemGpsRequired,
           appliesTo: usingSystemDefault,
         },
         customerDefaults,
@@ -536,6 +519,7 @@ export class RouteRulesService {
     const systemDefaultRadius = `${SYSTEM_DEFAULTS.geofenceRadiusFt} ft`;
     let customerName = '';
     let customerInheritedRadius: string | null = null;
+    let inheritedFrom: 'site' | 'customer' | null = null;
     let siteName = '';
     let siteLat: number | null = null;
     let siteLng: number | null = null;
@@ -561,10 +545,10 @@ export class RouteRulesService {
         }),
       ]);
       customerName = customer?.name ?? '';
+      // null when the customer has no rule or radius: the form then says "system default", not "from <customer>".
       customerInheritedRadius =
-        customerRule?.geofenceRadius?.trim() ||
-        customer?.clockInRadius?.trim() ||
-        systemDefaultRadius;
+        customerRule?.geofenceRadius?.trim() || customer?.clockInRadius?.trim() || null;
+      if (customerInheritedRadius) inheritedFrom = 'customer';
     }
 
     if (query.locationId) {
@@ -583,6 +567,7 @@ export class RouteRulesService {
         siteLng = site.longitude;
         if (site.geofenceRadius?.trim()) {
           customerInheritedRadius = site.geofenceRadius;
+          inheritedFrom = 'site';
         }
       }
     }
@@ -596,6 +581,18 @@ export class RouteRulesService {
         originName = origin.name;
         originLat = origin.latitude;
         originLng = origin.longitude;
+      }
+    }
+
+    if (query.originYardId) {
+      const yard = await this.prisma.fleetLocation.findUnique({
+        where: { id: query.originYardId },
+        select: { name: true, latitude: true, longitude: true },
+      });
+      if (yard) {
+        originName = yard.name;
+        originLat = yard.latitude == null ? null : Number(yard.latitude);
+        originLng = yard.longitude == null ? null : Number(yard.longitude);
       }
     }
 
@@ -615,6 +612,7 @@ export class RouteRulesService {
       data: {
         systemDefaultRadius,
         customerInheritedRadius,
+        inheritedFrom,
         customerName,
         siteName,
         siteLat,
@@ -689,9 +687,8 @@ export class RouteRulesService {
     const code = await this.codes.next('routeRule');
     const before = dto.clockInBeforeMin ?? SYSTEM_DEFAULTS.clockInBeforeMin;
     const after = dto.clockInAfterMin ?? SYSTEM_DEFAULTS.clockInAfterMin;
-    const geofenceRadius = dto.geofenceRadius?.trim();
-    const gpsRequired =
-      dto.gpsRequired ?? Boolean(geofenceRadius && this.parseRadiusFt(geofenceRadius) > 0);
+    // GPS is optional unless the rule turns it on (system default: GPS OPTIONAL).
+    const gpsRequired = dto.gpsRequired ?? false;
     const rule = await this.prisma.routeRule.create({
       data: {
         code,

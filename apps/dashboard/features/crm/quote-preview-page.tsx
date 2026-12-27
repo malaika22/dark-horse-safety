@@ -82,6 +82,12 @@ export function QuotePreviewPage({ quoteId }: { quoteId: string }) {
         contactName={contactName}
         contactRole={contactRole}
         billingAddress={quote.customer?.billingAddress}
+        companyAddress={
+          quote.companyYard
+            ? [quote.companyYard.address, quote.companyYard.city, quote.companyYard.state].filter(Boolean).join(", ")
+            : ""
+        }
+        notes={quote.notes}
         lineItems={quote.lineItems ?? []}
         onPrint={() => window.print()}
         onDownload={async () => {

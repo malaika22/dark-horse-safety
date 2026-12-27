@@ -16,6 +16,7 @@ import { ApiError } from "@dark-horse-safety/api-client";
 import { crmApi } from "@/lib/crm-api";
 import { parseMoney, toIsoDate } from "@/lib/crm-ui";
 import { toastApiError, toastSuccess, toastValidationError } from "@/lib/toast";
+import { yardTodayYmd } from "@/lib/yard-time";
 import { CrmFormPageShell } from "./crm-form-page-shell";
 
 type FieldErrors = Record<string, string | undefined>;
@@ -155,11 +156,7 @@ function addressSummary(a: AddressParts) {
 function isPastDate(value: string) {
   const iso = toIsoDate(value);
   if (!iso) return false;
-  const d = new Date(`${iso}T00:00:00`);
-  if (Number.isNaN(d.getTime())) return false;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return d < today;
+  return iso < yardTodayYmd();
 }
 
 function isoToDisplayDate(iso?: string | null) {
@@ -535,6 +532,7 @@ export function CustomerFormPage({
     if (!billing.zip.trim()) next.billingZip = "Enter a zip.";
     if (!paymentTerms) next.paymentTerms = "Select payment terms.";
 
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) next.email = "Enter a valid email.";
     if (website.trim() && !URL_RE.test(website.trim())) {
       next.website = "Enter a valid website, e.g. www.example.com";
     }
@@ -573,7 +571,8 @@ export function CustomerFormPage({
       assignedRepId: assignedRep && assignedRep !== OWNER_NAME_REP ? assignedRep : undefined,
       industry: industry || undefined,
       website: normalizeWebsite(website),
-      email: email.trim() || undefined,
+      // "" on an edit clears the email.
+      email: isEdit ? email.trim() : email.trim() || undefined,
       phone: phone.trim() || undefined,
       customerType: customerType || undefined,
       source: source || undefined,
@@ -763,7 +762,7 @@ export function CustomerFormPage({
 
   return (
     <CrmFormPageShell
-      cancelHref="/crm/accounts"
+      cancelHref={isEdit && customerId ? `/crm/accounts/${customerId}` : "/crm/accounts"}
       submitLabel="Save"
       submitting={submitting}
       saveError={saveError}
@@ -985,6 +984,17 @@ export function CustomerFormPage({
                   value={phone}
                   onChange={(e) => setPhone(formatPhone(e.target.value))}
                   placeholder="(432) 555-0000"
+                />
+                <DashboardTextField
+                  label="Email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    clearError("email");
+                  }}
+                  error={errors.email}
+                  placeholder="billing@company.com"
                 />
                 <DashboardSelectField
                   label="Parent Company"
@@ -1234,7 +1244,7 @@ export function CustomerFormPage({
                   clearError("creditLimit");
                 }}
                 error={errors.creditLimit}
-                placeholder="$50,000.00"
+                placeholder="$0.00"
               />
               <div className="flex flex-col gap-2">
                 <span className="font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
@@ -1266,7 +1276,7 @@ export function CustomerFormPage({
                 label="Tax ID"
                 value={taxId}
                 onChange={(e) => setTaxId(e.target.value)}
-                placeholder="82-3749201"
+                placeholder="XX-XXXXXXX"
               />
               <DashboardSelectField
                 label="Default Pricing Tier"
@@ -1292,7 +1302,7 @@ export function CustomerFormPage({
                   clearError("netsuiteId");
                 }}
                 error={errors.netsuiteId}
-                placeholder="NS-829471"
+                placeholder="Numeric NetSuite ID"
               />
               <DashboardTextField
                 label="ISN ID"
@@ -1302,7 +1312,7 @@ export function CustomerFormPage({
                   clearError("isnId");
                 }}
                 error={errors.isnId}
-                placeholder="ISN-40058723"
+                placeholder="ISN-########"
               />
               <DashboardTextField
                 label="Veriforce ID"
@@ -1312,7 +1322,7 @@ export function CustomerFormPage({
                   clearError("veriforceId");
                 }}
                 error={errors.veriforceId}
-                placeholder="VF-2039185"
+                placeholder="VF-#######"
                 containerClassName="md:col-span-2"
               />
             </DashboardFormGrid>

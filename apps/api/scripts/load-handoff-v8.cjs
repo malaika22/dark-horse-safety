@@ -14,7 +14,7 @@ const crypto = require('crypto');
 const { PrismaClient } = require('@prisma/client');
 
 // Bump when a step is added or changed, so it runs once more on a database that already has these steps.
-const STEPS = 'customer_merges,contact_merges,expenses,sales_activity,eod,pay_cycles,purchase_orders,yards,extras,locations,emergency,calibration,invoiced_total,work_orders,time_entry_links,ticket_employees,activity_links,rep_owners,crm_backfills,customer_dupes,activity_core,primary_contacts,expense_receipts,dupes_resource,crm_contacts_tz';
+const STEPS = 'customer_merges,contact_merges,expenses,sales_activity,eod,pay_cycles,purchase_orders,yards,extras,locations,emergency,calibration,invoiced_total,work_orders,time_entry_links,ticket_employees,activity_links,rep_owners,crm_backfills,customer_dupes,activity_core,primary_contacts,expense_receipts,dupes_resource,crm_contacts_tz,crm_qa_fixes';
 const SEEDS = path.join(__dirname, '..', 'data', 'handoff', 'seeds');
 
 const readSeed = (name) => JSON.parse(fs.readFileSync(path.join(SEEDS, name), 'utf8'));
@@ -293,6 +293,7 @@ async function loadTyped(prisma, counts) {
     SELECT gen_random_uuid()::text, r.id, COALESCE(${p}->>'summary', ''), COALESCE((${p}->>'sortOrder')::int, 0)
     FROM "HandoffRecord" h JOIN "EodReport" r ON r."reportCode" = ${p}->>'eodReportCode'
     WHERE h.dataset = 'supp_eod_activity_lines' AND NOT EXISTS (SELECT 1 FROM "EodActivityLine" l WHERE l."eodReportId" = r.id)`);
+  Object.assign(counts, await require('./v8-steps/eod.cjs').run(prisma));
 
   counts.payCyclesAdded = await prisma.$executeRawUnsafe(`
     INSERT INTO "PayCycle" (id, code, label, "cycleNumber", "startDate", "endDate", status, "totalHours", "totalAmount", "updatedAt")
@@ -571,7 +572,8 @@ const coreSql = (expr) => `regexp_replace(regexp_replace(lower(${expr}),
 /**
  * Sales activity customer / contact from the typed form fields (activities with a NetSuite match got theirs on insert):
  * the one live customer with the same normalized name, else the client's name alias (customer_name_aliases), else the
- * one NetSuite customer with the same core name (the aliases' own rule, 5+ characters); location_raw is where the rep
+ * one NetSuite customer with the same core name (the aliases' own rule, 5+ characters), else the one live customer with
+ * that core name; location_raw is where the rep
  * logged the call (GPS), not a site, so no location is linked. The contact only when one contact of that customer has the typed email, else the typed name. Only empty links are
  * filled. Done in SQL: loading the contacts here would add ~25 MB to the 256 MB loader.
  */
@@ -585,8 +587,10 @@ async function linkSalesActivities(prisma, counts) {
       SELECT ${normSql('v.raw')} AS k, min(c.id) AS id FROM unnest($1::text[], $2::text[]) AS v(raw, ref)
       JOIN "Customer" c ON c."archivedAt" IS NULL AND (c.code = v.ref OR c."netsuiteId" = v.ref) GROUP BY 1 HAVING count(DISTINCT c.id) = 1),
     core AS (
-      SELECT ${coreSql('name')} AS k, min(id) AS id FROM "Customer" WHERE "archivedAt" IS NULL AND "netsuiteId" IS NOT NULL
-      GROUP BY 1 HAVING count(*) = 1 AND length(${coreSql('name')}) >= 5),
+      SELECT ${coreSql('name')} AS k, COALESCE(
+        CASE WHEN count(*) FILTER (WHERE "netsuiteId" IS NOT NULL) = 1 THEN min(id) FILTER (WHERE "netsuiteId" IS NOT NULL) END,
+        CASE WHEN count(*) = 1 THEN min(id) END) AS id
+      FROM "Customer" WHERE "archivedAt" IS NULL GROUP BY 1 HAVING length(${coreSql('name')}) >= 5),
     m AS (
       SELECT a.id, ${normSql(typed('customer_raw'))} AS k, ${coreSql(typed('customer_raw'))} AS ck
       FROM "SalesActivity" a WHERE a."customerId" IS NULL)
@@ -662,6 +666,11 @@ async function main() {
       ['listed contacts', async (db, counts) => { counts.contactsCreatedFromList = await require('./v8-steps/crm.cjs').listedContacts(db); }],
       ['extras', fillExtras], ['sales activity links', linkSalesActivities], ['rep owners', loadRepOwners],
       ['crm backfills', async (db, counts) => { counts.crm = await require('./v8-steps/crm.cjs').run(db); }],
+      ['people places', async (db, counts) => { counts.peoplePlaces = await require('./v8-steps/people-places.cjs').run(db); }],
+      ['sales activity fields', async (db, counts) => { counts.sales = await require('./v8-steps/sales.cjs').run(db); }],
+      ['pricing rule values', async (db, counts) => { counts.pricing = await require('./v8-steps/pricing.cjs').run(db); }],
+      ['demo form rules', async (db, counts) => { counts.demoFormRules = await require('./v8-steps/demo-form-rules.cjs').run(db); }],
+      ['netsuite ids from picklist', async (db, counts) => { counts.netsuiteRd = await require('./v8-steps/netsuite-rd-customers.cjs').run(db); }],
       // Again for the contacts the CRM step made from sales-call emails.
       ['sales activity links', async (db, counts) => { const again = {}; await linkSalesActivities(db, again); counts.salesActivityContactsLinkedAfterCrm = again.salesActivityContactsLinked; }],
       ['ticket employees', linkTicketEmployees], ['locations', loadLocations], ['calibration', loadCalibration],

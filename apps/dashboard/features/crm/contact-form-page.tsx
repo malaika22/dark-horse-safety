@@ -22,6 +22,7 @@ import {
 import { useCustomerOptions } from "./use-customer-options";
 import { PhotoCropper } from "./photo-cropper";
 import { focusFirstInvalid } from "@/lib/focus-first-invalid";
+import { formatYardDate } from "@/lib/yard-time";
 
 type FieldErrors = Record<string, string | undefined>;
 
@@ -124,11 +125,7 @@ function formatLastContacted(
   } | null,
 ) {
   if (!at) return "—";
-  const date = new Date(at).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+  const date = formatYardDate(at);
   if (!activity?.type) return date.toUpperCase();
   const rep =
     [activity.rep?.firstName, activity.rep?.lastName]
@@ -301,8 +298,10 @@ export function ContactFormPage({
           key: row.customerId || row.customer?.id || `edit-${i}`,
           customerId: row.customerId || row.customer?.id || "",
           role: row.roleAtCustomer ?? c.roleTitle ?? "",
-          isPrimary: Boolean(row.isPrimary) || row.customerId === c.primaryCustomerId,
+          // The radio marks the contact's main customer; the primary-contact flag is the contact's own isPrimary.
+          isPrimary: (row.customerId || row.customer?.id) === c.primaryCustomerId,
         }));
+        if (links[0] && !links.some((l) => l.isPrimary)) links[0].isPrimary = true;
         setCustomerLinks(
           links.length
             ? links
@@ -375,7 +374,7 @@ export function ContactFormPage({
     const linked = customerLinks.filter((r) => r.customerId);
     if (!linked.length) next.customers = "Select at least one customer.";
     else if (!linked.some((r) => r.isPrimary)) {
-      next.customers = "Mark one customer as primary.";
+      next.customers = "Mark one customer as the main customer.";
     }
 
     if (duplicateMatch && !allowDuplicate) {
@@ -422,8 +421,8 @@ export function ContactFormPage({
         mobile: mobile.trim() || undefined,
         officePhone: officePhone.trim() || undefined,
         preferredMethod: preferredMethod || undefined,
-        // Editing must not promote a contact to primary; only new contacts start as primary.
-        ...(isEdit ? {} : { isPrimary: true }),
+        // The form never changes who the customer's primary contact is: use "Set as primary" for that.
+        ...(isEdit ? {} : { isPrimary: false }),
         notes: notes.trim() || undefined,
         linkedIn: linkedIn.trim() || undefined,
         timeZone: timeZone || undefined,
@@ -940,7 +939,7 @@ export function ContactFormPage({
                               className="sr-only"
                             />
                             <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
-                              Primary
+                              Main customer
                             </span>
                           </label>
                           <button

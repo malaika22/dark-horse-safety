@@ -14,6 +14,12 @@ import {
   parsePage,
 } from '../../common/utils/pagination.util';
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
+import {
+  YARD_TZ,
+  yardDayRangeWhere,
+  yardTodayYmd,
+  yardYmd,
+} from '../../common/utils/yard-time.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   CreateRequirementDto,
@@ -33,6 +39,22 @@ const SORT_MAP: Record<string, string> = {
 
 const EXPIRING_WINDOW_DAYS = 30;
 
+/** Yard days "today" .. "today + 30" that count as Expiring. */
+export function expiringWindowYmd(now = new Date()) {
+  return {
+    from: yardTodayYmd(now),
+    to: yardTodayYmd(new Date(now.getTime() + EXPIRING_WINDOW_DAYS * 86_400_000)),
+  };
+}
+
+/** True when the due date's yard day is inside the Expiring window. */
+export function isDueInExpiringWindow(dueDate: Date | null, now = new Date()) {
+  if (!dueDate) return false;
+  const due = yardYmd(dueDate);
+  const { from, to } = expiringWindowYmd(now);
+  return due >= from && due <= to;
+}
+
 @Injectable()
 export class RequirementsService {
   constructor(
@@ -50,10 +72,13 @@ export class RequirementsService {
     if (query.customerId) and.push({ customerId: query.customerId });
     if (query.requirementType)
       and.push({ requirementType: containsCi(query.requirementType) });
-    if (query.enforcementLevel)
-      and.push({
-        enforcementLevel: query.enforcementLevel as EnforcementLevel,
-      });
+    if (query.enforcementLevel) {
+      // Export takes an untyped query, so check here too: a bad value must be a 400, not a Prisma 500.
+      if (!Object.values(EnforcementLevel).includes(query.enforcementLevel)) {
+        throw new BadRequestException(`Invalid enforcementLevel: ${query.enforcementLevel}`);
+      }
+      and.push({ enforcementLevel: query.enforcementLevel });
+    }
     const status = parseCrmRecordStatus(query.status);
     if (status) and.push({ status });
     if (query.q?.trim()) {
@@ -74,15 +99,15 @@ export class RequirementsService {
   private listOrderBy(
     sort?: string,
     direction?: 'asc' | 'desc',
-  ): Prisma.CustomerRequirementOrderByWithRelationInput {
+  ): Prisma.CustomerRequirementOrderByWithRelationInput[] {
     const dir = direction === 'asc' ? 'asc' : 'desc';
-    if (sort === 'customer') return { customer: { name: dir } };
+    if (sort === 'customer') return [{ customer: { name: dir } }, { id: 'asc' }];
     if (sort === 'techniciansAffected') {
-      return { customer: { contacts: { _count: dir } } };
+      return [{ customer: { contacts: { _count: dir } } }, { id: 'asc' }];
     }
     return orderByFrom(sort, direction, SORT_MAP, {
       createdAt: 'desc',
-    }) as Prisma.CustomerRequirementOrderByWithRelationInput;
+    }) as Prisma.CustomerRequirementOrderByWithRelationInput[];
   }
 
   async list(query: RequirementListQueryDto) {
@@ -107,10 +132,7 @@ export class RequirementsService {
   }
 
   async kpi() {
-    const now = new Date();
-    const inWindow = new Date();
-    inWindow.setDate(inWindow.getDate() + EXPIRING_WINDOW_DAYS);
-
+    const win = expiringWindowYmd();
     const base = { archivedAt: null } as const;
 
     const [total, needsReview, expiring, missingDocs] = await Promise.all([
@@ -123,7 +145,7 @@ export class RequirementsService {
           ...base,
           OR: [
             { status: CrmRecordStatus.EXPIRED },
-            { dueDate: { gte: now, lte: inWindow } },
+            yardDayRangeWhere('dueDate', win.from, win.to),
           ],
         },
       }),
@@ -770,7 +792,7 @@ export class RequirementsService {
         id: c.id,
         name: this.shortContactName(c.fullName),
         role:
-          c.customers[0]?.roleAtCustomer ?? c.roleTitle ?? 'Field Tech',
+          c.customers[0]?.roleAtCustomer ?? c.roleTitle ?? '—',
         status: met
           ? { label: 'MET', variant: 'success' as const }
           : { label: 'NOT MET', variant: 'error' as const },
@@ -902,15 +924,9 @@ export class RequirementsService {
     dueDate: Date | null;
   }): 'MET' | 'NOT_MET' | 'MISSING' | 'EXPIRING' | 'NEEDS_REVIEW' {
     const s = r.status;
-    const now = new Date();
-    const inWindow = new Date();
-    inWindow.setDate(inWindow.getDate() + EXPIRING_WINDOW_DAYS);
     const docsNeeded = r.docsRequired || r.evidenceRequired;
 
-    if (
-      s === CrmRecordStatus.EXPIRED ||
-      (r.dueDate != null && r.dueDate >= now && r.dueDate <= inWindow)
-    ) {
+    if (s === CrmRecordStatus.EXPIRED || isDueInExpiringWindow(r.dueDate)) {
       return 'EXPIRING';
     }
     if (docsNeeded && s !== CrmRecordStatus.COMPLETE) {
@@ -1009,6 +1025,8 @@ export class RequirementsService {
         month: 'short',
         day: 'numeric',
         year: 'numeric',
+        // Date-only values keep their UTC day; timestamps show the yard day.
+        timeZone: value.toISOString().endsWith('T00:00:00.000Z') ? 'UTC' : YARD_TZ,
       })
       .toUpperCase();
   }

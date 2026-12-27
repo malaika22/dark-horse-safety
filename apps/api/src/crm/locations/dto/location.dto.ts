@@ -188,6 +188,11 @@ export class CreateLocationDto {
   @IsString()
   ambulance?: string;
 
+  @ApiPropertyOptional({ description: 'EMS emergency number (imported from the client site contacts)' })
+  @IsOptional()
+  @IsString()
+  emsEmergency?: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()

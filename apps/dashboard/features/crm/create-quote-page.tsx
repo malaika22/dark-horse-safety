@@ -18,6 +18,7 @@ import {
 } from "@dark-horse-safety/ui";
 import { crmApi, type CrmQuoteAttachment } from "@/lib/crm-api";
 import { parseMoney, toIsoDate } from "@/lib/crm-ui";
+import { yardTodayYmd, yardYmd } from "@/lib/yard-time";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
 import { CrmPickModal } from "./crm-action-modals";
@@ -238,7 +239,7 @@ export function CreateQuotePage({
     searchParams.get("contactId") ?? "",
   );
   const [locationId, setLocationId] = React.useState("");
-  const [quoteDate, setQuoteDate] = React.useState("");
+  const [quoteDate, setQuoteDate] = React.useState(() => (quoteId ? "" : yardTodayYmd()));
   const [validUntil, setValidUntil] = React.useState("");
   const [terms, setTerms] = React.useState("");
   const [discountPct, setDiscountPct] = React.useState("");
@@ -313,15 +314,17 @@ export function CreateQuotePage({
         setContactId(q.contact?.id ?? "");
         setTerms(q.terms ?? "");
         setStatus((q.status || "DRAFT").toUpperCase());
-        if (q.expiresAt) setValidUntil(q.expiresAt.slice(0, 10));
-        if (q.createdAt) setQuoteDate(q.createdAt.slice(0, 10));
+        if (q.expiresAt) setValidUntil(yardYmd(q.expiresAt));
+        if (q.createdAt) setQuoteDate(yardYmd(q.createdAt));
         const notes = q.notes ?? "";
+        // The form's own lines are rebuilt from its fields on save; keeping them here would repeat them.
+        const ownLines = /^(Location|Quote date|Discount|Tax):.*(\n|$)/gim;
         const internalMatch = notes.match(/\[INTERNAL\]\s*([\s\S]*)$/i);
         if (internalMatch) {
           setInternalNotes(internalMatch[1]?.trim() ?? "");
-          setCustomerNotes(notes.replace(internalMatch[0], "").trim());
+          setCustomerNotes(notes.replace(internalMatch[0], "").replace(ownLines, "").trim());
         } else {
-          setCustomerNotes(notes);
+          setCustomerNotes(notes.replace(ownLines, "").trim());
         }
         const disc = notes.match(/Discount:\s*([\d.]+)%/i);
         const tax = notes.match(/Tax:\s*([\d.]+)%/i);
@@ -702,7 +705,8 @@ export function CreateQuotePage({
       toastApiError(new Error("Customer is required"));
       return;
     }
-    if (!contactId) {
+    // Imported quotes have no contact record or validity (the admin sets it): required for new quotes only.
+    if (!contactId && !isEdit) {
       toastApiError(new Error("Contact is required"));
       return;
     }
@@ -710,7 +714,7 @@ export function CreateQuotePage({
       toastApiError(new Error("Quote date is required"));
       return;
     }
-    if (!validUntil) {
+    if (!validUntil && !isEdit) {
       toastApiError(new Error("Valid until is required"));
       return;
     }
@@ -724,7 +728,7 @@ export function CreateQuotePage({
     try {
       const body = {
         customerId,
-        contactId,
+        contactId: contactId || undefined,
         expiresAt: toIsoDate(validUntil),
         terms: terms || undefined,
         notes: buildNotes(),
@@ -871,12 +875,14 @@ export function CreateQuotePage({
           </DashboardBadge>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <DashboardToolbarButton
-            disabled={submitting}
-            onClick={() => void handleDeleteDraft()}
-          >
-            Delete Draft
-          </DashboardToolbarButton>
+          {isEdit && badgeLabel === "DRAFT" ? (
+            <DashboardToolbarButton
+              disabled={submitting}
+              onClick={() => void handleDeleteDraft()}
+            >
+              Delete Draft
+            </DashboardToolbarButton>
+          ) : null}
           <Link href={cancelHref}>
             <DashboardToolbarButton>Discard</DashboardToolbarButton>
           </Link>
@@ -928,7 +934,7 @@ export function CreateQuotePage({
               ]}
             />
             <DashboardSelectField
-              label="Contact*"
+              label={isEdit ? "Contact" : "Contact*"}
               value={contactId}
               onChange={(e) => setContactId(e.target.value)}
               options={[
@@ -960,7 +966,7 @@ export function CreateQuotePage({
               onChange={(e) => setQuoteDate(e.target.value)}
             />
             <DashboardTextField
-              label="Valid Until*"
+              label={isEdit ? "Valid Until" : "Valid Until*"}
               type="date"
               value={validUntil}
               onChange={(e) => setValidUntil(e.target.value)}
@@ -1362,7 +1368,7 @@ export function CreateQuotePage({
                     },
                     {
                       id: "del",
-                      label: "Delete Draft",
+                      label: "Remove Line",
                       destructive: true,
                       onSelect: () =>
                         setLines((prev) =>

@@ -18,6 +18,7 @@ import { useCrmLookups, lookupOptions } from "@/lib/use-crm-lookups";
 import { toastApiError, toastSuccess, toastValidationError } from "@/lib/toast";
 import { CrmFormPageShell } from "./crm-form-page-shell";
 import { useCustomerOptions } from "./use-customer-options";
+import { useUrlSearch } from "@/lib/use-url-search";
 
 function fileToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -72,8 +73,12 @@ export function RequirementFormPage({
     [overrideRoleOptions],
   );
 
+  // Opened from a customer page (?customerId=): preselect it and go back there afterwards.
+  const [customerFromUrl] = useUrlSearch("customerId");
+  const backHref = !isEdit && customerFromUrl ? `/crm/accounts/${customerFromUrl}` : "/crm/requirements";
   const [submitting, setSubmitting] = React.useState(false);
   const [ready, setReady] = React.useState(!isEdit);
+  const [notFound, setNotFound] = React.useState(false);
   const [impactAck, setImpactAck] = React.useState(false);
   const [impactCount, setImpactCount] = React.useState(0);
   const [checksOnSave, setChecksOnSave] = React.useState<
@@ -107,6 +112,7 @@ export function RequirementFormPage({
     React.useState(false);
   const [rolloutMode, setRolloutMode] = React.useState("");
   const [effectiveFrom, setEffectiveFrom] = React.useState("");
+  const [dueDate, setDueDate] = React.useState("");
   const [renewalLeadDays, setRenewalLeadDays] = React.useState("");
   const [validityPeriod, setValidityPeriod] = React.useState("");
   const [autoCheckable, setAutoCheckable] = React.useState(false);
@@ -126,6 +132,10 @@ export function RequirementFormPage({
     !isEdit && enforcementLevel === "HARD_GATE" && impactCount > 0 && !impactAck;
 
   React.useEffect(() => {
+    if (!isEdit && customerFromUrl) setCustomerId(customerFromUrl);
+  }, [isEdit, customerFromUrl]);
+
+  React.useEffect(() => {
     if (!isEdit || !requirementId) return;
     let cancelled = false;
     (async () => {
@@ -135,28 +145,30 @@ export function RequirementFormPage({
         const r = req.data;
         setCustomerId(r.customerId);
         setName(r.name ?? "");
-        setRequirementType(r.requirementType ?? "Certification");
-        setSource(r.source ?? "CUSTOMER_IMPOSED");
+        // Blank stays blank: no invented defaults on edit.
+        setRequirementType(r.requirementType ?? "");
+        setSource(r.source ?? "");
         setIssuingBody(r.issuingBody ?? "");
         setMinimumGrade(r.minimumGrade ?? "");
-        setAppliesTo(r.appliesTo ?? "SPECIFIC_ROLES");
+        setAppliesTo(r.appliesTo ?? "");
         setAppliesToRoles(asRoles(r.appliesToRoles));
-        setEnforcementLevel(r.enforcementLevel ?? "SOFT_GATE");
+        setEnforcementLevel(r.enforcementLevel ?? "");
         setEvidenceRequired(Boolean(r.evidenceRequired));
-        setEvidenceType(r.evidenceType ?? "CERTIFICATE_UPLOAD");
+        setEvidenceType(r.evidenceType ?? "");
         setEvidenceUrl(r.evidenceUrl ?? null);
         setEvidenceFileName(r.evidenceUrl ? "Uploaded evidence" : null);
-        setVerificationMethod(r.verificationMethod ?? "SELF_CERTIFIED");
+        setVerificationMethod(r.verificationMethod ?? "");
         setOverrideRoles(asRoles(r.overrideRoles));
         setRequireOverrideReason(Boolean(r.requireOverrideReason));
-        setRolloutMode(r.rolloutMode ?? "NEW_ONLY");
+        setRolloutMode(r.rolloutMode ?? "");
         setEffectiveFrom(
           r.effectiveFrom ? String(r.effectiveFrom).slice(0, 10) : "",
         );
+        setDueDate(r.dueDate ? String(r.dueDate).slice(0, 10) : "");
         setRenewalLeadDays(
-          r.renewalLeadDays != null ? String(r.renewalLeadDays) : "30",
+          r.renewalLeadDays != null ? String(r.renewalLeadDays) : "",
         );
-        setValidityPeriod(r.validityPeriod ?? "ANNUALLY");
+        setValidityPeriod(r.validityPeriod ?? "");
         setAutoCheckable(r.autoCheckable !== false);
         setNotes(r.notes ?? "");
 
@@ -176,6 +188,7 @@ export function RequirementFormPage({
         setReady(true);
       } catch (err) {
         toastApiError(err);
+        setNotFound(true);
         setReady(true);
       }
     })();
@@ -287,7 +300,7 @@ export function RequirementFormPage({
     }
     if (blockSaveOnImpact && !force) {
       toastValidationError(
-        "Review technician impact before saving, or choose Save anyway.",
+        "Review the hard-gate impact before saving, or choose Save anyway.",
       );
       return;
     }
@@ -320,13 +333,15 @@ export function RequirementFormPage({
         requireOverrideReason,
         rolloutMode: rolloutMode || undefined,
         effectiveFrom: toIsoDate(effectiveFrom),
+        // Date inputs give yard days ("YYYY-MM-DD"); null clears the due date on edit.
+        dueDate: dueDate || (isEdit ? null : undefined),
         renewalLeadDays: Number.isFinite(lead) ? lead : undefined,
         validityPeriod: validityPeriod || undefined,
         autoCheckable,
         renewalPeriod: validityPeriod || undefined,
         notes: notes.trim() || undefined,
         docsRequired: evidenceRequired,
-        status: "ACTIVE",
+        // No status: a new requirement gets the API default (Active); an edit keeps its own status.
       };
 
       if (isEdit && requirementId) {
@@ -346,7 +361,7 @@ export function RequirementFormPage({
         setNotes("");
         setImpactAck(false);
       } else {
-        router.push("/crm/requirements");
+        router.push(backHref);
       }
     } catch (err) {
       toastApiError(err);
@@ -364,10 +379,20 @@ export function RequirementFormPage({
       </div>
     );
   }
+  if (notFound) {
+    return (
+      <div className="space-y-3 bg-shell p-6 font-sans text-[13px] uppercase text-[#71717B]">
+        <p>Requirement not found. It may have been removed.</p>
+        <DashboardToolbarButton onClick={() => router.push("/crm/requirements")}>
+          Back to customer requests
+        </DashboardToolbarButton>
+      </div>
+    );
+  }
 
   return (
     <CrmFormPageShell
-      cancelHref="/crm/requirements"
+      cancelHref={backHref}
       submitLabel="Save"
       submitting={submitting}
       onSave={() => handleSave(false)}
@@ -505,7 +530,7 @@ export function RequirementFormPage({
                     </button>
                   ) : null}
                 </div>
-                {!autoCheckable ? (
+                {!autoCheckable && name.trim() ? (
                   <div className="rounded-lg border-[0.5px] border-[#5C4A1F] bg-[#2A2410] px-3 py-2">
                     <p className="font-sans text-[12px] uppercase text-[#E8B84A]">
                       Cannot be auto-checked against technician records. Manual
@@ -638,6 +663,12 @@ export function RequirementFormPage({
                   onChange={(e) => setEffectiveFrom(e.target.value)}
                 />
                 <DashboardTextField
+                  label="Due / Expiry Date"
+                  type="date"
+                  value={dueDate}
+                  onChange={(e) => setDueDate(e.target.value)}
+                />
+                <DashboardTextField
                   label="Renewal Lead Time (Days)"
                   value={renewalLeadDays}
                   onChange={(e) =>
@@ -722,22 +753,18 @@ export function RequirementFormPage({
                       />
                     </svg>
                     <p className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
-                      {impactCount} technician
+                      {/* The preview counts the customer's contacts; nothing checks training records yet. */}
+                      {impactCount} customer contact
                       {impactCount === 1 ? "" : "s"}
                       {previewCustomerName
-                        ? ` at ${previewCustomerName}`
-                        : ""}{" "}
-                      may not currently meet this requirement. Saving can block
-                      dispatch depending on enforcement.
+                        ? ` on file at ${previewCustomerName}`
+                        : ""}
+                      . This requirement is not checked against technician training records yet. A hard gate
+                      can block dispatch for this customer.
                     </p>
                   </div>
                   {!impactAck ? (
                     <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-                      <DashboardToolbarButton
-                        onClick={() => router.push("/crm/requirements")}
-                      >
-                        View Technicians
-                      </DashboardToolbarButton>
                       <DashboardToolbarButton
                         onClick={() => {
                           const el = document.querySelector<HTMLInputElement>(

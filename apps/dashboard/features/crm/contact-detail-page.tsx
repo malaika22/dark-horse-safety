@@ -27,6 +27,7 @@ import {
 } from "@/features/crm/crm-states";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { formatPhone } from "@/lib/crm-ui";
+import { addDaysYmd, formatYardDate, yardTodayYmd } from "@/lib/yard-time";
 import { assetUrl } from "@/lib/api";
 import { logContactChannel } from "@/lib/crm-activity-log";
 import {
@@ -213,7 +214,6 @@ function formatMoney(value?: string | number | null) {
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
-    maximumFractionDigits: 0,
   }).format(n);
 }
 
@@ -224,32 +224,12 @@ function formatCompactMoney(value: number) {
   return formatMoney(value);
 }
 
-function formatActivityDate(iso?: string | null) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d
-    .toLocaleDateString("en-US", { month: "short", day: "numeric" })
-    .toUpperCase();
-}
-
+// Yard (Texas) day with the year: the history spans several years.
 function formatFullDate(iso?: string | null) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d
-    .toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
-    .toUpperCase();
+  return formatYardDate(iso).toUpperCase();
 }
-
-function formatDateNumeric(iso?: string | null) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const dd = String(d.getDate()).padStart(2, "0");
-  return `${mm}-${dd}-${d.getFullYear()}`;
-}
+const formatActivityDate = formatFullDate;
+const formatDateNumeric = formatFullDate;
 
 function relativeDaysAgo(iso?: string | null) {
   if (!iso) return null;
@@ -300,12 +280,8 @@ function statusLabel(value?: string | null) {
 
 function dateRangeForFilter(filter: ActivityDateFilter): { from?: string; to?: string } {
   if (filter === "all") return {};
-  const days = Number(filter);
-  const to = new Date();
-  const from = new Date();
-  from.setDate(from.getDate() - days);
-  const iso = (d: Date) => d.toISOString().slice(0, 10);
-  return { from: iso(from), to: iso(to) };
+  const to = yardTodayYmd();
+  return { from: addDaysYmd(to, -Number(filter)), to };
 }
 
 function isOpenQuote(status?: string | null) {
@@ -443,7 +419,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
   const [tabLoading, setTabLoading] = React.useState(false);
   const [reloadKey, setReloadKey] = React.useState(0);
   const [activityType, setActivityType] = React.useState<ActivityTypeFilter>("ALL");
-  const [activityDate, setActivityDate] = React.useState<ActivityDateFilter>("30");
+  const [activityDate, setActivityDate] = React.useState<ActivityDateFilter>("all");
   const [neighbors, setNeighbors] = React.useState<{
     prevId: string | null;
     nextId: string | null;
@@ -727,7 +703,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">
-                Contact · {shortDisplayName(contact.fullName)}
+                Contact · {contact.fullName}
               </h1>
               <button
                 ref={titleMenuRef}
@@ -864,7 +840,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                     </div>
                     <div className="min-w-0">
                       <p className="font-sans text-[14px] font-normal uppercase text-[#E4E4E7]">
-                        {shortDisplayName(contact.fullName)}
+                        {contact.fullName}
                       </p>
                       <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                         {linkedCustomers.length > 1
@@ -1129,7 +1105,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                             {formatCompactMoney(openQuoteAmount)}
                           </button>
                         ) : (
-                          "—"
+                          "0"
                         )
                       }
                     />
@@ -1269,7 +1245,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                 <CrmTabLoadingState />
               ) : activities.length === 0 ? (
                 <CrmEmptyListState
-                  title="No Activity Logged Yet"
+                  title={activityDate === "all" && activityType === "ALL" ? "No Activity Logged Yet" : "No Activity In This Range"}
                   description="Log a call, visit, or email to start the history for this contact."
                   createLabel="Log Activity"
                   createHref={`/crm/sales/new?contactId=${encodeURIComponent(contact.id)}`}
@@ -1281,11 +1257,15 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                     <TabRow key={a.id} href={`/crm/sales/${a.id}`}>
                       <Cell muted>{formatActivityDate(a.activityAt)}</Cell>
                       <Cell>{a.type}</Cell>
-                      <Cell>{formatShortName(a.rep)}</Cell>
+                      <Cell>{a.rep ? formatShortName(a.rep) : a.repName?.toUpperCase() || "—"}</Cell>
                       <td className="px-3 py-3">
-                        <DashboardBadge variant={outcomeVariant(a.outcome)} pill>
-                          {statusLabel(a.outcome) === "—" ? "—" : statusLabel(a.outcome)}
-                        </DashboardBadge>
+                        {statusLabel(a.outcome) === "—" ? (
+                          <span className="text-[#71717B]">—</span>
+                        ) : (
+                          <DashboardBadge variant={outcomeVariant(a.outcome)} pill>
+                            {statusLabel(a.outcome)}
+                          </DashboardBadge>
+                        )}
                       </td>
                       <Cell muted className="max-w-[220px]">
                         <span className="block truncate" title={a.subject ?? a.notes ?? ""}>

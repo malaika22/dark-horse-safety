@@ -37,3 +37,41 @@ export function useUrlSearch(key = "q") {
 
   return [value, setTyped as (next: string) => void] as const;
 }
+
+/**
+ * Several list settings kept in the URL the same way (filters, sort, page), so refresh,
+ * Back and shared links keep them. `defaults` must be a module constant; values equal to
+ * their default are left out of the URL.
+ */
+export function useUrlParams<T extends Record<string, string>>(defaults: T) {
+  const search = React.useSyncExternalStore(subscribe, () => window.location.search, () => "");
+  const [local, setLocal] = React.useState<T | null>(null);
+  const fromUrl = React.useMemo(() => {
+    const params = new URLSearchParams(search);
+    return Object.fromEntries(Object.entries(defaults).map(([k, d]) => [k, params.get(k) ?? d])) as T;
+  }, [defaults, search]);
+  const value = local ?? fromUrl;
+
+  React.useEffect(() => {
+    if (local === null) return;
+    const url = new URL(window.location.href);
+    for (const [k, d] of Object.entries(defaults)) {
+      if (local[k] && local[k] !== d) url.searchParams.set(k, local[k]!);
+      else url.searchParams.delete(k);
+    }
+    if (url.href !== window.location.href) window.history.replaceState(window.history.state, "", url);
+  }, [defaults, local]);
+
+  const update = (patch: Partial<T>) => setLocal((prev) => ({ ...(prev ?? fromUrl), ...patch }));
+  return [value, update] as const;
+}
+
+/** `value` once it has stopped changing for `ms` (search boxes: one request per pause, not per key). */
+export function useDebouncedValue<T>(value: T, ms = 300) {
+  const [settled, setSettled] = React.useState(value);
+  React.useEffect(() => {
+    const t = window.setTimeout(() => setSettled(value), ms);
+    return () => window.clearTimeout(t);
+  }, [value, ms]);
+  return settled;
+}

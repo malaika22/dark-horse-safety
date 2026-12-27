@@ -26,10 +26,10 @@ export class RequirementListQueryDto extends ListQueryDto {
   @IsString()
   requirementType?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ enum: EnforcementLevel })
   @IsOptional()
-  @IsString()
-  enforcementLevel?: string;
+  @IsEnum(EnforcementLevel)
+  enforcementLevel?: EnforcementLevel;
 
   @ApiPropertyOptional()
   @IsOptional()

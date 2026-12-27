@@ -40,8 +40,8 @@ export class QuotesController {
 
   @Get('kpi')
   @ApiOperation({ summary: 'Quotes KPI strip' })
-  kpi() {
-    return this.quotes.kpi();
+  kpi(@Query() query: QuoteListQueryDto) {
+    return this.quotes.kpi(query);
   }
 
   @Get('export')

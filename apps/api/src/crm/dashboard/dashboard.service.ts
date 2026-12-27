@@ -4,9 +4,17 @@ import {
   CrmRecordStatus,
   ExpenseStatus,
   QuoteApprovalStatus,
+  Prisma,
   SalesActivityType,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  yardDayEnd,
+  yardDayRangeWhere,
+  yardDayStart,
+  yardTodayYmd,
+  yardYmd,
+} from '../../common/utils/yard-time.util';
 import { openWorkOrderWhere } from '../common/open-jobs.util';
 import {
   accountOwnerWhere,
@@ -23,23 +31,6 @@ function startOfDay(d: Date) {
   const x = new Date(d);
   x.setHours(0, 0, 0, 0);
   return x;
-}
-
-function endOfDay(d: Date) {
-  const x = new Date(d);
-  x.setHours(23, 59, 59, 999);
-  return x;
-}
-
-/** Local calendar day (from/to are local-day bounds; toISOString would shift them a day in UTC+ zones). */
-function isoDay(d: Date) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-function parseDay(value: string | undefined, fallback: Date) {
-  if (!value) return fallback;
-  const d = new Date(`${value}T12:00:00`);
-  return Number.isNaN(d.getTime()) ? fallback : d;
 }
 
 function shortRepName(firstName?: string | null, lastName?: string | null) {
@@ -380,17 +371,27 @@ export class DashboardService {
 
   async managerSalesSummary(params?: { from?: string; to?: string }) {
     // No range asked for: the last two weeks, or the two weeks up to the latest data when that is older.
+    // Days are yard (Texas) days, "YYYY-MM-DD"; noon UTC stands for a day in the Date math below.
+    const todayYmd = yardTodayYmd();
+    const noon = (ymd: string) => new Date(`${ymd}T12:00:00Z`);
+    const ymdOf = (d: Date) => d.toISOString().slice(0, 10);
     const range =
       params?.from || params?.to
         ? null
-        : defaultRepRange(startOfDay(new Date()), await latestRepDataAt(this.prisma));
-    const today = startOfDay(new Date());
-    const defaultFrom = new Date(today);
-    defaultFrom.setDate(defaultFrom.getDate() - 13);
-
-    const from = startOfDay(range?.from ?? parseDay(params?.from, defaultFrom));
-    const to = endOfDay(range?.to ?? parseDay(params?.to, today));
-    const weekdayCount = countWeekdays(from, to);
+        : defaultRepRange(noon(todayYmd), await latestRepDataAt(this.prisma));
+    const fromYmd = range
+      ? yardYmd(range.from)
+      : params?.from?.slice(0, 10) || ymdOf(new Date(noon(todayYmd).getTime() - 13 * 86400000));
+    const toYmd = range ? yardYmd(range.to) : params?.to?.slice(0, 10) || todayYmd;
+    const inRange = (field: string) => yardDayRangeWhere(field, fromYmd, toYmd);
+    // The same range in SQL (see yardDayRangeWhere): date-only values (UTC midnight) count by their UTC day.
+    const midnight = (ymd: string) => new Date(`${ymd}T00:00:00Z`);
+    const afterTo = midnight(ymdOf(new Date(noon(toYmd).getTime() + 86400000)));
+    const inRangeSql = (col: string) => {
+      const c = Prisma.raw(col);
+      return Prisma.sql`((${c} BETWEEN ${yardDayStart(fromYmd)} AND ${yardDayEnd(toYmd)} AND ${c} <> ${afterTo}) OR ${c} = ${midnight(fromYmd)})`;
+    };
+    const weekdayCount = countWeekdays(noon(fromYmd), noon(toYmd));
 
     const openQuoteStatuses: CrmRecordStatus[] = [
       CrmRecordStatus.DRAFT,
@@ -405,23 +406,21 @@ export class DashboardService {
         OR: [
           {
             salesActivities: {
-              some: {
-                archivedAt: null,
-                activityAt: { gte: from, lte: to },
-              },
+              some: { archivedAt: null, ...inRange('activityAt') },
             },
           },
           {
-            eodReports: {
-              some: { reportDate: { gte: from, lte: to } },
-            },
+            eodReports: { some: inRange('reportDate') },
           },
           {
             quotesOwned: {
-              some: {
-                archivedAt: null,
-                createdAt: { gte: from, lte: to },
-              },
+              some: { archivedAt: null, ...inRange('createdAt') },
+            },
+          },
+          // Open pipeline counts on the leaderboard, so its owners are listed even with no work in the range.
+          {
+            quotesOwned: {
+              some: { archivedAt: null, status: { in: openQuoteStatuses } },
             },
           },
           {
@@ -434,14 +433,16 @@ export class DashboardService {
       select: { id: true, firstName: true, lastName: true },
       orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
     });
-    // Reps with no login (handoff v8.7), by the same rule: work in the range, or customers they own.
+    // Reps with no login (handoff v8.7), by the same rule: work in the range, open quotes, or customers they own.
     const names = await this.prisma.$queryRaw<{ name: string }[]>`
       SELECT DISTINCT upper(trim(name)) AS name FROM (
         SELECT "repName" AS name FROM "SalesActivity"
-          WHERE "repId" IS NULL AND "archivedAt" IS NULL AND "activityAt" BETWEEN ${from} AND ${to}
-        UNION ALL SELECT "repName" FROM "EodReport" WHERE "repId" IS NULL AND "reportDate" BETWEEN ${from} AND ${to}
+          WHERE "repId" IS NULL AND "archivedAt" IS NULL AND ${inRangeSql('"activityAt"')}
+        UNION ALL SELECT "repName" FROM "EodReport" WHERE "repId" IS NULL AND ${inRangeSql('"reportDate"')}
         UNION ALL SELECT "ownerName" FROM "Quote"
-          WHERE "ownerId" IS NULL AND "archivedAt" IS NULL AND "createdAt" BETWEEN ${from} AND ${to}
+          WHERE "ownerId" IS NULL AND "archivedAt" IS NULL AND ${inRangeSql('"createdAt"')}
+        UNION ALL SELECT "ownerName" FROM "Quote"
+          WHERE "ownerId" IS NULL AND "archivedAt" IS NULL AND status::text IN (${Prisma.join(openQuoteStatuses)})
         UNION ALL SELECT "accountOwnerName" FROM "Customer" WHERE "assignedRepId" IS NULL AND "archivedAt" IS NULL) n
       WHERE trim(name) <> '' ORDER BY 1`;
     const reps = [
@@ -461,32 +462,28 @@ export class DashboardService {
         ] = await Promise.all([
           this.prisma.salesActivity.count({
             where: {
-              ...activityRepWhere(rep.id),
+              AND: [activityRepWhere(rep.id), inRange('activityAt')],
               archivedAt: null,
-              activityAt: { gte: from, lte: to },
             },
           }),
           this.prisma.salesActivity.count({
             where: {
-              ...activityRepWhere(rep.id),
+              AND: [activityRepWhere(rep.id), inRange('activityAt')],
               archivedAt: null,
-              activityAt: { gte: from, lte: to },
               type: SalesActivityType.CALL,
             },
           }),
           this.prisma.salesActivity.count({
             where: {
-              ...activityRepWhere(rep.id),
+              AND: [activityRepWhere(rep.id), inRange('activityAt')],
               archivedAt: null,
-              activityAt: { gte: from, lte: to },
               type: SalesActivityType.VISIT,
             },
           }),
           this.prisma.quote.count({
             where: {
-              ...quoteOwnerWhere(rep.id),
+              AND: [quoteOwnerWhere(rep.id), inRange('createdAt')],
               archivedAt: null,
-              createdAt: { gte: from, lte: to },
             },
           }),
           this.prisma.quote.aggregate({
@@ -497,10 +494,10 @@ export class DashboardService {
             },
             _sum: { amount: true },
           }),
-          this.prisma.eodReport.count({
+          // EOD % is days filed over weekdays: several reports on one day count once.
+          this.prisma.eodReport.findMany({
             where: {
-              ...eodRepWhere(rep.id),
-              reportDate: { gte: from, lte: to },
+              AND: [eodRepWhere(rep.id), inRange('reportDate')],
               status: {
                 in: [
                   CrmRecordStatus.SUBMITTED,
@@ -508,15 +505,18 @@ export class DashboardService {
                 ],
               },
             },
+            distinct: ['reportDate'],
+            select: { reportDate: true },
           }),
         ]);
+        const eodDays = new Set(eodSubmitted.map((r) => yardYmd(r.reportDate))).size;
 
         const pipeline =
           pipelineAgg._sum.amount == null
             ? 0
             : Number(pipelineAgg._sum.amount.toString());
         const eodPct = Math.round(
-          (Math.min(eodSubmitted, weekdayCount) / weekdayCount) * 100,
+          (Math.min(eodDays, weekdayCount) / Math.max(weekdayCount, 1)) * 100,
         );
 
         return {
@@ -567,8 +567,8 @@ export class DashboardService {
 
     return {
       data: {
-        from: isoDay(from),
-        to: isoDay(to),
+        from: fromYmd,
+        to: toYmd,
         latestData: range?.latest ?? false,
         repCount,
         kpis: {
@@ -617,8 +617,7 @@ export class DashboardService {
     ]);
     // Signed in but not a rep (e.g. an admin): the "My" cards show the team instead of zeros.
     const team = !ownsData;
-    const from = startOfDay(parseDay(summary.data.from, new Date()));
-    const to = endOfDay(parseDay(summary.data.to, new Date()));
+    const inRange = (field: string) => yardDayRangeWhere(field, summary.data.from, summary.data.to);
     const quoteWhere = team ? {} : quoteOwnerWhere(rep);
     const eodWhere = team ? {} : eodRepWhere(rep);
     const activityWhere = team ? {} : activityRepWhere(rep);
@@ -627,8 +626,9 @@ export class DashboardService {
       : accountOwnerWhere(rep);
     const expenseWhere = team ? {} : expenseRepWhere(rep);
 
-    const todayStart = startOfDay(new Date());
-    const todayEnd = endOfDay(new Date());
+    // "Today" is the yard (Texas) day.
+    const todayYmd = yardTodayYmd();
+    const isToday = (field: string) => yardDayRangeWhere(field, todayYmd, todayYmd);
 
     const openQuoteStatuses: CrmRecordStatus[] = [
       CrmRecordStatus.DRAFT,
@@ -661,9 +661,8 @@ export class DashboardService {
     ] = await Promise.all([
       this.prisma.quote.count({
         where: {
-          AND: [quoteWhere],
+          AND: [quoteWhere, inRange('createdAt')],
           archivedAt: null,
-          createdAt: { gte: from, lte: to },
           status: {
             in: [
               CrmRecordStatus.SENT,
@@ -675,9 +674,8 @@ export class DashboardService {
       }),
       this.prisma.quote.count({
         where: {
-          AND: [quoteWhere],
+          AND: [quoteWhere, inRange('createdAt')],
           archivedAt: null,
-          createdAt: { gte: from, lte: to },
           OR: [
             { status: CrmRecordStatus.WON },
             { approvalStatus: QuoteApprovalStatus.APPROVED },
@@ -686,9 +684,8 @@ export class DashboardService {
       }),
       this.prisma.quote.count({
         where: {
-          AND: [quoteWhere],
+          AND: [quoteWhere, inRange('createdAt')],
           archivedAt: null,
-          createdAt: { gte: from, lte: to },
           OR: [
             { status: CrmRecordStatus.LOST },
             { approvalStatus: QuoteApprovalStatus.REJECTED },
@@ -697,9 +694,8 @@ export class DashboardService {
       }),
       this.prisma.quote.count({
         where: {
-          AND: [quoteWhere],
+          AND: [quoteWhere, inRange('createdAt')],
           archivedAt: null,
-          createdAt: { gte: from, lte: to },
         },
       }),
       this.prisma.quote.aggregate({
@@ -712,8 +708,7 @@ export class DashboardService {
       }),
       this.prisma.eodReport.findFirst({
         where: {
-          AND: [eodWhere],
-          reportDate: { gte: todayStart, lte: todayEnd },
+          AND: [eodWhere, isToday('reportDate')],
         },
         orderBy: { submittedAt: 'desc' },
         select: {
@@ -723,9 +718,8 @@ export class DashboardService {
       }),
       this.prisma.salesActivity.findMany({
         where: {
-          AND: [activityWhere],
+          AND: [activityWhere, isToday('followUpAt')],
           archivedAt: null,
-          followUpAt: { gte: todayStart, lte: todayEnd },
         },
         include: {
           customer: { select: { name: true } },
@@ -737,7 +731,7 @@ export class DashboardService {
         where: {
           AND: [activityWhere],
           archivedAt: null,
-          followUpAt: { lt: todayStart, not: null },
+          followUpAt: { lt: yardDayStart(todayYmd), not: null },
           status: { not: CrmRecordStatus.COMPLETE },
         },
         include: {
@@ -748,9 +742,8 @@ export class DashboardService {
       }),
       this.prisma.salesActivity.findMany({
         where: {
-          AND: [activityWhere],
+          AND: [activityWhere, isToday('activityAt')],
           archivedAt: null,
-          activityAt: { gte: todayStart, lte: todayEnd },
         },
         include: {
           customer: { select: { name: true } },
@@ -787,9 +780,8 @@ export class DashboardService {
       }),
       this.prisma.expense.aggregate({
         where: {
-          AND: [expenseWhere],
+          AND: [expenseWhere, inRange('expenseDate')],
           archivedAt: null,
-          expenseDate: { gte: from, lte: to },
           status: {
             in: [
               ExpenseStatus.APPROVED,
@@ -803,22 +795,20 @@ export class DashboardService {
       }),
       this.prisma.expense.count({
         where: {
-          AND: [expenseWhere],
+          AND: [expenseWhere, inRange('expenseDate')],
           archivedAt: null,
-          expenseDate: { gte: from, lte: to },
           status: ExpenseStatus.PENDING,
         },
       }),
       this.prisma.expense.count({
         where: {
-          AND: [expenseWhere],
+          AND: [expenseWhere, inRange('expenseDate')],
           archivedAt: null,
-          expenseDate: { gte: from, lte: to },
           status: ExpenseStatus.MISSING_RECEIPT,
         },
       }),
       this.prisma.eodReport.count({
-        where: { AND: [eodWhere], reportDate: { gte: from, lte: to } },
+        where: { AND: [eodWhere, inRange('reportDate')] },
       }),
       this.prisma.customer.count({ where: { AND: [accountWhere], archivedAt: null } }),
     ]);

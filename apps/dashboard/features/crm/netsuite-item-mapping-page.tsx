@@ -10,45 +10,49 @@ import {
   DashboardStatGrid,
   DashboardStatRow,
   DashboardToolbarButton,
-  cn,
   type DashboardDataTableColumn,
 } from "@dark-horse-safety/ui";
 import {
   crmApi,
   downloadCsv,
+  fetchAllPages,
   type CrmNetSuiteItemMapping,
 } from "@/lib/crm-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
-import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
-import { CreateWorkOrderHeaderButton } from "@/features/app-shell/crm-header-actions";
 import { useCrmDialogs } from "./use-crm-dialogs";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { useDebouncedValue, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 
-type SortKey = "lastSync" | "name" | "code" | "category";
 type StatusFilter = "" | "MATCHED" | "PENDING" | "UNMATCHED" | "FAILED";
-type WindowChip = "ACTIVE" | "CURRENT" | "FUTURE";
 
-const DEFAULT_WINDOWS: WindowChip[] = ["ACTIVE", "CURRENT", "FUTURE"];
+const STATUS_OPTIONS: { id: StatusFilter; label: string }[] = [
+  { id: "", label: "All statuses" },
+  { id: "MATCHED", label: "Synced" },
+  { id: "PENDING", label: "Pending (has ID)" },
+  { id: "UNMATCHED", label: "Unmatched" },
+  { id: "FAILED", label: "Failed" },
+];
 
-function formatRelative(iso?: string | null) {
-  if (!iso) return "—";
-  const t = new Date(iso).getTime();
-  if (Number.isNaN(t)) return "—";
-  const diff = Math.max(0, Date.now() - t);
-  const mins = Math.floor(diff / 60_000);
-  if (mins < 1) return "Just now";
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  return `${days}d ago`;
-}
+const SORT_OPTIONS = [
+  { id: "name-asc", sort: "name", dir: "asc", label: "Item A–Z" },
+  { id: "name-desc", sort: "name", dir: "desc", label: "Item Z–A" },
+  { id: "category-asc", sort: "category", dir: "asc", label: "Category" },
+  { id: "code-asc", sort: "code", dir: "asc", label: "Code" },
+] as const;
+
+const URL_DEFAULTS = { status: "", sort: "name", dir: "asc", page: "1", pageSize: "25" };
+
+const NOT_CONNECTED = "NetSuite connection not set up yet";
 
 function formatRelativeShort(iso?: string | null) {
-  return formatRelative(iso).replace(" ago", "").toUpperCase();
+  if (!iso) return "Never";
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return "Never";
+  const mins = Math.floor(Math.max(0, Date.now() - t) / 60_000);
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  return hrs < 24 ? `${hrs}h` : `${Math.floor(hrs / 24)}d`;
 }
-
 function SearchIcon() {
   return (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
@@ -91,20 +95,6 @@ function SortIcon() {
   );
 }
 
-function ClockIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <circle cx="12" cy="12" r="8" stroke="currentColor" strokeWidth="1.75" />
-      <path
-        d="M12 8v4l3 2"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
 function ExportGlyph() {
   return (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
@@ -139,36 +129,21 @@ function matchBadgeVariant(
   return "neutral";
 }
 
-function statusTone(status: string) {
-  const s = status.toUpperCase();
-  if (s === "SYNCED") return "bg-[#1F3A2E] text-[#6EE7B7]";
-  if (s === "PENDING") return "bg-[#2A2240] text-[#C4B5FD]";
-  if (s === "UNMATCHED") return "bg-[#3A2E1A] text-[#E8C47C]";
-  if (s === "FAILED") return "bg-[#3A1515] text-[#FF6B6B]";
-  return "bg-[#18181B] text-[#71717B]";
-}
-
-function healthTone(health?: string | null) {
-  const h = (health ?? "").toUpperCase();
-  if (h === "HEALTHY") return "bg-[#1F3A2E] text-[#6EE7B7]";
-  if (h === "DEGRADED") return "bg-[#3A1515] text-[#FF6B6B]";
-  return null;
-}
-
 export function NetSuiteItemMappingPage() {
   const { askConfirm, askPrompt, dialogs } = useCrmDialogs();
   const [loading, setLoading] = React.useState(true);
   const [busy, setBusy] = React.useState(false);
   const [rows, setRows] = React.useState<CrmNetSuiteItemMapping[]>([]);
   const [total, setTotal] = React.useState(0);
-  const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(25);
   const [search, setSearch] = useUrlSearch();
-  const [debouncedQ, setDebouncedQ] = React.useState("");
-  const [status, setStatus] = React.useState<StatusFilter>("");
-  const [windows, setWindows] = React.useState<WindowChip[]>(DEFAULT_WINDOWS);
-  const [sortKey, setSortKey] = React.useState<SortKey>("lastSync");
-  const [sortDir, setSortDir] = React.useState<"asc" | "desc">("asc");
+  // Starts from the URL's ?q=, so a refresh does not fetch the unfiltered list first.
+  const debouncedQ = useDebouncedValue(search.trim(), 250);
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
+  const status = url.status as StatusFilter;
+  const sortKey = url.sort;
+  const sortDir: "asc" | "desc" = url.dir === "desc" ? "desc" : "asc";
+  const page = Math.max(1, Number(url.page) || 1);
+  const pageSize = Number(url.pageSize) || 25;
   const [kpi, setKpi] = React.useState({
     mapped: 0,
     pending: 0,
@@ -178,54 +153,55 @@ export function NetSuiteItemMappingPage() {
   });
   const [filterOpen, setFilterOpen] = React.useState(false);
   const [sortOpen, setSortOpen] = React.useState(false);
-  const [exceptionsOpen, setExceptionsOpen] = React.useState(false);
   const [exportOpen, setExportOpen] = React.useState(false);
   const [rowMenuId, setRowMenuId] = React.useState<string | null>(null);
   const filterRef = React.useRef<HTMLButtonElement>(null);
   const sortRef = React.useRef<HTMLButtonElement>(null);
-  const exceptionsRef = React.useRef<HTMLButtonElement>(null);
   const exportRef = React.useRef<HTMLButtonElement>(null);
   const rowMenuRef = React.useRef<HTMLButtonElement>(null);
   const [reloadKey, setReloadKey] = React.useState(0);
 
+  // A new search starts at page 1; the first render keeps the page from the URL.
+  const lastQ = React.useRef(debouncedQ);
   React.useEffect(() => {
-    const t = window.setTimeout(() => setDebouncedQ(search.trim()), 250);
-    return () => window.clearTimeout(t);
-  }, [search]);
+    if (lastQ.current === debouncedQ) return;
+    lastQ.current = debouncedQ;
+    setUrl({ page: "1" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedQ]);
 
+  const listParams = React.useMemo(
+    () => ({
+      q: debouncedQ || undefined,
+      status: status || undefined,
+      sort: sortKey,
+      direction: sortDir,
+    }),
+    [debouncedQ, status, sortKey, sortDir],
+  );
+
+  // KPIs cover every row, so they reload only after a write, not on each search or page change.
   React.useEffect(() => {
-    setPage(1);
-  }, [debouncedQ, status, sortKey, sortDir, windows]);
-
-  const windowParam =
-    windows.length > 0 && windows.length < DEFAULT_WINDOWS.length
-      ? windows.join(",")
-      : undefined;
+    crmApi
+      .netsuiteItemMappingKpi()
+      .then((kpiRes) =>
+        setKpi({
+          mapped: kpiRes.data.mapped ?? 0,
+          pending: kpiRes.data.pending ?? 0,
+          unmatched: kpiRes.data.unmatched ?? 0,
+          errors: kpiRes.data.errors ?? 0,
+          lastSyncAt: kpiRes.data.lastSyncAt ?? null,
+        }),
+      )
+      .catch(toastApiError);
+  }, [reloadKey]);
 
   const load = React.useCallback(async () => {
     setLoading(true);
     try {
-      const [listRes, kpiRes] = await Promise.all([
-        crmApi.listNetSuiteItemMappings({
-          q: debouncedQ || undefined,
-          status: status || undefined,
-          window: windowParam,
-          page,
-          pageSize,
-          sort: sortKey,
-          direction: sortDir,
-        }),
-        crmApi.netsuiteItemMappingKpi(),
-      ]);
+      const listRes = await crmApi.listNetSuiteItemMappings({ ...listParams, page, pageSize });
       setRows(listRes.data.items ?? []);
       setTotal(listRes.data.total ?? 0);
-      setKpi({
-        mapped: kpiRes.data.mapped ?? 0,
-        pending: kpiRes.data.pending ?? 0,
-        unmatched: kpiRes.data.unmatched ?? 0,
-        errors: kpiRes.data.errors ?? 0,
-        lastSyncAt: kpiRes.data.lastSyncAt ?? null,
-      });
     } catch (err) {
       toastApiError(err);
       setRows([]);
@@ -233,37 +209,28 @@ export function NetSuiteItemMappingPage() {
     } finally {
       setLoading(false);
     }
-  }, [
-    debouncedQ,
-    status,
-    windowParam,
-    page,
-    pageSize,
-    sortKey,
-    sortDir,
-    reloadKey,
-  ]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listParams, page, pageSize, reloadKey]);
 
   React.useEffect(() => {
     void load();
   }, [load]);
 
-  async function handleSyncNow() {
-    setBusy(true);
-    try {
-      const res = await crmApi.syncNetSuiteItems();
-      toastSuccess(`Synced ${res.data.synced} · ${res.data.failed} failed`);
-      setReloadKey((k) => k + 1);
-    } catch (err) {
-      toastApiError(err);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function handleAutoMatch() {
     setBusy(true);
     try {
+      const preview = await crmApi.autoMatchNetSuiteItems(true);
+      const n = preview.data.matched;
+      if (!n) {
+        toastSuccess("No unmatched item has exactly one NetSuite directory name match");
+        return;
+      }
+      const ok = await askConfirm({
+        title: `Auto-match ${n} item${n === 1 ? "" : "s"}?`,
+        description: `Sets the NetSuite item ID on ${n} unmatched item${n === 1 ? "" : "s"} whose name matches exactly one NetSuite directory item. This only changes the IDs stored in this app; nothing is sent to NetSuite.`,
+        confirmLabel: `Match ${n}`,
+      });
+      if (!ok) return;
       const res = await crmApi.autoMatchNetSuiteItems();
       toastSuccess(`Auto-matched ${res.data.matched} items`);
       setReloadKey((k) => k + 1);
@@ -274,22 +241,13 @@ export function NetSuiteItemMappingPage() {
     }
   }
 
-  async function toggleAutoSync(row: CrmNetSuiteItemMapping) {
-    try {
-      await crmApi.setNetSuiteItemAutoSync(row.id, !row.autoSync);
-      toastSuccess(`Auto-sync ${!row.autoSync ? "on" : "off"}`);
-      setReloadKey((k) => k + 1);
-    } catch (err) {
-      toastApiError(err);
-    }
-  }
-
   async function openMap(row: CrmNetSuiteItemMapping) {
     const value = await askPrompt({
-      title: `Map NetSuite Item · ${row.name}`,
+      title: `${row.netsuiteItemId ? "Change" : "Map"} NetSuite Item · ${row.name}`,
       label: "NetSuite Item ID",
       placeholder: "NetSuite internal ID, e.g. 1234",
-      confirmLabel: "Map",
+      defaultValue: row.netsuiteItemId ?? "",
+      confirmLabel: row.netsuiteItemId ? "Save" : "Map",
     });
     if (value == null) return;
     const netsuiteItemId = value.trim().toUpperCase();
@@ -297,6 +255,7 @@ export function NetSuiteItemMappingPage() {
       toastApiError(new Error("NetSuite Item ID must be the numeric NetSuite internal ID"));
       return;
     }
+    if (netsuiteItemId === (row.netsuiteItemId ?? "").toUpperCase()) return;
     try {
       await crmApi.mapNetSuiteItem(row.id, netsuiteItemId);
       toastSuccess("Item mapped");
@@ -306,51 +265,26 @@ export function NetSuiteItemMappingPage() {
     }
   }
 
-  function removeWindow(chip: WindowChip) {
-    setWindows((prev) => prev.filter((w) => w !== chip));
+  async function handleExport() {
+    setBusy(true);
+    try {
+      const all = await fetchAllPages((p, size) =>
+        crmApi.listNetSuiteItemMappings({ ...listParams, page: p, pageSize: size }),
+      );
+      const header = ["Item", "Code", "NetSuite Item", "Status", "Category"];
+      const lines = all.map((r) =>
+        [r.name, r.code, r.netsuiteItemId ?? "", r.match, r.category]
+          .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+          .join(","),
+      );
+      downloadCsv([header.join(","), ...lines].join("\n"), "netsuite-item-mapping.csv");
+      toastSuccess(`Exported ${all.length} items`);
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setBusy(false);
+    }
   }
-
-  function handleExport() {
-    const header = [
-      "Item",
-      "Code",
-      "NetSuite Item",
-      "Match",
-      "Category",
-      "Last Sync",
-      "Direction",
-      "Direction Detail",
-      "Owner",
-      "Health",
-      "Auto Sync",
-      "Status",
-    ];
-    const lines = rows.map((r) =>
-      [
-        r.name,
-        r.code,
-        r.netsuiteItemId ?? "",
-        r.match,
-        r.category,
-        r.lastSyncAt ?? "",
-        r.direction,
-        r.directionDetail ?? "",
-        r.owner?.name ?? "",
-        r.health ?? "",
-        r.autoSync ? "ON" : "OFF",
-        r.status,
-      ]
-        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
-        .join(","),
-    );
-    downloadCsv(
-      [header.join(","), ...lines].join("\n"),
-      "netsuite-item-mapping.csv",
-    );
-    toastSuccess("Export downloaded");
-  }
-
-  useSetHeaderActions(<CreateWorkOrderHeaderButton />, []);
 
   const columns = React.useMemo<
     DashboardDataTableColumn<CrmNetSuiteItemMapping>[]
@@ -359,13 +293,13 @@ export function NetSuiteItemMappingPage() {
       {
         id: "item",
         header: "Item",
-        className: "min-w-[120px]",
+        className: "min-w-[280px]",
         cell: (row) => (
           <div className="min-w-0">
-            <p className="truncate font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
+            <p className="truncate font-sans text-[13px] font-normal uppercase text-[#E4E4E7]" title={row.name}>
               {row.name}
             </p>
-            <span className="mt-0.5 inline-block font-sans text-[12px] uppercase text-[#60A5FA] underline">
+            <span className="mt-0.5 inline-block font-sans text-[12px] uppercase text-[#71717B]">
               {row.code}
             </span>
           </div>
@@ -374,7 +308,7 @@ export function NetSuiteItemMappingPage() {
       {
         id: "netsuiteItem",
         header: "NetSuite Item",
-        className: "min-w-[88px]",
+        className: "min-w-[110px]",
         cell: (row) =>
           row.netsuiteItemId ? (
             <span className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
@@ -394,127 +328,22 @@ export function NetSuiteItemMappingPage() {
           ),
       },
       {
-        id: "match",
-        header: "Match",
-        className: "min-w-[80px]",
+        id: "status",
+        header: "Status",
+        className: "min-w-[100px]",
         cell: (row) => (
           <DashboardBadge variant={matchBadgeVariant(row.match)} pill>
-            {row.match}
+            {row.match === "MATCHED" ? "SYNCED" : row.match}
           </DashboardBadge>
         ),
       },
       {
         id: "category",
         header: "Category",
-        className: "min-w-[80px]",
+        className: "min-w-[140px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.category}
-          </span>
-        ),
-      },
-      {
-        id: "lastSync",
-        header: "Last Sync",
-        className: "min-w-[72px]",
-        cell: (row) => (
-          <span className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
-            {formatRelative(row.lastSyncAt)}
-          </span>
-        ),
-      },
-      {
-        id: "direction",
-        header: "Direction",
-        className: "min-w-[88px]",
-        cell: (row) => (
-          <div className="min-w-0">
-            <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
-              {row.direction || "—"}
-            </p>
-            {row.directionDetail ? (
-              <p className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]">
-                {row.directionDetail}
-              </p>
-            ) : null}
-          </div>
-        ),
-      },
-      {
-        id: "owner",
-        header: "Owner",
-        className: "min-w-[72px]",
-        cell: (row) =>
-          row.owner?.name ? (
-            <span className="font-sans text-[13px] uppercase text-[#60A5FA] underline">
-              {row.owner.name}
-            </span>
-          ) : (
-            <span className="text-[#71717B]">—</span>
-          ),
-      },
-      {
-        id: "health",
-        header: "Health",
-        className: "min-w-[80px]",
-        cell: (row) => {
-          const tone = healthTone(row.health);
-          if (!tone) {
-            return (
-              <span
-                className="inline-flex h-6 w-6 items-center justify-center rounded-full border-[0.5px] border-[#FF6B6B]/40 text-[#FF6B6B]"
-                title="No health"
-              >
-                —
-              </span>
-            );
-          }
-          return (
-            <span
-              className={cn(
-                "inline-flex rounded-full px-2.5 py-1 font-sans text-[12px] font-normal uppercase",
-                tone,
-              )}
-            >
-              {row.health}
-            </span>
-          );
-        },
-      },
-      {
-        id: "auto",
-        header: "Auto",
-        className: "min-w-[64px]",
-        cell: (row) => (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              void toggleAutoSync(row);
-            }}
-            className={cn(
-              "inline-flex rounded-full px-3 py-1 font-sans text-[12px] font-[590] uppercase",
-              row.autoSync
-                ? "bg-[#1F3A2E] text-[#6EE7B7]"
-                : "bg-[#3A1515] text-[#FF6B6B]",
-            )}
-          >
-            {row.autoSync ? "On" : "Off"}
-          </button>
-        ),
-      },
-      {
-        id: "status",
-        header: "Status",
-        className: "min-w-[80px]",
-        cell: (row) => (
-          <span
-            className={cn(
-              "inline-flex rounded-full px-2.5 py-1 font-sans text-[12px] font-normal uppercase",
-              statusTone(row.status),
-            )}
-          >
-            {row.status}
           </span>
         ),
       },
@@ -538,47 +367,58 @@ export function NetSuiteItemMappingPage() {
         ),
       },
     ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
 
   const rowMenu = rows.find((r) => r.id === rowMenuId) ?? null;
+  const statusLabel = STATUS_OPTIONS.find((o) => o.id === status)?.label;
+  const sortLabel =
+    SORT_OPTIONS.find((o) => o.sort === sortKey && o.dir === sortDir)?.label ?? "Item A–Z";
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-shell p-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>
           <DashboardStatCell
-            title="Mapped"
+            title="Synced"
             value={String(kpi.mapped)}
-            meta="Synced to NetSuite"
+            meta="Confirmed with NetSuite"
             icon="lightning"
           />
           <DashboardStatCell
             title="Pending"
             value={String(kpi.pending)}
-            meta="NetSuite id, not synced yet"
+            meta="Has NetSuite ID, never synced"
             icon="document"
           />
           <DashboardStatCell
             title="Unmatched"
             value={String(kpi.unmatched)}
-            meta="Need mapping"
+            meta="No NetSuite ID"
             icon="customers"
           />
           <DashboardStatCell
             title="Errors"
             value={String(kpi.errors)}
-            meta="Errors"
+            meta="Failed syncs"
             icon="document"
           />
           <DashboardStatCell
             title="Last sync"
             value={formatRelativeShort(kpi.lastSyncAt)}
-            meta="Auto · 15m"
+            meta="Not connected"
             icon="folder"
           />
         </DashboardStatRow>
       </DashboardStatGrid>
+
+      <div className="rounded-lg border-[0.5px] border-divider bg-panel px-4 py-3 sm:px-5">
+        <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
+          {NOT_CONNECTED}. This page records which NetSuite item ID each item
+          has; nothing is sent to or read from NetSuite.
+        </p>
+      </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[200px] flex-1 sm:max-w-[280px]">
@@ -588,7 +428,7 @@ export function NetSuiteItemMappingPage() {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search WO, Customer, Loca…"
+            placeholder="Search item, code or NetSuite ID…"
             className="h-8 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] pr-3 pl-9 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]"
           />
         </div>
@@ -598,37 +438,20 @@ export function NetSuiteItemMappingPage() {
             leftIcon={<FilterIcon />}
             onClick={() => setFilterOpen((o) => !o)}
           >
-            Filter
+            {status ? `Filter: ${statusLabel}` : "Filter"}
           </DashboardToolbarButton>
           <DashboardMenuPopover
             open={filterOpen}
             onClose={() => setFilterOpen(false)}
             anchorRef={filterRef}
             align="right"
-            className="min-w-[180px]"
-            items={[
-              { id: "all", label: "All statuses", onSelect: () => setStatus("") },
-              {
-                id: "matched",
-                label: "Matched",
-                onSelect: () => setStatus("MATCHED"),
-              },
-              {
-                id: "pending",
-                label: "Pending",
-                onSelect: () => setStatus("PENDING"),
-              },
-              {
-                id: "unmatched",
-                label: "Unmatched",
-                onSelect: () => setStatus("UNMATCHED"),
-              },
-              {
-                id: "failed",
-                label: "Failed",
-                onSelect: () => setStatus("FAILED"),
-              },
-            ]}
+            className="min-w-[200px]"
+            items={STATUS_OPTIONS.map((o) => ({
+              id: o.id || "all",
+              label: o.label,
+              hint: o.id === status ? "✓" : undefined,
+              onSelect: () => setUrl({ status: o.id, page: "1" }),
+            }))}
           />
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -639,106 +462,34 @@ export function NetSuiteItemMappingPage() {
               showChevron
               onClick={() => setSortOpen((o) => !o)}
             >
-              Sort:{" "}
-              {sortKey === "lastSync"
-                ? "Effective (Nearest)"
-                : sortKey === "name"
-                  ? "Item"
-                  : sortKey === "code"
-                    ? "Code"
-                    : "Category"}
+              Sort: {sortLabel}
             </DashboardToolbarButton>
             <DashboardMenuPopover
               open={sortOpen}
               onClose={() => setSortOpen(false)}
               anchorRef={sortRef}
               align="right"
-              className="min-w-[220px]"
-              items={[
-                {
-                  id: "sync-asc",
-                  label: "Effective (Nearest)",
-                  onSelect: () => {
-                    setSortKey("lastSync");
-                    setSortDir("asc");
-                  },
-                },
-                {
-                  id: "sync-desc",
-                  label: "Effective (Newest)",
-                  onSelect: () => {
-                    setSortKey("lastSync");
-                    setSortDir("desc");
-                  },
-                },
-                {
-                  id: "name",
-                  label: "Item A–Z",
-                  onSelect: () => {
-                    setSortKey("name");
-                    setSortDir("asc");
-                  },
-                },
-                {
-                  id: "category",
-                  label: "Category",
-                  onSelect: () => {
-                    setSortKey("category");
-                    setSortDir("asc");
-                  },
-                },
-              ]}
-            />
-          </div>
-          <div className="relative">
-            <DashboardToolbarButton
-              ref={exceptionsRef}
-              leftIcon={<ClockIcon />}
-              showChevron
-              onClick={() => setExceptionsOpen((o) => !o)}
-            >
-              Review Exceptions
-            </DashboardToolbarButton>
-            <DashboardMenuPopover
-              open={exceptionsOpen}
-              onClose={() => setExceptionsOpen(false)}
-              anchorRef={exceptionsRef}
-              align="right"
               className="min-w-[200px]"
-              items={[
-                {
-                  id: "sync",
-                  label: "Sync Now",
-                  onSelect: () => void handleSyncNow(),
-                },
-                {
-                  id: "auto",
-                  label: "Auto-Match by Name",
-                  onSelect: () => void handleAutoMatch(),
-                },
-                {
-                  id: "failed",
-                  label: "Failed syncs",
-                  onSelect: () => setStatus("FAILED"),
-                },
-                {
-                  id: "unmatched",
-                  label: "Unmatched items",
-                  onSelect: () => setStatus("UNMATCHED"),
-                },
-                {
-                  id: "pending",
-                  label: "Pending sync",
-                  onSelect: () => setStatus("PENDING"),
-                },
-              ]}
+              items={SORT_OPTIONS.map((o) => ({
+                id: o.id,
+                label: o.label,
+                hint: o.label === sortLabel ? "✓" : undefined,
+                onSelect: () => setUrl({ sort: o.sort, dir: o.dir, page: "1" }),
+              }))}
             />
           </div>
+          <DashboardToolbarButton disabled={busy} onClick={() => void handleAutoMatch()}>
+            Auto-Match by Name
+          </DashboardToolbarButton>
+          <DashboardToolbarButton disabled title={NOT_CONNECTED}>
+            Sync Now · Not set up
+          </DashboardToolbarButton>
           <div className="relative">
             <DashboardToolbarButton
               ref={exportRef}
               leftIcon={<ExportGlyph />}
               showChevron
+              disabled={busy}
               onClick={() => setExportOpen((o) => !o)}
             >
               Export
@@ -752,8 +503,8 @@ export function NetSuiteItemMappingPage() {
               items={[
                 {
                   id: "csv",
-                  label: "Export CSV",
-                  onSelect: handleExport,
+                  label: "Export CSV (all filtered rows)",
+                  onSelect: () => void handleExport(),
                 },
               ]}
             />
@@ -761,49 +512,11 @@ export function NetSuiteItemMappingPage() {
         </div>
       </div>
 
-      {windows.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-2">
-          {windows.map((chip) => (
-            <button
-              key={chip}
-              type="button"
-              onClick={() => removeWindow(chip)}
-              className="inline-flex items-center gap-1.5 rounded-full border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-1 font-sans text-[12px] font-normal uppercase text-[#E4E4E7] hover:border-[#3F3F46]"
-            >
-              {chip}
-              <span aria-hidden className="text-[#71717B]">
-                ×
-              </span>
-            </button>
-          ))}
-          <button
-            type="button"
-            onClick={() => setWindows([])}
-            className="font-sans text-[12px] font-normal uppercase text-[#71717B] hover:text-[#E4E4E7]"
-          >
-            Clear all
-          </button>
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          {DEFAULT_WINDOWS.map((chip) => (
-            <button
-              key={chip}
-              type="button"
-              onClick={() => setWindows([chip])}
-              className="inline-flex items-center rounded-full border-[0.5px] border-dashed border-[#27272A] px-3 py-1 font-sans text-[12px] font-normal uppercase text-[#71717B] hover:border-[#3F3F46] hover:text-[#E4E4E7]"
-            >
-              + {chip}
-            </button>
-          ))}
-        </div>
-      )}
-
       {loading && rows.length === 0 ? (
-        <PageLoader className="min-h-[50vh]" label="Loading mappings" />
+        <PageLoader className="min-h-[50vh]" label="Loading item mappings" />
       ) : (
         <>
-          <DashboardDataTable fixedLayout
+          <DashboardDataTable
             columns={columns}
             rows={rows}
             getRowId={(r) => r.id}
@@ -813,11 +526,8 @@ export function NetSuiteItemMappingPage() {
             page={page}
             pageSize={pageSize}
             total={total}
-            onPageChange={setPage}
-            onPageSizeChange={(size) => {
-              setPageSize(size);
-              setPage(1);
-            }}
+            onPageChange={(p) => setUrl({ page: String(p) })}
+            onPageSizeChange={(size) => setUrl({ pageSize: String(size), page: "1" })}
           />
         </>
       )}
@@ -833,65 +543,51 @@ export function NetSuiteItemMappingPage() {
             ? [
                 {
                   id: "map",
-                  label: "Map to a NetSuite Item",
+                  label: rowMenu.netsuiteItemId ? "Change NetSuite Item ID" : "Map to a NetSuite Item",
                   onSelect: () => void openMap(rowMenu),
                 },
-                {
-                  id: "retry",
-                  label: "Retry Sync",
-                  onSelect: () => {
-                    void (async () => {
-                      try {
-                        await crmApi.syncNetSuiteItems([rowMenu.id]);
-                        toastSuccess("Sync retried");
-                        setReloadKey((k) => k + 1);
-                      } catch (err) {
-                        toastApiError(err);
-                      }
-                    })();
-                  },
-                },
-                {
-                  id: "error",
-                  label: "View Error Detail",
-                  onSelect: () => {
-                    void askConfirm({
-                      title: "Sync Error Detail",
-                      description:
-                        rowMenu.syncError?.trim() ||
-                        "No sync error recorded for this item.",
-                      confirmLabel: "OK",
-                    });
-                  },
-                },
-                {
-                  id: "auto",
-                  label: rowMenu.autoSync ? "Turn Auto Off" : "Turn Auto On",
-                  onSelect: () => void toggleAutoSync(rowMenu),
-                },
-                {
-                  id: "unmap",
-                  label: "Unmap",
-                  destructive: true,
-                  onSelect: () => {
-                    void (async () => {
-                      const ok = await askConfirm({
-                        title: "Unmap from NetSuite?",
-                        description: `Remove NetSuite mapping for ${rowMenu.name}.`,
-                        confirmLabel: "Unmap",
+                ...(rowMenu.syncError?.trim()
+                  ? [
+                      {
+                        id: "error",
+                        label: "View Error Detail",
+                        onSelect: () => {
+                          void askConfirm({
+                            title: "Sync Error Detail",
+                            description: rowMenu.syncError ?? "",
+                            confirmLabel: "OK",
+                          });
+                        },
+                      },
+                    ]
+                  : []),
+                ...(rowMenu.netsuiteItemId
+                  ? [
+                      {
+                        id: "unmap",
+                        label: "Unmap",
                         destructive: true,
-                      });
-                      if (!ok) return;
-                      try {
-                        await crmApi.unmapNetSuiteItem(rowMenu.id);
-                        toastSuccess("Item unmapped");
-                        setReloadKey((k) => k + 1);
-                      } catch (err) {
-                        toastApiError(err);
-                      }
-                    })();
-                  },
-                },
+                        onSelect: () => {
+                          void (async () => {
+                            const ok = await askConfirm({
+                              title: "Unmap from NetSuite?",
+                              description: `Remove NetSuite item ID ${rowMenu.netsuiteItemId} from ${rowMenu.name}.`,
+                              confirmLabel: "Unmap",
+                              destructive: true,
+                            });
+                            if (!ok) return;
+                            try {
+                              await crmApi.unmapNetSuiteItem(rowMenu.id);
+                              toastSuccess("Item unmapped");
+                              setReloadKey((k) => k + 1);
+                            } catch (err) {
+                              toastApiError(err);
+                            }
+                          })();
+                        },
+                      },
+                    ]
+                  : []),
               ]
             : []
         }

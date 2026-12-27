@@ -148,7 +148,7 @@ export function CustomersPage() {
     if (f.msaStatus) params.msaStatus = f.msaStatus;
     if (f.hasOpenJobs) params.hasOpenJobs = "yes";
     if (f.pricing !== "any") params.hasPricing = f.pricing;
-    if (f.reqForms !== "any") params.hasRequirements = f.reqForms;
+    if (f.reqForms !== "any") params.hasFormRules = f.reqForms;
     if (f.routeRules !== "any") params.hasRouteRules = f.routeRules;
     return Object.keys(params).length ? params : undefined;
   }, [appliedFilters, filtersApplied]);
@@ -185,6 +185,16 @@ export function CustomersPage() {
   React.useEffect(() => {
     setPage(1);
   }, [query, appliedFilters, sortField, sortDirection, pageSize]);
+
+  // The CRM dashboard's "View all" links here with ?rep=<user id or rep name>.
+  const [repParam] = useUrlSearch("rep");
+  const repApplied = React.useRef(false);
+  React.useEffect(() => {
+    if (!repParam || repApplied.current) return;
+    repApplied.current = true;
+    applySavedViewPayload({ filters: { assignedReps: repParam }, filtersApplied: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [repParam]);
 
   function currentViewPayload() {
     return {
@@ -425,7 +435,7 @@ export function CustomersPage() {
         className: "hidden min-w-[110px] max-w-[140px] md:table-cell",
         cell: (row) => (
           <DashboardTableTruncatedText className="min-w-0 max-w-[12rem] sm:max-w-[16rem]">
-            {row.locationWell}
+            {row.locations > 1 ? `${row.locationWell} +${row.locations - 1} more` : row.locationWell}
           </DashboardTableTruncatedText>
         ),
       },
@@ -517,7 +527,7 @@ export function CustomersPage() {
                 label: "View work orders",
                 onSelect: () =>
                   router.push(
-                    `/operations/work-orders?customerId=${encodeURIComponent(row.id)}&customer=${encodeURIComponent(row.name)}`,
+                    `/operations/work-orders?customerId=${encodeURIComponent(row.id)}`,
                   ),
               },
               {

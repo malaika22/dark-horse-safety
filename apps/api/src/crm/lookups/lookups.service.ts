@@ -7,6 +7,17 @@ const opt = (value: string, label: string) => ({ value, label });
 /** Free-text fields: value matches what we store / filter by. */
 const labelOpt = (label: string) => opt(label, label);
 
+const FORM_ACRONYMS = new Set(['JSA', 'LOTO', 'PTW', 'H2S', 'BBS', 'EOD']);
+/** "CONFINED_SPACE_PERMIT" / "Job Safety Analysis (GoCanvas)" → "Confined Space Permit" / "Job Safety Analysis". */
+export function formTemplateLabel(formName: string) {
+  return formName
+    .replace(/\s*\(GoCanvas\)\s*$/i, '')
+    .split(/[_\s]+/)
+    .filter(Boolean)
+    .map((w) => (FORM_ACRONYMS.has(w.toUpperCase()) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1).toLowerCase()))
+    .join(' ');
+}
+
 @Injectable()
 export class LookupsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -65,8 +76,11 @@ export class LookupsService {
         ],
         // PENDING also matches IN_PROGRESS: the table shows both as "Missing".
         eodStatuses: [
+          // Submitted = on time; LATE and EXCEPTIONS (missing or late) are worked out from the times.
           opt('SUBMITTED', 'Submitted'),
+          opt('LATE', 'Late'),
           opt('PENDING', 'Missing'),
+          opt('EXCEPTIONS', 'Missing or Late'),
           opt('NEEDS_REVIEW', 'Needs Review'),
           opt('COMPLETE', 'Complete'),
         ],
@@ -111,13 +125,14 @@ export class LookupsService {
           labelOpt('Enterprise'),
           labelOpt('Custom'),
         ],
+        // Same "X County" form as the site data, so the merged list has no "Midland" + "Midland County" pairs.
         counties: [
-          labelOpt('Midland'),
-          labelOpt('Ector'),
-          labelOpt('Reeves'),
-          labelOpt('Winkler'),
-          labelOpt('Andrews'),
-          labelOpt('Loving'),
+          labelOpt('Midland County'),
+          labelOpt('Ector County'),
+          labelOpt('Reeves County'),
+          labelOpt('Winkler County'),
+          labelOpt('Andrews County'),
+          labelOpt('Loving County'),
         ],
         states: [
           opt('TX', 'TX'),
@@ -175,14 +190,8 @@ export class LookupsService {
           opt('REGULATORY', 'Regulatory (OSHA)'),
           opt('INTERNAL_POLICY', 'Internal Policy'),
         ],
+        // Documents only; allLive() adds the client's training courses (most-used first).
         requirementCatalog: [
-          opt(
-            'H2S AWARENESS & SAFETY (ANNUAL)',
-            'H2S Awareness & Safety (Annual) — Training Course Library',
-          ),
-          opt('H2S CERTIFICATION', 'H2S Certification'),
-          opt('CONFINED SPACE ENTRY', 'Confined Space Entry'),
-          opt('FIRST AID / CPR', 'First Aid / CPR'),
           opt('MSA', 'MSA'),
           opt('COI', 'COI'),
           opt('W-9', 'W-9'),
@@ -313,32 +322,9 @@ export class LookupsService {
           opt('BLOCK_CLOCK_IN', 'Block Clock-In'),
           opt('PROCEED_WITH_FLAG', 'Proceed With Flag'),
         ],
-        formTemplates: [
-          labelOpt('JSA'),
-          labelOpt('Permit to Work'),
-          labelOpt('BBS Stop Card'),
-          labelOpt('Equipment Inspection'),
-          labelOpt('Air Quality Test'),
-          labelOpt('H2S Certification'),
-          labelOpt('COI On File'),
-          labelOpt('Safety Orientation'),
-          labelOpt('Wireline Operations V2'),
-          labelOpt('Tailgate'),
-          labelOpt('EOD Report'),
-        ],
-        jobTypes: [
-          labelOpt('Confined Space Standby'),
-          labelOpt('Wireline'),
-          labelOpt('H2S Monitoring'),
-          labelOpt('Site Safety'),
-          labelOpt('All Jobs'),
-          labelOpt('Well Sites'),
-          labelOpt('Fleet Jobs'),
-          labelOpt('H2S Sites'),
-          labelOpt('JSA'),
-          labelOpt('Permit to Work'),
-          labelOpt('H2S'),
-        ],
+        // Filled in allLive() from the client's own forms (submitted safety forms) and work-order job types.
+        formTemplates: [] as { value: string; label: string }[],
+        jobTypes: [] as { value: string; label: string }[],
         contactRoles: [
           labelOpt('Operations Manager'),
           labelOpt('Safety Lead'),
@@ -362,15 +348,8 @@ export class LookupsService {
           opt('EMAIL', 'Email'),
           opt('OTHER', 'Other'),
         ],
-        activityOutcomes: [
-          labelOpt('Positive'),
-          labelOpt('Neutral'),
-          labelOpt('Negative'),
-          labelOpt('Connected'),
-          labelOpt('Left Voicemail'),
-          labelOpt('Follow-up Set'),
-          labelOpt('No Answer'),
-        ],
+        // The client's sales calls carry a potential score (0–5), not a call result: the outcome holds that score.
+        activityOutcomes: ['0', '1', '2', '3', '4', '5'].map((n) => opt(n, `Potential ${n}/5`)),
         followUpStatuses: [
           opt('NONE', 'No Follow-up'),
           opt('OPEN', 'Open'),
@@ -446,10 +425,13 @@ export class LookupsService {
   }
 
   async loadPayCycles() {
-    const rows = await this.prisma.payCycle.findMany({
-      orderBy: { startDate: 'asc' },
-      take: 48,
-    });
+    // The 48 most recent cycles, oldest first (not the 48 oldest from 2019).
+    const rows = (
+      await this.prisma.payCycle.findMany({
+        orderBy: { startDate: 'desc' },
+        take: 48,
+      })
+    ).reverse();
     if (!rows.length) return this.buildPayCycles(24);
     return rows.map((r) => ({
       value: r.startDate.toISOString().slice(0, 10),
@@ -474,6 +456,9 @@ export class LookupsService {
       contactRolesDb,
       formTemplatesDb,
       jobTypesDb,
+      formNamesDb,
+      woJobTypesDb,
+      coursesDb,
       requiredFormsDb,
       payCycles,
       paymentCardsDb,
@@ -483,6 +468,7 @@ export class LookupsService {
         where: { archivedAt: null, county: { not: null } },
         select: { county: true },
         distinct: ['county'],
+        orderBy: { county: 'asc' },
         take: 200,
       }),
       this.prisma.location.findMany({
@@ -557,6 +543,26 @@ export class LookupsService {
         select: { jobType: true },
         distinct: ['jobType'],
         take: 100,
+      }),
+      this.prisma.safetyFormSubmission.groupBy({
+        by: ['formName'],
+        where: { formName: { not: null } },
+        _count: { _all: true },
+        orderBy: { _count: { formName: 'desc' } },
+        take: 100,
+      }),
+      // Work orders store combined job types ("MAINTENANCE; HOT WORK"); offer each one once.
+      this.prisma.$queryRaw<{ jobType: string }[]>`
+        SELECT DISTINCT trim(t) AS "jobType"
+        FROM "WorkOrder", unnest(string_to_array("jobType", ';')) AS t
+        WHERE "jobType" IS NOT NULL AND "archivedAt" IS NULL AND trim(t) <> ''
+        ORDER BY 1
+        LIMIT 200
+      `,
+      this.prisma.trainingCourse.findMany({
+        select: { name: true },
+        orderBy: [{ records: { _count: 'desc' } }, { name: 'asc' }],
+        take: 300,
       }),
       this.prisma.customer.findMany({
         where: {
@@ -648,12 +654,16 @@ export class LookupsService {
           contactRolesDb.map((r) => r.roleTitle),
         ),
         formTemplates: merge(
-          base.formTemplates,
+          formNamesDb.map((r) => labelOpt(formTemplateLabel(r.formName ?? ''))),
           formTemplatesDb.map((r) => r.formTemplate),
         ),
         jobTypes: merge(
-          base.jobTypes,
+          woJobTypesDb.map((r) => labelOpt(r.jobType)),
           jobTypesDb.map((r) => r.jobType),
+        ),
+        requirementCatalog: merge(
+          coursesDb.map((r) => labelOpt(r.name)),
+          base.requirementCatalog.map((o) => o.value),
         ),
         requiredForms: merge(base.requiredForms, requiredFormExtras),
         // Filters list only values rows actually hold; the catalogs above stay for form pickers.

@@ -4,6 +4,7 @@ import { MailService } from '../../auth/mail.service';
 import { CodeGeneratorService } from '../../common/services/code-generator.service';
 import { FLEET_TZ } from '../../fleet/common/fleet.util';
 import { PrismaService } from '../../prisma/prisma.service';
+import { yardDayStart } from '../../common/utils/yard-time.util';
 import { BookClubDto, RemindDto, ReviewDto, WeeklyReportDto } from './accountability.dto';
 
 /** Reports are due at 6 PM yard time (EOD on the day, weekly on Friday, book club on the month's last day). */
@@ -16,6 +17,7 @@ export type ReportStatus = 'SUBMITTED' | 'LATE' | 'MISSING' | 'UPCOMING';
 const dayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: FLEET_TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
 const hourFormat = new Intl.DateTimeFormat('en-US', { timeZone: FLEET_TZ, hour: 'numeric', hourCycle: 'h23' });
 const timeFormat = new Intl.DateTimeFormat('en-US', { timeZone: FLEET_TZ, hour: 'numeric', minute: '2-digit' });
+const dateFormat = new Intl.DateTimeFormat('en-US', { timeZone: FLEET_TZ, month: 'short', day: 'numeric', year: 'numeric' });
 const weekdayFormat = new Intl.DateTimeFormat('en-US', { timeZone: FLEET_TZ, weekday: 'short' });
 
 export const localDay = (date: Date) => dayFormat.format(date);
@@ -54,6 +56,9 @@ const lastDayOfMonth = (month: string) => {
   return new Date(Date.UTC(year, index, 0)).toISOString().slice(0, 10);
 };
 const dayLabel = (day: string) => `${MONTHS[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(8, 10))}`;
+/** "SEP 7–11", or "JUN 29 – JUL 3" when the week crosses a month. */
+export const weekLabel = (monday: string, friday: string) =>
+  monday.slice(5, 7) === friday.slice(5, 7) ? `${dayLabel(monday)}–${Number(friday.slice(8, 10))}` : `${dayLabel(monday)} – ${dayLabel(friday)}`;
 const monthLabel = (month: string) => `${FULL_MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
 const dateOnly = (day: string) => new Date(`${day}T00:00:00Z`);
 /** 6 PM yard time on `day`, as a moment. */
@@ -66,21 +71,47 @@ export const lateBy = (ms: number) => {
   if (hours < 48) return `${hours} HR${hours === 1 ? '' : 'S'} LATE`;
   return `${Math.floor(hours / 24)} DAYS LATE`;
 };
+/** "MAR 26, 2026 · 8:19 AM" in yard time. */
+const submittedOn = (at: Date) =>
+  `${dateFormat.format(at).toUpperCase()} · ${timeFormat.format(at)}`;
+/** Book club form fields shown elsewhere on the row (or not answers at all). */
+const BOOK_FORM_META = new Set(['DATE', 'TIME', 'MONTH', 'LOCATION', 'OVERALL RATING', 'SUBMITTER NAME', 'BOOK TITLE & AUTHOR']);
 const submittedLabel = (at: Date) => `${weekdayFormat.format(at).toUpperCase()} ${timeFormat.format(at).replace(' ', '').toUpperCase()}`;
 
-/** "YYYY-MM" an imported book club form is for: its MONTH answer ("FEB", "February") in the year filed, else the filing month. */
+/**
+ * "YYYY-MM" an imported book club form is for: its MONTH answer ("FEB", "February") in the year that puts it closest to
+ * the filing date (a December entry filed in January, or a January entry filed early in October), else the filing month.
+ */
 export function bookClubMonth(monthField: string | null | undefined, submissionDate: string) {
   const filed = submissionDate.slice(0, 7);
   const index = MONTHS.indexOf(String(monthField ?? '').trim().slice(0, 3).toUpperCase());
   if (index < 0) return filed;
-  // A December entry filed in January belongs to the year before.
-  const year = Number(filed.slice(0, 4)) - (index === 11 && filed.endsWith('-01') ? 1 : 0);
+  const filedAt = Number(filed.slice(0, 4)) * 12 + Number(filed.slice(5, 7)) - 1;
+  // Candidates in the year before, the year filed and the year after; on a 6-month tie the earlier one wins.
+  const year = [-1, 0, 1]
+    .map((shift) => Number(filed.slice(0, 4)) + shift)
+    .reduce((best, y) => (Math.abs(y * 12 + index - filedAt) < Math.abs(best * 12 + index - filedAt) ? y : best));
   return `${year}-${String(index + 1).padStart(2, '0')}`;
 }
+
+/** When an imported form was filed: its "YYYY-MM-DD" day at its TIME ("08:19 AM") in yard time, else midday. */
+export function formFiledAt(day: string, time?: string | null) {
+  const m = /^(\d{1,2}):(\d{2})\s*([AP])M$/i.exec(String(time ?? '').trim());
+  const minutes = m ? ((Number(m[1]) % 12) + (m[3].toUpperCase() === 'P' ? 12 : 0)) * 60 + Number(m[2]) : 12 * 60;
+  return new Date(yardDayStart(day.slice(0, 10)).getTime() + minutes * 60_000);
+}
+
+/** "C. RUIZ" for a full name typed on a form or report; a single word stays as it is. */
+export const shortRepName = (name: string | null | undefined) => {
+  const [first, ...rest] = (name ?? '').trim().split(/\s+/).filter(Boolean);
+  return (rest.length ? `${first[0]}. ${rest[rest.length - 1]}` : first || '—').toUpperCase();
+};
 
 export type Attention = {
   repId: string;
   rep: string;
+  /** False for a rep known by name only: there is nobody to remind. */
+  hasLogin: boolean;
   kind: 'EOD' | 'WEEKLY' | 'MONTHLY';
   label: string;
   status: 'MISSING' | 'LATE';
@@ -102,11 +133,13 @@ export function attentionFor(
   return null;
 }
 
-type Rep = { id: string; firstName: string | null; lastName: string | null; email: string | null };
+type Rep = { id: string; firstName: string | null; lastName: string | null; email: string | null; hasLogin?: boolean };
 const repName = (rep: Rep) => {
   const first = rep.firstName?.trim();
   const last = rep.lastName?.trim();
   if (first && last) return `${first[0]}. ${last}`.toUpperCase();
+  // Name-only reps keep their full name in lastName.
+  if (rep.hasLogin === false) return shortRepName(last);
   return (first || last || rep.email || '—').toUpperCase();
 };
 
@@ -167,7 +200,7 @@ export class AccountabilityService {
         UNION ALL SELECT "repName" FROM "SalesActivity"
           WHERE "repId" IS NULL AND "archivedAt" IS NULL AND "activityAt" >= ${start} AND "activityAt" < ${end}) n
       WHERE trim(name) <> '' ORDER BY 1`;
-    const reps: Rep[] = [...users, ...names.map(({ name }) => ({ id: name, firstName: null, lastName: name, email: null }))];
+    const reps: Rep[] = [...users, ...names.map(({ name }) => ({ id: name, firstName: null, lastName: name, email: null, hasLogin: false }))];
     const [eods, weeklies, books, importedBooks] = await Promise.all([
       this.prisma.eodReport.findMany({
         where: { OR: [{ repId: { in: ids } }, { repId: null }], reportDate: { gte: start, lt: end } },
@@ -176,15 +209,18 @@ export class AccountabilityService {
       this.prisma.weeklyReport.findMany({ where: { repId: { in: ids }, weekEnding: dateOnly(friday) }, select: { id: true, repId: true, submittedAt: true } }),
       this.prisma.bookClubSubmission.findMany({ where: { repId: { in: ids }, month: dateOnly(`${month}-01`) }, select: { id: true, repId: true, submittedAt: true } }),
       // The client's GoCanvas book club forms (supplement extra_forms_v8), matched to reps by the name on the form.
-      this.prisma.$queryRaw<Array<{ name: string; date: string; month: string | null }>>`
-        SELECT upper(trim(payload->>'employee_name')) AS name, payload->>'submission_date' AS date, payload->'fields'->>'MONTH' AS month
+      this.prisma.$queryRaw<Array<{ name: string; date: string; time: string | null; month: string | null }>>`
+        SELECT upper(trim(payload->>'employee_name')) AS name, payload->>'submission_date' AS date, payload->'fields'->>'TIME' AS time,
+          payload->'fields'->>'MONTH' AS month
         FROM "HandoffRecord" WHERE dataset = 'supp_extra_forms_v8' AND payload->>'form_name' LIKE 'BOOK SUBMISSION%'`,
     ]);
     const importedBook = (rep: Rep) => {
       const name = (rep.firstName ? `${rep.firstName} ${rep.lastName ?? ''}` : rep.lastName ?? '').trim().toUpperCase();
-      const dates = importedBooks.filter((b) => b.name === name && bookClubMonth(b.month, b.date) === month).map((b) => b.date).sort();
-      // Date-only: read as midday so the yard-time day stays the filing day.
-      return dates[0] ? new Date(`${dates[0].slice(0, 10)}T12:00:00Z`) : null;
+      const dates = importedBooks
+        .filter((b) => b.name === name && bookClubMonth(b.month, b.date) === month)
+        .map((b) => formFiledAt(b.date, b.time))
+        .sort((a, b) => a.getTime() - b.getTime());
+      return dates[0] ?? null;
     };
     const filed = new Map<string, Date | null>();
     for (const row of eods) {
@@ -199,24 +235,25 @@ export class AccountabilityService {
     const flag = (item: Attention | null) => item && attention.push(item);
     const rows = reps.map((rep) => {
       const name = repName(rep);
+      const hasLogin = rep.hasLogin !== false;
       const daily = days.map((day) => {
         const submittedAt = filed.get(`${rep.id}|${day}`) ?? null;
         const status = reportStatus(submittedAt, day, now);
-        flag(attentionFor({ repId: rep.id, rep: name, kind: 'EOD', label: dayLabel(day) }, status, day, submittedAt, now));
+        flag(attentionFor({ repId: rep.id, rep: name, hasLogin, kind: 'EOD', label: dayLabel(day) }, status, day, submittedAt, now));
         return { day, label: dayLabel(day), status };
       });
       const weeklyRow = weeklies.find((row) => row.repId === rep.id);
       const weekly = reportStatus(weeklyRow?.submittedAt ?? null, friday, now);
-      flag(attentionFor({ repId: rep.id, rep: name, kind: 'WEEKLY', label: dayLabel(friday), reportId: weeklyRow?.id }, weekly, friday, weeklyRow?.submittedAt ?? null, now));
+      flag(attentionFor({ repId: rep.id, rep: name, hasLogin, kind: 'WEEKLY', label: dayLabel(friday), reportId: weeklyRow?.id }, weekly, friday, weeklyRow?.submittedAt ?? null, now));
       const bookRow = books.find((row) => row.repId === rep.id);
       const bookAt = bookRow?.submittedAt ?? importedBook(rep);
       const monthly = reportStatus(bookAt, lastDayOfMonth(month), now);
-      flag(attentionFor({ repId: rep.id, rep: name, kind: 'MONTHLY', label: monthLabel(month), reportId: bookRow?.id }, monthly, lastDayOfMonth(month), bookAt, now));
-      return { id: rep.id, name, daily, weekly, monthly, score: accountabilityScore([...daily.map((item) => item.status), weekly, monthly]) };
+      flag(attentionFor({ repId: rep.id, rep: name, hasLogin, kind: 'MONTHLY', label: monthLabel(month), reportId: bookRow?.id }, monthly, lastDayOfMonth(month), bookAt, now));
+      return { id: rep.id, name, hasLogin, daily, weekly, monthly, score: accountabilityScore([...daily.map((item) => item.status), weekly, monthly]) };
     });
     return {
       data: {
-        week: { days, label: `${dayLabel(days[0])}–${Number(friday.slice(8, 10))}`, previous: addDays(days[0], -7), next: addDays(days[0], 7), latestData },
+        week: { days, label: weekLabel(days[0], friday), previous: addDays(days[0], -7), next: addDays(days[0], 7), latestData },
         month: monthLabel(month),
         reps: rows,
         attention,
@@ -270,6 +307,9 @@ export class AccountabilityService {
         book: row.book,
         rating: row.rating,
         takeaway: row.takeaway,
+        submittedAt: row.submittedAt,
+        submittedLabel: submittedOn(row.submittedAt),
+        answers: [] as Array<{ question: string; answer: string }>,
         reviewed: Boolean(row.reviewedAt),
         reviewNote: row.reviewNote,
       };
@@ -281,22 +321,28 @@ export class AccountabilityService {
     const now = new Date();
     for (const row of imported) {
       const month = bookClubMonth(row.f.MONTH, row.date);
-      const [first, ...rest] = (row.name ?? '').trim().split(/\s+/);
+      const filed = formFiledAt(row.date, row.f.TIME);
       items.push({
         id: `import:${row.sub}`,
         repId: '',
-        rep: (rest.length ? `${first[0]}. ${rest[rest.length - 1]}` : first || '—').toUpperCase(),
+        rep: shortRepName(row.name),
         month,
         monthLabel: monthLabel(month),
-        status: reportStatus(new Date(`${row.date.slice(0, 10)}T12:00:00Z`), lastDayOfMonth(month), now),
+        status: reportStatus(filed, lastDayOfMonth(month), now),
         book: row.f['BOOK TITLE & AUTHOR']?.trim() || '—',
         rating: Number(row.f['OVERALL RATING']) || 0,
         takeaway: row.f['WRITE ONE CONCRETE CHANGE.']?.trim() || null,
+        submittedAt: filed,
+        submittedLabel: submittedOn(filed),
+        answers: Object.entries(row.f)
+          .filter(([question, answer]) => !BOOK_FORM_META.has(question) && answer?.trim())
+          .map(([question, answer]) => ({ question, answer: answer!.trim() })),
         reviewed: false,
         reviewNote: null,
       });
     }
-    items.sort((a, b) => (query.sort === 'oldest' ? a.month.localeCompare(b.month) : b.month.localeCompare(a.month)));
+    const dir = query.sort === 'oldest' ? 1 : -1;
+    items.sort((a, b) => dir * (a.month.localeCompare(b.month) || a.submittedAt.getTime() - b.submittedAt.getTime()));
     return { data: { items: this.search(items, query.q, (row) => [row.rep, row.monthLabel, row.book]), attention: await this.missing('MONTHLY') } };
   }
 

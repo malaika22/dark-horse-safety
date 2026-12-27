@@ -15,7 +15,8 @@ import {
 } from '../../common/utils/pagination.util';
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
 import { PrismaService } from '../../prisma/prisma.service';
-import { openWorkOrderWhere } from '../common/open-jobs.util';
+import { openWorkOrderWhere, REAL_WORK_ORDER } from '../common/open-jobs.util';
+import { yardDayEnd, yardDayRangeWhere, yardTodayYmd } from '../../common/utils/yard-time.util';
 import {
   CreateLocationDto,
   LocationListQueryDto,
@@ -124,14 +125,18 @@ export class LocationsService {
     if (query.gps) and.push(query.gps === 'missing' ? GPS_MISSING : GPS_SET);
     if (query.hasOpenJobs === 'yes') and.push({ workOrders: { some: openWorkOrderWhere() } });
     if (query.lastVisitedFrom || query.lastVisitedTo) {
-      // Last visit = latest past serviceDate (see lastVisits): one visit in range, none after it.
-      const now = new Date();
-      const to = query.lastVisitedTo ? new Date(`${query.lastVisitedTo}T23:59:59.999`) : now;
-      const visit = { archivedAt: null, serviceDate: { lte: to < now ? to : now } as Prisma.DateTimeNullableFilter };
-      if (query.lastVisitedFrom) visit.serviceDate.gte = new Date(`${query.lastVisitedFrom}T00:00:00`);
-      and.push({ workOrders: { some: visit } });
-      if (to < now)
-        and.push({ workOrders: { none: { archivedAt: null, serviceDate: { gt: to, lte: now } } } });
+      // Last visit = latest past job day of a real work order (see lastVisits), on yard days: one in range, none after.
+      const today = yardTodayYmd();
+      const to = query.lastVisitedTo && query.lastVisitedTo.slice(0, 10) < today ? query.lastVisitedTo.slice(0, 10) : today;
+      const from = query.lastVisitedFrom?.slice(0, 10) ?? '1900-01-01';
+      const visit = (a: string, b: string): Prisma.WorkOrderWhereInput => ({
+        AND: [REAL_WORK_ORDER, { archivedAt: null }, yardDayRangeWhere('serviceDate', a, b)],
+      });
+      and.push({ workOrders: { some: visit(from, to) } });
+      if (to < today) {
+        const dayAfter = new Date(Date.parse(`${to}T12:00:00Z`) + 864e5).toISOString().slice(0, 10);
+        and.push({ workOrders: { none: visit(dayAfter, today) } });
+      }
     }
     if (query.q?.trim()) {
       const q = query.q.trim();
@@ -153,12 +158,12 @@ export class LocationsService {
   private listOrderBy(
     sort?: string,
     direction?: 'asc' | 'desc',
-  ): Prisma.LocationOrderByWithRelationInput {
+  ): Prisma.LocationOrderByWithRelationInput[] {
     const dir = direction === 'asc' ? 'asc' : 'desc';
-    if (sort === 'customer') return { customer: { name: dir } };
+    if (sort === 'customer') return [{ customer: { name: dir } }, { name: dir }, { id: 'asc' }];
     return orderByFrom(sort, direction, SORT_MAP, {
       createdAt: 'desc',
-    }) as Prisma.LocationOrderByWithRelationInput;
+    }) as Prisma.LocationOrderByWithRelationInput[];
   }
 
   async list(query: LocationListQueryDto) {
@@ -209,7 +214,8 @@ export class LocationsService {
     if (!ids.length) return new Map<string, Date>();
     const rows = await this.prisma.workOrder.groupBy({
       by: ['locationId'],
-      where: { locationId: { in: ids }, archivedAt: null, serviceDate: { lte: new Date() } },
+      // Real work orders only (no test rows or sales fragments), as on the site's Work orders tab.
+      where: { AND: [REAL_WORK_ORDER, { locationId: { in: ids }, archivedAt: null, serviceDate: { lte: yardDayEnd(yardTodayYmd()) } }] },
       _max: { serviceDate: true },
     });
     return new Map(rows.filter((row) => row.locationId && row._max.serviceDate).map((row) => [row.locationId as string, row._max.serviceDate as Date]));
@@ -263,9 +269,10 @@ export class LocationsService {
     };
   }
 
-  async mapPins() {
+  /** Pins for the list's search and filters (every page), so the map and the list show the same sites. */
+  async mapPins(query: LocationListQueryDto = {}) {
     const pins = await this.prisma.location.findMany({
-      where: { archivedAt: null },
+      where: this.where(query),
       select: {
         id: true,
         name: true,
@@ -344,8 +351,50 @@ export class LocationsService {
       });
     }
     const { _count, ...rest } = location;
-    const visits = await this.lastVisits([location.id]);
-    return { data: { ...rest, openJobs: _count.workOrders, lastVisitedAt: visits.get(location.id) ?? null } };
+    const [visits, neighbors] = await Promise.all([
+      this.lastVisits([location.id]),
+      this.neighbors(location.id, location.customer.name, location.name),
+    ]);
+    return { data: { ...rest, openJobs: _count.workOrders, lastVisitedAt: visits.get(location.id) ?? null, neighbors } };
+  }
+
+  /**
+   * Previous / next live site in the list's default order (customer name, site name, id) and this one's place, for
+   * the detail pager.
+   */
+  private async neighbors(id: string, customerName: string, name: string) {
+    const live = { archivedAt: null };
+    const before: Prisma.LocationWhereInput = {
+      ...live,
+      OR: [
+        { customer: { name: { lt: customerName } } },
+        { customer: { name: customerName }, name: { lt: name } },
+        { customer: { name: customerName }, name, id: { lt: id } },
+      ],
+    };
+    const after: Prisma.LocationWhereInput = {
+      ...live,
+      OR: [
+        { customer: { name: { gt: customerName } } },
+        { customer: { name: customerName }, name: { gt: name } },
+        { customer: { name: customerName }, name, id: { gt: id } },
+      ],
+    };
+    const [prev, next, position, total] = await Promise.all([
+      this.prisma.location.findFirst({
+        where: before,
+        orderBy: [{ customer: { name: 'desc' } }, { name: 'desc' }, { id: 'desc' }],
+        select: { id: true },
+      }),
+      this.prisma.location.findFirst({
+        where: after,
+        orderBy: [{ customer: { name: 'asc' } }, { name: 'asc' }, { id: 'asc' }],
+        select: { id: true },
+      }),
+      this.prisma.location.count({ where: before }),
+      this.prisma.location.count({ where: live }),
+    ]);
+    return { prevId: prev?.id ?? null, nextId: next?.id ?? null, position: position + 1, total };
   }
 
   async create(dto: CreateLocationDto) {
@@ -378,6 +427,7 @@ export class LocationsService {
         policeEmergency: dto.policeEmergency,
         policeNonEmergency: dto.policeNonEmergency,
         ambulance: dto.ambulance,
+        emsEmergency: dto.emsEmergency,
         musterPoint: dto.musterPoint,
         city: dto.city,
         customerId: dto.customerId,
@@ -481,6 +531,7 @@ export class LocationsService {
           ? { policeNonEmergency: dto.policeNonEmergency }
           : {}),
         ...(dto.ambulance !== undefined ? { ambulance: dto.ambulance } : {}),
+        ...(dto.emsEmergency !== undefined ? { emsEmergency: dto.emsEmergency } : {}),
         ...(dto.musterPoint !== undefined
           ? { musterPoint: dto.musterPoint }
           : {}),
@@ -530,6 +581,8 @@ export class LocationsService {
         customer: {
           select: { id: true, name: true, code: true, clockInRadius: true },
         },
+        // Location.openJobs is a stale column; count the open work orders like the list does.
+        _count: { select: { workOrders: { where: openWorkOrderWhere() } } },
       },
     });
     type Row = (typeof rows)[number];
@@ -564,7 +617,7 @@ export class LocationsService {
         header: 'Geofence',
         value: (r: Row) => r.geofenceRadius,
       },
-      { key: 'openJobs', header: 'Open Jobs', value: (r: Row) => r.openJobs },
+      { key: 'openJobs', header: 'Open Jobs', value: (r: Row) => r._count.workOrders },
       {
         key: 'gpsStatus',
         header: 'GPS Status',

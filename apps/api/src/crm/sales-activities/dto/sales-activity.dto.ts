@@ -180,6 +180,11 @@ export class CreateSalesActivityDto {
   @IsUUID()
   repId?: string;
 
+  @ApiPropertyOptional({ description: 'A rep with no login, by name (used when repId is not set)' })
+  @IsOptional()
+  @IsString()
+  repName?: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsDateString()

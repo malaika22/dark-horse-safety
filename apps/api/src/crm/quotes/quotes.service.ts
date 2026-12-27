@@ -15,6 +15,7 @@ import {
   parsePage,
 } from '../../common/utils/pagination.util';
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
+import { yardDayRangeWhere } from '../../common/utils/yard-time.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { quoteOwnerWhere } from '../common/rep.util';
 import { splitQuoteContact } from './quote-contact.util';
@@ -44,8 +45,15 @@ function moneyLabel(value: number | null | undefined) {
   return Number(value).toLocaleString('en-US', {
     style: 'currency',
     currency: 'USD',
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   });
+}
+
+/** The tax the quote form stored in its notes ("Tax: 8.25%"); quotes without one have no tax. */
+export function quoteTaxRate(notes?: string | null) {
+  const pct = Number(notes?.match(/Tax:\s*([\d.]+)%/i)?.[1]);
+  return Number.isFinite(pct) ? pct / 100 : 0;
 }
 
 @Injectable()
@@ -82,25 +90,12 @@ export class QuotesService {
         },
       });
     }
+    // Yard (Texas) days; valid-until is date-only and keeps its UTC day.
     if (query.createdMin || query.createdMax) {
-      and.push({
-        createdAt: {
-          ...(query.createdMin ? { gte: new Date(query.createdMin) } : {}),
-          ...(query.createdMax
-            ? { lte: new Date(`${query.createdMax}T23:59:59.999Z`) }
-            : {}),
-        },
-      });
+      and.push(yardDayRangeWhere('createdAt', query.createdMin?.slice(0, 10) || '1900-01-01', query.createdMax?.slice(0, 10) || '2999-12-31'));
     }
     if (query.expiresMin || query.expiresMax) {
-      and.push({
-        expiresAt: {
-          ...(query.expiresMin ? { gte: new Date(query.expiresMin) } : {}),
-          ...(query.expiresMax
-            ? { lte: new Date(`${query.expiresMax}T23:59:59.999Z`) }
-            : {}),
-        },
-      });
+      and.push(yardDayRangeWhere('expiresAt', query.expiresMin?.slice(0, 10) || '1900-01-01', query.expiresMax?.slice(0, 10) || '2999-12-31'));
     }
     if (query.q?.trim()) {
       const q = query.q.trim();
@@ -120,15 +115,17 @@ export class QuotesService {
     amount: unknown;
     lineItems?: { item: string; amount: unknown; quantity: unknown; rate: unknown }[];
     terms?: string | null;
+    notes?: string | null;
   }) {
     const lines = quote.lineItems ?? [];
     const subtotal = lines.reduce((sum, line) => sum + Number(line.amount), 0);
-    const taxRate = 0.0825;
+    const taxRate = quoteTaxRate(quote.notes);
     const discountPct = 0;
     const discountAmt = subtotal * (discountPct / 100);
     const taxable = Math.max(0, subtotal - discountAmt);
     const tax = taxable * taxRate;
-    const total = Number(quote.amount) || taxable + tax;
+    // amount is the saved total before tax (imported quotes have no tax).
+    const total = Number(quote.amount) + tax;
     return {
       subtotal,
       discount: discountPct,
@@ -217,14 +214,13 @@ export class QuotesService {
     const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize);
     const where = this.where(query);
     const dir = query.direction === 'asc' ? ('asc' as const) : ('desc' as const);
-    const orderBy: Prisma.QuoteOrderByWithRelationInput =
+    // Imported quotes carry the rep's name only (ownerName); id breaks ties so pages never repeat or skip rows.
+    const orderBy: Prisma.QuoteOrderByWithRelationInput[] =
       query.sort === 'customer'
-        ? { customer: { name: dir } }
+        ? [{ customer: { name: dir } }, { id: 'asc' }]
         : query.sort === 'owner'
-          ? { owner: { lastName: dir } }
-          : (orderByFrom(query.sort, query.direction, SORT_MAP, {
-              createdAt: 'desc',
-            }) as Prisma.QuoteOrderByWithRelationInput);
+          ? [{ ownerName: { sort: dir, nulls: 'last' } }, { owner: { firstName: dir } }, { owner: { lastName: dir } }, { id: 'asc' }]
+          : (orderByFrom(query.sort, query.direction, SORT_MAP, { createdAt: 'desc' }) as Prisma.QuoteOrderByWithRelationInput[]);
     const [total, items] = await this.prisma.$transaction([
       this.prisma.quote.count({ where }),
       this.prisma.quote.findMany({
@@ -255,7 +251,10 @@ export class QuotesService {
     };
   }
 
-  async kpi() {
+  /** KPI strip for the list's current search and filters. */
+  async kpi(query: QuoteListQueryDto = {} as QuoteListQueryDto) {
+    const base = this.where(query);
+    const w = (extra: Prisma.QuoteWhereInput): Prisma.QuoteWhereInput => ({ AND: [base, extra] });
     const openStatuses = [
       CrmRecordStatus.DRAFT,
       CrmRecordStatus.SENT,
@@ -264,31 +263,27 @@ export class QuotesService {
     const [draft, sent, approved, expired, converted, openAgg] =
       await Promise.all([
         this.prisma.quote.count({
-          where: { archivedAt: null, status: CrmRecordStatus.DRAFT },
+          where: w({ status: CrmRecordStatus.DRAFT }),
         }),
         this.prisma.quote.count({
-          where: { archivedAt: null, status: CrmRecordStatus.SENT },
+          where: w({ status: CrmRecordStatus.SENT }),
         }),
         this.prisma.quote.count({
-          where: {
-            archivedAt: null,
+          where: w({
             OR: [
               { status: CrmRecordStatus.OPEN },
               { approvalStatus: QuoteApprovalStatus.APPROVED },
             ],
-          },
+          }),
         }),
         this.prisma.quote.count({
-          where: { archivedAt: null, status: CrmRecordStatus.EXPIRED },
+          where: w({ status: CrmRecordStatus.EXPIRED }),
         }),
         this.prisma.quote.count({
-          where: { archivedAt: null, status: CrmRecordStatus.WON },
+          where: w({ status: CrmRecordStatus.WON }),
         }),
         this.prisma.quote.aggregate({
-          where: {
-            archivedAt: null,
-            status: { in: openStatuses },
-          },
+          where: w({ status: { in: openStatuses } }),
           _sum: { amount: true },
           _count: true,
         }),
@@ -364,9 +359,16 @@ export class QuotesService {
     }
     const currentRevision =
       quote.versions[0]?.revision ?? quote.revision ?? 1;
+    // The company's address on the quote is its yard (client data: Andrews HQ is the only yard).
+    const yard = await this.prisma.fleetLocation.findFirst({
+      where: { type: 'YARD', archivedAt: null },
+      orderBy: { createdAt: 'asc' },
+      select: { name: true, address: true, city: true, state: true },
+    });
     return {
       data: {
         ...quote,
+        companyYard: yard,
         sourceContact: quote.contact ? null : (await this.sourceContacts([quote.quoteNumber])).get(quote.quoteNumber) ?? null,
         currentRevision,
         convertedWorkOrder: quote.workOrders[0] ?? null,
@@ -590,7 +592,7 @@ export class QuotesService {
       const authorLabel = author
         ? [author.firstName?.[0], author.lastName].filter(Boolean).join('. ') ||
           author.email
-        : '—';
+        : quote.ownerName ?? '—';
       return {
         id: v.id,
         revision: v.revision,
@@ -599,7 +601,8 @@ export class QuotesService {
         badge,
         amount: Number(v.amount),
         sentAt: v.sentAt,
-        createdAt: v.createdAt,
+        // V1 is the quote itself; imported quotes get their V1 row only when history is first opened.
+        createdAt: v.revision === 1 ? quote.createdAt : v.createdAt,
         author: authorLabel,
         isCurrent,
       };
@@ -622,6 +625,9 @@ export class QuotesService {
     rightRevision?: number,
   ) {
     const listed = await this.listVersions(id);
+    // The only stored tax is the form's "Tax: x%" note; older snapshots carry a made-up 8.25%, so recompute from it.
+    const notes = await this.prisma.quote.findUnique({ where: { id }, select: { notes: true } });
+    const taxRate = quoteTaxRate(notes?.notes);
     const versions = await this.prisma.quoteVersion.findMany({
       where: { quoteId: id },
       orderBy: { revision: 'asc' },
@@ -648,8 +654,14 @@ export class QuotesService {
       total?: number;
       lineItems?: { item: string; amount: number }[];
     };
-    const leftSnap = (left.snapshot ?? {}) as Snap;
-    const rightSnap = (right.snapshot ?? {}) as Snap;
+    const withTax = (v: typeof left): Snap => {
+      const snap = (v.snapshot ?? {}) as Snap;
+      const subtotal = snap.subtotal ?? Number(v.amount);
+      const tax = subtotal * taxRate;
+      return { ...snap, subtotal, taxRate, tax, total: Number(v.amount) + tax };
+    };
+    const leftSnap = withTax(left);
+    const rightSnap = withTax(right);
     const leftLines = new Map(
       (leftSnap.lineItems ?? []).map((l) => [l.item.toUpperCase(), l.amount]),
     );
@@ -686,7 +698,7 @@ export class QuotesService {
             : 'changed',
       },
       {
-        field: `Tax (${(((rightSnap.taxRate ?? leftSnap.taxRate ?? 0.0825) * 100).toFixed(2))}%)`,
+        field: `Tax (${+(taxRate * 100).toFixed(3)}%)`,
         left: moneyLabel(leftSnap.tax ?? 0),
         right: moneyLabel(rightSnap.tax ?? 0),
         change:
@@ -741,12 +753,12 @@ export class QuotesService {
         left: {
           revision: left.revision,
           label: `V${left.revision}`,
-          date: left.sentAt ?? left.createdAt,
+          date: left.sentAt ?? listed.data.versions.find((v) => v.revision === left.revision)?.createdAt ?? left.createdAt,
         },
         right: {
           revision: right.revision,
           label: `V${right.revision}`,
-          date: right.sentAt ?? right.createdAt,
+          date: right.sentAt ?? listed.data.versions.find((v) => v.revision === right.revision)?.createdAt ?? right.createdAt,
           isCurrent: right.revision === listed.data.currentRevision,
         },
         rows,
@@ -899,7 +911,8 @@ export class QuotesService {
         sentAt: new Date(),
         status: CrmRecordStatus.SENT,
         scheduledSendAt: null,
-        scheduledTo: null,
+        // Kept after sending: the only record of who the quote went to ("Sent To").
+        scheduledTo: to,
         scheduledSubject: null,
         scheduledMessage: null,
       },
@@ -999,21 +1012,34 @@ export class QuotesService {
     return { data: quote };
   }
 
+  /** Only drafts can be deleted: sent and imported client quotes are kept. */
   async archive(id: string) {
-    await this.ensureExists(id);
+    const found = await this.ensureExists(id);
+    if (found.status !== CrmRecordStatus.DRAFT) throw this.notDraft();
     const quote = await this.prisma.quote.update({
-      where: { id },
+      where: { id, status: CrmRecordStatus.DRAFT },
       data: { archivedAt: new Date(), status: CrmRecordStatus.ARCHIVED },
     });
     return { data: quote };
   }
 
   async bulkArchive(ids: string[]) {
+    const notDrafts = await this.prisma.quote.count({
+      where: { id: { in: ids }, status: { not: CrmRecordStatus.DRAFT } },
+    });
+    if (notDrafts) throw this.notDraft();
     const result = await this.prisma.quote.updateMany({
-      where: { id: { in: ids } },
+      where: { id: { in: ids }, status: CrmRecordStatus.DRAFT },
       data: { archivedAt: new Date(), status: CrmRecordStatus.ARCHIVED },
     });
     return { data: { updated: result.count } };
+  }
+
+  private notDraft() {
+    return new ConflictException({
+      code: 'QUOTE_NOT_DRAFT',
+      message: 'Only draft quotes can be deleted',
+    });
   }
 
   async addLineItem(id: string, dto: QuoteLineItemInputDto) {

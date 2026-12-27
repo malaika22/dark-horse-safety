@@ -14,6 +14,7 @@ import { crmApi, type CrmCustomerDetail, type CrmWorkOrder } from "@/lib/crm-api
 import { logContactChannel } from "@/lib/crm-activity-log";
 import { formatAddress, formatKpiValue } from "@/lib/crm-ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { formatYardDate, formatYardTime, yardYmd } from "@/lib/yard-time";
 import {
   CrmDetailStateGate,
   CrmEmptyTabState,
@@ -159,32 +160,32 @@ function PageMenu({
           {
             id: "add-contact",
             label: "Add Contact",
-            onSelect: () => router.push("/crm/contacts/new"),
+            onSelect: () => router.push(`/crm/contacts/new?customerId=${encodeURIComponent(customerId)}`),
           },
           {
             id: "add-loc",
             label: "Add Location",
-            onSelect: () => router.push("/crm/locations/new"),
+            onSelect: () => router.push(`/crm/locations/new?customerId=${encodeURIComponent(customerId)}`),
           },
           {
             id: "add-pr1",
             label: "Add Pricing Rule",
-            onSelect: () => router.push("/crm/pricing-rules/new"),
+            onSelect: () => router.push(`/crm/pricing-rules/new?customerId=${encodeURIComponent(customerId)}`),
           },
           {
             id: "add-req",
             label: "Add Requirement",
-            onSelect: () => router.push("/crm/requirements/new"),
+            onSelect: () => router.push(`/crm/requirements/new?customerId=${encodeURIComponent(customerId)}`),
           },
           {
             id: "add-form-rule",
             label: "Add Form Rule",
-            onSelect: () => router.push("/crm/form-rules/new"),
+            onSelect: () => router.push(`/crm/form-rules/new?customerId=${encodeURIComponent(customerId)}`),
           },
           {
             id: "add-route-rule",
             label: "Add Route Rule",
-            onSelect: () => router.push("/crm/route-rules/new"),
+            onSelect: () => router.push(`/crm/route-rules/new?customerId=${encodeURIComponent(customerId)}`),
           },
           {
             id: "log-activity",
@@ -500,7 +501,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
           industry: d.industry ?? "—",
           billingAddress: formatAddress(d.billingAddress),
           primaryContact: primary?.fullName ?? "—",
-          customerSince: d.createdAt ? d.createdAt.slice(0, 10) : "—",
+          customerSince: yardYmd(d.createdAt) || "—",
           maxClockInRadius: Boolean(d.clockInRadius),
           radiusMiles: d.clockInRadius ?? "—",
         });
@@ -761,24 +762,11 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
   }
 
   function formatDate(value?: string | null) {
-    if (!value) return "—";
-    const d = new Date(value);
-    if (Number.isNaN(d.getTime())) return value;
-    return d.toLocaleDateString("en-US", {
-      month: "short",
-      day: "2-digit",
-      year: "numeric",
-    });
+    return formatYardDate(value, { month: "short", day: "2-digit", year: "numeric" });
   }
 
   function formatClock(value?: string | null) {
-    if (!value) return "—";
-    const d = new Date(value);
-    if (Number.isNaN(d.getTime())) return "—";
-    return d.toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-    });
+    return formatYardTime(value) || "—";
   }
 
   function formatHours(start?: string | null, end?: string | null) {
@@ -1073,7 +1061,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
     title: ticket.code,
     // Job date (YYYY-MM-DD, read at noon so it doesn't shift a day); never the import date.
     subtitle: /^\d{4}-\d{2}-\d{2}$/.test(ticket.jobDateLabel ?? "")
-      ? formatDate(`${ticket.jobDateLabel}T12:00:00`)
+      ? formatDate(`${ticket.jobDateLabel}T00:00:00.000Z`)
       : ticket.jobDateLabel || "—",
     amount: formatMoney(ticket.amount ?? ticket.submittedValue),
     status: {
@@ -1616,8 +1604,8 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
                 <RowMenu items={[
                   { id: "open", label: "Open Location", onSelect: () => router.push(`/crm/locations/${loc.id}`) },
                   { id: "edit", label: "Edit Location", onSelect: () => router.push(`/crm/locations/${loc.id}/edit`) },
-                  { id: "geofence", label: "Set Geofence Radius", onSelect: () => router.push("/crm/route-rules") },
-                  { id: "workorders", label: "View Work Orders Here", onSelect: () => router.push("/operations/work-orders") },
+                  { id: "geofence", label: "Set Geofence Radius", onSelect: () => router.push(`/crm/locations/${loc.id}/edit`) },
+                  { id: "workorders", label: "View Work Orders Here", onSelect: () => router.push(`/operations/work-orders?locationId=${encodeURIComponent(loc.id)}`) },
                   {
                     id: "deactivate",
                     label: "Deactivate Location",
@@ -1703,7 +1691,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
                       {
                         id: "open",
                         label: "View Form Rules",
-                        onSelect: () => router.push("/crm/form-rules"),
+                        onSelect: () => router.push(`/crm/form-rules?customerId=${encodeURIComponent(customerId || c.id)}`),
                       },
                     ]}
                   />
@@ -1758,7 +1746,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
         <SectionPanel
           icon={<LightningIcon />}
           title="Sales Tickets"
-          meta={`${ticketRows.length} Recent`}
+          meta={countMeta(counts.salesTickets, ticketRows.length, "Tickets")}
         >
           {ticketRows.length === 0 ? (
             <CrmEmptyTabState
@@ -1798,14 +1786,71 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
                         label: "Open Sales Ticket",
                         onSelect: () => router.push(`/operations/sales-tickets/${t.id}`),
                       },
-                      {
-                        id: "edit",
-                        label: "Edit Quote",
-                        onSelect: () => router.push(`/crm/quotes/${t.id}/edit`),
-                      },
                     ]}
                   />
                 }
+              />
+            ))
+          )}
+        </SectionPanel>
+
+        <SectionPanel
+          icon={<LightningIcon />}
+          title="Quotes"
+          action={
+            <Link
+              href={`/crm/quotes?customerId=${encodeURIComponent(customerId || c.id)}`}
+              className="shrink-0 font-sans text-[12px] uppercase leading-4 text-[#71717B] hover:text-[#E4E4E7]"
+            >
+              {countMeta(counts.quotes, apiDetail?.quotes?.length ?? 0, "Quotes")} · View all
+            </Link>
+          }
+        >
+          {(apiDetail?.quotes ?? []).length === 0 ? (
+            <p className="px-4 py-2 font-sans text-[12px] uppercase text-[#71717B] sm:px-5">No quotes for this customer.</p>
+          ) : (
+            (apiDetail?.quotes ?? []).map((q) => (
+              <DetailRow
+                key={q.id}
+                title={
+                  <Link href={`/crm/quotes/${q.id}`} className="hover:underline">
+                    {q.quoteNumber}
+                    <span> · {formatDate(q.sentAt ?? q.createdAt)}</span>
+                  </Link>
+                }
+                trailing={
+                  <span className="inline-flex items-center gap-3">
+                    <span className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
+                      {formatMoney(q.amount)}
+                    </span>
+                    <DashboardBadge variant={statusVariant(q.status)} pill>
+                      {titleCaseStatus(q.status)}
+                    </DashboardBadge>
+                  </span>
+                }
+              />
+            ))
+          )}
+        </SectionPanel>
+
+        <SectionPanel
+          icon={<LightningIcon />}
+          title="Sales Activity"
+          meta={countMeta(counts.activities, apiDetail?.activities?.length ?? 0, "Activities")}
+        >
+          {(apiDetail?.activities ?? []).length === 0 ? (
+            <p className="px-4 py-2 font-sans text-[12px] uppercase text-[#71717B] sm:px-5">No sales activity for this customer.</p>
+          ) : (
+            (apiDetail?.activities ?? []).map((a) => (
+              <DetailRow
+                key={a.id}
+                title={
+                  <Link href={`/crm/sales/${a.id}`} className="hover:underline">
+                    {formatDate(a.activityAt)} · {a.type}
+                    {a.subject ? <span> · {a.subject}</span> : null}
+                  </Link>
+                }
+                trailing={a.repName || (a.rep ? [a.rep.firstName, a.rep.lastName].filter(Boolean).join(" ") : "") || "—"}
               />
             ))
           )}
@@ -1940,22 +1985,6 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
                         id: "view",
                         label: "View Work Order",
                         onSelect: () => router.push(`/operations/work-orders/${wo.id}`),
-                      },
-                      {
-                        id: "edit",
-                        label: "Edit Work Order",
-                        onSelect: () => router.push(`/operations/work-orders/${wo.id}`),
-                      },
-                      {
-                        id: "approve",
-                        label: "Approve",
-                        onSelect: () => toastSuccess(`Approve logged for ${wo.woNumber}`),
-                      },
-                      {
-                        id: "flag",
-                        label: "Flag Issue",
-                        destructive: true,
-                        onSelect: () => toastSuccess(`Flag logged for ${wo.woNumber}`),
                       },
                     ]} />
                   </td>

@@ -42,9 +42,11 @@ export class FormRulesService {
     if (query.customerId) and.push({ customerId: query.customerId });
     const status = parseCrmRecordStatus(query.status);
     if (status) and.push({ status });
-    if (query.formTemplate)
-      and.push({ formTemplate: containsCi(query.formTemplate) });
-    if (query.jobType) and.push({ jobType: containsCi(query.jobType) });
+    // Filters pick one value from a list, so match it exactly ("JSA" must not also match "JSA - NEW").
+    if (query.formTemplate?.trim())
+      and.push({ formTemplate: { equals: query.formTemplate.trim(), mode: 'insensitive' } });
+    if (query.jobType?.trim())
+      and.push({ jobType: { equals: query.jobType.trim(), mode: 'insensitive' } });
     if (query.hardGate !== undefined) and.push({ hardGate: query.hardGate });
     if (query.blocksToggle !== undefined) and.push({ blocksToggle: query.blocksToggle });
     if (query.q?.trim()) {
@@ -64,12 +66,12 @@ export class FormRulesService {
   private listOrderBy(
     sort?: string,
     direction?: 'asc' | 'desc',
-  ): Prisma.FormRuleOrderByWithRelationInput {
+  ): Prisma.FormRuleOrderByWithRelationInput[] {
     const dir = direction === 'asc' ? 'asc' : 'desc';
-    if (sort === 'customer') return { customer: { name: dir } };
+    if (sort === 'customer') return [{ customer: { name: dir } }, { id: 'asc' }];
     return orderByFrom(sort, direction, SORT_MAP, {
       createdAt: 'desc',
-    }) as Prisma.FormRuleOrderByWithRelationInput;
+    }) as Prisma.FormRuleOrderByWithRelationInput[];
   }
 
   async list(query: FormRuleListQueryDto) {
@@ -94,21 +96,21 @@ export class FormRulesService {
   }
 
   async kpi() {
-    const [active, pricedGroups, customerTotal, hardGate] = await Promise.all([
+    // Both customer counts skip archived customers, so a rule on an archived customer changes neither.
+    const [active, customersConfigured, missing, hardGate] = await Promise.all([
       this.prisma.formRule.count({
         where: { archivedAt: null, status: CrmRecordStatus.ACTIVE },
       }),
-      this.prisma.formRule.groupBy({
-        by: ['customerId'],
-        where: { archivedAt: null },
+      this.prisma.customer.count({
+        where: { archivedAt: null, formRules: { some: { archivedAt: null } } },
       }),
-      this.prisma.customer.count({ where: { archivedAt: null } }),
+      this.prisma.customer.count({
+        where: { archivedAt: null, formRules: { none: { archivedAt: null } } },
+      }),
       this.prisma.formRule.count({
         where: { archivedAt: null, hardGate: true },
       }),
     ]);
-    const customersConfigured = pricedGroups.length;
-    const missing = Math.max(0, customerTotal - customersConfigured);
     return {
       data: {
         active,
@@ -119,197 +121,26 @@ export class FormRulesService {
     };
   }
 
+  /**
+   * Customers with no form rule (coverage gaps). "Currently blocked" and "most-missed forms" were removed: nothing
+   * records which required form a job is missing, so those numbers could only be guessed.
+   */
   async insights() {
-    const hardGateRules = await this.prisma.formRule.findMany({
-      where: { archivedAt: null, hardGate: true },
-      select: {
-        id: true,
-        formTemplate: true,
-        customerId: true,
-        customer: { select: { name: true } },
-      },
-      take: 20,
-    });
-
-    const hardCustomerIds = Array.from(
-      new Set(hardGateRules.map((r) => r.customerId)),
-    );
-
-    const [workOrders, contacts, woCounts, customers] = await Promise.all([
-      hardCustomerIds.length
-        ? this.prisma.workOrder.findMany({
-            where: {
-              customerId: { in: hardCustomerIds },
-              archivedAt: null,
-              status: { not: CrmRecordStatus.ARCHIVED },
-            },
-            orderBy: { createdAt: 'desc' },
-            take: 8,
-            select: {
-              id: true,
-              code: true,
-              customerId: true,
-              customer: { select: { name: true } },
-            },
-          })
-        : Promise.resolve([]),
-      hardCustomerIds.length
-        ? this.prisma.contact.findMany({
-            where: {
-              archivedAt: null,
-              OR: [
-                { primaryCustomerId: { in: hardCustomerIds } },
-                {
-                  customers: { some: { customerId: { in: hardCustomerIds } } },
-                },
-              ],
-            },
-            orderBy: { fullName: 'asc' },
-            take: 8,
-            select: {
-              id: true,
-              fullName: true,
-              primaryCustomerId: true,
-              customers: {
-                where: { customerId: { in: hardCustomerIds } },
-                select: { customerId: true },
-                take: 1,
-              },
-            },
-          })
-        : Promise.resolve([]),
-      hardCustomerIds.length
-        ? this.prisma.workOrder.groupBy({
-            by: ['customerId'],
-            where: {
-              customerId: { in: hardCustomerIds },
-              archivedAt: null,
-              status: { not: CrmRecordStatus.ARCHIVED },
-            },
-            _count: { _all: true },
-          })
-        : Promise.resolve([]),
+    const where: Prisma.CustomerWhereInput = {
+      archivedAt: null,
+      formRules: { none: { archivedAt: null } },
+    };
+    const [coverageGapTotal, coverageGaps] = await Promise.all([
+      this.prisma.customer.count({ where }),
       this.prisma.customer.findMany({
-        where: { archivedAt: null },
-        select: {
-          id: true,
-          name: true,
-          formRules: { where: { archivedAt: null }, select: { id: true }, take: 1 },
-        },
-        orderBy: { name: 'asc' },
+        where,
+        select: { id: true, name: true },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        take: 8,
       }),
     ]);
-
-    const formByCustomer = new Map<string, string>();
-    for (const r of hardGateRules) {
-      const current = formByCustomer.get(r.customerId);
-      if (
-        !current ||
-        /h2s|cert/i.test(r.formTemplate) ||
-        current.length < r.formTemplate.length
-      ) {
-        formByCustomer.set(r.customerId, r.formTemplate);
-      }
-    }
-
-    const blockedItems: {
-      id: string;
-      label: string;
-      reason: string;
-    }[] = [];
-
-    for (const wo of workOrders.slice(0, 4)) {
-      blockedItems.push({
-        id: wo.id,
-        label: `${wo.code} · ${this.shortCustomer(wo.customer?.name)}`,
-        reason: this.shortForm(formByCustomer.get(wo.customerId)),
-      });
-    }
-
-    for (const c of contacts) {
-      if (blockedItems.length >= 6) break;
-      const customerId =
-        c.customers[0]?.customerId ?? c.primaryCustomerId ?? '';
-      const reason = formByCustomer.get(customerId);
-      if (!reason) continue;
-      blockedItems.push({
-        id: c.id,
-        label: this.shortPerson(c.fullName),
-        reason: this.shortForm(reason),
-      });
-    }
-
-    const jobsBlocked = workOrders.length;
-    const techsBlocked = contacts.length;
-    const blockedTotal = jobsBlocked + techsBlocked;
-
-    const openByCustomer = new Map<string, number>();
-    for (const row of woCounts) {
-      openByCustomer.set(row.customerId, row._count._all);
-    }
-    const missCounts = new Map<
-      string,
-      { form: string; customer: string; count: number }
-    >();
-    for (const rule of hardGateRules) {
-      const key = rule.formTemplate.toUpperCase();
-      const openJobs = openByCustomer.get(rule.customerId) ?? 0;
-      if (openJobs <= 0) continue;
-      const existing = missCounts.get(key);
-      if (!existing || openJobs > existing.count) {
-        missCounts.set(key, {
-          form: key,
-          customer: rule.customer?.name ?? '—',
-          count: openJobs,
-        });
-      }
-    }
-    const mostMissed = Array.from(missCounts.values())
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 4)
-      .map((m) => ({
-        id: m.form,
-        form: m.form,
-        detail: `${m.count} · ${this.shortCustomer(m.customer)}`,
-      }));
-
-    const uncovered = customers.filter((c) => c.formRules.length === 0);
-    const coverageGaps = uncovered.slice(0, 8).map((c) => ({ id: c.id, name: c.name }));
-
-    return {
-      data: {
-        currentlyBlocked: {
-          total: blockedTotal || blockedItems.length,
-          jobs: jobsBlocked,
-          technicians: techsBlocked,
-          items: blockedItems,
-        },
-        mostMissed,
-        coverageGaps,
-        // coverageGaps lists the first 8; this is the real number.
-        coverageGapTotal: uncovered.length,
-      },
-    };
-  }
-
-  private shortCustomer(name?: string | null) {
-    if (!name?.trim()) return 'CUSTOMER';
-    const parts = name.trim().split(/\s+/);
-    if (parts.length <= 2) return name.toUpperCase();
-    return `${parts[0]} ${parts[1]}`.toUpperCase();
-  }
-
-  private shortPerson(fullName: string) {
-    const parts = fullName.trim().split(/\s+/).filter(Boolean);
-    if (parts.length >= 2) {
-      return `${parts[0].charAt(0)}. ${parts[parts.length - 1]}`.toUpperCase();
-    }
-    return fullName.toUpperCase();
-  }
-
-  private shortForm(form?: string | null) {
-    if (!form?.trim()) return 'FORM';
-    return form.trim().toUpperCase().slice(0, 18);
+    // coverageGaps lists the first 8; coverageGapTotal is the real number.
+    return { data: { coverageGaps, coverageGapTotal } };
   }
 
   async getById(id: string) {
@@ -607,7 +438,7 @@ export class FormRulesService {
       : this.where(query);
     const rows = await this.prisma.formRule.findMany({
       where,
-      orderBy: { formTemplate: 'asc' },
+      orderBy: this.listOrderBy(query.sort, query.direction),
       take: 5000,
       include: {
         customer: { select: { id: true, name: true, code: true } },
@@ -631,6 +462,7 @@ export class FormRulesService {
       },
       { key: 'jobType', header: 'Job Type', value: (r: Row) => r.jobType },
       { key: 'status', header: 'Status', value: (r: Row) => r.status },
+      { key: 'trigger', header: 'Trigger', value: (r: Row) => r.trigger },
       {
         key: 'required',
         header: 'Required',
@@ -643,7 +475,7 @@ export class FormRulesService {
       },
       {
         key: 'blocksToggle',
-        header: 'Blocks Toggle',
+        header: 'Blocks Payroll',
         value: (r: Row) => (r.blocksToggle ? 'Yes' : 'No'),
       },
       {
@@ -652,6 +484,11 @@ export class FormRulesService {
         value: (r: Row) => r.appliesTo,
       },
       { key: 'due', header: 'Due', value: (r: Row) => r.due },
+      {
+        key: 'version',
+        header: 'Version',
+        value: (r: Row) => (r.versionMode === 'PINNED' ? r.version : 'Latest'),
+      },
       {
         key: 'owner',
         header: 'Owner',
@@ -670,71 +507,6 @@ export class FormRulesService {
       columns,
       query.format ?? 'csv',
     );
-  }
-
-  async history(id: string) {
-    const rule = await this.prisma.formRule.findUnique({ where: { id } });
-    if (!rule) {
-      throw new NotFoundException({
-        code: 'NOT_FOUND',
-        message: 'Form rule not found',
-      });
-    }
-    const events: { id: string; at: string; label: string; detail: string }[] =
-      [
-        {
-          id: `${id}-created`,
-          at: rule.createdAt.toISOString(),
-          label: 'Created',
-          detail: `Rule ${rule.code} · template ${rule.formTemplate}`,
-        },
-        {
-          id: `${id}-status`,
-          at: rule.updatedAt.toISOString(),
-          label: 'Status',
-          detail: rule.status,
-        },
-        {
-          id: `${id}-template`,
-          at: rule.updatedAt.toISOString(),
-          label: 'Form Template',
-          detail: rule.formTemplate,
-        },
-      ];
-    if (rule.jobType) {
-      events.push({
-        id: `${id}-job-type`,
-        at: rule.updatedAt.toISOString(),
-        label: 'Job Type',
-        detail: rule.jobType,
-      });
-    }
-    if (rule.hardGate) {
-      events.push({
-        id: `${id}-hard-gate`,
-        at: rule.updatedAt.toISOString(),
-        label: 'Hard Gate',
-        detail: 'Hard gate enabled',
-      });
-    }
-    if (rule.appliesFrom) {
-      events.push({
-        id: `${id}-applies-from`,
-        at: rule.appliesFrom.toISOString(),
-        label: 'Applies From',
-        detail: rule.appliesFrom.toISOString().slice(0, 10),
-      });
-    }
-    if (rule.updatedAt.getTime() !== rule.createdAt.getTime()) {
-      events.push({
-        id: `${id}-updated`,
-        at: rule.updatedAt.toISOString(),
-        label: 'Updated',
-        detail: `Last modified ${rule.updatedAt.toISOString()}`,
-      });
-    }
-    events.sort((a, b) => b.at.localeCompare(a.at));
-    return { data: { events } };
   }
 
   async test(id: string, jobType: string) {

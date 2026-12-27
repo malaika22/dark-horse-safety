@@ -232,4 +232,10 @@ export class RouteRuleDefaultsQueryDto {
   @IsOptional()
   @IsUUID()
   originLocationId?: string;
+
+  /** A DHS yard (FleetLocation, e.g. Andrews HQ) as the travel origin. */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  originYardId?: string;
 }

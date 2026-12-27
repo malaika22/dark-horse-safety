@@ -145,8 +145,8 @@ export class SettingsController {
 
   @Put('calendar')
   @ApiOperation({ summary: 'Save CRM connected calendar settings' })
-  saveCalendar(@Body() dto: CalendarSettingsDto) {
-    return this.settings.saveCalendarSettings(dto);
+  saveCalendar(@Body() dto: CalendarSettingsDto, @CurrentUser() user: AuthUser) {
+    return this.settings.saveCalendarSettings(dto, user);
   }
 
   @Get('time-categories')

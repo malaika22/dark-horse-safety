@@ -22,6 +22,11 @@ describe('customer rep filter', () => {
     });
     expect(where({ assignedRepId: 'unassigned' })).toContainEqual({ assignedRepId: null, accountOwnerName: null });
   });
+
+  it('"Req. forms" filters on form rules, not customer requirements', () => {
+    const where = (service({}) as unknown as { where(q: object): { AND: unknown[] } }).where({ hasFormRules: 'yes' }).AND;
+    expect(where).toContainEqual({ formRules: { some: { archivedAt: null } } });
+  });
 });
 
 describe('customer detail', () => {

@@ -14,6 +14,7 @@ import {
   parsePage,
 } from '../../common/utils/pagination.util';
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
+import { yardDayRangeWhere } from '../../common/utils/yard-time.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   ContactListQueryDto,
@@ -37,12 +38,20 @@ export class ContactsService {
     private readonly exportService: ExportService,
   ) {}
 
-  private where(query: ContactListQueryDto): Prisma.ContactWhereInput {
+  private async where(query: ContactListQueryDto): Promise<Prisma.ContactWhereInput> {
     const and: Prisma.ContactWhereInput[] = [];
     if (!query.includeArchived) and.push({ archivedAt: null });
     const status = parseCrmRecordStatus(query.status);
     if (status) and.push({ status });
-    if (query.assignedRepId === 'unassigned') and.push({ assignedRepId: null });
+    // Unassigned: no rep on the contact and none (user or name-only owner) on its customer.
+    if (query.assignedRepId === 'unassigned')
+      and.push({
+        assignedRepId: null,
+        OR: [
+          { primaryCustomerId: null },
+          { primaryCustomer: { assignedRepId: null, OR: [{ accountOwnerName: null }, { accountOwnerName: '' }] } },
+        ],
+      });
     // A user id, or a name-only rep (handoff v8.7): contacts of the accounts that rep owns.
     else if (query.assignedRepId)
       and.push({ OR: [{ assignedRepId: query.assignedRepId }, { assignedRepId: null, primaryCustomer: accountOwnerWhere(query.assignedRepId) }] });
@@ -58,16 +67,15 @@ export class ContactsService {
       ],
     };
     if (query.hasPhone) and.push(query.hasPhone === 'true' ? { NOT: noPhone } : noPhone);
-    if (query.lastActivityFrom || query.lastActivityTo) {
-      const range: Prisma.DateTimeNullableFilter = {};
-      if (query.lastActivityFrom) range.gte = new Date(`${query.lastActivityFrom}T00:00:00`);
-      if (query.lastActivityTo) range.lte = new Date(`${query.lastActivityTo}T23:59:59.999`);
-      // "Up to <date>" with no start also means never active ("No activity 90 days").
-      and.push(
-        query.lastActivityFrom
-          ? { lastActivityAt: range }
-          : { OR: [{ lastActivityAt: range }, { lastActivityAt: null }] },
-      );
+    // Last activity = the newest linked activity (nothing stamps Contact.lastActivityAt), on yard days.
+    // "Up to <date>" with no start also means never active ("No activity 90 days").
+    const from = query.lastActivityFrom?.slice(0, 10);
+    const to = query.lastActivityTo?.slice(0, 10);
+    const NO_END = '2999-12-31';
+    if (from) and.push({ activities: { some: { archivedAt: null, ...yardDayRangeWhere('activityAt', from, to ?? NO_END) } } });
+    if (to) {
+      const dayAfter = new Date(Date.parse(`${to}T12:00:00Z`) + 864e5).toISOString().slice(0, 10);
+      and.push({ activities: { none: { archivedAt: null, ...yardDayRangeWhere('activityAt', dayAfter, NO_END) } } });
     }
     if (query.customerId) {
       and.push({
@@ -79,6 +87,15 @@ export class ContactsService {
     }
     if (query.q?.trim()) {
       const q = query.q.trim();
+      // Phones are stored as typed ("4325630205", "(432) 563-0205") but shown formatted: match on digits only.
+      const digits = /^[\d\s().+-]+$/.test(q) ? q.replace(/\D/g, '') : '';
+      const phoneIds =
+        digits.length >= 3
+          ? await this.prisma.$queryRaw<{ id: string }[]>`
+              SELECT id FROM "Contact"
+              WHERE regexp_replace(coalesce(mobile, ''), '[^0-9]', '', 'g') LIKE ${`%${digits}%`}
+                 OR regexp_replace(coalesce("officePhone", ''), '[^0-9]', '', 'g') LIKE ${`%${digits}%`}`
+          : [];
       and.push({
         OR: [
           { fullName: containsCi(q) },
@@ -86,6 +103,7 @@ export class ContactsService {
           { mobile: containsCi(q) },
           { officePhone: containsCi(q) },
           { code: containsCi(q) },
+          ...(phoneIds.length ? [{ id: { in: phoneIds.map((c) => c.id) } }] : []),
         ],
       });
     }
@@ -94,7 +112,7 @@ export class ContactsService {
 
   async list(query: ContactListQueryDto) {
     const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize);
-    const where = this.where(query);
+    const where = await this.where(query);
     const [total, items] = await this.prisma.$transaction([
       this.prisma.contact.count({ where }),
       this.prisma.contact.findMany({
@@ -102,10 +120,7 @@ export class ContactsService {
         skip,
         take,
         // The id tie-break keeps pages stable: the handoff load gave most contacts the same createdAt.
-        orderBy: [
-          orderByFrom(query.sort, query.direction, SORT_MAP, { createdAt: 'desc' }),
-          { id: 'asc' },
-        ],
+        orderBy: orderByFrom(query.sort, query.direction, SORT_MAP, { createdAt: 'desc' }),
         include: {
           assignedRep: {
             select: { id: true, firstName: true, lastName: true, email: true },
@@ -244,18 +259,15 @@ export class ContactsService {
     if (query.type && query.type !== 'ALL') {
       and.push({ type: query.type as never });
     }
-    if (query.from || query.to) {
-      const activityAt: Prisma.DateTimeFilter = {};
-      if (query.from) {
-        const from = new Date(`${query.from}T00:00:00`);
-        if (!Number.isNaN(from.getTime())) activityAt.gte = from;
-      }
-      if (query.to) {
-        const to = new Date(`${query.to}T23:59:59.999`);
-        if (!Number.isNaN(to.getTime())) activityAt.lte = to;
-      }
-      if (Object.keys(activityAt).length > 0) and.push({ activityAt });
-    }
+    const ymd = /^\d{4}-\d{2}-\d{2}/;
+    if ((query.from && ymd.test(query.from)) || (query.to && ymd.test(query.to)))
+      and.push(
+        yardDayRangeWhere(
+          'activityAt',
+          ymd.test(query.from ?? '') ? query.from!.slice(0, 10) : '1900-01-01',
+          ymd.test(query.to ?? '') ? query.to!.slice(0, 10) : '2999-12-31',
+        ),
+      );
     const take = Math.min(Math.max(query.pageSize ?? 100, 1), 200);
     const items = await this.prisma.salesActivity.findMany({
       where: { AND: and },
@@ -369,7 +381,6 @@ export class ContactsService {
         mobile: dto.mobile,
         officePhone: dto.officePhone,
         preferredMethod: dto.preferredMethod,
-        isPrimary: dto.isPrimary ?? false,
         notes: dto.notes,
         linkedFromScan: dto.linkedFromScan,
         photoUrl: dto.photoUrl,
@@ -387,23 +398,59 @@ export class ContactsService {
               customers: {
                 create: links.map((l) => ({
                   customerId: l.customerId,
-                  isPrimary: Boolean(l.isPrimary),
                   roleAtCustomer: l.roleAtCustomer?.trim() || null,
                 })),
               },
             }
           : {}),
       },
+    });
+    await this.syncPrimary(contact.id, primaryCustomerId ?? null, dto.isPrimary ?? false);
+    return { data: await this.withCustomers(contact.id) };
+  }
+
+  /**
+   * Contact.isPrimary = "the primary contact of its main customer", and that customer's link carries the same flag
+   * (other links false). A customer keeps one primary contact: making this one primary demotes the old one.
+   */
+  private async syncPrimary(id: string, customerId: string | null, isPrimary: boolean) {
+    const primary = isPrimary && Boolean(customerId);
+    await this.prisma.$transaction([
+      this.prisma.contactCustomer.updateMany({ where: { contactId: id }, data: { isPrimary: false } }),
+      ...(primary
+        ? [
+            this.prisma.contactCustomer.updateMany({ where: { customerId: customerId! }, data: { isPrimary: false } }),
+            this.prisma.contact.updateMany({
+              where: { primaryCustomerId: customerId, isPrimary: true, id: { not: id } },
+              data: { isPrimary: false },
+            }),
+            this.prisma.contactCustomer.upsert({
+              where: { contactId_customerId: { contactId: id, customerId: customerId! } },
+              create: { contactId: id, customerId: customerId!, isPrimary: true },
+              update: { isPrimary: true },
+            }),
+          ]
+        : []),
+      this.prisma.contact.update({ where: { id }, data: { isPrimary: primary } }),
+    ]);
+  }
+
+  private withCustomers(id: string) {
+    return this.prisma.contact.findUniqueOrThrow({
+      where: { id },
       include: {
         primaryCustomer: { select: { id: true, name: true, code: true } },
         customers: { include: { customer: { select: { id: true, name: true, code: true } } } },
       },
     });
-    return { data: contact };
   }
 
   async update(id: string, dto: UpdateContactDto) {
-    await this.ensureExists(id);
+    const existing = await this.prisma.contact.findUnique({
+      where: { id },
+      select: { isPrimary: true, primaryCustomerId: true },
+    });
+    if (!existing) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Contact not found' });
     const links =
       dto.customerLinks !== undefined || dto.customerIds !== undefined
         ? this.resolveCustomerLinks(dto)
@@ -424,7 +471,6 @@ export class ContactsService {
           data: links.map((l) => ({
             contactId: id,
             customerId: l.customerId,
-            isPrimary: Boolean(l.isPrimary),
             roleAtCustomer: l.roleAtCustomer?.trim() || null,
           })),
         });
@@ -444,7 +490,6 @@ export class ContactsService {
         ...(dto.preferredMethod !== undefined
           ? { preferredMethod: dto.preferredMethod }
           : {}),
-        ...(dto.isPrimary !== undefined ? { isPrimary: dto.isPrimary } : {}),
         ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
         ...(dto.linkedFromScan !== undefined
           ? { linkedFromScan: dto.linkedFromScan }
@@ -472,14 +517,11 @@ export class ContactsService {
             }
           : {}),
       },
-      include: {
-        primaryCustomer: { select: { id: true, name: true, code: true } },
-        customers: {
-          include: { customer: { select: { id: true, name: true, code: true } } },
-        },
-      },
     });
-    return { data: contact };
+    // An edit keeps the primary flag unless it says otherwise; a new main customer does not inherit it.
+    const keepsCustomer = (contact.primaryCustomerId ?? null) === (existing.primaryCustomerId ?? null);
+    await this.syncPrimary(id, contact.primaryCustomerId, dto.isPrimary ?? (existing.isPrimary && keepsCustomer));
+    return { data: await this.withCustomers(id) };
   }
 
   private resolveCustomerLinks(dto: {
@@ -498,9 +540,6 @@ export class ContactsService {
         seen.add(l.customerId);
         return true;
       });
-      if (!links.some((l) => l.isPrimary) && links[0]) {
-        links[0] = { ...links[0], isPrimary: true };
-      }
       return links;
     }
     const ids = [
@@ -574,7 +613,7 @@ export class ContactsService {
     const ids = this.exportService.parseIds(query.ids);
     const where: Prisma.ContactWhereInput = ids?.length
       ? { id: { in: ids } }
-      : this.where(query);
+      : await this.where(query);
     const found = await this.prisma.contact.findMany({
       where,
       orderBy: { fullName: 'asc' },

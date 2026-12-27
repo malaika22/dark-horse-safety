@@ -27,7 +27,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   { path: "/crm/contacts/new", breadcrumb: "Accounts / Contacts / Add Contact", pageTitle: null },
   {
     path: "/crm/requirements/new",
-    breadcrumb: "Configuration / Customer Requirements / Add Requirement",
+    breadcrumb: "CRM / Customer / Customer Requests / Add Requirement",
     pageTitle: null,
   },
   {
@@ -37,12 +37,12 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   {
     path: "/crm/form-rules/new",
-    breadcrumb: "Configuration / Form Rules / Add Form Rule",
+    breadcrumb: "CRM / Customer / Req. Form Rules / Add Form Rule",
     pageTitle: null,
   },
   {
     path: "/crm/route-rules/new",
-    breadcrumb: "Configuration / Route / GPS Rules / Add Route Rule",
+    breadcrumb: "CRM / Customer / Route / Ops Rules / Add Route Rule",
     pageTitle: null,
   },
   {
@@ -54,7 +54,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   { path: "/crm/contacts", breadcrumb: "Accounts / Contacts", pageTitle: "Contacts" },
   {
     path: "/crm/requirements",
-    breadcrumb: "Configuration / Customer Requests",
+    breadcrumb: "CRM / Customer / Customer Requests",
     pageTitle: "Customer Requests",
   },
   {
@@ -64,13 +64,13 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   {
     path: "/crm/form-rules",
-    breadcrumb: "Configuration / Form Rules",
-    pageTitle: "Form Rules",
+    breadcrumb: "CRM / Customer / Req. Form Rules",
+    pageTitle: "Req. Form Rules",
   },
   {
     path: "/crm/route-rules",
-    breadcrumb: "Configuration / Route / GPS Rules",
-    pageTitle: "Route / GPS Rules",
+    breadcrumb: "CRM / Customer / Route / Ops Rules",
+    pageTitle: "Route / Ops Rules",
   },
   {
     path: "/crm/netsuite-customer-mapping",
@@ -79,7 +79,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   {
     path: "/crm/netsuite-item-mapping",
-    breadcrumb: "Configuration / NetSuite Item Mapping",
+    breadcrumb: "CRM / Customer / NetSuite Item Mapping",
     pageTitle: "NetSuite Item Mapping",
   },
   {
@@ -92,8 +92,8 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     breadcrumb: "Accounts / Locations / Wells",
     pageTitle: "Customer Sites",
   },
-  { path: "/crm/eod-reports", breadcrumb: "Sales / EOD Reports", pageTitle: "EOD Reports" },
-  { path: "/crm/accountability", breadcrumb: "Sales / Accountability", pageTitle: "Accountability" },
+  { path: "/crm/eod-reports", breadcrumb: "CRM / Customer / EOD Reports", pageTitle: "EOD Reports" },
+  { path: "/crm/accountability", breadcrumb: "CRM / Customer / Accountability", pageTitle: "Accountability" },
   {
     path: "/crm/quotes/new",
     breadcrumb: "Sales / Quotes / Create Quote",
@@ -102,7 +102,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   { path: "/crm/quotes", breadcrumb: "Sales / Quotes", pageTitle: "Quotes" },
   {
     path: "/crm/sales/new",
-    breadcrumb: "Accounts / Customers / Log Activity",
+    breadcrumb: "Sales / Sales Activity / Log Activity",
     pageTitle: null,
   },
   { path: "/crm/sales", breadcrumb: "Sales / Sales Activity", pageTitle: "Sales Activity" },
@@ -112,11 +112,16 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     pageTitle: "Sales Calendar",
   },
   {
+    path: "/crm/calendar-settings",
+    breadcrumb: "Sales / Connected Calendar",
+    pageTitle: "Connected Calendar",
+  },
+  {
     path: "/crm/sales-summary",
     breadcrumb: "Sales / Manager Sales Summary",
     pageTitle: "Manager Sales Summary",
   },
-  { path: "/crm", breadcrumb: "CRM / Customer / Dashboard", pageTitle: null },
+  { path: "/crm", breadcrumb: "CRM / Dashboard", pageTitle: null },
   {
     path: "/crm/rep-dashboard",
     breadcrumb: "Sales / My Dashboard",
@@ -433,16 +438,16 @@ function headerMetaForPath(pathname: string): HeaderMeta {
   }
   if (/^\/crm\/requirements\/[^/]+\/edit$/.test(pathname)) {
     return {
-      breadcrumb: "Configuration / Customer Requirements / Edit Requirement",
+      breadcrumb: "CRM / Customer / Customer Requests / Edit Requirement",
       pageTitle: null,
     };
   }
   if (/^\/crm\/form-rules\/[^/]+\/edit$/.test(pathname)) {
-    return { breadcrumb: "Configuration / Form Rules / Edit Form Rule", pageTitle: null };
+    return { breadcrumb: "CRM / Customer / Req. Form Rules / Edit Form Rule", pageTitle: null };
   }
   if (/^\/crm\/route-rules\/[^/]+\/edit$/.test(pathname)) {
     return {
-      breadcrumb: "Configuration / Route / GPS Rules / Edit Route Rule",
+      breadcrumb: "CRM / Customer / Route / Ops Rules / Edit Route Rule",
       pageTitle: null,
     };
   }
@@ -487,12 +492,12 @@ function headerMetaForPath(pathname: string): HeaderMeta {
     return { breadcrumb: "Accounts / Customers / Detail", pageTitle: null };
   }
   if (/^\/crm\/eod-reports\/[^/]+$/.test(pathname)) {
-    return { breadcrumb: "Sales / EOD Reports / Detail", pageTitle: null };
+    return { breadcrumb: "CRM / Customer / EOD Reports / Detail", pageTitle: null };
   }
   if (/^\/crm\/quotes\/[^/]+\/preview$/.test(pathname)) {
     return { breadcrumb: "Sales / Quotes / Preview", pageTitle: null };
   }
-  if (/^\/crm\/quotes\/[^/]+$/.test(pathname)) {
+  if (/^\/crm\/quotes\/[^/]+$/.test(pathname) && pathname !== "/crm/quotes/new") {
     return { breadcrumb: "Sales / Quotes / Detail", pageTitle: null };
   }
   if (/^\/crm\/sales\/[^/]+$/.test(pathname) && pathname !== "/crm/sales/new") {

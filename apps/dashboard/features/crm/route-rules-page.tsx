@@ -41,7 +41,7 @@ import {
   type RouteRuleActions,
   type RouteViewMode,
 } from "./route-rules-gps-panels";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 
 type RouteFilters = {
   customer: string;
@@ -67,6 +67,19 @@ const DEFAULT_FILTERS: RouteFilters = {
   geofenceFrom: "",
   geofenceTo: "",
   routeAssigned: false,
+};
+
+// View, sort and applied filters live in the URL so refresh, Back and Cancel from the form keep them.
+const URL_DEFAULTS = {
+  sort: "site",
+  dir: "asc",
+  view: "split",
+  customer: "",
+  site: "",
+  gps: "",
+  radiusFrom: "",
+  radiusTo: "",
+  override: "",
 };
 
 const DEFAULT_FLAG_FILTERS: GpsFlagsFilters = {
@@ -210,6 +223,7 @@ function FilterToggleRow({
         type="button"
         role="switch"
         aria-checked={checked}
+        aria-label={label}
         onClick={() => onChange(!checked)}
         className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
           checked ? "bg-[#E4E4E7]" : "bg-[#27272A]"
@@ -389,7 +403,7 @@ function RouteRulesFiltersDrawer({
         onToChange={(v) => patch({ geofenceTo: v })}
       />
       <FilterToggleRow
-        label="Route Assigned?"
+        label="Has Site Override?"
         checked={value.routeAssigned}
         onChange={(v) => patch({ routeAssigned: v })}
       />
@@ -582,16 +596,40 @@ export function RouteRulesPage() {
   const router = useRouter();
   const { askConfirm, dialogs } = useCrmDialogs();
   const [query, setQuery] = useUrlSearch();
-  const [sortField, setSortField] = React.useState("site");
-  const [sortDirection, setSortDirection] =
-    React.useState<DashboardSortDirection>("asc");
-  const [viewMode, setViewMode] = React.useState<RouteViewMode>("split");
+  const [urlState, setUrlState] = useUrlParams(URL_DEFAULTS);
+  const sortField = urlState.sort;
+  const sortDirection: DashboardSortDirection = urlState.dir === "desc" ? "desc" : "asc";
+  const viewMode: RouteViewMode =
+    urlState.view === "list" || urlState.view === "map" ? urlState.view : "split";
+  const setSortField = (sort: string) => setUrlState({ sort });
+  const setSortDirection = (dir: DashboardSortDirection) => setUrlState({ dir });
+  const setViewMode = (view: RouteViewMode) => setUrlState({ view });
+  const appliedFilters = React.useMemo<RouteFilters>(
+    () => ({
+      customer: urlState.customer,
+      site: urlState.site,
+      gpsRequired: urlState.gps === "1",
+      geofenceFrom: urlState.radiusFrom,
+      geofenceTo: urlState.radiusTo,
+      routeAssigned: urlState.override === "1",
+    }),
+    [urlState.customer, urlState.site, urlState.gps, urlState.radiusFrom, urlState.radiusTo, urlState.override],
+  );
+  const filtersApplied = Boolean(
+    urlState.customer || urlState.site || urlState.gps || urlState.radiusFrom || urlState.radiusTo || urlState.override,
+  );
+  const setAppliedFilters = (f: RouteFilters) =>
+    setUrlState({
+      customer: f.customer,
+      site: f.site,
+      gps: f.gpsRequired ? "1" : "",
+      radiusFrom: f.geofenceFrom,
+      radiusTo: f.geofenceTo,
+      override: f.routeAssigned ? "1" : "",
+    });
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [draftFilters, setDraftFilters] =
     React.useState<RouteFilters>(DEFAULT_FILTERS);
-  const [appliedFilters, setAppliedFilters] =
-    React.useState<RouteFilters>(DEFAULT_FILTERS);
-  const [filtersApplied, setFiltersApplied] = React.useState(false);
   const [flagFiltersOpen, setFlagFiltersOpen] = React.useState(false);
   const [draftFlagFilters, setDraftFlagFilters] =
     React.useState<GpsFlagsFilters>(DEFAULT_FLAG_FILTERS);
@@ -662,11 +700,11 @@ export function RouteRulesPage() {
     });
     const metas = [
       "Customer or site level",
-      "Nobody configured",
+      "No customer or site rule",
       kpi.flagsTopSite
         ? `Most from ${String(kpi.flagsTopSite)}`
-        : "This cycle",
-      "Needs setup",
+        : "Last 30 days",
+      "Missing GPS",
     ];
     return cells.map((cell, i) => ({ ...cell, meta: metas[i] }));
   }, [overview]);
@@ -917,12 +955,6 @@ export function RouteRulesPage() {
       const nextFilters = { ...DEFAULT_FILTERS, ...p.filters };
       setAppliedFilters(nextFilters);
       setDraftFilters(nextFilters);
-      setFiltersApplied(
-        p.filtersApplied ??
-          Object.values(nextFilters).some((v) =>
-            typeof v === "boolean" ? v : Boolean(v),
-          ),
-      );
     }
     if (p.flagFilters) {
       const next = { ...DEFAULT_FLAG_FILTERS, ...p.flagFilters };
@@ -943,13 +975,21 @@ export function RouteRulesPage() {
     }
   }
 
+  // The rule rows on screen are filtered here (customer, site, GPS, radius, override), so export exactly those ids.
+  function exportParams() {
+    const ids = [...customerDefaults, ...siteOverrides].map((r) => r.id);
+    if (!ids.length) {
+      toastApiError(new Error("No route rules in the current view to export"));
+      return null;
+    }
+    return { ids: ids.join(",") };
+  }
+
   async function handleExport() {
+    const params = exportParams();
+    if (!params) return;
     try {
-      const res = await crmApi.exportRouteRules({
-        q: query || undefined,
-        sort: sortField,
-        direction: sortDirection,
-      });
+      const res = await crmApi.exportRouteRules(params);
       if (!res.data.csv) throw new Error("No CSV");
       downloadCsv(res.data.csv, res.data.filename);
       toastSuccess("Export downloaded");
@@ -959,11 +999,10 @@ export function RouteRulesPage() {
   }
 
   async function handleExportPdf() {
+    const params = exportParams();
+    if (!params) return;
     try {
-      const res = await crmApi.exportRouteRules({
-        q: query || undefined,
-        format: "pdf",
-      });
+      const res = await crmApi.exportRouteRules({ ...params, format: "pdf" });
       if (!res.data.pdf) throw new Error("No PDF");
       downloadPdf(res.data.pdf, res.data.filename);
       toastSuccess("PDF downloaded");
@@ -973,11 +1012,10 @@ export function RouteRulesPage() {
   }
 
   async function handleExportExcel() {
+    const params = exportParams();
+    if (!params) return;
     try {
-      const res = await crmApi.exportRouteRules({
-        q: query || undefined,
-        format: "xlsx",
-      });
+      const res = await crmApi.exportRouteRules({ ...params, format: "xlsx" });
       if (!res.data.xlsx) throw new Error("No Excel file");
       downloadXlsx(res.data.xlsx, res.data.filename);
       toastSuccess("Excel downloaded");
@@ -1182,7 +1220,7 @@ export function RouteRulesPage() {
       overview?.systemDefault.detail ??
       "—",
     appliesTo: overview?.systemDefault.appliesTo ?? 0,
-    gpsTone: "required" as const,
+    gpsTone: overview?.systemDefault.gpsRequired ? ("required" as const) : ("optional" as const),
   };
 
   const flagsSummary = React.useMemo(() => {
@@ -1225,7 +1263,9 @@ export function RouteRulesPage() {
             <DashboardToolbarButton
               leftIcon={<DashboardToolbarIcons.Filter className="shrink-0" />}
               rightIcon={
-                <FilterCheckMarkIcon className="shrink-0 text-[#71717B]" />
+                filtersApplied ? (
+                  <FilterCheckMarkIcon className="shrink-0 text-[#71717B]" />
+                ) : undefined
               }
               onClick={() => {
                 setDraftFilters(appliedFilters);
@@ -1237,6 +1277,9 @@ export function RouteRulesPage() {
           }
           actions={
             <>
+              <DashboardToolbarButton onClick={() => setSavedViewsOpen(true)}>
+                Saved Views
+              </DashboardToolbarButton>
               <DashboardSortMenu
                 options={ROUTE_RULES_SORT_OPTIONS}
                 field={sortField}
@@ -1312,7 +1355,15 @@ export function RouteRulesPage() {
           groupBy={groupBy}
           onGroupByChange={setGroupBy}
           onAdjustRadius={openGeofenceForRule}
-          onReview={() => setSavedViewsOpen(true)}
+          onReview={(flagId) => {
+            // Review a flag = show that site's flags in the table.
+            const site = allFlags.find((f) => f.id === flagId)?.siteId;
+            if (!site) return;
+            const next = { ...DEFAULT_FLAG_FILTERS, site };
+            setAppliedFlagFilters(next);
+            setDraftFlagFilters(next);
+            setFlagFiltersApplied(true);
+          }}
           onOpenFilters={() => {
             setDraftFlagFilters(appliedFlagFilters);
             setFlagFiltersOpen(true);
@@ -1324,14 +1375,10 @@ export function RouteRulesPage() {
           onClose={() => setFiltersOpen(false)}
           value={draftFilters}
           onChange={setDraftFilters}
-          onApply={() => {
-            setAppliedFilters(draftFilters);
-            setFiltersApplied(true);
-          }}
+          onApply={() => setAppliedFilters(draftFilters)}
           onClearAll={() => {
             setDraftFilters(DEFAULT_FILTERS);
             setAppliedFilters(DEFAULT_FILTERS);
-            setFiltersApplied(false);
           }}
           customerOptions={customers}
           siteOptions={filterSiteOptions}

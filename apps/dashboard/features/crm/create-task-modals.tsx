@@ -44,7 +44,7 @@ export function CreateTaskModal({
   open,
   onClose,
   busy,
-  defaults: _defaults,
+  defaults,
   reps,
   onCreate,
 }: {
@@ -71,17 +71,21 @@ export function CreateTaskModal({
   const [file, setFile] = React.useState<File | null>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
 
+  // Opened from a record: start from what the caller knows (the activity, its rep). Assignees are logins only.
   React.useEffect(() => {
     if (!open) return;
-    setTaskType("");
-    setRelatedTo("");
+    setTaskType(defaults.taskType ?? "");
+    setRelatedTo(defaults.relatedTo);
     setDueDate("");
     setDueTime("");
-    setAssignedTo("");
+    setAssignedTo(
+      reps.some((r) => r.value === defaults.assignedTo) ? defaults.assignedTo! : "",
+    );
     setPriority("");
-    setNotes("");
+    setNotes(defaults.notes ?? "");
     setReminder("");
     setFile(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the dialog opens
   }, [open]);
 
   return (
