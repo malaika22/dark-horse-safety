@@ -23,10 +23,10 @@ export class ContactListQueryDto extends ListQueryDto {
   @IsString()
   status?: string;
 
-  @ApiPropertyOptional({ description: 'Rep id, or "unassigned"' })
+  @ApiPropertyOptional({ description: 'Rep user id, a rep name (reps with no login), or "unassigned"' })
   @IsOptional()
-  @ValidateIf((o: { assignedRepId?: string }) => o.assignedRepId !== 'unassigned')
-  @IsUUID()
+  @IsString()
+  @MaxLength(120)
   assignedRepId?: string;
 
   @ApiPropertyOptional()

@@ -41,11 +41,16 @@ const EMPTY_ADDRESS: AddressParts = {
   street: "",
   suite: "",
   city: "",
-  state: "TX",
+  state: "",
   zip: "",
   county: "",
   country: "United States",
 };
+
+/** Clock-in check's radius when none is set (API mobile-clock DEFAULT_RADIUS_FT). */
+const DEFAULT_CLOCK_IN_RADIUS = "500 FT";
+/** Select value for an account owner with no user; never sent to the API. */
+const OWNER_NAME_REP = "__owner_name__";
 
 const URL_RE =
   /^(https?:\/\/)?([\w-]+\.)+[\w-]{2,}(\/\S*)?$/i;
@@ -104,7 +109,7 @@ function parseAddress(raw?: string | null): AddressParts {
         street: parsed.street ?? "",
         suite: parsed.suite ?? "",
         city: parsed.city ?? "",
-        state: parsed.state ?? "TX",
+        state: parsed.state ?? "",
         zip: parsed.zip ?? "",
         county: parsed.county ?? "",
         country: parsed.country ?? "United States",
@@ -114,13 +119,27 @@ function parseAddress(raw?: string | null): AddressParts {
     /* plain text fallback */
   }
   const lines = raw.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  // Client addresses are one line: "STREET[, SUITE], CITY ST ZIP".
+  const parts = lines.length === 1 ? lines[0].split(/\s*,\s*/) : [];
+  const tail = parts.length > 1 ? parts[parts.length - 1].match(/^(.+?)\s+([A-Z]{2})\s+(\d{5}(?:-\d{4})?)$/i) : null;
+  if (tail) {
+    return {
+      street: parts[0],
+      suite: parts.slice(1, -1).join(", "),
+      city: tail[1],
+      state: tail[2].toUpperCase(),
+      zip: tail[3],
+      county: "",
+      country: "United States",
+    };
+  }
   const cityLine = lines[1] ?? "";
   const cityMatch = cityLine.match(/^([^,]+),\s*([A-Z]{2})\s+(\d{5}(?:-\d{4})?)/i);
   return {
     street: lines[0] ?? raw,
     suite: "",
     city: cityMatch?.[1]?.trim() ?? "",
-    state: cityMatch?.[2]?.toUpperCase() ?? "TX",
+    state: cityMatch?.[2]?.toUpperCase() ?? "",
     zip: cityMatch?.[3] ?? "",
     county: lines[2] ?? "",
     country: lines[3] ?? "United States",
@@ -228,6 +247,10 @@ export function CustomerFormPage({
   const [legalEntityName, setLegalEntityName] = React.useState("");
   const [status, setStatus] = React.useState("");
   const [assignedRep, setAssignedRep] = React.useState("");
+  /** Account owner known only by name (handoff reps have no login); kept as is unless another rep is picked. */
+  const [ownerName, setOwnerName] = React.useState("");
+  /** Addresses as loaded, so an untouched address is not rewritten. */
+  const loadedAddresses = React.useRef({ billing: "", mailing: "" });
   const [industry, setIndustry] = React.useState("");
   const [website, setWebsite] = React.useState("");
   const [email, setEmail] = React.useState("");
@@ -434,13 +457,15 @@ export function CustomerFormPage({
         setName(c.name ?? "");
         setLegalEntityName(c.legalEntityName ?? "");
         setStatus((c.status ?? "ACTIVE").toUpperCase());
-        setAssignedRep(c.assignedRep?.id ?? "");
+        const nameOnlyOwner = !c.assignedRep && c.accountOwnerName ? c.accountOwnerName : "";
+        setOwnerName(nameOnlyOwner);
+        setAssignedRep(c.assignedRep?.id ?? (nameOnlyOwner ? OWNER_NAME_REP : ""));
         setIndustry(c.industry ?? "");
         setWebsite(c.website ?? "");
         setEmail(c.email ?? "");
         setPhone(c.phone ?? "");
         setParentCompanyId(c.parentCompanyId ?? c.parentCompany?.id ?? "");
-        setCustomerType((c.customerType ?? "OPERATOR").toUpperCase());
+        setCustomerType((c.customerType ?? "").toUpperCase());
         setSource(c.source ?? "");
         setAccountNotes(c.accountNotes ?? "");
         setBilling(parseAddress(c.billingAddress));
@@ -451,6 +476,10 @@ export function CustomerFormPage({
           serializeAddress(mail) === serializeAddress(billingParsed);
         setSameAsBilling(same);
         setMailing(same ? billingParsed : mail);
+        loadedAddresses.current = {
+          billing: serializeAddress(billingParsed),
+          mailing: serializeAddress(same ? billingParsed : mail),
+        };
         setPaymentTerms(c.paymentTerms ?? "");
         setCreditLimit(c.creditLimit != null ? String(c.creditLimit) : "");
         setTaxExempt(Boolean(c.taxExempt));
@@ -463,8 +492,8 @@ export function CustomerFormPage({
         setMsaExpiry(isoToDisplayDate(c.msaExpiry));
         setCoiExpiry(isoToDisplayDate(c.coiExpiry));
         setW9OnFile(Boolean(c.w9OnFile));
-        setClockInRadius(c.clockInRadius ?? "1000 FT");
-        setRadiusOverride(Boolean(c.clockInRadius && c.clockInRadius !== "1000 FT"));
+        setClockInRadius(c.clockInRadius ?? "");
+        setRadiusOverride(Boolean(c.clockInRadius));
         setRequiresPo(Boolean(c.requiresPo));
         setRequiredForms(
           (c.defaultRequiredForms ?? "")
@@ -498,8 +527,9 @@ export function CustomerFormPage({
     const next: FieldErrors = {};
     if (!name.trim()) next.name = "Enter a customer name.";
     if (!status) next.status = "Select a status.";
-    if (!assignedRep) next.assignedRepId = "Select an assigned rep.";
-    if (!customerType) next.customerType = "Select a customer type.";
+    if (!assignedRep && !isEdit) next.assignedRepId = "Select an assigned rep.";
+    // Editing a record that has no type yet must not force one to be made up.
+    if (!customerType && !isEdit) next.customerType = "Select a customer type.";
     if (!billing.street.trim()) next.billingStreet = "Enter a street.";
     if (!billing.city.trim()) next.billingCity = "Enter a city.";
     if (!billing.zip.trim()) next.billingZip = "Enter a zip.";
@@ -531,15 +561,16 @@ export function CustomerFormPage({
   }
 
   function buildBody() {
-    const billingAddress = serializeAddress(billing);
-    const mailingAddress = sameAsBilling
-      ? billingAddress
-      : serializeAddress(mailing);
+    const billingNow = serializeAddress(billing);
+    const mailingNow = sameAsBilling ? billingNow : serializeAddress(mailing);
+    // Send an address only when it changed, so the client's original text is kept.
+    const billingAddress = billingNow === loadedAddresses.current.billing ? undefined : billingNow;
+    const mailingAddress = mailingNow === loadedAddresses.current.mailing ? undefined : mailingNow;
     return {
       name: name.trim(),
       legalEntityName: legalEntityName.trim() || undefined,
       status,
-      assignedRepId: assignedRep || undefined,
+      assignedRepId: assignedRep && assignedRep !== OWNER_NAME_REP ? assignedRep : undefined,
       industry: industry || undefined,
       website: normalizeWebsite(website),
       email: email.trim() || undefined,
@@ -563,7 +594,8 @@ export function CustomerFormPage({
       msaExpiry: toIsoDate(msaExpiry),
       coiExpiry: toIsoDate(coiExpiry),
       w9OnFile: w9OnFile ? w9File?.name || "ON FILE" : undefined,
-      clockInRadius: clockInRadius.trim() || undefined,
+      // null = system default (clears an old override).
+      clockInRadius: (radiusOverride && clockInRadius.trim()) || null,
       requiresPo,
       defaultRequiredForms: requiredForms.join(", ") || undefined,
     };
@@ -917,13 +949,17 @@ export function CustomerFormPage({
                   error={errors.status}
                 />
                 <DashboardSelectField
-                  label="Assigned Rep *"
+                  label={isEdit ? "Assigned Rep" : "Assigned Rep *"}
                   value={assignedRep}
                   onChange={(e) => {
                     setAssignedRep(e.target.value);
                     clearError("assignedRepId");
                   }}
-                  options={repOptions}
+                  options={
+                    ownerName
+                      ? [{ value: OWNER_NAME_REP, label: ownerName }, ...repOptions]
+                      : repOptions
+                  }
                   placeholder="Select rep"
                   error={errors.assignedRepId}
                 />
@@ -958,7 +994,7 @@ export function CustomerFormPage({
                   placeholder="Search / select…"
                 />
                 <DashboardSelectField
-                  label="Customer Type *"
+                  label={isEdit ? "Customer Type" : "Customer Type *"}
                   value={customerType}
                   onChange={(e) => {
                     setCustomerType(e.target.value);
@@ -1423,6 +1459,7 @@ export function CustomerFormPage({
                         setRadiusOverride(true);
                       }}
                       disabled={!radiusOverride}
+                      placeholder={`${DEFAULT_CLOCK_IN_RADIUS} (DEFAULT)`}
                       className={cn(
                         "h-10 min-w-0 flex-1 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] outline-none transition-colors focus:border-[#3F3F46] disabled:cursor-not-allowed disabled:opacity-60 md:text-[13px]",
                       )}
@@ -1431,7 +1468,7 @@ export function CustomerFormPage({
                       <button
                         type="button"
                         onClick={() => {
-                          setClockInRadius("1000 FT");
+                          setClockInRadius("");
                           setRadiusOverride(false);
                         }}
                         className={cn(
@@ -1473,7 +1510,7 @@ export function CustomerFormPage({
                     <span className="h-2 w-2 rounded-full bg-[#E5484D] shadow-[0_0_0_3px_rgba(229,72,77,0.25)]" />
                   </div>
                   <span className="absolute bottom-1.5 left-1.5 rounded bg-[#18181B]/90 px-1.5 py-0.5 font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
-                    {clockInRadius.trim() || "1000 FT"}
+                    {clockInRadius.trim() || DEFAULT_CLOCK_IN_RADIUS}
                   </span>
                 </div>
               </div>

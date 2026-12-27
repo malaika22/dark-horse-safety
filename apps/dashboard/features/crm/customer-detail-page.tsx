@@ -44,6 +44,15 @@ const EMPTY_DETAIL: CustomerDetail = {
   radiusMiles: "—",
 };
 
+/** Clock-in check's radius for a site with none set (API mobile-clock DEFAULT_RADIUS_FT). */
+const DEFAULT_CLOCK_IN_RADIUS = "500 FT";
+
+/** "116 Contacts · first 50 shown": the API sends a capped list plus the real total. */
+function countMeta(total: number | undefined, shown: number, noun: string) {
+  const n = total ?? shown;
+  return n > shown ? `${n} ${noun} · first ${shown} shown` : `${n} ${noun}`;
+}
+
 /* ═══════════════════════════════════════════════════════════════════
    ICONS
 ═══════════════════════════════════════════════════════════════════ */
@@ -444,7 +453,6 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
   const [woStats, setWoStats] = React.useState({ open: 0, scheduled: 0, inProgress: 0 });
   const [woPage, setWoPage] = React.useState(1);
   const [woPageSize, setWoPageSize] = React.useState(25);
-  const [neighborIds, setNeighborIds] = React.useState<string[]>([]);
   const [quoteMenuOpen, setQuoteMenuOpen] = React.useState(false);
   const quoteBtnRef = React.useRef<HTMLButtonElement>(null);
   const [loading, setLoading] = React.useState(true);
@@ -578,27 +586,6 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
       cancelled = true;
     };
   }, [customerId, reloadKey]);
-
-  React.useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await crmApi.listCustomers({
-          page: 1,
-          pageSize: 200,
-          sort: "name",
-          direction: "asc",
-        });
-        if (cancelled) return;
-        setNeighborIds((res.data.items ?? []).map((row) => row.id));
-      } catch {
-        if (!cancelled) setNeighborIds([]);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   async function reloadCustomer() {
     try {
@@ -767,7 +754,9 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
     return new Intl.NumberFormat("en-US", {
       style: "currency",
       currency: "USD",
-      maximumFractionDigits: 0,
+      // Cents only when there are any: $120, $1.20.
+      minimumFractionDigits: n % 1 ? 2 : 0,
+      maximumFractionDigits: 2,
     }).format(n);
   }
 
@@ -803,7 +792,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
   async function handleToggleClockInRadius(next: boolean) {
     try {
       const radius = next
-        ? (apiDetail?.clockInRadius?.trim() || detail.radiusMiles || "5 MI")
+        ? (apiDetail?.clockInRadius?.trim() || DEFAULT_CLOCK_IN_RADIUS)
         : null;
       await crmApi.updateCustomer(customerId, { clockInRadius: radius });
       setApiDetail((prev) => (prev ? { ...prev, clockInRadius: radius } : prev));
@@ -819,13 +808,9 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
   }
 
   const c = detail;
-  const neighborIndex = neighborIds.indexOf(customerId);
-  const prevCustomerId =
-    neighborIndex > 0 ? neighborIds[neighborIndex - 1] : null;
-  const nextCustomerId =
-    neighborIndex >= 0 && neighborIndex < neighborIds.length - 1
-      ? neighborIds[neighborIndex + 1]
-      : null;
+  const prevCustomerId = apiDetail?.neighbors?.prevId ?? null;
+  const nextCustomerId = apiDetail?.neighbors?.nextId ?? null;
+  const counts = apiDetail?._count ?? {};
   const contactRows = (apiDetail?.contacts ?? []).map((contact) => ({
     id: contact.id,
     name: contact.fullName,
@@ -839,10 +824,11 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
     detail: [loc.county, loc.state].filter(Boolean).join(", ") || "—",
     status: loc.status,
   }));
-  const activeLocations = locationRows.filter(
-    (loc) => (loc.status ?? "").toUpperCase() === "ACTIVE",
-  ).length;
-  const inactiveLocations = Math.max(0, locationRows.length - activeLocations);
+  const totalLocations = counts.locations ?? locationRows.length;
+  const activeLocations =
+    apiDetail?.activeLocations ??
+    locationRows.filter((loc) => (loc.status ?? "").toUpperCase() === "ACTIVE").length;
+  const inactiveLocations = Math.max(0, totalLocations - activeLocations);
   const requirementRows = (apiDetail?.requirements ?? []).map((req) => ({
     id: req.id,
     title: req.name,
@@ -855,10 +841,9 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
       .join(" · "),
     status: req.status,
   }));
-  const needsReviewReqs = requirementRows.filter((req) => {
-    const s = (req.status ?? "").toUpperCase();
-    return s === "NEEDS_REVIEW" || s === "PENDING" || s === "OPEN" || s === "DRAFT";
-  }).length;
+  const needsReviewReqs =
+    apiDetail?.requirementsToReview ??
+    requirementRows.filter((req) => (req.status ?? "").toUpperCase() === "NEEDS_REVIEW").length;
   const siteLocation =
     (apiDetail?.locations ?? []).find(
       (loc) => loc.latitude != null && loc.longitude != null,
@@ -1125,13 +1110,13 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
     },
     {
       title: "Locations / Wells",
-      value: String(locationRows.length),
+      value: String(totalLocations),
       meta: `${activeLocations} Active · ${inactiveLocations} Inactive`,
       icon: "gps",
     },
     {
       title: "Requirements",
-      value: String(requirementRows.length),
+      value: String(counts.requirements ?? requirementRows.length),
       meta: `${needsReviewReqs} Need Review`,
       icon: "document",
     },
@@ -1538,7 +1523,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
           )}
         </SectionPanel>
 
-        <SectionPanel icon={<LightningIcon />} title="Contacts" meta={`${contactRows.length} Contacts`}>
+        <SectionPanel icon={<LightningIcon />} title="Contacts" meta={countMeta(counts.contacts, contactRows.length, "Contacts")}>
           {contactRows.length === 0 ? (
             <CrmEmptyTabState
               description="This tab has no contacts for this customer."
@@ -1605,7 +1590,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
           )}
         </SectionPanel>
 
-        <SectionPanel icon={<LightningIcon />} title="Locations / Wells" meta={`${locationRows.length} Locations`}>
+        <SectionPanel icon={<LightningIcon />} title="Locations / Wells" meta={countMeta(counts.locations, locationRows.length, "Locations")}>
           {locationRows.length === 0 ? (
             <CrmEmptyTabState
               description="This tab has no locations for this customer."
@@ -1629,7 +1614,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
               trailing={<DashboardBadge variant="success" pill>{loc.status}</DashboardBadge>}
               menu={
                 <RowMenu items={[
-                  { id: "open", label: "Open Location", onSelect: () => router.push("/crm/locations") },
+                  { id: "open", label: "Open Location", onSelect: () => router.push(`/crm/locations/${loc.id}`) },
                   { id: "edit", label: "Edit Location", onSelect: () => router.push(`/crm/locations/${loc.id}/edit`) },
                   { id: "geofence", label: "Set Geofence Radius", onSelect: () => router.push("/crm/route-rules") },
                   { id: "workorders", label: "View Work Orders Here", onSelect: () => router.push("/operations/work-orders") },
@@ -1649,7 +1634,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
         <SectionPanel
           icon={<LightningIcon />}
           title="Pricing"
-          meta={`${pricingRows.length} Active Rules`}
+          meta={countMeta(counts.pricingRules, pricingRows.length, "Active Rules")}
         >
           {pricingRows.length === 0 ? (
             <CrmEmptyTabState
@@ -1689,7 +1674,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
         <SectionPanel
           icon={<LightningIcon />}
           title="Required Forms"
-          meta={`${formRows.length} Rules`}
+          meta={countMeta(counts.formRules, formRows.length, "Rules")}
         >
           {formRows.length === 0 ? (
             <CrmEmptyTabState
@@ -1731,7 +1716,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
         <SectionPanel
           icon={<LightningIcon />}
           title="Route / GPS"
-          meta={`${routeRows.length} Rules`}
+          meta={countMeta(counts.routeRules, routeRows.length, "Rules")}
         >
           {routeRows.length === 0 ? (
             <CrmEmptyTabState
@@ -1829,7 +1814,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
         <SectionPanel
           icon={<LightningIcon />}
           title="Requirements"
-          meta={`${requirementRows.length} Items`}
+          meta={countMeta(counts.requirements, requirementRows.length, "Items")}
         >
           {requirementRows.length === 0 ? (
             <CrmEmptyTabState

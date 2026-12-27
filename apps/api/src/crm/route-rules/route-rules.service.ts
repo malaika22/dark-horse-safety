@@ -24,7 +24,8 @@ import {
 } from './dto/route-rule.dto';
 
 const SYSTEM_DEFAULTS = {
-  geofenceRadiusFt: 1000,
+  // Same as the clock-in check's default (mobile-clock.service DEFAULT_RADIUS_FT) for a site with no radius.
+  geofenceRadiusFt: 500,
   mileageRate: '$0.67/mi',
   gpsAccuracyMeters: '15 m',
   gpsUnavailableBehavior: 'BLOCK_CLOCK_IN',
@@ -342,8 +343,8 @@ export class RouteRulesService {
           siteRule?.geofenceRadius ??
           customerRule?.geofenceRadius ??
           loc.geofenceRadius ??
-          '1000 FT';
-        const radiusFt = this.parseRadiusFt(radiusRaw) || 1000;
+          `${SYSTEM_DEFAULTS.geofenceRadiusFt} FT`;
+        const radiusFt = this.parseRadiusFt(radiusRaw) || SYSTEM_DEFAULTS.geofenceRadiusFt;
         return {
           id: applied?.id ?? `system-${loc.id}`,
           locationId: loc.id,
@@ -404,12 +405,12 @@ export class RouteRulesService {
     let gpsRequiredVotes = 0;
     let gpsOptionalVotes = 0;
     for (const r of customerDefaults) {
-      const radius = (r.geofenceRadius ?? '').trim() || '1000 FT';
+      const radius = (r.geofenceRadius ?? '').trim() || `${SYSTEM_DEFAULTS.geofenceRadiusFt} FT`;
       radiusVotes.set(radius, (radiusVotes.get(radius) ?? 0) + 1);
       if (r.gpsRequired) gpsRequiredVotes += 1;
       else gpsOptionalVotes += 1;
     }
-    let systemRadius = '1000 FT';
+    let systemRadius = `${SYSTEM_DEFAULTS.geofenceRadiusFt} FT`;
     let bestVote = 0;
     for (const [radius, vote] of radiusVotes) {
       if (vote > bestVote) {
@@ -417,7 +418,8 @@ export class RouteRulesService {
         systemRadius = radius;
       }
     }
-    const systemGpsRequired = gpsRequiredVotes >= gpsOptionalVotes;
+    // With no customer rule, a site's own gpsRequired applies, and it defaults to off.
+    const systemGpsRequired = customerDefaults.length > 0 && gpsRequiredVotes >= gpsOptionalVotes;
     const systemDetail = [
       systemRadius,
       systemGpsRequired ? 'GPS REQUIRED' : 'GPS OPTIONAL',

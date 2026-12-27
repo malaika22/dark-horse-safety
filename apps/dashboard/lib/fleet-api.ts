@@ -756,6 +756,9 @@ export type FleetListParams = {
   payrollBlocking?: boolean;
   overdueVsEta?: boolean;
   priority?: string;
+  /** Customer-owned equipment: one customer's items. */
+  customerId?: string;
+  customerName?: string;
 };
 
 export type FleetKpiCell = {

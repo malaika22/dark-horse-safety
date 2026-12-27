@@ -64,7 +64,8 @@ export const ROUTE_RULES_KPI_SHELL: KpiCell[] = [
   { title: "Sites with a Rule", value: "—", icon: "document" },
   { title: "Using System Default", value: "—", icon: "time" },
   { title: "GPS Flags this Cycle", value: "—", icon: "document" },
-  { title: "Sites with No Rule", value: "—", icon: "lightning" },
+  // The API counts sites missing GPS or needing review (sites with no rule = "Using System Default").
+  { title: "Sites Needing Setup", value: "—", icon: "lightning" },
 ];
 
 export const EOD_KPI_SHELL: KpiCell[] = [
@@ -100,7 +101,7 @@ export const CUSTOMERS_SORT_OPTIONS: SortOption[] = [
   { id: "name", label: "Customer name" },
   { id: "code", label: "Customer ID" },
   { id: "createdAt", label: "Created" },
-  { id: "lastActivity", label: "Last activity" },
+  // No "Last activity": nothing stamps Customer.lastActivityAt and sorting by newest activity needs a per-request aggregate.
   { id: "status", label: "Status" },
 ];
 

@@ -74,8 +74,9 @@ function mergeJobTypeOptions(
   return out;
 }
 
-function formatOpenQuotesSummary(amount: number, count: number) {
-  if (!count) return "Total — Across — Open Quotes";
+function formatOpenQuotesSummary(amount: number, count: number | null) {
+  // "—" only while unknown; a real zero shows as 0.
+  if (count == null) return "Total — Across — Open Quotes";
   const compact =
     amount >= 1000
       ? `$${Math.round(amount / 1000)}K`
@@ -401,6 +402,15 @@ export function QuotesPage() {
   } = useCrmSavedViews("QUOTES");
 
   const { lookups, customers, repFilters: repUsers } = useCrmLookups({ includeLocations: false });
+
+  // "View all quotes" on a customer links here with ?customerId=; start filtered to that customer.
+  const [urlCustomerId] = useUrlSearch("customerId");
+  React.useEffect(() => {
+    if (!urlCustomerId) return;
+    setAppliedFilters((f) => ({ ...f, customer: urlCustomerId }));
+    setDraftFilters((f) => ({ ...f, customer: urlCustomerId }));
+    setChips((prev) => [...prev.filter((c) => c.id !== "customer"), { id: "customer", label: "" }]);
+  }, [urlCustomerId]);
   const reps = React.useMemo(
     () => [{ value: "unassigned", label: "Unassigned" }, ...repUsers],
     [repUsers],
@@ -443,11 +453,11 @@ export function QuotesPage() {
   );
 
   const openQuotesSummary = React.useMemo(() => {
-    const count = Number(kpiData.openCount ?? 0);
+    const count = kpiData.openCount == null ? NaN : Number(kpiData.openCount);
     const amount = Number(kpiData.openAmount ?? 0);
     return formatOpenQuotesSummary(
       Number.isFinite(amount) ? amount : 0,
-      Number.isFinite(count) ? count : 0,
+      Number.isFinite(count) ? count : null,
     );
   }, [kpiData.openAmount, kpiData.openCount]);
 
@@ -1059,7 +1069,12 @@ export function QuotesPage() {
           chips={
             chips.length > 0 ? (
               <DashboardFilterChips
-                chips={chips}
+                chips={chips.map((c) =>
+                  // Customer names load after the chip is made (URL / saved view), so label it here.
+                  c.id === "customer"
+                    ? { ...c, label: optionLabel(customers, appliedFilters.customer, "Customer") }
+                    : c,
+                )}
                 onRemove={(id) => {
                   setChips((prev) => prev.filter((c) => c.id !== id));
                   const next = { ...appliedFilters, ...CHIP_RESET[id] };

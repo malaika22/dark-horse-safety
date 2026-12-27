@@ -273,10 +273,8 @@ export class FormRulesService {
         detail: `${m.count} · ${this.shortCustomer(m.customer)}`,
       }));
 
-    const coverageGaps = customers
-      .filter((c) => c.formRules.length === 0)
-      .slice(0, 8)
-      .map((c) => ({ id: c.id, name: c.name }));
+    const uncovered = customers.filter((c) => c.formRules.length === 0);
+    const coverageGaps = uncovered.slice(0, 8).map((c) => ({ id: c.id, name: c.name }));
 
     return {
       data: {
@@ -288,6 +286,8 @@ export class FormRulesService {
         },
         mostMissed,
         coverageGaps,
+        // coverageGaps lists the first 8; this is the real number.
+        coverageGapTotal: uncovered.length,
       },
     };
   }

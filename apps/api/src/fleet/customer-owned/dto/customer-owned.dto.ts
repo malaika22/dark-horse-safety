@@ -29,6 +29,17 @@ export class CustomerOwnedListQueryDto extends ListQueryDto {
   @IsOptional()
   @IsString()
   to?: string;
+
+  @ApiPropertyOptional({ description: 'Customer id; rows with no customer link match on customerName' })
+  @IsOptional()
+  @IsString()
+  customerId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  customerName?: string;
 }
 
 export class SaveCustomerOwnedDto {

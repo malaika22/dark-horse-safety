@@ -1,5 +1,6 @@
 /**
- * Handoff v8.7 CRM backfills. Idempotent: only fills NULLs, never overwrites. `run(prisma)` returns counts.
+ * Handoff v8.7 CRM backfills. Idempotent: only adds rows or fills NULLs (plus the primary-link flag and an earlier
+ * "customer since", see there). `run(prisma)` returns counts.
  *  - accountOwnersFromMerged: a typed-name (NM-) customer merged into a NetSuite customer carries its account owner
  *    (customer_extras account_owner_derived → supp_sales_reps) to the target, when the target has none and every
  *    merged source agrees on the rep.
@@ -7,7 +8,9 @@
  *    and customer quote emails, only
  *    on an exact (case/space-insensitive) name match with exactly one contact of the same customer, and only when the
  *    sources agree on one email.
- *  - primaryContactsMarked: see primaryContacts. expenseReceiptsNoted: see expenseReceipts.
+ *  - activity*: see activityContacts. listedContacts (its own step, earlier): see createListedContacts.
+ *  - primaryContactsMarked / primaryLinksAligned: see primaryContacts. expenseReceiptsNoted: see expenseReceipts.
+ *  - customerSinceMovedEarlier: see customerSince.
  *  - item mappings: see itemMappings.
  */
 const crypto = require('crypto');
@@ -100,30 +103,161 @@ const CONTACTS_BY_CUSTOMER = (norm) => `c AS (
 const normName = (sql) => `lower(regexp_replace(trim(${sql}), '\\s+', ' ', 'g'))`;
 
 /**
- * customer_extras primary_contact_name_derived (the client's pick) → Contact.isPrimary: only on an exact
- * (case/space-insensitive) name match with exactly one contact of the live customer, one name per customer, and only
- * for a customer that has no primary contact yet (one set in the app stays).
+ * customer_extras primary_contact_name_derived (the client's pick) → Contact.isPrimary, on an exact
+ * (case/space-insensitive) name match with a contact of the live customer, only for a customer that has no primary
+ * contact yet (one set in the app stays). The customer's own row wins over the rows of customers merged into it
+ * (those count only when they agree on one name). Two contacts with that name: the one with an email or phone, else
+ * the oldest.
+ * Then ContactCustomer.isPrimary (the customer's primary contact, as set-primary in the app writes it; the links loader
+ * set it on every link) follows Contact.isPrimary on handoff contacts.
  */
 async function primaryContacts(prisma, customers, pairs) {
   const live = liveCustomer(customers, pairs);
-  const ids = [];
-  const names = [];
+  const own = new Set(customers.filter((c) => !c.archivedAt).map((c) => c.code));
+  const v = { customer: [], name: [], rank: [] };
   for (const { payload: x } of await prisma.handoffRecord.findMany({ where: { dataset: 'supp_customer_extras' }, select: { payload: true } })) {
     const id = live(text(x.customer_code));
     if (id && text(x.primary_contact_name_derived)) {
-      ids.push(id);
-      names.push(text(x.primary_contact_name_derived));
+      v.customer.push(id);
+      v.name.push(text(x.primary_contact_name_derived));
+      v.rank.push(own.has(text(x.customer_code)) ? 0 : 1);
     }
   }
-  if (!ids.length) return 0;
-  return prisma.$executeRawUnsafe(`
+  const marked = !v.customer.length ? 0 : await prisma.$executeRawUnsafe(`
     WITH ${CONTACTS_BY_CUSTOMER(normName)},
-    v AS (SELECT customer, min(${normName('name')}) AS name FROM unnest($1::text[], $2::text[]) AS u(customer, name)
-      GROUP BY 1 HAVING count(DISTINCT ${normName('name')}) = 1),
-    pick AS (SELECT one.id, v.customer FROM v JOIN one ON one.customer = v.customer AND one.name = v.name
-      WHERE NOT EXISTS (SELECT 1 FROM c JOIN "Contact" p ON p.id = c.id WHERE c.customer = v.customer AND p."isPrimary"))
+    v AS (SELECT customer, rank, min(${normName('name')}) AS name FROM unnest($1::text[], $2::text[], $3::int[]) AS u(customer, name, rank)
+      GROUP BY 1, 2 HAVING count(DISTINCT ${normName('name')}) = 1),
+    ranked AS (
+      SELECT c.id, v.customer, row_number() OVER (PARTITION BY v.customer ORDER BY v.rank,
+        (COALESCE(p.email, '') = '' AND COALESCE(p.mobile, '') = '' AND COALESCE(p."officePhone", '') = ''), p."createdAt", p.id) AS n
+      FROM v JOIN c ON c.customer = v.customer AND c.name = v.name JOIN "Contact" p ON p.id = c.id),
+    pick AS (SELECT ranked.id FROM ranked WHERE n = 1
+      AND NOT EXISTS (SELECT 1 FROM c JOIN "Contact" p ON p.id = c.id WHERE c.customer = ranked.customer AND p."isPrimary"))
     UPDATE "Contact" ct SET "isPrimary" = true, "updatedAt" = now()
-    FROM pick WHERE ct.id = pick.id AND NOT ct."isPrimary"`, ids, names);
+    FROM pick WHERE ct.id = pick.id AND NOT ct."isPrimary"`, v.customer, v.name, v.rank);
+  // shortcut: only the link to the contact's own customer follows; every handoff contact has that one link today.
+  const linksAligned = await prisma.$executeRaw`
+    UPDATE "ContactCustomer" l SET "isPrimary" = ct."isPrimary"
+    FROM "Contact" ct WHERE ct.id = l."contactId" AND ct.code LIKE 'CON-H-%' AND l."customerId" = ct."primaryCustomerId"
+      AND l."isPrimary" <> ct."isPrimary"`;
+  return { primaryContactsMarked: marked, primaryLinksAligned: linksAligned };
+}
+
+/**
+ * New contacts (code, name, live customer id, phone, email) with their customer link, unless that customer already has
+ * a contact with the name, or a live contact has the email. Codes that exist are skipped. Returns the rows added.
+ */
+async function insertContacts(prisma, rows, note) {
+  if (!rows.length) return 0;
+  const col = (k) => rows.map((r) => r[k] ?? null);
+  const added = await prisma.$executeRawUnsafe(`
+    WITH ${CONTACTS_BY_CUSTOMER(normName)}
+    INSERT INTO "Contact" (id, code, "fullName", mobile, email, "primaryCustomerId", status, notes, "updatedAt")
+    SELECT gen_random_uuid()::text, v.code, v.name, v.phone, v.email, v.customer, 'ACTIVE', $6, now()
+    FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[]) AS v(code, customer, name, phone, email)
+    WHERE NOT EXISTS (SELECT 1 FROM c WHERE c.customer = v.customer AND c.name = ${normName('v.name')})
+      AND NOT EXISTS (SELECT 1 FROM "Contact" e WHERE e."archivedAt" IS NULL AND v.email IS NOT NULL AND lower(trim(e.email)) = lower(v.email))
+    ON CONFLICT (code) DO NOTHING`, col('code'), col('customer'), col('name'), col('phone'), col('email'), note);
+  await prisma.$executeRaw`
+    INSERT INTO "ContactCustomer" (id, "contactId", "customerId", "isPrimary")
+    SELECT gen_random_uuid()::text, ct.id, ct."primaryCustomerId", false FROM "Contact" ct
+    WHERE ct.code = ANY(${col('code')}::text[]) AND ct."primaryCustomerId" IS NOT NULL
+    ON CONFLICT ("contactId", "customerId") DO NOTHING`;
+  return added;
+}
+
+const nameKey = (name) => text(name).toLowerCase().replace(/\s+/g, ' ');
+
+/**
+ * contact_extras rows the links loader never made (it makes contacts from work orders only): created under the live
+ * customer (itself, or the one it was merged into) with the client's code, name, phone and email. Rows the client
+ * merged into another contact (merge_into_v85) stay out.
+ */
+async function createListedContacts(prisma, customers, pairs) {
+  const live = liveCustomer(customers, pairs);
+  const seen = new Set();
+  const rows = [];
+  for (const { payload: x } of await prisma.handoffRecord.findMany({ where: { dataset: 'supp_contact_extras' }, select: { payload: true } })) {
+    const customer = live(text(x.customer_code));
+    const key = `${customer}|${nameKey(x.contact_name)}`;
+    if (!customer || !text(x.contact_name) || !text(x.contact_code_expected) || text(x.merge_into_v85) || seen.has(key)) continue;
+    seen.add(key);
+    rows.push({ code: text(x.contact_code_expected), customer, name: text(x.contact_name), phone: text(x.phone) || null,
+      email: EMAIL.test(text(x.email)) ? text(x.email) : null });
+  }
+  return insertContacts(prisma, rows, 'From client contact list');
+}
+
+/**
+ * Sales-call emails with no contact yet (rows: { email, name, customer } with email lower-cased, customer the live
+ * customer id or null): one new contact per email whose rows agree on one typed name and one customer, keyed like the
+ * links loader keys contacts. The rest are counted, not guessed.
+ */
+function contactsFromActivityEmails(rows, codeOf) {
+  const byEmail = new Map();
+  for (const r of rows) byEmail.set(r.email, [...(byEmail.get(r.email) || []), r]);
+  const create = [];
+  let noNameOrCustomer = 0;
+  let ambiguous = 0;
+  for (const [email, list] of byEmail) {
+    const names = new Map(list.map((r) => splitContact(r.name).name).filter(Boolean).map((n) => [nameKey(n), n]));
+    const custs = new Set(list.map((r) => r.customer).filter(Boolean));
+    if (!names.size || !custs.size) noNameOrCustomer += 1;
+    else if (names.size > 1 || custs.size > 1) ambiguous += 1;
+    else {
+      const [customer] = custs;
+      const [[key, name]] = names;
+      create.push({ code: `CON-H-${slug(`${codeOf.get(customer)}|${key}`)}`, customer, name, phone: null, email });
+    }
+  }
+  return { create, noNameOrCustomer, ambiguous };
+}
+
+/**
+ * Sales activities → contact by the typed contact email (contact_email_raw): the one live contact with that email.
+ * Emails no contact has get one first when contactsFromActivityEmails can tell who and where.
+ */
+async function activityContacts(prisma, customers, pairs) {
+  const live = liveCustomer(customers, pairs);
+  const rows = (await prisma.$queryRaw`
+    SELECT a.id, a."customerId" AS customer, h.payload->>'customer_netsuite_id' AS ns, h.payload->>'contact_name_raw' AS name,
+      lower(trim(h.payload->>'contact_email_raw')) AS email
+    FROM "HandoffRecord" h JOIN "SalesActivity" a ON a."activityCode" = h.payload->>'activityCode'
+    WHERE h.dataset = 'supp_sales_activity' AND COALESCE(h.payload->>'contact_email_raw', '') LIKE '%@%'`)
+    .filter((r) => EMAIL.test(r.email))
+    .map((r) => ({ ...r, customer: r.customer || live(text(r.ns)) }));
+  const known = new Set((await prisma.$queryRaw`
+    SELECT DISTINCT lower(trim(email)) AS email FROM "Contact" WHERE "archivedAt" IS NULL AND email IS NOT NULL`).map((r) => r.email));
+  const { create, noNameOrCustomer, ambiguous } = contactsFromActivityEmails(rows.filter((r) => !known.has(r.email)),
+    new Map(customers.map((c) => [c.id, c.code])));
+  const created = await insertContacts(prisma, create, 'From sales call contact email');
+  const linked = await prisma.$executeRaw`
+    UPDATE "SalesActivity" a SET "contactId" = m.contact, "updatedAt" = now()
+    FROM (SELECT v.id, min(ct.id) AS contact FROM unnest(${rows.map((r) => r.id)}::text[], ${rows.map((r) => r.email)}::text[]) AS v(id, email)
+      JOIN "Contact" ct ON ct."archivedAt" IS NULL AND lower(trim(ct.email)) = v.email GROUP BY v.id HAVING count(*) = 1) m
+    WHERE a.id = m.id AND a."contactId" IS NULL`;
+  const [left] = await prisma.$queryRaw`
+    SELECT count(DISTINCT v.email)::int AS n FROM unnest(${rows.map((r) => r.email)}::text[]) AS v(email)
+    WHERE NOT EXISTS (SELECT 1 FROM "Contact" ct WHERE ct."archivedAt" IS NULL AND lower(trim(ct.email)) = v.email)`;
+  return {
+    activityEmails: new Set(rows.map((r) => r.email)).size,
+    activityContactsCreated: created,
+    activityEmailsNoNameOrCustomer: noNameOrCustomer,
+    activityEmailsAmbiguous: ambiguous,
+    activityEmailsWithoutContact: left.n,
+    activitiesLinkedByEmail: linked,
+  };
+}
+
+/**
+ * "Customer since" no later than the customer's first work order. load-supplement.cjs linkCustomers sets it once per
+ * LINK_STEPS, before the merges here move work orders onto the surviving customer.
+ */
+async function customerSince(prisma) {
+  return prisma.$executeRaw`
+    UPDATE "Customer" c SET "createdAt" = w.since
+    FROM (SELECT "customerId", min("serviceDate")::date AS since FROM "WorkOrder" GROUP BY 1) w
+    WHERE c.id = w."customerId" AND w.since < c."createdAt"`;
 }
 
 /**
@@ -230,10 +364,18 @@ async function run(prisma) {
   return {
     accountOwnersFromMerged: await accountOwnersFromMerged(prisma, customers, pairs),
     contactEmailsFilled: await contactEmails(prisma, customers, pairs),
-    primaryContactsMarked: await primaryContacts(prisma, customers, pairs),
+    ...(await activityContacts(prisma, customers, pairs)),
+    ...(await primaryContacts(prisma, customers, pairs)),
     expenseReceiptsNoted: await expenseReceipts(prisma),
+    customerSinceMovedEarlier: await customerSince(prisma),
     ...(await itemMappings(prisma)),
   };
 }
 
-module.exports = { run, splitContact };
+/** Before the extras and sales-activity name links, so those reach the new contacts in the same run. */
+async function listedContacts(prisma) {
+  const customers = await prisma.customer.findMany({ select: { id: true, code: true, netsuiteId: true, archivedAt: true } });
+  return createListedContacts(prisma, customers, await mergeTargets(prisma));
+}
+
+module.exports = { run, listedContacts, splitContact, contactsFromActivityEmails };

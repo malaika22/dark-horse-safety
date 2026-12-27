@@ -207,6 +207,7 @@ export class ContactsService {
       where: { id },
       select: {
         id: true,
+        fullName: true,
         primaryCustomerId: true,
         customers: { select: { customerId: true } },
       },
@@ -290,15 +291,28 @@ export class ContactsService {
     return { data: { items, total: items.length } };
   }
 
-  /** Work orders at sites for customers linked to this contact. */
+  /**
+   * The contact's own work orders: those of its customers where the client's work order row names it as the contact
+   * (contact_name, which the handoff contacts were made from). The list stops at 100; total is the real count.
+   */
   async listWorkOrders(id: string) {
     const contact = await this.ensureContact(id);
     const customerIds = this.linkedCustomerIds(contact);
     if (customerIds.length === 0) {
-      return { data: { items: [], total: 0 } };
+      return { data: { items: [], total: 0, lifetimeValue: null } };
+    }
+    const own = await this.prisma.$queryRaw<{ id: string }[]>`
+      WITH h AS (
+        SELECT payload->>'wo_number' AS wo, payload->>'submission_number' AS sub FROM "HandoffRecord"
+        WHERE dataset = 'work_order' AND lower(trim(payload->>'contact_name')) = lower(trim(${contact.fullName})))
+      SELECT DISTINCT w.id FROM h JOIN "WorkOrder" w ON w.code = h.wo OR w."submissionNumber" = h.sub
+      WHERE w."archivedAt" IS NULL AND w."customerId" IN (${Prisma.join(customerIds)})`;
+    const ids = own.map((w) => w.id);
+    if (ids.length === 0) {
+      return { data: { items: [], total: 0, lifetimeValue: null } };
     }
     const items = await this.prisma.workOrder.findMany({
-      where: { archivedAt: null, customerId: { in: customerIds } },
+      where: { id: { in: ids } },
       take: 100,
       orderBy: [{ serviceDate: 'desc' }, { createdAt: 'desc' }],
       include: {
@@ -309,11 +323,33 @@ export class ContactsService {
     // Lifetime value: the tickets on these work orders, valued as on the customer page (amount, else submitted value).
     const [value] = await this.prisma.$queryRaw<{ total: Prisma.Decimal | null }[]>`
       SELECT sum(COALESCE(t.amount, t."submittedValue")) AS total FROM "SalesTicket" t
-      JOIN "WorkOrder" w ON w.id = t."workOrderId"
-      WHERE t."archivedAt" IS NULL AND w."archivedAt" IS NULL AND w."customerId" IN (${Prisma.join(customerIds)})`;
+      WHERE t."archivedAt" IS NULL AND t."workOrderId" IN (${Prisma.join(ids)})`;
     return {
-      data: { items, total: items.length, lifetimeValue: value?.total == null ? null : Number(value.total) },
+      data: { items, total: ids.length, lifetimeValue: value?.total == null ? null : Number(value.total) },
     };
+  }
+
+  /** Previous / next live contact by name (the list's A-Z order) and this one's place, for the detail pager. */
+  async neighbors(id: string) {
+    const contact = await this.prisma.contact.findUnique({ where: { id }, select: { id: true, fullName: true } });
+    if (!contact) {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Contact not found' });
+    }
+    const before: Prisma.ContactWhereInput = {
+      archivedAt: null,
+      OR: [{ fullName: { lt: contact.fullName } }, { fullName: contact.fullName, id: { lt: id } }],
+    };
+    const after: Prisma.ContactWhereInput = {
+      archivedAt: null,
+      OR: [{ fullName: { gt: contact.fullName } }, { fullName: contact.fullName, id: { gt: id } }],
+    };
+    const [prev, next, position, total] = await Promise.all([
+      this.prisma.contact.findFirst({ where: before, orderBy: [{ fullName: 'desc' }, { id: 'desc' }], select: { id: true } }),
+      this.prisma.contact.findFirst({ where: after, orderBy: [{ fullName: 'asc' }, { id: 'asc' }], select: { id: true } }),
+      this.prisma.contact.count({ where: before }),
+      this.prisma.contact.count({ where: { archivedAt: null } }),
+    ]);
+    return { data: { prevId: prev?.id ?? null, nextId: next?.id ?? null, position: position + 1, total } };
   }
 
   async create(dto: CreateContactDto) {

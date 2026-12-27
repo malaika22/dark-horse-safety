@@ -590,7 +590,7 @@ export function NetSuiteCustomerMappingPage() {
             >
               Sort:{" "}
               {sortKey === "lastSync"
-                ? "Effective (Nearest)"
+                ? `Last sync (${sortDir === "asc" ? "oldest" : "newest"})`
                 : sortKey === "name"
                   ? "Customer"
                   : sortKey === "code"
@@ -606,7 +606,7 @@ export function NetSuiteCustomerMappingPage() {
               items={[
                 {
                   id: "sync-asc",
-                  label: "Effective (Nearest)",
+                  label: "Last sync (oldest)",
                   onSelect: () => {
                     setSortKey("lastSync");
                     setSortDir("asc");
@@ -614,7 +614,7 @@ export function NetSuiteCustomerMappingPage() {
                 },
                 {
                   id: "sync-desc",
-                  label: "Effective (Newest)",
+                  label: "Last sync (newest)",
                   onSelect: () => {
                     setSortKey("lastSync");
                     setSortDir("desc");

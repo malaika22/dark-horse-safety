@@ -13,14 +13,18 @@ type PlaceInfo = {
   displayName?: string | null;
 };
 
+/** A site with no radius: the API's clock-in check uses 500 ft, and reads bare numbers as feet. */
+const DEFAULT_RADIUS_MILES = 500 / 5280;
+
 export function parseRadiusMiles(raw?: string | null): number {
-  if (!raw) return 5;
+  if (!raw) return DEFAULT_RADIUS_MILES;
   const n = Number.parseFloat(String(raw).replace(/[^0-9.]/g, ""));
-  const miles = /ft/i.test(String(raw)) ? n / 5280 : n;
-  return Number.isFinite(miles) && miles > 0 ? miles : 5;
+  const miles = /mi/i.test(String(raw)) ? n : n / 5280;
+  return Number.isFinite(miles) && miles > 0 ? miles : DEFAULT_RADIUS_MILES;
 }
 
 export function formatRadiusLabel(miles: number): string {
+  if (miles < 0.5) return `${Math.round(miles * 5280)} FT`;
   const rounded = Math.round(miles * 10) / 10;
   return `${rounded % 1 === 0 ? rounded.toFixed(0) : rounded.toFixed(1)} MI`;
 }
@@ -234,9 +238,7 @@ export function CustomerSiteLocationPanel({
       : null,
   );
   const [radiusMiles, setRadiusMiles] = React.useState(parseRadiusMiles(radiusRaw));
-  const [radiusInput, setRadiusInput] = React.useState(
-    radiusRaw?.trim() || formatRadiusLabel(parseRadiusMiles(radiusRaw)),
-  );
+  const [radiusInput, setRadiusInput] = React.useState(radiusRaw?.trim() ?? "");
   const [minBillable, setMinBillable] = React.useState(minBillableProp ?? "");
   const [autoFlag, setAutoFlag] = React.useState(autoFlagProp ?? "");
   const { lookups } = useCrmLookups({ includeLocations: false });
@@ -257,7 +259,7 @@ export function CustomerSiteLocationPanel({
   React.useEffect(() => {
     const miles = parseRadiusMiles(radiusRaw);
     setRadiusMiles(miles);
-    setRadiusInput(radiusRaw?.trim() || formatRadiusLabel(miles));
+    setRadiusInput(radiusRaw?.trim() ?? "");
   }, [radiusRaw]);
 
   React.useEffect(() => {
@@ -371,8 +373,9 @@ export function CustomerSiteLocationPanel({
               value={radiusInput}
               onChange={(e) => setRadiusInput(e.target.value)}
               onBlur={() => {
-                const miles = parseRadiusMiles(radiusInput);
-                void commitRadius(miles);
+                // Only save a radius the user typed; never write the default by focusing the field.
+                if (!radiusInput.trim() || radiusInput.trim() === (radiusRaw ?? "").trim()) return;
+                void commitRadius(parseRadiusMiles(radiusInput));
               }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
@@ -381,7 +384,7 @@ export function CustomerSiteLocationPanel({
                 }
               }}
               className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none focus:border-[#27272A]"
-              placeholder="5 MI"
+              placeholder="500 FT (DEFAULT)"
             />
           </div>
           <div>

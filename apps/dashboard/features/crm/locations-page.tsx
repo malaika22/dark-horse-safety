@@ -755,7 +755,11 @@ export function LocationsPage() {
                   c.city.toLowerCase().includes(q)
                 );
               })}
-              countLabel={`Locations · ${listCards.length} Wells`}
+              countLabel={
+                total > listCards.length
+                  ? `Locations · first ${listCards.length} of ${total}`
+                  : `Locations · ${listCards.length}`
+              }
               selectedId={selectedId}
               onCardClick={selectLocation}
               renderCardActions={(card) => (

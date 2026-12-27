@@ -133,7 +133,7 @@ export class PricingRulesService {
     const in30 = new Date();
     in30.setDate(in30.getDate() + 30);
 
-    const [active, pricedGroups, customerTotal, expiring] = await Promise.all([
+    const [active, pricedGroups, unpricedActive, expiring] = await Promise.all([
       this.prisma.pricingRule.count({
         where: { archivedAt: null, status: CrmRecordStatus.ACTIVE },
       }),
@@ -141,7 +141,10 @@ export class PricingRulesService {
         by: ['customerId'],
         where: { archivedAt: null },
       }),
-      this.prisma.customer.count({ where: { archivedAt: null } }),
+      // Same rule as the Customers page "Pricing rules missing": active customers with no live rule.
+      this.prisma.customer.count({
+        where: { archivedAt: null, status: CrmRecordStatus.ACTIVE, pricingRules: { none: { archivedAt: null } } },
+      }),
       this.prisma.pricingRule.count({
         where: {
           archivedAt: null,
@@ -151,7 +154,7 @@ export class PricingRulesService {
     ]);
 
     const customersPriced = pricedGroups.length;
-    const missing = Math.max(0, customerTotal - customersPriced);
+    const missing = unpricedActive;
 
     return {
       data: {

@@ -15,6 +15,8 @@ import {
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { eodRepWhere } from '../common/rep.util';
+import { dueAt, reportStatus, storedDay } from '../accountability/accountability.service';
+import { FLEET_TZ } from '../../fleet/common/fleet.util';
 import { endOfDay, startOfDay } from '../common/open-jobs.util';
 import {
   CreateEodReportDto,
@@ -157,20 +159,16 @@ export class EodReportsService {
     const items = rows
       .map((r) => {
         const submitted = r.submittedAt ? new Date(r.submittedAt) : null;
-        const reportDay = new Date(r.reportDate);
+        // Due 6 PM yard time, as on the accountability page (the server clock is UTC).
+        const day = storedDay(new Date(r.reportDate));
         const pending =
           r.status === CrmRecordStatus.PENDING ||
           r.status === CrmRecordStatus.IN_PROGRESS ||
           !submitted;
-        const late =
-          Boolean(submitted) &&
-          (submitted!.getHours() >= 18 ||
-            submitted!.toDateString() !== reportDay.toDateString());
+        const late = Boolean(submitted) && reportStatus(submitted, day, new Date()) === 'LATE';
         if (!pending && !late) return null;
 
-        const due = new Date(r.reportDate);
-        due.setHours(18, 0, 0, 0);
-        const lateMs = (pending ? Date.now() : submitted!.getTime()) - due.getTime();
+        const lateMs = (pending ? Date.now() : submitted!.getTime()) - dueAt(day);
         const hoursLate = Math.max(0, Math.round(lateMs / 3_600_000));
         const detail = pending
           ? hoursLate >= 24
@@ -179,6 +177,7 @@ export class EodReportsService {
               } Late`
             : `Due 6:00 PM · ${Math.max(hoursLate, 1)} Hrs Late`
           : `Submitted ${submitted!.toLocaleTimeString('en-US', {
+              timeZone: FLEET_TZ,
               hour: 'numeric',
               minute: '2-digit',
             })}`;

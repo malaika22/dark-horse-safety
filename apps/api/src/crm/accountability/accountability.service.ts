@@ -22,7 +22,7 @@ export const localDay = (date: Date) => dayFormat.format(date);
 const localHour = (date: Date) => Number(hourFormat.format(date)) % 24;
 
 /** Date-only values are stored at UTC midnight; anything else is a real moment read in yard time. */
-const storedDay = (date: Date) =>
+export const storedDay = (date: Date) =>
   date.getUTCHours() === 0 && date.getUTCMinutes() === 0 ? date.toISOString().slice(0, 10) : localDay(date);
 
 export function reportStatus(submittedAt: Date | null, dueDay: string, now: Date): ReportStatus {

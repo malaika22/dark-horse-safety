@@ -23,7 +23,7 @@ import {
 } from "./sales-calendar-overlays";
 
 type CalView = "day" | "week" | "month";
-type TabId = "training" | "tab2" | "tab3" | "calendar" | "activities";
+type TabId = "training" | "calendar" | "activities";
 
 type EventKind = "CALL" | "VISIT" | "MEETING" | "TASK" | "OTHER";
 
@@ -900,8 +900,6 @@ export function SalesCalendarPage() {
 
   const tabs: { id: TabId; label: string; disabled?: boolean }[] = [
     { id: "training", label: "Training" },
-    { id: "tab2", label: "Tab 2", disabled: true },
-    { id: "tab3", label: "Tab 3", disabled: true },
     { id: "calendar", label: "Calendar" },
     { id: "activities", label: "Activities" },
   ];

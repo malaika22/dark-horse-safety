@@ -111,6 +111,10 @@ export const crmApi = {
     api.get<ApiData<{ items: CrmWorkOrder[]; total: number; lifetimeValue?: number | null }>>(
       `/crm/contacts/${id}/work-orders`,
     ),
+  getContactNeighbors: (id: string) =>
+    api.get<ApiData<{ prevId: string | null; nextId: string | null; position: number; total: number }>>(
+      `/crm/contacts/${id}/neighbors`,
+    ),
   createContact: (body: Record<string, unknown>) =>
     api.post<ApiData<CrmContact>>("/crm/contacts", body),
   updateContact: (id: string, body: Record<string, unknown>) =>
@@ -400,6 +404,7 @@ export const crmApi = {
         };
         mostMissed: { id: string; form: string; detail: string }[];
         coverageGaps: { id: string; name: string }[];
+        coverageGapTotal?: number;
       }>
     >("/crm/form-rules/insights"),
   formRulePreview: (params: {
@@ -1433,6 +1438,19 @@ export type CrmCustomerDetail = CrmCustomer & {
     status: string;
   }>;
   activities?: CrmSalesActivity[];
+  /** Real totals; the lists above are capped (contacts/locations 50, rules 20-100). */
+  _count?: {
+    contacts?: number;
+    locations?: number;
+    pricingRules?: number;
+    requirements?: number;
+    formRules?: number;
+    routeRules?: number;
+  };
+  activeLocations?: number;
+  requirementsToReview?: number;
+  /** Previous / next customer by name, for the pager. */
+  neighbors?: { prevId: string | null; nextId: string | null };
 };
 
 export type CrmContact = {

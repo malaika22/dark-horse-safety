@@ -86,8 +86,14 @@ export class ContactsController {
     return this.contacts.listQuotes(id);
   }
 
+  @Get(':id/neighbors')
+  @ApiOperation({ summary: 'Previous / next contact by name, for the detail pager' })
+  neighbors(@Param('id') id: string) {
+    return this.contacts.neighbors(id);
+  }
+
   @Get(':id/work-orders')
-  @ApiOperation({ summary: 'Work orders at contact-linked customer sites' })
+  @ApiOperation({ summary: 'Work orders that name this contact, at its customers' })
   listWorkOrders(@Param('id') id: string) {
     return this.contacts.listWorkOrders(id);
   }

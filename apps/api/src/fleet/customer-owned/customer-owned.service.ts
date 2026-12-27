@@ -363,6 +363,20 @@ export class CustomerOwnedService {
           }
         : {}),
       ...(dueRange ? { nextDueAt: dueRange } : {}),
+      ...(query.customerId
+        ? {
+            AND: [
+              {
+                OR: [
+                  { customerId: query.customerId },
+                  ...(query.customerName?.trim()
+                    ? [{ customerName: { equals: query.customerName.trim(), mode: 'insensitive' as const } }]
+                    : []),
+                ],
+              },
+            ],
+          }
+        : {}),
       ...(q
         ? {
             OR: [

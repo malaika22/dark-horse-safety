@@ -150,7 +150,7 @@ export class CustomersService {
             },
           },
           _count: {
-            select: { contacts: true, locations: true },
+            select: { contacts: { where: { archivedAt: null } }, locations: { where: { archivedAt: null } } },
           },
         },
       }),
@@ -217,9 +217,10 @@ export class CustomersService {
         parentCompany: {
           select: { id: true, name: true, code: true },
         },
-        contacts: { where: { archivedAt: null }, take: 50, orderBy: { fullName: 'asc' } },
+        // Primary first, so it is never cut off by the cap.
+        contacts: { where: { archivedAt: null }, take: 50, orderBy: [{ isPrimary: 'desc' }, { fullName: 'asc' }] },
         locations: { where: { archivedAt: null }, take: 50, orderBy: { name: 'asc' } },
-        pricingRules: { where: { archivedAt: null }, take: 20 },
+        pricingRules: { where: { archivedAt: null }, take: 100 },
         requirements: { where: { archivedAt: null }, take: 20 },
         formRules: { where: { archivedAt: null }, take: 20 },
         routeRules: { where: { archivedAt: null }, take: 20 },
@@ -233,18 +234,54 @@ export class CustomersService {
           select: { id: true, code: true, jobDateLabel: true, createdAt: true, amount: true, submittedValue: true, status: true, workOrder: { select: { serviceDate: true } } },
         },
         activities: { take: 20, orderBy: { activityAt: 'desc' } },
+        // The lists above are capped; these are the real totals.
+        _count: {
+          select: {
+            contacts: { where: { archivedAt: null } },
+            locations: { where: { archivedAt: null } },
+            pricingRules: { where: { archivedAt: null } },
+            requirements: { where: { archivedAt: null } },
+            formRules: { where: { archivedAt: null } },
+            routeRules: { where: { archivedAt: null } },
+          },
+        },
       },
     });
     if (!customer) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Customer not found' });
-    const openJobs = await this.prisma.workOrder.count({
-      where: openWorkOrderWhere({ customerId: id }),
-    });
+    const [openJobs, activeLocations, requirementsToReview, neighbors] = await Promise.all([
+      this.prisma.workOrder.count({ where: openWorkOrderWhere({ customerId: id }) }),
+      this.prisma.location.count({
+        where: { customerId: id, archivedAt: null, status: CrmRecordStatus.ACTIVE },
+      }),
+      this.prisma.customerRequirement.count({
+        where: { customerId: id, archivedAt: null, status: CrmRecordStatus.NEEDS_REVIEW },
+      }),
+      this.neighbors(customer.id, customer.name),
+    ]);
     // Imported tickets often have no job date; the linked work order's service date is the job date (not the import date).
     const salesTickets = customer.salesTickets.map(({ workOrder, ...t }) => ({
       ...t,
       jobDateLabel: t.jobDateLabel ?? workOrder?.serviceDate?.toISOString().slice(0, 10) ?? null,
     }));
-    return { data: { ...customer, salesTickets, openJobs } };
+    return { data: { ...customer, salesTickets, openJobs, activeLocations, requirementsToReview, neighbors } };
+  }
+
+  /** Previous / next live customer in the list's name order (id breaks ties), for the detail page's pager. */
+  async neighbors(id: string, name: string) {
+    const live = { archivedAt: null };
+    const [prev, next] = await Promise.all([
+      this.prisma.customer.findFirst({
+        where: { ...live, OR: [{ name: { lt: name } }, { name, id: { lt: id } }] },
+        orderBy: [{ name: 'desc' }, { id: 'desc' }],
+        select: { id: true },
+      }),
+      this.prisma.customer.findFirst({
+        where: { ...live, OR: [{ name: { gt: name } }, { name, id: { gt: id } }] },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        select: { id: true },
+      }),
+    ]);
+    return { prevId: prev?.id ?? null, nextId: next?.id ?? null };
   }
 
   private async assertUniqueName(name: string, excludeId?: string) {
