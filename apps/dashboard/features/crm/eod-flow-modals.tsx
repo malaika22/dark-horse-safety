@@ -54,6 +54,8 @@ export type EodAttentionItem = {
   dateLabel: string;
   detail: string;
   selectedByDefault?: boolean;
+  /** A rep known by name only: no login or email, so nothing can reach them. */
+  noLogin?: boolean;
 };
 
 export type SendReminderPayload = {
@@ -89,7 +91,7 @@ export function EodSendReminderModal({
     if (!open) return;
     const next: Record<string, boolean> = {};
     for (const item of items) {
-      next[item.id] = item.selectedByDefault !== false;
+      next[item.id] = !item.noLogin && item.selectedByDefault !== false;
     }
     setSelected(next);
     setMessage(defaultMessage);
@@ -98,8 +100,10 @@ export function EodSendReminderModal({
     setBusy(false);
   }, [open, items, defaultMessage]);
 
-  const selectedIds = items.filter((i) => selected[i.id]).map((i) => i.id);
-  const count = selectedIds.length;
+  const selectedIds = items.filter((i) => selected[i.id] && !i.noLogin).map((i) => i.id);
+  // One rep can have several missing or late reports: count people, not reports.
+  const count = new Set(items.filter((i) => selectedIds.includes(i.id)).map((i) => i.repName)).size;
+  const noLogin = new Set(items.filter((i) => i.noLogin).map((i) => i.repName)).size;
 
   return (
     <DashboardModal
@@ -153,12 +157,13 @@ export function EodSendReminderModal({
                 >
                   <button
                     type="button"
+                    disabled={item.noLogin}
                     onClick={() =>
                       setSelected((s) => ({ ...s, [item.id]: !s[item.id] }))
                     }
-                    className="inline-flex items-center gap-2.5"
+                    className="inline-flex items-center gap-2.5 disabled:opacity-50"
                   >
-                    <GreenCheck checked={Boolean(selected[item.id])} />
+                    <GreenCheck checked={Boolean(selected[item.id]) && !item.noLogin} />
                     <span className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
                       {item.repName}
                     </span>
@@ -171,11 +176,17 @@ export function EodSendReminderModal({
                   </DashboardBadge>
                   <span className="font-sans text-[12px] uppercase text-[#71717B]">
                     {item.dateLabel} · {item.detail}
+                    {item.noLogin ? " · No login, can't be reminded" : ""}
                   </span>
                 </li>
               ))
             )}
           </ul>
+          {noLogin ? (
+            <p className="mt-2 font-sans text-[12px] uppercase text-[#E8C07A]">
+              {noLogin} rep{noLogin === 1 ? " has" : "s have"} no login or email in the app, so no reminder can reach them.
+            </p>
+          ) : null}
         </div>
 
         <div className="space-y-1.5">

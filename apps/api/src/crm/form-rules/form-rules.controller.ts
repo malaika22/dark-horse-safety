@@ -79,12 +79,6 @@ export class FormRulesController {
     return this.formRules.getById(id);
   }
 
-  @Get(':id/history')
-  @ApiOperation({ summary: 'Form rule history events' })
-  history(@Param('id') id: string) {
-    return this.formRules.history(id);
-  }
-
   @Patch(':id')
   @ApiOperation({ summary: 'Update form rule' })
   update(@Param('id') id: string, @Body() dto: UpdateFormRuleDto) {

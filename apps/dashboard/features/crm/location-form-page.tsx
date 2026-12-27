@@ -174,6 +174,9 @@ export function LocationFormPage({
   const [policeEmergency, setPoliceEmergency] = React.useState("");
   const [policeNonEmergency, setPoliceNonEmergency] = React.useState("");
   const [ambulance, setAmbulance] = React.useState("");
+  const [emsEmergency, setEmsEmergency] = React.useState("");
+  // The saved site had its own radius: un-overriding it must clear that value.
+  const loadedOverride = React.useRef(false);
   const [musterPoint, setMusterPoint] = React.useState("");
   const [sitePhotos, setSitePhotos] = React.useState<SitePhoto[]>([]);
   const [evacuationMapUrl, setEvacuationMapUrl] = React.useState<string | null>(
@@ -359,8 +362,10 @@ export function LocationFormPage({
         setStatus((l.status ?? "ACTIVE").toUpperCase());
         setAccessNotes(l.accessNotes ?? "");
         setSiteContact(l.siteContactId || l.siteContact || "");
-        setGeofenceRadius(l.geofenceRadius ?? "500 FT");
+        // No radius = inherit (customer's, else the 500 ft default); never store the default as the site's own.
+        setGeofenceRadius(l.geofenceRadius ?? "");
         setGeofenceOverride(Boolean(l.geofenceOverride));
+        loadedOverride.current = Boolean(l.geofenceOverride);
         setGpsRequired(Boolean(l.gpsRequired));
         setNearestHospital(l.nearestHospital ?? "");
         setHospitalPhone(l.hospitalPhone ?? "");
@@ -371,6 +376,7 @@ export function LocationFormPage({
         setPoliceEmergency(l.policeEmergency ?? "");
         setPoliceNonEmergency(l.policeNonEmergency ?? "");
         setAmbulance(l.ambulance ?? "");
+        setEmsEmergency(l.emsEmergency ?? "");
         setMusterPoint(l.musterPoint ?? "");
         setSitePhotos(parseSitePhotos(l.sitePhotos));
         setEvacuationMapUrl(l.evacuationMapUrl ?? null);
@@ -449,7 +455,11 @@ export function LocationFormPage({
         siteContact:
           contactOptions.find((o) => o.value === siteContact)?.label.split(" · ")[0] ||
           undefined,
-        geofenceRadius: geofenceRadius.trim() || undefined,
+        geofenceRadius: geofenceOverride
+          ? geofenceRadius.trim() || undefined
+          : loadedOverride.current
+            ? null
+            : undefined,
         geofenceOverride,
         gpsRequired,
         nearestHospital: nearestHospital.trim() || undefined,
@@ -461,6 +471,7 @@ export function LocationFormPage({
         policeEmergency: policeEmergency.trim() || undefined,
         policeNonEmergency: policeNonEmergency.trim() || undefined,
         ambulance: ambulance.trim() || undefined,
+        emsEmergency: emsEmergency.trim() || undefined,
         musterPoint: musterPoint.trim() || undefined,
         sitePhotos: photosPayload.length ? photosPayload : [],
         evacuationMapUrl: evacuationMapUrl || undefined,
@@ -488,6 +499,7 @@ export function LocationFormPage({
           setPoliceEmergency("");
           setPoliceNonEmergency("");
           setAmbulance("");
+          setEmsEmergency("");
           setMusterPoint("");
           setSitePhotos([]);
           setEvacuationMapUrl(null);
@@ -587,7 +599,7 @@ export function LocationFormPage({
     );
   }
 
-  const inheritHint = `Inherits ${customerRadius} from ${
+  const inheritHint = `Inherits ${customerRadius || "the 500 FT default"} from ${
     customers.find((c) => c.value === customerId)?.label ?? "customer"
   } unless overridden here.`;
 
@@ -798,6 +810,7 @@ export function LocationFormPage({
                         setGeofenceOverride(true);
                       }}
                       disabled={!geofenceOverride}
+                      placeholder={customerRadius || "500 FT (default)"}
                       className="min-w-0 flex-1 bg-transparent font-sans text-[13px] uppercase text-[#E4E4E7] outline-none disabled:opacity-60 md:text-[13px]"
                     />
                     <button
@@ -949,6 +962,12 @@ export function LocationFormPage({
                   value={policeNonEmergency}
                   onChange={(e) => setPoliceNonEmergency(e.target.value)}
                   placeholder="(432) 685-7108"
+                />
+                <DashboardTextField
+                  label="EMS — Emergency"
+                  value={emsEmergency}
+                  onChange={(e) => setEmsEmergency(e.target.value)}
+                  placeholder="911"
                 />
                 <DashboardTextField
                   label="Ambulance"

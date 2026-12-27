@@ -81,6 +81,8 @@ export class CustomersService {
       and.push({ pricingRules: query.hasPricing === 'yes' ? { some: live } : { none: live } });
     if (query.hasRequirements)
       and.push({ requirements: query.hasRequirements === 'yes' ? { some: live } : { none: live } });
+    if (query.hasFormRules)
+      and.push({ formRules: query.hasFormRules === 'yes' ? { some: live } : { none: live } });
     if (query.hasRouteRules)
       and.push({ routeRules: query.hasRouteRules === 'yes' ? { some: live } : { none: live } });
     if (query.q?.trim()) {
@@ -98,18 +100,35 @@ export class CustomersService {
     return and.length ? { AND: and } : {};
   }
 
+  /**
+   * One page of ids ordered by the Customer ID the list shows (NetSuite id, else our code): numbers by value first,
+   * then the NM- codes. Prisma cannot order by that expression.
+   */
+  private async idsByShownCode(where: Prisma.CustomerWhereInput, desc: boolean, skip: number, take: number) {
+    // shortcut: loads the matching ids (under 1,000 customers); move to one raw query if customers grow large.
+    const ids = (await this.prisma.customer.findMany({ where, select: { id: true } })).map((c) => c.id);
+    if (!ids.length) return [];
+    const dir = Prisma.raw(desc ? 'DESC' : 'ASC');
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT id FROM (SELECT id, COALESCE(NULLIF(trim("netsuiteId"), ''), code) AS shown FROM "Customer"
+        WHERE id IN (${Prisma.join(ids)})) c
+      ORDER BY (shown ~ '^[0-9]+$') ${desc ? Prisma.raw('ASC') : Prisma.raw('DESC')},
+        CASE WHEN shown ~ '^[0-9]+$' THEN shown::numeric END ${dir}, shown ${dir}, id
+      OFFSET ${skip} LIMIT ${take}`;
+    return rows.map((r) => r.id);
+  }
+
   async list(query: CustomerListQueryDto) {
     const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize);
     const where = this.where(query);
-    const [total, items] = await this.prisma.$transaction([
+    const byCode = query.sort === 'code';
+    const pageIds = byCode ? await this.idsByShownCode(where, query.direction === 'desc', skip, take) : null;
+    const [total, found] = await this.prisma.$transaction([
       this.prisma.customer.count({ where }),
       this.prisma.customer.findMany({
-        where,
-        skip,
-        take,
-        orderBy: orderByFrom(query.sort, query.direction, SORT_MAP, {
-          createdAt: 'desc',
-        }),
+        where: pageIds ? { id: { in: pageIds } } : where,
+        ...(pageIds ? {} : { skip, take }),
+        orderBy: orderByFrom(query.sort, query.direction, SORT_MAP, { createdAt: 'desc' }),
         include: {
           assignedRep: {
             select: { id: true, firstName: true, lastName: true, email: true },
@@ -155,6 +174,7 @@ export class CustomersService {
         },
       }),
     ]);
+    const items = pageIds ? pageIds.map((id) => found.find((c) => c.id === id)!).filter(Boolean) : found;
     const openJobsByCustomer = await this.prisma.workOrder.groupBy({
       by: ['customerId'],
       where: openWorkOrderWhere({
@@ -225,7 +245,7 @@ export class CustomersService {
         formRules: { where: { archivedAt: null }, take: 20 },
         routeRules: { where: { archivedAt: null }, take: 20 },
         documents: { take: 50, orderBy: { createdAt: 'desc' } },
-        quotes: { take: 20, orderBy: { createdAt: 'desc' } },
+        quotes: { where: { archivedAt: null }, take: 20, orderBy: { createdAt: 'desc' } },
         salesTickets: {
           where: { archivedAt: null },
           take: 20,
@@ -233,7 +253,7 @@ export class CustomersService {
           orderBy: [{ workOrder: { serviceDate: 'desc' } }, { createdAt: 'desc' }],
           select: { id: true, code: true, jobDateLabel: true, createdAt: true, amount: true, submittedValue: true, status: true, workOrder: { select: { serviceDate: true } } },
         },
-        activities: { take: 20, orderBy: { activityAt: 'desc' } },
+        activities: { where: { archivedAt: null }, take: 20, orderBy: { activityAt: 'desc' } },
         // The lists above are capped; these are the real totals.
         _count: {
           select: {
@@ -243,6 +263,9 @@ export class CustomersService {
             requirements: { where: { archivedAt: null } },
             formRules: { where: { archivedAt: null } },
             routeRules: { where: { archivedAt: null } },
+            salesTickets: { where: { archivedAt: null } },
+            quotes: { where: { archivedAt: null } },
+            activities: { where: { archivedAt: null } },
           },
         },
       },
@@ -359,7 +382,7 @@ export class CustomersService {
         industry: dto.industry,
         website: dto.website,
         phone: dto.phone,
-        email: dto.email,
+        email: dto.email?.trim() || null,
         customerType: dto.customerType,
         source: dto.source,
         accountNotes: dto.accountNotes,
@@ -414,7 +437,7 @@ export class CustomersService {
         ...(dto.industry !== undefined ? { industry: dto.industry } : {}),
         ...(dto.website !== undefined ? { website: dto.website } : {}),
         ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
-        ...(dto.email !== undefined ? { email: dto.email } : {}),
+        ...(dto.email !== undefined ? { email: dto.email?.trim() || null } : {}),
         ...(dto.customerType !== undefined
           ? { customerType: dto.customerType }
           : {}),

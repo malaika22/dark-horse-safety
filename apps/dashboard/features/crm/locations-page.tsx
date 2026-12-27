@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   DashboardExportMenu,
+  DashboardPagination,
   DashboardRowActionMenu,
   DashboardSaveNewViewModal,
   DashboardSaveViewsModal,
@@ -194,7 +195,7 @@ function FilterRangeRow({
           type="date"
           value={from}
           onChange={(e) => onFromChange(e.target.value)}
-          className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none sm:w-[72px] sm:flex-none"
+          className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none sm:w-[128px] sm:flex-none"
         />
         <span className="font-sans text-[12px] text-[#E4E4E7]" aria-hidden>
           -
@@ -203,7 +204,7 @@ function FilterRangeRow({
           type="date"
           value={to}
           onChange={(e) => onToChange(e.target.value)}
-          className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none sm:w-[72px] sm:flex-none"
+          className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none sm:w-[128px] sm:flex-none"
         />
       </div>
     </div>
@@ -374,13 +375,19 @@ export function LocationsPage() {
     return Object.keys(params).length ? params : undefined;
   }, [appliedFilters, filtersApplied]);
 
+  const [page, setPage] = React.useState(1);
+  const [pageSize, setPageSize] = React.useState(100);
+  React.useEffect(() => {
+    setPage(1);
+  }, [query, extraParams, sortField, sortDirection, pageSize]);
+
   const { rows, total, kpiData, loading, initialLoading, error, reload } = useCrmList({
     list: (p) => crmApi.listLocations(p),
     mapRow: mapLocationCard,
     kpi: () => crmApi.locationsKpi(),
     q: query,
-    page: 1,
-    pageSize: 100,
+    page,
+    pageSize,
     sort: sortField,
     direction: sortDirection,
     extraParams,
@@ -446,7 +453,8 @@ export function LocationsPage() {
     let cancelled = false;
     (async () => {
       try {
-        const res = await crmApi.locationsMapPins();
+        // The map shows the same sites as the list: same search and filters, every page.
+        const res = await crmApi.locationsMapPins({ q: query.trim() || undefined, ...extraParams });
         if (cancelled) return;
         setMapPins(
           res.data.map((pin) => {
@@ -485,10 +493,9 @@ export function LocationsPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [query, extraParams]);
 
   const displayPins = React.useMemo(() => {
-    const q = query.trim().toLowerCase();
     const enriched =
       rows.length === 0
         ? mapPins
@@ -513,9 +520,8 @@ export function LocationsPage() {
               geofenceRadius: row.geofenceRadius ?? null,
             };
           });
-    if (!q) return enriched;
-    return enriched.filter((p) => p.label.toLowerCase().includes(q));
-  }, [mapPins, rows, query]);
+    return enriched;
+  }, [mapPins, rows]);
 
   async function handleExport() {
     try {
@@ -595,6 +601,11 @@ export function LocationsPage() {
     geofenceRadius: r.geofenceRadius,
     status: r.status,
   }));
+  // The server searches and filters; the list shows one page of that result.
+  const rangeLabel =
+    total > rows.length
+      ? `${((page - 1) * pageSize + 1).toLocaleString("en-US")}–${((page - 1) * pageSize + rows.length).toLocaleString("en-US")} of ${total.toLocaleString("en-US")}`
+      : `${total.toLocaleString("en-US")}`;
   const showMap = viewMode === "map" || viewMode === "split";
   const showList = viewMode === "list" || viewMode === "split";
 
@@ -706,7 +717,7 @@ export function LocationsPage() {
         {showMap ? (
           <CrmMapPanel
             title="Map View"
-            subtitle="Well Locations Across the Permian Basin"
+            subtitle="Customer sites with GPS"
             pins={displayPins}
             selectedId={selectedId}
             onPinClick={(id) => setSelectedId(id || null)}
@@ -732,34 +743,14 @@ export function LocationsPage() {
             />
           ) : viewMode === "list" ? (
             <CustomerSitesTable
-              rows={rows.filter((r) => {
-                const q = query.trim().toLowerCase();
-                if (!q) return true;
-                return (
-                  r.name.toLowerCase().includes(q) ||
-                  r.customer.toLowerCase().includes(q) ||
-                  r.city.toLowerCase().includes(q)
-                );
-              })}
-              totalLabel={total || rows.length}
+              rows={rows}
+              totalLabel={rangeLabel}
               onRowClick={openDetails}
             />
           ) : (
             <CrmLocationsListPanel
-              cards={listCards.filter((c) => {
-                const q = query.trim().toLowerCase();
-                if (!q) return true;
-                return (
-                  c.name.toLowerCase().includes(q) ||
-                  c.customer.toLowerCase().includes(q) ||
-                  c.city.toLowerCase().includes(q)
-                );
-              })}
-              countLabel={
-                total > listCards.length
-                  ? `Locations · first ${listCards.length} of ${total}`
-                  : `Locations · ${listCards.length}`
-              }
+              cards={listCards}
+              countLabel={`Locations · ${rangeLabel}`}
               selectedId={selectedId}
               onCardClick={selectLocation}
               renderCardActions={(card) => (
@@ -790,6 +781,15 @@ export function LocationsPage() {
           )
         ) : null}
       </div>
+      {showList && total > 0 ? (
+        <DashboardPagination
+          page={Math.min(page, Math.max(1, Math.ceil(total / pageSize)))}
+          pageSize={pageSize}
+          total={total}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+        />
+      ) : null}
 
       <LocationsFiltersDrawer
         open={filtersOpen}

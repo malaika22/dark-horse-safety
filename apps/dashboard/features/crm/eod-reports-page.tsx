@@ -28,7 +28,8 @@ import {
   SheetContent,
 } from "@dark-horse-safety/ui";
 import { crmApi, downloadCsv, downloadPdf, downloadXlsx } from "@/lib/crm-api";
-import { mapEodReportRow } from "@/lib/crm-mappers";
+import { eodRepLabel, mapEodReportRow } from "@/lib/crm-mappers";
+import { formatYardDate } from "@/lib/yard-time";
 import { kpiCellsFromApi } from "@/lib/crm-ui";
 import { useCrmList } from "@/lib/use-crm-list";
 import { useCrmLookups, lookupOptions, optionLabel } from "@/lib/use-crm-lookups";
@@ -57,13 +58,20 @@ function shortRepName(rep?: {
   return (first || last || rep.email || "—").toUpperCase();
 }
 
-function fmtAttentionDate(iso?: string | null) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d
-    .toLocaleDateString("en-US", { month: "short", day: "numeric" })
-    .toUpperCase();
+/** "SEP 10, 2026": the report's yard day (date-only values keep their UTC day). */
+const fmtAttentionDate = (iso?: string | null) => formatYardDate(iso).toUpperCase();
+
+/** Sales Activity for one rep and day (`rep` is a user id or the name of a rep with no login). */
+export function repDayActivitiesHref(rep: string | null | undefined, day: string) {
+  const q = new URLSearchParams({ ...(rep ? { rep } : {}), from: day, to: day });
+  return `/crm/sales?${q.toString()}`;
+}
+
+/** "Reminders sent to 1 rep · 2 not sent (no login or email)". */
+function remindResult(data: { sent: number; results?: Array<{ sent: boolean }> }) {
+  const notSent = (data.results ?? []).filter((r) => !r.sent).length;
+  const sent = `Reminders sent to ${data.sent} rep${data.sent === 1 ? "" : "s"}`;
+  return notSent ? `${sent} · ${notSent} not sent (no login or email)` : sent;
 }
 
 type EodFilters = {
@@ -273,8 +281,9 @@ function chipsFromFilters(
     });
   }
   if (f.dateFrom || f.dateTo) {
-    const from = f.dateFrom || "…";
-    const to = f.dateTo || "…";
+    // Date inputs hold yard days; show them as the table does.
+    const from = f.dateFrom ? fmtAttentionDate(`${f.dateFrom}T00:00:00.000Z`) : "…";
+    const to = f.dateTo ? fmtAttentionDate(`${f.dateTo}T00:00:00.000Z`) : "…";
     chips.push({ id: "dates", label: `${from} – ${to}` });
   }
   if (f.hasPipeline) {
@@ -311,7 +320,7 @@ function EodFiltersDrawer({
   function patch(p: Partial<EodFilters>) {
     onChange({ ...value, ...p });
   }
-
+  const badRange = Boolean(value.dateFrom && value.dateTo && value.dateFrom > value.dateTo);
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
@@ -359,6 +368,11 @@ function EodFiltersDrawer({
             onFromChange={(v) => patch({ dateFrom: v })}
             onToChange={(v) => patch({ dateTo: v })}
           />
+          {badRange ? (
+            <p role="alert" className="font-sans text-[12px] uppercase text-[#FF6B6B]">
+              The start date is after the end date.
+            </p>
+          ) : null}
           <FilterToggleRow
             label="Has Pipeline Value?"
             checked={value.hasPipeline}
@@ -372,6 +386,7 @@ function EodFiltersDrawer({
             <DashboardToolbarButton onClick={onClearAll}>Clear All</DashboardToolbarButton>
             <DashboardToolbarButton
               variant="primary"
+              disabled={badRange}
               onClick={() => {
                 onApply();
                 onClose();
@@ -492,18 +507,35 @@ export function AttentionPanel({
 export function EodReportsPage() {
   const router = useRouter();
   const [query, setQuery] = useUrlSearch();
-  const [sortField, setSortField] = React.useState("reportDate");
-  const [sortDirection, setSortDirection] =
-    React.useState<DashboardSortDirection>("desc");
+  // Filters and sort live in the URL too, so reload, Back and shared links keep them.
+  const [sortParam, setSortField] = useUrlSearch("sort");
+  const [dirParam, setDirParam] = useUrlSearch("dir");
+  const sortField = sortParam || "reportDate";
+  const sortDirection: DashboardSortDirection = dirParam === "asc" ? "asc" : "desc";
+  const setSortDirection = (d: DashboardSortDirection) => setDirParam(d === "desc" ? "" : d);
+  const [statusParam, setStatusParam] = useUrlSearch("status");
+  const [repParam, setRepParam] = useUrlSearch("rep");
+  const [fromParam, setFromParam] = useUrlSearch("from");
+  const [toParam, setToParam] = useUrlSearch("to");
+  const [pipelineParam, setPipelineParam] = useUrlSearch("pipeline");
+  const appliedFilters = React.useMemo<EodFilters>(
+    () => ({ status: statusParam, repId: repParam, dateFrom: fromParam, dateTo: toParam, hasPipeline: pipelineParam === "1" }),
+    [statusParam, repParam, fromParam, toParam, pipelineParam],
+  );
+  const filtersApplied = filtersAreActive(appliedFilters);
+  function setAppliedFilters(f: EodFilters) {
+    setStatusParam(f.status);
+    setRepParam(f.repId);
+    setFromParam(f.dateFrom);
+    setToParam(f.dateTo);
+    setPipelineParam(f.hasPipeline ? "1" : "");
+  }
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(25);
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [draftFilters, setDraftFilters] =
     React.useState<EodFilters>(DEFAULT_EOD_FILTERS);
-  const [appliedFilters, setAppliedFilters] =
-    React.useState<EodFilters>(DEFAULT_EOD_FILTERS);
-  const [filtersApplied, setFiltersApplied] = React.useState(false);
   const [savedViewsOpen, setSavedViewsOpen] = React.useState(false);
   const [saveNewViewOpen, setSaveNewViewOpen] = React.useState(false);
   const [attention, setAttention] = React.useState<
@@ -543,7 +575,7 @@ export function EodReportsPage() {
             id: r.id,
             kind: r.kind,
             date: fmtAttentionDate(r.reportDate),
-            rep: r.rep ? shortRepName(r.rep) : r.repName?.toUpperCase() || "—",
+            rep: r.rep ? shortRepName(r.rep) : eodRepLabel(r.repName),
             detail: r.detail,
           })),
         );
@@ -551,10 +583,11 @@ export function EodReportsPage() {
           raw.map((r) => ({
             id: r.id,
             kind: r.kind,
-            repName: r.rep ? shortRepName(r.rep) : r.repName?.toUpperCase() || "—",
+            repName: r.rep ? shortRepName(r.rep) : eodRepLabel(r.repName),
             dateLabel: fmtAttentionDate(r.reportDate),
             detail: r.detail,
             selectedByDefault: r.selectedByDefault !== false,
+            noLogin: !r.rep,
           })),
         );
       } catch {
@@ -617,7 +650,7 @@ export function EodReportsPage() {
 
   React.useEffect(() => {
     setPage(1);
-  }, [query, sortField, sortDirection, pageSize, filtersApplied, appliedFilters]);
+  }, [query, sortField, sortDirection, pageSize, appliedFilters]);
 
   function currentViewPayload() {
     return {
@@ -639,14 +672,12 @@ export function EodReportsPage() {
       filtersApplied?: boolean;
     };
     if (p.filters) {
-      const nextFilters = { ...DEFAULT_EOD_FILTERS, ...p.filters };
+      const nextFilters =
+        p.filtersApplied === false ? DEFAULT_EOD_FILTERS : { ...DEFAULT_EOD_FILTERS, ...p.filters };
       setAppliedFilters(nextFilters);
       setDraftFilters(nextFilters);
-      setFiltersApplied(
-        p.filtersApplied ?? filtersAreActive(nextFilters),
-      );
-    } else if (typeof p.filtersApplied === "boolean") {
-      setFiltersApplied(p.filtersApplied);
+    } else if (p.filtersApplied === false) {
+      setAppliedFilters(DEFAULT_EOD_FILTERS);
     }
     if (typeof p.sortField === "string") setSortField(p.sortField);
     if (p.sortDirection === "asc" || p.sortDirection === "desc") {
@@ -664,11 +695,12 @@ export function EodReportsPage() {
             ? selectedIds.join(",")
             : undefined;
       const res = await crmApi.exportEodReports({
-        q: query || undefined,
+        // "Export all" ignores the search and filters.
+        q: opts?.all ? undefined : query || undefined,
         sort: sortField,
         direction: sortDirection,
         ids,
-        ...extraParams,
+        ...(opts?.all ? {} : extraParams),
       });
       if (!res.data.csv) throw new Error("No CSV");
       downloadCsv(res.data.csv, res.data.filename);
@@ -687,12 +719,13 @@ export function EodReportsPage() {
             ? selectedIds.join(",")
             : undefined;
       const res = await crmApi.exportEodReports({
-        q: query || undefined,
+        // "Export all" ignores the search and filters.
+        q: opts?.all ? undefined : query || undefined,
         sort: sortField,
         direction: sortDirection,
         format: "pdf",
         ids,
-        ...extraParams,
+        ...(opts?.all ? {} : extraParams),
       });
       if (!res.data.pdf) throw new Error("No PDF");
       downloadPdf(res.data.pdf, res.data.filename);
@@ -711,12 +744,13 @@ export function EodReportsPage() {
             ? selectedIds.join(",")
             : undefined;
       const res = await crmApi.exportEodReports({
-        q: query || undefined,
+        // "Export all" ignores the search and filters.
+        q: opts?.all ? undefined : query || undefined,
         sort: sortField,
         direction: sortDirection,
         format: "xlsx",
         ids,
-        ...extraParams,
+        ...(opts?.all ? {} : extraParams),
       });
       if (!res.data.xlsx) throw new Error("No Excel file");
       downloadXlsx(res.data.xlsx, res.data.filename);
@@ -728,8 +762,8 @@ export function EodReportsPage() {
 
   async function handleRemind(id: string) {
     try {
-      await crmApi.remindEodReport(id, { viaEmail: true, viaPush: true });
-      toastSuccess("Reminder sent");
+      const res = await crmApi.remindEodReport(id, { viaEmail: true, viaPush: true });
+      toastSuccess(res.data.sent ? "Reminder sent" : "Not sent: this rep has no login or email");
       reload();
       setAttentionTick((t) => t + 1);
     } catch (err) {
@@ -754,9 +788,7 @@ export function EodReportsPage() {
         viaPush: payload.viaPush,
         viaEmail: payload.viaEmail,
       });
-      toastSuccess(
-        `Reminders sent to ${res.data.sent} rep${res.data.sent === 1 ? "" : "s"}`,
-      );
+      toastSuccess(remindResult(res.data));
       setSelectedIds([]);
       reload();
       setAttentionTick((t) => t + 1);
@@ -787,11 +819,11 @@ export function EodReportsPage() {
         toastApiError(new Error("No reports to remind"));
         return;
       }
-      await crmApi.bulkRemindEodReports(ids, {
+      const res = await crmApi.bulkRemindEodReports(ids, {
         viaEmail: true,
         viaPush: true,
       });
-      toastSuccess("Reminders sent");
+      toastSuccess(remindResult(res.data));
       setSelectedIds([]);
       reload();
       setAttentionTick((t) => t + 1);
@@ -803,12 +835,11 @@ export function EodReportsPage() {
   function applyExceptionFilter() {
     const next: EodFilters = {
       ...appliedFilters,
-      status: "PENDING",
+      status: "EXCEPTIONS",
     };
     setDraftFilters(next);
     setAppliedFilters(next);
-    setFiltersApplied(true);
-    toastSuccess("Showing exception reports");
+    toastSuccess("Showing missing and late reports");
   }
 
   function clearChip(id: string) {
@@ -824,7 +855,6 @@ export function EodReportsPage() {
     }
     setAppliedFilters(next);
     setDraftFilters(next);
-    setFiltersApplied(filtersAreActive(next));
   }
 
   useSetHeaderActions(
@@ -887,7 +917,7 @@ export function EodReportsPage() {
       {
         id: "reportId",
         header: "Report ID",
-        className: "min-w-[120px] max-w-[160px]",
+        className: "min-w-[200px]",
         cell: (row) => (
           <DashboardTablePrimaryCell
             title={row.reportId}
@@ -899,7 +929,7 @@ export function EodReportsPage() {
       {
         id: "date",
         header: "Date",
-        className: "min-w-[72px]",
+        className: "min-w-[104px] whitespace-nowrap",
         cell: (row) => row.date,
       },
       {
@@ -999,13 +1029,7 @@ export function EodReportsPage() {
               {
                 id: "activities",
                 label: "View Reps Activities That Day",
-                onSelect: () =>
-                  router.push(
-                    `/crm/sales?${new URLSearchParams({
-                      ...(row.repId ? { repId: row.repId } : {}),
-                      date: row.date,
-                    }).toString()}`,
-                  ),
+                onSelect: () => router.push(repDayActivitiesHref(row.repId, row.reportDay)),
               },
               {
                 id: "reminder",
@@ -1149,7 +1173,9 @@ export function EodReportsPage() {
             <DashboardToolbarButton
               leftIcon={<DashboardToolbarIcons.Filter className="shrink-0" />}
               rightIcon={
-                <FilterCheckMarkIcon className="shrink-0 text-[#71717B]" />
+                filtersApplied ? (
+                  <FilterCheckMarkIcon className="shrink-0 text-[#71717B]" />
+                ) : undefined
               }
               onClick={() => {
                 setDraftFilters(appliedFilters);
@@ -1185,12 +1211,12 @@ export function EodReportsPage() {
                   {
                     id: "xlsx",
                     label: "Export as Excel",
-                    onSelect: () => void handleExportExcel({ all: true }),
+                    onSelect: () => void handleExportExcel(),
                   },
                   {
                     id: "pdf",
                     label: "Export as PDF",
-                    onSelect: () => void handleExportPdf({ all: true }),
+                    onSelect: () => void handleExportPdf(),
                   },
                 ]}
               />
@@ -1204,7 +1230,6 @@ export function EodReportsPage() {
                 onClearAll={() => {
                   setDraftFilters(DEFAULT_EOD_FILTERS);
                   setAppliedFilters(DEFAULT_EOD_FILTERS);
-                  setFiltersApplied(false);
                 }}
               />
             ) : null
@@ -1218,6 +1243,8 @@ export function EodReportsPage() {
         onView={(id) => router.push(`/crm/eod-reports/${id}`)}
       />
 
+      {/* Rows from the previous search stay dimmed until the new ones arrive. */}
+      <div className={loading ? "pointer-events-none opacity-40 transition-opacity" : "transition-opacity"} aria-busy={loading}>
       <DashboardDataTable
         columns={columns}
         rows={rows}
@@ -1228,7 +1255,6 @@ export function EodReportsPage() {
             filtersActive={Boolean(filtersApplied)}
             emptyDescription="No EOD reports yet for this view."
             onClearFilters={() => {
-              setFiltersApplied(false);
               setDraftFilters(DEFAULT_EOD_FILTERS);
               setAppliedFilters(DEFAULT_EOD_FILTERS);
             }}
@@ -1240,6 +1266,7 @@ export function EodReportsPage() {
         onSelectedIdsChange={setSelectedIds}
         onRowClick={(row) => router.push(`/crm/eod-reports/${row.id}`)} rowHref={(row) => `/crm/eod-reports/${row.id}`}
       />
+      </div>
 
       <DashboardPagination
         page={safePage}
@@ -1254,14 +1281,10 @@ export function EodReportsPage() {
         onClose={() => setFiltersOpen(false)}
         value={draftFilters}
         onChange={setDraftFilters}
-        onApply={() => {
-          setAppliedFilters(draftFilters);
-          setFiltersApplied(filtersAreActive(draftFilters));
-        }}
+        onApply={() => setAppliedFilters(draftFilters)}
         onClearAll={() => {
           setDraftFilters(DEFAULT_EOD_FILTERS);
           setAppliedFilters(DEFAULT_EOD_FILTERS);
-          setFiltersApplied(false);
         }}
         statusOptions={statusOptions}
         repOptions={reps}

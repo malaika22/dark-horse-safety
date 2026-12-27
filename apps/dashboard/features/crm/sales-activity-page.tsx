@@ -54,11 +54,13 @@ import {
 } from "./create-task-modals";
 import { TaskDetailsDrawer } from "./task-details-drawer";
 import { useUrlSearch } from "@/lib/use-url-search";
+import { formatYardDate, formatYardTime, yardDateTimeToIso } from "@/lib/yard-time";
 
 type SalesFilters = {
   type: string;
   repId: string;
   customerId: string;
+  contactId: string;
   from: string;
   to: string;
   hasLinkedQuote: boolean;
@@ -72,6 +74,7 @@ const DEFAULT_FILTERS: SalesFilters = {
   type: "",
   repId: "",
   customerId: "",
+  contactId: "",
   from: "",
   to: "",
   hasLinkedQuote: false,
@@ -81,11 +84,30 @@ const DEFAULT_FILTERS: SalesFilters = {
   locationId: "",
 };
 
+/** URL name of each filter: plain params, so other screens can link here (?rep=&from=&to=&customerId=...). */
+const urlKey = (k: keyof SalesFilters) => (k === "repId" ? "rep" : k);
+
+function subscribeUrl(onChange: () => void) {
+  window.addEventListener("popstate", onChange);
+  return () => window.removeEventListener("popstate", onChange);
+}
+
+function filtersFromUrl(): SalesFilters {
+  const u = new URLSearchParams(window.location.search);
+  const f = { ...DEFAULT_FILTERS } as Record<keyof SalesFilters, string | boolean>;
+  for (const k of Object.keys(DEFAULT_FILTERS) as (keyof SalesFilters)[]) {
+    const v = u.get(urlKey(k)) ?? "";
+    f[k] = typeof DEFAULT_FILTERS[k] === "boolean" ? v === "1" || v === "true" : v;
+  }
+  return f as SalesFilters;
+}
+
 function filtersAreActive(f: SalesFilters) {
   return Boolean(
     f.type ||
       f.repId ||
       f.customerId ||
+      f.contactId ||
       f.from ||
       f.to ||
       f.hasLinkedQuote ||
@@ -252,6 +274,7 @@ function chipsFromFilters(
       id: "customer",
       label: optionLabel(opts.customers, f.customerId),
     });
+  if (f.contactId) chips.push({ id: "contact", label: "One contact" });
   if (f.from || f.to) {
     chips.push({
       id: "dates",
@@ -418,8 +441,7 @@ function SalesFiltersDrawer({
 }
 
 function combineDueAt(date: string, time: string) {
-  const t = time || "10:00";
-  return new Date(`${date}T${t}:00`).toISOString();
+  return yardDateTimeToIso(`${date}T${time || "10:00"}`);
 }
 
 function fileToBase64(file: File) {
@@ -448,10 +470,41 @@ export function SalesActivityPage() {
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [draftFilters, setDraftFilters] =
-    React.useState<SalesFilters>(DEFAULT_FILTERS);
+    React.useState<SalesFilters>(filtersFromUrl);
   const [appliedFilters, setAppliedFilters] =
-    React.useState<SalesFilters>(DEFAULT_FILTERS);
-  const [filtersApplied, setFiltersApplied] = React.useState(false);
+    React.useState<SalesFilters>(filtersFromUrl);
+  const [filtersApplied, setFiltersApplied] = React.useState(() =>
+    filtersAreActive(filtersFromUrl()),
+  );
+
+  // A link here or Back changes the URL: show its filters. (An in-app link first renders with the old URL.)
+  const search = React.useSyncExternalStore(
+    subscribeUrl,
+    () => window.location.search,
+    () => "",
+  );
+  React.useEffect(() => {
+    const f = filtersFromUrl();
+    setAppliedFilters((cur) => (JSON.stringify(cur) === JSON.stringify(f) ? cur : f));
+    setDraftFilters((cur) => (JSON.stringify(cur) === JSON.stringify(f) ? cur : f));
+    setFiltersApplied(filtersAreActive(f));
+  }, [search]);
+
+  // Applied filters stay in the URL, so Back, refresh and shared links keep them. Not on mount: the URL may not be ours yet.
+  const filtersWritten = React.useRef(false);
+  React.useEffect(() => {
+    if (!filtersWritten.current) {
+      filtersWritten.current = true;
+      return;
+    }
+    const url = new URL(window.location.href);
+    for (const k of Object.keys(DEFAULT_FILTERS) as (keyof SalesFilters)[]) {
+      const v = filtersApplied ? appliedFilters[k] : "";
+      if (v) url.searchParams.set(urlKey(k), v === true ? "1" : String(v));
+      else url.searchParams.delete(urlKey(k));
+    }
+    if (url.href !== window.location.href) window.history.replaceState(window.history.state, "", url);
+  }, [appliedFilters, filtersApplied]);
   const [savedViewsOpen, setSavedViewsOpen] = React.useState(false);
   const [saveNewViewOpen, setSaveNewViewOpen] = React.useState(false);
   const [openTasks, setOpenTasks] = React.useState<CrmTask[]>([]);
@@ -540,6 +593,7 @@ export function SalesActivityPage() {
     if (appliedFilters.type) params.type = appliedFilters.type;
     if (appliedFilters.repId) params.repId = appliedFilters.repId;
     if (appliedFilters.customerId) params.customerId = appliedFilters.customerId;
+    if (appliedFilters.contactId) params.contactId = appliedFilters.contactId;
     if (appliedFilters.from) params.from = appliedFilters.from;
     if (appliedFilters.to) params.to = appliedFilters.to;
     if (appliedFilters.outcome) params.outcome = appliedFilters.outcome;
@@ -686,6 +740,7 @@ export function SalesActivityPage() {
       next.customerId = "";
       next.locationId = "";
     }
+    if (id === "contact") next.contactId = "";
     if (id === "dates") {
       next.from = "";
       next.to = "";
@@ -703,7 +758,7 @@ export function SalesActivityPage() {
   async function handleExport(opts?: { all?: boolean }) {
     try {
       const res = await crmApi.exportSalesActivities({
-        q: query || undefined,
+        q: opts?.all ? undefined : query || undefined,
         sort: sortField,
         direction: sortDirection,
         ids: opts?.all
@@ -711,7 +766,7 @@ export function SalesActivityPage() {
           : selectedIds.length
             ? selectedIds.join(",")
             : undefined,
-        ...extraParams,
+        ...(opts?.all ? {} : extraParams),
       });
       if (!res.data.csv) throw new Error("No CSV");
       downloadCsv(res.data.csv, res.data.filename);
@@ -724,7 +779,7 @@ export function SalesActivityPage() {
   async function handleExportPdf(opts?: { all?: boolean }) {
     try {
       const res = await crmApi.exportSalesActivities({
-        q: query || undefined,
+        q: opts?.all ? undefined : query || undefined,
         sort: sortField,
         direction: sortDirection,
         format: "pdf",
@@ -733,7 +788,7 @@ export function SalesActivityPage() {
           : selectedIds.length
             ? selectedIds.join(",")
             : undefined,
-        ...extraParams,
+        ...(opts?.all ? {} : extraParams),
       });
       if (!res.data.pdf) throw new Error("No PDF");
       downloadPdf(res.data.pdf, res.data.filename);
@@ -746,7 +801,7 @@ export function SalesActivityPage() {
   async function handleExportExcel(opts?: { all?: boolean }) {
     try {
       const res = await crmApi.exportSalesActivities({
-        q: query || undefined,
+        q: opts?.all ? undefined : query || undefined,
         sort: sortField,
         direction: sortDirection,
         format: "xlsx",
@@ -755,7 +810,7 @@ export function SalesActivityPage() {
           : selectedIds.length
             ? selectedIds.join(",")
             : undefined,
-        ...extraParams,
+        ...(opts?.all ? {} : extraParams),
       });
       if (!res.data.xlsx) throw new Error("No Excel file");
       downloadXlsx(res.data.xlsx, res.data.filename);
@@ -848,20 +903,9 @@ export function SalesActivityPage() {
 
   function formatTaskListDue(iso?: string | null) {
     if (!iso) return "";
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return "";
-    const date = d
-      .toLocaleDateString("en-US", { month: "short", day: "numeric" })
-      .toUpperCase();
-    let h = d.getHours();
-    const m = d.getMinutes();
-    const am = h < 12;
-    const h12 = h % 12 || 12;
-    const mm = m === 0 ? "" : `:${String(m).padStart(2, "0")}`;
-    const hasTime = !(h === 0 && m === 0);
-    return hasTime
-      ? `Due ${date} ${h12}${mm}${am ? "A" : "P"}`
-      : `Due ${date}`;
+    const date = formatYardDate(iso, { month: "short", day: "numeric" }).toUpperCase();
+    const time = formatYardTime(iso);
+    return time ? `Due ${date} ${time}` : `Due ${date}`;
   }
 
   function taskListLabel(t: CrmTask) {
@@ -1021,28 +1065,25 @@ export function SalesActivityPage() {
                 label: "Create Follow Up Task",
                 onSelect: () => setCreateTaskFor(row),
               },
-              {
-                id: "quote",
-                label: "Open Linked Quote",
-                onSelect: () => {
-                  if (row.linkedQuoteId) {
-                    router.push(`/crm/quotes/${row.linkedQuoteId}`);
-                  } else {
-                    toastApiError(new Error("No linked quote on this activity"));
-                  }
-                },
-              },
-              {
-                id: "customer",
-                label: "Open Customer",
-                onSelect: () => {
-                  if (row.customerId) {
-                    router.push(`/crm/accounts/${row.customerId}`);
-                  } else {
-                    toastApiError(new Error("No customer on this activity"));
-                  }
-                },
-              },
+              ...(row.linkedQuoteId
+                ? [
+                    {
+                      id: "quote",
+                      label: "Open Linked Quote",
+                      onSelect: () => router.push(`/crm/quotes/${row.linkedQuoteId}`),
+                    },
+                  ]
+                : []),
+              // Typed-name customers have no record to open.
+              ...(row.customerId
+                ? [
+                    {
+                      id: "customer",
+                      label: "Open Customer",
+                      onSelect: () => router.push(`/crm/accounts/${row.customerId}`),
+                    },
+                  ]
+                : []),
               {
                 id: "delete",
                 label: "Delete",
@@ -1120,7 +1161,7 @@ export function SalesActivityPage() {
         <DashboardListToolbar
           search={
             <DashboardSearchInput
-              placeholder="Search WO, Customer, Loca..."
+              placeholder="Search code, customer, contact, rep, notes"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -1451,7 +1492,7 @@ export function SalesActivityPage() {
                 .filter(Boolean)
                 .join(" · ")
             : "",
-          assignedTo: "",
+          assignedTo: createTaskFor?.repId ?? "",
           notes: "",
         }}
         reps={reps}

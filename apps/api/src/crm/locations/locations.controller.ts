@@ -46,8 +46,8 @@ export class LocationsController {
 
   @Get('map-pins')
   @ApiOperation({ summary: 'Map pins for locations' })
-  mapPins() {
-    return this.locations.mapPins();
+  mapPins(@Query() query: LocationListQueryDto) {
+    return this.locations.mapPins(query);
   }
 
   @Post('bulk/archive')

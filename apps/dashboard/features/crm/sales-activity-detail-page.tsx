@@ -13,7 +13,9 @@ import {
   DashboardToolbarButton,
 } from "@dark-horse-safety/ui";
 import { crmApi, type CrmSalesActivity, type CrmTask } from "@/lib/crm-api";
-import { activityOutcomeLabel, isDateOnlyActivity } from "@/lib/crm-mappers";
+import { activityOutcomeLabel } from "@/lib/crm-mappers";
+import { formatPhone } from "@/lib/crm-ui";
+import { formatYardDate, formatYardTime, yardDateTimeToIso } from "@/lib/yard-time";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { CrmDetailStateGate } from "@/features/crm/crm-states";
 import {
@@ -27,13 +29,6 @@ import {
   type CreateTaskFormPayload,
 } from "@/features/crm/create-task-modals";
 import { TaskDetailsDrawer } from "@/features/crm/task-details-drawer";
-
-function shortName(full?: string | null) {
-  if (!full?.trim()) return "—";
-  const parts = full.trim().split(/\s+/);
-  if (parts.length === 1) return parts[0]!.toUpperCase();
-  return `${parts[0]!.charAt(0)}. ${parts[parts.length - 1]}`.toUpperCase();
-}
 
 function userShort(
   user?: {
@@ -49,48 +44,22 @@ function userShort(
   return (last || first || user.email || "—").toUpperCase();
 }
 
+/** Yard (Texas) date with year, plus the time when there is one. */
 function formatActivityWhen(iso: string, sep: "," | "·" = ",") {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  const dateOnly = isDateOnlyActivity(iso);
-  const date = d
-    .toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: dateOnly ? "UTC" : undefined })
-    .toUpperCase();
-  if (dateOnly) return date;
-  let h = d.getHours();
-  const m = d.getMinutes();
-  const am = h < 12;
-  const h12 = h % 12 || 12;
-  const mm = m === 0 ? "" : `:${String(m).padStart(2, "0")}`;
-  return `${date}${sep === "·" ? " · " : ", "}${h12}${mm}${am ? "A" : "P"}`;
+  const date = formatYardDate(iso).toUpperCase();
+  const time = formatYardTime(iso);
+  return time ? `${date}${sep === "·" ? " · " : ", "}${time}` : date;
 }
 
 function formatShortDate(iso?: string | null) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d
-    .toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: isDateOnlyActivity(iso) ? "UTC" : undefined })
-    .toUpperCase();
+  return formatYardDate(iso).toUpperCase();
 }
 
 function formatTaskDue(iso?: string | null) {
   if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const date = d.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-  });
-  let h = d.getHours();
-  const m = d.getMinutes();
-  const am = h < 12;
-  const h12 = h % 12 || 12;
-  const mm = m === 0 ? "" : `:${String(m).padStart(2, "0")}`;
-  const hasTime = !(h === 0 && m === 0);
-  return hasTime
-    ? `Due ${date}, ${h12}${mm}${am ? "a" : "p"}`
-    : `Due ${date}`;
+  const time = formatYardTime(iso);
+  const date = formatYardDate(iso, { month: "short", day: "numeric" });
+  return time ? `Due ${date}, ${time}` : `Due ${date}`;
 }
 
 function money(n: number) {
@@ -431,9 +400,7 @@ export function SalesActivityDetailPage({ activityId }: { activityId: string }) 
         attachmentUrl = uploaded.data.url;
         attachmentFileName = uploaded.data.fileName;
       }
-      const dueAt = new Date(
-        `${payload.dueDate}T${payload.dueTime || "10:00"}:00`,
-      ).toISOString();
+      const dueAt = yardDateTimeToIso(`${payload.dueDate}T${payload.dueTime || "10:00"}`);
       const created = await crmApi.createTask({
         taskType: payload.taskType,
         title: payload.notes.trim() || payload.taskType,
@@ -485,17 +452,8 @@ export function SalesActivityDetailPage({ activityId }: { activityId: string }) 
 
   const whenLabel = formatActivityWhen(detail.activityAt, ",");
   const dateFieldLabel = formatActivityWhen(detail.activityAt, "·");
-  const statusLabel =
-    detail.status === "COMPLETE" || detail.status === "OPEN"
-      ? "OPEN"
-      : detail.status.replace(/_/g, " ");
-  const nextAction =
-    detail.nextAction?.trim() ||
-    (detail.subject?.toUpperCase().includes("QUOTE")
-      ? "Send revised quote"
-      : detail.followUpAt
-        ? "Complete follow-up"
-        : "—");
+  const statusLabel = detail.status.replace(/_/g, " ");
+  const nextAction = detail.nextAction?.trim() || "—";
   const quote = detail.linkedQuote;
   const tasks = detail.tasks ?? [];
   const expenses = detail.expenses ?? [];
@@ -521,14 +479,7 @@ export function SalesActivityDetailPage({ activityId }: { activityId: string }) 
             Sales Activity · {detail.activityCode}
           </h1>
           <div className="flex flex-wrap items-center gap-2">
-            <DashboardBadge
-              variant={
-                statusLabel === "OPEN"
-                  ? "success"
-                  : statusVariant(detail.status)
-              }
-              pill
-            >
+            <DashboardBadge variant={statusVariant(detail.status)} pill>
               {statusLabel}
             </DashboardBadge>
             <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
@@ -573,7 +524,13 @@ export function SalesActivityDetailPage({ activityId }: { activityId: string }) 
                 </div>
                 <div className="min-w-0">
                   <p className="truncate font-sans text-[13px] font-normal uppercase text-[#E4E4E7] md:text-[14px]">
-                    {customerName ?? "—"}
+                    {customerId && customerName ? (
+                      <Link href={`/crm/accounts/${customerId}`} className="underline underline-offset-2 hover:opacity-80">
+                        {customerName}
+                      </Link>
+                    ) : (
+                      customerName ?? "—"
+                    )}
                   </p>
                   <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                     {detail.type}
@@ -583,8 +540,20 @@ export function SalesActivityDetailPage({ activityId }: { activityId: string }) 
               <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-3">
                 <DetailPair
                   label="Contact"
-                  value={shortName(detail.contact?.fullName ?? detail.sourceContact)}
+                  value={detail.contact?.fullName ?? detail.sourceContact ?? "—"}
                 />
+                {detail.sourcePhone || detail.sourceEmail ? (
+                  <DetailPair
+                    label="Contact Phone / Email (as typed)"
+                    value={
+                      <span className="normal-case">
+                        {[detail.sourcePhone ? formatPhone(detail.sourcePhone) : null, detail.sourceEmail]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    }
+                  />
+                ) : null}
                 <DetailPair label="Rep" value={detail.rep ? userShort(detail.rep) : detail.repName || "—"} />
                 <DetailPair label="Date" value={dateFieldLabel} />
                 <DetailPair

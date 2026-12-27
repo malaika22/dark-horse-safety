@@ -303,7 +303,8 @@ export function CustomerSiteLocationPanel({
   }
 
   async function commitRadius(miles: number) {
-    const clamped = Math.max(0.5, Math.min(50, miles));
+    // Down to 100 ft: the 500 ft default and smaller pads must be settable.
+    const clamped = Math.max(100 / 5280, Math.min(50, miles));
     const label = formatRadiusLabel(clamped);
     setRadiusMiles(clamped);
     setRadiusInput(label);
@@ -413,6 +414,12 @@ export function CustomerSiteLocationPanel({
                 }}
                 className="h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 pr-8 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none focus:border-[#27272A]"
               >
+                {/* Nothing set: show that, not the first option. */}
+                {!autoFlag ? (
+                  <option value="" className="bg-[#18181B]">
+                    —
+                  </option>
+                ) : null}
                 {autoFlagOptions.map((o) => (
                   <option key={o.value} value={o.value} className="bg-[#18181B]">
                     {o.label}

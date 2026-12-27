@@ -42,7 +42,8 @@ import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { CrmHistoryModal, CrmPromptFieldsModal } from "./crm-action-modals";
 import { PRICING_KPI_SHELL, PRICING_SORT_OPTIONS } from "./crm-constants";
 import type { PricingRuleRow } from "./crm-types";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { useDebouncedValue, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
+import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 
 type PricingFilters = {
   customer: string;
@@ -61,6 +62,9 @@ const DEFAULT_PRICING_FILTERS: PricingFilters = {
   effectiveFrom: "",
   effectiveTo: "",
 };
+
+/** Filters, sort and page as they sit in the URL, so refresh, Back and shared links keep them. */
+const URL_DEFAULTS = { ...DEFAULT_PRICING_FILTERS, sort: "customer", dir: "asc", page: "1", pageSize: "25" };
 
 function FilterCheckMarkIcon({ className }: { className?: string }) {
   return (
@@ -116,13 +120,15 @@ function FilterSelectRow({
   options: { value: string; label: string }[];
   onChange: (v: string) => void;
 }) {
+  const id = React.useId();
   return (
     <div className="flex items-center justify-between gap-3">
-      <p className="min-w-0 shrink truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
+      <label htmlFor={id} className="min-w-0 shrink font-sans text-[12px] uppercase text-[#E4E4E7]">
         {label}
-      </p>
+      </label>
       <div className="relative min-w-0 max-w-[200px] flex-1">
         <select
+          id={id}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           className="h-8 w-full appearance-none rounded-md border-0 bg-[#18181B] py-0 pl-2.5 pr-8 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
@@ -163,6 +169,7 @@ function FilterRangeRow({
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
         <input
           type="date"
+          aria-label={`${label} from`}
           value={from}
           onChange={(e) => onFromChange(e.target.value)}
           className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none sm:w-[118px] sm:flex-none"
@@ -172,6 +179,7 @@ function FilterRangeRow({
         </span>
         <input
           type="date"
+          aria-label={`${label} to`}
           value={to}
           onChange={(e) => onToChange(e.target.value)}
           className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none sm:w-[118px] sm:flex-none"
@@ -295,19 +303,33 @@ export function PricingRulesPage() {
   const { askConfirm, askPick, dialogs } = useCrmDialogs();
 
   const [query, setQuery] = useUrlSearch();
-  const [sortField, setSortField] = React.useState("customer");
-  const [sortDir, setSortDir] = React.useState<DashboardSortDirection>("asc");
-  const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(25);
+  // One list (and KPI) request per pause in typing, not per key.
+  const debouncedQuery = useDebouncedValue(query);
+  const [urlState, setUrlState] = useUrlParams(URL_DEFAULTS);
+  const sortField = urlState.sort;
+  const sortDir: DashboardSortDirection = urlState.dir === "desc" ? "desc" : "asc";
+  const setSortField = (sort: string) => setUrlState({ sort, page: "1" });
+  const setSortDir = (dir: DashboardSortDirection) => setUrlState({ dir, page: "1" });
+  const page = Math.max(1, Number(urlState.page) || 1);
+  const pageSize = Number(urlState.pageSize) || 25;
+  const setPage = (p: number) => setUrlState({ page: String(p) });
+  const setPageSize = (size: number) => setUrlState({ pageSize: String(size), page: "1" });
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
   const [filtersOpen, setFiltersOpen] = React.useState(false);
-  const [draftFilters, setDraftFilters] = React.useState<PricingFilters>(
-    DEFAULT_PRICING_FILTERS,
+  const appliedFilters: PricingFilters = React.useMemo(
+    () => ({
+      customer: urlState.customer,
+      serviceType: urlState.serviceType,
+      rateType: urlState.rateType,
+      status: urlState.status,
+      effectiveFrom: urlState.effectiveFrom,
+      effectiveTo: urlState.effectiveTo,
+    }),
+    [urlState],
   );
-  const [appliedFilters, setAppliedFilters] = React.useState<PricingFilters>(
-    DEFAULT_PRICING_FILTERS,
-  );
-  const [filtersApplied, setFiltersApplied] = React.useState(false);
+  const [draftFilters, setDraftFilters] = React.useState<PricingFilters>(appliedFilters);
+  const setAppliedFilters = (f: PricingFilters) => setUrlState({ ...f, page: "1" });
+  const filtersApplied = Object.values(appliedFilters).some(Boolean);
   const [savedViewsOpen, setSavedViewsOpen] = React.useState(false);
   const [saveNewOpen, setSaveNewOpen] = React.useState(false);
   const [historyOpen, setHistoryOpen] = React.useState(false);
@@ -350,12 +372,14 @@ export function PricingRulesPage() {
   } = useCrmSavedViews("PRICING_RULES");
 
   const { lookups, customers } = useCrmLookups({ includeLocations: false });
-  const serviceOptions = lookupOptions(lookups, "serviceItemsInUse");
+  const serviceOptions = React.useMemo(
+    () => [...lookupOptions(lookups, "serviceItemsInUse")].sort((a, b) => a.label.localeCompare(b.label)),
+    [lookups],
+  );
   const rateTypeOptions = lookupOptions(lookups, "rateTypesInUse");
   const statusOptions = lookupOptions(lookups, "pricingStatuses");
 
   const extraParams = React.useMemo(() => {
-    if (!filtersApplied) return undefined;
     const params: Record<string, string | undefined> = {};
     if (appliedFilters.customer) params.customerId = appliedFilters.customer;
     if (appliedFilters.status) params.status = appliedFilters.status;
@@ -366,13 +390,13 @@ export function PricingRulesPage() {
     if (from) params.effectiveFrom = from;
     if (to) params.effectiveTo = to;
     return Object.keys(params).length ? params : undefined;
-  }, [appliedFilters, filtersApplied]);
+  }, [appliedFilters]);
 
   const { rows, total, kpiData, loading, initialLoading, error, reload } = useCrmList({
     list: (p) => crmApi.listPricingRules(p),
     mapRow: mapPricingRuleRow,
     kpi: () => crmApi.pricingRulesKpi(),
-    q: query,
+    q: debouncedQuery,
     page,
     pageSize,
     sort: sortField,
@@ -412,10 +436,6 @@ export function PricingRulesPage() {
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const safePage = Math.min(page, pageCount);
 
-  React.useEffect(() => {
-    setPage(1);
-  }, [query, sortField, sortDir, pageSize, filtersApplied]);
-
   function currentViewPayload() {
     return {
       filters: appliedFilters,
@@ -435,27 +455,23 @@ export function PricingRulesPage() {
       query?: string;
       filtersApplied?: boolean;
     };
-    if (p.filters) {
-      const nextFilters = { ...DEFAULT_PRICING_FILTERS, ...p.filters };
-      setAppliedFilters(nextFilters);
-      setDraftFilters(nextFilters);
-      setFiltersApplied(
-        p.filtersApplied ??
-          Object.values(nextFilters).some((v) => Boolean(v)),
-      );
-    } else if (typeof p.filtersApplied === "boolean") {
-      setFiltersApplied(p.filtersApplied);
-    }
-    if (typeof p.sortField === "string") setSortField(p.sortField);
-    if (p.sortDirection === "asc" || p.sortDirection === "desc") {
-      setSortDir(p.sortDirection);
-    }
+    const nextFilters =
+      p.filters && p.filtersApplied !== false ? { ...DEFAULT_PRICING_FILTERS, ...p.filters } : DEFAULT_PRICING_FILTERS;
+    setUrlState({
+      ...nextFilters,
+      ...(typeof p.sortField === "string" ? { sort: p.sortField } : {}),
+      ...(p.sortDirection === "asc" || p.sortDirection === "desc" ? { dir: p.sortDirection } : {}),
+      page: "1",
+    });
+    setDraftFilters(nextFilters);
     if (typeof p.query === "string") setQuery(p.query);
   }
 
   async function runExport(opts?: {
     format?: "csv" | "pdf" | "xlsx";
     selectedOnly?: boolean;
+    /** Every rule, ignoring the search and filters. */
+    all?: boolean;
   }) {
     try {
       if (opts?.selectedOnly && selectedIds.length === 0) {
@@ -464,12 +480,12 @@ export function PricingRulesPage() {
       }
       const format = opts?.format ?? "csv";
       const res = await crmApi.exportPricingRules({
-        q: query || undefined,
+        q: opts?.all ? undefined : query || undefined,
         sort: sortField,
         direction: sortDir,
         format: format === "csv" ? undefined : format,
         ids: opts?.selectedOnly ? selectedIds.join(",") : undefined,
-        ...extraParams,
+        ...(opts?.all ? {} : extraParams),
       });
       if (format === "pdf") {
         if (!res.data.pdf) throw new Error("No PDF");
@@ -495,7 +511,9 @@ export function PricingRulesPage() {
     try {
       const res = await crmApi.pricingRuleHistory(id);
       setHistoryTitle(label ? `History · ${label}` : "Rule History");
-      setHistoryEvents(res.data.events ?? []);
+      setHistoryEvents(
+        (res.data.events ?? []).map((ev) => ({ ...ev, at: formatYardDateTime(ev.at) })),
+      );
       setHistoryOpen(true);
     } catch (err) {
       toastApiError(err);
@@ -601,8 +619,9 @@ export function PricingRulesPage() {
       {
         id: "service",
         header: "Service / Item",
-        className: "min-w-[140px] max-w-[180px]",
-        cell: (row) => row.service,
+        // Air truck names differ only at the end, so wrap instead of cutting them off.
+        className: "min-w-[180px] max-w-[280px] whitespace-normal",
+        cell: (row) => <span className="whitespace-normal break-words">{row.service}</span>,
       },
       {
         id: "status",
@@ -712,6 +731,14 @@ export function PricingRulesPage() {
   );
 
   const bulkOpen = selectedIds.length > 0;
+  // Memoised: the modal resets its inputs whenever `fields` changes.
+  const datesFields = React.useMemo(
+    () => [
+      { key: "from", label: "Effective From", type: "date", defaultValue: datesModal?.from ?? "" },
+      { key: "to", label: "Effective To (blank = open-ended)", type: "date", defaultValue: datesModal?.to ?? "" },
+    ],
+    [datesModal],
+  );
 
   return (
     <CrmListLoadGate
@@ -772,7 +799,7 @@ export function PricingRulesPage() {
                   {
                     id: "all",
                     label: "Export all • CSV",
-                    onSelect: () => void runExport(),
+                    onSelect: () => void runExport({ all: true }),
                   },
                   {
                     id: "xlsx",
@@ -795,14 +822,17 @@ export function PricingRulesPage() {
             <DashboardSearchInput
               placeholder="Search Pricing Rules"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                if (page !== 1) setPage(1);
+              }}
             />
           }
           filters={
             <DashboardToolbarButton
               leftIcon={<DashboardToolbarIcons.Filter className="shrink-0" />}
               rightIcon={
-                <FilterCheckMarkIcon className="shrink-0 text-[#71717B]" />
+                filtersApplied ? <FilterCheckMarkIcon className="shrink-0 text-[#71717B]" /> : undefined
               }
               onClick={() => {
                 setDraftFilters(appliedFilters);
@@ -825,7 +855,7 @@ export function PricingRulesPage() {
               <DashboardExportMenu
                 items={[
                   { id: "view-csv", label: "Export current view • CSV", onSelect: () => void runExport() },
-                  { id: "all-csv", label: "Export all • CSV", onSelect: () => void runExport() },
+                  { id: "all-csv", label: "Export all • CSV", onSelect: () => void runExport({ all: true }) },
                   {
                     id: "xlsx",
                     label: "Export as Excel",
@@ -862,7 +892,6 @@ export function PricingRulesPage() {
             createLabel="+ New Pricing Rule"
             createHref="/crm/pricing-rules/new"
             onClearFilters={() => {
-              setFiltersApplied(false);
               setDraftFilters(DEFAULT_PRICING_FILTERS);
               setAppliedFilters(DEFAULT_PRICING_FILTERS);
             }}
@@ -906,16 +935,20 @@ export function PricingRulesPage() {
                       {item.label}
                     </p>
                     <p className="shrink-0 font-sans text-[13px] uppercase">
-                      <span className="text-[#71717B] line-through">{item.from}</span>
-                      <span className="mx-1.5 text-[#71717B]">→</span>
+                      {item.from && item.from !== "—" ? (
+                        <>
+                          <span className="text-[#71717B] line-through">{item.from}</span>
+                          <span className="mx-1.5 text-[#71717B]">→</span>
+                        </>
+                      ) : null}
                       <span className="font-normal text-[#F5A623]">{item.to}</span>
                     </p>
                   </div>
                   <p className="mt-2 font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
                     {[
                       item.cycle,
-                      item.changedBy ? `Changed by ${item.changedBy}` : null,
-                      item.date,
+                      item.changedBy && item.changedBy !== "—" ? `Changed by ${item.changedBy}` : null,
+                      item.date ? formatYardDate(item.date) : null,
                       item.reason ? `"${item.reason}"` : null,
                     ]
                       .filter(Boolean)
@@ -965,7 +998,7 @@ export function PricingRulesPage() {
                         </p>
                       ) : (
                         <p className="shrink-0 font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
-                          Effective {item.effective}
+                          Effective {formatYardDate(/^\d{4}-\d{2}-\d{2}$/.test(item.effective) ? `${item.effective}T00:00:00.000Z` : null)}
                         </p>
                       )}
                     </div>
@@ -1008,14 +1041,10 @@ export function PricingRulesPage() {
         onClose={() => setFiltersOpen(false)}
         value={draftFilters}
         onChange={setDraftFilters}
-        onApply={() => {
-          setAppliedFilters(draftFilters);
-          setFiltersApplied(true);
-        }}
+        onApply={() => setAppliedFilters(draftFilters)}
         onClearAll={() => {
           setDraftFilters(DEFAULT_PRICING_FILTERS);
           setAppliedFilters(DEFAULT_PRICING_FILTERS);
-          setFiltersApplied(false);
         }}
         customerOptions={customers}
         serviceOptions={serviceOptions}
@@ -1066,18 +1095,7 @@ export function PricingRulesPage() {
         open={Boolean(datesModal)}
         title="Set Effective Dates"
         confirmLabel="Save"
-        fields={[
-          {
-            key: "from",
-            label: "Effective From",
-            placeholder: "YYYY-MM-DD",
-          },
-          {
-            key: "to",
-            label: "Effective To",
-            placeholder: "YYYY-MM-DD",
-          },
-        ]}
+        fields={datesFields}
         onClose={() => setDatesModal(null)}
         onConfirm={(values) => void handleSaveEffectiveDates(values)}
       />

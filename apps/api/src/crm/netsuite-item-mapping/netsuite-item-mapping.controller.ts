@@ -49,8 +49,8 @@ export class NetSuiteItemMappingController {
 
   @Post('auto-match')
   @ApiOperation({ summary: 'Auto-match unmatched items by name' })
-  autoMatch() {
-    return this.service.autoMatchByName();
+  autoMatch(@Query('preview') preview?: string) {
+    return this.service.autoMatchByName(preview === 'true');
   }
 
   @Patch(':id/map')

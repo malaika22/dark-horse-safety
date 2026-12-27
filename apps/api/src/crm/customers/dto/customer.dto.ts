@@ -63,6 +63,11 @@ export class CustomerListQueryDto extends ListQueryDto {
   @IsIn(['yes', 'no'])
   hasRequirements?: string;
 
+  @ApiPropertyOptional({ enum: ['yes', 'no'], description: 'Has a live form rule (Req. forms filter)' })
+  @IsOptional()
+  @IsIn(['yes', 'no'])
+  hasFormRules?: string;
+
   @ApiPropertyOptional({ enum: ['yes', 'no'] })
   @IsOptional()
   @IsIn(['yes', 'no'])
@@ -127,9 +132,9 @@ export class CreateCustomerDto {
   @MaxLength(40)
   phone?: string;
 
+  // An empty email clears it on update (no emptyToUndefined here).
   @ApiPropertyOptional()
   @IsOptional()
-  @Transform(emptyToUndefined)
   @IsString()
   @MaxLength(254)
   email?: string;

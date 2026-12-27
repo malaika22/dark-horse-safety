@@ -34,28 +34,6 @@ export const FORM_TEMPLATES = [
   { name: 'RIG INSPECTION', category: 'PURCHASING', submissions: 3, sortOrder: 13 },
 ];
 
-const rule = (
-  name: string,
-  appliesTo: string,
-  forms: string,
-  payrollBloc: string,
-  billing: string,
-  active: string,
-  updatedLabel: string,
-  sortOrder: number,
-) => ({ name, appliesTo, forms, payrollBloc, billing, active, updatedLabel, window: 'CURRENT', sortOrder });
-
-export const FORM_RULES = [
-  rule('CONFINED SPACE ENTRY', 'JOB TYPE · CONFINED SPACE', 'JSA, PTW, AIR QUALITY, ASSET INSPECT', 'YES', 'YES', 'ACTIVE', 'JUN 1', 1),
-  rule('H2S STANDBY', 'JOB TYPE · H2S STANDBY', 'JSA, AIR QUALITY, BBS', 'YES', 'NO', 'ACTIVE', 'MAY 28', 2),
-  rule('CHEVRON GPS PACKET', 'CUSTOMER · CHEVRON', 'SALES TICKET, JSA, PTW, AQR', 'NO', 'YES', 'ACTIVE', 'MAY 20', 3),
-  rule('RIG MOVE', 'JOB TYPE · RIG INSPECTION', 'RIG INSPECTION, FIRE EXTINGUISHER', 'NO', 'NO', 'ACTIVE', 'MAY 15', 4),
-  rule('EQUIPMENT RENTAL', 'SERVICE · RENTAL', 'RENTAL EQUIPMENT REPORT', 'NO', 'YES', 'ACTIVE', 'MAY 10', 5),
-  rule('ANY INCIDENT', 'TRIGGER · INCIDENT REPORTED', 'INCIDENT INVESTIGATION', 'NO', 'NO', 'ACTIVE', 'APR 30', 6),
-  rule('VENDOR PURCHASE > $1,000', 'PURCHASE OVER THRESHOLD', 'VENDOR PO + APPROVAL', 'NO', 'NO', 'ACTIVE', 'APR 22', 7),
-  rule('CUSTOMER-OWNED EQUIPMENT', 'EQUIPMENT · CUSTOMER-OWNED', 'CUSTOMER OWNED EQUIP INSPECTION', 'NO', 'NO', 'DRAFT', 'APR 15', 8),
-];
-
 const archived = (
   name: string,
   category: string,

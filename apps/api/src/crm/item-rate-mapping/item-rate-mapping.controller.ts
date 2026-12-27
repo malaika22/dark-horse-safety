@@ -50,8 +50,8 @@ export class ItemRateMappingController {
 
   @Post('auto-match')
   @ApiOperation({ summary: 'Auto-match unmapped items by name' })
-  autoMatch() {
-    return this.service.autoMatchByName();
+  autoMatch(@Query('preview') preview?: string) {
+    return this.service.autoMatchByName(preview === 'true');
   }
 
   @Patch(':id/map')

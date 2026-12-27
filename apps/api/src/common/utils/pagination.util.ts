@@ -20,16 +20,16 @@ export function orderByFrom(
   direction: 'asc' | 'desc' | undefined,
   allowed: Record<string, string>,
   fallback: Record<string, 'asc' | 'desc'>,
-) {
-  const dir = direction === 'asc' ? 'asc' : 'desc';
-  if (sort && allowed[sort]) {
-    return { [allowed[sort]]: dir };
-  }
-  return fallback;
+): Array<Record<string, 'asc' | 'desc'>> {
+  const dir: 'asc' | 'desc' = direction === 'asc' ? 'asc' : 'desc';
+  const primary = sort && allowed[sort] ? { [allowed[sort]]: dir } : fallback;
+  // The id tiebreaker keeps OFFSET paging stable when the sort field ties (e.g. all-null lastSync).
+  return [primary, { id: 'asc' }];
 }
 
 /** Case-insensitive contains for Prisma string filters. */
 export function containsCi(value?: string) {
   if (!value?.trim()) return undefined;
-  return { contains: value.trim(), mode: 'insensitive' as const };
+  // Prisma passes `contains` to LIKE unescaped: "%" or "_" typed in a search box would match everything.
+  return { contains: value.trim().replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' as const };
 }

@@ -17,7 +17,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { eodRepWhere } from '../common/rep.util';
 import { dueAt, reportStatus, storedDay } from '../accountability/accountability.service';
 import { FLEET_TZ } from '../../fleet/common/fleet.util';
-import { endOfDay, startOfDay } from '../common/open-jobs.util';
+import { yardDayEnd, yardDayRangeWhere, yardDayStart, yardTodayYmd, yardYmd } from '../../common/utils/yard-time.util';
 import {
   CreateEodReportDto,
   EodReportListQueryDto,
@@ -40,6 +40,72 @@ const SORT_MAP: Record<string, string> = {
   pipelineValue: 'pipelineValue',
 };
 
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+/**
+ * A search box day ("2026-09-10", "9/10/2026", "Sep 10, 2026", "sep 10") as "YYYY-MM-DD", or null. With no year, the
+ * latest such day on or before today.
+ */
+export function parseSearchDay(q: string, today: string): string | null {
+  const t = q.trim().toLowerCase();
+  let y: number | null = null;
+  let m: number;
+  let d: number;
+  let hit = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
+  if (hit) [y, m, d] = [+hit[1], +hit[2], +hit[3]];
+  else if ((hit = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/.exec(t))) [y, m, d] = [hit[3] ? +hit[3] : null, +hit[1], +hit[2]];
+  else if ((hit = /^([a-z]{3})[a-z]*\.?\s+(\d{1,2})(?:,?\s+(\d{4}))?$/.exec(t)) && MONTHS.includes(hit[1]))
+    [y, m, d] = [hit[3] ? +hit[3] : null, MONTHS.indexOf(hit[1]) + 1, +hit[2]];
+  else return null;
+  const ymd = (year: number) => `${year}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const day = y ?? (ymd(+today.slice(0, 4)) <= today ? +today.slice(0, 4) : +today.slice(0, 4) - 1);
+  const out = ymd(day);
+  const check = new Date(`${out}T12:00:00Z`);
+  return check.getUTCMonth() + 1 === m && check.getUTCDate() === d ? out : null;
+}
+
+/** A form exported twice comes in as the same block of lines repeated: keep the first `count` when that is the case. */
+export function dropRepeatedLines<T extends { summary: string }>(lines: T[], count: number) {
+  if (count <= 0 || lines.length <= count || lines.length % count) return lines;
+  return lines.every((line, i) => line.summary === lines[i % count].summary) ? lines.slice(0, count) : lines;
+}
+
+/** Header aliases on the client's DAILY ACTIVITY LOG (title-case and upper-case exports name some fields differently). */
+const FORM_FIELDS: Record<string, string[]> = {
+  workdayStart: ['WORKDAY START TIME'],
+  workdayEnd: ['WORKDAY END TIME'],
+  hoursLogged: ['TOTAL HOURS LOGGED'],
+  unaccounted: ['UNACCOUNTED TIME (HOURS)'],
+  unaccountedWhy: ['EXPLANATION OF UNACCOUNTED TIME'],
+  miles: ['TOTAL BUSINESS MILES'],
+  expenses: ['TOTAL EXPENSES'],
+  followUp: ['FOLLOW-UP DATE'],
+  openWos: ['OPEN WOS / TICKETS NEEDING CLOSEOUT', 'OPEN WORK ORDERS / TICKETS NEEDING CLOSEOUT'],
+  workOrder: ['WORK ORDER # / SALES TICKET #', 'WORK ORDER # AND/OR SALES TICKET # (REQUIRED)'],
+};
+
+/** What the client's form says beyond the report columns, as label/value rows for the detail page. */
+export function eodFormDetails(lines: Array<Record<string, string | null>>, photos: number) {
+  const upper = lines.map((f) => Object.fromEntries(Object.entries(f ?? {}).map(([k, v]) => [k.toUpperCase(), v?.trim() ?? ''])));
+  // Day-level answers repeat on every line: the first one given. Line-level answers: each distinct one.
+  const all = (key: string) => [...new Set(upper.flatMap((f) => FORM_FIELDS[key].map((h) => f[h] ?? '')).filter(Boolean))];
+  const one = (key: string) => all(key)[0] ?? '';
+  const rows: Array<{ label: string; value: string }> = [];
+  const add = (label: string, value: string) => value && rows.push({ label, value });
+  add('Workday', [one('workdayStart'), one('workdayEnd')].filter(Boolean).join(' – '));
+  add('Hours logged', one('hoursLogged'));
+  add('Unaccounted time', [one('unaccounted') && `${one('unaccounted')} h`, one('unaccountedWhy')].filter(Boolean).join(' · '));
+  add('Business miles', one('miles'));
+  add('Expenses', one('expenses'));
+  add('Follow-up date', all('followUp').join(', '));
+  add('Open WOs / tickets', all('openWos').join('; '));
+  add('Work order / ticket', all('workOrder').join('; '));
+  const training = upper.map((f) => [f['COURSE / CLASS'], f['# OF STUDENTS'] && `${f['# OF STUDENTS']} students`].filter(Boolean).join(' · '));
+  add('Training', [...new Set(training.filter(Boolean))].join('; '));
+  if (photos) rows.push({ label: 'Photos', value: `${photos} in the client export (not imported)` });
+  return rows;
+}
+
 @Injectable()
 export class EodReportsService {
   constructor(
@@ -49,33 +115,50 @@ export class EodReportsService {
     private readonly mail: MailService,
   ) {}
 
-  private where(query: EodReportListQueryDto): Prisma.EodReportWhereInput {
+  /** Submitted (or approved) after 6 PM yard time on the report's day: the table shows these as "Late". */
+  private async lateIds() {
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "EodReport" WHERE "submittedAt" IS NOT NULL AND status IN ('SUBMITTED', 'COMPLETE')
+        AND "submittedAt" >= ((CASE WHEN "reportDate"::time = '00:00' THEN "reportDate"::date
+          ELSE ("reportDate" AT TIME ZONE 'UTC' AT TIME ZONE 'America/Chicago')::date END + time '18:00')
+          AT TIME ZONE 'America/Chicago' AT TIME ZONE 'UTC')`;
+    return rows.map((r) => r.id);
+  }
+
+  private async where(query: EodReportListQueryDto): Promise<Prisma.EodReportWhereInput> {
     const and: Prisma.EodReportWhereInput[] = [];
     if (query.repId) and.push(eodRepWhere(query.repId));
-    const status = parseCrmRecordStatus(query.status);
-    // The table shows IN_PROGRESS as "Missing" too, so the Missing filter covers both.
-    if (status === CrmRecordStatus.PENDING)
-      and.push({ status: { in: [CrmRecordStatus.PENDING, CrmRecordStatus.IN_PROGRESS] } });
-    else if (status) and.push({ status });
+    const missing = { status: { in: [CrmRecordStatus.PENDING, CrmRecordStatus.IN_PROGRESS] } };
+    const raw = query.status?.trim().toUpperCase();
+    // LATE, and EXCEPTIONS (missing or late), are what the table shows, not stored statuses.
+    if (raw === 'LATE') and.push({ id: { in: await this.lateIds() } });
+    else if (raw === 'EXCEPTIONS') and.push({ OR: [missing, { id: { in: await this.lateIds() } }] });
+    else {
+      const status = parseCrmRecordStatus(query.status);
+      // The table shows IN_PROGRESS as "Missing" too, so the Missing filter covers both.
+      if (status === CrmRecordStatus.PENDING) and.push(missing);
+      // "Submitted" means on time: late ones show and filter as Late.
+      else if (status === CrmRecordStatus.SUBMITTED) and.push({ status, id: { notIn: await this.lateIds() } });
+      else if (status) and.push({ status });
+    }
     if (query.dateFrom || query.dateTo) {
-      and.push({
-        reportDate: {
-          ...(query.dateFrom
-            ? { gte: new Date(`${query.dateFrom}T00:00:00`) }
-            : {}),
-          ...(query.dateTo
-            ? { lte: new Date(`${query.dateTo}T23:59:59.999`) }
-            : {}),
-        },
-      });
+      and.push(yardDayRangeWhere('reportDate', query.dateFrom?.slice(0, 10) || '1970-01-01', query.dateTo?.slice(0, 10) || '2999-12-31'));
     }
     if (query.hasPipeline === true) {
       and.push({ pipelineValue: { gt: 0 } });
     }
     if (query.q?.trim()) {
       const q = query.q.trim();
+      const day = parseSearchDay(q, yardTodayYmd());
+      // "C. Ruiz" as the table shows a rep with no login.
+      const short = /^([a-z])\.?\s+([a-z'-]+)$/i.exec(q);
       and.push({
         OR: [
+          ...(day ? [yardDayRangeWhere('reportDate', day, day)] : []),
+          { repName: containsCi(q) },
+          ...(short
+            ? [{ AND: [{ repName: { startsWith: short[1], mode: Prisma.QueryMode.insensitive } }, { repName: { endsWith: short[2], mode: Prisma.QueryMode.insensitive } }] }]
+            : []),
           { reportCode: containsCi(q) },
           { notes: containsCi(q) },
           { nextDayPlan: containsCi(q) },
@@ -98,32 +181,61 @@ export class EodReportsService {
   private orderBy(query: EodReportListQueryDto): Prisma.EodReportOrderByWithRelationInput[] {
     const dir = query.direction === 'asc' ? 'asc' : 'desc';
     const sort = (query.sort ?? '').trim();
+    // Ties (several reports on one day) keep a fixed order so pages don't repeat or skip rows.
+    const tie: Prisma.EodReportOrderByWithRelationInput[] = [{ reportDate: 'desc' }, { id: 'asc' }];
     if (sort === 'rep' || sort === 'repName') {
-      return [{ rep: { lastName: dir } }, { rep: { firstName: dir } }];
+      // shortcut: name-only reps sort by full name, reps with a login by last name; a SQL sort key would merge them.
+      return [{ repName: dir }, { rep: { lastName: dir } }, { rep: { firstName: dir } }, ...tie];
     }
     const mapped = SORT_MAP[sort];
-    if (mapped) return [{ [mapped]: dir }];
-    return [{ reportDate: 'desc' }];
+    if (mapped) return [{ [mapped]: dir }, ...tie];
+    return tie;
+  }
+
+  /** The status the table shows: Missing, Late, or the stored one. */
+  private shownStatus(r: { status: CrmRecordStatus; submittedAt: Date | null; reportDate: Date }, now: Date) {
+    if (r.status === CrmRecordStatus.PENDING || r.status === CrmRecordStatus.IN_PROGRESS) return 'MISSING';
+    const late =
+      r.submittedAt &&
+      (r.status === CrmRecordStatus.SUBMITTED || r.status === CrmRecordStatus.COMPLETE) &&
+      reportStatus(r.submittedAt, storedDay(r.reportDate), now) === 'LATE';
+    return late ? 'LATE' : r.status;
   }
 
   async list(query: EodReportListQueryDto) {
     const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize);
-    const where = this.where(query);
-    const [total, items] = await this.prisma.$transaction([
-      this.prisma.eodReport.count({ where }),
-      this.prisma.eodReport.findMany({
+    const where = await this.where(query);
+    const include = {
+      rep: { select: { id: true, firstName: true, lastName: true, email: true } },
+      _count: { select: { activityLines: true } },
+    } as const;
+    let total: number;
+    let items;
+    if ((query.sort ?? '').trim() === 'status') {
+      // Late is worked out from the times, so sort the matching ids here, then load one page.
+      // shortcut: reads id/status/times of up to 5,000 matching reports; move to a SQL sort key if EOD volume grows.
+      const keys = await this.prisma.eodReport.findMany({
         where,
-        skip,
-        take,
-        orderBy: this.orderBy(query),
-        include: {
-          rep: {
-            select: { id: true, firstName: true, lastName: true, email: true },
-          },
-          _count: { select: { activityLines: true } },
-        },
-      }),
-    ]);
+        take: 5000,
+        orderBy: [{ reportDate: 'desc' }, { id: 'asc' }],
+        select: { id: true, status: true, submittedAt: true, reportDate: true },
+      });
+      const now = new Date();
+      const dir = query.direction === 'asc' ? 1 : -1;
+      const ordered = keys
+        .map((k) => ({ id: k.id, shown: this.shownStatus(k, now) }))
+        .sort((a, b) => dir * a.shown.localeCompare(b.shown))
+        .map((k) => k.id);
+      const pageIds = ordered.slice(skip, skip + take);
+      const rows = await this.prisma.eodReport.findMany({ where: { id: { in: pageIds } }, include });
+      total = keys.length;
+      items = pageIds.map((id) => rows.find((r) => r.id === id)!).filter(Boolean);
+    } else {
+      [total, items] = await this.prisma.$transaction([
+        this.prisma.eodReport.count({ where }),
+        this.prisma.eodReport.findMany({ where, skip, take, orderBy: this.orderBy(query), include }),
+      ]);
+    }
     const enriched = await this.attachLiveActivityCounts(items);
     return { data: paginate(enriched, total, page, pageSize) };
   }
@@ -200,14 +312,15 @@ export class EodReportsService {
   }
 
   async kpi() {
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
+    // "Today" is the yard day (the server clock is UTC).
+    const todayYmd = yardTodayYmd();
+    const startOfToday = yardDayStart(todayYmd);
     const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
     const [today, submitted, pending, activities, pipelineAgg] =
       await Promise.all([
         this.prisma.eodReport.count({
-          where: { reportDate: { gte: startOfToday } },
+          where: yardDayRangeWhere('reportDate', todayYmd, '2999-12-31'),
         }),
         this.prisma.eodReport.count({
           where: {
@@ -251,7 +364,7 @@ export class EodReportsService {
         : Number(pipelineAgg._sum.amount.toString());
     const pipeline =
       pipelineRaw <= 0
-        ? 0
+        ? '$0'
         : pipelineRaw >= 1000
           ? `$${Math.round(pipelineRaw / 1000)}K`
           : `$${Math.round(pipelineRaw)}`;
@@ -276,7 +389,23 @@ export class EodReportsService {
       });
     }
     const [enriched] = await this.attachLiveActivityCounts([report]);
-    return { data: enriched };
+    // The rest of the client's form (workday, miles, expenses, open WOs…) stays on its supplement rows.
+    const [lines, [head]] = await Promise.all([
+      this.prisma.$queryRaw<Array<{ f: Record<string, string | null> | null }>>`
+        SELECT payload->'fields' AS f FROM "HandoffRecord"
+        WHERE dataset = 'supp_eod_activity_lines' AND payload->>'eodReportCode' = ${report.reportCode}
+        ORDER BY (payload->>'sortOrder')::int`,
+      this.prisma.$queryRaw<Array<{ photos: number }>>`
+        SELECT COALESCE(jsonb_array_length(payload->'photo_storage_keys'), 0)::int AS photos FROM "HandoffRecord"
+        WHERE dataset = 'supp_eod_reports' AND payload->>'reportCode' = ${report.reportCode} LIMIT 1`,
+    ]);
+    return {
+      data: {
+        ...enriched,
+        activityLines: dropRepeatedLines(report.activityLines, enriched.activitiesCount),
+        formDetails: eodFormDetails(lines.map((l) => l.f ?? {}), head?.photos ?? 0),
+      },
+    };
   }
 
   /** Prefer live SalesActivity totals for the report day; fall back to line count. */
@@ -297,8 +426,8 @@ export class EodReportsService {
     const dayKeys = items.map((r) => ({
       id: r.id,
       repId: r.repId,
-      from: startOfDay(r.reportDate),
-      to: endOfDay(r.reportDate),
+      from: yardDayStart(yardYmd(r.reportDate)),
+      to: yardDayEnd(yardYmd(r.reportDate)),
     }));
     const minFrom = new Date(Math.min(...dayKeys.map((d) => d.from.getTime())));
     const maxTo = new Date(Math.max(...dayKeys.map((d) => d.to.getTime())));
@@ -315,9 +444,9 @@ export class EodReportsService {
       select: { repId: true, type: true, activityAt: true },
     });
 
-    return items.map((report) => {
-      const from = startOfDay(report.reportDate).getTime();
-      const to = endOfDay(report.reportDate).getTime();
+    return items.map((report, i) => {
+      const from = dayKeys[i].from.getTime();
+      const to = dayKeys[i].to.getTime();
       const dayActs = activities.filter(
         (a) =>
           report.repId != null &&
@@ -333,11 +462,11 @@ export class EodReportsService {
       const meetings = dayActs.filter(
         (a) => a.type === SalesActivityType.MEETING,
       ).length;
-      const total = dayActs.length > 0 ? dayActs.length : lineFallback;
       const { _count, ...rest } = report;
       return {
         ...rest,
-        activitiesCount: total || report.activitiesCount,
+        // The report's own count first: lines can hold a form exported twice.
+        activitiesCount: dayActs.length || report.activitiesCount || lineFallback,
         callsCount: dayActs.length > 0 ? calls : report.callsCount,
         visitsCount: dayActs.length > 0 ? visits : report.visitsCount,
         meetingsCount: dayActs.length > 0 ? meetings : report.meetingsCount,
@@ -643,10 +772,10 @@ export class EodReportsService {
     const ids = this.exportService.parseIds(query.ids);
     const where: Prisma.EodReportWhereInput = ids?.length
       ? { id: { in: ids } }
-      : this.where(query);
+      : await this.where(query);
     const rows = await this.prisma.eodReport.findMany({
       where,
-      orderBy: { reportDate: 'desc' },
+      orderBy: [{ reportDate: 'desc' }, { id: 'asc' }],
       take: 5000,
       include: {
         rep: {
@@ -655,6 +784,7 @@ export class EodReportsService {
       },
     });
     type Row = (typeof rows)[number];
+    const now = new Date();
     const columns = [
       {
         key: 'reportCode',
@@ -671,7 +801,8 @@ export class EodReportsService {
         header: 'Rep',
         value: (r: Row) => userLabel(r.rep) || r.repName || '',
       },
-      { key: 'status', header: 'Status', value: (r: Row) => r.status },
+      // As the table shows it: Missing, Late, or the stored status.
+      { key: 'status', header: 'Status', value: (r: Row) => this.shownStatus(r, now) },
       {
         key: 'activities',
         header: 'Activities',
@@ -712,7 +843,11 @@ export class EodReportsService {
       {
         key: 'submittedAt',
         header: 'Submitted At',
-        value: (r: Row) => isoDate(r.submittedAt),
+        // Yard date and time: when it came in is the point of an EOD report.
+        value: (r: Row) =>
+          r.submittedAt
+            ? `${yardYmd(r.submittedAt)} ${r.submittedAt.toLocaleTimeString('en-US', { timeZone: FLEET_TZ, hour: 'numeric', minute: '2-digit' })} CT`
+            : '',
       },
       {
         key: 'createdAt',

@@ -38,10 +38,10 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
 import { CrmListEmptyState } from "@/features/crm/crm-states";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
-import { CrmHistoryModal, CrmPickModal } from "./crm-action-modals";
+import { CrmPickModal } from "./crm-action-modals";
 import { FORM_RULES_KPI_SHELL, FORM_RULES_SORT_OPTIONS } from "./crm-constants";
 import type { FormRuleRow } from "./crm-types";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 
 type FormRuleFilters = {
   customer: string;
@@ -59,6 +59,12 @@ const DEFAULT_FILTERS: FormRuleFilters = {
   hardGate: false,
   payrollBlocking: false,
   status: "",
+};
+
+/** Filters and sort as they sit in the URL (?customerId=…&form=JSA&sort=status), so refresh and links keep them. */
+const URL_DEFAULTS = {
+  customerId: "", form: "", jobType: "", hardGate: "", payrollBlocking: "", status: "",
+  sort: "customer", dir: "asc", pageSize: "25",
 };
 
 function FilterCheckMarkIcon({ className }: { className?: string }) {
@@ -150,6 +156,7 @@ function FilterToggleRow({
       <button
         type="button"
         role="switch"
+        aria-label={label}
         aria-checked={checked}
         onClick={() => onChange(!checked)}
         className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
@@ -282,18 +289,39 @@ export function FormRulesPage() {
   const router = useRouter();
   const { askConfirm, dialogs } = useCrmDialogs();
   const [query, setQuery] = useUrlSearch();
-  const [sortField, setSortField] = React.useState("customer");
-  const [sortDirection, setSortDirection] =
-    React.useState<DashboardSortDirection>("asc");
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
+  const sortField = url.sort;
+  const sortDirection = url.dir as DashboardSortDirection;
+  const pageSize = Number(url.pageSize) || 25;
+  const setSortField = (sort: string) => setUrl({ sort });
+  const setSortDirection = (dir: DashboardSortDirection) => setUrl({ dir });
+  const setPageSize = (n: number) => setUrl({ pageSize: String(n) });
   const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(25);
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [draftFilters, setDraftFilters] =
     React.useState<FormRuleFilters>(DEFAULT_FILTERS);
-  const [appliedFilters, setAppliedFilters] =
-    React.useState<FormRuleFilters>(DEFAULT_FILTERS);
-  const [filtersApplied, setFiltersApplied] = React.useState(false);
+  const appliedFilters = React.useMemo<FormRuleFilters>(
+    () => ({
+      customer: url.customerId,
+      form: url.form,
+      jobType: url.jobType,
+      hardGate: url.hardGate === "true",
+      payrollBlocking: url.payrollBlocking === "true",
+      status: url.status,
+    }),
+    [url.customerId, url.form, url.jobType, url.hardGate, url.payrollBlocking, url.status],
+  );
+  const setAppliedFilters = (f: FormRuleFilters) =>
+    setUrl({
+      customerId: f.customer,
+      form: f.form,
+      jobType: f.jobType,
+      hardGate: f.hardGate ? "true" : "",
+      payrollBlocking: f.payrollBlocking ? "true" : "",
+      status: f.status,
+    });
+  const filtersApplied = Object.values(appliedFilters).some(Boolean);
   const [savedViewsOpen, setSavedViewsOpen] = React.useState(false);
   const [saveNewViewOpen, setSaveNewViewOpen] = React.useState(false);
   const [copyPickOpen, setCopyPickOpen] = React.useState(false);
@@ -303,24 +331,10 @@ export function FormRulesPage() {
   >();
   const [testPickOpen, setTestPickOpen] = React.useState(false);
   const [testRuleId, setTestRuleId] = React.useState<string | null>(null);
-  const [historyOpen, setHistoryOpen] = React.useState(false);
-  const [historyTitle, setHistoryTitle] = React.useState("Form Rule History");
-  const [historyEvents, setHistoryEvents] = React.useState<
-    { id: string; at: string; label: string; detail?: string }[]
-  >([]);
   const [templateOpen, setTemplateOpen] = React.useState(false);
   const [templateTitle, setTemplateTitle] = React.useState("Form Template");
   const [templateForm, setTemplateForm] = React.useState("");
   const [templateJobType, setTemplateJobType] = React.useState("");
-  const [blockedTotal, setBlockedTotal] = React.useState(0);
-  const [blockedJobs, setBlockedJobs] = React.useState(0);
-  const [blockedTechs, setBlockedTechs] = React.useState(0);
-  const [blockedItems, setBlockedItems] = React.useState<
-    { id: string; label: string; reason: string }[]
-  >([]);
-  const [mostMissed, setMostMissed] = React.useState<
-    { id: string; form: string; detail: string }[]
-  >([]);
   const [coverageGaps, setCoverageGaps] = React.useState<
     { id: string; name: string }[]
   >([]);
@@ -373,11 +387,6 @@ export function FormRulesPage() {
       try {
         const res = await crmApi.formRulesInsights();
         if (cancelled) return;
-        setBlockedTotal(res.data.currentlyBlocked?.total ?? 0);
-        setBlockedJobs(res.data.currentlyBlocked?.jobs ?? 0);
-        setBlockedTechs(res.data.currentlyBlocked?.technicians ?? 0);
-        setBlockedItems(res.data.currentlyBlocked?.items ?? []);
-        setMostMissed(res.data.mostMissed ?? []);
         setCoverageGaps(res.data.coverageGaps ?? []);
         setCoverageGapTotal(res.data.coverageGapTotal ?? res.data.coverageGaps?.length ?? 0);
       } catch (err) {
@@ -393,7 +402,7 @@ export function FormRulesPage() {
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const safePage = Math.min(page, pageCount);
 
-  React.useEffect(() => { setPage(1); }, [query, sortField, sortDirection, pageSize, filtersApplied]);
+  React.useEffect(() => { setPage(1); }, [query, sortField, sortDirection, pageSize, appliedFilters]);
 
   function currentViewPayload() {
     return {
@@ -416,16 +425,8 @@ export function FormRulesPage() {
     };
     if (p.filters) {
       const nextFilters = { ...DEFAULT_FILTERS, ...p.filters };
-      setAppliedFilters(nextFilters);
+      setAppliedFilters(p.filtersApplied === false ? DEFAULT_FILTERS : nextFilters);
       setDraftFilters(nextFilters);
-      setFiltersApplied(
-        p.filtersApplied ??
-          Object.values(nextFilters).some((v) =>
-            typeof v === "boolean" ? v : Boolean(v),
-          ),
-      );
-    } else if (typeof p.filtersApplied === "boolean") {
-      setFiltersApplied(p.filtersApplied);
     }
     if (typeof p.sortField === "string") setSortField(p.sortField);
     if (p.sortDirection === "asc" || p.sortDirection === "desc") {
@@ -437,6 +438,8 @@ export function FormRulesPage() {
   async function runExport(opts?: {
     format?: "csv" | "pdf" | "xlsx";
     selectedOnly?: boolean;
+    /** Every rule: ignore the search and filters. */
+    all?: boolean;
   }) {
     try {
       if (opts?.selectedOnly && selectedIds.length === 0) {
@@ -445,12 +448,12 @@ export function FormRulesPage() {
       }
       const format = opts?.format ?? "csv";
       const res = await crmApi.exportFormRules({
-        q: query || undefined,
+        q: opts?.all ? undefined : query || undefined,
         sort: sortField,
         direction: sortDirection,
         format: format === "csv" ? undefined : format,
         ids: opts?.selectedOnly ? selectedIds.join(",") : undefined,
-        ...extraParams,
+        ...(opts?.all ? {} : extraParams),
       });
       if (format === "pdf") {
         if (!res.data.pdf) throw new Error("No PDF");
@@ -545,17 +548,6 @@ export function FormRulesPage() {
     } catch (err) {
       toastApiError(err);
       throw err;
-    }
-  }
-
-  async function handleViewHistory(id: string, label?: string) {
-    try {
-      const res = await crmApi.formRuleHistory(id);
-      setHistoryTitle(label ? `History · ${label}` : "Form Rule History");
-      setHistoryEvents(res.data.events ?? []);
-      setHistoryOpen(true);
-    } catch (err) {
-      toastApiError(err);
     }
   }
 
@@ -718,13 +710,8 @@ export function FormRulesPage() {
               },
               {
                 id: "copy",
-                label: "Copy Rules to Another Customer",
+                label: "Copy Rule to Another Customer",
                 onSelect: () => openCopyPicker(row.id, row.customerId),
-              },
-              {
-                id: "history",
-                label: "View History",
-                onSelect: () => void handleViewHistory(row.id, row.customer),
               },
               {
                 id: "delete",
@@ -772,7 +759,7 @@ export function FormRulesPage() {
                 triggerLabel="Export selected"
                 items={[
                   { id: "selected-csv", label: "Export selected view • CSV", onSelect: () => void runExport({ selectedOnly: true }) },
-                  { id: "all-csv", label: "Export all • CSV", onSelect: () => void runExport() },
+                  { id: "all-csv", label: "Export all • CSV", onSelect: () => void runExport({ all: true }) },
                   {
                     id: "xlsx",
                     label: "Export as Excel",
@@ -801,7 +788,9 @@ export function FormRulesPage() {
             <DashboardToolbarButton
               leftIcon={<DashboardToolbarIcons.Filter className="shrink-0" />}
               rightIcon={
-                <FilterCheckMarkIcon className="shrink-0 text-[#71717B]" />
+                filtersApplied ? (
+                  <FilterCheckMarkIcon className="shrink-0 text-[#71717B]" />
+                ) : undefined
               }
               onClick={() => {
                 setDraftFilters(appliedFilters);
@@ -813,6 +802,9 @@ export function FormRulesPage() {
           }
           actions={
             <>
+              <DashboardToolbarButton onClick={() => setSavedViewsOpen(true)}>
+                Saved Views
+              </DashboardToolbarButton>
               <DashboardSortMenu
                 options={FORM_RULES_SORT_OPTIONS}
                 field={sortField}
@@ -824,7 +816,7 @@ export function FormRulesPage() {
               <DashboardExportMenu
                 items={[
                   { id: "view-csv", label: "Export current view • CSV", onSelect: () => void runExport() },
-                  { id: "all-csv", label: "Export all • CSV", onSelect: () => void runExport() },
+                  { id: "all-csv", label: "Export all • CSV", onSelect: () => void runExport({ all: true }) },
                   {
                     id: "xlsx",
                     label: "Export as Excel",
@@ -856,7 +848,6 @@ export function FormRulesPage() {
             createLabel="+ New Form Rule"
             createHref="/crm/form-rules/new"
             onClearFilters={() => {
-              setFiltersApplied(false);
               setDraftFilters(DEFAULT_FILTERS);
               setAppliedFilters(DEFAULT_FILTERS);
             }}
@@ -876,86 +867,7 @@ export function FormRulesPage() {
         onPageSizeChange={setPageSize}
       />
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        {/* Currently Blocked */}
-        <DashboardPanel className="flex flex-col overflow-hidden">
-          <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-3 sm:px-5">
-            <h2 className="font-sans text-[12px] font-normal uppercase text-[#71717B] md:text-[13px]">
-              Currently Blocked
-            </h2>
-            <span className="shrink-0 font-sans text-[12px] font-normal uppercase text-[#71717B]">
-              Real-Time
-            </span>
-          </div>
-          <div className="px-4 pb-4 sm:px-5">
-            <div className="flex flex-wrap items-end gap-x-2.5 gap-y-1">
-              <span className="font-sans text-[36px] font-[590] leading-none text-[#FF4D4D] md:text-[40px]">
-                {blockedTotal > 0 ? blockedTotal : "—"}
-              </span>
-              <span className="pb-1 font-sans text-[12px] font-normal uppercase leading-tight text-[#FF4D4D]">
-                Blocked by a Hard Gate
-              </span>
-            </div>
-            <p className="mt-2.5 font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
-              {blockedJobs} Jobs · {blockedTechs} Technicians
-            </p>
-          </div>
-          <div className="mt-auto divide-y divide-[#27272A] border-t-[0.5px] border-[#27272A]">
-            {blockedItems.length === 0 ? (
-              <p className="px-4 py-3.5 font-sans text-[12px] uppercase text-[#71717B] sm:px-5">
-                No hard-gate blocks
-              </p>
-            ) : (
-              blockedItems.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5"
-                >
-                  <span className="min-w-0 truncate font-sans text-[13px] uppercase text-[#E4E4E7]">
-                    {item.label}
-                  </span>
-                  <span className="shrink-0 font-sans text-[12px] font-normal uppercase text-[#FF4D4D]">
-                    {item.reason}
-                  </span>
-                </div>
-              ))
-            )}
-          </div>
-        </DashboardPanel>
-
-        {/* Most-Missed Forms */}
-        <DashboardPanel className="flex flex-col overflow-hidden">
-          <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-3 sm:px-5">
-            <h2 className="font-sans text-[12px] font-normal uppercase text-[#71717B] md:text-[13px]">
-              Most-Missed Forms
-            </h2>
-            <span className="shrink-0 font-sans text-[12px] font-normal uppercase text-[#71717B]">
-              Last 30 Days
-            </span>
-          </div>
-          <div className="divide-y divide-[#27272A] border-t-[0.5px] border-[#27272A]">
-            {mostMissed.length === 0 ? (
-              <p className="px-4 py-3.5 font-sans text-[12px] uppercase text-[#71717B] sm:px-5">
-                No missed forms
-              </p>
-            ) : (
-              mostMissed.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5"
-                >
-                  <span className="min-w-0 truncate font-sans text-[13px] uppercase text-[#E4E4E7]">
-                    {item.form}
-                  </span>
-                  <span className="shrink-0 font-sans text-[12px] font-normal uppercase text-[#E8C07A]">
-                    {item.detail}
-                  </span>
-                </div>
-              ))
-            )}
-          </div>
-        </DashboardPanel>
-
+      <div className="grid grid-cols-1 gap-4">
         {/* Coverage */}
         <DashboardPanel className="flex flex-col overflow-hidden">
           <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-2 sm:px-5">
@@ -977,12 +889,14 @@ export function FormRulesPage() {
               </p>
             ) : (
               coverageGaps.map((item) => (
-                <div
+                <button
                   key={item.id}
-                  className="px-4 py-3.5 font-sans text-[13px] uppercase text-[#E4E4E7] sm:px-5"
+                  type="button"
+                  onClick={() => router.push(`/crm/accounts/${item.id}`)}
+                  className="block w-full px-4 py-3.5 text-left font-sans text-[13px] uppercase text-[#E4E4E7] underline-offset-2 hover:underline sm:px-5"
                 >
                   {item.name}
-                </div>
+                </button>
               ))
             )}
           </div>
@@ -1003,14 +917,10 @@ export function FormRulesPage() {
         onClose={() => setFiltersOpen(false)}
         value={draftFilters}
         onChange={setDraftFilters}
-        onApply={() => {
-          setAppliedFilters(draftFilters);
-          setFiltersApplied(true);
-        }}
+        onApply={() => setAppliedFilters(draftFilters)}
         onClearAll={() => {
           setDraftFilters(DEFAULT_FILTERS);
           setAppliedFilters(DEFAULT_FILTERS);
-          setFiltersApplied(false);
         }}
         customerOptions={customers}
         formOptions={formOptions}
@@ -1076,13 +986,6 @@ export function FormRulesPage() {
           setTestRuleId(null);
         }}
         onConfirm={handleTestConfirm}
-      />
-
-      <CrmHistoryModal
-        open={historyOpen}
-        title={historyTitle}
-        events={historyEvents}
-        onClose={() => setHistoryOpen(false)}
       />
 
       <DashboardModal

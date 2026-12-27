@@ -161,7 +161,10 @@ export type EodReportRow = {
   submittedTime: string;
   date: string;
   rep: string;
+  /** User id, or the name of a rep with no login. */
   repId: string | null;
+  /** "YYYY-MM-DD" yard day of the report. */
+  reportDay: string;
   activities: number;
   calls: string;
   callsDetail: string;
@@ -187,6 +190,8 @@ export type SalesActivityRow = {
   customerId: string | null;
   contact: string;
   rep: string;
+  /** The rep's login, when there is one (name-only reps can't be task assignees). */
+  repId?: string | null;
   subject: string;
   outcome: StatusBadge;
   followUp: StatusBadge | null;

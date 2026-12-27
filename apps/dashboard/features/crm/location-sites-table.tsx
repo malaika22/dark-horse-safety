@@ -3,6 +3,7 @@
 import * as React from "react";
 import { DashboardBadge, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
 import type { LocationCard } from "./crm-types";
+import { formatYardDate } from "@/lib/yard-time";
 
 function ChevronRightIcon() {
   return (
@@ -18,13 +19,9 @@ function ChevronRightIcon() {
   );
 }
 
+// Yard (Texas) day with the year: visits span several years.
 function formatShortDate(iso?: string | null) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d
-    .toLocaleDateString("en-US", { month: "short", day: "numeric" })
-    .toUpperCase();
+  return formatYardDate(iso).toUpperCase();
 }
 
 function gpsBadge(card: LocationCard): {
@@ -51,8 +48,8 @@ export function CustomerSitesTable({
   onRowClick,
 }: {
   rows: LocationCard[];
-  /** Override well count in header (defaults to rows.length). */
-  totalLabel?: number;
+  /** Count shown in the header, e.g. "1–100 of 3,923" (defaults to rows.length). */
+  totalLabel?: string;
   onRowClick?: (id: string) => void;
 }) {
   const count = totalLabel ?? rows.length;
@@ -63,7 +60,7 @@ export function CustomerSitesTable({
         <p className="font-sans text-[12px] font-normal uppercase text-[#71717B] md:text-[13px]">
           Customer Sites
           <span aria-hidden> · </span>
-          {count} Wells
+          {count} Sites
           <span aria-hidden> · </span>
           Click A Row For Details
         </p>

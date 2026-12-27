@@ -1,10 +1,10 @@
-import { BadRequestException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { type AuthUser } from '../common/decorators/current-user.decorator';
 import { actorLabel } from '../safety/records/safety-input';
 import { PrismaService } from '../prisma/prisma.service';
 import { ACCESS_ROLE_DEFS } from './access.defaults';
-import { ARCHIVED_CANVASES, DATA_INTEGRATIONS, FORM_DRAFT, FORM_LIBRARY_STAT, FORM_RULES, FORM_TEMPLATES, NOTIFICATION_PREFERENCES, ON_CALL_RULES } from './forms.defaults';
+import { ARCHIVED_CANVASES, DATA_INTEGRATIONS, FORM_DRAFT, FORM_LIBRARY_STAT, FORM_TEMPLATES, NOTIFICATION_PREFERENCES, ON_CALL_RULES } from './forms.defaults';
 import { FORM_DOCUMENTS, documentFromSubmission, emptyFormDocument, formDocumentById, scalarFields } from './form-documents.data';
 import { handoffFilingByNumber, handoffFilingsFor, handoffTemplateCounts, recentHandoffFilings } from './form-handoff.filings';
 import { FORM_TEMPLATE_PROFILES, TEMPLATE_PERMISSIONS, formTemplateById, ruleMatchesTemplate } from './form-templates.data';
@@ -132,9 +132,7 @@ export class SettingsService implements OnModuleInit {
     if ((await this.prisma.formTemplate.count()) === 0) {
       await this.prisma.formTemplate.createMany({ data: FORM_TEMPLATES });
     }
-    if ((await this.prisma.settingsFormRule.count()) === 0) {
-      await this.prisma.settingsFormRule.createMany({ data: FORM_RULES });
-    }
+    // No demo form rules are seeded any more: the 8 that were (CHEVRON GPS PACKET, …) were never client rules.
     if ((await this.prisma.archivedCanvas.count()) === 0) {
       await this.prisma.archivedCanvas.createMany({ data: ARCHIVED_CANVASES });
     }
@@ -408,12 +406,16 @@ export class SettingsService implements OnModuleInit {
     const row = await this.prisma.calendarSettings.upsert({
       where: { id: 'default' },
       update: {},
-      create: { id: 'default' },
+      // Nothing is connected until a real OAuth link exists; the schema default (true) would claim Outlook is on.
+      create: { id: 'default', outlookConnected: false },
     });
     return { data: row };
   }
 
-  async saveCalendarSettings(dto: CalendarSettingsDto) {
+  async saveCalendarSettings(dto: CalendarSettingsDto, user: AuthUser) {
+    if (user.role !== 'ADMIN' && user.role !== 'SUPERVISOR') {
+      throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Admin or supervisor role required' });
+    }
     const row = await this.prisma.calendarSettings.upsert({
       where: { id: 'default' },
       update: dto,
@@ -1362,7 +1364,7 @@ export class SettingsService implements OnModuleInit {
         where: { OR: names.map((formType) => ({ formType: { equals: formType, mode: 'insensitive' } })) },
         orderBy: { sortOrder: 'asc' },
       }),
-      this.prisma.settingsFormRule.findMany({ orderBy: { sortOrder: 'asc' } }),
+      this.prisma.settingsFormRule.findMany({ where: { active: { not: 'ARCHIVED' } }, orderBy: { sortOrder: 'asc' } }),
       this.prisma.safetyFormSubmission.findMany({
         where: { OR: tokens.map((token) => ({ form: { OR: [{ title: { contains: token, mode: 'insensitive' } }, { code: { contains: token, mode: 'insensitive' } }] } })) },
         include: { form: { select: { title: true, code: true } } },

@@ -1,10 +1,15 @@
-import { accountabilityScore, attentionFor, bookClubMonth, dueAt, reportStatus, workWeek } from './accountability.service';
+import { accountabilityScore, attentionFor, bookClubMonth, dueAt, formFiledAt, reportStatus, shortRepName, weekLabel, workWeek } from './accountability.service';
 
 describe('bookClubMonth', () => {
   it('reads the MONTH answer in the year filed', () => {
     expect(bookClubMonth('February', '2026-02-26')).toBe('2026-02');
     expect(bookClubMonth('MARCH', '2026-04-22')).toBe('2026-03');
     expect(bookClubMonth('DEC', '2026-01-05')).toBe('2025-12');
+  });
+  it('puts a month filed early in the coming year', () => {
+    expect(bookClubMonth('January', '2025-10-15')).toBe('2026-01');
+    expect(bookClubMonth('MARCH', '2025-10-15')).toBe('2026-03');
+    expect(bookClubMonth('April', '2025-10-15')).toBe('2025-04');
   });
   it('falls back to the filing month', () => {
     expect(bookClubMonth('', '2026-07-23')).toBe('2026-07');
@@ -43,7 +48,7 @@ describe('workWeek', () => {
 });
 
 describe('attention', () => {
-  const base = { repId: 'r', rep: 'K. LEE', kind: 'EOD' as const, label: 'DEC 18' };
+  const base = { repId: 'r', rep: 'K. LEE', hasLogin: true, kind: 'EOD' as const, label: 'DEC 18' };
   it('puts the due time at 6 PM yard time in winter and summer', () => {
     expect(new Date(dueAt('2026-12-18')).toISOString()).toBe('2026-12-19T00:00:00.000Z');
     expect(new Date(dueAt('2026-06-12')).toISOString()).toBe('2026-06-12T23:00:00.000Z');
@@ -56,5 +61,22 @@ describe('attention', () => {
     expect(attentionFor(base, 'LATE', '2026-12-18', at('2026-12-19T05:42:00Z'), at('2026-12-20T00:00:00Z'))?.detail).toBe('SUBMITTED FRI 11:42PM');
     expect(attentionFor(base, 'SUBMITTED', '2026-12-18', at('2026-12-18T20:00:00Z'), at('2026-12-20T00:00:00Z'))).toBeNull();
     expect(attentionFor(base, 'UPCOMING', '2026-12-18', null, at('2026-12-18T20:00:00Z'))).toBeNull();
+  });
+});
+
+describe('labels', () => {
+  it('names both months when a week crosses one', () => {
+    expect(weekLabel('2026-09-07', '2026-09-11')).toBe('SEP 7–11');
+    expect(weekLabel('2026-06-29', '2026-07-03')).toBe('JUN 29 – JUL 3');
+  });
+  it('shortens a typed rep name', () => {
+    expect(shortRepName('ANNA MARIA LEE')).toBe('A. LEE');
+    expect(shortRepName('STEVEN')).toBe('STEVEN');
+    expect(shortRepName(null)).toBe('—');
+  });
+  it('reads a form filing time in yard time', () => {
+    expect(formFiledAt('2026-03-26', '08:19 AM').toISOString()).toBe('2026-03-26T13:19:00.000Z');
+    expect(formFiledAt('2026-12-18', '12:05 PM').toISOString()).toBe('2026-12-18T18:05:00.000Z');
+    expect(formFiledAt('2026-12-18', null).toISOString()).toBe('2026-12-18T18:00:00.000Z');
   });
 });

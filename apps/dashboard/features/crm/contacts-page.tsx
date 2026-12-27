@@ -42,6 +42,7 @@ import {
 } from "./crm-constants";
 import type { ContactRow } from "./crm-types";
 import { useUrlSearch } from "@/lib/use-url-search";
+import { addDaysYmd, yardTodayYmd } from "@/lib/yard-time";
 
 /* ── filter state ── */
 type ContactFilters = {
@@ -67,9 +68,7 @@ const DEFAULT_FILTERS: ContactFilters = {
 };
 
 function daysAgoIso(days: number) {
-  const d = new Date();
-  d.setDate(d.getDate() - days);
-  return d.toISOString().slice(0, 10);
+  return addDaysYmd(yardTodayYmd(), -days);
 }
 
 /** Figma default contact saved views (built-in). */
@@ -188,7 +187,7 @@ function ContactsFiltersDrawer({
       title="Filters"
       footer={
         <div className="flex items-center gap-2">
-          <DashboardToolbarButton onClick={() => { onClearAll(); onClose(); }} className="flex-1 justify-center">
+          <DashboardToolbarButton onClick={onClose} className="flex-1 justify-center">
             Close
           </DashboardToolbarButton>
           <DashboardToolbarButton onClick={() => { onClearAll(); }} className="flex-1 justify-center">
@@ -211,12 +210,14 @@ function ContactsFiltersDrawer({
           options={customerOptions}
           onChange={(v) => patch({ customer: v })}
         />
-        <FilterSelectRow
-          label="Role"
-          value={value.role}
-          options={roleOptions}
-          onChange={(v) => patch({ role: v })}
-        />
+        {roleOptions.length ? (
+          <FilterSelectRow
+            label="Role"
+            value={value.role}
+            options={roleOptions}
+            onChange={(v) => patch({ role: v })}
+          />
+        ) : null}
         <FilterToggleRow
           label="Is Primary Contact?"
           checked={value.isPrimary}
@@ -632,7 +633,7 @@ export function ContactsPage() {
         <DashboardRowActionMenu
           items={[
             { id: "open",    label: "Open Contact",  onSelect: () => router.push(`/crm/contacts/${row.id}`) },
-            { id: "edit",    label: "Edit",           onSelect: () => router.push(`/crm/contacts/${row.id}`) },
+            { id: "edit",    label: "Edit",           onSelect: () => router.push(`/crm/contacts/${row.id}/edit`) },
             {
               id: "log",
               label: "Log Activity",

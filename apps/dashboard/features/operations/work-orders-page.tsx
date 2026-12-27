@@ -109,10 +109,9 @@ function WarnTriangle() {
 export function WorkOrdersPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const customerFilter =
-    searchParams.get("customer")?.trim() ||
-    searchParams.get("customerId")?.trim() ||
-    "";
+  // The API filters by customer id; a `customer` name param would be rejected (400).
+  const customerFilter = searchParams.get("customerId")?.trim() || "";
+  const locationFilter = searchParams.get("locationId")?.trim() || "";
   const statusFilter = searchParams.get("status")?.trim() || "";
 
   const [query, setQuery] = useUrlSearch();
@@ -173,6 +172,7 @@ export function WorkOrdersPage() {
             sort: sortField,
             direction: sortDirection,
             customerId: customerFilter || undefined,
+            locationId: locationFilter || undefined,
             status: opsStatus.length
               ? opsStatus.map((item) => STATUS_API[item]).filter(Boolean).join(",")
               : statusFilter || undefined,
@@ -206,6 +206,7 @@ export function WorkOrdersPage() {
     sortField,
     sortDirection,
     customerFilter,
+    locationFilter,
     statusFilter,
     opsStatus,
     dates,

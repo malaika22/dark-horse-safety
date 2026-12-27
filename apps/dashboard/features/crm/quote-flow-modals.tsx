@@ -20,6 +20,7 @@ import type {
   CrmQuoteConvertResult,
 } from "@/lib/crm-api";
 import { formatAddress } from "@/lib/crm-ui";
+import { formatYardDate } from "@/lib/yard-time";
 
 const textareaClass =
   "min-h-[96px] w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[13px] font-normal uppercase leading-normal text-[#E4E4E7] outline-none transition-colors placeholder:text-[#71717B] focus:border-[#3F3F46] md:text-[13px]";
@@ -28,17 +29,29 @@ function money(n: number) {
   return n.toLocaleString("en-US", {
     style: "currency",
     currency: "USD",
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   });
 }
 
+/** Yard date; valid-until is date-only and keeps its own day. */
 function fmtShort(iso?: string | Date | null) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d
-    .toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
-    .toUpperCase();
+  return formatYardDate(iso instanceof Date ? iso.toISOString() : iso).toUpperCase();
+}
+
+/** The tax the quote form saved in the notes ("Tax: 8.25%"); quotes without one (all imported ones) have none. */
+export function quoteTaxRate(notes?: string | null) {
+  const pct = Number(notes?.match(/Tax:\s*([\d.]+)%/i)?.[1]);
+  return Number.isFinite(pct) ? pct / 100 : 0;
+}
+
+/** Notes meant for the customer: everything before the form's "[INTERNAL]" part. */
+export function splitQuoteNotes(notes?: string | null) {
+  const text = notes?.trim() ?? "";
+  const at = text.search(/\[INTERNAL\]/i);
+  return at < 0
+    ? { customer: text, internal: "" }
+    : { customer: text.slice(0, at).trim(), internal: text.slice(at).replace(/^\[INTERNAL\]\s*/i, "").trim() };
 }
 
 function fmtConvertedOn(iso?: string | Date | null) {
@@ -195,7 +208,7 @@ export function ResendQuoteModal({
         {warning ? (
           <div className="flex items-start gap-2.5 rounded-lg border-[0.5px] border-[#8B6914]/60 bg-[#1C160C] px-3 py-2.5">
             <span className="mt-0.5 text-[#E8C07A]" aria-hidden>
-              âš 
+              ⚠
             </span>
             <p className="font-sans text-[12px] uppercase leading-relaxed text-[#E8C07A]">
               {warning}
@@ -281,7 +294,7 @@ export function QuoteVersionHistoryModal({
       }
     >
       <p className="-mt-2 mb-4 font-sans text-[12px] uppercase text-[#71717B]">
-        Quote {quoteNumber} Â· {customer}
+        Quote {quoteNumber} · {customer}
       </p>
       <ul className="space-y-2">
         {versions.map((v) => (
@@ -295,7 +308,7 @@ export function QuoteVersionHistoryModal({
               </p>
               <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                 {v.status === "DRAFT" ? "Draft" : "Sent"}{" "}
-                {fmtShort(v.sentAt ?? v.createdAt)} Â· {v.author}
+                {fmtShort(v.sentAt ?? v.createdAt)} · {v.author}
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-2">
@@ -360,10 +373,10 @@ export function QuoteCompareVersionsModal({
         <>
           <CloseTextBtn onClick={onClose} />
           <DashboardToolbarButton onClick={() => onKeepLeft?.()}>
-            Keep {leftLabel.split("Â·")[0]?.trim() || "V2"}
+            Keep {leftLabel.split("·")[0]?.trim() || "V2"}
           </DashboardToolbarButton>
           <DashboardToolbarButton variant="primary" onClick={() => onSendRight?.()}>
-            Send {rightLabel.split("Â·")[0]?.trim() || "V3"}
+            Send {rightLabel.split("·")[0]?.trim() || "V3"}
           </DashboardToolbarButton>
         </>
       }
@@ -373,7 +386,7 @@ export function QuoteCompareVersionsModal({
           {leftLabel}
         </span>
         <span className="text-[#71717B]" aria-hidden>
-          â†’
+          →
         </span>
         <span className="rounded-full bg-[#203B2C] px-2.5 py-1 font-sans text-[12px] font-normal uppercase text-[#ACEBCE]">
           {rightLabel}
@@ -383,7 +396,7 @@ export function QuoteCompareVersionsModal({
         <table className="w-full border-collapse text-left">
           <thead>
             <tr className="border-b-[0.5px] border-[#27272A]">
-              {["Field", leftLabel.split("Â·")[0]?.trim() || "V2", rightLabel.split("Â·")[0]?.trim() || "V3"].map(
+              {["Field", leftLabel.split("·")[0]?.trim() || "V2", rightLabel.split("·")[0]?.trim() || "V3"].map(
                 (h) => (
                   <th
                     key={h}
@@ -416,14 +429,14 @@ export function QuoteCompareVersionsModal({
                     {row.field}
                   </td>
                   <td className="px-3 py-2.5 font-sans text-[12px] uppercase text-[#71717B]">
-                    {row.left ?? "â€”"}
+                    {row.left ?? "—"}
                   </td>
                   <td
                     className={`px-3 py-2.5 font-sans text-[12px] uppercase ${rightClass} ${
                       isTotal ? "font-normal" : ""
                     }`}
                   >
-                    {row.right ?? "â€”"}
+                    {row.right ?? "—"}
                   </td>
                 </tr>
               );
@@ -975,7 +988,7 @@ export function QuoteSentSuccessModal({
         {supersedeWarning ? (
           <div className="flex items-start gap-2.5 rounded-lg border-[0.5px] border-[#8B6914]/60 bg-[#1C160C] px-3 py-2.5">
             <span className="mt-0.5 text-[#E8C07A]" aria-hidden>
-              âš 
+              ⚠
             </span>
             <p className="font-sans text-[12px] uppercase leading-relaxed text-[#E8C07A]">
               {supersedeWarning}
@@ -984,8 +997,8 @@ export function QuoteSentSuccessModal({
         ) : null}
         <div className="space-y-2.5 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3.5 py-3">
           {[
-            ["Recipient", recipient || "â€”"],
-            ["Version Sent", versionLabel || "â€”"],
+            ["Recipient", recipient || "—"],
+            ["Version Sent", versionLabel || "—"],
             ["Timestamp", fmtStamp(sentAt ?? new Date())],
           ].map(([label, valueText]) => (
             <div key={label} className="flex items-start justify-between gap-3">
@@ -1047,7 +1060,7 @@ export function QuoteSendFailedModal({
         <div className="rounded-lg border-[0.5px] border-[#5C1F1F] bg-[#1A1010] px-3.5 py-3">
           <p className="font-sans text-[13px] uppercase leading-relaxed text-[#FF6B6B]">
             {errorReason ||
-              "Delivery failed â€” the recipient's mail server rejected the message. Check the address and try again."}
+              "Delivery failed — the recipient's mail server rejected the message. Check the address and try again."}
           </p>
         </div>
       </div>
@@ -1185,7 +1198,7 @@ export function MarkAsAcceptedModal({
           label="Reference"
           value={reference}
           onChange={(e) => setReference(e.target.value)}
-          placeholder="Optional â€” PO number or email subject"
+          placeholder="Optional — PO number or email subject"
         />
         <div className="space-y-2">
           <p className="font-sans text-[12px] uppercase text-[#71717B]">
@@ -1194,7 +1207,7 @@ export function MarkAsAcceptedModal({
           {fileName ? (
             <div className="flex items-center gap-3 rounded-lg bg-[#18181B] px-3 py-2.5">
               <span className="text-[#71717B]" aria-hidden>
-                â–£
+                ▣
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate font-sans text-[13px] uppercase text-[#E4E4E7]">
@@ -1215,7 +1228,7 @@ export function MarkAsAcceptedModal({
                 }}
                 className="text-[#71717B] hover:text-[#E4E4E7]"
               >
-                Ã—
+                ×
               </button>
             </div>
           ) : null}
@@ -1264,8 +1277,9 @@ export function QuotePreviewOverlay({
   contactName,
   contactRole,
   billingAddress,
-  companyAddress = "1450 Oilfield Rd, Midland, TX 79701",
+  companyAddress = "",
   companyPhone = "",
+  notes,
   lineItems,
   onPrint,
   onDownload,
@@ -1283,6 +1297,7 @@ export function QuotePreviewOverlay({
   billingAddress?: string | null;
   companyAddress?: string;
   companyPhone?: string;
+  notes?: string | null;
   lineItems: {
     id: string;
     item: string;
@@ -1302,7 +1317,11 @@ export function QuotePreviewOverlay({
   if (!open || typeof document === "undefined") return null;
 
   const subtotal = lineItems.reduce((s, l) => s + Number(l.amount || 0), 0);
-  const total = Number(amount) || subtotal;
+  const taxRate = quoteTaxRate(notes);
+  const tax = subtotal * taxRate;
+  // amount is the saved total before tax.
+  const total = (Number(amount) || subtotal) + tax;
+  const customerNotes = splitQuoteNotes(notes).customer;
   const previewTitle = `Quote-${quoteNumber.replace(/^Q-?/i, "")} · Preview`;
   const billAddress = formatAddress(billingAddress);
   // Only real terms: no boilerplate validity text or default "Net 30".
@@ -1539,8 +1558,8 @@ export function QuotePreviewOverlay({
                 </span>
               </div>
               <div className="flex items-center justify-between gap-8 font-sans text-[12px] uppercase">
-                <span className="text-[#71717B]">Tax (0%)</span>
-                <span className="tabular-nums text-[#E4E4E7]">{moneyFmt(0)}</span>
+                <span className="text-[#71717B]">Tax ({+(taxRate * 100).toFixed(3)}%)</span>
+                <span className="tabular-nums text-[#E4E4E7]">{moneyFmt(tax)}</span>
               </div>
               <div className="flex items-center justify-between gap-8 font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
                 <span>Total</span>
@@ -1550,6 +1569,16 @@ export function QuotePreviewOverlay({
           </div>
 
           <div className="mt-10 border-t-[0.5px] border-[#27272A] pt-5">
+            {customerNotes ? (
+              <div className="mb-6">
+                <p className="font-sans text-[12px] font-normal uppercase text-[#71717B]">
+                  Notes
+                </p>
+                <p className="mt-2.5 max-w-xl whitespace-pre-line break-words font-sans text-[12px] leading-relaxed text-[#C8C8C8]">
+                  {customerNotes}
+                </p>
+              </div>
+            ) : null}
             {termsBody ? (
               <>
                 <p className="font-sans text-[12px] font-normal uppercase text-[#71717B]">

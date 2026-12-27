@@ -245,6 +245,8 @@ export function CrmPromptFieldsModal({
     label: string;
     placeholder?: string;
     defaultValue?: string;
+    /** Input type, e.g. "date". */
+    type?: string;
   }[];
   confirmLabel?: string;
   onClose: () => void;
@@ -274,6 +276,7 @@ export function CrmPromptFieldsModal({
                 {f.label}
               </span>
               <input
+                type={f.type}
                 value={values[f.key] ?? ""}
                 placeholder={f.placeholder}
                 onChange={(e) =>

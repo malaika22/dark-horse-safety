@@ -18,6 +18,7 @@ import {
   type CrmQuoteConvertResult,
 } from "@/lib/crm-api";
 import { formatAddress } from "@/lib/crm-ui";
+import { formatYardDate, yardTodayYmd, yardYmd } from "@/lib/yard-time";
 import { toastApiError, toastSuccess, toastInfo } from "@/lib/toast";
 import { CrmDetailStateGate } from "@/features/crm/crm-states";
 import { CrmPickModal } from "@/features/crm/crm-action-modals";
@@ -45,6 +46,8 @@ import {
   QuoteVersionHistoryModal,
   type QuoteVersionListItem,
   WorkOrderCreatedModal,
+  quoteTaxRate,
+  splitQuoteNotes,
 } from "./quote-flow-modals";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { useCrmLookups, lookupOptions } from "@/lib/use-crm-lookups";
@@ -80,17 +83,9 @@ function initials(full?: string | null) {
   return full.slice(0, 2).toUpperCase();
 }
 
+/** Yard date; valid-until is date-only and keeps its own day. */
 function fmtDate(iso?: string | null) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d
-    .toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    })
-    .toUpperCase();
+  return formatYardDate(iso).toUpperCase();
 }
 
 function money(value?: string | number | null) {
@@ -128,11 +123,11 @@ function approvalLabel(status?: string | null) {
   return s.replace(/_/g, " ");
 }
 
+/** Whole yard days left; the quote is valid through its valid-until day. */
 function expiresInLabel(expiresAt?: string | null) {
-  if (!expiresAt) return "—";
-  const d = new Date(expiresAt);
-  if (Number.isNaN(d.getTime())) return "—";
-  const days = Math.ceil((d.getTime() - Date.now()) / 86_400_000);
+  const ymd = yardYmd(expiresAt);
+  if (!ymd) return "—";
+  const days = Math.round((Date.parse(ymd) - Date.parse(yardTodayYmd())) / 86_400_000);
   if (days < 0) return `Expired ${Math.abs(days)} Days Ago`;
   if (days === 0) return "Today";
   if (days === 1) return "1 Day";
@@ -562,7 +557,7 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
       });
       const res = await crmApi.markQuoteWon(quoteId);
       setQuote((prev) => (prev ? { ...prev, ...res.data } : res.data));
-      toastSuccess("Quote marked as accepted");
+      toastSuccess("Quote marked as won");
     } catch (err) {
       toastApiError(err);
       throw err;
@@ -573,7 +568,7 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
     try {
       const res = await crmApi.markQuoteLost(quoteId);
       setQuote((prev) => (prev ? { ...prev, ...res.data } : res.data));
-      toastSuccess("Quote marked as declined");
+      toastSuccess("Quote marked as lost");
     } catch (err) {
       toastApiError(err);
     }
@@ -972,8 +967,8 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
 
   useSetHeaderBreadcrumb(
     quote?.quoteNumber
-      ? `CRM / Quotes / ${quote.quoteNumber}`
-      : "CRM / Quotes / Detail",
+      ? `Sales / Quotes / ${quote.quoteNumber}`
+      : "Sales / Quotes / Detail",
   );
 
   useSetHeaderActions(null, [quoteId]);
@@ -995,21 +990,23 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
 
   const lines = quote.lineItems ?? [];
   const subtotal = lines.reduce((sum, line) => sum + Number(line.amount || 0), 0);
-  const tax = 0;
-  const total = Number(quote.amount) || subtotal + tax;
+  // The only stored tax is the form's "Tax: x%" note; amount is the saved total before tax.
+  const taxRate = quoteTaxRate(quote.notes);
+  const tax = subtotal * taxRate;
+  const total = (Number(quote.amount) || subtotal) + tax;
+  const quoteNotes = splitQuoteNotes(quote.notes);
   const typed = quote.sourceContact;
   const contactName = quote.contact
     ? shortName(quote.contact.fullName)
     : typed?.name?.toUpperCase() ?? "—";
   const contactRole = quote.contact?.roleTitle ?? "—";
-  const contactEmail =
-    quote.contact?.email ?? typed?.email ?? quote.customer?.email ?? "—";
-  const contactPhone =
-    quote.contact?.officePhone ??
-    quote.contact?.mobile ??
-    typed?.phone ??
-    quote.customer?.phone ??
-    "—";
+  const personEmail = quote.contact?.email ?? typed?.email ?? null;
+  const personPhone = quote.contact?.officePhone ?? quote.contact?.mobile ?? typed?.phone ?? null;
+  // With no contact email/phone, show the company's own (labelled as such).
+  const contactEmail = personEmail ?? quote.customer?.email ?? "—";
+  const contactPhone = personPhone ?? quote.customer?.phone ?? "—";
+  // Only a recipient the app actually sent to; imported quotes have none.
+  const sentTo = quote.scheduledTo?.trim() || "—";
   const ownerName = shortName(
     quote.owner
       ? [quote.owner.firstName, quote.owner.lastName].filter(Boolean).join(" ")
@@ -1019,7 +1016,7 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
   const converted =
     quote.convertedWorkOrder ?? quote.workOrders?.[0] ?? null;
   const discountMatch = quote.notes?.match(/discount[:\s]*([\d.]+)\s*%/i);
-  const discountLabel = discountMatch ? `${discountMatch[1]}%` : "0%";
+  const discountLabel = discountMatch ? `${discountMatch[1]}%` : "—";
   const paymentTerms =
     quote.terms?.trim() ||
     quote.customer?.paymentTerms?.trim() ||
@@ -1131,19 +1128,17 @@ ${ownerName !== "—" ? ownerName : sessionDisplayName(user)} · Dark Horse Safe
                 label: "Convert To Work Order",
                 onSelect: () => void openConvertFlow(),
               },
-              {
-                id: "delete",
-                label: "Delete Draft",
-                destructive: true,
-                onSelect: () => void deleteDraft(),
-              },
+              // Only drafts can be deleted; the API refuses the rest.
+              ...(quote.status.toUpperCase() === "DRAFT"
+                ? [{ id: "delete", label: "Delete Draft", destructive: true, onSelect: () => void deleteDraft() }]
+                : []),
             ]}
           />
           <GlassBtn onClick={() => void handleMarkDeclined()}>
-            Mark as Declined
+            Mark as Lost
           </GlassBtn>
           <GlassBtn onClick={() => setAcceptOpen(true)}>
-            Mark as Accepted
+            Mark as Won
           </GlassBtn>
           <DashboardToolbarButton
             variant="primary"
@@ -1182,7 +1177,13 @@ ${ownerName !== "—" ? ownerName : sessionDisplayName(user)} · Dark Horse Safe
             </div>
             <div className="min-w-0">
               <p className="font-sans text-[13px] font-[590] uppercase leading-none text-[#E4E4E7]">
-                {contactName}
+                {quote.contact ? (
+                  <Link href={`/crm/contacts/${quote.contact.id}`} className="underline underline-offset-2 hover:opacity-80">
+                    {contactName}
+                  </Link>
+                ) : (
+                  contactName
+                )}
               </p>
               <p className="mt-1.5 font-sans text-[12px] font-normal uppercase text-[#71717B]">
                 {contactRole}
@@ -1190,16 +1191,27 @@ ${ownerName !== "—" ? ownerName : sessionDisplayName(user)} · Dark Horse Safe
             </div>
           </div>
           <div className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2">
-            <MetaPair label="Company" value={quote.customer?.name ?? "—"} />
             <MetaPair
-              label="Email"
+              label="Company"
+              value={
+                quote.customer ? (
+                  <Link href={`/crm/accounts/${quote.customer.id}`} className="underline underline-offset-2 hover:opacity-80">
+                    {quote.customer.name}
+                  </Link>
+                ) : (
+                  "—"
+                )
+              }
+            />
+            <MetaPair
+              label={personEmail ? "Email" : "Company Email"}
               value={
                 <span className="break-all normal-case tracking-normal">
                   {contactEmail}
                 </span>
               }
             />
-            <MetaPair label="Phone" value={contactPhone} />
+            <MetaPair label={personPhone ? "Phone" : "Company Phone"} value={contactPhone} />
             <MetaPair
               label="Billing Address"
               value={
@@ -1252,8 +1264,8 @@ ${ownerName !== "—" ? ownerName : sessionDisplayName(user)} · Dark Horse Safe
               <DetailPair
                 label="Sent To"
                 value={
-                  <span className="block truncate normal-case tracking-normal" title={contactEmail}>
-                    {contactEmail}
+                  <span className="block truncate normal-case tracking-normal" title={sentTo}>
+                    {sentTo}
                   </span>
                 }
               />
@@ -1474,7 +1486,7 @@ ${ownerName !== "—" ? ownerName : sessionDisplayName(user)} · Dark Horse Safe
                   },
                   {
                     id: "del",
-                    label: "Delete Draft",
+                    label: "Delete Line",
                     destructive: true,
                     onSelect: () => void deleteLine(rowMenuLine.id),
                   },
@@ -1491,13 +1503,18 @@ ${ownerName !== "—" ? ownerName : sessionDisplayName(user)} · Dark Horse Safe
               </span>
             </div>
             <div className="flex items-center justify-between gap-8 font-sans text-[12px] uppercase">
-              <span className="text-[#71717B]">Tax (0%)</span>
+              <span className="text-[#71717B]">Tax ({+(taxRate * 100).toFixed(3)}%)</span>
               <span className="tabular-nums text-[#E4E4E7]">{money(tax)}</span>
             </div>
             <div className="flex items-center justify-between gap-8 font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
               <span>Total</span>
               <span className="tabular-nums">{money(total)}</span>
             </div>
+            {Math.abs(subtotal + tax - total) > 0.005 ? (
+              <p className="font-sans text-[12px] text-[#E8A54B]">
+                The quote&apos;s saved total differs from the sum of its lines.
+              </p>
+            ) : null}
           </div>
         </div>
       </SectionCard>
@@ -1508,6 +1525,28 @@ ${ownerName !== "—" ? ownerName : sessionDisplayName(user)} · Dark Horse Safe
           <TermRow label="Payment Terms" value={paymentTerms} />
           <TermRow label="Discount" value={discountLabel} />
         </div>
+      </SectionCard>
+
+      <SectionCard title="Notes">
+        {quoteNotes.customer || quoteNotes.internal ? (
+          <div className="space-y-4">
+            {quoteNotes.customer ? (
+              <p className="whitespace-pre-line break-words font-sans text-[13px] leading-relaxed text-[#E4E4E7]">
+                {quoteNotes.customer}
+              </p>
+            ) : null}
+            {quoteNotes.internal ? (
+              <div>
+                <p className="font-sans text-[12px] uppercase text-[#71717B]">Internal (not on the customer quote)</p>
+                <p className="mt-1.5 whitespace-pre-line break-words font-sans text-[13px] leading-relaxed text-[#C8C8C8]">
+                  {quoteNotes.internal}
+                </p>
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          <p className="font-sans text-[12px] uppercase text-[#71717B]">No notes</p>
+        )}
       </SectionCard>
 
       <SendQuoteModal
@@ -1575,6 +1614,12 @@ ${ownerName !== "—" ? ownerName : sessionDisplayName(user)} · Dark Horse Safe
         contactName={contactName}
         contactRole={contactRole !== "—" ? contactRole : null}
         billingAddress={quote.customer?.billingAddress}
+        companyAddress={
+          quote.companyYard
+            ? [quote.companyYard.address, quote.companyYard.city, quote.companyYard.state].filter(Boolean).join(", ")
+            : ""
+        }
+        notes={quote.notes}
         lineItems={lines}
         onPrint={() => window.print()}
         onDownload={() => void exportQuote("pdf")}

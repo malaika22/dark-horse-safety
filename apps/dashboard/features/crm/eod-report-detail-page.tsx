@@ -13,7 +13,8 @@ import {
   cn,
 } from "@dark-horse-safety/ui";
 import { crmApi, downloadCsv, type CrmEodReport, type CrmSalesActivity } from "@/lib/crm-api";
-import { eodSubmittedLate, yardTime } from "@/lib/crm-mappers";
+import { eodRepLabel, eodSubmittedLate, yardTime } from "@/lib/crm-mappers";
+import { addDaysYmd, formatYardDate, formatYardDateTime, yardYmd } from "@/lib/yard-time";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { CrmDetailStateGate } from "@/features/crm/crm-states";
 import {
@@ -31,13 +32,7 @@ import {
   type RequestDetailPayload,
   type SendReminderPayload,
 } from "./eod-flow-modals";
-
-const TARGETS = {
-  activities: 6,
-  calls: 5,
-  visits: 2,
-  meetings: 1,
-} as const;
+import { repDayActivitiesHref } from "./eod-reports-page";
 
 type ThreadComment = {
   id: string;
@@ -50,6 +45,8 @@ type FollowTask = {
   id: string;
   label: string;
   done: boolean;
+  /** The activity's status to go back to when unticked. */
+  openStatus: string;
 };
 
 function shortName(full?: string | null) {
@@ -68,51 +65,14 @@ function initials(full?: string | null) {
   return full.slice(0, 2).toUpperCase();
 }
 
-function fmtLongDate(iso?: string | null) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d
-    .toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    })
-    .toUpperCase();
-}
+/** "SEP 10, 2026": every date here is a yard (Texas) day. */
+const fmtLongDate = (iso?: string | null) => formatYardDate(iso).toUpperCase();
 
-function fmtShortDate(iso?: string | null) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d
-    .toLocaleDateString("en-US", { month: "short", day: "numeric" })
-    .toUpperCase();
-}
+/** "6:58 PM" yard time, or "—". */
+const fmtTime = (iso?: string | null) => yardTime(iso) || "—";
 
-function fmtTime(iso?: string | null) {
-  const time = yardTime(iso);
-  if (!time) return "—";
-  return time
-    .replace(/\s/g, "")
-    .replace(/([AP])M$/i, "$1")
-    .toUpperCase();
-}
-
-function fmtStamp(iso?: string | null) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d
-    .toLocaleString("en-US", {
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    })
-    .replace(",", " ·")
-    .toUpperCase();
-}
+/** "SEP 10, 2026, 6:58 PM CT" (just the date for a date-only value). */
+const fmtStamp = (iso?: string | null) => formatYardDateTime(iso).toUpperCase();
 
 function moneyK(value?: string | number | null) {
   if (value == null || value === "") return "$0";
@@ -122,25 +82,17 @@ function moneyK(value?: string | number | null) {
   return `$${Math.round(n)}`;
 }
 
+/** "of SEP 7 – SEP 11": the Monday–Friday work week of the report's yard day, as on Accountability. */
 function weekRangeHint(iso?: string | null) {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const day = d.getDay();
-  const start = new Date(d);
-  start.setDate(d.getDate() - ((day + 6) % 7));
-  const end = new Date(start);
-  end.setDate(start.getDate() + 6);
-  const a = start.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-  });
-  const b = end.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-  });
-  return `of ${a} – ${b}`;
+  const day = yardYmd(iso);
+  if (!day) return "";
+  const monday = addDaysYmd(day, -((new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7));
+  const short = (ymd: string) => formatYardDate(`${ymd}T00:00:00.000Z`, { month: "short", day: "numeric" });
+  return `of ${short(monday)} – ${short(addDaysYmd(monday, 4))}`;
 }
+
+/** One rep: a user id, or the name of a rep with no login. */
+const repKey = (r: CrmEodReport) => r.rep?.id ?? (r.repName?.trim() || null);
 
 function isOnTime(submittedAt?: string | null, reportDate?: string | null) {
   return Boolean(yardTime(submittedAt)) && !eodSubmittedLate(submittedAt, reportDate);
@@ -381,14 +333,12 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
   const [reloadKey, setReloadKey] = React.useState(0);
   const [activities, setActivities] = React.useState<CrmSalesActivity[]>([]);
   const [tasks, setTasks] = React.useState<FollowTask[]>([]);
-  const [teamPipeline, setTeamPipeline] = React.useState("$0");
   const [sameDayReports, setSameDayReports] = React.useState<CrmEodReport[]>([]);
   const [dateNeighbors, setDateNeighbors] = React.useState<{
     prevId?: string;
     nextId?: string;
   }>({});
-  const [replyDraft, setReplyDraft] = React.useState<Record<string, string>>({});
-  const [replyOpen, setReplyOpen] = React.useState<string | null>(null);
+  const [noteDraft, setNoteDraft] = React.useState("");
   const [approveOpen, setApproveOpen] = React.useState(false);
   const approveRef = React.useRef<HTMLButtonElement>(null);
   const [moreOpen, setMoreOpen] = React.useState(false);
@@ -406,10 +356,10 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
         if (cancelled) return;
         setDetail(res.data);
 
-        const day = res.data.reportDate.slice(0, 10);
-        const repId = res.data.rep?.id;
+        const day = yardYmd(res.data.reportDate);
+        const repId = repKey(res.data);
 
-        const [actsRes, followRes, kpiRes, dayList, allList] =
+        const [actsRes, followRes, dayList, prevList, nextList] =
           await Promise.all([
             repId
               ? crmApi
@@ -433,19 +383,30 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
                   })
                   .catch(() => null)
               : Promise.resolve(null),
-            crmApi.eodReportsKpi().catch(() => null),
             crmApi
               .listEodReports({
                 dateFrom: day,
                 dateTo: day,
-                pageSize: 50,
+                pageSize: 100,
                 sort: "reportCode",
                 direction: "asc",
               })
               .catch(() => null),
+            // This rep's report on the nearest earlier and later day.
             crmApi
               .listEodReports({
-                pageSize: 100,
+                ...(repId ? { repId } : {}),
+                dateTo: addDaysYmd(day, -1),
+                pageSize: 1,
+                sort: "reportDate",
+                direction: "desc",
+              })
+              .catch(() => null),
+            crmApi
+              .listEodReports({
+                ...(repId ? { repId } : {}),
+                dateFrom: addDaysYmd(day, 1),
+                pageSize: 1,
                 sort: "reportDate",
                 direction: "asc",
               })
@@ -468,40 +429,28 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
         });
 
         setTasks(
-          followItems.slice(0, 6).map((a) => ({
-            id: a.id,
-            label: [
-              a.activityCode.replace(/^SA-/i, "TASK-"),
-              a.subject || a.customer?.name || "Follow-up",
-              a.followUpAt
-                ? `Due ${fmtShortDate(a.followUpAt)} ${fmtTime(a.followUpAt)}`
-                : null,
-            ]
-              .filter(Boolean)
-              .join(" · ")
-              .toUpperCase(),
-            done: (a.status || "").toUpperCase() === "COMPLETE",
-          })),
+          followItems.slice(0, 6).map((a) => {
+            const status = (a.status || "").toUpperCase();
+            return {
+              id: a.id,
+              label: [
+                a.activityCode.replace(/^SA-/i, "TASK-"),
+                a.subject || a.customer?.name || "Follow-up",
+                a.followUpAt ? `Due ${fmtStamp(a.followUpAt)}` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")
+                .toUpperCase(),
+              done: status === "COMPLETE",
+              openStatus: status && status !== "COMPLETE" ? status : "OPEN",
+            };
+          }),
         );
 
-        const pipe = kpiRes?.data?.pipeline;
-        setTeamPipeline(
-          typeof pipe === "string"
-            ? pipe
-            : moneyK(typeof pipe === "number" ? pipe : 0),
-        );
-
-        const dayItems = dayList?.data.items ?? [];
-        setSameDayReports(dayItems);
-
-        const allItems = allList?.data.items ?? [];
-        const idx = allItems.findIndex((r) => r.id === reportId);
+        setSameDayReports(dayList?.data.items ?? []);
         setDateNeighbors({
-          prevId: idx > 0 ? allItems[idx - 1]?.id : undefined,
-          nextId:
-            idx >= 0 && idx < allItems.length - 1
-              ? allItems[idx + 1]?.id
-              : undefined,
+          prevId: prevList?.data.items[0]?.id,
+          nextId: nextList?.data.items[0]?.id,
         });
       } catch (err) {
         toastApiError(err);
@@ -554,12 +503,12 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
   async function handleSendReminder(payload: SendReminderPayload) {
     if (!detail) return;
     try {
-      await crmApi.remindEodReport(detail.id, {
+      const res = await crmApi.remindEodReport(detail.id, {
         message: payload.message,
         viaPush: payload.viaPush,
         viaEmail: payload.viaEmail,
       });
-      toastSuccess("Reminder sent");
+      toastSuccess(res.data.sent ? "Reminder sent" : "Not sent: this rep has no login or email");
       setReloadKey((k) => k + 1);
     } catch (err) {
       toastApiError(err);
@@ -619,8 +568,8 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
     }
   }
 
-  async function handleReply(parentId: string) {
-    const text = (replyDraft[parentId] ?? "").trim();
+  async function handleAddNote() {
+    const text = noteDraft.trim();
     if (!text) return;
     try {
       const author = shortName(sessionDisplayName(user));
@@ -630,22 +579,35 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
           id: `c-${Date.now()}`,
           author,
           at: new Date().toISOString(),
-          text: text.toUpperCase(),
+          text,
         },
       ];
       await persistNotes(parsed.body, next, parsed.ack);
-      setReplyDraft((d) => ({ ...d, [parentId]: "" }));
-      setReplyOpen(null);
-      toastSuccess("Reply added");
+      setNoteDraft("");
+      toastSuccess("Note added");
     } catch (err) {
+      toastApiError(err);
+    }
+  }
+
+  /** A follow-up is a sales activity: ticking it marks the activity complete. */
+  async function toggleTask(task: FollowTask) {
+    const done = !task.done;
+    const set = (value: boolean) =>
+      setTasks((prev) => prev.map((x) => (x.id === task.id ? { ...x, done: value } : x)));
+    set(done);
+    try {
+      await crmApi.updateSalesActivity(task.id, { status: done ? "COMPLETE" : task.openStatus });
+    } catch (err) {
+      set(!done);
       toastApiError(err);
     }
   }
 
   useSetHeaderBreadcrumb(
     detail?.reportCode
-      ? `Sales / EOD Reports / ${detail.reportCode}`
-      : "Sales / EOD Reports / Detail",
+      ? `CRM / Customer / EOD Reports / ${detail.reportCode}`
+      : "CRM / Customer / EOD Reports / Detail",
   );
   useSetHeaderActions(null, [reportId]);
 
@@ -664,7 +626,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
     );
   }
 
-  const repName = shortName(
+  const repName = eodRepLabel(
     detail.rep
       ? [detail.rep.firstName, detail.rep.lastName].filter(Boolean).join(" ")
       : detail.repName ?? null,
@@ -677,6 +639,15 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
       : submittedLate && detail.status.toUpperCase() === "SUBMITTED"
         ? "Late"
         : detail.status.replace(/_/g, " ");
+  const rawStatus = detail.status.toUpperCase();
+  // Submitted with no time on file is not "not submitted".
+  const timing = detail.submittedAt
+    ? onTime
+      ? "On Time"
+      : "Late"
+    : rawStatus === "SUBMITTED" || rawStatus === "COMPLETE"
+      ? "Submit time not on file"
+      : "Not Submitted";
 
   const emails = activities.filter((a) => a.type === "EMAIL").length;
   const calls =
@@ -691,39 +662,41 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
   const totalActs = detail.activitiesCount ?? activities.length;
   const reportLines = (detail.activityLines ?? []).filter((l) => l.summary.trim());
 
-  const eodNotes =
-    parsed.body ||
-    detail.nextDayPlan ||
-    "No end-of-day notes.";
+  const eodNotes = parsed.body || "No end-of-day notes.";
 
   const nextDayPlan =
     detail.nextDayPlan?.trim() ||
     (tasks.length ? `${tasks.length} Follow-Ups` : "—");
 
+  // Rep ‹ › moves between reps on this day (a rep's first report), not between one rep's reports.
+  const dayReps = sameDayReports.filter(
+    (r, i) => sameDayReports.findIndex((x) => repKey(x)?.toUpperCase() === repKey(r)?.toUpperCase()) === i,
+  );
   const dayIdx = Math.max(
     0,
-    sameDayReports.findIndex((r) => r.id === detail.id),
+    dayReps.findIndex((r) => repKey(r)?.toUpperCase() === repKey(detail)?.toUpperCase()),
   );
   const repHint =
-    sameDayReports.length > 0
-      ? `${dayIdx + 1} of ${sameDayReports.length} reps`
+    dayReps.length > 0
+      ? `${dayIdx + 1} of ${dayReps.length} rep${dayReps.length === 1 ? "" : "s"}`
       : undefined;
 
   const defaultComments: ThreadComment[] = parsed.comments;
 
   const openTasks = tasks.filter((t) => !t.done).length;
 
-  const dayIso = detail.reportDate.slice(0, 10);
+  const activitiesHref = repDayActivitiesHref(repKey(detail), yardYmd(detail.reportDate));
   const detailReminderItems: EodAttentionItem[] = [
     {
       id: detail.id,
       kind: !detail.submittedAt ? "missing" : "late",
       repName,
-      dateLabel: fmtShortDate(detail.reportDate),
+      dateLabel: fmtLongDate(detail.reportDate),
       detail: !detail.submittedAt
         ? "Missing report"
         : `Submitted ${fmtTime(detail.submittedAt)}`,
       selectedByDefault: true,
+      noLogin: !detail.rep,
     },
   ];
 
@@ -782,13 +755,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
               {
                 id: "activities",
                 label: "View Reps Activities That Day",
-                onSelect: () =>
-                  router.push(
-                    `/crm/sales?${new URLSearchParams({
-                      ...(detail.rep?.id ? { repId: detail.rep.id } : {}),
-                      date: dayIso,
-                    }).toString()}`,
-                  ),
+                onSelect: () => router.push(activitiesHref),
               },
               {
                 id: "reminder",
@@ -837,17 +804,17 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
           value={repName}
           hint={repHint}
           onPrev={() => {
-            if (dayIdx > 0 && sameDayReports[dayIdx - 1]) {
-              router.push(`/crm/eod-reports/${sameDayReports[dayIdx - 1]!.id}`);
+            if (dayIdx > 0 && dayReps[dayIdx - 1]) {
+              router.push(`/crm/eod-reports/${dayReps[dayIdx - 1]!.id}`);
             }
           }}
           onNext={() => {
-            if (dayIdx < sameDayReports.length - 1 && sameDayReports[dayIdx + 1]) {
-              router.push(`/crm/eod-reports/${sameDayReports[dayIdx + 1]!.id}`);
+            if (dayIdx < dayReps.length - 1 && dayReps[dayIdx + 1]) {
+              router.push(`/crm/eod-reports/${dayReps[dayIdx + 1]!.id}`);
             }
           }}
           disablePrev={dayIdx <= 0}
-          disableNext={dayIdx >= sameDayReports.length - 1}
+          disableNext={dayIdx >= dayReps.length - 1}
         />
       </div>
 
@@ -861,9 +828,8 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
           {statusLabel}
         </DashboardBadge>
         <span className="font-sans text-[12px] uppercase text-[#71717B]">
-          {repName} · {fmtShortDate(detail.reportDate)} ·{" "}
-          {fmtTime(detail.submittedAt)} ·{" "}
-          {detail.submittedAt ? (onTime ? "On Time" : "Late") : "Not Submitted"}
+          {repName} · {fmtLongDate(detail.reportDate)} ·{" "}
+          {fmtTime(detail.submittedAt)} · {timing}
         </span>
       </div>
 
@@ -872,26 +838,22 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
         <DashboardStatRow columns={4}>
           <DashboardStatCell
             title="Activities"
-            value={String(totalActs || "—")}
-            meta={`Target ${TARGETS.activities}`}
+            value={String(totalActs ?? 0)}
             icon="lightning"
           />
           <DashboardStatCell
             title="Calls"
-            value={String(calls || "—")}
-            meta={`Target ${TARGETS.calls}`}
+            value={String(calls ?? 0)}
             icon="document"
           />
           <DashboardStatCell
             title="Visits"
-            value={String(visits || "—")}
-            meta={`Target ${TARGETS.visits}`}
+            value={String(visits ?? 0)}
             icon="time"
           />
           <DashboardStatCell
             title="Meetings"
-            value={String(meetings || "—")}
-            meta={`Target ${TARGETS.meetings}`}
+            value={String(meetings ?? 0)}
             icon="folder"
           />
         </DashboardStatRow>
@@ -971,12 +933,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
               )}
               <button
                 type="button"
-                onClick={() => {
-                  const q = new URLSearchParams();
-                  if (detail.rep?.id) q.set("repId", detail.rep.id);
-                  q.set("date", detail.reportDate.slice(0, 10));
-                  router.push(`/crm/sales?${q.toString()}`);
-                }}
+                onClick={() => router.push(activitiesHref)}
                 className="mt-4 font-sans text-[12px] font-normal uppercase text-[#E4E4E7] underline underline-offset-2 hover:opacity-80"
               >
                 View All {totalActs || activities.length} Activities →
@@ -991,12 +948,14 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
           </div>
 
           <Card
-            title={`Follow-Up Tasks · ${tasks.length || 0} · ${
-              openTasks === 0 && tasks.length
-                ? "All Done"
-                : openTasks === tasks.length
-                  ? "All Open"
-                  : `${openTasks} Open`
+            title={`Follow-Up Tasks · ${tasks.length}${
+              !tasks.length
+                ? ""
+                : openTasks === 0
+                  ? " · All Done"
+                  : openTasks === tasks.length
+                    ? " · All Open"
+                    : ` · ${openTasks} Open`
             }`}
           >
             {tasks.length === 0 ? (
@@ -1014,13 +973,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
                       <input
                         type="checkbox"
                         checked={t.done}
-                        onChange={() =>
-                          setTasks((prev) =>
-                            prev.map((x) =>
-                              x.id === t.id ? { ...x, done: !x.done } : x,
-                            ),
-                          )
-                        }
+                        onChange={() => void toggleTask(t)}
                         className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#27272A] bg-[#18181B]"
                       />
                       <span
@@ -1045,6 +998,14 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
               </ul>
             )}
           </Card>
+
+          {detail.formDetails?.length ? (
+            <Card title="From The Client's Form">
+              {detail.formDetails.map((row) => (
+                <PipelineRow key={row.label} label={row.label} value={row.value} />
+              ))}
+            </Card>
+          ) : null}
         </div>
 
         <div className="space-y-4">
@@ -1057,7 +1018,6 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
               label="Added By This Rep"
               value={moneyK(detail.pipelineValue)}
             />
-            <PipelineRow label="Team This Week" value={teamPipeline} />
             <PipelineRow
               label="Closed Today"
               value={moneyK(detail.closedToday)}
@@ -1094,41 +1054,27 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
                     <p className="mt-1.5 font-sans text-[12px] uppercase leading-relaxed text-[#C8C8C8]">
                       {c.text}
                     </p>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setReplyOpen((id) => (id === c.id ? null : c.id))
-                      }
-                      className="mt-2 font-sans text-[12px] font-normal uppercase text-[#71717B] hover:text-[#E4E4E7]"
-                    >
-                      Reply
-                    </button>
-                    {replyOpen === c.id ? (
-                      <div className="mt-2 space-y-2">
-                        <textarea
-                          value={replyDraft[c.id] ?? ""}
-                          onChange={(e) =>
-                            setReplyDraft((d) => ({
-                              ...d,
-                              [c.id]: e.target.value,
-                            }))
-                          }
-                          rows={2}
-                          className="w-full rounded-lg border-0 bg-[#18181B] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#71717B]"
-                          placeholder="Write a reply…"
-                        />
-                        <DashboardToolbarButton
-                          variant="primary"
-                          onClick={() => void handleReply(c.id)}
-                        >
-                          Post Reply
-                        </DashboardToolbarButton>
-                      </div>
-                    ) : null}
                   </div>
                 </li>
               ))}
             </ul>
+            <div className="mt-4 space-y-2">
+              <textarea
+                value={noteDraft}
+                onChange={(e) => setNoteDraft(e.target.value)}
+                rows={2}
+                aria-label="Add a note"
+                className="w-full rounded-lg border-0 bg-[#18181B] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#71717B]"
+                placeholder="Add a note…"
+              />
+              <DashboardToolbarButton
+                variant="primary"
+                disabled={!noteDraft.trim()}
+                onClick={() => void handleAddNote()}
+              >
+                Add Note
+              </DashboardToolbarButton>
+            </div>
           </Card>
 
           <Card title="Manager Acknowledgement">

@@ -38,6 +38,18 @@ function normalizeName(value: string): string {
     .trim();
 }
 
+/**
+ * The client's catalog lists many NetSuite items twice: Items_RD with the item code ("200-0001 ADVERSE WEATHER TRAINING")
+ * and Items918 without it ("ADVERSE WEATHER TRAINING"). Both rows are client data and rightly share one NetSuite ID.
+ */
+export function sameItemIgnoringCode(a: string, b: string): boolean {
+  const bare = (n: string) => n.trim().toUpperCase().replace(/^[A-Z0-9]+-\d+\s+/, '');
+  return bare(a) === bare(b);
+}
+
+export const NETSUITE_NOT_CONNECTED =
+  'NetSuite connection not set up yet: nothing was sent to NetSuite and no item was changed.';
+
 const SORT_MAP: Record<string, string> = {
   name: 'name',
   code: 'code',
@@ -132,15 +144,13 @@ export class NetSuiteItemMappingService {
       lastSyncAt: row.lastSyncAt,
       lastResult: row.lastResult,
       syncError: row.syncError,
+      // No owner in the client data: null shows as "—", not an invented ADMIN.
       owner: row.owner
         ? {
             id: row.owner.id,
-            name:
-              row.owner.role?.toUpperCase() === 'ADMIN'
-                ? 'ADMIN'
-                : `${(row.owner.firstName ?? '').charAt(0)}. ${(row.owner.lastName ?? '').trim()}`.toUpperCase().trim(),
+            name: `${(row.owner.firstName ?? '').charAt(0)}. ${(row.owner.lastName ?? '').trim()}`.toUpperCase().trim(),
           }
-        : { id: '', name: 'ADMIN' },
+        : null,
     };
   }
 
@@ -181,34 +191,6 @@ export class NetSuiteItemMappingService {
         lastSyncAt: { not: null },
       });
       and.push(notFailedResult());
-    }
-
-    const windows = (query.window ?? '')
-      .split(',')
-      .map((w) => w.trim().toUpperCase())
-      .filter(Boolean);
-    if (windows.length > 0 && windows.length < 3) {
-      const or: Prisma.NetSuiteItemMappingWhereInput[] = [];
-      if (windows.includes('ACTIVE')) or.push({ autoSync: true });
-      if (windows.includes('CURRENT')) {
-        or.push({
-          lastSyncAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
-        });
-      }
-      if (windows.includes('FUTURE')) {
-        or.push({
-          OR: [
-            { lastSyncAt: null },
-            {
-              directionDetail: {
-                equals: 'TRAVELING',
-                mode: 'insensitive',
-              },
-            },
-          ],
-        });
-      }
-      if (or.length) and.push({ OR: or });
     }
 
     return { AND: and };
@@ -278,7 +260,7 @@ export class NetSuiteItemMappingService {
         skip,
         take,
         orderBy: orderByFrom(query.sort, query.direction, SORT_MAP, {
-          lastSyncAt: 'asc',
+          name: 'asc',
         }),
         select: this.itemSelect(),
       }),
@@ -294,23 +276,6 @@ export class NetSuiteItemMappingService {
     };
   }
 
-  private async ensureDirectory(input: {
-    netsuiteItemId: string;
-    name: string;
-    category?: string | null;
-  }) {
-    const netsuiteItemId = input.netsuiteItemId.toUpperCase();
-    const id = `nsitem_${netsuiteItemId.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
-    await this.prisma.$executeRaw`
-      INSERT INTO "NetSuiteItemDirectory" ("id", "netsuiteItemId", "name", "category", "createdAt", "updatedAt")
-      VALUES (${id}, ${netsuiteItemId}, ${input.name}, ${(input.category ?? 'SERVICE').toUpperCase()}, NOW(), NOW())
-      ON CONFLICT ("netsuiteItemId") DO UPDATE SET
-        "name" = EXCLUDED."name",
-        "category" = EXCLUDED."category",
-        "updatedAt" = NOW()
-    `;
-  }
-
   async mapItem(id: string, dto: MapNetSuiteItemDto) {
     const existing = await this.prisma.netSuiteItemMapping.findFirst({
       where: { id, archivedAt: null },
@@ -322,26 +287,23 @@ export class NetSuiteItemMappingService {
       throw new BadRequestException('NetSuite Item ID must be the numeric NetSuite internal ID');
     }
 
-    const clash = await this.prisma.netSuiteItemMapping.findFirst({
-      where: {
-        archivedAt: null,
-        netsuiteItemId: { equals: netsuiteItemId, mode: 'insensitive' },
-        NOT: { id },
-      },
-      select: { code: true },
-    });
+    const clash = (
+      await this.prisma.netSuiteItemMapping.findMany({
+        where: {
+          archivedAt: null,
+          netsuiteItemId: { equals: netsuiteItemId, mode: 'insensitive' },
+          NOT: { id },
+        },
+        select: { code: true, name: true },
+      })
+    ).find((other) => !sameItemIgnoringCode(other.name, existing.name));
     if (clash) {
       throw new BadRequestException(
         `NetSuite Item already mapped to ${clash.code}`,
       );
     }
 
-    await this.ensureDirectory({
-      netsuiteItemId,
-      name: existing.name,
-      category: existing.category,
-    });
-
+    // The NetSuite directory holds the client's Items918 export; a mapping must not overwrite its names.
     const updated = await this.prisma.netSuiteItemMapping.update({
       where: { id },
       data: {
@@ -349,7 +311,6 @@ export class NetSuiteItemMappingService {
         lastSyncAt: null,
         lastResult: null,
         syncError: null,
-        health: existing.health ?? 'HEALTHY',
       },
       select: this.itemSelect(),
     });
@@ -406,103 +367,18 @@ export class NetSuiteItemMappingService {
     );
   }
 
-  async syncNow(ids?: string[]) {
-    const where: Prisma.NetSuiteItemMappingWhereInput = {
-      archivedAt: null,
-      netsuiteItemId: { not: null },
-      ...(ids?.length ? { id: { in: ids } } : { autoSync: true }),
-    };
-    const items = await this.prisma.netSuiteItemMapping.findMany({
-      where,
-      select: {
-        id: true,
-        code: true,
-        name: true,
-        category: true,
-        netsuiteItemId: true,
-      },
-    });
-
-    const now = new Date();
-    let synced = 0;
-    let failed = 0;
-
-    for (const item of items) {
-      const netsuiteItemId = (item.netsuiteItemId ?? '').trim().toUpperCase();
-      if (!NS_ITEM_RE.test(netsuiteItemId)) {
-        await this.prisma.netSuiteItemMapping.update({
-          where: { id: item.id },
-          data: {
-            lastSyncAt: now,
-            lastResult: 'FAILED',
-            syncError: `ST-${item.code.replace(/\D/g, '').slice(-5).padStart(5, '0')} - Invalid NetSuite Item ID`,
-            health: 'DEGRADED',
-          },
-        });
-        failed += 1;
-        continue;
-      }
-
-      const known = await this.prisma.$queryRaw<{ netsuiteItemId: string }[]>`
-        SELECT "netsuiteItemId" FROM "NetSuiteItemDirectory"
-        WHERE UPPER("netsuiteItemId") = ${netsuiteItemId}
-        LIMIT 1
-      `;
-      if (!known.length) {
-        await this.prisma.netSuiteItemMapping.update({
-          where: { id: item.id },
-          data: {
-            lastSyncAt: now,
-            lastResult: 'FAILED',
-            syncError: `ST-${item.code.replace(/\D/g, '').slice(-5).padStart(5, '0')} - NetSuite Item not found in directory`,
-            health: 'DEGRADED',
-          },
-        });
-        failed += 1;
-        continue;
-      }
-
-      await this.ensureDirectory({
-        netsuiteItemId,
-        name: item.name,
-        category: item.category,
-      });
-
-      // Keep PricingRule.netsuiteItem in sync for live lookups.
-      await this.prisma.pricingRule.updateMany({
-        where: {
-          archivedAt: null,
-          serviceItem: { equals: item.name, mode: 'insensitive' },
-        },
-        data: { netsuiteItem: netsuiteItemId },
-      });
-
-      await this.prisma.netSuiteItemMapping.update({
-        where: { id: item.id },
-        data: {
-          netsuiteItemId,
-          lastSyncAt: now,
-          lastResult: 'SUCCESS',
-          syncError: null,
-          health: 'HEALTHY',
-          directionDetail:
-            item.category.toUpperCase() === 'SERVICE' ? 'ON SITE' : 'COMPLETED',
-        },
-      });
-      synced += 1;
-    }
-
+  /**
+   * There is no NetSuite API integration: the old "sync" only checked a local list, stamped SYNCED and rewrote pricing
+   * rules. Changes nothing and says so.
+   */
+  async syncNow(_ids?: string[]) {
     return {
-      data: {
-        attempted: items.length,
-        synced,
-        failed,
-        lastSyncAt: now,
-      },
+      data: { connected: false, attempted: 0, synced: 0, failed: 0, lastSyncAt: null, message: NETSUITE_NOT_CONNECTED },
     };
   }
 
-  async autoMatchByName() {
+  /** `preview` counts the matches without writing, so the page can confirm the exact number first. */
+  async autoMatchByName(preview = false) {
     const [unmatched, directory, used] = await Promise.all([
       this.prisma.netSuiteItemMapping.findMany({
         where: {
@@ -543,14 +419,13 @@ export class NetSuiteItemMappingService {
       );
       if (options.length !== 1) continue;
       const pick = options[0]!;
-      await this.prisma.netSuiteItemMapping.update({
+      if (!preview) await this.prisma.netSuiteItemMapping.update({
         where: { id: item.id },
         data: {
           netsuiteItemId: pick.netsuiteItemId,
           lastSyncAt: null,
           lastResult: null,
           syncError: null,
-          health: 'HEALTHY',
         },
       });
       taken.add(pick.netsuiteItemId);
@@ -558,7 +433,7 @@ export class NetSuiteItemMappingService {
     }
 
     return {
-      data: { matched, remaining: unmatched.length - matched },
+      data: { preview, matched, remaining: unmatched.length - matched },
     };
   }
 }
