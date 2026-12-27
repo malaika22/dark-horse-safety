@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { linkedRecordPhotos } from '../../common/r2-media';
 import { asciiSafe, DAY_MS, fmtShortDate, shortName } from '../common/fleet.util';
@@ -73,6 +74,29 @@ export function assetReadiness(input: { calibration: string; failed: boolean; op
 function isPlace(name: string | null) {
   return Boolean(name && /yard|bay|shop|hq|location|storage/i.test(name));
 }
+
+/** One CHECKING OUT / CHECKING IN line from the client's rental equipment check in/out forms (fleet handoff). */
+export type RentalReport = {
+  assetCode: string;
+  date: string;
+  direction: string;
+  customer: string;
+  workOrder: string | null;
+  condition: string;
+  submission: string;
+};
+
+/**
+ * Assets whose latest rental report is a CHECKING OUT. The app state wins: an app checkout, or an app check-in
+ * on or after the report date, means the report is no longer the asset's current state.
+ */
+export function openRentalCheckouts(rows: Array<RentalReport & { appHolder: string | null; appCheckInAt: string | null }>) {
+  return rows
+    .filter((row) => row.direction === 'CHECKING OUT' && !row.appHolder && !(row.appCheckInAt && row.appCheckInAt.slice(0, 10) >= row.date))
+    .map(({ appHolder: _holder, appCheckInAt: _checkIn, ...report }) => report);
+}
+
+const RETURNS_SHOWN = 50;
 
 @Injectable()
 export class AssetsService {
@@ -444,6 +468,17 @@ export class AssetsService {
         submission: typeof entry.submission_number === 'string' ? entry.submission_number : '',
       }))
       .sort((a, b) => b.date.localeCompare(a.date));
+    const rentals = (Array.isArray(handoffProfile.rental_usage) ? handoffProfile.rental_usage : [])
+      .map((entry) => (entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : {}))
+      .map((entry) => ({
+        date: typeof entry.date === 'string' ? entry.date.slice(0, 10) : '',
+        direction: typeof entry.direction === 'string' ? entry.direction : '',
+        customer: typeof entry.customer_name === 'string' ? entry.customer_name : '',
+        workOrder: typeof entry.wo_number === 'string' ? entry.wo_number : '',
+        condition: typeof entry.condition === 'string' ? entry.condition : '',
+        submission: typeof entry.submission_number === 'string' ? entry.submission_number : '',
+      }))
+      .sort((a, b) => b.date.localeCompare(a.date) || b.submission.localeCompare(a.submission));
     const linkedCodes = [
       ...new Set((Array.isArray(handoffProfile.linked_work_orders) ? handoffProfile.linked_work_orders : []).filter((code): code is string => typeof code === 'string' && code.trim() !== '')),
     ];
@@ -532,6 +567,7 @@ export class AssetsService {
         photos: latestPhotos,
         photoTotal: photos.length,
         maintenance,
+        rentals,
         linkedWorkOrders,
       },
     };
@@ -662,6 +698,51 @@ export class AssetsService {
     if (!profile.name) profile.name = key;
     await this.writeProfile(key, profile);
     return this.detail(key);
+  }
+
+  /** The client's rental check in/out reports: assets the last report left out, and the latest check-ins. */
+  async rentalReports() {
+    // Directional entries only: a blank direction is a rental equipment report (usage on a job), not a move.
+    // DISTINCT: the client's file repeats one line word for word.
+    const entries = Prisma.sql`
+      SELECT DISTINCT upper(h.payload->>'asset_number') AS "assetCode",
+             r->>'date' AS date,
+             r->>'direction' AS direction,
+             COALESCE(r->>'customer_name', '') AS customer,
+             NULLIF(r->>'wo_number', '') AS "workOrder",
+             COALESCE(r->>'condition', '') AS condition,
+             COALESCE(r->>'submission_number', '') AS submission
+      FROM "HandoffRecord" h
+      CROSS JOIN LATERAL jsonb_array_elements(
+        CASE WHEN jsonb_typeof(h.payload->'rental_usage') = 'array' THEN h.payload->'rental_usage' ELSE '[]'::jsonb END
+      ) AS r
+      WHERE h.dataset = 'fleet_asset'
+        AND r->>'direction' IN ('CHECKING OUT', 'CHECKING IN')
+        AND COALESCE(r->>'date', '') <> ''`;
+    const [latest, returns] = await Promise.all([
+      // Same-day in and out lines sit on different forms; the higher form number is the later one.
+      this.prisma.$queryRaw<Array<RentalReport & { appHolder: string | null; appCheckInAt: string | null }>>`
+        WITH e AS (${entries})
+        SELECT last.*, NULLIF(p.profile->>'checkedOutTo', '') AS "appHolder",
+               NULLIF(p.profile->>'lastCheckInAt', '') AS "appCheckInAt"
+        FROM (SELECT DISTINCT ON ("assetCode") * FROM e ORDER BY "assetCode", date DESC, submission DESC) last
+        LEFT JOIN "FleetAssetProfile" p ON upper(p."assetCode") = last."assetCode"
+        WHERE last.direction = 'CHECKING OUT'
+        ORDER BY last.date DESC, last.submission DESC, last."assetCode"`,
+      this.prisma.$queryRaw<Array<RentalReport & { total: number }>>`
+        WITH e AS (${entries})
+        SELECT *, count(*) OVER ()::int AS total FROM e
+        WHERE direction = 'CHECKING IN'
+        ORDER BY date DESC, submission DESC, "assetCode"
+        LIMIT ${RETURNS_SHOWN}`,
+    ]);
+    return {
+      data: {
+        out: openRentalCheckouts(latest),
+        returns: returns.map(({ total: _total, ...report }) => report),
+        returnsTotal: returns[0]?.total ?? 0,
+      },
+    };
   }
 
   async retire(code: string) {

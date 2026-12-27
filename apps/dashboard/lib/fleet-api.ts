@@ -686,6 +686,9 @@ export const fleetApi = {
   checkInAsset: (code: string) =>
     api.post<ApiData<FleetAssetDetail>>(`/fleet/assets/${encodeURIComponent(code)}/check-in`, {}),
 
+  rentalReports: () =>
+    api.get<ApiData<{ out: FleetRentalReport[]; returns: FleetRentalReport[]; returnsTotal: number }>>(`/fleet/assets/rental-reports`),
+
   retireAsset: (code: string) =>
     api.post<ApiData<FleetAssetDetail>>(`/fleet/assets/${encodeURIComponent(code)}/retire`, {}),
 
@@ -1118,6 +1121,17 @@ export type FleetAsset = {
   replacementValue?: number | null;
 };
 
+/** A CHECKING OUT / CHECKING IN line from the client's rental check in/out forms. */
+export type FleetRentalReport = {
+  assetCode: string;
+  date: string;
+  direction: string;
+  customer: string;
+  workOrder: string | null;
+  condition: string;
+  submission: string;
+};
+
 export type FleetInventoryLine = {
   id: string;
   placeId: string;
@@ -1228,6 +1242,7 @@ export type FleetAssetDetail = {
   photos?: Array<{ url: string; kind: string | null; formName: string | null; columnName: string | null }>;
   photoTotal?: number;
   maintenance?: Array<{ date: string; description: string; cost: number | null; mileage: number | null; submittedBy: string; submission: string }>;
+  rentals?: Array<{ date: string; direction: string; customer: string; workOrder: string; condition: string; submission: string }>;
   linkedWorkOrders?: Array<{ id: string; code: string; date: string; customer: string }>;
   record: {
     readiness: number | null;
