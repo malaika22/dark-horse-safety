@@ -2,25 +2,30 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   DashboardDataTable,
   DashboardFilterTabs,
   DashboardPagination,
   DashboardPanelTitle,
+  DashboardSearchInput,
+  DashboardSortMenu,
   DashboardStatCell,
   DashboardStatGrid,
   DashboardStatRow,
   DashboardToolbarButton,
   cn,
   type DashboardDataTableColumn,
+  type DashboardSortDirection,
 } from "@dark-horse-safety/ui";
 import {
+  downloadCsv,
   hrApi,
   type HrTrainingDashboard,
   type HrTrainingRecord,
 } from "@/lib/hr-api";
-import { downloadCsv } from "@/features/fleet/fleet-ui";
 import { toastApiError } from "@/lib/toast";
+import { useDebouncedValue, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 import { PageLoader } from "@/features/loading/brand-loader";
 import {
   useSetHeaderActions,
@@ -33,23 +38,34 @@ import {
 
 type KindFilter = "ALL" | "GENERAL" | "BBS" | "FIT_TEST" | "SSE";
 
+/** Tab, search sort and page as they sit in the URL (?kind=SSE&sort=employee&dir=asc&page=2). */
+const URL_DEFAULTS = { kind: "ALL", sort: "date", dir: "desc", page: "1", pageSize: "25" };
+const SORT_OPTIONS = [
+  { id: "date", label: "Date" },
+  { id: "employee", label: "Employee" },
+  { id: "topic", label: "Topic" },
+  { id: "type", label: "Type" },
+  { id: "score", label: "Score" },
+  { id: "verification", label: "Verification" },
+  { id: "status", label: "Status" },
+];
+
 const EMPTY_DASH: HrTrainingDashboard = {
   kpis: {
     activeEmployees: 0,
-    enrolledLabel: "All enrolled",
+    enrolledLabel: "",
     recordsOnFile: 0,
-    topicsLabel: "Across 0 topics",
+    topicsLabel: "",
     expiringSoon: 0,
-    dueLabel: "0 due in 30d",
+    dueLabel: "",
   },
-  records: [],
   widgets: {
     completion: [],
     assignments: {
       completed: 0,
       total: 0,
-      summaryLabel: "Completed this week",
-      overdueLabel: "Overdue this week",
+      summaryLabel: "",
+      overdueLabel: "",
       rows: [],
     },
     certificates: [],
@@ -145,8 +161,15 @@ function statusTone(v: string): "success" | "warning" | "danger" | "neutral" {
   if (s === "COMPLETE" || s === "CURRENT") return "success";
   if (s === "PENDING" || s === "NEEDS_REVIEW" || s === "BBS_MISSING")
     return "warning";
-  if (s === "EXPIRED") return "danger";
+  if (s === "EXPIRED" || s === "FAILED") return "danger";
   return "neutral";
+}
+
+/** Imported PENDING records are the client's ROSTERED (signed up, not yet completed). */
+function statusLabel(v: string) {
+  if (v === "PENDING") return "Rostered";
+  if (v === "NEEDS_REVIEW") return "Not current";
+  return v;
 }
 
 function certChipTone(label: string): "plan" | "renew" | "missing" {
@@ -159,17 +182,26 @@ function WidgetCard({
   title,
   children,
   footer,
+  empty,
 }: {
   title: string;
   children: React.ReactNode;
   footer?: React.ReactNode;
+  /** Shown when the card has no rows. */
+  empty?: string;
 }) {
   return (
     <section className="flex min-h-0 flex-col rounded-lg border-[0.5px] border-[#27272A] bg-panel">
       <div className="border-b-[0.5px] border-[#18181B] px-4 py-3">
         <DashboardPanelTitle icon="lightning" title={title} titleClassName="text-[13px] md:text-[13px]" />
       </div>
-      <div className="flex-1 px-4 py-2">{children}</div>
+      <div className="flex-1 px-4 py-2">
+        {empty && React.Children.toArray(children).filter(Boolean).length === 0 ? (
+          <p className="py-3 font-sans text-[12px] uppercase text-[#71717B]">{empty}</p>
+        ) : (
+          children
+        )}
+      </div>
       {footer ? (
         <div className="border-t-[0.5px] border-[#18181B] px-4 py-3">{footer}</div>
       ) : null}
@@ -182,17 +214,26 @@ function WidgetRow({
   subtitle,
   subtitleTone,
   right,
+  href,
 }: {
   title: string;
   subtitle?: string | null;
   subtitleTone?: "muted" | "warn" | "danger";
   right?: React.ReactNode;
+  /** Opens the uploaded file. */
+  href?: string | null;
 }) {
   return (
     <div className="flex items-center justify-between gap-3 border-b-[0.5px] border-[#27272A] py-3 last:border-b-0">
       <div className="min-w-0 flex-1">
         <p className="truncate font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
-          {title}
+          {href ? (
+            <a href={href} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">
+              {title}
+            </a>
+          ) : (
+            title
+          )}
         </p>
         {subtitle ? (
           <p
@@ -217,12 +258,20 @@ function WidgetRow({
 export function TrainingPage() {
   const router = useRouter();
   const [dash, setDash] = React.useState<HrTrainingDashboard>(EMPTY_DASH);
-  const [kind, setKind] = React.useState<KindFilter>("ALL");
+  // Tab, sort and page live in the URL, so refresh, Back and shared links keep them.
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
+  const urlReady = useUrlReady();
+  const [query, setQuery] = useUrlSearch();
+  const q = useDebouncedValue(query.trim());
+  const kind = url.kind as KindFilter;
+  const page = Math.max(1, Number(url.page) || 1);
+  const pageSize = Number(url.pageSize) || 25;
+  const sortDirection: DashboardSortDirection = url.dir === "asc" ? "asc" : "desc";
   const [records, setRecords] = React.useState<HrTrainingRecord[]>([]);
-  const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(25);
   const [total, setTotal] = React.useState(0);
   const [loading, setLoading] = React.useState(true);
+  const [loaded, setLoaded] = React.useState(false);
+  const [exporting, setExporting] = React.useState(false);
   const [reloadKey, setReloadKey] = React.useState(0);
   const [assignOpen, setAssignOpen] = React.useState(false);
   const [bbsOpen, setBbsOpen] = React.useState(false);
@@ -236,7 +285,10 @@ export function TrainingPage() {
     void (async () => {
       try {
         const res = await hrApi.trainingDashboard();
-        if (!cancelled) setDash(res.data);
+        if (!cancelled) {
+          setDash(res.data);
+          setLoaded(true);
+        }
       } catch (err) {
         toastApiError(err);
       } finally {
@@ -248,13 +300,17 @@ export function TrainingPage() {
     };
   }, [reloadKey]);
 
-  // The dashboard only carries the 50 newest records, so the table pages the full list server-side by kind.
+  // The table pages the full list server-side by kind, search and sort.
   React.useEffect(() => {
+    if (!urlReady) return;
     let cancelled = false;
     void (async () => {
       try {
         const res = await hrApi.listTrainingRecords({
           kind: kind === "ALL" ? undefined : kind,
+          q: q || undefined,
+          sort: url.sort,
+          direction: sortDirection,
           page,
           pageSize,
         });
@@ -269,28 +325,38 @@ export function TrainingPage() {
     return () => {
       cancelled = true;
     };
-  }, [kind, page, pageSize, reloadKey]);
+  }, [urlReady, kind, q, url.sort, sortDirection, page, pageSize, reloadKey]);
 
   const openNew = React.useCallback(() => {
     router.push("/hr/training/new");
   }, [router]);
 
-  // Every training record on file, for auditors.
-  const exportCompliance = React.useCallback(() => {
-    downloadCsv(
-      "training-compliance.csv",
-      ["Employee", "Topic", "Code", "Date", "Mentor", "Score", "Verification", "Status", "Kind"],
-      dash.records.map((r) => [r.employee, r.topic, r.topicCode, r.date, r.mentor, r.score, r.verification, r.status, r.kind]),
-    );
-  }, [dash]);
+  // Every training record matching the tab and search (not only the page on screen), for auditors.
+  const exportCompliance = React.useCallback(async () => {
+    setExporting(true);
+    try {
+      const res = await hrApi.exportTrainingRecords({
+        kind: kind === "ALL" ? undefined : kind,
+        q: q || undefined,
+        sort: url.sort,
+        direction: sortDirection,
+      });
+      downloadCsv(res.data.csv, res.data.filename);
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setExporting(false);
+    }
+  }, [kind, q, url.sort, sortDirection]);
 
   useSetHeaderActions(
     <div className="flex flex-wrap items-center gap-2">
       <DashboardToolbarButton
         leftIcon={<GlobeIcon />}
-        onClick={exportCompliance}
+        onClick={() => void exportCompliance()}
+        disabled={exporting}
       >
-        Export Compliance
+        {exporting ? "Exporting…" : "Export Compliance"}
       </DashboardToolbarButton>
       <DashboardToolbarButton onClick={() => setBbsOpen(true)}>
         BBS Retrain
@@ -306,7 +372,7 @@ export function TrainingPage() {
         New Record
       </DashboardToolbarButton>
     </div>,
-    [openNew, exportCompliance],
+    [openNew, exportCompliance, exporting],
   );
 
   const columns = React.useMemo<DashboardDataTableColumn<HrTrainingRecord>[]>(
@@ -315,17 +381,23 @@ export function TrainingPage() {
         id: "employee",
         header: "Employee",
         cell: (row) => (
-          <span className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
-            {row.employee}
-          </span>
+          <div className="min-w-0">
+            <Link
+              href={`/hr/employees/${row.employeeId}`}
+              className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7] hover:underline"
+            >
+              {row.employee}
+            </Link>
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.employeeCode}</p>
+          </div>
         ),
       },
       {
-        id: "user",
-        header: "User",
+        id: "type",
+        header: "Type",
         cell: (row) => (
           <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
-            {row.user}
+            {row.type}
           </span>
         ),
       },
@@ -337,10 +409,20 @@ export function TrainingPage() {
             <p className="truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
               {row.topic}
             </p>
-            {row.topicCode ? (
+            {row.reference || row.source ? (
               <p className="truncate font-sans text-[12px] uppercase text-[#71717B]">
-                {row.topicCode}
+                {[row.reference ? `No. ${row.reference}` : null, row.source].filter(Boolean).join(" · ")}
               </p>
+            ) : null}
+            {row.certificateUrl ? (
+              <a
+                href={row.certificateUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="font-sans text-[12px] uppercase text-[#CAC897] hover:underline"
+              >
+                Certificate
+              </a>
             ) : null}
           </div>
         ),
@@ -386,14 +468,14 @@ export function TrainingPage() {
         id: "status",
         header: "Status",
         cell: (row) => (
-          <StatusPill label={row.status} tone={statusTone(row.status)} />
+          <StatusPill label={statusLabel(row.status)} tone={statusTone(row.status)} />
         ),
       },
     ],
     [],
   );
 
-  if (loading && dash.records.length === 0) {
+  if (loading && !loaded) {
     return (
       <PageLoader />
     );
@@ -407,19 +489,19 @@ export function TrainingPage() {
         <DashboardStatRow columns={3}>
           <DashboardStatCell
             title="Active Employees"
-            value={String(kpis.activeEmployees)}
+            value={kpis.activeEmployees.toLocaleString("en-US")}
             meta={kpis.enrolledLabel}
             icon="document"
           />
           <DashboardStatCell
             title="Records on File"
-            value={String(kpis.recordsOnFile)}
+            value={kpis.recordsOnFile.toLocaleString("en-US")}
             meta={kpis.topicsLabel}
             icon="time"
           />
           <DashboardStatCell
             title="Expiring Soon"
-            value={String(kpis.expiringSoon)}
+            value={kpis.expiringSoon.toLocaleString("en-US")}
             meta={kpis.dueLabel}
             icon="time"
           />
@@ -441,56 +523,55 @@ export function TrainingPage() {
                   { id: "SSE", label: "SSE" },
                 ]}
                 value={kind}
-                onChange={(id) => {
-                  setKind(id as KindFilter);
-                  setPage(1);
-                }}
+                onChange={(id) => setUrl({ kind: id, page: "1" })}
                 className="w-auto shrink-0"
               />
             }
+          />
+        </div>
+        <div className="flex flex-col gap-2 border-b-[0.5px] border-[#18181B] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 flex-1 sm:max-w-md">
+            <DashboardSearchInput
+              placeholder="Search employee, code, topic, instructor or submission no."
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                if (page !== 1) setUrl({ page: "1" });
+              }}
+            />
+          </div>
+          <DashboardSortMenu
+            options={SORT_OPTIONS}
+            field={url.sort}
+            direction={sortDirection}
+            onFieldChange={(sort) => setUrl({ sort, page: "1" })}
+            onDirectionChange={(dir) => setUrl({ dir, page: "1" })}
+            directionFormat="long"
           />
         </div>
         <DashboardDataTable
           columns={columns}
           rows={records}
           getRowId={(r) => r.id}
-          emptyMessage="No training records"
+          onRowClick={(r) => router.push(`/hr/employees/${r.employeeId}`)}
+          rowHref={(r) => `/hr/employees/${r.employeeId}`}
+          emptyMessage={q ? "No training records match this search" : "No training records"}
           embedded
         />
         <DashboardPagination
           page={page}
           pageSize={pageSize}
           total={total}
-          onPageChange={setPage}
-          onPageSizeChange={(size) => {
-            setPageSize(size);
-            setPage(1);
-          }}
+          onPageChange={(next) => setUrl({ page: String(next) })}
+          onPageSizeChange={(size) => setUrl({ pageSize: String(size), page: "1" })}
         />
       </section>
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-4">
-          <WidgetCard title="Training Completion">
+          <WidgetCard title="Training Completion · most-taken courses" empty="No training records">
             {widgets.completion.map((row) => (
-              <WidgetRow
-                key={row.id}
-                title={row.title}
-                subtitle={row.subtitle}
-                subtitleTone={
-                  row.action === "RENEW"
-                    ? "danger"
-                    : row.subtitle?.toLowerCase().includes("recert")
-                      ? "warn"
-                      : "muted"
-                }
-                right={
-                  <OutlineChip
-                    label={row.action}
-                    tone={row.action === "RENEW" ? "renew" : "plan"}
-                  />
-                }
-              />
+              <WidgetRow key={row.id} title={row.title} subtitle={row.subtitle} />
             ))}
           </WidgetCard>
 
@@ -500,9 +581,10 @@ export function TrainingPage() {
               <DashboardToolbarButton
                 leftIcon={<GlobeIcon />}
                 className="w-full justify-center"
-                onClick={exportCompliance}
+                onClick={() => void exportCompliance()}
+                disabled={exporting}
               >
-                Export Compliance
+                {exporting ? "Exporting…" : "Export Compliance"}
               </DashboardToolbarButton>
             }
           >
@@ -517,17 +599,22 @@ export function TrainingPage() {
             <p className="pt-3 pb-1 font-sans text-[12px] uppercase text-[#71717B]">
               {widgets.assignments.overdueLabel}
             </p>
-            {widgets.assignments.rows.map((row) => (
-              <WidgetRow
-                key={row.id}
-                title={row.name}
-                right={<OutlineChip label={row.status} tone="plan" />}
-              />
-            ))}
+            {widgets.assignments.rows.length === 0 ? (
+              <p className="py-3 font-sans text-[12px] uppercase text-[#71717B]">Nothing overdue</p>
+            ) : (
+              widgets.assignments.rows.map((row) => (
+                <WidgetRow
+                  key={row.id}
+                  title={row.name}
+                  right={<OutlineChip label={row.status} tone="missing" />}
+                />
+              ))
+            )}
           </WidgetCard>
 
           <WidgetCard
             title="Certificate Documents"
+            empty="No certificates on file"
             footer={
               <div className="flex flex-wrap gap-2">
                 <DashboardToolbarButton onClick={() => setCertOpen(true)}>
@@ -543,6 +630,7 @@ export function TrainingPage() {
                   key={row.id}
                   title={row.label}
                   subtitle={row.subtitle}
+                  href={row.fileUrl}
                   right={
                     <OutlineChip
                       label={label}
@@ -558,6 +646,7 @@ export function TrainingPage() {
         <div className="flex min-w-0 flex-col gap-4">
           <WidgetCard
             title="Certification Expiry"
+            empty="No expiry dates on file"
           >
             {widgets.expiry.map((row) => (
               <WidgetRow
@@ -580,19 +669,9 @@ export function TrainingPage() {
             ))}
           </WidgetCard>
 
-          <WidgetCard title="Quizzes">
+          <WidgetCard title="Quizzes · scored results" empty="No scores on file">
             {widgets.quizzes.map((row) => (
-              <WidgetRow
-                key={row.id}
-                title={row.title}
-                subtitle={row.subtitle}
-                right={
-                  <OutlineChip
-                    label={row.action}
-                    tone={row.action === "RENEW" ? "renew" : "plan"}
-                  />
-                }
-              />
+              <WidgetRow key={row.id} title={row.title} subtitle={row.subtitle} />
             ))}
           </WidgetCard>
         </div>
@@ -608,6 +687,7 @@ export function TrainingPage() {
         onClose={() => setBbsOpen(false)}
         onSaved={() => setReloadKey((k) => k + 1)}
         defaultReason="BBS_RETRAIN"
+        title="BBS Retrain"
       />
       <CertificateRecordModal
         open={certOpen}

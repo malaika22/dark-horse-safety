@@ -21,6 +21,9 @@ import {
   useSetHeaderBreadcrumb,
 } from "@/features/app-shell/header-actions-context";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
+import { useSession } from "@/features/app-shell/session-context";
+import { useUrlParams, useUrlSearch, useDebouncedValue } from "@/lib/use-url-search";
+import { formatYardDate } from "@/lib/yard-time";
 import {
   ApproveRequestModal,
   ClarifyRequestModal,
@@ -36,11 +39,21 @@ const EMPTY_KPI: HrTimeEditRequestKpi = {
   pending: 0,
   needsClarification: 0,
   approvedCycle: 0,
-  avgTurnaroundHours: 0,
+  avgTurnaroundHours: null,
   rejectedCycle: 0,
-  lockedCycle: false,
-  cycleLabel: "",
+  lockedCycle: null,
+  cycleLabel: null,
 };
+
+const PAGE_SIZE = 50;
+/** Status tab, page and the open request, kept in the URL so refresh and shared links keep them. */
+const URL_DEFAULTS = { status: "OPEN", page: "1", id: "" };
+const STATUS_TABS = [
+  { value: "OPEN", label: "Open" },
+  { value: "APPROVED", label: "Approved" },
+  { value: "REJECTED", label: "Rejected" },
+  { value: "ALL", label: "All" },
+];
 
 type ModalKind = "clarify" | "approve" | "reject" | "override" | null;
 
@@ -78,12 +91,22 @@ export function TimeEditRequestsPage() {
   const [error, setError] = React.useState<string | null>(null);
   const [kpi, setKpi] = React.useState<HrTimeEditRequestKpi>(EMPTY_KPI);
   const [rows, setRows] = React.useState<HrTimeEditRequest[]>([]);
-  const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const [total, setTotal] = React.useState(0);
+  const { user } = useSession();
+  // the locked-cycle override is admin-only (the API refuses anyone else)
+  const isAdmin = user?.role?.toUpperCase() === "ADMIN";
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
+  const [search, setSearch] = useUrlSearch();
+  const q = useDebouncedValue(search.trim());
+  const page = Math.max(1, Number(url.page) || 1);
+  const selectedId = url.id || null;
+  const setSelectedId = (id: string | null) => setUrl({ id: id ?? "" });
   const [adminNote, setAdminNote] = React.useState("");
   const [reloadKey, setReloadKey] = React.useState(0);
   const [modal, setModal] = React.useState<ModalKind>(null);
 
   const selected = rows.find((r) => r.id === selectedId) ?? rows[0] ?? null;
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const locked = selected ? isLockedOverride(selected) : false;
 
   React.useEffect(() => {
@@ -94,17 +117,17 @@ export function TimeEditRequestsPage() {
       try {
         const [kpiRes, openRes] = await Promise.all([
           hrApi.timeEditRequestsKpi(),
-          hrApi.listTimeEditRequests({ pageSize: 50 }),
+          hrApi.listTimeEditRequests({
+            pageSize: PAGE_SIZE,
+            page,
+            q: q || undefined,
+            status: url.status === "OPEN" ? undefined : url.status,
+          }),
         ]);
         if (cancelled) return;
         setKpi(kpiRes.data);
-        const items = openRes.data.items;
-        setRows(items);
-        setSelectedId((prev) =>
-          prev && items.some((i) => i.id === prev)
-            ? prev
-            : (items[0]?.id ?? null),
-        );
+        setRows(openRes.data.items);
+        setTotal(openRes.data.total ?? openRes.data.items.length);
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : "Failed to load");
@@ -117,15 +140,16 @@ export function TimeEditRequestsPage() {
     return () => {
       cancelled = true;
     };
-  }, [reloadKey]);
+  }, [reloadKey, page, q, url.status]);
 
   React.useEffect(() => {
     setAdminNote("");
   }, [selected?.id]);
 
-  useSetHeaderBreadcrumb("Employees & HR / Timesheets / Time Corrections");
+  useSetHeaderBreadcrumb("Employees & HR / Time Entries / Time Edit Requests");
 
   const onAddNote = React.useCallback(() => {
+    if (!selected) return;
     void (async () => {
       const text = await askPrompt({
         title: "Add note",
@@ -136,7 +160,7 @@ export function TimeEditRequestsPage() {
       if (text == null || !text.trim()) return;
       setBusy(true);
       try {
-        await hrApi.addTimeEditNote(text.trim(), selected?.id);
+        await hrApi.addTimeEditNote(text.trim(), selected.id);
         toastSuccess("Note added");
         setReloadKey((k) => k + 1);
       } catch (err) {
@@ -145,7 +169,7 @@ export function TimeEditRequestsPage() {
         setBusy(false);
       }
     })();
-  }, [askPrompt, selected?.id]);
+  }, [askPrompt, selected]);
 
   const onExport = React.useCallback(() => {
     void (async () => {
@@ -165,7 +189,7 @@ export function TimeEditRequestsPage() {
   useSetHeaderActions(
     <div className="flex items-center justify-end gap-2">
       <DashboardToolbarButton
-        disabled={busy}
+        disabled={busy || !selected}
         onClick={onAddNote}
         leftIcon={<NoteIcon />}
         className="h-8 shrink-0 self-center"
@@ -182,7 +206,7 @@ export function TimeEditRequestsPage() {
         Export Log
       </DashboardToolbarButton>
     </div>,
-    [busy, onAddNote, onExport],
+    [busy, selected, onAddNote, onExport],
   );
 
   async function persistNoteIfNeeded(req: HrTimeEditRequest) {
@@ -190,7 +214,8 @@ export function TimeEditRequestsPage() {
     await hrApi.saveTimeEditAdminNote(req.id, adminNote);
   }
 
-  if (loading) {
+  // only the first load blanks the page; tab, search and page changes keep it (and the search box focus)
+  if (loading && kpi === EMPTY_KPI) {
     return (
       <PageLoader />
     );
@@ -219,15 +244,21 @@ export function TimeEditRequestsPage() {
               icon="document"
             />
             <DashboardStatCell
-              title="Approved (Cycle)"
-              value={String(kpi.approvedCycle)}
-              meta={`Avg turnaround ${kpi.avgTurnaroundHours}H`}
+              title={kpi.cycleLabel ? `Approved (Cycle ${kpi.cycleLabel})` : "Approved (Cycle)"}
+              value={kpi.cycleLabel ? String(kpi.approvedCycle) : "—"}
+              meta={kpi.avgTurnaroundHours != null ? `Avg turnaround ${kpi.avgTurnaroundHours}H` : "Avg turnaround —"}
               icon="time"
             />
             <DashboardStatCell
-              title="Rejected (Cycle)"
-              value={String(kpi.rejectedCycle)}
-              meta={kpi.lockedCycle ? "Locked cycle" : "Open cycle"}
+              title={kpi.cycleLabel ? `Rejected (Cycle ${kpi.cycleLabel})` : "Rejected (Cycle)"}
+              value={kpi.cycleLabel ? String(kpi.rejectedCycle) : "—"}
+              meta={
+                kpi.lockedCycle == null
+                  ? "No pay cycle set up for today"
+                  : kpi.lockedCycle
+                    ? "Locked cycle"
+                    : "Open cycle"
+              }
               icon="document"
             />
           </DashboardStatRow>
@@ -235,15 +266,41 @@ export function TimeEditRequestsPage() {
 
         <div className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
           <div className="overflow-hidden rounded-lg bg-panel">
-            <div className="px-4 pb-1 pt-4 sm:px-5">
+            <div className="space-y-2 px-4 pb-1 pt-4 sm:px-5">
               <p className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
-                Requests ({rows.length})
+                Requests ({total})
               </p>
+              <div className="flex flex-wrap gap-1">
+                {STATUS_TABS.map((t) => (
+                  <button
+                    key={t.value}
+                    type="button"
+                    aria-pressed={url.status === t.value}
+                    onClick={() => setUrl({ status: t.value, page: "1", id: "" })}
+                    className={cn(
+                      "rounded-full px-2.5 py-1 font-sans text-[12px] uppercase",
+                      url.status === t.value ? "bg-[#27272A] text-[#E4E4E7]" : "text-[#71717B] hover:text-[#E4E4E7]",
+                    )}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+              <input
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setUrl({ page: "1" });
+                }}
+                placeholder="Search tech, WO, customer"
+                aria-label="Search requests"
+                className="h-8 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]"
+              />
             </div>
             <ul className="px-2 pb-3 sm:px-3">
               {rows.length === 0 ? (
                 <li className="px-3 py-8 text-center font-sans text-[12px] uppercase text-[#71717B]">
-                  No open requests
+                  {q ? "No requests match this search" : url.status === "OPEN" ? "No open requests" : "No requests"}
                 </li>
               ) : (
                 rows.map((row) => {
@@ -266,7 +323,7 @@ export function TimeEditRequestsPage() {
                               {row.technician.name}
                             </p>
                             <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
-                              {row.dateLabel}
+                              {formatYardDate(row.workDate)}
                             </p>
                           </div>
                           <div className="shrink-0 text-right">
@@ -294,6 +351,19 @@ export function TimeEditRequestsPage() {
                 })
               )}
             </ul>
+            {pages > 1 ? (
+              <div className="flex items-center justify-between gap-2 px-4 pb-4 sm:px-5">
+                <DashboardToolbarButton disabled={page <= 1} onClick={() => setUrl({ page: String(page - 1), id: "" })}>
+                  Prev
+                </DashboardToolbarButton>
+                <span className="font-sans text-[12px] uppercase text-[#71717B]">
+                  Page {page} of {pages}
+                </span>
+                <DashboardToolbarButton disabled={page >= pages} onClick={() => setUrl({ page: String(page + 1), id: "" })}>
+                  Next
+                </DashboardToolbarButton>
+              </div>
+            ) : null}
           </div>
 
           <div className="overflow-hidden rounded-lg bg-panel">
@@ -307,7 +377,7 @@ export function TimeEditRequestsPage() {
                     <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                       {[
                         selected.workOrderCode,
-                        selected.dateLabel,
+                        formatYardDate(selected.workDate),
                         selected.customerName,
                       ]
                         .filter(Boolean)
@@ -476,7 +546,8 @@ export function TimeEditRequestsPage() {
                   {locked ? (
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={busy || !isAdmin}
+                      title={isAdmin ? undefined : "Only an admin can override a locked cycle"}
                       onClick={() => setModal("override")}
                       className="inline-flex h-8 min-h-8 w-full items-center justify-center rounded-lg bg-[#DC2626] px-4 font-sans text-[13px] font-normal uppercase leading-none text-white transition-opacity disabled:opacity-50 sm:ml-auto sm:w-[min(100%,45%)]"
                     >
@@ -589,9 +660,9 @@ export function TimeEditRequestsPage() {
           void (async () => {
             setBusy(true);
             try {
+              // the API records the signed-in admin as the approver
               await hrApi.adminOverrideTimeEditRequest(selected.id, {
                 adminNote: adminNote || undefined,
-                overrideByName: "Ryan Crawford (CEO)",
               });
               toastSuccess("Admin override confirmed");
               setModal(null);

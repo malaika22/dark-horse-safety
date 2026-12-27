@@ -300,7 +300,7 @@ export class WorkOrdersService {
 
   /** Operations Work Order list KPI strip (Figma). */
   async opsKpi() {
-    const base = { archivedAt: null as null, AND: [REAL_WORK_ORDER] };
+    const base = { archivedAt: null, AND: [REAL_WORK_ORDER] };
     const [
       active,
       activeCustomers,
@@ -498,7 +498,7 @@ export class WorkOrdersService {
       // Imported jobs have no scheduled start/end; their hours are on the timesheets.
       this.prisma.timeEntry.groupBy({
         by: ['workOrderCode'],
-        where: { workOrderCode: { in: items.map((row) => row.code) }, archivedAt: null },
+        where: { workOrderCode: { in: items.map((row) => row.code) }, archivedAt: null, duplicateOfId: null },
         _sum: { hours: true },
         // shortcut: earliest "HH:MM" in and latest out across all of the job's entries; a night shift or multi-day job reads as one span.
         _min: { clockIn: true },
@@ -1340,7 +1340,7 @@ export class WorkOrdersService {
 
     const dates = row.dispatchAssignments.map((d) => d.scheduledDate);
     const start = row.serviceDate ?? dates[0] ?? null;
-    const end = dates.length > 1 ? dates[dates.length - 1]! : null;
+    const end = dates.length > 1 ? dates[dates.length - 1] : null;
     const daySpan =
       start && end
         ? Math.max(
@@ -1372,7 +1372,7 @@ export class WorkOrdersService {
     }
 
     const forms = Array.isArray(closeout?.forms)
-      ? (closeout!.forms as Array<{ status?: string }>)
+      ? (closeout.forms as Array<{ status?: string }>)
       : [];
     const formsTotal = forms.length || (row.formsCompletedAt ? 4 : 4);
     const formsDone = forms.length
@@ -1635,7 +1635,7 @@ export class WorkOrdersService {
     });
     // Same source as the job packet: the closeout's time rows, else the timesheet entries for this job.
     const timeRows: Array<{ clocked?: number; billable?: number }> = Array.isArray(closeout?.timeRows)
-      ? (closeout!.timeRows as Array<{ clocked?: number; billable?: number }>)
+      ? (closeout.timeRows as Array<{ clocked?: number; billable?: number }>)
       : await this.timesheetRows(wo.code);
     const hoursValue = Math.round(timeRows.reduce((s, r) => s + Number(r.clocked ?? r.billable ?? 0), 0) * 10) / 10;
     const hoursLabel = `${hoursValue.toFixed(1)} H`;
@@ -1956,7 +1956,6 @@ export class WorkOrdersService {
                 firstName: true,
                 lastName: true,
                 roleTitle: true,
-                payRate: true,
                 crew: true,
               },
             },
@@ -1987,7 +1986,7 @@ export class WorkOrdersService {
     const forms = filed.length
       ? filed
       : Array.isArray(closeout?.forms)
-      ? (closeout!.forms as Array<{
+      ? (closeout.forms as Array<{
           name?: string;
           status?: string;
         }>)
@@ -1995,7 +1994,7 @@ export class WorkOrdersService {
         [];
 
     const closeoutPhotos = Array.isArray(closeout?.photos)
-      ? (closeout!.photos as Array<{ label?: string; url?: string }>)
+      ? (closeout.photos as Array<{ label?: string; url?: string }>)
       : [];
     const linkedPhotos = await linkedWorkOrderPhotos(this.prisma, wo.code);
     const photos = [
@@ -2007,7 +2006,7 @@ export class WorkOrdersService {
       }),
     ];
     const timeRows = Array.isArray(closeout?.timeRows)
-      ? (closeout!.timeRows as Array<{
+      ? (closeout.timeRows as Array<{
           technician?: string;
           clocked?: number;
           billable?: number;
@@ -2033,7 +2032,7 @@ export class WorkOrdersService {
       this.prisma.workOrderAsset.findMany({ where: { workOrderId: wo.id }, select: { assetCode: true }, orderBy: { assetCode: 'asc' } }),
       this.prisma.timeEntry.groupBy({
         by: ['category'],
-        where: { workOrderCode: wo.code, archivedAt: null },
+        where: { workOrderCode: wo.code, archivedAt: null, duplicateOfId: null },
         _sum: { hours: true },
       }),
       // The client's work order form: schedule, PO / AFE and subcategory (supplement work_order_extras).
@@ -2101,7 +2100,6 @@ export class WorkOrdersService {
         id: d.employee!.id,
         name: shortEmployeeName(d.employee),
         role: d.employee!.roleTitle ?? 'Technician',
-        rate: d.employee!.payRate != null ? Number(d.employee!.payRate) : null,
         status: d.status,
         crew: d.employee!.crew,
       }));
@@ -2321,7 +2319,7 @@ export class WorkOrdersService {
   async hoursByPayCycle(id: string) {
     const wo = await this.ensureExists(id);
     const entries = await this.prisma.timeEntry.findMany({
-      where: { workOrderCode: wo.code, archivedAt: null },
+      where: { workOrderCode: wo.code, archivedAt: null, duplicateOfId: null },
       select: { workDate: true, hours: true },
       orderBy: { workDate: 'asc' },
     });
@@ -2443,7 +2441,7 @@ export class WorkOrdersService {
   /** Clocked hours per technician from the timesheet entries on this work order. */
   private async timesheetRows(code: string) {
     const entries = await this.prisma.timeEntry.findMany({
-      where: { workOrderCode: code, archivedAt: null },
+      where: { workOrderCode: code, archivedAt: null, duplicateOfId: null },
       select: { hours: true, billable: true, employee: { select: { firstName: true, lastName: true } } },
     });
     const rows = new Map<string, { technician: string; clocked: number; billable: number; nonBillable: number }>();

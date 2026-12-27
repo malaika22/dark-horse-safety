@@ -13,6 +13,7 @@ import {
   parsePage,
 } from '../../common/utils/pagination.util';
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
+import { effectiveRadius, parseRadiusFt } from '../../common/utils/geofence-radius.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { openWorkOrderWhere } from '../common/open-jobs.util';
 import {
@@ -236,7 +237,7 @@ export class RouteRulesService {
           longitude: true,
           geofenceRadius: true,
           gpsRequired: true,
-          customer: { select: { name: true } },
+          customer: { select: { name: true, clockInRadius: true } },
         },
       }),
       this.prisma.gpsFlag.findMany({
@@ -340,12 +341,13 @@ export class RouteRulesService {
             gpsMode = 'not_required';
           else gpsMode = 'optional';
         }
-        const radiusRaw =
-          siteRule?.geofenceRadius ??
-          customerRule?.geofenceRadius ??
-          loc.geofenceRadius ??
-          `${SYSTEM_DEFAULTS.geofenceRadiusFt} FT`;
-        const radiusFt = this.parseRadiusFt(radiusRaw) || SYSTEM_DEFAULTS.geofenceRadiusFt;
+        // Same order as mobile clock-in, so the map shows the fence flags are raised against.
+        const { raw: radiusRaw, ft: radiusFt } = effectiveRadius(
+          siteRule?.geofenceRadius,
+          loc.geofenceRadius,
+          customerRule?.geofenceRadius,
+          loc.customer?.clockInRadius,
+        );
         return {
           id: applied?.id ?? `system-${loc.id}`,
           locationId: loc.id,
@@ -1051,10 +1053,9 @@ export class RouteRulesService {
     };
   }
 
+  /** Feet from a typed radius ("500", "0.5 MI", "150 m"); 0 when unreadable. */
   private parseRadiusFt(raw?: string | null): number {
-    if (!raw) return 0;
-    const m = raw.match(/([\d.]+)/);
-    return m ? Number(m[1]) : 0;
+    return parseRadiusFt(raw) ?? 0;
   }
 
   /** Great-circle distance in feet between two WGS84 points. */

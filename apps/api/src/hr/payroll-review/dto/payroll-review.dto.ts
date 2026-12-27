@@ -3,10 +3,20 @@ import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 import { ListQueryDto } from '../../../common/dto/list-query.dto';
 
 // Review statuses (payroll review) plus export statuses (ADP export); both lists share this DTO.
-const PAYROLL_STATUSES = ['ANY', 'READY', 'REVIEW', 'BLOCK', 'EXPORTED', 'HOLD', 'ERROR'];
+const PAYROLL_STATUSES = [
+  'ANY',
+  'READY',
+  'REVIEW',
+  'BLOCK',
+  'EXPORTED',
+  'HOLD',
+  'ERROR',
+];
 
 export class PayrollReviewQueryDto extends ListQueryDto {
-  @ApiPropertyOptional({ description: 'Pay cycle id (defaults to current open)' })
+  @ApiPropertyOptional({
+    description: 'Pay cycle id (defaults to current open)',
+  })
   @IsOptional()
   @IsString()
   cycleId?: string;
@@ -27,6 +37,13 @@ export class PayrollReviewQueryDto extends ListQueryDto {
   @IsOptional()
   @IsIn(['ANY', 'YES', 'NO'])
   hasExceptions?: string = 'ANY';
+
+  @ApiPropertyOptional({
+    description: 'Show pay amounts (masked by default); the reveal is logged',
+  })
+  @IsOptional()
+  @IsIn(['0', '1', 'true', 'false'])
+  reveal?: string;
 }
 
 export class ResolveClockOutDto {

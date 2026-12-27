@@ -67,8 +67,8 @@ export class EmployeesController {
 
   @Post()
   @ApiOperation({ summary: 'Create employee' })
-  create(@Body() dto: CreateEmployeeDto) {
-    return this.service.create(dto);
+  create(@Body() dto: CreateEmployeeDto, @CurrentUser() user: AuthUser) {
+    return this.service.create(dto, user);
   }
 
   @Patch('bulk-assign')
@@ -79,8 +79,12 @@ export class EmployeesController {
 
   @Patch(':id')
   @ApiOperation({ summary: 'Update employee' })
-  update(@Param('id') id: string, @Body() dto: UpdateEmployeeDto) {
-    return this.service.update(id, dto);
+  update(
+    @Param('id') id: string,
+    @Body() dto: UpdateEmployeeDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.update(id, dto, user);
   }
 
   @Post(':id/notes')
@@ -141,7 +145,7 @@ export class EmployeesController {
   @UseGuards(AdminGuard)
   @ApiOperation({
     summary:
-      'Admins only: pay checks from the payroll handoff, newest first, with ADP pay rate and payment (masked unless ?reveal=1)',
+      'Admins only: pay checks from the payroll handoff, newest first; gross, ADP pay rate and payment are masked unless ?reveal=1',
   })
   async payChecks(
     @Param('id') id: string,
@@ -150,7 +154,7 @@ export class EmployeesController {
   ) {
     const revealed = reveal === '1' || reveal === 'true';
     const [checks, extras] = await Promise.all([
-      this.service.payChecks(id),
+      this.service.payChecks(id, revealed),
       this.restricted.payCheckExtras(id, user, revealed),
     ]);
     return {
@@ -171,7 +175,7 @@ export class EmployeesController {
   }
 
   @Get(':id/expenses')
-  @ApiOperation({ summary: 'Card expenses whose rep name is exactly this person (none when the name is shared)' })
+  @ApiOperation({ summary: "Card expenses whose rep name is this person's name or a spelling the person name map gives for them (none when the name is shared)" })
   expenses(@Param('id') id: string) {
     return this.service.expenses(id);
   }

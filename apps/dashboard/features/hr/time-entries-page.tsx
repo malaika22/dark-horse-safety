@@ -27,7 +27,8 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
+import { formatYardDateTime } from "@/lib/yard-time";
 
 type SortKey = "date" | "hours" | "status" | "category";
 type TimeFilters = {
@@ -40,6 +41,30 @@ type TimeFilters = {
   missingClockOut: boolean;
   billable: string;
   locked: string;
+};
+
+/** List state kept in the URL, so refresh, Back from a detail page and shared links keep it. */
+const URL_DEFAULTS = {
+  status: "ANY",
+  tech: "ANY",
+  from: "",
+  to: "",
+  cat: "ANY",
+  gps: "",
+  mco: "",
+  bill: "ANY",
+  lock: "ANY",
+  sort: "date",
+  dir: "desc",
+  page: "1",
+  size: "25",
+};
+
+const SORT_LABELS: Record<string, string> = {
+  "date-desc": "Date (Descending)",
+  "date-asc": "Date (Ascending)",
+  "hours-desc": "Hours (Most)",
+  "status-asc": "Status",
 };
 
 const DEFAULT_FILTERS: TimeFilters = {
@@ -122,20 +147,6 @@ function ExportGlyph() {
   );
 }
 
-function ImportGlyph() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path
-        d="M12 21V9M8 13l4-4 4 4M5 3h14"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
 function KebabIcon() {
   return (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
@@ -203,6 +214,20 @@ function categoryLabel(category: string) {
   return category.replaceAll("_", " ");
 }
 
+/** GPS column colour: red when flagged, green once checked, grey when nothing was checked (legacy timesheets). */
+function gpsTone(row: HrTimeEntry) {
+  if (row.gpsFlagged || row.gpsLabel === "REJECTED") return "text-[#FF6B6B]";
+  if (row.gpsLabel === "CLEAR" || row.gpsLabel === "ACCEPTED") return "text-[#22C55E]";
+  return "text-[#71717B]";
+}
+
+/** "17:00 - 08:15 +1": a clock-out earlier than the clock-in is the next day. */
+function clockRange(row: HrTimeEntry) {
+  if (!row.clockIn) return "—";
+  if (!row.clockOut) return row.clockIn;
+  return `${row.clockIn} - ${row.clockOut}${row.clockOut < row.clockIn ? " +1" : ""}`;
+}
+
 function sourceTone(source: string) {
   const s = source.toUpperCase();
   if (s === "MOBILE") return "text-[#22C55E]";
@@ -238,13 +263,43 @@ export function TimeEntriesPage() {
   const [busy, setBusy] = React.useState(false);
   const [rows, setRows] = React.useState<HrTimeEntry[]>([]);
   const [total, setTotal] = React.useState(0);
-  const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(25);
   const [search, setSearch] = useUrlSearch();
-  const [debouncedQ, setDebouncedQ] = React.useState("");
-  const [sortKey, setSortKey] = React.useState<SortKey>("date");
-  const [sortDir, setSortDir] = React.useState<"asc" | "desc">("desc");
-  const [filters, setFilters] = React.useState<TimeFilters>(DEFAULT_FILTERS);
+  const [debouncedQ, setDebouncedQ] = React.useState(() => search.trim());
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
+  useRememberListUrl();
+  const page = Math.max(1, Number(url.page) || 1);
+  const pageSize = Number(url.size) || 25;
+  const sortKey = url.sort as SortKey;
+  const sortDir: "asc" | "desc" = url.dir === "asc" ? "asc" : "desc";
+  const setPage = (p: number) => setUrl({ page: String(p) });
+  const setSort = (sort: SortKey, dir: "asc" | "desc") => setUrl({ sort, dir, page: "1" });
+  const filters = React.useMemo<TimeFilters>(
+    () => ({
+      status: url.status,
+      technicianId: url.tech,
+      dateFrom: url.from,
+      dateTo: url.to,
+      category: url.cat,
+      gpsFlagged: url.gps === "1",
+      missingClockOut: url.mco === "1",
+      billable: url.bill,
+      locked: url.lock,
+    }),
+    [url.status, url.tech, url.from, url.to, url.cat, url.gps, url.mco, url.bill, url.lock],
+  );
+  const setFilters = (f: TimeFilters) =>
+    setUrl({
+      status: f.status,
+      tech: f.technicianId,
+      from: f.dateFrom,
+      to: f.dateTo,
+      cat: f.category,
+      gps: f.gpsFlagged ? "1" : "",
+      mco: f.missingClockOut ? "1" : "",
+      bill: f.billable,
+      lock: f.locked,
+      page: "1",
+    });
   const [draftFilters, setDraftFilters] =
     React.useState<TimeFilters>(DEFAULT_FILTERS);
   const [options, setOptions] =
@@ -262,9 +317,19 @@ export function TimeEntriesPage() {
   const exportRef = React.useRef<HTMLButtonElement>(null);
   const rowMenuRef = React.useRef<HTMLButtonElement>(null);
 
+  const lastQ = React.useRef(debouncedQ);
   React.useEffect(() => {
-    const t = window.setTimeout(() => setDebouncedQ(search.trim()), 250);
+    const t = window.setTimeout(() => {
+      const next = search.trim();
+      setDebouncedQ(next);
+      // a new search starts on page 1; the page in the URL is kept on load
+      if (next !== lastQ.current) {
+        lastQ.current = next;
+        setUrl({ page: "1" });
+      }
+    }, 250);
     return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
 
   const filterKey = React.useMemo(
@@ -282,10 +347,6 @@ export function TimeEntriesPage() {
       ].join("|"),
     [filters],
   );
-
-  React.useEffect(() => {
-    setPage((p) => (p === 1 ? p : 1));
-  }, [debouncedQ, sortKey, sortDir, filterKey]);
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -331,34 +392,43 @@ export function TimeEntriesPage() {
   useSetHeaderActions(
     <div className="flex flex-wrap items-center justify-end gap-2">
       <DashboardToolbarButton
-        leftIcon={<ImportGlyph />}
-        disabled={busy}
-        onClick={() => {
-          void (async () => {
-            setBusy(true);
-            try {
-              const res = await hrApi.importGoCanvasTimesheets();
-              toastSuccess(res.data.message);
-              setReloadKey((k) => k + 1);
-            } catch (err) {
-              toastApiError(err);
-            } finally {
-              setBusy(false);
-            }
-          })();
-        }}
-      >
-        Import GoCanvas Timesheets
-      </DashboardToolbarButton>
-      <DashboardToolbarButton
         variant="primary"
         onClick={() => router.push("/hr/time-edit-requests")}
       >
         Time Edit Requests ({kpi.editRequests})
       </DashboardToolbarButton>
     </div>,
-    [busy, kpi.editRequests, router],
+    [kpi.editRequests, router],
   );
+
+  const listParams = () => ({
+    q: debouncedQ || undefined,
+    sort: sortKey,
+    direction: sortDir,
+    status: filters.status !== "ANY" ? filters.status : undefined,
+    technicianId: filters.technicianId !== "ANY" ? filters.technicianId : undefined,
+    dateFrom: filters.dateFrom || undefined,
+    dateTo: filters.dateTo || undefined,
+    category: filters.category !== "ANY" ? filters.category : undefined,
+    gpsFlagged: filters.gpsFlagged ? "true" : undefined,
+    missingClockOut: filters.missingClockOut ? "true" : undefined,
+    billable: filters.billable !== "ANY" ? filters.billable : undefined,
+    locked: filters.locked !== "ANY" ? filters.locked : undefined,
+  });
+
+  /** Every entry matching the filters, built by the API (not just this page). */
+  async function exportAll() {
+    setBusy(true);
+    try {
+      const res = await hrApi.exportTimeEntries(listParams());
+      downloadCsv(res.data.csv, res.data.filename);
+      toastSuccess(`Exported ${res.data.count} rows`);
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function toggleSelect(id: string) {
     setSelected((prev) => {
@@ -377,9 +447,8 @@ export function TimeEntriesPage() {
     }
   }
 
-  function handleExport(ids?: string[]) {
-    const exportRows =
-      ids && ids.length > 0 ? rows.filter((r) => ids.includes(r.id)) : rows;
+  function handleExport(ids: string[]) {
+    const exportRows = rows.filter((r) => ids.includes(r.id));
     const header = [
       "Date",
       "Cycle",
@@ -406,7 +475,7 @@ export function TimeEntriesPage() {
         r.clockIn ?? "",
         r.clockOut ?? "",
         r.source,
-        r.hours,
+        Number(r.hours).toFixed(2),
         r.billable ? "BILLABLE" : "NON-BILLABLE",
         r.gpsLabel,
         r.status,
@@ -507,21 +576,27 @@ export function TimeEntriesPage() {
         cell: (row) =>
           row.workOrderShort || row.workOrderCode ? (
             <div className="min-w-0">
-              {row.workOrderShort ? (
-                <p className="truncate font-sans text-[13px] uppercase text-[#E4E4E7] underline">
-                  {row.workOrderShort}
+              {row.workOrderId ? (
+                <Link
+                  href={`/operations/work-orders/${row.workOrderId}`}
+                  onClick={(e) => e.stopPropagation()}
+                  className="block truncate font-sans text-[13px] uppercase text-[#E4E4E7] underline"
+                >
+                  {row.workOrderShort ?? row.workOrderCode}
+                </Link>
+              ) : (
+                // typed text that names no work order ("Na", "OFFICE", "."): shown as written, not as a link
+                <p className="truncate font-sans text-[13px] uppercase text-[#A1A1AA]">
+                  {row.workOrderShort ?? row.workOrderCode}
                 </p>
-              ) : null}
-              {row.workOrderCode ? (
-                <p className="mt-0.5 truncate font-sans text-[12px] uppercase text-[#E4E4E7] underline">
-                  {row.workOrderCode}
-                </p>
-              ) : null}
+              )}
             </div>
-          ) : (
+          ) : row.billable ? (
             <span className="font-sans text-[13px] uppercase text-[#FF6B6B]">
               Missing
             </span>
+          ) : (
+            <span className="font-sans text-[13px] uppercase text-[#71717B]">—</span>
           ),
       },
       {
@@ -536,6 +611,9 @@ export function TimeEntriesPage() {
             )}
           >
             {categoryLabel(row.category)}
+            {row.nonBillableReason ? (
+              <span className="mt-0.5 block text-[#71717B]">{row.nonBillableReason}</span>
+            ) : null}
           </span>
         ),
       },
@@ -546,8 +624,7 @@ export function TimeEntriesPage() {
         cell: (row) => (
           <div className="min-w-0">
             <p className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
-              {row.clockIn ?? "—"}
-              {row.clockOut ? ` - ${row.clockOut}` : ""}
+              {clockRange(row)}
             </p>
             <p
               className={cn(
@@ -567,8 +644,13 @@ export function TimeEntriesPage() {
         cell: (row) => (
           <div className="min-w-0">
             <p className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
-              {Number(row.hours).toFixed(1)}H
+              {Number(row.hours).toFixed(2)}H
             </p>
+            {row.duplicateOfId ? (
+              <p className="mt-0.5 font-sans text-[12px] uppercase text-[#F59E0B]">
+                Duplicate · not counted
+              </p>
+            ) : null}
             {row.workHours != null || row.travelHours != null ? (
               <p className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]">
                 W {Number(row.workHours ?? 0).toFixed(1)} T{" "}
@@ -601,7 +683,7 @@ export function TimeEntriesPage() {
           <span
             className={cn(
               "font-sans text-[12px] font-normal uppercase",
-              row.gpsFlagged ? "text-[#FF6B6B]" : "text-[#22C55E]",
+              gpsTone(row),
             )}
           >
             {row.gpsLabel}
@@ -665,13 +747,13 @@ export function TimeEntriesPage() {
           <DashboardStatCell
             title="Total Entries"
             value={String(kpi.totalEntries)}
-            meta={`Across ${kpi.techCount} Techs`}
+            meta={`Across ${kpi.techCount} Techs · ${kpi.missingClockOut} Missing Clock-out`}
             icon="document"
           />
           <DashboardStatCell
             title="Pending"
             value={String(kpi.pending)}
-            meta={`${kpi.missingClockOut} Missing Clock-out`}
+            meta="Awaiting approval"
             icon="time"
           />
           <DashboardStatCell
@@ -707,12 +789,6 @@ export function TimeEntriesPage() {
                 Export
               </DashboardToolbarButton>
               <DashboardToolbarButton
-                disabled={busy}
-                onClick={() => void approveAllClean()}
-              >
-                Approve All Clean
-              </DashboardToolbarButton>
-              <DashboardToolbarButton
                 variant="primary"
                 disabled={busy}
                 onClick={() => void approveSelected()}
@@ -732,7 +808,8 @@ export function TimeEntriesPage() {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search technician, work or..."
+            placeholder="Search tech, WO, customer, site"
+            aria-label="Search technician, work order, customer or site"
             className="h-8 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] pr-3 pl-9 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]"
           />
         </div>
@@ -753,7 +830,7 @@ export function TimeEntriesPage() {
               showChevron
               onClick={() => setSortOpen((o) => !o)}
             >
-              Sort: Date ({sortDir === "desc" ? "Descending" : "Ascending"})
+              Sort: {SORT_LABELS[`${sortKey}-${sortDir}`] ?? "Date (Descending)"}
             </DashboardToolbarButton>
             <DashboardMenuPopover
               open={sortOpen}
@@ -765,34 +842,22 @@ export function TimeEntriesPage() {
                 {
                   id: "date-desc",
                   label: "Date (Descending)",
-                  onSelect: () => {
-                    setSortKey("date");
-                    setSortDir("desc");
-                  },
+                  onSelect: () => setSort("date", "desc"),
                 },
                 {
                   id: "date-asc",
                   label: "Date (Ascending)",
-                  onSelect: () => {
-                    setSortKey("date");
-                    setSortDir("asc");
-                  },
+                  onSelect: () => setSort("date", "asc"),
                 },
                 {
                   id: "hours",
-                  label: "Hours",
-                  onSelect: () => {
-                    setSortKey("hours");
-                    setSortDir("desc");
-                  },
+                  label: "Hours (Most)",
+                  onSelect: () => setSort("hours", "desc"),
                 },
                 {
                   id: "status",
                   label: "Status",
-                  onSelect: () => {
-                    setSortKey("status");
-                    setSortDir("asc");
-                  },
+                  onSelect: () => setSort("status", "asc"),
                 },
               ]}
             />
@@ -822,8 +887,8 @@ export function TimeEntriesPage() {
               items={[
                 {
                   id: "csv",
-                  label: "Export CSV",
-                  onSelect: () => handleExport(),
+                  label: `Export CSV (${total} rows)`,
+                  onSelect: () => void exportAll(),
                 },
               ]}
             />
@@ -847,10 +912,7 @@ export function TimeEntriesPage() {
             pageSize={pageSize}
             total={total}
             onPageChange={setPage}
-            onPageSizeChange={(size) => {
-              setPageSize(size);
-              setPage(1);
-            }}
+            onPageSizeChange={(size) => setUrl({ size: String(size), page: "1" })}
           />
         </>
       )}
@@ -1063,15 +1125,9 @@ export function TimeEntriesPage() {
                   id: "wo",
                   label: "View Work Order",
                   onSelect: () => {
-                    if (!rowMenu.workOrderCode && !rowMenu.workOrderShort) {
-                      toastApiError(
-                        new Error("No work order linked to this entry"),
-                      );
-                      return;
-                    }
-                    toastSuccess(
-                      `Work order ${rowMenu.workOrderShort ?? rowMenu.workOrderCode}`,
-                    );
+                    if (rowMenu.workOrderId)
+                      router.push(`/operations/work-orders/${rowMenu.workOrderId}`);
+                    else toastApiError(new Error("No work order matches this entry's WO field"));
                   },
                 },
                 {
@@ -1136,7 +1192,7 @@ export function TimeEntriesPage() {
                       {p.lat.toFixed(5)}, {p.lng.toFixed(5)}
                     </p>
                     <p className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]">
-                      {p.at}
+                      {formatYardDateTime(p.at)}
                     </p>
                   </li>
                 ))}

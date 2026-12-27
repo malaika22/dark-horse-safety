@@ -22,6 +22,8 @@ import {
   OffboardingChecklistModal,
   TerminationConfirmModal,
 } from "@/features/hr/employee-offboarding-modals";
+import { neighborListParams } from "@/features/hr/employee-detail-page";
+import { useSession } from "@/features/app-shell/session-context";
 
 function LightningIcon() {
   return (
@@ -74,6 +76,52 @@ function TextInput({
   );
 }
 
+/**
+ * A restricted field (personal phone, address, birth date, pay, card): never prefilled. Admins see the masked value
+ * on file and type a new one to replace it; everyone else sees the masked value only, and nothing is sent.
+ */
+function RestrictedInput({
+  label,
+  masked,
+  value,
+  onChange,
+  canEdit,
+  type = "text",
+  placeholder,
+  className,
+}: {
+  label: string;
+  masked: string | null | undefined;
+  value: string;
+  onChange: (v: string) => void;
+  canEdit: boolean;
+  type?: string;
+  placeholder?: string;
+  className?: string;
+}) {
+  const onFile = masked || "—";
+  if (!canEdit)
+    return (
+      <TextInput
+        label={`${label} (Admin only)`}
+        value={onFile}
+        onChange={() => undefined}
+        disabled
+        className={className}
+      />
+    );
+  return (
+    <TextInput
+      label={type === "date" ? `${label} · on file ${onFile}` : label}
+      type={type}
+      value={value}
+      onChange={onChange}
+      placeholder={masked ? `${masked} · type to replace` : placeholder}
+      className={className}
+    />
+  );
+}
+
 function SelectInput({
   label,
   value,
@@ -98,6 +146,9 @@ function SelectInput({
         className="h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
       >
         {placeholder ? <option value="">{placeholder}</option> : null}
+        {value && !options.some((o) => o.value === value) ? (
+          <option value={value}>{value.replaceAll("_", " ")}</option>
+        ) : null}
         {options.map((o) => (
           <option key={o.value || o.label} value={o.value}>
             {o.label}
@@ -272,20 +323,22 @@ function fromDetail(d: HrEmployeeDetail): FormState {
   return {
     firstName: d.firstName ?? "",
     lastName: d.lastName ?? "",
-    displayName: d.displayName ?? d.name ?? "",
+    // As stored (never upper-cased): for payroll people it is the payroll name.
+    displayName: d.displayName ?? "",
     email: d.email ?? "",
-    phone: d.phone ?? "",
-    homeAddress: d.homeAddress ?? "",
+    // Restricted fields start empty: the API only gives masked values, shown as placeholders.
+    phone: "",
+    homeAddress: "",
     emergencyContactName: d.emergencyContactName ?? "",
-    emergencyContactPhone: d.emergencyContactPhone ?? "",
-    dateOfBirth: d.dateOfBirth ?? "",
+    emergencyContactPhone: "",
+    dateOfBirth: "",
     jobTitle: d.jobTitle ?? "",
-    roleTitle: d.roleTitle ?? "TECHNICIAN",
+    roleTitle: d.roleTitle ?? "",
     crew: d.crew ?? "",
     supervisorId: d.supervisor?.id ?? "",
     hireDate: d.hireDate ?? "",
     employmentType: d.employmentType ?? "FULL-TIME",
-    payRate: d.payRate != null ? String(d.payRate) : "",
+    payRate: "",
     payType: d.payType ?? "HOURLY",
     overtimeEligible: d.overtimeEligible ?? true,
     adpEmployeeId: d.adpEmployeeId ?? "",
@@ -297,7 +350,7 @@ function fromDetail(d: HrEmployeeDetail): FormState {
     supervisorEffectiveDate: "",
     newPayRate: "",
     payRateEffectiveDate: "",
-    certificationHeld: d.certificationHeld ?? "H2S AWARENESS",
+    certificationHeld: d.certificationHeld ?? "",
     certIssueDate: d.certIssueDate ?? "",
     certExpiryDate: d.certExpiryDate ?? "",
     certIssuingBody: d.certIssuingBody ?? "",
@@ -306,9 +359,9 @@ function fromDetail(d: HrEmployeeDetail): FormState {
     assignedTruck: d.assignedTruck ?? "",
     assignedEquipment: d.assignedEquipment ?? [],
     companyCreditCard: d.companyCreditCard ?? false,
-    cardLast4: d.cardLast4 ?? "",
+    cardLast4: "",
     ppeIssued: d.ppeIssued ?? [],
-    roleTemplate: d.roleTemplate ?? "FIELD TECHNICIAN",
+    roleTemplate: d.roleTemplate ?? "",
     moduleOverrides: d.moduleOverrides ?? "",
     mobileAppAccess: d.mobileAppAccess ?? true,
     sendInvite: d.sendInvite ?? true,
@@ -317,6 +370,67 @@ function fromDetail(d: HrEmployeeDetail): FormState {
     ssePeriodDays: String(d.ssePeriodDays ?? 90),
     sseEvaluationSchedule: d.sseEvaluationSchedule ?? "WEEKLY",
   };
+}
+
+/** The update body the form stands for. Restricted fields count only when typed (they start empty). */
+export function toPayload(form: FormState) {
+  const status = form.status;
+  return {
+    firstName: form.firstName.trim(),
+    lastName: form.lastName.trim(),
+    displayName: form.displayName.trim() || null,
+    email: form.email.trim() || null,
+    phone: form.phone.trim() || undefined,
+    homeAddress: form.homeAddress.trim() || undefined,
+    emergencyContactName: form.emergencyContactName.trim() || null,
+    emergencyContactPhone: form.emergencyContactPhone.trim() || undefined,
+    dateOfBirth: form.dateOfBirth || undefined,
+    jobTitle: form.jobTitle.trim() || null,
+    roleTitle: form.roleTitle.trim(),
+    crew: form.crew || null,
+    supervisorId: form.newSupervisorId || form.supervisorId || null,
+    hireDate: form.hireDate || null,
+    employmentType: form.employmentType,
+    payType: form.payType,
+    payRate: form.newPayRate.trim() || form.payRate.trim() || undefined,
+    payRateEffectiveDate: form.payRateEffectiveDate || undefined,
+    overtimeEligible: form.overtimeEligible,
+    adpEmployeeId: form.adpEmployeeId.trim() || null,
+    defaultTimeCategory: form.defaultTimeCategory,
+    status,
+    onLeave: status === "OFFLINE" || form.statusChangeReason === "MEDICAL LEAVE",
+    statusChangeReason: form.statusChangeReason || null,
+    statusEffectiveDate: form.statusEffectiveDate || null,
+    supervisorEffectiveDate: form.supervisorEffectiveDate || null,
+    certificationHeld: form.certificationHeld || null,
+    certIssueDate: form.certIssueDate || null,
+    certExpiryDate: form.certExpiryDate || null,
+    certIssuingBody: form.certIssuingBody.trim() || null,
+    certReminderLeadDays: Number(form.certReminderLeadDays) || 30,
+    assignedTruck: form.assignedTruck || null,
+    assignedEquipment: form.assignedEquipment,
+    ppeIssued: form.ppeIssued,
+    companyCreditCard: form.companyCreditCard,
+    cardLast4: form.cardLast4.trim() || undefined,
+    roleTemplate: form.roleTemplate || null,
+    moduleOverrides: form.moduleOverrides.trim() || null,
+    mobileAppAccess: form.mobileAppAccess,
+    sendInvite: form.sendInvite,
+    sseEnabled: form.sseEnabled,
+    sseMentorId: form.sseMentorId || null,
+    ssePeriodDays: Number(form.ssePeriodDays) || 90,
+    sseEvaluationSchedule: form.sseEvaluationSchedule || null,
+  };
+}
+
+/** The keys of `next` whose value differs from `initial` (arrays compared by value); undefined values are left out. */
+export function changedFields<T extends Record<string, unknown>>(initial: T, next: T): Partial<T> {
+  const out: Partial<T> = {};
+  for (const key of Object.keys(next) as Array<keyof T>) {
+    if (next[key] === undefined) continue;
+    if (JSON.stringify(next[key]) !== JSON.stringify(initial[key])) out[key] = next[key];
+  }
+  return out;
 }
 
 function statusBadgeVariant(status: string) {
@@ -332,6 +446,11 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
   const [error, setError] = React.useState<string | null>(null);
   const [detail, setDetail] = React.useState<HrEmployeeDetail | null>(null);
   const [form, setForm] = React.useState<FormState | null>(null);
+  // The form as loaded: save sends only the fields that differ from it.
+  const [initialForm, setInitialForm] = React.useState<FormState | null>(null);
+  const { user } = useSession();
+  // The session role is lower case ("admin"). Restricted fields are admin-only (the API enforces it too).
+  const isAdmin = user?.role?.toUpperCase() === "ADMIN";
   const [options, setOptions] =
     React.useState<HrEmployeeFilterOptions | null>(null);
   const [neighborIds, setNeighborIds] = React.useState<string[]>([]);
@@ -345,11 +464,12 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
     try {
       const [one, list, opts] = await Promise.all([
         hrApi.getEmployee(employeeId),
-        hrApi.listEmployees({ pageSize: 100, sort: "name", direction: "asc" }),
+        hrApi.listEmployees(neighborListParams()),
         hrApi.employeeFilterOptions(),
       ]);
       setDetail(one.data);
       setForm(fromDetail(one.data));
+      setInitialForm(fromDetail(one.data));
       setNeighborIds(list.data.items.map((i) => i.id));
       setOptions(opts.data);
     } catch (err) {
@@ -383,60 +503,19 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
   }
 
   async function save() {
-    if (!form) return;
+    if (!form || !initialForm) return;
+    // Only what the user changed is sent: nothing made up, and the payroll name is never rewritten.
+    const body = changedFields(toPayload(initialForm), toPayload(form));
+    if (!Object.keys(body).length) {
+      router.push(`/hr/employees/${employeeId}`);
+      return;
+    }
     setBusy(true);
     try {
-      const payRateToSave = form.newPayRate.trim() || form.payRate;
-      const supervisorToSave = form.newSupervisorId || form.supervisorId;
-      const statusToSave = form.status;
-      const res = await hrApi.updateEmployee(employeeId, {
-        firstName: form.firstName.trim(),
-        lastName: form.lastName.trim(),
-        displayName: form.displayName.trim() || null,
-        email: form.email.trim() || null,
-        phone: form.phone.trim() || null,
-        homeAddress: form.homeAddress.trim() || null,
-        emergencyContactName: form.emergencyContactName.trim() || null,
-        emergencyContactPhone: form.emergencyContactPhone.trim() || null,
-        dateOfBirth: form.dateOfBirth || null,
-        jobTitle: form.jobTitle.trim() || null,
-        roleTitle: form.roleTitle.trim(),
-        crew: form.crew || null,
-        supervisorId: supervisorToSave || null,
-        hireDate: form.hireDate || null,
-        employmentType: form.employmentType,
-        payType: form.payType,
-        payRate: payRateToSave || null,
-        payRateEffectiveDate: form.payRateEffectiveDate || undefined,
-        overtimeEligible: form.overtimeEligible,
-        adpEmployeeId: form.adpEmployeeId.trim() || null,
-        defaultTimeCategory: form.defaultTimeCategory,
-        status: statusToSave,
-        onLeave: statusToSave === "OFFLINE" || form.statusChangeReason === "MEDICAL LEAVE",
-        statusChangeReason: form.statusChangeReason || null,
-        statusEffectiveDate: form.statusEffectiveDate || null,
-        supervisorEffectiveDate: form.supervisorEffectiveDate || null,
-        certificationHeld: form.certificationHeld || null,
-        certIssueDate: form.certIssueDate || null,
-        certExpiryDate: form.certExpiryDate || null,
-        certIssuingBody: form.certIssuingBody.trim() || null,
-        certReminderLeadDays: Number(form.certReminderLeadDays) || 30,
-        assignedTruck: form.assignedTruck || null,
-        assignedEquipment: form.assignedEquipment,
-        ppeIssued: form.ppeIssued,
-        companyCreditCard: form.companyCreditCard,
-        cardLast4: form.cardLast4.trim() || null,
-        roleTemplate: form.roleTemplate || null,
-        moduleOverrides: form.moduleOverrides.trim() || null,
-        mobileAppAccess: form.mobileAppAccess,
-        sendInvite: form.sendInvite,
-        sseEnabled: form.sseEnabled,
-        sseMentorId: form.sseMentorId || null,
-        ssePeriodDays: Number(form.ssePeriodDays) || 90,
-        sseEvaluationSchedule: form.sseEvaluationSchedule || null,
-      });
+      const res = await hrApi.updateEmployee(employeeId, body);
       setDetail(res.data);
       setForm(fromDetail(res.data));
+      setInitialForm(fromDetail(res.data));
       toastSuccess("Profile saved");
       router.push(`/hr/employees/${employeeId}`);
     } catch (err) {
@@ -467,11 +546,11 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
                     {detail.name}
                   </h1>
                   <DashboardBadge variant={statusBadgeVariant(detail.status)}>
-                    {detail.status.replace("_", " ")}
+                    {detail.status.replaceAll("_", " ")}
                   </DashboardBadge>
                 </div>
                 <p className="mt-1 truncate font-sans text-[12px] uppercase text-[#71717B]">
-                  {[detail.roleTitle, detail.email, detail.phone]
+                  {[detail.roleTitle, detail.email]
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
@@ -513,10 +592,12 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
                   value={form.lastName}
                   onChange={(v) => set("lastName", v)}
                 />
+                {/* A payroll person's name is the join key to their pay checks: read only here. */}
                 <TextInput
-                  label="Preferred Name"
+                  label={detail.code.startsWith("EMP-") ? "Preferred Name" : "Payroll Name"}
                   value={form.displayName}
                   onChange={(v) => set("displayName", v)}
+                  disabled={!detail.code.startsWith("EMP-")}
                 />
               </div>
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -525,15 +606,19 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
                   value={form.email}
                   onChange={(v) => set("email", v)}
                 />
-                <TextInput
+                <RestrictedInput
                   label="Mobile"
+                  masked={detail.phone}
+                  canEdit={isAdmin}
                   value={form.phone}
                   onChange={(v) => set("phone", v)}
                 />
               </div>
               <div className="mt-4">
-                <TextInput
+                <RestrictedInput
                   label="Home Address"
+                  masked={detail.homeAddress}
+                  canEdit={isAdmin}
                   value={form.homeAddress}
                   onChange={(v) => set("homeAddress", v)}
                 />
@@ -545,15 +630,19 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
                   onChange={(v) => set("emergencyContactName", v)}
                   placeholder="Full name"
                 />
-                <TextInput
+                <RestrictedInput
                   label="Emergency Contact Phone"
+                  masked={detail.emergencyContactPhone}
+                  canEdit={isAdmin}
                   value={form.emergencyContactPhone}
                   onChange={(v) => set("emergencyContactPhone", v)}
                   placeholder="(000) 000-0000"
                 />
-                <TextInput
+                <RestrictedInput
                   label="Date of Birth"
                   type="date"
+                  masked={detail.dateOfBirth}
+                  canEdit={isAdmin}
                   value={form.dateOfBirth}
                   onChange={(v) => set("dateOfBirth", v)}
                 />
@@ -577,7 +666,8 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
                   label="Role"
                   value={form.roleTitle}
                   onChange={(v) => set("roleTitle", v)}
-                  options={(wizard?.roles ?? [form.roleTitle]).map((r) => ({
+                  placeholder="Not set"
+                  options={(wizard?.roles ?? []).map((r) => ({
                     value: r,
                     label: r,
                   }))}
@@ -617,8 +707,10 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
                     (t) => ({ value: t, label: t }),
                   )}
                 />
-                <TextInput
+                <RestrictedInput
                   label="Pay Rate"
+                  masked={detail.payRate}
+                  canEdit={isAdmin}
                   value={form.payRate}
                   onChange={(v) => set("payRate", v)}
                   placeholder="$00.00 / HR"
@@ -703,8 +795,10 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
                 />
               </div>
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                <TextInput
+                <RestrictedInput
                   label="New Rate"
+                  masked={null}
+                  canEdit={isAdmin}
                   value={form.newPayRate}
                   onChange={(v) => set("newPayRate", v)}
                   placeholder="$00.00 / HR"
@@ -753,9 +847,11 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
                   label="Certification"
                   value={form.certificationHeld}
                   onChange={(v) => set("certificationHeld", v)}
-                  options={(
-                    wizard?.certificationTypes ?? ["H2S AWARENESS"]
-                  ).map((c) => ({ value: c, label: c }))}
+                  placeholder="Not set"
+                  options={(wizard?.certificationTypes ?? []).map((c) => ({
+                    value: c,
+                    label: c,
+                  }))}
                 />
                 <TextInput
                   label="Issue Date"
@@ -831,12 +927,13 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
                     checked={form.companyCreditCard}
                     onChange={(v) => set("companyCreditCard", v)}
                   />
-                  <TextInput
+                  <RestrictedInput
                     label="Card Last 4"
+                    masked={detail.cardLast4}
+                    canEdit={isAdmin}
                     value={form.cardLast4}
                     onChange={(v) => set("cardLast4", v)}
                     placeholder="XXXX"
-                    disabled={!form.companyCreditCard}
                   />
                 </div>
                 <TagMultiSelect
@@ -854,9 +951,11 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
                   label="Role Template"
                   value={form.roleTemplate}
                   onChange={(v) => set("roleTemplate", v)}
-                  options={(
-                    wizard?.roleTemplates ?? ["FIELD TECHNICIAN"]
-                  ).map((t) => ({ value: t, label: t }))}
+                  placeholder="Not set"
+                  options={(wizard?.roleTemplates ?? []).map((t) => ({
+                    value: t,
+                    label: t,
+                  }))}
                 />
                 <TextInput
                   label="Per-Module Overrides"

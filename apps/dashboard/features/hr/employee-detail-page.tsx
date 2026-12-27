@@ -32,6 +32,21 @@ import {
   OffboardingChecklistModal,
   TerminationConfirmModal,
 } from "@/features/hr/employee-offboarding-modals";
+import { employeeListParams } from "@/features/hr/employees-page";
+import { listBackHref } from "@/lib/use-url-search";
+import { formatYardDate } from "@/lib/yard-time";
+
+/** Date-only values ("2026-10-09") are yard days: "Oct 9, 2026", or "—". */
+function dayLabel(ymd?: string | null) {
+  return ymd && /^\d{4}-\d{2}-\d{2}/.test(ymd) ? formatYardDate(`${ymd.slice(0, 10)}T00:00:00.000Z`) : ymd || "—";
+}
+
+/** The list the user came from (its filters and sort), for Previous / Next: up to 200 rows. */
+export function neighborListParams() {
+  const back = listBackHref("/hr/employees");
+  const search = back.includes("?") ? back.slice(back.indexOf("?")) : "";
+  return { ...employeeListParams(search), page: 1, pageSize: 200 };
+}
 
 function LightningIcon() {
   return (
@@ -348,21 +363,6 @@ function EmptyBlock({ label }: { label: string }) {
   );
 }
 
-function formatDateLabel(iso: string) {
-  const d = new Date(`${iso.slice(0, 10)}T12:00:00`);
-  if (Number.isNaN(d.getTime())) return iso.toUpperCase();
-  return d
-    .toLocaleDateString("en-US", { month: "short", day: "numeric" })
-    .toUpperCase();
-}
-
-function formatExpiryLabel(iso: string) {
-  const d = new Date(`${iso.slice(0, 10)}T12:00:00`);
-  if (Number.isNaN(d.getTime())) return iso.toUpperCase();
-  return d
-    .toLocaleDateString("en-US", { month: "short", year: "numeric" })
-    .toUpperCase();
-}
 
 function relativeWhen(when: string) {
   const raw = when.trim();
@@ -418,7 +418,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
       try {
         const [one, list, checks, sse, spend] = await Promise.all([
           hrApi.getEmployee(employeeId),
-          hrApi.listEmployees({ pageSize: 100, sort: "name", direction: "asc" }),
+          hrApi.listEmployees(neighborListParams()),
           // Pay checks are extra; the profile still loads if they fail.
           hrApi.employeePayChecks(employeeId).catch((err: unknown) => ({
             data: [] as HrPayCheck[],
@@ -548,6 +548,10 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
   const paid = d?.leave?.paid;
   const paidLabel = (h: number) =>
     paid ? ` · ${h}H paid ${paid.from?.slice(0, 4) ?? ""}–${paid.to?.slice(0, 4) ?? ""}` : "";
+  const totals = d?.totals;
+  // "50 Requests · Latest 10" when the list holds only the newest rows.
+  const countMeta = (total: number | undefined, shown: number, noun: string) =>
+    `${total ?? shown} ${noun}${(total ?? shown) > shown ? ` · Latest ${shown}` : ""}`;
   const cycleTotals = d?.cycleTotals ?? EMPTY_CYCLE;
   const timeEntries = d?.timeEntries ?? [];
   const trainingCerts = d?.trainingCerts ?? [];
@@ -685,19 +689,19 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                 <DashboardStatCell
                   title="PTO Balance"
                   value={balanceLabel(leave.pto.balance, leave.pto.annual)}
-                  meta={`${leave.pto.used}D off this year · ${leave.pto.scheduled}D scheduled${paidLabel(paid?.pto ?? 0)}`}
+                  meta={`${leave.pto.used}D off this yr · ${leave.pto.scheduled}D sched.${paidLabel(paid?.pto ?? 0)}`}
                   icon="document"
                 />
                 <DashboardStatCell
                   title="Sick Balance"
                   value={balanceLabel(leave.sick.balance, leave.sick.annual)}
-                  meta={`${leave.sick.used}D off this year${paidLabel(paid?.sick ?? 0)}`}
+                  meta={`${leave.sick.used}D off this yr${paidLabel(paid?.sick ?? 0)}`}
                   icon="time"
                 />
                 <DashboardStatCell
                   title="Holiday"
                   value={balanceLabel(leave.holiday.balance, leave.holiday.observed)}
-                  meta={`${leave.holiday.taken}D off this year${paidLabel(paid?.holiday ?? 0)}`}
+                  meta={`${leave.holiday.taken}D off this yr${paidLabel(paid?.holiday ?? 0)}`}
                   icon="lightning"
                 />
               </DashboardStatRow>
@@ -714,6 +718,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                       label="Display"
                       value={dash(d.displayName || d.name)}
                     />
+                    {/* Restricted: masked for everyone; admins reveal them on the restricted panel. */}
                     <Field label="Phone" value={dash(d.phone)} />
                     <Field label="Email" value={dash(d.email)} />
                     <Field label="Home Address" value={dash(d.homeAddress)} />
@@ -734,15 +739,10 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                       value={d.supervisor?.name || "—"}
                       options={[d.supervisor?.name || "—"]}
                     />
+                    <Field label="Hire Date" value={dayLabel(d.hireDate)} />
                     <Field
-                      label="Hire Date"
-                      type="date"
-                      value={d.hireDate ?? ""}
-                    />
-                    <SelectField
                       label="Employment Status"
-                      value={d.status ?? "ACTIVE"}
-                      options={["ACTIVE", "NEED_REVIEW", "OFFLINE"]}
+                      value={d.status.replaceAll("_", " ")}
                     />
                     <SelectField
                       label="Employment Type"
@@ -764,6 +764,10 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                       label="Direct Reports"
                       value={String(d.directReportsCount ?? 0)}
                     />
+                    {/* The client's payroll profile: first / last paycheck are a proxy, not hire / termination dates. */}
+                    <Field label="Department (Payroll)" value={dash(d.payrollProfile?.department)} />
+                    <Field label="First Paycheck" value={dayLabel(d.payrollProfile?.firstPaycheck)} />
+                    <Field label="Last Paycheck" value={dayLabel(d.payrollProfile?.lastPaycheck)} />
                   </div>
                 </SectionPanel>
 
@@ -796,11 +800,20 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                 <SectionPanel
                   icon={<LightningIcon />}
                   title="Time"
-                  meta={`${timeEntries.length} Entries This Cycle`}
+                  meta={countMeta(totals?.timeEntries, timeEntries.length, "Entries")}
                 >
                   {timeEntries.length === 0 ? (
                     <EmptyBlock label="No time entries yet." />
                   ) : (
+                    <>
+                    <div className="flex justify-end pb-2" data-print-hide>
+                      <Link
+                        href={`/hr/time-entries?q=${encodeURIComponent(d.code)}`}
+                        className="font-sans text-[12px] uppercase text-[#60A5FA] hover:underline"
+                      >
+                        View all time entries →
+                      </Link>
+                    </div>
                     <ul className="divide-y divide-[#18181B]">
                       {timeEntries.map((te) => (
                         <li
@@ -808,7 +821,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                           className="flex items-center gap-3 py-3 first:pt-1 last:pb-1"
                         >
                           <span className="min-w-0 flex-1 truncate font-sans text-[13px] uppercase text-[#C8C8C8]">
-                            {formatDateLabel(te.date)} — {te.client}
+                            {dayLabel(te.date)} — {te.client}
                           </span>
                           <span className="shrink-0 font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
                             {Number(te.hours).toFixed(1)}H
@@ -817,6 +830,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                         </li>
                       ))}
                     </ul>
+                    </>
                   )}
                 </SectionPanel>
 
@@ -833,7 +847,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                     <>
                     <div className="flex justify-end pb-2">
                       <DashboardToolbarButton disabled={payBusy} onClick={() => void togglePayReveal()}>
-                        {payRevealed ? "Hide Pay Rate & Payment" : "Reveal Pay Rate & Payment"}
+                        {payRevealed ? "Hide Pay" : "Reveal Pay, Rate & Payment"}
                       </DashboardToolbarButton>
                     </div>
                     <ul className="divide-y divide-[#18181B]">
@@ -843,13 +857,13 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                           className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3 first:pt-1 last:pb-1"
                         >
                           <span className="min-w-0 flex-1 truncate font-sans text-[13px] uppercase text-[#C8C8C8]">
-                            {formatDateLabel(pc.checkDate)}, {pc.checkDate.slice(0, 4)}
+                            {dayLabel(pc.checkDate)}
                           </span>
                           <span className="shrink-0 font-sans text-[12px] uppercase tabular-nums text-[#71717B]">
                             RT {pc.regularHours.toFixed(1)}H · OT {pc.overtimeHours.toFixed(1)}H · PTO {pc.ptoHours.toFixed(1)}H
                           </span>
                           <span className="w-24 shrink-0 text-right font-sans text-[13px] tabular-nums text-[#E4E4E7]">
-                            {pc.gross.toLocaleString("en-US", { style: "currency", currency: "USD" })}
+                            {pc.gross == null ? "••••••" : pc.gross.toLocaleString("en-US", { style: "currency", currency: "USD" })}
                           </span>
                           {pc.payRates || pc.payment ? (
                             <span className="basis-full font-sans text-[12px] uppercase text-[#71717B]">
@@ -866,7 +880,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                 <SectionPanel
                   icon={<LightningIcon />}
                   title="Time Off"
-                  meta={`${d.timeOff?.length ?? 0} Requests`}
+                  meta={countMeta(totals?.timeOff, d.timeOff?.length ?? 0, "Requests")}
                 >
                   {!d.timeOff?.length ? (
                     <EmptyBlock label="No time off requests submitted." />
@@ -875,7 +889,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                       {d.timeOff.map((t) => (
                         <li key={t.id} className="flex items-center gap-3 py-3 first:pt-1 last:pb-1">
                           <span className="min-w-0 flex-1 truncate font-sans text-[13px] uppercase text-[#C8C8C8]">
-                            {t.type.replaceAll("_", " ")} · {t.startLabel}{t.endLabel && t.endLabel !== t.startLabel ? ` – ${t.endLabel}` : ""} · {t.dayCount} {t.dayCount === 1 ? "day" : "days"}
+                            {t.type.replaceAll("_", " ")} · {dayLabel(t.startLabel)}{t.endLabel && t.endLabel !== t.startLabel ? ` – ${dayLabel(t.endLabel)}` : ""} · {t.dayCount} {t.dayCount === 1 ? "day" : "days"}
                           </span>
                           <StatusPill status={t.status} />
                         </li>
@@ -887,7 +901,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                 <SectionPanel
                   icon={<LightningIcon />}
                   title="Training & Certs"
-                  meta={`${trainingCerts.length} Items`}
+                  meta={countMeta(totals?.trainingCerts, trainingCerts.length, "Items")}
                 >
                   {trainingCerts.length === 0 ? (
                     <EmptyBlock label="No training records yet." />
@@ -901,7 +915,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                           <span className="min-w-0 flex-1 truncate font-sans text-[13px] uppercase text-[#C8C8C8]">
                             {tr.name}
                             {tr.expiresAt
-                              ? ` · Expires ${formatExpiryLabel(tr.expiresAt)}`
+                              ? ` · Expires ${dayLabel(tr.expiresAt)}`
                               : ""}
                           </span>
                           <StatusPill status={tr.status} />
@@ -914,7 +928,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                 <SectionPanel
                   icon={<LightningIcon />}
                   title="SSE"
-                  meta={`${sseForms.length} Rating Forms`}
+                  meta={countMeta(sseForms.length, Math.min(10, sseForms.length), "Rating Forms")}
                 >
                   {sseForms.length === 0 ? (
                     <EmptyBlock label="No SSE rating forms on file." />
@@ -923,7 +937,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                       {sseForms.slice(0, 10).map((f) => (
                         <li key={f.id} className="flex items-center gap-3 py-3 first:pt-1 last:pb-1">
                           <span className="min-w-0 flex-1 truncate font-sans text-[13px] uppercase text-[#C8C8C8]">
-                            {f.date} · {f.role === "SSE" ? `SSE · mentor ${f.with}` : `Mentor to ${f.with}`}
+                            {dayLabel(f.date)} · {f.role === "SSE" ? `SSE · mentor ${f.with}` : `Mentor to ${f.with}`}
                           </span>
                           <span className="shrink-0 font-sans text-[12px] uppercase text-[#71717B]">
                             {f.submitter ? `By ${f.submitter.toLowerCase()}` : ""}{f.rating != null ? ` · overall ${f.rating}` : ""}
@@ -937,7 +951,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                 <SectionPanel
                   icon={<LightningIcon />}
                   title="Time Corrections"
-                  meta={`${d?.timeCorrections?.length ?? 0} Imported Forms`}
+                  meta={countMeta(totals?.timeCorrections, Math.min(10, d?.timeCorrections?.length ?? 0), "Imported Forms")}
                 >
                   {!d?.timeCorrections?.length ? (
                     <EmptyBlock label="No imported time corrections." />
@@ -946,7 +960,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                       {d.timeCorrections.slice(0, 10).map((c) => (
                         <li key={`${c.submission}|${c.date}`} className="flex items-center gap-3 py-3 first:pt-1 last:pb-1">
                           <span className="min-w-0 flex-1 truncate font-sans text-[13px] uppercase text-[#C8C8C8]">
-                            {c.date ?? "—"} · {c.clockIn ?? "—"} – {c.clockOut ?? "—"}{c.reason ? ` · ${c.reason}` : ""}
+                            {dayLabel(c.date)} · {c.clockIn ?? "—"} – {c.clockOut ?? "—"}{c.reason ? ` · ${c.reason}` : ""}
                           </span>
                           <span className="shrink-0 font-sans text-[12px] uppercase text-[#71717B]" title={c.unmatched ?? undefined}>
                             {c.submission}
@@ -1013,7 +1027,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                         {expenses.items.map((x) => (
                           <li key={x.id} className="flex items-center gap-3 py-3 first:pt-1 last:pb-1">
                             <span className="min-w-0 flex-1 truncate font-sans text-[13px] uppercase text-[#C8C8C8]">
-                              {x.expenseDate} · {x.merchant}
+                              {dayLabel(x.expenseDate)} · {x.merchant}
                             </span>
                             <span className="shrink-0 font-sans text-[13px] tabular-nums text-[#E4E4E7]">
                               {x.amount.toLocaleString("en-US", { style: "currency", currency: "USD" })}
@@ -1099,9 +1113,9 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                     <ul className="divide-y divide-[#18181B]">
                       {trainingCerts.map((tr) => {
                         const subtitle =
-                          tr.subtitle ||
+                          tr.subtitle?.replace(/\d{4}-\d{2}-\d{2}/, (day) => dayLabel(day)) ||
                           (tr.expiresAt
-                            ? `Expires ${formatExpiryLabel(tr.expiresAt)}`
+                            ? `Expires ${dayLabel(tr.expiresAt)}`
                             : "—");
                         return (
                           <li

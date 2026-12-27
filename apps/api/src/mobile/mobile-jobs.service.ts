@@ -192,7 +192,9 @@ export class MobileJobsService {
         serviceDate: a.scheduledDate,
         locationLabel: a.workOrder.location?.name,
         status: 'PENDING' as const,
-        decisionNote: dto.notes,
+        // The technician's notes; a resubmission clears the reviewer's earlier decision note.
+        submissionNote: dto.notes ?? null,
+        decisionNote: null,
         salesTicketId: ticket?.id,
         salesTotal: ticket ? ticket.submittedValue : undefined,
         photos: signatureUrl ? [{ label: 'Signature', locked: true, url: signatureUrl }] : undefined,

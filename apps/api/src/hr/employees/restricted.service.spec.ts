@@ -8,6 +8,7 @@ import {
   EDITS_DATASET,
   keyIdOf,
   present,
+  profileEdits,
   RestrictedService,
 } from './restricted.service';
 
@@ -178,6 +179,38 @@ describe('restricted fields', () => {
     expect(back.fields.find((f) => f.key === 'ssn_last4')?.value).toBe(
       '•••• 9876',
     );
+  });
+
+  it('gives the profile pages masked values only, for app-typed and delivered data', async () => {
+    const rows = [
+      encrypt(key, 'employee_pii.directory', 'f|1', { personal_phone: '432-555-0199' }),
+      encrypt(key, EDITS_DATASET, 'PAY-0001', {
+        address: '1 Main St',
+        emergency_contact_phone: '432-555-0123',
+        card_last4: '4321',
+        pay_rate: '31.50',
+      }),
+    ];
+    const { prisma, audits } = fakePrisma('SUPERVISOR', rows);
+    const profile = await new RestrictedService(prisma as never).maskedProfile('e1');
+    expect(profile).toEqual({
+      phone: '•••• 0199',
+      homeAddress: '••••••',
+      dateOfBirth: null,
+      emergencyContactPhone: '•••• 0123',
+      cardLast4: '•••• 4321',
+      payRate: '••••••',
+    });
+    expect(JSON.stringify(profile)).not.toContain('Main');
+    expect(audits).toHaveLength(0);
+  });
+
+  it('maps profile inputs to edit keys, with null clearing an edit', () => {
+    expect(profileEdits({ phone: '1', payRate: null, email: 'x' } as never)).toEqual({
+      personal_phone: '1',
+      pay_rate: '',
+    });
+    expect(() => cleanEdits({ card_last4: '12345' })).toThrow(BadRequestException);
   });
 
   it('rejects unknown fields and anything but 4 digits for SSN', () => {

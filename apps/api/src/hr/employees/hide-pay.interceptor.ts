@@ -8,9 +8,19 @@ import { from, map, switchMap } from 'rxjs';
 import { isAdmin } from '../../auth/guards/admin.guard';
 import { PrismaService } from '../../prisma/prisma.service';
 
-const PAY_INPUTS = ['payRate', 'payRateEffectiveDate', 'newPayRate'];
+// Restricted inputs (pay rate, personal phone, address, birth date, emergency phone, card): admins only.
+const PAY_INPUTS = [
+  'payRate',
+  'payRateEffectiveDate',
+  'newPayRate',
+  'phone',
+  'homeAddress',
+  'dateOfBirth',
+  'emergencyContactPhone',
+  'cardLast4',
+];
 
-/** Pay data is for admins only: drop pay rate and its history from responses, and ignore pay rate edits, for anyone else. */
+/** Pay data is for admins only: drop pay rate and its history from responses, and ignore restricted edits, for anyone else. */
 export function hidePay(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(hidePay);
   if (!value || typeof value !== 'object') return value;

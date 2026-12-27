@@ -58,7 +58,8 @@ export type HrPayCheck = {
   regularHours: number;
   overtimeHours: number;
   ptoHours: number;
-  gross: number;
+  /** Pay amount: null until an admin reveals it. */
+  gross: number | null;
   /** ADP pay rates for this check; masked unless revealed. */
   payRates: string;
   /** Payment method for this check; masked unless revealed. */
@@ -71,10 +72,16 @@ export type HrEmployeeSseForm = { id: string; date: string; role: "SSE" | "MENTO
 export type HrEmployeeExpense = { id: string; code: string; expenseDate: string; merchant: string; category: string; amount: number; status: string };
 
 export type HrEmployeeDetail = HrEmployee & {
-  displayName: string;
+  /** As stored; for payroll people it is the payroll name (the join key to pay checks), never changed in the app. */
+  displayName: string | null;
   /** Other spellings used on job tickets (nicknames, first name only). */
   otherNames?: string[];
+  /** The client's payroll profile (supp_profile), or null when the person is not in it. */
+  payrollProfile?: { department: string | null; firstPaycheck: string | null; lastPaycheck: string | null; statusNote: string | null; periodNote: string | null } | null;
+  /** Real totals; the lists hold only the latest rows. */
+  totals?: { timeEntries: number; timeOff: number; trainingCerts: number; timeCorrections: number };
   email?: string | null;
+  /** Restricted fields (phone, homeAddress, dateOfBirth, emergencyContactPhone, cardLast4, payRate): masked values only. */
   phone?: string | null;
   homeAddress?: string | null;
   hireDate?: string | null;
@@ -89,7 +96,7 @@ export type HrEmployeeDetail = HrEmployee & {
   emergencyContactName?: string | null;
   emergencyContactPhone?: string | null;
   jobTitle?: string | null;
-  payRate?: number | null;
+  payRate?: string | null;
   overtimeEligible?: boolean;
   adpEmployeeId?: string | null;
   defaultTimeCategory?: string | null;
@@ -259,6 +266,8 @@ export type HrTimeEntry = {
   technician: { id: string; code: string; name: string };
   workOrderShort?: string | null;
   workOrderCode?: string | null;
+  /** The work order the typed WO code names, when it exists. */
+  workOrderId?: string | null;
   category: string;
   clockIn?: string | null;
   clockOut?: string | null;
@@ -272,7 +281,7 @@ export type HrTimeEntry = {
   status: string;
   locked: boolean;
   correctionRequested: boolean;
-  systemSuggestedHours?: number;
+  systemSuggestedHours?: number | null;
   correctionApplied?: boolean;
   correctionReason?: string | null;
   jobLocation?: string | null;
@@ -304,6 +313,10 @@ export type HrTimeEntry = {
   editHistory?: HrTimeEntryHistory[];
   notes?: Array<{ id: string; text: string; createdAt: string }>;
   gpsTrail?: Array<{ at: string; lat: number; lng: number }>;
+  /** The client's QA flags on the imported row. */
+  importFlags?: string[];
+  /** Set when this client row repeats another entry; it is not counted again. */
+  duplicateOfId?: string | null;
 };
 
 export type HrTimeEntryKpi = {
@@ -372,10 +385,11 @@ export type HrTimeEditRequestKpi = {
   pending: number;
   needsClarification: number;
   approvedCycle: number;
-  avgTurnaroundHours: number;
+  avgTurnaroundHours: number | null;
   rejectedCycle: number;
-  lockedCycle: boolean;
-  cycleLabel: string;
+  /** null when no pay cycle covers today. */
+  lockedCycle: boolean | null;
+  cycleLabel: string | null;
 };
 
 export type HrTimeOffRequest = {
@@ -391,7 +405,8 @@ export type HrTimeOffRequest = {
   dayCount: number;
   hoursRequested: number;
   balanceAfter?: number | null;
-  coverage: string;
+  /** null: no cover recorded on a request that is already over. */
+  coverage: "COVERED" | "NEEDED" | null;
   durationMode?: string;
   partialHours?: number | null;
   coveragePersonId?: string | null;
@@ -400,12 +415,20 @@ export type HrTimeOffRequest = {
   overrideRoles?: string[];
   requireOverrideReason?: boolean;
   notifySupervisor?: boolean;
-  attachments?: Array<{ name: string; size?: string }>;
+  attachments?: Array<{ name?: string; size?: string; kind?: string; url?: string }>;
   requestedAt: string;
   requestedLabel: string;
   reason?: string | null;
-  adminNote?: string | null;
-  crossesPayCycle: boolean;
+  /** From the client's files: the form fields below are what it said. */
+  imported: boolean;
+  submissionNumber: string | null;
+  returnDate: string | null;
+  partDayDetail: string | null;
+  formType: string | null;
+  formStatus: string | null;
+  formFlags: string[];
+  decisionNote: string | null;
+  decidedAt: string | null;
   onCallDates?: string[];
   assignedJobs?: Array<{ code: string; date: string; label?: string }>;
   createdAt: string;
@@ -416,12 +439,14 @@ export type HrTimeOffPreview = {
   dayCount: number;
   hoursRequested: number;
   durationMode: string;
-  balanceBefore: number;
-  balanceAfter: number;
+  /** null: not checked (leave type uses no balance, or none on file; see balanceNote). */
+  balanceBefore: number | null;
+  balanceAfter: number | null;
   shortfall: number;
   insufficient: boolean;
   balanceBeforeLabel: string;
   balanceAfterLabel: string;
+  balanceNote: string | null;
   insufficientMessage: string | null;
   coverageConflict: {
     message: string;
@@ -444,10 +469,12 @@ export type HrTimeOffReview = {
   conflictCount: number;
   coverageChecks: HrTimeOffCoverageCheck[];
   balance: {
-    current: number;
+    current: number | null;
     requested: number;
-    after: number;
-    status: "SUFFICIENT" | "INSUFFICIENT";
+    requestedDays: number;
+    after: number | null;
+    status: "SUFFICIENT" | "INSUFFICIENT" | "NOT_CHECKED";
+    note: string | null;
   };
 };
 
@@ -460,7 +487,7 @@ export type HrTimeOffCalendarEvent = {
   endDate: string;
   startLabel: string;
   endLabel: string;
-  coverage: string;
+  coverage: "COVERED" | "NEEDED" | null;
 };
 
 export type HrTimeOffCalendar = {
@@ -493,7 +520,10 @@ export type HrPayCycleRow = {
   lockTime: string;
   status: "CLOSED" | "OPEN" | "UPCOMING" | string;
   hours: number | null;
+  /** Shown only after an admin reveals pay; null when masked or not known. */
   amount: number | null;
+  /** "••••••" when masked, "—" when not known, null when `amount` is shown. */
+  amountLabel: string | null;
   isCurrent: boolean;
 };
 
@@ -507,6 +537,8 @@ export type HrPayCycleHoliday = {
 
 export type HrPayCycleOverview = {
   year: number;
+  years: number[];
+  payRevealed: boolean;
   cycleCount: number;
   headerSubtitle: string;
   cycles: HrPayCycleRow[];
@@ -575,10 +607,21 @@ export type HrPayrollReviewRow = {
   holidayHours: number;
   sickHours: number;
   vacationHours: number;
+  otherHours: number;
   totalHours: number;
-  gross: number;
+  /** Null when masked or not known; `grossLabel` is what to show. */
+  gross: number | null;
+  grossLabel: string;
   exceptions: HrPayrollException[];
   status: "READY" | "REVIEW" | "BLOCK" | string;
+};
+
+export type HrPayCycleOption = {
+  id: string;
+  code: string;
+  dateRange: string;
+  status: string;
+  locked: boolean;
 };
 
 export type HrPayrollReviewKpi = {
@@ -586,7 +629,12 @@ export type HrPayrollReviewKpi = {
   cycleCode: string;
   cycleLabel: string;
   dateRange: string;
+  cycleStatus: string;
+  locked: boolean;
   payrollApprovedAt: string | null;
+  payrollApprovedLabel: string | null;
+  payrollExportedLabel: string | null;
+  payRevealed: boolean;
   banner: string;
   regularTimeTotal: string;
   regularTimeMeta: string;
@@ -691,13 +739,18 @@ export type HrDashboardOverview = {
 
 export type HrCockpit = {
   syncedAt: string;
-  cycle: { number: number; count: number; day: number; totalDays: number; lockIn: string };
+  /** label: the cycle's own label; latestEntryDay: the last timesheet day, set when the cycle has no time entries. */
+  cycle: {
+    number: number; code: string | null; label: string | null; status: string | null;
+    day: number; totalDays: number; lockIn: string; latestEntryDay: string | null;
+  };
   kpis: {
     technicians: number; blockedAtGate: number; leaving: number;
     docsPct: number; docsSubmitted: number; docsRequired: number; docsUnit: string;
     decisions: number; queues: number; blocking: number;
   };
-  gross: {
+  /** Null for anyone but an admin (company pay data). */
+  gross: null | {
     total: number; hours: number; techs: number;
     /** Cycle shown; source PAY_CHECKS = the cycle had no timesheet rows, totals are its pay checks. */
     cycleCode: string | null; source: "TIME_ENTRIES" | "PAY_CHECKS";
@@ -710,20 +763,15 @@ export type HrCockpit = {
     gpsFlags: { count: number; explained: number; awaiting: number };
     onboarding: { count: number };
   };
-  bonus: { quarter: number; billingPct: number; docPct: number; deductionCount: number; deductionTotal: number; bbsCards?: number; bbsLatest?: string | null };
+  /** billingPct null: no worked hours to divide by. deductionTotal null for non-admins. */
+  bonus: { quarter: number; billingPct: number | null; docPct: number; deductionCount: number; deductionTotal: number | null; bbsCards?: number; bbsLatest?: string | null };
   certs: { expiring: Array<{ label: string; who: string; days: number }>; assignmentsDue: number; sseOpen: number };
   crew: Array<{ name: string; hours: number; docs: string; docsOk: boolean; bbs: number; certs: string; bonus: string }>;
   onCall: { weekends: Array<{ date: string; label: string; person: string | null }>; unassigned: string[]; weekendsLeft: number };
 };
 
 export const hrApi = {
-  dashboardOverview: () =>
-    api.get<ApiData<HrDashboardOverview>>("/hr/dashboard"),
   dashboardCockpit: () => api.get<ApiData<HrCockpit>>("/hr/dashboard/cockpit"),
-  dashboardSync: () =>
-    api.post<ApiData<{ syncedAt: string; lastSyncLabel: string }>>(
-      "/hr/dashboard/sync",
-    ),
 
   employeesKpi: () =>
     api.get<ApiData<HrEmployeeKpi>>("/hr/employees/kpi"),
@@ -824,10 +872,9 @@ export const hrApi = {
     ),
   getTimeEntry: (id: string) =>
     api.get<ApiData<HrTimeEntry>>(`/hr/time-entries/${id}`),
-  importGoCanvasTimesheets: () =>
-    api.post<ApiData<{ imported: number; message: string }>>(
-      "/hr/time-entries/import-gocanvas",
-      {},
+  exportTimeEntries: (params?: HrListParams) =>
+    api.get<ApiData<{ csv: string; filename: string; count: number }>>(
+      `/hr/time-entries/export${q(params)}`,
     ),
   approveAllCleanTimeEntries: () =>
     api.post<ApiData<{ updated: number; message: string }>>(
@@ -896,7 +943,7 @@ export const hrApi = {
     ),
   adminOverrideTimeEditRequest: (
     id: string,
-    body?: { adminNote?: string; overrideByName?: string },
+    body?: { adminNote?: string },
   ) =>
     api.post<ApiData<HrTimeEditRequest>>(
       `/hr/time-edit-requests/${id}/admin-override`,
@@ -917,7 +964,7 @@ export const hrApi = {
       `/hr/time-edit-requests/${id}/admin-note`,
       { adminNote },
     ),
-  addTimeEditNote: (text: string, requestId?: string) =>
+  addTimeEditNote: (text: string, requestId: string) =>
     api.post<ApiData<HrTimeEditRequest>>(`/hr/time-edit-requests/add-note`, {
       text,
       requestId,
@@ -984,9 +1031,9 @@ export const hrApi = {
       `/hr/time-off/export${q(params)}`,
     ),
 
-  payCycleSettings: (year?: number) =>
+  payCycleSettings: (year?: number, reveal?: boolean) =>
     api.get<ApiData<HrPayCycleOverview>>(
-      `/hr/pay-cycle${q(year ? { year } : undefined)}`,
+      `/hr/pay-cycle${q({ year, reveal: reveal ? 1 : undefined })}`,
     ),
   closePayCycle: (id: string) =>
     api.post<ApiData<{ id: string; status: string }>>(
@@ -995,10 +1042,6 @@ export const hrApi = {
   reopenPayCycle: (id: string) =>
     api.post<ApiData<{ id: string; status: string }>>(
       `/hr/pay-cycle/${id}/reopen`,
-    ),
-  resyncPayCycle: (id: string) =>
-    api.post<ApiData<{ id: string; hours: number; amount: number }>>(
-      `/hr/pay-cycle/${id}/resync`,
     ),
   updatePayCycleOvertime: (body: Partial<HrPayCycleOverview["overtime"]>) =>
     api.patch<ApiData<unknown>>(`/hr/pay-cycle/settings/overtime`, body),
@@ -1014,15 +1057,19 @@ export const hrApi = {
       `/hr/pay-cycle/holidays/${id}`,
       body,
     ),
+  addPayCycleHoliday: (body: { name: string; hoursCredited: number; observedOn: string }) =>
+    api.post<ApiData<HrPayCycleHoliday>>(`/hr/pay-cycle/holidays`, body),
   addPayCycleNote: (text: string) =>
     api.post<ApiData<{ notes: string | null }>>(`/hr/pay-cycle/notes`, {
       text,
     }),
 
-  payrollReviewKpi: (cycleId?: string) =>
+  payrollReviewKpi: (cycleId?: string, reveal?: boolean) =>
     api.get<ApiData<HrPayrollReviewKpi>>(
-      `/hr/payroll-review/kpi${q(cycleId ? { cycleId } : undefined)}`,
+      `/hr/payroll-review/kpi${q({ cycleId, reveal: reveal ? 1 : undefined })}`,
     ),
+  payrollCycles: () =>
+    api.get<ApiData<HrPayCycleOption[]>>(`/hr/payroll-review/cycles`),
   listPayrollReview: (params?: HrListParams) =>
     api.get<ApiList<HrPayrollReviewRow>>(
       `/hr/payroll-review${q(params)}`,
@@ -1070,11 +1117,12 @@ export const hrApi = {
       `/hr/payroll-review/resolve/gps/${id}`,
       { action },
     ),
-  payrollLockPreview: (cycleId?: string) =>
+  payrollLockPreview: (cycleId?: string, reveal?: boolean) =>
     api.get<
       ApiData<{
         cycleId: string;
         cycle: string;
+        locked: boolean;
         dateRange: string;
         employees: string;
         totalHours: string;
@@ -1087,7 +1135,7 @@ export const hrApi = {
         }>;
         warning: string;
       }>
-    >(`/hr/payroll-review/lock-preview${q(cycleId ? { cycleId } : undefined)}`),
+    >(`/hr/payroll-review/lock-preview${q({ cycleId, reveal: reveal ? 1 : undefined })}`),
   payrollLockCycle: (cycleId?: string) =>
     api.post<ApiData<{ id: string; status: string; message: string }>>(
       `/hr/payroll-review/lock${q(cycleId ? { cycleId } : undefined)}`,
@@ -1113,7 +1161,7 @@ export const hrApi = {
       `/hr/payroll-review/unlock-request${q(cycleId ? { cycleId } : undefined)}`,
       { reason },
     ),
-  offCycleKpi: () =>
+  offCycleKpi: (reveal?: boolean) =>
     api.get<
       ApiData<{
         entriesReopened: number;
@@ -1126,7 +1174,7 @@ export const hrApi = {
         /** Off-cycle check runs already paid in ADP (from the import) */
         pastRuns?: Array<{ code: string; checkDate: string; periodStart: string; periodEnd: string; checks: number; hours: number; status: string }>;
       }>
-    >(`/hr/payroll-review/off-cycle/kpi`),
+    >(`/hr/payroll-review/off-cycle/kpi${q({ reveal: reveal ? 1 : undefined })}`),
   listOffCycle: (params?: HrListParams) =>
     api.get<
       ApiList<{
@@ -1148,11 +1196,17 @@ export const hrApi = {
       ApiData<{ processed: number; runLabel: string; message: string }>
     >(`/hr/payroll-review/off-cycle/process`, {}),
 
-  adpExportKpi: (cycleId?: string) =>
+  adpExportKpi: (cycleId?: string, reveal?: boolean) =>
     api.get<
       ApiData<{
         cycleId: string;
         cycleCode: string;
+        dateRange: string;
+        cycleStatus: string;
+        /** The cycle's dates come from the client's rule, not their export (or the app made the cycle). */
+        derived: boolean;
+        exportedLabel: string | null;
+        payRevealed: boolean;
         ready: number;
         readyMeta: string;
         exported: number;
@@ -1164,7 +1218,7 @@ export const hrApi = {
         gross: string;
         grossMeta: string;
       }>
-    >(`/hr/payroll-export/kpi${q(cycleId ? { cycleId } : undefined)}`),
+    >(`/hr/payroll-export/kpi${q({ cycleId, reveal: reveal ? 1 : undefined })}`),
   listAdpExport: (params?: HrListParams) =>
     api.get<
       ApiList<{
@@ -1177,15 +1231,17 @@ export const hrApi = {
         rtHours: number;
         otHours: number;
         ptoHours: number;
+        otherHours: number;
         ptoDays: number;
-        gross: number;
+        gross: number | null;
+        grossLabel: string;
         adpCode: string | null;
-        batchCode: string;
         reviewerName: string;
         status: string;
+        errorReason: string | null;
       }>
     >(`/hr/payroll-export${q(params)}`),
-  adpExportConfirm: (cycleId?: string) =>
+  adpExportConfirm: (cycleId?: string, reveal?: boolean) =>
     api.get<
       ApiData<{
         cycleId: string;
@@ -1199,7 +1255,7 @@ export const hrApi = {
         cycleLocked: boolean;
         warning: string | null;
       }>
-    >(`/hr/payroll-export/confirm${q(cycleId ? { cycleId } : undefined)}`),
+    >(`/hr/payroll-export/confirm${q({ cycleId, reveal: reveal ? 1 : undefined })}`),
   adpExportNow: (cycleId?: string) =>
     api.post<
       ApiData<
@@ -1250,9 +1306,12 @@ export const hrApi = {
           pageSize: number;
           total: number;
         };
+        /** Supervisors set on employee records; filled only while no routes exist. */
+        fromRecords: HrSupervisorRecordGroup[];
         structureDrives: Array<{
           id: string;
           label: string;
+          href: string;
           description: string;
         }>;
       }>
@@ -1280,18 +1339,11 @@ export const hrApi = {
     api.get<ApiData<HrTrainingDashboard>>(`/hr/training/dashboard`),
   listTrainingRecords: (params?: HrListParams) =>
     api.get<ApiList<HrTrainingRecord>>(`/hr/training/records${q(params)}`),
+  /** Every record matching the list filters (kind, q, sort) as CSV. */
+  exportTrainingRecords: (params?: HrListParams) =>
+    api.get<ApiData<{ csv: string; filename: string }>>(`/hr/training/records/export${q(params)}`),
   listTrainingCourses: () =>
-    api.get<
-      ApiData<
-        Array<{
-          id: string;
-          name: string;
-          kind: string;
-          code?: string | null;
-          issuingBody?: string | null;
-        }>
-      >
-    >(`/hr/training/courses`),
+    api.get<ApiData<Array<{ id: string; name: string; kind: string }>>>(`/hr/training/courses`),
   createTrainingRecord: (body: {
     employeeId: string;
     courseId?: string;
@@ -1304,6 +1356,7 @@ export const hrApi = {
     cost?: string;
     certificateName?: string;
     certificateSize?: string;
+    certificateUrl?: string;
     reminderLead?: string;
     notes?: string;
     kind?: string;
@@ -1327,6 +1380,7 @@ export const hrApi = {
     issuingBody?: string;
     fileName?: string;
     fileSize?: string;
+    fileUrl?: string;
     renewalReminder?: boolean;
   }) => api.post<ApiData<{ id: string }>>(`/hr/training/certificates`, body),
   sseDashboard: () => api.get<ApiData<HrSseDashboard>>(`/hr/training/sse`),
@@ -1339,7 +1393,6 @@ export const hrApi = {
     api.get<
       ApiData<{
         technicians: Array<{ id: string; name: string }>;
-        certifications: string[];
       }>
     >(`/hr/on-call/pool`),
   getOnCallAssignment: (id: string) =>
@@ -1367,10 +1420,11 @@ export const hrApi = {
           date: string;
           dateLabel: string;
           name: string | null;
-          zone: string | null;
+          backupName: string | null;
           status: "OK" | "CONFLICT";
         }>;
-        summary: { generated: number; conflicts: number; label: string };
+        summary: { generated: number; conflicts: number; existing: number; label: string };
+        rules: { maxConsecutive: number | null; minGap: number; requireBackup: boolean };
       }>
     >(`/hr/on-call/generate/preview`, body),
   generateOnCall: (body: HrOnCallGenerateBody) =>
@@ -1378,8 +1432,8 @@ export const hrApi = {
       ApiData<{
         created: number;
         conflicts: number;
+        replaced: number;
         pattern: string;
-        notify: boolean;
       }>
     >(`/hr/on-call/generate`, body),
   publishOnCall: (params?: { year?: number; month?: number }) =>
@@ -1402,8 +1456,8 @@ export const hrApi = {
     },
   ) => api.post<ApiData<HrGpsFlagDetail>>(`/hr/gps-flags/${id}/decision`, body),
 
-  closeoutsOverview: () =>
-    api.get<ApiData<HrCloseoutsOverview>>(`/hr/closeouts`),
+  closeoutsOverview: (params?: { status?: "PENDING" | "HELD" | "RETURNED" }) =>
+    api.get<ApiData<HrCloseoutsOverview>>(`/hr/closeouts${q(params)}`),
   getCloseout: (id: string) =>
     api.get<ApiData<HrCloseoutDetail>>(`/hr/closeouts/${id}`),
   refreshCloseoutFlags: () =>
@@ -1492,11 +1546,11 @@ export type HrCloseoutDetail = {
   timeRows: Array<{
     technician: string;
     clocked: number;
-    billable: number;
-    nonBillable: number;
+    billable: number | null;
+    nonBillable: number | null;
   }>;
   forms: Array<{ name: string; status: "SUBMITTED" | "MISSING" | string }>;
-  photos: Array<{ label: string; locked: boolean }>;
+  photos: Array<{ label: string; locked?: boolean; url?: string }>;
   salesLines: Array<{
     item: string;
     hours: number | null;
@@ -1514,6 +1568,8 @@ export type HrCloseoutDetail = {
     overThreshold: boolean;
   }>;
   salesTicketId?: string | null;
+  /** The technician's notes from the mobile app. */
+  submissionNote?: string | null;
   decisionNote?: string | null;
   decidedAt?: string | null;
   decidedByName?: string | null;
@@ -1529,8 +1585,10 @@ export type HrCloseoutsOverview = {
     oldestFlag: string;
     oldestMeta: string;
   };
+  status: "PENDING" | "HELD" | "RETURNED";
   pending: HrCloseoutListItem[];
   pendingCount: number;
+  counts: { PENDING: number; HELD: number; RETURNED: number };
 };
 
 export type HrOnCallAssignment = {
@@ -1583,22 +1641,27 @@ export type HrOnCallGenerateBody = {
   toDate: string;
   coverage?: string;
   technicianIds: string[];
-  certifications?: string[];
   pattern?: string;
   maxConsecutive?: number;
   minGap?: number;
   respectTimeOff?: boolean;
-  respectDispatch?: boolean;
-  notify?: boolean;
+  /** Required when the period already has assignments: they are replaced. */
+  replaceExisting?: boolean;
 };
 
 export type HrTrainingRecord = {
   id: string;
   employee: string;
   employeeId: string;
-  user: string;
+  employeeCode: string;
+  /** H₂S / First Aid / Fit Test / BBS / SSE / General. */
+  type: string;
   topic: string;
-  topicCode?: string | null;
+  /** The client's submission number (or an app record's course code). */
+  reference?: string | null;
+  /** The form the record came from (e.g. "SSE FORM"). */
+  source?: string | null;
+  certificateUrl?: string | null;
   date?: string | null;
   dateRaw?: string | null;
   /** YYYY-MM-DD; blank on every imported record. */
@@ -1619,7 +1682,6 @@ export type HrTrainingDashboard = {
     expiringSoon: number;
     dueLabel: string;
   };
-  records: HrTrainingRecord[];
   widgets: {
     completion: Array<{
       id: string;
@@ -1640,6 +1702,7 @@ export type HrTrainingDashboard = {
       subtitle?: string | null;
       verification: string;
       verificationLabel?: string;
+      fileUrl?: string | null;
     }>;
     expiry: Array<{
       id: string;
@@ -1656,6 +1719,17 @@ export type HrTrainingDashboard = {
   };
 };
 
+export type HrSseRow = {
+  id: string;
+  label: string;
+  status: string;
+  action: string;
+  /** Rating and the form's comments. */
+  detail?: string | null;
+  /** The person the row links to, when they are an employee. */
+  employeeId?: string | null;
+};
+
 export type HrSseDashboard = {
   kpis: {
     activePairings: number;
@@ -1666,30 +1740,21 @@ export type HrSseDashboard = {
     cycleLabel: string;
   };
   widgets: {
-    pairings: Array<{
-      id: string;
-      label: string;
-      status: string;
-      action: string;
-    }>;
+    pairings: HrSseRow[];
     evaluationsDue: {
       completed: number;
       total: number;
       summaryLabel: string;
       pendingLabel: string;
-      rows: Array<{ id: string; label: string; status: string }>;
+      rows: HrSseRow[];
     };
-    mentorScorecard: Array<{
-      id: string;
-      label: string;
-      status: string;
-      action: string;
-    }>;
+    mentorScorecard: HrSseRow[];
     graduation: Array<{
       id: string;
       name: string;
       label: string;
       action: string;
+      employeeId?: string | null;
     }>;
     decisions: Array<{
       id: string;
@@ -1697,12 +1762,9 @@ export type HrSseDashboard = {
       detail?: string | null;
       action: string;
     }>;
-    feedback: Array<{
-      id: string;
-      label: string;
-      status: string;
-      action: string;
-    }>;
+    feedback: HrSseRow[];
+    /** The older onboarding forms: hire date and years of oilfield experience. */
+    onboarding: HrSseRow[];
   };
 };
 
@@ -1719,13 +1781,23 @@ export type HrSupervisorRoute = {
   escalateDelay: string;
   escalateLabel: string;
   backupName?: string | null;
-  coverageWindow: string;
+  coverageWindow: string | null;
   onCall: boolean;
   approvesTimeEdit: boolean;
   approvesTimeOff: boolean;
   memberCount: number;
   crewSummary: string;
   supervisorEmployeeId?: string | null;
+  supervisorName?: string | null;
+};
+
+export type HrSupervisorRecordGroup = {
+  supervisorId: string;
+  code: string;
+  name: string;
+  roleTitle: string | null;
+  status: string | null;
+  memberCount: number;
 };
 
 export function downloadCsv(content: string, filename: string) {

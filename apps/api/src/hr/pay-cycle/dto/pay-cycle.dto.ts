@@ -1,9 +1,11 @@
 import { Type } from 'class-transformer';
 import {
   IsInt,
+  IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -125,6 +127,21 @@ export class UpdateHolidayDto {
   @IsOptional()
   @IsString()
   observedOn?: string;
+}
+
+export class AddHolidayDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  name!: string;
+
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'observedOn must be YYYY-MM-DD' })
+  observedOn!: string;
+
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  hoursCredited!: number;
 }
 
 export class AddPayCycleNoteDto {

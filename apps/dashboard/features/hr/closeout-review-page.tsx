@@ -2,12 +2,17 @@
 
 import * as React from "react";
 import {
+  DashboardModal,
   DashboardStatCell,
   DashboardStatGrid,
   DashboardStatRow,
+  DashboardTextAreaField,
   DashboardToolbarButton,
   cn,
 } from "@dark-horse-safety/ui";
+import { assetUrl } from "@/lib/api";
+import { useUrlParams } from "@/lib/use-url-search";
+import { useSession } from "@/features/app-shell/session-context";
 import {
   hrApi,
   type HrCloseoutDetail,
@@ -32,14 +37,31 @@ const EMPTY: HrCloseoutsOverview = {
   kpis: {
     openFlags: 0,
     openMeta: "Unresolved",
-    avgDistance: "0.0 MI",
+    avgDistance: "—",
     avgMeta: "From job site",
-    oldestFlag: "0D",
+    oldestFlag: "—",
     oldestMeta: "Awaiting review",
   },
+  status: "PENDING",
   pending: [],
   pendingCount: 0,
+  counts: { PENDING: 0, HELD: 0, RETURNED: 0 },
 };
+
+const URL_DEFAULTS = { status: "PENDING", id: "" };
+const TABS = [
+  { value: "PENDING", label: "Pending" },
+  { value: "HELD", label: "Held" },
+  { value: "RETURNED", label: "Returned" },
+] as const;
+type Decision = "ACCEPT" | "RETURN" | "HOLD";
+const DECISION_LABEL: Record<Decision, string> = {
+  ACCEPT: "Accept",
+  RETURN: "Return for Correction",
+  HOLD: "Hold",
+};
+
+const hours = (n: number | null) => (n == null ? "—" : `${n.toFixed(1)} H`);
 
 function RefreshIcon() {
   return (
@@ -120,8 +142,16 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 }
 
 export function CloseoutReviewPage() {
+  const { user } = useSession();
+  // The API refuses refresh and decisions to other roles.
+  const canDecide = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
+  const status = (TABS.some((t) => t.value === url.status) ? url.status : "PENDING") as HrCloseoutsOverview["status"];
+  const selectedId = url.id || null;
+  const setSelectedId = React.useCallback((id: string | null) => setUrl({ id: id ?? "" }), [setUrl]);
   const [overview, setOverview] = React.useState<HrCloseoutsOverview>(EMPTY);
-  const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const [confirm, setConfirm] = React.useState<Decision | null>(null);
+  const [note, setNote] = React.useState("");
   const [detail, setDetail] = React.useState<HrCloseoutDetail | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [detailLoading, setDetailLoading] = React.useState(false);
@@ -148,13 +178,15 @@ export function CloseoutReviewPage() {
   }, [refresh]);
 
   useSetHeaderActions(
-    <DashboardToolbarButton onClick={() => void refreshFlags()}>
-      <span className="inline-flex items-center gap-1.5">
-        <RefreshIcon />
-        Refresh Flags
-      </span>
-    </DashboardToolbarButton>,
-    [refreshFlags],
+    canDecide ? (
+      <DashboardToolbarButton onClick={() => void refreshFlags()}>
+        <span className="inline-flex items-center gap-1.5">
+          <RefreshIcon />
+          Refresh Flags
+        </span>
+      </DashboardToolbarButton>
+    ) : null,
+    [refreshFlags, canDecide],
   );
 
   React.useEffect(() => {
@@ -163,13 +195,11 @@ export function CloseoutReviewPage() {
     setLoadError(null);
     void (async () => {
       try {
-        const res = await hrApi.closeoutsOverview();
+        const res = await hrApi.closeoutsOverview({ status });
         if (cancelled) return;
         setOverview(res.data);
-        setSelectedId((prev) => {
-          if (prev && res.data.pending.some((p) => p.id === prev)) return prev;
-          return res.data.pending[0]?.id ?? null;
-        });
+        // Keep a linked closeout open even after it leaves this list; otherwise pick the first.
+        if (!url.id && res.data.pending[0]) setSelectedId(res.data.pending[0].id);
       } catch (err) {
         if (!cancelled) {
           setLoadError("Couldn't load closeout review.");
@@ -183,7 +213,8 @@ export function CloseoutReviewPage() {
     return () => {
       cancelled = true;
     };
-  }, [reloadKey]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reloadKey, status]);
 
   React.useEffect(() => {
     if (!selectedId) {
@@ -199,7 +230,7 @@ export function CloseoutReviewPage() {
         const res = await hrApi.getCloseout(selectedId);
         if (cancelled) return;
         setDetail(res.data);
-        if (res.data.status !== "PENDING") {
+        if (!["PENDING", "HELD"].includes(res.data.status)) {
           setAlreadyActioned({
             actionedBy: res.data.decidedByName || "Someone",
             actionedAgo: res.data.actionedAgo || "just now",
@@ -219,39 +250,42 @@ export function CloseoutReviewPage() {
     };
   }, [selectedId, reloadKey]);
 
+  // A/R/H open the confirm dialog (never decide straight away); arrows move. Modifier keys are left to the browser.
   React.useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (busy || !selectedId) return;
+      if (busy || !selectedId || confirm || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       const idx = overview.pending.findIndex((p) => p.id === selectedId);
+      const key = e.key.toLowerCase();
+      const decision: Decision | null = key === "a" ? "ACCEPT" : key === "r" ? "RETURN" : key === "h" ? "HOLD" : null;
       if (e.key === "ArrowDown" && idx < overview.pending.length - 1) {
         e.preventDefault();
         setSelectedId(overview.pending[idx + 1]!.id);
       } else if (e.key === "ArrowUp" && idx > 0) {
         e.preventDefault();
         setSelectedId(overview.pending[idx - 1]!.id);
-      } else if (e.key.toLowerCase() === "a") {
+      } else if (decision && canDecide && detail && !alreadyActioned && (decision !== "HOLD" || detail.status !== "HELD")) {
         e.preventDefault();
-        void decide("ACCEPT");
-      } else if (e.key.toLowerCase() === "r") {
-        e.preventDefault();
-        void decide("RETURN");
-      } else if (e.key.toLowerCase() === "h") {
-        e.preventDefault();
-        void decide("HOLD");
+        openConfirm(decision);
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [busy, selectedId, overview.pending]);
+  }, [busy, selectedId, overview.pending, confirm, canDecide, detail, alreadyActioned]);
 
-  async function decide(decision: "ACCEPT" | "RETURN" | "HOLD") {
+  function openConfirm(decision: Decision) {
+    setNote("");
+    setConfirm(decision);
+  }
+
+  async function decide(decision: Decision) {
     if (!selectedId || busy) return;
     setBusy(true);
     try {
-      await hrApi.decideCloseout(selectedId, { decision });
+      await hrApi.decideCloseout(selectedId, { decision, note: note.trim() || undefined });
+      setConfirm(null);
       toastSuccess(
         decision === "ACCEPT"
           ? "Closeout accepted"
@@ -267,6 +301,7 @@ export function CloseoutReviewPage() {
           actionedBy: err.details?.actionedBy?.[0] || "Someone",
           actionedAgo: err.details?.actionedAgo?.[0] || "just now",
         });
+        setConfirm(null);
         refresh();
         return;
       }
@@ -276,7 +311,7 @@ export function CloseoutReviewPage() {
     }
   }
 
-  if (loading && overview.pending.length === 0) {
+  if (loading && overview === EMPTY) {
     return (
       <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
         <OpsLoadingListState rows={5} />
@@ -317,15 +352,42 @@ export function CloseoutReviewPage() {
         </DashboardStatRow>
       </DashboardStatGrid>
 
-      {overview.pending.length === 0 ? (
-        <OpsAllCloseoutsReviewedState />
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Closeout status">
+        {TABS.map((t) => (
+          <button
+            key={t.value}
+            type="button"
+            role="tab"
+            aria-selected={status === t.value}
+            onClick={() => setUrl({ status: t.value, id: "" })}
+            className={cn(
+              "rounded-lg border-[0.5px] px-3 py-1.5 font-sans text-[12px] uppercase",
+              status === t.value
+                ? "border-[#E4E4E7] bg-[#E4E4E7] text-[#0B0B0C]"
+                : "border-[#27272A] text-[#C8C8C8] hover:bg-[#18181B]",
+            )}
+          >
+            {t.label} ({overview.counts[t.value]})
+          </button>
+        ))}
+      </div>
+
+      {overview.pending.length === 0 && !selectedId ? (
+        status === "PENDING" ? (
+          <OpsAllCloseoutsReviewedState />
+        ) : (
+          <p className="rounded-lg border-[0.5px] border-[#27272A] bg-panel px-4 py-6 text-center font-sans text-[12px] uppercase text-[#71717B]">
+            No {status.toLowerCase()} closeouts
+          </p>
+        )
       ) : (
         <div className="grid gap-4 lg:grid-cols-[minmax(260px,320px)_minmax(0,1fr)]">
           <aside className="rounded-lg border-[0.5px] border-[#27272A] bg-panel">
             <div className="border-b-[0.5px] border-[#18181B] px-3 py-3">
               <p className="font-sans text-[12px] font-normal uppercase text-[#71717B]">
-                {overview.pendingCount} Closeout
-                {overview.pendingCount === 1 ? "" : "s"} Pending Review
+                {overview.counts[status]} Closeout
+                {overview.counts[status] === 1 ? "" : "s"}{" "}
+                {status === "PENDING" ? "Pending Review" : status === "HELD" ? "On Hold" : "Returned to Technician"}
               </p>
             </div>
             <ul className="max-h-[70vh] overflow-y-auto">
@@ -359,9 +421,8 @@ export function CloseoutReviewPage() {
               <CloseoutDetailPanel
                 detail={detail}
                 busy={busy}
-                onReturn={() => void decide("RETURN")}
-                onHold={() => void decide("HOLD")}
-                onAccept={() => void decide("ACCEPT")}
+                canDecide={canDecide}
+                onDecide={openConfirm}
               />
             ) : (
               <div className="p-6">
@@ -371,6 +432,45 @@ export function CloseoutReviewPage() {
           </section>
         </div>
       )}
+
+      <DashboardModal
+        open={confirm !== null}
+        onClose={() => setConfirm(null)}
+        title={confirm ? DECISION_LABEL[confirm] : ""}
+        widthClassName="max-w-md"
+        footer={
+          <div className="flex items-center justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => setConfirm(null)}
+              className="font-sans text-[12px] uppercase text-[#71717B]"
+            >
+              Cancel
+            </button>
+            <PayrollPrimaryButton
+              disabled={busy || (confirm === "RETURN" && !note.trim())}
+              onClick={() => confirm && void decide(confirm)}
+            >
+              {confirm ? DECISION_LABEL[confirm] : ""}
+            </PayrollPrimaryButton>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <p className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+            {detail?.headerLabel}
+            {confirm === "RETURN" ? " goes back to the technician to correct." : ""}
+          </p>
+          <DashboardTextAreaField
+            label={confirm === "RETURN" ? "Reason (the technician sees this)" : "Note (optional)"}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            maxLength={2000}
+            rows={3}
+            required={confirm === "RETURN"}
+          />
+        </div>
+      </DashboardModal>
     </div>
   );
 }
@@ -420,19 +520,22 @@ function CloseoutListRow({
   );
 }
 
+function Empty({ children }: { children: React.ReactNode }) {
+  return <p className="font-sans text-[12px] uppercase text-[#71717B]">{children}</p>;
+}
+
 function CloseoutDetailPanel({
   detail,
   busy,
-  onReturn,
-  onHold,
-  onAccept,
+  canDecide,
+  onDecide,
 }: {
   detail: HrCloseoutDetail;
   busy: boolean;
-  onReturn: () => void;
-  onHold: () => void;
-  onAccept: () => void;
+  canDecide: boolean;
+  onDecide: (decision: Decision) => void;
 }) {
+  const open = detail.status === "PENDING" || detail.status === "HELD";
   return (
     <div className="flex min-h-full flex-col">
       <div className="space-y-5 p-4 sm:p-5">
@@ -443,8 +546,27 @@ function CloseoutDetailPanel({
           <p className="mt-2 font-sans text-[12px] uppercase text-[#71717B]">
             Service date: {detail.serviceDateLabel} · Submitted by:{" "}
             {detail.submittedBy} · Submitted: {detail.submittedAtLabel}
+            {detail.avgDistanceMi != null ? ` · Clock-in ${detail.avgDistanceMi.toFixed(1)} mi from site` : ""}
           </p>
         </div>
+
+        <div>
+          <SectionLabel>Technician Notes</SectionLabel>
+          {detail.submissionNote ? (
+            <p className="whitespace-pre-wrap font-sans text-[12px] text-[#E4E4E7]">{detail.submissionNote}</p>
+          ) : (
+            <Empty>No notes</Empty>
+          )}
+        </div>
+
+        {detail.decisionNote ? (
+          <div>
+            <SectionLabel>
+              Reviewer Note{detail.decidedByName ? ` · ${detail.decidedByName}` : ""}
+            </SectionLabel>
+            <p className="whitespace-pre-wrap font-sans text-[12px] text-[#E4E4E7]">{detail.decisionNote}</p>
+          </div>
+        ) : null}
 
         {detail.flags.length > 0 ? (
           <div>
@@ -453,9 +575,9 @@ function CloseoutDetailPanel({
               <SectionLabel>Auto-Flagged</SectionLabel>
             </div>
             <div className="space-y-2">
-              {detail.flags.map((f) => (
+              {detail.flags.map((f, i) => (
                 <div
-                  key={`${f.code}-${f.message}`}
+                  key={i}
                   className="rounded-lg border-[0.5px] border-[#CAC897]/35 bg-[#2A2618] px-3 py-2.5 font-sans text-[12px] uppercase text-[#CAC897]"
                 >
                   {f.message}
@@ -467,7 +589,10 @@ function CloseoutDetailPanel({
 
         <div>
           <SectionLabel>Time Summary</SectionLabel>
-          <div className="overflow-hidden rounded-lg border-[0.5px] border-[#18181B]">
+          {detail.timeRows.length === 0 ? (
+            <Empty>No time entries on this job</Empty>
+          ) : (
+          <div className="overflow-x-auto rounded-lg border-[0.5px] border-[#18181B]">
             <table className="w-full">
               <thead>
                 <tr className="border-b-[0.5px] border-[#18181B] bg-[#161616]">
@@ -484,9 +609,9 @@ function CloseoutDetailPanel({
                 </tr>
               </thead>
               <tbody>
-                {detail.timeRows.map((row) => (
+                {detail.timeRows.map((row, i) => (
                   <tr
-                    key={row.technician}
+                    key={i}
                     className="border-b-[0.5px] border-[#18181B] last:border-0"
                   >
                     <td className="px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">
@@ -496,26 +621,28 @@ function CloseoutDetailPanel({
                       {row.clocked.toFixed(1)} H
                     </td>
                     <td className="px-3 py-2 font-sans text-[12px] uppercase text-[#C8C8C8]">
-                      {row.billable.toFixed(1)} H
+                      {hours(row.billable)}
                     </td>
                     <td className="px-3 py-2 font-sans text-[12px] uppercase text-[#C8C8C8]">
-                      {row.nonBillable.toFixed(1)} H
+                      {hours(row.nonBillable)}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          )}
         </div>
 
         <div>
           <SectionLabel>Required Forms</SectionLabel>
+          {detail.forms.length === 0 ? <Empty>No required forms set for this job</Empty> : null}
           <div className="grid gap-2 sm:grid-cols-2">
-            {detail.forms.map((form) => {
+            {detail.forms.map((form, i) => {
               const ok = form.status === "SUBMITTED";
               return (
                 <div
-                  key={form.name}
+                  key={i}
                   className="flex items-center gap-2 rounded-lg border-[0.5px] border-[#18181B] bg-[#161616] px-3 py-2"
                 >
                   <span
@@ -527,6 +654,9 @@ function CloseoutDetailPanel({
                   <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                     {form.name}
                   </span>
+                  <span className={cn("ml-auto font-sans text-[12px] uppercase", ok ? "text-[#22C55E]" : "text-[#EF4444]")}>
+                    {ok ? "Submitted" : "Missing"}
+                  </span>
                 </div>
               );
             })}
@@ -535,16 +665,31 @@ function CloseoutDetailPanel({
 
         <div>
           <SectionLabel>Photos & Signatures</SectionLabel>
+          {detail.photos.length === 0 ? <Empty>No photos or signatures</Empty> : null}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {detail.photos.map((p) => (
-              <div
-                key={p.label}
-                className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] text-[#71717B]"
-              >
-                <LockIcon />
-                <span className="font-sans text-[12px] uppercase">Locked</span>
-              </div>
-            ))}
+            {detail.photos.map((p, i) =>
+              p.url ? (
+                <a
+                  key={i}
+                  href={assetUrl(p.url)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex aspect-square flex-col overflow-hidden rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B]"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={assetUrl(p.url)} alt={p.label} className="min-h-0 flex-1 object-contain" />
+                  <span className="px-2 py-1 font-sans text-[12px] uppercase text-[#71717B]">{p.label}</span>
+                </a>
+              ) : (
+                <div
+                  key={i}
+                  className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] text-[#71717B]"
+                >
+                  <LockIcon />
+                  <span className="font-sans text-[12px] uppercase">{p.label} · not uploaded</span>
+                </div>
+              ),
+            )}
           </div>
         </div>
 
@@ -568,9 +713,16 @@ function CloseoutDetailPanel({
                 </tr>
               </thead>
               <tbody>
-                {detail.salesLines.map((line) => (
+                {detail.salesLines.length === 0 ? (
+                  <tr>
+                    <td colSpan={3} className="px-3 py-2 font-sans text-[12px] uppercase text-[#71717B]">
+                      No sales ticket on this job
+                    </td>
+                  </tr>
+                ) : null}
+                {detail.salesLines.map((line, i) => (
                   <tr
-                    key={line.item}
+                    key={i}
                     className="border-b-[0.5px] border-[#18181B] last:border-0"
                   >
                     <td className="px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">
@@ -602,10 +754,11 @@ function CloseoutDetailPanel({
 
         <div>
           <SectionLabel>Purchase Orders</SectionLabel>
+          {detail.purchaseOrders.length === 0 ? <Empty>No purchase orders on this job</Empty> : null}
           <ul className="space-y-2">
-            {detail.purchaseOrders.map((po) => (
+            {detail.purchaseOrders.map((po, i) => (
               <li
-                key={po.code}
+                key={i}
                 className="flex items-center justify-between gap-3 rounded-lg border-[0.5px] border-[#18181B] bg-[#161616] px-3 py-2.5"
               >
                 <span
@@ -632,19 +785,23 @@ function CloseoutDetailPanel({
 
       <div className="mt-auto flex flex-col gap-3 border-t-[0.5px] border-[#18181B] px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
         <p className="font-sans text-[12px] uppercase text-[#71717B]">
-          Keyboard: A = Accept · R = Return · H = Hold · ↑↓ to move
+          {canDecide && open ? "Keyboard: A = Accept · R = Return · H = Hold (each asks to confirm) · ↑↓ to move" : "↑↓ to move"}
         </p>
-        <div className="flex flex-wrap justify-end gap-2">
-          <DashboardToolbarButton disabled={busy} onClick={onReturn}>
-            Return for Correction
-          </DashboardToolbarButton>
-          <DashboardToolbarButton disabled={busy} onClick={onHold}>
-            Hold
-          </DashboardToolbarButton>
-          <PayrollPrimaryButton disabled={busy} onClick={onAccept}>
-            Accept
-          </PayrollPrimaryButton>
-        </div>
+        {canDecide && open ? (
+          <div className="flex flex-wrap justify-end gap-2">
+            <DashboardToolbarButton disabled={busy} onClick={() => onDecide("RETURN")}>
+              Return for Correction
+            </DashboardToolbarButton>
+            {detail.status !== "HELD" ? (
+              <DashboardToolbarButton disabled={busy} onClick={() => onDecide("HOLD")}>
+                Hold
+              </DashboardToolbarButton>
+            ) : null}
+            <PayrollPrimaryButton disabled={busy} onClick={() => onDecide("ACCEPT")}>
+              Accept
+            </PayrollPrimaryButton>
+          </div>
+        ) : null}
       </div>
     </div>
   );

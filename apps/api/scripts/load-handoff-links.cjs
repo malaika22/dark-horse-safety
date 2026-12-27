@@ -24,6 +24,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { PrismaClient } = require('@prisma/client');
+const { clientResult } = require('./v8-steps/training.cjs');
 
 function handoffDir() {
   const candidates = [
@@ -261,21 +262,8 @@ function payrollKey(raw) {
   return `${parts[parts.length - 1]}, ${parts.slice(0, -1).join(' ')}`.toUpperCase();
 }
 
-function offType(value) {
-  const label = String(value || '').toUpperCase();
-  if (label.includes('SICK')) return 'SICK';
-  if (label.includes('BEREAV')) return 'BEREAVEMENT';
-  if (label.includes('HOLIDAY')) return 'HOLIDAY';
-  if (label.includes('UNPAID')) return 'UNPAID';
-  return 'PTO';
-}
-
-function offStatus(value) {
-  const label = String(value || '').toUpperCase();
-  if (label.includes('APPROV')) return 'APPROVED';
-  if (label.includes('DENY') || label.includes('REJECT')) return 'DENIED';
-  return 'PENDING';
-}
+// Same form fields as load-handoff.cjs ("NO_APPROVAL_FIELD" is not an approval).
+const { formFields: timeOffForm } = require('./v8-steps/time-off.cjs');
 
 function timeCategory(value) {
   const label = String(value || '').toUpperCase();
@@ -383,23 +371,18 @@ async function fillPeopleGaps(prisma, root, counts) {
     const fixed = raw.replace(/a;varado/gi, 'alvarado');
     const pieces = fixed.toLowerCase() === 'ruby garcia candis ruiz' ? ['ruby garcia', 'candis ruiz'] : [fixed];
     const start = day(row.start_date);
-    const end = day(row.end_date || row.start_date);
-    if (!start || !end) continue;
+    if (!start) continue;
     for (const piece of pieces) {
       const payroll = resolveName(piece);
       const employeeId = payroll ? employeeIds.get(payroll) : null;
       if (!employeeId) continue;
       offRows.push({
         employeeId,
-        type: offType(row.time_off_type),
-        status: offStatus(row.status),
+        ...timeOffForm(row),
         startDate: start,
-        endDate: end,
         startLabel: String(row.start_date || ''),
-        endLabel: String(row.end_date || row.start_date || ''),
         dayCount: Number(row.days) || 1,
         requestedLabel: String(row.request_date || row.start_date || ''),
-        reason: row.comments || row.time_off_type || null,
         adminNote: `HANDOFF-GAP|${row.submission_number || raw}|${row.start_date}|${employeeId}`,
       });
     }
@@ -437,17 +420,18 @@ async function fillPeopleGaps(prisma, root, counts) {
       status: 'APPROVED',
       customerName: null,
       jobSiteLabel: 'HANDOFF',
-      adminNote: `HANDOFF-GAP|${row.entry_id}`,
+      importKey: row.entry_id,
     });
   }
-  const entryNotes = new Set(entryRows.map((row) => row.adminNote));
-  if (entryNotes.size) {
+  const entryKeys = entryRows.map((row) => row.importKey);
+  if (entryKeys.length) {
+    // Rows loaded before importKey existed carry the key in their admin note (v8-steps/time-entries.cjs moves it).
     const have = await prisma.timeEntry.findMany({
-      where: { adminNote: { in: [...entryNotes] } },
-      select: { adminNote: true },
+      where: { OR: [{ importKey: { in: entryKeys } }, { adminNote: { in: entryKeys.map((k) => `HANDOFF-GAP|${k}`) } }] },
+      select: { importKey: true, adminNote: true },
     });
-    const seenNotes = new Set(have.map((row) => row.adminNote));
-    const fresh = entryRows.filter((row) => !seenNotes.has(row.adminNote));
+    const seenKeys = new Set(have.map((row) => row.importKey ?? row.adminNote.slice('HANDOFF-GAP|'.length)));
+    const fresh = entryRows.filter((row) => !seenKeys.has(row.importKey));
     await batches(fresh, 200, (chunk) => prisma.timeEntry.createMany({ data: chunk.map(storable) }));
   }
   counts.timesheetGaps = entryRows.length;
@@ -479,10 +463,12 @@ async function fillPeopleGaps(prisma, root, counts) {
     toCreate.push({
       code,
       firstName: bits[0] || 'Field',
-      lastName: bits.slice(1).join(' ') || 'Trainee',
+      // single-name trainees keep their one name (no made-up last name)
+      lastName: bits.slice(1).join(' '),
       displayName,
-      roleTitle: external ? 'External trainee' : 'Field Technician',
-      jobTitle: external ? 'External trainee' : 'Field Technician',
+      // The training file gives no job title for listed staff: none is made up.
+      roleTitle: external ? 'External trainee' : '',
+      jobTitle: external ? 'External trainee' : null,
       employmentType: external ? 'EXTERNAL' : 'FULL-TIME',
       status: 'ACTIVE',
       mobileAppAccess: !external,
@@ -534,6 +520,8 @@ async function fillPeopleGaps(prisma, root, counts) {
     const company = (person.companies || []).filter(Boolean).join(', ');
     for (const cert of person.certifications || []) {
       const rawLabel = cert.cert_name || cert.cert_type || 'Training';
+      // the client's own result (FAIL, ROSTERED, ratings...), not VERIFIED/COMPLETE for every row
+      const result = clientResult(cert);
       // compare on the stored label, never the raw name, or every run re-adds the certificate
       const label = courseLabel(rawLabel);
       const fileName = cert.submission_number ? String(cert.submission_number) : '';
@@ -544,7 +532,7 @@ async function fillPeopleGaps(prisma, root, counts) {
           employeeId,
           label,
           expiryAt: day(cert.expiration_date),
-          verification: cert.date_completed ? 'VERIFIED' : 'PENDING',
+          verification: result.verification,
           issuingBody: cert.instructor || cert.source_form || null,
           fileName: fileName || null,
         });
@@ -562,8 +550,10 @@ async function fillPeopleGaps(prisma, root, counts) {
         expiryAt: day(cert.expiration_date),
         instructor: cert.instructor || null,
         issuingBody: cert.source_form || null,
-        verification: cert.date_completed ? 'VERIFIED' : 'PENDING',
-        status: cert.date_completed ? 'COMPLETE' : 'PENDING',
+        verification: result.verification,
+        status: result.status,
+        score: result.score,
+        submissionNumber: fileName || null,
         notes: company || null,
       });
     }
@@ -1079,7 +1069,7 @@ async function main() {
       const ot = Number(latest.overtime_hours) || 0;
       const pto = Number(latest.pto_hours) || 0;
       const unclassified = Number(latest.unclassified_hours) || 0;
-      const rate = rt > 0 && Number(latest.regular_pay) > 0 ? Number(latest.regular_pay) / rt : null;
+      // No pay rate here: pay rates are restricted data and live only encrypted (RestrictedRecord).
       await prisma.employee.update({
         where: { id: emps.get(name) },
         data: {
@@ -1087,7 +1077,6 @@ async function main() {
           cycleOt: ot,
           cyclePto: pto,
           hoursThisCycle: rt + ot + pto + unclassified,
-          ...(rate ? { payRate: Math.round(rate * 100) / 100 } : {}),
         },
       }).catch(() => {});
     });

@@ -29,6 +29,12 @@ export class TrainingController {
     return this.service.listRecords(query);
   }
 
+  @Get('records/export')
+  @ApiOperation({ summary: 'Every training record matching the list filters, as CSV' })
+  exportRecords(@Query() query: TrainingQueryDto) {
+    return this.service.exportRecords(query);
+  }
+
   @Get('courses')
   @ApiOperation({ summary: 'List training courses' })
   listCourses() {

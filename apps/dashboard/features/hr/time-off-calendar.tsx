@@ -3,6 +3,7 @@
 import * as React from "react";
 import { cn } from "@dark-horse-safety/ui";
 import type { HrTimeOffCalendarEvent } from "@/lib/hr-api";
+import { yardTodayYmd } from "@/lib/yard-time";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -12,6 +13,7 @@ function typeTone(type: string) {
   if (t === "UNPAID") return "border-[#6B6B6B] bg-[#18181B] text-[#C4C4C4]";
   if (t === "BEREAVEMENT")
     return "border-[#22C55E]/50 bg-[#16351F] text-[#34D399]";
+  if (t === "HOLIDAY") return "border-[#A855F7]/50 bg-[#26173A] text-[#D8B4FE]";
   return "border-[#3B82F6]/60 bg-[#0F1B2D] text-[#93C5FD]";
 }
 
@@ -20,6 +22,7 @@ function typeDot(type: string) {
   if (t === "SICK") return "bg-[#F59E0B]";
   if (t === "UNPAID") return "bg-[#71717B]";
   if (t === "BEREAVEMENT") return "bg-[#22C55E]";
+  if (t === "HOLIDAY") return "bg-[#A855F7]";
   return "bg-[#3B82F6]";
 }
 
@@ -64,6 +67,8 @@ export function TimeOffCalendarView({
   for (let i = 0; i < firstDow; i += 1) cells.push({ day: null });
   for (let d = 1; d <= totalDays; d += 1) cells.push({ day: d });
   while (cells.length % 7 !== 0) cells.push({ day: null });
+  const today = yardTodayYmd();
+  const isToday = (day: number) => today === `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 
   return (
     <div className="overflow-hidden rounded-lg bg-panel">
@@ -95,6 +100,7 @@ export function TimeOffCalendarView({
             ["SICK", "Sick"],
             ["UNPAID", "Unpaid"],
             ["BEREAVEMENT", "Bereavement"],
+            ["HOLIDAY", "Holiday"],
           ].map(([type, label]) => (
             <span
               key={type}
@@ -131,7 +137,15 @@ export function TimeOffCalendarView({
             >
               {cell.day != null ? (
                 <>
-                  <p className="mb-1 font-sans text-[12px] uppercase text-[#71717B]">
+                  <p
+                    className={cn(
+                      "mb-1 font-sans text-[12px] uppercase",
+                      isToday(cell.day)
+                        ? "inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#E4E4E7] px-1 text-[#0B0B0C]"
+                        : "text-[#71717B]",
+                    )}
+                    aria-current={isToday(cell.day) ? "date" : undefined}
+                  >
                     {cell.day}
                   </p>
                   <div className="space-y-1">

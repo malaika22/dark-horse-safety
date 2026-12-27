@@ -166,13 +166,9 @@ export function RequestTimeOffPage() {
   const [form, setForm] = React.useState(EMPTY);
   const [employees, setEmployees] = React.useState<HrEmployee[]>([]);
   const [preview, setPreview] = React.useState<HrTimeOffPreview | null>(null);
-  const [attachments, setAttachments] = React.useState<
-    Array<{ name: string; size: string }>
-  >([]);
   const [busy, setBusy] = React.useState(false);
   const [loadingOptions, setLoadingOptions] = React.useState(true);
   const [roleMenuOpen, setRoleMenuOpen] = React.useState(false);
-  const fileRef = React.useRef<HTMLInputElement>(null);
 
   useSetHeaderBreadcrumb("Employees & HR / Time Off / Request Time Off");
   useSetHeaderActions(null, []);
@@ -194,8 +190,11 @@ export function RequestTimeOffPage() {
     };
   }, []);
 
+  // "YYYY-MM-DD" strings compare as dates.
+  const datesReversed = Boolean(form.startDate && form.endDate && form.endDate < form.startDate);
+
   React.useEffect(() => {
-    if (!form.employeeId || !form.type || !form.startDate || !form.endDate) {
+    if (!form.employeeId || !form.type || !form.startDate || !form.endDate || datesReversed) {
       setPreview(null);
       return;
     }
@@ -222,8 +221,11 @@ export function RequestTimeOffPage() {
             coveragePersonName: cover?.name,
           });
           if (!cancelled) setPreview(res.data);
-        } catch {
-          if (!cancelled) setPreview(null);
+        } catch (err) {
+          if (!cancelled) {
+            setPreview(null);
+            toastApiError(err);
+          }
         }
       })();
     }, 250);
@@ -240,6 +242,7 @@ export function RequestTimeOffPage() {
     form.partialHours,
     form.coveragePersonId,
     employees,
+    datesReversed,
   ]);
 
   function addRole(role: string) {
@@ -258,15 +261,6 @@ export function RequestTimeOffPage() {
     }));
   }
 
-  function onPickFile(file: File | null) {
-    if (!file) return;
-    const kb = Math.max(1, Math.round(file.size / 1024));
-    setAttachments((prev) => [
-      ...prev,
-      { name: file.name.toUpperCase(), size: `${kb} KB` },
-    ]);
-  }
-
   async function submit() {
     if (!form.employeeId) {
       toastApiError(new Error("Employee is required"));
@@ -278,6 +272,10 @@ export function RequestTimeOffPage() {
     }
     if (!form.startDate || !form.endDate) {
       toastApiError(new Error("From and To dates are required"));
+      return;
+    }
+    if (datesReversed) {
+      toastApiError(new Error("To date must be on or after From date"));
       return;
     }
     if (form.durationMode === "PARTIAL" && !form.partialHours) {
@@ -319,7 +317,6 @@ export function RequestTimeOffPage() {
         overrideRoles: form.overrideRoles,
         requireOverrideReason: form.requireOverrideReason,
         notifySupervisor: form.notifySupervisor,
-        attachments,
       });
       toastSuccess("Time off requested");
       router.push("/hr/time-off");
@@ -330,7 +327,7 @@ export function RequestTimeOffPage() {
     }
   }
 
-  const afterNegative = Boolean(preview && preview.balanceAfter < 0);
+  const afterNegative = preview?.balanceAfter != null && preview.balanceAfter < 0;
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
@@ -347,7 +344,7 @@ export function RequestTimeOffPage() {
               onChange={(e) =>
                 setForm((f) => ({ ...f, employeeId: e.target.value }))
               }
-              placeholder="S. Mitchell"
+              placeholder="Select employee"
               loading={loadingOptions}
               options={employees.map((e) => ({
                 value: e.id,
@@ -359,7 +356,7 @@ export function RequestTimeOffPage() {
             label="Type"
             value={form.type}
             onChange={(e) => setForm((f) => ({ ...f, type: e.target.value }))}
-            placeholder="Vacation"
+            placeholder="Select type"
             options={TYPE_OPTIONS}
           />
           <div className="grid grid-cols-2 gap-3 sm:col-span-1">
@@ -381,6 +378,11 @@ export function RequestTimeOffPage() {
               }
               placeholder="YYYY-MM-DD"
             />
+            {datesReversed ? (
+              <p className="col-span-2 font-sans text-[12px] uppercase text-[#F87171]" role="alert">
+                To date must be on or after From date
+              </p>
+            ) : null}
           </div>
           <div>
             <span className="mb-2 block font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
@@ -425,7 +427,7 @@ export function RequestTimeOffPage() {
                 setForm((f) => ({ ...f, reason: e.target.value }))
               }
               rows={3}
-              placeholder="Family vacation – flights already booked"
+              placeholder="Optional"
             />
           </div>
         </div>
@@ -442,13 +444,13 @@ export function RequestTimeOffPage() {
               label="Balance Before"
               value={preview?.balanceBeforeLabel ?? ""}
               readOnly
-              placeholder="80.0 HRS"
+              placeholder="—"
             />
             <DashboardTextField
               label="Balance After"
               value={preview?.balanceAfterLabel ?? ""}
               readOnly
-              placeholder="-4.0 HRS"
+              placeholder="—"
               className={
                 afterNegative
                   ? "border-[#D65A57] text-[#F87171]"
@@ -457,20 +459,17 @@ export function RequestTimeOffPage() {
             />
           </div>
 
+          {preview?.balanceNote ? (
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
+              Balance not checked: {preview.balanceNote}
+            </p>
+          ) : null}
+
           {preview?.insufficient && preview.insufficientMessage ? (
             <div className="rounded-lg border-[0.5px] border-[#5A2020] bg-[#3B1515] px-4 py-3">
               <p className="font-sans text-[12px] uppercase leading-relaxed tracking-[-0.01em] text-[#F0A0A0]">
                 {preview.insufficientMessage}
               </p>
-              <button
-                type="button"
-                onClick={() =>
-                  toastSuccess("Balance history opens from employee profile")
-                }
-                className="mt-3 inline-flex h-8 items-center rounded-lg border-[0.5px] border-[#8B4040] bg-[#4A1C1C] px-3 font-sans text-[12px] font-normal uppercase tracking-[-0.01em] text-[#E4E4E7]"
-              >
-                View Balance History
-              </button>
             </div>
           ) : null}
 
@@ -561,7 +560,7 @@ export function RequestTimeOffPage() {
             onChange={(e) =>
               setForm((f) => ({ ...f, coveragePersonId: e.target.value }))
             }
-            placeholder="R. Salinas"
+            placeholder="Optional"
             loading={loadingOptions}
             options={employees
               .filter((e) => e.id !== form.employeeId)
@@ -575,7 +574,9 @@ export function RequestTimeOffPage() {
               </p>
               <button
                 type="button"
-                onClick={() => router.push("/hr/time-off")}
+                onClick={() =>
+                  router.push(`/hr/time-off?view=calendar&month=${form.startDate.slice(0, 7)}`)
+                }
                 className="mt-3 inline-flex h-8 items-center rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] font-normal uppercase tracking-[-0.01em] text-[#E4E4E7]"
               >
                 View Coverage Schedule
@@ -587,45 +588,10 @@ export function RequestTimeOffPage() {
             <span className="mb-2 block font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
               Attachment (E.G. Sick Note)
             </span>
-            <div className="space-y-2">
-              {attachments.map((file, idx) => (
-                <div
-                  key={`${file.name}-${idx}`}
-                  className="flex items-center justify-between gap-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5"
-                >
-                  <p className="min-w-0 truncate font-sans text-[12px] uppercase tracking-[-0.01em] text-[#C8C8C8]">
-                    {file.name}{" "}
-                    <span className="text-[#71717B]">{file.size}</span>
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setAttachments((prev) =>
-                        prev.filter((_, i) => i !== idx),
-                      )
-                    }
-                    className="shrink-0 text-[#71717B] hover:text-white"
-                    aria-label="Remove attachment"
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
-              <input
-                ref={fileRef}
-                type="file"
-                className="hidden"
-                onChange={(e) => {
-                  onPickFile(e.target.files?.[0] ?? null);
-                  e.target.value = "";
-                }}
-              />
-              <DashboardToolbarButton
-                onClick={() => fileRef.current?.click()}
-              >
-                + Add Attachment
-              </DashboardToolbarButton>
-            </div>
+            {/* No private file storage for HR documents yet, so nothing is uploaded here. */}
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
+              Attachments can&apos;t be stored here yet. Keep sick notes in the employee&apos;s file.
+            </p>
           </div>
 
           <BlueToggle

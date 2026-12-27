@@ -113,7 +113,7 @@ export class MobileTimeService {
   async saveNote(userId: string, id: string, dto: EntryNotesDto) {
     const { t } = await this.entry(userId, id);
     const notes = [...((t.notes as Note[] | null) ?? []).filter((n) => n.by !== 'EMPLOYEE'), ...(dto.notes.trim() ? [{ id: `n-${Date.now()}`, text: dto.notes.trim(), at: new Date().toISOString(), by: 'EMPLOYEE' }] : [])];
-    await this.prisma.timeEntry.update({ where: { id }, data: { notes: notes as unknown as Prisma.InputJsonValue } });
+    await this.prisma.timeEntry.update({ where: { id }, data: { notes: notes } });
     return { data: { saved: true } };
   }
 
@@ -142,7 +142,8 @@ export class MobileTimeService {
           originalClockIn: t.clockIn, originalClockOut: t.clockOut, originalHours: t.hours,
           requestedClockIn: dto.requestedClockIn, requestedClockOut: dto.requestedClockOut, requestedHours: reqHours,
           technicianReason: dto.notes ? `${reason}: ${dto.notes}` : reason,
-          gpsContext: t.gpsLabel,
+          // Only a flagged clock-in has GPS context worth showing to the reviewer.
+          gpsContext: t.gpsFlagged ? `Clock-in GPS flagged (${t.gpsLabel})` : null,
         },
       });
       await this.prisma.timeEntry.update({ where: { id: t.id }, data: { correctionRequested: true } });
@@ -185,7 +186,7 @@ export class MobileTimeService {
   async listOff(userId: string) {
     const { employee } = await this.ctx.actor(userId);
     const rows = await this.prisma.timeOffRequest.findMany({ where: { employeeId: employee.id, archivedAt: null }, orderBy: { startDate: 'desc' }, take: 100 });
-    return { data: { items: rows.map((r) => ({ id: r.id, type: r.type, status: r.status, startDate: isoDate(r.startDate), endDate: isoDate(r.endDate), dayCount: r.dayCount, hoursRequested: num(r.hoursRequested), reason: r.reason, adminNote: r.adminNote, requestedAt: r.requestedAt })) } };
+    return { data: { items: rows.map((r) => ({ id: r.id, type: r.type, status: r.status, startDate: isoDate(r.startDate), endDate: isoDate(r.endDate), dayCount: r.dayCount, hoursRequested: num(r.hoursRequested), reason: r.reason, adminNote: r.decisionNote, requestedAt: r.requestedAt })) } };
   }
 
   /** Same flag the HR time-edit list reads. */
@@ -248,6 +249,8 @@ export class MobileTimeService {
     const { employee } = await this.ctx.actor(userId);
     const r = await this.ctx.mustFind(this.prisma.timeOffRequest.findFirst({ where: { id, employeeId: employee.id, archivedAt: null } }), 'Request');
     if (r.status !== 'PENDING') throw new ConflictException({ code: 'INVALID_STATE', message: 'Only pending requests can be cancelled.' });
+    // Forms from the client's files are kept (an unsigned form is PENDING but is not the technician's to withdraw).
+    if (r.adminNote?.startsWith('HANDOFF')) throw new ConflictException({ code: 'INVALID_STATE', message: 'Imported requests cannot be cancelled.' });
     await this.prisma.timeOffRequest.update({ where: { id }, data: { archivedAt: new Date() } });
     return { data: { id, cancelled: true } };
   }

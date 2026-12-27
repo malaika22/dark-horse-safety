@@ -72,6 +72,12 @@ export class CreateTrainingRecordDto {
   @MaxLength(40)
   certificateSize?: string;
 
+  /** URL from POST /crm/uploads. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  certificateUrl?: string;
+
   @IsOptional()
   @IsString()
   @MaxLength(80)
@@ -106,9 +112,9 @@ export class AssignTrainingDto {
   @IsString()
   dueDate?: string;
 
-  @IsOptional()
-  @IsEnum(TrainingAssignReason)
-  reason?: TrainingAssignReason;
+  // No default: the person assigning says why.
+  @IsEnum(TrainingAssignReason, { message: 'Choose a reason' })
+  reason!: TrainingAssignReason;
 
   @IsOptional()
   @Type(() => Boolean)
@@ -151,6 +157,12 @@ export class CreateCertificateDto {
   @IsString()
   @MaxLength(40)
   fileSize?: string;
+
+  /** URL from POST /crm/uploads. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  fileUrl?: string;
 
   @IsOptional()
   @Type(() => Boolean)

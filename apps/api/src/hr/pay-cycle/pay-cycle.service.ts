@@ -4,8 +4,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PayCycleStatus, Prisma } from '@prisma/client';
+import type { AuthUser } from '../../common/decorators/current-user.decorator';
+import { YARD_TZ, yardTodayYmd } from '../../common/utils/yard-time.util';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NOT_STAFF } from '../employees/staff';
+import { MASKED, auditPay, payAmounts } from '../payroll-review/cycle-checks';
+import { cycleStatus, daysRemaining, ensureCycles } from './cycle-calendar';
 import {
+  AddHolidayDto,
   AddPayCycleNoteDto,
   UpdateCadenceDto,
   UpdateHolidayDto,
@@ -18,12 +24,6 @@ const SETTINGS_ID = 'default';
 function dec(v: Prisma.Decimal | number | null | undefined, fallback = 0) {
   if (v == null) return fallback;
   return Number(v);
-}
-
-function startOfUtcDay(d: Date) {
-  return new Date(
-    Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()),
-  );
 }
 
 function fmtRange(start: Date, end: Date) {
@@ -46,7 +46,7 @@ function fmtLock(d: Date | null | undefined) {
       hour: 'numeric',
       minute: '2-digit',
       hour12: true,
-      timeZone: 'UTC',
+      timeZone: YARD_TZ,
     })
     .toUpperCase()
     .replace(',', '');
@@ -74,22 +74,34 @@ export class PayCycleService {
     });
   }
 
-  private resolveStatus(
-    start: Date,
-    end: Date,
-    stored: PayCycleStatus,
-    closedAt: Date | null,
-  ): PayCycleStatus {
-    if (closedAt || stored === PayCycleStatus.CLOSED) return PayCycleStatus.CLOSED;
-    const today = startOfUtcDay(new Date());
-    const s = startOfUtcDay(start);
-    const e = startOfUtcDay(end);
-    if (today < s) return PayCycleStatus.UPCOMING;
-    if (today > e) return PayCycleStatus.CLOSED;
-    return PayCycleStatus.OPEN;
+  /** Cycle totals (pay amounts): decrypted from the client's pay cycle rows, else the plain column not yet moved. */
+  private async cycleAmounts(
+    cycles: { code: string; totalAmount: Prisma.Decimal | null }[],
+  ) {
+    const keys = cycles.length
+      ? await this.prisma.$queryRaw<{ recordKey: string; code: string }[]>`
+          SELECT "recordKey", payload->>'code' AS code FROM "HandoffRecord"
+          WHERE dataset = 'supp_pay_cycles' AND payload->>'code' = ANY(${cycles.map((c) => c.code)}::text[])`
+      : [];
+    const sealed = await payAmounts(
+      this.prisma,
+      'supp_pay_cycles',
+      keys.map((k) => k.recordKey),
+    );
+    const byCode = new Map<string, number>();
+    for (const k of keys) {
+      const value = sealed?.get(k.recordKey)?.totalAmount;
+      if (value != null && value !== '') byCode.set(k.code, Number(value));
+    }
+    for (const c of cycles)
+      if (!byCode.has(c.code) && c.totalAmount != null)
+        byCode.set(c.code, Number(c.totalAmount));
+    return byCode;
   }
 
-  private mapSettings(row: Awaited<ReturnType<PayCycleService['ensureSettings']>>) {
+  private mapSettings(
+    row: Awaited<ReturnType<PayCycleService['ensureSettings']>>,
+  ) {
     return {
       dailyOtThresholdHrs: dec(row.dailyOtThresholdHrs, 8),
       weeklyOtThresholdHrs: dec(row.weeklyOtThresholdHrs, 40),
@@ -112,11 +124,18 @@ export class PayCycleService {
     };
   }
 
-  async getOverview(year?: number) {
+  async getOverview(
+    year: number | undefined,
+    reveal: boolean,
+    actor: AuthUser,
+  ) {
+    await ensureCycles(this.prisma);
     const settings = await this.ensureSettings();
-    const y = year ?? new Date().getUTCFullYear();
+    const today = yardTodayYmd();
+    const y = year ?? Number(today.slice(0, 4));
+    const todayDate = new Date(`${today}T00:00:00.000Z`);
 
-    const [cycles, holidays, activeEmployees, pendingEdits] =
+    const [cycles, holidays, activeEmployees, pendingEdits, years, currentDb] =
       await Promise.all([
         this.prisma.payCycle.findMany({
           where: { code: { startsWith: `${y}-` } },
@@ -127,58 +146,48 @@ export class PayCycleService {
           orderBy: [{ sortOrder: 'asc' }, { observedOn: 'asc' }],
         }),
         this.prisma.employee.count({
-          where: { status: 'ACTIVE', archivedAt: null },
+          where: { status: 'ACTIVE', archivedAt: null, NOT: NOT_STAFF },
         }),
         this.prisma.timeEditRequest.count({
           where: { status: { in: ['PENDING', 'NEEDS_CLARIFICATION'] } },
         }),
+        this.prisma.$queryRaw<{ y: string }[]>`
+          SELECT DISTINCT left(code, 4) AS y FROM "PayCycle" WHERE code ~ '^[0-9]{4}-' ORDER BY 1 DESC`,
+        // Today's cycle, whatever year is shown (Dec 27, 2026 – Jan 9, 2027 is coded 2027-01).
+        this.prisma.payCycle.findFirst({
+          where: { startDate: { lte: todayDate }, endDate: { gte: todayDate } },
+        }),
       ]);
+    if (reveal)
+      await auditPay(
+        this.prisma,
+        actor,
+        'PAY AMOUNTS REVEALED',
+        `PAY CYCLES ${y}`,
+      );
+    const amounts = await this.cycleAmounts(cycles);
 
     const mappedCycles = cycles.map((c) => {
-      const status = this.resolveStatus(
-        c.startDate,
-        c.endDate,
-        c.status,
-        c.closedAt,
-      );
-      const isOpen = status === PayCycleStatus.OPEN;
+      const status = cycleStatus(c, today);
       const isUpcoming = status === PayCycleStatus.UPCOMING;
+      const amount = amounts.get(c.code);
       return {
         id: c.id,
         code: c.code,
-        cycleLabel: c.code.includes('-')
-          ? c.code
-          : `${y}-${String(c.cycleNumber).padStart(2, '0')}`,
+        cycleLabel: c.code,
         dateRange: fmtRange(c.startDate, c.endDate),
         startDate: c.startDate.toISOString().slice(0, 10),
         endDate: c.endDate.toISOString().slice(0, 10),
         lockTime: fmtLock(c.lockAt),
         status,
-        hours: isUpcoming ? null : dec(c.totalHours, isOpen ? 0 : 0),
-        amount: isUpcoming ? null : dec(c.totalAmount, isOpen ? 0 : 0),
-        isCurrent: isOpen,
+        hours: isUpcoming || c.totalHours == null ? null : dec(c.totalHours),
+        amount: reveal && amount != null ? amount : null,
+        amountLabel: amount == null ? '—' : reveal ? null : MASKED,
+        isCurrent: c.id === currentDb?.id,
       };
     });
 
-    const current =
-      mappedCycles.find((c) => c.isCurrent) ??
-      mappedCycles.find((c) => c.status === PayCycleStatus.OPEN) ??
-      null;
-
-    const currentDb = current
-      ? cycles.find((c) => c.id === current.id)
-      : null;
-
-    let daysRemaining = 0;
-    if (currentDb) {
-      const today = startOfUtcDay(new Date());
-      const end = startOfUtcDay(currentDb.endDate);
-      daysRemaining = Math.max(
-        0,
-        Math.round((end.getTime() - today.getTime()) / 86400000),
-      );
-    }
-
+    const currentStatus = currentDb ? cycleStatus(currentDb, today) : null;
     const lockedEntries = currentDb
       ? await this.prisma.timeEntry.count({
           where: {
@@ -192,20 +201,25 @@ export class PayCycleService {
       : 0;
 
     const mappedSettings = this.mapSettings(settings);
-    const currentEndsLabel = currentDb
-      ? currentDb.endDate.toLocaleDateString('en-US', {
+    const currentEnds = currentDb
+      ? ` — CURRENT CYCLE ENDS ${currentDb.endDate.toLocaleDateString('en-US', {
           month: 'short',
           day: 'numeric',
           year: 'numeric',
           timeZone: 'UTC',
-        })
-      : '—';
+        })}`
+      : '';
 
     return {
       data: {
         year: y,
+        years: [...new Set([...years.map((r) => Number(r.y)), y])].sort(
+          (a, b) => b - a,
+        ),
         cycleCount: mappedCycles.length,
-        headerSubtitle: `${mappedSettings.cadence.replaceAll('-', ' ')} CADENCE — CURRENT CYCLE ENDS ${currentEndsLabel}`.toUpperCase(),
+        payRevealed: reveal,
+        headerSubtitle:
+          `${mappedSettings.cadence} CADENCE${currentEnds}`.toUpperCase(),
         cycles: mappedCycles,
         overtime: {
           dailyOtThresholdHrs: mappedSettings.dailyOtThresholdHrs,
@@ -222,16 +236,17 @@ export class PayCycleService {
           name: h.name,
           hoursCredited: dec(h.hoursCredited, 8),
         })),
-        holidaysMeta: `${holidays.length} OF ${holidays.length} SET`,
-        currentCycle: current
+        holidaysMeta: `${holidays.length} SET FOR ${y}`,
+        currentCycle: currentDb
           ? {
-              id: current.id,
-              code: current.cycleLabel,
-              dateRange: current.dateRange,
-              status: current.status,
+              id: currentDb.id,
+              code: currentDb.code,
+              dateRange: fmtRange(currentDb.startDate, currentDb.endDate),
+              status: currentStatus,
               activeEmployees,
-              daysRemaining,
-              totalHours: current.hours ?? 0,
+              daysRemaining: daysRemaining(currentDb.endDate, today),
+              totalHours:
+                currentDb.totalHours == null ? 0 : dec(currentDb.totalHours),
               pendingEdits,
               lockedEntries,
             }
@@ -259,12 +274,7 @@ export class PayCycleService {
   async closeCycle(id: string) {
     const row = await this.prisma.payCycle.findUnique({ where: { id } });
     if (!row) throw new NotFoundException('Pay cycle not found');
-    const status = this.resolveStatus(
-      row.startDate,
-      row.endDate,
-      row.status,
-      row.closedAt,
-    );
+    const status = cycleStatus(row);
     if (status === PayCycleStatus.CLOSED) {
       throw new BadRequestException('Cycle is already closed');
     }
@@ -304,12 +314,7 @@ export class PayCycleService {
     const row = await this.prisma.payCycle.findUnique({ where: { id } });
     if (!row) throw new NotFoundException('Pay cycle not found');
 
-    const status = this.resolveStatus(
-      row.startDate,
-      row.endDate,
-      row.status,
-      row.closedAt,
-    );
+    const status = cycleStatus(row);
 
     // Already open — treat as success (UI shows both actions on current cycle)
     if (status === PayCycleStatus.OPEN && !row.closedAt) {
@@ -340,37 +345,6 @@ export class PayCycleService {
     });
 
     return { data: { id: updated.id, status: PayCycleStatus.OPEN } };
-  }
-
-  async resyncCycle(id: string) {
-    const row = await this.prisma.payCycle.findUnique({ where: { id } });
-    if (!row) throw new NotFoundException('Pay cycle not found');
-
-    const agg = await this.prisma.timeEntry.aggregate({
-      where: {
-        workDate: { gte: row.startDate, lte: row.endDate },
-        status: { in: ['APPROVED', 'PENDING'] },
-      },
-      _sum: { hours: true },
-    });
-    const hours = dec(agg._sum.hours, 0);
-    const amount = Math.round(hours * 28.5 * 100) / 100;
-
-    const updated = await this.prisma.payCycle.update({
-      where: { id },
-      data: {
-        totalHours: hours,
-        totalAmount: amount,
-      },
-    });
-
-    return {
-      data: {
-        id: updated.id,
-        hours: dec(updated.totalHours),
-        amount: dec(updated.totalAmount),
-      },
-    };
   }
 
   async updateOvertime(dto: UpdateOvertimeRulesDto) {
@@ -457,7 +431,11 @@ export class PayCycleService {
           ? { hoursCredited: dto.hoursCredited }
           : {}),
         ...(dto.observedOn
-          ? { observedOn: new Date(`${dto.observedOn.slice(0, 10)}T12:00:00.000Z`) }
+          ? {
+              observedOn: new Date(
+                `${dto.observedOn.slice(0, 10)}T12:00:00.000Z`,
+              ),
+            }
           : {}),
       },
     });
@@ -472,6 +450,34 @@ export class PayCycleService {
     };
   }
 
+  async addHoliday(dto: AddHolidayDto) {
+    const day = dto.observedOn.slice(0, 10);
+    const observedOn = new Date(`${day}T00:00:00.000Z`);
+    const year = Number(day.slice(0, 4));
+    const exists = await this.prisma.observedHoliday.findUnique({
+      where: { year_observedOn: { year, observedOn } },
+    });
+    if (exists) throw new BadRequestException('That day is already a holiday');
+    const created = await this.prisma.observedHoliday.create({
+      data: {
+        year,
+        observedOn,
+        name: dto.name.trim(),
+        hoursCredited: dto.hoursCredited,
+        sortOrder: await this.prisma.observedHoliday.count({ where: { year } }),
+      },
+    });
+    return {
+      data: {
+        id: created.id,
+        dateLabel: fmtHolidayDate(created.observedOn),
+        observedOn: day,
+        name: created.name,
+        hoursCredited: dec(created.hoursCredited, 8),
+      },
+    };
+  }
+
   async addNote(dto: AddPayCycleNoteDto) {
     const text = dto.text?.trim();
     if (!text) throw new BadRequestException('Note is required');
@@ -479,7 +485,7 @@ export class PayCycleService {
     const existing = await this.prisma.payCycleSettings.findUniqueOrThrow({
       where: { id: SETTINGS_ID },
     });
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = yardTodayYmd();
     const next = existing.notes
       ? `${existing.notes}\n[${stamp}] ${text}`
       : `[${stamp}] ${text}`;

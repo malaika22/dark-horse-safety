@@ -7,8 +7,43 @@ import {
   cn,
 } from "@dark-horse-safety/ui";
 import { hrApi, type HrEmployee } from "@/lib/hr-api";
+import { crmApi } from "@/lib/crm-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
+
+/** Every employee for a picker, page by page (the API returns at most 200 a page). */
+export async function listAllEmployees() {
+  const all: HrEmployee[] = [];
+  for (let page = 1; ; page += 1) {
+    const res = await hrApi.listEmployees({ page, pageSize: 200 });
+    all.push(...res.data.items);
+    if (res.data.items.length < 200 || all.length >= res.data.total) return all;
+  }
+}
+
+/** Stores a certificate file with the app's uploads (R2, or the API disk) and returns where it is. */
+export async function uploadCertificate(file: File) {
+  const contentBase64 = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error ?? new Error("Could not read the file"));
+    reader.readAsDataURL(file);
+  });
+  const res = await crmApi.uploadFile({
+    folder: "training/certificates",
+    fileName: file.name,
+    mimeType: file.type || undefined,
+    contentBase64,
+  });
+  return {
+    url: res.data.url,
+    name: file.name,
+    size: `${Math.max(1, Math.round(file.size / 1024))} KB`,
+  };
+}
+
+/** Uploads go in as JSON (base64), which the API caps at 12 MB: keep the file well under it. */
+export const MAX_CERTIFICATE_BYTES = 8 * 1024 * 1024;
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
   return (
@@ -157,12 +192,14 @@ export function AssignTrainingModal({
   onSaved,
   defaultReason,
   defaultLinkedSource,
+  title = "Assign Training",
 }: {
   open: boolean;
   onClose: () => void;
   onSaved: () => void;
   defaultReason?: string;
   defaultLinkedSource?: string;
+  title?: string;
 }) {
   const [form, setForm] = React.useState(ASSIGN_EMPTY);
   const [courses, setCourses] = React.useState<
@@ -185,10 +222,10 @@ export function AssignTrainingModal({
       try {
         const [c, e] = await Promise.all([
           hrApi.listTrainingCourses(),
-          hrApi.listEmployees({ pageSize: 100 }),
+          listAllEmployees(),
         ]);
         setCourses(c.data.map((x) => ({ id: x.id, name: x.name })));
-        setEmployees(e.data.items);
+        setEmployees(e);
       } catch (err) {
         toastApiError(err);
       }
@@ -208,6 +245,10 @@ export function AssignTrainingModal({
       toastApiError(new Error("Add at least one technician"));
       return;
     }
+    if (!form.reason) {
+      toastApiError(new Error("Choose a reason"));
+      return;
+    }
     setBusy(true);
     try {
       await hrApi.assignTraining({
@@ -215,7 +256,7 @@ export function AssignTrainingModal({
         courseName: form.courseName.trim() || undefined,
         employeeIds: form.employeeIds,
         dueDate: form.dueDate || undefined,
-        reason: form.reason || undefined,
+        reason: form.reason,
         notify: form.notify,
         linkedSource: form.linkedSource.trim() || undefined,
       });
@@ -233,7 +274,7 @@ export function AssignTrainingModal({
     <DashboardModal
       open={open}
       onClose={onClose}
-      title="Assign Training"
+      title={title}
       widthClassName="max-w-lg"
       footer={
         <div className="flex items-center justify-end gap-3">
@@ -344,6 +385,7 @@ export function AssignTrainingModal({
               { value: "NEW_HIRE", label: "New Hire" },
               { value: "RENEWAL", label: "Renewal" },
               { value: "BBS_RETRAIN", label: "BBS Retrain" },
+              { value: "SSE", label: "SSE" },
             ]}
           />
         </div>
@@ -375,6 +417,7 @@ const CERT_EMPTY = {
   issuingBody: "",
   fileName: "",
   fileSize: "",
+  fileUrl: "",
   renewalReminder: true,
 };
 
@@ -390,6 +433,7 @@ export function CertificateRecordModal({
   const [form, setForm] = React.useState(CERT_EMPTY);
   const [employees, setEmployees] = React.useState<HrEmployee[]>([]);
   const [busy, setBusy] = React.useState(false);
+  const [uploading, setUploading] = React.useState(false);
   const fileRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
@@ -397,8 +441,7 @@ export function CertificateRecordModal({
     setForm(CERT_EMPTY);
     void (async () => {
       try {
-        const e = await hrApi.listEmployees({ pageSize: 100 });
-        setEmployees(e.data.items);
+        setEmployees(await listAllEmployees());
       } catch (err) {
         toastApiError(err);
       }
@@ -424,6 +467,7 @@ export function CertificateRecordModal({
         issuingBody: form.issuingBody.trim() || undefined,
         fileName: form.fileName || undefined,
         fileSize: form.fileSize || undefined,
+        fileUrl: form.fileUrl || undefined,
         renewalReminder: form.renewalReminder,
       });
       toastSuccess("Certificate saved");
@@ -451,7 +495,7 @@ export function CertificateRecordModal({
           >
             Cancel
           </button>
-          <PayrollPrimaryButton onClick={submit} disabled={busy}>
+          <PayrollPrimaryButton onClick={submit} disabled={busy || uploading}>
             Save Certificate
           </PayrollPrimaryButton>
         </div>
@@ -461,21 +505,19 @@ export function CertificateRecordModal({
         <SelectInput
           label="Certificate For"
           value={form.employeeId}
-          onChange={(v) => {
-            const emp = employees.find((e) => e.id === v);
-            setForm((f) => ({
-              ...f,
-              employeeId: v,
-              label: emp
-                ? `${emp.name} · Certificate`
-                : f.label,
-            }));
-          }}
+          onChange={(v) => setForm((f) => ({ ...f, employeeId: v }))}
           placeholder="Select employee"
           options={employees.map((e) => ({
             value: e.id,
             label: e.name,
           }))}
+        />
+
+        <TextInput
+          label="Certificate"
+          value={form.label}
+          onChange={(v) => setForm((f) => ({ ...f, label: v }))}
+          placeholder="What the certificate is for"
         />
 
         <TextInput
@@ -521,7 +563,7 @@ export function CertificateRecordModal({
               <button
                 type="button"
                 onClick={() =>
-                  setForm((f) => ({ ...f, fileName: "", fileSize: "" }))
+                  setForm((f) => ({ ...f, fileName: "", fileSize: "", fileUrl: "" }))
                 }
                 className="text-[#71717B]"
                 aria-label="Remove file"
@@ -537,21 +579,32 @@ export function CertificateRecordModal({
             className="hidden"
             onChange={(e) => {
               const file = e.target.files?.[0];
-              if (!file) return;
-              const kb = Math.max(1, Math.round(file.size / 1024));
-              setForm((f) => ({
-                ...f,
-                fileName: file.name,
-                fileSize: `${kb} KB`,
-                label: f.label || file.name,
-              }));
               e.target.value = "";
+              if (!file) return;
+              if (file.size > MAX_CERTIFICATE_BYTES) {
+                toastApiError(new Error("The file is over 8 MB"));
+                return;
+              }
+              setUploading(true);
+              uploadCertificate(file)
+                .then((saved) =>
+                  setForm((f) => ({
+                    ...f,
+                    fileName: saved.name,
+                    fileSize: saved.size,
+                    fileUrl: saved.url,
+                    label: f.label || saved.name,
+                  })),
+                )
+                .catch(toastApiError)
+                .finally(() => setUploading(false));
             }}
           />
           <DashboardToolbarButton
             onClick={() => fileRef.current?.click()}
+            disabled={uploading}
           >
-            + Upload Certificate
+            {uploading ? "Uploading…" : "+ Upload Certificate"}
           </DashboardToolbarButton>
         </div>
 

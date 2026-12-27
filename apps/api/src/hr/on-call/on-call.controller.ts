@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
+import { ManagerGuard } from '../../auth/guards/admin.guard';
 import {
   CreateOnCallSwapDto,
   GenerateOnCallDto,
@@ -44,30 +45,35 @@ export class OnCallController {
   }
 
   @Patch(':id')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Update on-call assignment' })
   update(@Param('id') id: string, @Body() dto: UpdateOnCallAssignmentDto) {
     return this.service.update(id, dto);
   }
 
   @Post('swaps')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Submit swap request' })
   swap(@Body() dto: CreateOnCallSwapDto) {
     return this.service.createSwap(dto);
   }
 
   @Post('generate/preview')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Preview generated rotation' })
   preview(@Body() dto: GenerateOnCallDto) {
     return this.service.previewGenerate(dto);
   }
 
   @Post('generate')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Create generated rotation assignments' })
   generate(@Body() dto: GenerateOnCallDto) {
     return this.service.generate(dto);
   }
 
   @Post('publish')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Publish month to mobile' })
   publish(@Query() query: OnCallMonthQueryDto) {
     return this.service.publish(query.year, query.month);

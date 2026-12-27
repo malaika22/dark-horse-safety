@@ -4,15 +4,13 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ClockInDto, GeoDto, GpsExplanationDto, PauseDto, ResumeDto, SyncDto } from './dto/mobile.dto';
 import { MILES_PER_METER, MobileContext, dateOnly, haversineMeters, hhmm, isoDate, num } from './mobile-context.service';
 import { MobileSettingsLink } from './mobile-settings-link.service';
+import { DEFAULT_GEOFENCE_FT, effectiveRadius, parseRadiusFt } from '../common/utils/geofence-radius.util';
 
-const DEFAULT_RADIUS_FT = 500;
 const FT_PER_M = 3.28084;
 
-/** Bare numbers are feet; the dashboard's site map saves labels like "5 MI". */
+/** One typed radius in feet (common/utils/geofence-radius.util), else the 500 ft default. */
 export function radiusFt(raw?: string | null) {
-  const n = parseFloat(raw ?? '');
-  const ft = /mi/i.test(raw ?? '') ? n * 5280 : n;
-  return Number.isFinite(ft) && ft > 0 ? ft : DEFAULT_RADIUS_FT;
+  return parseRadiusFt(raw) ?? DEFAULT_GEOFENCE_FT;
 }
 const toMin = (hm: string) => {
   const [h, m] = hm.split(':').map(Number);
@@ -22,6 +20,17 @@ const toMin = (hm: string) => {
 @Injectable()
 export class MobileClockService {
   constructor(private readonly ctx: MobileContext, private readonly prisma: PrismaService, private readonly link: MobileSettingsLink) {}
+
+  /** The site's geofence in feet, resolved the same way CRM Route Rules shows it. */
+  private async siteRadiusFt(loc: { id: string; customerId: string; geofenceRadius: string | null } | null) {
+    if (!loc) return DEFAULT_GEOFENCE_FT;
+    const [siteRule, customerRule, customer] = await Promise.all([
+      this.prisma.routeRule.findFirst({ where: { locationId: loc.id, archivedAt: null }, orderBy: { updatedAt: 'desc' }, select: { geofenceRadius: true } }),
+      this.prisma.routeRule.findFirst({ where: { customerId: loc.customerId, locationId: null, archivedAt: null }, orderBy: { updatedAt: 'desc' }, select: { geofenceRadius: true } }),
+      this.prisma.customer.findUnique({ where: { id: loc.customerId }, select: { clockInRadius: true } }),
+    ]);
+    return effectiveRadius(siteRule?.geofenceRadius, loc.geofenceRadius, customerRule?.geofenceRadius, customer?.clockInRadius).ft;
+  }
 
   private openEntry(employeeId: string) {
     return this.prisma.timeEntry.findFirst({ where: { employeeId, clockOut: null, archivedAt: null }, orderBy: { createdAt: 'desc' } });
@@ -60,7 +69,7 @@ export class MobileClockService {
     await this.ctx.actor(userId);
     const wo = await this.ctx.mustFind(this.prisma.workOrder.findUnique({ where: { id: workOrderId }, include: { location: true } }), 'Work order');
     const loc = wo.location;
-    const r = radiusFt(loc?.geofenceRadius);
+    const r = await this.siteRadiusFt(loc);
     if (!loc || loc.latitude == null || loc.longitude == null) {
       return { data: { withinGeofence: null, radiusFeet: r, distanceMeters: null, gpsRequired: loc?.gpsRequired ?? false } };
     }
@@ -87,7 +96,7 @@ export class MobileClockService {
       const hasGps = dto.lat != null && dto.lng != null;
       const jobHasCoords = loc?.latitude != null && loc?.longitude != null;
       const distM = hasGps && jobHasCoords ? haversineMeters(dto.lat!, dto.lng!, loc!.latitude!, loc!.longitude!) : null;
-      const r = radiusFt(loc?.geofenceRadius);
+      const r = await this.siteRadiusFt(loc);
 
       const profile = await this.prisma.mobileProfile.findUnique({ where: { userId } });
       const fromHome =
@@ -142,6 +151,7 @@ export class MobileClockService {
             jobLng: loc?.longitude,
             clockLat: dto.lat,
             clockLng: dto.lng,
+            timeEntryId: entry.id,
           },
         });
         gpsFlag = { raised: true, id: flag.id, type: fromHome ? 'CLOCK_IN_FROM_HOME' : flagType, explanationRequired: true };
@@ -176,7 +186,7 @@ export class MobileClockService {
       let total = toMin(out) - toMin(entry.clockIn ?? out);
       if (total < 0) total += 24 * 60;
       const workMin = Math.max(0, total - pauseMin);
-      const hours = +(workMin / 60).toFixed(1);
+      const hours = +(workMin / 60).toFixed(2);
       const distM = dto.lat != null && dto.lng != null && entry.jobLat != null && entry.jobLng != null
         ? haversineMeters(dto.lat, dto.lng, entry.jobLat, entry.jobLng) : null;
 
@@ -301,7 +311,9 @@ export class MobileClockService {
     const { employee: e } = await this.ctx.actor(userId);
     const f = await this.ctx.mustFind(this.prisma.hrGpsFlag.findFirst({ where: { id, employeeId: e.id } }), 'GPS flag');
     const profile = await this.prisma.mobileProfile.findUnique({ where: { userId } });
-    const entry = f.workOrder
+    const entry = f.timeEntryId
+      ? await this.prisma.timeEntry.findFirst({ where: { id: f.timeEntryId, employeeId: e.id } })
+      : f.workOrder
       ? await this.prisma.timeEntry.findFirst({ where: { employeeId: e.id, workOrderCode: f.workOrder, workDate: dateOnly(f.eventAt) } })
       : null;
     const timeline = [{ at: f.createdAt, event: 'FLAG_RAISED', actor: 'SYSTEM' }] as { at: Date | null; event: string; actor: string }[];

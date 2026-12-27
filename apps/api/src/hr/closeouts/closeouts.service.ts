@@ -6,17 +6,18 @@ import {
 import { CloseoutStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
-import { CloseoutDecisionDto } from './dto/closeout.dto';
+import { MobileSettingsLink } from '../../mobile/mobile-settings-link.service';
+import { CloseoutDecisionDto, CloseoutListQueryDto } from './dto/closeout.dto';
 
 type FlagItem = { code: string; message: string };
 type TimeRow = {
   technician: string;
   clocked: number;
-  billable: number;
-  nonBillable: number;
+  billable: number | null;
+  nonBillable: number | null;
 };
 type FormItem = { name: string; status: 'SUBMITTED' | 'MISSING' };
-type PhotoItem = { label: string; locked: boolean };
+type PhotoItem = { label: string; locked?: boolean; url?: string };
 type SalesLine = { item: string; hours: number | null; total: number };
 type PoItem = {
   code: string;
@@ -50,10 +51,11 @@ function displayUser(user: {
 function formatAge(d: Date) {
   const hours = Math.max(
     0,
-    Math.round((Date.now() - d.getTime()) / 3_600_000),
+    Math.floor((Date.now() - d.getTime()) / 3_600_000),
   );
   if (hours < 24) return `${hours} HR${hours === 1 ? '' : 'S'} AGO`;
-  const days = Math.round(hours / 24);
+  // Whole days, like the Oldest KPI.
+  const days = Math.floor(hours / 24);
   return `${days} DAY${days === 1 ? '' : 'S'} AGO`;
 }
 
@@ -104,7 +106,10 @@ function asArray<T>(v: unknown): T[] {
 
 @Injectable()
 export class CloseoutsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly link: MobileSettingsLink,
+  ) {}
 
   private include = {
     customer: { select: { id: true, name: true } },
@@ -172,6 +177,7 @@ export class CloseoutsService {
       salesTotal: Prisma.Decimal | null;
       purchaseOrders: unknown;
       salesTicketId: string | null;
+      submissionNote: string | null;
       decisionNote: string | null;
       decidedAt: Date | null;
       decidedByName: string | null;
@@ -232,6 +238,7 @@ export class CloseoutsService {
         amountLabel: `$${p.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
       })),
       salesTicketId: row.salesTicketId,
+      submissionNote: row.submissionNote,
       decisionNote: row.decisionNote,
       decidedAt: row.decidedAt?.toISOString() ?? null,
       decidedByName: row.decidedByName,
@@ -242,23 +249,11 @@ export class CloseoutsService {
     };
   }
 
-  private buildPacket(input: {
-    wo: {
-      id: string;
-      code: string;
-      title: string | null;
-      category: string | null;
-      amount: Prisma.Decimal | null;
-      serviceDate: Date | null;
-      customerId: string;
-      customer: { name: string };
-      location: { name: string } | null;
-    };
-    employee: {
-      id: string;
-      firstName: string;
-      lastName: string;
-    } | null;
+  /**
+   * Flags and packet sections from this work order's own records only: its time entries, its sales ticket, its
+   * purchase orders and its required forms. A section with no records stays empty; nothing is filled in.
+   */
+  buildPacket(input: {
     ticket: {
       id: string;
       submittedHours: Prisma.Decimal;
@@ -273,56 +268,41 @@ export class CloseoutsService {
       employee: { firstName: string; lastName: string };
       clockInDistanceMi: number | null;
     }>;
-    expenses: Array<{
+    purchaseOrders: Array<{
       code: string;
-      merchant: string;
-      amount: Prisma.Decimal;
-      category: string;
+      poNumber: string | null;
+      vendorName: string | null;
+      itemDescription: string | null;
+      lineTotal: Prisma.Decimal | null;
     }>;
+    requiredForms: string[];
+    missingForms: string[];
   }) {
-    const ticketHours = input.ticket ? money(input.ticket.submittedHours) : 64;
-    const workedHours =
-      input.timeEntries.reduce((s, e) => s + money(e.hours), 0) ||
-      ticketHours + 8.5;
     const flags: FlagItem[] = [];
-
-    if (Math.abs(workedHours - ticketHours) >= 0.5) {
-      const delta = Math.round((ticketHours - workedHours) * 10) / 10;
-      flags.push({
-        code: 'HOURS_VARIANCE',
-        message: `Hours variance: ${workedHours.toFixed(1)} H worked vs ${ticketHours.toFixed(1)} H on ticket (${delta >= 0 ? '+' : ''}${delta.toFixed(1)} H)`,
-      });
+    const workedHours = input.timeEntries.reduce((s, e) => s + money(e.hours), 0);
+    if (input.ticket && input.timeEntries.length) {
+      const ticketHours = money(input.ticket.submittedHours);
+      if (Math.abs(workedHours - ticketHours) >= 0.5) {
+        const delta = Math.round((ticketHours - workedHours) * 10) / 10;
+        flags.push({
+          code: 'HOURS_VARIANCE',
+          message: `Hours variance: ${workedHours.toFixed(1)} H worked vs ${ticketHours.toFixed(1)} H on ticket (${delta >= 0 ? '+' : ''}${delta.toFixed(1)} H)`,
+        });
+      }
     }
 
+    // shortcut: $1,000 PO threshold is not a client setting yet (client question); move it to Settings when it is.
     const poThreshold = 1000;
-    const purchaseOrders: PoItem[] = input.expenses.slice(0, 4).map((e, i) => {
-      const amount = money(e.amount);
+    const purchaseOrders: PoItem[] = input.purchaseOrders.map((po) => {
+      const amount = money(po.lineTotal);
       const over = amount > poThreshold;
       return {
-        code: e.code.startsWith('PO') ? e.code : `PO-${7700 + i + 1}`,
-        label: `${e.merchant}${over ? ' (Over Threshold)' : ''}`.toUpperCase(),
+        code: po.poNumber || po.code,
+        label: `${po.vendorName || po.itemDescription || '—'}${over ? ' (Over Threshold)' : ''}`.toUpperCase(),
         amount,
         overThreshold: over,
       };
     });
-
-    if (purchaseOrders.length === 0) {
-      purchaseOrders.push(
-        {
-          code: 'PO-7741',
-          label: 'RIG SUPPLIES (OVER THRESHOLD)',
-          amount: 1240,
-          overThreshold: true,
-        },
-        {
-          code: 'PO-7742',
-          label: 'CHEMICALS',
-          amount: 310,
-          overThreshold: false,
-        },
-      );
-    }
-
     for (const po of purchaseOrders) {
       if (po.overThreshold) {
         flags.push({
@@ -331,98 +311,39 @@ export class CloseoutsService {
         });
       }
     }
-
-    let timeRows: TimeRow[] = input.timeEntries.slice(0, 6).map((e) => {
-      const clocked = money(e.hours);
-      const billable = e.billableHours != null ? money(e.billableHours) : Math.max(0, clocked - 1);
-      const nonBillable =
-        e.nonBillableHours != null
-          ? money(e.nonBillableHours)
-          : Math.max(0, Math.round((clocked - billable) * 10) / 10);
-      return {
-        technician: shortName(e.employee.firstName, e.employee.lastName),
-        clocked,
-        billable,
-        nonBillable,
-      };
-    });
-
-    if (timeRows.length === 0 && input.employee) {
-      timeRows = [
-        {
-          technician: shortName(
-            input.employee.firstName,
-            input.employee.lastName,
-          ),
-          clocked: 10,
-          billable: 9,
-          nonBillable: 1,
-        },
-        {
-          technician: 'T. WHITLOCK',
-          clocked: 8.5,
-          billable: 7.5,
-          nonBillable: 1,
-        },
-      ];
+    for (const name of input.missingForms) {
+      flags.push({ code: 'FORM_MISSING', message: `${name} not submitted` });
     }
+
+    const timeRows: TimeRow[] = input.timeEntries.map((e) => ({
+      technician: shortName(e.employee.firstName, e.employee.lastName),
+      clocked: money(e.hours),
+      billable: e.billableHours != null ? money(e.billableHours) : null,
+      nonBillable: e.nonBillableHours != null ? money(e.nonBillableHours) : null,
+    }));
 
     const distances = input.timeEntries
       .map((e) => e.clockInDistanceMi)
       .filter((d): d is number => d != null && Number.isFinite(d));
-    const avgDistanceMi =
-      distances.length > 0
-        ? Math.round(
-            (distances.reduce((a, b) => a + b, 0) / distances.length) * 10,
-          ) / 10
-        : 4.2;
+    const avgDistanceMi = distances.length
+      ? Math.round((distances.reduce((a, b) => a + b, 0) / distances.length) * 10) / 10
+      : null;
 
-    const forms: FormItem[] = [
-      { name: 'JSA', status: 'SUBMITTED' },
-      { name: 'Permit to Work', status: 'SUBMITTED' },
-      { name: 'Pre-Job Safety Checklist', status: 'SUBMITTED' },
-      { name: 'Equipment Inspection', status: 'SUBMITTED' },
-      { name: 'Customer Sign-Off', status: 'MISSING' },
-      { name: 'Waste Manifest', status: 'MISSING' },
-    ];
+    const forms: FormItem[] = input.requiredForms.map((name) => ({
+      name,
+      status: input.missingForms.includes(name) ? 'MISSING' : 'SUBMITTED',
+    }));
 
-    const photos: PhotoItem[] = [
-      { label: 'Site Photo', locked: true },
-      { label: 'Equipment', locked: true },
-      { label: 'Signature', locked: true },
-      { label: 'Closeout', locked: true },
-    ];
-
-    const ticketValue = input.ticket
-      ? money(input.ticket.adjustedValue ?? input.ticket.submittedValue)
-      : money(input.wo.amount) || 1037.2;
-
+    // The ticket is one service line; the app stores no line split.
     const salesLines: SalesLine[] = input.ticket
       ? [
           {
             item: input.ticket.serviceItem,
-            hours: ticketHours,
-            total: Math.round(ticketValue * 0.82 * 100) / 100,
-          },
-          {
-            item: 'Equipment Rental',
-            hours: null,
-            total: Math.round(ticketValue * 0.12 * 100) / 100,
-          },
-          {
-            item: 'Mileage',
-            hours: null,
-            total: Math.round(ticketValue * 0.06 * 100) / 100,
+            hours: money(input.ticket.submittedHours),
+            total: money(input.ticket.adjustedValue ?? input.ticket.submittedValue),
           },
         ]
-      : [
-          { item: 'H2S Standby', hours: null, total: 850 },
-          { item: 'Equipment Rental', hours: null, total: 120 },
-          { item: 'Mileage', hours: null, total: 67.2 },
-        ];
-
-    const salesTotal =
-      Math.round(salesLines.reduce((s, l) => s + l.total, 0) * 100) / 100;
+      : [];
 
     return {
       flags,
@@ -430,54 +351,60 @@ export class CloseoutsService {
       avgDistanceMi,
       timeRows,
       forms,
-      photos,
       salesLines,
-      salesTotal,
       purchaseOrders,
       salesTicketId: input.ticket?.id ?? null,
-      locationLabel: input.wo.location?.name ?? input.wo.title ?? null,
     };
   }
 
-  async overview() {
-    const pending = await this.prisma.closeoutReview.findMany({
-      where: { status: CloseoutStatus.PENDING },
-      orderBy: { submittedAt: 'asc' },
-      include: this.include,
-    });
+  /** One queue per status (Pending by default; Held and Returned stay open on the HR dashboard too). */
+  async overview(query: CloseoutListQueryDto = {}) {
+    const status = query.status ?? CloseoutStatus.PENDING;
+    const [rows, grouped] = await Promise.all([
+      this.prisma.closeoutReview.findMany({
+        where: { status },
+        orderBy: { submittedAt: 'asc' },
+        include: this.include,
+        take: 200,
+      }),
+      this.prisma.closeoutReview.groupBy({
+        by: ['status'],
+        where: { status: { in: [CloseoutStatus.PENDING, CloseoutStatus.HELD, CloseoutStatus.RETURNED] } },
+        _count: { _all: true },
+      }),
+    ]);
+    const counts = Object.fromEntries(grouped.map((g) => [g.status, g._count._all]));
 
-    const openFlags = pending.reduce((s, r) => s + r.flagCount, 0);
-    const distances = pending
+    const openFlags = rows.reduce((s, r) => s + r.flagCount, 0);
+    const distances = rows
       .map((r) => (r.avgDistanceMi != null ? money(r.avgDistanceMi) : null))
       .filter((d): d is number => d != null);
-    const avgDistance =
-      distances.length > 0
-        ? (
-            Math.round(
-              (distances.reduce((a, b) => a + b, 0) / distances.length) * 10,
-            ) / 10
-          ).toFixed(1)
-        : '0.0';
-    const oldest = pending[0];
+    const avgDistance = distances.length
+      ? `${(Math.round((distances.reduce((a, b) => a + b, 0) / distances.length) * 10) / 10).toFixed(1)} MI`
+      : '—';
+    const oldest = rows[0];
     const oldestDays = oldest
-      ? Math.max(
-          0,
-          Math.floor((Date.now() - oldest.submittedAt.getTime()) / 86_400_000),
-        )
+      ? Math.max(0, Math.floor((Date.now() - oldest.submittedAt.getTime()) / 86_400_000))
       : 0;
 
     return {
       data: {
+        status,
         kpis: {
           openFlags,
           openMeta: 'Unresolved',
-          avgDistance: `${avgDistance} MI`,
-          avgMeta: 'From job site',
+          avgDistance,
+          avgMeta: distances.length ? 'Clock-in from job site' : 'No GPS distance recorded',
           oldestFlag: `${oldestDays}D`,
           oldestMeta: 'Awaiting review',
         },
-        pending: pending.map((r) => this.mapList(r)),
-        pendingCount: pending.length,
+        pending: rows.map((r) => this.mapList(r)),
+        pendingCount: counts[CloseoutStatus.PENDING] ?? 0,
+        counts: {
+          PENDING: counts[CloseoutStatus.PENDING] ?? 0,
+          HELD: counts[CloseoutStatus.HELD] ?? 0,
+          RETURNED: counts[CloseoutStatus.RETURNED] ?? 0,
+        },
       },
     };
   }
@@ -497,8 +424,6 @@ export class CloseoutsService {
       include: {
         workOrder: {
           include: {
-            customer: { select: { name: true } },
-            location: { select: { name: true } },
             salesTickets: {
               where: { archivedAt: null },
               orderBy: { createdAt: 'desc' },
@@ -506,64 +431,37 @@ export class CloseoutsService {
             },
           },
         },
-        submittedBy: {
-          select: { id: true, firstName: true, lastName: true },
-        },
       },
     });
 
     let updated = 0;
     for (const row of pending) {
-      const ticket = row.workOrder.salesTickets[0] ?? null;
-      const timeEntries = await this.prisma.timeEntry.findMany({
-        where: {
-          archivedAt: null,
-          ...(row.submittedById
-            ? {
-                OR: [
-                  { workOrderCode: row.workOrder.code },
-                  { employeeId: row.submittedById },
-                ],
-              }
-            : { workOrderCode: row.workOrder.code }),
-        },
-        take: 6,
-        include: {
-          employee: { select: { firstName: true, lastName: true } },
-        },
-      });
-      const expenses = await this.prisma.expense.findMany({
-        where: { customerId: row.customerId, archivedAt: null },
-        orderBy: { expenseDate: 'desc' },
-        take: 4,
-      });
-
+      const wo = row.workOrder;
+      const [timeEntries, purchaseOrders, requiredForms, missingForms] = await Promise.all([
+        // Only this job's time, never the technician's other jobs.
+        this.prisma.timeEntry.findMany({
+          where: { archivedAt: null, duplicateOfId: null, workOrderCode: wo.code },
+          orderBy: [{ workDate: 'asc' }, { id: 'asc' }],
+          take: 100,
+          include: { employee: { select: { firstName: true, lastName: true } } },
+        }),
+        this.prisma.purchaseOrder.findMany({
+          where: { workOrderId: wo.id },
+          orderBy: [{ poDate: 'asc' }, { code: 'asc' }],
+          take: 50,
+        }),
+        this.link.requiredFormNames(wo.id, row.customerId),
+        this.link.missingFormNames(wo.id, row.customerId),
+      ]);
       const packet = this.buildPacket({
-        wo: {
-          id: row.workOrder.id,
-          code: row.workOrder.code,
-          title: row.workOrder.title,
-          category: row.workOrder.category,
-          amount: row.workOrder.amount,
-          serviceDate: row.serviceDate,
-          customerId: row.customerId,
-          customer: row.workOrder.customer,
-          location: row.workOrder.location,
-        },
-        employee: row.submittedBy,
-        ticket: ticket
-          ? {
-              id: ticket.id,
-              submittedHours: ticket.submittedHours,
-              submittedValue: ticket.submittedValue,
-              serviceItem: ticket.serviceItem,
-              adjustedValue: ticket.adjustedValue,
-            }
-          : null,
+        ticket: wo.salesTickets[0] ?? null,
         timeEntries,
-        expenses,
+        purchaseOrders,
+        requiredForms,
+        missingForms,
       });
 
+      // The technician's photos, sales total, notes and location stay as submitted.
       await this.prisma.closeoutReview.update({
         where: { id: row.id },
         data: {
@@ -572,12 +470,9 @@ export class CloseoutsService {
           avgDistanceMi: packet.avgDistanceMi,
           timeRows: packet.timeRows,
           forms: packet.forms,
-          photos: packet.photos,
           salesLines: packet.salesLines,
-          salesTotal: packet.salesTotal,
           purchaseOrders: packet.purchaseOrders,
           salesTicketId: packet.salesTicketId,
-          locationLabel: packet.locationLabel,
         },
       });
       updated += 1;
@@ -594,17 +489,9 @@ export class CloseoutsService {
   async decide(id: string, dto: CloseoutDecisionDto, user: AuthUser) {
     const row = await this.prisma.closeoutReview.findUnique({ where: { id } });
     if (!row) throw new NotFoundException('Closeout not found');
-    if (row.status !== CloseoutStatus.PENDING) {
-      const who = row.decidedByName?.trim() || 'Someone';
-      const when = relativeActionedAgo(row.decidedAt);
-      throw new BadRequestException({
-        code: 'ALREADY_ACTIONED',
-        message: `${who} actioned this closeout ${when}.`,
-        details: {
-          actionedBy: [who],
-          actionedAgo: [when],
-        },
-      });
+    const note = dto.note?.trim() || null;
+    if (dto.decision === 'RETURN' && !note) {
+      throw new BadRequestException('Give the technician a reason for the return');
     }
 
     const status =
@@ -619,18 +506,30 @@ export class CloseoutsService {
       select: { firstName: true, lastName: true, email: true },
     });
 
-    const updated = await this.prisma.closeoutReview.update({
-      where: { id },
+    // Pending and held closeouts can be decided; the status check and the write are one query.
+    const { count } = await this.prisma.closeoutReview.updateMany({
+      where: { id, status: { in: [CloseoutStatus.PENDING, CloseoutStatus.HELD] } },
       data: {
         status,
-        decisionNote: dto.note?.trim() || null,
+        decisionNote: note,
         decidedAt: new Date(),
         decidedById: user.id,
         decidedByName: actor ? displayUser(actor) : user.email,
       },
-      include: this.include,
     });
-
-    return { data: this.mapDetail(updated) };
+    if (!count) {
+      const now = await this.prisma.closeoutReview.findUnique({ where: { id } });
+      const who = now?.decidedByName?.trim() || 'Someone';
+      const when = relativeActionedAgo(now?.decidedAt);
+      throw new BadRequestException({
+        code: 'ALREADY_ACTIONED',
+        message: `${who} actioned this closeout ${when}.`,
+        details: {
+          actionedBy: [who],
+          actionedAgo: [when],
+        },
+      });
+    }
+    return this.getOne(id);
   }
 }

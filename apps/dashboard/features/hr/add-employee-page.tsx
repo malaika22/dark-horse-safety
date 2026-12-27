@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { useSession } from "@/features/app-shell/session-context";
 import {
   DashboardToolbarButton,
   cn,
@@ -405,7 +406,7 @@ function ReviewRow({ label, value }: { label: string; value: string }) {
 
 function formatPayRate(rate: string) {
   const raw = rate.trim();
-  if (!raw) return "$00.00 / HR";
+  if (!raw) return "—";
   if (raw.includes("$") || /hr/i.test(raw)) return raw.toUpperCase();
   const n = Number(raw);
   if (Number.isFinite(n)) return `$${n.toFixed(2)} / HR`;
@@ -424,6 +425,10 @@ export function AddEmployeePage() {
   const [options, setOptions] =
     React.useState<HrEmployeeFilterOptions | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const { user } = useSession();
+  // Restricted fields (personal phone, address, birth date, pay rate, card) are admin-only; the API enforces it too.
+  const isAdmin = user?.role?.toUpperCase() === "ADMIN";
+  const adminOnly = (placeholder: string) => (isAdmin ? placeholder : "Admin only");
 
   React.useEffect(() => {
     void hrApi
@@ -488,20 +493,20 @@ export function AddEmployeePage() {
         firstName: form.firstName.trim(),
         lastName: form.lastName.trim(),
         displayName: form.displayName.trim() || undefined,
-        roleTitle: (form.roleTitle || form.jobTitle || "Technician").trim(),
+        roleTitle: (form.roleTitle || form.jobTitle).trim(),
         jobTitle: (form.jobTitle || form.roleTitle).trim() || undefined,
         email: form.email.trim() || undefined,
-        phone: form.phone.trim() || undefined,
-        homeAddress: form.homeAddress.trim() || undefined,
-        dateOfBirth: form.dateOfBirth || undefined,
+        phone: (isAdmin && form.phone.trim()) || undefined,
+        homeAddress: (isAdmin && form.homeAddress.trim()) || undefined,
+        dateOfBirth: (isAdmin && form.dateOfBirth) || undefined,
         emergencyContactName: form.emergencyContactName.trim() || undefined,
-        emergencyContactPhone: form.emergencyContactPhone.trim() || undefined,
+        emergencyContactPhone: (isAdmin && form.emergencyContactPhone.trim()) || undefined,
         crew: form.crew || undefined,
         supervisorId: form.supervisorId || undefined,
         hireDate: form.hireDate || undefined,
         employmentType: form.employmentType || undefined,
         payType: form.payType || undefined,
-        payRate: form.payRate || undefined,
+        payRate: (isAdmin && form.payRate.trim()) || undefined,
         overtimeEligible: form.overtimeEligible,
         adpEmployeeId: form.adpEmployeeId.trim() || undefined,
         defaultTimeCategory: form.defaultTimeCategory || undefined,
@@ -514,7 +519,7 @@ export function AddEmployeePage() {
         assignedEquipment: form.assignedEquipment,
         ppeIssued: form.ppeIssued,
         companyCreditCard: form.companyCreditCard,
-        cardLast4: form.cardLast4.trim() || undefined,
+        cardLast4: (isAdmin && form.cardLast4.trim()) || undefined,
         roleTemplate: form.roleTemplate || undefined,
         moduleOverrides: form.moduleOverrides.trim() || undefined,
         mobileAppAccess: form.mobileAppAccess,
@@ -593,7 +598,8 @@ export function AddEmployeePage() {
               label="Mobile"
               value={form.phone}
               onChange={(v) => set("phone", v)}
-              placeholder="(432) 555-0000"
+              placeholder={adminOnly("(432) 555-0000")}
+              disabled={!isAdmin}
             />
           </div>
           <div className="mt-4">
@@ -601,7 +607,8 @@ export function AddEmployeePage() {
               label="Home Address"
               value={form.homeAddress}
               onChange={(v) => set("homeAddress", v)}
-              placeholder="221 4th Ave N, Watford City, ND"
+              placeholder={adminOnly("221 4th Ave N, Watford City, ND")}
+              disabled={!isAdmin}
             />
           </div>
           <div className="mt-4 grid gap-4 sm:grid-cols-3">
@@ -615,7 +622,8 @@ export function AddEmployeePage() {
               label="Emergency Contact Phone"
               value={form.emergencyContactPhone}
               onChange={(v) => set("emergencyContactPhone", v)}
-              placeholder="(000) 000-0000"
+              placeholder={adminOnly("(000) 000-0000")}
+              disabled={!isAdmin}
             />
             <TextInput
               label="Date of Birth"
@@ -623,6 +631,7 @@ export function AddEmployeePage() {
               value={form.dateOfBirth}
               onChange={(v) => set("dateOfBirth", v)}
               placeholder="YYYY-MM-DD"
+              disabled={!isAdmin}
             />
           </div>
         </SectionCard>
@@ -694,7 +703,8 @@ export function AddEmployeePage() {
               label="Pay Rate"
               value={form.payRate}
               onChange={(v) => set("payRate", v)}
-              placeholder="$00.00 / HR"
+              placeholder={adminOnly("$00.00 / HR")}
+              disabled={!isAdmin}
             />
             <SelectInput
               label="Pay Type"
@@ -831,8 +841,8 @@ export function AddEmployeePage() {
                 label="Card Last 4"
                 value={form.cardLast4}
                 onChange={(v) => set("cardLast4", v)}
-                placeholder="XXXX"
-                disabled={!form.companyCreditCard}
+                placeholder={adminOnly("XXXX")}
+                disabled={!isAdmin || !form.companyCreditCard}
               />
             </div>
             <TagMultiSelect

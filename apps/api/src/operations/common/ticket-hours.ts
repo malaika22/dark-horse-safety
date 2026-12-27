@@ -39,6 +39,8 @@ export async function linkedTicketHours(
     by: ['salesTicketId'],
     where: {
       archivedAt: null,
+      // a client row that repeats another entry is kept but counted once
+      duplicateOfId: null,
       salesTicketId: ticketIds ? { in: ticketIds } : { not: null },
     },
     _sum: { hours: true },

@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
 import { ListQueryDto } from '../../../common/dto/list-query.dto';
 
 export class TimeEditRequestQueryDto extends ListQueryDto {
@@ -37,10 +37,10 @@ export class AddTimeEditNoteDto {
   @IsString()
   text!: string;
 
-  @ApiPropertyOptional()
-  @IsOptional()
+  /** The request the note is for; required, so a note never lands on another request. */
   @IsString()
-  requestId?: string;
+  @IsNotEmpty()
+  requestId!: string;
 }
 
 export class AdminOverrideTimeEditDto {
@@ -48,9 +48,4 @@ export class AdminOverrideTimeEditDto {
   @IsOptional()
   @IsString()
   adminNote?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  overrideByName?: string;
 }

@@ -679,25 +679,31 @@ export function LockPayCycleModal({
             <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
               {u.label}
             </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => onViewException(u.id)}
-                className="font-sans text-[12px] uppercase text-[#6B9EFF]"
-              >
-                View →
-              </button>
-              <span
-                className={cn(
-                  "rounded-full px-2 py-0.5 font-sans text-[12px] uppercase",
-                  u.tone === "danger"
-                    ? "bg-[#3A1515] text-[#FF6B6B]"
-                    : "bg-[#2A2618] text-[#CAC897]",
-                )}
-              >
-                Unresolved
+            {u.count > 0 ? (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onViewException(u.id)}
+                  className="font-sans text-[12px] uppercase text-[#6B9EFF]"
+                >
+                  View →
+                </button>
+                <span
+                  className={cn(
+                    "rounded-full px-2 py-0.5 font-sans text-[12px] uppercase",
+                    u.tone === "danger"
+                      ? "bg-[#3A1515] text-[#FF6B6B]"
+                      : "bg-[#2A2618] text-[#CAC897]",
+                  )}
+                >
+                  Unresolved
+                </span>
+              </div>
+            ) : (
+              <span className="rounded-full bg-[#203B2C] px-2 py-0.5 font-sans text-[12px] uppercase text-[#ACEBCE]">
+                None
               </span>
-            </div>
+            )}
           </div>
         ))}
       </div>

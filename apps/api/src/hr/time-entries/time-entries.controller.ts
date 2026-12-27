@@ -13,6 +13,7 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
+import { ManagerGuard } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import {
   AddTimeEntryNoteDto,
@@ -27,7 +28,8 @@ import { TimeEntriesService } from './time-entries.service';
 
 @ApiTags('hr-time-entries')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+// Timesheets are restricted payroll data: admins and supervisors only, for reading as well as approving.
+@UseGuards(JwtAuthGuard, ManagerGuard)
 @Controller('hr/time-entries')
 export class TimeEntriesController {
   constructor(private readonly service: TimeEntriesService) {}
@@ -50,10 +52,10 @@ export class TimeEntriesController {
     return this.service.list(query);
   }
 
-  @Post('import-gocanvas')
-  @ApiOperation({ summary: 'Import GoCanvas timesheets' })
-  importGoCanvas() {
-    return this.service.importGoCanvas();
+  @Get('export')
+  @ApiOperation({ summary: 'CSV of every entry matching the list filters' })
+  exportCsv(@Query() query: TimeEntryQueryDto) {
+    return this.service.exportCsv(query);
   }
 
   @Post('approve-all-clean')

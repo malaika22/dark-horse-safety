@@ -14,7 +14,7 @@ const crypto = require('crypto');
 const { PrismaClient } = require('@prisma/client');
 
 // Bump when a step is added or changed, so it runs once more on a database that already has these steps.
-const STEPS = 'customer_merges,contact_merges,expenses,sales_activity,eod,pay_cycles,purchase_orders,yards,extras,locations,emergency,calibration,invoiced_total,work_orders,time_entry_links,ticket_employees,activity_links,rep_owners,crm_backfills,customer_dupes,activity_core,primary_contacts,expense_receipts,dupes_resource,crm_contacts_tz,crm_qa_fixes,crm_recheck_fixes';
+const STEPS = 'customer_merges,contact_merges,expenses,sales_activity,eod,pay_cycles,purchase_orders,yards,extras,locations,emergency,calibration,invoiced_total,work_orders,time_entry_links,ticket_employees,activity_links,rep_owners,crm_backfills,customer_dupes,activity_core,primary_contacts,expense_receipts,dupes_resource,crm_contacts_tz,crm_qa_fixes,crm_recheck_fixes,hr_fixes';
 const SEEDS = path.join(__dirname, '..', 'data', 'handoff', 'seeds');
 
 const readSeed = (name) => JSON.parse(fs.readFileSync(path.join(SEEDS, name), 'utf8'));
@@ -671,11 +671,16 @@ async function main() {
       ['pricing rule values', async (db, counts) => { counts.pricing = await require('./v8-steps/pricing.cjs').run(db); }],
       ['demo form rules', async (db, counts) => { counts.demoFormRules = await require('./v8-steps/demo-form-rules.cjs').run(db); }],
       ['calendar not connected', async (db, counts) => { counts.calendar = await require('./v8-steps/calendar.cjs').run(db); }],
+      ['time off forms', async (db, counts) => { counts.timeOff = await require('./v8-steps/time-off.cjs').run(db); }],
       ['netsuite ids from picklist', async (db, counts) => { counts.netsuiteRd = await require('./v8-steps/netsuite-rd-customers.cjs').run(db); }],
+      ['training results', async (db, counts) => { counts.training = await require('./v8-steps/training.cjs').run(db); }],
       // Again for the contacts the CRM step made from sales-call emails.
       ['sales activity links', async (db, counts) => { const again = {}; await linkSalesActivities(db, again); counts.salesActivityContactsLinkedAfterCrm = again.salesActivityContactsLinked; }],
+      ['pay amounts encrypted', async (db, counts) => { counts.payAmounts = await require('./v8-steps/pay-amounts.cjs').run(db); }],
+      ['hr employees', async (db, counts) => { counts.hrEmployees = await require('./v8-steps/hr-employees.cjs').run(db); }],
       ['ticket employees', linkTicketEmployees], ['locations', loadLocations], ['calibration', loadCalibration],
-      ['invoiced totals', loadInvoicedTotals], ['work orders', loadWorkOrders], ['time entry links', linkTimeEntries]]) {
+      ['invoiced totals', loadInvoicedTotals], ['work orders', loadWorkOrders], ['time entry links', linkTimeEntries],
+      ['time entries from the seed', async (db, counts) => { counts.timeEntries = await require('./v8-steps/time-entries.cjs').run(db); }]]) {
       console.log(`Handoff v8: ${name}`);
       await step(prisma, counts);
     }

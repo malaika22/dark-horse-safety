@@ -14,7 +14,8 @@ import {
   cn,
   type DashboardDataTableColumn,
 } from "@dark-horse-safety/ui";
-import { downloadCsv, hrApi } from "@/lib/hr-api";
+import { downloadCsv, hrApi, type HrPayCycleOption } from "@/lib/hr-api";
+import { ApiError } from "@dark-horse-safety/api-client";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
 import {
@@ -26,7 +27,15 @@ import {
   ExportCreatedModal,
   ExportFailedModal,
 } from "@/features/hr/payroll-export-modals";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { useUrlParams, useUrlSearch } from "@/lib/use-url-search";
+
+/** Cycle, status filter, sort and page live in the URL so Back keeps them. */
+const URL_DEFAULTS = { cycle: "", status: "ANY", sort: "name", dir: "asc", page: "1" };
+
+function csvCell(value: unknown) {
+  const text = value == null ? "" : String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
 
 type ExportRow = {
   id: string;
@@ -38,11 +47,13 @@ type ExportRow = {
   rtHours: number;
   otHours: number;
   ptoHours: number;
+  otherHours: number;
   ptoDays: number;
-  gross: number;
+  /** Null when masked or not known; `grossLabel` is what to show. */
+  gross: number | null;
+  grossLabel: string;
   adpCode: string | null;
   errorReason?: string | null;
-  batchCode: string;
   reviewerName: string;
   status: string;
 };
@@ -50,6 +61,11 @@ type ExportRow = {
 type ExportKpi = {
   cycleId: string;
   cycleCode: string;
+  dateRange: string;
+  cycleStatus: string;
+  derived: boolean;
+  exportedLabel: string | null;
+  payRevealed: boolean;
   ready: number;
   readyMeta: string;
   exported: number;
@@ -65,16 +81,21 @@ type ExportKpi = {
 const EMPTY_KPI: ExportKpi = {
   cycleId: "",
   cycleCode: "",
+  dateRange: "",
+  cycleStatus: "",
+  derived: false,
+  exportedLabel: null,
+  payRevealed: false,
   ready: 0,
-  readyMeta: "Approved and ready to export",
+  readyMeta: "—",
   exported: 0,
-  exportedMeta: "Have crossed pay cycles",
+  exportedMeta: "—",
   holds: 0,
-  holdsMeta: "Missing time approval",
+  holdsMeta: "—",
   errors: 0,
-  errorsMeta: "Missing required fields",
-  gross: "$0.00",
-  grossMeta: "Before deductions, this cycle",
+  errorsMeta: "—",
+  gross: "—",
+  grossMeta: "—",
 };
 
 function SearchIcon() {
@@ -167,9 +188,13 @@ function StatusPill({ status }: { status: string }) {
 
 function money(n: number) {
   return `$${n.toLocaleString("en-US", {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   })}`;
+}
+
+function hoursOrDash(h: number) {
+  return h ? h.toFixed(1) : "–";
 }
 
 export function PayrollExportPage() {
@@ -177,15 +202,25 @@ export function PayrollExportPage() {
   const [kpi, setKpi] = React.useState<ExportKpi>(EMPTY_KPI);
   const [rows, setRows] = React.useState<ExportRow[]>([]);
   const [loading, setLoading] = React.useState(true);
+  const [loadedOnce, setLoadedOnce] = React.useState(false);
+  const [adminOnly, setAdminOnly] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [reloadKey, setReloadKey] = React.useState(0);
   const [search, setSearch] = useUrlSearch();
   const [debouncedQ, setDebouncedQ] = React.useState("");
-  const [page, setPage] = React.useState(1);
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
+  const page = Math.max(1, Number(url.page) || 1);
+  const setPage = (p: number) => setUrl({ page: String(p) });
   const [total, setTotal] = React.useState(0);
-  const [statusFilter, setStatusFilter] = React.useState("ANY");
-  const [sortKey, setSortKey] = React.useState("name");
-  const [sortDir, setSortDir] = React.useState<"asc" | "desc">("asc");
+  const statusFilter = url.status;
+  const setStatusFilter = (status: string) => setUrl({ status, page: "1" });
+  const sortKey = url.sort;
+  const sortDir = url.dir === "desc" ? "desc" : "asc";
+  const pickSort = (key: string, natural: "asc" | "desc") =>
+    setUrl({ sort: key, dir: key === sortKey ? (sortDir === "asc" ? "desc" : "asc") : natural, page: "1" });
+  const [draftStatus, setDraftStatus] = React.useState("ANY");
+  const [cycles, setCycles] = React.useState<HrPayCycleOption[]>([]);
+  const [reveal, setReveal] = React.useState(false);
   const [filterOpen, setFilterOpen] = React.useState(false);
   const [sortOpen, setSortOpen] = React.useState(false);
   const [exportMenuOpen, setExportMenuOpen] = React.useState(false);
@@ -231,17 +266,31 @@ export function PayrollExportPage() {
   }, [search]);
 
   React.useEffect(() => {
-    setPage(1);
-  }, [debouncedQ, statusFilter, sortKey, sortDir]);
+    let cancelled = false;
+    void hrApi
+      .payrollCycles()
+      .then((res) => {
+        if (!cancelled) setCycles(res.data);
+      })
+      .catch(() => {
+        /* the page itself shows the admin-only message or the error */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   React.useEffect(() => {
     let cancelled = false;
     setLoading(true);
     void (async () => {
       try {
+        const cycleId = url.cycle || undefined;
         const [kpiRes, listRes] = await Promise.all([
-          hrApi.adpExportKpi(),
+          hrApi.adpExportKpi(cycleId, reveal),
           hrApi.listAdpExport({
+            cycleId,
+            reveal: reveal ? 1 : undefined,
             q: debouncedQ || undefined,
             page,
             pageSize: 25,
@@ -252,24 +301,68 @@ export function PayrollExportPage() {
         ]);
         if (cancelled) return;
         setKpi(kpiRes.data);
-        setRows(listRes.data.items as ExportRow[]);
+        setRows(listRes.data.items);
         setTotal(listRes.data.total);
       } catch (err) {
-        toastApiError(err);
+        // Payroll is admin-only on the API; show that instead of an error toast.
+        if (err instanceof ApiError && err.status === 403) setAdminOnly(true);
+        else toastApiError(err);
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+          setLoadedOnce(true);
+        }
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [debouncedQ, page, statusFilter, sortKey, sortDir, reloadKey]);
+  }, [debouncedQ, page, statusFilter, sortKey, sortDir, reloadKey, url.cycle, reveal]);
+
+  /** Every row matching the search and filter (all pages), as the table shows them. */
+  const downloadTable = React.useCallback(() => {
+    void (async () => {
+      setBusy(true);
+      try {
+        const all: ExportRow[] = [];
+        for (let p = 1; ; p += 1) {
+          const res = await hrApi.listAdpExport({
+            cycleId: kpi.cycleId || undefined,
+            reveal: reveal ? 1 : undefined,
+            q: debouncedQ || undefined,
+            page: p,
+            pageSize: 200,
+            sort: sortKey,
+            direction: sortDir,
+            status: statusFilter !== "ANY" ? statusFilter : undefined,
+          });
+          all.push(...res.data.items);
+          if (all.length >= res.data.total || !res.data.items.length) break;
+        }
+        const header = ["Employee", "Code", "Cycle", "RT", "OT", "PTO", "Other", "Gross", "ADP", "Reviewer", "Status"];
+        const lines = [
+          header.join(","),
+          ...all.map((r) =>
+            [r.name, r.code, r.cycleCode, r.rtHours, r.otHours, r.ptoHours, r.otherHours, r.gross ?? r.grossLabel, r.adpCode, r.reviewerName, r.status]
+              .map(csvCell)
+              .join(","),
+          ),
+        ];
+        downloadCsv(lines.join("\n"), `payroll-export-table-${kpi.cycleCode || "cycle"}.csv`);
+        toastSuccess(`Downloaded ${all.length} rows`);
+      } catch (err) {
+        toastApiError(err);
+      } finally {
+        setBusy(false);
+      }
+    })();
+  }, [debouncedQ, kpi.cycleCode, kpi.cycleId, reveal, sortDir, sortKey, statusFilter]);
 
   const openConfirm = React.useCallback(() => {
     void (async () => {
       setBusy(true);
       try {
-        const res = await hrApi.adpExportConfirm(kpi.cycleId || undefined);
+        const res = await hrApi.adpExportConfirm(kpi.cycleId || undefined, reveal);
         setConfirm({
           payCycle: res.data.payCycle,
           employeeCount: res.data.employeeCount,
@@ -287,23 +380,25 @@ export function PayrollExportPage() {
         setBusy(false);
       }
     })();
-  }, [kpi.cycleId]);
+  }, [kpi.cycleId, reveal]);
 
   useSetHeaderActions(
-    <div className="order-2 flex items-center gap-2">
-      <DashboardToolbarButton onClick={() => router.push("/hr/payroll-export/off-cycle")}>
-        Off-cycle run
-      </DashboardToolbarButton>
-      <DashboardToolbarButton
-        variant="primary"
-        leftIcon={<SheetIcon />}
-        disabled={busy}
-        onClick={openConfirm}
-      >
-        Export to ADP
-      </DashboardToolbarButton>
-    </div>,
-    [busy, openConfirm, router],
+    adminOnly ? null : (
+      <div className="order-2 flex items-center gap-2">
+        <DashboardToolbarButton onClick={() => router.push("/hr/payroll-export/off-cycle")}>
+          Off-cycle run
+        </DashboardToolbarButton>
+        <DashboardToolbarButton
+          variant="primary"
+          leftIcon={<SheetIcon />}
+          disabled={busy || !kpi.cycleId}
+          onClick={openConfirm}
+        >
+          Export to ADP
+        </DashboardToolbarButton>
+      </div>
+    ),
+    [adminOnly, busy, kpi.cycleId, openConfirm, router],
   );
 
   async function runExport() {
@@ -350,7 +445,7 @@ export function PayrollExportPage() {
             <p className="truncate font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
               {row.name}
             </p>
-            <p className="mt-0.5 font-sans text-[12px] uppercase underline text-[#71717B]">
+            <p className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]">
               {row.exportCode}
             </p>
           </div>
@@ -365,13 +460,13 @@ export function PayrollExportPage() {
         id: "rt",
         header: "RT",
         align: "right",
-        cell: (row) => row.rtHours.toFixed(1),
+        cell: (row) => hoursOrDash(row.rtHours),
       },
       {
         id: "ot",
         header: "OT",
         align: "right",
-        cell: (row) => row.otHours.toFixed(1),
+        cell: (row) => hoursOrDash(row.otHours),
       },
       {
         id: "pto",
@@ -379,39 +474,37 @@ export function PayrollExportPage() {
         align: "right",
         cell: (row) => (
           <div className="text-right">
-            <p>{row.ptoHours.toFixed(1)}</p>
-            <p className="mt-0.5 text-[12px] text-[#71717B]">
-              {row.ptoDays} Days
-            </p>
+            <p>{hoursOrDash(row.ptoHours)}</p>
+            {row.ptoDays ? (
+              <p className="mt-0.5 text-[12px] text-[#71717B]">
+                {row.ptoDays} Days
+              </p>
+            ) : null}
           </div>
         ),
+      },
+      {
+        id: "other",
+        header: "Other",
+        align: "right",
+        cell: (row) => hoursOrDash(row.otherHours),
       },
       {
         id: "gross",
         header: "Gross",
         align: "right",
-        cell: (row) => (
-          <div className="text-right">
-            <p>{money(row.gross)}</p>
-            <p className="mt-0.5 text-[12px] text-[#71717B]">Reviewer</p>
-          </div>
-        ),
+        cell: (row) => (row.gross == null ? row.grossLabel : money(row.gross)),
       },
       {
         id: "adp",
         header: "ADP Code",
         cell: (row) => (
           row.adpCode ? (
-            <span className="uppercase text-[#E4E4E7] underline">{row.adpCode}</span>
+            <span className="uppercase text-[#E4E4E7]">{row.adpCode}</span>
           ) : (
             <span className="text-[#71717B]">—</span>
           )
         ),
-      },
-      {
-        id: "batch",
-        header: "Batch",
-        cell: (row) => row.batchCode,
       },
       {
         id: "reviewer",
@@ -453,15 +546,59 @@ export function PayrollExportPage() {
     [rowMenu?.id],
   );
 
-  if (loading && rows.length === 0) {
+  if (loading && !loadedOnce) {
     return (
       <PageLoader />
     );
   }
 
+  if (adminOnly)
+    return (
+      <div className="p-5">
+        <div className="rounded-lg border-[0.5px] border-divider bg-panel px-4 py-6 text-center">
+          <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">Only admins can see payroll.</p>
+        </div>
+      </div>
+    );
+
   return (
     <>
       <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
+        <div className="flex flex-col gap-3 rounded-lg border-[0.5px] border-divider bg-panel px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <div className="min-w-0 space-y-1">
+            <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
+              {kpi.cycleCode ? `Cycle ${kpi.cycleCode} · ${kpi.dateRange} · ${kpi.cycleStatus}` : "—"}
+            </p>
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
+              {kpi.exportedLabel ? `Exported ${kpi.exportedLabel}` : "Not exported from the app"}
+              {kpi.derived ? " · Cycle dates derived from the pay check dates, not sent by the client" : ""}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="sr-only" htmlFor="export-cycle">
+              Pay cycle
+            </label>
+            <select
+              id="export-cycle"
+              value={url.cycle || kpi.cycleId}
+              onChange={(e) => setUrl({ cycle: e.target.value, page: "1" })}
+              className="h-8 max-w-[280px] rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
+            >
+              {!cycles.some((c) => c.id === kpi.cycleId) && kpi.cycleId ? (
+                <option value={kpi.cycleId}>{kpi.cycleCode}</option>
+              ) : null}
+              {cycles.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {`${c.code} · ${c.dateRange} · ${c.locked ? "LOCKED" : c.status}`}
+                </option>
+              ))}
+            </select>
+            <DashboardToolbarButton onClick={() => setReveal((r) => !r)}>
+              {reveal ? "Hide Pay" : "Show Pay"}
+            </DashboardToolbarButton>
+          </div>
+        </div>
+
         <DashboardStatGrid>
           <DashboardStatRow columns={5}>
             <DashboardStatCell
@@ -492,7 +629,7 @@ export function PayrollExportPage() {
               title="Gross"
               value={kpi.gross}
               meta={kpi.grossMeta}
-              icon="alert"
+              icon="document"
             />
           </DashboardStatRow>
         </DashboardStatGrid>
@@ -504,7 +641,10 @@ export function PayrollExportPage() {
             </span>
             <input
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                if (page !== 1) setPage(1);
+              }}
               placeholder="Search employee, pay cycle,…"
               className="h-8 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] pr-3 pl-9 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]"
             />
@@ -512,9 +652,12 @@ export function PayrollExportPage() {
           <div className="flex flex-wrap items-center gap-2">
             <DashboardToolbarButton
               leftIcon={<FilterIcon />}
-              onClick={() => setFilterOpen(true)}
+              onClick={() => {
+                setDraftStatus(statusFilter);
+                setFilterOpen(true);
+              }}
             >
-              Filter
+              {statusFilter !== "ANY" ? `Filter: ${statusFilter}` : "Filter"}
             </DashboardToolbarButton>
             <div className="relative">
               <DashboardToolbarButton
@@ -523,7 +666,7 @@ export function PayrollExportPage() {
                 showChevron
                 onClick={() => setSortOpen((o) => !o)}
               >
-                Sort: {sortKey === "gross" ? "Gross" : sortKey === "status" ? "Status" : "Employee"}
+                Sort: {sortKey === "gross" ? "Gross" : sortKey === "status" ? "Status" : "Employee"} {sortDir === "asc" ? "↑" : "↓"}
               </DashboardToolbarButton>
               <DashboardMenuPopover
                 open={sortOpen}
@@ -531,30 +674,9 @@ export function PayrollExportPage() {
                 anchorRef={sortRef}
                 align="right"
                 items={[
-                  {
-                    id: "name",
-                    label: "Employee",
-                    onSelect: () => {
-                      setSortKey("name");
-                      setSortDir("asc");
-                    },
-                  },
-                  {
-                    id: "gross",
-                    label: "Gross",
-                    onSelect: () => {
-                      setSortKey("gross");
-                      setSortDir("desc");
-                    },
-                  },
-                  {
-                    id: "status",
-                    label: "Status",
-                    onSelect: () => {
-                      setSortKey("status");
-                      setSortDir("asc");
-                    },
-                  },
+                  { id: "name", label: "Employee", onSelect: () => pickSort("name", "asc") },
+                  { id: "gross", label: "Gross", onSelect: () => pickSort("gross", "desc") },
+                  { id: "status", label: "Status", onSelect: () => pickSort("status", "asc") },
                 ]}
               />
             </div>
@@ -586,7 +708,7 @@ export function PayrollExportPage() {
                   {
                     id: "review-page",
                     label: "Open Payroll Review",
-                    onSelect: () => router.push("/hr/payroll-review"),
+                    onSelect: () => router.push(`/hr/payroll-review${kpi.cycleId ? `?cycle=${kpi.cycleId}` : ""}`),
                   },
                 ]}
               />
@@ -608,48 +730,9 @@ export function PayrollExportPage() {
                 align="right"
                 items={[
                   {
-                    id: "adp",
-                    label: "Export to ADP",
-                    onSelect: () => openConfirm(),
-                  },
-                  {
                     id: "csv",
                     label: "Download Table CSV",
-                    onSelect: () => {
-                      const header = [
-                        "Employee",
-                        "Code",
-                        "Cycle",
-                        "RT",
-                        "OT",
-                        "PTO",
-                        "Gross",
-                        "ADP",
-                        "Batch",
-                        "Reviewer",
-                        "Status",
-                      ];
-                      const lines = [
-                        header.join(","),
-                        ...rows.map((r) =>
-                          [
-                            `"${r.name}"`,
-                            r.code,
-                            r.cycleCode,
-                            r.rtHours,
-                            r.otHours,
-                            r.ptoHours,
-                            r.gross,
-                            r.adpCode,
-                            r.batchCode,
-                            `"${r.reviewerName}"`,
-                            r.status,
-                          ].join(","),
-                        ),
-                      ];
-                      downloadCsv(lines.join("\n"), "payroll-export-table.csv");
-                      toastSuccess("Export ready");
-                    },
+                    onSelect: downloadTable,
                   },
                 ]}
               />
@@ -662,7 +745,11 @@ export function PayrollExportPage() {
             columns={columns}
             rows={rows}
             getRowId={(r) => r.id}
-            emptyMessage="No payroll export rows"
+            emptyMessage={
+              statusFilter !== "ANY" || debouncedQ
+                ? "No export rows match the search or filter"
+                : "No payroll export rows for this cycle"
+            }
             onRowClick={(row) => router.push(`/hr/employees/${row.employeeId}`)} rowHref={(row) => `/hr/employees/${row.employeeId}`}
           />
           <DashboardMenuPopover
@@ -682,7 +769,8 @@ export function PayrollExportPage() {
                     {
                       id: "review",
                       label: "Payroll Review",
-                      onSelect: () => router.push("/hr/payroll-review"),
+                      onSelect: () =>
+                        router.push(`/hr/payroll-review${kpi.cycleId ? `?cycle=${kpi.cycleId}` : ""}`),
                     },
                   ]
                 : []
@@ -714,7 +802,10 @@ export function PayrollExportPage() {
             </DashboardToolbarButton>
             <DashboardToolbarButton
               variant="primary"
-              onClick={() => setFilterOpen(false)}
+              onClick={() => {
+                setStatusFilter(draftStatus);
+                setFilterOpen(false);
+              }}
             >
               Apply
             </DashboardToolbarButton>
@@ -726,8 +817,8 @@ export function PayrollExportPage() {
             Status
           </span>
           <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            value={draftStatus}
+            onChange={(e) => setDraftStatus(e.target.value)}
             className="h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
           >
             <option value="ANY">Any</option>
@@ -752,7 +843,7 @@ export function PayrollExportPage() {
         onClose={() => setConfirmOpen(false)}
         onReviewExceptions={() => {
           setConfirmOpen(false);
-          router.push("/hr/payroll-review");
+          router.push(`/hr/payroll-review${kpi.cycleId ? `?cycle=${kpi.cycleId}` : ""}`);
         }}
         onExportNow={() => void runExport()}
       />
@@ -799,13 +890,8 @@ export function PayrollExportPage() {
         open={failedOpen}
         busy={busy}
         errorReason={failedReason}
+        log={failedLog}
         onClose={() => setFailedOpen(false)}
-        onContactSupport={() =>
-          toastSuccess("Support contacted for export failure")
-        }
-        onViewLog={() =>
-          toastSuccess(failedLog || "No additional log available")
-        }
         onRetry={() => {
           setFailedOpen(false);
           openConfirm();

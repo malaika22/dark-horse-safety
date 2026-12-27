@@ -1,3 +1,4 @@
+import { RestrictedService } from '../hr/employees/restricted.service';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
@@ -42,7 +43,7 @@ import {
   providers: [
     MailService, MobileSettingsLink, MobileContext, MobileAuthService, MobileProfileService, MobileClockService,
     MobileJobsService, MobileFormsService, MobileTimeService, MobileNotificationsService,
-    MobileFleetService,
+    MobileFleetService, RestrictedService,
     // Technician tokens may only call /mobile/v1 (and sign-in, health, docs, uploads).
     { provide: APP_GUARD, useClass: MobileRoleGuard },
   ],

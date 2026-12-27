@@ -72,7 +72,7 @@ export class OpsCockpitService {
       this.prisma.payCycle.count(),
       this.prisma.timeEntry.aggregate({
         _sum: { hours: true },
-        where: { workDate: { gte: start, lt: endExclusive }, billable: true },
+        where: { workDate: { gte: start, lt: endExclusive }, billable: true, duplicateOfId: null },
       }),
       this.prisma.salesTicket.findMany({
         where: { status: { in: billedStatuses }, workOrder: { serviceDate: { gte: start, lt: endExclusive } } },

@@ -9,11 +9,24 @@ export type SseForm = {
   mentorKey: string;
   sse: string;
   mentor: string;
-  /** Who filled it in: MENTOR rates the SSE, SSE rates the mentor. */
+  /** Who filled it in: MENTOR rates the SSE, SSE rates the mentor, blank = the older onboarding form. */
   submitter: string;
   sseRating: number | null;
   mentorRating: number | null;
+  /** The client's submission number, e.g. "2026 42000012-SS". */
+  number: string;
+  /** Onboarding forms only. */
+  hireDate: string;
+  years: string;
+  comments: string;
+  /** Employee ids of the payroll keys, when an employee has that payroll name. */
+  sseEmployeeId?: string | null;
+  mentorEmployeeId?: string | null;
 };
+
+/** Overall rating scales: the mentor rates the SSE on 13 items, the SSE rates the mentor on 14 (0-10 each). */
+export const SSE_RATING_MAX = 130;
+export const MENTOR_RATING_MAX = 140;
 
 const rating = (v: unknown) => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
 
@@ -27,7 +40,7 @@ export function personShort(key: string, raw: unknown) {
 
 const fieldsOf = (p: Record<string, unknown>) =>
   (p.fields && typeof p.fields === 'object' ? p.fields : {}) as Record<string, unknown>;
-const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+const text = (v: unknown) => (typeof v === 'string' ? v.trim() : v == null ? '' : String(v).trim());
 
 /** Raw names on a form that have no payroll key yet (looked up in the person name map by `loadSseForms`). */
 export function unkeyedNames(p: Record<string, unknown>) {
@@ -55,6 +68,10 @@ export function toSseForm(id: string, p: Record<string, unknown>, keyOf: (raw: s
     submitter: String(p.role_of_submitter ?? '').toUpperCase(),
     sseRating: rating(p.overall_rating_sse),
     mentorRating: rating(p.overall_rating_mentor),
+    number: text(p.submission_number),
+    hireDate: text(p.hire_date).slice(0, 10),
+    years: text(p.years_oilfield_experience),
+    comments: text(fieldsOf(p).COMMENTS),
   };
 }
 
@@ -75,10 +92,24 @@ export async function loadSseForms(prisma: PrismaService, payrollName?: string):
       GROUP BY 1 HAVING count(DISTINCT payload->>'employee_key') = 1`;
     for (const row of found) keys.set(row.name, row.key);
   }
-  return rows
+  const forms = rows
     .map((r) => toSseForm(r.id, r.payload as Record<string, unknown>, (raw) => keys.get(raw.toLowerCase()) ?? ''))
     .filter((f) => !payrollName || f.sseKey === payrollName || f.mentorKey === payrollName)
-    .sort((a, b) => b.date.localeCompare(a.date));
+    .sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
+  // Payroll keys are the payroll employees' display names: link a form's people to their employee pages.
+  const payrollKeys = [...new Set(forms.flatMap((f) => [f.sseKey, f.mentorKey]).filter(Boolean))];
+  if (payrollKeys.length) {
+    const people = await prisma.employee.findMany({
+      where: { displayName: { in: payrollKeys }, code: { startsWith: 'PAY-' }, archivedAt: null },
+      select: { id: true, displayName: true },
+    });
+    const idOf = new Map(people.map((e) => [e.displayName ?? '', e.id]));
+    for (const f of forms) {
+      f.sseEmployeeId = idOf.get(f.sseKey) ?? null;
+      f.mentorEmployeeId = idOf.get(f.mentorKey) ?? null;
+    }
+  }
+  return forms;
 }
 
 const avg = (values: Array<number | null>) => {
@@ -86,51 +117,117 @@ const avg = (values: Array<number | null>) => {
   return list.length ? Math.round(list.reduce((a, b) => a + b, 0) / list.length) : null;
 };
 
-/** The SSE programme screen from the rating forms, for when no pairings have been set up in the app. */
+/**
+ * Short name → the one payroll key seen with it on other forms ('' when none or several), so a form whose name
+ * had no payroll match joins the pair that the same person's keyed forms are in.
+ */
+function keyByShortName(forms: SseForm[], pick: (f: SseForm) => [string, string]) {
+  const seen = new Map<string, Set<string>>();
+  for (const f of forms) {
+    const [short, key] = pick(f);
+    if (key) seen.set(short, (seen.get(short) ?? new Set<string>()).add(key));
+  }
+  return (short: string) => {
+    const set = seen.get(short);
+    return set?.size === 1 ? [...set][0] : '';
+  };
+}
+
+export type SseRow = { id: string; label: string; status: string; action: string; detail?: string | null; employeeId?: string | null };
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const quoted = (f: SseForm) => (f.comments ? `“${f.comments}”` : null);
+
+/** The SSE programme screen from the client's rating forms. */
 export function sseProgrammeFromForms(forms: SseForm[], weekStart: string) {
+  const mentorKeyOf = keyByShortName(forms, (f) => [f.mentor, f.mentorKey]);
+  const sseKeyOf = keyByShortName(forms, (f) => [f.sse, f.sseKey]);
   const pairs = new Map<string, SseForm[]>();
   for (const f of forms) {
-    const key = `${f.mentorKey || f.mentor}|${f.sseKey || f.sse}`;
+    const key = `${f.mentorKey || mentorKeyOf(f.mentor) || f.mentor}|${f.sseKey || sseKeyOf(f.sse) || f.sse}`;
     pairs.set(key, [...(pairs.get(key) ?? []), f]);
   }
   const mentors = new Map<string, SseForm[]>();
   for (const f of forms) if (f.mentor !== '—') mentors.set(f.mentor, [...(mentors.get(f.mentor) ?? []), f]);
-  // Mentor-filled forms rate the SSE; SSE-filled forms rate the mentor.
+  // Mentor-filled forms rate the SSE; SSE-filled forms rate the mentor; the rest are older onboarding forms.
   const ofSse = forms.filter((f) => f.submitter === 'MENTOR');
+  const ofMentor = forms.filter((f) => f.submitter === 'SSE');
+  const onboarding = forms.filter((f) => f.submitter !== 'MENTOR' && f.submitter !== 'SSE');
   const oldest = forms[forms.length - 1]?.date;
   const latest = forms[0]?.date;
   return {
     kpis: {
       activePairings: pairs.size,
-      pairingsLabel: 'Mentor-SSE pairs on rating forms',
+      pairingsLabel: latest ? `On rating forms ${oldest} – ${latest}` : 'No forms on file',
       evaluationsThisWeek: String(forms.filter((f) => f.date >= weekStart).length),
       missingLabel: latest ? `Latest form ${latest}` : 'No forms on file',
       sseEvaluations: forms.length,
-      cycleLabel: latest ? `${oldest} – ${latest}` : '—',
+      cycleLabel: `${ofSse.length} by mentors · ${ofMentor.length} by SSEs · ${onboarding.length} onboarding`,
     },
     widgets: {
-      pairings: [...pairs.values()].map((list) => ({
-        id: list[0].id,
-        label: `${list[0].mentor} <-> ${list[0].sse}`,
-        status: `${list.length} form${list.length === 1 ? '' : 's'} · latest ${list[0].date}`,
-        action: '',
-      })),
+      pairings: [...pairs.values()].map(
+        (list): SseRow => ({
+          id: list[0].id,
+          label: `${list[0].mentor} <-> ${list[0].sse}`,
+          status: `${plural(list.length, 'form')} · latest ${list[0].date}`,
+          action: '',
+          employeeId: list.find((f) => f.sseEmployeeId)?.sseEmployeeId ?? null,
+        }),
+      ),
       evaluationsDue: {
         completed: ofSse.length,
         total: ofSse.length,
-        summaryLabel: 'SSE evaluations on file',
-        pendingLabel: 'Latest evaluations',
-        rows: ofSse.slice(0, 10).map((f) => ({ id: f.id, label: `${f.sse} — ${f.date}`, status: 'SUBMITTED' })),
+        summaryLabel: 'Mentor ratings of SSEs on file',
+        pendingLabel: 'Newest first',
+        rows: ofSse.map(
+          (f): SseRow => ({
+            id: f.id,
+            label: `${f.sse} — ${f.date}`,
+            status: 'SUBMITTED',
+            action: '',
+            detail: [f.sseRating == null ? null : `Overall ${f.sseRating}/${SSE_RATING_MAX} by ${f.mentor}`, quoted(f)].filter(Boolean).join(' · ') || null,
+            employeeId: f.sseEmployeeId ?? null,
+          }),
+        ),
       },
-      mentorScorecard: [...mentors.entries()].map(([name, list]) => {
-        const score = avg(list.map((f) => f.sseRating));
-        return { id: list[0].id, label: `${name} · ${list.length} form${list.length === 1 ? '' : 's'}`, status: score == null ? 'No overall rating' : `Avg SSE overall rating ${score}`, action: '' };
+      mentorScorecard: [...mentors.entries()].map(([name, list]): SseRow => {
+        const byThem = avg(list.filter((f) => f.submitter === 'MENTOR').map((f) => f.sseRating));
+        const ofThem = avg(list.filter((f) => f.submitter === 'SSE').map((f) => f.mentorRating));
+        const parts = [
+          ofThem == null ? null : `SSEs rate them ${ofThem}/${MENTOR_RATING_MAX} avg`,
+          byThem == null ? null : `Rates SSEs ${byThem}/${SSE_RATING_MAX} avg`,
+        ].filter(Boolean);
+        return {
+          id: list[0].id,
+          label: `${name} · ${plural(list.length, 'form')}`,
+          status: parts.join(' · ') || 'No overall rating (onboarding forms only)',
+          action: '',
+          employeeId: list.find((f) => f.mentorEmployeeId)?.mentorEmployeeId ?? null,
+        };
       }),
-      graduation: [] as Array<{ id: string; name: string; label: string; action: string }>,
+      graduation: [] as Array<{ id: string; name: string; label: string; action: string; employeeId?: string | null }>,
       decisions: [] as Array<{ id: string; label: string; detail?: string | null; action: string }>,
-      feedback: forms
-        .filter((f) => f.submitter === 'SSE')
-        .map((f) => ({ id: f.id, label: `${f.sse} rates ${f.mentor}`, status: f.mentorRating == null ? f.date : `Overall ${f.mentorRating} · ${f.date}`, action: '' })),
+      feedback: ofMentor.map(
+        (f): SseRow => ({
+          id: f.id,
+          label: `${f.sse} rates ${f.mentor}`,
+          status: f.mentorRating == null ? f.date : `Overall ${f.mentorRating}/${MENTOR_RATING_MAX} · ${f.date}`,
+          action: '',
+          detail: quoted(f),
+          employeeId: f.mentorEmployeeId ?? null,
+        }),
+      ),
+      onboarding: onboarding.map(
+        (f): SseRow => ({
+          id: f.id,
+          label: `${f.sse} · mentor ${f.mentor}`,
+          status: [f.hireDate ? `Hired ${f.hireDate}` : 'Hire date not set', f.years ? `Oilfield experience: ${f.years}` : null, `Form ${f.date}`]
+            .filter(Boolean)
+            .join(' · '),
+          action: '',
+          employeeId: f.sseEmployeeId ?? null,
+        }),
+      ),
     },
   };
 }

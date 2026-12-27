@@ -39,3 +39,22 @@ export class AdminGuard implements CanActivate {
     return true;
   }
 }
+
+/** Admins and supervisors: approving crew time, time off and on-call. Operators and technicians are refused. */
+@Injectable()
+export class ManagerGuard implements CanActivate {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async canActivate(context: ExecutionContext) {
+    const request = context
+      .switchToHttp()
+      .getRequest<{ user?: { id: string } }>();
+    const id = request.user?.id;
+    const user = id
+      ? await this.prisma.user.findUnique({ where: { id }, select: { role: true } })
+      : null;
+    if (user?.role !== 'ADMIN' && user?.role !== 'SUPERVISOR')
+      throw new ForbiddenException('Only admins and supervisors can do this');
+    return true;
+  }
+}

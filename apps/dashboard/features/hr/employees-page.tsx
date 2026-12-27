@@ -22,6 +22,7 @@ import {
   hrApi,
   type HrEmployee,
   type HrEmployeeFilterOptions,
+  type HrListParams,
 } from "@/lib/hr-api";
 import { useCrmSavedViews, type CrmSavedViewItem } from "@/lib/use-crm-saved-views";
 import { toastApiError, toastSuccess } from "@/lib/toast";
@@ -32,7 +33,13 @@ import {
   OffboardingChecklistModal,
   TerminationConfirmModal,
 } from "@/features/hr/employee-offboarding-modals";
-import { useUrlSearch } from "@/lib/use-url-search";
+import {
+  useDebouncedValue,
+  useRememberListUrl,
+  useUrlParams,
+  useUrlReady,
+  useUrlSearch,
+} from "@/lib/use-url-search";
 
 type SortKey = "name" | "code" | "role" | "status" | "hours";
 type EmployeeFilters = {
@@ -47,6 +54,8 @@ type EmployeeFilters = {
   availableOnDate: string;
   hasOpenTimeEdit: boolean;
   missingBbs: boolean;
+  onLeave: boolean;
+  unassignedTruck: boolean;
 };
 
 const DEFAULT_FILTERS: EmployeeFilters = {
@@ -62,7 +71,71 @@ const DEFAULT_FILTERS: EmployeeFilters = {
   availableOnDate: "",
   hasOpenTimeEdit: false,
   missingBbs: false,
+  onLeave: false,
+  unassignedTruck: false,
 };
+
+/** Filters, sort and page as they sit in the URL (?status=ACTIVE&sort=hours&page=2), so refresh and Back keep them. */
+const URL_DEFAULTS = {
+  status: "ANY", role: "ANY", crew: "ANY", type: "STAFF", supervisor: "", truck: "ANY", cert: "ANY",
+  certDays: "", availableOn: "", openEdit: "", missingBbs: "", onLeave: "", unassigned: "",
+  sort: "name", dir: "asc", page: "1", pageSize: "25",
+};
+type EmployeeUrlState = typeof URL_DEFAULTS;
+
+function filtersFromUrl(u: EmployeeUrlState): EmployeeFilters {
+  return {
+    status: u.status, role: u.role, crew: u.crew, staffType: u.type, supervisorId: u.supervisor,
+    assignedTruck: u.truck, certificationHeld: u.cert, certExpiringWithinDays: u.certDays,
+    availableOnDate: u.availableOn, hasOpenTimeEdit: u.openEdit === "true", missingBbs: u.missingBbs === "true",
+    onLeave: u.onLeave === "true", unassignedTruck: u.unassigned === "true",
+  };
+}
+
+function filtersToUrl(f: EmployeeFilters): Partial<EmployeeUrlState> {
+  const flag = (b: boolean) => (b ? "true" : "");
+  return {
+    status: f.status, role: f.role, crew: f.crew, type: f.staffType, supervisor: f.supervisorId,
+    truck: f.assignedTruck, cert: f.certificationHeld, certDays: f.certExpiringWithinDays,
+    availableOn: f.availableOnDate, openEdit: flag(f.hasOpenTimeEdit), missingBbs: flag(f.missingBbs),
+    onLeave: flag(f.onLeave), unassigned: flag(f.unassignedTruck), page: "1",
+  };
+}
+
+const SORT_KEYS: SortKey[] = ["name", "code", "role", "status", "hours"];
+
+/**
+ * The list request for a list URL's search string (?q=…&status=…). The detail and edit pages use it with the list
+ * URL they came from, so Previous / Next follow the list's filters and sort.
+ */
+export function employeeListParams(search: string): HrListParams {
+  const params = new URLSearchParams(search);
+  const u = Object.fromEntries(
+    Object.entries(URL_DEFAULTS).map(([k, d]) => [k, params.get(k) ?? d]),
+  ) as EmployeeUrlState;
+  const f = filtersFromUrl(u);
+  const any = (v: string) => (v && v !== "ANY" ? v : undefined);
+  return {
+    q: params.get("q")?.trim() || undefined,
+    page: Math.max(1, Number(u.page) || 1),
+    pageSize: Number(u.pageSize) || 25,
+    sort: SORT_KEYS.includes(u.sort as SortKey) ? u.sort : "name",
+    direction: u.dir === "desc" ? "desc" : "asc",
+    status: any(f.status),
+    role: any(f.role),
+    crew: any(f.crew),
+    staffType: f.staffType,
+    supervisorId: f.supervisorId || undefined,
+    assignedTruck: any(f.assignedTruck),
+    certificationHeld: any(f.certificationHeld),
+    certExpiringWithinDays: f.certExpiringWithinDays || undefined,
+    availableOnDate: f.availableOnDate || undefined,
+    hasOpenTimeEdit: f.hasOpenTimeEdit ? "true" : undefined,
+    missingBbs: f.missingBbs ? "true" : undefined,
+    onLeave: f.onLeave ? "true" : undefined,
+    unassignedTruck: f.unassignedTruck ? "true" : undefined,
+  };
+}
 
 const VIEW_PRESETS: CrmSavedViewItem[] = [
   {
@@ -83,13 +156,13 @@ const VIEW_PRESETS: CrmSavedViewItem[] = [
     id: "__preset_on_leave",
     label: "On Leave",
     builtin: true,
-    payload: { filters: { ...DEFAULT_FILTERS }, onLeave: true },
+    payload: { filters: { ...DEFAULT_FILTERS, onLeave: true } },
   },
   {
     id: "__preset_unassigned",
     label: "Unassigned To A Truck",
     builtin: true,
-    payload: { filters: { ...DEFAULT_FILTERS }, unassignedTruck: true },
+    payload: { filters: { ...DEFAULT_FILTERS, unassignedTruck: true } },
   },
 ];
 
@@ -186,6 +259,7 @@ function statusTone(status: string) {
   const s = status.toUpperCase();
   if (s === "ACTIVE") return "border-[#22C55E]/50 text-[#22C55E]";
   if (s === "NEED_REVIEW") return "border-[#E8C47C]/50 text-[#E8C47C]";
+  if (s === "NO_RECENT_PAYCHECK") return "border-[#3F3F46] text-[#71717B]";
   return "border-[#A78BFA]/50 text-[#A78BFA]";
 }
 
@@ -272,13 +346,21 @@ export function EmployeesPage() {
   const [busy, setBusy] = React.useState(false);
   const [rows, setRows] = React.useState<HrEmployee[]>([]);
   const [total, setTotal] = React.useState(0);
-  const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(25);
   const [search, setSearch] = useUrlSearch();
-  const [debouncedQ, setDebouncedQ] = React.useState("");
-  const [sortKey, setSortKey] = React.useState<SortKey>("name");
-  const [sortDir, setSortDir] = React.useState<"asc" | "desc">("asc");
-  const [filters, setFilters] = React.useState<EmployeeFilters>(DEFAULT_FILTERS);
+  // Starts at the URL's search, so a reload asks once with it (no unfiltered flash).
+  const debouncedQ = useDebouncedValue(search.trim(), 250);
+  // Filters, sort and page live in the URL, so refresh, Back and shared links keep them.
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
+  const urlReady = useUrlReady();
+  useRememberListUrl();
+  const filters = React.useMemo(() => filtersFromUrl(url), [url]);
+  const setFilters = (f: EmployeeFilters) => setUrl(filtersToUrl(f));
+  const sortKey: SortKey = SORT_KEYS.includes(url.sort as SortKey) ? (url.sort as SortKey) : "name";
+  const sortDir: "asc" | "desc" = url.dir === "desc" ? "desc" : "asc";
+  const setSort = (sort: SortKey, dir: "asc" | "desc") => setUrl({ sort, dir, page: "1" });
+  const page = Math.max(1, Number(url.page) || 1);
+  const pageSize = Number(url.pageSize) || 25;
+  const setPage = (p: number) => setUrl({ page: String(p) });
   const [draftFilters, setDraftFilters] =
     React.useState<EmployeeFilters>(DEFAULT_FILTERS);
   const [filterOpen, setFilterOpen] = React.useState(false);
@@ -308,93 +390,79 @@ export function EmployeesPage() {
     trainingFlags: 0,
     trainingFlagsMeta: "Clear",
   });
-  const [extraQuery, setExtraQuery] = React.useState<{
-    onLeave?: boolean;
-    unassignedTruck?: boolean;
-  }>({});
 
   const sortRef = React.useRef<HTMLButtonElement>(null);
   const exportRef = React.useRef<HTMLButtonElement>(null);
   const rowMenuRef = React.useRef<HTMLButtonElement>(null);
 
+  // A new search goes back to page 1 (not on the first render, which keeps the URL's page).
+  const lastQ = React.useRef(debouncedQ);
   React.useEffect(() => {
-    const t = window.setTimeout(() => setDebouncedQ(search.trim()), 250);
-    return () => window.clearTimeout(t);
-  }, [search]);
+    if (lastQ.current === debouncedQ) return;
+    lastQ.current = debouncedQ;
+    if (page !== 1) setUrl({ page: "1" });
+  }, [debouncedQ, page, setUrl]);
 
+  // Filter options once per visit.
   React.useEffect(() => {
-    setPage((p) => (p === 1 ? p : 1));
-  }, [debouncedQ, sortKey, sortDir, filters, extraQuery]);
+    void hrApi.employeeFilterOptions().then((res) => setOptions(res.data)).catch(() => null);
+  }, []);
 
+  // KPIs do not depend on the filters: once per visit, and again after a change.
+  React.useEffect(() => {
+    let cancelled = false;
+    void hrApi
+      .employeesKpi()
+      .then((res) => {
+        if (cancelled) return;
+        setKpi({
+          active: res.data.active ?? 0,
+          activeDelta: res.data.activeDelta ?? 0,
+          hoursThisCycle: res.data.hoursThisCycle ?? 0,
+          hoursAvg: res.data.hoursAvg ?? 0,
+          pendingRequests: res.data.pendingRequests ?? 0,
+          pendingEdits: res.data.pendingEdits ?? 0,
+          pendingTimeOff: res.data.pendingTimeOff ?? 0,
+          trainingFlags: res.data.trainingFlags ?? 0,
+          trainingFlagsMeta: res.data.trainingFlagsMeta ?? "Clear",
+        });
+      })
+      .catch(toastApiError);
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadKey]);
+
+  const listQuery = React.useMemo(() => {
+    const params = new URLSearchParams(
+      Object.entries(url).filter(([k, v]) => v !== URL_DEFAULTS[k as keyof EmployeeUrlState]),
+    );
+    if (debouncedQ) params.set("q", debouncedQ);
+    return params.toString();
+  }, [url, debouncedQ]);
+
+  // One request per change; a late answer for an older query is dropped.
+  const requestId = React.useRef(0);
   const load = React.useCallback(async () => {
+    if (!urlReady) return;
+    const id = ++requestId.current;
     setLoading(true);
     try {
-      const [listRes, kpiRes, optRes] = await Promise.all([
-        hrApi.listEmployees({
-          q: debouncedQ || undefined,
-          page,
-          pageSize,
-          sort: sortKey,
-          direction: sortDir,
-          status:
-            filters.status !== "ANY" ? filters.status : undefined,
-          role: filters.role !== "ANY" ? filters.role : undefined,
-          crew: filters.crew !== "ANY" ? filters.crew : undefined,
-          staffType: filters.staffType,
-          supervisorId: filters.supervisorId || undefined,
-          assignedTruck:
-            filters.assignedTruck !== "ANY"
-              ? filters.assignedTruck
-              : undefined,
-          certificationHeld:
-            filters.certificationHeld !== "ANY"
-              ? filters.certificationHeld
-              : undefined,
-          certExpiringWithinDays:
-            filters.certExpiringWithinDays || undefined,
-          availableOnDate: filters.availableOnDate || undefined,
-          hasOpenTimeEdit: filters.hasOpenTimeEdit ? "true" : undefined,
-          missingBbs: filters.missingBbs ? "true" : undefined,
-          onLeave: extraQuery.onLeave ? "true" : undefined,
-          unassignedTruck: extraQuery.unassignedTruck ? "true" : undefined,
-        }),
-        hrApi.employeesKpi(),
-        options
-          ? Promise.resolve(null)
-          : hrApi.employeeFilterOptions().catch(() => null),
-      ]);
-      setRows(listRes.data.items ?? []);
-      setTotal(listRes.data.total ?? 0);
-      setKpi({
-        active: kpiRes.data.active ?? 0,
-        activeDelta: kpiRes.data.activeDelta ?? 0,
-        hoursThisCycle: kpiRes.data.hoursThisCycle ?? 0,
-        hoursAvg: kpiRes.data.hoursAvg ?? 0,
-        pendingRequests: kpiRes.data.pendingRequests ?? 0,
-        pendingEdits: kpiRes.data.pendingEdits ?? 0,
-        pendingTimeOff: kpiRes.data.pendingTimeOff ?? 0,
-        trainingFlags: kpiRes.data.trainingFlags ?? 0,
-        trainingFlagsMeta: kpiRes.data.trainingFlagsMeta ?? "Clear",
-      });
-      if (optRes?.data) setOptions(optRes.data);
+      const res = await hrApi.listEmployees(employeeListParams(listQuery));
+      if (id !== requestId.current) return;
+      setRows(res.data.items ?? []);
+      setTotal(res.data.total ?? 0);
     } catch (err) {
+      if (id !== requestId.current) return;
       toastApiError(err);
       setRows([]);
       setTotal(0);
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
-  }, [
-    debouncedQ,
-    page,
-    pageSize,
-    sortKey,
-    sortDir,
-    filters,
-    extraQuery,
-    reloadKey,
-    options,
-  ]);
+    // reloadKey: reload after an edit made from this page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listQuery, reloadKey, urlReady]);
 
   React.useEffect(() => {
     void load();
@@ -519,15 +587,20 @@ export function EmployeesPage() {
       sort?: SortKey;
       direction?: "asc" | "desc";
     };
-    setFilters({ ...DEFAULT_FILTERS, ...(p.filters ?? {}) });
-    setDraftFilters({ ...DEFAULT_FILTERS, ...(p.filters ?? {}) });
-    setExtraQuery({
-      onLeave: Boolean(p.onLeave),
-      unassignedTruck: Boolean(p.unassignedTruck),
+    // Views saved before these two were filters kept them beside the filters.
+    const next = {
+      ...DEFAULT_FILTERS,
+      ...(p.filters ?? {}),
+      ...(p.onLeave ? { onLeave: true } : {}),
+      ...(p.unassignedTruck ? { unassignedTruck: true } : {}),
+    };
+    setUrl({
+      ...filtersToUrl(next),
+      ...(p.sort && SORT_KEYS.includes(p.sort) ? { sort: p.sort } : {}),
+      ...(p.direction ? { dir: p.direction } : {}),
     });
+    setDraftFilters(next);
     if (p.q != null) setSearch(p.q);
-    if (p.sort) setSortKey(p.sort);
-    if (p.direction) setSortDir(p.direction);
   }
 
   const allViews = React.useMemo(
@@ -561,14 +634,14 @@ export function EmployeesPage() {
       {
         id: "name",
         header: "Name",
-        className: "min-w-[130px] max-w-[160px]",
+        className: "min-w-[160px]",
         cell: (row) => (
           <button
             type="button"
             className="min-w-0 text-left"
             onClick={() => router.push(`/hr/employees/${row.id}`)}
           >
-            <p className="truncate font-sans text-[13px] font-normal uppercase text-[#E4E4E7] underline underline-offset-2">
+            <p className="whitespace-nowrap font-sans text-[13px] font-normal uppercase text-[#E4E4E7] underline underline-offset-2">
               {row.name}
             </p>
             <span className="mt-0.5 inline-block font-sans text-[12px] uppercase text-[#71717B]">
@@ -580,10 +653,10 @@ export function EmployeesPage() {
       {
         id: "role",
         header: "Role",
-        className: "min-w-[100px] max-w-[150px]",
+        className: "min-w-[140px]",
         cell: (row) => (
-          <span className="block truncate font-sans text-[13px] uppercase text-[#E4E4E7]">
-            {row.roleTitle}
+          <span className="block whitespace-nowrap font-sans text-[13px] uppercase text-[#E4E4E7]">
+            {row.roleTitle || "—"}
           </span>
         ),
       },
@@ -598,16 +671,16 @@ export function EmployeesPage() {
               statusTone(row.status),
             )}
           >
-            {row.status.replace("_", " ")}
+            {row.status.replaceAll("_", " ")}
           </span>
         ),
       },
       {
         id: "supervisor",
         header: "Supervisor",
-        className: "min-w-[90px] max-w-[120px]",
+        className: "min-w-[120px]",
         cell: (row) => (
-          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
+          <span className="whitespace-nowrap font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.supervisor?.name ?? "—"}
           </span>
         ),
@@ -624,7 +697,7 @@ export function EmployeesPage() {
       },
       {
         id: "hours",
-        header: "Hours This Cycl",
+        header: "Hours This Cycle",
         className: "min-w-[90px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
@@ -782,7 +855,7 @@ export function EmployeesPage() {
             >
               Sort:{" "}
               {sortKey === "name"
-                ? "Name (A-Z)"
+                ? sortDir === "asc" ? "Name (A-Z)" : "Name (Z-A)"
                 : sortKey === "hours"
                   ? "Hours"
                   : sortKey === "status"
@@ -801,34 +874,32 @@ export function EmployeesPage() {
                 {
                   id: "name",
                   label: "Name (A-Z)",
-                  onSelect: () => {
-                    setSortKey("name");
-                    setSortDir("asc");
-                  },
+                  onSelect: () => setSort("name", "asc"),
                 },
                 {
                   id: "hours",
                   label: "Hours This Cycle",
-                  onSelect: () => {
-                    setSortKey("hours");
-                    setSortDir("desc");
-                  },
+                  onSelect: () => setSort("hours", "desc"),
                 },
                 {
                   id: "status",
                   label: "Status",
-                  onSelect: () => {
-                    setSortKey("status");
-                    setSortDir("asc");
-                  },
+                  onSelect: () => setSort("status", "asc"),
                 },
                 {
                   id: "role",
                   label: "Role",
-                  onSelect: () => {
-                    setSortKey("role");
-                    setSortDir("asc");
-                  },
+                  onSelect: () => setSort("role", "asc"),
+                },
+                {
+                  id: "code",
+                  label: "Employee Code",
+                  onSelect: () => setSort("code", "asc"),
+                },
+                {
+                  id: "direction",
+                  label: sortDir === "asc" ? "Reverse (Descending)" : "Reverse (Ascending)",
+                  onSelect: () => setSort(sortKey, sortDir === "asc" ? "desc" : "asc"),
                 },
               ]}
             />
@@ -871,7 +942,7 @@ export function EmployeesPage() {
       {loading && rows.length === 0 ? (
         <PageLoader className="min-h-[50vh]" label="Loading employees" />
       ) : (
-        <>
+        <div className={cn("space-y-5 transition-opacity", loading && "opacity-60")} aria-busy={loading}>
           <DashboardDataTable
             columns={columns}
             rows={rows}
@@ -884,12 +955,9 @@ export function EmployeesPage() {
             pageSize={pageSize}
             total={total}
             onPageChange={setPage}
-            onPageSizeChange={(size) => {
-              setPageSize(size);
-              setPage(1);
-            }}
+            onPageSizeChange={(size) => setUrl({ pageSize: String(size), page: "1" })}
           />
-        </>
+        </div>
       )}
 
       <DashboardDrawer
@@ -907,7 +975,6 @@ export function EmployeesPage() {
                 onClick={() => {
                   setDraftFilters(DEFAULT_FILTERS);
                   setFilters(DEFAULT_FILTERS);
-                  setExtraQuery({});
                   setFilterOpen(false);
                 }}
               >
@@ -917,7 +984,6 @@ export function EmployeesPage() {
                 variant="primary"
                 onClick={() => {
                   setFilters(draftFilters);
-                  setExtraQuery({});
                   setFilterOpen(false);
                 }}
               >
@@ -1028,6 +1094,21 @@ export function EmployeesPage() {
               }
             />
           </label>
+          {(
+            [
+              ["missingBbs", "Missing BBS"],
+              ["onLeave", "On Leave Today"],
+              ["unassignedTruck", "Unassigned To A Truck"],
+            ] as const
+          ).map(([key, label]) => (
+            <label key={key} className="flex items-center justify-between gap-3 py-2.5">
+              <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">{label}</span>
+              <Toggle
+                checked={draftFilters[key]}
+                onChange={(v) => setDraftFilters((f) => ({ ...f, [key]: v }))}
+              />
+            </label>
+          ))}
         </div>
       </DashboardDrawer>
 
@@ -1060,7 +1141,6 @@ export function EmployeesPage() {
             q: debouncedQ,
             sort: sortKey,
             direction: sortDir,
-            ...extraQuery,
           });
           setSaveNewOpen(false);
         }}

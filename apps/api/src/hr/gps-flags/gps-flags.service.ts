@@ -40,14 +40,17 @@ function formatEventAt(d: Date) {
   );
 }
 
-function formatAge(d: Date) {
-  const hours = Math.max(
-    0,
-    Math.round((Date.now() - d.getTime()) / 3_600_000),
-  );
+/** Whole hours, then whole days, both rounded down: the same rule as the Oldest Flag KPI. */
+export function formatAge(d: Date, now = Date.now()) {
+  const hours = Math.max(0, Math.floor((now - d.getTime()) / 3_600_000));
   if (hours < 24) return `${hours}H AGO`;
-  const days = Math.round(hours / 24);
-  return `${days}D AGO`;
+  return `${Math.floor(hours / 24)}D AGO`;
+}
+
+/** How far past the fence edge (distance from the site centre minus the radius), in feet below 0.1 mi. */
+export function pastFenceLabel(distanceMi: number, geofenceFt: number) {
+  const pastFt = Math.max(0, Math.round(distanceMi * 5280 - geofenceFt));
+  return pastFt < 528 ? `${pastFt} FT` : `${(pastFt / 5280).toFixed(1)} MI`;
 }
 
 function ageDays(d: Date) {
@@ -156,8 +159,8 @@ export class GpsFlagsService implements OnModuleInit {
 
     let created = 0;
     for (let i = 0; i < Math.min(demos.length, employees.length); i++) {
-      const emp = employees[i]!;
-      const demo = demos[i]!;
+      const emp = employees[i];
+      const demo = demos[i];
       const wo = workOrders[i % Math.max(workOrders.length, 1)];
       const jobLat = wo?.location?.latitude ?? MIDLAND.lat;
       const jobLng = wo?.location?.longitude ?? MIDLAND.lng;
@@ -250,10 +253,10 @@ export class GpsFlagsService implements OnModuleInit {
     const unavailable = row.type === HrGpsFlagType.GPS_UNAVAILABLE;
     return {
       ...list,
-      title: `${list.employee} - ${row.eventType} - ${row.eventAt.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).toUpperCase()}`,
+      title: `${list.employee} - ${row.eventType} - ${row.eventAt.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago' }).toUpperCase()}`,
       alertBanner: unavailable
         ? 'GPS SIGNAL UNAVAILABLE AT CLOCK-IN'
-        : `${dist.toFixed(1)} MI OUTSIDE ${row.geofenceFt} FT GEOFENCE`,
+        : `${pastFenceLabel(dist, row.geofenceFt)} PAST THE ${row.geofenceFt} FT GEOFENCE (${dist.toFixed(1)} MI FROM SITE)`,
       timeOfEvent: list.eventAtLabel,
       workOrder: row.workOrder,
       customer: row.customer,
@@ -306,9 +309,9 @@ export class GpsFlagsService implements OnModuleInit {
         kpis: {
           openFlags: open.length,
           openMeta: 'Unresolved',
-          avgDistance: `${avgDistance.toFixed(1)} MI`,
+          avgDistance: withDistance.length ? `${avgDistance.toFixed(1)} MI` : '—',
           avgMeta: 'From job site',
-          oldestFlag: `${oldest || 0}D`,
+          oldestFlag: open.length ? `${oldest}D` : '—',
           oldestMeta: 'Awaiting review',
         },
         flags: open.map((r) => this.mapListRow(r)),
@@ -345,20 +348,36 @@ export class GpsFlagsService implements OnModuleInit {
       throw new BadRequestException('Enter a message to the technician');
     }
 
-    const updated = await this.prisma.hrGpsFlag.update({
-      where: { id },
-      data: {
-        decision: dto.decision,
-        rejectReason: dto.rejectReason ?? null,
-        notifyVia: dto.notifyVia ?? null,
-        decisionNotes: dto.notes?.trim() || null,
-        resolvedAt:
-          dto.decision === HrGpsFlagDecision.MORE_INFO ? null : new Date(),
-      },
-      include: {
-        employee: { select: { firstName: true, lastName: true } },
-      },
-    });
+    // A decision ends the review, so the clock-in entry no longer blocks payroll; asking for more info keeps it flagged.
+    const clearEntry =
+      existing.timeEntryId && dto.decision !== HrGpsFlagDecision.MORE_INFO
+        ? [
+            this.prisma.timeEntry.updateMany({
+              where: { id: existing.timeEntryId },
+              data: {
+                gpsFlagged: false,
+                gpsLabel: dto.decision === HrGpsFlagDecision.ACCEPTED ? 'ACCEPTED' : 'REJECTED',
+              },
+            }),
+          ]
+        : [];
+    const [updated] = await this.prisma.$transaction([
+      this.prisma.hrGpsFlag.update({
+        where: { id },
+        data: {
+          decision: dto.decision,
+          rejectReason: dto.rejectReason ?? null,
+          notifyVia: dto.notifyVia ?? null,
+          decisionNotes: dto.notes?.trim() || null,
+          resolvedAt:
+            dto.decision === HrGpsFlagDecision.MORE_INFO ? null : new Date(),
+        },
+        include: {
+          employee: { select: { firstName: true, lastName: true } },
+        },
+      }),
+      ...clearEntry,
+    ]);
 
     return { data: this.mapDetail(updated) };
   }

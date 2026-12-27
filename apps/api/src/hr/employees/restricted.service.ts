@@ -42,8 +42,32 @@ export const EDITABLE = [
   'employee_number',
   'pay_structure',
   'pay_rate',
+  'emergency_contact_phone',
+  'card_last4',
 ] as const;
 type EditableKey = (typeof EDITABLE)[number];
+
+/** Employee profile inputs that are restricted data: they live only in the encrypted edits row, never in Employee columns. */
+export const PROFILE_FIELDS = {
+  phone: 'personal_phone',
+  homeAddress: 'address',
+  dateOfBirth: 'birth_date',
+  emergencyContactPhone: 'emergency_contact_phone',
+  cardLast4: 'card_last4',
+  payRate: 'pay_rate',
+} as const satisfies Record<string, EditableKey>;
+export type ProfileField = keyof typeof PROFILE_FIELDS;
+
+/** The restricted inputs of a create/update body, as edits keys (null and "" clear the edit). */
+export function profileEdits(body: Partial<Record<ProfileField, unknown>>) {
+  const out: Partial<Record<EditableKey, string>> = {};
+  for (const [field, key] of Object.entries(PROFILE_FIELDS)) {
+    const raw = body[field as ProfileField];
+    if (raw === undefined) continue;
+    out[key] = raw == null ? '' : String(raw as string | number);
+  }
+  return out;
+}
 
 /** Same scheme as scripts/load-restricted-supplement.cjs: AES-256-GCM with "dataset|recordKey" as associated data. */
 export function decryptRow(key: Buffer, row: Stored): Row {
@@ -92,6 +116,32 @@ const text = (value: unknown) =>
 const last4 = (value: string) => value.replace(/\D/g, '').slice(-4);
 
 /**
+ * Hourly pay rates by employee code, read from the encrypted edits rows (typed rate first, then the rate from the
+ * latest check). Server-side only, for admin-only pay maths; never send the result to a non-admin.
+ */
+export async function payRatesByCode(
+  prisma: Pick<PrismaService, 'restrictedRecord'>,
+  codes: string[],
+): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  const key = keyFromEnv(process.env.RESTRICTED_DATA_KEY);
+  if (!key || !codes.length) return out;
+  const keyId = keyIdOf(key);
+  const stored = await prisma.restrictedRecord.findMany({
+    where: { dataset: EDITS_DATASET, recordKey: { in: codes }, keyId },
+    select: { dataset: true, recordKey: true, keyId: true, iv: true, tag: true, data: true },
+  });
+  for (const row of stored) {
+    const edits = decryptRow(key, row);
+    const rate = Number(
+      (text(edits.pay_rate) || text(edits.pay_rate_from_checks)).replace(/[$,\s]/g, ''),
+    );
+    if (Number.isFinite(rate) && rate > 0) out.set(row.recordKey, rate);
+  }
+  return out;
+}
+
+/**
  * Masked by default: numbers show their last 4, everything else is hidden. An admin who asks to reveal sees the
  * values as delivered (SSN and card are only ever stored as their last 4).
  */
@@ -126,6 +176,8 @@ export function cleanEdits(
     const value = raw.trim();
     if (key === 'ssn_last4' && value && !/^\d{4}$/.test(value))
       throw new BadRequestException('SSN takes the last 4 digits only');
+    if (key === 'card_last4' && value && !/^\d{4}$/.test(value))
+      throw new BadRequestException('Card takes the last 4 digits only');
     out[key as EditableKey] = value;
   }
   return out;
@@ -229,35 +281,8 @@ export class RestrictedService {
     });
   }
 
-  async forEmployee(
-    employeeId: string,
-    actor: AuthUser,
-    reveal: boolean,
-    logReveal = true,
-  ) {
-    const canReveal = await isAdmin(this.prisma, actor.id);
-    if (reveal && !canReveal)
-      throw new ForbiddenException('Only admins can reveal restricted fields');
-    const { employee, key, unreadable, rows } = await this.load(employeeId);
-    if (!key)
-      return {
-        data: {
-          available: false,
-          reason: 'RESTRICTED DATA KEY IS NOT SET ON THE SERVER',
-          canReveal,
-          revealed: false,
-          edited: [] as string[],
-          fields: [] as RestrictedField[],
-        },
-      };
-    if (reveal && logReveal)
-      await this.audit(
-        actor,
-        'RESTRICTED FIELDS REVEALED',
-        employee.code,
-        'EMPLOYEE DETAIL',
-      );
-
+  /** The restricted fields of one employee, masked unless `reveal`, with the admin edits row. */
+  private fields(rows: (dataset: string) => Row[], reveal: boolean) {
     const directory = rows('employee_pii.directory')[0] ?? {};
     const edits = rows(EDITS_DATASET)[0] ?? {};
     const value = (field: EditableKey, delivered: string) =>
@@ -363,6 +388,22 @@ export class RestrictedService {
         'hidden',
         reveal,
       ),
+      present(
+        'Emergency Contact Phone',
+        value('emergency_contact_phone', ''),
+        'last4',
+        reveal,
+        'emergency_contact_phone',
+      ),
+      present(
+        'Card Last 4',
+        value('card_last4', ''),
+        'stored-last4',
+        reveal,
+        'card_last4',
+      ),
+      // Pay rate the earlier loader worked out from the latest check (regular pay / regular hours), kept encrypted.
+      present('Pay Rate (Latest Check)', text(edits.pay_rate_from_checks), 'hidden', reveal),
       ...cards.map((card, index) =>
         present(
           cards.length > 1 ? `Company Card ${index + 1}` : 'Company Card',
@@ -372,6 +413,65 @@ export class RestrictedService {
         ),
       ),
     ];
+    return { fields, edits };
+  }
+
+  /** Masked profile values for the employee detail and edit pages (any role); null when there is no value. */
+  async maskedProfile(employeeId: string) {
+    const { key, rows } = await this.load(employeeId);
+    const out = Object.fromEntries(
+      Object.keys(PROFILE_FIELDS).map((field) => [field, null]),
+    ) as Record<ProfileField, string | null>;
+    if (!key) return out;
+    const { fields } = this.fields(rows, false);
+    for (const [field, editKey] of Object.entries(PROFILE_FIELDS)) {
+      const found = fields.find((f) => f.key === editKey);
+      out[field as ProfileField] =
+        found && found.value !== '—' ? found.value : null;
+    }
+    return out;
+  }
+
+  /** Throws unless the actor may write restricted fields now (an admin, with the key set on the server). */
+  async assertCanEdit(actor: AuthUser) {
+    if (!(await isAdmin(this.prisma, actor.id)))
+      throw new ForbiddenException('Only admins can edit restricted fields');
+    if (!keyFromEnv(process.env.RESTRICTED_DATA_KEY))
+      throw new BadRequestException(
+        'Restricted data key is not set on the server',
+      );
+  }
+
+  async forEmployee(
+    employeeId: string,
+    actor: AuthUser,
+    reveal: boolean,
+    logReveal = true,
+  ) {
+    const canReveal = await isAdmin(this.prisma, actor.id);
+    if (reveal && !canReveal)
+      throw new ForbiddenException('Only admins can reveal restricted fields');
+    const { employee, key, unreadable, rows } = await this.load(employeeId);
+    if (!key)
+      return {
+        data: {
+          available: false,
+          reason: 'RESTRICTED DATA KEY IS NOT SET ON THE SERVER',
+          canReveal,
+          revealed: false,
+          edited: [] as string[],
+          fields: [] as RestrictedField[],
+        },
+      };
+    if (reveal && logReveal)
+      await this.audit(
+        actor,
+        'RESTRICTED FIELDS REVEALED',
+        employee.code,
+        'EMPLOYEE DETAIL',
+      );
+
+    const { fields, edits } = this.fields(rows, reveal);
     return {
       data: {
         available: true,
@@ -380,7 +480,7 @@ export class RestrictedService {
           : '',
         canReveal,
         revealed: reveal,
-        edited: Object.keys(edits).filter((field) => text(edits[field])),
+        edited: EDITABLE.filter((field) => text(edits[field])),
         fields,
       },
     };
@@ -391,6 +491,27 @@ export class RestrictedService {
     if (!(await isAdmin(this.prisma, actor.id)))
       throw new ForbiddenException('Only admins can edit restricted fields');
     const changes = cleanEdits(input);
+    const { employee } = await this.seal(employeeId, changes);
+    // Field names only; the values never go into the log.
+    await this.audit(
+      actor,
+      'RESTRICTED FIELDS EDITED',
+      employee.code,
+      Object.keys(changes).join(', ').toUpperCase(),
+    );
+    return this.forEmployee(employeeId, actor, true, false);
+  }
+
+  /** An employee's own emergency phone from the mobile app: sealed into the edits row, never a plain column. */
+  async selfEdit(employeeId: string, actor: AuthUser, emergencyPhone: string) {
+    const { employee } = await this.seal(employeeId, {
+      emergency_contact_phone: emergencyPhone.trim(),
+    });
+    await this.audit(actor, 'RESTRICTED FIELDS EDITED (SELF)', employee.code, 'EMERGENCY_CONTACT_PHONE');
+  }
+
+  /** Merges changes into the employee's encrypted edits row; an empty value removes the field. */
+  private async seal(employeeId: string, changes: Record<string, string>) {
     const { employee, key, rows } = await this.load(employeeId);
     if (!key)
       throw new BadRequestException(
@@ -414,14 +535,7 @@ export class RestrictedService {
       },
       update: { personKey: employee.displayName, ...sealed },
     });
-    // Field names only; the values never go into the log.
-    await this.audit(
-      actor,
-      'RESTRICTED FIELDS EDITED',
-      employee.code,
-      Object.keys(changes).join(', ').toUpperCase(),
-    );
-    return this.forEmployee(employeeId, actor, true, false);
+    return { employee };
   }
 
   /** Pay rate and payment method per check date, masked unless an admin reveals them. Callers must be admins. */

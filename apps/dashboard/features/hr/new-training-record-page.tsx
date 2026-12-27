@@ -16,6 +16,12 @@ import {
   useSetHeaderBreadcrumb,
 } from "@/features/app-shell/header-actions-context";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
+import {
+  MAX_CERTIFICATE_BYTES,
+  listAllEmployees,
+  uploadCertificate,
+} from "@/features/hr/training-modals";
+import { yardTodayYmd } from "@/lib/yard-time";
 
 const EMPTY = {
   employeeId: "",
@@ -28,6 +34,7 @@ const EMPTY = {
   cost: "",
   certificateName: "",
   certificateSize: "",
+  certificateUrl: "",
   reminderLead: "",
   notes: "",
 };
@@ -41,6 +48,7 @@ export function NewTrainingRecordPage() {
   >([]);
   const [busy, setBusy] = React.useState(false);
   const [loadingOptions, setLoadingOptions] = React.useState(true);
+  const [uploading, setUploading] = React.useState(false);
   const fileRef = React.useRef<HTMLInputElement>(null);
 
   useSetHeaderBreadcrumb("Employees & HR / Training / New Training Record");
@@ -51,11 +59,11 @@ export function NewTrainingRecordPage() {
     void (async () => {
       try {
         const [e, c] = await Promise.all([
-          hrApi.listEmployees({ pageSize: 100 }),
+          listAllEmployees(),
           hrApi.listTrainingCourses(),
         ]);
         if (cancelled) return;
-        setEmployees(e.data.items);
+        setEmployees(e);
         setCourses(c.data.map((x) => ({ id: x.id, name: x.name })));
       } catch (err) {
         toastApiError(err);
@@ -77,6 +85,18 @@ export function NewTrainingRecordPage() {
       toastApiError(new Error("Course is required"));
       return;
     }
+    if (!form.completedAt) {
+      toastApiError(new Error("Completion date is required"));
+      return;
+    }
+    if (form.completedAt > yardTodayYmd()) {
+      toastApiError(new Error("The completion date is in the future"));
+      return;
+    }
+    if (form.expiryAt && form.expiryAt <= form.completedAt) {
+      toastApiError(new Error("The expiry date must be after the completion date"));
+      return;
+    }
     setBusy(true);
     try {
       await hrApi.createTrainingRecord({
@@ -90,6 +110,7 @@ export function NewTrainingRecordPage() {
         cost: form.cost.trim() || undefined,
         certificateName: form.certificateName || undefined,
         certificateSize: form.certificateSize || undefined,
+        certificateUrl: form.certificateUrl || undefined,
         reminderLead: form.reminderLead.trim() || undefined,
         notes: form.notes.trim() || undefined,
       });
@@ -115,7 +136,7 @@ export function NewTrainingRecordPage() {
             onChange={(e) =>
               setForm((f) => ({ ...f, employeeId: e.target.value }))
             }
-            placeholder="S. Vance"
+            placeholder="Select employee"
             loading={loadingOptions}
             options={employees.map((e) => ({
               value: e.id,
@@ -128,7 +149,7 @@ export function NewTrainingRecordPage() {
             onChange={(e) =>
               setForm((f) => ({ ...f, courseId: e.target.value }))
             }
-            placeholder="H2S Awareness"
+            placeholder="Select a course"
             loading={loadingOptions}
             options={courses.map((c) => ({
               value: c.id,
@@ -141,7 +162,7 @@ export function NewTrainingRecordPage() {
             onChange={(e) =>
               setForm((f) => ({ ...f, issuingBody: e.target.value }))
             }
-            placeholder="PEC Safeland"
+            placeholder="Optional"
           />
           <DashboardTextField
             label="Instructor"
@@ -149,7 +170,7 @@ export function NewTrainingRecordPage() {
             onChange={(e) =>
               setForm((f) => ({ ...f, instructor: e.target.value }))
             }
-            placeholder="R. Salinas"
+            placeholder="Optional"
           />
           <DashboardTextField
             label="Completion Date"
@@ -175,7 +196,7 @@ export function NewTrainingRecordPage() {
             onChange={(e) =>
               setForm((f) => ({ ...f, score: e.target.value }))
             }
-            placeholder="94%"
+            placeholder="Optional"
           />
           <DashboardTextField
             label="Cost"
@@ -183,7 +204,7 @@ export function NewTrainingRecordPage() {
             onChange={(e) =>
               setForm((f) => ({ ...f, cost: e.target.value }))
             }
-            placeholder="$185.00"
+            placeholder="Optional"
           />
         </div>
       </section>
@@ -217,6 +238,7 @@ export function NewTrainingRecordPage() {
                       ...f,
                       certificateName: "",
                       certificateSize: "",
+                      certificateUrl: "",
                     }))
                   }
                   className="shrink-0 font-sans text-[14px] text-[#71717B] hover:text-[#E4E4E7]"
@@ -233,18 +255,28 @@ export function NewTrainingRecordPage() {
               className="hidden"
               onChange={(e) => {
                 const file = e.target.files?.[0];
-                if (!file) return;
-                const kb = Math.max(1, Math.round(file.size / 1024));
-                setForm((f) => ({
-                  ...f,
-                  certificateName: file.name,
-                  certificateSize: `${kb} KB`,
-                }));
                 e.target.value = "";
+                if (!file) return;
+                if (file.size > MAX_CERTIFICATE_BYTES) {
+                  toastApiError(new Error("The file is over 8 MB"));
+                  return;
+                }
+                setUploading(true);
+                uploadCertificate(file)
+                  .then((saved) =>
+                    setForm((f) => ({
+                      ...f,
+                      certificateName: saved.name,
+                      certificateSize: saved.size,
+                      certificateUrl: saved.url,
+                    })),
+                  )
+                  .catch(toastApiError)
+                  .finally(() => setUploading(false));
               }}
             />
-            <DashboardToolbarButton onClick={() => fileRef.current?.click()}>
-              + Upload Certificate
+            <DashboardToolbarButton onClick={() => fileRef.current?.click()} disabled={uploading}>
+              {uploading ? "Uploading…" : "+ Upload Certificate"}
             </DashboardToolbarButton>
           </div>
 
@@ -254,7 +286,7 @@ export function NewTrainingRecordPage() {
             onChange={(e) =>
               setForm((f) => ({ ...f, reminderLead: e.target.value }))
             }
-            placeholder="30 days before expiry"
+            placeholder="Optional"
           />
 
           <DashboardTextAreaField
@@ -264,7 +296,7 @@ export function NewTrainingRecordPage() {
               setForm((f) => ({ ...f, notes: e.target.value }))
             }
             rows={4}
-            placeholder="Retake required if score falls below 80% on renewal."
+            placeholder="Optional"
           />
         </div>
       </section>
@@ -273,7 +305,7 @@ export function NewTrainingRecordPage() {
         <DashboardToolbarButton onClick={() => router.push("/hr/training")}>
           Cancel
         </DashboardToolbarButton>
-        <PayrollPrimaryButton disabled={busy} onClick={() => void submit()}>
+        <PayrollPrimaryButton disabled={busy || uploading} onClick={() => void submit()}>
           Add Record
         </PayrollPrimaryButton>
       </div>

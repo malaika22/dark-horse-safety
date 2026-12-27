@@ -17,6 +17,7 @@ import {
 import {
   downloadCsv,
   hrApi,
+  type HrPayCycleOption,
   type HrPayrollException,
   type HrPayrollReviewKpi,
   type HrPayrollReviewRow,
@@ -39,7 +40,7 @@ import {
   ResolveLockedEntryModal,
   type ResolveKind,
 } from "@/features/hr/payroll-resolve-modals";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 
 type SortKey = "name" | "gross" | "total" | "status" | "rt";
 
@@ -53,24 +54,38 @@ const DEFAULT_FILTERS: Filters = {
   hasExceptions: "ANY",
 };
 
+/** Cycle, filters, sort and page live in the URL so Back from an employee keeps them. */
+const URL_DEFAULTS = {
+  cycle: "",
+  status: "ANY",
+  hasExceptions: "ANY",
+  sort: "name",
+  dir: "asc",
+  page: "1",
+};
+
 const EMPTY_KPI: HrPayrollReviewKpi = {
   cycleId: "",
   cycleCode: "",
   cycleLabel: "",
   dateRange: "",
+  cycleStatus: "",
+  locked: false,
   payrollApprovedAt: null,
-  banner:
-    "Payroll totals come from approved billable time entries. Non-billable time (breaks, travel, standby) is excluded from RT / OT.",
-  regularTimeTotal: "0.0H",
-  regularTimeMeta: "$0.00",
-  overTimeTotal: "0.0H",
-  overTimeMeta: "$0.00",
-  leaveTotal: "0.0H",
-  leaveMeta: "$0.00",
-  totalGross: "$0.00",
-  totalGrossMeta: "0.0H",
+  payrollApprovedLabel: null,
+  payrollExportedLabel: null,
+  payRevealed: false,
+  banner: "",
+  regularTimeTotal: "—",
+  regularTimeMeta: "—",
+  overTimeTotal: "—",
+  overTimeMeta: "—",
+  leaveTotal: "—",
+  leaveMeta: "—",
+  totalGross: "—",
+  totalGrossMeta: "—",
   exceptions: 0,
-  exceptionsMeta: "0 Missing Docs",
+  exceptionsMeta: "—",
 };
 
 function SearchIcon() {
@@ -231,12 +246,23 @@ export function PayrollReviewPage() {
   const [adminOnly, setAdminOnly] = React.useState(false);
   const [search, setSearch] = useUrlSearch();
   const [debouncedQ, setDebouncedQ] = React.useState("");
-  const [page, setPage] = React.useState(1);
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
+  const page = Math.max(1, Number(url.page) || 1);
+  const setPage = (p: number) => setUrl({ page: String(p) });
   const [pageSize] = React.useState(25);
   const [total, setTotal] = React.useState(0);
-  const [sortKey, setSortKey] = React.useState<SortKey>("name");
-  const [sortDir, setSortDir] = React.useState<"asc" | "desc">("asc");
-  const [filters, setFilters] = React.useState<Filters>(DEFAULT_FILTERS);
+  const sortKey = url.sort as SortKey;
+  const sortDir = url.dir === "desc" ? "desc" : "asc";
+  const filters = React.useMemo<Filters>(
+    () => ({ status: url.status, hasExceptions: url.hasExceptions }),
+    [url.status, url.hasExceptions],
+  );
+  const setFilters = (f: Filters) => setUrl({ ...f, page: "1" });
+  const activeFilters =
+    (filters.status !== "ANY" ? 1 : 0) + (filters.hasExceptions !== "ANY" ? 1 : 0);
+  const [cycles, setCycles] = React.useState<HrPayCycleOption[]>([]);
+  const [reveal, setReveal] = React.useState(false);
+  const [approveOpen, setApproveOpen] = React.useState(false);
   const [draftFilters, setDraftFilters] = React.useState<Filters>(DEFAULT_FILTERS);
   const [filterOpen, setFilterOpen] = React.useState(false);
   const [sortOpen, setSortOpen] = React.useState(false);
@@ -338,7 +364,7 @@ export function PayrollReviewPage() {
   async function openLockModal() {
     setBusy(true);
     try {
-      const res = await hrApi.payrollLockPreview(kpi.cycleId || undefined);
+      const res = await hrApi.payrollLockPreview(kpi.cycleId || undefined, reveal);
       setLockPreview(res.data);
       setLockOpen(true);
     } catch (err) {
@@ -367,17 +393,31 @@ export function PayrollReviewPage() {
   }, [search]);
 
   React.useEffect(() => {
-    setPage(1);
-  }, [debouncedQ, filters, sortKey, sortDir]);
+    let cancelled = false;
+    void hrApi
+      .payrollCycles()
+      .then((res) => {
+        if (!cancelled) setCycles(res.data);
+      })
+      .catch(() => {
+        /* the page itself shows the admin-only message or the error */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   React.useEffect(() => {
     let cancelled = false;
     setLoading(true);
     void (async () => {
       try {
+        const cycleId = url.cycle || undefined;
         const [kpiRes, listRes] = await Promise.all([
-          hrApi.payrollReviewKpi(),
+          hrApi.payrollReviewKpi(cycleId, reveal),
           hrApi.listPayrollReview({
+            cycleId,
+            reveal: reveal ? 1 : undefined,
             q: debouncedQ || undefined,
             page,
             pageSize,
@@ -405,7 +445,7 @@ export function PayrollReviewPage() {
     return () => {
       cancelled = true;
     };
-  }, [debouncedQ, page, pageSize, sortKey, sortDir, filters, reloadKey]);
+  }, [debouncedQ, page, pageSize, sortKey, sortDir, filters, reloadKey, url.cycle, reveal]);
 
   const generateReport = React.useCallback(() => {
     void (async () => {
@@ -413,8 +453,7 @@ export function PayrollReviewPage() {
       try {
         const res = await hrApi.generatePayrollReport(kpi.cycleId || undefined);
         downloadCsv(res.data.csv, res.data.filename);
-        toastSuccess("Payroll report generated");
-        setReloadKey((k) => k + 1);
+        toastSuccess("Payroll report downloaded");
       } catch (err) {
         toastApiError(err);
       } finally {
@@ -426,8 +465,12 @@ export function PayrollReviewPage() {
   useSetHeaderActions(
     adminOnly ? null : (
     <div className="flex flex-wrap items-center justify-end gap-2">
-      <DashboardToolbarButton disabled={busy} onClick={() => void openLockModal()}>
-        Lock Cycle
+      <DashboardToolbarButton
+        disabled={busy || kpi.locked || !kpi.cycleId}
+        title={kpi.locked ? "This cycle is closed" : undefined}
+        onClick={() => void openLockModal()}
+      >
+        {kpi.locked ? "Cycle Closed" : "Lock Cycle"}
       </DashboardToolbarButton>
       <DashboardToolbarButton
         variant="primary"
@@ -439,7 +482,7 @@ export function PayrollReviewPage() {
       </DashboardToolbarButton>
     </div>
     ),
-    [adminOnly, busy, generateReport, kpi.cycleId],
+    [adminOnly, busy, generateReport, kpi.cycleId, kpi.locked],
   );
 
 
@@ -448,6 +491,7 @@ export function PayrollReviewPage() {
     try {
       const res = await hrApi.approvePayrollReview(kpi.cycleId || undefined);
       toastSuccess(res.data.message);
+      setApproveOpen(false);
       setReloadKey((k) => k + 1);
     } catch (err) {
       toastApiError(err);
@@ -460,6 +504,7 @@ export function PayrollReviewPage() {
     setBusy(true);
     try {
       const res = await hrApi.exportPayrollReview({
+        cycleId: kpi.cycleId || undefined,
         q: debouncedQ || undefined,
         status: filters.status !== "ANY" ? filters.status : undefined,
         hasExceptions:
@@ -477,7 +522,7 @@ export function PayrollReviewPage() {
     }
   }
 
-  const sortLabel =
+  const sortLabel = `${
     sortKey === "gross"
       ? "Gross"
       : sortKey === "total"
@@ -486,13 +531,21 @@ export function PayrollReviewPage() {
           ? "Status"
           : sortKey === "rt"
             ? "Regular Time"
-            : "Employee";
+            : "Employee"
+  } ${sortDir === "asc" ? "↑" : "↓"}`;
+  /** Picking the current sort again flips its direction; a new sort starts at its natural direction. */
+  const pickSort = (key: SortKey, natural: "asc" | "desc") =>
+    setUrl({
+      sort: key,
+      dir: key === sortKey ? (sortDir === "asc" ? "desc" : "asc") : natural,
+      page: "1",
+    });
 
   const columns = React.useMemo<DashboardDataTableColumn<HrPayrollReviewRow>[]>(
     () => [
       {
-        id: "employ",
-        header: "Employ",
+        id: "employee",
+        header: "Employee",
         className: "min-w-[140px]",
         cell: (row) => (
           <div className="min-w-0">
@@ -509,7 +562,7 @@ export function PayrollReviewPage() {
         id: "rt",
         header: "RT",
         align: "right",
-        cell: (row) => row.rtHours.toFixed(1),
+        cell: (row) => hoursOrDash(row.rtHours),
       },
       {
         id: "ot",
@@ -538,16 +591,23 @@ export function PayrollReviewPage() {
         cell: (row) => hoursOrDash(row.vacationHours),
       },
       {
+        id: "other",
+        header: "Other (Hrs)",
+        align: "right",
+        className: "min-w-[100px]",
+        cell: (row) => hoursOrDash(row.otherHours),
+      },
+      {
         id: "total",
         header: "Total",
         align: "right",
-        cell: (row) => row.totalHours.toFixed(1),
+        cell: (row) => hoursOrDash(row.totalHours),
       },
       {
         id: "gross",
         header: "Gross",
         align: "right",
-        cell: (row) => money(row.gross),
+        cell: (row) => (row.gross == null ? row.grossLabel : money(row.gross)),
       },
       {
         id: "exceptions",
@@ -599,22 +659,59 @@ export function PayrollReviewPage() {
   return (
     <>
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
-      <div className="rounded-lg border-[0.5px] border-divider bg-panel px-4 py-3 sm:px-5">
-        <p className="font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]">
-          {kpi.banner}
-        </p>
+      <div className="flex flex-col gap-3 rounded-lg border-[0.5px] border-divider bg-panel px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+        <div className="min-w-0 space-y-1">
+          <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
+            {kpi.cycleCode ? `Cycle ${kpi.cycleCode} · ${kpi.dateRange} · ${kpi.cycleStatus}${kpi.locked ? " (LOCKED)" : ""}` : "—"}
+          </p>
+          <p className="font-sans text-[12px] uppercase text-[#71717B]">
+            {kpi.payrollApprovedLabel ? `Payroll approved ${kpi.payrollApprovedLabel}` : "Payroll not approved"}
+            {kpi.payrollExportedLabel ? ` · Exported ${kpi.payrollExportedLabel}` : ""}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="sr-only" htmlFor="payroll-cycle">
+            Pay cycle
+          </label>
+          <select
+            id="payroll-cycle"
+            value={url.cycle || kpi.cycleId}
+            onChange={(e) => setUrl({ cycle: e.target.value, page: "1" })}
+            className="h-8 max-w-[280px] rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
+          >
+            {!cycles.some((c) => c.id === kpi.cycleId) && kpi.cycleId ? (
+              <option value={kpi.cycleId}>{kpi.cycleCode}</option>
+            ) : null}
+            {cycles.map((c) => (
+              <option key={c.id} value={c.id}>
+                {`${c.code} · ${c.dateRange} · ${c.locked ? "LOCKED" : c.status}`}
+              </option>
+            ))}
+          </select>
+          <DashboardToolbarButton onClick={() => setReveal((r) => !r)}>
+            {reveal ? "Hide Pay" : "Show Pay"}
+          </DashboardToolbarButton>
+        </div>
       </div>
+
+      {kpi.banner ? (
+        <div className="rounded-lg border-[0.5px] border-divider bg-panel px-4 py-3 sm:px-5">
+          <p className="font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]">
+            {kpi.banner}
+          </p>
+        </div>
+      ) : null}
 
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>
           <DashboardStatCell
-            title="Regular Time Total"
+            title="Regular Time"
             value={kpi.regularTimeTotal}
             meta={kpi.regularTimeMeta}
             icon="time"
           />
           <DashboardStatCell
-            title="Over Time Total"
+            title="Overtime"
             value={kpi.overTimeTotal}
             meta={kpi.overTimeMeta}
             icon="time"
@@ -647,7 +744,10 @@ export function PayrollReviewPage() {
           </span>
           <input
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              if (page !== 1) setPage(1);
+            }}
             placeholder="Search employee name or ID"
             className="h-8 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] pr-3 pl-9 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]"
           />
@@ -660,7 +760,7 @@ export function PayrollReviewPage() {
               setFilterOpen(true);
             }}
           >
-            Filter
+            {activeFilters ? `Filter (${activeFilters})` : "Filter"}
           </DashboardToolbarButton>
           <div className="relative">
             <DashboardToolbarButton
@@ -678,55 +778,21 @@ export function PayrollReviewPage() {
               align="right"
               className="min-w-[200px]"
               items={[
-                {
-                  id: "name",
-                  label: "Employee",
-                  onSelect: () => {
-                    setSortKey("name");
-                    setSortDir("asc");
-                  },
-                },
-                {
-                  id: "rt",
-                  label: "Regular Time",
-                  onSelect: () => {
-                    setSortKey("rt");
-                    setSortDir("desc");
-                  },
-                },
-                {
-                  id: "total",
-                  label: "Total Hours",
-                  onSelect: () => {
-                    setSortKey("total");
-                    setSortDir("desc");
-                  },
-                },
-                {
-                  id: "gross",
-                  label: "Gross",
-                  onSelect: () => {
-                    setSortKey("gross");
-                    setSortDir("desc");
-                  },
-                },
-                {
-                  id: "status",
-                  label: "Status",
-                  onSelect: () => {
-                    setSortKey("status");
-                    setSortDir("asc");
-                  },
-                },
+                { id: "name", label: "Employee", onSelect: () => pickSort("name", "asc") },
+                { id: "rt", label: "Regular Time", onSelect: () => pickSort("rt", "desc") },
+                { id: "total", label: "Total Hours", onSelect: () => pickSort("total", "desc") },
+                { id: "gross", label: "Gross", onSelect: () => pickSort("gross", "desc") },
+                { id: "status", label: "Status", onSelect: () => pickSort("status", "asc") },
               ]}
             />
           </div>
           <DashboardToolbarButton
             leftIcon={<ClipboardCheckIcon />}
-            disabled={busy}
-            onClick={() => void approvePayroll()}
+            disabled={busy || kpi.locked || Boolean(kpi.payrollApprovedAt) || !kpi.cycleId}
+            title={kpi.locked ? "This cycle is closed" : kpi.payrollApprovedAt ? "Already approved" : undefined}
+            onClick={() => setApproveOpen(true)}
           >
-            Approve Payroll Total
+            {kpi.payrollApprovedAt ? "Payroll Approved" : "Approve Payroll Total"}
           </DashboardToolbarButton>
           <div className="relative">
             <DashboardToolbarButton
@@ -762,7 +828,11 @@ export function PayrollReviewPage() {
         columns={columns}
         rows={rows}
         getRowId={(r) => r.id}
-        emptyMessage="No payroll rows for this cycle"
+        emptyMessage={
+          activeFilters || debouncedQ
+            ? "No payroll rows match the search or filters"
+            : "No payroll rows for this cycle"
+        }
         onRowClick={(row) => router.push(`/hr/employees/${row.employeeId}`)} rowHref={(row) => `/hr/employees/${row.employeeId}`}
       />
 
@@ -838,6 +908,26 @@ export function PayrollReviewPage() {
             </select>
           </label>
         </div>
+      </DashboardModal>
+
+      <DashboardModal
+        open={approveOpen}
+        onClose={() => setApproveOpen(false)}
+        title="Approve Payroll Total"
+        footer={
+          <div className="flex justify-end gap-2">
+            <DashboardToolbarButton disabled={busy} onClick={() => setApproveOpen(false)}>
+              Cancel
+            </DashboardToolbarButton>
+            <DashboardToolbarButton variant="primary" disabled={busy} onClick={() => void approvePayroll()}>
+              Approve
+            </DashboardToolbarButton>
+          </div>
+        }
+      >
+        <p className="font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]">
+          {`Approve the payroll total for cycle ${kpi.cycleCode} (${kpi.dateRange}): ${kpi.totalGrossMeta}, gross ${kpi.totalGross}. This is recorded with the time and cannot be undone here.`}
+        </p>
       </DashboardModal>
     </div>
 
@@ -1103,9 +1193,9 @@ export function PayrollReviewPage() {
         setLockOpen(false);
         if (id === "time-off") router.push("/hr/time-off");
         else if (id === "gps") {
-          setFilters((f) => ({ ...f, hasExceptions: "YES" }));
+          setFilters({ ...filters, hasExceptions: "YES" });
         } else {
-          setFilters((f) => ({ ...f, status: "BLOCK" }));
+          setFilters({ ...filters, status: "BLOCK" });
         }
       }}
       onLock={() => {
