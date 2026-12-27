@@ -10,6 +10,7 @@ import {
   TimeEntryStatus,
 } from '@prisma/client';
 import { orderByFrom, paginate, parsePage } from '../../common/utils/pagination.util';
+import { yardTodayYmd } from '../../common/utils/yard-time.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   AddTimeEditNoteDto,
@@ -50,6 +51,26 @@ function typeLabel(type: TimeEditRequestType) {
   return type.replace(/^CLOCK_(IN|OUT)/, 'CLOCK-$1').replaceAll('_', ' ');
 }
 
+/** "3H AGO" / "2D AGO" since the request was sent. */
+export function ageLabel(createdAt: Date, now = Date.now()) {
+  const hours = Math.max(0, Math.floor((now - createdAt.getTime()) / 3_600_000));
+  if (hours < 1) return 'JUST NOW';
+  return hours < 24 ? `${hours}H AGO` : `${Math.floor(hours / 24)}D AGO`;
+}
+
+const OPEN = [TimeEditRequestStatus.PENDING, TimeEditRequestStatus.NEEDS_CLARIFICATION];
+
+/** Pay amounts are admin-only: anyone else gets the request without its dollar delta. */
+export function hideDollarDelta(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(hideDollarDelta);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, inner]) =>
+      key === 'dollarDelta' || key === 'dollarDeltaLabel' ? [key, null] : [key, key === 'data' || key === 'items' ? hideDollarDelta(inner) : inner],
+    ),
+  );
+}
+
 function techName(row: Row) {
   return (
     row.employee.displayName ||
@@ -82,7 +103,7 @@ export class TimeEditRequestsService {
       deltaHours: dec(row.deltaHours),
       deltaLabel: row.deltaLabel,
       differenceKind: row.differenceKind,
-      relativeTime: row.relativeTime,
+      relativeTime: ageLabel(row.createdAt),
       originalClockIn: row.originalClockIn,
       originalClockOut: row.originalClockOut,
       originalHours: row.originalHours != null ? dec(row.originalHours) : null,
@@ -118,44 +139,34 @@ export class TimeEditRequestsService {
     return row;
   }
 
+  /**
+   * Pending counts every open request (same scope as the list and the HR dashboard). Approved / rejected and the
+   * turnaround cover the pay cycle that today falls in, by its code; there is none when no cycle is set up for today.
+   */
   async kpi() {
-    const cycle = await this.currentCycleLabel();
-    const base = { cycleLabel: cycle };
+    const today = new Date(`${yardTodayYmd()}T00:00:00.000Z`);
+    const cycle = await this.prisma.payCycle.findFirst({
+      where: { startDate: { lte: today }, endDate: { gte: today } },
+      select: { code: true, label: true, status: true, lockAt: true },
+    });
+    // No cycle covers today: nothing counts as "this cycle".
+    const inCycle: Prisma.TimeEditRequestWhereInput = cycle ? { cycleLabel: cycle.code } : { id: { in: [] } };
 
     const [pending, needsClarification, approved, rejected, approvedRows] =
       await Promise.all([
+        this.prisma.timeEditRequest.count({ where: { status: { in: OPEN } } }),
         this.prisma.timeEditRequest.count({
-          where: {
-            ...base,
-            status: {
-              in: [
-                TimeEditRequestStatus.PENDING,
-                TimeEditRequestStatus.NEEDS_CLARIFICATION,
-              ],
-            },
-          },
+          where: { status: TimeEditRequestStatus.NEEDS_CLARIFICATION },
         }),
         this.prisma.timeEditRequest.count({
-          where: {
-            ...base,
-            needsClarification: true,
-            status: {
-              in: [
-                TimeEditRequestStatus.PENDING,
-                TimeEditRequestStatus.NEEDS_CLARIFICATION,
-              ],
-            },
-          },
+          where: { ...inCycle, status: TimeEditRequestStatus.APPROVED },
         }),
         this.prisma.timeEditRequest.count({
-          where: { ...base, status: TimeEditRequestStatus.APPROVED },
-        }),
-        this.prisma.timeEditRequest.count({
-          where: { ...base, status: TimeEditRequestStatus.REJECTED },
+          where: { ...inCycle, status: TimeEditRequestStatus.REJECTED },
         }),
         this.prisma.timeEditRequest.findMany({
           where: {
-            ...base,
+            ...inCycle,
             status: TimeEditRequestStatus.APPROVED,
             resolvedAt: { not: null },
           },
@@ -163,7 +174,7 @@ export class TimeEditRequestsService {
         }),
       ]);
 
-    let avgTurnaroundHours = 0;
+    let avgTurnaroundHours: number | null = null;
     if (approvedRows.length > 0) {
       const totalMs = approvedRows.reduce((sum, r) => {
         if (!r.resolvedAt) return sum;
@@ -179,35 +190,24 @@ export class TimeEditRequestsService {
         approvedCycle: approved,
         avgTurnaroundHours,
         rejectedCycle: rejected,
-        lockedCycle: rejected > 0,
-        cycleLabel: cycle,
+        lockedCycle: cycle
+          ? cycle.status === 'CLOSED' || (cycle.lockAt != null && cycle.lockAt <= new Date())
+          : null,
+        cycleLabel: cycle?.code ?? null,
       },
     };
-  }
-
-  private async currentCycleLabel() {
-    const latest = await this.prisma.timeEditRequest.findFirst({
-      orderBy: { workDate: 'desc' },
-      select: { cycleLabel: true },
-    });
-    return latest?.cycleLabel ?? 'JUN 1–15 2026';
   }
 
   async list(query: TimeEditRequestQueryDto) {
     const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize);
     const and: Prisma.TimeEditRequestWhereInput[] = [];
 
-    if (query.status && query.status !== 'ANY') {
+    if (query.status === 'ALL') {
+      // every status
+    } else if (query.status && query.status !== 'ANY') {
       and.push({ status: query.status as TimeEditRequestStatus });
     } else {
-      and.push({
-        status: {
-          in: [
-            TimeEditRequestStatus.PENDING,
-            TimeEditRequestStatus.NEEDS_CLARIFICATION,
-          ],
-        },
-      });
+      and.push({ status: { in: OPEN } });
     }
 
     if (query.type && query.type !== 'ANY') {
@@ -302,7 +302,7 @@ export class TimeEditRequestsService {
     return { data: this.mapRow(updated) };
   }
 
-  async adminOverride(id: string, dto: AdminOverrideTimeEditDto) {
+  async adminOverride(id: string, dto: AdminOverrideTimeEditDto, userId: string) {
     const row = await this.load(id);
     if (
       row.status === TimeEditRequestStatus.APPROVED ||
@@ -341,7 +341,8 @@ export class TimeEditRequestsService {
         needsClarification: false,
         resolvedAt: now,
         overrideAt: now,
-        overrideByName: dto.overrideByName?.trim() || 'Ryan Crawford (CEO)',
+        // The audit trail names whoever confirmed it, never a name sent by the page.
+        overrideByName: await this.userName(userId),
         adminNote: note ?? row.adminNote,
       },
       include: employeeInclude,
@@ -424,41 +425,24 @@ export class TimeEditRequestsService {
   async addNote(dto: AddTimeEditNoteDto) {
     const text = dto.text.trim();
     if (!text) throw new BadRequestException('Note text is required');
-
-    if (dto.requestId) {
-      const row = await this.load(dto.requestId);
-      const updated = await this.prisma.timeEditRequest.update({
-        where: { id: dto.requestId },
-        data: {
-          adminNote: [row.adminNote, text].filter(Boolean).join('\n'),
-        },
-        include: employeeInclude,
-      });
-      return { data: this.mapRow(updated) };
-    }
-
-    const open = await this.prisma.timeEditRequest.findFirst({
-      where: {
-        status: {
-          in: [
-            TimeEditRequestStatus.PENDING,
-            TimeEditRequestStatus.NEEDS_CLARIFICATION,
-          ],
-        },
-      },
-      orderBy: { createdAt: 'desc' },
-      include: employeeInclude,
-    });
-    if (!open) throw new NotFoundException('No open request to attach note');
-
+    const row = await this.load(dto.requestId);
     const updated = await this.prisma.timeEditRequest.update({
-      where: { id: open.id },
+      where: { id: dto.requestId },
       data: {
-        adminNote: [open.adminNote, text].filter(Boolean).join('\n'),
+        adminNote: [row.adminNote, text].filter(Boolean).join('\n'),
       },
       include: employeeInclude,
     });
     return { data: this.mapRow(updated) };
+  }
+
+  private async userName(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { firstName: true, lastName: true, email: true },
+    });
+    const name = [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim();
+    return name || user?.email || userId;
   }
 
   async exportLog() {

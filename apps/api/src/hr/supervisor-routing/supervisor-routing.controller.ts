@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
+import { AdminGuard } from '../../auth/guards/admin.guard';
 import {
   CreateSupervisorRouteDto,
   SupervisorRoutingQueryDto,
@@ -27,6 +28,7 @@ export class SupervisorRoutingController {
   }
 
   @Post()
+  @UseGuards(AdminGuard)
   @ApiOperation({ summary: 'Add supervisor route' })
   create(@Body() dto: CreateSupervisorRouteDto) {
     return this.service.create(dto);

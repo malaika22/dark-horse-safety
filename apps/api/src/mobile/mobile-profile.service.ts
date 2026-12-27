@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { normalizePhone } from '../common/utils/phone.util';
+import { RestrictedService } from '../hr/employees/restricted.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   ChangePasswordDto, DeviceDto, HomeLocationChangeDto, HomeLocationDto, NoteDto,
@@ -11,7 +12,12 @@ import { MobileSettingsLink } from './mobile-settings-link.service';
 
 @Injectable()
 export class MobileProfileService {
-  constructor(private readonly ctx: MobileContext, private readonly prisma: PrismaService, private readonly link: MobileSettingsLink) {}
+  constructor(
+    private readonly ctx: MobileContext,
+    private readonly prisma: PrismaService,
+    private readonly link: MobileSettingsLink,
+    private readonly restricted: RestrictedService,
+  ) {}
 
   private async profile(userId: string) {
     return this.prisma.mobileProfile.upsert({
@@ -39,10 +45,11 @@ export class MobileProfileService {
         lastName: e.lastName,
         roleTitle: e.roleTitle,
         email: user?.email ?? e.email,
-        phone: user?.phone ?? e.phone,
+        phone: user?.phone ?? null,
         crew: e.crew,
         assignedTruck: e.assignedTruck,
-        emergencyContact: { name: e.emergencyContactName, phone: e.emergencyContactPhone },
+        // Restricted: the employee sees their own emergency phone masked (last 4), like every other screen.
+        emergencyContact: { name: e.emergencyContactName, phone: (await this.restricted.maskedProfile(e.id)).emergencyContactPhone },
         supervisor: supervisor
           ? { id: supervisor.id, name: supervisor.displayName ?? `${supervisor.firstName} ${supervisor.lastName}`, phone: supervisor.phone }
           : null,
@@ -63,14 +70,14 @@ export class MobileProfileService {
       }
       await this.prisma.user.update({ where: { id: userId }, data: { phone } });
     }
-    await this.prisma.employee.update({
-      where: { id: employee.id },
-      data: {
-        phone: phone ?? undefined,
-        emergencyContactName: dto.emergencyContactName ?? undefined,
-        emergencyContactPhone: dto.emergencyContactPhone ?? undefined,
-      },
-    });
+    // The login phone lives on User; personal phones are restricted, so no plain copy on Employee.
+    if (dto.emergencyContactName != null)
+      await this.prisma.employee.update({
+        where: { id: employee.id },
+        data: { emergencyContactName: dto.emergencyContactName },
+      });
+    if (dto.emergencyContactPhone != null)
+      await this.restricted.selfEdit(employee.id, { id: userId, email: '', role: '', status: '' }, dto.emergencyContactPhone);
     return this.me(userId);
   }
 

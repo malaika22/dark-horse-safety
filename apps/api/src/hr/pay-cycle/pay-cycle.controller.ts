@@ -10,7 +10,13 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
+import { AdminGuard } from '../../auth/guards/admin.guard';
 import {
+  type AuthUser,
+  CurrentUser,
+} from '../../common/decorators/current-user.decorator';
+import {
+  AddHolidayDto,
   AddPayCycleNoteDto,
   UpdateCadenceDto,
   UpdateHolidayDto,
@@ -21,17 +27,24 @@ import { PayCycleService } from './pay-cycle.service';
 
 @ApiTags('hr-pay-cycle')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+// Cycle pay totals and the pay rules are for admins only, like Payroll Review.
+@UseGuards(JwtAuthGuard, AdminGuard)
 @Controller('hr/pay-cycle')
 export class PayCycleController {
   constructor(private readonly service: PayCycleService) {}
 
   @Get()
   @ApiOperation({ summary: 'Pay cycle settings overview' })
-  overview(@Query('year') year?: string) {
+  overview(
+    @CurrentUser() user: AuthUser,
+    @Query('year') year?: string,
+    @Query('reveal') reveal?: string,
+  ) {
     const y = year ? Number(year) : undefined;
     return this.service.getOverview(
-      y && Number.isFinite(y) ? y : undefined,
+      y && Number.isInteger(y) && y > 2000 && y < 2100 ? y : undefined,
+      reveal === '1' || reveal === 'true',
+      user,
     );
   }
 
@@ -51,6 +64,12 @@ export class PayCycleController {
   @ApiOperation({ summary: 'Update cycle cadence & approval' })
   updateCadence(@Body() dto: UpdateCadenceDto) {
     return this.service.updateCadence(dto);
+  }
+
+  @Post('holidays')
+  @ApiOperation({ summary: 'Add an observed holiday' })
+  addHoliday(@Body() dto: AddHolidayDto) {
+    return this.service.addHoliday(dto);
   }
 
   @Patch('holidays/:id')
@@ -75,11 +94,5 @@ export class PayCycleController {
   @ApiOperation({ summary: 'Reopen a closed pay cycle' })
   reopen(@Param('id') id: string) {
     return this.service.reopenCycle(id);
-  }
-
-  @Post(':id/resync')
-  @ApiOperation({ summary: 'Resync hours/amount for a pay cycle from time entries' })
-  resync(@Param('id') id: string) {
-    return this.service.resyncCycle(id);
   }
 }

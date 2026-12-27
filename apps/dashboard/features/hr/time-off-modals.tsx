@@ -6,9 +6,155 @@ import {
   DashboardToolbarButton,
   cn,
 } from "@dark-horse-safety/ui";
-import { hrApi, type HrTimeOffReview } from "@/lib/hr-api";
+import {
+  hrApi,
+  type HrTimeOffRequest,
+  type HrTimeOffReview,
+} from "@/lib/hr-api";
 import { toastApiError } from "@/lib/toast";
 import { BrandLoader } from "@/features/loading/brand-loader";
+import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
+
+/** A "YYYY-MM-DD" day as "Jun 6, 2024" ("—" when empty). */
+export function formatDay(ymd?: string | null) {
+  return formatYardDate(ymd ? `${ymd.slice(0, 10)}T00:00:00.000Z` : null);
+}
+
+function requestedAmount(hours: number, days: number) {
+  return hours > 0 ? `${hours.toFixed(1)}h` : `${days} day${days === 1 ? "" : "s"}`;
+}
+
+function Fact({ label, value }: { label: string; value?: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <p className="font-sans text-[12px] uppercase text-[#71717B]">{label}</p>
+      <p className="mt-1 break-words font-sans text-[13px] font-normal text-[#E4E4E7]">
+        {value === null || value === undefined || value === "" ? "—" : value}
+      </p>
+    </div>
+  );
+}
+
+/** What the request (or the client's form) says: shown on every request, pending or not. */
+export function TimeOffRequestFacts({ req }: { req: HrTimeOffRequest }) {
+  const files = (req.attachments ?? []).filter((a) => a.url || a.name);
+  return (
+    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+      <Fact label="Employee" value={`${req.employee.name} (${req.employee.code})`} />
+      <Fact label="Type" value={req.formType && req.formType !== req.type ? `${req.type} (form: ${req.formType})` : req.type} />
+      <Fact label="Status" value={req.formStatus && req.imported ? `${req.status} (form: ${req.formStatus})` : req.status} />
+      <Fact label="From" value={formatDay(req.startDate)} />
+      <Fact label="To" value={formatDay(req.endDate)} />
+      <Fact label="Return Date" value={req.returnDate ? formatDay(req.returnDate) : null} />
+      <Fact label="Days" value={req.dayCount} />
+      <Fact label="Requested" value={formatDay(req.requestedAt)} />
+      <Fact label="Submission No." value={req.submissionNumber} />
+      <Fact
+        label="All Day / Part Day"
+        value={
+          req.durationMode === "PARTIAL"
+            ? `Part day${req.partialHours ? ` · ${Number(req.partialHours).toFixed(1)}h` : ""}${req.partDayDetail ? ` · ${req.partDayDetail}` : ""}`
+            : "All day"
+        }
+      />
+      <Fact label="Coverage" value={req.coveragePersonName || (req.coverage === "NEEDED" ? "Needed" : null)} />
+      <Fact label="Form Flags" value={req.formFlags.length ? req.formFlags.join(", ").replace(/_/g, " ") : null} />
+      <div className="col-span-2 sm:col-span-3">
+        <Fact label="Comments / Reason" value={req.reason} />
+      </div>
+      {req.decidedAt || req.decisionNote ? (
+        <div className="col-span-2 sm:col-span-3">
+          <Fact
+            label="Decision"
+            value={`${req.status}${req.decidedAt ? ` · ${formatYardDateTime(req.decidedAt)}` : ""}${req.decisionNote ? ` · ${req.decisionNote}` : ""}`}
+          />
+        </div>
+      ) : null}
+      {files.length ? (
+        <div className="col-span-2 sm:col-span-3">
+          <Fact
+            label="Attachments"
+            value={files.map((a, i) =>
+              a.url ? (
+                <a key={i} href={a.url} target="_blank" rel="noreferrer" className="mr-3 text-[#6B9EFF] underline">
+                  {a.name || a.kind || "File"}
+                </a>
+              ) : (
+                <span key={i} className="mr-3">
+                  {a.name} (file not stored)
+                </span>
+              ),
+            )}
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Read-only view of any request; pending ones can go on to approve or deny. */
+export function TimeOffDetailModal({
+  open,
+  requestId,
+  canDecide,
+  onClose,
+  onReview,
+}: {
+  open: boolean;
+  requestId: string | null;
+  canDecide: boolean;
+  onClose: () => void;
+  onReview: (id: string) => void;
+}) {
+  const [req, setReq] = React.useState<HrTimeOffRequest | null>(null);
+
+  React.useEffect(() => {
+    if (!open || !requestId) return;
+    let cancelled = false;
+    setReq(null);
+    void (async () => {
+      try {
+        const res = await hrApi.getTimeOff(requestId);
+        if (!cancelled) setReq(res.data);
+      } catch (err) {
+        if (!cancelled) {
+          toastApiError(err);
+          onClose();
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, requestId, onClose]);
+
+  return (
+    <DashboardModal
+      open={open}
+      onClose={onClose}
+      title="Time Off Request"
+      widthClassName="max-w-xl"
+      footer={
+        <>
+          <DashboardToolbarButton onClick={onClose}>Close</DashboardToolbarButton>
+          {req && req.status === "PENDING" && canDecide ? (
+            <DashboardToolbarButton variant="primary" onClick={() => onReview(req.id)}>
+              Review
+            </DashboardToolbarButton>
+          ) : null}
+        </>
+      }
+    >
+      {req ? (
+        <TimeOffRequestFacts req={req} />
+      ) : (
+        <div className="flex justify-center py-8">
+          <BrandLoader />
+        </div>
+      )}
+    </DashboardModal>
+  );
+}
 
 function WarningIcon() {
   return (
@@ -110,7 +256,7 @@ export function DenyTimeOffModal({
                 Requested
               </p>
               <p className="mt-1 font-sans text-[16px] font-normal uppercase text-[#E4E4E7]">
-                {Number(req.hoursRequested).toFixed(1)}h
+                {requestedAmount(Number(req.hoursRequested), req.dayCount)}
               </p>
             </div>
             <div>
@@ -118,7 +264,7 @@ export function DenyTimeOffModal({
                 Current Balance
               </p>
               <p className="mt-1 font-sans text-[16px] font-normal uppercase text-[#E4E4E7]">
-                {Number(review?.balance.current ?? 0).toFixed(1)}h
+                {review?.balance.current == null ? "—" : `${Number(review.balance.current).toFixed(1)}h`}
               </p>
             </div>
             <div>
@@ -126,7 +272,7 @@ export function DenyTimeOffModal({
                 Coverage
               </p>
               <p className="mt-1 font-sans text-[16px] font-normal uppercase text-[#E4E4E7]">
-                {req.coverage === "COVERED" ? "Covered" : "Needed"}
+                {req.coverage === "COVERED" ? "Covered" : req.coverage === "NEEDED" ? "Needed" : "—"}
               </p>
             </div>
           </div>
@@ -235,6 +381,8 @@ export function ApproveTimeOffModal({
             {review.summary}
           </p>
 
+          <TimeOffRequestFacts req={review.request} />
+
           {conflicts > 0 ? (
             <div className="flex items-start gap-2 rounded-lg border-[0.5px] border-[#7F1D1D] bg-[#2A1212] px-3 py-3 text-[#F87171]">
               <span className="mt-0.5 shrink-0">
@@ -299,7 +447,7 @@ export function ApproveTimeOffModal({
                     Current Balance
                   </p>
                   <p className="mt-1 font-sans text-[14px] font-normal uppercase text-[#E4E4E7]">
-                    {Number(review.balance.current).toFixed(1)}h
+                    {review.balance.current == null ? "—" : `${Number(review.balance.current).toFixed(1)}h`}
                   </p>
                 </div>
                 <div>
@@ -307,7 +455,7 @@ export function ApproveTimeOffModal({
                     Requested
                   </p>
                   <p className="mt-1 font-sans text-[14px] font-normal uppercase text-[#E4E4E7]">
-                    {Number(review.balance.requested).toFixed(1)}h
+                    {requestedAmount(Number(review.balance.requested), review.balance.requestedDays)}
                   </p>
                 </div>
                 <div>
@@ -315,7 +463,7 @@ export function ApproveTimeOffModal({
                     Balance After
                   </p>
                   <p className="mt-1 font-sans text-[14px] font-normal uppercase text-[#E4E4E7]">
-                    {Number(review.balance.after).toFixed(1)}h
+                    {review.balance.after == null ? "—" : `${Number(review.balance.after).toFixed(1)}h`}
                   </p>
                 </div>
               </div>
@@ -324,11 +472,18 @@ export function ApproveTimeOffModal({
                   "rounded-full border-[0.5px] px-2.5 py-1 font-sans text-[12px] font-normal uppercase",
                   review.balance.status === "SUFFICIENT"
                     ? "border-[#065F46] text-[#34D399]"
-                    : "border-[#7F1D1D] text-[#F87171]",
+                    : review.balance.status === "INSUFFICIENT"
+                      ? "border-[#7F1D1D] text-[#F87171]"
+                      : "border-[#3F3F46] text-[#A1A1AA]",
                 )}
               >
-                {review.balance.status}
+                {review.balance.status.replace("_", " ")}
               </span>
+              {review.balance.note ? (
+                <p className="w-full font-sans text-[12px] uppercase text-[#71717B]">
+                  Not checked: {review.balance.note}
+                </p>
+              ) : null}
             </div>
           </div>
 

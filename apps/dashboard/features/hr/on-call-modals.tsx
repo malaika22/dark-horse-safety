@@ -95,11 +95,9 @@ const STEPS = [
 
 const PATTERN_NOTES: Record<string, string> = {
   ROUND_ROBIN:
-    "Round robin cycles technicians in order, starting from the last person on the previous rotation.",
-  WEIGHTED_SENIORITY:
-    "Weighted by seniority assigns more shifts to senior technicians while keeping coverage balanced.",
+    "Round robin cycles technicians in order, starting after the last person on call before this period.",
   MANUAL_ORDER:
-    "Manual order follows the technician list you arrange in the pool step.",
+    "Manual order starts with the first technician you picked in the pool step and follows your picking order.",
 };
 
 export function SwapRequestModal({
@@ -175,19 +173,13 @@ export function SwapRequestModal({
       <div className="space-y-4">
         <DashboardTextField
           label="Current Assignee"
-          value=""
+          value={assignment?.employeeName || "Unassigned"}
           readOnly
-          placeholder={
-            assignment
-              ? `${assignment.employeeName || "Unassigned"} · ${assignment.dateLabel}`
-              : "Select assignment"
-          }
         />
         <DashboardTextField
           label="Shift Date"
-          value=""
+          value={assignment?.dateLabel || "—"}
           readOnly
-          placeholder={assignment?.dateLabel || "Select date"}
         />
         <div>
           <FieldLabel>Swap Type</FieldLabel>
@@ -205,10 +197,12 @@ export function SwapRequestModal({
           value={toEmployeeId}
           onChange={(e) => setToEmployeeId(e.target.value)}
           placeholder="Select technician"
-          options={technicians.map((t) => ({
-            value: t.id,
-            label: t.name,
-          }))}
+          options={technicians
+            .filter((t) => t.id !== assignment?.employeeId)
+            .map((t) => ({
+              value: t.id,
+              label: t.name,
+            }))}
         />
         <DashboardTextField
           label="Reason for Swap"
@@ -228,6 +222,7 @@ export function AssignmentDetailModal({
   technicians,
   onRequestSwap,
   onSaved,
+  canEdit,
 }: {
   open: boolean;
   onClose: () => void;
@@ -235,6 +230,8 @@ export function AssignmentDetailModal({
   technicians: Array<{ id: string; name: string }>;
   onRequestSwap: () => void;
   onSaved: () => void;
+  /** Admins and supervisors; others see the assignment read-only. */
+  canEdit: boolean;
 }) {
   const [employeeId, setEmployeeId] = React.useState("");
   const [zone, setZone] = React.useState("");
@@ -243,37 +240,33 @@ export function AssignmentDetailModal({
   const [notes, setNotes] = React.useState("");
   const [busy, setBusy] = React.useState(false);
 
+  // The form starts from the saved assignment.
   React.useEffect(() => {
-    if (!open) return;
-    // Empty form — placeholders only (design values are placeholders)
-    setEmployeeId("");
-    setZone("");
-    setStatus("");
-    setBackupId("");
-    setNotes("");
-  }, [open, assignment?.id]);
+    if (!open || !assignment) return;
+    setEmployeeId(assignment.employeeId ?? "");
+    setZone(assignment.zone ?? "");
+    setStatus(assignment.unassigned ? "" : assignment.status);
+    setBackupId(assignment.backupId ?? "");
+    setNotes(assignment.notes ?? "");
+  }, [open, assignment]);
 
   async function save() {
     if (!assignment) return;
-    const hasChanges =
-      Boolean(employeeId) ||
-      Boolean(backupId) ||
-      Boolean(zone) ||
-      Boolean(status) ||
-      Boolean(notes.trim());
-    if (!hasChanges) {
+    // Only what changed is sent.
+    const body = {
+      ...(employeeId !== (assignment.employeeId ?? "") ? { employeeId: employeeId || null } : {}),
+      ...(backupId !== (assignment.backupId ?? "") ? { backupId: backupId || null } : {}),
+      ...(zone !== (assignment.zone ?? "") ? { zone: zone || null } : {}),
+      ...(status && status !== assignment.status ? { status } : {}),
+      ...(notes.trim() !== (assignment.notes ?? "") ? { notes: notes.trim() || null } : {}),
+    };
+    if (!Object.keys(body).length) {
       onClose();
       return;
     }
     setBusy(true);
     try {
-      await hrApi.updateOnCallAssignment(assignment.id, {
-        employeeId: employeeId || undefined,
-        backupId: backupId || undefined,
-        zone: zone || undefined,
-        status: status || undefined,
-        notes: notes.trim() || undefined,
-      });
+      await hrApi.updateOnCallAssignment(assignment.id, body);
       toastSuccess("Assignment updated");
       onSaved();
       onClose();
@@ -296,16 +289,27 @@ export function AssignmentDetailModal({
       widthClassName="max-w-lg"
       footer={
         <div className="flex items-center justify-end gap-3">
+          {canEdit && assignment?.employeeId ? (
+            <button
+              type="button"
+              onClick={onRequestSwap}
+              className="font-sans text-[12px] uppercase text-[#71717B]"
+            >
+              Request Swap
+            </button>
+          ) : null}
           <button
             type="button"
-            onClick={onRequestSwap}
+            onClick={onClose}
             className="font-sans text-[12px] uppercase text-[#71717B]"
           >
-            Request Swap
-          </button>
-          <PayrollPrimaryButton disabled={busy} onClick={() => void save()}>
             Close
-          </PayrollPrimaryButton>
+          </button>
+          {canEdit ? (
+            <PayrollPrimaryButton disabled={busy} onClick={() => void save()}>
+              Save
+            </PayrollPrimaryButton>
+          ) : null}
         </div>
       }
     >
@@ -314,7 +318,8 @@ export function AssignmentDetailModal({
           label="Assigned Technician"
           value={employeeId}
           onChange={(e) => setEmployeeId(e.target.value)}
-          placeholder={assignment?.employeeName || "S. Mitchell"}
+          disabled={!canEdit}
+          placeholder="Unassigned"
           options={technicians.map((t) => ({
             value: t.id,
             label: t.name,
@@ -324,7 +329,8 @@ export function AssignmentDetailModal({
           label="Zone"
           value={zone}
           onChange={(e) => setZone(e.target.value)}
-          placeholder={assignment?.zone || "Central"}
+          disabled={!canEdit}
+          placeholder="No zone"
           options={[
             { value: "NORTH", label: "North" },
             { value: "SOUTH", label: "South" },
@@ -346,7 +352,8 @@ export function AssignmentDetailModal({
           label="Backup Technician"
           value={backupId}
           onChange={(e) => setBackupId(e.target.value)}
-          placeholder={assignment?.backupName || "S. Nguyen"}
+          disabled={!canEdit}
+          placeholder="No backup"
           options={technicians.map((t) => ({
             value: t.id,
             label: t.name,
@@ -356,6 +363,7 @@ export function AssignmentDetailModal({
           label="Notes"
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
+          readOnly={!canEdit}
           placeholder="No notes for this shift"
         />
       </div>
@@ -379,25 +387,14 @@ export function GenerateRotationModal({
   const [technicians, setTechnicians] = React.useState<
     Array<{ id: string; name: string }>
   >([]);
-  const [certs, setCerts] = React.useState<string[]>([]);
   const [selectedTechs, setSelectedTechs] = React.useState<string[]>([]);
-  const [selectedCerts, setSelectedCerts] = React.useState<string[]>([]);
   const [pattern, setPattern] = React.useState("");
   const [maxConsecutive, setMaxConsecutive] = React.useState("");
   const [minGap, setMinGap] = React.useState("");
   const [respectTimeOff, setRespectTimeOff] = React.useState(true);
-  const [respectDispatch, setRespectDispatch] = React.useState(true);
-  const [notify, setNotify] = React.useState(true);
-  const [preview, setPreview] = React.useState<{
-    assignments: Array<{
-      date: string;
-      dateLabel: string;
-      name: string | null;
-      zone: string | null;
-      status: "OK" | "CONFLICT";
-    }>;
-    summary: { generated: number; conflicts: number; label: string };
-  } | null>(null);
+  const [preview, setPreview] = React.useState<
+    Awaited<ReturnType<typeof hrApi.previewOnCallGenerate>>["data"] | null
+  >(null);
   const [busy, setBusy] = React.useState(false);
 
   React.useEffect(() => {
@@ -407,19 +404,15 @@ export function GenerateRotationModal({
     setToDate("");
     setCoverage("");
     setSelectedTechs([]);
-    setSelectedCerts([]);
     setPattern("");
     setMaxConsecutive("");
     setMinGap("");
     setRespectTimeOff(true);
-    setRespectDispatch(true);
-    setNotify(true);
     setPreview(null);
     void (async () => {
       try {
         const pool = await hrApi.onCallPool();
         setTechnicians(pool.data.technicians);
-        setCerts(pool.data.certifications);
       } catch (err) {
         toastApiError(err);
       }
@@ -430,26 +423,50 @@ export function GenerateRotationModal({
     return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
   }
 
+  // Blank constraints use the saved On-Call Rules; nothing else has a default.
   function buildBody(): HrOnCallGenerateBody {
     return {
-      fromDate: fromDate || "2026-07-01",
-      toDate: toDate || "2026-07-31",
-      coverage: coverage || undefined,
-      technicianIds:
-        selectedTechs.length > 0
-          ? selectedTechs
-          : technicians.slice(0, 4).map((t) => t.id),
-      certifications: selectedCerts.length ? selectedCerts : undefined,
-      pattern: pattern || undefined,
+      fromDate,
+      toDate,
+      coverage,
+      technicianIds: selectedTechs,
+      pattern,
       maxConsecutive: maxConsecutive ? Number(maxConsecutive) : undefined,
-      minGap: minGap ? Number(minGap.replace(/\D/g, "")) || undefined : undefined,
+      minGap: minGap ? Number(minGap) : undefined,
       respectTimeOff,
-      respectDispatch,
-      notify,
+      replaceExisting: Boolean(preview?.summary.existing),
     };
   }
 
+  const isCount = (v: string, min: number) => v === "" || (/^\d+$/.test(v) && Number(v) >= min);
+  const stepError =
+    step === 0
+      ? !fromDate || !toDate
+        ? "Choose a From and To date"
+        : toDate < fromDate
+          ? "To date must be on or after From date"
+          : !coverage
+            ? "Choose the coverage"
+            : null
+      : step === 1
+        ? selectedTechs.length === 0
+          ? "Select at least one technician"
+          : null
+        : step === 2
+          ? !pattern
+            ? "Choose a rotation pattern"
+            : null
+          : step === 3
+            ? !isCount(maxConsecutive, 1) || !isCount(minGap, 0)
+              ? "Enter whole numbers (max consecutive at least 1)"
+              : null
+            : null;
+
   async function goNext() {
+    if (stepError) {
+      toastApiError(new Error(stepError));
+      return;
+    }
     if (step === 4 && !preview) {
       setBusy(true);
       try {
@@ -479,8 +496,10 @@ export function GenerateRotationModal({
     if (step >= 5) {
       setBusy(true);
       try {
-        await hrApi.generateOnCall(buildBody());
-        toastSuccess("Rotation created");
+        const res = await hrApi.generateOnCall(buildBody());
+        toastSuccess(
+          `Rotation created: ${res.data.created} assignments${res.data.replaced ? `, ${res.data.replaced} replaced` : ""}`,
+        );
         onCreated();
         onClose();
       } catch (err) {
@@ -514,14 +533,29 @@ export function GenerateRotationModal({
           ) : (
             <button
               type="button"
-              onClick={() => setStep((s) => Math.max(0, s - 1))}
+              onClick={() => {
+                // Changing an earlier step needs a fresh preview.
+                if (step <= 4) setPreview(null);
+                setStep((s) => Math.max(0, s - 1));
+              }}
               className="font-sans text-[12px] uppercase text-[#71717B]"
             >
               Back
             </button>
           )}
-          <PayrollPrimaryButton disabled={busy} onClick={() => void goNext()}>
-            {step >= 5 ? "Create Assignments & Notify" : "Next"}
+          <button
+            type="button"
+            onClick={onClose}
+            className={cn("font-sans text-[12px] uppercase text-[#71717B]", step === 0 && "hidden")}
+          >
+            Cancel
+          </button>
+          <PayrollPrimaryButton disabled={busy || Boolean(stepError)} onClick={() => void goNext()}>
+            {step >= 5
+              ? preview?.summary.existing
+                ? `Replace ${preview.summary.existing} & Create`
+                : "Create Assignments"
+              : "Next"}
           </PayrollPrimaryButton>
         </div>
       }
@@ -550,15 +584,19 @@ export function GenerateRotationModal({
               label="From Date"
               type="date"
               value={fromDate}
-              onChange={(e) => setFromDate(e.target.value)}
-              placeholder="Jul 01, 2026"
+              onChange={(e) => {
+                setFromDate(e.target.value);
+                setPreview(null);
+              }}
             />
             <DashboardTextField
               label="To Date"
               type="date"
               value={toDate}
-              onChange={(e) => setToDate(e.target.value)}
-              placeholder="Jul 31, 2026"
+              onChange={(e) => {
+                setToDate(e.target.value);
+                setPreview(null);
+              }}
             />
             <div>
               <FieldLabel>Coverage</FieldLabel>
@@ -602,31 +640,6 @@ export function GenerateRotationModal({
                 })}
               </div>
             </div>
-            <div>
-              <FieldLabel>Required Certifications</FieldLabel>
-              <div className="flex flex-wrap gap-2">
-                {certs.map((c) => {
-                  const on = selectedCerts.includes(c);
-                  return (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() =>
-                        setSelectedCerts((list) => toggleId(list, c))
-                      }
-                      className={cn(
-                        "rounded-full px-3 py-1.5 font-sans text-[12px] font-normal uppercase",
-                        on
-                          ? "bg-[#E4E4E7] text-[#0B0B0C] ring-1 ring-[#E4E4E7]"
-                          : "bg-[#18181B] text-[#C8C8C8]",
-                      )}
-                    >
-                      {c}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
           </div>
         ) : null}
 
@@ -639,10 +652,6 @@ export function GenerateRotationModal({
                 onChange={setPattern}
                 options={[
                   { value: "ROUND_ROBIN", label: "Round Robin" },
-                  {
-                    value: "WEIGHTED_SENIORITY",
-                    label: "Weighted by Seniority",
-                  },
                   { value: "MANUAL_ORDER", label: "Manual Order" },
                 ]}
               />
@@ -660,29 +669,26 @@ export function GenerateRotationModal({
         {step === 3 ? (
           <div className="space-y-4">
             <DashboardTextField
-              label="Max Consecutive Periods"
+              label="Max Consecutive Days"
+              type="number"
+              min={1}
               value={maxConsecutive}
               onChange={(e) => setMaxConsecutive(e.target.value)}
-              placeholder="3"
+              placeholder="Blank: On-Call Rules setting"
             />
             <DashboardTextField
-              label="Minimum Gap Between Periods"
+              label="Minimum Rest Days Between Stretches"
+              type="number"
+              min={0}
               value={minGap}
               onChange={(e) => setMinGap(e.target.value)}
-              placeholder="2 periods"
+              placeholder="Blank: On-Call Rules setting"
             />
             <div className="flex items-center justify-between gap-4">
               <FieldLabel>Respect Time Off</FieldLabel>
               <ToggleSwitch
                 checked={respectTimeOff}
                 onChange={setRespectTimeOff}
-              />
-            </div>
-            <div className="flex items-center justify-between gap-4">
-              <FieldLabel>Respect Dispatch Schedule</FieldLabel>
-              <ToggleSwitch
-                checked={respectDispatch}
-                onChange={setRespectDispatch}
               />
             </div>
           </div>
@@ -695,8 +701,13 @@ export function GenerateRotationModal({
                 <p className="font-sans text-[12px] uppercase text-[#D88C51]">
                   {preview.summary.label}
                 </p>
+                <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                  Rules: max {preview.rules.maxConsecutive ?? "no limit"} days in a row · {preview.rules.minGap} rest day
+                  {preview.rules.minGap === 1 ? "" : "s"} between stretches ·{" "}
+                  {preview.rules.requireBackup ? "backup required" : "no backup"}
+                </p>
                 <div className="max-h-64 overflow-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B]">
-                  {preview.assignments.slice(0, 12).map((row) => (
+                  {preview.assignments.map((row) => (
                     <div
                       key={row.date}
                       className="flex items-center gap-3 border-b-[0.5px] border-[#27272A] px-3 py-2.5 last:border-b-0"
@@ -714,8 +725,8 @@ export function GenerateRotationModal({
                       >
                         {row.name || "—"}
                       </span>
-                      <span className="w-16 shrink-0 font-sans text-[12px] uppercase text-[#71717B]">
-                        {row.zone || "—"}
+                      <span className="w-24 shrink-0 truncate font-sans text-[12px] uppercase text-[#71717B]">
+                        {row.backupName ? `Backup ${row.backupName}` : "—"}
                       </span>
                       <span
                         className={cn(
@@ -745,35 +756,24 @@ export function GenerateRotationModal({
               {[
                 {
                   label: "Period",
-                  value:
-                    fromDate && toDate
-                      ? `${fromDate} – ${toDate}${coverage ? ` · ${coverage.replace(/_/g, " ")}` : ""}`
-                      : "[Start Date] – [End Date]",
+                  value: `${fromDate} – ${toDate} · ${coverage.replace(/_/g, " ")}`,
                 },
                 {
                   label: "Technicians",
-                  value:
-                    selectedTechs.length > 0
-                      ? technicians
-                          .filter((t) => selectedTechs.includes(t.id))
-                          .map((t) => t.name)
-                          .join(", ")
-                      : technicians
-                          .slice(0, 4)
-                          .map((t) => t.name)
-                          .join(", ") || "[Technician Names]",
+                  value: selectedTechs
+                    .map((id) => technicians.find((t) => t.id === id)?.name)
+                    .filter(Boolean)
+                    .join(", "),
                 },
                 {
                   label: "Pattern",
-                  value: pattern
-                    ? pattern.replace(/_/g, " ")
-                    : "[Pattern]",
+                  value: pattern.replace(/_/g, " "),
                 },
                 {
                   label: "Assignments",
                   value: preview
-                    ? `${preview.summary.generated} created · ${preview.summary.conflicts} conflicts to resolve before publish`
-                    : "[Assignments]",
+                    ? `${preview.summary.generated} created · ${preview.summary.conflicts} unassigned days to fill before publish`
+                    : "—",
                 },
               ].map((row) => (
                 <div
@@ -789,12 +789,15 @@ export function GenerateRotationModal({
                 </div>
               ))}
             </div>
-            <div className="flex items-center justify-between gap-4">
-              <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
-                Notify technicians on publish
-              </span>
-              <ToggleSwitch checked={notify} onChange={setNotify} />
-            </div>
+            {preview?.summary.existing ? (
+              <p className="rounded-lg border-[0.5px] border-[#7F1D1D] bg-[#2A1212] px-3 py-3 font-sans text-[12px] uppercase text-[#F87171]" role="alert">
+                {preview.summary.existing} existing assignment{preview.summary.existing === 1 ? "" : "s"} from {fromDate} to {toDate}{" "}
+                (and their swap requests) will be replaced.
+              </p>
+            ) : null}
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
+              Assignments are saved as drafts. Technicians see them after Publish to Mobile.
+            </p>
           </div>
         ) : null}
       </div>

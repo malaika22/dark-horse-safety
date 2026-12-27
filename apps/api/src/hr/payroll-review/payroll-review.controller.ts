@@ -11,6 +11,10 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { AdminGuard } from '../../auth/guards/admin.guard';
 import {
+  type AuthUser,
+  CurrentUser,
+} from '../../common/decorators/current-user.decorator';
+import {
   AskEmployeeDto,
   PayrollReviewQueryDto,
   ResolveClockOutDto,
@@ -28,27 +32,44 @@ export class PayrollReviewController {
   constructor(private readonly service: PayrollReviewService) {}
 
   @Get('kpi')
-  @ApiOperation({ summary: 'Payroll review KPIs for current (or selected) cycle' })
-  kpi(@Query('cycleId') cycleId?: string) {
-    return this.service.kpi(cycleId);
+  @ApiOperation({
+    summary: 'Payroll review KPIs for current (or selected) cycle',
+  })
+  kpi(@Query('cycleId') cycleId?: string, @Query('reveal') reveal?: string) {
+    return this.service.kpi(cycleId, reveal === '1' || reveal === 'true');
+  }
+
+  @Get('cycles')
+  @ApiOperation({ summary: 'Pay cycles for the cycle picker, newest first' })
+  cycles() {
+    return this.service.cycles();
   }
 
   @Get('export')
   @ApiOperation({ summary: 'Export payroll review CSV' })
-  export(@Query() query: PayrollReviewQueryDto) {
-    return this.service.exportCsv(query);
+  export(@Query() query: PayrollReviewQueryDto, @CurrentUser() user: AuthUser) {
+    return this.service.exportCsv(query, user);
   }
 
   @Get('report')
-  @ApiOperation({ summary: 'Generate payroll report CSV' })
-  report(@Query('cycleId') cycleId?: string) {
-    return this.service.generateReport(cycleId);
+  @ApiOperation({ summary: 'Payroll report CSV (writes nothing)' })
+  report(
+    @Query('cycleId') cycleId: string | undefined,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.generateReport(cycleId, user);
   }
 
   @Get('lock-preview')
   @ApiOperation({ summary: 'Lock pay cycle preview' })
-  lockPreview(@Query('cycleId') cycleId?: string) {
-    return this.service.lockPreview(cycleId);
+  lockPreview(
+    @Query('cycleId') cycleId?: string,
+    @Query('reveal') reveal?: string,
+  ) {
+    return this.service.lockPreview(
+      cycleId,
+      reveal === '1' || reveal === 'true',
+    );
   }
 
   @Get('unlock-preview')
@@ -59,8 +80,8 @@ export class PayrollReviewController {
 
   @Get('off-cycle/kpi')
   @ApiOperation({ summary: 'Off-cycle adjustment run KPIs' })
-  offCycleKpi() {
-    return this.service.offCycleKpi();
+  offCycleKpi(@Query('reveal') reveal?: string) {
+    return this.service.offCycleKpi(reveal === '1' || reveal === 'true');
   }
 
   @Get('off-cycle')
@@ -80,8 +101,8 @@ export class PayrollReviewController {
 
   @Get()
   @ApiOperation({ summary: 'List payroll review rows' })
-  list(@Query() query: PayrollReviewQueryDto) {
-    return this.service.list(query);
+  list(@Query() query: PayrollReviewQueryDto, @CurrentUser() user: AuthUser) {
+    return this.service.list(query, user);
   }
 
   @Post('approve')
@@ -107,8 +128,8 @@ export class PayrollReviewController {
 
   @Post('off-cycle/process')
   @ApiOperation({ summary: 'Process off-cycle adjustment run' })
-  processOffCycle() {
-    return this.service.processOffCycleRun();
+  processOffCycle(@CurrentUser() user: AuthUser) {
+    return this.service.processOffCycleRun(user);
   }
 
   @Post('resolve/clock-out/:id')

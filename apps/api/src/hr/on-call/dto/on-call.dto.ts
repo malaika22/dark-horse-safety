@@ -90,11 +90,6 @@ export class GenerateOnCallDto {
   technicianIds!: string[];
 
   @IsOptional()
-  @IsArray()
-  @IsString({ each: true })
-  certifications?: string[];
-
-  @IsOptional()
   @IsEnum(OnCallPattern)
   pattern?: OnCallPattern;
 
@@ -115,13 +110,9 @@ export class GenerateOnCallDto {
   @IsBoolean()
   respectTimeOff?: boolean;
 
+  /** Must be true when assignments already exist in the period: they are replaced. */
   @IsOptional()
   @Type(() => Boolean)
   @IsBoolean()
-  respectDispatch?: boolean;
-
-  @IsOptional()
-  @Type(() => Boolean)
-  @IsBoolean()
-  notify?: boolean;
+  replaceExisting?: boolean;
 }

@@ -7,7 +7,6 @@ import {
   DashboardDataTable,
   DashboardDrawer,
   DashboardMenuPopover,
-  DashboardModal,
   DashboardPagination,
   DashboardStatCell,
   DashboardStatGrid,
@@ -19,7 +18,6 @@ import {
 import {
   downloadCsv,
   hrApi,
-  type HrEmployee,
   type HrTimeOffCalendar,
   type HrTimeOffKpi,
   type HrTimeOffRequest,
@@ -27,47 +25,47 @@ import {
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { BrandLoader, PageLoader } from "@/features/loading/brand-loader";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
+import { useSession } from "@/features/app-shell/session-context";
 import {
   ApproveTimeOffModal,
   DenyTimeOffModal,
+  TimeOffDetailModal,
 } from "@/features/hr/time-off-modals";
 import { TimeOffCalendarView } from "@/features/hr/time-off-calendar";
-import { useUrlSearch } from "@/lib/use-url-search";
+import {
+  useDebouncedValue,
+  useUrlParams,
+  useUrlReady,
+  useUrlSearch,
+} from "@/lib/use-url-search";
+import { formatYardDate, yardTodayYmd, yardYmd } from "@/lib/yard-time";
 
-/** Figma shows short dates ("Jun 20"); add the year only when it is not this year. */
+/** Short dates ("Jun 20") in yard time; the year only when it is not this year. */
 function shortDay(value: string) {
-  const d = new Date(value.length === 10 ? value + "T00:00:00Z" : value);
-  if (Number.isNaN(d.getTime())) return value;
-  const sameYear = d.getUTCFullYear() === new Date().getUTCFullYear();
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }), timeZone: "UTC" });
+  const iso = value.length === 10 ? `${value}T00:00:00.000Z` : value;
+  const sameYear = yardYmd(iso).slice(0, 4) === yardTodayYmd().slice(0, 4);
+  return formatYardDate(iso, { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
 }
 
-type SortKey = "startDate" | "requestedAt" | "status" | "type" | "hours";
-type ViewMode = "list" | "calendar";
+type SortKey = "startDate" | "requestedAt" | "status";
 
-type Filters = {
-  status: string;
-  type: string;
-  coverage: string;
-};
+const DEFAULT_FILTERS = { status: "ANY", type: "ANY", coverage: "ANY" };
+type Filters = typeof DEFAULT_FILTERS;
 
-const DEFAULT_FILTERS: Filters = {
-  status: "ANY",
-  type: "ANY",
-  coverage: "ANY",
-};
+// List state kept in the URL; month "" is the yard's current month.
+const URL_DEFAULTS = { ...DEFAULT_FILTERS, sort: "startDate", dir: "desc", page: "1", view: "list", month: "" };
 
 const EMPTY_KPI: HrTimeOffKpi = {
   pending: 0,
-  pendingMeta: "Awaiting supervisor approval",
+  pendingMeta: "Awaiting approval",
   approved: 0,
-  approvedMeta: "Have crossed pay cycles",
+  approvedMeta: "All approved requests",
   denied: 0,
-  deniedMeta: "Eligible to resubmit",
+  deniedMeta: "All denied requests",
   upcoming: 0,
-  upcomingMeta: "Starting within 14 days",
+  upcomingMeta: "Approved, next 14 days",
   coverageNeeded: 0,
-  coverageNeededMeta: "Shifts without backup coverage",
+  coverageNeededMeta: "No cover person set",
 };
 
 function SearchIcon() {
@@ -187,197 +185,64 @@ function DownloadIcon() {
 
 function statusVariant(status: string) {
   const s = status.toUpperCase();
-  if (s === "APPROVED") return "offline" as const;
-  if (s === "PENDING") return "success" as const;
-  if (s === "DENIED") return "warning" as const;
+  if (s === "APPROVED") return "success" as const;
+  if (s === "PENDING") return "warning" as const;
+  if (s === "DENIED") return "error" as const;
   return "neutral" as const;
-}
-
-function RequestTimeOffModal({
-  open,
-  employees,
-  busy,
-  onClose,
-  onCreated,
-}: {
-  open: boolean;
-  employees: HrEmployee[];
-  busy: boolean;
-  onClose: () => void;
-  onCreated: () => void;
-}) {
-  const [employeeId, setEmployeeId] = React.useState("");
-  const [type, setType] = React.useState("");
-  const [startDate, setStartDate] = React.useState("");
-  const [endDate, setEndDate] = React.useState("");
-  const [reason, setReason] = React.useState("");
-
-  React.useEffect(() => {
-    if (!open) return;
-    setEmployeeId("");
-    setType("");
-    setStartDate("");
-    setEndDate("");
-    setReason("");
-  }, [open]);
-
-  return (
-    <DashboardModal
-      open={open}
-      onClose={onClose}
-      title="Request Time Off"
-      widthClassName="max-w-lg"
-      footer={
-        <>
-          <DashboardToolbarButton disabled={busy} onClick={onClose}>
-            Cancel
-          </DashboardToolbarButton>
-          <DashboardToolbarButton
-            variant="primary"
-            disabled={busy || !employeeId || !type || !startDate || !endDate}
-            onClick={() => {
-              void (async () => {
-                try {
-                  await hrApi.createTimeOff({
-                    employeeId,
-                    type,
-                    startDate,
-                    endDate,
-                    reason: reason.trim() || undefined,
-                  });
-                  toastSuccess("Time off requested");
-                  onCreated();
-                  onClose();
-                } catch (err) {
-                  toastApiError(err);
-                }
-              })();
-            }}
-          >
-            Submit Request
-          </DashboardToolbarButton>
-        </>
-      }
-    >
-      <div className="space-y-3">
-        <label className="block">
-          <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
-            Employee
-          </span>
-          <select
-            value={employeeId}
-            onChange={(e) => setEmployeeId(e.target.value)}
-            className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
-          >
-            <option value="">Select employee</option>
-            {employees.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block">
-          <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
-            Type
-          </span>
-          <select
-            value={type}
-            onChange={(e) => setType(e.target.value)}
-            className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
-          >
-            <option value="">Select type</option>
-            {["PTO", "SICK", "UNPAID", "BEREAVEMENT", "HOLIDAY"].map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="grid grid-cols-2 gap-3">
-          <label className="block">
-            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
-              From
-            </span>
-            <input
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
-            />
-          </label>
-          <label className="block">
-            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
-              To
-            </span>
-            <input
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
-            />
-          </label>
-        </div>
-        <label className="block">
-          <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
-            Reason (Optional)
-          </span>
-          <textarea
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            rows={3}
-            className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
-          />
-        </label>
-      </div>
-    </DashboardModal>
-  );
 }
 
 export function TimeOffPage() {
   const router = useRouter();
+  const { user } = useSession();
+  // The API refuses approve/deny to other roles; don't offer it either.
+  const canDecide = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
+  const urlReady = useUrlReady();
   const [loading, setLoading] = React.useState(true);
+  const [loadedOnce, setLoadedOnce] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [kpi, setKpi] = React.useState<HrTimeOffKpi>(EMPTY_KPI);
   const [rows, setRows] = React.useState<HrTimeOffRequest[]>([]);
   const [total, setTotal] = React.useState(0);
-  const [page, setPage] = React.useState(1);
-  const [pageSize] = React.useState(25);
+  const pageSize = 25;
   const [search, setSearch] = useUrlSearch();
-  const [debouncedSearch, setDebouncedSearch] = React.useState("");
-  const [filters, setFilters] = React.useState<Filters>(DEFAULT_FILTERS);
+  const debouncedSearch = useDebouncedValue(search, 250);
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
+  const filters = React.useMemo<Filters>(
+    () => ({ status: url.status, type: url.type, coverage: url.coverage }),
+    [url.status, url.type, url.coverage],
+  );
+  const page = Math.max(1, Number(url.page) || 1);
+  const setPage = (p: number) => setUrl({ page: String(p) });
+  const sortKey = (["startDate", "requestedAt", "status"].includes(url.sort) ? url.sort : "startDate") as SortKey;
+  const sortDir: "asc" | "desc" = url.dir === "asc" ? "asc" : "desc";
+  const view = url.view === "calendar" ? "calendar" : "list";
+  const [calYear, calMonth] = (/^\d{4}-\d{2}$/.test(url.month) ? url.month : yardTodayYmd().slice(0, 7))
+    .split("-")
+    .map(Number) as [number, number];
+  const setCalMonth = (y: number, m: number) => setUrl({ month: `${y}-${String(m).padStart(2, "0")}` });
   const [draftFilters, setDraftFilters] = React.useState<Filters>(DEFAULT_FILTERS);
   const [filterOpen, setFilterOpen] = React.useState(false);
-  const [sortKey, setSortKey] = React.useState<SortKey>("startDate");
-  // Newest first: the requests are historical, so "nearest" ascending opened on 2020.
-  const [sortDir, setSortDir] = React.useState<"asc" | "desc">("desc");
   const [sortOpen, setSortOpen] = React.useState(false);
-  const [view, setView] = React.useState<ViewMode>("list");
-  const [employees, setEmployees] = React.useState<HrEmployee[]>([]);
   const [reloadKey, setReloadKey] = React.useState(0);
   const [exportOpen, setExportOpen] = React.useState(false);
+  const [detailId, setDetailId] = React.useState<string | null>(null);
   const [approveId, setApproveId] = React.useState<string | null>(null);
   const [denyId, setDenyId] = React.useState<string | null>(null);
-  const [calYear, setCalYear] = React.useState(2026);
-  const [calMonth, setCalMonth] = React.useState(6);
   const [calendar, setCalendar] = React.useState<HrTimeOffCalendar | null>(null);
   const [calLoading, setCalLoading] = React.useState(false);
   const sortRef = React.useRef<HTMLButtonElement>(null);
   const exportRef = React.useRef<HTMLButtonElement>(null);
+  const filtersOn = Object.entries(DEFAULT_FILTERS).filter(([k, v]) => filters[k as keyof Filters] !== v).length;
 
   React.useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(search), 250);
-    return () => clearTimeout(t);
-  }, [search]);
-
-  React.useEffect(() => {
+    if (!urlReady) return;
     let cancelled = false;
     setLoading(true);
     setError(null);
     void (async () => {
       try {
-        const [kpiRes, listRes, empRes] = await Promise.all([
+        const [kpiRes, listRes] = await Promise.all([
           hrApi.timeOffKpi(),
           hrApi.listTimeOff({
             page,
@@ -389,13 +254,12 @@ export function TimeOffPage() {
             sort: sortKey,
             direction: sortDir,
           }),
-          hrApi.listEmployees({ pageSize: 100 }),
         ]);
         if (cancelled) return;
         setKpi(kpiRes.data);
         setRows(listRes.data.items);
         setTotal(listRes.data.total);
-        setEmployees(empRes.data.items);
+        setLoadedOnce(true);
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : "Failed to load");
@@ -408,10 +272,10 @@ export function TimeOffPage() {
     return () => {
       cancelled = true;
     };
-  }, [page, pageSize, debouncedSearch, filters, sortKey, sortDir, reloadKey]);
+  }, [urlReady, page, debouncedSearch, filters, sortKey, sortDir, reloadKey]);
 
   React.useEffect(() => {
-    if (view !== "calendar") return;
+    if (view !== "calendar" || !urlReady) return;
     let cancelled = false;
     setCalLoading(true);
     void (async () => {
@@ -434,7 +298,7 @@ export function TimeOffPage() {
     return () => {
       cancelled = true;
     };
-  }, [view, calYear, calMonth, debouncedSearch, filters, reloadKey]);
+  }, [view, urlReady, calYear, calMonth, debouncedSearch, filters, reloadKey]);
 
   useSetHeaderActions(
     <DashboardToolbarButton
@@ -447,6 +311,12 @@ export function TimeOffPage() {
     </DashboardToolbarButton>,
     [router],
   );
+
+  /** Pending requests open the approve dialog for managers; everything else opens the read-only detail. */
+  const openRequest = (id: string, status?: string) => {
+    if (status === "PENDING" && canDecide) setApproveId(id);
+    else setDetailId(id);
+  };
 
   const columns = React.useMemo<DashboardDataTableColumn<HrTimeOffRequest>[]>(
     () => [
@@ -488,21 +358,8 @@ export function TimeOffPage() {
             </p>
             <p className="mt-0.5 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#6B6B6B]">
               {row.dayCount} day{row.dayCount === 1 ? "" : "s"}
-            </p>
-          </div>
-        ),
-      },
-      {
-        id: "hours",
-        header: "Hours / Days",
-        cell: (row) => (
-          <div>
-            <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
-              {/* Imported requests carry days, not hours. */}
-              {Number(row.hoursRequested) > 0 ? Number(row.hoursRequested).toFixed(1) : `${row.dayCount} day${row.dayCount === 1 ? "" : "s"}`}
-            </p>
-            <p className="mt-0.5 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#6B6B6B]">
-              {Number(row.hoursRequested) > 0 ? "Hours requested" : "No hours on form"}
+              {Number(row.hoursRequested) > 0 ? ` · ${Number(row.hoursRequested).toFixed(1)}h` : ""}
+              {row.durationMode === "PARTIAL" ? " · part day" : ""}
             </p>
           </div>
         ),
@@ -511,16 +368,9 @@ export function TimeOffPage() {
         id: "balance",
         header: "Balance After",
         cell: (row) => (
-          <div>
-            <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
-              {row.balanceAfter != null
-                ? Number(row.balanceAfter).toFixed(1)
-                : "—"}
-            </p>
-            <p className="mt-0.5 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#6B6B6B]">
-              Remaining
-            </p>
-          </div>
+          <span className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
+            {row.balanceAfter != null ? Number(row.balanceAfter).toFixed(1) : "—"}
+          </span>
         ),
       },
       {
@@ -530,10 +380,14 @@ export function TimeOffPage() {
           <span
             className={cn(
               "font-sans text-[12px] font-normal uppercase",
-              row.coverage === "COVERED" ? "text-[#7A9E8C]" : "text-[#E8A0A0]",
+              row.coverage === "COVERED"
+                ? "text-[#7A9E8C]"
+                : row.coverage === "NEEDED"
+                  ? "text-[#E8A0A0]"
+                  : "text-[#71717B]",
             )}
           >
-            {row.coverage}
+            {row.coverage ?? "—"}
           </span>
         ),
       },
@@ -564,11 +418,7 @@ export function TimeOffPage() {
       ? `Start Date (${sortDir === "asc" ? "Oldest" : "Newest"})`
       : sortKey === "requestedAt"
         ? "Requested Date"
-        : sortKey === "hours"
-          ? "Hours"
-          : sortKey === "type"
-            ? "Type"
-            : "Status";
+        : "Status";
 
   async function handleExport() {
     setBusy(true);
@@ -591,13 +441,12 @@ export function TimeOffPage() {
     }
   }
 
-  if (loading && rows.length === 0) {
-    return (
-      <PageLoader />
-    );
+  // Full-page loader only before the first answer; later loads keep the page (and the search box focus).
+  if (!loadedOnce && !error) {
+    return <PageLoader />;
   }
 
-  if (error && rows.length === 0) {
+  if (error && !loadedOnce) {
     return (
       <div className="space-y-5 bg-[#09090B] p-5">
         <p className="font-sans text-[13px] uppercase text-[#FF6B6B]">{error}</p>
@@ -638,7 +487,7 @@ export function TimeOffPage() {
               icon="folder"
             />
             <DashboardStatCell
-              title="Coverage Needed"
+              title="Cover Needed"
               value={String(kpi.coverageNeeded)}
               meta={kpi.coverageNeededMeta}
               icon="document"
@@ -648,11 +497,11 @@ export function TimeOffPage() {
 
         <div className="flex flex-col gap-3">
           <div className="inline-flex w-fit rounded-lg bg-[#18181B] p-0.5">
-            {(["list", "calendar"] as ViewMode[]).map((mode) => (
+            {(["list", "calendar"] as const).map((mode) => (
               <button
                 key={mode}
                 type="button"
-                onClick={() => setView(mode)}
+                onClick={() => setUrl({ view: mode })}
                 className={cn(
                   "h-8 rounded-md px-3.5 font-sans text-[12px] font-normal uppercase transition-colors",
                   view === mode
@@ -677,22 +526,24 @@ export function TimeOffPage() {
                     setSearch(e.target.value);
                     setPage(1);
                   }}
-                  placeholder="Search employee, date, or r..."
+                  placeholder="Search name, code, date, reason"
+                  aria-label="Search time off"
                   className="h-8 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] pr-3 pl-9 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]"
                 />
               </div>
 
               <DashboardToolbarButton
                 leftIcon={<FilterFunnelIcon />}
-                rightIcon={<FilterCheckIcon />}
-                className="h-8 shrink-0"
+                rightIcon={filtersOn ? <FilterCheckIcon /> : undefined}
+                className={cn("h-8 shrink-0", filtersOn ? "border-[#E4E4E7] text-[#E4E4E7]" : "")}
                 onClick={() => {
                   setDraftFilters(filters);
                   setFilterOpen(true);
                 }}
               >
-                Filter
+                {filtersOn ? `Filter (${filtersOn})` : "Filter"}
               </DashboardToolbarButton>
+              {loading ? <BrandLoader /> : null}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -715,38 +566,22 @@ export function TimeOffPage() {
                     {
                       id: "start-asc",
                       label: "Start Date (Oldest)",
-                      onSelect: () => {
-                        setSortKey("startDate");
-                        setSortDir("asc");
-                        setPage(1);
-                      },
+                      onSelect: () => setUrl({ sort: "startDate", dir: "asc", page: "1" }),
                     },
                     {
                       id: "start-desc",
                       label: "Start Date (Newest)",
-                      onSelect: () => {
-                        setSortKey("startDate");
-                        setSortDir("desc");
-                        setPage(1);
-                      },
+                      onSelect: () => setUrl({ sort: "startDate", dir: "desc", page: "1" }),
                     },
                     {
                       id: "requested",
                       label: "Requested Date",
-                      onSelect: () => {
-                        setSortKey("requestedAt");
-                        setSortDir("desc");
-                        setPage(1);
-                      },
+                      onSelect: () => setUrl({ sort: "requestedAt", dir: "desc", page: "1" }),
                     },
                     {
                       id: "status",
                       label: "Status",
-                      onSelect: () => {
-                        setSortKey("status");
-                        setSortDir("asc");
-                        setPage(1);
-                      },
+                      onSelect: () => setUrl({ sort: "status", dir: "asc", page: "1" }),
                     },
                   ]}
                 />
@@ -754,13 +589,8 @@ export function TimeOffPage() {
 
               <DashboardToolbarButton
                 leftIcon={<ClockIcon />}
-                showChevron
                 className="h-8 shrink-0"
-                onClick={() =>
-                  toastSuccess(
-                    `${kpi.coverageNeeded} coverage exception${kpi.coverageNeeded === 1 ? "" : "s"} open`,
-                  )
-                }
+                onClick={() => setUrl({ ...DEFAULT_FILTERS, coverage: "NEEDED", page: "1", view: "list" })}
               >
                 Review Exceptions
               </DashboardToolbarButton>
@@ -806,29 +636,9 @@ export function TimeOffPage() {
               month={calendar?.month ?? calMonth}
               monthLabel={calendar?.monthLabel ?? "—"}
               events={calendar?.events ?? []}
-              onPrev={() => {
-                if (calMonth === 1) {
-                  setCalYear((y) => y - 1);
-                  setCalMonth(12);
-                } else setCalMonth((m) => m - 1);
-              }}
-              onNext={() => {
-                if (calMonth === 12) {
-                  setCalYear((y) => y + 1);
-                  setCalMonth(1);
-                } else setCalMonth((m) => m + 1);
-              }}
-              onEventClick={(id) => {
-                const row =
-                  rows.find((r) => r.id === id) ||
-                  calendar?.events.find((e) => e.id === id);
-                if (!row) return;
-                const status =
-                  "status" in row
-                    ? row.status
-                    : rows.find((r) => r.id === id)?.status;
-                if (status === "PENDING") setApproveId(id);
-              }}
+              onPrev={() => (calMonth === 1 ? setCalMonth(calYear - 1, 12) : setCalMonth(calYear, calMonth - 1))}
+              onNext={() => (calMonth === 12 ? setCalMonth(calYear + 1, 1) : setCalMonth(calYear, calMonth + 1))}
+              onEventClick={(id) => openRequest(id, calendar?.events.find((e) => e.id === id)?.status)}
             />
           )
         ) : (
@@ -838,10 +648,7 @@ export function TimeOffPage() {
               rows={rows}
               getRowId={(r) => r.id}
               emptyMessage="No time off requests"
-              onRowClick={(row) => {
-                if (row.status !== "PENDING") return;
-                setApproveId(row.id);
-              }}
+              onRowClick={(row) => openRequest(row.id, row.status)}
             />
             <DashboardPagination
               page={page}
@@ -862,8 +669,7 @@ export function TimeOffPage() {
             <DashboardToolbarButton
               onClick={() => {
                 setDraftFilters(DEFAULT_FILTERS);
-                setFilters(DEFAULT_FILTERS);
-                setPage(1);
+                setUrl({ ...DEFAULT_FILTERS, page: "1" });
                 setFilterOpen(false);
               }}
             >
@@ -872,8 +678,7 @@ export function TimeOffPage() {
             <DashboardToolbarButton
               variant="primary"
               onClick={() => {
-                setFilters(draftFilters);
-                setPage(1);
+                setUrl({ ...draftFilters, page: "1" });
                 setFilterOpen(false);
               }}
             >
@@ -915,6 +720,17 @@ export function TimeOffPage() {
           ))}
         </div>
       </DashboardDrawer>
+
+      <TimeOffDetailModal
+        open={Boolean(detailId)}
+        requestId={detailId}
+        canDecide={canDecide}
+        onClose={() => setDetailId(null)}
+        onReview={(id) => {
+          setDetailId(null);
+          setApproveId(id);
+        }}
+      />
 
       <ApproveTimeOffModal
         open={Boolean(approveId)}

@@ -2268,7 +2268,6 @@ export type CrmJobPacket = {
     id: string;
     name: string;
     role: string;
-    rate: number | null;
     status: string;
     crew?: string | null;
   }>;

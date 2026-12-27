@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import {
+  DashboardModal,
   DashboardPanelTitle,
   DashboardStatCell,
   DashboardStatGrid,
@@ -15,7 +16,10 @@ import {
   type HrOnCallMonth,
 } from "@/lib/hr-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { PageLoader } from "@/features/loading/brand-loader";
+import { BrandLoader, PageLoader } from "@/features/loading/brand-loader";
+import { useSession } from "@/features/app-shell/session-context";
+import { useUrlParams } from "@/lib/use-url-search";
+import { yardTodayYmd } from "@/lib/yard-time";
 import {
   useSetHeaderActions,
   useSetHeaderBreadcrumb,
@@ -26,9 +30,12 @@ import {
   SwapRequestModal,
 } from "@/features/hr/on-call-modals";
 
+// ?month=YYYY-MM; "" is the yard's current month.
+const URL_DEFAULTS = { month: "" };
+
 const EMPTY: HrOnCallMonth = {
-  year: new Date().getFullYear(),
-  month: new Date().getMonth() + 1,
+  year: 0,
+  month: 0,
   monthLabel: "",
   kpis: {
     onCallToday: "—",
@@ -100,10 +107,15 @@ function ZonePill({ zone }: { zone: string }) {
 }
 
 export function OnCallRotationPage() {
-  const now = new Date();
-  const [year, setYear] = React.useState(now.getFullYear());
-  const [month, setMonth] = React.useState(now.getMonth() + 1);
+  const { user } = useSession();
+  // The API refuses generate, publish, edits and swaps to other roles.
+  const canEdit = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
+  const [year, month] = (/^\d{4}-\d{2}$/.test(url.month) ? url.month : yardTodayYmd().slice(0, 7))
+    .split("-")
+    .map(Number) as [number, number];
   const [data, setData] = React.useState<HrOnCallMonth>(EMPTY);
+  const [publishOpen, setPublishOpen] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
   const [reloadKey, setReloadKey] = React.useState(0);
   const [technicians, setTechnicians] = React.useState<
@@ -118,18 +130,22 @@ export function OnCallRotationPage() {
 
   useSetHeaderBreadcrumb("Employees & HR / On-Call Rotation");
 
+  // The pool does not change with the month: load it once.
+  React.useEffect(() => {
+    void hrApi
+      .onCallPool()
+      .then((res) => setTechnicians(res.data.technicians))
+      .catch(toastApiError);
+  }, []);
+
   React.useEffect(() => {
     let cancelled = false;
     setLoading(true);
     void (async () => {
       try {
-        const [monthRes, poolRes] = await Promise.all([
-          hrApi.onCallMonth({ year, month }),
-          hrApi.onCallPool(),
-        ]);
+        const monthRes = await hrApi.onCallMonth({ year, month });
         if (cancelled) return;
         setData(monthRes.data);
-        setTechnicians(poolRes.data.technicians);
       } catch (err) {
         toastApiError(err);
       } finally {
@@ -142,39 +158,48 @@ export function OnCallRotationPage() {
   }, [year, month, reloadKey]);
 
   const openGenerate = React.useCallback(() => setGenerateOpen(true), []);
-  const publish = React.useCallback(async () => {
+  const [publishing, setPublishing] = React.useState(false);
+  const toPublish = data.calendar.cells.filter(
+    (c) => c.inMonth && c.assignment && !c.assignment.unassigned && !c.assignment.published,
+  ).length;
+  async function publish() {
+    setPublishing(true);
     try {
       const res = await hrApi.publishOnCall({ year, month });
       toastSuccess(`Published ${res.data.published} assignments`);
+      setPublishOpen(false);
       setReloadKey((k) => k + 1);
     } catch (err) {
       toastApiError(err);
+    } finally {
+      setPublishing(false);
     }
-  }, [year, month]);
+  }
 
   useSetHeaderActions(
-    <div className="flex flex-wrap items-center gap-2">
-      <DashboardToolbarButton
-        leftIcon={<GlobeIcon />}
-        onClick={() => void publish()}
-      >
-        Publish to Mobile
-      </DashboardToolbarButton>
-      <DashboardToolbarButton
-        variant="primary"
-        leftIcon={<PeopleIcon />}
-        onClick={openGenerate}
-      >
-        Generate Rotation
-      </DashboardToolbarButton>
-    </div>,
-    [openGenerate, publish],
+    canEdit ? (
+      <div className="flex flex-wrap items-center gap-2">
+        <DashboardToolbarButton
+          leftIcon={<GlobeIcon />}
+          onClick={() => setPublishOpen(true)}
+        >
+          Publish to Mobile
+        </DashboardToolbarButton>
+        <DashboardToolbarButton
+          variant="primary"
+          leftIcon={<PeopleIcon />}
+          onClick={openGenerate}
+        >
+          Generate Rotation
+        </DashboardToolbarButton>
+      </div>
+    ) : null,
+    [openGenerate, canEdit],
   );
 
   function shiftMonth(delta: number) {
     const d = new Date(Date.UTC(year, month - 1 + delta, 1));
-    setYear(d.getUTCFullYear());
-    setMonth(d.getUTCMonth() + 1);
+    setUrl({ month: d.toISOString().slice(0, 7) });
   }
 
   function openCell(assignment: HrOnCallAssignment | null) {
@@ -190,7 +215,7 @@ export function OnCallRotationPage() {
       timeZone: "UTC",
     });
 
-  if (loading && data.calendar.cells.length === 0) {
+  if (loading && !data.year) {
     return (
       <PageLoader />
     );
@@ -238,13 +263,19 @@ export function OnCallRotationPage() {
             >
               ‹
             </button>
-            <DashboardToolbarButton
-              variant="primary"
-              tabIndex={-1}
-              className="pointer-events-none min-w-[88px]"
-            >
-              Month
-            </DashboardToolbarButton>
+            <span className="inline-flex min-w-[88px] items-center justify-center">
+              {loading ? (
+                <BrandLoader />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setUrl({ month: "" })}
+                  className="font-sans text-[12px] uppercase text-[#71717B] hover:text-[#E4E4E7]"
+                >
+                  This month
+                </button>
+              )}
+            </span>
             <button
               type="button"
               onClick={() => shiftMonth(1)}
@@ -270,13 +301,15 @@ export function OnCallRotationPage() {
         <div className="grid grid-cols-7">
           {data.calendar.cells.map((cell, idx) => {
             const a = cell.assignment;
-            const unassigned = Boolean(cell.inMonth && a?.unassigned);
+            // A day with no row at all is as uncovered as an UNASSIGNED row.
+            const unassigned = Boolean(cell.inMonth && (!a || a.unassigned));
             const assigned = Boolean(cell.inMonth && a && !a.unassigned);
             return (
               <button
                 key={`${cell.iso ?? "x"}-${idx}`}
                 type="button"
                 disabled={!cell.inMonth || !a}
+                aria-label={cell.inMonth ? `${cell.iso}: ${a?.employeeName ?? "unassigned"}` : undefined}
                 onClick={() => openCell(a)}
                 className={cn(
                   "relative flex min-h-[108px] flex-col border-b-[0.5px] border-r-[0.5px] border-[#18181B] p-2.5 text-left transition-colors last:border-r-0",
@@ -370,12 +403,44 @@ export function OnCallRotationPage() {
         onClose={() => setDetailOpen(false)}
         assignment={selected}
         technicians={technicians}
+        canEdit={canEdit}
         onRequestSwap={() => {
           setDetailOpen(false);
           setSwapOpen(true);
         }}
         onSaved={() => setReloadKey((k) => k + 1)}
       />
+      <DashboardModal
+        open={publishOpen}
+        onClose={() => setPublishOpen(false)}
+        title="Publish to Mobile"
+        widthClassName="max-w-md"
+        footer={
+          <div className="flex items-center justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => setPublishOpen(false)}
+              className="font-sans text-[12px] uppercase text-[#71717B]"
+            >
+              Cancel
+            </button>
+            <DashboardToolbarButton
+              variant="primary"
+              disabled={publishing || toPublish === 0}
+              onClick={() => void publish()}
+            >
+              Publish {toPublish}
+            </DashboardToolbarButton>
+          </div>
+        }
+      >
+        <p className="font-sans text-[12px] uppercase leading-relaxed text-[#C8C8C8]">
+          {toPublish === 0
+            ? `Nothing to publish in ${data.monthLabel}: no unpublished assignments.`
+            : `${toPublish} unpublished assignment${toPublish === 1 ? "" : "s"} in ${data.monthLabel} will show in technicians' mobile app.`}
+          {data.kpis.unassignedDays > 0 ? ` ${data.kpis.unassignedDays} days have nobody on call.` : ""}
+        </p>
+      </DashboardModal>
       <SwapRequestModal
         open={swapOpen}
         onClose={() => setSwapOpen(false)}

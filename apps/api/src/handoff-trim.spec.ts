@@ -23,6 +23,13 @@ describe('handoff-trim (what HandoffRecord keeps)', () => {
     expect(DROP_DATASETS.has('work_order')).toBe(false);
   });
 
+  it('never keeps pay amounts in plain rows', () => {
+    const check = { employee_name: 'A, B', check_date: '2026-10-09', regular_hours: 80, gross_pay: 1, regular_pay: 1, overtime_pay: 0, pto_pay: 0, unclassified_pay: 0, other_pay: 0 };
+    expect(trimPayload('payroll_check', check)).toEqual({ employee_name: 'A, B', check_date: '2026-10-09', regular_hours: 80 });
+    expect(trimPayload('supp_pay_cycles', { code: '2026-20', totalHours: 5, totalAmount: 9 })).toEqual({ code: '2026-20', totalHours: 5 });
+    expect(trimPayload('supp_off_cycle_runs', { code: 'X', hours: 1, amount: 9 })).toEqual({ code: 'X', hours: 1 });
+  });
+
   it('keeps the datasets and fields the screens read again', () => {
     for (const dataset of ['time_correction', 'supp_work_order_extras', 'supp_extra_forms_v8', 'supp_employee_pto_by_type',
       'supp_login_users', 'supp_off_cycle_runs', 'supp_expenses']) expect(DROP_DATASETS.has(dataset)).toBe(false);

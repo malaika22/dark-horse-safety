@@ -13,9 +13,12 @@ import {
 import { AuthService } from '../../auth/auth.service';
 import { AssetsService } from '../../fleet/assets/assets.service';
 import { PrismaService } from '../../prisma/prisma.service';
-import { cycleChecks } from '../payroll-review/cycle-checks';
+import { cycleChecks, payAmounts } from '../payroll-review/cycle-checks';
 import { loadSseForms } from '../training/sse-forms';
 import { today as yardToday, weekStart } from '../../safety/records/safety-input';
+import { yardTodayYmd } from '../../common/utils/yard-time.util';
+import { AuthUser } from '../../common/decorators/current-user.decorator';
+import { RestrictedService, cleanEdits, profileEdits } from './restricted.service';
 import {
   AddNoteDto,
   AddTrainingDto,
@@ -40,6 +43,9 @@ const SORT_MAP: Record<string, string> = {
 };
 
 type JsonObj = Record<string, unknown>;
+
+/** Shown (and filterable) status for payroll people the client's profile marks "no recent paycheck"; never stored. */
+const NO_RECENT_PAYCHECK = 'NO_RECENT_PAYCHECK';
 
 export type OffboardingTask = {
   id: string;
@@ -237,6 +243,7 @@ export class EmployeesService {
     private readonly prisma: PrismaService,
     private readonly auth: AuthService,
     private readonly assets: AssetsService,
+    private readonly restricted: RestrictedService,
   ) {}
 
   /** What the employee still holds or owes, read live from fleet, expenses and BBS. */
@@ -475,17 +482,14 @@ export class EmployeesService {
       displayName: string | null;
     } | null;
   }) {
-    const name = this.displayName(row.firstName, row.lastName, row.displayName);
     const cycleRt = dec(row.cycleRt);
     const cycleOt = dec(row.cycleOt);
     const cyclePto = dec(row.cyclePto);
-    const payRate = row.payRate != null ? Number(row.payRate) : null;
     return {
       ...this.mapListRow(row),
-      displayName: name,
+      // As stored: the payroll name is the join key to pay checks, so it is never upper-cased or rewritten.
+      displayName: row.displayName,
       email: row.email,
-      phone: row.phone,
-      homeAddress: row.homeAddress,
       hireDate: row.hireDate ? row.hireDate.toISOString().slice(0, 10) : null,
       employmentType: (row.employmentType || 'FULL-TIME').toUpperCase(),
       payType: (row.payType || 'HOURLY').toUpperCase(),
@@ -494,13 +498,8 @@ export class EmployeesService {
       maxClockInRadius: row.maxClockInRadius,
       minBillableBlock: row.minBillableBlock,
       autoFlagNoShow: row.autoFlagNoShow,
-      dateOfBirth: row.dateOfBirth
-        ? row.dateOfBirth.toISOString().slice(0, 10)
-        : null,
       emergencyContactName: row.emergencyContactName ?? null,
-      emergencyContactPhone: row.emergencyContactPhone ?? null,
       jobTitle: row.jobTitle ?? null,
-      payRate,
       overtimeEligible: row.overtimeEligible ?? true,
       adpEmployeeId: row.adpEmployeeId ?? null,
       defaultTimeCategory: row.defaultTimeCategory ?? 'REGULAR',
@@ -513,7 +512,6 @@ export class EmployeesService {
       ssePeriodDays: row.ssePeriodDays ?? 90,
       sseEvaluationSchedule: row.sseEvaluationSchedule ?? 'WEEKLY',
       companyCreditCard: row.companyCreditCard ?? false,
-      cardLast4: row.cardLast4 ?? null,
       assignedEquipment: asArray<string>(row.assignedEquipment),
       ppeIssued: asArray<string>(row.ppeIssued),
       certReminderLeadDays: row.certReminderLeadDays ?? 30,
@@ -570,6 +568,10 @@ export class EmployeesService {
       WHERE dataset IN ('person_name_map', 'payroll_name_alias')
         AND COALESCE(payload->>'employee_key', payload->>'adp_name') IS NOT NULL
         AND "recordKey" ILIKE ${`%${text.replace(/[\\%_]/g, "\\$&")}%`}
+      UNION
+      -- People whose name-only supervisor (shown in the list, not linked) matches, e.g. "JAKE".
+      SELECT payload->>'person_key' FROM "HandoffRecord"
+      WHERE dataset = 'supp_profile' AND payload->>'usual_supervisor' ILIKE ${`%${text.replace(/[\\%_]/g, "\\$&")}%`}
       LIMIT 50`;
     return rows.map((row) => row.name);
   }
@@ -595,7 +597,7 @@ export class EmployeesService {
       .slice(0, 8);
   }
 
-  private where(query: EmployeeQueryDto, payrollNames: string[] = []): Prisma.EmployeeWhereInput {
+  private where(query: EmployeeQueryDto, payrollNames: string[] = [], noRecent: string[] = []): Prisma.EmployeeWhereInput {
     const and: Prisma.EmployeeWhereInput[] = [
       { archivedAt: null, NOT: { code: { startsWith: 'EXT-' } } },
     ];
@@ -618,8 +620,12 @@ export class EmployeesService {
     }
 
     const status = (query.status ?? '').trim().toUpperCase();
-    if (status && status !== 'ANY') {
+    const noRecentPay: Prisma.EmployeeWhereInput = { code: { startsWith: 'PAY-' }, displayName: { in: noRecent } };
+    if (status === NO_RECENT_PAYCHECK) {
+      and.push({ status: EmployeeStatus.ACTIVE, ...noRecentPay });
+    } else if (status && status !== 'ANY') {
       and.push({ status: status as EmployeeStatus });
+      if (status === EmployeeStatus.ACTIVE) and.push({ NOT: noRecentPay });
     }
     if (query.role?.trim() && query.role.toUpperCase() !== 'ANY') {
       and.push({ roleTitle: { equals: query.role.trim(), mode: 'insensitive' } });
@@ -668,7 +674,8 @@ export class EmployeesService {
         some: { archivedAt: null, status: 'APPROVED', startDate: { lte: day }, endDate: { gte: day } },
       },
     });
-    const today = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
+    // Date columns hold the yard day at UTC midnight.
+    const today = new Date(`${yardTodayYmd()}T00:00:00.000Z`);
     if (query.onLeave === 'true') and.push(offOn(today));
 
     const days = Number(query.certExpiringWithinDays);
@@ -689,14 +696,17 @@ export class EmployeesService {
   }
 
   async kpi() {
-    const monthStart = new Date();
-    monthStart.setDate(1);
-    monthStart.setHours(0, 0, 0, 0);
+    // Hire dates are stored at UTC midnight of the yard day.
+    const monthStart = new Date(`${yardTodayYmd().slice(0, 8)}01T00:00:00.000Z`);
+    const noRecentPay: Prisma.EmployeeWhereInput = {
+      code: { startsWith: 'PAY-' },
+      displayName: { in: await this.noRecentPay() },
+    };
 
     const [active, newThisMonth, pendingEdits, timeOff, trainingFlags] =
       await this.prisma.$transaction([
         this.prisma.employee.count({
-          where: { archivedAt: null, status: EmployeeStatus.ACTIVE, NOT: NOT_STAFF },
+          where: { archivedAt: null, status: EmployeeStatus.ACTIVE, AND: [{ NOT: NOT_STAFF }, { NOT: noRecentPay }] },
         }),
         this.prisma.employee.count({
           where: {
@@ -744,22 +754,42 @@ export class EmployeesService {
 
   async list(query: EmployeeQueryDto) {
     const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize);
-    const where = this.where(query, await this.payrollNamesSpelled(query.q));
-    const [total, rows] = await this.prisma.$transaction([
-      this.prisma.employee.count({ where }),
-      this.prisma.employee.findMany({
-        where,
-        skip,
-        take,
-        orderBy: orderByFrom(query.sort, query.direction, SORT_MAP, {
-          lastName: 'asc',
-        }),
-        select: this.listSelect(),
-      }),
-    ]);
-
-    const [hours, bbs, usual] = await Promise.all([
+    const [spelled, noRecent, hours] = await Promise.all([
+      this.payrollNamesSpelled(query.q),
+      this.noRecentPay(),
       this.cycleHours(),
+    ]);
+    const where = this.where(query, spelled, noRecent);
+    const dir: 'asc' | 'desc' = query.direction === 'asc' ? 'asc' : 'desc';
+    // Name sorts by last, then first name; the id keeps paging stable on ties.
+    const orderBy =
+      !query.sort || query.sort === 'name'
+        ? [{ lastName: query.sort ? dir : 'asc' }, { firstName: query.sort ? dir : 'asc' }, { id: 'asc' as const }]
+        : orderByFrom(query.sort, query.direction, SORT_MAP, { lastName: 'asc' });
+    let total: number;
+    let rows: Prisma.EmployeeGetPayload<{ select: ReturnType<EmployeesService['listSelect']> }>[];
+    if (query.sort === 'hours') {
+      // Sort by the hours the rows show (cycleHours), not the stored column. Ids only, then one page of rows.
+      const ids = await this.prisma.employee.findMany({ where, select: { id: true, lastName: true }, orderBy: [{ lastName: 'asc' }, { id: 'asc' }] });
+      const sign = dir === 'asc' ? 1 : -1;
+      const pageIds = ids
+        .map((r, i) => ({ id: r.id, h: hours.get(r.id) ?? 0, i }))
+        .sort((a, b) => sign * (a.h - b.h) || a.i - b.i)
+        .slice(skip, skip + take)
+        .map((r) => r.id);
+      const found = await this.prisma.employee.findMany({ where: { id: { in: pageIds } }, select: this.listSelect() });
+      const byId = new Map(found.map((r) => [r.id, r]));
+      total = ids.length;
+      rows = pageIds.map((id) => byId.get(id)!).filter(Boolean);
+    } else {
+      [total, rows] = await this.prisma.$transaction([
+        this.prisma.employee.count({ where }),
+        this.prisma.employee.findMany({ where, skip, take, orderBy, select: this.listSelect() }),
+      ]);
+    }
+
+    const noRecentSet = new Set(noRecent);
+    const [bbs, usual] = await Promise.all([
       this.bbsThisWeek(rows.map((r) => r.displayName ?? '')),
       this.usualSupervisors(rows.filter((r) => !r.supervisor).map((r) => r.displayName ?? '')),
     ]);
@@ -768,7 +798,10 @@ export class EmployeesService {
         rows.map((r) => {
           const card = bbs.get(r.displayName ?? '');
           const bbsThisWeek = card?.week ? 'SUBMITTED' : card && r.bbsThisWeek === 'N/A' ? 'NONE' : r.bbsThisWeek;
-          const mapped = this.mapListRow({ ...r, hoursThisCycle: new Prisma.Decimal(hours.get(r.id) ?? 0), bbsThisWeek });
+          const mapped = {
+            ...this.mapListRow({ ...r, hoursThisCycle: new Prisma.Decimal(hours.get(r.id) ?? 0), bbsThisWeek }),
+            status: this.shownStatus(r, noRecentSet),
+          };
           const usualName = usual.get(r.displayName ?? '');
           // Not linkable to an employee record: show the name the payroll file gives (no id, so no link).
           return !mapped.supervisor && usualName ? { ...mapped, supervisor: { id: '', code: '', name: usualName } } : mapped;
@@ -787,17 +820,33 @@ export class EmployeesService {
    */
   private async cycleHours() {
     const hours = new Map<string, number>();
+    for (const [id, t] of await this.cycleTotals()) hours.set(id, t.rt + t.ot + t.pto);
+    return hours;
+  }
+
+  /** RT / OT / PTO per employee id for the same cycle and rule as cycleHours(), so the detail page agrees with the list. */
+  private async cycleTotals() {
+    const totals = new Map<string, { rt: number; ot: number; pto: number }>();
+    const add = (id: string, rt: number, ot: number, pto: number) => {
+      const t = totals.get(id) ?? { rt: 0, ot: 0, pto: 0 };
+      totals.set(id, { rt: t.rt + rt, ot: t.ot + ot, pto: t.pto + pto });
+    };
     const cycle =
       (await this.prisma.payCycle.findFirst({ where: { status: PayCycleStatus.OPEN }, orderBy: { startDate: 'desc' } })) ??
       (await this.prisma.payCycle.findFirst({ orderBy: { startDate: 'desc' } }));
-    if (!cycle) return hours;
+    if (!cycle) return totals;
     const entries = await this.prisma.timeEntry.groupBy({
-      by: ['employeeId'],
-      where: { workDate: { gte: cycle.startDate, lte: cycle.endDate } },
+      by: ['employeeId', 'category'],
+      where: { workDate: { gte: cycle.startDate, lte: cycle.endDate }, duplicateOfId: null },
       _sum: { hours: true },
     });
-    for (const e of entries) hours.set(e.employeeId, Number(e._sum.hours ?? 0));
-    if (entries.length) return hours;
+    // Timesheets have no PTO category: overtime is OT, every other category is regular time.
+    for (const e of entries) {
+      const h = Number(e._sum.hours ?? 0);
+      if (e.category === 'OVERTIME') add(e.employeeId, 0, h, 0);
+      else add(e.employeeId, h, 0, 0);
+    }
+    if (entries.length) return totals;
     const checks = await cycleChecks(this.prisma, cycle.code);
     const people = await this.prisma.employee.findMany({
       where: { archivedAt: null, code: { startsWith: 'PAY-' }, displayName: { in: checks.map((c) => c.employeeName) } },
@@ -806,9 +855,24 @@ export class EmployeesService {
     const idOf = new Map(people.map((p) => [p.displayName, p.id]));
     for (const c of checks) {
       const id = idOf.get(c.employeeName);
-      if (id) hours.set(id, (hours.get(id) ?? 0) + c.regularHours + c.overtimeHours + c.ptoHours);
+      if (id) add(id, c.regularHours, c.overtimeHours, c.ptoHours);
     }
-    return hours;
+    return totals;
+  }
+
+  /** Payroll names the client's profile marks "no recent paycheck" (supp_profile.status_proxy). */
+  private async noRecentPay() {
+    const rows = await this.prisma.$queryRaw<Array<{ k: string }>>`
+      SELECT payload->>'person_key' k FROM "HandoffRecord"
+      WHERE dataset = 'supp_profile' AND payload->>'status_proxy' = 'no recent paycheck'`;
+    return rows.map((r) => r.k);
+  }
+
+  /** Payroll people still ACTIVE in the app but with no recent paycheck in the client's profile show that instead. */
+  private shownStatus(row: { code: string; displayName: string | null; status: EmployeeStatus }, noRecent: Set<string>) {
+    return row.status === EmployeeStatus.ACTIVE && row.code.startsWith('PAY-') && noRecent.has(row.displayName ?? '')
+      ? NO_RECENT_PAYCHECK
+      : row.status;
   }
 
   /** BBS cards per payroll name: this week (Monday on) and ever. Card names map to payroll names through the person name map. */
@@ -856,7 +920,14 @@ export class EmployeesService {
       WHERE "archivedAt" IS NULL AND id <> ${id}
         AND (upper(trim("displayName")) = ANY(${names}) OR upper(trim("firstName") || ' ' || trim("lastName")) = ANY(${names}))`;
     if (clash?.n) return { data: [], total: 0, totalAmount: 0, shared: true };
-    const where: Prisma.ExpenseWhereInput = { archivedAt: null, OR: names.map((n) => ({ repName: { equals: n, mode: 'insensitive' as const } })) };
+    // Plus every spelling the person name map ties to this payroll name (the map names one person per spelling).
+    const mapped = employee.displayName
+      ? await this.prisma.$queryRaw<Array<{ name: string }>>`
+          SELECT "recordKey" AS name FROM "HandoffRecord"
+          WHERE dataset IN ('person_name_map', 'payroll_name_alias') AND COALESCE(payload->>'employee_key', payload->>'adp_name') = ${employee.displayName}`
+      : [];
+    const repNames = [...new Set([...names, ...mapped.map((m) => m.name.trim().toUpperCase())])].filter(Boolean);
+    const where: Prisma.ExpenseWhereInput = { archivedAt: null, OR: repNames.map((n) => ({ repName: { equals: n, mode: 'insensitive' as const } })) };
     const [rows, agg] = await Promise.all([
       this.prisma.expense.findMany({
         where,
@@ -874,8 +945,11 @@ export class EmployeesService {
     };
   }
 
-  /** Pay checks from the client's payroll export (handoff `payroll_check`), newest first, matched by payroll name. */
-  async payChecks(id: string) {
+  /**
+   * Pay checks from the client's payroll export (handoff `payroll_check`), newest first, matched by payroll name.
+   * Gross is a pay amount: null unless `reveal` (admins only; it is read from the encrypted copy).
+   */
+  async payChecks(id: string, reveal = false) {
     const employee = await this.prisma.employee.findFirst({
       where: { id, archivedAt: null },
       select: { code: true, displayName: true },
@@ -888,19 +962,21 @@ export class EmployeesService {
         dataset: 'payroll_check',
         payload: { path: ['employee_name'], equals: employee.displayName },
       },
-      select: { id: true, payload: true },
+      select: { id: true, recordKey: true, payload: true },
     });
+    const pay = reveal ? await payAmounts(this.prisma, 'payroll_check', rows.map((r) => r.recordKey)) : null;
     const hours = (v: unknown) => Number(v) || 0;
     const data = rows
-      .map(({ id: rowId, payload }) => {
+      .map(({ id: rowId, recordKey, payload }) => {
         const p = payload as Record<string, string | number | null>;
+        const gross = pay?.get(recordKey)?.gross_pay ?? p.gross_pay;
         return {
           id: rowId,
           checkDate: String(p.check_date ?? ''),
           regularHours: hours(p.regular_hours) + hours(p.unclassified_hours),
           overtimeHours: hours(p.overtime_hours),
           ptoHours: hours(p.pto_hours),
-          gross: hours(p.gross_pay),
+          gross: reveal && gross != null ? hours(gross) : null,
         };
       })
       .sort((a, b) => b.checkDate.localeCompare(a.checkDate));
@@ -923,7 +999,8 @@ export class EmployeesService {
       },
     });
     if (!row) throw new NotFoundException('Employee not found');
-    const [otherNames, records, timeOff, paid, usual, timeCorrections] = await Promise.all([
+    const timeOffWhere = { employeeId: id, archivedAt: null };
+    const [otherNames, records, trainingTotal, timeOff, timeOffTotal, paid, usual, timeCorrections, timeCorrectionsTotal, masked, totals, noRecent, profile, entries, entriesTotal] = await Promise.all([
       this.otherSpellings(row.displayName, [`${row.firstName} ${row.lastName}`, row.displayName ?? '']),
       this.prisma.trainingRecord.findMany({
         where: { employeeId: id },
@@ -931,21 +1008,54 @@ export class EmployeesService {
         take: 25,
         select: { id: true, topic: true, completedAt: true, expiryAt: true, status: true },
       }),
+      this.prisma.trainingRecord.count({ where: { employeeId: id } }),
       this.prisma.timeOffRequest.findMany({
-        where: { employeeId: id, archivedAt: null },
+        where: timeOffWhere,
         orderBy: { startDate: 'desc' },
         take: 10,
         select: { id: true, type: true, status: true, startLabel: true, endLabel: true, dayCount: true, startDate: true, endDate: true },
       }),
+      this.prisma.timeOffRequest.count({ where: timeOffWhere }),
       this.paidLeave(row.displayName),
       row.supervisor ? new Map<string, string>() : this.usualSupervisors([row.displayName ?? '']),
       this.importedTimeCorrections(row.displayName),
+      this.importedTimeCorrectionsCount(row.displayName),
+      this.restricted.maskedProfile(id),
+      this.cycleTotals(),
+      this.noRecentPay(),
+      this.payrollProfile(row.displayName),
+      this.prisma.timeEntry.findMany({
+        where: { employeeId: id, archivedAt: null },
+        orderBy: [{ workDate: 'desc' }, { id: 'asc' }],
+        take: 10,
+        select: { id: true, workDate: true, hours: true, status: true, customerName: true, workOrderCode: true },
+      }),
+      this.prisma.timeEntry.count({ where: { employeeId: id, archivedAt: null } }),
     ]);
-    const detail = this.mapDetail(row);
+    const detail = {
+      ...this.mapDetail(row),
+      status: this.shownStatus(row, new Set(noRecent)),
+    };
+    const cycle = totals.get(id) ?? { rt: 0, ot: 0, pto: 0 };
+    detail.cycleTotals = { ...cycle, total: Number((cycle.rt + cycle.ot + cycle.pto).toFixed(1)) };
     const usualName = usual.get(row.displayName ?? '');
     if (!detail.supervisor && usualName) detail.supervisor = { id: '', code: '', name: usualName };
+    // Timesheet rows from the time entries table (the JSON column only held app edits, and nothing fills it).
+    let timeEntriesTotal = detail.timeEntries.length;
+    if (!detail.timeEntries.length) {
+      timeEntriesTotal = entriesTotal;
+      detail.timeEntries = entries.map((e) => ({
+        id: e.id,
+        date: e.workDate.toISOString().slice(0, 10),
+        client: e.customerName || e.workOrderCode || '—',
+        hours: Number(e.hours),
+        status: e.status,
+      }));
+    }
     // The JSON columns are only filled by app edits; imported people have their training rows and truck instead.
+    let trainingCertsTotal = detail.trainingCerts.length;
     if (!detail.trainingCerts.length) {
+      trainingCertsTotal = trainingTotal;
       detail.trainingCerts = records.map((r) => ({
         id: r.id,
         name: r.topic,
@@ -960,11 +1070,37 @@ export class EmployeesService {
     return {
       data: {
         ...detail,
+        // Restricted data: masked (last 4 or hidden) for everyone; admins reveal it on the restricted panel.
+        ...masked,
         otherNames,
+        payrollProfile: profile,
         leave: { ...detail.leave, paid },
         timeCorrections,
         timeOff: timeOff.map(({ startDate, endDate, ...t }) => ({ ...t, dayCount: requestDays(startDate, endDate, t.dayCount) })),
+        // Real totals: the lists above hold only the latest rows.
+        totals: {
+          timeEntries: timeEntriesTotal,
+          timeOff: timeOffTotal,
+          trainingCerts: trainingCertsTotal,
+          timeCorrections: timeCorrectionsTotal,
+        },
       },
+    };
+  }
+
+  /** What the client's payroll profile says about the person (supp_profile); null when they are not in it. */
+  private async payrollProfile(name: string | null) {
+    if (!name) return null;
+    const [row] = await this.prisma.$queryRaw<Array<{ p: Record<string, unknown> }>>`
+      SELECT payload p FROM "HandoffRecord" WHERE dataset = 'supp_profile' AND payload->>'person_key' = ${name} LIMIT 1`;
+    if (!row) return null;
+    const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+    return {
+      department: str(row.p.department_latest),
+      firstPaycheck: str(row.p.first_paycheck),
+      lastPaycheck: str(row.p.last_paycheck),
+      statusNote: str(row.p.status_proxy),
+      periodNote: str(row.p.employment_period_note),
     };
   }
 
@@ -972,6 +1108,16 @@ export class EmployeesService {
    * GoCanvas time correction forms the handoff could not tie to a work order (dhs_unmatched_time_corrections), by the
    * name spellings the person name map gives this payroll name. Newest first, at most 25.
    */
+  private async importedTimeCorrectionsCount(name: string | null) {
+    if (!name) return 0;
+    const [row] = await this.prisma.$queryRaw<Array<{ n: number }>>`
+      SELECT count(*)::int n FROM "HandoffRecord"
+      WHERE dataset = 'time_correction' AND lower(payload->>'employee_name') IN (
+        SELECT lower("recordKey") FROM "HandoffRecord"
+        WHERE dataset IN ('person_name_map', 'payroll_name_alias') AND COALESCE(payload->>'employee_key', payload->>'adp_name') = ${name})`;
+    return row?.n ?? 0;
+  }
+
   private async importedTimeCorrections(name: string | null) {
     if (!name) return [];
     return this.prisma.$queryRaw<
@@ -991,9 +1137,15 @@ export class EmployeesService {
   private async usualSupervisors(names: string[]) {
     const keys = names.filter(Boolean);
     if (!keys.length) return new Map<string, string>();
+    // Never the person themself: their own name, or a spelling the person name map gives for them.
     const rows = await this.prisma.$queryRaw<Array<{ k: string; s: string }>>`
-      SELECT payload->>'person_key' k, payload->>'usual_supervisor' s FROM "HandoffRecord"
-      WHERE dataset = 'supp_profile' AND payload->>'person_key' = ANY(${keys}) AND COALESCE(payload->>'usual_supervisor', '') <> ''`;
+      SELECT h.payload->>'person_key' k, h.payload->>'usual_supervisor' s FROM "HandoffRecord" h
+      WHERE h.dataset = 'supp_profile' AND h.payload->>'person_key' = ANY(${keys}) AND COALESCE(h.payload->>'usual_supervisor', '') <> ''
+        AND lower(trim(h.payload->>'usual_supervisor')) <> lower(trim(h.payload->>'person_key'))
+        AND NOT EXISTS (
+          SELECT 1 FROM "HandoffRecord" m
+          WHERE m.dataset IN ('person_name_map', 'payroll_name_alias') AND lower(m."recordKey") = lower(trim(h.payload->>'usual_supervisor'))
+            AND COALESCE(m.payload->>'employee_key', m.payload->>'adp_name') = h.payload->>'person_key')`;
     return new Map(rows.map((r) => [r.k, r.s.trim().toUpperCase()]));
   }
 
@@ -1031,7 +1183,11 @@ export class EmployeesService {
     return `EMP-${max + 1}`;
   }
 
-  async create(dto: CreateEmployeeDto) {
+  async create(dto: CreateEmployeeDto, actor: AuthUser) {
+    // Restricted inputs go only to the encrypted edits row; check the actor may write them before anything is saved.
+    const restricted = profileEdits(dto);
+    const hasRestricted = Object.values(restricted).some(Boolean);
+    if (hasRestricted) await this.restricted.assertCanEdit(actor);
     const code = await this.nextCode();
     const certName = dto.certificationHeld?.trim() || null;
     const equipmentTags = (dto.assignedEquipment ?? []).filter(Boolean);
@@ -1087,19 +1243,12 @@ export class EmployeesService {
         assignedTruck: dto.assignedTruck?.trim() || null,
         crew: dto.crew?.trim() || null,
         email: dto.email?.trim() || null,
-        phone: dto.phone?.trim() || null,
-        homeAddress: dto.homeAddress?.trim() || null,
-        dateOfBirth: dto.dateOfBirth
-          ? new Date(`${dto.dateOfBirth}T12:00:00.000Z`)
-          : null,
         emergencyContactName: dto.emergencyContactName?.trim() || null,
-        emergencyContactPhone: dto.emergencyContactPhone?.trim() || null,
         hireDate: dto.hireDate
           ? new Date(`${dto.hireDate}T12:00:00.000Z`)
           : null,
         employmentType: dto.employmentType?.trim() || 'FULL-TIME',
         payType: dto.payType?.trim() || 'HOURLY',
-        payRate: dto.payRate ? Number(dto.payRate.replace(/[^0-9.]/g, '')) : null,
         overtimeEligible: dto.overtimeEligible ?? true,
         adpEmployeeId: dto.adpEmployeeId?.trim() || null,
         defaultTimeCategory: dto.defaultTimeCategory?.trim() || 'REGULAR',
@@ -1115,10 +1264,9 @@ export class EmployeesService {
         certExpiringLabel: certName ? 'NONE' : 'N/A',
         certExpiringTone: certName ? 'none' : 'na',
         bbsThisWeek: 'N/A',
-        assignedEquipment: equipmentTags as unknown as Prisma.InputJsonValue,
-        ppeIssued: ppeTags as unknown as Prisma.InputJsonValue,
+        assignedEquipment: equipmentTags,
+        ppeIssued: ppeTags,
         companyCreditCard: dto.companyCreditCard ?? false,
-        cardLast4: dto.cardLast4?.trim() || null,
         roleTemplate: dto.roleTemplate?.trim() || null,
         moduleOverrides: dto.moduleOverrides?.trim() || null,
         mobileAppAccess: dto.mobileAppAccess ?? true,
@@ -1127,68 +1275,56 @@ export class EmployeesService {
         sseMentorId: dto.sseMentorId?.trim() || null,
         ssePeriodDays: dto.ssePeriodDays ?? 90,
         sseEvaluationSchedule: dto.sseEvaluationSchedule?.trim() || 'WEEKLY',
-        trainingCerts: trainingCerts as unknown as Prisma.InputJsonValue,
-        equipment: equipmentRows as unknown as Prisma.InputJsonValue,
+        trainingCerts: trainingCerts,
+        equipment: equipmentRows,
         auditHistory: [
           {
             id: `audit-${Date.now()}`,
             when: 'Just now',
             label: 'Employee created',
           },
-        ] as unknown as Prisma.InputJsonValue,
+        ],
       },
       select: this.listSelect(),
     });
+    if (hasRestricted) await this.restricted.update(created.id, actor, restricted);
     return { data: this.mapListRow(created) };
   }
 
-  async update(id: string, dto: UpdateEmployeeDto) {
+  async update(id: string, dto: UpdateEmployeeDto, actor: AuthUser) {
     const existing = await this.prisma.employee.findFirst({
       where: { id, archivedAt: null },
     });
     if (!existing) throw new NotFoundException('Employee not found');
-
-    const parseRate = (raw?: string | null) => {
-      if (raw == null || raw === '') return null;
-      const n = Number(String(raw).replace(/[^0-9.]/g, ''));
-      return Number.isFinite(n) ? n : null;
-    };
-
-    const nextPayRate = dto.payRate !== undefined ? parseRate(dto.payRate) : undefined;
-    const prevPayRate =
-      existing.payRate != null ? Number(existing.payRate) : null;
-    let payHistory = asArray<JsonObj>(existing.payHistory);
-
+    // The payroll name joins the person to their pay checks, time off, SSE, BBS and restricted rows (exact match).
     if (
-      nextPayRate != null &&
-      prevPayRate != null &&
-      nextPayRate !== prevPayRate
-    ) {
+      dto.displayName !== undefined &&
+      !existing.code.startsWith('EMP-') &&
+      (dto.displayName?.trim() || null) !== existing.displayName
+    )
+      throw new BadRequestException(
+        'The payroll name links this person to their pay checks and cannot be changed here',
+      );
+    if (dto.supervisorId && dto.supervisorId === id)
+      throw new BadRequestException('An employee cannot be their own supervisor');
+
+    // Restricted inputs go only to the encrypted edits row (admins; the interceptor drops them for anyone else).
+    const restricted = profileEdits(dto);
+    const hasRestricted = Object.keys(restricted).length > 0;
+    if (hasRestricted) {
+      await this.restricted.assertCanEdit(actor);
+      cleanEdits(restricted); // validate before anything is saved
+    }
+
+    // The change log keeps when and by whom, never the amounts (pay rates are restricted data).
+    let payHistory = asArray<JsonObj>(existing.payHistory);
+    if (restricted.pay_rate) {
       payHistory = [
         {
           id: `pay-${Date.now()}`,
-          date:
-            dto.payRateEffectiveDate ||
-            new Date().toISOString().slice(0, 10),
-          from: prevPayRate,
-          to: nextPayRate,
+          date: dto.payRateEffectiveDate || yardTodayYmd(),
           by: 'Admin',
-          label: `$${prevPayRate.toFixed(2)} -> $${nextPayRate.toFixed(2)} / hr`,
-        },
-        ...payHistory,
-      ];
-    } else if (nextPayRate != null && prevPayRate == null) {
-      payHistory = [
-        {
-          id: `pay-${Date.now()}`,
-          date:
-            dto.payRateEffectiveDate ||
-            existing.hireDate?.toISOString().slice(0, 10) ||
-            new Date().toISOString().slice(0, 10),
-          from: null,
-          to: nextPayRate,
-          by: 'System',
-          label: `Hired at $${nextPayRate.toFixed(2)} / hr`,
+          label: 'Pay rate changed',
         },
         ...payHistory,
       ];
@@ -1197,7 +1333,7 @@ export class EmployeesService {
     const equipmentTags = dto.assignedEquipment;
     const ppeTags = dto.ppeIssued;
 
-    const updated = await this.prisma.employee.update({
+    await this.prisma.employee.update({
       where: { id },
       data: {
         ...(dto.firstName !== undefined
@@ -1222,12 +1358,6 @@ export class EmployeesService {
         ...(dto.crew !== undefined ? { crew: dto.crew?.trim() || null } : {}),
         ...(dto.email !== undefined
           ? { email: dto.email?.trim() || null }
-          : {}),
-        ...(dto.phone !== undefined
-          ? { phone: dto.phone?.trim() || null }
-          : {}),
-        ...(dto.homeAddress !== undefined
-          ? { homeAddress: dto.homeAddress?.trim() || null }
           : {}),
         ...(dto.hireDate !== undefined
           ? {
@@ -1261,27 +1391,14 @@ export class EmployeesService {
         ...(dto.autoFlagNoShow !== undefined
           ? { autoFlagNoShow: dto.autoFlagNoShow }
           : {}),
-        ...(dto.dateOfBirth !== undefined
-          ? {
-              dateOfBirth: dto.dateOfBirth
-                ? new Date(`${dto.dateOfBirth}T12:00:00.000Z`)
-                : null,
-            }
-          : {}),
         ...(dto.emergencyContactName !== undefined
           ? {
               emergencyContactName: dto.emergencyContactName?.trim() || null,
             }
           : {}),
-        ...(dto.emergencyContactPhone !== undefined
-          ? {
-              emergencyContactPhone: dto.emergencyContactPhone?.trim() || null,
-            }
-          : {}),
         ...(dto.jobTitle !== undefined
           ? { jobTitle: dto.jobTitle?.trim() || null }
           : {}),
-        ...(nextPayRate !== undefined ? { payRate: nextPayRate } : {}),
         ...(dto.overtimeEligible !== undefined
           ? { overtimeEligible: dto.overtimeEligible }
           : {}),
@@ -1317,17 +1434,14 @@ export class EmployeesService {
         ...(equipmentTags !== undefined
           ? {
               assignedEquipment:
-                equipmentTags as unknown as Prisma.InputJsonValue,
+                equipmentTags,
             }
           : {}),
         ...(ppeTags !== undefined
-          ? { ppeIssued: ppeTags as unknown as Prisma.InputJsonValue }
+          ? { ppeIssued: ppeTags }
           : {}),
         ...(dto.companyCreditCard !== undefined
           ? { companyCreditCard: dto.companyCreditCard }
-          : {}),
-        ...(dto.cardLast4 !== undefined
-          ? { cardLast4: dto.cardLast4?.trim() || null }
           : {}),
         ...(dto.roleTemplate !== undefined
           ? { roleTemplate: dto.roleTemplate?.trim() || null }
@@ -1358,19 +1472,9 @@ export class EmployeesService {
           : {}),
         payHistory: payHistory as unknown as Prisma.InputJsonValue,
       },
-      include: {
-        supervisor: {
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            code: true,
-            displayName: true,
-          },
-        },
-      },
     });
-    return { data: this.mapDetail(updated) };
+    if (hasRestricted) await this.restricted.update(id, actor, restricted);
+    return this.getOne(id);
   }
 
   async bulkAssign(dto: BulkAssignDto) {
@@ -1395,7 +1499,8 @@ export class EmployeesService {
             : {}),
         },
       });
-      if (dto.supervisorId) {
+      // Nobody is their own supervisor: the supervisor stays as is when they are in the selection.
+      if (dto.supervisorId && dto.supervisorId !== id) {
         await this.prisma.employee.update({
           where: { id },
           data: { supervisorId: dto.supervisorId },
@@ -1426,25 +1531,14 @@ export class EmployeesService {
       when: 'Just now',
       label: 'Note added',
     });
-    const updated = await this.prisma.employee.update({
+    await this.prisma.employee.update({
       where: { id },
       data: {
         notes: notes as Prisma.InputJsonValue,
         auditHistory: audit as Prisma.InputJsonValue,
       },
-      include: {
-        supervisor: {
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            code: true,
-            displayName: true,
-          },
-        },
-      },
     });
-    return { data: this.mapDetail(updated) };
+    return this.getOne(id);
   }
 
   async addTraining(id: string, dto: AddTrainingDto) {
@@ -1459,7 +1553,7 @@ export class EmployeesService {
       expiresAt: dto.expiresAt ?? null,
       status: (dto.status || 'APPROVED').toUpperCase(),
     });
-    const updated = await this.prisma.employee.update({
+    await this.prisma.employee.update({
       where: { id },
       data: {
         trainingCerts: certs as Prisma.InputJsonValue,
@@ -1467,19 +1561,8 @@ export class EmployeesService {
         missingBbs: false,
         bbsThisWeek: 'PENDING',
       },
-      include: {
-        supervisor: {
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            code: true,
-            displayName: true,
-          },
-        },
-      },
     });
-    return { data: this.mapDetail(updated) };
+    return this.getOne(id);
   }
 
   async resetPassword(id: string) {
@@ -1590,7 +1673,7 @@ export class EmployeesService {
         offboardingStartedAt: new Date(),
         status: EmployeeStatus.NEED_REVIEW,
         onLeave: true,
-        offboardingTasks: tasks as unknown as Prisma.InputJsonValue,
+        offboardingTasks: tasks,
         auditHistory: audit as Prisma.InputJsonValue,
       },
     });
@@ -1647,7 +1730,7 @@ export class EmployeesService {
       where: { id },
       data: {
         lastDay,
-        offboardingTasks: tasks as unknown as Prisma.InputJsonValue,
+        offboardingTasks: tasks,
       },
     });
 
@@ -1768,10 +1851,11 @@ export class EmployeesService {
           { value: 'ACTIVE', label: 'Active' },
           { value: 'NEED_REVIEW', label: 'Need Review' },
           { value: 'OFFLINE', label: 'Offline' },
+          { value: NO_RECENT_PAYCHECK, label: 'No Recent Paycheck' },
         ],
         roles: [
           { value: 'ANY', label: 'Any' },
-          ...roles.map((r) => ({
+          ...roles.filter((r) => r.roleTitle.trim()).map((r) => ({
             value: r.roleTitle,
             label: r.roleTitle.toUpperCase(),
           })),

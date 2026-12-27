@@ -527,7 +527,6 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                           </p>
                           <p className="font-sans text-[12px] uppercase text-[#71717B]">
                             {t.role}
-                            {t.rate != null ? ` · ${t.rate}/hr` : ""}
                           </p>
                           </div>
                         </div>

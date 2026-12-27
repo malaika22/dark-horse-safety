@@ -1466,16 +1466,16 @@ model TimeEntry {
   clockIn              String?
   clockOut             String?
   source               TimeEntrySource   @default(MOBILE)
-  hours                Decimal           @default(0) @db.Decimal(10, 1)
-  workHours            Decimal?          @db.Decimal(10, 1)
-  travelHours          Decimal?          @db.Decimal(10, 1)
+  hours                Decimal           @default(0) @db.Decimal(10, 2)
+  workHours            Decimal?          @db.Decimal(10, 2)
+  travelHours          Decimal?          @db.Decimal(10, 2)
   billable             Boolean           @default(true)
   gpsFlagged           Boolean           @default(false)
   gpsLabel             String            @default("CLEAR")
   status               TimeEntryStatus   @default(PENDING)
   locked               Boolean           @default(false)
   correctionRequested  Boolean           @default(false)
-  systemSuggestedHours Decimal?          @db.Decimal(10, 1)
+  systemSuggestedHours Decimal?          @db.Decimal(10, 2)
   correctionApplied    Boolean           @default(false)
   correctionReason     String?
   jobLocation          String?
@@ -1496,16 +1496,22 @@ model TimeEntry {
   jobLat               Float?
   jobLng               Float?
   jobSiteLabel         String?
-  payrollHours         Decimal?          @db.Decimal(10, 1)
-  billableHours        Decimal?          @db.Decimal(10, 1)
+  payrollHours         Decimal?          @db.Decimal(10, 2)
+  billableHours        Decimal?          @db.Decimal(10, 2)
   nonBillableReason    String?
-  nonBillableHours     Decimal?          @db.Decimal(10, 1)
+  nonBillableHours     Decimal?          @db.Decimal(10, 2)
   nonBillableContext   String?
   adminNote            String?
   requiredDocuments    Json?
   editHistory          Json?
   notes                Json?
   gpsTrail             Json?
+  /// Handoff timesheet row this entry came from (seed entry_id); null for app-made entries.
+  importKey            String?
+  /// The client's QA flags on that row (dhs_timesheet_entries_seed qa_flags).
+  importFlags          String[]          @default([])
+  /// Set on a client row that repeats another entry (same tech, day, hours): kept, but not counted again in hours or billing.
+  duplicateOfId        String?
   archivedAt           DateTime?
   createdAt            DateTime          @default(now())
   updatedAt            DateTime          @updatedAt
@@ -1518,6 +1524,7 @@ model TimeEntry {
   @@index([locked])
   @@index([archivedAt])
   @@index([missingDocs])
+  @@index([importKey])
 }
 
 // ─── HR Time Edit Requests ───────────────────────────────────────────────────
@@ -1597,7 +1604,18 @@ model TimeOffRequest {
   requestedAt           DateTime      @default(now())
   requestedLabel        String
   reason                String?
+  /// Import marker ('HANDOFF' / 'HANDOFF-GAP|…') for client rows; decisions go in decisionNote.
   adminNote             String?
+  /// The client's form as delivered: submission no., return date, part-day text, type and approval text, qa flags.
+  submissionNumber      String?
+  returnDate            DateTime?     @db.Date
+  partDayDetail         String?
+  formType              String?
+  formStatus            String?
+  formFlags             Json?
+  decisionNote          String?
+  decidedById           String?
+  decidedAt             DateTime?
   crossesPayCycle       Boolean       @default(false)
   onCallDates           Json?
   assignedJobs          Json?
@@ -1630,6 +1648,8 @@ enum TrainingRecordStatus {
   EXPIRED
   NEEDS_REVIEW
   BBS_MISSING
+  /// The client's FAIL result.
+  FAILED
 }
 
 enum TrainingVerification {
@@ -1642,6 +1662,7 @@ enum TrainingAssignReason {
   NEW_HIRE
   RENEWAL
   BBS_RETRAIN
+  SSE
 }
 
 model TrainingCourse {
@@ -1677,6 +1698,10 @@ model TrainingRecord {
   status          TrainingRecordStatus @default(PENDING)
   certificateName String?
   certificateSize String?
+  /// Uploaded certificate file (UploadsService URL).
+  certificateUrl  String?
+  /// The client's submission number on imported records, e.g. "2026 10000145-FT".
+  submissionNumber String?
   reminderLead    String?
   notes           String?
   createdAt       DateTime             @default(now())
@@ -1717,6 +1742,8 @@ model TrainingCertificate {
   issuingBody     String?
   fileName        String?
   fileSize        String?
+  /// Uploaded certificate file (UploadsService URL).
+  fileUrl         String?
   renewalReminder Boolean              @default(true)
   createdAt       DateTime             @default(now())
   updatedAt       DateTime             @updatedAt
@@ -1871,6 +1898,8 @@ model HrGpsFlag {
   jobLng        Float?
   clockLat      Float?
   clockLng      Float?
+  /// The clock-in entry this flag was raised on; a decision clears that entry's GPS flag.
+  timeEntryId   String?
   decision      HrGpsFlagDecision  @default(PENDING)
   rejectReason  HrGpsRejectReason?
   decisionNotes String?
@@ -2132,6 +2161,8 @@ model CloseoutReview {
   /// [{ code, label, amount, overThreshold }]
   purchaseOrders Json?
   salesTicketId  String?
+  /// The technician's notes from mobile; decisionNote is the reviewer's.
+  submissionNote String?
   decisionNote   String?
   decidedAt      DateTime?
   decidedByName  String?

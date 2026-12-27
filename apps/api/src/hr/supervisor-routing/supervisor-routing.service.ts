@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   ManagerTier,
   Prisma,
@@ -12,38 +12,42 @@ import {
 } from './dto/supervisor-routing.dto';
 import { NOT_STAFF } from '../employees/staff';
 
+// Where each part of the structure is used. Escalation, backups and coverage windows are not automated yet.
 const STRUCTURE_DRIVES = [
   {
     id: 'time-edit',
     label: 'Time Edit Approval Routing',
-    description:
-      "Correction requests route to the employee's supervisor first, escalating per the delay above if unactioned.",
+    href: '/hr/time-edit-requests',
+    description: "Time correction requests are reviewed by admins and supervisors. Automatic escalation is not set up.",
   },
   {
     id: 'time-off',
     label: 'Time Off Approval Routing',
-    description:
-      'PTO / sick requests go to the assigned supervisor; unrouted members stay in the unassigned queue.',
+    href: '/hr/time-off',
+    description: 'Time off requests are approved by admins and supervisors. Staff with no supervisor stay in the shared queue.',
   },
   {
     id: 'training',
     label: 'Training Notifications',
-    description:
-      'Certification and BBS reminders notify the crew supervisor and backup when the primary is off.',
+    href: '/hr/training',
+    description: 'Certification and BBS reminders. Backup supervisor alerts are not set up.',
   },
   {
     id: 'gps',
     label: 'GPS Flag Escalation',
-    description:
-      'Unresolved GPS flags escalate to the manager tier after the configured business-day delay.',
+    href: '/hr/gps-flag-review',
+    description: 'GPS flags are reviewed by admins and supervisors. Escalation to the manager tier is not set up.',
   },
   {
     id: 'notifications',
     label: 'Notification Recipients',
-    description:
-      'Backup supervisors receive the same alerts as primary while coverage window is active.',
+    href: '/settings/notification-recipients',
+    description: 'Who receives each alert is set in Settings.',
   },
 ];
+
+const STAFF: Prisma.EmployeeWhereInput = { archivedAt: null, status: 'ACTIVE', NOT: NOT_STAFF };
+const shortName = (first: string, last: string) => `${first.trim().charAt(0)}. ${last.trim()}`.toUpperCase();
 
 @Injectable()
 export class SupervisorRoutingService {
@@ -69,21 +73,27 @@ export class SupervisorRoutingService {
       locationLabel: [row.region, row.crew].filter(Boolean).join(' · ') || '—',
       escalatesTo: row.escalatesTo,
       escalateDelay: row.escalateDelay,
-      escalateLabel: `${row.escalatesTo} (${row.escalateDelay})`,
+      // Blank when the route was saved without them (older rows carry the column defaults).
+      escalateLabel: row.escalatesTo
+        ? `${row.escalatesTo}${row.escalateDelay ? ` (${row.escalateDelay})` : ''}`
+        : '—',
       backupName: row.backupName,
-      coverageWindow: row.coverageWindow,
+      coverageWindow: row.coverageWindow || null,
       onCall: row.onCall,
       approvesTimeEdit: row.approvesTimeEdit,
       approvesTimeOff: row.approvesTimeOff,
       memberCount: row.memberCount,
       crewSummary: `${row.memberCount} MEMBERS${row.crew ? ` · ${row.crew}` : ''}`,
       supervisorEmployeeId: row.supervisorEmployeeId,
+      supervisorName: row.supervisorEmployee
+        ? shortName(row.supervisorEmployee.firstName, row.supervisorEmployee.lastName)
+        : null,
     };
   }
 
   async kpi() {
     // Active staff, as on the Employees page (not every imported person).
-    const staff: Prisma.EmployeeWhereInput = { archivedAt: null, status: 'ACTIVE', NOT: NOT_STAFF };
+    const staff = STAFF;
     const [routes, unassignedMembers, supervised, crews, regions] = await Promise.all([
       this.prisma.supervisorRoute.findMany(),
       this.prisma.employee.count({
@@ -118,15 +128,16 @@ export class SupervisorRoutingService {
     return {
       data: {
         supervisors: fromRecords ? new Set(supervised.map((e) => e.supervisorId)).size : supervisors,
-        supervisorsMeta: fromRecords ? 'Set on employee records' : 'Active this pay cycle',
+        supervisorsMeta: fromRecords ? 'From employee records' : 'Active routes',
         crews: crews.length,
-        crewsMeta: `${crews.length} active crew${crews.length === 1 ? '' : 's'}`,
+        crewsMeta: crews.length ? 'On routes' : 'No crews set',
         members,
-        membersMeta: `${unassignedMembers} awaiting crew assignment`,
+        membersMeta: `${unassignedMembers} without a supervisor`,
         regions: regions.length,
-        regionsMeta: 'Covered by current roster',
-        unrouted,
-        unroutedMeta: 'Awaiting supervisor assignment',
+        regionsMeta: regions.length ? 'On routes' : 'No regions set',
+        // With no routes, the gap is staff with no supervisor (as on the HR dashboard).
+        unrouted: fromRecords ? unassignedMembers : unrouted,
+        unroutedMeta: fromRecords ? 'No supervisor set' : 'Routes without a supervisor',
       },
     };
   }
@@ -144,11 +155,8 @@ export class SupervisorRoutingService {
       ];
     }
 
-    const { page, pageSize, skip, take } = parsePage(
-      query.page,
-      query.pageSize ?? 50,
-    );
-    const [total, rows] = await Promise.all([
+    const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize);
+    const [total, rows, anyRoute] = await Promise.all([
       this.prisma.supervisorRoute.count({ where }),
       this.prisma.supervisorRoute.findMany({
         where,
@@ -166,11 +174,14 @@ export class SupervisorRoutingService {
         skip,
         take,
       }),
+      this.prisma.supervisorRoute.findFirst({ select: { id: true } }),
     ]);
 
     return {
       data: {
         managerTier: tier,
+        // No routes set up anywhere: show the supervisors set on employee records instead (read-only).
+        fromRecords: anyRoute ? [] : await this.recordGroups(),
         routes: paginate(
           rows.map((r) => this.mapRow(r)),
           total,
@@ -182,11 +193,48 @@ export class SupervisorRoutingService {
     };
   }
 
+  /** Supervisors and their active staff, from Employee.supervisorId. */
+  private async recordGroups() {
+    const groups = await this.prisma.employee.groupBy({
+      by: ['supervisorId'],
+      where: { ...STAFF, supervisorId: { not: null } },
+      _count: { _all: true },
+    });
+    const supervisors = await this.prisma.employee.findMany({
+      where: { id: { in: groups.map((g) => g.supervisorId!) } },
+      select: { id: true, code: true, firstName: true, lastName: true, roleTitle: true, status: true },
+    });
+    const byId = new Map(supervisors.map((e) => [e.id, e]));
+    return groups
+      .map((g) => {
+        const e = byId.get(g.supervisorId!);
+        return {
+          supervisorId: g.supervisorId!,
+          code: e?.code ?? '—',
+          name: e ? shortName(e.firstName, e.lastName) : '—',
+          roleTitle: e?.roleTitle || null,
+          status: e?.status ?? null,
+          memberCount: g._count._all,
+        };
+      })
+      .sort((a, b) => b.memberCount - a.memberCount || a.code.localeCompare(b.code));
+  }
+
   async create(dto: CreateSupervisorRouteDto) {
+    if (dto.supervisorEmployeeId) {
+      const sup = await this.prisma.employee.findFirst({
+        where: { id: dto.supervisorEmployeeId, archivedAt: null },
+        select: { id: true },
+      });
+      if (!sup) throw new BadRequestException('Supervisor not found');
+    }
     const count = await this.prisma.supervisorRoute.count();
     const code =
       dto.code?.trim().toUpperCase() ||
       `SR-${String(count + 1).padStart(3, '0')}`;
+    if (await this.prisma.supervisorRoute.findFirst({ where: { code }, select: { id: true } })) {
+      throw new ConflictException(`Route code ${code} is already used`);
+    }
 
     const created = await this.prisma.supervisorRoute.create({
       data: {
@@ -196,14 +244,14 @@ export class SupervisorRoutingService {
         managerTier: dto.managerTier ?? ManagerTier.OPS_MGR,
         region: dto.region?.trim().toUpperCase() || null,
         crew: dto.crew?.trim().toUpperCase() || null,
-        escalatesTo: dto.escalatesTo?.trim().toUpperCase() || 'OPS MGR',
-        escalateDelay:
-          dto.escalateDelay?.trim().toUpperCase() || '2 BUSINESS DAYS',
+        // Not filled in stays blank (shown as "—"), never a made-up default.
+        escalatesTo: dto.escalatesTo?.trim().toUpperCase() || '',
+        escalateDelay: dto.escalateDelay?.trim().toUpperCase() || '',
         backupName: dto.backupName?.trim().toUpperCase() || null,
-        coverageWindow: dto.coverageWindow?.trim().toUpperCase() || '24/7',
+        coverageWindow: dto.coverageWindow?.trim().toUpperCase() || '',
         onCall: dto.onCall ?? false,
-        approvesTimeEdit: dto.approvesTimeEdit ?? true,
-        approvesTimeOff: dto.approvesTimeOff ?? true,
+        approvesTimeEdit: dto.approvesTimeEdit ?? false,
+        approvesTimeOff: dto.approvesTimeOff ?? false,
         memberCount: dto.memberCount ?? 0,
         sortOrder: count + 1,
         supervisorEmployeeId: dto.supervisorEmployeeId || null,

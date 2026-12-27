@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { Employee, Prisma, User, UserRole } from '@prisma/client';
 import { UploadsService } from '../common/services/uploads.service';
+import { YARD_TZ, yardYmd } from '../common/utils/yard-time.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { MobileSettingsLink } from './mobile-settings-link.service';
 
@@ -16,14 +17,14 @@ export function pad(n: number) {
   return String(n).padStart(2, '0');
 }
 
-/** "HH:mm" in server local time — the format TimeEntry.clockIn/clockOut use. */
+/** "HH:mm" on the yard (Texas) wall clock — the format TimeEntry.clockIn/clockOut use; the server runs in UTC. */
 export function hhmm(d: Date) {
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return d.toLocaleTimeString('en-GB', { timeZone: YARD_TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 }
 
-/** Date-only (local midnight) used for @db.Date columns. */
+/** The yard day of `d` as a @db.Date value (UTC midnight). A value already at UTC midnight keeps its day. */
 export function dateOnly(d: Date) {
-  return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  return new Date(`${yardYmd(d)}T00:00:00.000Z`);
 }
 
 export function isoDate(d: Date) {
@@ -259,7 +260,8 @@ export class MobileContext implements OnModuleInit {
     const cycle = await this.prisma.payCycle.findFirst({
       where: { startDate: { lte: d }, endDate: { gte: d } },
     });
-    if (!cycle) return `${d.getUTCFullYear()}-00`;
+    // No pay cycle set up for this day yet: no label rather than a made-up "YYYY-00".
+    if (!cycle) return '';
     return cycle.code.includes('-')
       ? cycle.code
       : `${d.getUTCFullYear()}-${pad(cycle.cycleNumber)}`;

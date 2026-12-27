@@ -255,17 +255,16 @@ export function ExportFailedModal({
   open,
   busy,
   errorReason,
+  log,
   onClose,
-  onContactSupport,
-  onViewLog,
   onRetry,
 }: {
   open: boolean;
   busy?: boolean;
   errorReason: string;
+  /** Which rows failed, one per line; shown under the reason. */
+  log?: string;
   onClose: () => void;
-  onContactSupport: () => void;
-  onViewLog: () => void;
   onRetry: () => void;
 }) {
   return (
@@ -278,12 +277,6 @@ export function ExportFailedModal({
       footer={
         <div className="flex w-full flex-wrap items-center justify-end gap-2">
           <FooterCancel onClick={onClose} disabled={busy} />
-          <DashboardToolbarButton onClick={onContactSupport} disabled={busy}>
-            Contact Support
-          </DashboardToolbarButton>
-          <DashboardToolbarButton onClick={onViewLog} disabled={busy}>
-            View Log
-          </DashboardToolbarButton>
           <PayrollPrimaryButton disabled={busy} onClick={onRetry}>
             Retry
           </PayrollPrimaryButton>
@@ -304,6 +297,16 @@ export function ExportFailedModal({
             : "Export failed. Correct the issues and retry."}
         </p>
       </div>
+      {log?.trim() ? (
+        <>
+          <p className="mt-4 mb-2 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
+            Rows
+          </p>
+          <pre className="max-h-48 overflow-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 py-3 font-sans text-[12px] uppercase leading-relaxed whitespace-pre-wrap text-[#E4E4E7]">
+            {log}
+          </pre>
+        </>
+      ) : null}
     </DashboardModal>
   );
 }

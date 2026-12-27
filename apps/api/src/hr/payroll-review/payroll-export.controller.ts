@@ -1,37 +1,57 @@
 import { Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
+import { AdminGuard } from '../../auth/guards/admin.guard';
+import {
+  type AuthUser,
+  CurrentUser,
+} from '../../common/decorators/current-user.decorator';
 import { PayrollReviewQueryDto } from './dto/payroll-review.dto';
 import { PayrollReviewService } from './payroll-review.service';
 
 @ApiTags('hr-payroll-export')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+// Pay data and the ADP export are for admins only.
+@UseGuards(JwtAuthGuard, AdminGuard)
 @Controller('hr/payroll-export')
 export class PayrollExportController {
   constructor(private readonly service: PayrollReviewService) {}
 
   @Get('kpi')
   @ApiOperation({ summary: 'ADP payroll export KPIs' })
-  kpi(@Query('cycleId') cycleId?: string) {
-    return this.service.adpExportKpi(cycleId);
+  kpi(@Query('cycleId') cycleId?: string, @Query('reveal') reveal?: string) {
+    return this.service.adpExportKpi(
+      cycleId,
+      reveal === '1' || reveal === 'true',
+    );
   }
 
   @Get('confirm')
   @ApiOperation({ summary: 'Confirm payroll export preview' })
-  confirm(@Query('cycleId') cycleId?: string) {
-    return this.service.adpConfirmPreview(cycleId);
+  confirm(
+    @Query('cycleId') cycleId?: string,
+    @Query('reveal') reveal?: string,
+  ) {
+    return this.service.adpConfirmPreview(
+      cycleId,
+      reveal === '1' || reveal === 'true',
+    );
   }
 
   @Get()
   @ApiOperation({ summary: 'List ADP payroll export rows' })
-  list(@Query() query: PayrollReviewQueryDto) {
-    return this.service.adpExportList(query);
+  list(@Query() query: PayrollReviewQueryDto, @CurrentUser() user: AuthUser) {
+    return this.service.adpExportList(query, user);
   }
 
   @Post('export')
-  @ApiOperation({ summary: 'Export payroll to ADP (create or fail)' })
-  exportNow(@Query('cycleId') cycleId?: string) {
-    return this.service.adpExportNow(cycleId);
+  @ApiOperation({
+    summary: 'Build the ADP export file (download; nothing is uploaded)',
+  })
+  exportNow(
+    @Query('cycleId') cycleId: string | undefined,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.adpExportNow(cycleId, user);
   }
 }

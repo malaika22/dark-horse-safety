@@ -293,7 +293,8 @@ export class OpsFinanceService implements OnModuleInit {
     const packet = this.packet(t);
     const [linkedEntries, allTickets, linked, formPo] = await Promise.all([
       this.prisma.timeEntry.findMany({
-        where: { salesTicketId: t.id, archivedAt: null },
+        // a client row that repeats another entry (duplicateOfId) is not listed twice
+        where: { salesTicketId: t.id, archivedAt: null, duplicateOfId: null },
         orderBy: [{ workDate: 'asc' }, { clockIn: 'asc' }],
         select: {
           employeeId: true,

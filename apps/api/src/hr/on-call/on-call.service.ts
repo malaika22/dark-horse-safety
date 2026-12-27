@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -11,8 +12,11 @@ import {
   OnCallSwapType,
   OnCallZone,
   Prisma,
+  TimeOffStatus,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { yardTodayYmd } from '../../common/utils/yard-time.util';
+import { NOT_STAFF } from '../employees/staff';
 import {
   CreateOnCallSwapDto,
   GenerateOnCallDto,
@@ -40,19 +44,77 @@ function monthBounds(year: number, month: number) {
   return { start, end, daysInMonth: end.getUTCDate() };
 }
 
-const ZONES = [OnCallZone.NORTH, OnCallZone.SOUTH, OnCallZone.CENTRAL];
+const DAY_MS = 86_400_000;
+const ymd = (d: Date) => d.toISOString().slice(0, 10);
+const shiftDay = (day: string, n: number) => ymd(new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS));
+
+/** Field roles that take on-call: technicians and the field service supervisor, never imported contacts. */
+export const ON_CALL_POOL: Prisma.EmployeeWhereInput = {
+  archivedAt: null,
+  status: 'ACTIVE',
+  NOT: NOT_STAFF,
+  OR: [
+    { roleTitle: { startsWith: 'Field Tech', mode: 'insensitive' } },
+    { roleTitle: { startsWith: 'Field Service', mode: 'insensitive' } },
+  ],
+};
+
+export type PlanRow = { date: string; employeeId: string | null; backupId: string | null };
+
+/**
+ * One primary per day, rotating through `techIds` from `start`. A tech is skipped on a day they are off, after
+ * `maxConsecutive` days in a row, or until `minGap` free days have passed since their last stretch. A day nobody can
+ * take stays empty (a conflict). With `requireBackup`, the backup is the next tech in the rotation who is not off.
+ */
+export function planRotation(
+  days: string[],
+  techIds: string[],
+  opts: { start?: number; maxConsecutive?: number | null; minGap?: number; requireBackup?: boolean; off?: (id: string, day: string) => boolean },
+): PlanRow[] {
+  const n = techIds.length;
+  const off = opts.off ?? (() => false);
+  const last = new Map<string, string>();
+  const run = new Map<string, number>();
+  let ptr = n ? (((opts.start ?? 0) % n) + n) % n : 0;
+  return days.map((day) => {
+    const prev = shiftDay(day, -1);
+    let pick = -1;
+    for (let k = 0; k < n && pick < 0; k += 1) {
+      const i = (ptr + k) % n;
+      const id = techIds[i];
+      if (off(id, day)) continue;
+      const l = last.get(id);
+      if (l === prev) {
+        if (opts.maxConsecutive && (run.get(id) ?? 0) >= opts.maxConsecutive) continue;
+      } else if (l && (Date.parse(day) - Date.parse(l)) / DAY_MS - 1 < (opts.minGap ?? 0)) continue;
+      pick = i;
+    }
+    if (pick < 0) return { date: day, employeeId: null, backupId: null };
+    const id = techIds[pick];
+    run.set(id, last.get(id) === prev ? (run.get(id) ?? 0) + 1 : 1);
+    last.set(id, day);
+    ptr = (pick + 1) % n;
+    let backupId: string | null = null;
+    for (let k = 1; opts.requireBackup && k < n && !backupId; k += 1) {
+      const b = techIds[(pick + k) % n];
+      if (!off(b, day)) backupId = b;
+    }
+    return { date: day, employeeId: id, backupId };
+  });
+}
 
 @Injectable()
 export class OnCallService {
   constructor(private readonly prisma: PrismaService) {}
 
   async getMonth(query: OnCallMonthQueryDto) {
-    const now = new Date();
-    const year = query.year ?? now.getUTCFullYear();
-    const month = query.month ?? now.getUTCMonth() + 1;
+    const today = yardTodayYmd();
+    const year = query.year ?? Number(today.slice(0, 4));
+    const month = query.month ?? Number(today.slice(5, 7));
 
     const { start, end, daysInMonth } = monthBounds(year, month);
-    const [assignments, pendingSwaps] = await Promise.all([
+    const who = { select: { id: true, firstName: true, lastName: true } };
+    const [assignments, pendingSwaps, todayRow] = await Promise.all([
       this.prisma.onCallAssignment.findMany({
         where: { date: { gte: start, lte: end } },
         orderBy: { date: 'asc' },
@@ -71,17 +133,20 @@ export class OnCallService {
           assignment: { date: { gte: start, lte: end } },
         },
       }),
+      // Today's yard day, whatever month is on screen.
+      this.prisma.onCallAssignment.findUnique({
+        where: { date: new Date(`${today}T00:00:00.000Z`) },
+        include: { employee: who, backup: who },
+      }),
     ]);
 
-    const todayIso = now.toISOString().slice(0, 10);
-    const todayRow =
-      assignments.find((a) => a.date.toISOString().slice(0, 10) === todayIso) ??
-      assignments.find((a) => a.status !== OnCallStatus.UNASSIGNED) ??
-      null;
-
-    const unassigned = assignments.filter(
-      (a) => a.status === OnCallStatus.UNASSIGNED || !a.employeeId,
-    ).length;
+    // Every day of the month without a person on it, rows or not.
+    const covered = new Set(
+      assignments
+        .filter((a) => a.employeeId && a.status !== OnCallStatus.UNASSIGNED)
+        .map((a) => ymd(a.date)),
+    );
+    const unassigned = daysInMonth - covered.size;
 
     const countMap = new Map<string, { name: string; days: number }>();
     for (const a of assignments) {
@@ -157,16 +222,16 @@ export class OnCallService {
           onCallToday: todayRow?.employee
             ? shortName(todayRow.employee.firstName, todayRow.employee.lastName)
             : '—',
-          onCallTodayMeta: todayRow
-            ? `${todayRow.zone ?? '—'} ZONE · BACKUP ${
+          onCallTodayMeta: todayRow?.employee
+            ? [
+                todayRow.zone ? `${todayRow.zone} zone` : null,
                 todayRow.backup
-                  ? shortName(
-                      todayRow.backup.firstName,
-                      todayRow.backup.lastName,
-                    )
-                  : '—'
-              }`
-            : 'No assignment',
+                  ? `Backup ${shortName(todayRow.backup.firstName, todayRow.backup.lastName)}`
+                  : 'No backup',
+              ]
+                .filter(Boolean)
+                .join(' · ')
+            : 'No assignment today',
           unassignedDays: unassigned,
           unassignedMeta: 'This month',
           swapRequests: pendingSwaps,
@@ -302,189 +367,163 @@ export class OnCallService {
     return { data: created };
   }
 
-  async previewGenerate(dto: GenerateOnCallDto) {
+  /** The rotation for the wizard's choices and the saved On-Call Rules, and how many assignments it would replace. */
+  private async plan(dto: GenerateOnCallDto) {
     const from = parseDate(dto.fromDate);
     const to = parseDate(dto.toDate);
     if (!from || !to || to < from) {
-      throw new BadRequestException('Invalid period');
+      throw new BadRequestException('Choose a From and To date (To on or after From)');
     }
-    if (!dto.technicianIds?.length) {
-      throw new BadRequestException('Select at least one technician');
+    if ((to.getTime() - from.getTime()) / DAY_MS > 366) {
+      throw new BadRequestException('Generate at most one year at a time');
     }
-
+    if (dto.pattern === OnCallPattern.WEIGHTED_SENIORITY) {
+      throw new BadRequestException('Weighted by seniority is not available');
+    }
+    const ids = [...new Set(dto.technicianIds ?? [])];
     const employees = await this.prisma.employee.findMany({
-      where: { id: { in: dto.technicianIds } },
+      where: { ...ON_CALL_POOL, id: { in: ids } },
       select: { id: true, firstName: true, lastName: true },
     });
-    if (employees.length === 0) {
-      throw new BadRequestException('No technicians found');
-    }
-
     const byId = new Map(employees.map((e) => [e.id, e]));
-    const order = dto.technicianIds
-      .map((id) => byId.get(id))
-      .filter(Boolean) as Array<{
-      id: string;
-      firstName: string;
-      lastName: string;
-    }>;
+    const techIds = ids.filter((id) => byId.has(id));
+    if (!techIds.length) throw new BadRequestException('Select at least one technician');
 
-    const rows: Array<{
-      date: string;
-      dateLabel: string;
-      name: string | null;
-      zone: string | null;
-      status: 'OK' | 'CONFLICT';
-    }> = [];
-
-    let cursor = new Date(from);
-    let idx = 0;
-    let consecutive = 0;
-    let lastTech: string | null = null;
-    const maxConsec = dto.maxConsecutive ?? 3;
-    const conflictDays = new Set<string>();
-
-    while (cursor <= to) {
-      const iso = cursor.toISOString().slice(0, 10);
-      const dow = cursor.getUTCDay();
-      const isWeekend = dow === 0 || dow === 6;
-      const coverage = dto.coverage ?? OnCallCoverage.BOTH;
-      const include =
+    const coverage = dto.coverage ?? OnCallCoverage.BOTH;
+    const days: string[] = [];
+    for (let t = from.getTime(); t <= to.getTime(); t += DAY_MS) {
+      const d = new Date(t);
+      const weekend = d.getUTCDay() === 0 || d.getUTCDay() === 6;
+      if (
         coverage === OnCallCoverage.BOTH ||
-        (coverage === OnCallCoverage.WEEKENDS && isWeekend) ||
-        (coverage === OnCallCoverage.WEEKNIGHTS && !isWeekend);
-
-      if (include) {
-        // Flag a couple of conflict days for preview realism
-        const forceConflict =
-          cursor.getUTCDate() === 9 || cursor.getUTCDate() === 22;
-        if (forceConflict) {
-          conflictDays.add(iso);
-          rows.push({
-            date: iso,
-            dateLabel: cursor.toLocaleString('en-US', {
-              month: 'short',
-              day: '2-digit',
-              timeZone: 'UTC',
-            }),
-            name: null,
-            zone: null,
-            status: 'CONFLICT',
-          });
-        } else {
-          let tech = order[idx % order.length];
-          if (lastTech === tech.id) {
-            consecutive += 1;
-          } else {
-            consecutive = 1;
-            lastTech = tech.id;
-          }
-          if (consecutive > maxConsec) {
-            idx += 1;
-            tech = order[idx % order.length];
-            consecutive = 1;
-            lastTech = tech.id;
-          }
-          rows.push({
-            date: iso,
-            dateLabel: cursor.toLocaleString('en-US', {
-              month: 'short',
-              day: '2-digit',
-              timeZone: 'UTC',
-            }),
-            name: shortName(tech.firstName, tech.lastName),
-            zone: ZONES[idx % ZONES.length],
-            status: 'OK',
-          });
-          idx += 1;
-        }
+        (coverage === OnCallCoverage.WEEKENDS && weekend) ||
+        (coverage === OnCallCoverage.WEEKNIGHTS && !weekend)
+      ) {
+        days.push(ymd(d));
       }
-
-      cursor = new Date(cursor.getTime() + 86_400_000);
     }
+    const first = new Date(`${ymd(from)}T00:00:00.000Z`);
+    const last = new Date(`${ymd(to)}T00:00:00.000Z`);
 
-    const ok = rows.filter((r) => r.status === 'OK').length;
-    const conflicts = rows.filter((r) => r.status === 'CONFLICT').length;
+    const [rules, timeOff, previous, existing] = await Promise.all([
+      this.prisma.onCallRules.findUnique({ where: { id: 'default' } }),
+      dto.respectTimeOff === false
+        ? Promise.resolve([])
+        : this.prisma.timeOffRequest.findMany({
+            where: {
+              archivedAt: null,
+              employeeId: { in: techIds },
+              status: { in: [TimeOffStatus.APPROVED, TimeOffStatus.PENDING] },
+              startDate: { lte: last },
+              endDate: { gte: first },
+            },
+            select: { employeeId: true, startDate: true, endDate: true },
+          }),
+      // Round robin carries on after whoever was last on call before this period.
+      this.prisma.onCallAssignment.findFirst({
+        where: { date: { lt: first }, employeeId: { in: techIds } },
+        orderBy: { date: 'desc' },
+        select: { employeeId: true },
+      }),
+      this.prisma.onCallAssignment.count({ where: { date: { gte: first, lte: last } } }),
+    ]);
+    const offDays = new Set(
+      timeOff.flatMap((r) => {
+        const out: string[] = [];
+        for (let t = r.startDate.getTime(); t <= r.endDate.getTime(); t += DAY_MS) out.push(`${r.employeeId}|${ymd(new Date(t))}`);
+        return out;
+      }),
+    );
+    const maxConsecutive = dto.maxConsecutive ?? rules?.maxConsecutiveDays ?? null;
+    const minGap = dto.minGap ?? rules?.minRestDays ?? 0;
+    const requireBackup = rules?.requireBackup ?? false;
+    const start =
+      dto.pattern === OnCallPattern.MANUAL_ORDER || !previous?.employeeId
+        ? 0
+        : techIds.indexOf(previous.employeeId) + 1;
+    const rows = planRotation(days, techIds, {
+      start,
+      maxConsecutive,
+      minGap,
+      requireBackup,
+      off: (id, day) => offDays.has(`${id}|${day}`),
+    });
+    const name = (id: string | null) => {
+      const e = id ? byId.get(id) : null;
+      return e ? shortName(e.firstName, e.lastName) : null;
+    };
+    return { rows, name, existing, rules: { maxConsecutive, minGap, requireBackup }, from: first, to: last };
+  }
 
+  async previewGenerate(dto: GenerateOnCallDto) {
+    const { rows, name, existing, rules } = await this.plan(dto);
+    const ok = rows.filter((r) => r.employeeId).length;
+    const conflicts = rows.length - ok;
     return {
       data: {
-        assignments: rows,
+        assignments: rows.map((r) => ({
+          date: r.date,
+          dateLabel: new Date(`${r.date}T00:00:00.000Z`).toLocaleString('en-US', {
+            month: 'short',
+            day: '2-digit',
+            timeZone: 'UTC',
+          }),
+          name: name(r.employeeId),
+          backupName: name(r.backupId),
+          status: r.employeeId ? ('OK' as const) : ('CONFLICT' as const),
+        })),
         summary: {
           generated: ok,
           conflicts,
-          label: `${ok} assignments generated · ${conflicts} conflicts flagged`,
+          existing,
+          label: `${ok} assignments · ${conflicts} day${conflicts === 1 ? '' : 's'} nobody can take`,
         },
+        rules,
       },
     };
   }
 
   async generate(dto: GenerateOnCallDto) {
-    const preview = await this.previewGenerate(dto);
-    const from = parseDate(dto.fromDate)!;
-    const to = parseDate(dto.toDate)!;
-
-    const employees = await this.prisma.employee.findMany({
-      where: { id: { in: dto.technicianIds } },
-      select: { id: true, firstName: true, lastName: true },
-    });
-    const byName = new Map(
-      employees.map((e) => [shortName(e.firstName, e.lastName), e.id]),
-    );
-
+    const { rows, existing, from, to } = await this.plan(dto);
+    if (existing > 0 && !dto.replaceExisting) {
+      throw new ConflictException(
+        `${existing} assignment${existing === 1 ? '' : 's'} already in this period would be replaced. Confirm to replace them.`,
+      );
+    }
     await this.prisma.$transaction(async (tx) => {
-      await tx.onCallAssignment.deleteMany({
-        where: { date: { gte: from, lte: to } },
+      // Swap requests on the replaced days go with them (cascade).
+      await tx.onCallAssignment.deleteMany({ where: { date: { gte: from, lte: to } } });
+      await tx.onCallAssignment.createMany({
+        data: rows.map((r) => ({
+          date: new Date(`${r.date}T00:00:00.000Z`),
+          employeeId: r.employeeId,
+          backupId: r.backupId,
+          status: r.employeeId ? OnCallStatus.CONFIRMED : OnCallStatus.UNASSIGNED,
+          published: false,
+        })),
       });
-
-      for (const row of preview.data.assignments) {
-        const date = parseDate(row.date)!;
-        if (row.status === 'CONFLICT') {
-          await tx.onCallAssignment.create({
-            data: {
-              date,
-              status: OnCallStatus.UNASSIGNED,
-              zone: null,
-              employeeId: null,
-              backupId: null,
-            },
-          });
-          continue;
-        }
-        const employeeId = row.name ? byName.get(row.name) ?? null : null;
-        const backupId =
-          employees.find((e) => e.id !== employeeId)?.id ?? null;
-        await tx.onCallAssignment.create({
-          data: {
-            date,
-            employeeId,
-            backupId,
-            zone: (row.zone as OnCallZone) || OnCallZone.NORTH,
-            status: OnCallStatus.CONFIRMED,
-            published: false,
-          },
-        });
-      }
     });
-
+    const created = rows.filter((r) => r.employeeId).length;
     return {
       data: {
-        created: preview.data.summary.generated,
-        conflicts: preview.data.summary.conflicts,
+        created,
+        conflicts: rows.length - created,
+        replaced: existing,
         pattern: dto.pattern ?? OnCallPattern.ROUND_ROBIN,
-        notify: dto.notify ?? true,
       },
     };
   }
 
   async publish(year?: number, month?: number) {
-    const now = new Date();
-    const y = year ?? now.getUTCFullYear();
-    const m = month ?? now.getUTCMonth() + 1;
+    const today = yardTodayYmd();
+    const y = year ?? Number(today.slice(0, 4));
+    const m = month ?? Number(today.slice(5, 7));
     const { start, end } = monthBounds(y, m);
     const result = await this.prisma.onCallAssignment.updateMany({
       where: {
         date: { gte: start, lte: end },
         status: { not: OnCallStatus.UNASSIGNED },
+        published: false,
       },
       data: { published: true },
     });
@@ -493,9 +532,8 @@ export class OnCallService {
 
   async poolOptions() {
     const employees = await this.prisma.employee.findMany({
-      take: 20,
-      where: { status: 'ACTIVE' },
-      orderBy: { lastName: 'asc' },
+      where: ON_CALL_POOL,
+      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
       select: { id: true, firstName: true, lastName: true },
     });
     return {
@@ -504,11 +542,6 @@ export class OnCallService {
           id: e.id,
           name: shortName(e.firstName, e.lastName),
         })),
-        certifications: [
-          'H2S Awareness',
-          'Fall Protection',
-          'First Aid/CPR',
-        ],
       },
     };
   }

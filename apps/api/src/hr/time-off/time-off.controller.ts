@@ -9,6 +9,11 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
+import { ManagerGuard } from '../../auth/guards/admin.guard';
+import {
+  CurrentUser,
+  type AuthUser,
+} from '../../common/decorators/current-user.decorator';
 import {
   CreateTimeOffDto,
   DecideTimeOffDto,
@@ -74,14 +79,24 @@ export class TimeOffController {
   }
 
   @Post(':id/approve')
-  @ApiOperation({ summary: 'Approve time off request' })
-  approve(@Param('id') id: string, @Body() dto: DecideTimeOffDto) {
-    return this.service.approve(id, dto);
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: 'Approve time off request (admins and supervisors)' })
+  approve(
+    @Param('id') id: string,
+    @Body() dto: DecideTimeOffDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.approve(id, dto, user.id);
   }
 
   @Post(':id/deny')
-  @ApiOperation({ summary: 'Deny time off request' })
-  deny(@Param('id') id: string, @Body() dto: DecideTimeOffDto) {
-    return this.service.deny(id, dto);
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: 'Deny time off request (admins and supervisors)' })
+  deny(
+    @Param('id') id: string,
+    @Body() dto: DecideTimeOffDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.deny(id, dto, user.id);
   }
 }

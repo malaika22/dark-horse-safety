@@ -292,7 +292,8 @@ export class SalesTicketsService implements OnModuleInit {
           ),
       this.prisma.timeEntry.findMany({
         // Only the time linked to this ticket, so the rows add up to its worked hours.
-        where: { salesTicketId: ticketId, archivedAt: null },
+        // a client row that repeats another entry (duplicateOfId) is not listed twice
+        where: { salesTicketId: ticketId, archivedAt: null, duplicateOfId: null },
         orderBy: { workDate: 'asc' },
         select: { clockIn: true, clockOut: true, hours: true, status: true, employee: { select: { firstName: true, lastName: true } } },
       }),

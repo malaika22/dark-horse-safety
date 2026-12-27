@@ -57,21 +57,8 @@ function splitName(payrollName) {
   return { firstName: bits[0] || 'Field', lastName: bits.slice(1).join(' ') || 'Employee' };
 }
 
-function offType(value) {
-  const text = String(value || '').toUpperCase();
-  if (text.includes('SICK')) return 'SICK';
-  if (text.includes('BEREAV')) return 'BEREAVEMENT';
-  if (text.includes('HOLIDAY')) return 'HOLIDAY';
-  if (text.includes('UNPAID')) return 'UNPAID';
-  return 'PTO';
-}
-
-function offStatus(value) {
-  const text = String(value || '').toUpperCase();
-  if (text.includes('APPROV')) return 'APPROVED';
-  if (text.includes('DENY') || text.includes('REJECT')) return 'DENIED';
-  return 'PENDING';
-}
+// Type, status ("NO_APPROVAL_FIELD" is not an approval), end date from the return date, and the form's own fields.
+const { formFields: timeOffForm } = require('./v8-steps/time-off.cjs');
 
 function timeCategory(value) {
   const text = String(value || '').toUpperCase();
@@ -337,7 +324,8 @@ async function main() {
         firstName,
         lastName,
         displayName: name,
-        roleTitle: title || 'Field Technician',
+        // No job title in the payroll file: left empty (shown as "—"), never a made-up role.
+        roleTitle: title || '',
         jobTitle: title,
         status: 'ACTIVE',
         mobileAppAccess: true,
@@ -523,24 +511,30 @@ async function main() {
     counts.certifications = certs.length;
 
     const timeOff = readJson(root, 'seeds/dhs_timeoff_seed.json');
-    await prisma.timeOffRequest.deleteMany({ where: { adminNote: 'HANDOFF' } });
+    // Requests approved or denied in the app are kept, and their form is not loaded again.
+    await prisma.timeOffRequest.deleteMany({ where: { adminNote: 'HANDOFF', decidedAt: null } });
+    const decided = new Map();
+    for (const r of await prisma.timeOffRequest.findMany({ where: { adminNote: 'HANDOFF' }, select: { employeeId: true, startLabel: true, requestedLabel: true } })) {
+      const key = `${r.employeeId}|${r.startLabel}|${r.requestedLabel}`;
+      decided.set(key, (decided.get(key) || 0) + 1);
+    }
     const offRows = [];
     for (const row of timeOff) {
       const employeeId = employeeIds.get(nameMap.get(String(row.employee_name || '').toLowerCase()) || row.employee_name);
       const start = day(row.start_date);
-      const end = day(row.end_date || row.start_date);
-      if (!employeeId || !start || !end) continue;
+      if (!employeeId || !start) continue;
+      const key = `${employeeId}|${row.start_date || ''}|${row.request_date || row.start_date || ''}`;
+      if (decided.get(key)) {
+        decided.set(key, decided.get(key) - 1);
+        continue;
+      }
       offRows.push({
         employeeId,
-        type: offType(row.time_off_type),
-        status: offStatus(row.status),
+        ...timeOffForm(row),
         startDate: start,
-        endDate: end,
         startLabel: String(row.start_date || ''),
-        endLabel: String(row.end_date || row.start_date || ''),
         dayCount: Number(row.days) || 1,
         requestedLabel: String(row.request_date || row.start_date || ''),
-        reason: row.comments || row.time_off_type || null,
         adminNote: 'HANDOFF',
       });
     }

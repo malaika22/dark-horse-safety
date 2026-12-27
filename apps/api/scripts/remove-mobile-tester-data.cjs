@@ -13,23 +13,27 @@
 const { PrismaClient } = require('@prisma/client');
 
 const q = (name) => `"${name.replace(/"/g, '""')}"`;
-// Every sample row the seed wrote, by its fixed code. Handoff employees use PAY-/EXT-/TRN- codes; only the seed used EMP-.
-const SEED_EMPLOYEES = `(SELECT id FROM "Employee" WHERE code LIKE 'EMP-%')`;
+// The two sample employees the seed wrote, by their fixed code AND the seed's names. Never by the EMP- prefix: employees
+// made in the app get EMP- codes too (EmployeesService.nextCode starts at EMP-1001, the seed's own code).
+const SEED_EMPLOYEE_WHERE = `(code = 'EMP-1001' AND "firstName" = 'Jose' AND "lastName" = 'Martinez')
+  OR (code = 'EMP-4602' AND "firstName" = 'Sabih' AND "lastName" = 'SK' AND "displayName" = 'Sabih SK')`;
+const SEED_EMPLOYEES = `(SELECT id FROM "Employee" WHERE ${SEED_EMPLOYEE_WHERE})`;
+// Real mobile submissions are coded SFS-M-/AFR-M-<time>; the seed's own were SFS-M-4602…, FCR-M-4602, AFR-M-4602.
 const ROOTS = [
   // Rows that only link to a sample employee loosely (no foreign key, or SET NULL): match them before the employees go.
   ['OnCallAssignment', `"employeeId" IN ${SEED_EMPLOYEES}`],
   ['LocationAccessRequest', `"employeeId" IN ${SEED_EMPLOYEES}`],
   ['HomeLocationChangeRequest', `"employeeId" IN ${SEED_EMPLOYEES}`],
-  ['Employee', `code LIKE 'EMP-%'`],
+  ['Employee', SEED_EMPLOYEE_WHERE],
   ['Customer', `code = 'CUST-M-4602'`],
   ['Location', `code LIKE 'LOC-M-4602-%'`],
   ['WorkOrder', `code IN ('WO-46005950', 'WO-46005951', 'WO-46005952', 'WO-46005953')`],
   ['FormRule', `code = 'FR-M-4602'`],
   ['PayCycle', `code IN ('MOBILE-OPEN', 'MOBILE-CLOSED')`],
   ['SafetyForm', `code LIKE 'SF-MOBILE-%'`],
-  ['SafetyFormSubmission', `code LIKE 'SFS-M-%' OR code LIKE 'SFS-EMP%'`],
-  ['FormCorrectionRequest', `code LIKE 'FCR-M-%' OR code LIKE 'FCR-EMP%'`],
-  ['AdditionalFormRequest', `code LIKE 'AFR-M-%' OR code LIKE 'AFR-EMP%'`],
+  ['SafetyFormSubmission', `code LIKE 'SFS-M-4602%' OR code LIKE 'SFS-EMP%'`],
+  ['FormCorrectionRequest', `code LIKE 'FCR-M-4602%' OR code LIKE 'FCR-EMP%'`],
+  ['AdditionalFormRequest', `code LIKE 'AFR-M-4602%' OR code LIKE 'AFR-EMP%'`],
   ['SalesTicket', `code LIKE 'ST-M-4602%'`],
   ['FleetCalibration', `code = 'CAL-M-4602'`],
   ['FleetInspection', `code = 'INS-M-4602'`],

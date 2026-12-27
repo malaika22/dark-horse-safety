@@ -15,6 +15,7 @@ import {
 } from "./nav";
 import { ChevronIcon, NavIcon } from "./icons";
 import { SidebarUserMenu } from "./app-header";
+import { useSession } from "./session-context";
 
 function isActivePath(pathname: string, href?: string) {
   if (!href) return false;
@@ -197,6 +198,9 @@ function renderChild(
 
 function SidebarNav({ onClose }: { onClose?: () => void }) {
   const pathname = usePathname();
+  const role = useSession().user?.role?.toUpperCase();
+  const isAdmin = role === "ADMIN";
+  const isManager = isAdmin || role === "SUPERVISOR";
   const routeOpenIds = React.useMemo(() => {
     const next: Record<string, boolean> = {};
     for (const item of APP_NAV) {
@@ -281,7 +285,7 @@ function SidebarNav({ onClose }: { onClose?: () => void }) {
 
               {hasChildren && open ? (
                 <ul className="mt-2 space-y-2">
-                  {item.children!.map((child) =>
+                  {item.children!.filter((child) => (isAdmin || !("adminOnly" in child && child.adminOnly)) && (isManager || !("managerOnly" in child && child.managerOnly))).map((child) =>
                     renderChild(child, pathname, openIds, toggle, onClose),
                   )}
                 </ul>

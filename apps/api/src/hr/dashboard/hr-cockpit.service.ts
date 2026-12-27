@@ -12,12 +12,17 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { cycleChecks } from '../payroll-review/cycle-checks';
 import { cycleWorkOrderGaps } from '../../operations/common/cycle-work-orders';
 import { NOT_STAFF } from '../employees/staff';
+import { isAdmin } from '../../auth/guards/admin.guard';
+import { payRatesByCode } from '../employees/restricted.service';
+import { currentCycle } from '../pay-cycle/cycle-calendar';
+import { yardTodayYmd } from '../../common/utils/yard-time.util';
 
 const num = (v: unknown) => (v == null ? 0 : Number(v));
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
 const DAY = 86_400_000;
 
-function lockLabel(lockAt: Date | null, now: Date) {
+function lockLabel(lockAt: Date | null, now: Date, closed: boolean) {
+  if (closed) return 'CLOSED';
   if (!lockAt) return '—';
   const ms = lockAt.getTime() - now.getTime();
   if (ms <= 0) return 'LOCKED';
@@ -34,23 +39,25 @@ const short = (f?: string | null, l?: string | null) =>
 export class HrCockpitService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async cockpit() {
+  /** Company gross payroll and bonus deduction amounts are pay data: only admins get them (null for others). */
+  async cockpit(userId?: string) {
+    const admin = await isAdmin(this.prisma, userId);
     const now = new Date();
-    const cycle =
-      (await this.prisma.payCycle.findFirst({ where: { status: PayCycleStatus.OPEN }, orderBy: { startDate: 'desc' } })) ??
-      (await this.prisma.payCycle.findFirst({ orderBy: { startDate: 'desc' } }));
-    const start = cycle?.startDate ?? new Date(now.getFullYear(), now.getMonth(), 1);
-    const end = cycle?.endDate ?? now;
+    // Today, the quarter and the cycle day in yard (Texas) time, as @db.Date values (UTC midnight).
+    const today = new Date(`${yardTodayYmd(now)}T00:00:00.000Z`);
+    // Same rule as Pay Cycle and Payroll Review: the cycle holding today (yard day).
+    const cycle = await currentCycle(this.prisma, yardTodayYmd(now));
+    const closed = cycle?.status === PayCycleStatus.CLOSED;
+    const start = cycle?.startDate ?? new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
+    const end = cycle?.endDate ?? today;
     const endEx = new Date(end.getTime() + DAY);
-    const cycleCount = await this.prisma.payCycle.count();
     const totalDays = Math.max(1, Math.round((end.getTime() - start.getTime()) / DAY) + 1);
-    const day = Math.min(totalDays, Math.max(1, Math.floor((now.getTime() - start.getTime()) / DAY) + 1));
-    const inCycle = { workDate: { gte: start, lt: endEx } };
-    const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const day = Math.min(totalDays, Math.max(1, Math.floor((today.getTime() - start.getTime()) / DAY) + 1));
+    const inCycle = { workDate: { gte: start, lt: endEx }, duplicateOfId: null };
     const in60 = new Date(today.getTime() + 60 * DAY);
     const monthAgo = new Date(today.getTime() - 30 * DAY);
-    const qStart = new Date(Date.UTC(now.getUTCFullYear(), Math.floor(now.getUTCMonth() / 3) * 3, 1));
-    const quarter = Math.floor(now.getUTCMonth() / 3) + 1;
+    const qStart = new Date(Date.UTC(today.getUTCFullYear(), Math.floor(today.getUTCMonth() / 3) * 3, 1));
+    const quarter = Math.floor(today.getUTCMonth() / 3) + 1;
 
     const [
       technicians, needReview, leaving,
@@ -69,14 +76,23 @@ export class HrCockpitService {
       }),
       this.prisma.timeEditRequest.count({ where: { status: { in: [TimeEditRequestStatus.PENDING, TimeEditRequestStatus.NEEDS_CLARIFICATION] } } }),
       this.prisma.timeEditRequest.count({ where: { status: TimeEditRequestStatus.NEEDS_CLARIFICATION } }),
-      this.prisma.timeOffRequest.count({ where: { status: TimeOffStatus.PENDING } }),
-      this.prisma.timeOffRequest.count({ where: { status: TimeOffStatus.PENDING, NOT: { coverage: 'COVERED' } } }),
+      this.prisma.timeOffRequest.count({ where: { archivedAt: null, status: TimeOffStatus.PENDING } }),
+      // The Time Off page's "Coverage needed" rule: no cover person, pending or approved, not over yet.
+      this.prisma.timeOffRequest.count({
+        where: {
+          archivedAt: null,
+          coveragePersonId: null,
+          coveragePersonName: null,
+          status: { in: [TimeOffStatus.PENDING, TimeOffStatus.APPROVED] },
+          endDate: { gte: today },
+        },
+      }),
       this.prisma.hrGpsFlag.count({ where: { decision: { in: [HrGpsFlagDecision.PENDING, HrGpsFlagDecision.MORE_INFO] } } }),
       this.prisma.hrGpsFlag.count({ where: { explanation: { not: null }, decision: HrGpsFlagDecision.PENDING } }),
       this.prisma.employee.count({ where: { hireDate: { gte: monthAgo }, NOT: NOT_STAFF } }),
       this.prisma.timeOffRequest.findMany({
         where: { status: TimeOffStatus.APPROVED, startDate: { lt: endEx }, endDate: { gte: start } },
-        select: { hoursRequested: true, employee: { select: { payRate: true } } },
+        select: { hoursRequested: true, employee: { select: { code: true, payRate: true } } },
       }),
       this.prisma.trainingCertificate.findMany({
         where: { expiryAt: { gte: today, lte: in60 } },
@@ -109,10 +125,14 @@ export class HrCockpitService {
     const people = employeeIds.length
       ? await this.prisma.employee.findMany({
           where: { id: { in: employeeIds } },
-          select: { id: true, payRate: true, firstName: true, lastName: true },
+          select: { id: true, code: true, payRate: true, firstName: true, lastName: true },
         })
       : [];
-    const rateOf = new Map(people.map((row) => [row.id, num(row.payRate)]));
+    // Pay maths is admin-only; rates live encrypted (plain column only until the v8 step moves it).
+    const codes = [...people.map((p) => p.code), ...ptoApproved.map((r) => r.employee.code)];
+    const sealed = admin ? await payRatesByCode(this.prisma, codes) : new Map<string, number>();
+    const rateFor = (e: { code: string; payRate: unknown }) => (admin ? (sealed.get(e.code) ?? num(e.payRate)) : 0);
+    const rateOf = new Map(people.map((row) => [row.id, rateFor(row)]));
     // ---- gross payroll
     let regH = 0, otH = 0, regV = 0, otV = 0;
     for (const e of entryGroups) {
@@ -122,11 +142,11 @@ export class HrCockpitService {
       else { regH += h; regV += h * rate; }
     }
     let ptoH = ptoApproved.reduce((a, r) => a + num(r.hoursRequested), 0);
-    let ptoV = ptoApproved.reduce((a, r) => a + num(r.hoursRequested) * num(r.employee.payRate), 0);
+    let ptoV = ptoApproved.reduce((a, r) => a + num(r.hoursRequested) * rateFor(r.employee), 0);
     const techIds = new Set(entryGroups.map((e) => e.employeeId));
     let techCount = techIds.size;
     // No timesheet rows in this cycle (imported timesheets can end before it): use the pay checks issued for it.
-    const checks = !entryGroups.length && cycle ? await cycleChecks(this.prisma, cycle.code) : [];
+    const checks = admin && !entryGroups.length && cycle ? await cycleChecks(this.prisma, cycle.code) : [];
     if (checks.length) {
       const sum = (f: (c: (typeof checks)[number]) => number) => checks.reduce((a, c) => a + f(c), 0);
       regH = sum((c) => c.regularHours); regV = sum((c) => c.regularPay);
@@ -158,6 +178,10 @@ export class HrCockpitService {
       SELECT COUNT(*) FILTER (WHERE payload->>'date' >= ${qStart.toISOString().slice(0, 10)})::int AS n, MAX(payload->>'date') AS latest
       FROM "HandoffRecord" WHERE dataset = 'bbs'`.catch((): Array<{ n: number; latest: string | null }> => []);
     const workedH = entryGroups.filter((e) => e.billable).reduce((a, e) => a + num(e._sum.hours), 0);
+    // With no timesheet rows the crew table and approval card are empty: say up to which day timesheets go.
+    const lastEntry = entryGroups.length
+      ? null
+      : await this.prisma.timeEntry.aggregate({ _max: { workDate: true } });
     const billedH = num(ticketAgg._sum.submittedHours);
 
     // ---- crew compliance (top by hours)
@@ -209,7 +233,7 @@ export class HrCockpitService {
         person: a.employee ? short(a.employee.firstName, a.employee.lastName) : null,
       }));
     const unassigned = weekends.filter((w) => !w.person);
-    const yearEnd = new Date(Date.UTC(now.getUTCFullYear(), 11, 31));
+    const yearEnd = new Date(Date.UTC(today.getUTCFullYear(), 11, 31));
     let weekendsLeft = 0;
     for (let d = new Date(today); d <= yearEnd; d = new Date(d.getTime() + DAY)) if (d.getUTCDay() === 6) weekendsLeft += 1;
 
@@ -219,18 +243,29 @@ export class HrCockpitService {
     return {
       data: {
         syncedAt: now.toISOString(),
-        cycle: { number: cycle?.cycleNumber ?? 0, count: cycleCount, day, totalDays, lockIn: lockLabel(cycle?.lockAt ?? null, now) },
+        cycle: {
+          number: cycle?.cycleNumber ?? 0,
+          code: cycle?.code ?? null,
+          label: cycle?.label ?? null,
+          status: cycle?.status ?? null,
+          day,
+          totalDays,
+          lockIn: lockLabel(cycle?.lockAt ?? null, now, closed),
+          latestEntryDay: lastEntry?._max.workDate?.toISOString().slice(0, 10) ?? null,
+        },
         kpis: {
           technicians, blockedAtGate: needReview, leaving,
           docsPct: pct(docsSub, docsReq), docsSubmitted: docsSub, docsRequired: docsReq,
           docsUnit: entryGroups.length ? 'time entry docs submitted' : 'work orders with forms filed',
           decisions, queues, blocking: pending + blocked,
         },
-        gross: {
-          total: regV + otV + ptoV, hours: regH + otH, techs: techCount,
-          cycleCode: cycle?.code ?? null, source: checks.length ? 'PAY_CHECKS' : 'TIME_ENTRIES',
-          regular: { hours: regH, value: regV }, overtime: { hours: otH, value: otV }, pto: { hours: ptoH, value: ptoV },
-        },
+        gross: admin
+          ? {
+              total: regV + otV + ptoV, hours: regH + otH, techs: techCount,
+              cycleCode: cycle?.code ?? null, source: checks.length ? 'PAY_CHECKS' : 'TIME_ENTRIES',
+              regular: { hours: regH, value: regV }, overtime: { hours: otH, value: otV }, pto: { hours: ptoH, value: ptoV },
+            }
+          : null,
         timeEntry: { pct: pct(approved, total), approved, total, pending, gps, blocked },
         decisionsDetail: {
           timeEdits: { count: pendingEdits, clarify: editsClarify },
@@ -239,8 +274,9 @@ export class HrCockpitService {
           onboarding: { count: onboarding },
         },
         bonus: {
-          quarter, billingPct: pct(billedH, workedH), docPct: pct(docsSub, docsReq),
-          deductionCount: deductions.length, deductionTotal: deductions.reduce((a, d) => a + num(d.amount), 0),
+          // No worked hours: there is nothing to divide by, so no billing percentage (not 0%).
+          quarter, billingPct: workedH > 0 ? pct(billedH, workedH) : null, docPct: pct(docsSub, docsReq),
+          deductionCount: deductions.length, deductionTotal: admin ? deductions.reduce((a, d) => a + num(d.amount), 0) : null,
           bbsCards: bbsQuarter?.n ?? 0, bbsLatest: bbsQuarter?.latest ?? null,
         },
         certs: {

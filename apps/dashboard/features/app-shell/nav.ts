@@ -2,6 +2,10 @@ export type NavLink = {
   id: string;
   label: string;
   href: string;
+  /** Hidden from non-admins (the API refuses them anyway). */
+  adminOnly?: boolean;
+  /** Hidden from everyone but admins and supervisors (the API refuses them anyway). */
+  managerOnly?: boolean;
 };
 
 /** Leaf link or nested group (e.g. Accounts / Sales under CRM). */
@@ -127,22 +131,25 @@ export const APP_NAV: NavItem[] = [
     children: [
       { id: "hr-dashboard", label: "HR Dashboard", href: "/hr" },
       { id: "hr-employees", label: "Employees", href: "/hr/employees" },
-      { id: "hr-time-entries", label: "Time Entries", href: "/hr/time-entries" },
+      { id: "hr-time-entries", label: "Time Entries", href: "/hr/time-entries", managerOnly: true },
       {
         id: "hr-time-edit-requests",
         label: "Time Edit Requests",
         href: "/hr/time-edit-requests",
+        managerOnly: true,
       },
       { id: "hr-time-off", label: "Time Off", href: "/hr/time-off" },
       {
         id: "hr-payroll-review",
         label: "Payroll Review",
         href: "/hr/payroll-review",
+        adminOnly: true,
       },
       {
         id: "hr-payroll-export",
         label: "Payroll Export",
         href: "/hr/payroll-export",
+        adminOnly: true,
       },
       {
         id: "hr-supervisor",
@@ -170,7 +177,7 @@ export const APP_NAV: NavItem[] = [
         label: "Closeout Review",
         href: "/hr/closeout-review",
       },
-      { id: "hr-pay-cycle", label: "Pay Cycle Setting", href: "/hr/pay-cycle" },
+      { id: "hr-pay-cycle", label: "Pay Cycle Setting", href: "/hr/pay-cycle", adminOnly: true },
     ],
   },
   {

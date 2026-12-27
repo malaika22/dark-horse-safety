@@ -15,6 +15,7 @@ import {
   paginate,
   parsePage,
 } from '../../common/utils/pagination.util';
+import { yardDayStart, yardTodayYmd } from '../../common/utils/yard-time.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   AddTimeEntryNoteDto,
@@ -47,6 +48,8 @@ type HistoryRow = {
   label: string;
   detail?: string;
 };
+/** The mobile app writes `{ at, what }`; the portal writes `{ id, at, label, detail }`. */
+type StoredHistoryRow = Partial<HistoryRow> & { what?: string };
 
 function dec(n: Prisma.Decimal | number | null | undefined) {
   return Number(n ?? 0);
@@ -61,8 +64,17 @@ function asDocs(value: unknown): DocRow[] {
 }
 
 function asHistory(value: unknown): HistoryRow[] {
-  return Array.isArray(value) ? (value as HistoryRow[]) : [];
+  if (!Array.isArray(value)) return [];
+  return (value as StoredHistoryRow[]).map((h, i) => ({
+    id: h.id ?? `h-${i}-${h.at ?? ''}`,
+    at: h.at ?? '',
+    label: h.label ?? h.what ?? '',
+    ...(h.detail ? { detail: h.detail } : {}),
+  }));
 }
+
+/** "2026 46006514-WO" / "202646006514-WO" typed in the WO field: the WO is 46006514 (same rule as the v8 time entry links). */
+const TYPED_WO = /^20[0-9]{2} ?([0-9]{8})-WO$/;
 
 const employeeInclude = {
   employee: {
@@ -80,9 +92,10 @@ type TimeEntryWithEmployee = Prisma.TimeEntryGetPayload<{
   include: typeof employeeInclude;
 }>;
 
+/** "JAN 7, 2026": entries span more than one year. */
 function fmtDateLabel(d: Date) {
   return d
-    .toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+    .toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
     .toUpperCase();
 }
 
@@ -94,11 +107,17 @@ function shortTechName(firstName: string, lastName: string, displayName?: string
   return `${f.charAt(0)}. ${l}`.toUpperCase();
 }
 
-const MISSING_CLOCK_OUT: Prisma.TimeEntryWhereInput = {
+/** Clocked in and never clocked out. Imported hours-only rows (no clock times at all) are not missing a clock-out. */
+export const MISSING_CLOCK_OUT: Prisma.TimeEntryWhereInput = {
   OR: [
     { status: TimeEntryStatus.MISSING_CO },
-    { clockOut: null },
-    { clockOut: '' },
+    {
+      AND: [
+        { clockIn: { not: null } },
+        { NOT: { clockIn: '' } },
+        { OR: [{ clockOut: null }, { clockOut: '' }] },
+      ],
+    },
   ],
 };
 
@@ -116,6 +135,8 @@ export class TimeEntriesService {
           { workOrderShort: containsCi(q) },
           { workOrderCode: containsCi(q) },
           { cycleLabel: containsCi(q) },
+          { customerName: containsCi(q) },
+          { jobLocation: containsCi(q) },
           { employee: { firstName: containsCi(q) } },
           { employee: { lastName: containsCi(q) } },
           { employee: { displayName: containsCi(q) } },
@@ -185,7 +206,7 @@ export class TimeEntriesService {
     return { AND: and };
   }
 
-  private mapRow(row: TimeEntryWithEmployee) {
+  private mapRow(row: TimeEntryWithEmployee, workOrderId: string | null = null) {
     const requiredDocuments = asDocs(row.requiredDocuments);
     const docsSubmitted =
       row.docsSubmitted ||
@@ -207,6 +228,7 @@ export class TimeEntriesService {
       },
       workOrderShort: row.workOrderShort,
       workOrderCode: row.workOrderCode,
+      workOrderId,
       category: row.category,
       clockIn: row.clockIn,
       clockOut: row.clockOut,
@@ -216,14 +238,13 @@ export class TimeEntriesService {
       travelHours: row.travelHours == null ? null : dec(row.travelHours),
       billable: row.billable,
       gpsFlagged: row.gpsFlagged,
-      gpsLabel: row.gpsLabel,
+      // No clock-in position was recorded (legacy timesheets): nothing was checked, so not "CLEAR".
+      gpsLabel: !row.gpsFlagged && row.clockInLat == null && row.gpsLabel === 'CLEAR' ? 'N/A' : row.gpsLabel,
       status: row.status,
       locked: row.locked,
       correctionRequested: row.correctionRequested,
       systemSuggestedHours:
-        row.systemSuggestedHours == null
-          ? dec(row.hours)
-          : dec(row.systemSuggestedHours),
+        row.systemSuggestedHours == null ? null : dec(row.systemSuggestedHours),
       correctionApplied: row.correctionApplied,
       correctionReason: row.correctionReason,
       jobLocation: row.jobLocation,
@@ -264,7 +285,20 @@ export class TimeEntriesService {
       editHistory: asHistory(row.editHistory),
       notes: asNotes(row.notes),
       gpsTrail: Array.isArray(row.gpsTrail) ? row.gpsTrail : [],
+      importFlags: row.importFlags ?? [],
+      duplicateOfId: row.duplicateOfId,
     };
+  }
+
+  /** Work order ids for the typed WO codes on these rows (TimeEntry keeps the code, not a relation). */
+  private async workOrderIdsFor(rows: { workOrderCode: string | null }[]) {
+    const codeOf = (typed: string) => TYPED_WO.exec(typed)?.[1] ?? typed;
+    const codes = [...new Set(rows.map((r) => r.workOrderCode).filter((c): c is string => !!c).map(codeOf))];
+    const found = codes.length
+      ? await this.prisma.workOrder.findMany({ where: { code: { in: codes } }, select: { id: true, code: true } })
+      : [];
+    const byCode = new Map(found.map((w) => [w.code, w.id]));
+    return (typed: string | null) => (typed ? byCode.get(codeOf(typed)) ?? null : null);
   }
 
   private pushHistory(
@@ -290,7 +324,8 @@ export class TimeEntriesService {
           select: { code: true },
         })
       : null;
-    return { ...this.mapRow(row), salesTicketCode: ticket?.code ?? null };
+    const woId = await this.workOrderIdsFor([row]);
+    return { ...this.mapRow(row, woId(row.workOrderCode)), salesTicketCode: ticket?.code ?? null };
   }
 
   private async loadRow(id: string) {
@@ -304,8 +339,7 @@ export class TimeEntriesService {
 
   async kpi() {
     const base = { archivedAt: null as null };
-    const todayStart = new Date();
-    todayStart.setUTCHours(0, 0, 0, 0);
+    const todayStart = yardDayStart(yardTodayYmd());
 
     const [
       totalEntries,
@@ -438,21 +472,45 @@ export class TimeEntriesService {
         where,
         skip,
         take,
-        orderBy: orderByFrom(query.sort, query.direction, SORT_MAP, {
-          workDate: 'desc',
-        }),
+        orderBy: this.orderBy(query),
         include: employeeInclude,
       }),
     ]);
+    const woId = await this.workOrderIdsFor(rows);
 
     return {
       data: paginate(
-        rows.map((r) => this.mapRow(r)),
+        rows.map((r) => this.mapRow(r, woId(r.workOrderCode))),
         total,
         page,
         pageSize,
       ),
     };
+  }
+
+  /** Same-day entries in clock-in order, so a day reads as it was worked. */
+  private orderBy(query: TimeEntryQueryDto) {
+    const [primary, byId] = orderByFrom(query.sort, query.direction, SORT_MAP, { workDate: 'desc' });
+    return [primary, { clockIn: 'asc' as const }, byId];
+  }
+
+  /** CSV of every entry matching the list filters, read in pages. */
+  async exportCsv(query: TimeEntryQueryDto) {
+    const where = this.where(query);
+    const header = ['Date', 'Cycle', 'Technician', 'Code', 'Work Order', 'Category', 'Clock In', 'Clock Out', 'Source', 'Hours', 'Billable', 'GPS', 'Status'];
+    const lines = [header.join(',')];
+    for (let skip = 0; ; skip += 500) {
+      const rows = await this.prisma.timeEntry.findMany({ where, orderBy: this.orderBy(query), skip, take: 500, include: employeeInclude });
+      for (const r of rows.map((row) => this.mapRow(row))) {
+        lines.push(
+          [r.date, r.cycleLabel, r.technician.name, r.technician.code, r.workOrderCode ?? r.workOrderShort ?? '', r.category, r.clockIn ?? '', r.clockOut ?? '', r.source, r.hours, r.billable ? 'BILLABLE' : 'NON-BILLABLE', r.gpsLabel, r.status]
+            .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+            .join(','),
+        );
+      }
+      if (rows.length < 500) break;
+    }
+    return { data: { csv: lines.join('\n'), filename: 'time-entries.csv', count: lines.length - 1 } };
   }
 
   async getOne(id: string) {
@@ -494,27 +552,6 @@ export class TimeEntriesService {
       data: {
         updated: result.count,
         message: `Approved ${result.count} clean entries`,
-      },
-    };
-  }
-
-  async importGoCanvas() {
-    const pending = await this.prisma.timeEntry.count({
-      where: {
-        status: {
-          in: [TimeEntryStatus.PENDING, TimeEntryStatus.MISSING_CO],
-        },
-        correctionRequested: false,
-      },
-    });
-    return {
-      data: {
-        imported: 0,
-        pendingReview: pending,
-        message:
-          pending > 0
-            ? `No new GoCanvas sheets found. ${pending} entries still pending review.`
-            : 'No new GoCanvas sheets found in the last sync window.',
       },
     };
   }
@@ -665,7 +702,6 @@ export class TimeEntriesService {
       where: { id },
       data: {
         notes,
-        adminNote: row.adminNote ?? text,
         editHistory: this.pushHistory(row.editHistory, 'Note added', text),
       },
       include: employeeInclude,

@@ -10,6 +10,10 @@ import { useSetHeaderActions } from "@/features/app-shell/header-actions-context
 import { Calendar03Icon, Clock01Icon, FileValidationIcon, Location01Icon, LockIcon, Time04Icon, UserAdd01Icon, UserGroupIcon } from "@hugeicons/core-free-icons";
 import { PageLoader } from "@/features/loading/brand-loader";
 import { AMBER, BLUE, GREEN, GREY, Legend, Pill, RED, Row, SectionHead, SegBar, StatCard, money } from "@/features/dashboard/cockpit-ui";
+import { formatYardTime } from "@/lib/yard-time";
+
+const hoursLabel = (h: number) => `${h.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}h`;
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Employees & HR → Dashboard (Figma "Employees & HR · Dashboard", 98025:85252). */
 
@@ -44,25 +48,26 @@ export function HrCockpitPage() {
   const [loading, setLoading] = React.useState(true);
   const [reload, setReload] = React.useState(0);
 
-  const synced = d
-    ? new Date(d.syncedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
-    : "";
+  // When this page's data was read, in yard time.
+  const synced = d ? `${formatYardTime(d.syncedAt)} CT` : "";
+  // Company gross payroll is admin-only: the API leaves it out for everyone else.
+  const payAccess = Boolean(d?.gross);
 
   useSetHeaderActions(
     <>
       {d ? (
         <span className="order-0 hidden whitespace-nowrap font-sans text-[13px] uppercase leading-5 text-[#E4E4E7] md:inline">
-          Last synced {synced}
+          Loaded {synced}
         </span>
       ) : null}
-      <div className="order-2 flex gap-2">
-      <DashboardToolbarButton onClick={() => router.push("/hr/payroll-review")}>Open payroll review</DashboardToolbarButton>
+      <div className="order-2 flex flex-wrap gap-2">
+      {payAccess ? <DashboardToolbarButton onClick={() => router.push("/hr/payroll-review")}>Open payroll review</DashboardToolbarButton> : null}
       <DashboardToolbarButton variant="primary" onClick={() => router.push("/hr/time-entries")}>
         Clear exceptions
       </DashboardToolbarButton>
       </div>
     </>,
-    [router, synced],
+    [router, synced, payAccess],
   );
 
   React.useEffect(() => {
@@ -98,49 +103,61 @@ export function HrCockpitPage() {
   }
 
   const k = d.kpis;
-  const cyc = `${String(d.cycle.number).padStart(2, "0")} of ${d.cycle.count}`;
+  const closed = d.cycle.status === "CLOSED";
+  const cycleTitle = d.cycle.label ? `${closed ? "Latest cycle (closed)" : "This cycle"} · ${d.cycle.label}` : "No pay cycle";
   const dd = d.decisionsDetail;
+  const noEntries = d.cycle.latestEntryDay
+    ? `No time entries in cycle ${d.cycle.code ?? ""} · timesheets end ${d.cycle.latestEntryDay}`
+    : "No time entries this cycle";
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       {/* KPI strip */}
       <section>
-        <SectionHead title={`This cycle · ${cyc}`} href="/hr/payroll-review" action="Open payroll review" />
-        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        <SectionHead title={cycleTitle} href={payAccess ? "/hr/payroll-review" : undefined} action="Open payroll review" />
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard title="Technicians" icon={UserGroupIcon} value={k.technicians} meta={`${k.blockedAtGate} blocked at the gate · ${k.leaving} leaving`} />
           <StatCard title="Compliance docs" icon={FileValidationIcon} value={`${k.docsPct}%`} tone={GREEN} meta={`${k.docsSubmitted} of ${k.docsRequired} ${k.docsUnit}`} />
-          <StatCard title="Awaiting your decision" icon={LockIcon} value={k.decisions} tone={AMBER} meta={`Across ${k.queues} queues`} />
-          <StatCard title="Payroll locks in" icon={Clock01Icon} value={d.cycle.lockIn} meta={`Day ${d.cycle.day} of ${d.cycle.totalDays} · ${k.blocking} blocking`} />
+          <StatCard title="Awaiting your decision" icon={LockIcon} value={k.decisions} tone={AMBER} meta={`Across ${plural(k.queues, "queue", "queues")}`} />
+          <StatCard
+            title="Payroll locks in"
+            icon={Clock01Icon}
+            value={d.cycle.lockIn}
+            meta={closed ? `Cycle closed · ${k.blocking} blocking` : `Day ${d.cycle.day} of ${d.cycle.totalDays} · ${k.blocking} blocking`}
+          />
         </div>
       </section>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <div className="space-y-5">
-          <section>
-            <SectionHead title="Gross payroll this cycle" href="/hr/payroll-review" action="Open payroll review" />
-            <DashboardPanel className="space-y-3 p-4">
-              <p className="font-sans text-[20px] leading-7 text-[#E4E4E7]">
-                {money(d.gross.total)}{" "}
-                <span className="text-[12px] uppercase text-[#71717B]">
-                  {d.gross.hours.toFixed(1)}h · {d.gross.techs} techs
-                  {d.gross.cycleCode ? ` · cycle ${d.gross.cycleCode}${d.gross.source === "PAY_CHECKS" ? " pay checks (no timesheets)" : ""}` : ""}
-                </span>
-              </p>
-              <SegBar parts={[{ value: d.gross.regular.value, color: GREEN }, { value: d.gross.overtime.value, color: AMBER }, { value: d.gross.pto.value, color: BLUE }]} />
-              <div className="divide-y-[0.5px] divide-[#27272A]">
-                <Row label={`● Regular time · ${d.gross.regular.hours.toFixed(1)}h`} value={money(d.gross.regular.value)} />
-                <Row label={`● Overtime · ${d.gross.overtime.hours.toFixed(1)}h`} value={money(d.gross.overtime.value)} />
-                <Row label={`● PTO · ${d.gross.pto.hours.toFixed(1)}h`} value={money(d.gross.pto.value)} />
-              </div>
-            </DashboardPanel>
-          </section>
+      {/* grid-cols-1 + min-w-0: on a phone the single column is the screen width, not its widest child. */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-5">
+          {d.gross ? (
+            <section>
+              <SectionHead title={closed ? "Gross payroll · latest cycle" : "Gross payroll this cycle"} href="/hr/payroll-review" action="Open payroll review" />
+              <DashboardPanel className="space-y-3 p-4">
+                <p className="flex flex-wrap items-baseline gap-x-2 font-sans text-[20px] leading-7 text-[#E4E4E7]">
+                  {money(d.gross.total)}
+                  <span className="text-[12px] uppercase text-[#71717B]">
+                    {hoursLabel(d.gross.hours)} · {d.gross.techs} techs
+                    {d.gross.cycleCode ? ` · cycle ${d.gross.cycleCode}${d.gross.source === "PAY_CHECKS" ? " pay checks (no timesheets)" : ""}` : ""}
+                  </span>
+                </p>
+                <SegBar parts={[{ value: d.gross.regular.value, color: GREEN }, { value: d.gross.overtime.value, color: AMBER }, { value: d.gross.pto.value, color: BLUE }]} />
+                <div className="divide-y-[0.5px] divide-[#27272A]">
+                  <Row label={`● Regular time · ${hoursLabel(d.gross.regular.hours)}`} value={money(d.gross.regular.value)} />
+                  <Row label={`● Overtime · ${hoursLabel(d.gross.overtime.hours)}`} value={money(d.gross.overtime.value)} />
+                  <Row label={`● PTO · ${hoursLabel(d.gross.pto.hours)}`} value={money(d.gross.pto.value)} />
+                </div>
+              </DashboardPanel>
+            </section>
+          ) : null}
 
           <section>
             <SectionHead title="Awaiting your decision" href="/hr/time-edit-requests" action="Open inbox" />
             <div className="grid gap-5 sm:grid-cols-2">
               <StatCard title="Time edits" icon={Time04Icon} value={dd.timeEdits.count} tone={AMBER} meta={`${dd.timeEdits.clarify} need clarification`} href="/hr/time-edit-requests" />
-              <StatCard title="Time off" icon={Calendar03Icon} value={dd.timeOff.count} tone={AMBER} meta={`${dd.timeOff.needsCoverage} needs coverage`} href="/hr/time-off" />
-              <StatCard title="GPS flags" icon={Location01Icon} value={dd.gpsFlags.count} tone={RED} meta={`${dd.gpsFlags.explained} explained · ${dd.gpsFlags.awaiting} awaiting tech`} href="/hr/gps-flag-review" />
+              <StatCard title="Time off" icon={Calendar03Icon} value={dd.timeOff.count} tone={AMBER} meta={`${plural(dd.timeOff.needsCoverage, "needs", "need")} coverage`} href="/hr/time-off" />
+              <StatCard title="GPS flags" icon={Location01Icon} value={dd.gpsFlags.count} tone={dd.gpsFlags.count ? RED : undefined} meta={`${dd.gpsFlags.explained} explained · ${dd.gpsFlags.awaiting} awaiting tech`} href="/hr/gps-flag-review" />
               <StatCard title="Onboarding" icon={UserAdd01Icon} value={dd.onboarding.count} meta="Hired in the last 30 days" href="/hr/employees" />
             </div>
           </section>
@@ -158,12 +175,12 @@ export function HrCockpitPage() {
                 </thead>
                 <tbody>
                   {d.crew.length === 0 ? (
-                    <tr><td colSpan={6} className="px-4 py-4 text-[#71717B]">No time entries this cycle.</td></tr>
+                    <tr><td colSpan={6} className="px-4 py-4 text-[#71717B]">{noEntries}</td></tr>
                   ) : (
                     d.crew.map((c) => (
                       <tr key={c.name} className="border-b-[0.5px] border-[#27272A] last:border-0">
                         <td className="px-4 py-2.5 text-[#71717B]">{c.name}</td>
-                        <td className="px-4 py-2.5 text-[#71717B]">{c.hours.toFixed(1)}H</td>
+                        <td className="px-4 py-2.5 text-[#71717B]">{hoursLabel(c.hours)}</td>
                         <td className="px-4 py-2.5" style={{ color: c.docsOk ? GREEN : RED }}>{c.docs}</td>
                         <td className="px-4 py-2.5 text-[#71717B]">{c.bbs}</td>
                         <td className="px-4 py-2.5" style={{ color: c.certs === "EXPIRING" ? AMBER : "#3F3F46" }}>{c.certs}</td>
@@ -206,31 +223,35 @@ export function HrCockpitPage() {
           </section>
         </div>
 
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           <section>
             <SectionHead title="Time entry approval" href="/hr/time-entries" action="Review entries" />
             <DashboardPanel className="space-y-3 p-4">
-              <p className="font-sans text-[20px] leading-7 text-[#E4E4E7]">
-                {d.timeEntry.pct}%{" "}
-                <span className="text-[12px] uppercase text-[#71717B]">{d.timeEntry.approved} of {d.timeEntry.total} approved</span>
-              </p>
+              {d.timeEntry.total === 0 ? (
+                <p className="font-sans text-[12px] uppercase text-[#71717B]">{noEntries}</p>
+              ) : (
+                <p className="flex flex-wrap items-baseline gap-x-2 font-sans text-[20px] leading-7 text-[#E4E4E7]">
+                  {d.timeEntry.pct}%
+                  <span className="text-[12px] uppercase text-[#71717B]">{d.timeEntry.approved} of {d.timeEntry.total} approved</span>
+                </p>
+              )}
               <SegBar parts={[{ value: d.timeEntry.approved, color: GREEN }, { value: d.timeEntry.pending, color: AMBER }, { value: d.timeEntry.blocked, color: RED }]} />
               <Legend items={[{ color: AMBER, label: `${d.timeEntry.pending} pending · ${d.timeEntry.gps} GPS` }, { color: RED, label: `${d.timeEntry.blocked} blocked` }]} />
             </DashboardPanel>
           </section>
 
           <section>
-            <SectionHead title={`Quarterly bonus · Q${d.bonus.quarter}`} href="/hr/payroll-review" action="View bonus" />
+            <SectionHead title={`Quarterly bonus · Q${d.bonus.quarter}`} />
             <DashboardPanel className="p-4">
               <Bar label="Billing · 25%" pct={d.bonus.billingPct} color={GREEN} />
               <Bar label="Doc submittal · 25%" pct={d.bonus.docPct} color={AMBER} />
-              <Row label={`BBS submissions · ${d.bonus.bbsCards ?? 0} cards this quarter`} value={d.bonus.bbsLatest ? `Latest ${d.bonus.bbsLatest}` : "—"} />
+              <Row label="BBS cards this quarter" value={`${d.bonus.bbsCards ?? 0}${d.bonus.bbsLatest ? ` · latest ${d.bonus.bbsLatest}` : ""}`} />
               <div className="flex items-center justify-between py-1.5">
                 <span className="font-sans text-[12px] uppercase text-[#71717B]">Driving · cleanliness</span>
                 <Pill tone="grey">Manual entry</Pill>
               </div>
               <div className="mt-2 border-t-[0.5px] border-[#27272A] pt-2">
-                <Row label={`Deductions · ${d.bonus.deductionCount} this quarter`} value={money(d.bonus.deductionTotal)} />
+                <Row label={`Deductions · ${d.bonus.deductionCount} this quarter`} value={d.bonus.deductionTotal == null ? "—" : money(d.bonus.deductionTotal)} />
               </div>
             </DashboardPanel>
           </section>

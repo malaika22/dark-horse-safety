@@ -13,6 +13,8 @@ import {
   type HrPayCycleRow,
 } from "@/lib/hr-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { useRouter } from "next/navigation";
+import { ApiError } from "@dark-horse-safety/api-client";
 import {
   useSetHeaderActions,
   useSetHeaderBreadcrumb,
@@ -240,8 +242,10 @@ function money(n: number | null | undefined) {
 
 function hoursLabel(n: number | null | undefined) {
   if (n == null) return "—";
-  return `${Number(n).toFixed(1)}H`;
+  return `${Number(n).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}H`;
 }
+
+const str = (v: number | string | null | undefined) => (v == null ? "" : String(v));
 
 function parseNum(raw: string): number | undefined {
   const t = raw.trim().replace(/[^\d.]/g, "");
@@ -251,9 +255,15 @@ function parseNum(raw: string): number | undefined {
 }
 
 export function PayCycleSettingsPage() {
-  const { askPrompt, dialogs } = useCrmDialogs();
+  const router = useRouter();
+  const { askConfirm, askPrompt, dialogs } = useCrmDialogs();
   const [loading, setLoading] = React.useState(true);
+  const [adminOnly, setAdminOnly] = React.useState(false);
   const [data, setData] = React.useState<HrPayCycleOverview | null>(null);
+  // No year asked for: the API answers with the year of the current cycle (yard time).
+  const [pickedYear, setPickedYear] = React.useState<number | undefined>(undefined);
+  const [reveal, setReveal] = React.useState(false);
+  const [holidayAdd, setHolidayAdd] = React.useState(false);
   const [reloadKey, setReloadKey] = React.useState(0);
   const [otDraft, setOtDraft] = React.useState<OtDraft>(EMPTY_OT);
   const [savingOt, setSavingOt] = React.useState(false);
@@ -268,20 +278,29 @@ export function PayCycleSettingsPage() {
   const [holidayDraft, setHolidayDraft] = React.useState({
     name: "",
     hoursCredited: "",
+    observedOn: "",
   });
-
-  const year = data?.year ?? new Date().getFullYear();
 
   React.useEffect(() => {
     let cancelled = false;
     setLoading(true);
     void (async () => {
       try {
-        const res = await hrApi.payCycleSettings(year);
+        const res = await hrApi.payCycleSettings(pickedYear, reveal);
         if (cancelled) return;
         setData(res.data);
+        const ot = res.data.overtime;
+        setOtDraft({
+          dailyOtThresholdHrs: str(ot.dailyOtThresholdHrs),
+          weeklyOtThresholdHrs: str(ot.weeklyOtThresholdHrs),
+          otMultiplier: str(ot.otMultiplier),
+          doubleTimeAfterHrs: str(ot.doubleTimeAfterHrs),
+          minBillableBlock: ot.minBillableBlock ?? "",
+          roundTo: ot.roundTo ?? "",
+        });
       } catch (err) {
-        toastApiError(err);
+        if (err instanceof ApiError && err.status === 403) setAdminOnly(true);
+        else toastApiError(err);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -289,7 +308,7 @@ export function PayCycleSettingsPage() {
     return () => {
       cancelled = true;
     };
-  }, [reloadKey, year]);
+  }, [reloadKey, pickedYear, reveal]);
 
   useSetHeaderBreadcrumb("Employees & HR / Pay Cycle Setting");
 
@@ -337,7 +356,6 @@ export function PayCycleSettingsPage() {
       try {
         await hrApi.updatePayCycleOvertime(body);
         toastSuccess("Overtime rules saved");
-        setOtDraft(EMPTY_OT);
         setReloadKey((k) => k + 1);
       } catch (err) {
         toastApiError(err);
@@ -348,20 +366,29 @@ export function PayCycleSettingsPage() {
   }, [otDraft]);
 
   useSetHeaderActions(
-    <div className="flex flex-wrap items-center justify-end gap-2">
-      <DashboardToolbarButton onClick={addNote}>+ Add Note</DashboardToolbarButton>
-      <DashboardToolbarButton
-        variant="primary"
-        disabled={savingOt}
-        onClick={saveOvertime}
-      >
-        Save Rules
-      </DashboardToolbarButton>
-    </div>,
-    [addNote, savingOt, saveOvertime],
+    adminOnly ? null : (
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <DashboardToolbarButton onClick={addNote}>+ Add Note</DashboardToolbarButton>
+        <DashboardToolbarButton
+          variant="primary"
+          disabled={savingOt}
+          onClick={saveOvertime}
+        >
+          Save OT Rules
+        </DashboardToolbarButton>
+      </div>
+    ),
+    [adminOnly, addNote, savingOt, saveOvertime],
   );
 
   async function closeCycle(row: HrPayCycleRow) {
+    const ok = await askConfirm({
+      title: `Close ${row.cycleLabel}?`,
+      description: `${row.dateRange}. Time entries in a closed cycle can no longer be edited until it is reopened.`,
+      confirmLabel: "Close Cycle",
+      destructive: true,
+    });
+    if (!ok) return;
     try {
       await hrApi.closePayCycle(row.id);
       toastSuccess(`Closed ${row.cycleLabel}`);
@@ -382,19 +409,61 @@ export function PayCycleSettingsPage() {
   }
 
   function openPtoEdit() {
-    setPtoDraft(EMPTY_PTO);
+    const p = data?.ptoRules;
+    setPtoDraft(
+      p
+        ? {
+            annualPtoDays: str(p.annualPtoDays),
+            accrualRatePerPeriod: str(p.accrualRatePerPeriod),
+            annualSickDays: str(p.annualSickDays),
+            carryoverCapDays: str(p.carryoverCapDays),
+            noticeRequiredDays: str(p.noticeRequiredDays),
+            blackout: p.blackout ?? "",
+          }
+        : EMPTY_PTO,
+    );
     setPtoOpen(true);
   }
 
   function openCadenceEdit() {
-    setCadenceDraft(EMPTY_CADENCE);
+    const c = data?.cadence;
+    setCadenceDraft(
+      c
+        ? {
+            cadence: c.cadence ?? "",
+            cycleLengthDays: str(c.cycleLengthDays),
+            lockTime: c.lockTime ?? "",
+            autoApproveRules: c.autoApproveRules ?? "",
+            gracePeriodDays: str(c.gracePeriodDays),
+          }
+        : EMPTY_CADENCE,
+    );
     setCadenceOpen(true);
   }
 
   function openHolidayEdit(h: HrPayCycleHoliday) {
+    setHolidayAdd(false);
     setHolidayEdit(h);
-    setHolidayDraft({ name: "", hoursCredited: "" });
+    setHolidayDraft({ name: h.name, hoursCredited: str(h.hoursCredited), observedOn: h.observedOn.slice(0, 10) });
   }
+
+  function openHolidayAdd() {
+    setHolidayEdit(null);
+    setHolidayAdd(true);
+    setHolidayDraft({ name: "", hoursCredited: "", observedOn: "" });
+  }
+
+  const closeHolidayModal = () => {
+    setHolidayEdit(null);
+    setHolidayAdd(false);
+  };
+
+  if (adminOnly)
+    return (
+      <div className="overflow-x-hidden bg-[#09090B] p-5">
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">Only admins can see pay cycle settings.</p>
+      </div>
+    );
 
   if (loading && !data) {
     return (
@@ -419,11 +488,31 @@ export function PayCycleSettingsPage() {
   return (
     <>
       <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
-        {data.headerSubtitle ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="font-sans text-[12px] uppercase text-[#71717B]">
             {data.headerSubtitle}
           </p>
-        ) : null}
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="sr-only" htmlFor="pay-cycle-year">
+              Year
+            </label>
+            <select
+              id="pay-cycle-year"
+              value={data.year}
+              onChange={(e) => setPickedYear(Number(e.target.value))}
+              className="h-8 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
+            >
+              {(data.years.includes(data.year) ? data.years : [data.year, ...data.years]).map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
+            <DashboardToolbarButton onClick={() => setReveal((r) => !r)}>
+              {reveal ? "Hide Pay" : "Show Pay"}
+            </DashboardToolbarButton>
+          </div>
+        </div>
 
         <SectionCard
           title="Pay Cycles"
@@ -486,7 +575,7 @@ export function PayCycleSettingsPage() {
                         {hoursLabel(row.hours)}
                       </td>
                       <td className="px-2 py-3 font-sans text-[12px] uppercase text-[#E4E4E7]">
-                        {money(row.amount)}
+                        {row.amountLabel ?? money(row.amount)}
                       </td>
                       <td className="px-2 py-3">
                         {row.status === "OPEN" ? (
@@ -498,11 +587,7 @@ export function PayCycleSettingsPage() {
                           </DashboardToolbarButton>
                         ) : (
                           <DashboardToolbarButton
-                            onClick={() =>
-                              toastSuccess(
-                                `${row.cycleLabel}: ${row.dateRange}`,
-                              )
-                            }
+                            onClick={() => router.push(`/hr/payroll-review?cycle=${row.id}`)}
                           >
                             View
                           </DashboardToolbarButton>
@@ -573,6 +658,9 @@ export function PayCycleSettingsPage() {
           title={`Observed Holidays — ${data.year}`}
           meta={data.holidaysMeta}
         >
+          <div className="mb-2 flex justify-end">
+            <DashboardToolbarButton onClick={openHolidayAdd}>+ Add Holiday</DashboardToolbarButton>
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px] border-collapse">
               <thead>
@@ -664,19 +752,25 @@ export function PayCycleSettingsPage() {
                   />
                 </div>
                 <div className="mt-4 flex items-center justify-between gap-3">
-                  <DashboardToolbarButton
-                    onClick={() => {
-                      const row = data.cycles.find((c) => c.id === current.id);
-                      if (row) void closeCycle(row);
-                    }}
-                  >
-                    Close Cycle
-                  </DashboardToolbarButton>
-                  <DashboardToolbarButton
-                    onClick={() => void reopenCycle(current.id)}
-                  >
-                    Reopen
-                  </DashboardToolbarButton>
+                  {current.status === "CLOSED" ? (
+                    <DashboardToolbarButton
+                      onClick={() => void reopenCycle(current.id)}
+                    >
+                      Reopen
+                    </DashboardToolbarButton>
+                  ) : (
+                    <DashboardToolbarButton
+                      onClick={() =>
+                        void closeCycle({
+                          id: current.id,
+                          cycleLabel: current.code,
+                          dateRange: current.dateRange,
+                        } as HrPayCycleRow)
+                      }
+                    >
+                      Close Cycle
+                    </DashboardToolbarButton>
+                  )}
                 </div>
               </>
             ) : (
@@ -743,6 +837,16 @@ export function PayCycleSettingsPage() {
               Edit Cadence
             </DashboardToolbarButton>
           </div>
+        </SectionCard>
+
+        <SectionCard title="Notes">
+          {data.notes?.trim() ? (
+            <p className="font-sans text-[12px] uppercase leading-relaxed whitespace-pre-wrap text-[#E4E4E7]">
+              {data.notes}
+            </p>
+          ) : (
+            <p className="py-2 font-sans text-[12px] uppercase text-[#71717B]">No notes yet.</p>
+          )}
         </SectionCard>
       </div>
 
@@ -942,36 +1046,34 @@ export function PayCycleSettingsPage() {
       </DashboardModal>
 
       <DashboardModal
-        open={Boolean(holidayEdit)}
-        onClose={() => setHolidayEdit(null)}
-        title="Edit Holiday"
+        open={Boolean(holidayEdit) || holidayAdd}
+        onClose={closeHolidayModal}
+        title={holidayAdd ? "Add Holiday" : "Edit Holiday"}
         footer={
           <div className="flex justify-end gap-2">
-            <DashboardToolbarButton onClick={() => setHolidayEdit(null)}>
+            <DashboardToolbarButton onClick={closeHolidayModal}>
               Cancel
             </DashboardToolbarButton>
             <DashboardToolbarButton
               variant="primary"
               onClick={() => {
-                if (!holidayEdit) return;
                 void (async () => {
-                  const body: { name?: string; hoursCredited?: number } = {};
-                  if (holidayDraft.name.trim()) {
-                    body.name = holidayDraft.name.trim().toUpperCase();
-                  }
+                  const name = holidayDraft.name.trim().toUpperCase();
                   const hrs = parseNum(holidayDraft.hoursCredited);
-                  if (hrs != null) body.hoursCredited = hrs;
-                  if (Object.keys(body).length === 0) {
-                    toastApiError(
-                      new Error("Enter a holiday name or hours to save"),
-                    );
+                  const observedOn = holidayDraft.observedOn.trim();
+                  if (!name || hrs == null || !/^\d{4}-\d{2}-\d{2}$/.test(observedOn)) {
+                    toastApiError(new Error("Enter the date, holiday name and hours credited"));
                     return;
                   }
                   try {
-                    await hrApi.updatePayCycleHoliday(holidayEdit.id, body);
-                    toastSuccess("Holiday updated");
-                    setHolidayEdit(null);
-                    setHolidayDraft({ name: "", hoursCredited: "" });
+                    if (holidayEdit) {
+                      await hrApi.updatePayCycleHoliday(holidayEdit.id, { name, hoursCredited: hrs, observedOn });
+                      toastSuccess("Holiday updated");
+                    } else {
+                      await hrApi.addPayCycleHoliday({ name, hoursCredited: hrs, observedOn });
+                      toastSuccess("Holiday added");
+                    }
+                    closeHolidayModal();
                     setReloadKey((k) => k + 1);
                   } catch (err) {
                     toastApiError(err);
@@ -985,6 +1087,17 @@ export function PayCycleSettingsPage() {
         }
       >
         <div className="grid gap-3">
+          <label className="block min-w-0">
+            <span className="mb-1.5 block font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
+              Date
+            </span>
+            <input
+              type="date"
+              value={holidayDraft.observedOn}
+              onChange={(e) => setHolidayDraft((d) => ({ ...d, observedOn: e.target.value }))}
+              className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
+            />
+          </label>
           <FieldInput
             label="Holiday"
             value={holidayDraft.name}

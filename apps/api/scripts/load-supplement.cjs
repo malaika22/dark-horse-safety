@@ -368,4 +368,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { VERSION, checkEncoding, loadTables };
+module.exports = { VERSION, checkEncoding, loadTables, recordKeys };

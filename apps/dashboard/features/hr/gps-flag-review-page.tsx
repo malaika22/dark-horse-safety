@@ -15,6 +15,7 @@ import {
   type HrGpsFlagsOverview,
 } from "@/lib/hr-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { PageLoader } from "@/features/loading/brand-loader";
 import {
   useSetHeaderActions,
@@ -30,9 +31,9 @@ const EMPTY: HrGpsFlagsOverview = {
   kpis: {
     openFlags: 0,
     openMeta: "Unresolved",
-    avgDistance: "0.0 MI",
+    avgDistance: "—",
     avgMeta: "From job site",
-    oldestFlag: "0D",
+    oldestFlag: "—",
     oldestMeta: "Awaiting review",
   },
   flags: [],
@@ -122,13 +123,22 @@ function TypeBadge({
   );
 }
 
-function PendingBadge() {
+/** The flag's real decision state: open flags are PENDING or MORE INFO (waiting on the technician). */
+function DecisionBadge({ decision }: { decision: string }) {
   return (
-    <span className="inline-flex rounded-full bg-[#18181B] px-2.5 py-1 font-sans text-[12px] font-normal uppercase tracking-[-0.01em] text-[#C8C8C8]">
-      Pending
+    <span
+      className={cn(
+        "inline-flex rounded-full px-2.5 py-1 font-sans text-[12px] font-normal uppercase tracking-[-0.01em]",
+        decision === "MORE_INFO" ? "bg-[#2A2210] text-[#E8C47C]" : "bg-[#18181B] text-[#C8C8C8]",
+      )}
+    >
+      {decision.replaceAll("_", " ")}
     </span>
   );
 }
+
+/** The mobile app saves the uploaded photo's URL; older rows hold a plain label. */
+const isPhotoUrl = (value?: string | null) => Boolean(value && /^(https?:\/\/|\/)/i.test(value));
 
 /** Dark map: pin positions projected from live job/clock lat-lng. */
 function FlagMap({ flag }: { flag: HrGpsFlagDetail }) {
@@ -266,6 +276,7 @@ export function GpsFlagReviewPage() {
   const [rejectOpen, setRejectOpen] = React.useState(false);
   const [infoOpen, setInfoOpen] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
+  const { askConfirm, dialogs } = useCrmDialogs();
 
   useSetHeaderBreadcrumb("Employees & HR / GPS Flag Review");
 
@@ -327,6 +338,12 @@ export function GpsFlagReviewPage() {
 
   async function accept() {
     if (!detail) return;
+    const ok = await askConfirm({
+      title: "Accept explanation?",
+      description: `Accept ${detail.employee}'s explanation. The clock-in stops blocking payroll.`,
+      confirmLabel: "Accept",
+    });
+    if (!ok) return;
     setBusy(true);
     try {
       await hrApi.decideGpsFlag(detail.id, { decision: "ACCEPTED" });
@@ -339,7 +356,8 @@ export function GpsFlagReviewPage() {
     }
   }
 
-  if (loading && overview.flags.length === 0) {
+  // only the first load blanks the page; Refresh keeps the KPIs in place
+  if (loading && overview === EMPTY) {
     return (
       <PageLoader />
     );
@@ -359,7 +377,7 @@ export function GpsFlagReviewPage() {
             title="Avg Distance"
             value={overview.kpis.avgDistance}
             meta={overview.kpis.avgMeta}
-            icon="time"
+            icon="gps"
           />
           <DashboardStatCell
             title="Oldest Flag"
@@ -407,6 +425,7 @@ export function GpsFlagReviewPage() {
                   </p>
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                     <TypeBadge type={flag.type} label={flag.typeLabel} />
+                    {flag.decision === "MORE_INFO" ? <DecisionBadge decision={flag.decision} /> : null}
                     <span className="font-sans text-[12px] font-normal uppercase tracking-[-0.01em] text-[#71717B]">
                       {flag.distanceLabel}
                     </span>
@@ -479,14 +498,22 @@ export function GpsFlagReviewPage() {
                   <p className="mb-1.5 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
                     Attached Photo
                   </p>
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] text-[#71717B]">
-                      <CameraIcon />
+                  {isPhotoUrl(detail.photoLabel) ? (
+                    <a href={detail.photoLabel!} target="_blank" rel="noreferrer" className="flex items-center gap-3">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- an uploaded file, not a build asset */}
+                      <img src={detail.photoLabel!} alt="Photo attached by the technician" className="h-14 w-14 shrink-0 rounded-lg border-[0.5px] border-[#27272A] object-cover" />
+                      <span className="font-sans text-[12px] text-[#60A5FA] underline">Open photo</span>
+                    </a>
+                  ) : (
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] text-[#71717B]">
+                        <CameraIcon />
+                      </div>
+                      <p className="min-w-0 font-sans text-[12px] uppercase leading-relaxed tracking-[-0.01em] text-[#C8C8C8]">
+                        {detail.photoMeta || detail.photoLabel}
+                      </p>
                     </div>
-                    <p className="min-w-0 font-sans text-[12px] uppercase leading-relaxed tracking-[-0.01em] text-[#C8C8C8]">
-                      {detail.photoMeta || detail.photoLabel}
-                    </p>
-                  </div>
+                  )}
                 </div>
               ) : null}
 
@@ -495,7 +522,7 @@ export function GpsFlagReviewPage() {
                   <span className="font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
                     Supervisor Decision
                   </span>
-                  <PendingBadge />
+                  <DecisionBadge decision={detail.decision} />
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   <DashboardToolbarButton onClick={() => setRejectOpen(true)}>
@@ -516,7 +543,7 @@ export function GpsFlagReviewPage() {
           ) : (
             <div className="flex min-h-[40vh] items-center justify-center px-4">
               <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                Select a flag to review
+                {overview.flags.length ? "Select a flag to review" : "Nothing to review"}
               </p>
             </div>
           )}
@@ -535,6 +562,7 @@ export function GpsFlagReviewPage() {
         flag={detail}
         onSaved={() => setReloadKey((k) => k + 1)}
       />
+      {dialogs}
     </div>
   );
 }

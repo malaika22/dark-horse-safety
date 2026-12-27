@@ -6,12 +6,14 @@ import {
   DashboardToolbarButton,
 } from "@dark-horse-safety/ui";
 import type { HrTimeEditRequest } from "@/lib/hr-api";
+import { sessionDisplayName, useSession } from "@/features/app-shell/session-context";
+import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 
 function metaLine(req: HrTimeEditRequest, extra?: string) {
   return [
     req.technician.name,
     req.workOrderCode,
-    req.dateLabel,
+    formatYardDate(req.workDate),
     req.customerName,
     extra ?? req.typeLabel,
   ]
@@ -417,16 +419,11 @@ export function OverrideConfirmModal({
   onClose: () => void;
   onConfirm: () => void;
 }) {
+  const { user } = useSession();
   if (!request) return null;
 
-  const timestamp = new Date().toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZoneName: "short",
-  });
+  // Yard time, whatever the viewer's zone; the API stamps the real time and approver on confirm.
+  const timestamp = formatYardDateTime(new Date().toISOString());
 
   return (
     <DashboardModal
@@ -455,7 +452,7 @@ export function OverrideConfirmModal({
           {[
             request.technician.name,
             request.workOrderCode,
-            request.dateLabel,
+            formatYardDate(request.workDate),
             request.customerName,
             request.payrollCycleLabel
               ? `${request.payrollCycleLabel} (Closed)`
@@ -503,7 +500,7 @@ export function OverrideConfirmModal({
               Who Approved
             </p>
             <p className="mt-1 font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
-              Ryan Crawford (CEO)
+              {sessionDisplayName(user)}
             </p>
           </div>
           <div>

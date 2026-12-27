@@ -1,9 +1,11 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import {
   DashboardModal,
   DashboardPanelTitle,
+  DashboardSearchInput,
   DashboardStatCell,
   DashboardStatGrid,
   DashboardStatRow,
@@ -11,6 +13,7 @@ import {
   cn,
 } from "@dark-horse-safety/ui";
 import { hrApi, type HrEmployee, type HrSseDashboard } from "@/lib/hr-api";
+import { useUrlSearch } from "@/lib/use-url-search";
 import { downloadCsv } from "@/features/fleet/fleet-ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
@@ -19,32 +22,35 @@ import {
   useSetHeaderBreadcrumb,
 } from "@/features/app-shell/header-actions-context";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
-import { AssignTrainingModal } from "@/features/hr/training-modals";
+import { AssignTrainingModal, listAllEmployees } from "@/features/hr/training-modals";
 
 const EMPTY: HrSseDashboard = {
   kpis: {
     activePairings: 0,
-    pairingsLabel: "Mentor-mentee",
-    evaluationsThisWeek: "0/0",
-    missingLabel: "0 missing",
+    pairingsLabel: "",
+    evaluationsThisWeek: "0",
+    missingLabel: "",
     sseEvaluations: 0,
-    cycleLabel: "Cycle —",
+    cycleLabel: "",
   },
   widgets: {
     pairings: [],
     evaluationsDue: {
       completed: 0,
       total: 0,
-      summaryLabel: "Evaluations completed this cycle",
-      pendingLabel: "Pending this cycle",
+      summaryLabel: "",
+      pendingLabel: "",
       rows: [],
     },
     mentorScorecard: [],
     graduation: [],
     decisions: [],
     feedback: [],
+    onboarding: [],
   },
 };
+
+const PAGE = 10;
 
 function DocCheckIcon() {
   return (
@@ -90,31 +96,7 @@ function BlocksIcon() {
   );
 }
 
-/** PLAN / RENEW — filled chips matching Figma gold / red. */
-function ActionChip({
-  label,
-  tone = "plan",
-}: {
-  label: string;
-  tone?: "plan" | "renew";
-}) {
-  // Rows read from the client's rating forms carry no action.
-  if (!label) return null;
-  return (
-    <span
-      className={cn(
-        "inline-flex shrink-0 rounded-md px-2.5 py-1 font-sans text-[12px] font-normal uppercase tracking-[-0.01em]",
-        tone === "renew"
-          ? "bg-[#3B2020] text-[#E8A0A0]"
-          : "bg-[#2A2618] text-[#CAC897]",
-      )}
-    >
-      {label}
-    </span>
-  );
-}
-
-/** DUE / SUBMITTED badges on Evaluations Due. */
+/** DUE / SUBMITTED badges on the evaluation rows. */
 function EvalBadge({ status }: { status: string }) {
   const s = status.toUpperCase();
   const submitted = s === "SUBMITTED";
@@ -132,31 +114,66 @@ function EvalBadge({ status }: { status: string }) {
   );
 }
 
-function WidgetCard({
+type CardRow = {
+  id: string;
+  title: string;
+  subtitle?: string | null;
+  detail?: string | null;
+  employeeId?: string | null;
+  right?: React.ReactNode;
+};
+
+/** A widget card that shows 10 rows a page, filtered by the page's search. */
+function PagedCard({
   title,
-  children,
+  rows,
+  search,
+  top,
   footer,
 }: {
   title: string;
-  children: React.ReactNode;
+  rows: CardRow[];
+  search: string;
+  top?: React.ReactNode;
   footer?: React.ReactNode;
 }) {
+  const [page, setPage] = React.useState(0);
+  const needle = search.trim().toLowerCase();
+  const shown = needle
+    ? rows.filter((r) => [r.title, r.subtitle, r.detail].some((v) => v?.toLowerCase().includes(needle)))
+    : rows;
+  const pages = Math.max(1, Math.ceil(shown.length / PAGE));
+  const current = Math.min(page, pages - 1);
   return (
     <section className="flex min-h-0 flex-col rounded-lg border-[0.5px] border-[#27272A] bg-panel">
       <div className="border-b-[0.5px] border-[#18181B] px-4 py-3">
-        <DashboardPanelTitle
-          icon="lightning"
-          title={title}
-          titleClassName="text-[13px] md:text-[13px]"
-        />
+        <DashboardPanelTitle icon="lightning" title={title} titleClassName="text-[13px] md:text-[13px]" />
       </div>
       <div className="flex-1 px-4 py-2">
-        {React.Children.count(children) === 0 ? (
-          <p className="py-3 font-sans text-[12px] uppercase text-[#71717B]">None on file</p>
+        {top}
+        {shown.length === 0 ? (
+          <p className="py-3 font-sans text-[12px] uppercase text-[#71717B]">
+            {needle && rows.length ? "Nothing matches the search" : "None on file"}
+          </p>
         ) : (
-          children
+          shown.slice(current * PAGE, current * PAGE + PAGE).map((row) => <WidgetRow key={row.id} {...row} />)
         )}
       </div>
+      {shown.length > PAGE ? (
+        <div className="flex items-center justify-between border-t-[0.5px] border-[#18181B] px-4 py-2 font-sans text-[12px] uppercase text-[#71717B]">
+          <span>
+            {current * PAGE + 1}–{Math.min(shown.length, current * PAGE + PAGE)} of {shown.length}
+          </span>
+          <span className="flex gap-2">
+            <button type="button" disabled={current === 0} onClick={() => setPage(current - 1)} className="px-2 disabled:opacity-40" aria-label="Previous page">
+              ‹
+            </button>
+            <button type="button" disabled={current >= pages - 1} onClick={() => setPage(current + 1)} className="px-2 disabled:opacity-40" aria-label="Next page">
+              ›
+            </button>
+          </span>
+        </div>
+      ) : null}
       {footer ? (
         <div className="border-t-[0.5px] border-[#18181B] px-4 py-3">{footer}</div>
       ) : null}
@@ -164,24 +181,27 @@ function WidgetCard({
   );
 }
 
-function WidgetRow({
-  title,
-  subtitle,
-  right,
-}: {
-  title: string;
-  subtitle?: string | null;
-  right?: React.ReactNode;
-}) {
+function WidgetRow({ title, subtitle, detail, employeeId, right }: CardRow) {
   return (
     <div className="flex items-center justify-between gap-3 border-b-[0.5px] border-[#27272A] py-3 last:border-b-0">
       <div className="min-w-0 flex-1">
         <p className="truncate font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
-          {title}
+          {employeeId ? (
+            <Link href={`/hr/employees/${employeeId}`} className="hover:underline">
+              {title}
+            </Link>
+          ) : (
+            title
+          )}
         </p>
         {subtitle ? (
           <p className="mt-0.5 truncate font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
             {subtitle}
+          </p>
+        ) : null}
+        {detail ? (
+          <p className="mt-0.5 line-clamp-2 font-sans text-[12px] tracking-[-0.01em] text-[#A1A1AA]" title={detail}>
+            {detail}
           </p>
         ) : null}
       </div>
@@ -193,6 +213,7 @@ function WidgetRow({
 export function SseProgrammePage() {
   const [dash, setDash] = React.useState<HrSseDashboard>(EMPTY);
   const [loading, setLoading] = React.useState(true);
+  const [loaded, setLoaded] = React.useState(false);
   const [reloadKey, setReloadKey] = React.useState(0);
   const [assignOpen, setAssignOpen] = React.useState(false);
   const [bbsOpen, setBbsOpen] = React.useState(false);
@@ -201,6 +222,7 @@ export function SseProgrammePage() {
   const [mentorId, setMentorId] = React.useState("");
   const [menteeId, setMenteeId] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const [search, setSearch] = useUrlSearch();
 
   useSetHeaderBreadcrumb("Employees & HR / SSE Programme");
 
@@ -210,7 +232,10 @@ export function SseProgrammePage() {
     void (async () => {
       try {
         const res = await hrApi.sseDashboard();
-        if (!cancelled) setDash(res.data);
+        if (!cancelled) {
+          setDash(res.data);
+          setLoaded(true);
+        }
       } catch (err) {
         toastApiError(err);
       } finally {
@@ -228,22 +253,24 @@ export function SseProgrammePage() {
     setNewOpen(true);
     void (async () => {
       try {
-        const e = await hrApi.listEmployees({ pageSize: 100 });
-        setEmployees(e.data.items);
+        setEmployees(await listAllEmployees());
       } catch (err) {
         toastApiError(err);
       }
     })();
   }, []);
 
-  // Pairings, evaluations and graduation status as one sheet for auditors.
+  // Every section as one sheet for auditors, with the forms' ratings and comments.
   const exportCompliance = React.useCallback(() => {
     const w = dash.widgets;
-    downloadCsv("sse-compliance.csv", ["Section", "Item", "Status"], [
-      ...w.pairings.map((r) => ["Pairing", r.label, r.status]),
-      ...w.evaluationsDue.rows.map((r) => ["Evaluation due", r.label, r.status]),
-      ...w.mentorScorecard.map((r) => ["Mentor scorecard", r.label, r.status]),
-      ...w.graduation.map((r) => ["Graduation", r.name, r.label]),
+    downloadCsv("sse-compliance.csv", ["Section", "Item", "Status", "Detail"], [
+      ...w.pairings.map((r) => ["Pairing", r.label, r.status, r.detail]),
+      ...w.evaluationsDue.rows.map((r) => ["Mentor rating of SSE", r.label, r.status, r.detail]),
+      ...w.mentorScorecard.map((r) => ["Mentor scorecard", r.label, r.status, r.detail]),
+      ...w.feedback.map((r) => ["SSE feedback about mentor", r.label, r.status, r.detail]),
+      ...w.onboarding.map((r) => ["Onboarding form", r.label, r.status, r.detail]),
+      ...w.graduation.map((r) => ["Graduation", r.name, r.label, ""]),
+      ...w.decisions.map((r) => ["Graduation decision", r.label, r.detail, ""]),
     ]);
   }, [dash]);
 
@@ -290,32 +317,39 @@ export function SseProgrammePage() {
     }
   }
 
-  if (loading && dash.widgets.pairings.length === 0) {
+  if (loading && !loaded) {
     return (
       <PageLoader />
     );
   }
 
   const { kpis, widgets } = dash;
+  const plain = (r: { id: string; label: string; status: string; detail?: string | null; employeeId?: string | null }) => ({
+    id: r.id,
+    title: r.label,
+    subtitle: r.status,
+    detail: r.detail,
+    employeeId: r.employeeId,
+  });
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={3}>
           <DashboardStatCell
-            title="Active Pairings"
+            title="Pairs on File"
             value={String(kpis.activePairings)}
             meta={kpis.pairingsLabel}
             icon="document"
           />
           <DashboardStatCell
-            title="Evaluations This Week"
+            title="Forms This Week"
             value={kpis.evaluationsThisWeek}
             meta={kpis.missingLabel}
             icon="time"
           />
           <DashboardStatCell
-            title="SSE Evaluations"
+            title="Rating Forms"
             value={String(kpis.sseEvaluations)}
             meta={kpis.cycleLabel}
             icon="document"
@@ -323,62 +357,47 @@ export function SseProgrammePage() {
         </DashboardStatRow>
       </DashboardStatGrid>
 
+      <div className="sm:max-w-md">
+        <DashboardSearchInput
+          placeholder="Search name, date or comment"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </div>
+
       <div className="grid items-start gap-4 lg:grid-cols-2">
-        {/* Left column — matches Figma order */}
         <div className="flex min-w-0 flex-col gap-4">
-          <WidgetCard title="SSE / Mentor Pairings">
-            {widgets.pairings.map((row) => (
-              <WidgetRow
-                key={row.id}
-                title={row.label}
-                subtitle={row.status}
-                right={
-                  <ActionChip
-                    label={row.action}
-                    tone={row.action === "RENEW" ? "renew" : "plan"}
-                  />
-                }
-              />
-            ))}
-          </WidgetCard>
-
-          <WidgetCard title="Mentor Scorecard">
-            {widgets.mentorScorecard.map((row) => (
-              <WidgetRow
-                key={row.id}
-                title={row.label}
-                subtitle={row.status}
-                right={
-                  <ActionChip
-                    label={row.action}
-                    tone={row.action === "RENEW" ? "renew" : "plan"}
-                  />
-                }
-              />
-            ))}
-          </WidgetCard>
-
-          <WidgetCard title="Supervisor Graduation Decision">
-            {widgets.decisions.map((row) => (
-              <WidgetRow
-                key={row.id}
-                title={row.label}
-                subtitle={row.detail}
-                right={
-                  <ActionChip
-                    label={row.action}
-                    tone={row.action === "RENEW" ? "renew" : "plan"}
-                  />
-                }
-              />
-            ))}
-          </WidgetCard>
+          <PagedCard title="SSE / Mentor Pairings" search={search} rows={widgets.pairings.map(plain)} />
+          <PagedCard title="Mentor Scorecard" search={search} rows={widgets.mentorScorecard.map(plain)} />
+          <PagedCard
+            title="Supervisor Graduation Decision"
+            search={search}
+            rows={widgets.decisions.map((r) => ({ id: r.id, title: r.label, subtitle: r.detail }))}
+          />
+          <PagedCard title="SSE Onboarding Forms" search={search} rows={widgets.onboarding.map(plain)} />
         </div>
 
-        {/* Right column */}
         <div className="flex min-w-0 flex-col gap-4">
-          <WidgetCard
-            title="Evaluations Due"
+          <PagedCard
+            title="Mentor Ratings of SSEs"
+            search={search}
+            rows={widgets.evaluationsDue.rows.map((r) => ({
+              id: r.id,
+              title: r.label,
+              subtitle: r.detail,
+              employeeId: r.employeeId,
+              right: <EvalBadge status={r.status} />,
+            }))}
+            top={
+              <div className="border-b-[0.5px] border-[#27272A] py-3">
+                <p className="font-sans text-[22px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[24px]">
+                  {widgets.evaluationsDue.completed} / {widgets.evaluationsDue.total}
+                </p>
+                <p className="mt-1.5 font-sans text-[12px] uppercase text-[#71717B]">
+                  {widgets.evaluationsDue.summaryLabel}
+                </p>
+              </div>
+            }
             footer={
               <DashboardToolbarButton
                 leftIcon={<GlobeIcon />}
@@ -388,59 +407,13 @@ export function SseProgrammePage() {
                 Export Compliance
               </DashboardToolbarButton>
             }
-          >
-            <div className="border-b-[0.5px] border-[#27272A] py-3">
-              <p className="font-sans text-[22px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[24px]">
-                {widgets.evaluationsDue.completed} /{" "}
-                {widgets.evaluationsDue.total}
-              </p>
-              <p className="mt-1.5 font-sans text-[12px] uppercase text-[#71717B]">
-                {widgets.evaluationsDue.summaryLabel}
-              </p>
-            </div>
-            <p className="pt-3 pb-1 font-sans text-[12px] uppercase text-[#71717B]">
-              {widgets.evaluationsDue.pendingLabel}
-            </p>
-            {widgets.evaluationsDue.rows.map((row) => (
-              <WidgetRow
-                key={row.id}
-                title={row.label}
-                right={<EvalBadge status={row.status} />}
-              />
-            ))}
-          </WidgetCard>
-
-          <WidgetCard title="Graduation Status">
-            {widgets.graduation.map((row) => (
-              <WidgetRow
-                key={row.id}
-                title={row.name}
-                subtitle={row.label}
-                right={
-                  <ActionChip
-                    label={row.action}
-                    tone={row.action === "RENEW" ? "renew" : "plan"}
-                  />
-                }
-              />
-            ))}
-          </WidgetCard>
-
-          <WidgetCard title="SSE Feedback About Mentor">
-            {widgets.feedback.map((row) => (
-              <WidgetRow
-                key={row.id}
-                title={row.label}
-                subtitle={row.status}
-                right={
-                  <ActionChip
-                    label={row.action}
-                    tone={row.action === "RENEW" ? "renew" : "plan"}
-                  />
-                }
-              />
-            ))}
-          </WidgetCard>
+          />
+          <PagedCard
+            title="Graduation Status"
+            search={search}
+            rows={widgets.graduation.map((r) => ({ id: r.id, title: r.name, subtitle: r.label, employeeId: r.employeeId }))}
+          />
+          <PagedCard title="SSE Feedback About Mentor" search={search} rows={widgets.feedback.map(plain)} />
         </div>
       </div>
 
@@ -508,6 +481,7 @@ export function SseProgrammePage() {
           setAssignOpen(false);
           setReloadKey((k) => k + 1);
         }}
+        defaultReason="SSE"
       />
       <AssignTrainingModal
         open={bbsOpen}
@@ -517,6 +491,7 @@ export function SseProgrammePage() {
           setReloadKey((k) => k + 1);
         }}
         defaultReason="BBS_RETRAIN"
+        title="BBS Retrain"
       />
     </div>
   );

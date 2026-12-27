@@ -13,10 +13,18 @@ import {
   TimeOffType,
 } from '@prisma/client';
 import { parsePage, paginate } from '../../common/utils/pagination.util';
+import { YARD_TZ, yardTodayYmd } from '../../common/utils/yard-time.util';
+import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PayrollReviewQueryDto } from './dto/payroll-review.dto';
-import { cycleChecks } from './cycle-checks';
+import { MASKED, actorName, auditPay, cycleChecks } from './cycle-checks';
 import { NOT_STAFF } from '../employees/staff';
+import { payRatesByCode } from '../employees/restricted.service';
+import {
+  currentCycle,
+  cycleStatus,
+  ensureCycles,
+} from '../pay-cycle/cycle-calendar';
 
 function dec(n: Prisma.Decimal | number | null | undefined, fallback = 0) {
   if (n == null) return fallback;
@@ -38,7 +46,22 @@ function moneyLabel(n: number) {
   })}`;
 }
 
-function shortName(first: string, last: string, display?: string | null) {
+/** Masked unless revealed; "—" when the amount is not known. */
+function payLabel(n: number | null, reveal: boolean) {
+  if (n == null) return '—';
+  return reveal ? moneyLabel(n) : MASKED;
+}
+
+const isReveal = (v?: string) => v === '1' || v === 'true';
+
+/** "F. LAST". Payroll display names are "LAST, FIRST"; others are "First Last". */
+export function shortName(
+  first: string,
+  last: string,
+  display?: string | null,
+) {
+  const comma = display?.trim().match(/^([^,]+),\s*(.+)$/);
+  if (comma) return `${comma[2].trim()[0]}. ${comma[1].trim()}`.toUpperCase();
   if (display?.trim()) {
     const parts = display.trim().split(/\s+/);
     if (parts.length >= 2) {
@@ -52,15 +75,52 @@ function shortName(first: string, last: string, display?: string | null) {
   return `${f[0]}. ${l}`.toUpperCase();
 }
 
+/** "last first" for sorting by surname. */
+function sortName(first: string, last: string, display?: string | null) {
+  const comma = display?.trim().match(/^([^,]+),\s*(.+)$/);
+  if (comma) return `${comma[1]} ${comma[2]}`.trim().toLowerCase();
+  return `${last} ${first}`.trim().toLowerCase();
+}
+
+/** One CSV cell: quoted when it holds a comma, quote or line break. */
+export function csvCell(value: string | number | null | undefined) {
+  const text = value == null ? '' : String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/** "DEC 27, 2026 · 8:30 PM CT" in yard time. */
+function ctStamp(d: Date) {
+  return `${d
+    .toLocaleString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+      timeZone: YARD_TZ,
+    })
+    .toUpperCase()
+    .replace(/, (\d+:)/, ' · $1')} CT`;
+}
+
+function dayLabel(d: Date, year = true) {
+  return d
+    .toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      ...(year ? { year: 'numeric' as const } : {}),
+      timeZone: 'UTC',
+    })
+    .toUpperCase();
+}
+
+const isLocked = (c: { status: PayCycleStatus; closedAt: Date | null }) =>
+  c.status === PayCycleStatus.CLOSED || Boolean(c.closedAt);
+
 type ExceptionTone = 'warn' | 'danger' | 'info';
 
-type ExceptionKind =
-  | 'clock-out'
-  | 'edit'
-  | 'gps'
-  | 'docs'
-  | 'form'
-  | 'locked';
+type ExceptionKind = 'clock-out' | 'edit' | 'gps' | 'docs' | 'form' | 'locked';
 
 type ExceptionChip = {
   id: string;
@@ -83,16 +143,28 @@ type PayrollRow = {
   holidayHours: number;
   sickHours: number;
   vacationHours: number;
+  otherHours: number;
   totalHours: number;
-  gross: number;
-  payRate: number;
+  /** Null when not known: no pay rate on file, or the pay checks' amounts could not be read. Never made up. */
+  gross: number | null;
+  payRate: number | null;
+  sortName: string;
+  search: string;
   exceptions: ExceptionChip[];
   status: PayrollStatus;
   missingDocs: number;
   adpEmployeeId?: string | null;
   reviewerName?: string;
-  /** Actual pay from the cycle's pay checks (set only when the cycle has no time entries). */
-  pay?: { rt: number; ot: number; leave: number };
+  /** Actual pay from the cycle's pay checks; `known` is false when their amounts could not be read. */
+  pay?: {
+    rt: number;
+    ot: number;
+    leave: number;
+    other: number;
+    known: boolean;
+  };
+  /** True when the hours are the pay checks' (the cycle has no timesheet rows). */
+  hoursFromChecks?: boolean;
   /** Hours before per-row rounding, so cycle totals match the dashboard (which sums unrounded hours). */
   raw?: { rt: number; ot: number; leave: number };
 };
@@ -101,6 +173,7 @@ type PayrollRow = {
 export class PayrollReviewService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /** The asked cycle, else the one holding today (yard day). */
   private async resolveCycle(cycleId?: string) {
     if (cycleId) {
       const row = await this.prisma.payCycle.findUnique({
@@ -109,18 +182,35 @@ export class PayrollReviewService {
       if (!row) throw new NotFoundException('Pay cycle not found');
       return row;
     }
+    const row = await currentCycle(this.prisma);
+    if (!row) throw new NotFoundException('No pay cycles configured');
+    return row;
+  }
 
-    const open = await this.prisma.payCycle.findFirst({
-      where: { status: PayCycleStatus.OPEN, closedAt: null },
+  /** Every pay cycle, newest first, for the cycle picker. */
+  async cycles() {
+    await ensureCycles(this.prisma);
+    const rows = await this.prisma.payCycle.findMany({
       orderBy: { startDate: 'desc' },
+      select: {
+        id: true,
+        code: true,
+        startDate: true,
+        endDate: true,
+        status: true,
+        closedAt: true,
+      },
     });
-    if (open) return open;
-
-    const latest = await this.prisma.payCycle.findFirst({
-      orderBy: { startDate: 'desc' },
-    });
-    if (!latest) throw new NotFoundException('No pay cycles configured');
-    return latest;
+    const today = yardTodayYmd();
+    return {
+      data: rows.map((c) => ({
+        id: c.id,
+        code: c.code,
+        dateRange: `${dayLabel(c.startDate)} – ${dayLabel(c.endDate)}`,
+        status: cycleStatus(c, today),
+        locked: isLocked(c),
+      })),
+    };
   }
 
   private async buildRows(cycle: {
@@ -158,6 +248,7 @@ export class PayrollReviewService {
       this.prisma.timeEntry.findMany({
         where: {
           archivedAt: null,
+          duplicateOfId: null,
           workDate: { gte: cycle.startDate, lte: cycle.endDate },
           status: {
             in: [
@@ -218,6 +309,8 @@ export class PayrollReviewService {
     ]);
 
     const byEmp = new Map<string, PayrollRow>();
+    // Rates live encrypted; the plain column is only read until the v8 step has moved it.
+    const rates = await payRatesByCode(this.prisma, employees.map((e) => e.code));
 
     for (const emp of employees) {
       const reviewer = emp.supervisor
@@ -237,9 +330,20 @@ export class PayrollReviewService {
         holidayHours: 0,
         sickHours: 0,
         vacationHours: 0,
+        otherHours: 0,
         totalHours: 0,
-        gross: 0,
-        payRate: dec(emp.payRate, 35),
+        gross: null,
+        // No rate on file means no gross from hours; never a made-up rate.
+        payRate: rates.get(emp.code) ?? (emp.payRate == null ? null : Number(emp.payRate)),
+        sortName: sortName(emp.firstName, emp.lastName, emp.displayName),
+        search: [
+          emp.firstName,
+          emp.lastName,
+          `${emp.firstName} ${emp.lastName}`,
+          emp.displayName ?? '',
+        ]
+          .join(' | ')
+          .toLowerCase(),
         exceptions: [],
         status: 'READY',
         missingDocs: 0,
@@ -261,10 +365,7 @@ export class PayrollReviewService {
     const gpsFirst = new Map<string, string>();
     const gpsCount = new Map<string, number>();
     const docsMissing = new Map<string, number>();
-    const formFirst = new Map<
-      string,
-      { entryId: string; formName: string }
-    >();
+    const formFirst = new Map<string, { entryId: string; formName: string }>();
     const lockedFirst = new Map<string, string>();
 
     for (const e of entries) {
@@ -300,17 +401,11 @@ export class PayrollReviewService {
         }
       }
       if (e.gpsFlagged) {
-        gpsCount.set(
-          e.employeeId,
-          (gpsCount.get(e.employeeId) ?? 0) + 1,
-        );
+        gpsCount.set(e.employeeId, (gpsCount.get(e.employeeId) ?? 0) + 1);
         if (!gpsFirst.has(e.employeeId)) gpsFirst.set(e.employeeId, e.id);
       }
       if (e.missingDocs || (e.docsRequired ?? 0) > (e.docsSubmitted ?? 0)) {
-        const gap = Math.max(
-          0,
-          (e.docsRequired ?? 0) - (e.docsSubmitted ?? 0),
-        );
+        const gap = Math.max(0, (e.docsRequired ?? 0) - (e.docsSubmitted ?? 0));
         const add = gap > 0 ? gap : e.missingDocs ? 1 : 0;
         if (add > 0) {
           docsMissing.set(
@@ -333,10 +428,19 @@ export class PayrollReviewService {
       }
     }
 
+    const DAY = 86400000;
     for (const to of timeOff) {
       const row = byEmp.get(to.employeeId);
       if (!row) continue;
-      const hrs = dec(to.hoursRequested, 8);
+      // Only the part of the request inside this cycle.
+      const days = (a: Date, b: Date) =>
+        Math.round((b.getTime() - a.getTime()) / DAY) + 1;
+      const from =
+        to.startDate > cycle.startDate ? to.startDate : cycle.startDate;
+      const until = to.endDate < cycle.endDate ? to.endDate : cycle.endDate;
+      const hrs =
+        (dec(to.hoursRequested) * Math.max(0, days(from, until))) /
+        Math.max(1, days(to.startDate, to.endDate));
       if (to.type === TimeOffType.HOLIDAY) row.holidayHours += hrs;
       else if (to.type === TimeOffType.SICK) row.sickHours += hrs;
       else if (
@@ -347,25 +451,30 @@ export class PayrollReviewService {
       }
     }
 
-    // No timesheet rows in this cycle (imported timesheets can end before it): use the pay checks issued for it.
-    if (!entries.length) {
-      const idByName = new Map(
-        employees
-          .filter((e) => e.code.startsWith('PAY-') && e.displayName)
-          .map((e) => [e.displayName!.trim(), e.id]),
-      );
-      for (const c of await cycleChecks(this.prisma, cycle.code)) {
-        const row = byEmp.get(idByName.get(c.employeeName.trim()) ?? '');
-        if (!row) continue;
+    // The pay checks the client issued for this cycle are what was paid: gross comes from them. Their hours are used
+    // when the cycle has no timesheet rows (imported timesheets can end before it).
+    const idByName = new Map(
+      employees
+        .filter((e) => e.code.startsWith('PAY-') && e.displayName)
+        .map((e) => [e.displayName!.trim(), e.id]),
+    );
+    for (const c of await cycleChecks(this.prisma, cycle.code)) {
+      const row = byEmp.get(idByName.get(c.employeeName.trim()) ?? '');
+      if (!row) continue;
+      if (!entries.length) {
+        row.hoursFromChecks = true;
         row.rtHours += c.regularHours;
         row.otHours += c.overtimeHours;
         row.vacationHours += c.ptoHours;
-        row.pay = {
-          rt: (row.pay?.rt ?? 0) + c.regularPay,
-          ot: (row.pay?.ot ?? 0) + c.overtimePay,
-          leave: (row.pay?.leave ?? 0) + c.ptoPay,
-        };
+        row.otherHours += c.otherHours;
       }
+      row.pay = {
+        rt: (row.pay?.rt ?? 0) + c.regularPay,
+        ot: (row.pay?.ot ?? 0) + c.overtimePay,
+        leave: (row.pay?.leave ?? 0) + c.ptoPay,
+        other: (row.pay?.other ?? 0) + c.otherPay,
+        known: (row.pay?.known ?? true) && c.hasPay,
+      };
     }
 
     const rows: PayrollRow[] = [];
@@ -373,32 +482,30 @@ export class PayrollReviewService {
       row.raw = {
         rt: row.rtHours,
         ot: row.otHours,
-        leave: row.holidayHours + row.sickHours + row.vacationHours,
+        leave:
+          row.holidayHours + row.sickHours + row.vacationHours + row.otherHours,
       };
       row.rtHours = Math.round(row.rtHours * 10) / 10;
       row.otHours = Math.round(row.otHours * 10) / 10;
       row.holidayHours = Math.round(row.holidayHours * 10) / 10;
       row.sickHours = Math.round(row.sickHours * 10) / 10;
       row.vacationHours = Math.round(row.vacationHours * 10) / 10;
+      row.otherHours = Math.round(row.otherHours * 10) / 10;
       row.totalHours =
         Math.round(
           (row.rtHours +
             row.otHours +
             row.holidayHours +
             row.sickHours +
-            row.vacationHours) *
+            row.vacationHours +
+            row.otherHours) *
             10,
         ) / 10;
 
-      const leave =
-        row.holidayHours + row.sickHours + row.vacationHours;
-      row.gross = money(
-        row.pay
-          ? row.pay.rt + row.pay.ot + row.pay.leave
-          : row.rtHours * row.payRate +
-              row.otHours * row.payRate * otMultiplier +
-              leave * row.payRate,
-      );
+      const split = this.paySplit(row, otMultiplier);
+      row.gross = split
+        ? money(split.rt + split.ot + split.leave + split.other)
+        : null;
 
       const exceptions: ExceptionChip[] = [];
       const edits = editCount.get(row.employeeId) ?? 0;
@@ -479,7 +586,27 @@ export class PayrollReviewService {
     return rows;
   }
 
-  private mapRow(row: PayrollRow) {
+  /** RT / OT / leave / other pay of a row: from its pay checks, else hours × its pay rate; null when not known. */
+  private paySplit(row: PayrollRow, otMultiplier: number) {
+    if (row.pay) return row.pay.known ? row.pay : null;
+    if (row.payRate == null) return null;
+    const leave = row.holidayHours + row.sickHours + row.vacationHours;
+    return {
+      rt: row.rtHours * row.payRate,
+      ot: row.otHours * row.payRate * otMultiplier,
+      leave: leave * row.payRate,
+      other: 0,
+    };
+  }
+
+  private async otMultiplier() {
+    const settings = await this.prisma.payCycleSettings.findUnique({
+      where: { id: 'default' },
+    });
+    return dec(settings?.otMultiplier, 1.5);
+  }
+
+  private mapRow(row: PayrollRow, reveal: boolean) {
     return {
       id: row.id,
       employeeId: row.employeeId,
@@ -490,71 +617,90 @@ export class PayrollReviewService {
       holidayHours: row.holidayHours,
       sickHours: row.sickHours,
       vacationHours: row.vacationHours,
+      otherHours: row.otherHours,
       totalHours: row.totalHours,
-      gross: row.gross,
+      gross: reveal ? row.gross : null,
+      grossLabel: payLabel(row.gross, reveal),
       exceptions: row.exceptions,
       status: row.status,
     };
   }
 
-  async kpi(cycleId?: string) {
+  async kpi(cycleId?: string, reveal = false) {
     const cycle = await this.resolveCycle(cycleId);
     const rows = await this.buildRows(cycle);
+    const otMultiplier = await this.otMultiplier();
 
     let rt = 0;
     let ot = 0;
     let leave = 0;
-    let rtPay = 0;
-    let otPay = 0;
-    let leavePay = 0;
     let exceptions = 0;
     let missingDocs = 0;
-
-    const settings = await this.prisma.payCycleSettings.findUnique({
-      where: { id: 'default' },
-    });
-    const otMultiplier = dec(settings?.otMultiplier, 1.5);
+    const pay = { rt: 0, ot: 0, leave: 0, other: 0 };
+    let unknownPay = 0;
 
     for (const r of rows) {
-      const leaveHrs = r.holidayHours + r.sickHours + r.vacationHours;
+      const leaveHrs =
+        r.holidayHours + r.sickHours + r.vacationHours + r.otherHours;
       rt += r.raw?.rt ?? r.rtHours;
       ot += r.raw?.ot ?? r.otHours;
       leave += r.raw?.leave ?? leaveHrs;
-      rtPay += r.pay ? r.pay.rt : r.rtHours * r.payRate;
-      otPay += r.pay ? r.pay.ot : r.otHours * r.payRate * otMultiplier;
-      leavePay += r.pay ? r.pay.leave : leaveHrs * r.payRate;
+      const split = this.paySplit(r, otMultiplier);
+      if (split) {
+        pay.rt += split.rt;
+        pay.ot += split.ot;
+        pay.leave += split.leave + split.other;
+      } else unknownPay += 1;
       if (r.exceptions.length > 0) exceptions += 1;
       missingDocs += r.missingDocs;
     }
 
-    const gross = money(rtPay + otPay + leavePay);
+    const anyPay = rows.length > unknownPay;
+    const label = (n: number) => payLabel(anyPay ? money(n) : null, reveal);
     const totalHours = Math.round((rt + ot + leave) * 10) / 10;
+    const hasChecks = rows.some((r) => r.pay);
 
     return {
       data: {
         cycleId: cycle.id,
         cycleCode: cycle.code,
         cycleLabel: cycle.label,
-        dateRange: `${cycle.startDate.toISOString().slice(0, 10)} – ${cycle.endDate.toISOString().slice(0, 10)}`,
+        dateRange: `${dayLabel(cycle.startDate)} – ${dayLabel(cycle.endDate)}`,
+        cycleStatus: cycleStatus(cycle),
+        locked: isLocked(cycle),
         payrollApprovedAt: cycle.payrollApprovedAt?.toISOString() ?? null,
-        banner: rows.some((r) => r.pay)
-          ? `No timesheet rows for cycle ${cycle.code}: totals are the pay checks from the payroll export (recent exports do not split RT / OT, so all hours show as RT).`
-          : 'Payroll totals come from approved billable time entries. Non-billable time (breaks, travel, standby) is excluded from RT / OT.',
+        payrollApprovedLabel: cycle.payrollApprovedAt
+          ? ctStamp(cycle.payrollApprovedAt)
+          : null,
+        payrollExportedLabel: cycle.payrollReportAt
+          ? ctStamp(cycle.payrollReportAt)
+          : null,
+        payRevealed: reveal,
+        banner: !rows.length
+          ? `No time entries or pay checks for cycle ${cycle.code} yet.`
+          : rows.some((r) => r.hoursFromChecks)
+            ? `No timesheet rows for cycle ${cycle.code}: hours and gross are the pay checks from the client's payroll export (recent exports do not split RT / OT, so all hours show as RT).`
+            : hasChecks
+              ? "Hours come from approved billable time entries (breaks, travel and standby are excluded from RT / OT). Gross is the pay checks from the client's payroll export."
+              : 'Hours come from approved billable time entries (breaks, travel and standby are excluded from RT / OT). Gross is hours × the pay rate on file; people with no rate show "—".',
         regularTimeTotal: hoursLabel(Math.round(rt * 10) / 10),
-        regularTimeMeta: moneyLabel(money(rtPay)),
+        regularTimeMeta: label(pay.rt),
         overTimeTotal: hoursLabel(Math.round(ot * 10) / 10),
-        overTimeMeta: moneyLabel(money(otPay)),
+        overTimeMeta: label(pay.ot),
         leaveTotal: hoursLabel(Math.round(leave * 10) / 10),
-        leaveMeta: moneyLabel(money(leavePay)),
-        totalGross: moneyLabel(gross),
-        totalGrossMeta: hoursLabel(totalHours),
+        leaveMeta: label(pay.leave),
+        totalGross: label(pay.rt + pay.ot + pay.leave),
+        totalGrossMeta: unknownPay
+          ? `${hoursLabel(totalHours)} · ${unknownPay} WITHOUT PAY`
+          : hoursLabel(totalHours),
         exceptions,
         exceptionsMeta: `${missingDocs} Missing Docs`,
       },
     };
   }
 
-  async list(query: PayrollReviewQueryDto) {
+  /** The cycle's rows after search and filters, sorted (ties by surname). */
+  private async filtered(query: PayrollReviewQueryDto) {
     const cycle = await this.resolveCycle(query.cycleId);
     let rows = await this.buildRows(cycle);
 
@@ -563,6 +709,7 @@ export class PayrollReviewService {
       rows = rows.filter(
         (r) =>
           r.name.toLowerCase().includes(q) ||
+          r.search.includes(q) ||
           r.code.toLowerCase().includes(q),
       );
     }
@@ -579,31 +726,36 @@ export class PayrollReviewService {
 
     const sort = query.sort ?? 'name';
     const dir = query.direction === 'desc' ? -1 : 1;
+    const value = (r: PayrollRow) =>
+      sort === 'gross'
+        ? (r.gross ?? -1)
+        : sort === 'total'
+          ? r.totalHours
+          : sort === 'status'
+            ? r.status
+            : sort === 'rt'
+              ? r.rtHours
+              : r.sortName;
     rows.sort((a, b) => {
-      const av =
-        sort === 'gross'
-          ? a.gross
-          : sort === 'total'
-            ? a.totalHours
-            : sort === 'status'
-              ? a.status
-              : sort === 'rt'
-                ? a.rtHours
-                : a.name;
-      const bv =
-        sort === 'gross'
-          ? b.gross
-          : sort === 'total'
-            ? b.totalHours
-            : sort === 'status'
-              ? b.status
-              : sort === 'rt'
-                ? b.rtHours
-                : b.name;
+      const av = value(a);
+      const bv = value(b);
       if (av < bv) return -1 * dir;
       if (av > bv) return 1 * dir;
-      return 0;
+      return a.sortName.localeCompare(b.sortName);
     });
+    return { cycle, rows };
+  }
+
+  async list(query: PayrollReviewQueryDto, actor?: AuthUser) {
+    const reveal = isReveal(query.reveal);
+    const { cycle, rows } = await this.filtered(query);
+    if (reveal && actor)
+      await auditPay(
+        this.prisma,
+        actor,
+        'PAY AMOUNTS REVEALED',
+        `PAYROLL REVIEW ${cycle.code}`,
+      );
 
     const { page, pageSize, skip, take } = parsePage(
       query.page,
@@ -614,7 +766,7 @@ export class PayrollReviewService {
 
     return {
       data: paginate(
-        slice.map((r) => this.mapRow(r)),
+        slice.map((r) => this.mapRow(r, reveal)),
         total,
         page,
         pageSize,
@@ -628,6 +780,14 @@ export class PayrollReviewService {
 
   async approve(cycleId?: string) {
     const cycle = await this.resolveCycle(cycleId);
+    if (isLocked(cycle))
+      throw new BadRequestException(
+        `Cycle ${cycle.code} is closed; its payroll can no longer be approved`,
+      );
+    if (cycle.payrollApprovedAt)
+      throw new BadRequestException(
+        `Payroll for ${cycle.code} is already approved`,
+      );
     const rows = await this.buildRows(cycle);
     const blocked = rows.filter((r) => r.status === 'BLOCK');
     if (blocked.length > 0) {
@@ -650,14 +810,7 @@ export class PayrollReviewService {
     };
   }
 
-  async generateReport(cycleId?: string) {
-    const cycle = await this.resolveCycle(cycleId);
-    const rows = await this.buildRows(cycle);
-    await this.prisma.payCycle.update({
-      where: { id: cycle.id },
-      data: { payrollReportAt: new Date() },
-    });
-
+  private reviewCsv(rows: PayrollRow[]) {
     const header = [
       'Employee',
       'Code',
@@ -666,33 +819,48 @@ export class PayrollReviewService {
       'Holiday',
       'Sick',
       'Vacation',
+      'Other',
       'Total',
       'Gross',
       'Status',
       'Exceptions',
     ];
-    const lines = [
+    return [
       header.join(','),
       ...rows.map((r) =>
         [
-          `"${r.name}"`,
+          r.name,
           r.code,
           r.rtHours.toFixed(1),
           r.otHours.toFixed(1),
           r.holidayHours.toFixed(1),
           r.sickHours.toFixed(1),
           r.vacationHours.toFixed(1),
+          r.otherHours.toFixed(1),
           r.totalHours.toFixed(1),
-          r.gross.toFixed(2),
+          r.gross == null ? '' : r.gross.toFixed(2),
           r.status,
-          `"${r.exceptions.map((e) => e.label).join('; ')}"`,
-        ].join(','),
+          r.exceptions.map((e) => e.label).join('; '),
+        ]
+          .map(csvCell)
+          .join(','),
       ),
-    ];
+    ].join('\n');
+  }
 
+  /** The payroll report file. A GET: it writes nothing. */
+  async generateReport(cycleId: string | undefined, actor: AuthUser) {
+    const cycle = await this.resolveCycle(cycleId);
+    const rows = await this.buildRows(cycle);
+    await auditPay(
+      this.prisma,
+      actor,
+      'PAY AMOUNTS EXPORTED',
+      `PAYROLL REPORT ${cycle.code}`,
+    );
     return {
       data: {
-        csv: lines.join('\n'),
+        csv: this.reviewCsv(rows),
         filename: `payroll-review-${cycle.code}.csv`,
         cycleId: cycle.id,
         cycleCode: cycle.code,
@@ -700,45 +868,19 @@ export class PayrollReviewService {
     };
   }
 
-  async exportCsv(query: PayrollReviewQueryDto) {
-    const res = await this.list({ ...query, page: 1, pageSize: 200 });
-    const cycleCode =
-      (res.meta?.cycleCode as string | undefined) ?? 'cycle';
-    const header = [
-      'Employee',
-      'Code',
-      'RT',
-      'OT',
-      'Holiday',
-      'Sick',
-      'Vacation',
-      'Total',
-      'Gross',
-      'Status',
-      'Exceptions',
-    ];
-    const lines = [
-      header.join(','),
-      ...res.data.items.map((r) =>
-        [
-          `"${r.name}"`,
-          r.code,
-          r.rtHours.toFixed(1),
-          r.otHours.toFixed(1),
-          r.holidayHours.toFixed(1),
-          r.sickHours.toFixed(1),
-          r.vacationHours.toFixed(1),
-          r.totalHours.toFixed(1),
-          r.gross.toFixed(2),
-          r.status,
-          `"${r.exceptions.map((e) => e.label).join('; ')}"`,
-        ].join(','),
-      ),
-    ];
+  /** Every row matching the list's search, filters and sort (not only the current page). */
+  async exportCsv(query: PayrollReviewQueryDto, actor: AuthUser) {
+    const { cycle, rows } = await this.filtered(query);
+    await auditPay(
+      this.prisma,
+      actor,
+      'PAY AMOUNTS EXPORTED',
+      `PAYROLL REVIEW ${cycle.code}`,
+    );
     return {
       data: {
-        csv: lines.join('\n'),
-        filename: `payroll-export-${cycleCode}.csv`,
+        csv: this.reviewCsv(rows),
+        filename: `payroll-export-${cycle.code}.csv`,
       },
     };
   }
@@ -746,7 +888,12 @@ export class PayrollReviewService {
   async resolveContext(kind: string, targetId: string) {
     if (!targetId) throw new BadRequestException('targetId is required');
 
-    if (kind === 'clock-out' || kind === 'gps' || kind === 'form' || kind === 'locked') {
+    if (
+      kind === 'clock-out' ||
+      kind === 'gps' ||
+      kind === 'form' ||
+      kind === 'locked'
+    ) {
       const entry = await this.prisma.timeEntry.findUnique({
         where: { id: targetId },
         include: {
@@ -800,12 +947,7 @@ export class PayrollReviewService {
           data: {
             kind,
             targetId,
-            metaLine: [
-              name,
-              'CLOCK-IN',
-              dateLabel,
-              entry.clockIn || '',
-            ]
+            metaLine: [name, 'CLOCK-IN', dateLabel, entry.clockIn || '']
               .filter(Boolean)
               .join(' · '),
             location: '',
@@ -863,7 +1005,7 @@ export class PayrollReviewService {
                 month: 'short',
                 day: 'numeric',
                 year: 'numeric',
-                timeZone: 'UTC',
+                timeZone: YARD_TZ,
               })
               .toUpperCase(),
             payrollExported: 'YES',
@@ -925,19 +1067,13 @@ export class PayrollReviewService {
       const entries = await this.prisma.timeEntry.findMany({
         where: {
           employeeId: targetId,
-          OR: [
-            { missingDocs: true },
-            { payrollBlockCount: { gt: 0 } },
-          ],
+          OR: [{ missingDocs: true }, { payrollBlockCount: { gt: 0 } }],
         },
         take: 5,
         orderBy: { workDate: 'desc' },
       });
       const required = entries.reduce((s, e) => s + (e.docsRequired || 0), 0);
-      const submitted = entries.reduce(
-        (s, e) => s + (e.docsSubmitted || 0),
-        0,
-      );
+      const submitted = entries.reduce((s, e) => s + (e.docsSubmitted || 0), 0);
       const missing = Math.max(0, required - submitted) || entries.length;
       const name = shortName(emp.firstName, emp.lastName, emp.displayName);
       const wo = entries[0]?.workOrderCode || '';
@@ -980,7 +1116,11 @@ export class PayrollReviewService {
       },
     });
     return {
-      data: { id: updated.id, clockOut: updated.clockOut, message: 'Clock-out saved' },
+      data: {
+        id: updated.id,
+        clockOut: updated.clockOut,
+        message: 'Clock-out saved',
+      },
     };
   }
 
@@ -1073,7 +1213,7 @@ export class PayrollReviewService {
     return { data: { message: 'GPS flag confirmed' } };
   }
 
-  async lockPreview(cycleId?: string) {
+  async lockPreview(cycleId?: string, reveal = false) {
     const cycle = await this.resolveCycle(cycleId);
     const rows = await this.buildRows(cycle);
     const missingCo = rows.filter((r) =>
@@ -1089,33 +1229,21 @@ export class PayrollReviewService {
         endDate: { gte: cycle.startDate },
       },
     });
-    const active = rows.length;
     const totalHours = rows.reduce(
       (s, r) => s + (r.raw ? r.raw.rt + r.raw.ot + r.raw.leave : r.totalHours),
       0,
     );
-    const gross = rows.reduce((s, r) => s + r.gross, 0);
+    const known = rows.filter((r) => r.gross != null);
+    const gross = known.reduce((s, r) => s + (r.gross ?? 0), 0);
     return {
       data: {
         cycleId: cycle.id,
         cycle: cycle.code,
-        dateRange: `${cycle.startDate
-          .toLocaleDateString('en-US', {
-            month: 'short',
-            day: 'numeric',
-            timeZone: 'UTC',
-          })
-          .toUpperCase()} – ${cycle.endDate
-          .toLocaleDateString('en-US', {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-            timeZone: 'UTC',
-          })
-          .toUpperCase()}`,
-        employees: `${active} ACTIVE`,
+        locked: isLocked(cycle),
+        dateRange: `${dayLabel(cycle.startDate, false)} – ${dayLabel(cycle.endDate)}`,
+        employees: `${rows.length} ON PAYROLL`,
         totalHours: hoursLabel(Math.round(totalHours * 10) / 10),
-        grossTotal: moneyLabel(money(gross)),
+        grossTotal: payLabel(known.length ? money(gross) : null, reveal),
         unresolved: [
           {
             id: 'clock-out',
@@ -1144,6 +1272,8 @@ export class PayrollReviewService {
 
   async lockCycle(cycleId?: string) {
     const cycle = await this.resolveCycle(cycleId);
+    if (isLocked(cycle))
+      throw new BadRequestException(`Cycle ${cycle.code} is already closed`);
     const updated = await this.prisma.payCycle.update({
       where: { id: cycle.id },
       data: {
@@ -1175,50 +1305,21 @@ export class PayrollReviewService {
     const settings = await this.prisma.payCycleSettings.findUnique({
       where: { id: 'default' },
     });
+    const lockedAt = cycle.lockAt || cycle.closedAt;
     return {
       data: {
         cycleId: cycle.id,
-        metaLine: `CYCLE ${cycle.code} · ${cycle.startDate
-          .toLocaleDateString('en-US', {
-            month: 'short',
-            day: 'numeric',
-            timeZone: 'UTC',
-          })
-          .toUpperCase()} – ${cycle.endDate
-          .toLocaleDateString('en-US', {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-            timeZone: 'UTC',
-          })
-          .toUpperCase()}`,
+        metaLine: `CYCLE ${cycle.code} · ${dayLabel(cycle.startDate, false)} – ${dayLabel(cycle.endDate)}`,
         lockedOn: '',
         lockedBy: '',
         payrollExported: '',
-        exportedBadge: cycle.payrollApprovedAt ? 'EXPORTED' : 'NOT EXPORTED',
+        exportedBadge: cycle.payrollReportAt ? 'EXPORTED' : 'NOT EXPORTED',
         entry: {
-          lockedOn: (cycle.lockAt || cycle.closedAt || cycle.updatedAt)
-            .toLocaleString('en-US', {
-              month: 'short',
-              day: 'numeric',
-              year: 'numeric',
-              hour: 'numeric',
-              minute: '2-digit',
-              hour12: true,
-              timeZone: 'UTC',
-            })
-            .toUpperCase()
-            .replace(',', ' ·'),
-          lockedBy: 'SYSTEM',
-          payrollExported: cycle.payrollApprovedAt
-            ? `YES — EXPORTED ${cycle.payrollApprovedAt
-                .toLocaleDateString('en-US', {
-                  month: 'short',
-                  day: 'numeric',
-                  year: 'numeric',
-                  timeZone: 'UTC',
-                })
-                .toUpperCase()}`
+          // Imported cycles arrive closed with no lock time; who locked is not recorded.
+          lockedOn: lockedAt ? ctStamp(lockedAt) : '—',
+          lockedBy: '—',
+          payrollExported: cycle.payrollReportAt
+            ? `YES — EXPORTED ${ctStamp(cycle.payrollReportAt)}`
             : 'NO',
         },
         auditItems: [
@@ -1238,7 +1339,7 @@ export class PayrollReviewService {
     if (!text) throw new BadRequestException('Reason is required');
     const cycle = await this.resolveCycle(cycleId);
     const settings = await this.ensureSettingsRow();
-    const stamp = new Date().toISOString();
+    const stamp = ctStamp(new Date());
     const line = `[UNLOCK REQUEST ${stamp}] ${cycle.code}: ${text}`;
     await this.prisma.payCycleSettings.update({
       where: { id: settings.id },
@@ -1262,7 +1363,7 @@ export class PayrollReviewService {
     });
   }
 
-  async offCycleKpi() {
+  async offCycleKpi(reveal = false) {
     const rows = await this.prisma.timeEditRequest.findMany({
       where: {
         OR: [{ lockedCycle: true }, { offCycleRunLabel: { not: null } }],
@@ -1276,13 +1377,22 @@ export class PayrollReviewService {
     const processed = rows.filter(
       (r) => r.status === TimeEditRequestStatus.APPROVED,
     );
+    const hasDollars = rows.some((r) => r.dollarDelta != null);
     const deltaHours = rows.reduce((s, r) => s + dec(r.deltaHours), 0);
     const deltaDollars = rows.reduce((s, r) => s + dec(r.dollarDelta), 0);
     const approvedBy =
       processed.find((r) => r.overrideByName)?.overrideByName || '—';
     // Off-cycle check runs the client already paid in ADP (supp_off_cycle_runs); amounts left out.
     const pastRuns = await this.prisma.$queryRaw<
-      Array<{ code: string; checkDate: string; periodStart: string; periodEnd: string; checks: number; hours: number; status: string }>
+      Array<{
+        code: string;
+        checkDate: string;
+        periodStart: string;
+        periodEnd: string;
+        checks: number;
+        hours: number;
+        status: string;
+      }>
     >`
       SELECT payload->>'code' code, payload->>'check_date' "checkDate", payload->>'pay_period_start' "periodStart",
              payload->>'pay_period_end' "periodEnd", (payload->>'checks')::int checks, (payload->>'hours')::float hours,
@@ -1297,12 +1407,20 @@ export class PayrollReviewService {
           deltaHours >= 0
             ? `+${deltaHours.toFixed(1)}H`
             : `${deltaHours.toFixed(1)}H`,
-        totalDeltaDollars:
-          deltaDollars >= 0
-            ? `+${moneyLabel(money(deltaDollars))}`
-            : `-${moneyLabel(money(Math.abs(deltaDollars)))}`,
+        totalDeltaDollars: !hasDollars
+          ? '—'
+          : !reveal
+            ? MASKED
+            : deltaDollars >= 0
+              ? `+${moneyLabel(money(deltaDollars))}`
+              : `-${moneyLabel(money(Math.abs(deltaDollars)))}`,
         approvedBy: approvedBy === '—' ? '—' : approvedBy.toUpperCase(),
-        runStatus: pending.length > 0 ? 'PENDING' : 'PROCESSED',
+        runStatus:
+          pending.length > 0
+            ? 'PENDING'
+            : processed.length > 0
+              ? 'PROCESSED'
+              : 'NOTHING TO PROCESS',
         pendingCount: pending.length,
         processedCount: processed.length,
       },
@@ -1325,11 +1443,9 @@ export class PayrollReviewService {
             { cycleLabel: { contains: q, mode: 'insensitive' } },
             { technicianReason: { contains: q, mode: 'insensitive' } },
             { employee: { code: { contains: q, mode: 'insensitive' } } },
-            {
-              employee: {
-                lastName: { contains: q, mode: 'insensitive' },
-              },
-            },
+            { employee: { lastName: { contains: q, mode: 'insensitive' } } },
+            { employee: { firstName: { contains: q, mode: 'insensitive' } } },
+            { employee: { displayName: { contains: q, mode: 'insensitive' } } },
           ],
         },
       ];
@@ -1383,8 +1499,11 @@ export class PayrollReviewService {
           updated: `${r.requestedClockIn ?? '—'} → ${r.requestedClockOut ?? '—'}`,
           delta: r.deltaLabel || `${dec(r.deltaHours).toFixed(1)}H`,
           dollarImpact:
-            r.dollarDeltaLabel ||
-            (r.dollarDelta != null ? moneyLabel(dec(r.dollarDelta)) : '—'),
+            r.dollarDelta == null && !r.dollarDeltaLabel
+              ? '—'
+              : !isReveal(query.reveal)
+                ? MASKED
+                : r.dollarDeltaLabel || moneyLabel(dec(r.dollarDelta)),
           status:
             r.status === TimeEditRequestStatus.APPROVED
               ? 'PROCESSED'
@@ -1397,7 +1516,7 @@ export class PayrollReviewService {
     };
   }
 
-  async processOffCycleRun() {
+  async processOffCycleRun(actor: AuthUser) {
     const pending = await this.prisma.timeEditRequest.findMany({
       where: {
         OR: [{ lockedCycle: true }, { offCycleRunLabel: { not: null } }],
@@ -1409,7 +1528,8 @@ export class PayrollReviewService {
         },
       },
     });
-    const label = `OFF-CYCLE ${new Date().toISOString().slice(0, 10)}`;
+    const label = `OFF-CYCLE ${yardTodayYmd()}`;
+    const approver = await actorName(this.prisma, actor);
     for (const row of pending) {
       await this.prisma.timeEditRequest.update({
         where: { id: row.id },
@@ -1417,7 +1537,7 @@ export class PayrollReviewService {
           status: TimeEditRequestStatus.APPROVED,
           resolvedAt: new Date(),
           offCycleRunLabel: label,
-          overrideByName: 'R. CRAWFORD',
+          overrideByName: approver,
           overrideAt: new Date(),
         },
       });
@@ -1433,7 +1553,7 @@ export class PayrollReviewService {
 
   private mapAdpRow(
     row: PayrollRow,
-    cycle: { id: string; code: string; cycleNumber: number; payrollReportAt: Date | null },
+    cycle: { id: string; code: string; payrollReportAt: Date | null },
   ) {
     const ptoHours = row.holidayHours + row.sickHours + row.vacationHours;
     const ptoDays = Math.round((ptoHours / 8) * 10) / 10;
@@ -1451,6 +1571,8 @@ export class PayrollReviewService {
       id: row.employeeId,
       employeeId: row.employeeId,
       name: row.name,
+      sortName: row.sortName,
+      search: row.search,
       code: row.code,
       // The employee code used on every other screen (PAY-0004), not a second made-up one.
       exportCode: row.code,
@@ -1458,59 +1580,100 @@ export class PayrollReviewService {
       rtHours: row.rtHours,
       otHours: row.otHours,
       ptoHours,
+      otherHours: row.otherHours,
       ptoDays,
       gross: row.gross,
       adpCode,
-      batchCode: `B-${String(cycle.cycleNumber).padStart(3, '0')}`,
       reviewerName: row.reviewerName || '—',
       status: exportStatus,
       errorReason: exportStatus === 'ERROR' ? 'Missing ADP employee ID' : null,
     };
   }
 
-  async adpExportKpi(cycleId?: string) {
+  private async adpRows(cycleId?: string) {
     const cycle = await this.resolveCycle(cycleId);
     const rows = (await this.buildRows(cycle)).map((r) =>
       this.mapAdpRow(r, cycle),
     );
+    return { cycle, rows };
+  }
+
+  /** What the export file holds: rows with an ADP id and no open exceptions. Preview and file both use this. */
+  private exportable<T extends { status: string }>(rows: T[]) {
+    return rows.filter((r) => r.status === 'READY' || r.status === 'EXPORTED');
+  }
+
+  private publicAdpRow(
+    r: ReturnType<PayrollReviewService['mapAdpRow']>,
+    reveal: boolean,
+  ) {
+    const { gross, ...rest } = r;
+    delete (rest as Partial<typeof r>).sortName;
+    delete (rest as Partial<typeof r>).search;
+    return {
+      ...rest,
+      gross: reveal ? gross : null,
+      grossLabel: payLabel(gross, reveal),
+    };
+  }
+
+  async adpExportKpi(cycleId?: string, reveal = false) {
+    const { cycle, rows } = await this.adpRows(cycleId);
     const ready = rows.filter((r) => r.status === 'READY').length;
     const exported = rows.filter((r) => r.status === 'EXPORTED').length;
     const holds = rows.filter((r) => r.status === 'HOLD').length;
     const errors = rows.filter((r) => r.status === 'ERROR').length;
-    const gross = money(rows.reduce((s, r) => s + r.gross, 0));
+    const known = rows.filter((r) => r.gross != null);
+    const gross = money(known.reduce((s, r) => s + (r.gross ?? 0), 0));
     return {
       data: {
         cycleId: cycle.id,
         cycleCode: cycle.code,
+        dateRange: `${dayLabel(cycle.startDate)} – ${dayLabel(cycle.endDate)}`,
+        cycleStatus: cycleStatus(cycle),
+        derived: /\(derived\)|\(generated\)/.test(cycle.label),
+        exportedLabel: cycle.payrollReportAt
+          ? ctStamp(cycle.payrollReportAt)
+          : null,
+        payRevealed: reveal,
         ready,
         readyMeta: 'Approved and ready to export',
         exported,
-        exportedMeta: 'Have crossed pay cycles',
+        exportedMeta: 'Exported to ADP this cycle',
         holds,
-        holdsMeta: 'Missing time approval',
+        holdsMeta: 'Open exceptions',
         errors,
         errorsMeta: errors ? 'Missing ADP employee ID' : 'None',
-        gross: moneyLabel(gross),
-        grossMeta: 'Before deductions, this cycle',
+        gross: payLabel(known.length ? gross : null, reveal),
+        grossMeta:
+          known.length < rows.length
+            ? `Before deductions · ${rows.length - known.length} without pay`
+            : 'Before deductions, this cycle',
       },
     };
   }
 
-  async adpExportList(query: PayrollReviewQueryDto) {
-    const cycle = await this.resolveCycle(query.cycleId);
-    let rows = (await this.buildRows(cycle)).map((r) =>
-      this.mapAdpRow(r, cycle),
-    );
+  async adpExportList(query: PayrollReviewQueryDto, actor?: AuthUser) {
+    const reveal = isReveal(query.reveal);
+    const { cycle, rows: all } = await this.adpRows(query.cycleId);
+    let rows = all;
+    if (reveal && actor)
+      await auditPay(
+        this.prisma,
+        actor,
+        'PAY AMOUNTS REVEALED',
+        `PAYROLL EXPORT ${cycle.code}`,
+      );
 
     const q = query.q?.trim().toLowerCase();
     if (q) {
       rows = rows.filter(
         (r) =>
           r.name.toLowerCase().includes(q) ||
+          r.search.includes(q) ||
           r.code.toLowerCase().includes(q) ||
           r.cycleCode.toLowerCase().includes(q) ||
-          (r.adpCode ?? '').toLowerCase().includes(q) ||
-          r.batchCode.toLowerCase().includes(q),
+          (r.adpCode ?? '').toLowerCase().includes(q),
       );
     }
     if (query.status && query.status !== 'ANY') {
@@ -1519,26 +1682,20 @@ export class PayrollReviewService {
 
     const sort = query.sort ?? 'name';
     const dir = query.direction === 'desc' ? -1 : 1;
+    const value = (r: (typeof rows)[number]) =>
+      sort === 'gross'
+        ? (r.gross ?? -1)
+        : sort === 'status'
+          ? r.status
+          : sort === 'cycle'
+            ? r.cycleCode
+            : r.sortName;
     rows.sort((a, b) => {
-      const av =
-        sort === 'gross'
-          ? a.gross
-          : sort === 'status'
-            ? a.status
-            : sort === 'cycle'
-              ? a.cycleCode
-              : a.name;
-      const bv =
-        sort === 'gross'
-          ? b.gross
-          : sort === 'status'
-            ? b.status
-            : sort === 'cycle'
-              ? b.cycleCode
-              : b.name;
+      const av = value(a);
+      const bv = value(b);
       if (av < bv) return -1 * dir;
       if (av > bv) return 1 * dir;
-      return 0;
+      return a.sortName.localeCompare(b.sortName);
     });
 
     const { page, pageSize, skip, take } = parsePage(
@@ -1546,52 +1703,49 @@ export class PayrollReviewService {
       query.pageSize,
     );
     return {
-      data: paginate(rows.slice(skip, skip + take), rows.length, page, pageSize),
+      data: paginate(
+        rows.slice(skip, skip + take).map((r) => this.publicAdpRow(r, reveal)),
+        rows.length,
+        page,
+        pageSize,
+      ),
       meta: { cycleId: cycle.id, cycleCode: cycle.code },
     };
   }
 
-  async adpConfirmPreview(cycleId?: string) {
-    const cycle = await this.resolveCycle(cycleId);
-    const rows = (await this.buildRows(cycle)).map((r) =>
-      this.mapAdpRow(r, cycle),
-    );
-    const exportable = rows.filter((r) => r.status !== 'ERROR');
-    const exceptions = rows.filter(
-      (r) => r.status === 'HOLD' || r.status === 'ERROR',
-    ).length;
+  async adpConfirmPreview(cycleId?: string, reveal = false) {
+    const { cycle, rows } = await this.adpRows(cycleId);
+    const exportable = this.exportable(rows);
+    const exceptions = rows.length - exportable.length;
     const totalHours = exportable.reduce(
-      (s, r) => s + r.rtHours + r.otHours + r.ptoHours,
+      (s, r) => s + r.rtHours + r.otHours + r.ptoHours + r.otherHours,
       0,
     );
-    const gross = money(exportable.reduce((s, r) => s + r.gross, 0));
-    const locked =
-      cycle.status === PayCycleStatus.CLOSED || Boolean(cycle.closedAt);
+    const known = exportable.filter((r) => r.gross != null);
+    const gross = money(known.reduce((s, r) => s + (r.gross ?? 0), 0));
 
     return {
       data: {
         cycleId: cycle.id,
         payCycle: cycle.code,
-        employeeCount: `${exportable.length} ACTIVE`,
+        employeeCount: `${exportable.length} TO EXPORT`,
         totalHours: hoursLabel(Math.round(totalHours * 10) / 10),
-        grossTotal: moneyLabel(gross),
-        fileFormat: 'ADP CSV',
-        destination: 'ADP PAYROLL — AUTO-UPLOAD',
+        grossTotal: payLabel(known.length ? gross : null, reveal),
+        fileFormat: 'CSV',
+        // Nothing is sent to ADP: the file downloads, and someone uploads it to ADP.
+        destination: 'FILE DOWNLOAD — UPLOAD IT TO ADP YOURSELF',
         exceptionsRemaining: exceptions,
-        cycleLocked: locked,
+        cycleLocked: isLocked(cycle),
         warning:
           exceptions > 0
-            ? `${exceptions} EXCEPTIONS REMAINING UNRESOLVED. REVIEW BEFORE EXPORTING.`
+            ? `${exceptions} ROW${exceptions === 1 ? '' : 'S'} ON HOLD OR MISSING AN ADP ID ${exceptions === 1 ? 'IS' : 'ARE'} LEFT OUT OF THE FILE.`
             : null,
       },
     };
   }
 
-  async adpExportNow(cycleId?: string) {
-    const cycle = await this.resolveCycle(cycleId);
-    const rows = (await this.buildRows(cycle)).map((r) =>
-      this.mapAdpRow(r, cycle),
-    );
+  async adpExportNow(cycleId: string | undefined, actor: AuthUser) {
+    const { cycle, rows } = await this.adpRows(cycleId);
     const missingAdp = rows.filter((r) => r.status === 'ERROR');
     if (missingAdp.length > 0) {
       return {
@@ -1606,8 +1760,11 @@ export class PayrollReviewService {
       };
     }
 
-    const exportable = rows.filter((r) => r.status !== 'HOLD');
-    const toExport = exportable.length > 0 ? exportable : rows;
+    const toExport = this.exportable(rows);
+    if (!toExport.length)
+      throw new BadRequestException(
+        'Nothing to export: every row is on hold. Resolve the exceptions first.',
+      );
     const filename = `PAYROLL_${cycle.code}_EXPORT.CSV`;
     const header = [
       'Employee',
@@ -1617,58 +1774,45 @@ export class PayrollReviewService {
       'RT',
       'OT',
       'PTO',
+      'Other',
       'Gross',
-      'Batch',
       'Reviewer',
     ];
     const csv = [
       header.join(','),
       ...toExport.map((r) =>
         [
-          `"${r.name}"`,
+          r.name,
           r.code,
           r.adpCode,
           r.cycleCode,
           r.rtHours.toFixed(1),
           r.otHours.toFixed(1),
           r.ptoHours.toFixed(1),
-          r.gross.toFixed(2),
-          r.batchCode,
-          `"${r.reviewerName}"`,
-        ].join(','),
+          r.otherHours.toFixed(1),
+          r.gross == null ? '' : r.gross.toFixed(2),
+          r.reviewerName,
+        ]
+          .map(csvCell)
+          .join(','),
       ),
     ].join('\n');
 
+    // Only the export time: the cycle's imported totals and its approval stay as they are.
     const now = new Date();
     await this.prisma.payCycle.update({
       where: { id: cycle.id },
-      data: {
-        payrollReportAt: now,
-        payrollApprovedAt: cycle.payrollApprovedAt ?? now,
-        totalAmount: money(toExport.reduce((s, r) => s + r.gross, 0)),
-        totalHours: toExport.reduce(
-          (s, r) => s + r.rtHours + r.otHours + r.ptoHours,
-          0,
-        ),
-      },
+      data: { payrollReportAt: now },
     });
+    await auditPay(
+      this.prisma,
+      actor,
+      'PAY AMOUNTS EXPORTED',
+      `ADP EXPORT ${cycle.code}`,
+    );
 
-    const locked =
-      cycle.status === PayCycleStatus.CLOSED || Boolean(cycle.closedAt);
-    const gross = money(toExport.reduce((s, r) => s + r.gross, 0));
-    const ts = now
-      .toLocaleString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-        hour12: true,
-        timeZone: 'UTC',
-      })
-      .toUpperCase()
-      .replace(',', ' •');
-
+    const locked = isLocked(cycle);
+    const known = toExport.filter((r) => r.gross != null);
     return {
       data: {
         ok: true as const,
@@ -1677,8 +1821,13 @@ export class PayrollReviewService {
         file: filename,
         payCycle: cycle.code,
         employees: toExport.length,
-        grossTotal: moneyLabel(gross),
-        timestamp: `${ts} CT`,
+        grossTotal: payLabel(
+          known.length
+            ? money(known.reduce((s, r) => s + (r.gross ?? 0), 0))
+            : null,
+          false,
+        ),
+        timestamp: ctStamp(now),
         cycleLocked: locked,
         cycleId: cycle.id,
         warning: locked

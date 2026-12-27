@@ -1,13 +1,16 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   DashboardBadge,
   DashboardToolbarButton,
   cn,
 } from "@dark-horse-safety/ui";
+import { ApiError } from "@dark-horse-safety/api-client";
 import { hrApi, type HrTimeEntry } from "@/lib/hr-api";
+import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import {
   useSetHeaderActions,
@@ -262,17 +265,17 @@ function formatCoord(lat?: number | null, lng?: number | null) {
   return `${Math.abs(lat).toFixed(4)}°${ns}, ${Math.abs(lng).toFixed(4)}°${ew}`;
 }
 
-function formatHistoryAt(iso: string) {
-  const d = new Date(iso);
-  const date = d
-    .toLocaleString("en-US", { month: "short", day: "numeric" })
-    .toUpperCase();
-  const time = d.toLocaleString("en-US", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-  return `${date} · ${time}`;
+/** Hours as the client gave them (2 decimals). */
+const hrs = (n?: number | null) => (n == null ? "—" : `${Number(n).toFixed(2)}H`);
+
+/** The saved value first, then the usual choices. */
+const withSaved = (options: string[], saved: string) =>
+  saved && !options.includes(saved) ? [saved, ...options] : options;
+
+function gpsBadgeTone(entry: HrTimeEntry) {
+  if (entry.gpsFlagged || entry.gpsLabel === "REJECTED") return "bg-[#7F1D1D]/50 text-[#F87171]";
+  if (entry.gpsLabel === "CLEAR" || entry.gpsLabel === "ACCEPTED") return "bg-[#065F46]/45 text-[#34D399]";
+  return "bg-[#18181B] text-[#A1A1AA]";
 }
 
 export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
@@ -300,16 +303,19 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
         const res = await hrApi.getTimeEntry(entryId);
         if (cancelled) return;
         setEntry(res.data);
-        setAdminNote("");
-        setNbReason("");
-        setNbHours("");
-        setNbContext("");
-        setEditHours("");
+        // the form opens on what is saved, never on blanks that would overwrite it
+        setAdminNote(res.data.adminNote ?? "");
+        setNbReason(res.data.nonBillableReason ?? "");
+        setNbHours(res.data.nonBillableHours != null ? `${res.data.nonBillableHours}H` : "");
+        setNbContext(res.data.nonBillableContext ?? "");
+        setEditHours(String(res.data.hours));
         setEditReason("");
       } catch (err) {
         if (!cancelled) {
           setEntry(null);
-          setError(err instanceof Error ? err.message : "Failed to load");
+          // a missing entry shows the not-found state, not a retry
+          if (!(err instanceof ApiError && err.status === 404))
+            setError(err instanceof Error ? err.message : "Failed to load");
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -333,7 +339,7 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
     void (async () => {
       const ok = await askConfirm({
         title: "Approve time entry?",
-        description: `Approve ${entry.hours}H for ${entry.technician.name}?`,
+        description: `Approve ${hrs(entry.hours)} for ${entry.technician.name}?`,
         confirmLabel: "Approve",
       });
       if (!ok) return;
@@ -399,7 +405,7 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <h1 className="font-sans text-[20px] font-[590] uppercase tracking-[-0.03em] text-[#E4E4E7]">
-                    {Number(entry.hours).toFixed(1)}H · {entry.technician.name}
+                    {hrs(entry.hours)} · {entry.technician.name}
                   </h1>
                   <DashboardBadge variant={statusVariant(entry.status)}>
                     {statusLabel(entry.status)}
@@ -407,8 +413,22 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                   {entry.missingDocs ? (
                     <DashboardBadge variant="offline">Missing Docs</DashboardBadge>
                   ) : null}
+                  {entry.duplicateOfId ? (
+                    <Link href={`/hr/time-entries/${entry.duplicateOfId}`}>
+                      <DashboardBadge variant="warning">Duplicate · not counted</DashboardBadge>
+                    </Link>
+                  ) : null}
                 </div>
-                <p className="mt-1.5 font-sans text-[12px] uppercase text-[#71717B]">
+                <p className="mt-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
+                  {[
+                    formatYardDate(entry.date, { weekday: "short", month: "short", day: "numeric", year: "numeric" }),
+                    `${entry.category.replaceAll("_", " ")}${entry.nonBillableReason ? ` (${entry.nonBillableReason})` : ""}`,
+                    entry.billable ? "Billable" : "Non-billable",
+                    entry.source,
+                    entry.cycleLabel ? `Pay cycle ${entry.cycleLabel}` : "No pay cycle",
+                  ].join(" · ")}
+                </p>
+                <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                   {[
                     entry.workOrderCode,
                     entry.customerName,
@@ -417,6 +437,11 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
+                {(entry.importFlags ?? []).length > 0 ? (
+                  <p className="mt-1 font-sans text-[12px] uppercase text-[#F59E0B]">
+                    Client data flags: {entry.importFlags!.join(" · ")}
+                  </p>
+                ) : null}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <DashboardToolbarButton
@@ -515,10 +540,7 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                     <div className="grid grid-cols-2 gap-4">
                       <div>
                         <p className="font-sans text-[18px] font-[590] uppercase tracking-[-0.03em] text-[#E4E4E7]">
-                          {Number(
-                            entry.systemSuggestedHours ?? entry.hours,
-                          ).toFixed(1)}
-                          H
+                          {hrs(entry.systemSuggestedHours)}
                         </p>
                         <p className="mt-1 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
                           System Suggested Hours
@@ -526,7 +548,7 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                       </div>
                       <div>
                         <p className="font-sans text-[18px] font-[590] uppercase tracking-[-0.03em] text-[#E4E4E7]">
-                          {Number(entry.hours).toFixed(1)}H
+                          {hrs(entry.hours)}
                         </p>
                         <p className="mt-1 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
                           Admin Approved Hours
@@ -555,7 +577,13 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
 
                   <Panel title="Job">
                     <p className="font-sans text-[16px] font-[590] uppercase tracking-[-0.03em] text-[#E4E4E7]">
-                      {dash(entry.workOrderCode)}
+                      {entry.workOrderId ? (
+                        <Link href={`/operations/work-orders/${entry.workOrderId}`} className="underline">
+                          {entry.workOrderCode}
+                        </Link>
+                      ) : (
+                        dash(entry.workOrderCode)
+                      )}
                     </p>
                     <p className="mt-1.5 font-sans text-[12px] uppercase text-[#71717B]">
                       {[entry.customerName, entry.jobLocation]
@@ -578,7 +606,7 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
 
                   <Panel title="Compliance">
                     <p className="font-sans text-[22px] font-[590] uppercase tracking-[-0.03em] text-[#E4E4E7]">
-                      {entry.docsSubmitted ?? 0} / {entry.docsRequired ?? 0}
+                      {entry.docsRequired ? `${entry.docsSubmitted ?? 0} / ${entry.docsRequired}` : "—"}
                     </p>
                     <p className="mt-1 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
                       Documents Submitted
@@ -588,7 +616,7 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                         Payroll-Block List
                       </p>
                       <p className="mt-0.5 font-sans text-[14px] font-normal uppercase text-[#E4E4E7]">
-                        {entry.payrollBlockCount ?? 0}/{entry.docsRequired ?? 0}
+                        {entry.docsRequired ? `${entry.payrollBlockCount ?? 0}/${entry.docsRequired}` : "—"}
                       </p>
                     </div>
                   </Panel>
@@ -597,7 +625,7 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                 <Panel
                   title="GPS Verification"
                   badge={
-                    <span className="rounded-full bg-[#065F46]/45 px-2.5 py-1 font-sans text-[12px] font-normal uppercase tracking-[-0.01em] text-[#34D399]">
+                    <span className={cn("rounded-full px-2.5 py-1 font-sans text-[12px] font-normal uppercase tracking-[-0.01em]", gpsBadgeTone(entry))}>
                       {dash(entry.gpsStatusLabel ?? entry.gpsLabel)}
                     </span>
                   }
@@ -669,7 +697,7 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
 
                 <Panel
                   title="Required Documents"
-                  meta={`${entry.docsSubmitted ?? 0} of ${entry.docsRequired ?? 0} submitted`}
+                  meta={entry.docsRequired ? `${entry.docsSubmitted ?? 0} of ${entry.docsRequired} submitted` : undefined}
                 >
                   {(entry.requiredDocuments ?? []).length === 0 ? (
                     <p className="py-4 text-center font-sans text-[12px] uppercase text-[#71717B]">
@@ -719,7 +747,7 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                       {(entry.editHistory ?? []).map((h) => (
                         <li key={h.id} className="py-3.5 first:pt-1 last:pb-0">
                           <p className="font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
-                            {formatHistoryAt(h.at)}
+                            {formatYardDateTime(h.at)}
                           </p>
                           <p className="mt-1 font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
                             {h.label}
@@ -744,7 +772,7 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                         Payroll
                       </p>
                       <p className="mt-1 font-sans text-[18px] font-[590] uppercase tracking-[-0.03em] text-[#E4E4E7]">
-                        {Number(entry.payrollHours ?? entry.hours).toFixed(1)}H
+                        {hrs(entry.payrollHours ?? entry.hours)}
                       </p>
                       <p className="mt-1 font-sans text-[12px] uppercase text-[#6B6B6B]">
                         What we pay the tech
@@ -755,12 +783,7 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                         Billable
                       </p>
                       <p className="mt-1 font-sans text-[18px] font-[590] uppercase tracking-[-0.03em] text-[#E4E4E7]">
-                        {Number(
-                          entry.billableHours ??
-                            entry.workHours ??
-                            entry.hours,
-                        ).toFixed(1)}
-                        H
+                        {hrs(entry.billableHours ?? entry.workHours ?? entry.hours)}
                       </p>
                       <p className="mt-1 font-sans text-[12px] uppercase text-[#6B6B6B]">
                         Customer-billable only
@@ -792,7 +815,7 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                           className="h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 pr-8 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
                         >
                           <option value="">Select reason</option>
-                          {NB_REASONS.map((r) => (
+                          {withSaved(NB_REASONS, nbReason).map((r) => (
                             <option key={r} value={r}>
                               {r}
                             </option>
@@ -814,7 +837,7 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                           className="h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 pr-8 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
                         >
                           <option value="">Select hours</option>
-                          {NB_HOURS.map((h) => (
+                          {withSaved(NB_HOURS, nbHours).map((h) => (
                             <option key={h} value={h}>
                               {h}
                             </option>
@@ -871,6 +894,18 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                 </Panel>
 
                 <Panel title="Admin Note">
+                  {(entry.notes ?? []).length > 0 ? (
+                    <ul className="mb-3 space-y-2">
+                      {entry.notes!.map((n) => (
+                        <li key={n.id} className="rounded-lg bg-[#18181B] px-3 py-2">
+                          <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                            {formatYardDateTime(n.createdAt)}
+                          </p>
+                          <p className="mt-0.5 font-sans text-[12px] text-[#E4E4E7]">{n.text}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
                   <textarea
                     value={adminNote}
                     onChange={(e) => setAdminNote(e.target.value)}

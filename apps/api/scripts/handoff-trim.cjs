@@ -65,6 +65,15 @@ const DROP = {
   },
 };
 
+// Pay amounts are restricted: they live only in encrypted RestrictedRecord rows (dataset app.pay_amounts, written by
+// v8-steps/pay-amounts.cjs from the repo files), never in plain HandoffRecord rows.
+const PAY_FIELDS = {
+  payroll_check: ['gross_pay', 'regular_pay', 'overtime_pay', 'pto_pay', 'unclassified_pay', 'other_pay'],
+  supp_pay_cycles: ['totalAmount'],
+  supp_off_cycle_runs: ['amount'],
+};
+for (const [dataset, top] of Object.entries(PAY_FIELDS)) DROP[dataset] = { top };
+
 const pick = (object, keys) => {
   const out = {};
   for (const key of keys) if (object && Object.prototype.hasOwnProperty.call(object, key)) out[key] = object[key];
@@ -97,4 +106,4 @@ function trimPayload(dataset, payload) {
   return payload;
 }
 
-module.exports = { DROP_DATASETS, trimPayload };
+module.exports = { DROP_DATASETS, PAY_FIELDS, trimPayload };
