@@ -143,9 +143,6 @@ export function DashboardDataTable<T>({
 }: DashboardDataTableProps<T>) {
   const ids = rows.map(getRowId);
   const selected = selectedIds ?? [];
-  const lockedWidth = packed
-    ? columns.reduce((sum, col) => sum + columnPixels(col.width), selectable ? 44 : 0)
-    : null;
   const allSelected = ids.length > 0 && ids.every((id) => selected.includes(id));
   const someSelected = ids.some((id) => selected.includes(id)) && !allSelected;
   const colSpan = columns.length + (selectable ? 1 : 0);
@@ -221,13 +218,13 @@ export function DashboardDataTable<T>({
         <table
           className={cn(
             "dashboard-data-table border-collapse text-left",
+            // Auto layout everywhere: a column is never narrower than its header.
             packed
-              ? "table-fixed"
+              ? "w-max"
               : fixedLayout
-                ? "w-full table-fixed"
+                ? "w-full"
                 : "w-full min-w-0 md:min-w-[640px] xl:min-w-[900px]",
           )}
-          style={lockedWidth ? { width: lockedWidth } : undefined}
         >
           {fixedLayout || packed ? (
             <colgroup>
@@ -256,22 +253,16 @@ export function DashboardDataTable<T>({
                 <th
                   key={col.id}
                   scope="col"
-                  style={packed ? { width: columnPixels(col.width), maxWidth: columnPixels(col.width) } : undefined}
+                  style={packed ? { width: columnPixels(col.width) } : undefined}
                   className={cn(
-                    "h-9 min-w-0 overflow-hidden px-3 align-middle font-sans text-[13px] font-normal uppercase leading-none text-foreground-muted",
-                    packed && "whitespace-nowrap px-3",
+                    "h-9 overflow-hidden whitespace-nowrap px-3 align-middle font-sans text-[13px] font-normal uppercase leading-none text-foreground-muted",
                     alignClass(col.align),
                     col.className,
+                    // Headers show in full: the column's cap (max-w-*) applies to its cells, not its header.
+                    "max-w-none",
                   )}
                 >
-                  {typeof col.header === "string" && col.header ? (
-                    // nowrap: a header sets its column's minimum width instead of losing whole words ("PRIMARY…")
-                    <DashboardTableTruncatedText className="min-w-0 max-w-full whitespace-nowrap text-foreground-muted">
-                      {col.header}
-                    </DashboardTableTruncatedText>
-                  ) : (
-                    col.header
-                  )}
+                  {col.header}
                 </th>
               ))}
             </tr>
@@ -326,7 +317,14 @@ export function DashboardDataTable<T>({
                           col.className,
                         )}
                       >
-                        <div className={cn("min-w-0 max-w-full overflow-hidden", !packed && !fixedLayout && !col.wrap && "max-w-[440px] text-ellipsis [&_*]:text-ellipsis")}>
+                        <div
+                          className={cn(
+                            "min-w-0 max-w-full overflow-hidden",
+                            !packed && !fixedLayout && !col.wrap && "max-w-[440px] text-ellipsis [&_*]:text-ellipsis",
+                            // Set widths: cells fill the column but never widen it; only the header can.
+                            (packed || (fixedLayout && col.width)) && "w-0 min-w-full",
+                          )}
+                        >
                           {renderTableCellContent(col.cell(row))}
                         </div>
                       </td>
