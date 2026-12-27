@@ -160,7 +160,7 @@ export function MainDashboardPage() {
 
   const exceptions: Array<{ text: string; tag: string; tone: "red" | "amber" | "grey"; href: string }> = [];
   if (ops) {
-    if (ops.blockers.missingRequiredDocs.count) exceptions.push({ text: `${ops.blockers.missingRequiredDocs.count} work orders missing required docs • blocks payroll`, tag: "Safety", tone: "red", href: "/safety/compliance-documents" });
+    if (ops.blockers.missingRequiredDocs.count) exceptions.push({ text: `${ops.blockers.missingRequiredDocs.count} work orders this cycle with no forms • blocks payroll`, tag: "Safety", tone: "red", href: "/safety/compliance-documents" });
     if (ops.ticketMatch.under) exceptions.push({ text: `${ops.ticketMatch.under} tickets under-billed • site hours not billed`, tag: "Billing", tone: "red", href: "/operations/billing" });
     if (ops.blockers.missingSalesTicket.workOrders) exceptions.push({ text: `${ops.blockers.missingSalesTicket.workOrders} work orders missing ticket`, tag: "Operations", tone: "grey", href: "/operations/work-orders" });
   }
@@ -258,11 +258,16 @@ export function MainDashboardPage() {
             <section>
               <SectionHead title="Unbilled hours" href="/operations/billing" action="View billing" />
               <DashboardPanel className="flex flex-col gap-2 px-4 py-3.5">
-                <BarRow label="Worked" value={Math.round(ops.unbilled.workedHours * 10) / 10} max={Math.max(1, ops.unbilled.workedHours)} />
-                <BarRow label="Billed" value={Math.round(ops.unbilled.billedHours * 10) / 10} max={Math.max(1, ops.unbilled.workedHours)} />
-                <BarRow label="Unbilled" value={Math.round(ops.unbilled.unbilledHours * 10) / 10} max={Math.max(1, ops.unbilled.workedHours)} danger />
+                {/* No timesheet hours in the cycle: worked and unbilled are unknown, not 0. */}
+                <BarRow label="Worked" value={ops.unbilled.workedHours > 0 ? Math.round(ops.unbilled.workedHours * 10) / 10 : "—"} max={Math.max(1, ops.unbilled.workedHours, ops.unbilled.billedHours)} />
+                <BarRow label="Billed" value={Math.round(ops.unbilled.billedHours * 10) / 10} max={Math.max(1, ops.unbilled.workedHours, ops.unbilled.billedHours)} />
+                <BarRow label="Unbilled" value={ops.unbilled.workedHours > 0 ? Math.round(ops.unbilled.unbilledHours * 10) / 10 : "—"} max={Math.max(1, ops.unbilled.workedHours, ops.unbilled.billedHours)} danger />
                 <div className="mt-1 flex items-center justify-between border-t-[0.5px] border-[#27272A] pt-3">
-                  <Legend items={[{ color: RED, label: `${ops.ticketMatch.under} underbilled` }, { color: AMBER, label: `${ops.ticketMatch.over} overbilled` }]} />
+                  {ops.unbilled.workedHours > 0 ? (
+                    <Legend items={[{ color: RED, label: `${ops.ticketMatch.under} underbilled` }, { color: AMBER, label: `${ops.ticketMatch.over} overbilled` }]} />
+                  ) : (
+                    <span className="font-sans text-[12px] uppercase leading-4 text-[#71717B]">No timesheet hours this cycle</span>
+                  )}
                   <span className="font-sans text-[12px] uppercase leading-4 text-[#71717B]">Current cycle</span>
                 </div>
               </DashboardPanel>

@@ -207,7 +207,7 @@ export function SafetyDashboardPage() {
         <SectionHead title="Compliance documents · cycle" href="/safety/compliance-documents" action="View documents" />
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard icon={FileValidationIcon} title="Submitted" value={documents.submitted.split(" ")[0]} tone={GREEN} meta={documents.submitted.split(" ").slice(1).join(" ")} href="/safety/compliance-documents" />
-          <StatCard icon={Alert02Icon} title="Missing" value={documents.missing} tone={RED} meta="Block payroll" href="/safety/compliance-documents" />
+          <StatCard icon={Alert02Icon} title="Missing" value={documents.missing} tone={RED} meta="Work orders with no forms · block payroll" href="/safety/compliance-documents" />
           <StatCard icon={Clock01Icon} title="Expiring" value={documents.expiring} tone={AMBER} meta="Calibration and permits" href="/safety/compliance-documents" />
           <StatCard icon={FileUnknownIcon} title="WO mismatch" value={documents.mismatch} meta="Wrong work order reference" href="/safety/compliance-documents" />
         </div>

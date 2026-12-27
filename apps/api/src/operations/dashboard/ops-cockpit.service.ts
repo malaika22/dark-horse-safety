@@ -198,7 +198,7 @@ export class OpsCockpitService {
           startDate: start.toISOString(),
           endDate: end.toISOString(),
           lockAt: cycle?.lockAt?.toISOString() ?? null,
-          lockIn: lockLabel(cycle?.lockAt ?? null, now),
+          lockIn: cycle?.status === 'CLOSED' ? 'CLOSED' : lockLabel(cycle?.lockAt ?? null, now),
           day,
           totalDays,
           approved: cycleApproved,

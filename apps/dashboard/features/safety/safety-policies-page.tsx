@@ -20,7 +20,7 @@ import {
   type DashboardSortDirection,
 } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
-import { safetyRecordsApi, type SafetyPolicy } from "@/lib/safety-records-api";
+import { safetyRecordsApi, type PolicySummary, type SafetyPolicy } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
 import { SafetyFormModal, type SafetyFormField } from "@/features/safety/safety-form-modal";
 import { useUrlSearch } from "@/lib/use-url-search";
@@ -52,7 +52,7 @@ export function SafetyPoliciesPage() {
   const [direction, setDirection] = React.useState<DashboardSortDirection>("asc");
   const [chip, setChip] = React.useState("");
   const [rows, setRows] = React.useState<SafetyPolicy[]>([]);
-  const [summary, setSummary] = React.useState({ active: 0, pending: 0, updated: 0, activeMeta: "", pendingMeta: "", updatedMeta: "" });
+  const [summary, setSummary] = React.useState<PolicySummary>({ active: 0, pending: 0, updated: 0, activeMeta: "", pendingMeta: "", updatedMeta: "", draft: 0 });
   const [filters, setFilters] = React.useState({ categories: [] as string[], statuses: [] as string[], owners: [] as string[] });
   const [open, setOpen] = React.useState(false);
   const [draft, setDraft] = React.useState({ category: "", status: "", ack: "", owner: "" });
@@ -115,7 +115,7 @@ export function SafetyPoliciesPage() {
   const chips = [
     { id: "pending", label: `PENDING ACKNOWLEDGEMENT · ${summary.pending}` },
     { id: "updated", label: `UPDATED THIS MONTH · ${summary.updated}` },
-    { id: "draft", label: "REVISION IN DRAFT · 1" },
+    { id: "draft", label: `REVISION IN DRAFT · ${summary.draft ?? 0}` },
     { id: "", label: "ALL CATEGORIES" },
   ];
 

@@ -108,7 +108,7 @@ export function HrCockpitPage() {
         <SectionHead title={`This cycle · ${cyc}`} href="/hr/payroll-review" action="Open payroll review" />
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard title="Technicians" icon={UserGroupIcon} value={k.technicians} meta={`${k.blockedAtGate} blocked at the gate · ${k.leaving} leaving`} />
-          <StatCard title="Compliance docs" icon={FileValidationIcon} value={`${k.docsPct}%`} tone={GREEN} meta={`${k.docsSubmitted} of ${k.docsRequired} submitted`} />
+          <StatCard title="Compliance docs" icon={FileValidationIcon} value={`${k.docsPct}%`} tone={GREEN} meta={`${k.docsSubmitted} of ${k.docsRequired} ${k.docsUnit}`} />
           <StatCard title="Awaiting your decision" icon={LockIcon} value={k.decisions} tone={AMBER} meta={`Across ${k.queues} queues`} />
           <StatCard title="Payroll locks in" icon={Clock01Icon} value={d.cycle.lockIn} meta={`Day ${d.cycle.day} of ${d.cycle.totalDays} · ${k.blocking} blocking`} />
         </div>

@@ -694,7 +694,7 @@ export type HrCockpit = {
   cycle: { number: number; count: number; day: number; totalDays: number; lockIn: string };
   kpis: {
     technicians: number; blockedAtGate: number; leaving: number;
-    docsPct: number; docsSubmitted: number; docsRequired: number;
+    docsPct: number; docsSubmitted: number; docsRequired: number; docsUnit: string;
     decisions: number; queues: number; blocking: number;
   };
   gross: {

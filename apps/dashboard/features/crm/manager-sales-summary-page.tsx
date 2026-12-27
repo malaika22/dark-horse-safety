@@ -828,13 +828,13 @@ export function ManagerSalesSummaryPage() {
           <DashboardStatCell
             title="Activities"
             value={String(kpis?.activities ?? 0)}
-            meta={`${repCount} reps · this week`}
+            meta={`${repCount} reps · ${formatRangeShort(from, to)}`}
             icon="lightning"
           />
           <DashboardStatCell
             title="Calls"
             value={String(kpis?.calls ?? 0)}
-            meta="Past 5 days"
+            meta={formatRangeShort(from, to)}
             icon="document"
           />
           <DashboardStatCell

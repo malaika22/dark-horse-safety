@@ -485,6 +485,7 @@ export type PolicySummary = {
   pendingMeta: string;
   updated: number;
   updatedMeta: string;
+  draft?: number;
 };
 
 export type SafetyPolicy = {

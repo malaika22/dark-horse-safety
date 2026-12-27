@@ -7,6 +7,7 @@ import { useSetHeaderActions } from "@/features/app-shell/header-actions-context
 import { safetyRecordsApi, type PermitRecord, type PermitSummary } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
 import { useUrlSearch } from "@/lib/use-url-search";
+import { OpsLoadingListState } from "@/features/operations/operations-states";
 
 function statusVariant(status: string): DashboardBadgeVariant {
   if (status === "APPROVED" || status === "EXTEND") return "success";
@@ -28,11 +29,13 @@ export function PermitsPage() {
   const [reviewer, setReviewer] = React.useState("");
   const [choices, setChoices] = React.useState<{ customers: string[]; reviewers: string[] }>({ customers: [], reviewers: [] });
   const [menu, setMenu] = React.useState(false);
+  const [loading, setLoading] = React.useState(true);
 
   const load = React.useCallback(() => {
     safetyRecordsApi.permits({ q: query || undefined, chip: chip || undefined, type: type || undefined, status: status || undefined, customer: customer || undefined, reviewer: reviewer || undefined })
       .then((res) => { setItems(res.data.items); setSummary(res.data.summary); setTotal(res.data.total); setChoices({ customers: res.data.customers ?? [], reviewers: res.data.reviewers ?? [] }); })
-      .catch((error) => toastApiError(error));
+      .catch((error) => toastApiError(error))
+      .finally(() => setLoading(false));
   }, [query, chip, type, status, customer, reviewer]);
 
   React.useEffect(() => { load(); }, [load]);
@@ -88,6 +91,9 @@ export function PermitsPage() {
     ["hard-gate", `Hard-gate blocking · ${summary?.hardGate ?? 0}`],
     ["rejected", `Rejected · ${summary?.rejected ?? 0}`],
   ];
+
+  // Until the first response: zero KPIs and "0 of 0" read as real figures.
+  if (loading) return <OpsLoadingListState />;
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">

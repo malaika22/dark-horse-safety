@@ -148,7 +148,7 @@ export function AssetDetailPage({ code }: { code: string }) {
           <button key={item} type="button" onClick={() => setTab(item)} className={`rounded-full px-3 py-1 font-sans text-[12px] uppercase ${tab === item ? "bg-[#E4E4E7] text-[#09090B]" : "bg-[#18181B] text-[#C8C8C8]"}`}>
             {item}
             {item === "HISTORY" ? ` ${record.history.length + (detail.maintenance?.length ?? 0)}` : ""}
-            {item === "MOVEMENT" ? ` ${record.movements.length}` : ""}
+            {item === "MOVEMENT" ? ` ${record.movements.length + (detail.rentals?.length ?? 0)}` : ""}
             {item === "INCIDENTS" ? ` ${record.incidents.length}` : ""}
             {item === "DOCUMENTS" ? ` ${record.documents.length}` : ""}
             {item === "PHOTOS" ? ` ${detail.photoTotal ?? 0}` : ""}
@@ -198,7 +198,18 @@ export function AssetDetailPage({ code }: { code: string }) {
             />
           ) : null}
           {tab === "WORK ORDERS" ? <Rows empty="No work orders list this asset." rows={(detail.linkedWorkOrders ?? []).map((row) => ({ title: row.code, meta: [shortDate(row.date), row.customer].filter(Boolean).join(" · "), href: `/operations/work-orders/${row.id}` }))} /> : null}
-          {tab === "MOVEMENT" ? <Rows empty="No recorded moves." rows={record.movements.map((row) => ({ title: `${row.from || "—"} → ${row.to || "—"}`, meta: `${row.who} · ${shortDate(row.when)} · ${row.why}` }))} /> : null}
+          {tab === "MOVEMENT" ? (
+            <Rows
+              empty="No recorded moves."
+              rows={[
+                ...record.movements.map((row) => ({ title: `${row.from || "—"} → ${row.to || "—"}`, meta: `${row.who} · ${shortDate(row.when)} · ${row.why}` })),
+                ...(detail.rentals ?? []).map((row) => ({
+                  title: `Rental report · ${row.direction || "Equipment report"}`,
+                  meta: [shortDate(row.date), row.customer, row.workOrder ? `WO ${row.workOrder}` : "", row.condition, row.submission].filter(Boolean).join(" · "),
+                })),
+              ]}
+            />
+          ) : null}
           {tab === "INCIDENTS" ? <Rows empty="No failed inspections or repair requests." rows={record.incidents.map((row) => ({ title: `${row.code} · ${row.severity}`, meta: `${row.summary || "Logged from the fleet record"} · ${shortDate(row.date)}`, href: row.href }))} /> : null}
           {tab === "DOCUMENTS" ? <Rows empty="No documents attached." rows={record.documents.map((row) => ({ title: row.name, meta: `${row.type} · ${row.expiry || "No expiry"} · ${row.status}`, href: row.url }))} /> : null}
           {tab === "PHOTOS" ? (

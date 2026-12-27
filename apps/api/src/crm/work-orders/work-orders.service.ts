@@ -1328,13 +1328,14 @@ export class WorkOrdersService {
     const lead = uniqueTechs[0] ?? shortPersonName(row.assignedRep);
     const extra = Math.max(0, uniqueTechs.length - 1);
     const latestDispatch = row.dispatchAssignments[row.dispatchAssignments.length - 1];
+    // A completed job's crew is no longer on site, whatever its last dispatch said.
     const techStatus =
-      latestDispatch?.status === DispatchAssignmentStatus.ACCEPTED
-        ? 'ON SITE'
-        : latestDispatch?.status === DispatchAssignmentStatus.POSTED
-          ? 'TRAVELING'
-          : row.status === CrmRecordStatus.COMPLETE
-            ? 'COMPLETED'
+      row.status === CrmRecordStatus.COMPLETE
+        ? 'COMPLETED'
+        : latestDispatch?.status === DispatchAssignmentStatus.ACCEPTED
+          ? 'ON SITE'
+          : latestDispatch?.status === DispatchAssignmentStatus.POSTED
+            ? 'TRAVELING'
             : latestDispatch?.status?.replace(/_/g, ' ') ?? 'UNASSIGNED';
 
     const dates = row.dispatchAssignments.map((d) => d.scheduledDate);
@@ -2188,9 +2189,11 @@ export class WorkOrdersService {
       });
     }
     for (const st of wo.salesTickets.slice(0, 3)) {
+      // Imported tickets: the ticket's job date (or the WO service date), not when it was imported.
+      const jobDate = /^\d{4}-\d{2}-\d{2}/.test(st.jobDateLabel ?? '') ? `${st.jobDateLabel!.slice(0, 10)}T00:00:00.000Z` : null;
       audit.push({
         id: `st-${st.id}`,
-        at: st.createdAt.toISOString(),
+        at: jobDate ?? (handoff && wo.serviceDate ? wo.serviceDate.toISOString() : st.createdAt.toISOString()),
         label: `Sales ticket ${st.code} · ${st.status}`,
       });
     }

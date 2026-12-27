@@ -10,7 +10,7 @@
  */
 const text = (v) => (v === null || v === undefined ? '' : String(v).trim());
 const nameKey = (name) => text(name).toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '');
-const SUFFIX = /\b(llc|inc|lp|ltd|co|corp|company|operating|energy|resources|services?|production|oil|gas|e ?& ?p|usa|holdings?|partners)\b/g;
+const SUFFIX = /\b(llc|inc|lp|ltd|co|corp|company|operating|energy|resources?|services?|production|oil|gas|e ?& ?p|usa|holdings?|partners)\b/g;
 const coreKey = (name) => text(name).toLowerCase().replace(SUFFIX, ' ').replace(/[^a-z0-9]+/g, '');
 
 /** customers: live ones, { id, code, name, netsuiteId, workOrders }. Returns [{ src, dst, rule }] (ids). */

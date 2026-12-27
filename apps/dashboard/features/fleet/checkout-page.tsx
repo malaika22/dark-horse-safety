@@ -11,7 +11,7 @@ import {
   DashboardStatRow,
   DashboardToolbarButton,
 } from "@dark-horse-safety/ui";
-import { fleetApi, type FleetAsset } from "@/lib/fleet-api";
+import { fleetApi, type FleetAsset, type FleetRentalReport } from "@/lib/fleet-api";
 import { fleetBadgeTone } from "./fleet-ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
@@ -38,13 +38,22 @@ export function CheckoutPage() {
   const [technician, setTechnician] = React.useState("");
   const [due, setDue] = React.useState("");
   const [reference, setReference] = React.useState("");
+  const [reports, setReports] = React.useState<{ out: FleetRentalReport[]; returns: FleetRentalReport[]; returnsTotal: number }>({
+    out: [],
+    returns: [],
+    returnsTotal: 0,
+  });
+  // The card being dragged and the one column that takes it.
+  const [drag, setDrag] = React.useState<{ row: FleetAsset; to: "out" | "returned" } | null>(null);
 
   const load = React.useCallback(async () => {
-    const [assets, trucks] = await Promise.all([
+    const [assets, trucks, rental] = await Promise.all([
       fleetApi.listAssets(),
       fleetApi.trucksOverview(),
+      fleetApi.rentalReports(),
     ]);
     setRows(assets.data.items);
+    setReports(rental.data);
     setPeople(trucks.data.employees.map((person) => person.name).filter(Boolean));
   }, []);
 
@@ -65,11 +74,43 @@ export function CheckoutPage() {
     .filter((row) => row.status !== "CHECKED_OUT" && row.lastCheckInAt)
     .sort((a, b) => String(b.lastCheckInAt).localeCompare(String(a.lastCheckInAt)));
   const returnedCodes = new Set(returned.map((row) => row.assetCode));
+  // The client's last rental report: read-only history. An app checkout wins over it.
+  const labels = new Map(rows.map((row) => [row.assetCode, row.assetLabel]));
+  const appOut = new Set(rows.filter((row) => row.status === "CHECKED_OUT").map((row) => row.assetCode));
+  const reportOutAll = reports.out.filter((report) => !appOut.has(report.assetCode));
+  const reportOutCodes = new Set(reportOutAll.map((report) => report.assetCode));
+  const matches = (report: FleetRentalReport) =>
+    `${report.assetCode} ${labels.get(report.assetCode) ?? ""} ${report.customer} ${report.workOrder ?? ""}`
+      .toLowerCase()
+      .includes(q.trim().toLowerCase());
+  const reportOut = reportOutAll.filter(matches);
+  const reportReturns = reports.returns.filter(matches);
   const available = filtered.filter(
     (row) =>
       (row.status === "READY" || row.status === "NEEDS_REVIEW") &&
-      !returnedCodes.has(row.assetCode),
+      !returnedCodes.has(row.assetCode) &&
+      !reportOutCodes.has(row.assetCode),
   );
+
+  function openCheckout(row: FleetAsset) {
+    setTarget(row);
+    setTechnician(row.holder ?? "");
+    setDue("");
+    setReference("");
+  }
+
+  const dragProps = (row: FleetAsset, to: "out" | "returned") => ({
+    onDragStart: () => setDrag({ row, to }),
+    onDragEnd: () => setDrag(null),
+  });
+
+  function dropOn(column: "out" | "returned") {
+    const current = drag;
+    setDrag(null);
+    if (!current || current.to !== column) return;
+    if (column === "out") openCheckout(current.row);
+    else void checkIn(current.row);
+  }
 
   async function checkIn(row: FleetAsset) {
     setBusy(row.assetCode);
@@ -126,13 +167,22 @@ export function CheckoutPage() {
       </div>
 
       <DashboardStatGrid>
-        <DashboardStatRow columns={3}>
+        <DashboardStatRow columns={4}>
           <DashboardStatCell title="Available in yard" value={String(available.length)} meta="READY TO ISSUE" />
-          <DashboardStatCell title="Checked out" value={String(out.length)} meta="ON A TECHNICIAN" />
+          <DashboardStatCell
+            title="Checked out"
+            value={String(out.length + reportOut.length)}
+            meta={reportOut.length ? `${out.length} IN APP · ${reportOut.length} PER LAST RENTAL REPORT` : "ON A TECHNICIAN"}
+          />
           <DashboardStatCell
             title="Overdue return"
             value={String(overdue.length)}
-            meta={overdue[0]?.checkoutDue ? `OLDEST ${overdue[0].checkoutDue}` : "NONE PAST DUE"}
+            meta={overdue[0]?.checkoutDue ? `OLDEST ${overdue[0].checkoutDue}` : "NONE PAST DUE · REPORTS HAVE NO DUE DATE"}
+          />
+          <DashboardStatCell
+            title="Returned / checked in"
+            value={String(returned.length + reports.returnsTotal)}
+            meta={`${returned.length} IN APP · ${reports.returnsTotal} PER RENTAL REPORTS`}
           />
         </DashboardStatRow>
       </DashboardStatGrid>
@@ -143,27 +193,27 @@ export function CheckoutPage() {
         onChange={(e) => setQ(e.target.value)}
       />
 
+      <p className="font-sans text-[12px] uppercase text-[#71717B]">
+        Drag an available asset onto Checked out, or a checked-out one onto Returned. The buttons do the same.
+      </p>
+
       <div className="grid gap-3 xl:grid-cols-4">
         <Column title="Available assets" count={available.length}>
           {available.map((row) => (
-            <Card key={row.assetCode} row={row}>
-              <DashboardToolbarButton
-                disabled={busy === row.assetCode}
-                onClick={() => {
-                  setTarget(row);
-                  setTechnician(row.holder ?? "");
-                  setDue("");
-                  setReference("");
-                }}
-              >
+            <Card key={row.assetCode} row={row} {...dragProps(row, "out")}>
+              <DashboardToolbarButton disabled={busy === row.assetCode} onClick={() => openCheckout(row)}>
                 Check out
               </DashboardToolbarButton>
             </Card>
           ))}
         </Column>
-        <Column title="Checked out" count={out.length}>
+        <Column
+          title="Checked out"
+          count={out.length + reportOut.length}
+          onDrop={drag?.to === "out" ? () => dropOn("out") : undefined}
+        >
           {out.map((row) => (
-            <Card key={row.assetCode} row={row}>
+            <Card key={row.assetCode} row={row} {...dragProps(row, "returned")}>
               <div className="flex gap-2">
                 <DashboardToolbarButton disabled={busy === row.assetCode} onClick={() => void checkIn(row)}>
                   Check in
@@ -183,10 +233,18 @@ export function CheckoutPage() {
               </div>
             </Card>
           ))}
+          {reportOut.map((report) => (
+            <ReportCard
+              key={report.assetCode}
+              report={report}
+              label={labels.get(report.assetCode)}
+              onView={() => router.push(`/fleet/assets/${report.assetCode}`)}
+            />
+          ))}
         </Column>
         <Column title="Overdue return" count={overdue.length}>
           {overdue.map((row) => (
-            <Card key={row.assetCode} row={row} late={lateDays(row.checkoutDue)}>
+            <Card key={row.assetCode} row={row} late={lateDays(row.checkoutDue)} {...dragProps(row, "returned")}>
               <div className="flex gap-2">
                 <DashboardToolbarButton disabled={busy === row.assetCode} onClick={() => void checkIn(row)}>
                   Check in
@@ -213,18 +271,15 @@ export function CheckoutPage() {
             </Card>
           ))}
         </Column>
-        <Column title="Returned / checked in" count={returned.length}>
+        <Column
+          title="Returned / checked in"
+          count={returned.length + reports.returnsTotal}
+          onDrop={drag?.to === "returned" ? () => dropOn("returned") : undefined}
+        >
           {returned.map((row) => (
-            <Card key={row.assetCode} row={row}>
+            <Card key={row.assetCode} row={row} {...dragProps(row, "out")}>
               <div className="flex gap-2">
-                <DashboardToolbarButton
-                  onClick={() => {
-                    setTarget(row);
-                    setTechnician("");
-                    setDue("");
-                    setReference("");
-                  }}
-                >
+                <DashboardToolbarButton onClick={() => openCheckout(row)}>
                   Check out
                 </DashboardToolbarButton>
                 <button
@@ -237,6 +292,19 @@ export function CheckoutPage() {
               </div>
             </Card>
           ))}
+          {reportReturns.map((report) => (
+            <ReportCard
+              key={`${report.assetCode}-${report.submission}`}
+              report={report}
+              label={labels.get(report.assetCode)}
+              onView={() => router.push(`/fleet/assets/${report.assetCode}`)}
+            />
+          ))}
+          {reports.returnsTotal > reports.returns.length ? (
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
+              Latest {reports.returns.length} of {reports.returnsTotal} rental report check-ins shown
+            </p>
+          ) : null}
         </Column>
       </div>
 
@@ -277,9 +345,41 @@ export function CheckoutPage() {
   );
 }
 
-function Column({ title, count, children }: { title: string; count: number; children: React.ReactNode }) {
+/** A board column; `onDrop` is set only while the dragged card may land here, which also lights the column up. */
+function Column({
+  title,
+  count,
+  onDrop,
+  children,
+}: {
+  title: string;
+  count: number;
+  onDrop?: () => void;
+  children: React.ReactNode;
+}) {
+  const [over, setOver] = React.useState(false);
+  const target = Boolean(onDrop);
   return (
-    <section className="space-y-2">
+    <section
+      className={`space-y-2 rounded-lg border border-dashed p-1 transition-colors ${
+        target ? (over ? "border-[#8EB4FF] bg-[#8EB4FF]/10" : "border-[#8EB4FF]/50") : "border-transparent"
+      }`}
+      onDragOver={(event) => {
+        if (!target) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        setOver(true);
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false);
+      }}
+      onDrop={(event) => {
+        setOver(false);
+        if (!onDrop) return;
+        event.preventDefault();
+        onDrop();
+      }}
+    >
       <h2 className="font-sans text-[12px] uppercase tracking-wide text-[#71717B]">
         {title} · {count}
       </h2>
@@ -288,9 +388,31 @@ function Column({ title, count, children }: { title: string; count: number; chil
   );
 }
 
-function Card({ row, late, children }: { row: FleetAsset; late?: number; children: React.ReactNode }) {
+function Card({
+  row,
+  late,
+  onDragStart,
+  onDragEnd,
+  children,
+}: {
+  row: FleetAsset;
+  late?: number;
+  onDragStart?: () => void;
+  onDragEnd?: () => void;
+  children: React.ReactNode;
+}) {
   return (
-    <article className="space-y-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#141416] p-3">
+    <article
+      draggable={Boolean(onDragStart)}
+      onDragStart={(event) => {
+        // Firefox starts a drag only when data is set.
+        event.dataTransfer.setData("text/plain", row.assetCode);
+        event.dataTransfer.effectAllowed = "move";
+        onDragStart?.();
+      }}
+      onDragEnd={onDragEnd}
+      className={`space-y-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#141416] p-3 ${onDragStart ? "cursor-grab active:cursor-grabbing" : ""}`}
+    >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="line-clamp-2 font-sans text-[13px] font-normal uppercase text-[#E4E4E7]" title={row.assetLabel}>
@@ -319,6 +441,36 @@ function Card({ row, late, children }: { row: FleetAsset; late?: number; childre
         </p>
       ) : null}
       {children}
+    </article>
+  );
+}
+
+/** A line from the client's rental check in/out reports: history, so it is not draggable. */
+function ReportCard({ report, label, onView }: { report: FleetRentalReport; label?: string; onView?: () => void }) {
+  return (
+    <article className="space-y-2 rounded-lg border-[0.5px] border-dashed border-[#27272A] bg-[#141416] p-3">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="line-clamp-2 font-sans text-[13px] font-normal uppercase text-[#E4E4E7]" title={label ?? report.assetCode}>
+            {label ?? report.assetCode}
+          </p>
+          <p className="font-sans text-[12px] uppercase text-[#71717B]">{report.assetCode}</p>
+        </div>
+        <DashboardBadge pill className="shrink-0" variant="neutral">
+          {report.direction === "CHECKING IN" ? "CHECKED IN" : "CHECKED OUT"}
+        </DashboardBadge>
+      </div>
+      <p className="font-sans text-[12px] uppercase text-[#8EB4FF]">
+        {["Rental report", report.date, report.customer, report.workOrder ? `WO ${report.workOrder}` : ""].filter(Boolean).join(" · ")}
+      </p>
+      {report.direction === "CHECKING IN" && report.condition ? (
+        <p className="font-sans text-[12px] uppercase text-[#71717B]">Condition · {report.condition}</p>
+      ) : null}
+      {onView ? (
+        <button type="button" className="font-sans text-[12px] uppercase text-[#8EB4FF]" onClick={onView}>
+          View
+        </button>
+      ) : null}
     </article>
   );
 }

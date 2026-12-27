@@ -2,21 +2,12 @@ import type { KpiCell } from "@/features/crm/crm-types";
 import { KPI_KEY_ORDER } from "@/features/crm/crm-constants";
 
 /**
- * Display rule for CRM metrics: no data / zero → "—" (never show "0").
+ * Display rule for CRM metrics: no data → "—"; a real count of zero shows "0" (a dash read as missing data).
  */
 export function formatKpiValue(value: number | string | null | undefined): string {
-  if (value == null || value === "") return "—";
-  if (typeof value === "number") {
-    if (!Number.isFinite(value) || value === 0) return "—";
-    return String(value);
-  }
-  const trimmed = String(value).trim();
-  if (!trimmed || trimmed === "0" || trimmed === "0.0" || trimmed === "$0") {
-    return "—";
-  }
-  const asNum = Number(trimmed.replace(/[$,%\s]/g, ""));
-  if (Number.isFinite(asNum) && asNum === 0) return "—";
-  return trimmed;
+  if (value == null) return "—";
+  if (typeof value === "number") return Number.isFinite(value) ? String(value) : "—";
+  return String(value).trim() || "—";
 }
 
 /** Fill KPI shell cells from API count map (ordered keys, then remaining). */

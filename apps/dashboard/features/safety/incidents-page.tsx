@@ -96,7 +96,7 @@ export function IncidentsPage() {
     { id: "location", className: "min-w-[100px] max-w-[130px]", header: "LOCATION / WELL", cell: (row) => <>{row.location}<br />{row.well}</> },
     { id: "customer", className: "min-w-[90px] max-w-[110px]", header: "CUSTOMER", cell: (row) => row.customer },
     { id: "type", className: "min-w-[80px] max-w-[100px]", header: "TYPE", cell: (row) => row.type },
-    { id: "date", header: "DATE", cell: (row) => <>{row.date}<br />{row.daysOpen} DAYS</> },
+    { id: "date", header: "DATE", cell: (row) => <>{row.date}<br />{row.open ? `${row.daysOpen} DAYS` : "CLOSED"}</> },
     { id: "severity", className: "min-w-[90px] max-w-[110px]", header: "SEVERITY", cell: (row) => <span className="text-[#E4E4E7]">{row.severity}<br /><span className="text-[#71717B]">Rated</span></span> },
     { id: "investigator", className: "min-w-[90px] max-w-[110px]", header: "INVESTIGATOR", cell: (row) => <span className="underline">{row.investigator}</span> },
     { id: "cause", className: "min-w-[100px] max-w-[130px]", header: "ROOT CAUSE", cell: (row) => <DashboardBadge pill variant="operations" className="max-w-[120px] truncate">{row.rootCause}</DashboardBadge> },

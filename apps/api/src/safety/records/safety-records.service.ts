@@ -195,12 +195,14 @@ export class SafetyRecordsService {
         .some((part) => text(part).includes(q));
     });
     const rank = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
+    // `date` is a display label without the year ("SEP 9"); sort on the full date.
+    const when = (row: (typeof items)[number]) => row.detail.when || row.date;
     items = [...items].sort((a, b) => {
-      if (sort === 'oldest') return a.date.localeCompare(b.date);
+      if (sort === 'oldest') return when(a).localeCompare(when(b));
       if (sort === 'severity') return rank[a.severity] - rank[b.severity];
       if (sort === 'days') return b.daysOpen - a.daysOpen;
       if (sort === 'overdue') return Number(b.overdue) - Number(a.overdue);
-      return b.date.localeCompare(a.date);
+      return when(b).localeCompare(when(a));
     });
     // Same rule as the safety dashboard: days since the latest recordable, or none when no incident is marked recordable.
     const lastRecordable = Math.max(...incidents.filter((row) => row.recordable).map((row) => Date.parse(row.detail.when)).filter((t) => !Number.isNaN(t)));
@@ -469,6 +471,7 @@ export class SafetyRecordsService {
         pendingMeta: `${pending.reduce((sum, row) => sum + Math.max(0, row.required - row.acknowledged), 0)} SIGN-OFFS OUTSTANDING`,
         updated: updated.length,
         updatedMeta: updated[0] ? `${updated[0].name} · ${updated[0].lastRevised}` : '—',
+        draft: policies.filter((row) => row.draft).length,
       },
       items,
       total: items.length,

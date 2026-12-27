@@ -120,6 +120,12 @@ export class AssetsController {
     return this.service.readiness();
   }
 
+  @Get('rental-reports')
+  @ApiOperation({ summary: 'Client rental check in/out reports: assets still out per the last report, latest check-ins' })
+  rentalReports() {
+    return this.service.rentalReports();
+  }
+
   @Post()
   @ApiOperation({ summary: 'Create an asset profile and, when it is not a consumable, a calibration row' })
   create(@Body() body: SaveAssetDto) {

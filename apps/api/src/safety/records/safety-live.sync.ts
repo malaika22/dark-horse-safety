@@ -7,6 +7,7 @@ import type { AuditRecord, CorrectiveAction, SafetyDashboard, ToolboxTalk } from
 import type { BbsRecord, ComplianceDoc, IncidentRecord } from './safety-records.data';
 import type { PermitRecord } from './permits.data';
 import { exclusive, pack, restoreSaved } from './safety-store';
+import { cycleWorkOrderGaps, opsPayCycle } from '../../operations/common/cycle-work-orders';
 
 /** Waits between boot sync attempts; the last one repeats until a sync gets through. */
 export const SYNC_RETRY_MS = [5_000, 15_000, 60_000, 5 * 60_000];
@@ -167,6 +168,8 @@ export class SafetyLiveSync implements OnModuleInit, OnModuleDestroy {
         (SELECT COUNT(*)::int FROM staff s
           WHERE EXISTS (SELECT 1 FROM "TrainingRecord" r WHERE r."employeeId" = s.id AND r."completedAt" IS NOT NULL
                           AND (r."expiryAt" IS NULL OR r."expiryAt" >= now()))) AS trained`;
+    // Required docs: the cycle's work orders with their forms filed, as on the operations and HR dashboards.
+    const docs = await cycleWorkOrderGaps(this.prisma, (await opsPayCycle(this.prisma)).inCycle);
     const profile = await this.prisma.companyProfile.findUnique({ where: { id: 'default' } });
     return {
       company: {
@@ -189,6 +192,8 @@ export class SafetyLiveSync implements OnModuleInit, OnModuleDestroy {
         inspectionsDone: cycle?.done ?? 0,
         inspectionsDue: cycle?.due ?? 0,
         trained: cycle?.trained ?? 0,
+        cycleWorkOrders: docs.total,
+        docsMissing: docs.docsMissing,
       },
     };
   }
@@ -508,6 +513,8 @@ type DashboardCounts = {
   inspectionsDone: number;
   inspectionsDue: number;
   trained: number;
+  cycleWorkOrders: number;
+  docsMissing: number;
 };
 
 /** The safety dashboard from real records; "this cycle" is the HR pay cycle (the open one, else the latest). */
@@ -528,7 +535,6 @@ export function dashboardFigures(
     if (!row.atRisk) continue;
     behaviours.set(row.behavior, (behaviours.get(row.behavior) ?? 0) + (row.closed ? 0 : 1));
   }
-  const onFile = documents.filter((row) => !row.missing).length;
   const year = String(new Date().getFullYear());
   const thisYear = incidents.filter((row) => row.detail.when.startsWith(year));
   return {
@@ -560,8 +566,11 @@ export function dashboardFigures(
       .slice(0, 5)
       .map(([name, open]) => ({ name: name.toUpperCase(), open, state: open ? 'OPEN' : 'CLOSED' })),
     documents: {
-      submitted: documents.length ? `${Math.round((onFile / documents.length) * 100)}%` : '—',
-      missing: documents.length - onFile,
+      // The imported records are all on file by definition; what can be missing is a work order's forms.
+      submitted: counts.cycleWorkOrders
+        ? `${Math.round(((counts.cycleWorkOrders - counts.docsMissing) / counts.cycleWorkOrders) * 100)}% ${counts.cycleWorkOrders - counts.docsMissing} of ${counts.cycleWorkOrders} work orders filed`
+        : '—',
+      missing: counts.docsMissing,
       expiring: documents.filter((row) => row.expiring).length,
       mismatch: documents.filter((row) => row.mismatch).length,
     },

@@ -14,9 +14,10 @@ export function FormSubmissionsPage() {
   const [query, setQuery] = useUrlSearch();
   const [review, setReview] = React.useState("ALL");
   const [data, setData] = React.useState<FormSubmissionsPage | null>(null);
+  const [loading, setLoading] = React.useState(true);
 
   const load = React.useCallback(() => {
-    void settingsApi.formSubmissions({ q: query || undefined, review: review === "ALL" ? undefined : review }).then((res) => setData(res.data)).catch(toastApiError);
+    void settingsApi.formSubmissions({ q: query || undefined, review: review === "ALL" ? undefined : review }).then((res) => setData(res.data)).catch(toastApiError).finally(() => setLoading(false));
   }, [query, review]);
 
   React.useEffect(() => { load(); }, [load]);
@@ -62,7 +63,7 @@ export function FormSubmissionsPage() {
         rows={data?.items ?? []}
         getRowId={(row) => row.id}
         onRowClick={(row) => router.push(formPrintPath(row.formNumber))} rowHref={(row) => formPrintPath(row.formNumber)}
-        emptyMessage="No submissions match these filters."
+        emptyMessage={loading ? "Loading submissions..." : "No submissions match these filters."}
       />
     </FormsShell>
   );
