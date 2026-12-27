@@ -12,6 +12,7 @@ import {
   type DashboardMenuItem,
 } from "@dark-horse-safety/ui";
 import { PinsMap, type MapPinSpec } from "@/features/maps/site-maps";
+import { formatYardDate, formatYardTime } from "@/lib/yard-time";
 
 export type RouteViewMode = "split" | "list" | "map";
 
@@ -38,6 +39,7 @@ export type RouteHierarchyItem = {
   meta?: string;
   gpsTone?: "required" | "optional" | "not_required";
   locationId?: string | null;
+  customerId?: string | null;
 };
 
 export type RouteGpsFlagRow = {
@@ -64,6 +66,7 @@ export type RouteRuleActions = {
   onViewGpsFlags?: (id: string, label?: string) => void;
   onResetInherited?: (id: string) => void;
   onDelete?: (id: string) => void;
+  onOpen?: (href: string) => void;
 };
 
 const SOURCE_COLOR: Record<string, string> = {
@@ -85,18 +88,8 @@ function sourceLabel(source: string) {
 }
 
 function formatFlagDateParts(iso: string) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return { date: "—", time: "" };
-  return {
-    date: d
-      .toLocaleDateString("en-US", { month: "short", day: "2-digit" })
-      .toUpperCase(),
-    time: d.toLocaleTimeString("en-US", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }),
-  };
+  const time = formatYardTime(iso);
+  return { date: formatYardDate(iso).toUpperCase(), time: time && `${time} CT` };
 }
 
 function WarningTriangleIcon({ className }: { className?: string }) {
@@ -160,6 +153,12 @@ function hierarchyActionItems(
   actions?: RouteRuleActions,
 ): DashboardMenuItem[] {
   const items: DashboardMenuItem[] = [
+    ...(tone === "site" && item.locationId
+      ? [{ id: "site", label: "Open Site", onSelect: () => actions?.onOpen?.(`/crm/locations/${item.locationId}`) }]
+      : []),
+    ...(item.customerId
+      ? [{ id: "customer", label: "Open Customer", onSelect: () => actions?.onOpen?.(`/crm/accounts/${item.customerId}`) }]
+      : []),
     {
       id: "edit",
       label: "Edit Rule",

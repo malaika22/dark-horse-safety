@@ -50,6 +50,9 @@ const KEEP = {
   supp_sales_ticket_derived: { top: ['sales_ticket', 'invoiced_total_derived'] },
   // safety-live.sync.ts
   supp_jsa_calibration_due_dates: { top: ['calibration_due_date', 'calibration_due_raw'] },
+  // locations.service.ts clientLastJobs (the client's last job date of sites with no work order) and
+  // v8-steps/people-places.cjs (sites of the same name under another customer)
+  location: { top: ['location_name', 'customer_name', 'last_job_date', 'latitude', 'longitude', 'county_derived', 'state_derived', 'city_derived', 'location_kind'] },
 };
 
 // Fields dropped from datasets whose other fields are read whole.

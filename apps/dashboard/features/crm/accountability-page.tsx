@@ -27,7 +27,7 @@ import {
   type WeeklyReportRow,
 } from "@/lib/crm-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { useDebouncedValue, useUrlSearch } from "@/lib/use-url-search";
 import { yardTodayYmd } from "@/lib/yard-time";
 import { AttentionPanel, ClockIcon, EodReportsPage } from "./eod-reports-page";
 import { EodSendReminderModal, type SendReminderPayload } from "./eod-flow-modals";
@@ -224,7 +224,7 @@ function ReportsTab<T extends { id: string; rep: string; reviewed: boolean }>({
   csv,
   detail,
 }: {
-  load: (params: { q?: string; sort?: string }) => Promise<{ data: { items: T[]; attention: AccountabilityAttention[] } }>;
+  load: (params: { q?: string; sort?: string; attention?: "0" }) => Promise<{ data: { items: T[]; attention?: AccountabilityAttention[] } }>;
   columns: DashboardDataTableColumn<T>[];
   noun: string;
   review: (id: string, note: string) => Promise<unknown>;
@@ -243,10 +243,30 @@ function ReportsTab<T extends { id: string; rep: string; reviewed: boolean }>({
   const [filter, setFilter] = React.useState<ReviewFilter>({ review: "all", rep: null });
   const [filterOpen, setFilterOpen] = React.useState(false);
   const filterRef = React.useRef<HTMLButtonElement>(null);
-  const refresh = React.useCallback(() => {
-    load({ q: query || undefined, sort: direction === "asc" ? "oldest" : "newest" }).then((res) => { setRows(res.data.items); setAttention(res.data.attention); }).catch(toastApiError).finally(() => setLoaded(true));
-  }, [load, query, direction]);
-  React.useEffect(refresh, [refresh]);
+  // One request per pause in typing; a reply for an older search is dropped.
+  const search = useDebouncedValue(query.trim());
+  const [version, setVersion] = React.useState(0);
+  const refresh = React.useCallback(() => setVersion((v) => v + 1), []);
+  // The missing/late list only changes when reports come in: fetch it on open and after a review or reminder, not per search.
+  const attentionFor = React.useRef(-1);
+  React.useEffect(() => {
+    let cancelled = false;
+    const withAttention = attentionFor.current !== version;
+    load({ q: search || undefined, sort: direction === "asc" ? "oldest" : "newest", ...(withAttention ? {} : { attention: "0" as const }) })
+      .then((res) => {
+        if (cancelled) return;
+        setRows(res.data.items);
+        if (res.data.attention) {
+          attentionFor.current = version;
+          setAttention(res.data.attention);
+        }
+      })
+      .catch((error) => !cancelled && toastApiError(error))
+      .finally(() => !cancelled && setLoaded(true));
+    return () => {
+      cancelled = true;
+    };
+  }, [load, search, direction, version]);
   const reminders = useReminders(REMIND_MESSAGE[kind], refresh);
   useSetHeaderActions(
     <DashboardToolbarButton variant="primary" leftIcon={<ClockIcon className="shrink-0" />} onClick={() => reminders.open(attention)}>
@@ -259,13 +279,14 @@ function ReportsTab<T extends { id: string; rep: string; reviewed: boolean }>({
       (filter.review === "all" || row.reviewed === (filter.review === "reviewed")) && (!filter.rep || row.rep === filter.rep),
   );
   const pick = (next: Partial<ReviewFilter>) => setFilter((current) => ({ ...current, ...next }));
-  const mark = (on: boolean) => (on ? "✓" : undefined);
+  // The check sits before the label on the same line (a menu hint goes on a second line).
+  const mark = (on: boolean, label: string) => `${on ? "✓ " : ""}${label}`;
   const filterItems = [
-    { id: "review-all", label: "All reports", hint: mark(filter.review === "all"), onSelect: () => pick({ review: "all" }) },
-    { id: "review-awaiting", label: "Awaiting review", hint: mark(filter.review === "awaiting"), onSelect: () => pick({ review: "awaiting" }) },
-    { id: "review-done", label: "Reviewed", hint: mark(filter.review === "reviewed"), onSelect: () => pick({ review: "reviewed" }) },
-    { id: "rep-all", label: "All reps", hint: mark(!filter.rep), onSelect: () => pick({ rep: null }) },
-    ...[...new Set(rows.map((row) => row.rep))].sort().map((rep) => ({ id: `rep-${rep}`, label: rep, hint: mark(filter.rep === rep), onSelect: () => pick({ rep }) })),
+    { id: "review-all", label: mark(filter.review === "all", "All reports"), onSelect: () => pick({ review: "all" }) },
+    { id: "review-awaiting", label: mark(filter.review === "awaiting", "Awaiting review"), onSelect: () => pick({ review: "awaiting" }) },
+    { id: "review-done", label: mark(filter.review === "reviewed", "Reviewed"), onSelect: () => pick({ review: "reviewed" }) },
+    { id: "rep-all", label: mark(!filter.rep, "All reps"), onSelect: () => pick({ rep: null }) },
+    ...[...new Set(rows.map((row) => row.rep))].sort().map((rep) => ({ id: `rep-${rep}`, label: mark(filter.rep === rep, rep), onSelect: () => pick({ rep }) })),
   ];
   const exportRows = (list: T[]) => {
     if (!list.length) return toastApiError(new Error("Nothing to export"));
@@ -312,7 +333,8 @@ function ReportsTab<T extends { id: string; rep: string; reviewed: boolean }>({
         }
       />
       <AttentionPanel items={panelItems(attention)} onRemind={(id) => reminders.open(attention.filter((item) => attentionId(item) === id))} onView={openLate} />
-      <DashboardDataTable columns={withMenu} rows={shown} getRowId={(row) => row.id} onRowClick={detail ? setViewing : undefined} emptyMessage={!loaded ? "Loading…" : rows.length ? "No reports match this filter." : `No ${noun === "book club entry" ? "book club entries" : "weekly reports"} yet. Reps submit them from their own account.`} />
+      {/* Fixed columns at their set widths; below 760px the table scrolls inside its card. */}
+      <DashboardDataTable fixedLayout className="[&_table]:min-w-[760px]" columns={withMenu} rows={shown} getRowId={(row) => row.id} onRowClick={detail ? setViewing : undefined} emptyMessage={!loaded ? "Loading…" : rows.length ? "No reports match this filter." : search ? "Nothing matches this search." : `No ${noun === "book club entry" ? "book club entries" : "weekly reports"} on file yet.`} />
       {detail ? (
         <DashboardModal open={viewing !== null} onClose={() => setViewing(null)} title={`${noun} · ${viewing?.rep ?? ""}`} widthClassName="max-w-2xl">
           {viewing ? detail(viewing) : null}
@@ -325,24 +347,24 @@ function ReportsTab<T extends { id: string; rep: string; reviewed: boolean }>({
 }
 
 const WEEKLY_COLUMNS: DashboardDataTableColumn<WeeklyReportRow>[] = [
-  { id: "week", header: "Week ending", width: "12%", cell: (row) => <div><p>{row.weekLabel}</p><p className={`text-[12px] underline ${row.status === "LATE" ? "text-[#E8C07A]" : "text-[#A1A1AA]"}`}>Submitted {row.submittedLabel}</p></div> },
-  { id: "rep", header: "Rep", width: "10%", cell: (row) => row.rep },
-  { id: "wins", header: "Wins", width: "16%", cell: (row) => row.wins },
-  { id: "issues", header: "Issues", width: "6%", cell: (row) => String(row.issuesCount) },
-  { id: "focus", header: "Next focus", width: "16%", cell: (row) => row.nextFocus },
-  { id: "pipeline", header: "Pipeline commentary", width: "16%", cell: (row) => <div><p className="line-clamp-1">{row.pipelineCommentary || "—"}</p><p className="text-[12px] text-[#A1A1AA]">{row.pipelineAreas || ""}</p></div> },
-  { id: "submitted", header: "Submitted", width: "8%", align: "center", cell: (row) => submittedCell(row.status) },
+  { id: "week", header: "Week ending", width: "13%", cell: (row) => <div><p>{row.weekLabel}</p><p className={`text-[12px] underline ${row.status === "LATE" ? "text-[#E8C07A]" : "text-[#A1A1AA]"}`}>Submitted {row.submittedLabel}</p></div> },
+  { id: "rep", header: "Rep", width: "9%", cell: (row) => row.rep },
+  { id: "wins", header: "Wins", width: "15%", cell: (row) => <p className="line-clamp-2">{row.wins}</p> },
+  { id: "issues", header: "Issues", width: "8%", cell: (row) => String(row.issuesCount) },
+  { id: "focus", header: "Next focus", width: "14%", cell: (row) => <p className="line-clamp-2">{row.nextFocus}</p> },
+  { id: "pipeline", header: "Pipeline commentary", width: "14%", cell: (row) => <div><p className="line-clamp-1">{row.pipelineCommentary || "—"}</p><p className="text-[12px] text-[#A1A1AA]">{row.pipelineAreas || ""}</p></div> },
+  { id: "submitted", header: "Submitted", width: "11%", align: "center", cell: (row) => submittedCell(row.status) },
   { id: "reviewed", header: "Reviewed", width: "12%", cell: reviewedCell },
 ];
 
 const MONTHLY_COLUMNS: DashboardDataTableColumn<BookClubRow>[] = [
-  { id: "month", header: "Month", width: "16%", cell: (row) => <div><p>{row.monthLabel}</p><p className={`text-[12px] ${row.status === "LATE" ? "text-[#E8C07A]" : "text-[#A1A1AA]"}`}>Filed {row.submittedLabel}</p></div> },
-  { id: "book", header: "Book", width: "18%", cell: (row) => row.book },
+  { id: "month", header: "Month", width: "15%", cell: (row) => <div><p>{row.monthLabel}</p><p className={`text-[12px] ${row.status === "LATE" ? "text-[#E8C07A]" : "text-[#A1A1AA]"}`}>Filed {row.submittedLabel}</p></div> },
+  { id: "book", header: "Book", width: "17%", cell: (row) => row.book },
   { id: "rep", header: "Rep", width: "10%", cell: (row) => row.rep },
-  { id: "rating", header: "Rating", width: "7%", cell: (row) => (row.rating ? `${row.rating}/5` : "—") },
-  { id: "takeaway", header: "One concrete change", width: "23%", cell: (row) => <p className="line-clamp-2 normal-case">{row.takeaway || "—"}</p> },
-  { id: "submitted", header: "Submitted", width: "8%", align: "center", cell: (row) => submittedCell(row.status) },
-  { id: "reviewed", header: "Reviewed", width: "14%", cell: reviewedCell },
+  { id: "rating", header: "Rating", width: "8%", cell: (row) => (row.rating ? `${row.rating}/5` : "—") },
+  { id: "takeaway", header: "One concrete change", width: "20%", cell: (row) => <p className="line-clamp-2 normal-case">{row.takeaway || "—"}</p> },
+  { id: "submitted", header: "Submitted", width: "11%", align: "center", cell: (row) => submittedCell(row.status) },
+  { id: "reviewed", header: "Reviewed", width: "15%", cell: reviewedCell },
 ];
 
 /** A book club entry's answers, as filed. */
@@ -387,8 +409,8 @@ const monthlyCsv = (row: BookClubRow) => ({
   "Review note": row.reviewNote,
 });
 
-const loadWeekly = (params: { q?: string; sort?: string }) => crmApi.accountabilityWeekly(params);
-const loadMonthly = (params: { q?: string; sort?: string }) => crmApi.accountabilityMonthly(params);
+const loadWeekly = (params: { q?: string; sort?: string; attention?: "0" }) => crmApi.accountabilityWeekly(params);
+const loadMonthly = (params: { q?: string; sort?: string; attention?: "0" }) => crmApi.accountabilityMonthly(params);
 
 export function AccountabilityPage() {
   const router = useRouter();

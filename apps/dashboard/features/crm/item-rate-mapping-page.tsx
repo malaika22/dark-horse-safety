@@ -324,7 +324,8 @@ export function ItemRateMappingPage() {
       {
         id: "item",
         header: "Item",
-        className: "min-w-[280px]",
+        // 200 + the other columns fit the 983 px table box at 1280 px; long names truncate with a tooltip.
+        className: "min-w-[200px]",
         cell: (row) => (
           <div className="min-w-0">
             <p className="truncate font-sans text-[13px] font-normal uppercase text-[#E4E4E7]" title={row.name}>
@@ -381,7 +382,7 @@ export function ItemRateMappingPage() {
       {
         id: "priceList",
         header: "Price List",
-        className: "min-w-[120px]",
+        className: "min-w-[100px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {[row.effectiveFrom ? formatYardDate(row.effectiveFrom) : null, row.effectiveDetail]

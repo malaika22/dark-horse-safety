@@ -33,15 +33,6 @@ function gpsBadge(card: LocationCard): {
     : { label: "Missing", variant: "error" };
 }
 
-function reqBadge(card: LocationCard): {
-  label: string;
-  variant: DashboardBadgeVariant;
-} {
-  if (card.reqMet === "MET") return { label: "Met", variant: "success" };
-  if (card.reqMet === "PARTIAL") return { label: "Partial", variant: "warning" };
-  return { label: "Missing", variant: "error" };
-}
-
 export function CustomerSitesTable({
   rows,
   totalLabel,
@@ -77,7 +68,6 @@ export function CustomerSitesTable({
                   "Open Jobs",
                   "GPS",
                   "Last Visited",
-                  "Req Met",
                 ] as const
               ).map((h) => (
                 <th
@@ -93,7 +83,6 @@ export function CustomerSitesTable({
           <tbody>
             {rows.map((row) => {
               const gps = gpsBadge(row);
-              const req = reqBadge(row);
               return (
                 <tr
                   key={row.id}
@@ -130,13 +119,10 @@ export function CustomerSitesTable({
                   </td>
                   <td className="px-4 py-3.5 sm:px-5">
                     <span className="font-sans text-[12px] uppercase text-[#71717B]">
-                      {formatShortDate(row.lastVisited)}
+                      {row.lastVisited || !row.clientLastJob
+                        ? formatShortDate(row.lastVisited)
+                        : `${formatShortDate(`${row.clientLastJob}T00:00:00.000Z`)} (client job)`}
                     </span>
-                  </td>
-                  <td className="px-4 py-3.5 sm:px-5">
-                    <DashboardBadge variant={req.variant} pill>
-                      {req.label}
-                    </DashboardBadge>
                   </td>
                   <td className="px-3 py-3.5 text-[#71717B] transition-colors group-hover:text-[#E4E4E7] sm:px-4">
                     <ChevronRightIcon />

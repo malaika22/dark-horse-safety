@@ -640,13 +640,7 @@ export function PricingRuleFormPage({
                       })}
                       /{rateTypeAbbrev(conflict.rateType)}
                       {conflict.effectiveTo
-                        ? `, effective to ${new Date(
-                            conflict.effectiveTo,
-                          ).toLocaleDateString("en-US", {
-                            month: "short",
-                            day: "numeric",
-                            year: "numeric",
-                          })}`
+                        ? `, effective to ${formatYardDate(conflict.effectiveTo)}`
                         : ""}
                       . Saving will supersede it from {fromCycleShort}.
                     </p>

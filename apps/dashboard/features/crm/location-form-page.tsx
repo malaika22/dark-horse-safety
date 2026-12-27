@@ -727,19 +727,19 @@ export function LocationFormPage({
                     clearError("name");
                   }}
                   error={errors.name}
-                  placeholder="Wolfcamp 12-4H"
+                  placeholder="Site or well name"
                 />
                 <DashboardTextField
                   label="Well / Pad Number"
                   value={wellPadNumber}
                   onChange={(e) => setWellPadNumber(e.target.value)}
-                  placeholder="WPC-1204"
+                  placeholder="Well or pad number"
                 />
                 <DashboardTextField
                   label="API Number"
                   value={apiNumber}
                   onChange={(e) => setApiNumber(e.target.value)}
-                  placeholder="42-329-35421"
+                  placeholder="API number"
                 />
                 <DashboardSelectField
                   label="Customer *"
@@ -785,7 +785,7 @@ export function LocationFormPage({
                   label="Access Notes"
                   value={accessNotes}
                   onChange={(e) => setAccessNotes(e.target.value)}
-                  placeholder="Gate code: 4521. Use south entrance."
+                  placeholder="Gate codes, entrance, directions"
                 />
                 <DashboardSelectField
                   label="Site Contact"
@@ -906,19 +906,19 @@ export function LocationFormPage({
                   label="Nearest Hospital"
                   value={nearestHospital}
                   onChange={(e) => setNearestHospital(e.target.value)}
-                  placeholder="Midland Memorial Hospital"
+                  placeholder="Hospital name"
                 />
                 <DashboardTextField
                   label="Hospital Phone"
                   value={hospitalPhone}
                   onChange={(e) => setHospitalPhone(e.target.value)}
-                  placeholder="(432) 221-1000"
+                  placeholder="Phone number"
                 />
                 <DashboardTextField
                   label="Hospital Address"
                   value={hospitalAddress}
                   onChange={(e) => setHospitalAddress(e.target.value)}
-                  placeholder="400 Rosalind Redfern Grover Pkwy, Midland, TX 79701"
+                  placeholder="Street address"
                   containerClassName="md:col-span-2"
                 />
                 <div className="space-y-1.5 md:col-span-2">
@@ -943,37 +943,37 @@ export function LocationFormPage({
                   label="Fire — Emergency"
                   value={fireEmergency}
                   onChange={(e) => setFireEmergency(e.target.value)}
-                  placeholder="911"
+                  placeholder="Phone number"
                 />
                 <DashboardTextField
                   label="Fire — Non-Emergency"
                   value={fireNonEmergency}
                   onChange={(e) => setFireNonEmergency(e.target.value)}
-                  placeholder="(432) 685-7530"
+                  placeholder="Phone number"
                 />
                 <DashboardTextField
                   label="Police — Emergency"
                   value={policeEmergency}
                   onChange={(e) => setPoliceEmergency(e.target.value)}
-                  placeholder="911"
+                  placeholder="Phone number"
                 />
                 <DashboardTextField
                   label="Police — Non-Emergency"
                   value={policeNonEmergency}
                   onChange={(e) => setPoliceNonEmergency(e.target.value)}
-                  placeholder="(432) 685-7108"
+                  placeholder="Phone number"
                 />
                 <DashboardTextField
                   label="EMS — Emergency"
                   value={emsEmergency}
                   onChange={(e) => setEmsEmergency(e.target.value)}
-                  placeholder="911"
+                  placeholder="Phone number"
                 />
                 <DashboardTextField
                   label="Ambulance"
                   value={ambulance}
                   onChange={(e) => setAmbulance(e.target.value)}
-                  placeholder="911"
+                  placeholder="Phone number"
                 />
                 <div className="space-y-1.5">
                   <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
@@ -983,7 +983,7 @@ export function LocationFormPage({
                     <input
                       value={musterPoint}
                       onChange={(e) => setMusterPoint(e.target.value)}
-                      placeholder="North parking lot, by the flagpole"
+                      placeholder="Where crews gather"
                       className="min-w-0 flex-1 bg-transparent font-sans text-[13px] uppercase text-[#E4E4E7] outline-none md:text-[13px]"
                     />
                     <button

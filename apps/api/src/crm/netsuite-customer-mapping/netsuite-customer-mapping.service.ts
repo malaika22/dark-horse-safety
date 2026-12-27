@@ -272,6 +272,9 @@ export class NetSuiteCustomerMappingService {
   async list(query: NetSuiteCustomerMappingQueryDto) {
     const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize);
     const where = this.where(query);
+    if (query.sort === 'code') {
+      return this.listByCode(where, query.direction, page, pageSize, skip, take);
+    }
     const [total, rows] = await this.prisma.$transaction([
       this.prisma.customer.count({ where }),
       this.prisma.customer.findMany({
@@ -293,6 +296,33 @@ export class NetSuiteCustomerMappingService {
         pageSize,
       ),
     };
+  }
+
+  /**
+   * Customer codes are numbers stored as text: SQL text order puts 10054 before 219. Sorts the filtered ids by code
+   * numerically, then loads only the page's rows.
+   */
+  // shortcut: sorts the filtered id + code pairs in memory (about 755 customers); move to SQL if customers reach tens of thousands.
+  private async listByCode(
+    where: Prisma.CustomerWhereInput,
+    direction: 'asc' | 'desc' | undefined,
+    page: number,
+    pageSize: number,
+    skip: number,
+    take: number,
+  ) {
+    const keys = await this.prisma.customer.findMany({ where, select: { id: true, code: true } });
+    const collator = new Intl.Collator('en', { numeric: true });
+    keys.sort((a, b) => collator.compare(a.code, b.code) || a.id.localeCompare(b.id));
+    if (direction !== 'asc') keys.reverse();
+    const ids = keys.slice(skip, skip + take).map((k) => k.id);
+    const rows = await this.prisma.customer.findMany({ where: { id: { in: ids } }, select: this.customerSelect() });
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const items = ids.flatMap((id) => {
+      const row = byId.get(id);
+      return row ? [this.mapRow(row)] : [];
+    });
+    return { data: paginate(items, keys.length, page, pageSize) };
   }
 
   async mapCustomer(id: string, dto: MapNetSuiteCustomerDto) {

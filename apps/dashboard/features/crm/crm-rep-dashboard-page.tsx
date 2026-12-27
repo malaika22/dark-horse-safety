@@ -14,6 +14,7 @@ import { toastApiError } from "@/lib/toast";
 import { addDaysYmd, formatYardDate, formatYardTime, yardTodayYmd } from "@/lib/yard-time";
 import { PageLoader } from "@/features/loading/brand-loader";
 import { CrmEmptyTabState, CrmLoadFailedState } from "@/features/crm/crm-states";
+import { useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
 
 type DatePreset = { id: string; label: string; from: string; to: string };
 
@@ -85,7 +86,7 @@ const BOARD_COLUMNS: { label: string; key: keyof BoardRow }[] = [
   { label: "Calls", key: "calls" },
   { label: "Visits", key: "visits" },
   { label: "Quotes", key: "quotes" },
-  { label: "Pipeline", key: "pipeline" },
+  { label: "Open Pipeline", key: "pipeline" },
   { label: "Eod %", key: "eodPct" },
 ];
 
@@ -339,6 +340,11 @@ export function CrmRepDashboardPage() {
     };
   }, [from, to, rep, reloadKey]);
 
+  // Another rep's dashboard is named for them, not "My Dashboard".
+  useSetHeaderBreadcrumb(
+    rep && data && !data.unknownRep ? `Sales / ${data.me.name}'s Dashboard` : null,
+  );
+
   function applyPreset(p: DatePreset) {
     setParams({ from: p.from, to: p.to });
     setRangeOpen(false);
@@ -363,6 +369,19 @@ export function CrmRepDashboardPage() {
 
   if (!data) return null;
 
+  if (data.unknownRep) {
+    return (
+      <div className="bg-shell p-5">
+        <CrmEmptyTabState
+          title="Rep Not Found"
+          description={`No user or rep in the data matches "${rep}".`}
+          addLabel="Team View"
+          onAdd={() => setParams({ rep: "" }, true)}
+        />
+      </div>
+    );
+  }
+
   const maxPipeline = Math.max(...data.leaderboard.map((r) => r.pipeline), 1);
   const todayLabel = formatYardDate(`${yardTodayYmd()}T00:00:00.000Z`, { month: "short", day: "numeric" }).toUpperCase();
   const pipelinePct = data.kpis.pipelinePct;
@@ -385,16 +404,57 @@ export function CrmRepDashboardPage() {
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-shell p-5">
+      <div className="relative inline-flex max-w-full">
+        <button
+          ref={rangeRef}
+          type="button"
+          onClick={() => setRangeOpen((v) => !v)}
+          className="inline-flex h-9 max-w-full items-center gap-2 truncate rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#27272A]"
+        >
+          <span className="min-w-0 truncate">
+            {formatRangeLabel(data.from, data.to)}
+            {data.latestData ? " · Latest data" : ""}
+          </span>
+          <ChevronDown />
+        </button>
+        <DashboardMenuPopover
+          open={rangeOpen}
+          onClose={() => setRangeOpen(false)}
+          anchorRef={rangeRef}
+          align="left"
+          items={presets.map((p) => ({
+            id: p.id,
+            label: p.label,
+            onSelect: () => applyPreset(p),
+          }))}
+          className="min-w-[180px]"
+        />
+      </div>
+      {rep ? (
+        <button
+          type="button"
+          onClick={() => setRep("")}
+          className="ml-2 inline-flex h-9 items-center rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#27272A]"
+        >
+          ← Team view
+        </button>
+      ) : null}
+      {team ? (
+        <p className="font-sans text-[12px] uppercase text-[#71717B]">
+          You have no rep activity — showing team totals.
+        </p>
+      ) : null}
+
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <KpiCard
-          title={`${my} Pipeline`}
+          title={`${my} Open Pipeline`}
           value={formatPipeline(data.kpis.pipeline)}
           meta={
             data.kpis.pipelineTarget == null ? (
-              <span>Target —</span>
+              <span>All time · Target —</span>
             ) : (
               <span>
-                / {formatPipeline(data.kpis.pipelineTarget)} Target —{" "}
+                All time / {formatPipeline(data.kpis.pipelineTarget)} Target —{" "}
                 {pipelinePct}%
               </span>
             )
@@ -429,7 +489,9 @@ export function CrmRepDashboardPage() {
             meta={
               data.kpis.eodSubmittedAt
                 ? `Submitted ${formatClock(data.kpis.eodSubmittedAt)}`
-                : "Not submitted"
+                : data.kpis.eodStatus === "WEEKEND"
+                  ? "No EOD due today"
+                  : "Not submitted"
             }
             icon={<CheckDocIcon />}
           />
@@ -447,46 +509,6 @@ export function CrmRepDashboardPage() {
           icon={<LightningIcon />}
         />
       </div>
-
-      <div className="relative inline-flex max-w-full">
-        <button
-          ref={rangeRef}
-          type="button"
-          onClick={() => setRangeOpen((v) => !v)}
-          className="inline-flex h-9 max-w-full items-center gap-2 truncate rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#27272A]"
-        >
-          <span className="min-w-0 truncate">
-            {formatRangeLabel(data.from, data.to)}
-            {data.latestData ? " · Latest data" : ""}
-          </span>
-          <ChevronDown />
-        </button>
-        <DashboardMenuPopover
-          open={rangeOpen}
-          onClose={() => setRangeOpen(false)}
-          anchorRef={rangeRef}
-          items={presets.map((p) => ({
-            id: p.id,
-            label: p.label,
-            onSelect: () => applyPreset(p),
-          }))}
-          className="min-w-[180px]"
-        />
-      </div>
-      {rep ? (
-        <button
-          type="button"
-          onClick={() => setRep("")}
-          className="ml-2 inline-flex h-9 items-center rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#27272A]"
-        >
-          ← Team view
-        </button>
-      ) : null}
-      {team ? (
-        <p className="font-sans text-[12px] uppercase text-[#71717B]">
-          You have no rep activity — showing team totals.
-        </p>
-      ) : null}
 
       <Panel
         title={
@@ -699,7 +721,11 @@ export function CrmRepDashboardPage() {
               <CrmEmptyTabState
                 description="No activities scheduled for today."
                 addLabel="Log Activity"
-                onAdd={() => router.push("/crm/sales/new")}
+                onAdd={() =>
+                  router.push(
+                    `/crm/sales/new?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`,
+                  )
+                }
               />
             ) : (
               <ul className="divide-y divide-[#27272A]">
@@ -808,7 +834,7 @@ export function CrmRepDashboardPage() {
             <table className="w-full min-w-[560px] border-collapse text-left">
               <thead>
                 <tr className="border-b-[0.5px] border-[#27272A]">
-                  {["Account", "Status", "Pipeline", "Last Activity"].map(
+                  {["Account", "Status", "Open Pipeline", "Last Activity"].map(
                     (h) => (
                       <th
                         key={h}

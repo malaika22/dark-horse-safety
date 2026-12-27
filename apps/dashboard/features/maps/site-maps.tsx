@@ -334,6 +334,7 @@ export function PinsMap({
       if (map.getZoom() >= RING_MIN_ZOOM) rings.addTo(map);
       else rings.remove();
     };
+    const colorOf = new Map<Leaflet.Marker, string>();
     const layer: Leaflet.LayerGroup = cluster
       ? L.markerClusterGroup({
           chunkedLoading: true,
@@ -342,9 +343,16 @@ export function PinsMap({
           iconCreateFunction: (c) => {
             const n = c.getChildCount();
             const size = n < 10 ? 30 : n < 100 ? 36 : 44;
+            // A cluster takes its pins' colour only when they all share one; mixed clusters stay neutral.
+            const colors = new Set(c.getAllChildMarkers().map((m) => colorOf.get(m)));
+            const [only] = colors;
+            const tint =
+              colors.size === 1 && only
+                ? `;border-color:${escapeHtml(only)};background:color-mix(in srgb, ${escapeHtml(only)} 25%, transparent)`
+                : "";
             return L.divIcon({
               className: "",
-              html: `<span class="dhs-cluster" style="width:${size}px;height:${size}px">${n}</span>`,
+              html: `<span class="dhs-cluster" style="width:${size}px;height:${size}px${tint}">${n}</span>`,
               iconSize: [size, size],
             });
           },
@@ -374,6 +382,7 @@ export function PinsMap({
         L.DomEvent.stopPropagation(e);
         cb.current.onSelect?.(cb.current.selectedId === pin.id ? null : pin.id);
       });
+      colorOf.set(marker, pin.color);
       marker.addTo(layer);
       markers.current.set(pin.id, { marker, pin });
     }

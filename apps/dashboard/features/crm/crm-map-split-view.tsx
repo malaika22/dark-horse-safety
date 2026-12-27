@@ -299,7 +299,7 @@ export function CrmLocationsListPanel({
                   {card.name}
                 </p>
                 <p className="mt-1.5 font-sans text-[12px] font-normal uppercase leading-snug text-[#71717B] md:text-[12px]">
-                  {card.customer} — {card.city}
+                  {card.city && card.city !== "—" ? `${card.customer} — ${card.city}` : card.customer}
                 </p>
                 <p className="mt-1 font-sans text-[12px] font-normal uppercase leading-snug text-[#71717B] md:text-[12px]">
                   {card.openJobs} Open Jobs · {card.gpsStatus}

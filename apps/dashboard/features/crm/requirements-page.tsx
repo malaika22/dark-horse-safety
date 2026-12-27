@@ -33,6 +33,7 @@ import { mapRequirementRow } from "@/lib/crm-mappers";
 import { kpiCellsFromApi } from "@/lib/crm-ui";
 import { useCrmList } from "@/lib/use-crm-list";
 import { useCrmLookups, lookupOptions } from "@/lib/use-crm-lookups";
+import { withoutPlaceholderCustomer } from "./use-customer-options";
 import { useCrmSavedViews } from "@/lib/use-crm-saved-views";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
@@ -901,7 +902,8 @@ export function RequirementsPage() {
       },
       {
         id: "status",
-        header: "Status",
+        // Derived MET / MISSING / EXPIRING state; the "Record Status" filter is the stored status.
+        header: "Compliance",
         className: "min-w-[110px] max-w-[140px]",
         cell: (row) => (
           <DashboardBadge
@@ -1403,7 +1405,7 @@ export function RequirementsPage() {
           setDraftFilters(DEFAULT_FILTERS);
           setAppliedFilters(DEFAULT_FILTERS);
         }}
-        customerOptions={customers}
+        customerOptions={withoutPlaceholderCustomer(customers)}
         typeOptions={typeOptions}
         enforcementOptions={enforcementOptions}
         statusOptions={statusOptions}

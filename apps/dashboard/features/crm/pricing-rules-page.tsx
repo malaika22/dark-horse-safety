@@ -303,7 +303,7 @@ export function PricingRulesPage() {
   const { askConfirm, askPick, dialogs } = useCrmDialogs();
 
   const [query, setQuery] = useUrlSearch();
-  // One list (and KPI) request per pause in typing, not per key.
+  // One list request per pause in typing, not per key.
   const debouncedQuery = useDebouncedValue(query);
   const [urlState, setUrlState] = useUrlParams(URL_DEFAULTS);
   const sortField = urlState.sort;
@@ -392,10 +392,9 @@ export function PricingRulesPage() {
     return Object.keys(params).length ? params : undefined;
   }, [appliedFilters]);
 
-  const { rows, total, kpiData, loading, initialLoading, error, reload } = useCrmList({
+  const { rows, total, loading, initialLoading, error, reload: reloadList } = useCrmList({
     list: (p) => crmApi.listPricingRules(p),
     mapRow: mapPricingRuleRow,
-    kpi: () => crmApi.pricingRulesKpi(),
     q: debouncedQuery,
     page,
     pageSize,
@@ -403,6 +402,25 @@ export function PricingRulesPage() {
     direction: sortDir,
     extraParams,
   });
+  // The KPI strip ignores search and filters: load it once and after changes, not on every search.
+  const [kpiData, setKpiData] = React.useState<Record<string, number | string>>({});
+  const [kpiKey, setKpiKey] = React.useState(0);
+  React.useEffect(() => {
+    let cancelled = false;
+    crmApi
+      .pricingRulesKpi()
+      .then((res) => {
+        if (!cancelled) setKpiData(res.data);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [kpiKey]);
+  const reload = React.useCallback(() => {
+    reloadList();
+    setKpiKey((k) => k + 1);
+  }, [reloadList]);
 
   const kpiCells = React.useMemo(
     () => kpiCellsFromApi(PRICING_KPI_SHELL, kpiData),
@@ -620,8 +638,9 @@ export function PricingRulesPage() {
         id: "service",
         header: "Service / Item",
         // Air truck names differ only at the end, so wrap instead of cutting them off.
-        className: "min-w-[180px] max-w-[280px] whitespace-normal",
-        cell: (row) => <span className="whitespace-normal break-words">{row.service}</span>,
+        className: "min-w-[180px] max-w-[280px]",
+        wrap: true,
+        cell: (row) => <span>{row.service}</span>,
       },
       {
         id: "status",
@@ -899,6 +918,7 @@ export function PricingRulesPage() {
           />
         }
         selectable
+        getRowLabel={(row) => `${row.code} · ${row.customer}`}
         selectedIds={selectedIds}
         onSelectedIdsChange={setSelectedIds}
       />

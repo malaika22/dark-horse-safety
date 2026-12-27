@@ -83,21 +83,48 @@ export function LogActivityFormPage({
   const [activityAt, setActivityAt] = React.useState("");
   const loadedActivityAt = React.useRef("");
   const [sourceCustomer, setSourceCustomer] = React.useState("");
+  const [sourceContact, setSourceContact] = React.useState("");
   const [subject, setSubject] = React.useState("");
   const [nextAction, setNextAction] = React.useState("");
   const [duration, setDuration] = React.useState("");
   const [customerId, setCustomerId] = React.useState(
     searchParams.get("customerId") ?? "",
   );
-  const [contactId, setContactId] = React.useState("");
-  const [locationId, setLocationId] = React.useState("");
+  // Links from a contact, location or quote prefill the new activity.
+  const paramContactId = isEdit ? "" : searchParams.get("contactId") ?? "";
+  const [contactId, setContactId] = React.useState(paramContactId);
+  const [locationId, setLocationId] = React.useState(
+    isEdit ? "" : searchParams.get("locationId") ?? "",
+  );
   const [attendees, setAttendees] = React.useState<Attendee[]>([]);
   const [outcome, setOutcome] = React.useState("");
   const [notes, setNotes] = React.useState("");
-  const [linkedQuoteId, setLinkedQuoteId] = React.useState("");
+  const [linkedQuoteId, setLinkedQuoteId] = React.useState(
+    isEdit ? "" : searchParams.get("quoteId") ?? "",
+  );
   const [createFollowUpTask, setCreateFollowUpTask] = React.useState(false);
   const [logExpense, setLogExpense] = React.useState(false);
-  const skipContactClearRef = React.useRef(isEdit);
+  const skipContactClearRef = React.useRef(
+    isEdit || Boolean(paramContactId || locationId || linkedQuoteId),
+  );
+
+  // A contact link without a customer: the contact's primary customer is the customer.
+  React.useEffect(() => {
+    if (!paramContactId || searchParams.get("customerId")) return;
+    let cancelled = false;
+    crmApi
+      .getContact(paramContactId)
+      .then((res) => {
+        const cid = res.data.primaryCustomerId;
+        if (cancelled || !cid) return;
+        skipContactClearRef.current = true;
+        setCustomerId(cid);
+      })
+      .catch(toastApiError);
+    return () => {
+      cancelled = true;
+    };
+  }, [paramContactId, searchParams]);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -130,6 +157,7 @@ export function LogActivityFormPage({
         loadedActivityAt.current = yardDateTimeLocal(a.activityAt);
         setActivityAt(loadedActivityAt.current);
         setSourceCustomer(a.customer ? "" : a.sourceCustomer ?? "");
+        setSourceContact(a.contact ? "" : a.sourceContact ?? "");
         setSubject(a.subject ?? "");
         setNextAction(a.nextAction ?? "");
         setDuration(a.duration || "");
@@ -323,8 +351,20 @@ export function LogActivityFormPage({
     );
   }
 
+  // Cancel goes back where the form was opened from: ?returnTo= (an app path), else the linked record.
+  const returnTo = searchParams.get("returnTo") ?? "";
+  const fromParam = (key: string, base: string) => {
+    const id = searchParams.get(key);
+    return id ? `${base}/${encodeURIComponent(id)}` : "";
+  };
   const cancelHref =
-    isEdit && activityId ? `/crm/sales/${activityId}` : "/crm/sales";
+    isEdit && activityId
+      ? `/crm/sales/${activityId}`
+      : (returnTo.startsWith("/") && !returnTo.startsWith("//") ? returnTo : "") ||
+        fromParam("customerId", "/crm/accounts") ||
+        fromParam("contactId", "/crm/contacts") ||
+        fromParam("quoteId", "/crm/quotes") ||
+        "/crm/sales";
   const availableAttendees = attendeePool.filter(
     (a) => !attendees.some((x) => x.id === a.id),
   );
@@ -410,16 +450,23 @@ export function LogActivityFormPage({
               </DashboardFormGrid>
 
               <DashboardFormGrid className="gap-x-4 gap-y-5">
-                <DashboardSelectField
-                  label="Contact"
-                  value={contactId}
-                  onChange={(e) => setContactId(e.target.value)}
-                  options={contactOptions}
-                  placeholder={
-                    customerId ? "Select contact" : "Select customer first"
-                  }
-                  emptyMessage="No contacts for this customer"
-                />
+                <div className="space-y-1.5">
+                  <DashboardSelectField
+                    label="Contact"
+                    value={contactId}
+                    onChange={(e) => setContactId(e.target.value)}
+                    options={contactOptions}
+                    placeholder={
+                      customerId ? "Select contact" : "Select customer first"
+                    }
+                    emptyMessage="No contacts for this customer"
+                  />
+                  {sourceContact && !contactId ? (
+                    <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                      Typed on the call log: {sourceContact} (no contact record).
+                    </p>
+                  ) : null}
+                </div>
                 <div className="space-y-1.5">
                   <DashboardSelectField
                     label="Location"

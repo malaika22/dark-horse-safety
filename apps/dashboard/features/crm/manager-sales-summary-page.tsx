@@ -263,11 +263,14 @@ function MetricBar({
   target,
   teamAvg,
   showAvg,
+  neutral,
 }: {
   value: number;
   target: number;
   teamAvg?: number;
   showAvg?: boolean;
+  /** No saved target: "target" is only the scale, so no on/off-track colour. */
+  neutral?: boolean;
 }) {
   const max = Math.max(target, value, teamAvg ?? 0, 1);
   const width = Math.max(0, Math.min(100, (value / max) * 100));
@@ -275,7 +278,7 @@ function MetricBar({
     showAvg && teamAvg != null
       ? Math.max(0, Math.min(100, (teamAvg / max) * 100))
       : null;
-  const color = barColor(target > 0 ? value / target : 0);
+  const color = neutral ? "#71717B" : barColor(target > 0 ? value / target : 0);
 
   return (
     <div className="relative mt-2 h-[4px] w-full overflow-visible rounded-full bg-[#18181B]">
@@ -635,6 +638,8 @@ export function ManagerSalesSummaryPage() {
     pipeline: 0,
     eodPct: 100,
   };
+  // No saved targets: the API's numbers are defaults, so show counts only.
+  const targetsSet = data?.targets?.set === true;
   const teamAvg = data?.teamAvg;
 
   const visibleReps = React.useMemo(() => {
@@ -696,18 +701,19 @@ export function ManagerSalesSummaryPage() {
     ];
     const lines = data.reps.map((r) => {
       const t = repTargets(r, targets);
+      const tv = (v: number) => (targetsSet ? v : "");
       return [
         r.name,
         r.activities,
-        t.activities,
+        tv(t.activities),
         r.calls,
-        t.calls,
+        tv(t.calls),
         r.visits,
-        t.visits,
+        tv(t.visits),
         r.quotes,
-        t.quotes,
+        tv(t.quotes),
         r.pipeline,
-        t.pipeline,
+        tv(t.pipeline),
         r.eodPct,
       ].join(",");
     });
@@ -737,6 +743,11 @@ export function ManagerSalesSummaryPage() {
 
   const kpis = data?.kpis;
   const repCount = data?.repCount ?? 0;
+  const ofTarget = (v: number, t: number, fmt: (n: number) => string = String) =>
+    targetsSet ? `${fmt(v)}/${fmt(t)}` : fmt(v);
+  // Without targets the bars are scaled to the top rep in each column.
+  const colMax = (key: MetricKey) =>
+    Math.max(1, ...(data?.reps ?? []).map((r) => r[key]));
 
   const metricCols: {
     key: MetricKey;
@@ -749,7 +760,7 @@ export function ManagerSalesSummaryPage() {
     {
       key: "activities",
       drill: "activities",
-      label: (r, t) => `${r.activities}/${t.activities}`,
+      label: (r, t) => ofTarget(r.activities, t.activities),
       value: (r) => r.activities,
       target: (t) => t.activities,
       avg: teamAvg?.activities ?? 0,
@@ -757,7 +768,7 @@ export function ManagerSalesSummaryPage() {
     {
       key: "calls",
       drill: "calls",
-      label: (r, t) => `${r.calls}/${t.calls}`,
+      label: (r, t) => ofTarget(r.calls, t.calls),
       value: (r) => r.calls,
       target: (t) => t.calls,
       avg: teamAvg?.calls ?? 0,
@@ -765,7 +776,7 @@ export function ManagerSalesSummaryPage() {
     {
       key: "visits",
       drill: "visits",
-      label: (r, t) => `${r.visits}/${t.visits}`,
+      label: (r, t) => ofTarget(r.visits, t.visits),
       value: (r) => r.visits,
       target: (t) => t.visits,
       avg: teamAvg?.visits ?? 0,
@@ -773,7 +784,7 @@ export function ManagerSalesSummaryPage() {
     {
       key: "quotes",
       drill: "quotes",
-      label: (r, t) => `${r.quotes}/${t.quotes}`,
+      label: (r, t) => ofTarget(r.quotes, t.quotes),
       value: (r) => r.quotes,
       target: (t) => t.quotes,
       avg: teamAvg?.quotes ?? 0,
@@ -781,8 +792,7 @@ export function ManagerSalesSummaryPage() {
     {
       key: "pipeline",
       drill: "pipeline",
-      label: (r, t) =>
-        `${formatPipeline(r.pipeline)}/${formatPipeline(t.pipeline)}`,
+      label: (r, t) => ofTarget(r.pipeline, t.pipeline, formatPipeline),
       value: (r) => r.pipeline,
       target: (t) => t.pipeline,
       avg: teamAvg?.pipeline ?? 0,
@@ -888,7 +898,9 @@ export function ManagerSalesSummaryPage() {
                 anchorRef={filterRef}
                 align="right"
                 className="min-w-[200px]"
-                items={FILTER_OPTIONS.map((o) => ({
+                items={FILTER_OPTIONS.filter(
+                  (o) => targetsSet || (o.id !== "above" && o.id !== "below"),
+                ).map((o) => ({
                   id: o.id,
                   label: o.label,
                   onSelect: () => setFilterKey(o.id),
@@ -1042,7 +1054,9 @@ export function ManagerSalesSummaryPage() {
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                Targets set per role in Settings &gt; Rep Targets.
+                {targetsSet
+                  ? "Weekly targets, scaled to the range."
+                  : "No sales targets saved: counts only."}
               </p>
               {compareAvg ? (
                 <p className="font-sans text-[12px] uppercase text-[#71717B]">
@@ -1120,7 +1134,8 @@ export function ManagerSalesSummaryPage() {
                               </span>
                               <MetricBar
                                 value={col.value(row)}
-                                target={col.target(t)}
+                                target={targetsSet ? col.target(t) : colMax(col.key)}
+                                neutral={!targetsSet}
                                 teamAvg={col.avg}
                                 showAvg={compareAvg}
                               />

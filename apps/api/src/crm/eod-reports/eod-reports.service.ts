@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { CrmRecordStatus, Prisma, SalesActivityType } from '@prisma/client';
 import { MailService } from '../../auth/mail.service';
 import { CodeGeneratorService } from '../../common/services/code-generator.service';
@@ -15,6 +15,7 @@ import {
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { eodRepWhere } from '../common/rep.util';
+import { actorLabel } from '../../safety/records/safety-input';
 import { dueAt, reportStatus, storedDay } from '../accountability/accountability.service';
 import { FLEET_TZ } from '../../fleet/common/fleet.util';
 import { yardDayEnd, yardDayRangeWhere, yardDayStart, yardTodayYmd, yardYmd } from '../../common/utils/yard-time.util';
@@ -79,10 +80,18 @@ const FORM_FIELDS: Record<string, string[]> = {
   unaccountedWhy: ['EXPLANATION OF UNACCOUNTED TIME'],
   miles: ['TOTAL BUSINESS MILES'],
   expenses: ['TOTAL EXPENSES'],
-  followUp: ['FOLLOW-UP DATE'],
+  followUp: ['FOLLOW-UP DATE', 'FOLLOW-UP DATE (IF REQUIRED)'],
   openWos: ['OPEN WOS / TICKETS NEEDING CLOSEOUT', 'OPEN WORK ORDERS / TICKETS NEEDING CLOSEOUT'],
   workOrder: ['WORK ORDER # / SALES TICKET #', 'WORK ORDER # AND/OR SALES TICKET # (REQUIRED)'],
+  // A second customer column on the same form is exported as "Customer / Company.1".
+  customer: ['CUSTOMER / COMPANY', 'CUSTOMER / COMPANY.1'],
 };
+
+/** The customer typed on one line of the client's form, or "". */
+export function lineCustomer(fields: Record<string, string | null> | null) {
+  const upper = Object.fromEntries(Object.entries(fields ?? {}).map(([k, v]) => [k.toUpperCase(), v?.trim() ?? '']));
+  return FORM_FIELDS.customer.map((h) => upper[h]).find(Boolean) ?? '';
+}
 
 /** What the client's form says beyond the report columns, as label/value rows for the detail page. */
 export function eodFormDetails(lines: Array<Record<string, string | null>>, photos: number) {
@@ -104,6 +113,17 @@ export function eodFormDetails(lines: Array<Record<string, string | null>>, phot
   add('Training', [...new Set(training.filter(Boolean))].join('; '));
   if (photos) rows.push({ label: 'Photos', value: `${photos} in the client export (not imported)` });
   return rows;
+}
+
+/** The manager acknowledgement kept at the end of a report's notes (`---ACK---` then one JSON line), or null. */
+export function readAck(notes: string | null | undefined) {
+  const m = /---ACK---\s*(\{[\s\S]*?\})\s*$/m.exec(notes ?? '');
+  if (!m) return null;
+  try {
+    return JSON.parse(m[1]) as { by?: string; at?: string; note?: string | null; approvedBy?: string; approvedAt?: string };
+  } catch {
+    return null;
+  }
 }
 
 @Injectable()
@@ -391,18 +411,34 @@ export class EodReportsService {
     const [enriched] = await this.attachLiveActivityCounts([report]);
     // The rest of the client's form (workday, miles, expenses, open WOs…) stays on its supplement rows.
     const [lines, [head]] = await Promise.all([
-      this.prisma.$queryRaw<Array<{ f: Record<string, string | null> | null }>>`
-        SELECT payload->'fields' AS f FROM "HandoffRecord"
+      this.prisma.$queryRaw<Array<{ s: number | null; f: Record<string, string | null> | null }>>`
+        SELECT (payload->>'sortOrder')::int AS s, payload->'fields' AS f FROM "HandoffRecord"
         WHERE dataset = 'supp_eod_activity_lines' AND payload->>'eodReportCode' = ${report.reportCode}
         ORDER BY (payload->>'sortOrder')::int`,
       this.prisma.$queryRaw<Array<{ photos: number }>>`
         SELECT COALESCE(jsonb_array_length(payload->'photo_storage_keys'), 0)::int AS photos FROM "HandoffRecord"
         WHERE dataset = 'supp_eod_reports' AND payload->>'reportCode' = ${report.reportCode} LIMIT 1`,
     ]);
+    // The customer typed on each line, linked when exactly one active customer has that name.
+    const customerBySort = new Map(lines.map((l) => [l.s, lineCustomer(l.f)]));
+    const names = [...new Set([...customerBySort.values()].filter(Boolean))];
+    const matches = names.length
+      ? await this.prisma.customer.findMany({
+          where: { archivedAt: null, name: { in: names, mode: Prisma.QueryMode.insensitive } },
+          select: { id: true, name: true },
+        })
+      : [];
+    const customerId = (name: string) => {
+      const hits = matches.filter((c) => c.name.trim().toLowerCase() === name.toLowerCase());
+      return hits.length === 1 ? hits[0].id : null;
+    };
     return {
       data: {
         ...enriched,
-        activityLines: dropRepeatedLines(report.activityLines, enriched.activitiesCount),
+        activityLines: dropRepeatedLines(report.activityLines, enriched.activitiesCount).map((line) => {
+          const customerName = customerBySort.get(line.sortOrder) || null;
+          return { ...line, customerName, customerId: customerName ? customerId(customerName) : null };
+        }),
         formDetails: eodFormDetails(lines.map((l) => l.f ?? {}), head?.photos ?? 0),
       },
     };
@@ -490,6 +526,9 @@ export class EodReportsService {
 
   async update(id: string, dto: UpdateEodReportDto) {
     await this.ensureExists(id);
+    if (dto.status?.trim().toUpperCase() === CrmRecordStatus.COMPLETE) {
+      throw new BadRequestException('Approve a report with POST /crm/eod-reports/:id/acknowledge { approve: true }, which records who approved it.');
+    }
     const report = await this.prisma.eodReport.update({
       where: { id },
       data: {
@@ -648,6 +687,14 @@ export class EodReportsService {
     const dueBackBy = dto.dueBackBy ? new Date(dto.dueBackBy) : null;
     const viaEmail = dto.viaEmail !== false;
     const viaPush = dto.viaPush !== false;
+    // Nobody to send it to (a rep known by name only has no login or email): leave the report as it is.
+    if (!(viaEmail && report.rep?.email?.trim()) && !(viaPush && report.repId)) {
+      throw new BadRequestException(
+        report.repId
+          ? 'This rep has no email on file: send the request in-app instead.'
+          : 'This rep has no login or email, so the request cannot reach them. Contact them directly.',
+      );
+    }
 
     const missingLabel = missing.length
       ? missing.map((m) => m.replace(/_/g, ' ')).join(', ')
@@ -657,7 +704,7 @@ export class EodReportsService {
       `What's missing: ${missingLabel}.`,
       note ? `Note: ${note}` : null,
       dueBackBy && !Number.isNaN(dueBackBy.getTime())
-        ? `Due back by: ${dueBackBy.toLocaleString('en-US')}`
+        ? `Due back by: ${dueBackBy.toLocaleString('en-US', { timeZone: FLEET_TZ, month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })} CT`
         : null,
     ]
       .filter(Boolean)
@@ -729,36 +776,49 @@ export class EodReportsService {
     };
   }
 
-  async acknowledge(id: string, body: { by?: string; note?: string } = {}) {
-    const report = await this.prisma.eodReport.findUnique({ where: { id } });
+  /**
+   * Acknowledge a report, or approve it (`approve`: also marks it COMPLETE), as the signed-in user. The first
+   * acknowledgement and the approval are kept: repeating either changes nothing.
+   */
+  async acknowledge(id: string, body: { note?: string; approve?: boolean }, user: { id: string; email?: string | null }) {
+    const [report, me] = await Promise.all([
+      this.prisma.eodReport.findUnique({ where: { id } }),
+      this.prisma.user.findUnique({ where: { id: user.id }, select: { firstName: true, lastName: true, email: true } }),
+    ]);
+    const by = actorLabel(me?.firstName, me?.lastName, me?.email ?? user.email);
     if (!report) {
       throw new NotFoundException({
         code: 'NOT_FOUND',
         message: 'EOD report not found',
       });
     }
-    const by = body.by?.trim() || 'Manager';
+    const include = { rep: { select: { id: true, firstName: true, lastName: true, email: true } } } as const;
+    const prev = readAck(report.notes);
+    const approve = body.approve === true;
+    if (approve ? prev?.approvedBy && report.status === CrmRecordStatus.COMPLETE : prev) {
+      return { data: await this.prisma.eodReport.findUniqueOrThrow({ where: { id }, include }) };
+    }
     const stamp = new Date().toISOString();
-    const ackJson = JSON.stringify({ by, at: stamp, note: body.note ?? null });
+    const ack = {
+      ...(prev ?? { by, at: stamp, note: body.note ?? null }),
+      ...(approve ? { approvedBy: by, approvedAt: stamp } : {}),
+    };
     let notes = report.notes ?? '';
     if (/---ACK---/.test(notes)) {
       notes = notes.replace(/---ACK---\s*\{[\s\S]*?\}\s*$/m, '').trim();
     }
-    notes = `${notes}\n---ACK---\n${ackJson}`.trim();
+    notes = `${notes}\n---ACK---\n${JSON.stringify(ack)}`.trim();
     const updated = await this.prisma.eodReport.update({
       where: { id },
       data: {
         notes,
-        status:
-          report.status === CrmRecordStatus.PENDING
+        status: approve
+          ? CrmRecordStatus.COMPLETE
+          : report.status === CrmRecordStatus.PENDING
             ? CrmRecordStatus.SUBMITTED
             : report.status,
       },
-      include: {
-        rep: {
-          select: { id: true, firstName: true, lastName: true, email: true },
-        },
-      },
+      include,
     });
     return { data: updated };
   }

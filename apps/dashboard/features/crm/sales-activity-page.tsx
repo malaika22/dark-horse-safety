@@ -249,8 +249,14 @@ function FilterDateRangeRow({
           onChange={(e) => onToChange(e.target.value)}
           className={inputClass}
           aria-label="End date"
+          min={from || undefined}
         />
       </div>
+      {from && to && from > to ? (
+        <p role="alert" className="font-sans text-[12px] uppercase text-[#F97066]">
+          Start date is after the end date: no activity can match.
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -982,8 +988,15 @@ export function SalesActivityPage() {
         id: "activityId",
         header: "Activity ID",
         className: "min-w-[100px] max-w-[130px]",
+        // The codes share a long prefix (SA-2021-21000078-SCL-1015): show the unique tail, full code on hover.
         cell: (row) => (
-          <DashboardTablePrimaryCell title={row.activityId} subtitle={row.time} underline />
+          <div title={row.activityId}>
+            <DashboardTablePrimaryCell
+              title={row.activityId.match(/[A-Z]+-\d+$/)?.[0] ?? row.activityId}
+              subtitle={row.time}
+              underline
+            />
+          </div>
         ),
       },
       {
@@ -1007,7 +1020,8 @@ export function SalesActivityPage() {
       {
         id: "contact",
         header: "Contact",
-        className: "min-w-[90px] max-w-[130px] hidden md:table-cell",
+        // Contact and Subject show from 1536 px so the table fits 1280 px without scrolling sideways.
+        className: "min-w-[90px] max-w-[130px] hidden 2xl:table-cell",
         cell: (row) => row.contact,
       },
       {
@@ -1019,10 +1033,8 @@ export function SalesActivityPage() {
       {
         id: "subject",
         header: "Subject",
-        className: "min-w-[90px] max-w-[140px] hidden lg:table-cell",
-        cell: (row) => (
-          <span className="underline underline-offset-2">{row.subject}</span>
-        ),
+        className: "min-w-[90px] max-w-[140px] hidden 2xl:table-cell",
+        cell: (row) => row.subject,
       },
       {
         id: "outcome",
@@ -1371,9 +1383,15 @@ export function SalesActivityPage() {
               </p>
               {summary ? (
                 <span className="rounded-full bg-[#3A3218] px-2.5 py-1 font-sans text-[12px] uppercase text-[#E8C547]">
-                  {summary.followUpCompliance.onTrack} of{" "}
-                  {summary.followUpCompliance.total} on track ·{" "}
-                  {summary.followUpCompliance.percent}%
+                  {summary.followUpCompliance.total === 0 ? (
+                    "No follow-ups set"
+                  ) : (
+                    <>
+                      {summary.followUpCompliance.onTrack} of{" "}
+                      {summary.followUpCompliance.total} on track ·{" "}
+                      {summary.followUpCompliance.percent}%
+                    </>
+                  )}
                 </span>
               ) : null}
             </div>

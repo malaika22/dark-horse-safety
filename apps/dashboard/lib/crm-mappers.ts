@@ -191,6 +191,7 @@ export function mapLocationCard(l: CrmLocation): LocationCard {
     latitude: l.latitude,
     longitude: l.longitude,
     lastVisited,
+    clientLastJob: l.clientLastJobDate ?? null,
     reqMet,
     apiNumber: l.apiNumber,
     siteContact: l.siteContact,
@@ -497,7 +498,8 @@ export function mapEodReportRow(r: CrmEodReport): EodReportRow {
   if (reviewMatch || ackMatch || rawStatus === "COMPLETE") {
     reviewed = {
       state: "reviewed",
-      detail: (reviewMatch?.[1]?.trim() || ackBy || "Acknowledged").toUpperCase(),
+      // The acknowledger as "C. RUIZ", like the Rep column.
+      detail: (reviewMatch?.[1]?.trim() || (ackBy && eodRepLabel(ackBy)) || "Acknowledged").toUpperCase(),
     };
   }
 
@@ -586,15 +588,6 @@ function salesFollowUpStatus(
     label: dateLabel ? `${dateLabel} - Open` : "Open",
     variant: "neutral",
   };
-}
-
-function fmtShortDate(value?: string | null) {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return value;
-  return d
-    .toLocaleDateString("en-US", { month: "short", day: "2-digit" })
-    .toUpperCase();
 }
 
 /** Whole yard days from `value` to today ("3 Days Ago", "In 2 Days"). */

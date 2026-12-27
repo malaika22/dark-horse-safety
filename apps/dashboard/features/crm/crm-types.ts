@@ -54,6 +54,8 @@ export type LocationCard = {
   latitude?: number | null;
   longitude?: number | null;
   lastVisited?: string | null;
+  /** The client's last job date (YYYY-MM-DD, from JSAs / permits too), for sites with no work order visit. */
+  clientLastJob?: string | null;
   reqMet: "MET" | "PARTIAL" | "MISSING";
   apiNumber?: string | null;
   siteContact?: string | null;

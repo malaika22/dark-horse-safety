@@ -27,7 +27,8 @@ import {
 } from "@/features/crm/crm-states";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { formatPhone } from "@/lib/crm-ui";
-import { addDaysYmd, formatYardDate, yardTodayYmd } from "@/lib/yard-time";
+import { addDaysYmd, formatYardDate, formatYardDateTime, yardTodayYmd } from "@/lib/yard-time";
+import { useUrlSearch } from "@/lib/use-url-search";
 import { assetUrl } from "@/lib/api";
 import { logContactChannel } from "@/lib/crm-activity-log";
 import {
@@ -107,6 +108,15 @@ function GlassBtn({
       {children}
     </button>
   );
+}
+
+// The handoff loaders stamp where a contact came from as its first note; it is a source, not something a rep wrote.
+const LOADER_SOURCE = /^(from (?:work order contact|client contact list|sales call contact email))\s*(?:\n+|$)/i;
+
+function splitLoaderSource(notes?: string | null) {
+  const text = notes?.trim() ?? "";
+  const m = LOADER_SOURCE.exec(text);
+  return m ? { source: m[1]!, notes: text.slice(m[0].length).trim() } : { source: null, notes: text };
 }
 
 function DetailPair({
@@ -401,7 +411,10 @@ function Cell({
 export function ContactDetailPage({ contactId }: { contactId: string }) {
   const router = useRouter();
   const { user } = useSession();
-  const [tab, setTab] = React.useState<ContactDetailTab>("overview");
+  // The open tab sits in the URL (?tab=work-orders), so refresh and Back keep it.
+  const [tabParam, setTabParam] = useUrlSearch("tab");
+  const tab: ContactDetailTab = CONTACT_DETAIL_TABS.find((t) => t.id === tabParam)?.id ?? "overview";
+  const setTab = (next: ContactDetailTab) => setTabParam(next === "overview" ? "" : next);
   const [contact, setContact] = React.useState<CrmContact | null>(null);
   const [activities, setActivities] = React.useState<CrmSalesActivity[]>([]);
   const [activityTotal, setActivityTotal] = React.useState(0);
@@ -411,6 +424,9 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
   const [workOrderTotal, setWorkOrderTotal] = React.useState(0);
   // Ticket value of the contact's work orders (quotes carry no contact link in the handoff data).
   const [ticketValue, setTicketValue] = React.useState<number | null>(null);
+  // The contact whose work orders have arrived; until then the tab and lifetime value show a loader, not 0.
+  const [woLoadedFor, setWoLoadedFor] = React.useState<string | null>(null);
+  const woLoaded = woLoadedFor === contactId;
   const [overviewActivities, setOverviewActivities] = React.useState<CrmSalesActivity[]>([]);
   const [overviewQuotes, setOverviewQuotes] = React.useState<CrmQuote[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -483,37 +499,50 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
     };
   }, [contactId]);
 
+  const hasContact = contact != null;
   React.useEffect(() => {
-    if (!contact) return;
-    // Prefetch counts for tab badges
+    if (!hasContact) return;
+    // Prefetch counts for tab badges; the work orders load once here and feed the tab too.
     let cancelled = false;
     (async () => {
       try {
-        const [act, qts, wos] = await Promise.all([
+        const [act, qts] = await Promise.all([
           crmApi.getContactActivities(contactId, { pageSize: 100 }),
           crmApi.getContactQuotes(contactId),
-          crmApi.getContactWorkOrders(contactId),
         ]);
         if (cancelled) return;
         setActivityTotal(act.data.total ?? act.data.items?.length ?? 0);
         setOverviewActivities(act.data.items ?? []);
         setOverviewQuotes(qts.data.items ?? []);
         setQuotes(qts.data.items ?? []);
+      } catch {
+        /* keep nested getById data */
+      }
+    })();
+    (async () => {
+      try {
+        const wos = await crmApi.getContactWorkOrders(contactId);
+        if (cancelled) return;
         setWorkOrders(wos.data.items ?? []);
         setWorkOrderTotal(wos.data.total ?? wos.data.items?.length ?? 0);
         setTicketValue(wos.data.lifetimeValue ?? null);
-      } catch {
-        /* keep nested getById data */
+      } catch (err) {
+        if (cancelled) return;
+        setWorkOrders([]);
+        setWorkOrderTotal(0);
+        setTicketValue(null);
+        toastApiError(err);
+      } finally {
+        if (!cancelled) setWoLoadedFor(contactId);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [contact, contactId, reloadKey]);
+  }, [hasContact, contactId, reloadKey]);
 
   React.useEffect(() => {
-    if (!contact) return;
-    if (tab !== "activity" && tab !== "quotes" && tab !== "work-orders") return;
+    if (!hasContact || tab !== "activity") return;
 
     let cancelled = false;
     (async () => {
@@ -531,15 +560,6 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
             setActivities(res.data.items ?? []);
             setActivityTotal(res.data.total ?? res.data.items?.length ?? 0);
           }
-        } else if (tab === "quotes") {
-          const res = await crmApi.getContactQuotes(contactId);
-          if (!cancelled) setQuotes(res.data.items ?? []);
-        } else {
-          const res = await crmApi.getContactWorkOrders(contactId);
-          if (!cancelled) {
-            setWorkOrders(res.data.items ?? []);
-            setWorkOrderTotal(res.data.total ?? res.data.items?.length ?? 0);
-          }
         }
       } catch (err) {
         if (!cancelled) toastApiError(err);
@@ -550,7 +570,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [contact, contactId, tab, activityType, activityDate]);
+  }, [hasContact, contactId, tab, activityType, activityDate]);
 
   const linkedCustomers = React.useMemo(() => {
     if (!contact) return [];
@@ -603,7 +623,8 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
     ? `Showing ${neighbors.position.toLocaleString("en-US")} of ${neighbors.total.toLocaleString("en-US")}`
     : null;
 
-  useSetHeaderBreadcrumb("CRM / Customer / Contacts");
+  // Same root as the list (Accounts / Contacts).
+  useSetHeaderBreadcrumb(contact?.fullName ? `Accounts / Contacts / ${contact.fullName}` : "Accounts / Contacts / Detail");
 
   useSetHeaderActions(null, [contactId]);
 
@@ -621,16 +642,8 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
     setNoteBusy(true);
     try {
       const author = shortDisplayName(sessionDisplayName(user) || "You");
-      const stamp = new Date()
-        .toLocaleString("en-US", {
-          month: "short",
-          day: "numeric",
-          year: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
-        })
-        .toUpperCase()
-        .replace(/\s/g, " ");
+      // Yard (Texas) time, whatever the viewer's zone.
+      const stamp = formatYardDateTime(new Date().toISOString()).toUpperCase();
       const entry = `${noteDraft.trim()}\n— ${author} · ${stamp}`;
       const nextNotes = contact.notes?.trim()
         ? `${contact.notes.trim()}\n\n${entry}`
@@ -647,6 +660,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
     }
   }
 
+  const noteParts = splitLoaderSource(contact?.notes);
   const openQuotes = overviewQuotes.filter((q) => isOpenQuote(q.status));
   const wonQuotes = overviewQuotes.filter((q) => isWonQuote(q.status));
   const openQuoteAmount = openQuotes.reduce(
@@ -790,7 +804,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                   : t.id === "quotes"
                     ? quotes.length || overviewQuotes.length
                     : t.id === "work-orders"
-                      ? workOrderTotal
+                      ? (woLoaded ? workOrderTotal : "…")
                       : null;
               return (
                 <button
@@ -804,7 +818,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                   }`}
                 >
                   {t.label}
-                  {count != null && count > 0 ? ` (${count})` : ""}
+                  {count != null && count !== 0 ? ` (${count})` : ""}
                 </button>
               );
             })}
@@ -856,7 +870,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                     />
                     <DetailPair
                       label="Email"
-                      value={contact.email ?? "—"}
+                      value={contact.email ? <span className="normal-case">{contact.email}</span> : "—"}
                       trailing={
                         contact.email ? (
                           <button
@@ -1003,8 +1017,13 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                       )
                     }
                   >
+                    {noteParts.source ? (
+                      <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
+                        Source: {noteParts.source}
+                      </p>
+                    ) : null}
                     <p className="whitespace-pre-wrap font-sans text-[13px] uppercase leading-relaxed text-[#E4E4E7]">
-                      {contact.notes?.trim() || "No notes yet"}
+                      {noteParts.notes || "No notes yet"}
                     </p>
                   </SectionCard>
                 </div>
@@ -1088,7 +1107,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                     <RelatedRow
                       label="Lifetime Value"
                       value={
-                        lifetimeValue > 0 ? formatMoney(lifetimeValue) : "—"
+                        !woLoaded ? "…" : lifetimeValue > 0 ? formatMoney(lifetimeValue) : "—"
                       }
                       valueClassName="font-normal text-[#4ADE80]"
                     />
@@ -1327,9 +1346,9 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
 
           {tab === "work-orders" ? (
             <SectionCard
-              title={`Work Orders · ${workOrderTotal}${workOrderTotal > workOrders.length ? ` (latest ${workOrders.length})` : ""}`}
+              title={woLoaded ? `Work Orders · ${workOrderTotal}${workOrderTotal > workOrders.length ? ` (latest ${workOrders.length})` : ""}` : "Work Orders · …"}
             >
-              {tabLoading ? (
+              {!woLoaded ? (
                 <CrmTabLoadingState />
               ) : workOrders.length === 0 ? (
                 <CrmEmptyTabState

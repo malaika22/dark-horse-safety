@@ -12,12 +12,15 @@ import {
 } from "@dark-horse-safety/ui";
 import { crmApi, type CrmCustomerDetail, type CrmWorkOrder } from "@/lib/crm-api";
 import { logContactChannel } from "@/lib/crm-activity-log";
-import { formatAddress, formatKpiValue } from "@/lib/crm-ui";
+import { formatAddress, formatKpiValue, formatPhone } from "@/lib/crm-ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { formatYardDate, formatYardTime, yardYmd } from "@/lib/yard-time";
+import { formatYardDate, formatYardDateTime, formatYardTime, yardYmd } from "@/lib/yard-time";
+import { CrmHistoryModal } from "./crm-action-modals";
+import { listBackHref, useUrlSearch } from "@/lib/use-url-search";
 import {
   CrmDetailStateGate,
   CrmEmptyTabState,
+  CrmTabLoadingState,
 } from "@/features/crm/crm-states";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { CustomerSiteLocationPanel } from "@/features/crm/customer-site-location";
@@ -385,17 +388,6 @@ function DisplayInput({ value }: { value: string }) {
   );
 }
 
-function DisplaySelectField({ value }: { value: string }) {
-  return (
-    <div className="flex items-center justify-between gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5">
-      <span className="min-w-0 truncate font-sans text-[12px] uppercase text-[#E4E4E7]" title={value}>
-        {value}
-      </span>
-      <ChevronDownIcon className="shrink-0 text-[#71717B]" />
-    </div>
-  );
-}
-
 function ToggleSwitch({
   checked,
   onCheckedChange,
@@ -444,17 +436,25 @@ function RowMenu({
 ═══════════════════════════════════════════════════════════════════ */
 
 export function CustomerDetailPage({ customerId }: { customerId: string }) {
-  const [detailTab, setDetailTab] = React.useState<"overview" | "equipment">("overview");
+  // ?tab=equipment, so refresh and Back keep the open tab.
+  const [tabParam, setTabParam] = useUrlSearch("tab");
+  const detailTab: "overview" | "equipment" = tabParam === "equipment" ? "equipment" : "overview";
+  const setDetailTab = (t: "overview" | "equipment") => setTabParam(t === "overview" ? "" : t);
   const router = useRouter();
   const { askConfirm, askPrompt, dialogs } = useCrmDialogs();
   const [detail, setDetail] = React.useState<CustomerDetail>(EMPTY_DETAIL);
   const [apiDetail, setApiDetail] = React.useState<CrmCustomerDetail | null>(null);
   const [workOrders, setWorkOrders] = React.useState<CrmWorkOrder[]>([]);
   const [woTotal, setWoTotal] = React.useState(0);
-  const [woStats, setWoStats] = React.useState({ open: 0, scheduled: 0, inProgress: 0 });
+  // Null until the first page arrives, so the card shows a loader, not "nothing here".
+  const [woLoaded, setWoLoaded] = React.useState<string | null>(null);
   const [woPage, setWoPage] = React.useState(1);
   const [woPageSize, setWoPageSize] = React.useState(25);
   const [quoteMenuOpen, setQuoteMenuOpen] = React.useState(false);
+  const [ruleHistory, setRuleHistory] = React.useState<{
+    title: string;
+    events: { id: string; at: string; label: string; detail?: string }[];
+  } | null>(null);
   const quoteBtnRef = React.useRef<HTMLButtonElement>(null);
   const [loading, setLoading] = React.useState(true);
   const [loadError, setLoadError] = React.useState<string | null>(null);
@@ -545,48 +545,14 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
           setWoTotal(0);
           toastApiError(err);
         }
+      } finally {
+        if (!cancelled) setWoLoaded(customerId);
       }
     })();
     return () => {
       cancelled = true;
     };
   }, [customerId, woPage, woPageSize, reloadKey]);
-
-  React.useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await crmApi.listWorkOrders({
-          customerId,
-          page: 1,
-          pageSize: 200,
-          sort: "serviceDate",
-          direction: "desc",
-        });
-        if (cancelled) return;
-        const items = res.data.items ?? [];
-        const closed = new Set(["COMPLETE", "COMPLETED", "CLOSED", "CANCELLED", "CANCELED", "ARCHIVED"]);
-        const scheduledSet = new Set(["SCHEDULED", "PENDING", "DRAFT", "OPEN", "NEEDS_REVIEW"]);
-        let scheduled = 0;
-        let inProgress = 0;
-        let open = 0;
-        for (const wo of items) {
-          const s = (wo.status ?? "").toUpperCase();
-          if (closed.has(s)) continue;
-          open += 1;
-          if (s === "IN_PROGRESS") inProgress += 1;
-          else if (scheduledSet.has(s) || !s) scheduled += 1;
-          else scheduled += 1;
-        }
-        setWoStats({ open, scheduled, inProgress });
-      } catch {
-        if (!cancelled) setWoStats({ open: 0, scheduled: 0, inProgress: 0 });
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [customerId, reloadKey]);
 
   async function reloadCustomer() {
     try {
@@ -690,6 +656,34 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
     }
   }
 
+  async function handleDuplicatePricingRule(ruleId: string) {
+    const ok = await askConfirm({
+      title: "Duplicate pricing rule",
+      description: "Make a copy of this rule for this customer?",
+      confirmLabel: "Duplicate",
+    });
+    if (!ok) return;
+    try {
+      await crmApi.duplicatePricingRule(ruleId);
+      toastSuccess("Pricing rule duplicated");
+      await reloadCustomer();
+    } catch (err) {
+      toastApiError(err);
+    }
+  }
+
+  async function handlePricingRuleHistory(ruleId: string, label: string) {
+    try {
+      const res = await crmApi.pricingRuleHistory(ruleId);
+      setRuleHistory({
+        title: `History · ${label}`,
+        events: (res.data.events ?? []).map((ev) => ({ ...ev, at: formatYardDateTime(ev.at) })),
+      });
+    } catch (err) {
+      toastApiError(err);
+    }
+  }
+
   async function handleDeletePricingRule(ruleId: string) {
     const ok = await askConfirm({
       title: "Delete pricing rule",
@@ -755,8 +749,8 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
     return new Intl.NumberFormat("en-US", {
       style: "currency",
       currency: "USD",
-      // Cents only when there are any: $120, $1.20.
-      minimumFractionDigits: n % 1 ? 2 : 0,
+      // Always cents, so amounts line up ($1,096.00 next to $1,355.40).
+      minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     }).format(n);
   }
@@ -803,6 +797,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
     id: contact.id,
     name: contact.fullName,
     role: contact.roleTitle ?? "—",
+    phone: formatPhone(contact.mobile || contact.officePhone) || null,
     badge: contact.isPrimary ? "Primary" : "Secondary",
     email: contact.email ?? null,
   }));
@@ -1087,13 +1082,13 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
       variant: statusVariant(wo.status || "PENDING"),
     },
   }));
-  const openJobsValue =
-    apiDetail?.openJobs != null ? Number(apiDetail.openJobs) : woStats.open;
+  const openJobsValue = Number(apiDetail?.openJobs ?? 0);
+  const inProgressJobs = Number(apiDetail?.openJobsInProgress ?? 0);
   const kpiCells: KpiCell[] = [
     {
       title: "Open Jobs",
       value: formatKpiValue(openJobsValue),
-      meta: `${woStats.scheduled} Scheduled · ${woStats.inProgress} In Progress`,
+      meta: `${openJobsValue - inProgressJobs} Scheduled · ${inProgressJobs} In Progress`,
       icon: "folder",
     },
     {
@@ -1112,14 +1107,14 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
 
   useSetHeaderBreadcrumb(
     apiDetail?.name
-      ? `CRM / Customers / ${apiDetail.name}`
-      : "CRM / Customers / Detail",
+      ? `Accounts / Customers / ${apiDetail.name}`
+      : "Accounts / Customers / Detail",
   );
 
   useSetHeaderActions(
     apiDetail ? (
       <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-2">
-        <Link href="/crm/accounts" className="inline-flex shrink-0">
+        <Link href={listBackHref("/crm/accounts")} className="inline-flex shrink-0">
           <DashboardToolbarButton>Back</DashboardToolbarButton>
         </Link>
         <div className="flex flex-wrap items-center justify-end gap-2">
@@ -1357,8 +1352,8 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
             <div><FieldLabel>Billing Address</FieldLabel><DisplayInput value={c.billingAddress} /></div>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div><FieldLabel>Industry</FieldLabel><DisplaySelectField value={c.industry} /></div>
-            <div><FieldLabel>Primary Contact</FieldLabel><DisplaySelectField value={c.primaryContact} /></div>
+            <div><FieldLabel>Industry</FieldLabel><DisplayInput value={c.industry} /></div>
+            <div><FieldLabel>Primary Contact</FieldLabel><DisplayInput value={c.primaryContact} /></div>
             <div><FieldLabel>Customer Since</FieldLabel><DisplayInput value={c.customerSince} /></div>
           </div>
           <div>
@@ -1368,8 +1363,9 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
                 checked={c.maxClockInRadius}
                 onCheckedChange={(next) => void handleToggleClockInRadius(next)}
               />
+              {/* The radius itself is under Metrics; this switches enforcing it on or off. */}
               <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
-                Max Clock-In Radius
+                Enforce Clock-In Radius
               </span>
             </div>
           </div>
@@ -1399,7 +1395,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
         <SectionPanel icon={<LightningIcon />} title="Documents" meta={`${docRows.length} Documents`}>
           {docRows.length === 0 ? (
             <CrmEmptyTabState
-              description="This tab has no documents for this customer."
+              description="No documents for this customer."
               addLabel="Add Document"
               onAdd={() => router.push(`/crm/accounts/${customerId || c.id}/edit`)}
             />
@@ -1514,7 +1510,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
         <SectionPanel icon={<LightningIcon />} title="Contacts" meta={countMeta(counts.contacts, contactRows.length, "Contacts")}>
           {contactRows.length === 0 ? (
             <CrmEmptyTabState
-              description="This tab has no contacts for this customer."
+              description="No contacts for this customer."
               addLabel="Add Contact"
               onAdd={() =>
                 router.push(
@@ -1529,7 +1525,8 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
               title={
                 <>
                   {contact.name}
-                  <span> · {contact.role}</span>
+                  {/* Role when the client gave one, then the phone (most contacts have no role). */}
+                  <span> · {[contact.role !== "—" ? contact.role : null, contact.phone].filter(Boolean).join(" · ") || "—"}</span>
                 </>
               }
               trailing={
@@ -1581,7 +1578,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
         <SectionPanel icon={<LightningIcon />} title="Locations / Wells" meta={countMeta(counts.locations, locationRows.length, "Locations")}>
           {locationRows.length === 0 ? (
             <CrmEmptyTabState
-              description="This tab has no locations for this customer."
+              description="No locations for this customer."
               addLabel="Add Location"
               onAdd={() =>
                 router.push(
@@ -1626,7 +1623,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
         >
           {pricingRows.length === 0 ? (
             <CrmEmptyTabState
-              description="This tab has no pricing rules for this customer."
+              description="No pricing rules for this customer."
               addLabel="Add Pricing Rule"
               onAdd={() =>
                 router.push(
@@ -1644,8 +1641,8 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
                 menu={
                   <RowMenu items={[
                     { id: "edit", label: "Edit Rate", onSelect: () => router.push(`/crm/pricing-rules/${rule.id}/edit`) },
-                    { id: "duplicate", label: "Duplicate Rule", onSelect: () => router.push("/crm/pricing-rules/new") },
-                    { id: "history", label: "View History", onSelect: () => router.push("/crm/pricing-rules") },
+                    { id: "duplicate", label: "Duplicate Rule", onSelect: () => void handleDuplicatePricingRule(rule.id) },
+                    { id: "history", label: "View History", onSelect: () => void handlePricingRuleHistory(rule.id, rule.title) },
                     {
                       id: "delete",
                       label: "Delete Rule",
@@ -1666,7 +1663,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
         >
           {formRows.length === 0 ? (
             <CrmEmptyTabState
-              description="This tab has no form rules for this customer."
+              description="No form rules for this customer."
               addLabel="Add Form Rule"
               onAdd={() =>
                 router.push(
@@ -1708,7 +1705,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
         >
           {routeRows.length === 0 ? (
             <CrmEmptyTabState
-              description="This tab has no route / GPS rules for this customer."
+              description="No route / GPS rules for this customer."
               addLabel="Add Route Rule"
               onAdd={() =>
                 router.push(
@@ -1750,7 +1747,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
         >
           {ticketRows.length === 0 ? (
             <CrmEmptyTabState
-              description="This tab has no sales tickets for this customer."
+              description="No sales tickets for this customer."
               addLabel="Create Quote"
               onAdd={() =>
                 router.push(
@@ -1863,7 +1860,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
         >
           {requirementRows.length === 0 ? (
             <CrmEmptyTabState
-              description="This tab has no requirements for this customer."
+              description="No requirements for this customer."
               addLabel="Add Requirement"
               onAdd={() =>
                 router.push(
@@ -1900,11 +1897,13 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
       <SectionPanel
         icon={<LightningIcon />}
         title="Work Orders"
-        meta={`${woTotal} Total`}
+        meta={woLoaded === customerId ? `${woTotal} Total` : "Loading…"}
       >
-        {workOrderRows.length === 0 ? (
+        {woLoaded !== customerId ? (
+          <CrmTabLoadingState />
+        ) : workOrderRows.length === 0 ? (
           <CrmEmptyTabState
-            description="This tab has no work orders for this customer."
+            description="No work orders for this customer."
             addLabel="Create Work Order"
             onAdd={() =>
               router.push(
@@ -1924,7 +1923,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
                   { id: "customer", label: "Customer" },
                   { id: "category", label: "Category" },
                   { id: "clock", label: "Clock In/Out" },
-                  { id: "hours", label: "Hours" },
+                  { id: "hours", label: "Crew Hours" }, // all techs on the job added up
                   { id: "status", label: "Status" },
                   { id: "actions", label: "" },
                 ].map((h) => (
@@ -2009,6 +2008,12 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
         )}
       </SectionPanel>
 
+      <CrmHistoryModal
+        open={ruleHistory != null}
+        title={ruleHistory?.title ?? ""}
+        events={ruleHistory?.events ?? []}
+        onClose={() => setRuleHistory(null)}
+      />
       {dialogs}
       </>
       )}

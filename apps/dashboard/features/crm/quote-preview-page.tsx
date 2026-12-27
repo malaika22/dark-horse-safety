@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { crmApi, downloadPdf, type CrmQuote } from "@/lib/crm-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
@@ -16,6 +16,7 @@ function shortName(full?: string | null) {
 }
 
 export function QuotePreviewPage({ quoteId }: { quoteId: string }) {
+  const router = useRouter();
   const [quote, setQuote] = React.useState<CrmQuote | null>(null);
   const [loading, setLoading] = React.useState(true);
 
@@ -49,9 +50,7 @@ export function QuotePreviewPage({ quoteId }: { quoteId: string }) {
     return (
       <div className="space-y-4 bg-shell p-6">
         <p className="text-sm text-[#71717B]">Quote not found</p>
-        <Link href="/crm/quotes">
-          <DashboardToolbarButton>Back to Quotes</DashboardToolbarButton>
-        </Link>
+        <DashboardToolbarButton onClick={() => router.push("/crm/quotes")}>Back to Quotes</DashboardToolbarButton>
       </div>
     );
   }
@@ -64,9 +63,9 @@ export function QuotePreviewPage({ quoteId }: { quoteId: string }) {
   return (
     <>
       <div className="bg-shell p-4">
-        <Link href={`/crm/quotes/${quote.id}`}>
-          <DashboardToolbarButton>Back to Quote</DashboardToolbarButton>
-        </Link>
+        <DashboardToolbarButton onClick={() => router.push(`/crm/quotes/${quote.id}`)}>
+          Back to Quote
+        </DashboardToolbarButton>
       </div>
       <QuotePreviewOverlay
         open

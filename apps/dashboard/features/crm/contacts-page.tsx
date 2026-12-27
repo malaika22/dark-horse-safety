@@ -41,7 +41,7 @@ import {
   CONTACTS_SORT_OPTIONS,
 } from "./crm-constants";
 import type { ContactRow } from "./crm-types";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 import { addDaysYmd, yardTodayYmd } from "@/lib/yard-time";
 
 /* ── filter state ── */
@@ -54,6 +54,8 @@ type ContactFilters = {
   assignedRep: string;
   lastActivityFrom: string;
   lastActivityTo: string;
+  /** The "Missing Email" saved view (no drawer control). */
+  missingEmail: boolean;
 };
 
 const DEFAULT_FILTERS: ContactFilters = {
@@ -65,7 +67,34 @@ const DEFAULT_FILTERS: ContactFilters = {
   assignedRep: "",
   lastActivityFrom: "",
   lastActivityTo: "",
+  missingEmail: false,
 };
+
+/** Filters, sort and page as they sit in the URL (?customerId=…&sort=createdAt&page=2). */
+const URL_DEFAULTS = {
+  customerId: "", role: "", primary: "", hasEmail: "", hasPhone: "", noEmail: "",
+  rep: "", from: "", to: "",
+  sort: "fullName", dir: "asc", page: "1", pageSize: "25",
+};
+type ContactUrlState = typeof URL_DEFAULTS;
+
+function filtersFromUrl(u: ContactUrlState): ContactFilters {
+  return {
+    customer: u.customerId, role: u.role, assignedRep: u.rep,
+    isPrimary: u.primary === "true", hasEmail: u.hasEmail === "true", hasPhone: u.hasPhone === "true",
+    missingEmail: u.noEmail === "true",
+    lastActivityFrom: u.from, lastActivityTo: u.to,
+  };
+}
+
+function filtersToUrl(f: ContactFilters): Partial<ContactUrlState> {
+  const flag = (b: boolean) => (b ? "true" : "");
+  return {
+    customerId: f.customer, role: f.role, rep: f.assignedRep,
+    primary: flag(f.isPrimary), hasEmail: flag(f.hasEmail), hasPhone: flag(f.hasPhone), noEmail: flag(f.missingEmail),
+    from: f.lastActivityFrom, to: f.lastActivityTo, page: "1",
+  };
+}
 
 function daysAgoIso(days: number) {
   return addDaysYmd(yardTodayYmd(), -days);
@@ -122,6 +151,7 @@ const CHIP_RESET: Record<string, Partial<ContactFilters>> = {
   rep: { assignedRep: "" },
   from: { lastActivityFrom: "" },
   to: { lastActivityTo: "" },
+  "no-email": { missingEmail: false },
 };
 
 /* ── filter chips ── */
@@ -143,6 +173,7 @@ function chipsFromFilters(
     chips.push({ id: "role", label: optionLabel(opts.roles, f.role.trim()) });
   if (f.isPrimary) chips.push({ id: "primary", label: "Primary contact" });
   if (f.hasEmail) chips.push({ id: "email", label: "Has email" });
+  else if (f.missingEmail) chips.push({ id: "no-email", label: "Missing email" });
   if (f.hasPhone) chips.push({ id: "phone", label: "Has phone" });
   if (f.assignedRep.trim())
     chips.push({
@@ -298,6 +329,7 @@ function FilterSelectRow({
       </p>
       <div className="relative min-w-0 flex-1 max-w-[200px]">
         <select
+          aria-label={label}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           className="h-8 w-full appearance-none rounded-md border-0 bg-[#18181B] py-0 pl-2.5 pr-8 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
@@ -335,6 +367,7 @@ function FilterToggleRow({
         type="button"
         role="switch"
         aria-checked={checked}
+        aria-label={label}
         onClick={() => onChange(!checked)}
         className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-[#E4E4E7] transition-colors"
       >
@@ -355,13 +388,20 @@ export function ContactsPage() {
 
   const [query,          setQuery]          = useUrlSearch();
   const [filtersOpen,    setFiltersOpen]    = React.useState(false);
-  const [draftFilters,   setDraftFilters]   = React.useState<ContactFilters>(DEFAULT_FILTERS);
-  const [appliedFilters, setAppliedFilters] = React.useState<ContactFilters>(DEFAULT_FILTERS);
-  const [chips,          setChips]          = React.useState<{ id: string; label: string }[]>([]);
-  const [sortField,      setSortField]      = React.useState("fullName");
-  const [sortDir,        setSortDir]        = React.useState<DashboardSortDirection>("asc");
-  const [page,           setPage]           = React.useState(1);
-  const [pageSize,       setPageSize]       = React.useState(25);
+  // Filters, sort and page live in the URL, so refresh, Back and shared links keep them.
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
+  const urlReady = useUrlReady();
+  const appliedFilters = React.useMemo(() => filtersFromUrl(url), [url]);
+  const setAppliedFilters = (f: ContactFilters) => setUrl(filtersToUrl(f));
+  const [draftFilters,   setDraftFilters]   = React.useState<ContactFilters>(appliedFilters);
+  const sortField = url.sort;
+  const sortDir: DashboardSortDirection = url.dir === "desc" ? "desc" : "asc";
+  const setSortField = (sort: string) => setUrl({ sort, page: "1" });
+  const setSortDir = (dir: DashboardSortDirection) => setUrl({ dir, page: "1" });
+  const page = Math.max(1, Number(url.page) || 1);
+  const pageSize = Number(url.pageSize) || 25;
+  const setPage = (p: number) => setUrl({ page: String(p) });
+  const setPageSize = (size: number) => setUrl({ pageSize: String(size), page: "1" });
   const [selectedIds,    setSelectedIds]    = React.useState<string[]>([]);
   const [savedViewsOpen, setSavedViewsOpen] = React.useState(false);
   const [saveNewOpen,    setSaveNewOpen]    = React.useState(false);
@@ -395,10 +435,6 @@ export function ContactsPage() {
     [reps],
   );
 
-  const [viewFlags, setViewFlags] = React.useState<{
-    missingEmail?: boolean;
-  }>({});
-
   const extraParams = React.useMemo(() => {
     const f = appliedFilters;
     const params: Record<string, string | undefined> = {};
@@ -407,12 +443,12 @@ export function ContactsPage() {
     if (f.role) params.roleTitle = f.role;
     if (f.isPrimary) params.isPrimary = "true";
     if (f.hasEmail) params.hasEmail = "true";
-    else if (viewFlags.missingEmail) params.hasEmail = "false";
+    else if (f.missingEmail) params.hasEmail = "false";
     if (f.hasPhone) params.hasPhone = "true";
     if (f.lastActivityFrom) params.lastActivityFrom = f.lastActivityFrom;
     if (f.lastActivityTo) params.lastActivityTo = f.lastActivityTo;
     return Object.keys(params).length ? params : undefined;
-  }, [appliedFilters, viewFlags.missingEmail]);
+  }, [appliedFilters]);
 
   const { rows, total, kpiData, loading, initialLoading, error, reload } = useCrmList({
     list: (p) => crmApi.listContacts(p),
@@ -424,7 +460,10 @@ export function ContactsPage() {
     sort: sortField,
     direction: sortDir,
     extraParams,
+    enabled: urlReady,
   });
+
+  const chips = chipsFromFilters(appliedFilters, { customers, roles: roleOptions, reps: repOptions });
 
   const kpiCells = React.useMemo(
     () =>
@@ -440,7 +479,6 @@ export function ContactsPage() {
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const safePage  = Math.min(page, pageCount);
 
-  React.useEffect(() => { setPage(1); }, [query, appliedFilters, sortField, sortDir, pageSize]);
 
   function currentViewPayload() {
     return {
@@ -460,26 +498,13 @@ export function ContactsPage() {
       query?: string;
       missingEmail?: boolean;
     };
-    if (p.filters) {
-      const nextFilters = { ...DEFAULT_FILTERS, ...p.filters };
-      const nextChips = chipsFromFilters(nextFilters, {
-        customers,
-        roles: roleOptions,
-        reps: repOptions,
-      });
-      setAppliedFilters(nextFilters);
-      setDraftFilters(nextFilters);
-      setChips(nextChips);
-    } else {
-      setAppliedFilters(DEFAULT_FILTERS);
-      setDraftFilters(DEFAULT_FILTERS);
-      setChips([]);
-    }
-    setViewFlags({ missingEmail: Boolean(p.missingEmail) });
-    if (typeof p.sortField === "string") setSortField(p.sortField);
-    if (p.sortDirection === "asc" || p.sortDirection === "desc") {
-      setSortDir(p.sortDirection);
-    }
+    const nextFilters = { ...DEFAULT_FILTERS, ...p.filters, missingEmail: Boolean(p.missingEmail ?? p.filters?.missingEmail) };
+    setUrl({
+      ...filtersToUrl(nextFilters),
+      ...(typeof p.sortField === "string" ? { sort: p.sortField } : {}),
+      ...(p.sortDirection === "asc" || p.sortDirection === "desc" ? { dir: p.sortDirection } : {}),
+    });
+    setDraftFilters(nextFilters);
     if (typeof p.query === "string") setQuery(p.query);
   }
 
@@ -762,7 +787,10 @@ export function ContactsPage() {
             <DashboardSearchInput
               placeholder="Search Contacts"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                if (page !== 1) setPage(1);
+              }}
             />
           }
           filters={
@@ -808,14 +836,11 @@ export function ContactsPage() {
               <DashboardFilterChips
                 chips={chips}
                 onRemove={(id) => {
-                  setChips((prev) => prev.filter((c) => c.id !== id));
                   const next = { ...appliedFilters, ...CHIP_RESET[id] };
                   setAppliedFilters(next);
                   setDraftFilters(next);
                 }}
                 onClearAll={() => {
-                  setChips([]);
-                  setViewFlags({});
                   setAppliedFilters(DEFAULT_FILTERS);
                   setDraftFilters(DEFAULT_FILTERS);
                 }}
@@ -838,7 +863,6 @@ export function ContactsPage() {
             createLabel="+ New Contact"
             createHref="/crm/contacts/new"
             onClearFilters={() => {
-              setChips([]);
               setAppliedFilters(DEFAULT_FILTERS);
               setDraftFilters(DEFAULT_FILTERS);
             }}
@@ -846,19 +870,22 @@ export function ContactsPage() {
           />
         }
         selectable
+        getRowLabel={(row) => row.name}
         selectedIds={selectedIds}
         onSelectedIdsChange={setSelectedIds}
         onRowClick={(row) => router.push(`/crm/contacts/${row.id}`)} rowHref={(row) => `/crm/contacts/${row.id}`}
       />
 
       {/* pagination */}
-      <DashboardPagination
-        page={safePage}
-        pageSize={pageSize}
-        total={total}
-        onPageChange={setPage}
-        onPageSizeChange={setPageSize}
-      />
+      {total > 0 ? (
+        <DashboardPagination
+          page={safePage}
+          pageSize={pageSize}
+          total={total}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+        />
+      ) : null}
 
       {/* filters drawer */}
       <ContactsFiltersDrawer
@@ -866,21 +893,10 @@ export function ContactsPage() {
         onClose={() => setFiltersOpen(false)}
         value={draftFilters}
         onChange={setDraftFilters}
-        onApply={() => {
-          setAppliedFilters(draftFilters);
-          setChips(
-            chipsFromFilters(draftFilters, {
-              customers,
-              roles: roleOptions,
-              reps: repOptions,
-            }),
-          );
-        }}
+        onApply={() => setAppliedFilters(draftFilters)}
         onClearAll={() => {
           setDraftFilters(DEFAULT_FILTERS);
           setAppliedFilters(DEFAULT_FILTERS);
-          setChips([]);
-          setViewFlags({});
         }}
         customerOptions={customers}
         roleOptions={roleOptions}
@@ -897,6 +913,7 @@ export function ContactsPage() {
           setActiveViewId(viewId);
           const view = viewsForModal.find((v) => v.id === viewId);
           if (view?.payload != null) applySavedViewPayload(view.payload);
+          setSavedViewsOpen(false);
         }}
         onSaveNewView={() => setSaveNewOpen(true)}
         onViewAction={(viewId, action) => {

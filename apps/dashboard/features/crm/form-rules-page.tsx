@@ -33,6 +33,7 @@ import { mapFormRuleRow } from "@/lib/crm-mappers";
 import { kpiCellsFromApi } from "@/lib/crm-ui";
 import { useCrmList } from "@/lib/use-crm-list";
 import { useCrmLookups, lookupOptions } from "@/lib/use-crm-lookups";
+import { withoutPlaceholderCustomer } from "./use-customer-options";
 import { useCrmSavedViews } from "@/lib/use-crm-saved-views";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
@@ -922,7 +923,7 @@ export function FormRulesPage() {
           setDraftFilters(DEFAULT_FILTERS);
           setAppliedFilters(DEFAULT_FILTERS);
         }}
-        customerOptions={customers}
+        customerOptions={withoutPlaceholderCustomer(customers)}
         formOptions={formOptions}
         jobTypeOptions={jobTypeOptions}
         statusOptions={statusOptions}

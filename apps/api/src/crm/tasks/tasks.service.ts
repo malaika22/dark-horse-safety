@@ -8,6 +8,7 @@ import {
   parsePage,
 } from '../../common/utils/pagination.util';
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
+import { yardDayRangeWhere } from '../../common/utils/yard-time.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   CreateCrmTaskDto,
@@ -64,6 +65,16 @@ export class TasksService {
     if (status) and.push({ status });
     if (query.priority) {
       and.push({ priority: query.priority as CrmTaskPriority });
+    }
+    if (query.from || query.to) {
+      // Yard (Texas) days of the due date; an open end is unbounded.
+      and.push(
+        yardDayRangeWhere(
+          'dueAt',
+          query.from?.slice(0, 10) || '1900-01-01',
+          query.to?.slice(0, 10) || '2999-12-31',
+        ),
+      );
     }
     if (query.q?.trim()) {
       const q = query.q.trim();

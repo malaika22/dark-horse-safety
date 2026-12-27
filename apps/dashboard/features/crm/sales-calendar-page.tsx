@@ -265,11 +265,15 @@ function mapTask(t: CrmTask): CalEvent | null {
   };
 }
 
+// Statuses still on someone's schedule. Logged (COMPLETE) calls never clash:
+// their imported times are batch form-entry times, not meeting slots.
+const SCHEDULED_STATUSES = new Set(["OPEN", "OVERDUE", "PENDING", "IN_PROGRESS", "SCHEDULED"]);
+
 function markConflicts(events: CalEvent[]): CalEvent[] {
   const byKey = new Map<string, CalEvent[]>();
-  // Only timed events of a known rep can clash; date-only imports have no time.
+  // Only timed, still-scheduled events of a known rep can clash; date-only imports have no time.
   for (const ev of events) {
-    if (ev.allDay || ev.repId === "unassigned") continue;
+    if (ev.allDay || ev.repId === "unassigned" || !SCHEDULED_STATUSES.has(ev.status)) continue;
     const key = `${ev.repId}|${ev.dayKey}`;
     const list = byKey.get(key) ?? [];
     list.push(ev);
@@ -585,37 +589,31 @@ export function SalesCalendarPage() {
         const from = rangeFrom;
         const to = rangeTo;
         // A busy month has more than one page (Dec 2020: 366 activities).
-        const listAll = async () => {
-          const all: CrmSalesActivity[] = [];
+        const listAll = async <T,>(
+          fetchPage: (page: number) => Promise<{ data: { items?: T[]; total: number } }>,
+        ) => {
+          const all: T[] = [];
           for (let page = 1; ; page += 1) {
-            const res = await crmApi.listSalesActivities({
-              from,
-              to,
-              page,
-              pageSize: 200,
-              sort: "activityAt",
-              direction: "asc",
-            });
+            const res = await fetchPage(page);
             const items = res.data.items ?? [];
             all.push(...items);
             if (!items.length || all.length >= res.data.total) return all;
           }
         };
-        const [actItems, taskRes] = await Promise.all([
-          listAll(),
-          crmApi.listTasks({
-            page: 1,
-            pageSize: 200,
-            sort: "dueAt",
-            direction: "asc",
-            status: "OPEN",
-          }),
+        const [actItems, taskItems] = await Promise.all([
+          listAll((page) =>
+            crmApi.listSalesActivities({ from, to, page, pageSize: 200, sort: "activityAt", direction: "asc" }),
+          ),
+          // Only the open tasks due in the visible range.
+          listAll((page) =>
+            crmApi.listTasks({ from, to, page, pageSize: 200, sort: "dueAt", direction: "asc", status: "OPEN" }),
+          ),
         ]);
         if (cancelled) return;
         const activities = actItems
           .map(mapActivity)
           .filter((e): e is CalEvent => Boolean(e));
-        const tasks = (taskRes.data.items ?? [])
+        const tasks = taskItems
           .map(mapTask)
           .filter((e): e is CalEvent => Boolean(e))
           .filter((e) => e.dayKey >= from && e.dayKey <= to);
@@ -748,11 +746,14 @@ export function SalesCalendarPage() {
     endMs: number,
     excludeId?: string,
   ) {
+    // Same rule as markConflicts: only timed, still-scheduled events block a slot.
     return events.find(
       (e) =>
         e.repId === repId &&
         e.dayKey === day &&
         e.id !== excludeId &&
+        !e.allDay &&
+        SCHEDULED_STATUSES.has(e.status) &&
         e.startMs < endMs &&
         startMs < e.endMs,
     );
@@ -777,11 +778,6 @@ export function SalesCalendarPage() {
     setCreating(true);
     try {
       let notes = payload.notes || "";
-      if (payload.recurring && payload.recurring !== "DOES NOT REPEAT") {
-        notes = notes
-          ? `${notes}\nRecurring: ${payload.recurring}`
-          : `Recurring: ${payload.recurring}`;
-      }
       if (payload.file) {
         const buf = await payload.file.arrayBuffer();
         const bytes = new Uint8Array(buf);
@@ -911,7 +907,8 @@ export function SalesCalendarPage() {
   }, [reschedulePick, rescheduleConfirm]);
 
   const tabs: { id: TabId; label: string; disabled?: boolean }[] = [
-    { id: "training", label: "Training" },
+    // The id stays "training" so old ?tab= links keep working; the tab lists CRM tasks.
+    { id: "training", label: "Tasks" },
     { id: "calendar", label: "Calendar" },
     { id: "activities", label: "Activities" },
   ];
@@ -1103,16 +1100,16 @@ export function SalesCalendarPage() {
         <div className="overflow-hidden rounded-lg border-[0.5px] border-divider bg-panel">
           <div className="border-b-[0.5px] border-divider px-4 py-3">
             <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
-              Training / Tasks
+              Tasks
             </p>
             <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
-              Open tasks and follow-up items in this range
+              Open tasks due in this range
             </p>
           </div>
           <div className="divide-y divide-divider">
             {visibleEvents.filter((e) => e.kind === "TASK").length === 0 ? (
               <p className="px-4 py-10 text-center font-sans text-[13px] uppercase text-[#71717B]">
-                No training or task items in this range
+                No open tasks due in this range
               </p>
             ) : (
               visibleEvents
@@ -1147,7 +1144,8 @@ export function SalesCalendarPage() {
               className="min-w-[640px] md:min-w-[900px]"
               style={{
                 display: "grid",
-                gridTemplateColumns: `132px repeat(${days.length}, minmax(150px, 1fr))`,
+                // A 7-day week fits ~1200 px screens; day and month columns stay wider.
+                gridTemplateColumns: `132px repeat(${days.length}, minmax(${view === "week" ? 112 : 150}px, 1fr))`,
               }}
             >
               <div className="border-b-[0.5px] border-divider bg-[#18181B] px-3 py-3" />

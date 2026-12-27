@@ -38,7 +38,7 @@ import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
 import { CrmListEmptyState } from "@/features/crm/crm-states";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { LOCATIONS_KPI_SHELL, LOCATIONS_SORT_OPTIONS } from "./crm-constants";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 
 type LocationFilters = {
   customer: string;
@@ -59,6 +59,29 @@ const DEFAULT_LOCATION_FILTERS: LocationFilters = {
   lastVisitedFrom: "",
   lastVisitedTo: "",
 };
+
+/** Filters, sort, page and view as they sit in the URL (?county=…&sort=lastVisited&page=2&view=list). */
+const URL_DEFAULTS = {
+  customerId: "", county: "", status: "", openJobs: "", gps: "", from: "", to: "",
+  sort: "customer", dir: "asc", page: "1", pageSize: "100", view: "split",
+};
+type LocationUrlState = typeof URL_DEFAULTS;
+
+function filtersFromUrl(u: LocationUrlState): LocationFilters {
+  return {
+    customer: u.customerId, county: u.county, status: u.status, hasOpenJobs: u.openJobs === "true",
+    gps: u.gps, lastVisitedFrom: u.from, lastVisitedTo: u.to,
+  };
+}
+
+function filtersToUrl(f: LocationFilters): Partial<LocationUrlState> {
+  return {
+    customerId: f.customer, county: f.county, status: f.status, openJobs: f.hasOpenJobs ? "true" : "",
+    gps: f.gps, from: f.lastVisitedFrom, to: f.lastVisitedTo, page: "1",
+  };
+}
+
+const VIEW_MODES = ["list", "map", "split"] as const;
 
 const GPS_OPTIONS = [
   { value: "set", label: "GPS Set" },
@@ -118,6 +141,7 @@ function FilterSelectRow({
       </p>
       <div className="relative min-w-0 max-w-[200px] flex-1">
         <select
+          aria-label={label}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           className="h-8 w-full appearance-none rounded-md border-0 bg-[#18181B] py-0 pl-2.5 pr-8 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
@@ -155,6 +179,7 @@ function FilterToggleRow({
         type="button"
         role="switch"
         aria-checked={checked}
+        aria-label={label}
         onClick={() => onChange(!checked)}
         className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
           checked ? "bg-[#E4E4E7]" : "bg-[#27272A]"
@@ -333,21 +358,22 @@ export function LocationsPage() {
   const searchParams = useSearchParams();
   const { askConfirm, dialogs } = useCrmDialogs();
   const [query, setQuery] = useUrlSearch();
-  const [viewMode, setViewMode] = React.useState<"list" | "map" | "split">(
-    "split",
-  );
+  // Filters, sort, page and view live in the URL, so refresh, Back and shared links keep them.
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
+  const urlReady = useUrlReady();
+  const viewMode = VIEW_MODES.find((m) => m === url.view) ?? "split";
+  const setViewMode = (view: (typeof VIEW_MODES)[number]) => setUrl({ view });
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
-  const [sortField, setSortField] = React.useState("customer");
-  const [sortDirection, setSortDirection] =
-    React.useState<DashboardSortDirection>("asc");
+  const sortField = url.sort;
+  const sortDirection: DashboardSortDirection = url.dir === "desc" ? "desc" : "asc";
+  const setSortField = (sort: string) => setUrl({ sort, page: "1" });
+  const setSortDirection = (dir: DashboardSortDirection) => setUrl({ dir, page: "1" });
   const [filtersOpen, setFiltersOpen] = React.useState(false);
-  const [draftFilters, setDraftFilters] = React.useState<LocationFilters>(
-    DEFAULT_LOCATION_FILTERS,
-  );
-  const [appliedFilters, setAppliedFilters] = React.useState<LocationFilters>(
-    DEFAULT_LOCATION_FILTERS,
-  );
-  const [filtersApplied, setFiltersApplied] = React.useState(false);
+  const appliedFilters = React.useMemo(() => filtersFromUrl(url), [url]);
+  const setAppliedFilters = (f: LocationFilters) => setUrl(filtersToUrl(f));
+  const [draftFilters, setDraftFilters] = React.useState<LocationFilters>(appliedFilters);
+  const activeFilterCount = Object.values(appliedFilters).filter(Boolean).length;
+  const filtersApplied = activeFilterCount > 0;
   const [savedViewsOpen, setSavedViewsOpen] = React.useState(false);
   const [saveNewViewOpen, setSaveNewViewOpen] = React.useState(false);
   const {
@@ -363,7 +389,6 @@ export function LocationsPage() {
   const statusOptions = lookupOptions(lookups, "locationStatuses");
 
   const extraParams = React.useMemo(() => {
-    if (!filtersApplied) return undefined;
     const params: Record<string, string | boolean | undefined> = {};
     if (appliedFilters.customer) params.customerId = appliedFilters.customer;
     if (appliedFilters.county) params.county = appliedFilters.county;
@@ -373,13 +398,12 @@ export function LocationsPage() {
     if (appliedFilters.lastVisitedFrom) params.lastVisitedFrom = appliedFilters.lastVisitedFrom;
     if (appliedFilters.lastVisitedTo) params.lastVisitedTo = appliedFilters.lastVisitedTo;
     return Object.keys(params).length ? params : undefined;
-  }, [appliedFilters, filtersApplied]);
+  }, [appliedFilters]);
 
-  const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(100);
-  React.useEffect(() => {
-    setPage(1);
-  }, [query, extraParams, sortField, sortDirection, pageSize]);
+  const page = Math.max(1, Number(url.page) || 1);
+  const pageSize = Number(url.pageSize) || 100;
+  const setPage = (p: number) => setUrl({ page: String(p) });
+  const setPageSize = (size: number) => setUrl({ pageSize: String(size), page: "1" });
 
   const { rows, total, kpiData, loading, initialLoading, error, reload } = useCrmList({
     list: (p) => crmApi.listLocations(p),
@@ -391,6 +415,7 @@ export function LocationsPage() {
     sort: sortField,
     direction: sortDirection,
     extraParams,
+    enabled: urlReady,
   });
 
   const kpiCells = React.useMemo(() => {
@@ -415,7 +440,6 @@ export function LocationsPage() {
       sortField,
       sortDirection,
       query,
-      filtersApplied,
     };
   }
 
@@ -426,30 +450,21 @@ export function LocationsPage() {
       sortField?: string;
       sortDirection?: DashboardSortDirection;
       query?: string;
-      filtersApplied?: boolean;
     };
-    if (p.filters) {
-      const nextFilters = { ...DEFAULT_LOCATION_FILTERS, ...p.filters };
-      setAppliedFilters(nextFilters);
-      setDraftFilters(nextFilters);
-      setFiltersApplied(
-        p.filtersApplied ??
-          Object.values(nextFilters).some((v) =>
-            typeof v === "boolean" ? v : Boolean(v),
-          ),
-      );
-    } else if (typeof p.filtersApplied === "boolean") {
-      setFiltersApplied(p.filtersApplied);
-    }
-    if (typeof p.sortField === "string") setSortField(p.sortField);
-    if (p.sortDirection === "asc" || p.sortDirection === "desc") {
-      setSortDirection(p.sortDirection);
-    }
+    const nextFilters = { ...DEFAULT_LOCATION_FILTERS, ...p.filters };
+    setUrl({
+      ...(p.filters ? filtersToUrl(nextFilters) : {}),
+      ...(typeof p.sortField === "string" ? { sort: p.sortField } : {}),
+      ...(p.sortDirection === "asc" || p.sortDirection === "desc" ? { dir: p.sortDirection } : {}),
+      page: "1",
+    });
+    if (p.filters) setDraftFilters(nextFilters);
     if (typeof p.query === "string") setQuery(p.query);
   }
 
   const [mapPins, setMapPins] = React.useState<CrmMapPin[]>([]);
   React.useEffect(() => {
+    if (!urlReady) return;
     let cancelled = false;
     (async () => {
       try {
@@ -493,7 +508,7 @@ export function LocationsPage() {
     return () => {
       cancelled = true;
     };
-  }, [query, extraParams]);
+  }, [query, extraParams, urlReady]);
 
   const displayPins = React.useMemo(() => {
     const enriched =
@@ -613,7 +628,8 @@ export function LocationsPage() {
     const site = searchParams.get("site");
     if (!site) return;
     setSelectedId(site);
-    setViewMode((prev) => (prev === "list" ? "split" : prev));
+    if (viewMode === "list") setViewMode("split");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when ?site= changes
   }, [searchParams]);
 
   function openDetails(id: string) {
@@ -649,7 +665,10 @@ export function LocationsPage() {
               <DashboardSearchInput
                 placeholder="Search Well"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  if (page !== 1) setPage(1);
+                }}
               />
             </div>
             <DashboardToolbarButton
@@ -662,7 +681,7 @@ export function LocationsPage() {
                 setFiltersOpen(true);
               }}
             >
-              Filter
+              {activeFilterCount > 0 ? `Filter (${activeFilterCount})` : "Filter"}
             </DashboardToolbarButton>
           </div>
           <div className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto lg:justify-end">
@@ -737,7 +756,6 @@ export function LocationsPage() {
               onClearFilters={() => {
                 setDraftFilters(DEFAULT_LOCATION_FILTERS);
                 setAppliedFilters(DEFAULT_LOCATION_FILTERS);
-                setFiltersApplied(false);
               }}
               onClearSearch={() => setQuery("")}
             />
@@ -796,14 +814,10 @@ export function LocationsPage() {
         onClose={() => setFiltersOpen(false)}
         value={draftFilters}
         onChange={setDraftFilters}
-        onApply={() => {
-          setAppliedFilters(draftFilters);
-          setFiltersApplied(true);
-        }}
+        onApply={() => setAppliedFilters(draftFilters)}
         onClearAll={() => {
           setDraftFilters(DEFAULT_LOCATION_FILTERS);
           setAppliedFilters(DEFAULT_LOCATION_FILTERS);
-          setFiltersApplied(false);
         }}
         customerOptions={customers}
         countyOptions={countyOptions}
@@ -819,6 +833,7 @@ export function LocationsPage() {
           setActiveViewId(viewId);
           const view = savedViews.find((v) => v.id === viewId);
           if (view?.payload != null) applySavedViewPayload(view.payload);
+          setSavedViewsOpen(false);
         }}
         onSaveNewView={() => setSaveNewViewOpen(true)}
         onViewAction={(viewId, action) => {

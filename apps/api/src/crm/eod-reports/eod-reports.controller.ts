@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
+import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
 import { ExportQueryDto } from '../../common/dto/list-query.dto';
 import {
   BulkRemindEodDto,
@@ -89,11 +90,12 @@ export class EodReportsController {
   }
 
   @Post(':id/acknowledge')
-  @ApiOperation({ summary: 'Manager acknowledge EOD report' })
+  @ApiOperation({ summary: 'Manager acknowledge (or, with approve: true, approve) an EOD report as the signed-in user' })
   acknowledge(
     @Param('id') id: string,
-    @Body() body: { by?: string; note?: string },
+    @Body() body: { note?: string; approve?: boolean },
+    @CurrentUser() user: AuthUser,
   ) {
-    return this.eodReports.acknowledge(id, body);
+    return this.eodReports.acknowledge(id, body ?? {}, user);
   }
 }

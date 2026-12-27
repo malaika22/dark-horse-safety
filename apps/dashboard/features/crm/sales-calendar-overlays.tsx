@@ -142,7 +142,6 @@ export type NewActivityPayload = {
   date: string;
   time: string;
   duration: string;
-  recurring?: string;
   notes: string;
   file?: File | null;
   force?: boolean;
@@ -174,7 +173,6 @@ export function NewActivityModal({
   const [date, setDate] = React.useState("");
   const [time, setTime] = React.useState("");
   const [duration, setDuration] = React.useState("");
-  const [recurring, setRecurring] = React.useState("");
   const [notes, setNotes] = React.useState("");
   const [file, setFile] = React.useState<File | null>(null);
   const [contactOptions, setContactOptions] = React.useState<
@@ -198,7 +196,6 @@ export function NewActivityModal({
     setDate(prefill.dayKey);
     setTime(`${String(prefill.hour).padStart(2, "0")}:00`);
     setDuration("");
-    setRecurring("");
     setNotes("");
     setFile(null);
     setContactOptions([]);
@@ -276,7 +273,7 @@ export function NewActivityModal({
               onChange={(e) => setType(e.target.value)}
             >
               <option value="">Select…</option>
-              {["VISIT", "CALL", "MEETING", "EMAIL"].map((t) => (
+              {["VISIT", "CALL", "MEETING", "EMAIL", "OTHER"].map((t) => (
                 <option key={t} value={t}>
                   {t}
                 </option>
@@ -415,29 +412,6 @@ export function NewActivityModal({
 
         <label className="mt-4 block space-y-1.5">
           <span className="font-sans text-[12px] uppercase text-[#71717B]">
-            Recurring
-          </span>
-          <select
-            className={fieldClass}
-            value={recurring}
-            onChange={(e) => setRecurring(e.target.value)}
-          >
-            {[
-              "",
-              "DOES NOT REPEAT",
-              "DAILY",
-              "WEEKLY",
-              "MONTHLY",
-            ].map((r) => (
-              <option key={r || "empty"} value={r}>
-                {r || "Select recurring"}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="mt-4 block space-y-1.5">
-          <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Notes
           </span>
           <textarea
@@ -499,7 +473,6 @@ export function NewActivityModal({
                 date,
                 time,
                 duration,
-                recurring,
                 notes,
                 file,
               })

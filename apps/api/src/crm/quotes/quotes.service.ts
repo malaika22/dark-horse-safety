@@ -56,6 +56,42 @@ export function quoteTaxRate(notes?: string | null) {
   return Number.isFinite(pct) ? pct / 100 : 0;
 }
 
+type StoredQuoteLine = { item: string; quantity: unknown; rate: unknown; amount: unknown };
+const lineKey = (item: string, quantity: unknown, rate: unknown) =>
+  `${item.replace(/\s+/g, ' ').trim().toUpperCase()}|${Number(quantity)}|${Number(rate)}`;
+const cents = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * Lines from an edit save. A line whose item, quantity and rate match a stored line keeps that line's text and
+ * amount (imported amounts can differ from qty × rate); other lines are qty × rate. The new total keeps the
+ * client's other charges (stored total minus its lines). `changed` is false when the edit left every line as it was.
+ */
+export function mergeQuoteLines(
+  storedAmount: unknown,
+  stored: StoredQuoteLine[],
+  incoming: { item: string; quantity?: number; rate: number }[],
+) {
+  const unused = stored.map((line) => ({ line, key: lineKey(line.item, line.quantity, line.rate) }));
+  const lines = incoming.map((line, sortOrder) => {
+    const quantity = line.quantity ?? 1;
+    const at = unused.findIndex((u) => u.key === lineKey(line.item, quantity, line.rate));
+    const match = at >= 0 ? unused.splice(at, 1)[0]!.line : null;
+    return {
+      item: match ? match.item : line.item,
+      quantity,
+      rate: line.rate,
+      amount: match ? Number(match.amount) : cents(quantity * line.rate),
+      sortOrder,
+    };
+  });
+  const changed =
+    lines.length !== stored.length ||
+    lines.some((l, i) => lineKey(l.item, l.quantity, l.rate) !== lineKey(stored[i]!.item, stored[i]!.quantity, stored[i]!.rate));
+  const sum = (rows: { amount: unknown }[]) => rows.reduce((total, row) => total + Number(row.amount), 0);
+  const amount = cents(Number(storedAmount) - sum(stored) + sum(lines));
+  return { lines, changed, amount };
+}
+
 @Injectable()
 export class QuotesService {
   constructor(
@@ -196,17 +232,11 @@ export class QuotesService {
     return quantity * rate;
   }
 
-  private async recalcAmount(quoteId: string) {
-    const lines = await this.prisma.quoteLineItem.findMany({
-      where: { quoteId },
-    });
-    const amount = lines.reduce(
-      (sum, line) => sum + Number(line.amount),
-      0,
-    );
+  /** Moves the saved total by a line's change, so an imported quote's other charges (total minus lines) stay. */
+  private shiftAmount(quoteId: string, delta: number) {
     return this.prisma.quote.update({
       where: { id: quoteId },
-      data: { amount },
+      data: { amount: { increment: delta } },
     });
   }
 
@@ -432,20 +462,19 @@ export class QuotesService {
   }
 
   async update(id: string, dto: UpdateQuoteDto) {
-    await this.ensureEditable(id);
+    const existing = await this.ensureEditable(id);
 
-    const lineItems = (dto.lineItems ?? []).map((line, index) => {
-      const quantity = line.quantity ?? 1;
-      const amount = this.lineAmount(quantity, line.rate);
-      return {
-        item: line.item,
-        quantity,
-        rate: line.rate,
-        amount,
-        sortOrder: index,
-      };
-    });
-    const hasLines = dto.lineItems !== undefined;
+    // Saving the edit form resends every line; unchanged lines must keep the client's stored amounts and total.
+    const merged =
+      dto.lineItems === undefined
+        ? null
+        : mergeQuoteLines(
+            existing.amount,
+            await this.prisma.quoteLineItem.findMany({ where: { quoteId: id }, orderBy: { sortOrder: 'asc' } }),
+            dto.lineItems,
+          );
+    const hasLines = merged?.changed ?? false;
+    const lineItems = merged?.lines ?? [];
 
     const quote = await this.prisma.$transaction(async (tx) => {
       if (hasLines) {
@@ -457,9 +486,7 @@ export class QuotesService {
         }
       }
 
-      const amount = hasLines
-        ? lineItems.reduce((sum, line) => sum + line.amount, 0)
-        : undefined;
+      const amount = hasLines ? merged?.amount : undefined;
 
       return tx.quote.update({
         where: { id },
@@ -555,31 +582,7 @@ export class QuotesService {
       });
     }
 
-    let versions = await this.prisma.quoteVersion.findMany({
-      where: { quoteId: id },
-      include: {
-        createdBy: {
-          select: { id: true, firstName: true, lastName: true, email: true },
-        },
-      },
-      orderBy: { revision: 'desc' },
-    });
-
-    if (!versions.length) {
-      await this.captureVersion(id, {
-        status: quote.status,
-        sentAt: quote.sentAt,
-      });
-      versions = await this.prisma.quoteVersion.findMany({
-        where: { quoteId: id },
-        include: {
-          createdBy: {
-            select: { id: true, firstName: true, lastName: true, email: true },
-          },
-        },
-        orderBy: { revision: 'desc' },
-      });
-    }
+    const versions = await this.versionRows(quote);
 
     const currentRev = versions[0]?.revision ?? quote.revision;
     const items = versions.map((v) => {
@@ -601,7 +604,7 @@ export class QuotesService {
         badge,
         amount: Number(v.amount),
         sentAt: v.sentAt,
-        // V1 is the quote itself; imported quotes get their V1 row only when history is first opened.
+        // V1 is the quote itself; imported quotes have no version rows, so theirs is built on read.
         createdAt: v.revision === 1 ? quote.createdAt : v.createdAt,
         author: authorLabel,
         isCurrent,
@@ -619,19 +622,54 @@ export class QuotesService {
     };
   }
 
+  /** Stored versions, newest first. A quote with none (every imported quote) reads as its own V1, built here and not saved. */
+  private async versionRows(
+    quote: Parameters<QuotesService['buildSnapshot']>[0] & {
+      id: string;
+      revision: number;
+      status: string;
+      sentAt: Date | null;
+      createdAt: Date;
+    },
+  ) {
+    const rows = await this.prisma.quoteVersion.findMany({
+      where: { quoteId: quote.id },
+      include: {
+        createdBy: {
+          select: { id: true, firstName: true, lastName: true, email: true },
+        },
+      },
+      orderBy: { revision: 'desc' },
+    });
+    if (rows.length) return rows;
+    const virtual: (typeof rows)[number] = {
+      id: `${quote.id}-v${quote.revision}`,
+      quoteId: quote.id,
+      revision: quote.revision,
+      status: quote.status,
+      amount: new Prisma.Decimal(Number(quote.amount)),
+      snapshot: this.buildSnapshot(quote),
+      sentAt: quote.sentAt,
+      createdById: null,
+      createdBy: null,
+      createdAt: quote.createdAt,
+    };
+    return [virtual];
+  }
+
   async compareVersions(
     id: string,
     leftRevision?: number,
     rightRevision?: number,
   ) {
     const listed = await this.listVersions(id);
-    // The only stored tax is the form's "Tax: x%" note; older snapshots carry a made-up 8.25%, so recompute from it.
-    const notes = await this.prisma.quote.findUnique({ where: { id }, select: { notes: true } });
-    const taxRate = quoteTaxRate(notes?.notes);
-    const versions = await this.prisma.quoteVersion.findMany({
-      where: { quoteId: id },
-      orderBy: { revision: 'asc' },
+    const quote = await this.prisma.quote.findUnique({
+      where: { id },
+      include: { lineItems: { orderBy: { sortOrder: 'asc' } } },
     });
+    // The only stored tax is the form's "Tax: x%" note; older snapshots carry a made-up 8.25%, so recompute from it.
+    const taxRate = quoteTaxRate(quote?.notes);
+    const versions = quote ? (await this.versionRows(quote)).reverse() : [];
     if (versions.length < 1) {
       throw new BadRequestException({
         code: 'NO_VERSIONS',
@@ -707,6 +745,17 @@ export class QuotesService {
             : 'changed',
       },
     ];
+    // The client's saved total minus its lines (5 imported quotes), shown so the totals add up.
+    const other = (snap: Snap, v: typeof left) => cents(Number(v.amount) - (snap.subtotal ?? Number(v.amount)));
+    const [leftOther, rightOther] = [other(leftSnap, left), other(rightSnap, right)];
+    if (leftOther || rightOther) {
+      rows.push({
+        field: 'Other charges / adjustment',
+        left: moneyLabel(leftOther),
+        right: moneyLabel(rightOther),
+        change: leftOther === rightOther ? 'same' : 'changed',
+      });
+    }
 
     for (const key of lineKeys) {
       const l = leftLines.get(key);
@@ -1043,7 +1092,7 @@ export class QuotesService {
   }
 
   async addLineItem(id: string, dto: QuoteLineItemInputDto) {
-    await this.ensureExists(id);
+    await this.ensureEditable(id);
     const count = await this.prisma.quoteLineItem.count({
       where: { quoteId: id },
     });
@@ -1059,7 +1108,7 @@ export class QuotesService {
         sortOrder: count,
       },
     });
-    await this.recalcAmount(id);
+    await this.shiftAmount(id, amount);
     return this.getById(id);
   }
 
@@ -1068,7 +1117,7 @@ export class QuotesService {
     lineId: string,
     dto: UpdateQuoteLineItemDto,
   ) {
-    await this.ensureExists(id);
+    await this.ensureEditable(id);
     const line = await this.prisma.quoteLineItem.findFirst({
       where: { id: lineId, quoteId: id },
     });
@@ -1081,31 +1130,37 @@ export class QuotesService {
     const quantity =
       dto.quantity !== undefined ? dto.quantity : Number(line.quantity);
     const rate = dto.rate !== undefined ? dto.rate : Number(line.rate);
+    // An imported amount stays unless the quantity or rate changes.
+    const amount =
+      quantity === Number(line.quantity) && rate === Number(line.rate)
+        ? Number(line.amount)
+        : this.lineAmount(quantity, rate);
     await this.prisma.quoteLineItem.update({
       where: { id: lineId },
       data: {
         ...(dto.item !== undefined ? { item: dto.item } : {}),
         quantity,
         rate,
-        amount: this.lineAmount(quantity, rate),
+        amount,
       },
     });
-    await this.recalcAmount(id);
+    await this.shiftAmount(id, amount - Number(line.amount));
     return this.getById(id);
   }
 
   async deleteLineItem(id: string, lineId: string) {
-    await this.ensureExists(id);
-    const result = await this.prisma.quoteLineItem.deleteMany({
+    await this.ensureEditable(id);
+    const line = await this.prisma.quoteLineItem.findFirst({
       where: { id: lineId, quoteId: id },
     });
-    if (!result.count) {
+    if (!line) {
       throw new NotFoundException({
         code: 'NOT_FOUND',
         message: 'Quote line item not found',
       });
     }
-    await this.recalcAmount(id);
+    await this.prisma.quoteLineItem.delete({ where: { id: lineId } });
+    await this.shiftAmount(id, -Number(line.amount));
     return this.getById(id);
   }
 

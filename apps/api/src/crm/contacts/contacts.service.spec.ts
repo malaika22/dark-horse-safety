@@ -1,4 +1,4 @@
-import { ContactsService } from './contacts.service';
+import { ContactsService, ownedCustomerIds } from './contacts.service';
 
 type Svc = {
   where(q: object): Promise<{ AND: unknown[] }>;
@@ -65,5 +65,28 @@ describe('contact primary flag', () => {
       data: { isPrimary: false },
     });
     expect(db.contact.update).toHaveBeenCalledWith({ where: { id: 'k1' }, data: { isPrimary: true } });
+  });
+});
+
+describe('same-name contacts under one customer', () => {
+  const k = (id: string, isPrimary = false, primaryCustomerId: string | null = 'c1', links: string[] = []) => ({
+    id,
+    isPrimary,
+    primaryCustomerId,
+    customers: links.map((customerId) => ({ customerId })),
+  });
+
+  it('only one of them gets the work orders: the lowest id', () => {
+    expect(ownedCustomerIds(k('a'), [k('b')], ['c1'])).toEqual(['c1']);
+    expect(ownedCustomerIds(k('b'), [k('a')], ['c1'])).toEqual([]);
+  });
+
+  it('the customer\'s primary contact wins over a lower id', () => {
+    expect(ownedCustomerIds(k('b', true), [k('a')], ['c1'])).toEqual(['c1']);
+    expect(ownedCustomerIds(k('a'), [k('b', true)], ['c1'])).toEqual([]);
+  });
+
+  it('a twin under another customer does not take this customer\'s work orders', () => {
+    expect(ownedCustomerIds(k('b', false, 'c1', ['c2']), [k('a', false, 'c2')], ['c1', 'c2'])).toEqual(['c1']);
   });
 });

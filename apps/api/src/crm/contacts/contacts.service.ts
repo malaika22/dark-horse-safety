@@ -30,6 +30,31 @@ const SORT_MAP: Record<string, string> = {
   lastActivity: 'lastActivityAt',
 };
 
+type LinkedContact = {
+  id: string;
+  isPrimary: boolean;
+  primaryCustomerId: string | null;
+  customers: { customerId: string }[];
+};
+
+/**
+ * The customers whose work orders under this contact's name belong to this contact: per customer, the primary contact
+ * among same-name contacts wins, else the lowest id. Without this each same-name copy counted all of them.
+ */
+export function ownedCustomerIds(me: LinkedContact, twins: LinkedContact[], customerIds: string[]) {
+  const rank = (c: LinkedContact, cid: string) => [c.isPrimary && c.primaryCustomerId === cid ? 0 : 1, c.id] as const;
+  const linkedTo = (c: LinkedContact, cid: string) =>
+    c.primaryCustomerId === cid || c.customers.some((l) => l.customerId === cid);
+  return customerIds.filter((cid) => {
+    const [mine, myId] = rank(me, cid);
+    return !twins.some((t) => {
+      if (!linkedTo(t, cid)) return false;
+      const [theirs, theirId] = rank(t, cid);
+      return theirs < mine || (theirs === mine && theirId < myId);
+    });
+  });
+}
+
 @Injectable()
 export class ContactsService {
   constructor(
@@ -223,6 +248,7 @@ export class ContactsService {
       select: {
         id: true,
         fullName: true,
+        isPrimary: true,
         primaryCustomerId: true,
         customers: { select: { customerId: true } },
       },
@@ -309,16 +335,29 @@ export class ContactsService {
    */
   async listWorkOrders(id: string) {
     const contact = await this.ensureContact(id);
-    const customerIds = this.linkedCustomerIds(contact);
+    const linked = this.linkedCustomerIds(contact);
+    // The handoff made several same-name contacts under one customer; that name's work orders go to one of them only.
+    const twins = linked.length
+      ? await this.prisma.contact.findMany({
+          where: {
+            id: { not: id },
+            archivedAt: null,
+            fullName: { equals: contact.fullName.trim(), mode: 'insensitive' },
+            OR: [{ primaryCustomerId: { in: linked } }, { customers: { some: { customerId: { in: linked } } } }],
+          },
+          select: { id: true, isPrimary: true, primaryCustomerId: true, customers: { select: { customerId: true } } },
+        })
+      : [];
+    const customerIds = ownedCustomerIds(contact, twins, linked);
     if (customerIds.length === 0) {
       return { data: { items: [], total: 0, lifetimeValue: null } };
     }
+    // The handoff record key is the submission number (unique index), so this reads only the customers' work orders.
     const own = await this.prisma.$queryRaw<{ id: string }[]>`
-      WITH h AS (
-        SELECT payload->>'wo_number' AS wo, payload->>'submission_number' AS sub FROM "HandoffRecord"
-        WHERE dataset = 'work_order' AND lower(trim(payload->>'contact_name')) = lower(trim(${contact.fullName})))
-      SELECT DISTINCT w.id FROM h JOIN "WorkOrder" w ON w.code = h.wo OR w."submissionNumber" = h.sub
-      WHERE w."archivedAt" IS NULL AND w."customerId" IN (${Prisma.join(customerIds)})`;
+      SELECT DISTINCT w.id FROM "WorkOrder" w
+      JOIN "HandoffRecord" h ON h.dataset = 'work_order' AND h."recordKey" = w."submissionNumber"
+      WHERE w."archivedAt" IS NULL AND w."customerId" IN (${Prisma.join(customerIds)})
+        AND lower(trim(h.payload->>'contact_name')) = lower(trim(${contact.fullName}))`;
     const ids = own.map((w) => w.id);
     if (ids.length === 0) {
       return { data: { items: [], total: 0, lifetimeValue: null } };
