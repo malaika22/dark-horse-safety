@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { DashboardPanel } from "@dark-horse-safety/ui";
+import { crmApi } from "@/lib/crm-api";
 import { settingsApi } from "@/lib/settings-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 
@@ -22,7 +23,7 @@ type State = {
 };
 
 const DEFAULT: State = {
-  outlook: true,
+  outlook: false,
   google: false,
   twoWay: true,
   showSales: true,
@@ -75,6 +76,22 @@ export function CalendarSettingsPage() {
   const [s, setS] = React.useState<State>(DEFAULT);
   const [loaded, setLoaded] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
+  const [repCount, setRepCount] = React.useState<number | null>(null);
+
+  // Reps the calendar covers: users who can own sales work plus reps known only by name (as the rep filters list them).
+  React.useEffect(() => {
+    let cancelled = false;
+    Promise.all([crmApi.lookupReps(), crmApi.lookupRepNames()])
+      .then(([users, names]) => {
+        if (!cancelled) setRepCount(users.data.length + names.data.length);
+      })
+      .catch(() => {
+        if (!cancelled) setRepCount(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -129,17 +146,18 @@ export function CalendarSettingsPage() {
         <Card title="Calendar connections">
           <div className="space-y-3">
             {[
-              { key: "outlook" as const, name: "Microsoft Outlook", on: "Connected · syncs every 15m" },
-              { key: "google" as const, name: "Google Calendar", on: "Connected · syncs every 15m" },
+              // Only an on/off flag is stored: there is no OAuth link or sync job yet (Phase 2).
+              { key: "outlook" as const, name: "Microsoft Outlook", on: "On · not syncing yet (Phase 2)" },
+              { key: "google" as const, name: "Google Calendar", on: "On · not syncing yet (Phase 2)" },
             ].map((c) => (
               <div key={c.key} className="flex items-center justify-between gap-3">
                 <div>
                   <p className="font-sans text-[12px] uppercase leading-4 text-[#E4E4E7]">{c.name}</p>
                   <p className={`font-sans text-[12px] uppercase leading-4 ${s[c.key] ? "text-[#05DF72]" : "text-[#71717B]"}`}>
-                    {s[c.key] ? c.on : "Not connected"}
+                    {s[c.key] ? c.on : "Off · not connected"}
                   </p>
                 </div>
-                <SmallBtn onClick={() => set(c.key, !s[c.key])}>{s[c.key] ? "Disconnect" : "Connect"}</SmallBtn>
+                <SmallBtn onClick={() => set(c.key, !s[c.key])}>{s[c.key] ? "Turn off" : "Turn on"}</SmallBtn>
               </div>
             ))}
           </div>
@@ -147,7 +165,7 @@ export function CalendarSettingsPage() {
 
         <Card title="Scope">
           <Row label="Synced types">Meetings, visits, follow-ups</Row>
-          <Row label="Reps">All (7)</Row>
+          <Row label="Reps">{repCount == null ? "All" : `All (${repCount})`}</Row>
           <Row label="Calendar">Team sales</Row>
         </Card>
 

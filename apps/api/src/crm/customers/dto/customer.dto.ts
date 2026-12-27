@@ -27,10 +27,10 @@ export class CustomerListQueryDto extends ListQueryDto {
   @IsString()
   status?: string;
 
-  @ApiPropertyOptional({ description: 'Rep id, or "unassigned"' })
+  @ApiPropertyOptional({ description: 'Rep user id, a rep name (reps with no login), or "unassigned"' })
   @IsOptional()
-  @ValidateIf((o: { assignedRepId?: string }) => o.assignedRepId !== 'unassigned')
-  @IsUUID()
+  @IsString()
+  @MaxLength(120)
   assignedRepId?: string;
 
   @ApiPropertyOptional()
@@ -272,12 +272,12 @@ export class CreateCustomerDto {
   @MaxLength(300)
   w9OnFile?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'null or "" clears it (the system default applies)' })
   @IsOptional()
-  @Transform(emptyToUndefined)
+  @Transform(({ value }: { value: unknown }) => (value === '' ? null : value))
   @IsString()
   @MaxLength(80)
-  clockInRadius?: string;
+  clockInRadius?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()

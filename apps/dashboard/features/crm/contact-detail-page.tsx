@@ -26,6 +26,7 @@ import {
   CrmTabLoadingState,
 } from "@/features/crm/crm-states";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { formatPhone } from "@/lib/crm-ui";
 import { assetUrl } from "@/lib/api";
 import { logContactChannel } from "@/lib/crm-activity-log";
 import {
@@ -430,6 +431,8 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
   const [activityTotal, setActivityTotal] = React.useState(0);
   const [quotes, setQuotes] = React.useState<CrmQuote[]>([]);
   const [workOrders, setWorkOrders] = React.useState<CrmWorkOrder[]>([]);
+  // The real count; the list stops at 100.
+  const [workOrderTotal, setWorkOrderTotal] = React.useState(0);
   // Ticket value of the contact's work orders (quotes carry no contact link in the handoff data).
   const [ticketValue, setTicketValue] = React.useState<number | null>(null);
   const [overviewActivities, setOverviewActivities] = React.useState<CrmSalesActivity[]>([]);
@@ -441,7 +444,12 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
   const [reloadKey, setReloadKey] = React.useState(0);
   const [activityType, setActivityType] = React.useState<ActivityTypeFilter>("ALL");
   const [activityDate, setActivityDate] = React.useState<ActivityDateFilter>("30");
-  const [neighborIds, setNeighborIds] = React.useState<string[]>([]);
+  const [neighbors, setNeighbors] = React.useState<{
+    prevId: string | null;
+    nextId: string | null;
+    position: number;
+    total: number;
+  } | null>(null);
   const [noteDraft, setNoteDraft] = React.useState("");
   const [noteBusy, setNoteBusy] = React.useState(false);
   const [addingNote, setAddingNote] = React.useState(false);
@@ -488,23 +496,16 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
     let cancelled = false;
     (async () => {
       try {
-        const res = await crmApi.listContacts({
-          page: 1,
-          pageSize: 200,
-          sort: "fullName",
-          direction: "asc",
-        });
-        if (!cancelled) {
-          setNeighborIds((res.data.items ?? []).map((c) => c.id));
-        }
+        const res = await crmApi.getContactNeighbors(contactId);
+        if (!cancelled) setNeighbors(res.data);
       } catch {
-        if (!cancelled) setNeighborIds([]);
+        if (!cancelled) setNeighbors(null);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [contactId]);
 
   React.useEffect(() => {
     if (!contact) return;
@@ -523,6 +524,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
         setOverviewQuotes(qts.data.items ?? []);
         setQuotes(qts.data.items ?? []);
         setWorkOrders(wos.data.items ?? []);
+        setWorkOrderTotal(wos.data.total ?? wos.data.items?.length ?? 0);
         setTicketValue(wos.data.lifetimeValue ?? null);
       } catch {
         /* keep nested getById data */
@@ -558,7 +560,10 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
           if (!cancelled) setQuotes(res.data.items ?? []);
         } else {
           const res = await crmApi.getContactWorkOrders(contactId);
-          if (!cancelled) setWorkOrders(res.data.items ?? []);
+          if (!cancelled) {
+            setWorkOrders(res.data.items ?? []);
+            setWorkOrderTotal(res.data.total ?? res.data.items?.length ?? 0);
+          }
         }
       } catch (err) {
         if (!cancelled) toastApiError(err);
@@ -587,7 +592,8 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
     if (contact.primaryCustomer) {
       map.set(contact.primaryCustomer.id, {
         ...contact.primaryCustomer,
-        isPrimary: true,
+        // Primary contact of this customer (the list's flag), not just the contact's main customer.
+        isPrimary: contact.isPrimary,
         role: contact.roleTitle,
       });
     }
@@ -598,9 +604,8 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
       map.set(c.id, {
         ...c,
         isPrimary:
-          existing?.isPrimary ||
-          link.isPrimary ||
-          c.id === contact.primaryCustomerId,
+          contact.isPrimary &&
+          (link.isPrimary || c.id === contact.primaryCustomerId),
         role: link.roleAtCustomer ?? existing?.role ?? contact.roleTitle,
       });
     }
@@ -616,16 +621,11 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
     return map;
   }, [quotes]);
 
-  const neighborIndex = neighborIds.indexOf(contactId);
-  const prevId = neighborIndex > 0 ? neighborIds[neighborIndex - 1] : null;
-  const nextId =
-    neighborIndex >= 0 && neighborIndex < neighborIds.length - 1
-      ? neighborIds[neighborIndex + 1]
-      : null;
-  const showingLabel =
-    neighborIndex >= 0
-      ? `Showing ${neighborIndex + 1} of ${neighborIds.length}`
-      : null;
+  const prevId = neighbors?.prevId ?? null;
+  const nextId = neighbors?.nextId ?? null;
+  const showingLabel = neighbors
+    ? `Showing ${neighbors.position.toLocaleString("en-US")} of ${neighbors.total.toLocaleString("en-US")}`
+    : null;
 
   useSetHeaderBreadcrumb("CRM / Customer / Contacts");
 
@@ -814,7 +814,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                   : t.id === "quotes"
                     ? quotes.length || overviewQuotes.length
                     : t.id === "work-orders"
-                      ? workOrders.length
+                      ? workOrderTotal
                       : null;
               return (
                 <button
@@ -896,9 +896,9 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                     />
                     <DetailPair
                       label="Phone"
-                      value={contact.officePhone ?? "—"}
+                      value={formatPhone(contact.officePhone) || "—"}
                     />
-                    <DetailPair label="Mobile" value={contact.mobile ?? "—"} />
+                    <DetailPair label="Mobile" value={formatPhone(contact.mobile) || "—"} />
                     <DetailPair
                       label="Location"
                       value={contact.locationLabel ?? "—"}
@@ -1058,7 +1058,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                             {openQuotes.length}
                           </button>
                         ) : (
-                          "—"
+                          "0"
                         )
                       }
                     />
@@ -1346,7 +1346,9 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
           ) : null}
 
           {tab === "work-orders" ? (
-            <SectionCard title={`Work Orders · ${workOrders.length}`}>
+            <SectionCard
+              title={`Work Orders · ${workOrderTotal}${workOrderTotal > workOrders.length ? ` (latest ${workOrders.length})` : ""}`}
+            >
               {tabLoading ? (
                 <CrmTabLoadingState />
               ) : workOrders.length === 0 ? (

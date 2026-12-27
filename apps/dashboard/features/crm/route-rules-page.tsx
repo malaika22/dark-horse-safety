@@ -1180,7 +1180,7 @@ export function RouteRulesPage() {
     name: overview?.systemDefault.name ?? "ALL SITES",
     detail:
       overview?.systemDefault.detail ??
-      "1000 FT · ACCURACY 50M · GPS REQUIRED",
+      "—",
     appliesTo: overview?.systemDefault.appliesTo ?? 0,
     gpsTone: "required" as const,
   };

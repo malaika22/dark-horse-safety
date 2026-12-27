@@ -14,7 +14,7 @@ const crypto = require('crypto');
 const { PrismaClient } = require('@prisma/client');
 
 // Bump when a step is added or changed, so it runs once more on a database that already has these steps.
-const STEPS = 'customer_merges,contact_merges,expenses,sales_activity,eod,pay_cycles,purchase_orders,yards,extras,locations,emergency,calibration,invoiced_total,work_orders,time_entry_links,ticket_employees,activity_links,rep_owners,crm_backfills,customer_dupes,activity_core,primary_contacts,expense_receipts,dupes_resource';
+const STEPS = 'customer_merges,contact_merges,expenses,sales_activity,eod,pay_cycles,purchase_orders,yards,extras,locations,emergency,calibration,invoiced_total,work_orders,time_entry_links,ticket_employees,activity_links,rep_owners,crm_backfills,customer_dupes,activity_core,primary_contacts,expense_receipts,dupes_resource,crm_contacts_tz';
 const SEEDS = path.join(__dirname, '..', 'data', 'handoff', 'seeds');
 
 const readSeed = (name) => JSON.parse(fs.readFileSync(path.join(SEEDS, name), 'utf8'));
@@ -246,6 +246,14 @@ async function loadTyped(prisma, counts) {
   const from = (table) => `FROM "HandoffRecord" h WHERE h.dataset = 'supp_${table}'`;
   const num = (field) => `CASE WHEN jsonb_typeof(${p}->'${field}') = 'number' THEN (${p}->>'${field}')::numeric END`;
   const customer = customerOf(`NULLIF(${p}->>'customer_netsuite_id', '')`);
+  // The client's date-times have no zone: they are yard (Texas) time, stored as UTC like every other moment. Dates stay.
+  const clientTime = (field) => `CASE WHEN ${p}->>'${field}' LIKE '%T%' THEN (${p}->>'${field}')::timestamp AT TIME ZONE 'America/Chicago' AT TIME ZONE 'UTC'
+    ELSE (${p}->>'${field}')::timestamp END`;
+  // Rows loaded before that still hold the time read as UTC: recomputed from the client row, once.
+  const retime = (table, key, column, dataset, field) => prisma.$executeRawUnsafe(`
+    UPDATE "${table}" t SET "${column}" = ${clientTime(field)}, "updatedAt" = now()
+    FROM "HandoffRecord" h WHERE h.dataset = '${dataset}' AND t."${key}" = h.payload->>'${key}'
+      AND t."${column}" = (h.payload->>'${field}')::timestamp AND t."${column}" IS DISTINCT FROM ${clientTime(field)}`);
 
   counts.expensesAdded = await prisma.$executeRawUnsafe(`
     INSERT INTO "Expense" (id, code, "expenseDate", merchant, category, "paymentMethod", amount, reimbursable, "noReceipt",
@@ -262,21 +270,23 @@ async function loadTyped(prisma, counts) {
       "customerId", "createFollowUpTask", "logExpense", "updatedAt")
     SELECT gen_random_uuid()::text, ${p}->>'activityCode',
       (CASE WHEN ${p}->>'type' IN ('CALL', 'VISIT', 'MEETING', 'EMAIL', 'OTHER') THEN ${p}->>'type' ELSE 'CALL' END)::"SalesActivityType",
-      ${p}->>'subject', ${p}->>'outcome', ${p}->>'notes', ${p}->>'nextAction', (${p}->>'activityAt')::timestamp,
+      ${p}->>'subject', ${p}->>'outcome', ${p}->>'notes', ${p}->>'nextAction', ${clientTime('activityAt')},
       ${p}->>'salesperson_name', ${customer},
       COALESCE((${p}->>'createFollowUpTask')::boolean, false), COALESCE((${p}->>'logExpense')::boolean, false), now()
     ${from('sales_activity')}
     ON CONFLICT ("activityCode") DO NOTHING`);
+  counts.salesActivityTimesFixed = await retime('SalesActivity', 'activityCode', 'activityAt', 'supp_sales_activity', 'activityAt');
 
   counts.eodReportsAdded = await prisma.$executeRawUnsafe(`
     INSERT INTO "EodReport" (id, "reportCode", "reportDate", "submittedAt", "activitiesCount", "callsCount", "visitsCount",
       "meetingsCount", "quotesSent", "pipelineValue", notes, "repName", "updatedAt")
-    SELECT gen_random_uuid()::text, ${p}->>'reportCode', (${p}->>'reportDate')::timestamp, (${p}->>'submittedAt')::timestamp,
+    SELECT gen_random_uuid()::text, ${p}->>'reportCode', (${p}->>'reportDate')::timestamp, ${clientTime('submittedAt')},
       COALESCE((${p}->>'activitiesCount')::int, 0), COALESCE((${p}->>'callsCount')::int, 0), COALESCE((${p}->>'visitsCount')::int, 0),
       COALESCE((${p}->>'meetingsCount')::int, 0), COALESCE((${p}->>'quotesSent')::int, 0), ${num('pipelineValue')},
       ${p}->>'notes', ${p}->>'rep_name', now()
     ${from('eod_reports')}
     ON CONFLICT ("reportCode") DO NOTHING`);
+  counts.eodSubmitTimesFixed = await retime('EodReport', 'reportCode', 'submittedAt', 'supp_eod_reports', 'submittedAt');
   // Lines have no code: a report's lines go in only while it has none.
   counts.eodLinesAdded = await prisma.$executeRawUnsafe(`
     INSERT INTO "EodActivityLine" (id, "eodReportId", summary, "sortOrder")
@@ -649,8 +659,11 @@ async function main() {
     // The steps that read many rows run before locations, which holds the large seed fields; time entry links need the
     // work orders' job types.
     for (const [name, step] of [['customer merges', mergeCustomers], ['duplicate customers', mergeDuplicateCustomers], ['contact merges', mergeContacts], ['typed tables', loadTyped],
+      ['listed contacts', async (db, counts) => { counts.contactsCreatedFromList = await require('./v8-steps/crm.cjs').listedContacts(db); }],
       ['extras', fillExtras], ['sales activity links', linkSalesActivities], ['rep owners', loadRepOwners],
       ['crm backfills', async (db, counts) => { counts.crm = await require('./v8-steps/crm.cjs').run(db); }],
+      // Again for the contacts the CRM step made from sales-call emails.
+      ['sales activity links', async (db, counts) => { const again = {}; await linkSalesActivities(db, again); counts.salesActivityContactsLinkedAfterCrm = again.salesActivityContactsLinked; }],
       ['ticket employees', linkTicketEmployees], ['locations', loadLocations], ['calibration', loadCalibration],
       ['invoiced totals', loadInvoicedTotals], ['work orders', loadWorkOrders], ['time entry links', linkTimeEntries]]) {
       console.log(`Handoff v8: ${name}`);

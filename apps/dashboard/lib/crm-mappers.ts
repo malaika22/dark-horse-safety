@@ -26,6 +26,7 @@ import type {
   SalesActivityRow,
   StatusBadge,
 } from "@/features/crm/crm-types";
+import { formatPhone } from "@/lib/crm-ui";
 
 function titleCaseStatus(status: string) {
   return status
@@ -92,7 +93,9 @@ function money(value?: string | number | null) {
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
-    maximumFractionDigits: 0,
+    // Cents only when there are any: $120, $1.20.
+    minimumFractionDigits: n % 1 ? 2 : 0,
+    maximumFractionDigits: 2,
   }).format(n);
 }
 
@@ -154,7 +157,7 @@ export function mapContactRow(c: CrmContact): ContactRow {
     primaryCustomerId: c.primaryCustomerId ?? c.primaryCustomer?.id ?? undefined,
     role: c.roleTitle ?? "—",
     email: c.email ?? "—",
-    phone: c.mobile ?? c.officePhone ?? "—",
+    phone: formatPhone(c.mobile ?? c.officePhone) || "—",
     location: c.locationLabel ?? "—",
     primary: c.isPrimary ? "Primary" : "Secondary",
     status: statusBadge(c.status),
@@ -421,22 +424,33 @@ export function mapRouteLocationCard(r: CrmRouteRule): RouteLocationCard {
   };
 }
 
+// EOD reports are due at 6 PM yard (Texas) time, as on the accountability page; their times show in yard time.
+const YARD_TZ = "America/Chicago";
+const yardDay = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: YARD_TZ });
+
+/** "6:58 PM" in yard time, or "" for no / bad value. */
+export function yardTime(iso?: string | null) {
+  const d = iso ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString("en-US", { timeZone: YARD_TZ, hour: "numeric", minute: "2-digit" });
+}
+
+/** Submitted after 6 PM yard time on the report's day, or on a later day. */
+export function eodSubmittedLate(submittedAt?: string | null, reportDate?: string | null) {
+  const s = submittedAt ? new Date(submittedAt) : null;
+  if (!s || Number.isNaN(s.getTime())) return false;
+  const day = yardDay(s);
+  const hour = Number(s.toLocaleString("en-US", { timeZone: YARD_TZ, hour: "numeric", hourCycle: "h23" })) % 24;
+  const r = reportDate ? new Date(reportDate) : null;
+  if (!r || Number.isNaN(r.getTime())) return hour >= 18;
+  // Date-only report dates are stored at UTC midnight.
+  const due = r.getUTCHours() === 0 && r.getUTCMinutes() === 0 ? r.toISOString().slice(0, 10) : yardDay(r);
+  return day > due || (day === due && hour >= 18);
+}
+
 export function mapEodReportRow(r: CrmEodReport): EodReportRow {
-  const submitted = r.submittedAt ? new Date(r.submittedAt) : null;
-  const reportDay = r.reportDate ? new Date(r.reportDate) : null;
-  const time = submitted
-    ? submitted.toLocaleTimeString("en-US", {
-        hour: "numeric",
-        minute: "2-digit",
-      })
-    : "";
-  const submittedLate =
-    Boolean(submitted) &&
-    !Number.isNaN(submitted!.getTime()) &&
-    (submitted!.getHours() >= 18 ||
-      (reportDay &&
-        !Number.isNaN(reportDay.getTime()) &&
-        submitted!.toDateString() !== reportDay.toDateString()));
+  const time = yardTime(r.submittedAt);
+  const submittedLate = eodSubmittedLate(r.submittedAt, r.reportDate);
   const rawStatus = (r.status || "").toUpperCase();
   const displayStatus =
     rawStatus === "PENDING" || rawStatus === "IN_PROGRESS"

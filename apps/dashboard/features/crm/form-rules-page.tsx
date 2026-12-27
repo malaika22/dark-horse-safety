@@ -324,6 +324,7 @@ export function FormRulesPage() {
   const [coverageGaps, setCoverageGaps] = React.useState<
     { id: string; name: string }[]
   >([]);
+  const [coverageGapTotal, setCoverageGapTotal] = React.useState(0);
   const {
     savedViews,
     activeViewId,
@@ -378,6 +379,7 @@ export function FormRulesPage() {
         setBlockedItems(res.data.currentlyBlocked?.items ?? []);
         setMostMissed(res.data.mostMissed ?? []);
         setCoverageGaps(res.data.coverageGaps ?? []);
+        setCoverageGapTotal(res.data.coverageGapTotal ?? res.data.coverageGaps?.length ?? 0);
       } catch (err) {
         if (!cancelled) toastApiError(err);
       }
@@ -961,7 +963,8 @@ export function FormRulesPage() {
               Coverage
             </h2>
             <span className="shrink-0 font-sans text-[12px] font-normal uppercase text-[#71717B]">
-              {coverageGaps.length} Gap{coverageGaps.length === 1 ? "" : "s"}
+              {coverageGapTotal} Gap{coverageGapTotal === 1 ? "" : "s"}
+              {coverageGapTotal > coverageGaps.length ? ` · first ${coverageGaps.length} shown` : ""}
             </span>
           </div>
           <p className="px-4 pb-3 font-sans text-[12px] uppercase text-[#71717B] sm:px-5">

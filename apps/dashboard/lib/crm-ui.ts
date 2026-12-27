@@ -10,6 +10,15 @@ export function formatKpiValue(value: number | string | null | undefined): strin
   return String(value).trim() || "—";
 }
 
+/** A 10-digit US phone number (or 11 with the leading 1) as (432) 813-1022; anything else as entered. Display only. */
+export function formatPhone(raw?: string | null): string {
+  const value = raw?.trim() ?? "";
+  const digits = value.replace(/\D/g, "");
+  const us = digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
+  if (us.length !== 10 || /[^\d\s().+-]/.test(value)) return value;
+  return `(${us.slice(0, 3)}) ${us.slice(3, 6)}-${us.slice(6)}`;
+}
+
 /** Fill KPI shell cells from API count map (ordered keys, then remaining). */
 export function kpiCellsFromApi(
   shell: KpiCell[],

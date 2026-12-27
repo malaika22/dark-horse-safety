@@ -8,9 +8,11 @@ import { MobileSettingsLink } from './mobile-settings-link.service';
 const DEFAULT_RADIUS_FT = 500;
 const FT_PER_M = 3.28084;
 
-function radiusFt(raw?: string | null) {
+/** Bare numbers are feet; the dashboard's site map saves labels like "5 MI". */
+export function radiusFt(raw?: string | null) {
   const n = parseFloat(raw ?? '');
-  return Number.isFinite(n) && n > 0 ? n : DEFAULT_RADIUS_FT;
+  const ft = /mi/i.test(raw ?? '') ? n * 5280 : n;
+  return Number.isFinite(ft) && ft > 0 ? ft : DEFAULT_RADIUS_FT;
 }
 const toMin = (hm: string) => {
   const [h, m] = hm.split(':').map(Number);

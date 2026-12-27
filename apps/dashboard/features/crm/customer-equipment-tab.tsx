@@ -48,16 +48,10 @@ export function CustomerEquipmentTab({
     setLoading(true);
     (async () => {
       try {
-        const res = await fleetApi.listCustomerOwned({ pageSize: 200 });
+        // Filtered on the server (linked id, or the same customer name on unlinked rows).
+        const res = await fleetApi.listCustomerOwned({ customerId, customerName, pageSize: 200 });
         if (cancelled) return;
-        const name = customerName.trim().toLowerCase();
-        setRows(
-          (res.data?.items ?? []).filter(
-            (r) =>
-              r.customerId === customerId ||
-              (name && r.customerName.trim().toLowerCase() === name),
-          ),
-        );
+        setRows(res.data?.items ?? []);
       } catch (err) {
         if (!cancelled) toastApiError(err);
       } finally {

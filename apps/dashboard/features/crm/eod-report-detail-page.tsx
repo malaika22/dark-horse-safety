@@ -13,6 +13,7 @@ import {
   cn,
 } from "@dark-horse-safety/ui";
 import { crmApi, downloadCsv, type CrmEodReport, type CrmSalesActivity } from "@/lib/crm-api";
+import { eodSubmittedLate, yardTime } from "@/lib/crm-mappers";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { CrmDetailStateGate } from "@/features/crm/crm-states";
 import {
@@ -90,11 +91,9 @@ function fmtShortDate(iso?: string | null) {
 }
 
 function fmtTime(iso?: string | null) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d
-    .toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
+  const time = yardTime(iso);
+  if (!time) return "—";
+  return time
     .replace(/\s/g, "")
     .replace(/([AP])M$/i, "$1")
     .toUpperCase();
@@ -144,17 +143,7 @@ function weekRangeHint(iso?: string | null) {
 }
 
 function isOnTime(submittedAt?: string | null, reportDate?: string | null) {
-  if (!submittedAt) return false;
-  const s = new Date(submittedAt);
-  if (Number.isNaN(s.getTime())) return false;
-  if (s.getHours() >= 18) return false;
-  if (reportDate) {
-    const r = new Date(reportDate);
-    if (!Number.isNaN(r.getTime()) && s.toDateString() !== r.toDateString()) {
-      return false;
-    }
-  }
-  return true;
+  return Boolean(yardTime(submittedAt)) && !eodSubmittedLate(submittedAt, reportDate);
 }
 
 function statusVariant(status: string) {
