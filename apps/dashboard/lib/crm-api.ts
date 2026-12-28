@@ -1002,10 +1002,19 @@ export const crmApi = {
     api.get<ApiData<CrmWorkOrderOpsKpi>>("/crm/work-orders/ops-kpi"),
   workOrderFormOptions: () =>
     api.get<ApiData<CrmWorkOrderFormOptions>>("/crm/work-orders/form-options"),
+  /** Create form pickers searched on the server: up to 25 matches for q, or the one record id. */
+  workOrderFormSearch: (params: {
+    kind: "customer" | "location" | "quote" | "technician";
+    q?: string;
+    id?: string;
+    customerId?: string;
+  }) =>
+    api.get<ApiData<CrmWorkOrderPickerOption[]>>(`/crm/work-orders/form-options/search${q(params)}`),
   getWorkOrder: (id: string) =>
     api.get<ApiData<CrmWorkOrder>>(`/crm/work-orders/${id}`),
-  getWorkOrderPacket: (id: string) =>
-    api.get<ApiData<CrmJobPacket>>(`/crm/work-orders/${id}/packet`),
+  /** reveal: admins only (the API ignores it for others) show the contact phone and gross pay. */
+  getWorkOrderPacket: (id: string, reveal = false) =>
+    api.get<ApiData<CrmJobPacket>>(`/crm/work-orders/${id}/packet${reveal ? "?reveal=1" : ""}`),
   getWorkOrderHoursByPayCycle: (id: string) =>
     api.get<ApiData<CrmHoursByPayCycle>>(
       `/crm/work-orders/${id}/hours-by-pay-cycle`,
@@ -1014,7 +1023,7 @@ export const crmApi = {
     api.patch<ApiData<CrmWorkOrder>>(`/crm/work-orders/${id}`, body),
   holdWorkOrder: (
     id: string,
-    body: { reason: string; note?: string; forceFail?: boolean },
+    body: { reason: string; note?: string },
   ) =>
     api.post<
       ApiData<{
@@ -1076,11 +1085,11 @@ export const crmApi = {
         id: string;
         code: string;
         to: string;
-        cc: string;
+        cc: string | null;
         subject: string;
-        neededBy: string;
+        neededBy: string | null;
         requestedLabel: string;
-        reminderLabel: string;
+        reminderLabel: string | null;
         banner: string;
         message: string;
       }>
@@ -2081,7 +2090,9 @@ export type WorkOrderPoStatus = {
   status: string;
   statusLabel: string;
   summaryLine: string;
-  amount: number;
+  /** From the work order (app or client form), the quote, or null. */
+  poNumber?: string | null;
+  amount: number | null;
   amountLabel: string;
   compose: {
     to: string;
@@ -2148,15 +2159,21 @@ export type CrmOpsWorkOrderRow = {
   customerName: string;
   locationName: string;
   locationShort: string;
+  /** False when locationName is the client's own text (not in the location list). */
+  locationLinked?: boolean;
   jobType: string;
   jobDateLabel: string;
   jobDateMeta?: string | null;
   assignedTech: string;
+  /** True when assignedTech is the client's name text that matched no employee. */
+  techUnconfirmed?: boolean;
   techStatus: string;
   closeoutAge: string;
   closeoutTone: string;
   salesTicketId?: string | null;
   salesTicketCode?: string | null;
+  /** The client's own sales ticket number(s). */
+  salesTicketNumber?: string | null;
   docsLabel: string;
   docsTone: string;
   billLabel: string;
@@ -2206,7 +2223,12 @@ export type CrmJobPacket = {
   assignedRep?: (CrmUserRef & { name?: string }) | null;
   lifecycle: string[];
   lifecycleIndex: number;
+  /** Completed jobs: which steps have evidence (a legacy job with no dispatch skipped most). */
+  lifecycleReached?: boolean[] | null;
   lifecycleCurrent: string;
+  /** Admins may reveal the contact phone and gross pay (?reveal=1). */
+  canReveal?: boolean;
+  revealed?: boolean;
   tags: string[];
   jobInfo: {
     jobType: string;
@@ -2216,7 +2238,9 @@ export type CrmJobPacket = {
     /** PO / AFE / cost code from the work order form, "NOT REQUIRED", or null */
     poAfe?: string | null;
     contact: string;
+    /** "•••• 1234" unless an admin revealed it. */
     phone?: string | null;
+    phoneMasked?: boolean;
   };
   complianceForms: Array<{ id: string; name: string; status: string; href?: string | null }>;
   revenueSource?: string | null;
@@ -2230,7 +2254,7 @@ export type CrmJobPacket = {
     otherHours: number;
     unclassifiedHours?: number;
     jobHours?: Array<{ type: string; hours: number }>;
-    /** Null for non-admins. */
+    /** Null unless an admin revealed it. */
     grossPay: number | null;
     viaAlias: boolean;
   } | null;
@@ -2304,28 +2328,19 @@ export type CrmJobPacketExport = {
   };
 };
 
+/** One match from workOrderFormSearch (customers, locations, quotes, technicians). */
+export type CrmWorkOrderPickerOption = {
+  value: string;
+  label: string;
+  customerId?: string;
+  meta?: string;
+  status?: string;
+  amount?: number | null;
+  role?: string | null;
+};
+
+/** Customers, locations, quotes and technicians come from workOrderFormSearch, not this list. */
 export type CrmWorkOrderFormOptions = {
-  customers: Array<{ value: string; label: string }>;
-  locations: Array<{
-    value: string;
-    label: string;
-    customerId: string;
-    meta?: string;
-  }>;
-  quotes: Array<{
-    value: string;
-    label: string;
-    customerId: string;
-    status: string;
-    amount: number | null;
-  }>;
-  technicians: Array<{
-    value: string;
-    label: string;
-    role?: string | null;
-    eligible?: boolean;
-    eligibilityLabel?: string;
-  }>;
   trucks: Array<{ value: string; label: string }>;
   jobTypes: Array<{ value: string; label: string }>;
   subcategories: Array<{ value: string; label: string }>;

@@ -1,6 +1,12 @@
-import { Controller, Get, Post, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiQuery,
+  ApiTags,
+} from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
+import { ManagerGuard } from '../../auth/guards/admin.guard';
 import { OpsCockpitService } from './ops-cockpit.service';
 import { OpsDashboardService } from './ops-dashboard.service';
 
@@ -23,12 +29,29 @@ export class OpsDashboardController {
   }
 
   @Get('cockpit')
-  @ApiOperation({ summary: 'Operations dashboard cockpit: pay cycle, unbilled, blockers, crew, queues' })
-  cockpitData() {
-    return this.cockpit.cockpit();
+  @ApiOperation({
+    summary:
+      'Operations dashboard cockpit: pay cycle, unbilled, blockers, crew, queues',
+  })
+  @ApiQuery({
+    name: 'cycleId',
+    required: false,
+    description: 'Pay cycle to report on; default the current one',
+  })
+  cockpitData(@Query('cycleId') cycleId?: string) {
+    return this.cockpit.cockpit(cycleId || undefined);
+  }
+
+  @Get('cycles')
+  @ApiOperation({
+    summary: 'Pay cycles for the cockpit cycle picker, newest first',
+  })
+  cycles() {
+    return this.cockpit.cycles();
   }
 
   @Post('sync')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Refresh operations dashboard sync timestamp' })
   sync() {
     return this.dashboard.sync();

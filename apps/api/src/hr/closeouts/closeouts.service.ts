@@ -8,6 +8,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { MobileSettingsLink } from '../../mobile/mobile-settings-link.service';
 import { CloseoutDecisionDto, CloseoutListQueryDto } from './dto/closeout.dto';
+import { poLineAmounts } from '../../operations/common/po-total';
 
 type FlagItem = { code: string; message: string };
 type TimeRow = {
@@ -274,6 +275,8 @@ export class CloseoutsService {
       vendorName: string | null;
       itemDescription: string | null;
       lineTotal: Prisma.Decimal | null;
+      quantity?: Prisma.Decimal | null;
+      unitPrice?: Prisma.Decimal | null;
     }>;
     requiredForms: string[];
     missingForms: string[];
@@ -293,8 +296,13 @@ export class CloseoutsService {
 
     // shortcut: $1,000 PO threshold is not a client setting yet (client question); move it to Settings when it is.
     const poThreshold = 1000;
+    // Old client forms repeat the whole PO total on every item row: each row's own money, per PO.
+    const byPo = new Map<string, typeof input.purchaseOrders>();
+    for (const po of input.purchaseOrders) byPo.set(po.poNumber || po.code, [...(byPo.get(po.poNumber || po.code) ?? []), po]);
+    const lineAmount = new Map<(typeof input.purchaseOrders)[number], number>();
+    for (const rows of byPo.values()) poLineAmounts(rows).forEach((v, i) => lineAmount.set(rows[i], Math.round(v * 100) / 100));
     const purchaseOrders: PoItem[] = input.purchaseOrders.map((po) => {
-      const amount = money(po.lineTotal);
+      const amount = lineAmount.get(po) ?? money(po.lineTotal);
       const over = amount > poThreshold;
       return {
         code: po.poNumber || po.code,

@@ -14,7 +14,7 @@ const crypto = require('crypto');
 const { PrismaClient } = require('@prisma/client');
 
 // Bump when a step is added or changed, so it runs once more on a database that already has these steps.
-const STEPS = 'customer_merges,contact_merges,expenses,sales_activity,eod,pay_cycles,purchase_orders,yards,extras,locations,emergency,calibration,invoiced_total,work_orders,time_entry_links,ticket_employees,activity_links,rep_owners,crm_backfills,customer_dupes,activity_core,primary_contacts,expense_receipts,dupes_resource,crm_contacts_tz,crm_qa_fixes,crm_recheck_fixes,hr_fixes,hr_recheck_fixes,fleet_fixes';
+const STEPS = 'customer_merges,contact_merges,expenses,sales_activity,eod,pay_cycles,purchase_orders,yards,extras,locations,emergency,calibration,invoiced_total,work_orders,time_entry_links,ticket_employees,activity_links,rep_owners,crm_backfills,customer_dupes,activity_core,primary_contacts,expense_receipts,dupes_resource,crm_contacts_tz,crm_qa_fixes,crm_recheck_fixes,hr_fixes,hr_recheck_fixes,fleet_fixes,ops_fixes';
 const SEEDS = path.join(__dirname, '..', 'data', 'handoff', 'seeds');
 
 const readSeed = (name) => JSON.parse(fs.readFileSync(path.join(SEEDS, name), 'utf8'));
@@ -683,9 +683,13 @@ async function main() {
       ['fleet unaccounted register', async (db, counts) => { counts.fleetRules = await require('./v8-steps/fleet-rules.cjs').run(db); }],
       ['fleet inspections', async (db, counts) => { counts.fleetInspections = await require('./v8-steps/fleet-inspections.cjs').run(db); }],
       ['fleet calibration and customer equipment', async (db, counts) => { counts.fleetCalibration = await require('./v8-steps/fleet-calibration.cjs').run(db); }],
+      ['purchase order section lines', async (db, counts) => { counts.opsPurchaseOrders = await require('./v8-steps/ops-po.cjs').run(db); }],
+      ['work order dates', async (db, counts) => { counts.opsWorkOrders = await require('./v8-steps/ops-workorders.cjs').run(db); }],
       ['ticket employees', linkTicketEmployees], ['locations', loadLocations], ['calibration', loadCalibration],
       ['invoiced totals', loadInvoicedTotals], ['work orders', loadWorkOrders], ['time entry links', linkTimeEntries],
-      ['time entries from the seed', async (db, counts) => { counts.timeEntries = await require('./v8-steps/time-entries.cjs').run(db); }]]) {
+      ['time entries from the seed', async (db, counts) => { counts.timeEntries = await require('./v8-steps/time-entries.cjs').run(db); }],
+      // after work orders: PRE_PLATFORM goes on the tickets of client work orders (recordKind)
+      ['billing hours and netsuite status', async (db, counts) => { counts.opsBilling = await require('./v8-steps/ops-billing.cjs').run(db); }]]) {
       console.log(`Handoff v8: ${name}`);
       await step(prisma, counts);
     }

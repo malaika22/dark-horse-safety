@@ -38,6 +38,11 @@ export class SalesTicketListQueryDto {
   @IsOptional()
   @IsString()
   sort?: string;
+
+  /** "0": skip the queue KPIs (they don't depend on the filters; the page asks once). */
+  @IsOptional()
+  @IsString()
+  kpi?: string;
 }
 
 export class SaveSalesTicketDto {
@@ -52,12 +57,6 @@ export class SaveSalesTicketDto {
   @IsOptional()
   @IsBoolean()
   markNetsuiteUpdated?: boolean;
-}
-
-export class CreateSalesTicketFromWoDto {
-  @IsOptional()
-  @IsString()
-  workOrderId?: string;
 }
 
 export class AdjustSalesTicketRateDto {
@@ -99,12 +98,4 @@ export class ReturnSalesTicketDto {
   @IsOptional()
   @IsDateString()
   dueBackBy?: string;
-
-  @IsOptional()
-  @IsBoolean()
-  notifyPush?: boolean;
-
-  @IsOptional()
-  @IsBoolean()
-  notifyEmail?: boolean;
 }

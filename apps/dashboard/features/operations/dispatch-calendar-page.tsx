@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   DashboardDataTable,
   DashboardFilterChips,
+  DashboardPagination,
   DashboardSearchInput,
   DashboardStatCell,
   DashboardStatGrid,
@@ -21,46 +22,41 @@ import {
   type DispatchOptions,
 } from "@/lib/operations-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import {
-  useSetHeaderActions,
-} from "@/features/app-shell/header-actions-context";
+import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
+import { useSession } from "@/features/app-shell/session-context";
 import {
   AssignJobModal,
   ConfirmRescheduleModal,
   DispatchWorkOrderCardModal,
   EligibilityCheckModal,
   HardGateOverrideModal,
-  NotifyTechsModal,
   PostScheduleModal,
   ReassignAfterDeclineModal,
+  dispatchStatusTone,
+  isDispatchEditable,
 } from "@/features/operations/dispatch-modals";
 import {
   OpsLoadFailedState,
   OpsLoadingListState,
   OpsNothingScheduledState,
+  OpsNoWorkOrdersMatchState,
   OpsAllCaughtUpState,
 } from "@/features/operations/operations-states";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { useDebouncedValue, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
+import { addDaysYmd, formatYardDate, yardTodayYmd } from "@/lib/yard-time";
 
 type Tab = "SCHEDULE" | "ACCEPTANCE";
 type ViewMode = "BOARD" | "TABLE";
 
-function isoDay(d: Date) {
-  return d.toISOString().slice(0, 10);
-}
+const NOTIFY_OFF = "Push and text notifications aren't connected yet. Techs see posted jobs in the mobile app.";
 
-function startOfWeekMonday(d: Date) {
-  const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-  const day = x.getUTCDay();
-  const offset = (day + 6) % 7;
-  x.setUTCDate(x.getUTCDate() - offset);
-  return x;
-}
+/** Week, tab, view, filters and page live in the URL, so refresh and Back keep them. `week` "" = this week. */
+const URL_DEFAULTS = { week: "", tab: "SCHEDULE", view: "BOARD", crew: "", customer: "", page: "1", pageSize: "25" };
 
-function addDays(d: Date, n: number) {
-  const x = new Date(d);
-  x.setUTCDate(x.getUTCDate() + n);
-  return x;
+/** The Monday of the week holding a "YYYY-MM-DD" day. */
+function mondayOf(ymd: string) {
+  const dow = new Date(`${ymd}T12:00:00Z`).getUTCDay();
+  return addDaysYmd(ymd, -((dow + 6) % 7));
 }
 
 function cardTone(card: DispatchCard) {
@@ -95,19 +91,27 @@ const EMPTY_KPI: DispatchKpi = {
 
 export function DispatchCalendarPage() {
   const router = useRouter();
-  const weekStart = React.useMemo(() => startOfWeekMonday(new Date()), []);
-  const [from, setFrom] = React.useState(() => isoDay(weekStart));
-  const [to, setTo] = React.useState(() => isoDay(addDays(weekStart, 6)));
-  const [tab, setTab] = React.useState<Tab>("SCHEDULE");
-  const [view, setView] = React.useState<ViewMode>("BOARD");
+  const { user } = useSession();
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
+  const today = yardTodayYmd();
+  const from = url.week || mondayOf(today);
+  const to = addDaysYmd(from, 6);
+  const tab = url.tab as Tab;
+  const view = url.view as ViewMode;
+  const { crew, customer: customerId } = url;
+  const page = Math.max(1, Number(url.page) || 1);
+  const pageSize = Math.max(1, Number(url.pageSize) || 25);
   const [q, setQ] = useUrlSearch();
-  const [crew, setCrew] = React.useState("");
-  const [customerId, setCustomerId] = React.useState("");
+  const searched = useDebouncedValue(q.trim());
+  const filtered = Boolean(searched || crew || customerId);
   const [kpi, setKpi] = React.useState<DispatchKpi>(EMPTY_KPI);
   const [board, setBoard] = React.useState<DispatchBoard | null>(null);
   const [acceptance, setAcceptance] = React.useState<DispatchCard[]>([]);
+  const [acceptanceTotal, setAcceptanceTotal] = React.useState(0);
   const [options, setOptions] = React.useState<DispatchOptions | null>(null);
   const [loading, setLoading] = React.useState(true);
+  const [loaded, setLoaded] = React.useState(false);
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [reloadKey, setReloadKey] = React.useState(0);
 
@@ -129,80 +133,56 @@ export function DispatchCalendarPage() {
   const [reassignId, setReassignId] = React.useState<string | null>(null);
   const [reassignOpen, setReassignOpen] = React.useState(false);
   const [postOpen, setPostOpen] = React.useState(false);
-  const [notifyOpen, setNotifyOpen] = React.useState(false);
-  const [rescheduleOpen, setRescheduleOpen] = React.useState(false);
-  const [rescheduleBusy, setRescheduleBusy] = React.useState(false);
-  const [reschedulePreview, setReschedulePreview] = React.useState<{
-    id: string;
-    jobLabel: string;
-    fromLabel: string;
-    toLabel: string;
-    conflictMessage?: string | null;
-    employeeId?: string;
-    scheduledDate?: string;
-  } | null>(null);
+  const [rescheduleCard, setRescheduleCard] = React.useState<DispatchCard | null>(null);
 
   const refresh = React.useCallback(() => setReloadKey((k) => k + 1), []);
 
-  const scheduleDate = board?.from ?? kpi.from ?? undefined;
+  // Post defaults to today when today is in the shown week, else the week's Monday; the dialog picks any day.
+  const postDate = today >= from && today <= to ? today : from;
 
   useSetHeaderActions(
     <div className="flex flex-wrap items-center gap-2">
-      <DashboardToolbarButton onClick={() => setNotifyOpen(true)}>
-        Notify Techs
-      </DashboardToolbarButton>
-      <DashboardToolbarButton
-        variant="primary"
-        showChevron
-        onClick={() => setPostOpen(true)}
-      >
-        Post to Mobile
-      </DashboardToolbarButton>
+      <span title={NOTIFY_OFF}>
+        <DashboardToolbarButton disabled aria-label={`Notify Techs: ${NOTIFY_OFF}`}>
+          Notify Techs
+        </DashboardToolbarButton>
+      </span>
+      {canManage ? (
+        <DashboardToolbarButton variant="primary" showChevron onClick={() => setPostOpen(true)}>
+          Post to Mobile
+        </DashboardToolbarButton>
+      ) : null}
     </div>,
-    [],
+    [canManage],
   );
+
+  React.useEffect(() => {
+    void operationsApi
+      .dispatchOptions()
+      .then((res) => setOptions(res.data))
+      .catch(toastApiError);
+  }, []);
 
   React.useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setLoadError(null);
+    const filters = { crew: crew || undefined, customerId: customerId || undefined, q: searched || undefined };
     void (async () => {
       try {
-        const [kpiRes, optRes] = await Promise.all([
-          operationsApi.dispatchKpi({ from, to }),
-          operationsApi.dispatchOptions(),
-        ]);
+        const kpiRes = await operationsApi.dispatchKpi({ from, to, ...filters });
         if (cancelled) return;
         setKpi(kpiRes.data);
-        setOptions(optRes.data);
-
         if (tab === "SCHEDULE") {
-          const boardRes = await operationsApi.dispatchSchedule({
-            from,
-            to,
-            crew: crew || undefined,
-            customerId: customerId || undefined,
-            q: q || undefined,
-          });
-          if (cancelled) return;
-          setBoard(boardRes.data);
-          if (view === "TABLE") {
-            const flat = boardRes.data.rows.flatMap((row) =>
-              row.cells.flatMap((cell) => cell.cards.filter((c) => !c.isPto)),
-            );
-            setAcceptance([...flat, ...boardRes.data.unassigned]);
-          }
+          const boardRes = await operationsApi.dispatchSchedule({ from, to, ...filters });
+          if (!cancelled) setBoard(boardRes.data);
         } else {
-          const listRes = await operationsApi.dispatchAcceptance({
-            from,
-            to,
-            crew: crew || undefined,
-            customerId: customerId || undefined,
-            q: q || undefined,
-            pageSize: 50,
-          });
-          if (!cancelled) setAcceptance(listRes.data.items);
+          const listRes = await operationsApi.dispatchAcceptance({ from, to, ...filters, page, pageSize });
+          if (cancelled) return;
+          setAcceptance(listRes.data.items);
+          setAcceptanceTotal(listRes.data.total);
         }
+        if (!cancelled) setLoaded(true);
       } catch (err) {
         if (!cancelled) {
           setLoadError("Couldn't load dispatch schedule.");
@@ -215,61 +195,27 @@ export function DispatchCalendarPage() {
     return () => {
       cancelled = true;
     };
-  }, [from, to, tab, view, q, crew, customerId, reloadKey]);
+  }, [from, to, tab, searched, crew, customerId, page, pageSize, reloadKey]);
 
-  function shiftWeek(delta: number) {
-    const start = addDays(new Date(`${from}T12:00:00.000Z`), delta * 7);
-    const monday = startOfWeekMonday(start);
-    setFrom(isoDay(monday));
-    setTo(isoDay(addDays(monday, 6)));
+  /** Any filter or week change goes back to page 1. */
+  function setFilter(patch: Partial<typeof URL_DEFAULTS>) {
+    setUrl({ ...patch, page: "1" });
   }
 
-  async function openReschedule(card: DispatchCard) {
-    if (!card.employeeId || card.isPto) return;
-    const nextDate = isoDay(addDays(new Date(`${card.scheduledDate}T12:00:00.000Z`), 1));
-    try {
-      const res = await operationsApi.rescheduleDispatch(card.id, {
-        scheduledDate: nextDate,
-        force: false,
-      });
-      if (res.data.preview) {
-        setReschedulePreview({
-          id: card.id,
-          jobLabel: res.data.jobLabel || `${card.locationName} · ${card.workOrderCode}`,
-          fromLabel: res.data.fromLabel || `${card.employeeName} · ${card.scheduledDate}`,
-          toLabel: res.data.toLabel || nextDate,
-          conflictMessage: res.data.conflict?.message ?? null,
-          scheduledDate: nextDate,
-        });
-        setRescheduleOpen(true);
-      } else {
-        toastSuccess("Rescheduled");
-        refresh();
-      }
-    } catch (err) {
-      toastApiError(err);
-    }
+  function jumpTo(ymd: string) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return;
+    const monday = mondayOf(ymd);
+    setFilter({ week: monday === mondayOf(today) ? "" : monday });
   }
 
-  async function confirmReschedule() {
-    if (!reschedulePreview) return;
-    setRescheduleBusy(true);
-    try {
-      await operationsApi.rescheduleDispatch(reschedulePreview.id, {
-        scheduledDate: reschedulePreview.scheduledDate,
-        employeeId: reschedulePreview.employeeId,
-        force: true,
-      });
-      toastSuccess("Reschedule confirmed");
-      setRescheduleOpen(false);
-      setReschedulePreview(null);
-      refresh();
-    } catch (err) {
-      toastApiError(err);
-    } finally {
-      setRescheduleBusy(false);
-    }
-  }
+  // Table view: the week's jobs by date, then tech.
+  const tableRows = React.useMemo(() => {
+    if (!board) return [];
+    const flat = board.rows.flatMap((row) => row.cells.flatMap((cell) => cell.cards.filter((c) => !c.isPto)));
+    return [...flat, ...board.unassigned].sort(
+      (a, b) => a.scheduledDate.localeCompare(b.scheduledDate) || a.employeeName.localeCompare(b.employeeName),
+    );
+  }, [board]);
 
   const acceptanceColumns = React.useMemo<DashboardDataTableColumn<DispatchCard>[]>(
     () => [
@@ -309,7 +255,7 @@ export function DispatchCalendarPage() {
         header: "Job Type",
         cell: (row) => (
           <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
-            {row.category || row.jobType || "—"}
+            {row.workOrderType || "—"}
           </span>
         ),
       },
@@ -318,7 +264,7 @@ export function DispatchCalendarPage() {
         header: "Job Date",
         cell: (row) => (
           <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
-            {row.scheduledDate}
+            {formatYardDate(row.scheduledDate)}
           </span>
         ),
       },
@@ -347,10 +293,7 @@ export function DispatchCalendarPage() {
           <span
             className={cn(
               "inline-flex rounded-full px-2 py-0.5 font-sans text-[12px] uppercase",
-              row.status === "ACCEPTED" && "bg-[#203B2C] text-[#ACEBCE]",
-              row.status === "DECLINED" && "bg-[#203B2C] text-[#ACEBCE]",
-              row.status === "NO_RESPONSE" && "bg-[#3B2020] text-[#E8A0A0]",
-              row.status === "POSTED" && "bg-[#2A2618] text-[#CAC897]",
+              dispatchStatusTone(row.status),
             )}
           >
             {row.status.replace(/_/g, " ")}
@@ -391,6 +334,11 @@ export function DispatchCalendarPage() {
       : null,
   ].filter(Boolean) as Array<{ id: string; label: string }>;
 
+  const clearFilters = () => {
+    setQ("");
+    setFilter({ crew: "", customer: "" });
+  };
+
   const boardHasJobs =
     Boolean(board?.unassigned.length) ||
     Boolean(
@@ -403,7 +351,8 @@ export function DispatchCalendarPage() {
   const acceptanceEmpty =
     tab === "ACCEPTANCE" && !loading && !loadError && acceptance.length === 0;
 
-  if (loading && !board && acceptance.length === 0) {
+  // The full-page loader only before the first load: later loads keep the page (and the search box) mounted.
+  if (!loaded && loading) {
     return (
       <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
         <OpsLoadingListState rows={5} />
@@ -411,7 +360,7 @@ export function DispatchCalendarPage() {
     );
   }
 
-  if (loadError && !board && acceptance.length === 0) {
+  if (loadError && !loaded) {
     return (
       <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
         <OpsLoadFailedState
@@ -421,6 +370,33 @@ export function DispatchCalendarPage() {
       </div>
     );
   }
+
+  const openCard = (card: DispatchCard) => {
+    if (card.isPto) return;
+    setSelectedCard(card);
+    setCardOpen(true);
+  };
+
+  const renderCards = (cards: DispatchCard[]) =>
+    cards.map((card) => (
+      <button
+        key={card.id}
+        type="button"
+        title={[card.locationName, card.workOrderCode, card.customerName].filter(Boolean).join(" · ")}
+        onClick={() => openCard(card)}
+        className={cn(
+          "w-full rounded-md border-[0.5px] px-2 py-1.5 text-left transition-colors",
+          cardTone(card),
+        )}
+      >
+        <p className="truncate font-sans text-[12px] font-normal uppercase">
+          {card.locationName}
+        </p>
+        <p className="mt-0.5 truncate font-sans text-[12px] uppercase opacity-80">
+          {card.conflictLabel || card.status.replace(/_/g, " ")}
+        </p>
+      </button>
+    ));
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
@@ -474,10 +450,7 @@ export function DispatchCalendarPage() {
               <button
                 key={t}
                 type="button"
-                onClick={() => {
-                  setTab(t);
-                  setView(t === "ACCEPTANCE" ? "TABLE" : view);
-                }}
+                onClick={() => setFilter({ tab: t })}
                 className={cn(
                   "rounded-lg px-3 py-1.5 font-sans text-[12px] font-normal uppercase",
                   tab === t
@@ -494,7 +467,7 @@ export function DispatchCalendarPage() {
                   <button
                     key={v}
                     type="button"
-                    onClick={() => setView(v)}
+                    onClick={() => setUrl({ view: v })}
                     className={cn(
                       "rounded-md px-2.5 py-1 font-sans text-[12px] font-normal uppercase",
                       view === v
@@ -512,7 +485,8 @@ export function DispatchCalendarPage() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => shiftWeek(-1)}
+              aria-label="Previous week"
+              onClick={() => jumpTo(addDaysYmd(from, -7))}
               className="inline-flex h-8 w-8 items-center justify-center rounded-lg border-[0.5px] border-[#27272A] text-[#E4E4E7]"
             >
               ‹
@@ -522,22 +496,37 @@ export function DispatchCalendarPage() {
             </span>
             <button
               type="button"
-              onClick={() => shiftWeek(1)}
+              aria-label="Next week"
+              onClick={() => jumpTo(addDaysYmd(from, 7))}
               className="inline-flex h-8 w-8 items-center justify-center rounded-lg border-[0.5px] border-[#27272A] text-[#E4E4E7]"
             >
               ›
             </button>
-            <DashboardToolbarButton
-              onClick={() => {
-                setAssignDefaults({});
-                setAssignOpen(true);
-              }}
-            >
-              Assign Job
+            <input
+              type="date"
+              aria-label="Go to date"
+              value={from}
+              onChange={(e) => jumpTo(e.target.value)}
+              className="h-8 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7]"
+            />
+            <DashboardToolbarButton disabled={!url.week} onClick={() => jumpTo(today)}>
+              Today
             </DashboardToolbarButton>
-            <DashboardToolbarButton onClick={() => setPostOpen(true)}>
-              Post Schedule
-            </DashboardToolbarButton>
+            {canManage ? (
+              <>
+                <DashboardToolbarButton
+                  onClick={() => {
+                    setAssignDefaults({});
+                    setAssignOpen(true);
+                  }}
+                >
+                  Assign Job
+                </DashboardToolbarButton>
+                <DashboardToolbarButton onClick={() => setPostOpen(true)}>
+                  Post Schedule
+                </DashboardToolbarButton>
+              </>
+            ) : null}
           </div>
         </div>
 
@@ -546,15 +535,18 @@ export function DispatchCalendarPage() {
             <div className="min-w-0 flex-1 sm:max-w-md">
               <DashboardSearchInput
                 value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Search WO, customer, location…"
+                onChange={(e) => {
+                  setQ(e.target.value);
+                  if (page !== 1) setUrl({ page: "1" });
+                }}
+                placeholder="Search WO, customer, location, tech…"
               />
             </div>
             {options?.crews.length ? (
               <select
                 className="h-8 rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] px-2 font-sans text-[12px] uppercase text-[#E4E4E7]"
                 value={crew}
-                onChange={(e) => setCrew(e.target.value)}
+                onChange={(e) => setFilter({ crew: e.target.value })}
               >
                 <option value="">Filter Crew</option>
                 {options.crews.map((c) => (
@@ -567,7 +559,7 @@ export function DispatchCalendarPage() {
             <select
               className="h-8 rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] px-2 font-sans text-[12px] uppercase text-[#E4E4E7]"
               value={customerId}
-              onChange={(e) => setCustomerId(e.target.value)}
+              onChange={(e) => setFilter({ customer: e.target.value })}
             >
               <option value="">Filter Customer</option>
               {(options?.customers ?? []).map((c) => (
@@ -581,21 +573,24 @@ export function DispatchCalendarPage() {
           <DashboardFilterChips
             chips={chips}
             onRemove={(id) => {
-              if (id === "crew") setCrew("");
-              if (id === "customer") setCustomerId("");
+              if (id === "crew") setFilter({ crew: "" });
+              if (id === "customer") setFilter({ customer: "" });
             }}
-            onClearAll={() => {
-              setCrew("");
-              setCustomerId("");
-            }}
+            onClearAll={() => setFilter({ crew: "", customer: "" })}
           />
 
-          {scheduleEmpty ? (
+          {(scheduleEmpty || acceptanceEmpty) && filtered ? (
+            <OpsNoWorkOrdersMatchState onClearFilters={clearFilters} />
+          ) : scheduleEmpty ? (
             <OpsNothingScheduledState
-              onAssign={() => {
-                setAssignDefaults({});
-                setAssignOpen(true);
-              }}
+              onAssign={
+                canManage
+                  ? () => {
+                      setAssignDefaults({});
+                      setAssignOpen(true);
+                    }
+                  : undefined
+              }
             />
           ) : acceptanceEmpty ? (
             <OpsAllCaughtUpState />
@@ -624,7 +619,8 @@ export function DispatchCalendarPage() {
                   <React.Fragment key={row.employeeId}>
                     <button
                       type="button"
-                      className="border-b-[0.5px] border-[#18181B] p-2 text-left font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#18181B]"
+                      disabled={!canManage}
+                      className="border-b-[0.5px] border-[#18181B] p-2 text-left font-sans text-[12px] uppercase text-[#E4E4E7] enabled:hover:bg-[#18181B]"
                       onClick={() => {
                         setAssignDefaults({
                           employeeId: row.employeeId,
@@ -640,6 +636,7 @@ export function DispatchCalendarPage() {
                         key={`${row.employeeId}-${cell.date}`}
                         className="min-h-[88px] space-y-1.5 border-b-[0.5px] border-l-[0.5px] border-[#18181B] p-1.5"
                         onDoubleClick={() => {
+                          if (!canManage) return;
                           setAssignDefaults({
                             employeeId: row.employeeId,
                             scheduledDate: cell.date,
@@ -647,50 +644,55 @@ export function DispatchCalendarPage() {
                           setAssignOpen(true);
                         }}
                       >
-                        {cell.cards.map((card) => (
-                          <button
-                            key={card.id}
-                            type="button"
-                            onClick={() => {
-                              if (card.isPto) return;
-                              setSelectedCard(card);
-                              setCardOpen(true);
-                            }}
-                            className={cn(
-                              "w-full rounded-md border-[0.5px] px-2 py-1.5 text-left transition-colors",
-                              cardTone(card),
-                            )}
-                          >
-                            <p className="truncate font-sans text-[12px] font-normal uppercase">
-                              {card.locationName}
-                            </p>
-                            <p className="mt-0.5 truncate font-sans text-[12px] uppercase opacity-80">
-                              {card.conflictLabel ||
-                                card.status.replace(/_/g, " ")}
-                            </p>
-                          </button>
-                        ))}
+                        {renderCards(cell.cards)}
                       </div>
                     ))}
                   </React.Fragment>
                 ))}
+
+                {board.unassigned.length ? (
+                  <>
+                    <div className="border-b-[0.5px] border-[#18181B] p-2 font-sans text-[12px] uppercase text-[#CAC897]">
+                      Unassigned
+                    </div>
+                    {board.days.map((d) => (
+                      <div
+                        key={`unassigned-${d.date}`}
+                        className="min-h-[88px] space-y-1.5 border-b-[0.5px] border-l-[0.5px] border-[#18181B] p-1.5"
+                      >
+                        {renderCards(board.unassigned.filter((c) => c.scheduledDate === d.date))}
+                      </div>
+                    ))}
+                  </>
+                ) : null}
               </div>
               <div className="mt-3 flex flex-wrap gap-3 font-sans text-[12px] uppercase text-[#71717B]">
                 <span className="text-[#ACEBCE]">■ Accepted</span>
                 <span className="text-[#CAC897]">■ Not Accepted / Req</span>
                 <span className="text-[#E8A0A0]">■ Conflict</span>
-                <span className="text-[#71717B]">■ PTO / Holiday</span>
+                <span className="text-[#71717B]">■ Time Off</span>
               </div>
             </div>
           ) : (
-            <DashboardDataTable
-              columns={acceptanceColumns}
-              rows={acceptance}
-              getRowId={(row) => row.id}
-              onRowClick={(row) => { if (row.workOrderId) router.push(`/operations/work-orders/${row.workOrderId}`); }}
-              rowHref={(row) => (row.workOrderId ? `/operations/work-orders/${row.workOrderId}` : undefined)}
-              emptyMessage="No dispatch assignments in this range"
-            />
+            <>
+              <DashboardDataTable
+                columns={acceptanceColumns}
+                rows={tab === "SCHEDULE" ? tableRows : acceptance}
+                getRowId={(row) => row.id}
+                onRowClick={(row) => { if (row.workOrderId) router.push(`/operations/work-orders/${row.workOrderId}`); }}
+                rowHref={(row) => (row.workOrderId ? `/operations/work-orders/${row.workOrderId}` : undefined)}
+                emptyMessage="No dispatch assignments in this range"
+              />
+              {tab === "ACCEPTANCE" ? (
+                <DashboardPagination
+                  page={page}
+                  pageSize={pageSize}
+                  total={acceptanceTotal}
+                  onPageChange={(p) => setUrl({ page: String(p) })}
+                  onPageSizeChange={(size) => setUrl({ pageSize: String(size), page: "1" })}
+                />
+              ) : null}
+            </>
           )}
         </div>
       </section>
@@ -698,6 +700,7 @@ export function DispatchCalendarPage() {
       <DispatchWorkOrderCardModal
         open={cardOpen}
         card={selectedCard}
+        canEdit={canManage && Boolean(selectedCard && isDispatchEditable(selectedCard))}
         onClose={() => setCardOpen(false)}
         onOpenWorkOrder={(id) => router.push(`/operations/work-orders/${id}`)}
         onReassign={(card) => {
@@ -712,17 +715,13 @@ export function DispatchCalendarPage() {
         }}
         onReschedule={(card) => {
           setCardOpen(false);
-          void openReschedule(card);
+          setRescheduleCard(card);
         }}
-        onCancel={async (card) => {
-          try {
-            await operationsApi.cancelDispatch(card.id);
-            toastSuccess("Assignment cancelled");
-            setCardOpen(false);
-            refresh();
-          } catch (err) {
-            toastApiError(err);
-          }
+        onCancel={async (card, reason) => {
+          await operationsApi.cancelDispatch(card.id, { reason });
+          toastSuccess("Assignment cancelled");
+          setCardOpen(false);
+          refresh();
         }}
       />
 
@@ -737,24 +736,15 @@ export function DispatchCalendarPage() {
       <EligibilityCheckModal
         open={eligibilityOpen}
         workOrderId={eligibilityWoId}
+        canOverride={canManage}
         onClose={() => setEligibilityOpen(false)}
         onResolve={(data) => {
           setEligibilityOpen(false);
-          const blocked = data.technicians.find((t) => !t.eligible);
-          if (blocked?.assignmentId) {
-            setOverrideCtx({
-              assignmentId: blocked.assignmentId,
-              techName: blocked.name,
-              requirement: blocked.detail,
-            });
-            setOverrideOpen(true);
-          } else if (data.workOrderId) {
-            router.push(`/operations/work-orders/${data.workOrderId}`);
-          }
+          router.push(`/operations/work-orders/${data.workOrderId}`);
         }}
         onDispatchAnyway={(data) => {
           setEligibilityOpen(false);
-          const blocked = data.technicians.find((t) => !t.eligible);
+          const blocked = data.technicians.find((t) => !t.eligible && t.assignmentId);
           if (blocked?.assignmentId) {
             setOverrideCtx({
               assignmentId: blocked.assignmentId,
@@ -773,10 +763,8 @@ export function DispatchCalendarPage() {
         onClose={() => setOverrideOpen(false)}
         onConfirm={async (reason) => {
           if (!overrideCtx) return;
-          await operationsApi.overrideDispatch(overrideCtx.assignmentId, {
-            reason,
-          });
-          toastSuccess("Override recorded — posted to mobile");
+          const res = await operationsApi.overrideDispatch(overrideCtx.assignmentId, { reason });
+          toastSuccess(res.data.posted ? "Override recorded — posted to mobile" : "Override recorded");
           refresh();
         }}
       />
@@ -790,27 +778,16 @@ export function DispatchCalendarPage() {
 
       <PostScheduleModal
         open={postOpen}
-        scheduleDate={scheduleDate}
+        scheduleDate={postDate}
         onClose={() => setPostOpen(false)}
         onDone={refresh}
       />
 
-      <NotifyTechsModal
-        open={notifyOpen}
-        scheduleDate={scheduleDate}
-        onClose={() => setNotifyOpen(false)}
-        onDone={refresh}
-      />
-
       <ConfirmRescheduleModal
-        open={rescheduleOpen}
-        jobLabel={reschedulePreview?.jobLabel || "—"}
-        fromLabel={reschedulePreview?.fromLabel || "—"}
-        toLabel={reschedulePreview?.toLabel || "—"}
-        conflictMessage={reschedulePreview?.conflictMessage}
-        busy={rescheduleBusy}
-        onClose={() => setRescheduleOpen(false)}
-        onConfirm={() => void confirmReschedule()}
+        card={rescheduleCard}
+        technicians={options?.technicians ?? []}
+        onClose={() => setRescheduleCard(null)}
+        onDone={refresh}
       />
     </div>
   );

@@ -21,6 +21,8 @@ import {
   useSetHeaderBreadcrumb,
 } from "@/features/app-shell/header-actions-context";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
+import { useSession } from "@/features/app-shell/session-context";
+import { formatYardDateTime } from "@/lib/yard-time";
 import {
   CloseRuleModal,
   CancelWorkOrderModal,
@@ -37,16 +39,22 @@ function formVariant(status: string): DashboardBadgeVariant {
   return "operations";
 }
 
+/** "Sep 25, 2026, 1:57 PM CT · 95d ago": the date, then how long ago. */
 function relative(iso: string) {
   const ms = Date.now() - new Date(iso).getTime();
   const hrs = Math.floor(ms / 3_600_000);
-  if (hrs < 1) return "Just now";
-  if (hrs < 48) return `${hrs}h ago`;
-  return `${Math.floor(hrs / 24)}d ago`;
+  const ago = hrs < 1 ? "Just now" : hrs < 48 ? `${hrs}h ago` : `${Math.floor(hrs / 24)}d ago`;
+  return `${formatYardDateTime(iso)} · ${ago}`;
 }
+
+const money = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
   const router = useRouter();
+  const { user } = useSession();
+  // Writes are for admins and supervisors (the API refuses others); completed / cancelled jobs are read-only.
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
+  const [reveal, setReveal] = React.useState(false);
   const [packet, setPacket] = React.useState<CrmJobPacket | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -56,7 +64,9 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
   const [closeOpen, setCloseOpen] = React.useState(false);
   const [cancelOpen, setCancelOpen] = React.useState(false);
   const [docOpen, setDocOpen] = React.useState(false);
-  const [docName, setDocName] = React.useState("BBS Stop Card");
+  const [docName, setDocName] = React.useState("");
+  const readOnly = packet?.status === "COMPLETE" || packet?.status === "ARCHIVED";
+  const canWrite = canManage && Boolean(packet) && !readOnly;
 
   useSetHeaderBreadcrumb(
     packet?.code ? `Operations / Work Order / ${packet.code}` : "Operations / Work Order",
@@ -66,24 +76,28 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
       <DashboardToolbarButton onClick={() => setExportOpen(true)}>
         Export Packet
       </DashboardToolbarButton>
-      <DashboardToolbarButton onClick={() => setCloseOpen(true)}>
-        Hold / Cancel
-      </DashboardToolbarButton>
-      <DashboardToolbarButton
-        variant="primary"
-        onClick={() => void approve()}
-      >
-        Approve
-      </DashboardToolbarButton>
+      {canWrite ? (
+        <>
+          <DashboardToolbarButton onClick={() => setCloseOpen(true)}>
+            Hold / Cancel
+          </DashboardToolbarButton>
+          <DashboardToolbarButton
+            variant="primary"
+            onClick={() => void approve()}
+          >
+            Approve
+          </DashboardToolbarButton>
+        </>
+      ) : null}
     </div>,
-    [packet?.id],
+    [packet?.id, canWrite],
   );
 
   const reload = React.useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await crmApi.getWorkOrderPacket(workOrderId);
+      const res = await crmApi.getWorkOrderPacket(workOrderId, reveal);
       setPacket(res.data);
     } catch (err) {
       toastApiError(err);
@@ -94,21 +108,16 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
     } finally {
       setLoading(false);
     }
-  }, [workOrderId]);
+  }, [workOrderId, reveal]);
 
   React.useEffect(() => {
     void reload();
   }, [reload]);
 
+  // The API checks the forms are filed (and stamps crew / equipment only when they are on the job).
   async function approve() {
     try {
-      await crmApi.updateWorkOrder(workOrderId, {
-        status: "COMPLETE",
-        crewAssigned: true,
-        equipmentAssigned: true,
-        formsCompleted: true,
-        eligibilityVerified: true,
-      });
+      await crmApi.updateWorkOrder(workOrderId, { status: "COMPLETE" });
       toastSuccess("Work order approved");
       void reload();
     } catch (err) {
@@ -143,8 +152,11 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                   }
                   pill
                 >
-                  {packet.status.replace(/_/g, " ")}
+                  {packet.status === "ARCHIVED" ? "CANCELLED" : packet.status.replace(/_/g, " ")}
                 </DashboardBadge>
+                {readOnly ? (
+                  <span className="font-sans text-[12px] uppercase text-[#71717B]">Read-only</span>
+                ) : null}
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -156,8 +168,13 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                 View in NetSuite queue
               </DashboardToolbarButton>
               <DashboardToolbarButton onClick={() => void reload()}>
-                Sync Work Order
+                Refresh
               </DashboardToolbarButton>
+              {packet.canReveal ? (
+                <DashboardToolbarButton onClick={() => setReveal((v) => !v)}>
+                  {packet.revealed ? "Hide Restricted" : "Reveal Restricted"}
+                </DashboardToolbarButton>
+              ) : null}
               {packet.salesTickets[0] ? (
                 <DashboardToolbarButton
                   onClick={() =>
@@ -175,7 +192,8 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
             <div className="flex min-w-[640px] items-center gap-1">
               {packet.lifecycle.map((step, i) => {
                 const active = i === packet.lifecycleIndex;
-                const done = i < packet.lifecycleIndex;
+                // A finished legacy job lights only the steps it has evidence for.
+                const done = i < packet.lifecycleIndex && (packet.lifecycleReached?.[i] ?? true);
                 return (
                   <React.Fragment key={step}>
                     <div className="flex flex-col items-center gap-1 px-1">
@@ -250,6 +268,11 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                     label="Contact"
                     value={`${packet.jobInfo.contact}${packet.jobInfo.phone ? ` · ${packet.jobInfo.phone}` : ""}`}
                   />
+                  {packet.jobInfo.phoneMasked ? (
+                    <p className="col-span-2 -mt-2 text-[11px] normal-case text-[#71717B]">
+                      Phone masked{packet.canReveal ? " · Reveal Restricted shows it" : " · only admins can reveal it"}
+                    </p>
+                  ) : null}
                   {packet.revenueSource ? (
                     <Row
                       label="Revenue source"
@@ -329,8 +352,10 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                       label="Gross pay"
                       value={
                         packet.payrollSummary.grossPay === null
-                          ? "Admins only"
-                          : `$${packet.payrollSummary.grossPay.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                          ? packet.canReveal
+                            ? "•••••• · Reveal Restricted"
+                            : "•••••• · admins only"
+                          : money(packet.payrollSummary.grossPay)
                       }
                     />
                   </dl>
@@ -379,8 +404,8 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                         className="text-left font-sans text-[12px] uppercase text-[#E4E4E7] underline-offset-2 hover:underline"
                         onClick={() => {
                           if (
-                            f.status.includes("NOT") ||
-                            f.status.includes("MISS")
+                            canWrite &&
+                            (f.status.includes("NOT") || f.status.includes("MISS"))
                           ) {
                             setDocName(f.name);
                             setDocOpen(true);
@@ -405,8 +430,8 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                   {packet.billing.totalHours.toFixed(1)} H
                 </p>
                 <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
-                  Total hours · billed {packet.billing.billedHours.toFixed(1)} h
-                  on invoice
+                  Clocked hours · billed {packet.billing.billedHours.toFixed(1)} h
+                  on the sales ticket
                 </p>
                 {packet.billing.exception ? (
                   <p className="mt-3 inline-flex rounded-md bg-[#3A1515] px-2 py-1 font-sans text-[12px] uppercase text-[#FF6B6B]">
@@ -422,6 +447,12 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                   {packet.timeSummary.billable.toFixed(1)} h · Non-billable{" "}
                   {packet.timeSummary.nonBillable.toFixed(1)} h
                 </p>
+                {packet.timeSummary.total === 0 ? (
+                  <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
+                    No timesheet entries on this job
+                    {packet.billing.billedHours ? ` · ${packet.billing.billedHours.toFixed(1)} h billed on the ticket` : ""}
+                  </p>
+                ) : null}
                 <p className="mt-2 font-sans text-[12px] uppercase text-[#71717B]">
                   {packet.timeSummary.technicians}
                 </p>
@@ -500,11 +531,13 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                     icon="lightning"
                     title="Assigned Technicians"
                   />
-                  <DashboardToolbarButton
-                    onClick={() => router.push("/operations/dispatch")}
-                  >
-                    Assign Technicians
-                  </DashboardToolbarButton>
+                  {canWrite ? (
+                    <DashboardToolbarButton
+                      onClick={() => router.push("/operations/dispatch")}
+                    >
+                      Assign Technicians
+                    </DashboardToolbarButton>
+                  ) : null}
                 </div>
                 <ul className="mt-3 space-y-2">
                   {packet.technicians.length === 0 ? (
@@ -553,8 +586,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                         className="flex items-center justify-between gap-2"
                       >
                         <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
-                          {st.code} · {st.hours.toFixed(1)}h · $
-                          {st.value.toLocaleString()}
+                          {st.code} · {st.hours.toFixed(1)}h · {money(st.value)}
                         </span>
                         <DashboardBadge variant="operations" pill>
                           {st.status.replace(/_/g, " ")}
@@ -593,14 +625,22 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                 <p className="mt-3 font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
                   {packet.closeRule}
                 </p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <DashboardToolbarButton onClick={() => setCloseOpen(true)}>
-                    Hold / Cancel…
-                  </DashboardToolbarButton>
-                  <DashboardToolbarButton onClick={() => setCancelOpen(true)}>
-                    Cancel Work Order
-                  </DashboardToolbarButton>
-                </div>
+                {canWrite ? (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <DashboardToolbarButton onClick={() => setCloseOpen(true)}>
+                      Hold…
+                    </DashboardToolbarButton>
+                    <DashboardToolbarButton onClick={() => setCancelOpen(true)}>
+                      Cancel Work Order
+                    </DashboardToolbarButton>
+                  </div>
+                ) : (
+                  <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">
+                    {readOnly
+                      ? "Completed and cancelled work orders are read-only."
+                      : "Only admins and supervisors can hold or cancel work orders."}
+                  </p>
+                )}
               </DashboardPanel>
             </div>
           </div>
@@ -610,7 +650,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
       <ExportJobPacketModal
         open={exportOpen}
         workOrderId={workOrderId}
-        formCount={packet?.complianceForms.length ?? 6}
+        formCount={packet?.complianceForms.length ?? 0}
         photoCount={packet?.photos.count ?? 0}
         onClose={() => setExportOpen(false)}
         onPreview={(payload) => {

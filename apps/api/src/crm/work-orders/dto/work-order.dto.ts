@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  ArrayMaxSize,
   IsArray,
   IsBoolean,
   IsDateString,
@@ -33,7 +34,10 @@ export class WorkOrderListQueryDto extends ListQueryDto {
   @IsString()
   status?: string;
 
-  @ApiPropertyOptional({ description: 'Comma-separated date chips: TODAY, THIS WEEK, FUTURE, MULTI-DAY, ROLLED OVER' })
+  @ApiPropertyOptional({
+    description:
+      'Comma-separated date chips: TODAY, THIS WEEK, FUTURE, MULTI-DAY, ROLLED OVER',
+  })
   @IsOptional()
   @IsString()
   dates?: string;
@@ -55,13 +59,6 @@ export class HoldCancelWorkOrderDto {
   @IsString()
   @MaxLength(4000)
   note?: string;
-
-  @ApiPropertyOptional({
-    description: 'Simulate hold failure for UI error path',
-  })
-  @IsOptional()
-  @IsBoolean()
-  forceFail?: boolean;
 }
 
 export class CancelWorkOrderDto {
@@ -182,31 +179,42 @@ export class CreateWorkOrderDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @MaxLength(200)
   category?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ enum: ['DRAFT', 'OPEN'] })
   @IsOptional()
-  @IsString()
-  status?: string;
+  @IsIn(['DRAFT', 'OPEN'])
+  status?: 'DRAFT' | 'OPEN';
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Job day, YYYY-MM-DD (yard day)' })
   @IsOptional()
   @IsDateString()
   serviceDate?: string;
 
+  @ApiPropertyOptional({
+    description: 'Last day of a multi-day job, YYYY-MM-DD',
+  })
+  @IsOptional()
+  @IsDateString()
+  serviceEndDate?: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @MaxLength(40)
   scheduledStart?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @MaxLength(40)
   scheduledEnd?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @MaxLength(8000)
   notes?: string;
 
   @ApiPropertyOptional()
@@ -223,4 +231,132 @@ export class CreateWorkOrderDto {
   @IsOptional()
   @IsUUID()
   assignedRepId?: string;
+
+  @ApiPropertyOptional({ description: 'Customer PO / AFE / cost code' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  poNumber?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Technicians to put on the dispatch board (to dispatch)',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(30)
+  @IsUUID('all', { each: true })
+  technicianIds?: string[];
+
+  @ApiPropertyOptional({
+    description:
+      'Truck asset code (e.g. DHS-1012), saved as a fleet asset on the job',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  truck?: string;
+}
+
+/** PATCH body: approve (complete) and small edits. Completed work orders are read-only (the service refuses). */
+export class UpdateWorkOrderDto {
+  @ApiPropertyOptional({ enum: ['DRAFT', 'OPEN', 'IN_PROGRESS', 'COMPLETE'] })
+  @IsOptional()
+  @IsIn(['DRAFT', 'OPEN', 'IN_PROGRESS', 'COMPLETE'])
+  status?: 'DRAFT' | 'OPEN' | 'IN_PROGRESS' | 'COMPLETE';
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  title?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  category?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsDateString()
+  serviceDate?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  scheduledStart?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  scheduledEnd?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(8000)
+  notes?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  locationId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  assignedRepId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  poNumber?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Add technicians to the dispatch board (to dispatch)',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(30)
+  @IsUUID('all', { each: true })
+  technicianIds?: string[];
+
+  @ApiPropertyOptional({
+    description: 'Add a truck asset code as a fleet asset on the job',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  truck?: string;
+
+  @ApiPropertyOptional({
+    description: 'Stamp crew assigned (needs a live dispatch)',
+  })
+  @IsOptional()
+  @IsBoolean()
+  crewAssigned?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'Stamp equipment assigned (needs a fleet asset on the job)',
+  })
+  @IsOptional()
+  @IsBoolean()
+  equipmentAssigned?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'Stamp forms completed (needs filed forms)',
+  })
+  @IsOptional()
+  @IsBoolean()
+  formsCompleted?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  eligibilityVerified?: boolean;
 }

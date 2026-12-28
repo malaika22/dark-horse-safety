@@ -36,6 +36,9 @@ function day(value) {
   // A bare date-time like 2023-08-31T00:00:00 parses as local time, so take the date part as written.
   const ymd = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value));
   if (ymd) return new Date(Date.UTC(+ymd[1], +ymd[2] - 1, +ymd[3]));
+  // "8/31/2023" too would parse in the machine's own zone.
+  const mdy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})\b/.exec(String(value));
+  if (mdy) return new Date(Date.UTC(+mdy[3], +mdy[1] - 1, +mdy[2]));
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return null;
   return new Date(Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate()));
@@ -209,11 +212,17 @@ function doubtfulPayrollNames(root) {
 }
 
 async function removeExcluded(prisma) {
+  // Demo-seed cleanup for a fresh database only. Once any handoff has loaded, people use the app,
+  // and the patterns below (WO-*, CUST-*, EMP-*) are also the codes the app gives new records.
+  if (await prisma.handoffLoad.findUnique({ where: { id: 'handoff' } }).catch(() => null)) {
+    console.log('Handoff loaded before: leaving app records alone (no demo cleanup)');
+    return;
+  }
   await removeDemo(prisma);
-  await prisma.additionalFormRequest.deleteMany({
-    where: { code: { startsWith: 'AFR-M' }, NOT: { code: 'AFR-M-4602' } },
-  }).catch(() => {});
-  const demoGear = { NOT: { assetCode: { startsWith: 'DHS-' } } };
+  // Only prisma/seed.ts's own demo request; real mobile requests are AFR-M-<time>.
+  await prisma.additionalFormRequest.deleteMany({ where: { code: 'AFR-M-1042' } }).catch(() => {});
+  // seed.ts's demo gear is GAS-1042 only; app-made and client records keep any asset code.
+  const demoGear = { assetCode: 'GAS-1042' };
   const demoGearExceptTester = {
     AND: [
       demoGear,

@@ -30,7 +30,11 @@ export async function findAllTickets<A extends TicketPageArgs>(
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
-/** Worked hours per sales ticket: the sum of its linked time entries (TimeEntry.salesTicketId). Tickets with none are absent. */
+/**
+ * App-logged billable time per sales ticket (TimeEntry.salesTicketId). Tickets with none are absent.
+ * The client's imported time is not summed here: its worked hours are the client's R3 value on the ticket
+ * (SalesTicket.workedHours, only entries that carry the ticket's number), see workedHoursOf.
+ */
 export async function linkedTicketHours(
   prisma: PrismaService,
   ticketIds?: string[],
@@ -41,6 +45,10 @@ export async function linkedTicketHours(
       archivedAt: null,
       // a client row that repeats another entry is kept but counted once
       duplicateOfId: null,
+      source: { not: 'IMPORTED' },
+      // non-billable and training time is not job time
+      billable: true,
+      category: { in: ['REGULAR', 'OVERTIME'] },
       salesTicketId: ticketIds ? { in: ticketIds } : { not: null },
     },
     _sum: { hours: true },
@@ -52,19 +60,42 @@ export async function linkedTicketHours(
   return out;
 }
 
+/** Worked hours of a ticket: the client's R3 hours (stored) plus app-logged time; null when neither is known. */
+export function workedHoursOf(stored: number | null, appLinked: number | null | undefined): number | null {
+  if (stored == null && appLinked == null) return null;
+  return round1((stored ?? 0) + (appLinked ?? 0));
+}
+
 export const EXCEPTION_STATUSES = ['UNDER_BILLED', 'OVER_BILLED', 'MISSING_TIME', 'NOT_BILL'];
 
-/** A stored reconciliation wins; otherwise worked vs billed when both are known, else NOT_RECONCILED. */
+/**
+ * A stored reconciliation wins; otherwise worked vs billed when both are known. Time with no hourly billing is
+ * NOT_BILL; billed hours with no time is MISSING_TIME when the job falls inside the time-entry data
+ * (`inTimeData`), else NOT_RECONCILED (no timesheets exist for that period).
+ */
 export function reconcileTicket(
   stored: string | null | undefined,
   worked: number | null,
   billed: number | null,
+  inTimeData = false,
 ): string {
   if (stored?.trim()) return stored.trim().toUpperCase();
-  if (worked == null || billed == null) return 'NOT_RECONCILED';
-  const delta = round1(billed - worked);
+  if (worked != null && billed == null) return 'NOT_BILL';
+  if (worked == null) return billed != null && inTimeData ? 'MISSING_TIME' : 'NOT_RECONCILED';
+  const delta = round1(billed! - worked);
   return delta === 0 ? 'MATCHED' : delta > 0 ? 'OVER_BILLED' : 'UNDER_BILLED';
 }
+
+/** First and last work day of the time entries ("YYYY-MM-DD"), or null when there are none. */
+export async function timeDataWindow(prisma: PrismaService) {
+  const r = await prisma.timeEntry.aggregate({ where: { archivedAt: null }, _min: { workDate: true }, _max: { workDate: true } });
+  return r._min.workDate && r._max.workDate
+    ? { from: r._min.workDate.toISOString().slice(0, 10), to: r._max.workDate.toISOString().slice(0, 10) }
+    : null;
+}
+
+export const inTimeWindow = (w: { from: string; to: string } | null, day: string | null | undefined) =>
+  !!w && !!day && day >= w.from && day <= w.to;
 
 /** Billed minus worked, or null when either side is unknown. */
 export function ticketDelta(
@@ -97,9 +128,13 @@ export async function ticketPoNumber(prisma: PrismaService, submissionNumber: st
 
 /** First clock-in and last clock-out of a ticket's linked time ("YYYY-MM-DD HH:MM"), or null when none. */
 export function jobSpan(entries: Array<{ workDate: Date; clockIn: string | null; clockOut: string | null }>) {
-  const stamp = (e: { workDate: Date }, t: string | null) => (t ? `${e.workDate.toISOString().slice(0, 10)} ${t}` : null);
+  const day = (d: Date, plus = 0) => new Date(d.getTime() + plus * 86_400_000).toISOString().slice(0, 10);
+  // "HH:MM" pads to sort as text; a clock-out before the clock-in is an overnight shift ending the next day.
+  const pad = (t: string) => t.trim().padStart(5, '0');
+  const stamp = (e: { workDate: Date; clockIn: string | null }, t: string | null, end = false) =>
+    t ? `${day(e.workDate, end && e.clockIn && pad(t) < pad(e.clockIn) ? 1 : 0)} ${pad(t)}` : null;
   // "YYYY-MM-DD HH:MM" sorts as text.
   const starts = entries.map((e) => stamp(e, e.clockIn)).filter((s): s is string => !!s).sort();
-  const ends = entries.map((e) => stamp(e, e.clockOut)).filter((s): s is string => !!s).sort();
+  const ends = entries.map((e) => stamp(e, e.clockOut, true)).filter((s): s is string => !!s).sort();
   return { start: starts[0] ?? null, end: ends[ends.length - 1] ?? null };
 }

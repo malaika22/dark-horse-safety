@@ -18,10 +18,11 @@ import {
   HoldCancelWorkOrderDto,
   RequestDocumentDto,
   RequestPurchaseOrderDto,
+  UpdateWorkOrderDto,
   WorkOrderListQueryDto,
 } from './dto/work-order.dto';
 import { WorkOrdersService } from './work-orders.service';
-import { isAdmin } from '../../auth/guards/admin.guard';
+import { isAdmin, ManagerGuard } from '../../auth/guards/admin.guard';
 import {
   CurrentUser,
   type AuthUser,
@@ -62,20 +63,44 @@ export class WorkOrdersController {
     return this.workOrders.formOptions();
   }
 
+  @Get('form-options/search')
+  @ApiOperation({
+    summary:
+      'Create form pickers: customers, locations, quotes or technicians matching q (or one id)',
+  })
+  formSearch(
+    @Query('kind') kind?: string,
+    @Query('q') q?: string,
+    @Query('id') id?: string,
+    @Query('customerId') customerId?: string,
+  ) {
+    return this.workOrders.formSearch({ kind, q, id, customerId });
+  }
+
+  // Writes: admins and supervisors only (ManagerGuard), as on the Fleet and HR screens. Reads stay open.
   @Post()
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Create work order' })
   create(@Body() dto: CreateWorkOrderDto) {
     return this.workOrders.create(dto);
   }
 
   @Get(':id/packet')
-  @ApiOperation({ summary: 'Job packet detail aggregate' })
-  async jobPacket(@Param('id') id: string, @CurrentUser() user: AuthUser) {
-    const packet = await this.workOrders.jobPacket(id);
-    // Gross pay is for admins only; hours stay visible.
-    if (packet.data.payrollSummary && !(await isAdmin(this.prisma, user.id)))
-      packet.data.payrollSummary.grossPay = null;
-    return packet;
+  @ApiOperation({
+    summary:
+      'Job packet detail aggregate; contact phone and gross pay masked, ?reveal=1 shows them to admins only',
+  })
+  async jobPacket(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+    @Query('reveal') reveal?: string,
+  ) {
+    const admin = await isAdmin(this.prisma, user.id);
+    return this.workOrders.jobPacket(id, {
+      canReveal: admin,
+      reveal: admin && (reveal === '1' || reveal === 'true'),
+      actor: user,
+    });
   }
 
   @Get(':id/hours-by-pay-cycle')
@@ -103,36 +128,42 @@ export class WorkOrdersController {
   }
 
   @Post(':id/hold')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Hold work order (requires reason)' })
   hold(@Param('id') id: string, @Body() dto: HoldCancelWorkOrderDto) {
     return this.workOrders.hold(id, dto);
   }
 
   @Post(':id/cancel')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Cancel work order (requires reason)' })
   cancel(@Param('id') id: string, @Body() dto: CancelWorkOrderDto) {
     return this.workOrders.cancel(id, dto);
   }
 
   @Post(':id/request-po')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Request purchase order from customer' })
   requestPo(@Param('id') id: string, @Body() dto: RequestPurchaseOrderDto) {
     return this.workOrders.requestPurchaseOrder(id, dto);
   }
 
   @Post(':id/mark-po-received')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Mark purchase order received' })
   markPoReceived(@Param('id') id: string) {
     return this.workOrders.markPoReceived(id);
   }
 
   @Post(':id/attach-po')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Attach purchase order to work order' })
   attachPo(@Param('id') id: string, @Body() dto: AttachPurchaseOrderDto) {
     return this.workOrders.attachPurchaseOrder(id, dto);
   }
 
   @Post(':id/request-document')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Request a missing document for the work order' })
   requestDocument(@Param('id') id: string, @Body() dto: RequestDocumentDto) {
     return this.workOrders.requestDocument(id, dto);
@@ -145,19 +176,12 @@ export class WorkOrdersController {
   }
 
   @Patch(':id')
+  @UseGuards(ManagerGuard)
   @ApiOperation({
-    summary: 'Update work order (complete / dispatch readiness)',
+    summary:
+      'Update work order (complete / dispatch readiness); completed work orders are read-only',
   })
-  update(
-    @Param('id') id: string,
-    @Body()
-    dto: Partial<CreateWorkOrderDto> & {
-      crewAssigned?: boolean;
-      equipmentAssigned?: boolean;
-      formsCompleted?: boolean;
-      eligibilityVerified?: boolean;
-    },
-  ) {
+  update(@Param('id') id: string, @Body() dto: UpdateWorkOrderDto) {
     return this.workOrders.update(id, dto);
   }
 }

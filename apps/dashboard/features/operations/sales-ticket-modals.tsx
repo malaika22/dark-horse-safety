@@ -12,6 +12,7 @@ import {
 } from "@/lib/operations-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
+import { yardDateTimeLocal, yardDateTimeToIso } from "@/lib/yard-time";
 
 const fieldClass =
   "h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]";
@@ -89,10 +90,11 @@ export function AdjustRateModal({
   const hours = ticket.submittedHours;
   const submittedValue = ticket.submittedValue;
   const adjustedRateNum = Number(rate);
-  const adjustedValue =
-    Number.isFinite(adjustedRateNum) && adjustedRateNum > 0
-      ? Math.round(adjustedRateNum * hours * 100) / 100
-      : 0;
+  const validRate = Number.isFinite(adjustedRateNum) && adjustedRateNum > 0;
+  // Same rule as the API (valueAtRate): only the hourly lines change; mileage, rentals and other lines stay.
+  const adjustedValue = validRate
+    ? Math.round((submittedValue + (adjustedRateNum - ticket.submittedRate) * hours) * 100) / 100
+    : submittedValue;
   const difference = Math.round((adjustedValue - submittedValue) * 100) / 100;
 
   async function submit() {
@@ -156,7 +158,7 @@ export function AdjustRateModal({
           <div>
             <p className={labelClass}>Source</p>
             <p className="mt-1 font-sans text-[13px] uppercase text-[#E4E4E7]">
-              {ticket.rateSource}
+              {ticket.rateSource ?? "—"}
             </p>
           </div>
           <div>
@@ -235,7 +237,8 @@ export function AdjustRateModal({
       <div className="mt-4 space-y-2">
         <InfoRow>
           The technician&apos;s submitted hours cannot be changed. This records a
-          rate correction on top of the original submission.
+          rate correction on top of the original submission. Only the hourly lines
+          change; mileage, rentals and other lines keep their amounts.
         </InfoRow>
         <InfoRow>
           This adjustment will be logged with your name, the timestamp, and the
@@ -253,10 +256,9 @@ type CorrectionDraft = {
   expected: string;
 };
 
+/** 24 hours from now, as a yard-time datetime-local value. */
 function defaultDueBackLocal() {
-  const d = new Date(Date.now() + 24 * 60 * 60 * 1000);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return yardDateTimeLocal(new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString());
 }
 
 /** Return ticket to technician with one or more corrections. */
@@ -276,8 +278,6 @@ export function ReturnTicketForCorrectionModal({
   const [corrections, setCorrections] = React.useState<CorrectionDraft[]>([]);
   const [note, setNote] = React.useState("");
   const [dueBackBy, setDueBackBy] = React.useState(defaultDueBackLocal);
-  const [notifyPush, setNotifyPush] = React.useState(true);
-  const [notifyEmail, setNotifyEmail] = React.useState(true);
   const [busy, setBusy] = React.useState(false);
 
   React.useEffect(() => {
@@ -301,8 +301,6 @@ export function ReturnTicketForCorrectionModal({
     setCorrections(existing);
     setNote(ticket.returnNote ?? "");
     setDueBackBy(defaultDueBackLocal());
-    setNotifyPush(ticket.notifyPush ?? true);
-    setNotifyEmail(ticket.notifyEmail ?? true);
   }, [open, ticket, fields]);
 
   if (!ticket) return null;
@@ -329,14 +327,17 @@ export function ReturnTicketForCorrectionModal({
       toastApiError(new Error("Add at least one complete correction"));
       return;
     }
+    const dueIso = yardDateTimeToIso(dueBackBy);
+    if (!dueIso) {
+      toastApiError(new Error("Enter a valid due-back date and time"));
+      return;
+    }
     setBusy(true);
     try {
       await operationsApi.returnSalesTicket(ticket.id, {
         corrections: cleaned,
         note: note.trim() || undefined,
-        dueBackBy: new Date(dueBackBy).toISOString(),
-        notifyPush,
-        notifyEmail,
+        dueBackBy: dueIso,
       });
       toastSuccess("Ticket returned to technician");
       onReturned();
@@ -461,7 +462,7 @@ export function ReturnTicketForCorrectionModal({
 
       <div className="mt-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className={labelClass}>Due Back By</p>
+          <p className={labelClass}>Due Back By (Texas time)</p>
           <span className="font-sans text-[12px] uppercase text-[#71717B]">
             (Defaults +24 hrs)
           </span>
@@ -475,27 +476,11 @@ export function ReturnTicketForCorrectionModal({
       </div>
 
       <div className="mt-4">
-        <p className={labelClass}>Notify</p>
-        <div className="mt-2 flex flex-wrap gap-4">
-          <label className="inline-flex items-center gap-2 font-sans text-[12px] uppercase text-[#E4E4E7]">
-            <input
-              type="checkbox"
-              checked={notifyPush}
-              onChange={(e) => setNotifyPush(e.target.checked)}
-              className="h-4 w-4 accent-[#3B6EA5]"
-            />
-            Push
-          </label>
-          <label className="inline-flex items-center gap-2 font-sans text-[12px] uppercase text-[#E4E4E7]">
-            <input
-              type="checkbox"
-              checked={notifyEmail}
-              onChange={(e) => setNotifyEmail(e.target.checked)}
-              className="h-4 w-4 accent-[#3B6EA5]"
-            />
-            Email
-          </label>
-        </div>
+        {/* No push or email service sends these: the mobile app lists returned tickets in its notifications. */}
+        <InfoRow>
+          The technician sees this ticket under notifications in the mobile app.
+          No email or text is sent.
+        </InfoRow>
       </div>
     </DashboardModal>
   );

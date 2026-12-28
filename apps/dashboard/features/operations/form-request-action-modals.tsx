@@ -81,6 +81,11 @@ function ErrorBanner({
   );
 }
 
+/** What the API said (e.g. "This request is DENIED, so it can't be approved."), never a made-up cause. */
+function errorText(err: unknown) {
+  return err instanceof Error && err.message ? err.message : "Couldn't save. Try again.";
+}
+
 function contextFromDetail(detail: AdditionalFormDetail) {
   return `${detail.details.formRequested} → ${detail.details.technician}`;
 }
@@ -107,7 +112,6 @@ export function ApproveAdditionalFormRequestModal({
 }) {
   const [phase, setPhase] = React.useState<ActionPhase>("form");
   const [busy, setBusy] = React.useState(false);
-  const [forceFail, setForceFail] = React.useState(false);
   const [failMessage, setFailMessage] = React.useState("");
   const [savedNote, setSavedNote] = React.useState<string | null>(null);
 
@@ -117,7 +121,6 @@ export function ApproveAdditionalFormRequestModal({
   React.useEffect(() => {
     if (!open) return;
     setPhase("form");
-    setForceFail(false);
     setFailMessage("");
     setSavedNote(null);
   }, [open, detail?.id]);
@@ -127,28 +130,18 @@ export function ApproveAdditionalFormRequestModal({
     onClose();
   }
 
-  async function submit(opts?: { forceFail?: boolean }) {
+  async function submit() {
     if (!detail) return;
     setBusy(true);
     try {
-      const res = await operationsApi.approveAdditionalFormRequest(detail.id, {
-        forceFail: opts?.forceFail ?? forceFail,
-      });
-      if (!res.data.ok) {
-        setFailMessage(res.data.message);
-        setSavedNote(res.data.savedNote);
-        setPhase("failed");
-        return;
-      }
+      const res = await operationsApi.approveAdditionalFormRequest(detail.id);
       showActionToast(res.data.toastTitle, res.data.toastSubtitle);
       onDone?.();
       handleClose();
     } catch (err) {
       toastApiError(err);
-      setFailMessage(
-        "COULDN'T COMPLETE — FORM COULD NOT BE ATTACHED TO WORK ORDER.",
-      );
-      setSavedNote("YOUR ENTRIES ARE SAVED.");
+      setFailMessage(errorText(err));
+      setSavedNote(null);
       setPhase("failed");
     } finally {
       setBusy(false);
@@ -168,11 +161,7 @@ export function ApproveAdditionalFormRequestModal({
           </GhostBtn>
           <PayrollPrimaryButton
             disabled={busy || !detail}
-            onClick={() =>
-              void submit(
-                phase === "failed" ? { forceFail: false } : undefined,
-              )
-            }
+            onClick={() => void submit()}
           >
             {phase === "failed" ? "Retry" : "Approve & Add Form"}
           </PayrollPrimaryButton>
@@ -181,25 +170,13 @@ export function ApproveAdditionalFormRequestModal({
     >
       <div className="space-y-4">
         <p className="font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">
-          This adds the requested form to {woCode || "the work order"} and
-          notifies the technician.
+          This makes the requested form required on {woCode || "the work order"}
+          {" "}in the technician&apos;s app and notifies them there.
         </p>
         <ContextBar text={contextLine || "—"} />
         {phase === "failed" ? (
           <ErrorBanner message={failMessage} savedNote={savedNote} />
-        ) : (
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={forceFail}
-              onChange={(e) => setForceFail(e.target.checked)}
-              className="rounded border-[#27272A]"
-            />
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">
-              Simulate attach failure
-            </span>
-          </label>
-        )}
+        ) : null}
       </div>
     </DashboardModal>
   );
@@ -218,11 +195,8 @@ export function DenyAdditionalFormRequestModal({
   onDone?: () => void;
 }) {
   const [phase, setPhase] = React.useState<ActionPhase>("form");
-  const [reason, setReason] = React.useState(
-    "COVERED BY EXISTING CONFINED SPACE PERMIT",
-  );
+  const [reason, setReason] = React.useState("");
   const [busy, setBusy] = React.useState(false);
-  const [forceFail, setForceFail] = React.useState(false);
   const [failMessage, setFailMessage] = React.useState("");
   const [savedNote, setSavedNote] = React.useState<string | null>(null);
 
@@ -231,8 +205,7 @@ export function DenyAdditionalFormRequestModal({
   React.useEffect(() => {
     if (!open) return;
     setPhase("form");
-    setReason("COVERED BY EXISTING CONFINED SPACE PERMIT");
-    setForceFail(false);
+    setReason("");
     setFailMessage("");
     setSavedNote(null);
   }, [open, detail?.id]);
@@ -242,7 +215,7 @@ export function DenyAdditionalFormRequestModal({
     onClose();
   }
 
-  async function submit(opts?: { forceFail?: boolean }) {
+  async function submit() {
     if (!detail) return;
     if (!reason.trim()) {
       toastApiError(new Error("Reason is required"));
@@ -252,23 +225,14 @@ export function DenyAdditionalFormRequestModal({
     try {
       const res = await operationsApi.denyAdditionalFormRequest(detail.id, {
         reason: reason.trim(),
-        forceFail: opts?.forceFail ?? forceFail,
       });
-      if (!res.data.ok) {
-        setFailMessage(res.data.message);
-        setSavedNote(res.data.savedNote);
-        setPhase("failed");
-        return;
-      }
       showActionToast(res.data.toastTitle, res.data.toastSubtitle);
       onDone?.();
       handleClose();
     } catch (err) {
       toastApiError(err);
-      setFailMessage(
-        "COULDN'T COMPLETE — NOTIFICATION COULD NOT BE DELIVERED.",
-      );
-      setSavedNote("YOUR ENTRIES ARE SAVED.");
+      setFailMessage(errorText(err));
+      setSavedNote("YOUR REASON IS STILL HERE.");
       setPhase("failed");
     } finally {
       setBusy(false);
@@ -288,11 +252,7 @@ export function DenyAdditionalFormRequestModal({
           </GhostBtn>
           <PayrollPrimaryButton
             disabled={busy || !detail}
-            onClick={() =>
-              void submit(
-                phase === "failed" ? { forceFail: false } : undefined,
-              )
-            }
+            onClick={() => void submit()}
           >
             {phase === "failed" ? "Retry" : "Deny"}
           </PayrollPrimaryButton>
@@ -320,17 +280,6 @@ export function DenyAdditionalFormRequestModal({
                 placeholder="REASON FOR DENIAL"
               />
             </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={forceFail}
-                onChange={(e) => setForceFail(e.target.checked)}
-                className="rounded border-[#27272A]"
-              />
-              <span className="font-sans text-[12px] uppercase text-[#71717B]">
-                Simulate notification failure
-              </span>
-            </label>
           </>
         )}
       </div>
@@ -351,11 +300,8 @@ export function MoreInfoAdditionalFormRequestModal({
   onDone?: () => void;
 }) {
   const [phase, setPhase] = React.useState<ActionPhase>("form");
-  const [message, setMessage] = React.useState(
-    "WHAT SPECIFICALLY CHANGED ON SITE?",
-  );
+  const [message, setMessage] = React.useState("");
   const [busy, setBusy] = React.useState(false);
-  const [forceFail, setForceFail] = React.useState(false);
   const [failMessage, setFailMessage] = React.useState("");
   const [savedNote, setSavedNote] = React.useState<string | null>(null);
 
@@ -364,8 +310,7 @@ export function MoreInfoAdditionalFormRequestModal({
   React.useEffect(() => {
     if (!open) return;
     setPhase("form");
-    setMessage("WHAT SPECIFICALLY CHANGED ON SITE?");
-    setForceFail(false);
+    setMessage("");
     setFailMessage("");
     setSavedNote(null);
   }, [open, detail?.id]);
@@ -375,7 +320,7 @@ export function MoreInfoAdditionalFormRequestModal({
     onClose();
   }
 
-  async function submit(opts?: { forceFail?: boolean }) {
+  async function submit() {
     if (!detail) return;
     if (!message.trim()) {
       toastApiError(new Error("Message is required"));
@@ -385,23 +330,14 @@ export function MoreInfoAdditionalFormRequestModal({
     try {
       const res = await operationsApi.moreInfoAdditionalFormRequest(detail.id, {
         message: message.trim(),
-        forceFail: opts?.forceFail ?? forceFail,
       });
-      if (!res.data.ok) {
-        setFailMessage(res.data.message);
-        setSavedNote(res.data.savedNote);
-        setPhase("failed");
-        return;
-      }
       showActionToast(res.data.toastTitle, res.data.toastSubtitle);
       onDone?.();
       handleClose();
     } catch (err) {
       toastApiError(err);
-      setFailMessage(
-        "COULDN'T COMPLETE — MESSAGE COULD NOT BE DELIVERED.",
-      );
-      setSavedNote("YOUR ENTRIES ARE SAVED.");
+      setFailMessage(errorText(err));
+      setSavedNote("YOUR MESSAGE IS STILL HERE.");
       setPhase("failed");
     } finally {
       setBusy(false);
@@ -421,11 +357,7 @@ export function MoreInfoAdditionalFormRequestModal({
           </GhostBtn>
           <PayrollPrimaryButton
             disabled={busy || !detail}
-            onClick={() =>
-              void submit(
-                phase === "failed" ? { forceFail: false } : undefined,
-              )
-            }
+            onClick={() => void submit()}
           >
             {phase === "failed" ? "Retry" : "Send"}
           </PayrollPrimaryButton>
@@ -452,17 +384,6 @@ export function MoreInfoAdditionalFormRequestModal({
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder="WHAT SPECIFICALLY CHANGED ON SITE?"
               />
-            </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={forceFail}
-                onChange={(e) => setForceFail(e.target.checked)}
-                className="rounded border-[#27272A]"
-              />
-              <span className="font-sans text-[12px] uppercase text-[#71717B]">
-                Simulate delivery failure
-              </span>
             </label>
           </>
         )}

@@ -312,7 +312,7 @@ export class MobileFormsService {
           reasonShort: dto.reason.slice(0, 120), reason: dto.scopeChangeDescription,
           urgency: stopped ? 'HIGH' : (dto.urgency as 'LOW' | 'MEDIUM' | 'HIGH'),
           rule: 'Mobile scope change',
-          history: [{ when: now, text: `Requested by ${full(employee)}${stopped ? ' — WORK STOPPED' : ''}: ${dto.reason}` }, ...(photoUrl ? [{ when: now, text: 'Photo attached' }] : [])] as Prisma.InputJsonValue,
+          history: [{ when: now, text: `Requested by ${full(employee)}${stopped ? ' — WORK STOPPED' : ''}: ${dto.reason}` }, ...(photoUrl ? [{ when: now, text: 'Photo attached', url: photoUrl }] : [])] as Prisma.InputJsonValue,
         },
       });
       return { data: { id: row.id, code: row.code, status: row.status } };
@@ -343,7 +343,7 @@ export class MobileFormsService {
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
       if (r.status !== 'NEEDS_INFO') throw new BadRequestException({ code: 'INVALID_STATE', message: 'This request is not waiting for more information.' });
       const attachmentUrl = await this.ctx.fileUrl('scope', undefined, dto.attachment);
-      const history = [...((r.history as Hist) ?? []), { when: new Date().toISOString(), text: `Technician replied: ${dto.message}${attachmentUrl ? ' (attachment saved)' : ''}` }];
+      const history = [...((r.history as Hist) ?? []), { when: new Date().toISOString(), text: `Technician replied: ${dto.message}${attachmentUrl ? ' (attachment saved)' : ''}`, ...(attachmentUrl ? { url: attachmentUrl } : {}) }];
       await this.prisma.additionalFormRequest.update({ where: { id }, data: { status: 'PENDING', history: history as unknown as Prisma.InputJsonValue } });
       await this.prisma.mobileNotification.updateMany({ where: { userId, dedupeKey: `afr:${id}:NEEDS_INFO` }, data: { resolved: true } });
       return { data: { id, status: 'PENDING' } };

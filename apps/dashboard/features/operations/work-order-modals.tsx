@@ -102,12 +102,9 @@ export function CloseRuleModal({
 }) {
   const router = useRouter();
   const [phase, setPhase] = React.useState<HoldPhase>("form");
-  const [reason, setReason] = React.useState("HOLD — AWAITING PARTS");
-  const [note, setNote] = React.useState(
-    "WAITING ON CUSTOMER PO BEFORE CLOSEOUT",
-  );
+  const [reason, setReason] = React.useState("");
+  const [note, setNote] = React.useState("");
   const [busy, setBusy] = React.useState(false);
-  const [forceFail, setForceFail] = React.useState(false);
   const [cancelOpen, setCancelOpen] = React.useState(false);
   const [result, setResult] = React.useState<{
     code: string;
@@ -119,9 +116,8 @@ export function CloseRuleModal({
   React.useEffect(() => {
     if (!open) return;
     setPhase("form");
-    setReason("HOLD — AWAITING PARTS");
-    setNote("WAITING ON CUSTOMER PO BEFORE CLOSEOUT");
-    setForceFail(false);
+    setReason("");
+    setNote("");
     setResult(null);
     setCancelOpen(false);
   }, [open]);
@@ -133,7 +129,7 @@ export function CloseRuleModal({
     onClose();
   }
 
-  async function confirmHold(opts?: { forceFail?: boolean }) {
+  async function confirmHold() {
     if (!workOrderId) return;
     if (!reason.trim()) {
       toastApiError(new Error("Reason is required"));
@@ -144,7 +140,6 @@ export function CloseRuleModal({
       const res = await crmApi.holdWorkOrder(workOrderId, {
         reason: reason.trim(),
         note: note.trim() || undefined,
-        forceFail: opts?.forceFail ?? forceFail,
       });
       setResult({
         code: res.data.code,
@@ -164,7 +159,9 @@ export function CloseRuleModal({
         code: "WO",
         reason: reason.trim(),
         message:
-          "WORK ORDER WAS NOT CHANGED. LOGGED TIME AND ASSIGNMENTS REMAIN INTACT.",
+          err instanceof Error && err.message
+            ? `${err.message.toUpperCase()} THE WORK ORDER WAS NOT CHANGED.`
+            : "WORK ORDER WAS NOT CHANGED. LOGGED TIME AND ASSIGNMENTS REMAIN INTACT.",
         banner: "HOLD NOT SAVED · RETRY OR RETURN TO WORK ORDER",
       });
       setPhase("failed");
@@ -245,7 +242,7 @@ export function CloseRuleModal({
               <SecondaryBtn onClick={viewWo}>View Work Order</SecondaryBtn>
               <PayrollPrimaryButton
                 disabled={busy}
-                onClick={() => void confirmHold({ forceFail: false })}
+                onClick={() => void confirmHold()}
               >
                 Retry
               </PayrollPrimaryButton>
@@ -277,7 +274,7 @@ export function CloseRuleModal({
             Cancel
           </GhostBtn>
           <PayrollPrimaryButton
-            disabled={busy}
+            disabled={busy || !reason.trim()}
             onClick={() => void confirmHold()}
           >
             Confirm
@@ -291,10 +288,13 @@ export function CloseRuleModal({
           or cancel require a reason.
         </p>
         <label className="block space-y-2">
-          <span className={labelClass}>Reason</span>
+          <span className={labelClass}>
+            Reason <span className="text-[#E86A6A]">*</span>
+          </span>
           <input
             className={fieldClass}
             value={reason}
+            placeholder="Why is this work order on hold?"
             onChange={(e) => setReason(e.target.value)}
           />
         </label>
@@ -315,17 +315,6 @@ export function CloseRuleModal({
         >
           Cancel Work Order Instead
         </button>
-        <label className="flex items-center gap-2 pt-1">
-          <input
-            type="checkbox"
-            checked={forceFail}
-            onChange={(e) => setForceFail(e.target.checked)}
-            className="rounded border-[#27272A]"
-          />
-          <span className="font-sans text-[12px] uppercase text-[#71717B]">
-            Simulate hold failure
-          </span>
-        </label>
       </div>
     </DashboardModal>
   );
@@ -350,7 +339,7 @@ export function CancelWorkOrderModal({
   const [preview, setPreview] = React.useState<WorkOrderCancelPreview | null>(
     null,
   );
-  const [reason, setReason] = React.useState("CUSTOMER CANCELLED");
+  const [reason, setReason] = React.useState("");
   const [timeHandling, setTimeHandling] = React.useState<
     "KEEP_BILLABLE" | "KEEP_NON_BILLABLE" | "VOID"
   >("KEEP_BILLABLE");
@@ -358,6 +347,7 @@ export function CancelWorkOrderModal({
     Record<string, "KEEP" | "CANCEL">
   >({});
   const [notify, setNotify] = React.useState(true);
+  const [cancelNote, setCancelNote] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [result, setResult] = React.useState<{
     code: string;
@@ -372,13 +362,14 @@ export function CancelWorkOrderModal({
     try {
       const res = await crmApi.getWorkOrderCancelPreview(workOrderId);
       setPreview(res.data);
-      setReason(res.data.reasonOptions[0] ?? "CUSTOMER CANCELLED");
+      setReason("");
       const actions: Record<string, "KEEP" | "CANCEL"> = {};
       for (const po of res.data.purchaseOrders) {
         actions[po.code] = "KEEP";
       }
       setPoActions(actions);
       setNotify(true);
+      setCancelNote("");
       setTimeHandling("KEEP_BILLABLE");
       if (res.data.blocked) {
         setResult({
@@ -437,6 +428,7 @@ export function CancelWorkOrderModal({
         timeHandling,
         poActions,
         notifyTechnicians: notify,
+        note: cancelNote.trim() || undefined,
       });
       setResult({
         code: res.data.code,
@@ -498,9 +490,11 @@ export function CancelWorkOrderModal({
             <GhostBtn onClick={handleClose}>Cancel</GhostBtn>
             <div className="flex flex-wrap gap-2">
               <SecondaryBtn onClick={viewWo}>View Work Order</SecondaryBtn>
-              <PayrollPrimaryButton onClick={viewTicket}>
-                View Sales Ticket
-              </PayrollPrimaryButton>
+              {result.salesTicketId ?? preview?.salesTicketId ? (
+                <PayrollPrimaryButton onClick={viewTicket}>
+                  View Sales Ticket
+                </PayrollPrimaryButton>
+              ) : null}
             </div>
           </div>
         }
@@ -553,7 +547,8 @@ export function CancelWorkOrderModal({
             value={reason}
             onChange={(e) => setReason(e.target.value)}
           >
-            {(preview?.reasonOptions ?? ["CUSTOMER CANCELLED"]).map((opt) => (
+            <option value="">Select a reason…</option>
+            {(preview?.reasonOptions ?? []).map((opt) => (
               <option key={opt} value={opt}>
                 {opt}
               </option>
@@ -561,9 +556,19 @@ export function CancelWorkOrderModal({
           </select>
         </label>
 
+        <label className="block space-y-1.5">
+          <span className={labelClass}>Note</span>
+          <textarea
+            rows={2}
+            className={fieldClass}
+            value={cancelNote}
+            onChange={(e) => setCancelNote(e.target.value)}
+          />
+        </label>
+
         <div className="space-y-3 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] p-3">
           <p className="font-sans text-[12px] uppercase text-[#71717B]">
-            What Happens To Logged Work
+            Logged Work · your choice is noted on the work order
           </p>
 
           <div className="space-y-2">
@@ -601,7 +606,7 @@ export function CancelWorkOrderModal({
               Forms
             </p>
             <p className="font-sans text-[12px] uppercase text-[#71717B]">
-              {preview?.formsLabel ?? "RETAINED · LOCKED · READ-ONLY"}
+              {preview?.formsLabel ?? "Kept on the work order"}
             </p>
           </div>
 
@@ -658,7 +663,7 @@ export function CancelWorkOrderModal({
             className="accent-[#5ECF8E]"
           />
           <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
-            {preview?.notifyLabel ?? "Notify And Unassign Technicians"}
+            {preview?.notifyLabel ?? "Unassign dispatched technicians"}
           </span>
         </label>
 
@@ -702,6 +707,7 @@ export function PoRequiredGateModal({
   const [subject, setSubject] = React.useState("");
   const [message, setMessage] = React.useState("");
   const [neededBy, setNeededBy] = React.useState("");
+  const [poNumber, setPoNumber] = React.useState("");
   const [sentBanner, setSentBanner] = React.useState("");
   const [sentTo, setSentTo] = React.useState("");
 
@@ -715,6 +721,7 @@ export function PoRequiredGateModal({
       setSubject(res.data.compose.subject);
       setMessage(res.data.compose.message);
       setNeededBy(res.data.compose.neededBy);
+      setPoNumber("");
     } catch (err) {
       toastApiError(err);
     }
@@ -759,7 +766,7 @@ export function PoRequiredGateModal({
     if (!workOrderId) return;
     setBusy(true);
     try {
-      const res = await crmApi.attachWorkOrderPo(workOrderId, {});
+      const res = await crmApi.attachWorkOrderPo(workOrderId, { poNumber: poNumber.trim() });
       toastSuccess(res.data.message ?? "PO attached");
       onCleared?.();
       handleClose();
@@ -849,16 +856,18 @@ export function PoRequiredGateModal({
         </p>
         <div className="space-y-3">
           <label className="block space-y-1.5">
-            <span className={labelClass}>To</span>
+            <span className={labelClass}>To · email</span>
             <input
+              type="email"
               className={fieldClass}
               value={to}
               onChange={(e) => setTo(e.target.value)}
             />
           </label>
           <label className="block space-y-1.5">
-            <span className={labelClass}>Cc</span>
+            <span className={labelClass}>Cc · email (optional)</span>
             <input
+              type="email"
               className={fieldClass}
               value={cc}
               onChange={(e) => setCc(e.target.value)}
@@ -882,8 +891,9 @@ export function PoRequiredGateModal({
             />
           </label>
           <label className="block space-y-1.5">
-            <span className={labelClass}>Needed By · Before Cycle Lock</span>
+            <span className={labelClass}>Needed By (optional)</span>
             <input
+              type="date"
               className={fieldClass}
               value={neededBy}
               onChange={(e) => setNeededBy(e.target.value)}
@@ -916,24 +926,34 @@ export function PoRequiredGateModal({
               Mark PO Received
             </SecondaryBtn>
             <PayrollPrimaryButton
-              disabled={busy}
+              disabled={busy || !poNumber.trim()}
               onClick={() => void attachPo()}
             >
-              Attach PO
+              Save PO Number
             </PayrollPrimaryButton>
           </div>
         </div>
       }
     >
       <p className="font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">
-        This customer requires a purchase order before invoice / NetSuite
-        handoff. Attach a PO or mark it received before continuing.
+        {status?.missing
+          ? "A purchase order is required for this work order before invoice / NetSuite handoff. Enter the PO number, mark it received, or email the customer for it."
+          : "Enter the PO number, mark it received, or email the customer for it."}
       </p>
       <div className="mt-4 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] px-4 py-3">
         <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
           {status?.summaryLine ?? "Loading…"}
         </p>
       </div>
+      <label className="mt-4 block space-y-1.5">
+        <span className={labelClass}>PO number</span>
+        <input
+          className={fieldClass}
+          value={poNumber}
+          placeholder="The customer's PO, AFE or cost code"
+          onChange={(e) => setPoNumber(e.target.value)}
+        />
+      </label>
     </DashboardModal>
   );
 }
@@ -953,8 +973,8 @@ const PACKET_INCLUDE_DEFAULTS = [
 export function ExportJobPacketModal({
   open,
   workOrderId,
-  formCount = 6,
-  photoCount = 6,
+  formCount = 0,
+  photoCount = 0,
   onClose,
   onPreview,
 }: {
@@ -1301,8 +1321,9 @@ export function RequestDocumentModal({
       footer={
         <div className="flex justify-end gap-2">
           <SecondaryBtn onClick={onClose}>Cancel</SecondaryBtn>
+          {/* Recorded on the work order; no message is sent to anyone. */}
           <SecondaryBtn disabled={busy} onClick={() => void send()}>
-            Send Request
+            Note Request
           </SecondaryBtn>
         </div>
       }
@@ -1323,7 +1344,7 @@ export function RequestDocumentModal({
         </div>
         <label className="block space-y-2">
           <span className="font-sans text-[12px] uppercase text-[#71717B]">
-            Descripton
+            Description
           </span>
           <textarea
             rows={5}

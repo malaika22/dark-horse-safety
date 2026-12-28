@@ -9,10 +9,16 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ManagerGuard } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
+import {
+  CurrentUser,
+  type AuthUser,
+} from '../../common/decorators/current-user.decorator';
 import { DispatchService } from './dispatch.service';
 import {
   AssignDispatchJobDto,
+  CancelDispatchDto,
   DispatchAcceptanceQueryDto,
   DispatchRangeQueryDto,
   OverrideDispatchDto,
@@ -49,8 +55,8 @@ export class DispatchController {
 
   @Get('options')
   @ApiOperation({ summary: 'Technicians, work orders, crews for forms' })
-  options() {
-    return this.service.options();
+  options(@Query('woQ') woQ?: string) {
+    return this.service.options(woQ);
   }
 
   @Get('eligibility/:workOrderId')
@@ -72,6 +78,7 @@ export class DispatchController {
   }
 
   @Post('assign')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Assign job to technician' })
   assign(@Body() dto: AssignDispatchJobDto) {
     return this.service.assign(dto);
@@ -83,60 +90,82 @@ export class DispatchController {
     return this.service.postToMobilePreview(date);
   }
 
-  @Get('notify-techs/preview')
-  @ApiOperation({ summary: 'Preview notify technicians' })
-  notifyPreview(@Query('date') date?: string) {
-    return this.service.notifyTechsPreview(date);
-  }
-
   @Post('post-to-mobile')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Post pending assignments to mobile' })
   postToMobile(@Body() body: PostNotifyDispatchDto) {
     return this.service.postToMobile(body);
   }
 
   @Post('notify-techs')
-  @ApiOperation({ summary: 'Notify technicians of assignments' })
-  notify(@Body() body: PostNotifyDispatchDto) {
-    return this.service.notifyTechs(body);
+  @UseGuards(ManagerGuard)
+  @ApiOperation({
+    summary: 'Notify technicians (refused: no push/SMS service is connected)',
+  })
+  notify() {
+    return this.service.notifyTechs();
   }
 
   @Post(':id/reschedule')
-  @ApiOperation({ summary: 'Preview or confirm reschedule' })
-  reschedule(@Param('id') id: string, @Body() dto: RescheduleDispatchDto) {
-    return this.service.reschedule(id, dto);
+  @UseGuards(ManagerGuard)
+  @ApiOperation({
+    summary:
+      'Preview (force false) or confirm (force true, with reason) reschedule',
+  })
+  reschedule(
+    @Param('id') id: string,
+    @Body() dto: RescheduleDispatchDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.reschedule(id, dto, user);
   }
 
   @Post(':id/reassign')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Reassign after decline' })
   reassign(@Param('id') id: string, @Body() dto: ReassignDispatchDto) {
     return this.service.reassign(id, dto);
   }
 
   @Post(':id/request-override')
-  @ApiOperation({ summary: 'Request eligibility override (admin review queue)' })
+  @UseGuards(ManagerGuard)
+  @ApiOperation({
+    summary: 'Request eligibility override (admin review queue)',
+  })
   requestOverride(
     @Param('id') id: string,
     @Body() dto: RequestReassignOverrideDto,
+    @CurrentUser() user: AuthUser,
   ) {
-    return this.service.requestReassignOverride(id, dto);
+    return this.service.requestReassignOverride(id, dto, user);
   }
 
   @Post(':id/leave-unassigned')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Clear technician from assignment' })
   leaveUnassigned(@Param('id') id: string) {
     return this.service.leaveUnassigned(id);
   }
 
   @Post(':id/override')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Hard-gate override and dispatch' })
-  override(@Param('id') id: string, @Body() dto: OverrideDispatchDto) {
-    return this.service.override(id, dto);
+  override(
+    @Param('id') id: string,
+    @Body() dto: OverrideDispatchDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.override(id, dto, user);
   }
 
   @Patch(':id/cancel')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Cancel assignment' })
-  cancel(@Param('id') id: string) {
-    return this.service.cancel(id);
+  cancel(
+    @Param('id') id: string,
+    @Body() dto: CancelDispatchDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.cancel(id, dto, user);
   }
 }

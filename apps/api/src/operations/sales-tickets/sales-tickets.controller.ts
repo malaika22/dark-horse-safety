@@ -10,13 +10,14 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
+import { ManagerGuard, isAdmin } from '../../auth/guards/admin.guard';
+import { PrismaService } from '../../prisma/prisma.service';
 import {
   CurrentUser,
   type AuthUser,
 } from '../../common/decorators/current-user.decorator';
 import {
   AdjustSalesTicketRateDto,
-  CreateSalesTicketFromWoDto,
   ReturnSalesTicketDto,
   SalesTicketListQueryDto,
   SaveSalesTicketDto,
@@ -28,7 +29,10 @@ import { SalesTicketsService } from './sales-tickets.service';
 @UseGuards(JwtAuthGuard)
 @Controller('operations/sales-tickets')
 export class SalesTicketsController {
-  constructor(private readonly service: SalesTicketsService) {}
+  constructor(
+    private readonly service: SalesTicketsService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: 'Sales ticket review queue' })
@@ -42,19 +46,25 @@ export class SalesTicketsController {
     return this.service.correctionFields();
   }
 
-  @Post('from-work-order')
-  @ApiOperation({ summary: 'Create sales ticket from a work order' })
-  createFromWo(@Body() dto: CreateSalesTicketFromWoDto) {
-    return this.service.createFromWorkOrder(dto.workOrderId);
-  }
-
   @Get(':id')
-  @ApiOperation({ summary: 'Sales ticket detail packet' })
-  one(@Param('id') id: string) {
-    return this.service.getOne(id);
+  @ApiOperation({
+    summary:
+      'Sales ticket detail packet; company phone and billing address masked, ?reveal=1 shows them to admins only',
+  })
+  async one(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+    @Query('reveal') reveal?: string,
+  ) {
+    const admin = await isAdmin(this.prisma, user.id);
+    return this.service.getOne(
+      id,
+      admin && (reveal === '1' || reveal === 'true'),
+    );
   }
 
   @Patch(':id')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Save sales ticket / NetSuite correction fields' })
   save(
     @Param('id') id: string,
@@ -65,12 +75,14 @@ export class SalesTicketsController {
   }
 
   @Post(':id/accept')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Accept sales ticket for billing' })
   accept(@Param('id') id: string, @CurrentUser() user: AuthUser) {
     return this.service.accept(id, user);
   }
 
   @Post(':id/adjust-rate')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Adjust submitted rate (hours locked)' })
   adjustRate(
     @Param('id') id: string,
@@ -81,6 +93,7 @@ export class SalesTicketsController {
   }
 
   @Post(':id/return-for-correction')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Return ticket to technician for correction' })
   returnForCorrection(
     @Param('id') id: string,

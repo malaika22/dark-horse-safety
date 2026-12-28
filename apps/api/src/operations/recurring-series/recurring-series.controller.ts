@@ -10,6 +10,11 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
+import { ManagerGuard } from '../../auth/guards/admin.guard';
+import {
+  CurrentUser,
+  type AuthUser,
+} from '../../common/decorators/current-user.decorator';
 import {
   CancelRecurringSeriesDto,
   CreateRecurringSeriesDto,
@@ -44,20 +49,27 @@ export class RecurringSeriesController {
   }
 
   @Post()
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Create recurring series' })
   create(@Body() dto: CreateRecurringSeriesDto) {
     return this.service.create(dto);
   }
 
   @Patch(':id')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Update recurring series settings / template' })
   update(@Param('id') id: string, @Body() dto: UpdateRecurringSeriesDto) {
     return this.service.update(id, dto);
   }
 
   @Post(':id/cancel')
-  @ApiOperation({ summary: 'Cancel / end recurring series' })
-  cancel(@Param('id') id: string, @Body() dto: CancelRecurringSeriesDto) {
-    return this.service.cancel(id, dto);
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: 'End a recurring series' })
+  cancel(
+    @Param('id') id: string,
+    @Body() dto: CancelRecurringSeriesDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.cancel(id, dto, user);
   }
 }

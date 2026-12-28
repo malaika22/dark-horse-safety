@@ -1,4 +1,4 @@
-import { jobSpan, pickTicketPo, reconcileTicket, ticketDelta } from './ticket-hours';
+import { inTimeWindow, jobSpan, pickTicketPo, reconcileTicket, ticketDelta, workedHoursOf } from './ticket-hours';
 import { requestDays } from '../../hr/time-off/time-off.service';
 import { fmtShortDate } from '../../fleet/common/fleet.util';
 
@@ -11,9 +11,37 @@ describe('reconcileTicket', () => {
     expect(reconcileTicket(null, 8.8, 9)).toBe('OVER_BILLED');
     expect(reconcileTicket(null, 10, 9)).toBe('UNDER_BILLED');
   });
-  it('is not reconciled when either side is unknown', () => {
+  it('is not reconciled when billed hours have no time outside the time data', () => {
     expect(reconcileTicket(null, null, 9)).toBe('NOT_RECONCILED');
-    expect(reconcileTicket(null, 8.8, null)).toBe('NOT_RECONCILED');
+    expect(reconcileTicket(null, null, null, true)).toBe('NOT_RECONCILED');
+  });
+  it('flags missing time and time that was not billed', () => {
+    expect(reconcileTicket(null, null, 9, true)).toBe('MISSING_TIME');
+    expect(reconcileTicket(null, 8.8, null)).toBe('NOT_BILL');
+  });
+  it('ST-46005131: client R3 worked 108.11 H vs 338 H billed is over billed +229.9 H', () => {
+    const worked = workedHoursOf(108.11, undefined);
+    expect(worked).toBe(108.1);
+    expect(reconcileTicket(null, worked, 338)).toBe('OVER_BILLED');
+    expect(ticketDelta(229.89, worked, 338)).toBe(229.9);
+  });
+});
+
+describe('workedHoursOf', () => {
+  it('adds app time to the client R3 hours, null when neither exists', () => {
+    expect(workedHoursOf(null, undefined)).toBeNull();
+    expect(workedHoursOf(null, 4)).toBe(4);
+    expect(workedHoursOf(2.25, 4)).toBe(6.3);
+  });
+});
+
+describe('inTimeWindow', () => {
+  it('is true only for a job day inside the time data', () => {
+    const w = { from: '2025-11-30', to: '2026-09-19' };
+    expect(inTimeWindow(w, '2026-03-24')).toBe(true);
+    expect(inTimeWindow(w, '2024-03-24')).toBe(false);
+    expect(inTimeWindow(null, '2026-03-24')).toBe(false);
+    expect(inTimeWindow(w, null)).toBe(false);
   });
 });
 
@@ -62,5 +90,12 @@ describe('jobSpan', () => {
       ]),
     ).toEqual({ start: '2026-09-01 06:15', end: '2026-09-02 12:00' });
     expect(jobSpan([])).toEqual({ start: null, end: null });
+  });
+  it('ends an overnight shift on the next day', () => {
+    const d = (s: string) => new Date(`${s}T00:00:00Z`);
+    expect(jobSpan([{ workDate: d('2026-07-30'), clockIn: '15:30', clockOut: '00:03' }])).toEqual({
+      start: '2026-07-30 15:30',
+      end: '2026-07-31 00:03',
+    });
   });
 });

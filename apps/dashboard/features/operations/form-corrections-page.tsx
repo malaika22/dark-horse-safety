@@ -28,7 +28,12 @@ import {
   OpsLoadingListState,
   OpsNoOpenRequestsState,
 } from "@/features/operations/operations-states";
-import { useUrlSearch } from "@/lib/use-url-search";
+import {
+  useRememberListUrl,
+  useUrlParams,
+  useUrlSearch,
+} from "@/lib/use-url-search";
+import { CreateFormCorrectionModal } from "@/features/operations/form-correction-action-modals";
 
 function statusTone(status: string) {
   const s = status.toUpperCase();
@@ -39,6 +44,8 @@ function statusTone(status: string) {
   if (s === "NEEDS_INFO") return "bg-[#3A3218] text-[#E8C547]";
   return "border-[0.5px] border-[#27272A] text-[#71717B]";
 }
+
+const LIST_DEFAULTS = { status: "", sort: "date", dir: "desc" };
 
 const EMPTY_KPI: FormCorrectionKpi = {
   open: 0,
@@ -79,11 +86,16 @@ export function FormCorrectionsPage() {
   const [items, setItems] = React.useState<FormCorrectionItem[]>([]);
   const [kpi, setKpi] = React.useState<FormCorrectionKpi>(EMPTY_KPI);
   const [q, setQ] = useUrlSearch();
-  const [status, setStatus] = React.useState("");
+  const [params, setParams] = useUrlParams(LIST_DEFAULTS);
+  const status = params.status;
+  const sortField = params.sort;
+  const sortDir = params.dir as DashboardSortDirection;
   const [filterOpen, setFilterOpen] = React.useState(false);
   const filterRef = React.useRef<HTMLButtonElement>(null);
-  const [sortField, setSortField] = React.useState("date");
-  const [sortDir, setSortDir] = React.useState<DashboardSortDirection>("desc");
+  // ?submission=<id> (e.g. a link from a work order's forms) opens the request dialog on that form.
+  const [submissionId, setSubmissionId] = useUrlSearch("submission");
+  const [createOpen, setCreateOpen] = React.useState(false);
+  useRememberListUrl();
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -104,24 +116,44 @@ export function FormCorrectionsPage() {
     void load();
   }, [load]);
 
+  const closeCreate = React.useCallback(() => {
+    setCreateOpen(false);
+    setSubmissionId("");
+  }, [setSubmissionId]);
+
   useSetHeaderActions(
-    <DashboardToolbarButton
-      onClick={() => {
-        const blob = new Blob([JSON.stringify(items, null, 2)], {
-          type: "application/json",
-        });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = "form-corrections.json";
-        a.click();
-        URL.revokeObjectURL(url);
-      }}
-    >
-      Export
-    </DashboardToolbarButton>,
+    <div className="flex flex-wrap gap-2">
+      <DashboardToolbarButton onClick={() => setCreateOpen(true)}>
+        Request Correction
+      </DashboardToolbarButton>
+      <DashboardToolbarButton
+        disabled={items.length === 0}
+        onClick={() => {
+          const blob = new Blob([JSON.stringify(items, null, 2)], {
+            type: "application/json",
+          });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "form-corrections.json";
+          a.click();
+          URL.revokeObjectURL(url);
+        }}
+      >
+        Export
+      </DashboardToolbarButton>
+    </div>,
     [items],
   );
+
+  const createModal =
+    createOpen || submissionId ? (
+      <CreateFormCorrectionModal
+        open
+        initialSubmissionId={submissionId || undefined}
+        onClose={closeCreate}
+      />
+    ) : null;
 
   const statuses = React.useMemo(
     () => [...new Set(items.map((r) => r.statusLabel))].sort(),
@@ -138,6 +170,7 @@ export function FormCorrectionsPage() {
           r.customerName.toLowerCase().includes(needle) ||
           (r.workOrderCode ?? "").toLowerCase().includes(needle) ||
           r.formLabel.toLowerCase().includes(needle) ||
+          r.requestedBy.toLowerCase().includes(needle) ||
           r.reasonShort.toLowerCase().includes(needle)),
     );
     const key = SORT_KEYS[sortField];
@@ -168,11 +201,20 @@ export function FormCorrectionsPage() {
       {
         id: "wo",
         header: "Work Order",
-        cell: (row) => (
-          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
-            {row.workOrderCode ?? "—"}
-          </span>
-        ),
+        cell: (row) =>
+          row.workOrderId && row.workOrderCode ? (
+            <Link
+              href={`/operations/work-orders/${row.workOrderId}`}
+              className="font-sans text-[13px] uppercase text-[#A1A1AA] underline"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {row.workOrderCode}
+            </Link>
+          ) : (
+            <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
+              {row.workOrderCode ?? "—"}
+            </span>
+          ),
       },
       {
         id: "cust",
@@ -226,7 +268,12 @@ export function FormCorrectionsPage() {
         id: "status",
         header: "Status",
         cell: (row) => (
-          <span className="font-sans text-[13px] uppercase text-[#E4E4E7] underline">
+          <span
+            className={cn(
+              "inline-flex rounded-md px-2 py-1 font-sans text-[12px] uppercase",
+              statusTone(row.status),
+            )}
+          >
             {row.statusLabel}
           </span>
         ),
@@ -235,7 +282,7 @@ export function FormCorrectionsPage() {
         id: "requested",
         header: "Requested",
         cell: (row) => (
-          <span className={cn("inline-flex rounded-full px-2 py-0.5 font-sans text-[12px] uppercase", /APPROV/i.test(row.status) ? "bg-[#032E15] text-[#05DF72]" : "bg-[#460809] text-[#FF6467]")}>
+          <span className="inline-flex rounded-full border-[0.5px] border-[#27272A] px-2 py-0.5 font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.requestedLabel}
           </span>
         ),
@@ -268,13 +315,18 @@ export function FormCorrectionsPage() {
   if (items.length === 0) {
     return (
       <div className="bg-[#09090B] p-5">
-        <OpsNoOpenRequestsState />
+        {createModal}
+        <OpsNoOpenRequestsState
+          title="No Form Corrections Yet"
+          description="Use Request Correction to send a submitted form back to the technician who filed it."
+        />
       </div>
     );
   }
 
   return (
     <div className="space-y-5 bg-[#09090B] p-5">
+      {createModal}
       <DashboardStatGrid>
         <DashboardStatRow>
           <DashboardStatCell
@@ -331,15 +383,15 @@ export function FormCorrectionsPage() {
           items={["", ...statuses].map((s) => ({
             id: s || "all",
             label: s || "All statuses",
-            onSelect: () => setStatus(s),
+            onSelect: () => setParams({ status: s }),
           }))}
         />
         <DashboardSortMenu
           options={SORT_OPTIONS}
           field={sortField}
           direction={sortDir}
-          onFieldChange={setSortField}
-          onDirectionChange={setSortDir}
+          onFieldChange={(sort) => setParams({ sort })}
+          onDirectionChange={(dir) => setParams({ dir })}
           showDirectionInTrigger={false}
         />
       </div>
@@ -348,6 +400,7 @@ export function FormCorrectionsPage() {
         columns={columns}
         rows={filtered}
         getRowId={(r) => r.id}
+        emptyMessage="No corrections match this search or filter"
         rowHref={(row) => `/operations/form-corrections/${row.id}`}
         onRowClick={(row) => {
           router.push(`/operations/form-corrections/${row.id}`);

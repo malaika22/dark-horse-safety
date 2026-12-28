@@ -4,12 +4,14 @@ import * as React from "react";
 import Link from "next/link";
 import {
   DashboardDataTable,
+  DashboardDrawer,
+  DashboardMenuPopover,
+  DashboardPagination,
   DashboardSearchInput,
+  DashboardSortMenu,
   DashboardStatCell,
   DashboardStatGrid,
   DashboardStatRow,
-  DashboardMenuPopover,
-  DashboardSortMenu,
   DashboardToolbarButton,
   cn,
   type DashboardDataTableColumn,
@@ -18,48 +20,30 @@ import {
 import {
   operationsApi,
   type OpsPurchaseOrderItem,
+  type PurchaseOrderDetail,
   type PurchaseOrderKpi,
 } from "@/lib/operations-api";
 import { toastApiError } from "@/lib/toast";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
+import { useSession } from "@/features/app-shell/session-context";
 import {
   OpsLoadFailedState,
   OpsLoadingListState,
   OpsNoPurchaseOrdersState,
 } from "@/features/operations/operations-states";
 import { downloadCsv } from "@/features/fleet/fleet-ui";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { useDebouncedValue, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
+import { formatYardDate } from "@/lib/yard-time";
 
 function statusTone(v?: string | null) {
   const s = (v ?? "").toUpperCase();
-  if (s.includes("APPROVED") || s.includes("MATCHED") || s.includes("BILLED"))
-    return "bg-[#1C3A2A] text-[#5ECF8E]";
-  if (s.includes("NEEDS") || s.includes("REVIEW"))
-    return "bg-[#3A3218] text-[#E8C547]";
-  if (s.includes("NOT")) return "bg-[#3A1C1C] text-[#E86A6A]";
+  if (s.includes("NOT BILLED")) return "bg-[#3A1C1C] text-[#E86A6A]";
+  if (s.includes("APPROVED") || s.includes("BILLED")) return "bg-[#1C3A2A] text-[#5ECF8E]";
+  if (s.includes("NEEDS") || s.includes("REVIEW")) return "bg-[#3A3218] text-[#E8C547]";
   return "bg-[#18181B] text-[#71717B]";
 }
 
-const EMPTY_KPI: PurchaseOrderKpi = {
-  total: 0,
-  totalAmount: 0,
-  totalAmountLabel: "$0.00",
-  received: 0,
-  awaiting: 0,
-  billedBack: 0,
-  billedBackAmountLabel: "$0.00",
-  missingBeforeInvoice: 0,
-  missingMeta: "",
-  overThreshold: 0,
-  overThresholdMeta: "NEED APPROVAL",
-  notOnTicket: 0,
-};
-
-function compareKeys(a: string | number, b: string | number) {
-  return typeof a === "number" && typeof b === "number"
-    ? a - b
-    : String(a).localeCompare(String(b), undefined, { numeric: true });
-}
+const LIST_DEFAULTS = { status: "", sort: "date", dir: "desc", page: "1", size: "25" };
 
 const SORT_OPTIONS = [
   { id: "date", label: "Date" },
@@ -68,112 +52,99 @@ const SORT_OPTIONS = [
   { id: "amount", label: "Total" },
 ];
 
-const SORT_KEYS: Record<string, (r: OpsPurchaseOrderItem) => string | number> = {
-  date: (r) => r.dateLabel ?? "",
-  code: (r) => r.code,
-  vendor: (r) => r.vendor,
-  amount: (r) => r.amount,
-};
+const money = (n: number | null | undefined) =>
+  n == null ? "—" : `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const dash = (v?: string | null) => (v && v.trim() ? v : "—");
 
 export function PurchaseOrdersPage() {
-  const [loading, setLoading] = React.useState(true);
+  const { user } = useSession();
+  // Same as the API's ManagerGuard on creating a PO.
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
+  const [loaded, setLoaded] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [items, setItems] = React.useState<OpsPurchaseOrderItem[]>([]);
-  const [kpi, setKpi] = React.useState<PurchaseOrderKpi>(EMPTY_KPI);
+  const [total, setTotal] = React.useState(0);
+  const [kpi, setKpi] = React.useState<PurchaseOrderKpi | null>(null);
+  const [statuses, setStatuses] = React.useState<Array<{ id: string; label: string; count: number }>>([]);
   const [q, setQ] = useUrlSearch();
-  const [status, setStatus] = React.useState("");
+  const query = useDebouncedValue(q.trim());
+  const [params, setParams] = useUrlParams(LIST_DEFAULTS);
+  const page = Number(params.page) || 1;
+  const pageSize = Number(params.size) || 25;
   const [filterOpen, setFilterOpen] = React.useState(false);
   const filterRef = React.useRef<HTMLButtonElement>(null);
-  const [sortField, setSortField] = React.useState("date");
-  const [sortDir, setSortDir] = React.useState<DashboardSortDirection>("desc");
-
-  const load = React.useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await operationsApi.purchaseOrdersOverview();
-      setItems(res.data.items);
-      setKpi(res.data.kpis);
-    } catch (err) {
-      setError("Couldn't load purchase orders.");
-      toastApiError(err);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const [version, setVersion] = React.useState(0);
+  const [openKey, setOpenKey] = React.useState<string | null>(null);
 
   React.useEffect(() => {
-    void load();
-  }, [load]);
+    let alive = true;
+    operationsApi
+      .purchaseOrdersOverview({
+        q: query || undefined,
+        status: params.status || undefined,
+        sort: params.sort,
+        direction: params.dir === "asc" ? "asc" : "desc",
+        page,
+        pageSize,
+      })
+      .then((res) => {
+        if (!alive) return;
+        setItems(res.data.items);
+        setTotal(res.data.total);
+        setKpi(res.data.kpis);
+        setStatuses(res.data.statuses);
+        setError(null);
+      })
+      .catch((err) => {
+        if (!alive) return;
+        setError("Couldn't load purchase orders.");
+        toastApiError(err);
+      })
+      .finally(() => {
+        if (alive) setLoaded(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [query, params.status, params.sort, params.dir, page, pageSize, version]);
 
   useSetHeaderActions(
-    <Link href="/operations/purchase-orders/new">
-      <DashboardToolbarButton variant="primary">
-        + New Purchase Order
-      </DashboardToolbarButton>
-    </Link>,
-    [],
+    canManage ? (
+      <Link href="/operations/purchase-orders/new">
+        <DashboardToolbarButton variant="primary">+ New Purchase Order</DashboardToolbarButton>
+      </Link>
+    ) : null,
+    [canManage],
   );
 
-  const statuses = React.useMemo(
-    () => [...new Set(items.map((r) => r.statusLabel))].sort(),
-    [items],
-  );
+  const statusLabel = statuses.find((s) => s.id === params.status)?.label ?? params.status;
 
-  const filtered = React.useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    const matched = items.filter(
-      (r) =>
-        (!status || r.statusLabel === status) &&
-        (!needle ||
-          r.code.toLowerCase().includes(needle) ||
-          r.vendor.toLowerCase().includes(needle) ||
-          r.customerName.toLowerCase().includes(needle) ||
-          r.type.toLowerCase().includes(needle)),
-    );
-    const key = SORT_KEYS[sortField];
-    // API returns newest first, so "Date" ascending is the reverse.
-    const asc = key
-      ? matched.sort((a, b) => compareKeys(key(a), key(b)))
-      : matched.reverse();
-    return sortDir === "asc" ? asc : asc.reverse();
-  }, [items, q, status, sortField, sortDir]);
-
-  const columns = React.useMemo<
-    DashboardDataTableColumn<OpsPurchaseOrderItem>[]
-  >(
+  const columns = React.useMemo<DashboardDataTableColumn<OpsPurchaseOrderItem>[]>(
     () => [
       {
         id: "code",
         header: "PO #",
-        cell: (row) =>
-          row.ticketId ? (
-            <Link
-              href={`/operations/sales-tickets/${row.ticketId}`}
-              className="font-sans text-[13px] uppercase text-[#E4E4E7] underline"
-            >
-              {row.code}
-            </Link>
-          ) : (
-            // Client PO forms with no sales ticket have nowhere to link to.
-            <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.code}</span>
-          ),
+        cell: (row) => (
+          <button
+            type="button"
+            onClick={() => setOpenKey(row.key)}
+            className="text-left font-sans text-[13px] uppercase text-[#E4E4E7] underline"
+          >
+            {row.code}
+          </button>
+        ),
       },
       {
         id: "vendor",
         header: "Vendor",
-        cell: (row) => (
-          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
-            {row.vendor}
-          </span>
-        ),
+        cell: (row) => <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{dash(row.vendor)}</span>,
       },
       {
         id: "date",
         header: "Date",
         cell: (row) => (
-          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
-            {row.dateLabel ?? "—"}
+          <span className="whitespace-nowrap font-sans text-[13px] uppercase text-[#C8C8C8]">
+            {formatYardDate(row.dateLabel)}
           </span>
         ),
       },
@@ -182,7 +153,7 @@ export function PurchaseOrdersPage() {
         header: "Type",
         cell: (row) => (
           <div className="space-y-0.5">
-            <p className="font-sans text-[13px] uppercase text-[#C8C8C8]">{row.type}</p>
+            <p className="font-sans text-[13px] uppercase text-[#C8C8C8]">{dash(row.type)}</p>
             {row.itemsLabel ? (
               <p className="max-w-[280px] truncate font-sans text-[12px] uppercase text-[#71717B]" title={row.itemsLabel}>
                 {row.itemsLabel}
@@ -196,146 +167,291 @@ export function PurchaseOrdersPage() {
         header: "Employee",
         cell: (row) => (
           <div className="space-y-0.5">
-            <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
-              {row.employsName}
-            </p>
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
-              {row.employsCompany}
-            </p>
+            <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{dash(row.employsName)}</p>
+            {row.employsCompany ? (
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.employsCompany}</p>
+            ) : null}
           </div>
         ),
       },
       {
         id: "total",
         header: "Total",
-        cell: (row) => (
-          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
-            {row.amountLabel}
-          </span>
-        ),
+        cell: (row) => <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.amountLabel}</span>,
       },
       {
         id: "approved",
         header: "Approved By",
-        cell: (row) => (
-          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
-            {row.approvedBy}
-          </span>
-        ),
+        cell: (row) => <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">{dash(row.approvedBy)}</span>,
       },
       {
         id: "status",
         header: "Status",
         cell: (row) => (
-          <span
-            className={cn(
-              "inline-flex rounded-full px-2 py-0.5 font-sans text-[12px] uppercase",
-              statusTone(row.statusLabel),
-            )}
-          >
-            {row.statusLabel}
-          </span>
+          <div className="space-y-0.5">
+            <span
+              className={cn(
+                "inline-flex rounded-full px-2 py-0.5 font-sans text-[12px] uppercase",
+                statusTone(row.statusLabel),
+              )}
+            >
+              {row.statusLabel}
+            </span>
+            {row.note ? (
+              <p className="max-w-[220px] truncate font-sans text-[12px] uppercase text-[#71717B]" title={row.note}>
+                {row.note}
+              </p>
+            ) : null}
+          </div>
         ),
       },
     ],
     [],
   );
 
-  if (loading) return <OpsLoadingListState />;
-  if (error)
-    return <OpsLoadFailedState description={error} onRetry={load} />;
+  if (!loaded) return <OpsLoadingListState />;
+  if (error && !kpi)
+    return <OpsLoadFailedState description={error} onRetry={() => setVersion((v) => v + 1)} />;
+
+  const searching = Boolean(query || params.status);
 
   return (
     <div className="space-y-5 bg-[#09090B] p-5">
-      <DashboardStatGrid>
-        <DashboardStatRow>
-          <DashboardStatCell
-            title="POs On Record"
-            value={String(kpi.total)}
-            meta={kpi.totalAmountLabel}
-            icon="document"
-          />
-          <DashboardStatCell
-            title="Received"
-            value={kpi.received + kpi.awaiting ? String(kpi.received) : "—"}
-            meta={kpi.received + kpi.awaiting ? `AWAITING ${kpi.awaiting}` : "NO RECEIPT STATUS ON IMPORTED POS"}
-            icon="time"
-          />
-          <DashboardStatCell
-            title="Billed Back To Customer"
-            value={String(kpi.billedBack)}
-            meta={kpi.billedBackAmountLabel}
-            icon="folder"
-          />
-          <DashboardStatCell
-            title="Missing Before Invoice"
-            value={String(kpi.missingBeforeInvoice)}
-            meta={kpi.missingMeta}
-            icon="alert"
-          />
-          <DashboardStatCell
-            title="Over Threshold"
-            value={String(kpi.overThreshold)}
-            meta={kpi.overThresholdMeta}
-            icon="alert"
-          />
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      {kpi ? (
+        <DashboardStatGrid>
+          <DashboardStatRow>
+            <DashboardStatCell title="POs On Record" value={String(kpi.total)} meta={kpi.totalAmountLabel} icon="document" />
+            <DashboardStatCell
+              title="Received"
+              value={kpi.received == null ? "—" : String(kpi.received)}
+              meta={kpi.received == null ? "NOT ON CLIENT FORMS" : `AWAITING ${kpi.awaiting ?? 0}`}
+              icon="time"
+            />
+            <DashboardStatCell
+              title="Billed Back"
+              value={String(kpi.billedBack)}
+              meta={`${kpi.billedBackAmountLabel} · ${kpi.notBilled} NOT BILLED`}
+              icon="folder"
+            />
+            <DashboardStatCell
+              title="Missing Before Invoice"
+              value={kpi.missingBeforeInvoice == null ? "—" : String(kpi.missingBeforeInvoice)}
+              meta={kpi.missingBeforeInvoice == null ? "NOT ON CLIENT FORMS" : "APP POS TO CHECK"}
+              icon="alert"
+            />
+            <DashboardStatCell
+              title={`Over ${kpi.overThresholdLabel.replace(/\.00$/, "")}`}
+              value={String(kpi.overThreshold)}
+              meta={kpi.needApproval ? `${kpi.needApproval} NEED APPROVAL` : "ALL APPROVED"}
+              icon="alert"
+            />
+          </DashboardStatRow>
+        </DashboardStatGrid>
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
         <DashboardSearchInput
           value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Search PO #, vendor, customer or type"
-          className="min-w-[220px] flex-1"
+          onChange={(e) => {
+            setQ(e.target.value);
+            setParams({ page: "1" });
+          }}
+          placeholder="Search PO #, vendor, customer, type, employee or item"
+          aria-label="Search purchase orders"
+          className="min-w-[180px] flex-1 basis-full sm:basis-auto"
         />
-        <DashboardToolbarButton
-          ref={filterRef}
-          aria-expanded={filterOpen}
-          onClick={() => setFilterOpen((o) => !o)}
-        >
-          {status ? `Filter: ${status}` : "Filter"}
+        <DashboardToolbarButton ref={filterRef} aria-expanded={filterOpen} onClick={() => setFilterOpen((o) => !o)}>
+          {params.status ? `Filter: ${statusLabel}` : "Filter"}
         </DashboardToolbarButton>
         <DashboardMenuPopover
           open={filterOpen}
           onClose={() => setFilterOpen(false)}
           anchorRef={filterRef}
-          items={["", ...statuses].map((s) => ({
-            id: s || "all",
-            label: s || "All statuses",
-            onSelect: () => setStatus(s),
+          items={[{ id: "", label: "All statuses", count: kpi?.total ?? 0 }, ...statuses].map((s) => ({
+            id: s.id || "all",
+            label: `${s.label} (${s.count})`,
+            onSelect: () => setParams({ status: s.id, page: "1" }),
           }))}
         />
         <DashboardSortMenu
           options={SORT_OPTIONS}
-          field={sortField}
-          direction={sortDir}
-          onFieldChange={setSortField}
-          onDirectionChange={setSortDir}
+          field={params.sort}
+          direction={params.dir as DashboardSortDirection}
+          onFieldChange={(sort) => setParams({ sort, page: "1" })}
+          onDirectionChange={(dir) => setParams({ dir, page: "1" })}
           showDirectionInTrigger={false}
         />
         <DashboardToolbarButton
           onClick={() =>
             downloadCsv(
               "purchase-orders.csv",
-              ["PO #", "Vendor", "Type", "Employee", "Customer", "Total", "Approved By", "Status"],
-              filtered.map((r) => [r.code, r.vendor, r.type, r.employsName, r.customerName, r.amount, r.approvedBy, r.statusLabel]),
+              ["PO #", "Vendor", "Date", "Type", "Employee", "Customer", "Total", "Approved By", "Status", "Not billed reason"],
+              items.map((r) => [r.code, r.vendor, r.dateLabel ?? "", r.type, r.employsName, r.customerName, r.amount, r.approvedBy, r.statusLabel, r.note ?? ""]),
             )
           }
         >
-          Export
+          Export page
         </DashboardToolbarButton>
       </div>
 
-      {items.length === 0 ? (
-        <OpsNoPurchaseOrdersState />
+      {error ? <p className="font-sans text-[12px] uppercase text-[#FF8A9A]">{error}</p> : null}
+
+      {items.length ? (
+        <DashboardDataTable columns={columns} rows={items} getRowId={(r) => r.id} />
+      ) : searching ? (
+        <div className="rounded-lg border-[0.5px] border-[#18181B] bg-[#141414] px-6 py-10 text-center font-sans text-[12px] uppercase text-[#71717B]">
+          {query ? `No match for "${query}"` : "No match"}
+          {params.status ? ` in ${statusLabel}` : ""}
+        </div>
       ) : (
-        <DashboardDataTable
-          columns={columns}
-          rows={filtered}
-          getRowId={(r) => r.id}
-        />
+        <OpsNoPurchaseOrdersState />
       )}
+
+      <DashboardPagination
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        onPageChange={(next) => setParams({ page: String(next) })}
+        onPageSizeChange={(size) => setParams({ size: String(size), page: "1" })}
+      />
+
+      <PurchaseOrderDrawer poKey={openKey} onClose={() => setOpenKey(null)} />
     </div>
+  );
+}
+
+function Row({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-4 border-b-[0.5px] border-[#18181B] py-2">
+      <span className="shrink-0 font-sans text-[12px] uppercase text-[#71717B]">{label}</span>
+      <span className="min-w-0 text-right font-sans text-[13px] uppercase text-[#E4E4E7]">{value}</span>
+    </div>
+  );
+}
+
+const list = (values: string[]) => (values.length ? values.join(" · ") : "—");
+
+/** One PO: the client's form answers, its lines and photos. */
+function PurchaseOrderDrawer({ poKey, onClose }: { poKey: string | null; onClose: () => void }) {
+  // Kept with the key it was loaded for, so a newly opened PO shows "Loading" instead of the last one.
+  const [loadedFor, setLoadedFor] = React.useState<{ key: string; detail: PurchaseOrderDetail | null } | null>(null);
+  const current = loadedFor && loadedFor.key === poKey ? loadedFor : null;
+  const detail = current?.detail ?? null;
+  const failed = Boolean(current && !current.detail);
+
+  React.useEffect(() => {
+    if (!poKey) return;
+    let alive = true;
+    operationsApi
+      .purchaseOrderDetail(poKey)
+      .then((res) => {
+        if (alive) setLoadedFor({ key: poKey, detail: res.data });
+      })
+      .catch((err) => {
+        if (!alive) return;
+        setLoadedFor({ key: poKey, detail: null });
+        toastApiError(err);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [poKey]);
+
+  return (
+    <DashboardDrawer open={Boolean(poKey)} onClose={onClose} title={poKey ?? "Purchase order"} widthClassName="max-w-lg">
+      {!detail ? (
+        <p className="font-sans text-[12px] uppercase text-[#71717B]">
+          {failed ? "Couldn't load this purchase order." : "Loading…"}
+        </p>
+      ) : (
+        <div className="space-y-5">
+          <div>
+            <Row label="Status" value={detail.statusLabel} />
+            {detail.notBilledReasons.length ? <Row label="Why not billed" value={list(detail.notBilledReasons)} /> : null}
+            <Row label="Date" value={formatYardDate(detail.dateLabel)} />
+            <Row label="Vendor" value={dash(detail.vendor)} />
+            <Row label="Type" value={dash(detail.type)} />
+            <Row label="Employee" value={dash(detail.employeeName)} />
+            <Row label="Approved by" value={dash(detail.approvedBy)} />
+            <Row label="Total" value={detail.amountLabel} />
+            <Row label="Invoice / SO / quote #" value={list(detail.invoiceNumbers)} />
+            <Row label="Asset / truck #" value={list(detail.assetNumbers)} />
+            <Row label="Shipping method" value={list(detail.shippingMethods)} />
+            <Row label="Inspected for defects" value={list(detail.inspected)} />
+            <Row label="Customer" value={dash(detail.customerName)} />
+            <Row
+              label="Work order"
+              value={
+                detail.workOrderId ? (
+                  <Link href={`/operations/work-orders/${detail.workOrderId}`} className="underline">
+                    {detail.workOrderCode}
+                  </Link>
+                ) : (
+                  "—"
+                )
+              }
+            />
+            <Row
+              label="Sales ticket"
+              value={
+                detail.ticketId ? (
+                  <Link href={`/operations/sales-tickets/${detail.ticketId}`} className="underline">
+                    {detail.ticketCode}
+                  </Link>
+                ) : (
+                  list(detail.clientTicketNumbers)
+                )
+              }
+            />
+            {detail.ticketId && detail.clientTicketNumbers.length ? (
+              <Row label="Ticket # on form" value={list(detail.clientTicketNumbers)} />
+            ) : null}
+            {detail.comments.length ? <Row label="Comments" value={list(detail.comments)} /> : null}
+          </div>
+
+          <div>
+            <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">Lines</p>
+            {detail.lines.length ? (
+              <ul className="space-y-2">
+                {detail.lines.map((l, i) => (
+                  <li key={i} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]">
+                    <p>{dash(l.item)}</p>
+                    <p className="text-[12px] text-[#71717B]">
+                      {[
+                        l.section,
+                        l.qty != null ? `QTY ${l.qty}` : null,
+                        l.unitPrice != null ? `@ ${money(l.unitPrice)}` : null,
+                        l.total != null ? `= ${money(l.total)}` : null,
+                        l.billedBack ? `BILLED BACK: ${l.billedBack}` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">No priced lines on the form</p>
+            )}
+          </div>
+
+          <div>
+            <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">Photos</p>
+            {detail.photos.length ? (
+              <div className="grid grid-cols-3 gap-2">
+                {detail.photos.map((url, i) => (
+                  <a key={url} href={url} target="_blank" rel="noreferrer">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={url} alt={`PO photo ${i + 1}`} className="h-24 w-full rounded object-cover" />
+                  </a>
+                ))}
+              </div>
+            ) : (
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">No photos</p>
+            )}
+          </div>
+        </div>
+      )}
+    </DashboardDrawer>
   );
 }

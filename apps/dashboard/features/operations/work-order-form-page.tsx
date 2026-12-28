@@ -8,57 +8,51 @@ import {
   DashboardFormGrid,
   DashboardSelectField,
   DashboardTextField,
-  DashboardToolbarButton,
   cn,
   type DashboardBadgeVariant,
-  type DashboardSelectOption,
 } from "@dark-horse-safety/ui";
 import { CrmFormPageShell } from "@/features/crm/crm-form-page-shell";
 import { ApiError } from "@dark-horse-safety/api-client";
-import { crmApi, type CrmWorkOrderFormOptions } from "@/lib/crm-api";
+import {
+  crmApi,
+  type CrmWorkOrderFormOptions,
+  type CrmWorkOrderPickerOption,
+} from "@/lib/crm-api";
 import { operationsApi } from "@/lib/operations-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { useDebouncedValue } from "@/lib/use-url-search";
+import { addDaysYmd, formatYardDate } from "@/lib/yard-time";
+import { useSession } from "@/features/app-shell/session-context";
 
-function defaultDateTime(daysFromNow: number, hour: number, minute = 0) {
-  const d = new Date();
-  d.setDate(d.getDate() + daysFromNow);
-  d.setHours(hour, minute, 0, 0);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+type PickerKind = "customer" | "location" | "quote" | "technician";
+
+// The recurring-series API takes these frequencies.
+const FREQUENCIES = [
+  { value: "MONTHLY", label: "EVERY 1 MONTH" },
+  { value: "FORTNIGHTLY", label: "EVERY 2 WEEKS" },
+  { value: "WEEKLY", label: "EVERY 1 WEEK" },
+] as const;
+type Frequency = (typeof FREQUENCIES)[number]["value"];
+
+/** The job start / end inputs are yard (Texas) wall-clock times: "SEP 25, 2026 06:00 CT". */
+function formatRunLabel(local: string) {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(local)) return "—";
+  return `${formatYardDate(local.slice(0, 10)).toUpperCase()} ${local.slice(11, 16)} CT`;
 }
 
-function formatRunLabel(isoLocal: string) {
-  if (!isoLocal) return "—";
-  const d = new Date(isoLocal);
-  if (Number.isNaN(d.getTime())) return isoLocal;
-  return (
-    d
-      .toLocaleString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false,
-      })
-      .replace(",", "")
-      .toUpperCase() + " CT"
-  );
-}
-
-function nextMonthlyLabels(startIso: string, count: number) {
-  if (!startIso) return [] as string[];
-  const base = new Date(startIso);
-  if (Number.isNaN(base.getTime())) return [];
+/** The next `count` run days after `startYmd` for a frequency, "YYYY-MM-DD". */
+function nextRunDays(startYmd: string, frequency: Frequency, count: number) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startYmd)) return [] as string[];
   const out: string[] = [];
   for (let i = 1; i <= count; i++) {
-    const d = new Date(base);
-    d.setMonth(d.getMonth() + i);
-    out.push(
-      d
-        .toLocaleDateString("en-US", { month: "short", day: "numeric" })
-        .toUpperCase(),
-    );
+    if (frequency === "WEEKLY") out.push(addDaysYmd(startYmd, 7 * i));
+    else if (frequency === "FORTNIGHTLY") out.push(addDaysYmd(startYmd, 14 * i));
+    else {
+      const [y, m, d] = startYmd.split("-").map(Number);
+      // Same day next month, or the month's last day (Jan 31 -> Feb 28).
+      const last = new Date(Date.UTC(y!, m! - 1 + i + 1, 0)).getUTCDate();
+      out.push(new Date(Date.UTC(y!, m! - 1 + i, Math.min(d!, last))).toISOString().slice(0, 10));
+    }
   }
   return out;
 }
@@ -70,57 +64,101 @@ function assetTone(tone?: string): DashboardBadgeVariant {
   return "operations";
 }
 
+/** Server-searched options for one picker (no capped first page); the chosen value stays listed. */
+function usePickerSearch(kind: PickerKind, query: string, customerId?: string, enabled = true) {
+  const q = useDebouncedValue(query.trim());
+  const [options, setOptions] = React.useState<CrmWorkOrderPickerOption[]>([]);
+  const [loadedFor, setLoadedFor] = React.useState<string | null>(null);
+  const key = `${kind}|${q}|${customerId ?? ""}`;
+  React.useEffect(() => {
+    if (!enabled) return;
+    let alive = true;
+    crmApi
+      .workOrderFormSearch({ kind, q: q || undefined, customerId: customerId || undefined })
+      .then((res) => {
+        if (!alive) return;
+        setOptions(res.data ?? []);
+        setLoadedFor(key);
+      })
+      .catch((err) => alive && toastApiError(err));
+    return () => {
+      alive = false;
+    };
+  }, [kind, q, customerId, enabled, key]);
+  return { options, loading: enabled && loadedFor !== key };
+}
+
+function withChosen(options: CrmWorkOrderPickerOption[], chosen: CrmWorkOrderPickerOption | null) {
+  return chosen && !options.some((o) => o.value === chosen.value) ? [chosen, ...options] : options;
+}
+
 export function WorkOrderFormPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { user } = useSession();
+  // Creating work orders is for admins and supervisors (the API refuses others).
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const customerIdParam = searchParams.get("customerId") ?? "";
   const quoteIdParam = searchParams.get("quoteId") ?? "";
+  const locationIdParam = searchParams.get("locationId") ?? "";
 
-  const [options, setOptions] = React.useState<CrmWorkOrderFormOptions | null>(
-    null,
-  );
-  const [customer, setCustomer] = React.useState(customerIdParam);
-  const [locationId, setLocationId] = React.useState("");
+  const [options, setOptions] = React.useState<CrmWorkOrderFormOptions | null>(null);
+  const [customer, setCustomer] = React.useState<CrmWorkOrderPickerOption | null>(null);
+  const [customerQ, setCustomerQ] = React.useState("");
+  const [location, setLocation] = React.useState<CrmWorkOrderPickerOption | null>(null);
+  const [locationQ, setLocationQ] = React.useState("");
+  const [quote, setQuote] = React.useState<CrmWorkOrderPickerOption | null>(null);
+  const [techs, setTechs] = React.useState<CrmWorkOrderPickerOption[]>([]);
+  const [techQ, setTechQ] = React.useState("");
   const [poAfe, setPoAfe] = React.useState("");
   const [countyState, setCountyState] = React.useState("");
   const [contact, setContact] = React.useState("");
   const [pricingRule, setPricingRule] = React.useState("");
   const [jobType, setJobType] = React.useState("");
   const [subcategory, setSubcategory] = React.useState("");
-  const [jobStart, setJobStart] = React.useState(() => defaultDateTime(0, 6));
-  const [estimatedEnd, setEstimatedEnd] = React.useState(() =>
-    defaultDateTime(1, 18),
-  );
-  const [quoteId, setQuoteId] = React.useState(quoteIdParam);
+  const [jobStart, setJobStart] = React.useState("");
+  const [estimatedEnd, setEstimatedEnd] = React.useState("");
   const [truck, setTruck] = React.useState("");
   const [assetPackage, setAssetPackage] = React.useState("");
-  const [techIds, setTechIds] = React.useState<string[]>([]);
-  const [forms, setForms] = React.useState<Record<string, boolean>>({
-    jsa: true,
-    ptw: true,
-    aqt: true,
-  });
+  const [forms, setForms] = React.useState<Record<string, boolean>>({});
   const [scope, setScope] = React.useState("");
-  const [recurring, setRecurring] = React.useState(true);
-  const [repeatRule, setRepeatRule] = React.useState("EVERY 1 MONTH");
+  const [recurring, setRecurring] = React.useState(false);
+  const [frequency, setFrequency] = React.useState<Frequency>("MONTHLY");
   const [endsAfter, setEndsAfter] = React.useState("12");
   const [submitting, setSubmitting] = React.useState(false);
 
+  const customerSearch = usePickerSearch("customer", customerQ);
+  const locationSearch = usePickerSearch("location", locationQ, customer?.value);
+  const quoteSearch = usePickerSearch("quote", "", customer?.value, Boolean(customer));
+  const techSearch = usePickerSearch("technician", techQ);
+
   React.useEffect(() => {
     let cancelled = false;
+    crmApi
+      .workOrderFormOptions()
+      .then((res) => !cancelled && setOptions(res.data))
+      .catch(toastApiError);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Links from a customer, location or quote page pre-select that record (and a location's customer).
+  React.useEffect(() => {
+    let cancelled = false;
+    const one = async (kind: PickerKind, id: string) =>
+      id ? ((await crmApi.workOrderFormSearch({ kind, id })).data?.[0] ?? null) : null;
     void (async () => {
       try {
-        const res = await crmApi.workOrderFormOptions();
+        const [loc, q] = await Promise.all([one("location", locationIdParam), one("quote", quoteIdParam)]);
+        const cust = await one("customer", customerIdParam || loc?.customerId || q?.customerId || "");
         if (cancelled) return;
-        setOptions(res.data);
-        if (!customerIdParam && res.data.customers[0]) {
-          setCustomer((prev) => prev || res.data.customers[0]!.value);
+        if (cust) setCustomer(cust);
+        if (loc && (!cust || loc.customerId === cust.value)) {
+          setLocation(loc);
+          if (loc.meta) setCountyState(loc.meta.toUpperCase());
         }
-        const defaultTruck = res.data.trucks.find((t) => t.value)?.value || "";
-        setTruck((prev) => prev || defaultTruck);
-        // Pre-select first two techs like Figma
-        const seedTechs = res.data.technicians.slice(0, 2).map((t) => t.value);
-        setTechIds((prev) => (prev.length ? prev : seedTechs));
+        if (q) setQuote(q);
       } catch (err) {
         toastApiError(err);
       }
@@ -128,153 +166,141 @@ export function WorkOrderFormPage() {
     return () => {
       cancelled = true;
     };
-  }, [customerIdParam]);
+  }, [customerIdParam, locationIdParam, quoteIdParam]);
 
-  const locationOptions: DashboardSelectOption[] = React.useMemo(() => {
-    const locs = (options?.locations ?? []).filter(
-      (l) => !customer || l.customerId === customer,
-    );
-    return [
-      { value: "", label: "SELECT LOCATION…" },
-      ...locs.map((l) => ({
-        value: l.value,
-        label: l.meta ? `${l.label} · ${l.meta}` : l.label,
-      })),
-    ];
-  }, [options, customer]);
-
-  const quoteOptions: DashboardSelectOption[] = React.useMemo(() => {
-    const qs = (options?.quotes ?? []).filter(
-      (q) => !customer || q.customerId === customer,
-    );
-    return [
-      { value: "", label: "SELECT APPROVED QUOTE…" },
-      ...qs.map((q) => ({
-        value: q.value,
-        label: `${q.label} · ${q.status}`,
-      })),
-    ];
-  }, [options, customer]);
-
-  const assetRows = React.useMemo(() => {
-    const all = options?.assetItems ?? [];
-    return all.filter((a) => a.packageId === assetPackage);
-  }, [options, assetPackage]);
-
-  const selectedTechs = React.useMemo(
-    () =>
-      (options?.technicians ?? []).filter((t) => techIds.includes(t.value)),
-    [options, techIds],
+  const assetRows = React.useMemo(
+    () => (options?.assetItems ?? []).filter((a) => a.packageId === assetPackage),
+    [options, assetPackage],
   );
 
-  const nextRuns = React.useMemo(
-    () => nextMonthlyLabels(jobStart, 11),
-    [jobStart],
-  );
+  const startDay = jobStart.slice(0, 10);
+  const nextRuns = React.useMemo(() => nextRunDays(startDay, frequency, Math.max(0, Number(endsAfter) - 1)), [startDay, frequency, endsAfter]);
 
-  function toggleTech(id: string) {
-    setTechIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+  function toggleTech(option: CrmWorkOrderPickerOption) {
+    setTechs((prev) =>
+      prev.some((t) => t.value === option.value) ? prev.filter((t) => t.value !== option.value) : [...prev, option],
     );
-  }
-
-  function addNextTech() {
-    const next = options?.technicians.find((t) => !techIds.includes(t.value));
-    if (next) toggleTech(next.value);
   }
 
   async function handleSave() {
+    if (!canManage) {
+      toastApiError(new Error("Only admins and supervisors can create work orders"));
+      return;
+    }
     if (!customer) {
       toastApiError(new Error("Customer is required"));
       return;
     }
+    if (estimatedEnd && jobStart && estimatedEnd < jobStart) {
+      toastApiError(new Error("The estimated end is before the job start"));
+      return;
+    }
+    if (techs.length && !jobStart) {
+      toastApiError(new Error("Pick the job start to put technicians on the dispatch board"));
+      return;
+    }
+    if (recurring && (!jobType || !startDay)) {
+      toastApiError(new Error("A recurring series needs a job type and a job start"));
+      return;
+    }
     setSubmitting(true);
     try {
-      const serviceDate = jobStart ? jobStart.slice(0, 10) : undefined;
+      const serviceDate = startDay || undefined;
       const formLabels = (options?.requiredForms ?? [])
         .filter((f) => forms[f.id] ?? f.defaultChecked)
         .map((f) => f.label)
         .join(", ");
+      // Fields with no column of their own are kept as text on the work order.
       const notesParts = [
-        poAfe ? `PO/AFE: ${poAfe}` : null,
         countyState ? `County/State: ${countyState}` : null,
         contact ? `Contact: ${contact}` : null,
         pricingRule ? `Pricing: ${pricingRule}` : null,
-        subcategory ? `Subcategory: ${subcategory}` : null,
-        truck ? `Truck: ${truck}` : null,
         assetPackage ? `Asset package: ${assetPackage}` : null,
-        selectedTechs.length
-          ? `Technicians: ${selectedTechs.map((t) => t.label).join(", ")}`
-          : null,
         formLabels ? `Required forms: ${formLabels}` : null,
-        recurring
-          ? `Recurring: ${repeatRule}; ends after ${endsAfter} work orders`
-          : null,
         scope || null,
       ].filter(Boolean);
+      const crew = {
+        poNumber: poAfe.trim() || undefined,
+        technicianIds: techs.length ? techs.map((t) => t.value) : undefined,
+        truck: truck || undefined,
+      };
 
       let woId: string | undefined;
-
-      if (quoteId && jobType && locationId && serviceDate) {
+      if (quote && jobType && location && serviceDate) {
         try {
-          const converted = await crmApi.convertQuoteToWorkOrder(quoteId, {
+          const converted = await crmApi.convertQuoteToWorkOrder(quote.value, {
             jobType,
-            locationId,
+            locationId: location.value,
             serviceDate,
           });
           woId = converted.data?.id;
+          // The convert call takes only the job basics; the rest goes on right after.
+          if (woId && (crew.poNumber || crew.technicianIds || crew.truck || notesParts.length)) {
+            await crmApi.updateWorkOrder(woId, { ...crew, ...(notesParts.length ? { notes: notesParts.join("\n") } : {}) });
+          }
         } catch (err) {
           if (err instanceof ApiError && err.code === "CONVERT_BLOCKED") {
             toastApiError(err);
             return;
           }
+          if (woId) throw err;
         }
       }
 
       if (!woId) {
         const created = await crmApi.createWorkOrder({
-          customerId: customer,
-          locationId: locationId || undefined,
+          customerId: customer.value,
+          locationId: location?.value,
           category: jobType || undefined,
-          title: subcategory || jobType || undefined,
+          title: subcategory || undefined,
           serviceDate,
+          serviceEndDate: estimatedEnd ? estimatedEnd.slice(0, 10) : undefined,
           status: "OPEN",
           scheduledStart: jobStart || undefined,
           scheduledEnd: estimatedEnd || undefined,
           notes: notesParts.join("\n") || undefined,
-          quoteId: quoteId || undefined,
+          quoteId: quote?.value,
+          ...crew,
         });
         woId = created.data?.id;
       }
 
-      if (recurring && customer && jobType) {
+      let seriesMade = false;
+      if (recurring && woId && serviceDate) {
         try {
           await operationsApi.createRecurringSeries({
-            customerId: customer,
+            customerId: customer.value,
             jobType,
-            frequency: "MONTHLY",
+            frequency,
             nextOccurrence: serviceDate,
-            generatedCount: 1,
-            remainingCount: Math.max(0, Number(endsAfter) - 1) || 11,
-            notes: `From create WO · ${repeatRule}`,
+            firstWorkOrderId: woId,
+            endsAfterOccurrences: Number(endsAfter),
           });
-        } catch {
-          // WO still created; series is best-effort
+          seriesMade = true;
+        } catch (err) {
+          // The work order exists; say plainly that the series does not.
+          toastApiError(err);
         }
       }
 
       toastSuccess(
-        recurring ? "Work order + recurring series created" : "Work order created",
+        recurring
+          ? seriesMade
+            ? "Work order and recurring series created"
+            : "Work order created · recurring series NOT created"
+          : "Work order created",
       );
-      router.push(
-        woId ? `/operations/work-orders/${woId}` : "/operations/work-orders",
-      );
+      router.push(woId ? `/operations/work-orders/${woId}` : "/operations/work-orders");
     } catch (err) {
       toastApiError(err);
     } finally {
       setSubmitting(false);
     }
   }
+
+  const customerOptions = withChosen(customerSearch.options, customer);
+  const locationOptions = withChosen(locationSearch.options, location);
+  const quoteOptions = withChosen(quoteSearch.options, quote);
 
   return (
     <CrmFormPageShell
@@ -287,47 +313,66 @@ export function WorkOrderFormPage() {
           title: "Customer & Job",
           content: (
             <DashboardFormGrid className="gap-x-4 gap-y-5">
+              {!canManage ? (
+                <p className="font-sans text-[12px] uppercase text-[#E86A6A] md:col-span-2">
+                  Only admins and supervisors can create work orders.
+                </p>
+              ) : null}
+              <DashboardTextField
+                label="Find Customer"
+                value={customerQ}
+                onChange={(e) => setCustomerQ(e.target.value)}
+                placeholder="Customer name or code"
+              />
               <DashboardSelectField
                 label="Customer"
-                value={customer}
+                value={customer?.value ?? ""}
                 onChange={(e) => {
-                  setCustomer(e.target.value);
-                  setLocationId("");
-                  setQuoteId("");
+                  setCustomer(customerOptions.find((c) => c.value === e.target.value) ?? null);
+                  setLocation(null);
+                  setQuote(null);
                 }}
-                options={[
-                  { value: "", label: "SELECT CUSTOMER…" },
-                  ...(options?.customers ?? []),
-                ]}
+                options={customerOptions.map((c) => ({ value: c.value, label: c.label }))}
+                placeholder="Select customer…"
+                loading={customerSearch.loading}
+                emptyMessage="No customer matches"
+              />
+              <DashboardTextField
+                label="Find Location / Well"
+                value={locationQ}
+                onChange={(e) => setLocationQ(e.target.value)}
+                placeholder="Site name, county or city"
+              />
+              <DashboardSelectField
+                label="Location / Well"
+                value={location?.value ?? ""}
+                onChange={(e) => {
+                  const loc = locationOptions.find((l) => l.value === e.target.value) ?? null;
+                  setLocation(loc);
+                  if (loc?.meta) setCountyState(loc.meta.toUpperCase());
+                }}
+                options={locationOptions.map((l) => ({ value: l.value, label: l.meta ? `${l.label} · ${l.meta}` : l.label }))}
+                placeholder={customer ? "Select location…" : "Select location (any customer)…"}
+                loading={locationSearch.loading}
+                emptyMessage="No location matches"
               />
               <DashboardTextField
                 label="PO / AFE Number"
                 value={poAfe}
                 onChange={(e) => setPoAfe(e.target.value)}
-                placeholder="E.G. AFE-2026-11B"
-              />
-              <DashboardSelectField
-                label="Location / Well"
-                value={locationId}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setLocationId(v);
-                  const loc = options?.locations.find((l) => l.value === v);
-                  if (loc?.meta) setCountyState(loc.meta.toUpperCase());
-                }}
-                options={locationOptions}
+                placeholder="Customer PO, AFE or cost code"
               />
               <DashboardTextField
                 label="County / State"
                 value={countyState}
                 onChange={(e) => setCountyState(e.target.value)}
-                placeholder="REEVES COUNTY, TX"
+                placeholder="County, state"
               />
               <DashboardTextField
                 label="Contact"
                 value={contact}
                 onChange={(e) => setContact(e.target.value)}
-                placeholder="MIKE TREVINO - (432) 555-0148"
+                placeholder="Name and phone"
               />
               <DashboardSelectField
                 label="Pricing Rule"
@@ -335,9 +380,7 @@ export function WorkOrderFormPage() {
                 onChange={(e) => setPricingRule(e.target.value)}
                 options={[
                   { value: "", label: "—" },
-                  ...(options?.pricingRules ?? []).filter(
-                    (p) => !p.customerId || p.customerId === customer,
-                  ),
+                  ...(options?.pricingRules ?? []).filter((p) => !p.customerId || p.customerId === customer?.value),
                 ]}
               />
               <DashboardSelectField
@@ -355,31 +398,28 @@ export function WorkOrderFormPage() {
                 />
               ) : null}
               <DashboardTextField
-                label="Job Start"
+                label="Job Start (CT)"
                 type="datetime-local"
                 value={jobStart}
                 onChange={(e) => setJobStart(e.target.value)}
               />
               <DashboardTextField
-                label="Estimated End"
+                label="Estimated End (CT)"
                 type="datetime-local"
                 value={estimatedEnd}
                 onChange={(e) => setEstimatedEnd(e.target.value)}
               />
               <DashboardSelectField
                 label="Source Quote"
-                value={quoteId}
-                onChange={(e) => setQuoteId(e.target.value)}
-                options={quoteOptions}
+                value={quote?.value ?? ""}
+                onChange={(e) => setQuote(quoteOptions.find((q) => q.value === e.target.value) ?? null)}
+                options={[
+                  { value: "", label: customer ? "No quote" : "Select a customer first" },
+                  ...quoteOptions.map((q) => ({ value: q.value, label: `${q.label} · ${q.status ?? ""}` })),
+                ]}
+                loading={quoteSearch.loading}
               />
-              <DashboardTextField
-                label="Quote Status"
-                value={
-                  options?.quotes.find((q) => q.value === quoteId)?.status ??
-                  "SELECT A QUOTE TO LINK"
-                }
-                readOnly
-              />
+              <DashboardTextField label="Quote Status" value={quote?.status ?? "—"} readOnly />
             </DashboardFormGrid>
           ),
         },
@@ -389,13 +429,12 @@ export function WorkOrderFormPage() {
             <div className="space-y-4">
               <div className="flex items-center justify-end">
                 <label className="flex items-center gap-3">
-                  <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
-                    Monthly
-                  </span>
+                  <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">Repeat</span>
                   <button
                     type="button"
                     role="switch"
                     aria-checked={recurring}
+                    aria-label="Repeat this work order"
                     onClick={() => setRecurring((v) => !v)}
                     className={cn(
                       "relative h-6 w-11 rounded-full transition-colors",
@@ -417,19 +456,11 @@ export function WorkOrderFormPage() {
                   <DashboardFormGrid className="gap-x-4 gap-y-5">
                     <DashboardSelectField
                       label="Repeat"
-                      value={repeatRule}
-                      onChange={(e) => setRepeatRule(e.target.value)}
-                      options={[
-                        { value: "EVERY 1 MONTH", label: "EVERY 1 MONTH" },
-                        { value: "EVERY 2 WEEKS", label: "EVERY 2 WEEKS" },
-                        { value: "EVERY 1 WEEK", label: "EVERY 1 WEEK" },
-                      ]}
+                      value={frequency}
+                      onChange={(e) => setFrequency(e.target.value as Frequency)}
+                      options={FREQUENCIES.map((f) => ({ value: f.value, label: f.label }))}
                     />
-                    <DashboardTextField
-                      label="First Run"
-                      value={formatRunLabel(jobStart)}
-                      readOnly
-                    />
+                    <DashboardTextField label="First Run" value={formatRunLabel(jobStart)} readOnly />
                     <DashboardSelectField
                       label="End"
                       value={endsAfter}
@@ -443,24 +474,24 @@ export function WorkOrderFormPage() {
                   </DashboardFormGrid>
 
                   <div>
-                    <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
-                      Next Runs
-                    </p>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {nextRuns.slice(0, 3).map((label) => (
-                        <span
-                          key={label}
-                          className="rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2.5 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]"
-                        >
-                          {label}
-                        </span>
-                      ))}
-                      {nextRuns.length > 3 ? (
-                        <span className="font-sans text-[12px] uppercase text-[#71717B]">
-                          + {nextRuns.length - 3} MORE
-                        </span>
-                      ) : null}
-                    </div>
+                    <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">Next Runs</p>
+                    {nextRuns.length ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {nextRuns.slice(0, 3).map((ymd) => (
+                          <span
+                            key={ymd}
+                            className="rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2.5 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]"
+                          >
+                            {formatYardDate(ymd)}
+                          </span>
+                        ))}
+                        {nextRuns.length > 3 ? (
+                          <span className="font-sans text-[12px] uppercase text-[#71717B]">+ {nextRuns.length - 3} more</span>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <p className="font-sans text-[12px] uppercase text-[#71717B]">Pick the job start to see the runs.</p>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap gap-4 pt-1">
@@ -470,19 +501,11 @@ export function WorkOrderFormPage() {
                     >
                       Open Series List
                     </Link>
-                    <button
-                      type="button"
-                      className="font-sans text-[12px] uppercase text-[#71717B] hover:text-[#71717B]"
-                      onClick={() => setRecurring(false)}
-                    >
-                      Cancel Recurrence
-                    </button>
                   </div>
                 </>
               ) : (
                 <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                  Turn on Monthly to generate a recurring series with this work
-                  order.
+                  Turn on Repeat to make a recurring series that starts with this work order.
                 </p>
               )}
             </div>
@@ -516,9 +539,7 @@ export function WorkOrderFormPage() {
                     key={a.name}
                     className="flex items-center justify-between gap-2 border-b-[0.5px] border-[#27272A] py-2 last:border-0"
                   >
-                    <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
-                      {a.name}
-                    </span>
+                    <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{a.name}</span>
                     <DashboardBadge variant={assetTone(a.tone)} pill>
                       {a.status}
                     </DashboardBadge>
@@ -534,10 +555,13 @@ export function WorkOrderFormPage() {
             <div className="space-y-5">
               <div>
                 <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
-                  Assign Technicians
+                  Assign Technicians · added to the dispatch board to dispatch
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
-                  {selectedTechs.map((t) => (
+                  {techs.length === 0 ? (
+                    <span className="font-sans text-[12px] uppercase text-[#71717B]">None chosen</span>
+                  ) : null}
+                  {techs.map((t) => (
                     <span
                       key={t.value}
                       className="inline-flex items-center gap-1.5 rounded-full border-[0.5px] border-[#27272A] bg-[#18181B] px-2.5 py-1 font-sans text-[12px] uppercase text-[#E4E4E7]"
@@ -547,62 +571,41 @@ export function WorkOrderFormPage() {
                         type="button"
                         aria-label={`Remove ${t.label}`}
                         className="text-[#71717B] hover:text-[#E4E4E7]"
-                        onClick={() => toggleTech(t.value)}
+                        onClick={() => toggleTech(t)}
                       >
                         ×
                       </button>
                     </span>
                   ))}
-                  <DashboardToolbarButton onClick={addNextTech}>
-                    + Add
-                  </DashboardToolbarButton>
+                </div>
+                <div className="mt-3 grid gap-3 md:grid-cols-2">
+                  <DashboardTextField
+                    label="Find Technician"
+                    value={techQ}
+                    onChange={(e) => setTechQ(e.target.value)}
+                    placeholder="First or last name"
+                  />
+                  <DashboardSelectField
+                    label="Add Technician"
+                    value=""
+                    onChange={(e) => {
+                      const t = techSearch.options.find((o) => o.value === e.target.value);
+                      if (t && !techs.some((x) => x.value === t.value)) toggleTech(t);
+                    }}
+                    options={techSearch.options
+                      .filter((o) => !techs.some((t) => t.value === o.value))
+                      .map((o) => ({ value: o.value, label: o.role ? `${o.label} · ${o.role}` : o.label }))}
+                    placeholder="Select technician…"
+                    loading={techSearch.loading}
+                    emptyMessage="No technician matches"
+                  />
                 </div>
               </div>
 
-              {selectedTechs.length > 0 ? (
-                <div className="rounded-lg border-[0.5px] border-[#18181B] bg-[#161616] p-3">
-                  <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
-                    Eligibility Check
-                  </p>
-                  <div className="space-y-2">
-                    {selectedTechs.map((t) => (
-                      <div
-                        key={t.value}
-                        className="flex items-center justify-between gap-2"
-                      >
-                        <div className="flex items-center gap-2">
-                          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#18181B] font-sans text-[12px] text-[#E4E4E7]">
-                            {t.label.slice(0, 1)}
-                          </span>
-                          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
-                            {t.label}
-                          </span>
-                        </div>
-                        {t.eligible != null ? (
-                          <DashboardBadge
-                            variant={t.eligible === false ? "error" : "success"}
-                            pill
-                          >
-                            {t.eligibilityLabel ??
-                              (t.eligible === false
-                                ? "MISSING TRAINING"
-                                : "ELIGIBLE")}
-                          </DashboardBadge>
-                        ) : null}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-
               <div>
                 <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                    Required Forms
-                  </p>
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                    From Required Form Rules - Customer + Job Type
-                  </p>
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">Required Forms</p>
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">Noted on the work order</p>
                 </div>
                 <ul className="space-y-2">
                   {(options?.requiredForms ?? []).map((f) => (
@@ -615,42 +618,23 @@ export function WorkOrderFormPage() {
                           type="checkbox"
                           className="h-4 w-4 accent-[#E4E4E7]"
                           checked={forms[f.id] ?? f.defaultChecked}
-                          onChange={(e) =>
-                            setForms((prev) => ({
-                              ...prev,
-                              [f.id]: e.target.checked,
-                            }))
-                          }
+                          onChange={(e) => setForms((prev) => ({ ...prev, [f.id]: e.target.checked }))}
                         />
-                        <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
-                          {f.label}
-                        </span>
+                        <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{f.label}</span>
                       </label>
-                      <span className="font-sans text-[12px] uppercase text-[#71717B]">
-                        {f.gate}
-                      </span>
+                      <span className="font-sans text-[12px] uppercase text-[#71717B]">{f.gate}</span>
                     </li>
                   ))}
-                  <li className="flex items-center justify-between gap-2 rounded-lg border-[0.5px] border-dashed border-[#27272A] px-3 py-2.5">
-                    <span className="font-sans text-[13px] uppercase text-[#71717B]">
-                      Add Another Form…
-                    </span>
-                    <span className="font-sans text-[12px] uppercase text-[#71717B]">
-                      Optional
-                    </span>
-                  </li>
                 </ul>
               </div>
 
               <div>
-                <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
-                  Job Details / Scope
-                </p>
+                <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">Job Details / Scope</p>
                 <textarea
                   className="min-h-[110px] w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#71717B]"
                   value={scope}
                   onChange={(e) => setScope(e.target.value)}
-                  placeholder="DESCRIBE THE STANDBY SCOPE, HAZARDS, CLIENT PTW REQUIREMENTS...."
+                  placeholder="DESCRIBE THE SCOPE, HAZARDS, CLIENT PTW REQUIREMENTS…"
                 />
               </div>
             </div>

@@ -22,13 +22,13 @@ import {
 } from "@/lib/operations-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import {
-  useSetHeaderActions,
-} from "@/features/app-shell/header-actions-context";
-import {
   OpsLoadFailedState,
   OpsLoadingListState,
 } from "@/features/operations/operations-states";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
+import { fetchAllPages } from "@/lib/crm-api";
+import { downloadCsv } from "@/features/fleet/fleet-ui";
+import { formatYardDate } from "@/lib/yard-time";
 
 const EMPTY_KPI: SalesTicketQueueKpi = {
   waitingReview: 0,
@@ -42,6 +42,7 @@ const EMPTY_KPI: SalesTicketQueueKpi = {
   billableHours: 0,
   underbilledHours: 0,
   matched: 0,
+  reconcilable: 0,
   matchedPct: 0,
   needsReview: 0,
   needsReviewMeta: "",
@@ -69,6 +70,8 @@ function approvalTone(v?: string | null) {
 
 function netsuiteTone(v?: string | null) {
   const s = (v ?? "").toUpperCase();
+  // Not sent and pre-platform (invoiced outside the platform) are neutral, not "sent".
+  if (!s || s.includes("NOT") || s.includes("PRE")) return "bg-[#18181B] text-[#A1A1AA]";
   if (s.includes("SENT")) return "bg-[#1C3A2A] text-[#5ECF8E]";
   if (s.includes("READY")) return "bg-[#2A3218] text-[#A8C45C]";
   if (s.includes("CORRECTED")) return "bg-[#3A1C1C] text-[#E86A6A]";
@@ -84,46 +87,37 @@ const STATUS_LABELS: Record<string, string> = {
   CANCELLED: "Cancelled",
 };
 
+const SORT_LABELS: Record<string, string> = { date: "Date", amount: "Amount", code: "Code" };
+
+const LIST_DEFAULTS = { status: "", sort: "date", page: "1", pageSize: "25" };
+
+/** "2026-09-19" → "Sep 19, 2026"; other stored labels as they are. */
+const jobDate = (v?: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? formatYardDate(v) : v || "—");
+
+const hours1 = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
 export function SalesTicketsPage() {
   const router = useRouter();
+  useRememberListUrl();
   const [q, setQ] = useUrlSearch();
-  const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(25);
-  const [sort, setSort] = React.useState("date");
-  const [status, setStatus] = React.useState("");
+  // One request per pause in typing, not per key.
+  const search = useDebouncedValue(q.trim());
+  const [params, setParams] = useUrlParams(LIST_DEFAULTS);
+  const status = STATUS_LABELS[params.status] ? params.status : "";
+  const sort = SORT_LABELS[params.sort] ? params.sort : "date";
+  const page = Math.max(1, Number(params.page) || 1);
+  const pageSize = Number(params.pageSize) || 25;
   const [filterOpen, setFilterOpen] = React.useState(false);
   const filterRef = React.useRef<HTMLButtonElement>(null);
   const [rows, setRows] = React.useState<SalesTicket[]>([]);
   const [total, setTotal] = React.useState(0);
   const [loading, setLoading] = React.useState(true);
+  const [loaded, setLoaded] = React.useState(false);
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [reloadKey, setReloadKey] = React.useState(0);
-  const [kpi, setKpi] = React.useState<SalesTicketQueueKpi>(EMPTY_KPI);
-  const [creating, setCreating] = React.useState(false);
-
-  useSetHeaderActions(
-    <DashboardToolbarButton
-      variant="primary"
-      disabled={creating}
-      onClick={() => {
-        void (async () => {
-          setCreating(true);
-          try {
-            const res = await operationsApi.createSalesTicketFromWorkOrder();
-            toastSuccess(`Created ${res.data.code}`);
-            router.push(`/operations/sales-tickets/${res.data.id}`);
-          } catch (err) {
-            toastApiError(err);
-          } finally {
-            setCreating(false);
-          }
-        })();
-      }}
-    >
-      + Create From Work Order
-    </DashboardToolbarButton>,
-    [creating, router],
-  );
+  const [kpi, setKpi] = React.useState<SalesTicketQueueKpi | null>(null);
+  const [exporting, setExporting] = React.useState(false);
+  const hasKpi = kpi != null;
 
   const refresh = React.useCallback(() => setReloadKey((k) => k + 1), []);
 
@@ -134,21 +128,22 @@ export function SalesTicketsPage() {
     void (async () => {
       try {
         const listRes = await operationsApi.listSalesTickets({
-          q: q || undefined,
+          q: search || undefined,
           page,
           pageSize,
           sort,
           status: status || undefined,
+          // The KPIs cover every ticket whatever the filters: ask for them once.
+          kpi: hasKpi ? "0" : undefined,
         });
         if (cancelled) return;
         setRows(listRes.data.items);
         setTotal(listRes.data.total);
-        setKpi(listRes.kpi);
+        if (listRes.kpi) setKpi(listRes.kpi);
+        setLoaded(true);
       } catch (err) {
         if (!cancelled) {
           setLoadError("Couldn't load sales tickets.");
-          setRows([]);
-          setTotal(0);
           toastApiError(err);
         }
       } finally {
@@ -158,14 +153,48 @@ export function SalesTicketsPage() {
     return () => {
       cancelled = true;
     };
-  }, [q, page, pageSize, sort, status, reloadKey]);
+    // hasKpi only decides whether to ask for the KPIs; it must not refetch by itself
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search, page, pageSize, sort, status, reloadKey]);
+
+  async function exportCsv() {
+    setExporting(true);
+    try {
+      const all = await fetchAllPages((p, size) =>
+        operationsApi.listSalesTickets({ q: search || undefined, status: status || undefined, sort, page: p, pageSize: size, kpi: "0" }),
+      );
+      downloadCsv(
+        "sales-tickets.csv",
+        ["Ticket", "Work Order", "Customer", "Location", "Technician", "Job Date", "Worked Hrs", "Billed Hrs", "Reconciliation", "Amount", "Status", "NetSuite"],
+        all.map((r) => [
+          r.code,
+          r.workOrderCode,
+          r.customerName,
+          r.locationLabel,
+          [r.techName, r.techExtraCount ? `+${r.techExtraCount}` : ""].filter(Boolean).join(" "),
+          r.jobDateLabel,
+          r.hours,
+          r.billedHours,
+          r.reconciliationLabel,
+          r.amount,
+          r.approvalLabel,
+          r.netsuiteLabel,
+        ]),
+      );
+      toastSuccess(`Exported ${all.length} tickets`);
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setExporting(false);
+    }
+  }
 
   const columns = React.useMemo<DashboardDataTableColumn<SalesTicket>[]>(
     () => [
       {
         id: "wo",
-        header: "WO Number",
-        className: "min-w-[110px] max-w-[130px]",
+        header: "Ticket / WO",
+        className: "min-w-[120px]",
         cell: (row) => (
           <div className="space-y-0.5">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -201,7 +230,8 @@ export function SalesTicketsPage() {
       {
         id: "cust",
         header: "Customer / Location",
-        className: "min-w-[110px] max-w-[130px]",
+        className: "min-w-[180px]",
+        wrap: true,
         cell: (row) => (
           <div className="flex flex-col">
             <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.customerName ?? "—"}</span>
@@ -212,7 +242,7 @@ export function SalesTicketsPage() {
       {
         id: "tech",
         header: "Assigned Tech",
-        className: "min-w-[90px] max-w-[110px]",
+        className: "min-w-[130px]",
         cell: (row) => (
           <div>
             <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
@@ -221,19 +251,19 @@ export function SalesTicketsPage() {
                 <span className="text-[#71717B]"> +{row.techExtraCount}</span>
               ) : null}
             </p>
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
-              {row.techStatus ?? "—"}
-            </p>
+            {row.techStatus ? (
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.techStatus}</p>
+            ) : null}
           </div>
         ),
       },
       {
         id: "date",
         header: "Job Date",
-        className: "min-w-[90px]",
+        className: "min-w-[110px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
-            {row.jobDateLabel ?? "—"}
+            {jobDate(row.jobDateLabel)}
           </span>
         ),
       },
@@ -249,8 +279,8 @@ export function SalesTicketsPage() {
       },
       {
         id: "billed",
-        header: "Billed / D Hrs",
-        className: "min-w-[80px] max-w-[100px]",
+        header: "Billed / Δ Hrs",
+        className: "min-w-[100px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.billedDeltaLabel ?? "—"}
@@ -260,7 +290,7 @@ export function SalesTicketsPage() {
       {
         id: "recon",
         header: "Reconciliation",
-        className: "min-w-[90px] max-w-[110px]",
+        className: "min-w-[140px]",
         cell: (row) => (
           <span
             className={cn(
@@ -285,7 +315,7 @@ export function SalesTicketsPage() {
       {
         id: "issue",
         header: "Issue",
-        className: "min-w-[70px] max-w-[80px]",
+        className: "min-w-[70px]",
         cell: (row) => (
           <span className="font-sans text-[12px] uppercase text-[#71717B]">
             {row.issueLabel ?? "—"}
@@ -295,7 +325,7 @@ export function SalesTicketsPage() {
       {
         id: "approval",
         header: "Approval",
-        className: "min-w-[90px] max-w-[110px]",
+        className: "min-w-[110px]",
         cell: (row) => (
           <span
             className={cn(
@@ -310,7 +340,7 @@ export function SalesTicketsPage() {
       {
         id: "ns",
         header: "NetSuite",
-        className: "min-w-[80px] max-w-[100px]",
+        className: "min-w-[120px]",
         cell: (row) => (
           <span
             className={cn(
@@ -326,41 +356,47 @@ export function SalesTicketsPage() {
     [],
   );
 
-  if (loading && rows.length === 0) {
+  // The full-page states are for the first load only: a refetch keeps the search box mounted and focused.
+  if (!loaded && loading) {
     return <OpsLoadingListState />;
   }
-  if (loadError && rows.length === 0) {
+  if (!loaded && loadError) {
     return (
       <OpsLoadFailedState description={loadError} onRetry={refresh} />
     );
   }
+  const k = kpi ?? EMPTY_KPI;
+  const filtered = Boolean(search || status);
+  const emptyMessage = filtered
+    ? `No sales tickets match ${search ? `“${search}”` : ""}${search && status ? " with " : ""}${status ? `status ${STATUS_LABELS[status]}` : ""}.`
+    : "No sales tickets yet.";
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <DashboardStatGrid>
-        <DashboardStatRow>
+        <DashboardStatRow columns={4}>
           <DashboardStatCell
-            title="Approved Sales Ticket Value"
-            value={kpi.approvedValueLabel}
-            meta={kpi.periodLabel}
+            title="Approved Value"
+            value={k.approvedValueLabel}
+            meta={k.periodLabel}
             icon="document"
           />
           <DashboardStatCell
-            title="Hours"
-            value={kpi.billedHours.toFixed(1)}
-            meta={`BILLED HOURS · ${kpi.billableHours.toFixed(1)} WORKED · ${kpi.underbilledHours.toFixed(1)} UNDERBILLED`}
+            title="Hours Billed"
+            value={hours1(k.billedHours)}
+            meta={`${hours1(k.billableHours)} worked · ${hours1(k.underbilledHours)} under`}
             icon="time"
           />
           <DashboardStatCell
-            title="Matched Sales Tickets"
-            value={String(kpi.matched)}
-            meta={`${kpi.matchedPct}% OF ALL TICKETS`}
+            title="Matched"
+            value={k.matched.toLocaleString("en-US")}
+            meta={`${k.matchedPct}% of ${(k.reconcilable ?? 0).toLocaleString("en-US")} with time`}
             icon="folder"
           />
           <DashboardStatCell
             title="Needs Review"
-            value={String(kpi.needsReview)}
-            meta={kpi.needsReviewMeta}
+            value={k.needsReview.toLocaleString("en-US")}
+            meta={k.needsReviewMeta}
             icon="alert"
           />
         </DashboardStatRow>
@@ -371,10 +407,10 @@ export function SalesTicketsPage() {
           <DashboardSearchInput
             value={q}
             onChange={(e) => {
-              setPage(1);
+              setParams({ page: "1" });
               setQ(e.target.value);
             }}
-            placeholder="Search ST, WO, Customer, Location…"
+            placeholder="Search ST, WO, customer, location, tech…"
           />
         </div>
         <DashboardToolbarButton
@@ -389,65 +425,57 @@ export function SalesTicketsPage() {
           onClose={() => setFilterOpen(false)}
           anchorRef={filterRef}
           items={[
-            { id: "all", label: "All statuses", onSelect: () => { setStatus(""); setPage(1); } },
+            { id: "all", label: "All statuses", onSelect: () => setParams({ status: "", page: "1" }) },
             ...Object.keys(STATUS_LABELS).map((s) => ({
               id: s,
               label: STATUS_LABELS[s],
-              onSelect: () => { setStatus(s); setPage(1); },
+              onSelect: () => setParams({ status: s, page: "1" }),
             })),
           ]}
         />
         <DashboardToolbarButton
           onClick={() =>
-            setSort((s) => (s === "date" ? "amount" : s === "amount" ? "code" : "date"))
+            setParams({ sort: sort === "date" ? "amount" : sort === "amount" ? "code" : "date", page: "1" })
           }
         >
-          Sort: {sort === "date" ? "Date" : sort === "amount" ? "Amount" : "Code"}
+          Sort: {SORT_LABELS[sort]}
         </DashboardToolbarButton>
         <DashboardToolbarButton
           onClick={() => router.push("/operations/billing")}
         >
           Review Billing Exceptions
         </DashboardToolbarButton>
-        <DashboardToolbarButton
-          onClick={() => {
-            const blob = new Blob(
-              [JSON.stringify({ kpi, items: rows }, null, 2)],
-              { type: "application/json" },
-            );
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = "sales-ticket-review-queue.json";
-            a.click();
-            URL.revokeObjectURL(url);
-            toastSuccess("Exported queue JSON");
-          }}
-        >
-          Export
+        <DashboardToolbarButton disabled={exporting || total === 0} onClick={() => void exportCsv()}>
+          {exporting ? "Exporting…" : "Export CSV"}
         </DashboardToolbarButton>
       </div>
 
-      <DashboardDataTable
-        columns={columns}
-        rows={rows}
-        getRowId={(r) => r.id}
-        rowHref={(row) => `/operations/sales-tickets/${row.id}`}
-        onRowClick={(row) =>
-          router.push(`/operations/sales-tickets/${row.id}`)
-        }
-        emptyMessage="No sales tickets in review queue."
-      />
+      {loadError ? (
+        <OpsLoadFailedState description={loadError} onRetry={refresh} />
+      ) : rows.length === 0 ? (
+        // Its own block, not a table row: a wide table would push the text off a narrow screen.
+        <p className="rounded-lg border-[0.5px] border-[#27272A] py-10 text-center font-sans text-[13px] uppercase text-[#71717B]">
+          {loading ? "Loading…" : emptyMessage}
+        </p>
+      ) : (
+        <DashboardDataTable
+          columns={columns}
+          rows={rows}
+          getRowId={(r) => r.id}
+          rowHref={(row) => `/operations/sales-tickets/${row.id}`}
+          onRowClick={(row) =>
+            router.push(`/operations/sales-tickets/${row.id}`)
+          }
+          emptyMessage={emptyMessage}
+        />
+      )}
 
       <DashboardPagination
         page={page}
         pageSize={pageSize}
         total={total}
-        onPageChange={setPage}
-        onPageSizeChange={(n) => {
-          setPageSize(n);
-          setPage(1);
-        }}
+        onPageChange={(p) => setParams({ page: String(p) })}
+        onPageSizeChange={(n) => setParams({ pageSize: String(n), page: "1" })}
       />
     </div>
   );

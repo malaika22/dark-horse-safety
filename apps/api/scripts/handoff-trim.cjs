@@ -47,7 +47,8 @@ const KEEP = {
     fields: ['BE ON LOCATION BY', 'ESTIMATED END DATE', 'ESTIMATED END TIME', 'IS THERE A PO, AFE OR COST CODE REQUIRED?',
       'PO / AFE / COST CODE', 'FIELD SERVICE SUBCATEGORY'],
   },
-  supp_sales_ticket_derived: { top: ['sales_ticket', 'invoiced_total_derived'] },
+  // loadInvoicedTotals (R15) and v8-steps/ops-billing.cjs: R3 worked / R4 delta hours on the ticket
+  supp_sales_ticket_derived: { top: ['sales_ticket', 'invoiced_total_derived', 'worked_hours_derived', 'worked_hours_basis', 'delta_hours_derived'] },
   // safety-live.sync.ts
   supp_jsa_calibration_due_dates: { top: ['calibration_due_date', 'calibration_due_raw'] },
   // locations.service.ts clientLastJobs (the client's last job date of sites with no work order) and

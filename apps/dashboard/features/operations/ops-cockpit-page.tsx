@@ -4,8 +4,10 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { DashboardPanel, DashboardToolbarButton } from "@dark-horse-safety/ui";
-import { operationsApi, type OpsCockpit } from "@/lib/operations-api";
+import { operationsApi, type OpsCockpit, type OpsCycleOption } from "@/lib/operations-api";
 import { toastApiError } from "@/lib/toast";
+import { formatYardDate, formatYardTime } from "@/lib/yard-time";
+import { useUrlParams } from "@/lib/use-url-search";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { Alert02Icon, Calendar03Icon, Call02Icon, Cancel01Icon, CheckmarkCircle02Icon, Clock01Icon, Edit02Icon, File02Icon, FileAddIcon, FileValidationIcon, Invoice01Icon, Location01Icon, LockIcon, SentIcon, SmartPhone01Icon, Time04Icon, UserRemove01Icon, WifiOff01Icon } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
@@ -20,11 +22,15 @@ const AMBER = "#FF8904";
 const GREY = "#3F3F46";
 
 const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
+const URL_DEFAULTS = { cycleId: "" };
+const dayLabel = (iso: string, year = false) =>
+  formatYardDate(iso, year ? { month: "short", day: "numeric", year: "numeric" } : { month: "short", day: "numeric" }).toUpperCase();
 
-function SectionHead({ title, href, action }: { title: string; href?: string; action?: string }) {
+function SectionHead({ title, href, action, extra }: { title: string; href?: string; action?: string; extra?: React.ReactNode }) {
   return (
-    <div className="mb-2 flex items-center justify-between">
+    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
       <h2 className="font-sans text-[12px] uppercase leading-4 text-[#71717B]">{title}</h2>
+      {extra}
       {href && action ? (
         <Link href={href} className="font-sans text-[12px] uppercase leading-4 text-[#E4E4E7] hover:text-white">
           {action} ↗
@@ -133,7 +139,9 @@ function CrewStat({ n, label, color, icon }: { n: number; label: string; color: 
 
 export function OpsCockpitPage() {
   const router = useRouter();
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
   const [d, setD] = React.useState<OpsCockpit | null>(null);
+  const [cycles, setCycles] = React.useState<OpsCycleOption[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [reload, setReload] = React.useState(0);
 
@@ -143,12 +151,15 @@ export function OpsCockpitPage() {
     <>
       {syncedAt ? (
         <span className="order-0 hidden whitespace-nowrap font-sans text-[13px] uppercase leading-5 text-[#E4E4E7] md:inline">
-          Last synced {syncedAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
+          Updated {formatYardTime(syncedAt.toISOString())} CT
         </span>
       ) : null}
       <div className="order-2 flex gap-2">
-        <DashboardToolbarButton onClick={() => router.push("/operations/netsuite")}>Export to NetSuite</DashboardToolbarButton>
-        <DashboardToolbarButton variant="primary" onClick={() => router.push("/operations/work-orders")}>
+        {/* Below sm only Review Blockers fits; the NetSuite card links to the same page. */}
+        <DashboardToolbarButton className="hidden sm:inline-flex" onClick={() => router.push("/operations/netsuite")}>
+          Export to NetSuite
+        </DashboardToolbarButton>
+        <DashboardToolbarButton variant="primary" onClick={() => router.push("/operations/work-orders?exceptions=MISSING%20ST,MISSING%20FORMS")}>
           Review Blockers
         </DashboardToolbarButton>
       </div>
@@ -158,9 +169,20 @@ export function OpsCockpitPage() {
 
   React.useEffect(() => {
     let cancelled = false;
+    operationsApi
+      .dashboardCycles()
+      .then((res) => !cancelled && setCycles(res.data))
+      .catch(toastApiError);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  React.useEffect(() => {
+    let cancelled = false;
     setLoading(true);
     operationsApi
-      .dashboardCockpit()
+      .dashboardCockpit(url.cycleId || undefined)
       .then((res) => {
         if (cancelled) return;
         setD(res.data);
@@ -176,7 +198,7 @@ export function OpsCockpitPage() {
     return () => {
       cancelled = true;
     };
-  }, [reload]);
+  }, [reload, url.cycleId]);
 
   if (loading && !d) {
     return (
@@ -192,9 +214,29 @@ export function OpsCockpitPage() {
     );
   }
 
-  const start = new Date(d.cycle.startDate).toLocaleDateString("en-US", { month: "short", day: "numeric" }).toUpperCase();
-  const end = new Date(d.cycle.endDate).toLocaleDateString("en-US", { month: "short", day: "numeric" }).toUpperCase();
-  const lockDate = new Date(d.cycle.endDate).toLocaleDateString("en-US", { month: "short", day: "numeric" }).toUpperCase();
+  const start = dayLabel(d.cycle.startDate);
+  const end = dayLabel(d.cycle.endDate, true);
+  const cyclePicker = (
+    <>
+      <label className="sr-only" htmlFor="ops-cycle">
+        Pay cycle
+      </label>
+      <select
+        id="ops-cycle"
+        value={url.cycleId}
+        disabled={loading}
+        onChange={(e) => setUrl({ cycleId: e.target.value })}
+        className="h-8 max-w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
+      >
+        <option value="">Current cycle</option>
+        {cycles.map((c) => (
+          <option key={c.id} value={c.id}>
+            {`${c.code} · ${dayLabel(c.startDate)} – ${dayLabel(c.endDate, true)} · ${c.status}`}
+          </option>
+        ))}
+      </select>
+    </>
+  );
 
   return (
     <div className="grid gap-5 overflow-x-hidden bg-[#09090B] p-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
@@ -203,13 +245,16 @@ export function OpsCockpitPage() {
         <section>
           <SectionHead
             title={`Pay cycle ${String(d.cycle.cycleNumber).padStart(2, "0")} of ${d.cycle.cycleCount} · ${start} – ${end}`}
-            href="/operations/work-orders"
+            href="/operations/work-orders?exceptions=MISSING%20ST,MISSING%20FORMS"
             action="Review blockers"
+            extra={cyclePicker}
           />
           <DashboardPanel className="space-y-3 p-4">
             <div className="flex items-end justify-between">
               <div>
-                <p className="font-sans text-[12px] uppercase leading-4 text-[#71717B]">Locks in</p>
+                <p className="font-sans text-[12px] uppercase leading-4 text-[#71717B]">
+                  {d.cycle.status === "OPEN" ? "Locks in" : "Cycle status"}
+                </p>
                 <p className="font-sans text-[20px] uppercase leading-7 text-[#E4E4E7]">{d.cycle.lockIn}</p>
               </div>
               <p className="font-sans text-[12px] uppercase leading-4 text-[#E4E4E7]">
@@ -235,7 +280,7 @@ export function OpsCockpitPage() {
           <SectionHead title="Unbilled this cycle" href="/operations/billing" action="View billing" />
           <DashboardPanel className="space-y-3 p-4">
             <div className="flex items-center justify-between gap-3">
-              <p className="font-sans text-[20px] leading-7 text-[#FB2C36]">
+              <p className="font-sans text-[20px] leading-7" style={{ color: d.unbilled.value > 0 ? RED : "#E4E4E7" }}>
                 {d.unbilled.workedHours > 0 ? money(d.unbilled.value) : "—"}{" "}
                 <span className="text-[12px] uppercase text-[#71717B]">
                   {d.unbilled.workedHours > 0
@@ -264,9 +309,9 @@ export function OpsCockpitPage() {
         </section>
 
         <section>
-          <SectionHead title={`Payroll blockers · must clear before ${lockDate}`} href="/operations/work-orders" action="View all" />
+          <SectionHead title={`Payroll blockers · must clear before ${end}`} href="/operations/work-orders?exceptions=MISSING%20ST,MISSING%20FORMS" action="View all" />
           <div className="grid gap-5 sm:grid-cols-2">
-            <BlockerCard icon={Invoice01Icon} title="Missing sales ticket" count={d.blockers.missingSalesTicket.count} meta={`Blocks payroll · ${d.blockers.missingSalesTicket.workOrders} work orders`} />
+            <BlockerCard icon={Invoice01Icon} title="Missing sales ticket" count={d.blockers.missingSalesTicket.count} meta="Blocks payroll · work orders with no ticket" />
             <BlockerCard icon={FileValidationIcon} title="Missing required docs" count={d.blockers.missingRequiredDocs.count} meta="Blocks payroll · no forms filed on the WO" />
             <BlockerCard icon={File02Icon} title="PO missing" count={d.blockers.poMissing.count} meta="Not ready · customer PO required" />
             <BlockerCard icon={Time04Icon} title="Time edits pending" count={d.blockers.timeEditsPending.count} meta="Not ready · supervisor approval" red={false} />
@@ -276,7 +321,7 @@ export function OpsCockpitPage() {
         <section>
           <SectionHead title={`Live crew · ${d.liveCrew.total} technicians`} href="/hr/time-entries" action="View crew" />
           <DashboardPanel>
-            <div className="grid grid-cols-5 gap-2 p-4">
+            <div className="grid grid-cols-3 gap-2 p-4 sm:grid-cols-5">
               <CrewStat n={d.liveCrew.clockedIn} label="Clocked in" icon={CheckmarkCircle02Icon} color={GREEN} />
               <CrewStat n={d.liveCrew.standby} label="Standby" icon={Clock01Icon} color="#71717B" />
               <CrewStat n={d.liveCrew.onCall} label="On call" icon={Call02Icon} color="#3B82F6" />
@@ -351,7 +396,7 @@ export function OpsCockpitPage() {
             <SegBar parts={[{ value: d.netsuite.approved, color: GREEN }, { value: d.netsuite.pending, color: AMBER }, { value: d.netsuite.returned, color: RED }]} />
             <Legend items={[{ color: GREEN, label: `${d.netsuite.approved} approved` }, { color: AMBER, label: `${d.netsuite.pending} pending` }, { color: RED, label: `${d.netsuite.returned} returned` }]} />
             <div className="border-t-[0.5px] border-[#27272A] pt-2">
-              <Row icon={Cancel01Icon} label="Held until corrections clear" value={`${d.netsuite.heldUntilCorrections} tickets`} tone={AMBER} />
+              <Row icon={Cancel01Icon} label="Held until corrections clear" value={`${d.netsuite.heldUntilCorrections} tickets`} tone={d.netsuite.heldUntilCorrections > 0 ? AMBER : "#71717B"} />
             </div>
           </DashboardPanel>
         </section>
@@ -367,9 +412,14 @@ export function OpsCockpitPage() {
             </div>
             {d.mobileSync.attention.length > 0 ? (
               <div className="border-t-[0.5px] border-[#27272A] px-4 py-2">
-                {d.mobileSync.attention.map((a) => (
-                  <Row key={a.who} icon={SmartPhone01Icon} label={a.who} value={a.detail} />
+                {d.mobileSync.attention.map((a, i) => (
+                  <Row key={`${a.who}-${i}`} icon={SmartPhone01Icon} label={a.who} value={a.detail} />
                 ))}
+                {d.mobileSync.attentionMore > 0 ? (
+                  <Link href="/settings/mobile-sync" className="block py-1.5 font-sans text-[12px] uppercase leading-4 text-[#71717B] hover:text-white">
+                    +{d.mobileSync.attentionMore} more
+                  </Link>
+                ) : null}
               </div>
             ) : null}
           </DashboardPanel>

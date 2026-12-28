@@ -42,6 +42,11 @@ const text = (v) => (v === null || v === undefined ? '' : String(v).trim());
 
 function day(value) {
   if (!value) return null;
+  // The day as written: "2023-08-31T00:00:00" or "8/31/2023" would parse in the machine's own zone.
+  const ymd = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value));
+  if (ymd) return new Date(Date.UTC(+ymd[1], +ymd[2] - 1, +ymd[3]));
+  const mdy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})\b/.exec(String(value));
+  if (mdy) return new Date(Date.UTC(+mdy[3], +mdy[1] - 1, +mdy[2]));
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return null;
   return new Date(Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate()));
@@ -607,6 +612,7 @@ async function linkWorkOrderCycle(prisma, root, orders, workIds, counts) {
   const seen = new Set();
   const assignments = [];
   const tickets = [];
+  const ticketTechs = [];
   for (const o of orders) {
     const code = woCodeOf(o, seen);
     const workOrderId = workIds.get(code);
@@ -620,6 +626,8 @@ async function linkWorkOrderCycle(prisma, root, orders, workIds, counts) {
     }
     const hourly = (o.sales_line_items || []).filter((line) => HOURLY_ITEM.test(line.item || ''));
     const hours = hourly.reduce((sum, line) => sum + (Number(line.quantity) || 0), 0);
+    // the WO's technician is the ticket's, with or without an hourly line (mileage-only and rental tickets too)
+    if (techs[0]) ticketTechs.push([`ST-${code}`.slice(0, 80), techs[0]]);
     if (hours <= 0) continue;
     tickets.push({
       code: `ST-${code}`.slice(0, 80),
@@ -638,6 +646,10 @@ async function linkWorkOrderCycle(prisma, root, orders, workIds, counts) {
   await pool(tickets, 20, ({ code, data }) => prisma.salesTicket.updateMany({ where: { code, submittedHours: 0 }, data: storable(data) }).catch(() => {}));
   // only tickets still at 0 hours are filled: this runs on every API start and must not undo edits
   counts.salesTicketsChecked = tickets.length;
+  counts.salesTicketTechsFilled = await prisma.$executeRaw`
+    UPDATE "SalesTicket" st SET "employeeId" = v.emp, "updatedAt" = now()
+    FROM unnest(${ticketTechs.map((t) => t[0])}::text[], ${ticketTechs.map((t) => t[1])}::text[]) AS v(code, emp)
+    WHERE st.code = v.code AND st."employeeId" IS NULL`;
 
   // Timesheet WO field → the WO code, through the WO submission the parser matched.
   const codeBySubmission = new Map();
