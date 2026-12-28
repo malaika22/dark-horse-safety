@@ -25,6 +25,19 @@ export async function isAdmin(prisma: RoleReader, userId: string | undefined) {
   return user?.role === 'ADMIN';
 }
 
+/** For creating accounts: an admin whose own account is not disabled or locked. */
+export async function isActiveAdmin(
+  prisma: PrismaService,
+  userId: string | undefined,
+) {
+  if (!userId) return false;
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { role: true, status: true },
+  });
+  return user?.role === 'ADMIN' && user.status === 'ACTIVE';
+}
+
 /** Admins only. Put it after JwtAuthGuard, which sets request.user. */
 @Injectable()
 export class AdminGuard implements CanActivate {

@@ -7,10 +7,13 @@ import { ApiError } from "@dark-horse-safety/api-client";
 import { DashboardToolbarButton, cn } from "@dark-horse-safety/ui";
 import {
   operationsApi,
+  type FormCorrectionAnswer,
   type FormCorrectionDetail,
 } from "@/lib/operations-api";
+import { assetUrl } from "@/lib/api";
 import { toastApiError } from "@/lib/toast";
 import { listBackHref } from "@/lib/use-url-search";
+import { formatYardDateTime } from "@/lib/yard-time";
 import { useSession } from "@/features/app-shell/session-context";
 import {
   useSetHeaderActions,
@@ -64,6 +67,25 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
     </div>
   );
 }
+
+/** A technician's answer as sent (not upper-cased); stored photos and signatures open in a new tab. */
+function Answer({ value, empty = "—" }: { value: string | null; empty?: string }) {
+  if (value === null) return <>{empty}</>;
+  if (!/^(\/uploads\/|https?:\/\/)/.test(value)) return <>{value}</>;
+  return (
+    <a
+      href={assetUrl(value)}
+      target="_blank"
+      rel="noreferrer"
+      className="underline hover:text-white"
+    >
+      Open file
+    </a>
+  );
+}
+
+const correctedEmpty = (a: FormCorrectionAnswer) =>
+  a.changed ? "Cleared" : "Not sent again";
 
 function statusTone(status: string) {
   const s = status.toUpperCase();
@@ -401,6 +423,76 @@ export function FormCorrectionDetailPage({ id }: { id: string }) {
                 )}
               </Card>
 
+              <Card
+                title="Answers"
+                right={
+                  <span className="font-sans text-[12px] uppercase text-[#E8A05C]">
+                    {detail.original.lockedLabel}
+                  </span>
+                }
+              >
+                {detail.answers.length ? (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[480px] text-left font-sans text-[13px]">
+                      <thead>
+                        <tr>
+                          {["Question", "Original Answer", "Corrected Answer"].map(
+                            (h) => (
+                              <th
+                                key={h}
+                                scope="col"
+                                className="pb-2 pr-4 text-[12px] font-normal uppercase text-[#71717B]"
+                              >
+                                {h}
+                              </th>
+                            ),
+                          )}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {detail.answers.map((a) => (
+                          <tr
+                            key={a.key}
+                            className="border-t-[0.5px] border-[#27272A] align-top"
+                          >
+                            <td className="py-2.5 pr-4 uppercase text-[#A1A1AA]">
+                              {a.question}
+                            </td>
+                            <td className="whitespace-pre-wrap break-words py-2.5 pr-4 text-[#C8C8C8]">
+                              <Answer value={a.original} />
+                            </td>
+                            <td
+                              className={cn(
+                                "whitespace-pre-wrap break-words py-2.5",
+                                a.changed
+                                  ? "font-[590] text-[#E8C547]"
+                                  : "text-[#71717B]",
+                              )}
+                            >
+                              <Answer
+                                value={a.corrected}
+                                empty={
+                                  detail.resubmission ? correctedEmpty(a) : "—"
+                                }
+                              />
+                              {a.changed ? (
+                                <span className="ml-2 text-[12px] font-normal uppercase">
+                                  (Changed)
+                                </span>
+                              ) : null}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                    No answers on file
+                  </p>
+                )}
+              </Card>
+
               {detail.decision.reviewedBy ? (
                 <Card title="Decision">
                   <div className="grid gap-3 sm:grid-cols-2">
@@ -414,6 +506,39 @@ export function FormCorrectionDetailPage({ id }: { id: string }) {
                   ) : null}
                 </Card>
               ) : null}
+
+              <Card title="History">
+                <ul className="space-y-3">
+                  {detail.history.map((h, i) => (
+                    <li key={i}>
+                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                        {h.when ? formatYardDateTime(h.when) : "—"}
+                      </p>
+                      <p className="mt-0.5 font-sans text-[13px] uppercase text-[#E4E4E7]">
+                        {h.label}
+                        {h.version ? ` (${h.version})` : ""} - {h.by || "—"}
+                      </p>
+                      {h.note ? (
+                        <p className="mt-0.5 font-sans text-[12px] text-[#C8C8C8]">
+                          {h.note}
+                        </p>
+                      ) : null}
+                      {h.answers ? (
+                        <ul className="mt-1 space-y-0.5 font-sans text-[12px] text-[#A1A1AA]">
+                          {h.answers
+                            .filter((a) => a.changed || a.original === null)
+                            .map((a) => (
+                              <li key={a.key}>
+                                {a.question}: <Answer value={a.original} /> →{" "}
+                                <Answer value={a.corrected} empty={correctedEmpty(a)} />
+                              </li>
+                            ))}
+                        </ul>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </Card>
 
               <Card title="Rule">
                 <p className="font-sans text-[12px] uppercase leading-relaxed text-[#C8C8C8]">

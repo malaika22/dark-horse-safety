@@ -1168,6 +1168,15 @@ export type FormCorrectionItem = {
   version: string;
 };
 
+export type FormCorrectionAnswer = {
+  key: string;
+  question: string;
+  original: string | null;
+  /** null when the answer was cleared (changed) or not sent again (not changed). */
+  corrected: string | null;
+  changed: boolean;
+};
+
 export type FormCorrectionDetail = {
   id: string;
   code: string;
@@ -1206,6 +1215,18 @@ export type FormCorrectionDetail = {
     submitted: string;
     status: string;
   } | null;
+  /** The latest corrected version next to the original. Read-only for the office. */
+  answers: FormCorrectionAnswer[];
+  /** Every request, resubmission and review decision, oldest first. */
+  history: Array<{
+    type: string;
+    label: string;
+    by: string;
+    when: string;
+    note: string | null;
+    version: string | null;
+    answers: FormCorrectionAnswer[] | null;
+  }>;
   decision: { reviewedBy: string | null; rejectReason: string | null };
   allowedActions: { approve: boolean; deny: boolean; moreInfo: boolean };
   rule: string;

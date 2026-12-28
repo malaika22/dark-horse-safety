@@ -31,6 +31,7 @@ import {
   timeDataWindow,
   workedHoursOf,
 } from '../common/ticket-hours';
+import { linesTotal, ticketLines, withAudit } from '../common/ticket-packet';
 import {
   AdjustSalesTicketRateDto,
   ReturnSalesTicketDto,
@@ -107,6 +108,26 @@ export function readOnlyReason(row: {
   if (row.status === SalesTicketStatus.RETURNED)
     return 'This ticket is with the technician for correction.';
   return null;
+}
+
+/** Why the technician can't change a ticket from the mobile app, or null: once billed, only a return reopens it. */
+export function fieldLockReason(row: {
+  status: SalesTicketStatus;
+  netsuiteStatus: string | null;
+  detailPacket: Prisma.JsonValue | null;
+}) {
+  const packet = row.detailPacket as {
+    invoiceSend?: { status?: string };
+  } | null;
+  if (row.status !== SalesTicketStatus.RETURNED) {
+    if (
+      packet?.invoiceSend?.status === 'SENT' ||
+      row.netsuiteStatus === 'SENT_INVOICE' ||
+      row.netsuiteStatus === 'CORRECTED_NETSUITE'
+    )
+      return 'This ticket is already invoiced, so it is read-only.';
+  } else if (row.netsuiteStatus !== 'PRE_PLATFORM') return null;
+  return readOnlyReason(row);
 }
 
 /** Where a ticket sits on the detail stepper when no step was stored: from its status. */
@@ -454,12 +475,23 @@ export class SalesTicketsService implements OnModuleInit {
     );
     const code = row.workOrder?.code;
     const imported = code ? await this.handoffPacket(row, code, reveal) : null;
+    // Lines sent from the field win over the imported ones, so the totals must be theirs too.
+    const lineItems = ticketLines(base.detail);
+    const subtotal = lineItems && linesTotal(lineItems);
+    const own = lineItems
+      ? {
+          ...base.detail,
+          lineItems,
+          summary: { ...imported?.summary, subtotal },
+          totals: { subtotal, taxPct: 0, tax: 0, total: subtotal },
+        }
+      : base.detail;
     const technicians = [base.techName, ...dispatched].filter(
       (n, i, all): n is string => !!n && all.indexOf(n) === i,
     );
     return imported
-      ? { ...base, detail: { ...imported, technicians, ...base.detail } }
-      : { ...base, detail: { technicians, ...base.detail } };
+      ? { ...base, detail: { ...imported, technicians, ...own } }
+      : { ...base, detail: { technicians, ...own } };
   }
 
   private async handoffPacket(
@@ -920,22 +952,9 @@ export class SalesTicketsService implements OnModuleInit {
     return actor ? displayUser(actor) : user.email;
   }
 
-  /** The stored packet with a new audit note on top ("when" is the ISO time; the page shows it in yard time). */
-  private withAudit(row: SalesTicket, title: string, detail: string) {
-    const packet =
-      row.detailPacket && typeof row.detailPacket === 'object'
-        ? { ...(row.detailPacket as Record<string, unknown>) }
-        : {};
-    const audit = Array.isArray(packet.auditNotes)
-      ? [...(packet.auditNotes as unknown[])]
-      : [];
-    audit.unshift({ title, when: new Date().toISOString(), detail });
-    return { ...packet, auditNotes: audit } as Record<string, unknown>;
-  }
-
   async accept(id: string, user: AuthUser) {
     const row = await this.openTicket(id);
-    const packet = this.withAudit(
+    const packet = withAudit(
       row,
       'Accepted for Billing',
       await this.actorName(user),
@@ -965,7 +984,7 @@ export class SalesTicketsService implements OnModuleInit {
     if (dto.markNetsuiteUpdated)
       throw new ConflictException(NETSUITE_NOT_CONNECTED);
     const row = await this.openTicket(id);
-    const packet = this.withAudit(
+    const packet = withAudit(
       row,
       'Sales Ticket Saved',
       await this.actorName(user),

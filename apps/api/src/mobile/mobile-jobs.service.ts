@@ -1,6 +1,8 @@
 import { BadRequestException, ConflictException, Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { linkedWorkOrderPhotos, linkedWorkOrderPhotosMap } from '../common/r2-media';
+import { fieldLine, linesTotal, withAudit } from '../operations/common/ticket-packet';
+import { fieldLockReason } from '../operations/sales-tickets/sales-tickets.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { handoffCoverageForWorkOrder } from '../settings/form-handoff.filings';
 import { CloseoutDto, DeclineDto, JobsQuery, NoteDto, SalesTicketDto } from './dto/mobile.dto';
@@ -180,6 +182,9 @@ export class MobileJobsService {
   async submitCloseout(userId: string, id: string, dto: CloseoutDto) {
     const { employee, a } = await this.own(userId, id);
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
+      const accepted = () => new ConflictException({ code: 'INVALID_STATE', message: 'This closeout is already accepted, so it can no longer be changed.' });
+      const current = await this.prisma.closeoutReview.findUnique({ where: { workOrderId: a.workOrderId }, select: { id: true, status: true } });
+      if (current?.status === 'ACCEPTED') throw accepted();
       const summary = (await this.closeout(userId, id)).data;
       if (!summary.canSubmit) {
         throw new UnprocessableEntityException({ code: 'CLOSEOUT_INCOMPLETE', message: 'Closeout has blocking items.', details: { items: summary.flaggedItems } });
@@ -199,12 +204,14 @@ export class MobileJobsService {
         salesTotal: ticket ? ticket.submittedValue : undefined,
         photos: signatureUrl ? [{ label: 'Signature', locked: true, url: signatureUrl }] : undefined,
       };
-      const review = await this.prisma.closeoutReview.upsert({
-        where: { workOrderId: a.workOrderId },
-        create: { workOrderId: a.workOrderId, ...data },
-        update: data,
-      });
-      return { data: { id: review.id, status: 'SUBMITTED' } };
+      if (!current) {
+        const review = await this.prisma.closeoutReview.create({ data: { workOrderId: a.workOrderId, ...data } });
+        return { data: { id: review.id, status: 'SUBMITTED' } };
+      }
+      // The status check and the write are one query: the office may accept it meanwhile.
+      const { count } = await this.prisma.closeoutReview.updateMany({ where: { id: current.id, status: { not: 'ACCEPTED' } }, data });
+      if (!count) throw accepted();
+      return { data: { id: current.id, status: 'SUBMITTED' } };
     });
   }
 
@@ -221,26 +228,45 @@ export class MobileJobsService {
     const { employee, a } = await this.own(userId, id);
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
       const hours = dto.lineItems.reduce((s, l) => s + l.hours, 0);
-      const value = dto.lineItems.reduce((s, l) => s + l.hours * l.rate, 0);
+      const lineItems = dto.lineItems.map(fieldLine);
+      const value = linesTotal(lineItems);
       const existing = await this.ticketFor(a.workOrderId, employee.id);
-      const detail = { lines: dto.lineItems, notes: dto.notes ?? null };
       if (mode === 'create' && existing) throw new ConflictException({ code: 'ALREADY_EXISTS', message: 'A sales ticket already exists. Use PUT to correct it.' });
       if (mode === 'correct' && !existing) throw new ConflictException({ code: 'NOT_FOUND', message: 'No sales ticket to correct.' });
+      const locked = existing && fieldLockReason(existing);
+      if (locked) throw new ConflictException({ code: 'INVALID_STATE', message: locked });
       const first = dto.lineItems[0];
       const common = {
         serviceItem: dto.lineItems.map((l) => l.item).join(', ').slice(0, 250) || 'Service',
         submittedRate: first?.rate ?? 0,
         submittedHours: +hours.toFixed(1),
-        submittedValue: +value.toFixed(2),
-        detailPacket: detail as unknown as Prisma.InputJsonValue,
+        submittedValue: value,
       };
-      const t = existing
-        ? await this.prisma.salesTicket.update({ where: { id: existing.id }, data: { ...common, status: 'SUBMITTED', returnNote: null } })
-        : await this.prisma.salesTicket.create({
-            data: { code: `ST-M-${Date.now().toString(36).toUpperCase()}`, workOrderId: a.workOrderId, customerId: a.workOrder.customerId, employeeId: employee.id, ...common },
-          });
+      const detail = { lineItems, notes: dto.notes ?? null };
+      let t: { id: string; code: string; status: string };
+      if (existing) {
+        // The office's packet (audit notes, corrections, POs) stays; only the technician's lines and notes are replaced.
+        const audit = [
+          employee.displayName ?? `${employee.firstName} ${employee.lastName}`,
+          `$${num(existing.submittedValue).toFixed(2)} -> $${value.toFixed(2)}`,
+          existing.returnNote && `Returned for: ${existing.returnNote}`,
+        ].filter(Boolean).join(' - ');
+        const packet: Record<string, unknown> = { ...withAudit(existing, 'Corrected by Technician', audit), ...detail };
+        delete packet.lines;
+        // Only if nobody changed the ticket since it was read: an approval or audit note made meanwhile is never overwritten.
+        const { count } = await this.prisma.salesTicket.updateMany({
+          where: { id: existing.id, updatedAt: existing.updatedAt },
+          data: { ...common, detailPacket: packet as Prisma.InputJsonValue, status: 'SUBMITTED', returnNote: null },
+        });
+        if (!count) throw new ConflictException({ code: 'INVALID_STATE', message: 'The office just changed this ticket. Open it again and retry.' });
+        t = { id: existing.id, code: existing.code, status: 'SUBMITTED' };
+      } else {
+        t = await this.prisma.salesTicket.create({
+          data: { code: `ST-M-${Date.now().toString(36).toUpperCase()}`, workOrderId: a.workOrderId, customerId: a.workOrder.customerId, employeeId: employee.id, ...common, detailPacket: detail },
+        });
+      }
       await this.prisma.mobileNotification.updateMany({ where: { userId, type: 'SALES_TICKET_NEEDS_CORRECTION', dedupeKey: { startsWith: `st:${t.id}` } }, data: { resolved: true } });
-      return { data: { id: t.id, code: t.code, status: t.status, amount: num(t.submittedValue) } };
+      return { data: { id: t.id, code: t.code, status: t.status, amount: value } };
     });
   }
 

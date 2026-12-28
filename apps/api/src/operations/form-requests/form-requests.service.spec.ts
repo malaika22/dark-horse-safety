@@ -63,6 +63,7 @@ describe('FormRequestsService actions', () => {
     formLabel: 'JSA',
     version: 'V1',
     submittedBy: 'T. TECH',
+    createdAt: new Date(0),
     resubmission: null,
     workOrder: { code: 'WO-1' },
   };

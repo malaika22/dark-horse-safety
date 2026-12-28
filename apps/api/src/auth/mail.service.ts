@@ -152,7 +152,7 @@ export class MailService implements OnModuleInit {
       subject,
       title: 'Invite request',
       body: `<p style="margin:0 0 16px;color:#d1d5db"><strong style="color:#fff">${requesterEmail}</strong> asked for an invite to Dark Horse Force.</p>
-       <p style="margin:0;color:#9ca3af;font-size:13px">Resend an invite from the admin panel or call <code style="color:#fff">POST /auth/invite/resend</code> with this email.</p>`,
+       <p style="margin:0;color:#9ca3af;font-size:13px">Resend an invite from the admin panel or call <code style="color:#fff">POST /auth/invite/resend</code> with this email, signed in as an admin.</p>`,
       kind: 'invite-request',
     });
   }

@@ -93,7 +93,8 @@ export type ResendInvitePayload = {
 export type ResendInviteResult = {
   message: string;
   email: EmailAddress;
-  expiresAt: IsoDateString;
+  /** Only sent to a signed-in admin. */
+  expiresAt?: IsoDateString;
   expiresInDays: number;
 };
 

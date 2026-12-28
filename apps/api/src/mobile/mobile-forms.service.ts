@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type Employee } from '@prisma/client';
 import { isLinkedPhotoUrl, isStoredUploadUrl, linkedWorkOrderPhotos, photosForForm } from '../common/r2-media';
+import { correctionHistory, withCorrectionEvent } from '../operations/form-requests/correction-history';
 import { PrismaService } from '../prisma/prisma.service';
 import { handoffCoverageForWorkOrder, handoffCoversForm, handoffFilingById, woMatchKeys, type HandoffJobFiling } from '../settings/form-handoff.filings';
 import { MOBILE_FIELD_TYPES, fileFieldKeys, normalizeDefinition, validateValues } from './mobile-form-schema';
@@ -10,6 +11,24 @@ import { MobileSettingsLink } from './mobile-settings-link.service';
 
 type Hist = { when: string; text: string }[];
 const full = (e: { firstName: string; lastName: string; displayName: string | null }) => e.displayName ?? `${e.firstName} ${e.lastName}`;
+
+/**
+ * Corrections raised on this technician's forms: by the linked form's employee id, else by the name on the request.
+ */
+export async function correctionsOf(prisma: PrismaService, employee: Pick<Employee, 'id' | 'firstName' | 'lastName' | 'displayName'>): Promise<Prisma.FormCorrectionRequestWhereInput> {
+  const linked = await prisma.formCorrectionRequest.findMany({ where: { submissionId: { not: null } }, select: { submissionId: true } });
+  const forms = await prisma.safetyFormSubmission.findMany({
+    where: { id: { in: linked.map((r) => r.submissionId!) }, submittedById: { not: null } },
+    select: { id: true, submittedById: true },
+  });
+  const ids = (mine: boolean) => forms.filter((f) => (f.submittedById === employee.id) === mine).map((f) => f.id);
+  return {
+    OR: [
+      { submissionId: { in: ids(true) } },
+      { submittedBy: { equals: full(employee), mode: 'insensitive' }, OR: [{ submissionId: null }, { submissionId: { notIn: ids(false) } }] },
+    ],
+  };
+}
 
 @Injectable()
 export class MobileFormsService {
@@ -90,6 +109,20 @@ export class MobileFormsService {
     return { data: { formId: f.id, code: f.code, title: f.title, version: f.version, fieldTypes: MOBILE_FIELD_TYPES, definition: normalizeDefinition(f.definition) } };
   }
 
+  private async storeFiles(input: Record<string, unknown>, keys: string[]) {
+    const values: Record<string, unknown> = { ...input };
+    for (const key of keys) {
+      const v = values[key];
+      if (v && typeof v === 'object') {
+        const file = v as { fileName?: string; contentBase64?: string };
+        if (file.contentBase64) {
+          values[key] = await this.ctx.fileUrl('forms', undefined, { fileName: file.fileName ?? `${key}.png`, contentBase64: file.contentBase64 });
+        }
+      }
+    }
+    return values;
+  }
+
   private async persist(actor: MobileActor, formId: string, dto: FormSubmitDto, status: 'DRAFT' | 'SUBMITTED') {
     const f = await this.ctx.mustFind(this.prisma.safetyForm.findFirst({ where: { OR: [{ id: formId }, { code: formId }], status: 'ACTIVE' } }), 'Form');
     const definition = normalizeDefinition(f.definition);
@@ -101,16 +134,7 @@ export class MobileFormsService {
     }
 
     // Inline files (photo, signature, drawing) are stored and replaced by their URL.
-    const values: Record<string, unknown> = { ...dto.values };
-    for (const key of fileFieldKeys(definition)) {
-      const v = values[key];
-      if (v && typeof v === 'object') {
-        const file = v as { fileName?: string; contentBase64?: string };
-        if (file.contentBase64) {
-          values[key] = await this.ctx.fileUrl('forms', undefined, { fileName: file.fileName ?? `${key}.png`, contentBase64: file.contentBase64 });
-        }
-      }
-    }
+    const values = await this.storeFiles(dto.values, fileFieldKeys(definition));
 
     const wo = dto.workOrderId ? await this.prisma.workOrder.findUnique({ where: { id: dto.workOrderId }, include: { customer: true, location: true } }) : null;
     const signatureUrl = (await this.ctx.fileUrl('forms', undefined, dto.signature)) ?? null;
@@ -274,7 +298,7 @@ export class MobileFormsService {
   async corrections(userId: string) {
     const { employee } = await this.ctx.actor(userId);
     const rows = await this.prisma.formCorrectionRequest.findMany({
-      where: { submittedBy: { equals: full(employee), mode: 'insensitive' }, status: { in: ['OPEN', 'NEEDS_INFO'] } },
+      where: { AND: [await correctionsOf(this.prisma, employee)], status: { in: ['OPEN', 'NEEDS_INFO'] } },
       orderBy: { createdAt: 'desc' },
     });
     return { data: { items: rows.map((r) => ({ id: r.id, code: r.code, formTitle: r.formTitle, workOrderId: r.workOrderId, customerName: r.customerName, issueFlagged: r.issueFlagged, instruction: r.correctionInstruction, status: r.status, createdAt: r.createdAt })) } };
@@ -284,12 +308,22 @@ export class MobileFormsService {
   async resubmit(userId: string, id: string, dto: CorrectionResubmitDto) {
     const { employee } = await this.ctx.actor(userId);
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
-      const r = await this.ctx.mustFind(this.prisma.formCorrectionRequest.findFirst({ where: { id, submittedBy: { equals: full(employee), mode: 'insensitive' } } }), 'Correction request');
+      const r = await this.ctx.mustFind(this.prisma.formCorrectionRequest.findFirst({ where: { id, AND: [await correctionsOf(this.prisma, employee)] } }), 'Correction request');
       if (r.status !== 'OPEN' && r.status !== 'NEEDS_INFO') throw new ConflictException({ code: 'INVALID_STATE', message: `Request is ${r.status}.` });
-      await this.prisma.formCorrectionRequest.update({
-        where: { id },
-        data: { status: 'RESUBMITTED', resubmission: { version: r.version, resubmittedBy: full(employee), submitted: new Date().toISOString(), status: 'RESUBMITTED', values: dto.values, note: dto.note ?? null } as Prisma.InputJsonValue },
+      const values = await this.storeFiles(dto.values, Object.keys(dto.values));
+      const by = full(employee);
+      const when = new Date().toISOString();
+      const note = dto.note ?? null;
+      // The original form is V1; each resubmission is the next version.
+      const version = `V${correctionHistory(r).filter((h) => h.type === 'RESUBMITTED').length + 2}`;
+      const { count } = await this.prisma.formCorrectionRequest.updateMany({
+        where: { id, updatedAt: r.updatedAt },
+        data: {
+          status: 'RESUBMITTED',
+          resubmission: withCorrectionEvent(r, { type: 'RESUBMITTED', by, when, note, version, values }, { version, resubmittedBy: by, submitted: when, status: 'RESUBMITTED', values, note }),
+        },
       });
+      if (!count) throw new ConflictException({ code: 'INVALID_STATE', message: 'The office just changed this request. Open it again and retry.' });
       await this.prisma.mobileNotification.updateMany({ where: { userId, dedupeKey: `fcr:${id}` }, data: { resolved: true } });
       return { data: { id, status: 'RESUBMITTED' } };
     });
@@ -344,7 +378,7 @@ export class MobileFormsService {
       if (r.status !== 'NEEDS_INFO') throw new BadRequestException({ code: 'INVALID_STATE', message: 'This request is not waiting for more information.' });
       const attachmentUrl = await this.ctx.fileUrl('scope', undefined, dto.attachment);
       const history = [...((r.history as Hist) ?? []), { when: new Date().toISOString(), text: `Technician replied: ${dto.message}${attachmentUrl ? ' (attachment saved)' : ''}`, ...(attachmentUrl ? { url: attachmentUrl } : {}) }];
-      await this.prisma.additionalFormRequest.update({ where: { id }, data: { status: 'PENDING', history: history as unknown as Prisma.InputJsonValue } });
+      await this.prisma.additionalFormRequest.update({ where: { id }, data: { status: 'PENDING', history } });
       await this.prisma.mobileNotification.updateMany({ where: { userId, dedupeKey: `afr:${id}:NEEDS_INFO` }, data: { resolved: true } });
       return { data: { id, status: 'PENDING' } };
     });
