@@ -306,9 +306,16 @@ export function TruckDetailPage({ id }: { id: string }) {
 
       <section className="grid gap-4 rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4 lg:grid-cols-[1fr_auto]">
         <div className="flex gap-4">
-          <div className="flex h-24 w-24 items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] font-sans text-[12px] uppercase text-[#71717B]">
-            No photo
-          </div>
+          {detail.photoUrl ? (
+            <a href={detail.photoUrl} target="_blank" rel="noreferrer" className="block h-24 w-24 shrink-0 overflow-hidden rounded-lg border-[0.5px] border-[#27272A]">
+              {/* eslint-disable-next-line @next/next/no-img-element -- R2 photos, not optimised by next/image */}
+              <img src={detail.photoUrl} alt={`${title} from its latest truck inspection`} className="h-full w-full object-cover" />
+            </a>
+          ) : (
+            <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] font-sans text-[12px] uppercase text-[#71717B]">
+              No photo
+            </div>
+          )}
           <div>
             <h1 className="font-sans text-[20px] uppercase text-[#E4E4E7]">{title}</h1>
             <p className="mt-1 font-sans text-[13px] uppercase text-[#C8C8C8]">

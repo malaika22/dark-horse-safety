@@ -3,7 +3,8 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { storedCalStatus } from '../calibration/calibration-status';
-import { linkedRecordPhotos } from '../../common/r2-media';
+import { linkedRecordPhotos, notSignature } from '../../common/r2-media';
+import { clientMovements } from '../common/client-movements';
 import { actorLabel } from '../../safety/records/safety-input';
 import { asciiSafe, daysUntil, fmtShortDate, shortName } from '../common/fleet.util';
 import { loadFleetPlaces, type FleetPlaceCard } from '../trucks/trucks.snapshot';
@@ -489,7 +490,7 @@ export class AssetsService {
         orderBy: { reportedAt: 'desc' },
       }),
       loadFleetPlaces(this.prisma),
-      linkedRecordPhotos(this.prisma, 'dhs_fleet_seed', key),
+      linkedRecordPhotos(this.prisma, 'dhs_fleet_seed', key).then((list) => list.filter(notSignature)),
       this.prisma.fleetAssetProfile.findUnique({ where: { assetCode: key }, select: { profile: true } }),
       // Client asset register (supplement): last condition the techs recorded for the asset, and its other columns.
       this.prisma.$queryRaw<Array<{ condition: string | null; fields: Record<string, unknown> | null }>>`
@@ -1099,6 +1100,8 @@ export class AssetsService {
     } catch {
       movements = [];
     }
+    // Then the moves seen in the client's records (asset inspected on one truck, next on another).
+    movements.push(...(await clientMovements(this.prisma, { asset: code })));
     // Same rule and inputs as the Assets list row, so list, readiness page and detail agree.
     const parts = assetReadiness({
       calibration: row?.calibration ?? asset.calibration,

@@ -10,8 +10,11 @@ describe('handoff-trim (what HandoffRecord keeps)', () => {
   });
 
   it('drops only what the inspection answers leave out', () => {
-    const row = { submission_number: 'S1', person_key: 'p', fields: { 'TIRES OK?': 'YES', SIGNATURE: 'https://s', NOTE: 'https://x', BLANK: ' ', 'Photo 2': 'a.jpg' } };
-    expect(trimPayload('supp_fleet_inspection_details', row)).toEqual({ submission_number: 'S1', fields: { 'TIRES OK?': 'YES' } });
+    const pic = 'https://www.gocanvas.com/values/26316214589';
+    const row = { submission_number: 'S1', person_key: 'p', fields: { 'TIRES OK?': 'YES', SIGNATURE: pic, NOTE: 'https://x', BLANK: ' ', 'Photo 2': 'a.jpg', 'PICTURE OF EQUIPMENT': pic, 'CYLINDER #1 PSI': pic } };
+    expect(trimPayload('supp_fleet_inspection_details', row)).toEqual({
+      submission_number: 'S1', fields: { 'TIRES OK?': 'YES', 'PICTURE OF EQUIPMENT': pic, 'CYLINDER #1 PSI': pic },
+    });
   });
 
   it('drops the payroll warning and leaves other datasets as they are', () => {

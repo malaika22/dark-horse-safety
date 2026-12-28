@@ -1,4 +1,5 @@
 import {
+  formPhotos,
   InspectionsService,
   inspectionListWhere,
   inspectionOrder,
@@ -188,5 +189,27 @@ describe('yard date range', () => {
     );
     expect(yardRangeWhere('inspectedAt')).toBeNull();
     expect(() => yardRangeWhere('inspectedAt', 'yesterday')).toThrow();
+  });
+});
+
+describe('formPhotos', () => {
+  const v = (id: number) => `https://www.gocanvas.com/values/${id}`;
+  const media = (id: number, columnName: string, kind = 'photo/attachment') => ({
+    url: `https://r2.example/media/${id}.jpg`, kind, formName: 'PRE-JOB ASSET INSPECTION', columnName,
+  });
+  it('captions shared pictures by question and a line\'s own by its item, without signatures', () => {
+    const lines = [
+      { 'ASSET DESCRIPTION': 'SCOTT MASK - MEDIUM', 'CYLINDER #1 PSI': v(1), 'PICTURE OF EQUIPMENT': v(10), 'EMPLOYEE SIGNATURE': v(99) },
+      { 'ASSET DESCRIPTION': '100 FT HOSE', 'CYLINDER #1 PSI': v(1), 'PICTURE OF EQUIPMENT': v(11) },
+    ];
+    const photos = formPhotos(lines, [media(1, 'CYLINDER #1 PSI'), media(10, 'PICTURE OF EQUIPMENT'), media(11, 'PICTURE OF EQUIPMENT'), media(99, 'EMPLOYEE SIGNATURE', 'signature')]);
+    expect(photos.map((p) => p.caption)).toEqual([
+      'CYLINDER #1 PSI',
+      'PICTURE OF EQUIPMENT · SCOTT MASK - MEDIUM',
+      'PICTURE OF EQUIPMENT · 100 FT HOSE',
+    ]);
+  });
+  it('skips pictures the photo index has no file for', () => {
+    expect(formPhotos([{ 'PICTURE OF EQUIPMENT': v(5) }], [])).toEqual([]);
   });
 });

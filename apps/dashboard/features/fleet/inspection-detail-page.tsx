@@ -427,6 +427,20 @@ export function InspectionDetailPage() {
               </p>
             )
           ) : null}
+          {data.formPhotos?.length ? (
+            <div className="mt-4">
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">Pictures on the form · {data.formPhotos.length}</p>
+              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+                {data.formPhotos.map((photo) => (
+                  <a key={photo.url} href={photo.url} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#141414]">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- R2 photos, not optimised by next/image */}
+                    <img src={photo.url} alt={photo.caption} loading="lazy" className="h-28 w-full object-cover" />
+                    <span className="block truncate px-2 py-1 font-sans text-[11px] uppercase text-[#71717B]" title={photo.caption}>{photo.caption}</span>
+                  </a>
+                ))}
+              </div>
+            </div>
+          ) : null}
           <ul className="mt-4 list-none space-y-0">
             {checklist.map((item) => {
               const fail = item.result === "FAIL";

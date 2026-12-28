@@ -30,6 +30,7 @@ import {
   ReinspectDto,
 } from './dto/inspection.dto';
 import { pickSerial, registerSerials } from './serial.util';
+import { linkedRecordPhotos, notSignature, type LinkedPhoto } from '../../common/r2-media';
 import { yardRangeWhere } from './date-range.util';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { actorLabel } from '../../safety/records/safety-input';
@@ -189,6 +190,36 @@ export function answersForAsset(
     shared(lines, ['ASSET DESCRIPTION', 'DESCRIPTION']) ??
     []
   );
+}
+
+const pictureId = (value: unknown) =>
+  typeof value === 'string' ? (/^https?:\/\/(?:www\.)?gocanvas\.com\/values\/(\d+)$/i.exec(value.trim())?.[1] ?? null) : null;
+
+/**
+ * The pictures on a submitted form, in line order, signatures left out. A picture on every line (the cylinder
+ * gauges) is captioned by its question; a line's own picture also names that line's item.
+ */
+export function formPhotos(lines: Array<Record<string, unknown>>, media: LinkedPhoto[]) {
+  const urls = new Map(media.filter(notSignature).map((photo) => [/\/(\d+)\.\w+$/.exec(photo.url)?.[1] ?? '', photo.url]));
+  const lineCount = new Map<string, number>();
+  for (const fields of lines) {
+    for (const id of new Set(Object.values(fields).map(pictureId))) if (id) lineCount.set(id, (lineCount.get(id) ?? 0) + 1);
+  }
+  const shown = new Set<string>();
+  const photos: Array<{ url: string; caption: string }> = [];
+  for (const fields of lines) {
+    const description = fields['ASSET DESCRIPTION'] ?? fields.DESCRIPTION;
+    const item = typeof description === 'string' ? asciiSafe(description.trim().toUpperCase()) : '';
+    for (const [label, value] of Object.entries(fields)) {
+      const id = pictureId(value);
+      const url = id ? urls.get(id) : undefined;
+      if (!id || !url || shown.has(id) || /SIGNATURE/i.test(label)) continue;
+      shown.add(id);
+      const own = lines.length > 1 && lineCount.get(id) !== lines.length;
+      photos.push({ url, caption: [asciiSafe(label.toUpperCase()), own ? item : ''].filter(Boolean).join(' · ') });
+    }
+  }
+  return photos;
 }
 
 function inspectionResultTone(result: FleetInspectionResult) {
@@ -658,9 +689,9 @@ export class InspectionsService {
 
     const prevId = navPrev?.id ?? null;
     const nextId = navNext?.id ?? null;
-    const recordedAnswers = mapped.checklistItems.length
-      ? []
-      : await this.recordedAnswers(row.submissionNumber, row.assetLabel);
+    const { answers: recordedAnswers, photos: formPhotos } = mapped.checklistItems.length
+      ? { answers: [], photos: [] }
+      : await this.recordedForm(row.submissionNumber, row.assetCode, row.assetLabel);
 
     return {
       data: {
@@ -673,6 +704,7 @@ export class InspectionsService {
             )
           : {}),
         recordedAnswers,
+        formPhotos,
         correctiveActions: correctiveActions.map((a) => ({
           id: a.id,
           code: a.code,
@@ -737,8 +769,8 @@ export class InspectionsService {
    * checklist. A form lists several assets with no asset number per line, so lines are matched by description;
    * when they still differ the answers can't be tied to this asset and none are shown.
    */
-  private async recordedAnswers(submission: string | null, assetLabel: string) {
-    if (!submission) return [];
+  private async recordedForm(submission: string | null, assetCode: string, assetLabel: string) {
+    if (!submission) return { answers: [], photos: [] };
     // Company vehicle inspections keep their answers (horn, lights, oil change, recalls ...) in supp_vehicle_inspections.
     const vehicle = await this.prisma.$queryRaw<
       Array<{ fields: Record<string, unknown> | null }>
@@ -746,18 +778,20 @@ export class InspectionsService {
       SELECT payload->'fields' AS fields FROM "HandoffRecord"
       WHERE dataset = 'supp_vehicle_inspections' AND payload->>'submission_number' = ${submission}
       LIMIT 1`;
-    if (vehicle[0]?.fields)
-      return answersForAsset([vehicle[0].fields], assetLabel);
-    const rows = await this.prisma.$queryRaw<
-      Array<{ fields: Record<string, unknown> | null }>
-    >`
-      SELECT payload->'fields' AS fields FROM "HandoffRecord"
-      WHERE dataset = 'supp_fleet_inspection_details' AND payload->>'submission_number' = ${submission}
-      LIMIT 200`;
-    return answersForAsset(
-      rows.map((row) => row.fields ?? {}),
-      assetLabel,
-    );
+    const lines = vehicle[0]?.fields
+      ? [vehicle[0].fields]
+      : (
+          await this.prisma.$queryRaw<Array<{ fields: Record<string, unknown> | null }>>`
+            SELECT payload->'fields' AS fields FROM "HandoffRecord"
+            WHERE dataset = 'supp_fleet_inspection_details' AND payload->>'submission_number' = ${submission}
+            ORDER BY payload->'source_row'
+            LIMIT 200`
+        ).map((row) => row.fields ?? {});
+    const answers = answersForAsset(lines, assetLabel);
+    // The form's pictures come from the asset's photo index (the client ties a whole form's pictures to each asset on it).
+    const pictures = lines.some((fields) => Object.values(fields).some(pictureId));
+    const photos = pictures ? formPhotos(lines, await linkedRecordPhotos(this.prisma, 'dhs_fleet_seed', assetCode)) : [];
+    return { answers, photos };
   }
 
   async reinspect(id: string, dto: ReinspectDto, actor: string) {
