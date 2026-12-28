@@ -393,7 +393,17 @@ export function OpsNothingReadyForNetsuiteState({
   );
 }
 
-export function OpsNoOpenRequestsState({ className }: { className?: string }) {
+export function OpsNoOpenRequestsState({
+  className,
+  title = "No Open Requests",
+  description = "No pending form requests right now.",
+  actions,
+}: {
+  className?: string;
+  title?: string;
+  description?: string;
+  actions?: React.ReactNode;
+}) {
   return (
     <OpsStatePanel
       className={className}
@@ -402,8 +412,9 @@ export function OpsNoOpenRequestsState({ className }: { className?: string }) {
           <PlaceholderSquareIcon />
         </IconSquare>
       }
-      title="No Open Requests"
-      description="No pending form requests right now."
+      title={title}
+      description={description}
+      actions={actions}
     />
   );
 }

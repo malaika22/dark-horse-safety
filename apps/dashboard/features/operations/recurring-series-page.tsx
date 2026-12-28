@@ -19,18 +19,29 @@ import {
   type RecurringSeriesOptions,
   type RecurringWorkOrderSeries,
 } from "@/lib/operations-api";
+import { crmApi } from "@/lib/crm-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import {
   useSetHeaderActions,
 } from "@/features/app-shell/header-actions-context";
+import { useSession } from "@/features/app-shell/session-context";
 import {
   OpsLoadFailedState,
   OpsLoadingListState,
 } from "@/features/operations/operations-states";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
-import { useUrlSearch } from "@/lib/use-url-search";
+import {
+  useDebouncedValue,
+  useUrlParams,
+  useUrlReady,
+  useUrlSearch,
+} from "@/lib/use-url-search";
 
 type StatusFilter = "ALL" | "ACTIVE" | "ENDED";
+const FILTERS: StatusFilter[] = ["ALL", "ACTIVE", "ENDED"];
+
+/** Status filter and page as they sit in the URL, so reload and Back keep them. */
+const URL_DEFAULTS = { status: "ALL", page: "1", pageSize: "25" };
 
 function PlusIcon() {
   return (
@@ -57,34 +68,82 @@ function NewSeriesModal({
   const [options, setOptions] = React.useState<RecurringSeriesOptions | null>(
     null,
   );
-  const [customerId, setCustomerId] = React.useState("");
-  const [jobType, setJobType] = React.useState("FIRE WATCH");
-  const [frequency, setFrequency] = React.useState<
-    "WEEKLY" | "FORTNIGHTLY" | "MONTHLY" | "QUARTERLY" | "ANNUALLY"
-  >("MONTHLY");
-  const [remaining, setRemaining] = React.useState("12");
+  const [customerQ, setCustomerQ] = React.useState("");
+  const customerQuery = useDebouncedValue(customerQ.trim());
+  const [customers, setCustomers] = React.useState<
+    { value: string; label: string }[]
+  >([]);
+  // The search the shown customers answer; while it differs from the box, they're loading.
+  const [customersFor, setCustomersFor] = React.useState<string | null>(null);
+  const [customer, setCustomer] = React.useState<{
+    value: string;
+    label: string;
+  } | null>(null);
+  const customerId = customer?.value ?? "";
+  const [jobType, setJobType] = React.useState("");
+  const [frequency, setFrequency] = React.useState("");
+  const [startDate, setStartDate] = React.useState("");
+  const [endsAfter, setEndsAfter] = React.useState("");
   const [busy, setBusy] = React.useState(false);
 
   React.useEffect(() => {
     if (!open) return;
-    setCustomerId("");
-    setJobType("FIRE WATCH");
-    setFrequency("MONTHLY");
-    setRemaining("12");
-    void (async () => {
-      try {
-        const res = await operationsApi.recurringSeriesOptions();
-        setOptions(res.data);
-        if (res.data.customers[0]) setCustomerId(res.data.customers[0].value);
-      } catch (err) {
-        toastApiError(err);
-      }
-    })();
+    setCustomerQ("");
+    setCustomer(null);
+    setJobType("");
+    setFrequency("");
+    setStartDate("");
+    setEndsAfter("");
+    void operationsApi
+      .recurringSeriesOptions()
+      .then((res) => setOptions(res.data))
+      .catch(toastApiError);
   }, [open]);
 
+  // Customers are found by name on the server (752 of them), not the first page.
+  React.useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    void crmApi
+      .listCustomers({ page: 1, pageSize: 20, q: customerQuery || undefined })
+      .then((res) => {
+        if (!alive) return;
+        setCustomers(
+          (res.data.items ?? [])
+            // The "Unassigned customer" placeholder (jobs with no customer) can't own a series.
+            .filter((c) => c.code !== "UNASSIGNED")
+            .map((c) => ({ value: c.id, label: c.name })),
+        );
+        setCustomersFor(customerQuery);
+      })
+      .catch(toastApiError);
+    return () => {
+      alive = false;
+    };
+  }, [open, customerQuery]);
+
+  // Keep the chosen customer listed while a new search runs.
+  const customerOptions =
+    customer && !customers.some((c) => c.value === customer.value)
+      ? [customer, ...customers]
+      : customers;
+
+  const occurrences = Number(endsAfter);
+  const missing = !customerId
+    ? "Choose a customer"
+    : !jobType
+      ? "Choose a job type"
+      : !frequency
+        ? "Choose a frequency"
+        : !startDate
+          ? "Choose the first service day"
+          : !Number.isInteger(occurrences) || occurrences < 1
+            ? "Say how many occurrences the series has"
+            : null;
+
   async function submit() {
-    if (!customerId) {
-      toastApiError(new Error("Customer is required"));
+    if (missing) {
+      toastApiError(new Error(missing));
       return;
     }
     setBusy(true);
@@ -92,9 +151,15 @@ function NewSeriesModal({
       await operationsApi.createRecurringSeries({
         customerId,
         jobType,
-        frequency,
-        remainingCount: Number(remaining) || 0,
-        nextOccurrence: new Date().toISOString(),
+        frequency: frequency as
+          | "WEEKLY"
+          | "FORTNIGHTLY"
+          | "MONTHLY"
+          | "QUARTERLY"
+          | "ANNUALLY",
+        // The date input gives the yard day the user picked, "YYYY-MM-DD".
+        nextOccurrence: startDate,
+        endsAfterOccurrences: occurrences,
       });
       toastSuccess("Series created");
       onCreated();
@@ -122,50 +187,69 @@ function NewSeriesModal({
           >
             Cancel
           </button>
-          <PayrollPrimaryButton disabled={busy} onClick={() => void submit()}>
+          <PayrollPrimaryButton
+            disabled={busy || !!missing}
+            onClick={() => void submit()}
+          >
             Create Series
           </PayrollPrimaryButton>
         </div>
       }
     >
       <div className="space-y-4 px-1">
+        <DashboardTextField
+          label="Find customer"
+          value={customerQ}
+          placeholder="Customer name"
+          onChange={(e) => setCustomerQ(e.target.value)}
+        />
         <DashboardSelectField
           label="Customer"
           value={customerId}
-          onChange={(e) => setCustomerId(e.target.value)}
-          options={[
-            { value: "", label: "Select customer…" },
-            ...(options?.customers ?? []),
-          ]}
+          onChange={(e) =>
+            setCustomer(
+              customerOptions.find((c) => c.value === e.target.value) ?? null,
+            )
+          }
+          options={customerOptions}
+          placeholder="Select customer…"
+          loading={customersFor !== customerQuery}
+          emptyMessage="No customer matches"
         />
         <DashboardSelectField
           label="Job Type"
           value={jobType}
           onChange={(e) => setJobType(e.target.value)}
           options={options?.jobTypes ?? []}
+          placeholder="Select job type…"
+          loading={!options}
         />
         <DashboardSelectField
           label="Frequency"
           value={frequency}
-          onChange={(e) =>
-            setFrequency(
-              e.target.value as
-                | "WEEKLY"
-                | "FORTNIGHTLY"
-                | "MONTHLY"
-                | "QUARTERLY"
-                | "ANNUALLY",
-            )
-          }
+          onChange={(e) => setFrequency(e.target.value)}
           options={options?.frequencies ?? []}
+          placeholder="Select frequency…"
+          loading={!options}
         />
         <DashboardTextField
-          label="Remaining Occurrences"
-          type="number"
-          min={0}
-          value={remaining}
-          onChange={(e) => setRemaining(e.target.value)}
+          label="First service day"
+          type="date"
+          value={startDate}
+          onChange={(e) => setStartDate(e.target.value)}
         />
+        <DashboardTextField
+          label="Ends after (occurrences)"
+          type="number"
+          min={1}
+          max={500}
+          value={endsAfter}
+          onChange={(e) => setEndsAfter(e.target.value)}
+        />
+        <p className="font-sans text-[12px] uppercase text-[#71717B]">
+          The app doesn&apos;t make the work orders yet: make each one by hand
+          from the series.
+        </p>
       </div>
     </DashboardModal>
   );
@@ -173,14 +257,23 @@ function NewSeriesModal({
 
 export function RecurringSeriesPage() {
   const router = useRouter();
+  const { user } = useSession();
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(
+    user?.role?.toUpperCase() ?? "",
+  );
   const [q, setQ] = useUrlSearch();
-  const [status, setStatus] = React.useState<StatusFilter>("ALL");
-  const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(25);
+  const query = useDebouncedValue(q.trim());
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
+  const urlReady = useUrlReady();
+  const status: StatusFilter = FILTERS.includes(url.status as StatusFilter)
+    ? (url.status as StatusFilter)
+    : "ALL";
+  const page = Math.max(1, Number(url.page) || 1);
+  const pageSize = Number(url.pageSize) || 25;
   const [rows, setRows] = React.useState<RecurringWorkOrderSeries[]>([]);
   const [total, setTotal] = React.useState(0);
-  const [summaryLabel, setSummaryLabel] = React.useState("0 SERIES · 0 ACTIVE");
-  const [loading, setLoading] = React.useState(true);
+  const [summaryLabel, setSummaryLabel] = React.useState("");
+  const [loaded, setLoaded] = React.useState(false);
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [reloadKey, setReloadKey] = React.useState(0);
   const [createOpen, setCreateOpen] = React.useState(false);
@@ -190,13 +283,13 @@ export function RecurringSeriesPage() {
   const refresh = React.useCallback(() => setReloadKey((k) => k + 1), []);
 
   React.useEffect(() => {
+    if (!urlReady) return;
     let cancelled = false;
-    setLoading(true);
     setLoadError(null);
     void (async () => {
       try {
         const res = await operationsApi.listRecurringSeries({
-          q: q || undefined,
+          q: query || undefined,
           status: status === "ALL" ? undefined : status,
           page,
           pageSize,
@@ -204,10 +297,7 @@ export function RecurringSeriesPage() {
         if (cancelled) return;
         setRows(res.data.items);
         setTotal(res.data.total);
-        setSummaryLabel(
-          res.summary?.label ??
-            `${res.data.total} SERIES · ${res.summary?.active ?? 0} ACTIVE`,
-        );
+        setSummaryLabel(res.summary.label);
       } catch (err) {
         if (!cancelled) {
           setLoadError("Couldn't load recurring series.");
@@ -216,13 +306,13 @@ export function RecurringSeriesPage() {
           toastApiError(err);
         }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setLoaded(true);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [q, status, page, pageSize, reloadKey]);
+  }, [urlReady, query, status, page, pageSize, reloadKey]);
 
   const columns = React.useMemo<
     DashboardDataTableColumn<RecurringWorkOrderSeries>[]
@@ -231,7 +321,7 @@ export function RecurringSeriesPage() {
       {
         id: "code",
         header: "Series",
-        className: "min-w-[100px]",
+        className: "min-w-[90px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.code}
@@ -241,7 +331,7 @@ export function RecurringSeriesPage() {
       {
         id: "customer",
         header: "Customer",
-        className: "min-w-[180px]",
+        className: "min-w-[150px] max-w-[220px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.customerName}
@@ -251,7 +341,7 @@ export function RecurringSeriesPage() {
       {
         id: "jobType",
         header: "Job Type",
-        className: "min-w-[180px]",
+        className: "min-w-[130px] max-w-[180px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.jobType}
@@ -261,27 +351,27 @@ export function RecurringSeriesPage() {
       {
         id: "frequency",
         header: "Frequency",
-        className: "min-w-[110px]",
+        className: "min-w-[100px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
-            {row.frequency}
+            {row.frequency === "FORTNIGHTLY" ? "EVERY 2 WEEKS" : row.frequency}
           </span>
         ),
       },
       {
         id: "next",
         header: "Next Occurrence",
-        className: "min-w-[130px]",
+        className: "min-w-[140px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
-            {row.status === "ENDED" ? "—" : (row.nextOccurrenceLabel ?? "—")}
+            {row.nextOccurrenceLabel ?? "—"}
           </span>
         ),
       },
       {
         id: "generated",
-        header: "Generated",
-        className: "min-w-[90px]",
+        header: "Made",
+        className: "min-w-[60px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.generatedCount}
@@ -294,14 +384,14 @@ export function RecurringSeriesPage() {
         className: "min-w-[90px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
-            {row.status === "ENDED" ? 0 : row.remainingCount}
+            {row.remainingCount}
           </span>
         ),
       },
       {
         id: "status",
         header: "Status",
-        className: "min-w-[90px]",
+        className: "min-w-[80px]",
         cell: (row) => {
           const active = row.status === "ACTIVE";
           return (
@@ -320,21 +410,23 @@ export function RecurringSeriesPage() {
     [],
   );
 
-  const filters: StatusFilter[] = ["ALL", "ACTIVE", "ENDED"];
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(page * pageSize, total);
+  const filtered = !!query || status !== "ALL";
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
-      <div className="flex flex-wrap items-center justify-end gap-3">
-        <DashboardToolbarButton
-          variant="primary"
-          leftIcon={<PlusIcon />}
-          onClick={() => setCreateOpen(true)}
-        >
-          New Series
-        </DashboardToolbarButton>
-      </div>
+      {canManage ? (
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <DashboardToolbarButton
+            variant="primary"
+            leftIcon={<PlusIcon />}
+            onClick={() => setCreateOpen(true)}
+          >
+            New Series
+          </DashboardToolbarButton>
+        </div>
+      ) : null}
 
       <DashboardListToolbar
         search={
@@ -342,7 +434,7 @@ export function RecurringSeriesPage() {
             value={q}
             onChange={(e) => {
               setQ(e.target.value);
-              setPage(1);
+              setUrl({ page: "1" });
             }}
             placeholder="Search series or customer…"
           />
@@ -350,14 +442,12 @@ export function RecurringSeriesPage() {
         filters={
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-1.5">
-              {filters.map((f) => (
+              {FILTERS.map((f) => (
                 <button
                   key={f}
                   type="button"
-                  onClick={() => {
-                    setStatus(f);
-                    setPage(1);
-                  }}
+                  aria-pressed={status === f}
+                  onClick={() => setUrl({ status: f, page: "1" })}
                   className={cn(
                     "rounded-md px-3 py-1.5 font-sans text-[12px] uppercase transition-colors",
                     status === f
@@ -376,7 +466,7 @@ export function RecurringSeriesPage() {
         }
       />
 
-      {loading ? (
+      {!loaded ? (
         <OpsLoadingListState />
       ) : loadError ? (
         <OpsLoadFailedState description={loadError} onRetry={refresh} />
@@ -390,26 +480,34 @@ export function RecurringSeriesPage() {
             onRowClick={(row) =>
               router.push(`/operations/recurring-series/${row.id}`)
             }
-            emptyMessage="No recurring series match this filter."
+            emptyMessage={
+              // The empty cell spans the whole scroll width; cap the text to the screen so it shows on a phone.
+              <div className="w-[min(100%,calc(100vw-80px))] py-6 text-center">
+                {filtered
+                  ? "No recurring series match this search or filter."
+                  : "No recurring series yet."}
+              </div>
+            }
           />
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <p className="font-sans text-[12px] uppercase text-[#71717B]">
               Showing {from}–{to} of {total} series
             </p>
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
-              Select a series to view settings and occurrences ›
-            </p>
+            {total > 0 ? (
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                Select a series to view settings and occurrences ›
+              </p>
+            ) : null}
           </div>
           {total > pageSize ? (
             <DashboardPagination
               page={page}
               pageSize={pageSize}
               total={total}
-              onPageChange={setPage}
-              onPageSizeChange={(n) => {
-                setPageSize(n);
-                setPage(1);
-              }}
+              onPageChange={(p) => setUrl({ page: String(p) })}
+              onPageSizeChange={(n) =>
+                setUrl({ pageSize: String(n), page: "1" })
+              }
             />
           ) : null}
         </>

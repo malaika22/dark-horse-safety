@@ -3,12 +3,15 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ApiError } from "@dark-horse-safety/api-client";
 import { DashboardToolbarButton, cn } from "@dark-horse-safety/ui";
 import {
   operationsApi,
   type FormCorrectionDetail,
 } from "@/lib/operations-api";
 import { toastApiError } from "@/lib/toast";
+import { listBackHref } from "@/lib/use-url-search";
+import { useSession } from "@/features/app-shell/session-context";
 import {
   useSetHeaderActions,
   useSetHeaderBreadcrumb,
@@ -74,8 +77,12 @@ function statusTone(status: string) {
 
 export function FormCorrectionDetailPage({ id }: { id: string }) {
   const router = useRouter();
+  const { user } = useSession();
+  // Deciding is for admins and supervisors (the API refuses everyone else).
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
+  const [notFound, setNotFound] = React.useState(false);
   const [detail, setDetail] = React.useState<FormCorrectionDetail | null>(null);
   const [codeOpen, setCodeOpen] = React.useState(false);
   const [approveOpen, setApproveOpen] = React.useState(false);
@@ -89,13 +96,22 @@ export function FormCorrectionDetailPage({ id }: { id: string }) {
   const reload = React.useCallback(async () => {
     setLoading(true);
     setError(null);
+    setNotFound(false);
     try {
       const res = await operationsApi.getFormCorrection(id);
       setDetail(res.data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load");
+      const missing = err instanceof ApiError && err.status === 404;
+      setNotFound(missing);
+      setError(
+        missing
+          ? "This form correction request doesn't exist."
+          : err instanceof Error
+            ? err.message
+            : "Failed to load",
+      );
       setDetail(null);
-      toastApiError(err);
+      if (!missing) toastApiError(err);
     } finally {
       setLoading(false);
     }
@@ -105,34 +121,49 @@ export function FormCorrectionDetailPage({ id }: { id: string }) {
     void reload();
   }, [reload]);
 
+  const allowed = React.useMemo(
+    () => ({
+      approve: canManage && Boolean(detail?.allowedActions.approve),
+      deny: canManage && Boolean(detail?.allowedActions.deny),
+      "more-info": canManage && Boolean(detail?.allowedActions.moreInfo),
+    }),
+    [canManage, detail],
+  );
+
   const openAction = React.useCallback(
     (action: "approve" | "deny" | "more-info") => {
-      if (!detail) return;
+      if (!detail || !allowed[action]) return;
       if (action === "approve") setApproveOpen(true);
       else if (action === "deny") setRejectOpen(true);
       else setRequestOpen(true);
     },
-    [detail],
+    [detail, allowed],
   );
 
   useSetHeaderActions(
-    detail ? (
+    detail && (allowed.approve || allowed.deny || allowed["more-info"]) ? (
       <div className="flex flex-wrap gap-2">
-        <DashboardToolbarButton onClick={() => openAction("deny")}>
-          Reject
-        </DashboardToolbarButton>
-        <DashboardToolbarButton onClick={() => openAction("more-info")}>
-          Request Correction
-        </DashboardToolbarButton>
-        <DashboardToolbarButton
-          variant="primary"
-          onClick={() => openAction("approve")}
-        >
-          Approve Correction
-        </DashboardToolbarButton>
+        {allowed.deny ? (
+          <DashboardToolbarButton onClick={() => openAction("deny")}>
+            Reject
+          </DashboardToolbarButton>
+        ) : null}
+        {allowed["more-info"] ? (
+          <DashboardToolbarButton onClick={() => openAction("more-info")}>
+            Request Correction
+          </DashboardToolbarButton>
+        ) : null}
+        {allowed.approve ? (
+          <DashboardToolbarButton
+            variant="primary"
+            onClick={() => openAction("approve")}
+          >
+            Approve Correction
+          </DashboardToolbarButton>
+        ) : null}
       </div>
     ) : null,
-    [detail, openAction],
+    [detail, allowed, openAction],
   );
 
   React.useEffect(() => {
@@ -161,7 +192,7 @@ export function FormCorrectionDetailPage({ id }: { id: string }) {
     <OpsDetailStateGate
       loading={loading}
       error={error}
-      onRetry={() => void reload()}
+      onRetry={notFound ? undefined : () => void reload()}
     >
       {detail ? (
         <div className="space-y-5 bg-[#09090B] p-5">
@@ -213,7 +244,7 @@ export function FormCorrectionDetailPage({ id }: { id: string }) {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3">
               <Link
-                href="/operations/form-corrections"
+                href={listBackHref("/operations/form-corrections")}
                 className="font-sans text-[12px] uppercase text-[#71717B] hover:text-[#E4E4E7]"
               >
                 ← Form Corrections
@@ -304,8 +335,23 @@ export function FormCorrectionDetailPage({ id }: { id: string }) {
                   </span>
                 }
               >
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   <Field label="Form" value={detail.original.form} />
+                  <Field
+                    label="Work Order"
+                    value={
+                      detail.workOrderId && detail.workOrderCode ? (
+                        <Link
+                          href={`/operations/work-orders/${detail.workOrderId}`}
+                          className="underline hover:text-white"
+                        >
+                          {detail.workOrderCode}
+                        </Link>
+                      ) : (
+                        detail.workOrderCode || "—"
+                      )
+                    }
+                  />
                   <Field
                     label="Submitted By"
                     value={detail.original.submittedBy}
@@ -350,6 +396,20 @@ export function FormCorrectionDetailPage({ id }: { id: string }) {
                   </p>
                 )}
               </Card>
+
+              {detail.decision.reviewedBy ? (
+                <Card title="Decision">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="Status" value={detail.statusLabel} />
+                    <Field label="By" value={detail.decision.reviewedBy} />
+                  </div>
+                  {detail.decision.rejectReason ? (
+                    <p className="mt-3 font-sans text-[12px] uppercase leading-relaxed text-[#C8C8C8]">
+                      Reason: {detail.decision.rejectReason}
+                    </p>
+                  ) : null}
+                </Card>
+              ) : null}
 
               <Card title="Rule">
                 <p className="font-sans text-[12px] uppercase leading-relaxed text-[#C8C8C8]">

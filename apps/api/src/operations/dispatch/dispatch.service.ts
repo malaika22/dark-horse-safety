@@ -1,9 +1,11 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import {
+  CrmRecordStatus,
   DispatchAssignmentStatus,
   DispatchConflictKind,
   DispatchJobType,
@@ -11,10 +13,19 @@ import {
   TimeOffStatus,
   TrainingRecordStatus,
 } from '@prisma/client';
+import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { paginate, parsePage } from '../../common/utils/pagination.util';
+import {
+  YARD_TZ,
+  yardTodayYmd,
+  yardYmd,
+} from '../../common/utils/yard-time.util';
+import { NOT_STAFF } from '../../hr/employees/staff';
+import { actorName } from '../../hr/payroll-review/cycle-checks';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   AssignDispatchJobDto,
+  CancelDispatchDto,
   DispatchAcceptanceQueryDto,
   DispatchRangeQueryDto,
   OverrideDispatchDto,
@@ -23,15 +34,57 @@ import {
   RescheduleDispatchDto,
 } from './dto/dispatch.dto';
 
+/** Real staff: active employees without the EXT-/TRN- contact records (same rule as the HR screens). */
+const STAFF: Prisma.EmployeeWhereInput = {
+  archivedAt: null,
+  status: 'ACTIVE',
+  NOT: NOT_STAFF,
+};
+
+const CARD_INCLUDE = {
+  employee: {
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      crew: true,
+      certificationHeld: true,
+      onLeave: true,
+      assignedTruck: true,
+    },
+  },
+  workOrder: {
+    include: {
+      customer: { select: { id: true, name: true } },
+      location: { select: { id: true, name: true, county: true } },
+    },
+  },
+} satisfies Prisma.DispatchAssignmentInclude;
+
+type AssignmentRow = Prisma.DispatchAssignmentGetPayload<{
+  include: typeof CARD_INCLUDE;
+}>;
+
+const INACTIVE = [
+  DispatchAssignmentStatus.CANCELLED,
+  DispatchAssignmentStatus.REASSIGNED,
+];
+
 function shortName(first: string, last: string) {
   const initial = first.trim().charAt(0).toUpperCase();
   return `${initial}. ${last.trim().toUpperCase()}`;
 }
 
-function parseDay(value?: string | null) {
+/** A yard day ("YYYY-MM-DD", or an instant's yard day) as the UTC midnight that @db.Date columns compare with. */
+export function parseDay(value?: string | null) {
   if (!value?.trim()) return null;
-  const d = new Date(value.includes('T') ? value : `${value}T12:00:00.000Z`);
-  if (Number.isNaN(d.getTime())) {
+  const instant = new Date(value);
+  const ymd =
+    value.includes('T') && !Number.isNaN(instant.getTime())
+      ? yardYmd(instant)
+      : value.trim();
+  const d = new Date(`${ymd}T00:00:00.000Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd) || Number.isNaN(d.getTime())) {
     throw new BadRequestException(`Invalid date: ${value}`);
   }
   return d;
@@ -48,12 +101,16 @@ function addDays(d: Date, n: number) {
 }
 
 function startOfWeekMonday(d: Date) {
-  const day = d.getUTCDay();
-  const offset = (day + 6) % 7;
-  return addDays(
-    new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())),
-    -offset,
-  );
+  return addDays(d, -((d.getUTCDay() + 6) % 7));
+}
+
+/** "Sep 14" for the yard day of a stored value. */
+function fmtMd(d: Date) {
+  return new Date(`${yardYmd(d)}T00:00:00.000Z`).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
 }
 
 function fmtDayLabel(d: Date) {
@@ -67,41 +124,159 @@ function fmtDayLabel(d: Date) {
     .toUpperCase();
 }
 
+/** "SEP 14 – SEP 20, 2026"; both years when the week crosses New Year. */
 function fmtRangeLabel(from: Date, to: Date) {
-  const a = from.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  });
-  const b = to.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  });
-  return `${a} – ${b}`.toUpperCase();
+  const [y1, y2] = [from.getUTCFullYear(), to.getUTCFullYear()];
+  return (
+    y1 === y2
+      ? `${fmtMd(from)} – ${fmtMd(to)}, ${y2}`
+      : `${fmtMd(from)}, ${y1} – ${fmtMd(to)}, ${y2}`
+  ).toUpperCase();
 }
 
-type AssignmentRow = Prisma.DispatchAssignmentGetPayload<{
-  include: {
-    employee: {
-      select: {
-        id: true;
-        firstName: true;
-        lastName: true;
-        crew: true;
-        certificationHeld: true;
-        onLeave: true;
-        assignedTruck: true;
-      };
-    };
-    workOrder: {
-      include: {
-        customer: { select: { id: true, name: true } };
-        location: { select: { id: true, name: true, county: true } };
-      };
-    };
-  };
-}>;
+/** True when the time off covers the yard day `key` (dates compared as days, so the last day counts). */
+export function onTimeOff(t: { startDate: Date; endDate: Date }, key: string) {
+  return yardYmd(t.startDate) <= key && key <= yardYmd(t.endDate);
+}
+
+/** Search and filters, ANDed onto a range where (search narrows the filters, never replaces them). */
+function filterWhere(query: {
+  q?: string;
+  crew?: string;
+  customerId?: string;
+}): Prisma.DispatchAssignmentWhereInput[] {
+  const and: Prisma.DispatchAssignmentWhereInput[] = [];
+  const crew = query.crew?.trim();
+  const customerId = query.customerId?.trim();
+  const q = query.q?.trim();
+  if (crew)
+    and.push({ employee: { crew: { equals: crew, mode: 'insensitive' } } });
+  if (customerId) and.push({ workOrder: { customerId } });
+  if (q) {
+    const like = { contains: q, mode: 'insensitive' as const };
+    and.push({
+      OR: [
+        { workOrder: { code: like } },
+        { workOrder: { title: like } },
+        { workOrder: { location: { name: like } } },
+        { workOrder: { customer: { name: like } } },
+        { employee: { OR: [{ firstName: like }, { lastName: like }] } },
+      ],
+    });
+  }
+  return and;
+}
+
+type GateStatus = 'MET' | 'WARNING' | 'BLOCKED' | 'NOT_CHECKED';
+
+/**
+ * Dispatch gates from what the data holds. Imported client jobs have no dispatch flags, so they count filed forms
+ * and linked fleet assets; where nothing tells either way they show "Not checked" instead of a block.
+ */
+export function buildGateList(wo: {
+  imported: boolean;
+  certBlocked: number;
+  formsFiled: number;
+  assetsLinked: number;
+  formsCompletedAt: Date | null;
+  equipmentAssignedAt: Date | null;
+  eligibilityVerifiedAt: Date | null;
+  crewAssignedAt: Date | null;
+}) {
+  const gate = (
+    key: string,
+    label: string,
+    status: GateStatus,
+    detail: string,
+  ) => ({ key, label, status, detail });
+  const plural = (n: number, word: string) =>
+    `${n} ${word}${n === 1 ? '' : 's'}`;
+  return [
+    wo.certBlocked > 0
+      ? gate(
+          'certifications',
+          'Certifications',
+          'BLOCKED',
+          `${wo.certBlocked} blocked`,
+        )
+      : gate(
+          'certifications',
+          'Certifications',
+          'MET',
+          'All assigned techs clear',
+        ),
+    wo.eligibilityVerifiedAt || wo.crewAssignedAt
+      ? gate('customerRequests', 'Customer Requests', 'MET', 'Met')
+      : wo.imported
+        ? gate(
+            'customerRequests',
+            'Customer Requests',
+            'NOT_CHECKED',
+            'Not checked',
+          )
+        : gate(
+            'customerRequests',
+            'Customer Requests',
+            'WARNING',
+            'Eligibility not verified',
+          ),
+    wo.assetsLinked > 0
+      ? gate(
+          'assetReadiness',
+          'Asset Readiness',
+          'MET',
+          `${plural(wo.assetsLinked, 'fleet asset')} on the job`,
+        )
+      : wo.equipmentAssignedAt
+        ? gate('assetReadiness', 'Asset Readiness', 'MET', 'Equipment assigned')
+        : wo.imported
+          ? gate(
+              'assetReadiness',
+              'Asset Readiness',
+              'NOT_CHECKED',
+              'Not checked',
+            )
+          : gate(
+              'assetReadiness',
+              'Asset Readiness',
+              'WARNING',
+              'Equipment not assigned',
+            ),
+    wo.formsFiled > 0
+      ? gate(
+          'requiredForms',
+          'Required Forms',
+          'MET',
+          `${plural(wo.formsFiled, 'form')} filed`,
+        )
+      : wo.formsCompletedAt
+        ? gate('requiredForms', 'Required Forms', 'MET', 'Complete')
+        : wo.imported
+          ? gate(
+              'requiredForms',
+              'Required Forms',
+              'NOT_CHECKED',
+              'Not checked',
+            )
+          : gate(
+              'requiredForms',
+              'Required Forms',
+              'BLOCKED',
+              'Forms incomplete',
+            ),
+  ];
+}
+
+/** Appends "[TAG · 2026-09-14 · R. SMITH] reason" to the assignment notes. */
+function appendNote(
+  notes: string | null,
+  tag: string,
+  actor: string,
+  reason: string,
+) {
+  const line = `[${tag} · ${yardTodayYmd()} · ${actor}] ${reason}`;
+  return notes ? `${notes}\n${line}` : line;
+}
 
 @Injectable()
 export class DispatchService {
@@ -115,6 +290,9 @@ export class DispatchService {
       id: row.id,
       workOrderId: wo.id,
       workOrderCode: wo.code,
+      workOrderStatus: wo.status,
+      // The client's job type (job_type); wo_type when the job has none.
+      workOrderType: wo.jobType ?? wo.category ?? null,
       customerName: wo.customer.name,
       locationName: loc?.name ?? wo.title ?? '—',
       locationMeta: loc?.county ?? null,
@@ -139,15 +317,35 @@ export class DispatchService {
     };
   }
 
-  private async resolveRange(query: DispatchRangeQueryDto) {
-    const now = new Date();
-    const from =
-      parseDay(query.from) ??
-      startOfWeekMonday(
-        new Date(
-          Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
-        ),
+  /** Refuses writes on cancelled/reassigned rows and on completed jobs (client history is read-only). */
+  private assertActive(row: {
+    status: DispatchAssignmentStatus;
+    workOrder: { status: CrmRecordStatus };
+  }) {
+    if (INACTIVE.includes(row.status as (typeof INACTIVE)[number])) {
+      throw new ConflictException(
+        `This assignment is already ${row.status.toLowerCase()}.`,
       );
+    }
+    if (row.workOrder.status === CrmRecordStatus.COMPLETE) {
+      throw new ConflictException(
+        'This job is complete. Its dispatch history is read-only.',
+      );
+    }
+  }
+
+  private async findRow(id: string) {
+    const row = await this.prisma.dispatchAssignment.findUnique({
+      where: { id },
+      include: CARD_INCLUDE,
+    });
+    if (!row) throw new NotFoundException('Assignment not found');
+    return row;
+  }
+
+  private resolveRange(query: DispatchRangeQueryDto) {
+    const from =
+      parseDay(query.from) ?? startOfWeekMonday(parseDay(yardTodayYmd())!);
     const to = parseDay(query.to) ?? addDays(from, 6);
     return { from, to };
   }
@@ -163,178 +361,89 @@ export class DispatchService {
         id: true,
         firstName: true,
         lastName: true,
-        crew: true,
         certificationHeld: true,
         onLeave: true,
         certExpiryDate: true,
-        missingBbs: true,
         assignedTruck: true,
       },
     });
     if (!emp) throw new NotFoundException('Technician not found');
 
-    const name = shortName(emp.firstName, emp.lastName);
-    const day = dayKey(scheduledDate);
+    const truck = emp.assignedTruck || null;
+    // No distance data exists, and no required-equipment rule is enforced at dispatch.
+    const base = {
+      employeeId: emp.id,
+      name: shortName(emp.firstName, emp.lastName),
+      truck,
+      distanceMi: null as number | null,
+    };
+    const blocked = (detail: string, meta = detail) => ({
+      ...base,
+      eligible: false,
+      status: 'BLOCKED' as 'BLOCKED' | 'WARNING' | 'ELIGIBLE',
+      detail,
+      meta,
+      jobsThatDay: 0,
+    });
 
-    if (emp.onLeave) {
-      return {
-        employeeId: emp.id,
-        name,
-        eligible: false,
-        status: 'BLOCKED' as const,
-        detail: 'On leave',
-        meta: 'ON LEAVE',
-        truck: emp.assignedTruck || null,
-        distanceMi: null as number | null,
-        jobsThatDay: 0,
-      };
-    }
+    if (emp.onLeave) return blocked('On leave', 'ON LEAVE');
 
     const pto = await this.prisma.timeOffRequest.findFirst({
       where: {
         employeeId,
-        status: { in: [TimeOffStatus.APPROVED, TimeOffStatus.PENDING] },
+        status: TimeOffStatus.APPROVED,
         startDate: { lte: scheduledDate },
         endDate: { gte: scheduledDate },
       },
     });
-    if (pto) {
-      const from = pto.startDate.toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-      });
-      const to = pto.endDate.toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-      });
-      return {
-        employeeId: emp.id,
-        name,
-        eligible: false,
-        status: 'BLOCKED' as const,
-        detail: `PTO ${from}–${to}`.toUpperCase(),
-        meta: `PTO ${from}–${to}`.toUpperCase(),
-        truck: emp.assignedTruck || null,
-        distanceMi: null,
-        jobsThatDay: 0,
-      };
-    }
+    if (pto)
+      return blocked(
+        `PTO ${fmtMd(pto.startDate)}–${fmtMd(pto.endDate)}`.toUpperCase(),
+      );
 
     const expiredCert = await this.prisma.trainingRecord.findFirst({
-      where: {
-        employeeId,
-        status: TrainingRecordStatus.EXPIRED,
-      },
+      where: { employeeId, status: TrainingRecordStatus.EXPIRED },
       orderBy: { expiryAt: 'desc' },
     });
     if (expiredCert) {
       const when = expiredCert.expiryAt
-        ? expiredCert.expiryAt.toLocaleDateString('en-US', {
-            month: 'short',
-            day: 'numeric',
-          })
+        ? ` ${fmtMd(expiredCert.expiryAt)}`
         : '';
-      const detail = `${expiredCert.topic} CERTIFICATION EXPIRED${when ? ` ${when}` : ''}`.toUpperCase();
-      return {
-        employeeId: emp.id,
-        name,
-        eligible: false,
-        status: 'BLOCKED' as const,
-        detail,
-        meta: detail,
-        truck: emp.assignedTruck || null,
-        distanceMi: null,
-        jobsThatDay: 0,
-      };
+      return blocked(
+        `${expiredCert.topic} CERTIFICATION EXPIRED${when}`.toUpperCase(),
+      );
     }
 
-    if (emp.certExpiryDate && emp.certExpiryDate < scheduledDate) {
-      const when = emp.certExpiryDate.toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-      });
-      const detail = `${emp.certificationHeld || 'CERT'} EXPIRED ${when}`.toUpperCase();
-      return {
-        employeeId: emp.id,
-        name,
-        eligible: false,
-        status: 'BLOCKED' as const,
-        detail,
-        meta: detail,
-        truck: emp.assignedTruck || null,
-        distanceMi: null,
-        jobsThatDay: 0,
-      };
+    if (
+      emp.certExpiryDate &&
+      yardYmd(emp.certExpiryDate) < dayKey(scheduledDate)
+    ) {
+      return blocked(
+        `${emp.certificationHeld || 'CERT'} EXPIRED ${fmtMd(emp.certExpiryDate)}`.toUpperCase(),
+      );
     }
 
-    const sameDay = await this.prisma.dispatchAssignment.findMany({
+    const otherJobs = await this.prisma.dispatchAssignment.count({
       where: {
         employeeId,
         scheduledDate,
-        status: {
-          notIn: [
-            DispatchAssignmentStatus.CANCELLED,
-            DispatchAssignmentStatus.REASSIGNED,
-          ],
-        },
-        ...(workOrderId
-          ? { workOrderId: { not: workOrderId } }
-          : {}),
-      },
-      include: {
-        workOrder: { select: { code: true, title: true } },
+        status: { notIn: INACTIVE },
+        ...(workOrderId ? { workOrderId: { not: workOrderId } } : {}),
       },
     });
-
-    if (sameDay.length > 0) {
-      const other = sameDay[0];
-      const detail = `ALREADY ASSIGNED ${other.workOrder.code}`.toUpperCase();
-      return {
-        employeeId: emp.id,
-        name,
-        eligible: false,
-        status: 'BLOCKED' as const,
-        detail,
-        meta: detail,
-        truck: emp.assignedTruck || null,
-        distanceMi: null,
-        jobsThatDay: sameDay.length,
-      };
-    }
-
-    const jobsThatDay = await this.prisma.dispatchAssignment.count({
-      where: {
-        employeeId,
-        scheduledDate,
-        status: {
-          notIn: [
-            DispatchAssignmentStatus.CANCELLED,
-            DispatchAssignmentStatus.REASSIGNED,
-          ],
-        },
-      },
-    });
-
-    // No distance or truck equipment data exists: no distance, the real truck or none,
-    // and no equipment block (no required-equipment rule is enforced at dispatch).
-    const distanceMi: number | null = null;
-    const truck = emp.assignedTruck || null;
-    const freeLabel =
-      jobsThatDay > 0
-        ? `${jobsThatDay} JOB THAT DAY`
-        : 'FREE';
-    const meta = [freeLabel, truck].filter(Boolean).join(' · ').toUpperCase();
-
+    // Techs often do several jobs a day in the client data: another job that day is a warning, not a block.
+    const detail =
+      otherJobs > 0
+        ? `${otherJobs} other job${otherJobs === 1 ? '' : 's'} that day`
+        : 'Free';
     return {
-      employeeId: emp.id,
-      name,
+      ...base,
       eligible: true,
-      status: 'ELIGIBLE' as const,
-      detail: jobsThatDay > 0 ? `${jobsThatDay} job that day` : 'Free',
-      meta,
-      truck,
-      distanceMi,
-      jobsThatDay,
+      status: (otherJobs > 0 ? 'WARNING' : 'ELIGIBLE') as
+        'BLOCKED' | 'WARNING' | 'ELIGIBLE',
+      detail,
+      meta: [detail, truck].filter(Boolean).join(' · ').toUpperCase(),
+      jobsThatDay: otherJobs,
     };
   }
 
@@ -344,86 +453,41 @@ export class DispatchService {
       include: {
         customer: { select: { id: true, name: true } },
         location: { select: { name: true } },
-        dispatchAssignments: {
-          where: {
-            status: {
-              notIn: [
-                DispatchAssignmentStatus.CANCELLED,
-                DispatchAssignmentStatus.REASSIGNED,
-              ],
-            },
-          },
-          include: {
-            employee: {
-              select: {
-                id: true,
-                firstName: true,
-                lastName: true,
-                certificationHeld: true,
-              },
-            },
-          },
-        },
+        _count: { select: { assets: true } },
+        dispatchAssignments: { where: { status: { notIn: INACTIVE } } },
       },
     });
     if (!wo) throw new NotFoundException('Work order not found');
 
-    const certBlocked = wo.dispatchAssignments.filter((a) => {
-      if (a.conflictKind === DispatchConflictKind.CERT) return true;
-      if (a.status === DispatchAssignmentStatus.CONFLICT && a.conflictLabel?.toLowerCase().includes('cert'))
-        return true;
-      return false;
-    }).length;
+    const formsFiled = await this.prisma.safetyFormSubmission.count({
+      where: { workOrderId: wo.id, status: { not: 'DRAFT' } },
+    });
+    const certBlocked = wo.dispatchAssignments.filter(
+      (a) =>
+        a.conflictKind === DispatchConflictKind.CERT ||
+        (a.status === DispatchAssignmentStatus.CONFLICT &&
+          a.conflictLabel?.toLowerCase().includes('cert')),
+    ).length;
 
-    const formBlocked = !wo.formsCompletedAt;
-    const assetWarning = !wo.equipmentAssignedAt;
-    const customerMet = Boolean(wo.eligibilityVerifiedAt || wo.crewAssignedAt);
-
-    const gates = [
-      {
-        key: 'certifications',
-        label: 'Certifications',
-        status: certBlocked > 0 ? ('BLOCKED' as const) : ('MET' as const),
-        detail:
-          certBlocked > 0
-            ? `${certBlocked} blocked`
-            : 'All assigned techs clear',
-      },
-      {
-        key: 'customerRequests',
-        label: 'Customer Requests',
-        status: customerMet ? ('MET' as const) : ('WARNING' as const),
-        detail: customerMet ? 'Met' : 'Eligibility not verified',
-      },
-      {
-        key: 'assetReadiness',
-        label: 'Asset Readiness',
-        status: assetWarning ? ('WARNING' as const) : ('MET' as const),
-        detail: assetWarning ? 'Equipment not marked ready' : 'Ready',
-      },
-      {
-        key: 'requiredForms',
-        label: 'Required Forms',
-        status: formBlocked ? ('BLOCKED' as const) : ('MET' as const),
-        detail: formBlocked ? 'Forms incomplete' : 'Complete',
-      },
-    ];
+    const gates = buildGateList({
+      imported: wo.recordKind != null,
+      certBlocked,
+      formsFiled,
+      assetsLinked: wo._count.assets,
+      formsCompletedAt: wo.formsCompletedAt,
+      equipmentAssignedAt: wo.equipmentAssignedAt,
+      eligibilityVerifiedAt: wo.eligibilityVerifiedAt,
+      crewAssignedAt: wo.crewAssignedAt,
+    });
 
     const techs = await Promise.all(
       wo.dispatchAssignments
         .filter((a) => a.employeeId)
-        .map(async (a) => {
-          const evaled = await this.evaluateTech(
-            a.employeeId!,
-            a.scheduledDate,
-            wo.id,
-          );
-          return {
-            ...evaled,
-            assignmentId: a.id,
-            assignmentStatus: a.status,
-          };
-        }),
+        .map(async (a) => ({
+          ...(await this.evaluateTech(a.employeeId!, a.scheduledDate, wo.id)),
+          assignmentId: a.id,
+          assignmentStatus: a.status,
+        })),
     );
 
     const blockedCount =
@@ -433,6 +497,7 @@ export class DispatchService {
     return {
       workOrderId: wo.id,
       workOrderCode: wo.code,
+      workOrderStatus: wo.status,
       customerName: wo.customer.name,
       locationName: wo.location?.name ?? wo.title ?? '—',
       banner:
@@ -447,73 +512,62 @@ export class DispatchService {
   }
 
   async kpi(query: DispatchRangeQueryDto) {
-    const { from, to } = await this.resolveRange(query);
-    const next7 = addDays(
-      new Date(
-        Date.UTC(
-          new Date().getUTCFullYear(),
-          new Date().getUTCMonth(),
-          new Date().getUTCDate(),
-        ),
-      ),
-      7,
-    );
+    const { from, to } = this.resolveRange(query);
+    const today = parseDay(yardTodayYmd())!;
     const twoHoursAgo = new Date(Date.now() - 2 * 3_600_000);
+    const and = filterWhere(query);
 
     const base: Prisma.DispatchAssignmentWhereInput = {
       scheduledDate: { gte: from, lte: to },
       status: { not: DispatchAssignmentStatus.CANCELLED },
+      AND: and,
     };
 
-    const [
-      toDispatch,
-      posted,
-      accepted,
-      needsReassign,
-      noResponse,
-      conflicts,
-    ] = await Promise.all([
-      this.prisma.dispatchAssignment.count({
-        where: {
-          status: DispatchAssignmentStatus.TO_DISPATCH,
-          scheduledDate: { lte: next7 },
-        },
-      }),
-      this.prisma.dispatchAssignment.count({
-        where: { ...base, status: DispatchAssignmentStatus.POSTED },
-      }),
-      this.prisma.dispatchAssignment.count({
-        where: { ...base, status: DispatchAssignmentStatus.ACCEPTED },
-      }),
-      this.prisma.dispatchAssignment.count({
-        where: {
-          ...base,
-          status: {
-            in: [
-              DispatchAssignmentStatus.DECLINED,
-              DispatchAssignmentStatus.NO_RESPONSE,
+    const [toDispatch, posted, accepted, needsReassign, noResponse, conflicts] =
+      await Promise.all([
+        this.prisma.dispatchAssignment.count({
+          where: {
+            status: DispatchAssignmentStatus.TO_DISPATCH,
+            scheduledDate: { gte: today, lte: addDays(today, 6) },
+            AND: and,
+          },
+        }),
+        this.prisma.dispatchAssignment.count({
+          where: { ...base, status: DispatchAssignmentStatus.POSTED },
+        }),
+        this.prisma.dispatchAssignment.count({
+          where: { ...base, status: DispatchAssignmentStatus.ACCEPTED },
+        }),
+        this.prisma.dispatchAssignment.count({
+          where: {
+            ...base,
+            status: {
+              in: [
+                DispatchAssignmentStatus.DECLINED,
+                DispatchAssignmentStatus.NO_RESPONSE,
+              ],
+            },
+          },
+        }),
+        this.prisma.dispatchAssignment.count({
+          where: {
+            ...base,
+            status: DispatchAssignmentStatus.POSTED,
+            postedAt: { lte: twoHoursAgo },
+            acceptedAt: null,
+            declinedAt: null,
+          },
+        }),
+        this.prisma.dispatchAssignment.count({
+          where: {
+            ...base,
+            OR: [
+              { status: DispatchAssignmentStatus.CONFLICT },
+              { conflictKind: { not: DispatchConflictKind.NONE } },
             ],
           },
-        },
-      }),
-      this.prisma.dispatchAssignment.count({
-        where: {
-          status: DispatchAssignmentStatus.POSTED,
-          postedAt: { lte: twoHoursAgo },
-          acceptedAt: null,
-          declinedAt: null,
-        },
-      }),
-      this.prisma.dispatchAssignment.count({
-        where: {
-          ...base,
-          OR: [
-            { status: DispatchAssignmentStatus.CONFLICT },
-            { conflictKind: { not: DispatchConflictKind.NONE } },
-          ],
-        },
-      }),
-    ]);
+        }),
+      ]);
 
     return {
       data: {
@@ -537,108 +591,65 @@ export class DispatchService {
   }
 
   async scheduleBoard(query: DispatchRangeQueryDto) {
-    const { from, to } = await this.resolveRange(query);
+    const { from, to } = this.resolveRange(query);
     const days: Date[] = [];
-    for (let d = new Date(from); d <= to; d = addDays(d, 1)) {
+    for (let d = new Date(from); d <= to; d = addDays(d, 1))
       days.push(new Date(d));
-    }
 
+    const and = filterWhere(query);
     const where: Prisma.DispatchAssignmentWhereInput = {
       scheduledDate: { gte: from, lte: to },
       status: { not: DispatchAssignmentStatus.CANCELLED },
+      AND: and,
     };
-    if (query.crew?.trim()) {
-      where.employee = { crew: { equals: query.crew.trim(), mode: 'insensitive' } };
-    }
-    if (query.customerId?.trim()) {
-      where.workOrder = { customerId: query.customerId.trim() };
-    }
-    if (query.q?.trim()) {
-      const q = query.q.trim();
-      where.OR = [
-        { workOrder: { code: { contains: q, mode: 'insensitive' } } },
-        { workOrder: { title: { contains: q, mode: 'insensitive' } } },
-        { workOrder: { customer: { name: { contains: q, mode: 'insensitive' } } } },
-        {
-          employee: {
-            OR: [
-              { firstName: { contains: q, mode: 'insensitive' } },
-              { lastName: { contains: q, mode: 'insensitive' } },
-            ],
-          },
-        },
-      ];
-    }
 
-    const [assignments, employees, timeOff] = await Promise.all([
+    const [assignments, roster, timeOff] = await Promise.all([
       this.prisma.dispatchAssignment.findMany({
         where,
-        orderBy: [{ scheduledDate: 'asc' }, { startTime: 'asc' }],
-        include: {
-          employee: {
-            select: {
-              id: true,
-              firstName: true,
-              lastName: true,
-              crew: true,
-              certificationHeld: true,
-              onLeave: true,
-              assignedTruck: true,
-            },
-          },
-          workOrder: {
-            include: {
-              customer: { select: { id: true, name: true } },
-              location: { select: { id: true, name: true, county: true } },
-            },
-          },
-        },
+        orderBy: [
+          { scheduledDate: 'asc' },
+          { startTime: 'asc' },
+          { id: 'asc' },
+        ],
+        include: CARD_INCLUDE,
       }),
-      this.prisma.employee.findMany({
-        where: {
-          archivedAt: null,
-          status: 'ACTIVE',
-          ...(query.crew?.trim()
-            ? { crew: { equals: query.crew.trim(), mode: 'insensitive' } }
-            : {}),
-        },
-        orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
-        take: 80,
-        select: {
-          id: true,
-          firstName: true,
-          lastName: true,
-          crew: true,
-        },
-      }),
+      // The tech roster: staff who have dispatch history. Under a search or filter, only techs with matching jobs.
+      and.length
+        ? Promise.resolve([])
+        : this.prisma.employee.findMany({
+            where: { ...STAFF, dispatchAssignments: { some: {} } },
+            orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }],
+            select: { id: true, firstName: true, lastName: true, crew: true },
+          }),
       this.prisma.timeOffRequest.findMany({
         where: {
           status: TimeOffStatus.APPROVED,
           startDate: { lte: to },
           endDate: { gte: from },
         },
-        select: {
-          employeeId: true,
-          startDate: true,
-          endDate: true,
-          type: true,
-        },
+        select: { employeeId: true, startDate: true, endDate: true },
       }),
     ]);
 
     const cards = assignments.map((a) => this.mapCard(a));
+    const employees: Array<{
+      id: string;
+      firstName: string;
+      lastName: string;
+      crew: string | null;
+    }> = [...roster];
     const techIds = new Set(employees.map((e) => e.id));
     for (const a of assignments) {
       if (a.employee && !techIds.has(a.employee.id)) {
-        employees.push({
-          id: a.employee.id,
-          firstName: a.employee.firstName,
-          lastName: a.employee.lastName,
-          crew: a.employee.crew,
-        });
+        employees.push(a.employee);
         techIds.add(a.employee.id);
       }
     }
+    employees.sort(
+      (a, b) =>
+        a.lastName.localeCompare(b.lastName) ||
+        a.firstName.localeCompare(b.firstName),
+    );
 
     const rows = employees.map((emp) => {
       const name = shortName(emp.firstName, emp.lastName);
@@ -648,10 +659,7 @@ export class DispatchService {
           (c) => c.employeeId === emp.id && c.scheduledDate === key,
         );
         const onPto = timeOff.some(
-          (t) =>
-            t.employeeId === emp.id &&
-            t.startDate <= day &&
-            t.endDate >= day,
+          (t) => t.employeeId === emp.id && onTimeOff(t, key),
         );
         if (onPto && dayCards.length === 0) {
           return {
@@ -661,6 +669,8 @@ export class DispatchService {
                 id: `pto-${emp.id}-${key}`,
                 workOrderId: null,
                 workOrderCode: null,
+                workOrderStatus: null,
+                workOrderType: null,
                 customerName: null,
                 locationName: 'PTO',
                 locationMeta: null,
@@ -689,12 +699,7 @@ export class DispatchService {
         }
         return { date: key, cards: dayCards };
       });
-      return {
-        employeeId: emp.id,
-        employeeName: name,
-        crew: emp.crew,
-        cells,
-      };
+      return { employeeId: emp.id, employeeName: name, crew: emp.crew, cells };
     });
 
     return {
@@ -722,40 +727,19 @@ export class DispatchService {
       query.pageSize ?? 25,
     );
     const where: Prisma.DispatchAssignmentWhereInput = {
-      status: {
+      status: query.status ?? {
         notIn: [
           DispatchAssignmentStatus.CANCELLED,
           DispatchAssignmentStatus.TO_DISPATCH,
           DispatchAssignmentStatus.PTO,
         ],
       },
+      AND: filterWhere(query),
     };
-    if (query.status) where.status = query.status;
-    if (query.crew?.trim()) {
-      where.employee = { crew: { equals: query.crew.trim(), mode: 'insensitive' } };
-    }
-    if (query.customerId?.trim()) {
-      where.workOrder = { customerId: query.customerId.trim() };
-    }
     if (query.from || query.to) {
       where.scheduledDate = {};
       if (query.from) where.scheduledDate.gte = parseDay(query.from)!;
       if (query.to) where.scheduledDate.lte = parseDay(query.to)!;
-    }
-    if (query.q?.trim()) {
-      const q = query.q.trim();
-      where.OR = [
-        { workOrder: { code: { contains: q, mode: 'insensitive' } } },
-        { workOrder: { customer: { name: { contains: q, mode: 'insensitive' } } } },
-        {
-          employee: {
-            OR: [
-              { firstName: { contains: q, mode: 'insensitive' } },
-              { lastName: { contains: q, mode: 'insensitive' } },
-            ],
-          },
-        },
-      ];
     }
 
     const [total, rows] = await Promise.all([
@@ -764,26 +748,12 @@ export class DispatchService {
         where,
         skip,
         take,
-        orderBy: [{ postedAt: 'desc' }, { scheduledDate: 'asc' }],
-        include: {
-          employee: {
-            select: {
-              id: true,
-              firstName: true,
-              lastName: true,
-              crew: true,
-              certificationHeld: true,
-              onLeave: true,
-              assignedTruck: true,
-            },
-          },
-          workOrder: {
-            include: {
-              customer: { select: { id: true, name: true } },
-              location: { select: { id: true, name: true, county: true } },
-            },
-          },
-        },
+        orderBy: [
+          { scheduledDate: 'asc' },
+          { postedAt: { sort: 'desc', nulls: 'last' } },
+          { id: 'asc' },
+        ],
+        include: CARD_INCLUDE,
       }),
     ]);
 
@@ -791,10 +761,9 @@ export class DispatchService {
       data: paginate(
         rows.map((r) => {
           const card = this.mapCard(r);
-          const crewCount = 1;
           return {
             ...card,
-            techLabel: `${card.employeeName}${crewCount > 1 ? ` +${crewCount - 1}` : ''}`,
+            techLabel: card.employeeName,
             postedLabel: r.postedAt
               ? r.postedAt
                   .toLocaleString('en-US', {
@@ -803,11 +772,12 @@ export class DispatchService {
                     hour: '2-digit',
                     minute: '2-digit',
                     hour12: false,
-                    timeZone: 'UTC',
+                    timeZone: YARD_TZ,
                   })
                   .toUpperCase()
               : '—',
-            responseLabel: r.responseMinutes != null ? `${r.responseMinutes} MIN` : '—',
+            responseLabel:
+              r.responseMinutes != null ? `${r.responseMinutes} MIN` : '—',
             reasonLabel:
               r.conflictLabel ||
               r.declineReason ||
@@ -824,35 +794,11 @@ export class DispatchService {
   }
 
   async getAssignment(id: string) {
-    const row = await this.prisma.dispatchAssignment.findUnique({
-      where: { id },
-      include: {
-        employee: {
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            crew: true,
-            certificationHeld: true,
-            onLeave: true,
-            assignedTruck: true,
-          },
-        },
-        workOrder: {
-          include: {
-            customer: { select: { id: true, name: true } },
-            location: { select: { id: true, name: true, county: true } },
-          },
-        },
-      },
-    });
-    if (!row) throw new NotFoundException('Assignment not found');
-    return { data: this.mapCard(row) };
+    return { data: this.mapCard(await this.findRow(id)) };
   }
 
   async eligibility(workOrderId: string) {
-    const data = await this.buildGates(workOrderId);
-    return { data };
+    return { data: await this.buildGates(workOrderId) };
   }
 
   async assign(dto: AssignDispatchJobDto) {
@@ -862,7 +808,25 @@ export class DispatchService {
     const wo = await this.prisma.workOrder.findUnique({
       where: { id: dto.workOrderId },
     });
-    if (!wo || wo.archivedAt) throw new NotFoundException('Work order not found');
+    if (!wo || wo.archivedAt)
+      throw new NotFoundException('Work order not found');
+    if (wo.status === CrmRecordStatus.COMPLETE) {
+      throw new ConflictException(
+        'This job is complete. Its dispatch history is read-only.',
+      );
+    }
+    const duplicate = await this.prisma.dispatchAssignment.count({
+      where: {
+        workOrderId: wo.id,
+        employeeId: dto.employeeId,
+        scheduledDate: date,
+        status: { notIn: INACTIVE },
+      },
+    });
+    if (duplicate)
+      throw new ConflictException(
+        'This technician is already on this job that day.',
+      );
 
     const tech = await this.evaluateTech(dto.employeeId, date, dto.workOrderId);
     let status: DispatchAssignmentStatus = DispatchAssignmentStatus.TO_DISPATCH;
@@ -870,18 +834,17 @@ export class DispatchService {
     let conflictLabel: string | null = null;
 
     if (!tech.eligible) {
+      const detail = tech.detail.toLowerCase();
       status = DispatchAssignmentStatus.CONFLICT;
-      conflictKind = tech.detail.toLowerCase().includes('pto')
+      conflictKind = detail.includes('pto')
         ? DispatchConflictKind.PTO
-        : tech.detail.toLowerCase().includes('cert') ||
-            tech.detail.toLowerCase().includes('missing') ||
-            tech.detail.toLowerCase().includes('expired')
+        : detail.includes('cert') ||
+            detail.includes('missing') ||
+            detail.includes('expired')
           ? DispatchConflictKind.CERT
           : DispatchConflictKind.OVERLAP;
       conflictLabel = tech.detail;
-    }
-
-    if (dto.postToMobile && tech.eligible) {
+    } else if (dto.postToMobile) {
       status = DispatchAssignmentStatus.POSTED;
     }
 
@@ -890,8 +853,8 @@ export class DispatchService {
         workOrderId: dto.workOrderId,
         employeeId: dto.employeeId,
         scheduledDate: date,
-        startTime: dto.startTime?.trim() || wo.scheduledStart || '07:00',
-        endTime: dto.endTime?.trim() || wo.scheduledEnd || '17:00',
+        startTime: dto.startTime?.trim() || wo.scheduledStart || null,
+        endTime: dto.endTime?.trim() || wo.scheduledEnd || null,
         jobType: dto.jobType ?? DispatchJobType.VISIT,
         status,
         conflictKind,
@@ -900,25 +863,7 @@ export class DispatchService {
         postedAt:
           status === DispatchAssignmentStatus.POSTED ? new Date() : null,
       },
-      include: {
-        employee: {
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            crew: true,
-            certificationHeld: true,
-            onLeave: true,
-            assignedTruck: true,
-          },
-        },
-        workOrder: {
-          include: {
-            customer: { select: { id: true, name: true } },
-            location: { select: { id: true, name: true, county: true } },
-          },
-        },
-      },
+      include: CARD_INCLUDE,
     });
 
     if (!wo.crewAssignedAt) {
@@ -931,77 +876,21 @@ export class DispatchService {
     return { data: this.mapCard(created) };
   }
 
+  /** Assigned jobs waiting to post on one yard day (the day only; never other dates). */
   async postToMobilePreview(date?: string) {
-    return this.buildDeliveryPreview('post', date);
-  }
-
-  async notifyTechsPreview(date?: string) {
-    return this.buildDeliveryPreview('notify', date);
-  }
-
-  private async buildDeliveryPreview(
-    kind: 'post' | 'notify',
-    date?: string,
-  ) {
-    const day = parseDay(date) ?? new Date();
-    const dayStart = new Date(day);
-    dayStart.setUTCHours(0, 0, 0, 0);
-    const dayEnd = new Date(dayStart);
-    dayEnd.setUTCDate(dayEnd.getUTCDate() + 1);
-
-    const where: Prisma.DispatchAssignmentWhereInput =
-      kind === 'post'
-        ? {
-            status: DispatchAssignmentStatus.TO_DISPATCH,
-            employeeId: { not: null },
-            conflictKind: DispatchConflictKind.NONE,
-            scheduledDate: { gte: dayStart, lt: dayEnd },
-          }
-        : {
-            status: {
-              in: [
-                DispatchAssignmentStatus.POSTED,
-                DispatchAssignmentStatus.ACCEPTED,
-                DispatchAssignmentStatus.TO_DISPATCH,
-              ],
-            },
-            employeeId: { not: null },
-            scheduledDate: { gte: dayStart, lt: dayEnd },
-          };
-
-    let rows = await this.prisma.dispatchAssignment.findMany({
-      where,
+    const day = parseDay(date) ?? parseDay(yardTodayYmd())!;
+    const rows = await this.prisma.dispatchAssignment.findMany({
+      where: {
+        status: DispatchAssignmentStatus.TO_DISPATCH,
+        employeeId: { not: null },
+        conflictKind: DispatchConflictKind.NONE,
+        scheduledDate: day,
+      },
       include: {
         employee: { select: { id: true, firstName: true, lastName: true } },
       },
-      take: 100,
+      orderBy: { id: 'asc' },
     });
-    if (rows.length === 0) {
-      const fallbackWhere: Prisma.DispatchAssignmentWhereInput =
-        kind === 'post'
-          ? {
-              status: DispatchAssignmentStatus.TO_DISPATCH,
-              employeeId: { not: null },
-              conflictKind: DispatchConflictKind.NONE,
-            }
-          : {
-              status: {
-                in: [
-                  DispatchAssignmentStatus.POSTED,
-                  DispatchAssignmentStatus.ACCEPTED,
-                  DispatchAssignmentStatus.TO_DISPATCH,
-                ],
-              },
-              employeeId: { not: null },
-            };
-      rows = await this.prisma.dispatchAssignment.findMany({
-        where: fallbackWhere,
-        include: {
-          employee: { select: { id: true, firstName: true, lastName: true } },
-        },
-        take: 100,
-      });
-    }
 
     const techMap = new Map<
       string,
@@ -1009,263 +898,99 @@ export class DispatchService {
     >();
     for (const row of rows) {
       if (!row.employeeId || !row.employee) continue;
-      const name = shortName(row.employee.firstName, row.employee.lastName);
       const existing = techMap.get(row.employeeId);
       if (existing) existing.assignmentIds.push(row.id);
       else
         techMap.set(row.employeeId, {
           employeeId: row.employeeId,
-          name,
+          name: shortName(row.employee.firstName, row.employee.lastName),
           assignmentIds: [row.id],
         });
     }
 
     const technicians = [...techMap.values()];
-    const jobs = rows.length;
-    const dateLabel = day
-      .toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-      .toUpperCase();
-
+    const dateLabel = fmtMd(day).toUpperCase();
     return {
       data: {
-        kind,
-        jobs,
+        kind: 'post' as const,
+        jobs: rows.length,
         technicianCount: technicians.length,
         dateLabel,
         scheduleDate: dayKey(day),
-        summaryLine:
-          kind === 'post'
-            ? `${jobs} JOBS · ${technicians.length} TECHNICIANS · ${dateLabel}`
-            : `${technicians.length} TECHNICIANS · ${dateLabel} SCHEDULE`,
-        technicians: technicians.map((t) => ({
-          employeeId: t.employeeId,
-          name: t.name.toUpperCase(),
-          assignmentIds: t.assignmentIds,
-        })),
+        summaryLine: `${rows.length} JOBS · ${technicians.length} TECHNICIANS · ${dateLabel}`,
+        technicians,
         assignmentIds: rows.map((r) => r.id),
       },
     };
   }
 
-  async postToMobile(dto?: {
-    ids?: string[];
-    date?: string;
-    forceFail?: boolean;
-    forcePartial?: boolean;
-  }) {
-    const preview = await this.postToMobilePreview(dto?.date);
+  /** Posts the day's assigned jobs: the mobile app lists POSTED jobs. No push or text message is sent. */
+  async postToMobile(dto?: { ids?: string[]; date?: string }) {
+    const preview = (await this.postToMobilePreview(dto?.date)).data;
     const ids = dto?.ids?.length
-      ? dto.ids
-      : preview.data.assignmentIds;
-
-    if (dto?.forceFail || preview.data.technicianCount === 0) {
-      return {
-        data: {
-          ok: false as const,
-          outcome: 'failed' as const,
-          jobs: preview.data.jobs,
-          technicianCount: preview.data.technicianCount,
-          deliveredCount: 0,
-          dateLabel: preview.data.dateLabel,
-          message: 'SCHEDULE UNCHANGED. NO TECHNICIANS WERE NOTIFIED.',
-          banner: `ERROR: PUSH SERVICE UNREACHABLE · ${preview.data.dateLabel} SCHEDULE`,
-          summaryLine: preview.data.summaryLine,
-          technicians: preview.data.technicians.map((t) => ({
-            ...t,
-            status: 'NOT_RECEIVED' as const,
-          })),
-          updated: 0,
-        },
-      };
+      ? dto.ids.filter((id) => preview.assignmentIds.includes(id))
+      : preview.assignmentIds;
+    if (!ids.length) {
+      throw new ConflictException(
+        `No assigned jobs are waiting to post on ${preview.dateLabel}.`,
+      );
     }
-
-    const where: Prisma.DispatchAssignmentWhereInput = {
-      id: { in: ids },
-      status: DispatchAssignmentStatus.TO_DISPATCH,
-      employeeId: { not: null },
-    };
 
     const result = await this.prisma.dispatchAssignment.updateMany({
-      where,
-      data: {
-        status: DispatchAssignmentStatus.POSTED,
-        postedAt: new Date(),
+      where: {
+        id: { in: ids },
+        status: DispatchAssignmentStatus.TO_DISPATCH,
+        employeeId: { not: null },
       },
+      data: { status: DispatchAssignmentStatus.POSTED, postedAt: new Date() },
     });
-
-    const techs = [...preview.data.technicians];
-    let deliveredCount = techs.length;
-    if (dto?.forcePartial && techs.length > 0) {
-      deliveredCount = Math.max(0, techs.length - 1);
-    }
-
-    const technicians = techs.map((t, i) => ({
-      ...t,
-      status:
-        dto?.forcePartial && i === techs.length - 1
-          ? ('NOT_RECEIVED' as const)
-          : ('DELIVERED' as const),
-    }));
-
-    const failed = technicians.find((t) => t.status === 'NOT_RECEIVED');
-    const outcome =
-      deliveredCount === 0
-        ? ('failed' as const)
-        : deliveredCount < techs.length
-          ? ('partial' as const)
-          : ('success' as const);
+    const technicians = preview.technicians
+      .filter((t) => t.assignmentIds.some((id) => ids.includes(id)))
+      .map((t) => ({ ...t, status: 'POSTED' as const }));
 
     return {
       data: {
-        ok: outcome === 'success',
-        outcome,
-        jobs: preview.data.jobs || result.count,
-        technicianCount: techs.length,
-        deliveredCount,
-        dateLabel: preview.data.dateLabel,
+        ok: true as const,
+        outcome: 'success' as const,
+        jobs: result.count,
+        technicianCount: technicians.length,
+        deliveredCount: technicians.length,
+        dateLabel: preview.dateLabel,
+        title: `SCHEDULE POSTED — ${result.count} JOBS TO ${technicians.length} TECHNICIANS`,
         message:
-          outcome === 'success'
-            ? 'ALL DEVICES CONFIRMED RECEIPT.'
-            : outcome === 'partial'
-              ? 'ONE DEVICE DID NOT CONFIRM RECEIPT. RETRY, CALL, OR CONTINUE WITHOUT.'
-              : 'SCHEDULE UNCHANGED. NO TECHNICIANS WERE NOTIFIED.',
-        banner:
-          outcome === 'success'
-            ? `${preview.data.jobs || result.count} JOBS · ${technicians.map((t) => t.name).join(' · ')} · ${preview.data.dateLabel}`
-            : outcome === 'partial'
-              ? `${preview.data.jobs || result.count} JOBS SENT · ${deliveredCount} OF ${techs.length} DEVICES CONFIRMED · ${preview.data.dateLabel}`
-              : `ERROR: PUSH SERVICE UNREACHABLE · ${preview.data.dateLabel} SCHEDULE`,
-        title:
-          outcome === 'success'
-            ? `SCHEDULE POSTED — ${preview.data.jobs || result.count} JOBS TO ${techs.length} TECHNICIANS`
-            : outcome === 'partial'
-              ? `POSTED TO ${deliveredCount} OF ${techs.length} TECHNICIANS`
-              : 'COULD NOT POST SCHEDULE',
-        summaryLine: preview.data.summaryLine,
+          'TECHNICIANS SEE THESE JOBS IN THE MOBILE APP JOB LIST. NO PUSH NOTIFICATION OR TEXT IS SENT.',
+        banner: `${result.count} JOBS POSTED · ${preview.dateLabel}`,
+        summaryLine: preview.summaryLine,
         technicians,
-        failedTechnicianName: failed?.name ?? null,
-        failedEmployeeId: failed?.employeeId ?? null,
         updated: result.count,
       },
     };
   }
 
-  async notifyTechs(dto?: {
-    ids?: string[];
-    date?: string;
-    forceFail?: boolean;
-    forcePartial?: boolean;
-  }) {
-    const preview = await this.notifyTechsPreview(dto?.date);
-    const techs = [...preview.data.technicians];
-
-    if (dto?.forceFail || techs.length === 0) {
-      return {
-        data: {
-          ok: false as const,
-          outcome: 'failed' as const,
-          jobs: preview.data.jobs,
-          technicianCount: techs.length,
-          deliveredCount: 0,
-          dateLabel: preview.data.dateLabel,
-          message:
-            'PUSH NOTIFICATION COULD NOT BE DELIVERED. TECHNICIANS HAVE NOT BEEN NOTIFIED.',
-          banner: `ERROR: PUSH SERVICE UNAVAILABLE · ${preview.data.dateLabel} SCHEDULE UNCHANGED`,
-          title: 'NOTIFICATION FAILED',
-          summaryLine: preview.data.summaryLine,
-          technicians: techs.map((t) => ({
-            ...t,
-            status: 'NOT_RECEIVED' as const,
-          })),
-          notified: 0,
-        },
-      };
-    }
-
-    let deliveredCount = techs.length;
-    if (dto?.forcePartial && techs.length > 0) {
-      deliveredCount = Math.max(0, techs.length - 1);
-    }
-
-    const technicians = techs.map((t, i) => ({
-      ...t,
-      status:
-        dto?.forcePartial && i === techs.length - 1
-          ? ('NOT_RECEIVED' as const)
-          : ('DELIVERED' as const),
-    }));
-    const failed = technicians.find((t) => t.status === 'NOT_RECEIVED');
-    const outcome =
-      deliveredCount === techs.length
-        ? ('success' as const)
-        : deliveredCount === 0
-          ? ('failed' as const)
-          : ('partial' as const);
-
-    return {
-      data: {
-        ok: outcome === 'success',
-        outcome,
-        jobs: preview.data.jobs,
-        technicianCount: techs.length,
-        deliveredCount,
-        dateLabel: preview.data.dateLabel,
-        message:
-          outcome === 'success'
-            ? `ALL TECHNICIANS CONFIRMED RECEIPT OF THE ${preview.data.dateLabel} SCHEDULE.`
-            : outcome === 'partial'
-              ? 'ONE DEVICE DID NOT RECEIVE THE PUSH NOTIFICATION. RETRY, CALL, OR CONTINUE.'
-              : 'PUSH NOTIFICATION COULD NOT BE DELIVERED. TECHNICIANS HAVE NOT BEEN NOTIFIED.',
-        banner:
-          outcome === 'success'
-            ? `${techs.length} TECHNICIANS · ${technicians.map((t) => t.name).join(' · ')} · ${preview.data.dateLabel}`
-            : outcome === 'partial'
-              ? `${deliveredCount} OF ${techs.length} TECHNICIANS NOTIFIED · ${preview.data.dateLabel} SCHEDULE`
-              : `ERROR: PUSH SERVICE UNAVAILABLE · ${preview.data.dateLabel} SCHEDULE UNCHANGED`,
-        title:
-          outcome === 'success'
-            ? `NOTIFICATIONS SENT — ${deliveredCount} OF ${techs.length}`
-            : outcome === 'partial'
-              ? `SENT TO ${deliveredCount} OF ${techs.length} TECHNICIANS`
-              : 'NOTIFICATION FAILED',
-        summaryLine: preview.data.summaryLine,
-        technicians,
-        failedTechnicianName: failed?.name ?? null,
-        failedEmployeeId: failed?.employeeId ?? null,
-        notified: deliveredCount,
-      },
-    };
+  notifyTechs() {
+    throw new ConflictException(
+      "Push and text notifications aren't connected yet. Techs see posted jobs in the mobile app.",
+    );
   }
 
-  async reschedule(id: string, dto: RescheduleDispatchDto) {
-    const row = await this.prisma.dispatchAssignment.findUnique({
-      where: { id },
-      include: {
-        employee: { select: { firstName: true, lastName: true } },
-        workOrder: {
-          include: {
-            customer: { select: { name: true } },
-            location: { select: { name: true } },
-          },
-        },
-      },
-    });
-    if (!row) throw new NotFoundException('Assignment not found');
+  async reschedule(id: string, dto: RescheduleDispatchDto, user: AuthUser) {
+    const row = await this.findRow(id);
+    this.assertActive(row);
 
     const nextEmpId = dto.employeeId ?? row.employeeId;
     const nextDate = parseDay(dto.scheduledDate) ?? row.scheduledDate;
     if (!nextEmpId) throw new BadRequestException('Technician is required');
 
     const tech = await this.evaluateTech(nextEmpId, nextDate, row.workOrderId);
-    const conflict =
-      !tech.eligible
-        ? {
-            message: `Conflict at destination — ${tech.name} · ${tech.detail}`,
-            detail: tech.detail,
-          }
-        : null;
+    const conflict = !tech.eligible
+      ? {
+          message: `Conflict at destination — ${tech.name} · ${tech.detail}`,
+          detail: tech.detail,
+        }
+      : null;
 
-    if (conflict && !dto.force) {
+    // Without force this only previews; the move is written only on the confirmed call.
+    if (!dto.force) {
       return {
         data: {
           preview: true,
@@ -1273,9 +998,12 @@ export class DispatchService {
           fromLabel: `${row.employee ? shortName(row.employee.firstName, row.employee.lastName) : 'Unassigned'} · ${fmtDayLabel(row.scheduledDate)}`,
           toLabel: `${tech.name} · ${fmtDayLabel(nextDate)}`,
           conflict,
+          warning: tech.status === 'WARNING' ? tech.detail : null,
         },
       };
     }
+    const reason = dto.reason?.trim();
+    if (!reason) throw new BadRequestException('Reason is required');
 
     const updated = await this.prisma.dispatchAssignment.update({
       where: { id },
@@ -1292,122 +1020,86 @@ export class DispatchService {
           ? DispatchConflictKind.NONE
           : DispatchConflictKind.OVERLAP,
         conflictLabel: tech.eligible ? null : tech.detail,
+        notes: appendNote(
+          row.notes,
+          `RESCHEDULED ${dayKey(row.scheduledDate)} → ${dayKey(nextDate)}`,
+          await actorName(this.prisma, user),
+          reason,
+        ),
       },
-      include: {
-        employee: {
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            crew: true,
-            certificationHeld: true,
-            onLeave: true,
-            assignedTruck: true,
-          },
-        },
-        workOrder: {
-          include: {
-            customer: { select: { id: true, name: true } },
-            location: { select: { id: true, name: true, county: true } },
-          },
-        },
-      },
+      include: CARD_INCLUDE,
     });
 
     return { data: { preview: false, assignment: this.mapCard(updated) } };
   }
 
   async reassignCandidates(id: string) {
-    const row = await this.prisma.dispatchAssignment.findUnique({
-      where: { id },
-      include: {
-        employee: { select: { firstName: true, lastName: true } },
-        workOrder: {
-          include: {
-            customer: { select: { name: true } },
-            location: { select: { name: true } },
-          },
-        },
-      },
-    });
-    if (!row) throw new NotFoundException('Assignment not found');
-
+    const row = await this.findRow(id);
     const techs = await this.prisma.employee.findMany({
       where: {
-        archivedAt: null,
-        status: 'ACTIVE',
-        id: row.employeeId ? { not: row.employeeId } : undefined,
+        ...STAFF,
+        ...(row.employeeId ? { id: { not: row.employeeId } } : {}),
       },
-      take: 40,
-      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }],
+      take: 100,
       select: { id: true },
     });
-
     const candidates = await Promise.all(
-      techs.map((t) => this.evaluateTech(t.id, row.scheduledDate, row.workOrderId)),
+      techs.map((t) =>
+        this.evaluateTech(t.id, row.scheduledDate, row.workOrderId),
+      ),
     );
 
     const eligible = candidates.filter((c) => c.eligible);
-    const blocked = candidates.filter((c) => !c.eligible);
     const originally = row.employee
       ? shortName(row.employee.firstName, row.employee.lastName)
       : '—';
-    const statusLabel = (row.status || '').replace(/_/g, ' ');
-    const dateLabel = row.scheduledDate
-      .toLocaleDateString('en-US', {
-        weekday: 'short',
-        month: 'short',
-        day: 'numeric',
-      })
-      .toUpperCase();
-    const jobType = (row.jobType || 'VISIT').replace(/_/g, ' ');
+    const dateLabel = fmtDayLabel(row.scheduledDate);
+    const jobType = (row.jobType || 'VISIT').replace(/_/g, ' ').toUpperCase();
+    const customer = row.workOrder.customer.name.toUpperCase();
+    const location = (row.workOrder.location?.name ?? '—').toUpperCase();
 
     return {
       data: {
         assignmentId: row.id,
         workOrderId: row.workOrderId,
         workOrderCode: row.workOrder.code,
-        customerName: row.workOrder.customer.name.toUpperCase(),
-        locationName: (row.workOrder.location?.name ?? '—').toUpperCase(),
+        customerName: customer,
+        locationName: location,
         scheduledDate: dayKey(row.scheduledDate),
         dateLabel,
-        jobTypeLabel: jobType.toUpperCase(),
-        summaryLine: `${row.workOrder.code} · ${row.workOrder.customer.name.toUpperCase()} · ${(row.workOrder.location?.name ?? '—').toUpperCase()}`,
-        scheduleLine: `${dateLabel} · ${jobType.toUpperCase()}`,
+        jobTypeLabel: jobType,
+        summaryLine: `${row.workOrder.code} · ${customer} · ${location}`,
+        scheduleLine: `${dateLabel} · ${jobType}`,
         originally,
-        currentBanner: `CURRENTLY: ${originally.toUpperCase()} · ${statusLabel}`,
-        declineReason: (row.declineReason || 'NO REASON PROVIDED').toUpperCase(),
+        currentBanner: `CURRENTLY: ${originally.toUpperCase()} · ${row.status.replace(/_/g, ' ')}`,
+        declineReason: (
+          row.declineReason || 'NO REASON PROVIDED'
+        ).toUpperCase(),
         eligibleCount: eligible.length,
-        blockedCount: blocked.length,
+        blockedCount: candidates.length - eligible.length,
         candidates,
       },
     };
   }
 
   async reassign(id: string, dto: ReassignDispatchDto) {
-    const row = await this.prisma.dispatchAssignment.findUnique({
-      where: { id },
-      include: {
-        employee: { select: { firstName: true, lastName: true } },
-        workOrder: { select: { id: true, code: true } },
-      },
-    });
-    if (!row) throw new NotFoundException('Assignment not found');
+    const row = await this.findRow(id);
+    this.assertActive(row);
 
     const evalNew = await this.evaluateTech(
       dto.employeeId,
       row.scheduledDate,
       row.workOrderId,
     );
-
-    if (dto.forceFail || !evalNew.eligible) {
+    if (!evalNew.eligible) {
       return {
         data: {
           ok: false as const,
           workOrderId: row.workOrderId,
           workOrderCode: row.workOrder.code,
           technicianName: evalNew.name.toUpperCase(),
-          message: `${(evalNew.truck || 'EQUIPMENT').toUpperCase()} READINESS CHANGED. NO TECHNICIAN WAS REASSIGNED.`,
+          message: `${evalNew.name.toUpperCase()} IS NOT ELIGIBLE: ${evalNew.detail.toUpperCase()}. NO TECHNICIAN WAS REASSIGNED.`,
           banner: `${evalNew.name.toUpperCase()} NOT ELIGIBLE · RECHECK CANDIDATES`,
         },
       };
@@ -1416,12 +1108,11 @@ export class DispatchService {
     const originalName = row.employee
       ? shortName(row.employee.firstName, row.employee.lastName)
       : '—';
-
     await this.prisma.dispatchAssignment.update({
       where: { id },
       data: { status: DispatchAssignmentStatus.REASSIGNED },
     });
-
+    const posted = dto.notifyTechnician !== false;
     await this.assign({
       workOrderId: row.workOrderId,
       employeeId: dto.employeeId,
@@ -1429,8 +1120,8 @@ export class DispatchService {
       jobType: row.jobType,
       startTime: row.startTime ?? undefined,
       endTime: row.endTime ?? undefined,
-      notes: dto.note?.trim() || row.notes || undefined,
-      postToMobile: dto.notifyTechnician !== false,
+      notes: dto.note?.trim() || undefined,
+      postToMobile: posted,
     });
 
     return {
@@ -1441,40 +1132,43 @@ export class DispatchService {
         newTechnicianName: evalNew.name.toUpperCase(),
         oldTechnicianName: originalName.toUpperCase(),
         message: `${evalNew.name.toUpperCase()} ASSIGNED TO ${row.workOrder.code}. ${originalName.toUpperCase()} REMOVED.`,
-        banner: 'ELIGIBILITY PASSED · BOTH TECHNICIANS NOTIFIED',
-        notifiedNew: dto.notifyTechnician !== false,
-        notifiedOriginal: dto.notifyOriginal !== false,
+        banner: posted
+          ? 'ELIGIBILITY PASSED · POSTED TO THE NEW TECHNICIAN IN THE MOBILE APP'
+          : 'ELIGIBILITY PASSED · NOT POSTED YET',
+        notifiedNew: posted,
       },
     };
   }
 
-  async requestReassignOverride(id: string, dto: RequestReassignOverrideDto) {
+  async requestReassignOverride(
+    id: string,
+    dto: RequestReassignOverrideDto,
+    user: AuthUser,
+  ) {
     const justification = dto.justification?.trim();
-    if (!justification) {
+    if (!justification)
       throw new BadRequestException('Justification is required');
-    }
-    const row = await this.prisma.dispatchAssignment.findUnique({
-      where: { id },
-      include: {
-        workOrder: { select: { id: true, code: true } },
-      },
-    });
-    if (!row) throw new NotFoundException('Assignment not found');
+    const row = await this.findRow(id);
+    this.assertActive(row);
 
     const tech = await this.evaluateTech(
       dto.employeeId,
       row.scheduledDate,
       row.workOrderId,
     );
-
-    const note = `[OVERRIDE REQUEST ${new Date().toISOString().slice(0, 10)}] ${tech.name}: ${justification}`;
+    const actor = await actorName(this.prisma, user);
     await this.prisma.dispatchAssignment.update({
       where: { id },
       data: {
         overrideReason: justification,
-        overrideByName: dto.overrideByName?.trim() || 'Admin',
+        overrideByName: actor,
         overriddenAt: new Date(),
-        notes: row.notes ? `${row.notes}\n${note}` : note,
+        notes: appendNote(
+          row.notes,
+          `OVERRIDE REQUEST ${tech.name}`,
+          actor,
+          justification,
+        ),
         // Keep unassigned / declined — do not reassign yet
         employeeId: null,
         status: DispatchAssignmentStatus.TO_DISPATCH,
@@ -1494,6 +1188,7 @@ export class DispatchService {
   }
 
   async leaveUnassigned(id: string) {
+    this.assertActive(await this.findRow(id));
     const updated = await this.prisma.dispatchAssignment.update({
       where: { id },
       data: {
@@ -1503,136 +1198,117 @@ export class DispatchService {
         conflictKind: DispatchConflictKind.NONE,
         conflictLabel: null,
       },
-      include: {
-        employee: {
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            crew: true,
-            certificationHeld: true,
-            onLeave: true,
-            assignedTruck: true,
-          },
-        },
-        workOrder: {
-          include: {
-            customer: { select: { id: true, name: true } },
-            location: { select: { id: true, name: true, county: true } },
-          },
-        },
-      },
+      include: CARD_INCLUDE,
     });
     return { data: this.mapCard(updated) };
   }
 
-  async override(id: string, dto: OverrideDispatchDto) {
+  async override(id: string, dto: OverrideDispatchDto, user: AuthUser) {
     const reason = dto.reason?.trim();
     if (!reason) throw new BadRequestException('Reason is required');
+    const row = await this.findRow(id);
+    this.assertActive(row);
 
-    const row = await this.prisma.dispatchAssignment.findUnique({
-      where: { id },
-      include: {
-        employee: { select: { firstName: true, lastName: true } },
-      },
-    });
-    if (!row) throw new NotFoundException('Assignment not found');
+    // Waiting jobs are posted; posted or accepted jobs keep their status (the override is only recorded).
+    const posts =
+      row.status === DispatchAssignmentStatus.TO_DISPATCH ||
+      row.status === DispatchAssignmentStatus.CONFLICT;
+    if (
+      !posts &&
+      row.status !== DispatchAssignmentStatus.POSTED &&
+      row.status !== DispatchAssignmentStatus.ACCEPTED
+    ) {
+      throw new ConflictException(
+        `A ${row.status.replace(/_/g, ' ').toLowerCase()} job can't be overridden. Reassign it instead.`,
+      );
+    }
 
     const updated = await this.prisma.dispatchAssignment.update({
       where: { id },
       data: {
-        status: DispatchAssignmentStatus.POSTED,
         conflictKind: DispatchConflictKind.NONE,
         conflictLabel: null,
         overrideReason: reason,
-        overrideByName: dto.overrideByName?.trim() || 'Dispatcher',
+        overrideByName: await actorName(this.prisma, user),
         overriddenAt: new Date(),
-        postedAt: new Date(),
+        ...(posts
+          ? { status: DispatchAssignmentStatus.POSTED, postedAt: new Date() }
+          : {}),
       },
-      include: {
-        employee: {
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            crew: true,
-            certificationHeld: true,
-            onLeave: true,
-            assignedTruck: true,
-          },
-        },
-        workOrder: {
-          include: {
-            customer: { select: { id: true, name: true } },
-            location: { select: { id: true, name: true, county: true } },
-          },
-        },
-      },
+      include: CARD_INCLUDE,
     });
 
     return {
       data: {
         assignment: this.mapCard(updated),
-        message: `Override recorded for ${
-          row.employee
-            ? shortName(row.employee.firstName, row.employee.lastName)
-            : 'assignment'
-        }`,
+        posted: posts,
+        message: `Override recorded for ${row.employee ? shortName(row.employee.firstName, row.employee.lastName) : 'assignment'}`,
       },
     };
   }
 
-  async cancel(id: string) {
+  async cancel(id: string, dto: CancelDispatchDto, user: AuthUser) {
+    const reason = dto.reason?.trim();
+    if (!reason) throw new BadRequestException('Reason is required');
+    const row = await this.findRow(id);
+    this.assertActive(row);
     const updated = await this.prisma.dispatchAssignment.update({
       where: { id },
-      data: { status: DispatchAssignmentStatus.CANCELLED },
-      include: {
-        employee: {
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            crew: true,
-            certificationHeld: true,
-            onLeave: true,
-            assignedTruck: true,
-          },
-        },
-        workOrder: {
-          include: {
-            customer: { select: { id: true, name: true } },
-            location: { select: { id: true, name: true, county: true } },
-          },
-        },
+      data: {
+        status: DispatchAssignmentStatus.CANCELLED,
+        notes: appendNote(
+          row.notes,
+          'CANCELLED',
+          await actorName(this.prisma, user),
+          reason,
+        ),
       },
+      include: CARD_INCLUDE,
     });
     return { data: this.mapCard(updated) };
   }
 
-  async options() {
+  async options(woQ?: string) {
+    const like = woQ?.trim()
+      ? { contains: woQ.trim(), mode: 'insensitive' as const }
+      : null;
     const [employees, workOrders, crews, customers] = await Promise.all([
       this.prisma.employee.findMany({
-        where: { archivedAt: null, status: 'ACTIVE' },
-        orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
-        take: 100,
+        where: STAFF,
+        orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }],
+        take: 500,
         select: { id: true, firstName: true, lastName: true, crew: true },
       }),
+      // Open jobs only: a completed job's dispatch history is read-only.
       this.prisma.workOrder.findMany({
-        where: { archivedAt: null },
-        // The latest jobs by date; imported jobs all share one creation time.
-        orderBy: [{ serviceDate: { sort: 'desc', nulls: 'last' } }, { code: 'desc' }],
-        take: 100,
+        where: {
+          archivedAt: null,
+          status: { not: CrmRecordStatus.COMPLETE },
+          ...(like
+            ? {
+                OR: [
+                  { code: like },
+                  { customer: { name: like } },
+                  { location: { name: like } },
+                ],
+              }
+            : {}),
+        },
+        orderBy: [
+          { serviceDate: { sort: 'desc', nulls: 'last' } },
+          { code: 'desc' },
+        ],
+        take: 50,
         select: {
           id: true,
           code: true,
-          title: true,
           serviceDate: true,
           customer: { select: { name: true } },
           location: { select: { name: true } },
         },
       }),
       this.prisma.employee.findMany({
-        where: { archivedAt: null, crew: { not: null } },
+        where: { ...STAFF, crew: { not: null } },
         distinct: ['crew'],
         select: { crew: true },
       }),
@@ -1640,7 +1316,11 @@ export class DispatchService {
       this.prisma.customer.findMany({
         where: {
           workOrders: {
-            some: { dispatchAssignments: { some: { status: { not: DispatchAssignmentStatus.CANCELLED } } } },
+            some: {
+              dispatchAssignments: {
+                some: { status: { not: DispatchAssignmentStatus.CANCELLED } },
+              },
+            },
           },
         },
         orderBy: { name: 'asc' },
@@ -1657,12 +1337,8 @@ export class DispatchService {
         })),
         workOrders: workOrders.map((w) => ({
           value: w.id,
-          label: `${w.code} · ${w.customer.name}${
-            w.location?.name ? ` · ${w.location.name}` : ''
-          }`,
-          serviceDate: w.serviceDate
-            ? dayKey(w.serviceDate)
-            : null,
+          label: `${w.code} · ${w.customer.name}${w.location?.name ? ` · ${w.location.name}` : ''}`,
+          serviceDate: w.serviceDate ? yardYmd(w.serviceDate) : null,
         })),
         crews: crews
           .map((c) => c.crew)

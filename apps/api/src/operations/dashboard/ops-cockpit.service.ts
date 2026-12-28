@@ -13,14 +13,33 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { openWorkOrderWhere } from '../../crm/common/open-jobs.util';
 import { cycleWorkOrderGaps, opsPayCycle } from '../common/cycle-work-orders';
-import { linkedTicketHours, reconcileTicket } from '../common/ticket-hours';
+import { inTimeWindow, linkedTicketHours, reconcileTicket, timeDataWindow, workedHoursOf } from '../common/ticket-hours';
 import { NOT_STAFF } from '../../hr/employees/staff';
+import { workOrdersWithFiledForms } from '../common/filed-forms';
+import {
+  cycleStatus,
+  cycleStatusLabel,
+} from '../../hr/pay-cycle/cycle-calendar';
+import { yardTodayYmd } from '../../common/utils/yard-time.util';
 
 const num = (v: unknown) => (v == null ? 0 : Number(v));
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
+const DAY = 86_400_000;
 
-function lockLabel(lockAt: Date | null, now: Date) {
-  if (!lockAt) return '—';
+/** How many cycles end in the cycle's year, by rule R1 (14-day cycles numbered from 01 by the year of their end date). */
+export function cyclesInYear(cycleNumber: number, endDate: Date) {
+  return (
+    cycleNumber +
+    Math.floor(
+      (Date.UTC(endDate.getUTCFullYear(), 11, 31) - endDate.getTime()) /
+        (14 * DAY),
+    )
+  );
+}
+
+/** "Locks in" for an open cycle: the time left to its lock, "Not set" when the cycle has no lock time. */
+export function lockLabel(lockAt: Date | null, now: Date) {
+  if (!lockAt) return 'Not set';
   const ms = lockAt.getTime() - now.getTime();
   if (ms <= 0) return 'LOCKED';
   const hours = Math.floor(ms / 3_600_000);
@@ -33,19 +52,60 @@ function lockLabel(lockAt: Date | null, now: Date) {
 export class OpsCockpitService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async cockpit() {
+  /** Every pay cycle, newest first, for the cycle picker; status worked out from today (yard day). */
+  async cycles() {
+    const rows = await this.prisma.payCycle.findMany({
+      orderBy: { startDate: 'desc' },
+      select: {
+        id: true,
+        code: true,
+        startDate: true,
+        endDate: true,
+        status: true,
+        closedAt: true,
+      },
+    });
+    const today = yardTodayYmd();
+    return {
+      data: rows.map((c) => ({
+        id: c.id,
+        code: c.code,
+        startDate: c.startDate.toISOString(),
+        endDate: c.endDate.toISOString(),
+        status: cycleStatusLabel(cycleStatus(c, today)),
+      })),
+    };
+  }
+
+  /** Work orders whose forms are done: marked complete, or with a filed form (the WO Forms tab rule). */
+  private async formsDone<
+    T extends { id: string; code: string; formsCompletedAt: Date | null },
+  >(rows: T[]) {
+    const filed = await workOrdersWithFiledForms(
+      this.prisma,
+      rows.filter((r) => !r.formsCompletedAt),
+    );
+    return rows.filter((r) => r.formsCompletedAt || filed.has(r.id));
+  }
+
+  async cockpit(cycleId?: string) {
     const now = new Date();
-    const { cycle, start, end, endExclusive, inCycle } = await opsPayCycle(this.prisma, now);
-    const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-    const tomorrow = new Date(today.getTime() + 86_400_000);
+    const { cycle, start, end, endExclusive, inCycle } = await opsPayCycle(
+      this.prisma,
+      now,
+      cycleId,
+    );
+    const todayYmd = yardTodayYmd(now);
+    // Work dates, on-call days and dispatch dates are date-only (UTC midnight of the yard day).
+    const today = new Date(`${todayYmd}T00:00:00.000Z`);
+    const tomorrow = new Date(today.getTime() + DAY);
 
     const billedStatuses: SalesTicketStatus[] = [SalesTicketStatus.APPROVED, SalesTicketStatus.ADJUSTED];
 
     const [
       cycleTotal,
-      cycleApproved,
+      cycleBilledWos,
       { noTicket: cycleNoTicket, docsMissing },
-      cycleCount,
       workedAgg,
       billedTickets,
       returnedTickets,
@@ -65,36 +125,58 @@ export class OpsCockpitService {
       historicRate,
     ] = await Promise.all([
       this.prisma.workOrder.count({ where: inCycle }),
-      this.prisma.workOrder.count({
-        where: { ...inCycle, formsCompletedAt: { not: null }, salesTickets: { some: { status: { in: billedStatuses } } } },
+      // Approved = forms done and an approved ticket; the forms part is checked below.
+      this.prisma.workOrder.findMany({
+        where: {
+          ...inCycle,
+          salesTickets: {
+            some: { status: { in: billedStatuses }, archivedAt: null },
+          },
+        },
+        select: { id: true, code: true, formsCompletedAt: true },
       }),
       cycleWorkOrderGaps(this.prisma, inCycle),
-      this.prisma.payCycle.count(),
       this.prisma.timeEntry.aggregate({
         _sum: { hours: true },
-        where: { workDate: { gte: start, lt: endExclusive }, billable: true, duplicateOfId: null },
+        where: {
+          workDate: { gte: start, lt: endExclusive },
+          billable: true,
+          duplicateOfId: null,
+          archivedAt: null,
+        },
       }),
       this.prisma.salesTicket.findMany({
-        where: { status: { in: billedStatuses }, workOrder: { serviceDate: { gte: start, lt: endExclusive } } },
+        where: {
+          status: { in: billedStatuses },
+          archivedAt: null,
+          workOrder: { serviceDate: { gte: start, lt: endExclusive } },
+        },
         select: { submittedHours: true, submittedValue: true, adjustedValue: true },
       }),
       this.prisma.salesTicket.count({ where: { status: SalesTicketStatus.RETURNED } }),
       // Under / over billed the billing screen's way: billed hours vs the ticket's linked worked hours.
       this.prisma.salesTicket.findMany({
         where: { archivedAt: null, workOrder: { serviceDate: { gte: start, lt: endExclusive } } },
-        select: { id: true, workedHours: true, billedHours: true, reconciliation: true },
+        select: { id: true, workedHours: true, billedHours: true, reconciliation: true, workOrder: { select: { serviceDate: true } } },
       }).then(async (tickets) => {
-        const linked = await linkedTicketHours(this.prisma, tickets.map((t) => t.id));
+        const [linked, window] = await Promise.all([
+          linkedTicketHours(this.prisma, tickets.map((t) => t.id)),
+          timeDataWindow(this.prisma),
+        ]);
         return tickets.map((t) =>
           reconcileTicket(
             t.reconciliation,
-            linked.get(t.id) ?? (t.workedHours != null ? num(t.workedHours) : null),
+            workedHoursOf(t.workedHours != null ? num(t.workedHours) : null, linked.get(t.id)),
             t.billedHours != null ? num(t.billedHours) : null,
+            inTimeWindow(window, t.workOrder?.serviceDate?.toISOString().slice(0, 10)),
           ),
         );
       }),
       this.prisma.salesTicket.findMany({
-        where: { workOrder: { serviceDate: { gte: start, lt: endExclusive } } },
+        where: {
+          archivedAt: null,
+          workOrder: { serviceDate: { gte: start, lt: endExclusive } },
+        },
         select: { status: true, submittedValue: true, adjustedValue: true },
       }),
       this.prisma.timeEditRequest.count({
@@ -130,8 +212,13 @@ export class OpsCockpitService {
           workOrder: { status: CrmRecordStatus.IN_PROGRESS, archivedAt: null, formsCompletedAt: null },
           employeeId: { not: null },
         },
-        distinct: ['employeeId'],
-        select: { employee: { select: { firstName: true, lastName: true } } },
+        select: {
+          employeeId: true,
+          employee: { select: { firstName: true, lastName: true } },
+          workOrder: {
+            select: { id: true, code: true, formsCompletedAt: true },
+          },
+        },
       }),
       this.prisma.salesTicket.aggregate({
         _sum: { submittedHours: true, submittedValue: true },
@@ -141,10 +228,18 @@ export class OpsCockpitService {
 
 
     // ---- pay cycle lock bar
+    const cycleApproved = (await this.formsDone(cycleBilledWos)).length;
     const cycleBlocked = cycleNoTicket;
     const cycleNotReady = Math.max(0, cycleTotal - cycleApproved - cycleBlocked);
-    const totalDays = Math.max(1, Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1);
-    const day = Math.min(totalDays, Math.max(1, Math.floor((now.getTime() - start.getTime()) / 86_400_000) + 1));
+    const totalDays = Math.max(
+      1,
+      Math.round((end.getTime() - start.getTime()) / DAY) + 1,
+    );
+    const day = Math.min(
+      totalDays,
+      Math.max(1, Math.round((today.getTime() - start.getTime()) / DAY) + 1),
+    );
+    const state = cycle ? cycleStatus(cycle, todayYmd) : 'OPEN';
 
     // ---- unbilled
     const workedHours = num(workedAgg._sum.hours);
@@ -162,8 +257,11 @@ export class OpsCockpitService {
     const unbilledHours = Math.max(0, workedHours - billedHours);
     const workedValue = workedHours * rate;
 
-    // ---- ticket match
-    const matched = cycleTotal - cycleNoTicket;
+    // ---- ticket match: one measure, so matched + under + over + missing = total
+    const matched = cycleRecon.filter((r) => r === 'MATCHED').length;
+    const under = cycleRecon.filter((r) => r === 'UNDER_BILLED').length;
+    const over = cycleRecon.filter((r) => r === 'OVER_BILLED').length;
+    const matchTotal = cycleRecon.length + cycleNoTicket;
 
     // ---- dispatch
     const dispatchBy = Object.fromEntries(dRows.map((r) => [r.status, r._count._all]));
@@ -180,25 +278,48 @@ export class OpsCockpitService {
     const queued = devices.filter((d) => d.queued > 0 && d.failed === 0).length;
     const offline = devices.filter((d) => (d.connectivity ?? '').toLowerCase().includes('offline')).length;
     const unsyncedDevices = devices.filter((d) => d.attention);
+    // One person can have several devices: crew counts people.
+    const unsyncedPeople = [
+      ...new Set(unsyncedDevices.map((d) => d.technician.trim())),
+    ];
 
     const initials = (n: string) => {
       const p = n.trim().split(/\s+/);
       return p.length > 1 ? `${p[0]![0]}. ${p.slice(1).join(' ')}`.toUpperCase() : n.toUpperCase();
     };
-    const blockedNames = blockedAssignments
-      .map((a) => (a.employee ? `${a.employee.firstName[0]}. ${a.employee.lastName}`.toUpperCase() : ''))
-      .filter(Boolean);
+    const formsDoneWos = new Set(
+      (await this.formsDone(blockedAssignments.map((a) => a.workOrder))).map(
+        (w) => w.id,
+      ),
+    );
+    // One name per person, even when they hold several blocked jobs today.
+    const blockedNames = [
+      ...new Map(
+        blockedAssignments
+          .filter((a) => a.employee && !formsDoneWos.has(a.workOrder.id))
+          .map((a) => [
+            a.employeeId,
+            `${a.employee!.firstName[0]}. ${a.employee!.lastName}`.toUpperCase(),
+          ]),
+      ).values(),
+    ];
 
     return {
       data: {
         cycle: {
           label: cycle?.label ?? '—',
           cycleNumber: cycle?.cycleNumber ?? 0,
-          cycleCount,
+          cycleCount: cycle
+            ? cyclesInYear(cycle.cycleNumber, cycle.endDate)
+            : 0,
           startDate: start.toISOString(),
           endDate: end.toISOString(),
           lockAt: cycle?.lockAt?.toISOString() ?? null,
-          lockIn: cycle?.status === 'CLOSED' ? 'CLOSED' : lockLabel(cycle?.lockAt ?? null, now),
+          status: cycleStatusLabel(state),
+          lockIn:
+            state === 'OPEN'
+              ? lockLabel(cycle?.lockAt ?? null, now)
+              : cycleStatusLabel(state),
           day,
           totalDays,
           approved: cycleApproved,
@@ -230,19 +351,20 @@ export class OpsCockpitService {
           clockedIn,
           onCall: onCallToday,
           blocked: blockedNames.length,
-          unsynced: unsyncedDevices.length,
+          unsynced: unsyncedPeople.length,
           standby: Math.max(0, activeEmployees - clockedIn - onCallToday),
           blockedNames,
-          unsyncedNames: unsyncedDevices.map((d) => initials(d.technician)),
+          unsyncedNames: unsyncedPeople.map(initials),
         },
         techRequests: { additionalForms: addlForms, formCorrections: corrections, gpsFlags },
         ticketMatch: {
-          matchedPct: pct(matched, cycleTotal),
+          matchedPct: pct(matched, matchTotal),
           matched,
-          total: cycleTotal,
-          under: cycleRecon.filter((r) => r === 'UNDER_BILLED').length,
-          over: cycleRecon.filter((r) => r === 'OVER_BILLED').length,
-          missing: cycleNoTicket,
+          total: matchTotal,
+          under,
+          over,
+          // Work orders with no ticket, and tickets whose worked or billed hours are unknown.
+          missing: matchTotal - matched - under - over,
         },
         dispatch: {
           toDispatch: dispatchBy[DispatchAssignmentStatus.TO_DISPATCH] ?? 0,
@@ -263,6 +385,7 @@ export class OpsCockpitService {
           failed,
           queued,
           offline,
+          attentionMore: Math.max(0, unsyncedDevices.length - 2),
           attention: unsyncedDevices.slice(0, 2).map((d) => ({
             who: `${initials(d.technician)} • ${d.truck}`.toUpperCase(),
             detail: (d.sessionLabel ?? d.statusLabel ?? d.lastSyncLabel).toUpperCase(),

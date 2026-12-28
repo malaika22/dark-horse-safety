@@ -11,10 +11,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import {
-  DispatchAssignmentStatus,
-  DispatchJobType,
-} from '@prisma/client';
+import { DispatchAssignmentStatus, DispatchJobType } from '@prisma/client';
 
 export class DispatchRangeQueryDto {
   @IsOptional()
@@ -96,6 +93,18 @@ export class RescheduleDispatchDto {
   @IsOptional()
   @IsBoolean()
   force?: boolean;
+
+  /** Required when force is true (the confirmed move). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  reason?: string;
+}
+
+export class CancelDispatchDto {
+  @IsString()
+  @MaxLength(2000)
+  reason!: string;
 }
 
 export class ReassignDispatchDto {
@@ -107,17 +116,9 @@ export class ReassignDispatchDto {
   notifyTechnician?: boolean;
 
   @IsOptional()
-  @IsBoolean()
-  notifyOriginal?: boolean;
-
-  @IsOptional()
   @IsString()
   @MaxLength(2000)
   note?: string;
-
-  @IsOptional()
-  @IsBoolean()
-  forceFail?: boolean;
 }
 
 export class RequestReassignOverrideDto {
@@ -127,22 +128,12 @@ export class RequestReassignOverrideDto {
   @IsString()
   @MaxLength(2000)
   justification!: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(120)
-  overrideByName?: string;
 }
 
 export class OverrideDispatchDto {
   @IsString()
   @MaxLength(2000)
   reason!: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(120)
-  overrideByName?: string;
 }
 
 export class PostNotifyDispatchDto {
@@ -154,14 +145,6 @@ export class PostNotifyDispatchDto {
   @IsOptional()
   @IsDateString()
   date?: string;
-
-  @IsOptional()
-  @IsBoolean()
-  forceFail?: boolean;
-
-  @IsOptional()
-  @IsBoolean()
-  forcePartial?: boolean;
 }
 
 export class DispatchAcceptanceQueryDto {

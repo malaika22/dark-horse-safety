@@ -1,13 +1,13 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   DashboardDataTable,
   DashboardModal,
   DashboardPanel,
   DashboardPanelTitle,
+  DashboardTextAreaField,
   DashboardToolbarButton,
   cn,
   type DashboardDataTableColumn,
@@ -23,6 +23,7 @@ import {
   useSetHeaderActions,
   useSetHeaderBreadcrumb,
 } from "@/features/app-shell/header-actions-context";
+import { useSession } from "@/features/app-shell/session-context";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
 
@@ -34,23 +35,16 @@ const FREQUENCIES: RecurringSeriesFrequency[] = [
   "ANNUALLY",
 ];
 
-function FieldBox({
-  label,
-  hint,
-  value,
-}: {
-  label: string;
-  hint?: string;
-  value: string;
-}) {
+const frequencyLabel = (f: string) =>
+  f === "FORTNIGHTLY" ? "EVERY 2 WEEKS" : f;
+
+const inputClass =
+  "w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]";
+
+function FieldBox({ label, value }: { label: string; value: string }) {
   return (
     <div className="space-y-1.5">
-      <p className="font-sans text-[12px] uppercase text-[#71717B]">
-        {label}
-        {hint ? (
-          <span className="text-[#71717B]"> · {hint}</span>
-        ) : null}
-      </p>
+      <p className="font-sans text-[12px] uppercase text-[#71717B]">{label}</p>
       <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[13px] uppercase text-[#E4E4E7]">
         {value}
       </div>
@@ -82,45 +76,43 @@ function EditSeriesModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  type Scope = "FUTURE_ONLY" | "ALL_UNSTARTED";
-  type Step = "scope" | "settings";
-
-  const [step, setStep] = React.useState<Step>("scope");
-  const [scope, setScope] = React.useState<Scope>("FUTURE_ONLY");
-  const [frequency, setFrequency] = React.useState<RecurringSeriesFrequency>(
-    "MONTHLY",
-  );
-  const [dayRule, setDayRule] = React.useState("SAME DATE - 1ST");
-  const [generateAheadDays, setGenerateAheadDays] = React.useState(14);
-  const [endsAfter, setEndsAfter] = React.useState(12);
+  const [frequency, setFrequency] = React.useState<RecurringSeriesFrequency>("");
+  const [endsAfter, setEndsAfter] = React.useState("");
   const [crewTemplate, setCrewTemplate] = React.useState("");
-  const [duration, setDuration] = React.useState("10");
+  const [duration, setDuration] = React.useState("");
   const [forms, setForms] = React.useState("");
   const [equipment, setEquipment] = React.useState("");
   const [busy, setBusy] = React.useState(false);
 
+  // Prefill from the series; blank stays blank.
   React.useEffect(() => {
     if (!open || !detail) return;
-    setStep("scope");
-    setScope("FUTURE_ONLY");
     setFrequency(detail.frequency);
-    setDayRule(detail.dayRule ?? "SAME DATE - 1ST");
-    setGenerateAheadDays(detail.generateAheadDays ?? 14);
-    setEndsAfter(detail.endsAfterOccurrences ?? 12);
+    setEndsAfter(String(detail.endsAfterOccurrences ?? ""));
     setCrewTemplate(detail.crewTemplate ?? "");
-    setDuration(String(detail.estimatedDurationHours ?? 10));
+    setDuration(
+      detail.estimatedDurationHours != null
+        ? String(detail.estimatedDurationHours)
+        : "",
+    );
     setForms(detail.requiredForms ?? "");
     setEquipment(detail.requiredEquipment ?? "");
   }, [open, detail]);
 
-  function handleClose() {
-    setStep("scope");
-    setScope("FUTURE_ONLY");
-    onClose();
-  }
+  if (!detail) return null;
+
+  const made = detail.generatedCount;
+  const ends = Number(endsAfter);
+  const hours = duration.trim() === "" ? null : Number(duration);
+  const problem =
+    !Number.isInteger(ends) || ends < Math.max(1, made)
+      ? `Ends after must be a whole number, at least ${Math.max(1, made)}`
+      : hours != null && !(hours >= 0)
+        ? "Estimated hours must be a number"
+        : null;
 
   async function save() {
-    if (!detail || !scope) return;
+    if (!detail || problem) return;
     setBusy(true);
     try {
       const res = await operationsApi.updateRecurringSeries(detail.id, {
@@ -130,18 +122,15 @@ function EditSeriesModal({
           | "MONTHLY"
           | "QUARTERLY"
           | "ANNUALLY",
-        dayRule,
-        generateAheadDays,
-        endsAfterOccurrences: endsAfter,
-        crewTemplate,
-        estimatedDurationHours: Number(duration) || 0,
-        requiredForms: forms,
-        requiredEquipment: equipment,
-        updateScope: scope,
+        endsAfterOccurrences: ends,
+        crewTemplate: crewTemplate.trim() || null,
+        estimatedDurationHours: hours,
+        requiredForms: forms.trim() || null,
+        requiredEquipment: equipment.trim() || null,
       });
-      toastSuccess(res.data.lastUpdate?.message ?? "Series updated");
+      toastSuccess(res.data.lastUpdate?.message ?? "Series saved");
       onSaved();
-      handleClose();
+      onClose();
     } catch (err) {
       toastApiError(err);
     } finally {
@@ -149,146 +138,21 @@ function EditSeriesModal({
     }
   }
 
-  if (!detail) return null;
-
-  const future = detail.editScope?.futureOnly ?? {
-    value: "FUTURE_ONLY" as const,
-    label: "Apply to future occurrences only",
-    description: `${detail.remainingCount} remaining; already generated work orders stay as they are.`,
-  };
-  const unstarted = detail.editScope?.allUnstarted ?? {
-    value: "ALL_UNSTARTED" as const,
-    label: "Apply to all unstarted occurrences",
-    description:
-      "Also updates Draft or Scheduled work orders; none in this series.",
-  };
-  const warning =
-    detail.editScope?.warning ??
-    "Dispatched, in-progress and closed jobs are never changed.";
-
-  const options: Array<{
-    value: Scope;
-    label: string;
-    description: string;
-  }> = [
-    {
-      value: future.value,
-      label: future.label,
-      description: future.description,
-    },
-    {
-      value: unstarted.value,
-      label: unstarted.label,
-      description: unstarted.description,
-    },
-  ];
-
-  if (step === "scope") {
-    return (
-      <DashboardModal
-        open={open}
-        onClose={handleClose}
-        title={`Edit Series · ${detail.code}`}
-        widthClassName="max-w-[520px]"
-        footer={
-          <div className="flex w-full items-center justify-between gap-3">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleClose}
-              className="font-sans text-[13px] uppercase text-[#71717B] hover:text-[#E4E4E7] disabled:opacity-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={!scope || busy}
-              onClick={() => setStep("settings")}
-              className="btn-base inline-flex h-9 items-center justify-center rounded-lg bg-[#E4E4E7] px-5 font-sans text-[13px] font-normal uppercase text-[#111111] disabled:opacity-50"
-            >
-              Continue
-            </button>
-          </div>
-        }
-      >
-        <div className="space-y-4 px-1">
-          <p className="font-sans text-[12px] uppercase text-[#71717B]">
-            Choose which work orders receive these changes
-          </p>
-
-          <div className="space-y-3" role="radiogroup" aria-label="Edit scope">
-            {options.map((opt) => {
-              const selected = scope === opt.value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  onClick={() => setScope(opt.value)}
-                  className={cn(
-                    "flex w-full items-start gap-3 rounded-lg border-[0.5px] px-4 py-3.5 text-left transition-colors",
-                    selected
-                      ? "border-[#22C55E] bg-[#14261C]"
-                      : "border-[#27272A] bg-[#18181B] hover:border-[#3F3F46]",
-                  )}
-                >
-                  <span
-                    className={cn(
-                      "mt-0.5 inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full",
-                      selected
-                        ? "bg-[#22C55E]"
-                        : "border-[0.5px] border-[#71717B] bg-transparent",
-                    )}
-                    aria-hidden
-                  >
-                    {selected ? (
-                      <span className="h-2 w-2 rounded-full bg-[#052E16]" />
-                    ) : null}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
-                      {opt.label}
-                    </span>
-                    <span
-                      className={cn(
-                        "mt-1.5 block font-sans text-[12px] uppercase leading-relaxed",
-                        selected ? "text-[#05DF72]/80" : "text-[#71717B]",
-                      )}
-                    >
-                      {opt.description}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="rounded-lg border-[0.5px] border-[#5C3B1E]/80 bg-[#2A1C12] px-3.5 py-3">
-            <p className="font-sans text-[12px] uppercase text-[#E8B86D]">
-              {warning}
-            </p>
-          </div>
-        </div>
-      </DashboardModal>
-    );
-  }
-
   return (
     <DashboardModal
       open={open}
-      onClose={handleClose}
+      onClose={onClose}
       title={`Edit Series · ${detail.code}`}
       widthClassName="max-w-[560px]"
       footer={
         <div className="flex justify-end gap-2">
-          <DashboardToolbarButton
-            disabled={busy}
-            onClick={() => setStep("scope")}
-          >
-            Back
+          <DashboardToolbarButton disabled={busy} onClick={onClose}>
+            Cancel
           </DashboardToolbarButton>
-          <PayrollPrimaryButton disabled={busy} onClick={() => void save()}>
+          <PayrollPrimaryButton
+            disabled={busy || !!problem}
+            onClick={() => void save()}
+          >
             Save Changes
           </PayrollPrimaryButton>
         </div>
@@ -296,10 +160,8 @@ function EditSeriesModal({
     >
       <div className="space-y-4 px-1">
         <p className="font-sans text-[12px] uppercase text-[#71717B]">
-          Scope:{" "}
-          {scope === "FUTURE_ONLY"
-            ? "Future occurrences only"
-            : "All unstarted occurrences"}
+          Changes apply to this series only. Work orders already made are not
+          changed.
         </p>
         <div>
           <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
@@ -310,6 +172,7 @@ function EditSeriesModal({
               <button
                 key={f}
                 type="button"
+                aria-pressed={frequency === f}
                 onClick={() => setFrequency(f)}
                 className={cn(
                   "rounded-md px-2.5 py-1.5 font-sans text-[12px] uppercase",
@@ -318,53 +181,34 @@ function EditSeriesModal({
                     : "border-[0.5px] border-[#27272A] text-[#C8C8C8]",
                 )}
               >
-                {f}
+                {frequencyLabel(f)}
               </button>
             ))}
           </div>
         </div>
         <label className="block space-y-1">
           <span className="font-sans text-[12px] uppercase text-[#71717B]">
-            Day rule
+            Ends after (occurrences)
           </span>
           <input
-            className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
-            value={dayRule}
-            onChange={(e) => setDayRule(e.target.value)}
+            type="number"
+            min={Math.max(1, made)}
+            max={500}
+            className={inputClass}
+            value={endsAfter}
+            onChange={(e) => setEndsAfter(e.target.value)}
           />
+          <span className="block font-sans text-[12px] uppercase text-[#71717B]">
+            {problem ??
+              `${made} made · ${ends - made} remaining after saving`}
+          </span>
         </label>
-        <div className="grid grid-cols-2 gap-3">
-          <label className="block space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">
-              Generate ahead (days)
-            </span>
-            <input
-              type="number"
-              className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
-              value={generateAheadDays}
-              onChange={(e) =>
-                setGenerateAheadDays(Number(e.target.value) || 14)
-              }
-            />
-          </label>
-          <label className="block space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">
-              Ends after
-            </span>
-            <input
-              type="number"
-              className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
-              value={endsAfter}
-              onChange={(e) => setEndsAfter(Number(e.target.value) || 12)}
-            />
-          </label>
-        </div>
         <label className="block space-y-1">
           <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Crew template
           </span>
           <input
-            className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
+            className={inputClass}
             value={crewTemplate}
             onChange={(e) => setCrewTemplate(e.target.value)}
           />
@@ -375,8 +219,11 @@ function EditSeriesModal({
           </span>
           <input
             type="number"
-            className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
+            min={0}
+            step="0.5"
+            className={inputClass}
             value={duration}
+            placeholder="Not set"
             onChange={(e) => setDuration(e.target.value)}
           />
         </label>
@@ -385,7 +232,7 @@ function EditSeriesModal({
             Required forms
           </span>
           <input
-            className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
+            className={inputClass}
             value={forms}
             onChange={(e) => setForms(e.target.value)}
           />
@@ -395,7 +242,7 @@ function EditSeriesModal({
             Required equipment
           </span>
           <input
-            className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
+            className={inputClass}
             value={equipment}
             onChange={(e) => setEquipment(e.target.value)}
           />
@@ -416,17 +263,12 @@ function CancelSeriesModal({
   detail: RecurringSeriesDetail | null;
   busy?: boolean;
   onClose: () => void;
-  onConfirm: () => void;
+  onConfirm: (reason: string) => void;
 }) {
-  if (!detail) return null;
+  const [reason, setReason] = React.useState("");
 
-  const preview = detail.cancelPreview ?? {
-    question: "Stop generating future work orders for this series?",
-    remainingHeadline: `${detail.remainingCount} remaining occurrence${detail.remainingCount === 1 ? "" : "s"} will not be generated.`,
-    intactNote: `${detail.generatedCount} generated work order${detail.generatedCount === 1 ? "" : "s"} stay intact. Dispatched, in-progress and closed jobs are never changed.`,
-    keepLabel: "Keep Series",
-    confirmLabel: "Cancel Future Generation",
-  };
+  if (!detail) return null;
+  const preview = detail.cancelPreview;
 
   return (
     <DashboardModal
@@ -441,8 +283,8 @@ function CancelSeriesModal({
           </DashboardToolbarButton>
           <button
             type="button"
-            disabled={busy}
-            onClick={onConfirm}
+            disabled={busy || !reason.trim()}
+            onClick={() => onConfirm(reason.trim())}
             className="btn-base inline-flex h-8 items-center justify-center rounded-lg bg-[#DC2626] px-3 font-sans text-[12px] font-normal uppercase text-white transition-colors hover:bg-[#B91C1C] disabled:opacity-50"
           >
             {preview.confirmLabel}
@@ -462,6 +304,12 @@ function CancelSeriesModal({
             {preview.intactNote}
           </p>
         </div>
+        <DashboardTextAreaField
+          label="Reason"
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          rows={3}
+        />
       </div>
     </DashboardModal>
   );
@@ -469,6 +317,10 @@ function CancelSeriesModal({
 
 export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
   const router = useRouter();
+  const { user } = useSession();
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(
+    user?.role?.toUpperCase() ?? "",
+  );
   const [detail, setDetail] = React.useState<RecurringSeriesDetail | null>(
     null,
   );
@@ -505,16 +357,14 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
     void reload();
   }, [reload]);
 
-  async function confirmCancelSeries() {
+  async function confirmCancelSeries(reason: string) {
     if (!detail) return;
     setCancelBusy(true);
     try {
       const res = await operationsApi.cancelRecurringSeries(detail.id, {
-        reason: "Cancelled future generation from series detail",
+        reason,
       });
-      toastSuccess(
-        res.data.cancelResult?.message ?? "Future generation cancelled",
-      );
+      toastSuccess(res.data.cancelResult?.message ?? "Series ended");
       setCancelOpen(false);
       void reload();
     } catch (err) {
@@ -524,31 +374,32 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
     }
   }
 
-  useSetHeaderActions(
-    detail ? (
-      detail.status === "ENDED" || detail.isEnded ? (
-        <p className="font-sans text-[12px] uppercase text-[#71717B]">
-          {detail.statusHeadline ?? "Ended · Future generation stopped"}
-        </p>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          <DashboardToolbarButton
-            variant="primary"
-            onClick={() => setEditOpen(true)}
-          >
-            Edit Series
-          </DashboardToolbarButton>
-          <DashboardToolbarButton
-            disabled={cancelBusy}
-            onClick={() => setCancelOpen(true)}
-          >
-            Cancel Series
-          </DashboardToolbarButton>
-        </div>
-      )
-    ) : null,
-    [detail?.id, detail?.status, detail?.isEnded, detail?.statusHeadline, cancelBusy],
-  );
+  const ended = detail?.status === "ENDED" || !!detail?.isEnded;
+  const actions = !detail ? null : ended ? (
+    <p className="font-sans text-[12px] uppercase text-[#71717B]">
+      {detail.statusHeadline ?? "Ended"}
+    </p>
+  ) : canManage ? (
+    <div className="flex flex-wrap gap-2">
+      <DashboardToolbarButton variant="primary" onClick={() => setEditOpen(true)}>
+        Edit Series
+      </DashboardToolbarButton>
+      <DashboardToolbarButton
+        disabled={cancelBusy}
+        onClick={() => setCancelOpen(true)}
+      >
+        Cancel Series
+      </DashboardToolbarButton>
+    </div>
+  ) : null;
+
+  useSetHeaderActions(actions, [
+    detail?.id,
+    ended,
+    detail?.statusHeadline,
+    cancelBusy,
+    canManage,
+  ]);
 
   const occurrenceColumns = React.useMemo<
     DashboardDataTableColumn<RecurringSeriesOccurrence>[]
@@ -590,7 +441,7 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
         className: "min-w-[90px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
-            {row.crewLabel}
+            {row.crewLabel || "—"}
           </span>
         ),
       },
@@ -630,7 +481,7 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
             </button>
           ) : (
             <span className="font-sans text-[12px] uppercase text-[#71717B]">
-              View Work Order ›
+              —
             </span>
           ),
       },
@@ -647,39 +498,11 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
     >
       {detail ? (
         <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
-          <div>
-            <Link
-              href="/operations/recurring-series"
-              className="font-sans text-[12px] uppercase text-[#71717B] hover:text-[#E4E4E7]"
-            >
-              ← Recurring Series
-            </Link>
-            <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
-              <h1 className="font-sans text-[22px] font-[590] uppercase text-[#E4E4E7]">
-                {detail.code} · {detail.jobType}
-              </h1>
-              {detail.status === "ENDED" || detail.isEnded ? (
-                <p className="font-sans text-[12px] uppercase text-[#71717B] lg:hidden">
-                  {detail.statusHeadline ??
-                    "Ended · Future generation stopped"}
-                </p>
-              ) : (
-                <div className="flex flex-wrap gap-2 lg:hidden">
-                  <DashboardToolbarButton
-                    variant="primary"
-                    onClick={() => setEditOpen(true)}
-                  >
-                    Edit Series
-                  </DashboardToolbarButton>
-                  <DashboardToolbarButton
-                    disabled={cancelBusy}
-                    onClick={() => setCancelOpen(true)}
-                  >
-                    Cancel Series
-                  </DashboardToolbarButton>
-                </div>
-              )}
-            </div>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <h1 className="font-sans text-[22px] font-[590] uppercase text-[#E4E4E7]">
+              {detail.code} · {detail.jobType}
+            </h1>
+            <div className="lg:hidden">{actions}</div>
           </div>
 
           <div className="grid grid-cols-2 gap-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#1C1C1C] p-4 sm:grid-cols-3 lg:grid-cols-5">
@@ -688,25 +511,15 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
                 { label: "Customer", value: detail.customerName },
                 {
                   label: "Next Occurrence",
-                  value:
-                    detail.status === "ENDED" || detail.isEnded
-                      ? "—"
-                      : (detail.nextOccurrenceLongLabel ?? "—"),
+                  value: detail.nextOccurrenceLongLabel ?? "—",
                 },
-                { label: "Generated", value: String(detail.generatedCount) },
-                {
-                  label: "Remaining",
-                  value: String(
-                    detail.status === "ENDED" || detail.isEnded
-                      ? 0
-                      : detail.remainingCount,
-                  ),
-                },
+                { label: "Made", value: String(detail.generatedCount) },
+                { label: "Remaining", value: String(detail.remainingCount) },
                 {
                   label: "Status",
                   value: detail.status,
                   green: detail.status === "ACTIVE",
-                  muted: detail.status === "ENDED" || detail.isEnded,
+                  muted: ended,
                 },
               ] as const
             ).map((item) => (
@@ -749,39 +562,30 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
                           : "text-[#71717B]",
                       )}
                     >
-                      {f}
+                      {frequencyLabel(f)}
                     </span>
                   );
                 })}
               </div>
             </div>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <FieldBox
-                label="Day"
-                hint={detail.settings.dayRuleHint}
-                value={detail.settings.dayRule.replace(/ - /g, " · ")}
-              />
-              <FieldBox label="Generate" value={detail.settings.generateLabel} />
+              <FieldBox label="First Service Day" value={detail.settings.startLabel} />
+              <FieldBox label="Day" value={detail.settings.dayRule} />
               <FieldBox label="Ends" value={detail.settings.endsLabel} />
               <FieldBox
-                label="Other End Options"
-                value={detail.settings.otherEndLabel}
+                label="Automatic Work Orders"
+                value={detail.settings.generateLabel}
               />
             </div>
             <p
               className={cn(
                 "mt-4 font-sans text-[12px] uppercase",
-                detail.settings.footerTone === "muted" ||
-                  detail.status === "ENDED" ||
-                  detail.isEnded
+                detail.settings.footerTone === "muted" || ended
                   ? "text-[#71717B]"
                   : "text-[#CAC897]",
               )}
             >
-              {detail.settings.footerNote ??
-                (detail.status === "ENDED" || detail.isEnded
-                  ? "Series ended. Generated work orders remain available below."
-                  : detail.settings.editScopeNote)}
+              {detail.settings.footerNote}
             </p>
           </DashboardPanel>
 
@@ -811,7 +615,7 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <DashboardPanelTitle
                 icon="document"
-                title="Generated Work Orders"
+                title="Work Orders in This Series"
               />
               <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 {detail.generatedOfLabel}
@@ -821,10 +625,17 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
               columns={occurrenceColumns}
               rows={detail.occurrences}
               getRowId={(r) => r.id}
-              onRowClick={(r) => { if (r.workOrderId) router.push(`/operations/work-orders/${r.workOrderId}`); }}
-              rowHref={(r) => (r.workOrderId ? `/operations/work-orders/${r.workOrderId}` : undefined)}
+              onRowClick={(r) => {
+                if (r.workOrderId)
+                  router.push(`/operations/work-orders/${r.workOrderId}`);
+              }}
+              rowHref={(r) =>
+                r.workOrderId
+                  ? `/operations/work-orders/${r.workOrderId}`
+                  : undefined
+              }
               embedded
-              emptyMessage="No work orders generated yet."
+              emptyMessage="No work orders made for this series yet."
             />
           </DashboardPanel>
 
@@ -835,11 +646,13 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
             onSaved={() => void reload()}
           />
           <CancelSeriesModal
+            // A fresh dialog (empty reason) each time it opens.
+            key={cancelOpen ? "open" : "closed"}
             open={cancelOpen}
             detail={detail}
             busy={cancelBusy}
             onClose={() => setCancelOpen(false)}
-            onConfirm={() => void confirmCancelSeries()}
+            onConfirm={(reason) => void confirmCancelSeries(reason)}
           />
         </div>
       ) : null}

@@ -259,12 +259,14 @@ export class MobileSettingsLink {
     };
   }
 
-  /** CRM customer rules plus Settings form rules whose job or customer matches this work order. */
+  /** CRM customer rules plus Settings form rules whose job or customer matches this work order, plus forms an admin added to it. */
   async requiredFormNames(workOrderId: string, customerId: string) {
-    const [wo, crmRules, settingsRules] = await Promise.all([
+    const [wo, crmRules, settingsRules, added] = await Promise.all([
       this.prisma.workOrder.findUnique({ where: { id: workOrderId }, include: { customer: true } }),
       this.prisma.formRule.findMany({ where: { customerId, status: 'ACTIVE', required: true } }),
       this.prisma.settingsFormRule.findMany({ where: { active: 'ACTIVE' } }),
+      // "Approve & Add Form" on an additional form request makes that form required on this job.
+      this.prisma.additionalFormRequest.findMany({ where: { workOrderId, status: { in: ['FORM_ADDED', 'APPROVED'] } }, select: { formRequested: true } }),
     ]);
     const hay = `${wo?.category ?? ''} ${wo?.title ?? ''} ${wo?.customer.name ?? ''}`.toUpperCase();
     const matchesJob = (scope?: string | null) => {
@@ -280,6 +282,7 @@ export class MobileSettingsLink {
       if (!token || !hay.includes(token)) continue;
       required.push(...rule.forms.split(',').map((name) => name.trim()).filter(Boolean));
     }
+    required.push(...added.map((row) => row.formRequested));
     return [...new Set(required)];
   }
 

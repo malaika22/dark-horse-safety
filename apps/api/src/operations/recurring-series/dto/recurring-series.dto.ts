@@ -1,13 +1,12 @@
 import { Type } from 'class-transformer';
 import {
-  IsBoolean,
-  IsDateString,
   IsIn,
   IsInt,
   IsNumber,
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   Min,
   MinLength,
@@ -20,6 +19,8 @@ const FREQUENCIES = [
   'QUARTERLY',
   'ANNUALLY',
 ] as const;
+
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
 
 export class RecurringSeriesListQueryDto {
   @IsOptional()
@@ -53,13 +54,23 @@ export class CreateRecurringSeriesDto {
   @MinLength(1)
   jobType!: string;
 
+  /** WEEKLY, FORTNIGHTLY (every 2 weeks), MONTHLY, QUARTERLY, ANNUALLY. */
   @IsIn([...FREQUENCIES])
   frequency!: (typeof FREQUENCIES)[number];
 
-  @IsOptional()
-  @IsDateString()
-  nextOccurrence?: string;
+  /** First service day, a yard (Texas) day "YYYY-MM-DD". */
+  @Matches(YMD, { message: 'Start date must be a YYYY-MM-DD day' })
+  nextOccurrence!: string;
 
+  /** How many occurrences the series has in all. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(500)
+  endsAfterOccurrences?: number;
+
+  /** Older callers send the plan as made + remaining instead of endsAfterOccurrences. */
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -74,27 +85,14 @@ export class CreateRecurringSeriesDto {
   @Max(500)
   remainingCount?: number;
 
+  /** A work order already made for the first day; it becomes occurrence 01. */
+  @IsOptional()
+  @IsUUID()
+  firstWorkOrderId?: string;
+
   @IsOptional()
   @IsString()
   notes?: string;
-
-  @IsOptional()
-  @IsString()
-  dayRule?: string;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(90)
-  generateAheadDays?: number;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(500)
-  endsAfterOccurrences?: number;
 
   @IsOptional()
   @IsString()
@@ -115,6 +113,7 @@ export class CreateRecurringSeriesDto {
   requiredEquipment?: string;
 }
 
+/** Text fields and hours: null clears them. */
 export class UpdateRecurringSeriesDto {
   @IsOptional()
   @IsString()
@@ -126,21 +125,6 @@ export class UpdateRecurringSeriesDto {
   frequency?: (typeof FREQUENCIES)[number];
 
   @IsOptional()
-  @IsDateString()
-  nextOccurrence?: string | null;
-
-  @IsOptional()
-  @IsString()
-  dayRule?: string;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(90)
-  generateAheadDays?: number;
-
-  @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
@@ -148,43 +132,29 @@ export class UpdateRecurringSeriesDto {
   endsAfterOccurrences?: number;
 
   @IsOptional()
-  @IsDateString()
-  endsOnDate?: string | null;
-
-  @IsOptional()
-  @IsBoolean()
-  endsNever?: boolean;
-
-  @IsOptional()
   @IsString()
-  crewTemplate?: string;
+  crewTemplate?: string | null;
 
   @IsOptional()
-  @Type(() => Number)
   @IsNumber()
   @Min(0)
-  estimatedDurationHours?: number;
+  estimatedDurationHours?: number | null;
 
   @IsOptional()
   @IsString()
-  requiredForms?: string;
+  requiredForms?: string | null;
 
   @IsOptional()
   @IsString()
-  requiredEquipment?: string;
+  requiredEquipment?: string | null;
 
   @IsOptional()
   @IsString()
-  notes?: string;
-
-  /** FUTURE_ONLY | ALL_UNSTARTED — which generated WOs receive setting changes */
-  @IsOptional()
-  @IsIn(['FUTURE_ONLY', 'ALL_UNSTARTED'])
-  updateScope?: 'FUTURE_ONLY' | 'ALL_UNSTARTED';
+  notes?: string | null;
 }
 
 export class CancelRecurringSeriesDto {
-  @IsOptional()
   @IsString()
-  reason?: string;
+  @MinLength(1, { message: 'Give a reason for ending the series' })
+  reason!: string;
 }

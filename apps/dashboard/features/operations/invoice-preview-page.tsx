@@ -55,7 +55,7 @@ export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
       const res = await operationsApi.getInvoicePreview(ticketId);
       setPreview(res.data);
       setNotes(res.data.netsuite.invoiceNotes ?? "");
-      setNsRef(res.data.netsuite.netsuiteRef ?? "NS-CORR-");
+      setNsRef(res.data.netsuite.netsuiteRef ?? "");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load invoice");
       setPreview(null);
@@ -116,7 +116,7 @@ export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
         netsuiteRef: nsRef,
       });
       await operationsApi.sendToNetsuite(preview.ticketId);
-      toastSuccess("Queued to NetSuite");
+      toastSuccess("Sent to NetSuite");
       await reload();
     } catch (err) {
       toastApiError(err);
@@ -384,9 +384,10 @@ export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
                   </button>
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled
+                    title="NetSuite isn't connected yet"
                     onClick={() => void sendToNetsuite()}
-                    className="rounded-lg bg-[#E4E4E7] py-2.5 font-sans text-[12px] font-[590] uppercase text-[#09090B]"
+                    className="rounded-lg bg-[#E4E4E7] py-2.5 font-sans text-[12px] font-[590] uppercase text-[#09090B] disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     Send to NetSuite
                   </button>

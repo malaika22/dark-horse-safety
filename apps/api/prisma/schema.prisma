@@ -1147,6 +1147,10 @@ model WorkOrder {
   category               String?
   status                 CrmRecordStatus         @default(DRAFT)
   serviceDate            DateTime?
+  /// Last day of a multi-day job (date-only, UTC midnight): the client's ESTIMATED END DATE, or the create form's end.
+  serviceEndDate         DateTime?
+  /// Customer PO / AFE / cost code typed on the create form or attached later.
+  poNumber               String?
   scheduledStart         String?
   scheduledEnd           String?
   notes                  String?
@@ -2282,12 +2286,18 @@ model FormCorrectionRequest {
   resubmission          Json?
   rule                  String
   submittedBy           String
+  /// SafetyFormSubmission the correction was raised on (office-created requests)
+  submissionId          String?
+  /// Manager who approved, rejected or sent it back (signed-in user)
+  reviewedBy            String?
+  rejectReason          String?
   createdAt             DateTime             @default(now())
   updatedAt             DateTime             @updatedAt
 
   @@index([workOrderId])
   @@index([status])
   @@index([createdAt])
+  @@index([submissionId])
 }
 
 model AdditionalFormRequest {

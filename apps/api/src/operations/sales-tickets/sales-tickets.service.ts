@@ -1,19 +1,35 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
   OnModuleInit,
 } from '@nestjs/common';
-import {
-  Prisma,
-  SalesTicketStatus,
-  type SalesTicket,
-} from '@prisma/client';
+import { Prisma, SalesTicketStatus, type SalesTicket } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { linkedRecordPhotos, linkedWorkOrderPhotos } from '../../common/r2-media';
+import {
+  linkedRecordPhotos,
+  linkedWorkOrderPhotos,
+} from '../../common/r2-media';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
-import { paginate, parsePage } from '../../common/utils/pagination.util';
-import { EXCEPTION_STATUSES, findAllTickets, linkedTicketHours, reconcileTicket, ticketDelta, ticketPoNumber } from '../common/ticket-hours';
+import {
+  containsCi,
+  paginate,
+  parsePage,
+} from '../../common/utils/pagination.util';
+import { yardYmd } from '../../common/utils/yard-time.util';
+import { maskLast4 } from '../../crm/work-orders/work-orders.service';
+import {
+  EXCEPTION_STATUSES,
+  findAllTickets,
+  inTimeWindow,
+  linkedTicketHours,
+  reconcileTicket,
+  ticketDelta,
+  ticketPoNumber,
+  timeDataWindow,
+  workedHoursOf,
+} from '../common/ticket-hours';
 import {
   AdjustSalesTicketRateDto,
   ReturnSalesTicketDto,
@@ -38,7 +54,7 @@ function hours(n: Prisma.Decimal | number | null | undefined) {
 function shortName(first?: string | null, last?: string | null) {
   const f = (first ?? '').trim();
   const l = (last ?? '').trim();
-  if (f && l) return `${f[0]!.toUpperCase()}. ${l.toUpperCase()}`;
+  if (f && l) return `${f[0].toUpperCase()}. ${l.toUpperCase()}`;
   return (l || f || '-').toUpperCase();
 }
 
@@ -54,8 +70,72 @@ function displayUser(user: {
 
 type Correction = { field: string; issue: string; expected: string };
 
+/**
+ * Ticket value at a new hourly rate: only the hourly lines change (by the rate difference × the locked hours);
+ * mileage, rentals and other lines keep their submitted amounts. The same rate gives the same value.
+ */
+export function valueAtRate(
+  submittedValue: number,
+  submittedRate: number,
+  hours: number,
+  rate: number,
+) {
+  return (
+    Math.round((submittedValue + (rate - submittedRate) * hours) * 100) / 100
+  );
+}
+
+/** Statuses a reviewer can still act on (accept, re-rate, return). */
+const OPEN_STATUSES: SalesTicketStatus[] = [
+  SalesTicketStatus.SUBMITTED,
+  SalesTicketStatus.UNDER_REVIEW,
+  SalesTicketStatus.ADJUSTED,
+];
+
+/** Why a ticket can't be changed, or null. Client history (PRE_PLATFORM) and approved tickets are read-only. */
+export function readOnlyReason(row: {
+  status: SalesTicketStatus;
+  netsuiteStatus: string | null;
+}) {
+  if (row.netsuiteStatus === 'PRE_PLATFORM')
+    return 'Client history: this ticket was invoiced before the platform, so it is read-only.';
+  if (row.status === SalesTicketStatus.APPROVED)
+    return 'This ticket is already approved, so it is read-only.';
+  if (row.status === SalesTicketStatus.CANCELLED)
+    return 'This ticket is cancelled, so it is read-only.';
+  if (row.status === SalesTicketStatus.RETURNED)
+    return 'This ticket is with the technician for correction.';
+  return null;
+}
+
+/** Where a ticket sits on the detail stepper when no step was stored: from its status. */
+const STEP_OF_STATUS: Record<SalesTicketStatus, string> = {
+  SUBMITTED: 'SUBMITTED',
+  UNDER_REVIEW: 'NEEDS_REVIEW',
+  ADJUSTED: 'NEEDS_REVIEW',
+  RETURNED: 'CORRECTION_NEEDED',
+  APPROVED: 'APPROVED',
+  CANCELLED: 'CLOSED',
+};
+
+const NETSUITE_NOT_CONNECTED =
+  "NetSuite isn't connected yet, so a ticket can't be marked updated there.";
+
+/** "$1,234.50" */
+const usd = (n: number) =>
+  `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
 /** Codes of the sample tickets earlier builds saved on every boot; archived once at startup. */
-const DEMO_TICKET_CODES = ['ST-54321', 'ST-88119', 'ST-44102', 'ST-33901', 'ST-22018', 'ST-11880', 'ST-09771', 'ST-06554'];
+const DEMO_TICKET_CODES = [
+  'ST-54321',
+  'ST-88119',
+  'ST-44102',
+  'ST-33901',
+  'ST-22018',
+  'ST-11880',
+  'ST-09771',
+  'ST-06554',
+];
 
 @Injectable()
 export class SalesTicketsService implements OnModuleInit {
@@ -74,7 +154,14 @@ export class SalesTicketsService implements OnModuleInit {
 
   private include = {
     customer: { select: { id: true, name: true } },
-    workOrder: { select: { id: true, code: true, serviceDate: true, location: { select: { name: true } } } },
+    workOrder: {
+      select: {
+        id: true,
+        code: true,
+        serviceDate: true,
+        location: { select: { name: true } },
+      },
+    },
     employee: {
       select: {
         id: true,
@@ -88,7 +175,12 @@ export class SalesTicketsService implements OnModuleInit {
   private mapTicket(
     row: SalesTicket & {
       customer: { id: string; name: string };
-      workOrder: { id: string; code: string; serviceDate?: Date | null; location?: { name: string } | null } | null;
+      workOrder: {
+        id: string;
+        code: string;
+        serviceDate?: Date | null;
+        location?: { name: string } | null;
+      } | null;
       employee: {
         id: string;
         firstName: string;
@@ -97,6 +189,8 @@ export class SalesTicketsService implements OnModuleInit {
       } | null;
     },
     worked: number | null = null,
+    dispatched: string[] = [],
+    timeWindow: { from: string; to: string } | null = null,
   ) {
     const hrs = hours(row.submittedHours);
     const submittedRate = money(row.submittedRate);
@@ -111,28 +205,40 @@ export class SalesTicketsService implements OnModuleInit {
       ? (row.corrections as Correction[])
       : [];
     const amount = row.amount != null ? money(row.amount) : submittedValue;
-    const billedHours =
-      row.billedHours != null ? hours(row.billedHours) : hrs;
+    // Tickets with no hourly line have no billed hours: unknown, not 0.
+    const billedKnown = row.billedHours != null ? hours(row.billedHours) : null;
     // Worked = linked technician time; never a copy of the billed hours.
-    const workedHours =
-      worked ?? (row.workedHours != null ? hours(row.workedHours) : null);
-    const billedKnown = row.billedHours != null ? billedHours : null;
+    const workedHours = workedHoursOf(
+      row.workedHours != null ? hours(row.workedHours) : null,
+      worked,
+    );
+    const jobDay =
+      row.jobDateLabel ??
+      (row.workOrder?.serviceDate ? yardYmd(row.workOrder.serviceDate) : null);
     const deltaHours = ticketDelta(
       row.deltaHours != null ? hours(row.deltaHours) : null,
       workedHours,
       billedKnown,
     );
-    const reconciliation = reconcileTicket(row.reconciliation, workedHours, billedKnown);
+    const reconciliation = reconcileTicket(
+      row.reconciliation,
+      workedHours,
+      billedKnown,
+      inTimeWindow(timeWindow, jobDay),
+    );
     const packet =
       row.detailPacket && typeof row.detailPacket === 'object'
         ? (row.detailPacket as Record<string, any>)
         : null;
     const listTech = packet?.listTech as
-      | { name?: string; extra?: number; status?: string }
-      | undefined;
+      { name?: string; extra?: number; status?: string } | undefined;
     const empName = row.employee
       ? shortName(row.employee.firstName, row.employee.lastName)
       : null;
+    // The ticket's technician, else the first one dispatched to its work order; the others show as "+N".
+    const techName = listTech?.name ?? empName ?? dispatched[0] ?? null;
+    const extraTechs = dispatched.filter((name) => name !== techName).length;
+    const lockedReason = readOnlyReason(row);
 
     return {
       id: row.id,
@@ -147,49 +253,53 @@ export class SalesTicketsService implements OnModuleInit {
       // Most imported tickets carry no location of their own; the work order's location is the job site.
       locationLabel: row.locationLabel ?? row.workOrder?.location?.name ?? null,
       employeeId: row.employeeId,
-      employeeName: listTech?.name ?? empName,
-      techName: listTech?.name ?? empName,
+      employeeName: techName,
+      techName,
       techStatus: listTech?.status ?? row.techStatus,
-      techExtraCount: listTech?.extra ?? row.techExtraCount ?? 0,
+      techExtraCount: listTech?.extra ?? (row.techExtraCount || extraTechs),
       serviceItem: row.serviceItem,
       status: row.status,
       // Imported tickets often have no job date of their own; the linked work order's service date is the job date.
-      jobDateLabel:
-        row.jobDateLabel ??
-        row.workOrder?.serviceDate?.toISOString().slice(0, 10) ??
-        null,
+      jobDateLabel: jobDay,
       hours: workedHours,
-      billedHours,
+      billedHours: billedKnown,
       deltaHours,
       billedDeltaLabel:
-        deltaHours == null
-          ? billedHours.toFixed(1)
-          : `${billedHours.toFixed(1)} (${deltaHours >= 0 ? '+' : ''}${deltaHours.toFixed(1)})`,
+        billedKnown == null
+          ? '—'
+          : deltaHours == null
+            ? billedKnown.toFixed(1)
+            : `${billedKnown.toFixed(1)} (${deltaHours >= 0 ? '+' : ''}${deltaHours.toFixed(1)})`,
       reconciliation,
       reconciliationLabel: reconciliation.replace(/_/g, ' '),
       amount,
       amountLabel: `$${amount.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`,
       issueLabel:
         row.issueLabel ??
-        (deltaHours ? `${deltaHours > 0 ? '+' : ''}${deltaHours.toFixed(1)}H` : '-'),
+        (deltaHours
+          ? `${deltaHours > 0 ? '+' : ''}${deltaHours.toFixed(1)}H`
+          : '-'),
       approvalStatus: row.approvalStatus,
       // Same value the Status filter uses (list() filters on status).
-      approvalLabel: row.status
-        .replace(/_/g, ' ')
-        .toUpperCase(),
+      approvalLabel: row.status.replace(/_/g, ' ').toUpperCase(),
       netsuiteStatus: row.netsuiteStatus,
       netsuiteLabel: (row.netsuiteStatus ?? 'NOT_SENT')
+        .replace('PRE_PLATFORM', 'PRE-PLATFORM')
         .replace(/_/g, ' ')
         .replace('SENT INVOICE', 'SENT - INVOICE')
         .toUpperCase(),
       stMissing: row.stMissing ?? false,
       billingFlag: row.billingFlag,
-      workflowStep: row.workflowStep,
+      workflowStep: row.workflowStep ?? STEP_OF_STATUS[row.status] ?? null,
+      readOnly: lockedReason != null,
+      readOnlyReason: lockedReason,
       submittedRate,
       submittedRateLabel: `$${moneyStr(submittedRate)} /HR`,
       submittedHours: hrs,
       hoursLocked: row.hoursLocked,
-      rateSource: row.rateSource,
+      // "CUSTOMER PRICING RULE" is only the column default (every imported ticket has it), not where the rate came from.
+      rateSource:
+        row.rateSource === 'CUSTOMER PRICING RULE' ? null : row.rateSource,
       submittedValue,
       submittedValueLabel: `$${Number(submittedValue).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
       adjustedRate,
@@ -212,11 +322,7 @@ export class SalesTicketsService implements OnModuleInit {
       headerLabel: [row.code, row.customer.name, row.serviceItem]
         .filter(Boolean)
         .join(' . '),
-      returnHeaderLabel: [
-        row.code,
-        row.workOrder?.code,
-        row.customer.name,
-      ]
+      returnHeaderLabel: [row.code, row.workOrder?.code, row.customer.name]
         .filter(Boolean)
         .join(' . '),
       createdAt: row.createdAt.toISOString(),
@@ -228,7 +334,12 @@ export class SalesTicketsService implements OnModuleInit {
     worked: number | null,
     row: SalesTicket & {
       customer: { id: string; name: string };
-      workOrder: { id: string; code: string; serviceDate?: Date | null; location?: { name: string } | null } | null;
+      workOrder: {
+        id: string;
+        code: string;
+        serviceDate?: Date | null;
+        location?: { name: string } | null;
+      } | null;
       employee: {
         id: string;
         firstName: string;
@@ -236,8 +347,10 @@ export class SalesTicketsService implements OnModuleInit {
         roleTitle: string;
       } | null;
     },
+    dispatched: string[] = [],
+    timeWindow: { from: string; to: string } | null = null,
   ) {
-    const base = this.mapTicket(row, worked);
+    const base = this.mapTicket(row, worked, dispatched, timeWindow);
     const packet =
       row.detailPacket && typeof row.detailPacket === 'object'
         ? (row.detailPacket as Record<string, unknown>)
@@ -248,124 +361,288 @@ export class SalesTicketsService implements OnModuleInit {
     };
   }
 
-  /** Tickets imported from GoCanvas have no stored packet: build one from their handoff record. Saved edits win. */
-  private async detailOf(row: Parameters<SalesTicketsService['mapDetail']>[1]) {
-    const worked = (await linkedTicketHours(this.prisma, [row.id])).get(row.id) ?? null;
-    const base = this.mapDetail(worked, row);
-    const code = row.workOrder?.code;
-    const imported = code ? await this.handoffPacket(row.customerId, code, row.id, row.submissionNumber) : null;
-    return imported ? { ...base, detail: { ...imported, ...base.detail } } : base;
+  /** Short names of the technicians dispatched to each work order (one per person, in dispatch order). */
+  private async dispatchedTechs(workOrderIds: Array<string | null>) {
+    const ids = [...new Set(workOrderIds.filter((id): id is string => !!id))];
+    const out = new Map<string, string[]>();
+    if (!ids.length) return out;
+    const rows = await this.prisma.dispatchAssignment.findMany({
+      where: {
+        workOrderId: { in: ids },
+        employeeId: { not: null },
+        status: { notIn: ['CANCELLED', 'DECLINED', 'REASSIGNED'] },
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: {
+        workOrderId: true,
+        employee: { select: { firstName: true, lastName: true } },
+      },
+    });
+    for (const r of rows) {
+      if (!r.employee) continue;
+      const name = shortName(r.employee.firstName, r.employee.lastName);
+      const list = out.get(r.workOrderId) ?? [];
+      if (!list.includes(name)) list.push(name);
+      out.set(r.workOrderId, list);
+    }
+    return out;
   }
 
-  private async handoffPacket(customerId: string, code: string, ticketId: string, ticketForms: string | null) {
+  /** Tickets imported from GoCanvas have no stored packet: build one from their handoff record. Saved edits win. */
+  /** `reveal`: an admin asked to see the restricted company phone and billing address (else last 4 only). */
+  private async detailOf(
+    row: Parameters<SalesTicketsService['mapDetail']>[1],
+    reveal = false,
+  ) {
+    const [hoursMap, techs, timeWindow] = await Promise.all([
+      linkedTicketHours(this.prisma, [row.id]),
+      this.dispatchedTechs([row.workOrderId]),
+      timeDataWindow(this.prisma),
+    ]);
+    const dispatched = (row.workOrderId && techs.get(row.workOrderId)) || [];
+    const base = this.mapDetail(
+      hoursMap.get(row.id) ?? null,
+      row,
+      dispatched,
+      timeWindow,
+    );
+    const code = row.workOrder?.code;
+    const imported = code ? await this.handoffPacket(row, code, reveal) : null;
+    const technicians = [base.techName, ...dispatched].filter(
+      (n, i, all): n is string => !!n && all.indexOf(n) === i,
+    );
+    return imported
+      ? { ...base, detail: { ...imported, technicians, ...base.detail } }
+      : { ...base, detail: { technicians, ...base.detail } };
+  }
+
+  private async handoffPacket(
+    row: {
+      id: string;
+      customerId: string;
+      workOrderId: string | null;
+      submissionNumber: string | null;
+    },
+    code: string,
+    reveal = false,
+  ) {
+    const { customerId, id: ticketId, submissionNumber: ticketForms } = row;
     // Records with no WO get the code SUB-<submission number with spaces as dashes>.
-    const submission = code.startsWith('SUB-') ? code.slice(4).replace(/^(\d{4})-/, '$1 ') : null;
-    const [record] = await this.prisma.$queryRaw<Array<{ payload: Record<string, unknown> }>>`
+    const submission = code.startsWith('SUB-')
+      ? code.slice(4).replace(/^(\d{4})-/, '$1 ')
+      : null;
+    const [record] = await this.prisma.$queryRaw<
+      Array<{ payload: Record<string, unknown> }>
+    >`
       SELECT payload FROM "HandoffRecord"
       WHERE dataset = 'work_order'
         AND ${submission ? Prisma.sql`"recordKey" = ${submission}` : Prisma.sql`payload->>'wo_number' = ${code}`}
       LIMIT 1`;
     if (!record) return null;
     const p = record.payload;
-    const list = (v: unknown) => (Array.isArray(v) ? v : []) as Array<Record<string, unknown>>;
+    const list = (v: unknown) =>
+      (Array.isArray(v) ? v : []) as Array<Record<string, unknown>>;
     const num = (v: unknown) => Number(v) || 0;
-    const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+    const str = (v: unknown) =>
+      typeof v === 'string' && v.trim() ? v.trim() : null;
     // Records with no WO number (cash sales, SUB- codes) are still linked to this work order.
     const woNumber = str(p.wo_number) ?? code;
-    const jobDate = str(p.job_date) ? new Date(String(p.job_date)) : null;
-    const dateLabel =
-      jobDate && !Number.isNaN(jobDate.getTime())
-        ? jobDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).toUpperCase()
-        : null;
-    const [customer, photos, entries, poNumber] = await Promise.all([
+    // The client's job_date is a plain date ("2026-09-19T00:00:00"): keep its day as written, whatever the server's zone.
+    const jobDate = /^\d{4}-\d{2}-\d{2}/.test(str(p.job_date) ?? '')
+      ? String(p.job_date).slice(0, 10)
+      : null;
+    const ticketNumbers = list(p.sales_ticket_numbers).map(String);
+    const [customer, photos, entries, poNumber, pos] = await Promise.all([
       this.prisma.customer.findUnique({
         where: { id: customerId },
         select: {
-          name: true, status: true, phone: true, email: true, billingAddress: true, paymentTerms: true, industry: true,
-          accountOwnerName: true, createdAt: true, assignedRep: { select: { firstName: true, lastName: true, email: true } },
+          name: true,
+          status: true,
+          phone: true,
+          email: true,
+          billingAddress: true,
+          paymentTerms: true,
+          industry: true,
+          accountOwnerName: true,
+          createdAt: true,
+          assignedRep: {
+            select: { firstName: true, lastName: true, email: true },
+          },
         },
       }),
       submission
-        ? linkedRecordPhotos(this.prisma, 'dhs_seed_records_without_wo', submission)
+        ? linkedRecordPhotos(
+            this.prisma,
+            'dhs_seed_records_without_wo',
+            submission,
+          )
         : linkedWorkOrderPhotos(this.prisma, code).then((all) =>
-            all.filter((photo) => /SALES TICKET|CASH SALE/i.test(photo.formName ?? '')),
+            all.filter((photo) =>
+              /SALES TICKET|CASH SALE/i.test(photo.formName ?? ''),
+            ),
           ),
       this.prisma.timeEntry.findMany({
         // Only the time linked to this ticket, so the rows add up to its worked hours.
         // a client row that repeats another entry (duplicateOfId) is not listed twice
-        where: { salesTicketId: ticketId, archivedAt: null, duplicateOfId: null },
-        orderBy: { workDate: 'asc' },
-        select: { clockIn: true, clockOut: true, hours: true, status: true, employee: { select: { firstName: true, lastName: true } } },
+        where: {
+          salesTicketId: ticketId,
+          archivedAt: null,
+          duplicateOfId: null,
+        },
+        orderBy: [{ workDate: 'asc' }, { clockIn: 'asc' }, { id: 'asc' }],
+        select: {
+          id: true,
+          workDate: true,
+          clockIn: true,
+          clockOut: true,
+          hours: true,
+          status: true,
+          employee: { select: { firstName: true, lastName: true } },
+        },
       }),
       ticketPoNumber(this.prisma, ticketForms),
+      // Vendor POs on the ticket's work order, or naming one of its sales ticket numbers.
+      this.prisma.purchaseOrder.findMany({
+        where: {
+          OR: [
+            ...(row.workOrderId ? [{ workOrderId: row.workOrderId }] : []),
+            ...(ticketNumbers.length
+              ? [{ salesTicketNumber: { in: ticketNumbers } }]
+              : []),
+          ],
+        },
+        orderBy: [{ poDate: 'asc' }, { id: 'asc' }],
+        take: 50,
+        select: {
+          id: true,
+          code: true,
+          poNumber: true,
+          vendorName: true,
+          purchaseType: true,
+          lineTotal: true,
+          billedBackToCustomer: true,
+        },
+      }),
     ]);
-    const lineItems = [...list(p.sales_line_items), ...list(p.other_revenue_line_items)].map((line) => ({
+    const lineItems = [
+      ...list(p.sales_line_items),
+      ...list(p.other_revenue_line_items),
+    ].map((line) => ({
       item: str(line.item) ?? '—',
       qty: num(line.quantity),
       rate: num(line.unit_price),
       amount: num(line.line_total),
-      woLink: woNumber,
+      salesTicket: str(line.sales_ticket) ?? undefined,
     }));
-    const subtotal = Math.round(lineItems.reduce((sum, line) => sum + line.amount, 0) * 100) / 100;
-    const ticketNumbers = list(p.sales_ticket_numbers).map(String).join(', ');
+    const subtotal =
+      Math.round(lineItems.reduce((sum, line) => sum + line.amount, 0) * 100) /
+      100;
+    const lat = Number(p.wo_latitude);
+    const lng = Number(p.wo_longitude);
+    // null in the data reads as 0: only filled coordinates count
+    const hasCoords =
+      p.wo_latitude != null &&
+      p.wo_latitude !== '' &&
+      p.wo_longitude != null &&
+      Number.isFinite(lat) &&
+      Number.isFinite(lng) &&
+      Math.abs(lat) <= 90 &&
+      Math.abs(lng) <= 180;
     return {
       company: {
         name: customer?.name,
         // Same owner rule as CRM accounts: the assigned user, else the imported owner name.
         accountOwner:
-          (customer?.assignedRep ? displayUser(customer.assignedRep) : customer?.accountOwnerName) ?? undefined,
+          (customer?.assignedRep
+            ? displayUser(customer.assignedRep)
+            : customer?.accountOwnerName) ?? undefined,
         status: customer?.status,
-        phone: customer?.phone ?? undefined,
+        // Restricted: last 4 unless an admin reveals them (same as the work order packet).
+        phone:
+          (reveal ? customer?.phone : maskLast4(customer?.phone)) ?? undefined,
         email: customer?.email ?? undefined,
-        billingAddress: customer?.billingAddress ?? undefined,
+        billingAddress:
+          (reveal
+            ? customer?.billingAddress
+            : maskLast4(customer?.billingAddress)) ?? undefined,
+        masked:
+          !reveal &&
+          Boolean(customer?.phone?.trim() || customer?.billingAddress?.trim()),
         industry: customer?.industry ?? undefined,
         primaryContact: str(p.contact_name) ?? undefined,
         // Same as the account page: the customer's first job on record.
-        customerSince: customer?.createdAt.toISOString().slice(0, 10),
+        customerSince: customer ? yardYmd(customer.createdAt) : undefined,
       },
       summary: {
-        ticketId: ticketNumbers || str(p.submission_number) || undefined,
+        ticketId:
+          ticketNumbers.join(', ') || str(p.submission_number) || undefined,
         customer: customer?.name,
         location: str(p.location_name) ?? undefined,
-        date: dateLabel ?? undefined,
+        date: jobDate ?? undefined,
         paymentTerms: customer?.paymentTerms ?? undefined,
         subtotal,
+        approvedBy: str(p.approved_by) ?? undefined,
       },
       lineItems,
-      totals: { subtotal, taxPct: 0, tax: 0, total: num(p.total_revenue_amount) || subtotal },
+      totals: {
+        subtotal,
+        taxPct: 0,
+        tax: 0,
+        total: num(p.total_revenue_amount) || subtotal,
+      },
       techTime: entries.map((e) => ({
+        id: e.id,
+        date: yardYmd(e.workDate),
         name: shortName(e.employee.firstName, e.employee.lastName),
         clockIn: e.clockIn ?? '—',
         clockOut: e.clockOut ?? '—',
         hours: Number(e.hours),
         status: e.status,
       })),
+      // The mileage lines the client billed on this ticket (no route data was sent to check them against).
+      routeCheck: lineItems
+        .filter((line) => /MILEAGE/i.test(line.item))
+        .map((line) => ({
+          label: [line.item, line.salesTicket && `ST ${line.salesTicket}`]
+            .filter(Boolean)
+            .join(' · '),
+          value: `${line.qty.toLocaleString('en-US')} MI · ${usd(line.amount)}`,
+          tone: 'neutral',
+        })),
+      vendorPos: {
+        items: pos.map((po) => ({
+          code: po.poNumber ? `PO ${po.poNumber}` : po.code,
+          status: [
+            po.vendorName,
+            po.purchaseType,
+            po.lineTotal != null ? usd(Number(po.lineTotal)) : null,
+            po.billedBackToCustomer
+              ? `Billed back: ${po.billedBackToCustomer}`
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' · '),
+          tone: 'neutral',
+        })),
+      },
       locationCard: {
-        address: str(p.location_name) ?? undefined,
-        serviceDate: dateLabel ?? undefined,
+        location: str(p.location_name) ?? undefined,
+        serviceDate: jobDate ?? undefined,
         woNumber,
         poNumber: poNumber ?? undefined,
+        rigNumber: str(p.rig_number) ?? undefined,
         source: 'GOCANVAS IMPORT',
+        ...(hasCoords ? { lat, lng } : {}),
       },
       photos,
-      auditNotes: [{ title: 'Imported from GoCanvas', when: dateLabel ?? '—', detail: ticketNumbers || str(p.submission_number) || code }],
+      auditNotes: [
+        {
+          title: 'Imported from GoCanvas',
+          when: jobDate ?? '—',
+          detail: ticketNumbers.join(', ') || str(p.submission_number) || code,
+        },
+      ],
     };
-  }
-
-  private async nextCode() {
-    const year = new Date().getUTCFullYear();
-    const prefix = `ST-${year}-`;
-    const latest = await this.prisma.salesTicket.findFirst({
-      where: { code: { startsWith: prefix } },
-      orderBy: { code: 'desc' },
-      select: { code: true },
-    });
-    let seq = 1;
-    if (latest?.code) {
-      const n = Number(latest.code.slice(prefix.length));
-      if (Number.isFinite(n)) seq = n + 1;
-    }
-    return `${prefix}${String(seq).padStart(4, '0')}`;
   }
 
   async list(query: SalesTicketListQueryDto) {
@@ -373,32 +650,49 @@ export class SalesTicketsService implements OnModuleInit {
       query.page,
       query.pageSize ?? 25,
     );
-    const where: Prisma.SalesTicketWhereInput = { archivedAt: null };
+    const filters: Prisma.SalesTicketWhereInput[] = [{ archivedAt: null }];
     if (query.status?.trim()) {
-      where.status = query.status.trim().toUpperCase() as SalesTicketStatus;
+      const status = query.status.trim().toUpperCase();
+      if (!(status in SalesTicketStatus))
+        throw new BadRequestException(`Unknown status "${query.status}"`);
+      filters.push({ status: status as SalesTicketStatus });
     }
-    if (query.customerId?.trim()) where.customerId = query.customerId.trim();
-    if (query.q?.trim()) {
-      const q = query.q.trim();
-      where.OR = [
-        { code: { contains: q, mode: 'insensitive' } },
-        { serviceItem: { contains: q, mode: 'insensitive' } },
-        { locationLabel: { contains: q, mode: 'insensitive' } },
-        { customer: { name: { contains: q, mode: 'insensitive' } } },
-        { workOrder: { code: { contains: q, mode: 'insensitive' } } },
-      ];
+    if (query.customerId?.trim())
+      filters.push({ customerId: query.customerId.trim() });
+    const q = containsCi(query.q);
+    if (q) {
+      const person = { OR: [{ firstName: q }, { lastName: q }] };
+      // Search narrows the filters (AND), never replaces them.
+      filters.push({
+        OR: [
+          { code: q },
+          // the client's sales ticket numbers (the detail title)
+          { submissionNumber: q },
+          { serviceItem: q },
+          { locationLabel: q },
+          { customer: { name: q } },
+          { workOrder: { code: q } },
+          { workOrder: { location: { name: q } } },
+          { employee: person },
+          {
+            workOrder: { dispatchAssignments: { some: { employee: person } } },
+          },
+        ],
+      });
     }
+    const where: Prisma.SalesTicketWhereInput = { AND: filters };
 
     const sort = (query.sort ?? 'date').toLowerCase();
-    const orderBy: Prisma.SalesTicketOrderByWithRelationInput | Prisma.SalesTicketOrderByWithRelationInput[] =
+    // Each sort ends on a unique key so paging never repeats or skips rows.
+    const orderBy: Prisma.SalesTicketOrderByWithRelationInput[] =
       sort === 'amount'
-        ? { amount: 'desc' }
+        ? [{ amount: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }]
         : sort === 'code'
-          ? { code: 'desc' }
+          ? [{ code: 'desc' }]
           : // The job date (every ticket has a work order with a service date), not the import time.
             [{ workOrder: { serviceDate: 'desc' } }, { code: 'desc' }];
 
-    const [total, rows, allActive, worked] = await Promise.all([
+    const [total, rows] = await Promise.all([
       this.prisma.salesTicket.count({ where }),
       this.prisma.salesTicket.findMany({
         where,
@@ -407,6 +701,36 @@ export class SalesTicketsService implements OnModuleInit {
         orderBy,
         include: this.include,
       }),
+    ]);
+    const [worked, techs, timeWindow] = await Promise.all([
+      linkedTicketHours(
+        this.prisma,
+        rows.map((r) => r.id),
+      ),
+      this.dispatchedTechs(rows.map((r) => r.workOrderId)),
+      timeDataWindow(this.prisma),
+    ]);
+    return {
+      data: paginate(
+        rows.map((r) =>
+          this.mapTicket(
+            r,
+            worked.get(r.id) ?? null,
+            (r.workOrderId && techs.get(r.workOrderId)) || [],
+            timeWindow,
+          ),
+        ),
+        total,
+        page,
+        pageSize,
+      ),
+      // The KPIs cover every ticket, whatever the filters: the page asks once (kpi=0 on search, filter and page changes).
+      kpi: query.kpi === '0' ? null : await this.queueKpi(),
+    };
+  }
+
+  private async queueKpi() {
+    const [allActive, worked, timeWindow] = await Promise.all([
       findAllTickets(this.prisma, {
         where: { archivedAt: null },
         select: {
@@ -418,14 +742,39 @@ export class SalesTicketsService implements OnModuleInit {
           reconciliation: true,
           approvalStatus: true,
           submittedValue: true,
+          jobDateLabel: true,
+          workOrder: { select: { serviceDate: true } },
         },
       }),
       linkedTicketHours(this.prisma),
+      timeDataWindow(this.prisma),
     ]);
-    const workedOf = (t: { id: string; workedHours: Prisma.Decimal | null }) =>
-      worked.get(t.id) ?? (t.workedHours != null ? hours(t.workedHours) : null);
-    const reconOf = (t: (typeof allActive)[number]) =>
-      reconcileTicket(t.reconciliation, workedOf(t), t.billedHours != null ? hours(t.billedHours) : null);
+    type Row = (typeof allActive)[number];
+    // Same rules as the rows (mapTicket) and billing reconciliation.
+    const workedOf = (t: Row) =>
+      workedHoursOf(
+        t.workedHours != null ? hours(t.workedHours) : null,
+        worked.get(t.id),
+      );
+    const jobDayOf = (t: Row) =>
+      t.jobDateLabel ??
+      (t.workOrder?.serviceDate ? yardYmd(t.workOrder.serviceDate) : null);
+    const recon = new Map(
+      allActive.map((t) => [
+        t.id,
+        reconcileTicket(
+          t.reconciliation,
+          workedOf(t),
+          t.billedHours != null ? hours(t.billedHours) : null,
+          inTimeWindow(timeWindow, jobDayOf(t)),
+        ),
+      ]),
+    );
+    const reconOf = (t: Row) => recon.get(t.id)!;
+    // Only tickets with both linked time and billed hours can match.
+    const reconcilable = allActive.filter(
+      (t) => workedOf(t) != null && t.billedHours != null,
+    ).length;
 
     const approvedValue = allActive
       .filter(
@@ -444,7 +793,9 @@ export class SalesTicketsService implements OnModuleInit {
       0,
     );
     // Same rule as billing reconciliation: billed hours equal the linked worked hours.
-    const matched = allActive.filter((t) => ['MATCHED', 'BILLED'].includes(reconOf(t))).length;
+    const matched = allActive.filter((t) =>
+      ['MATCHED', 'BILLED'].includes(reconOf(t)),
+    ).length;
     // Waiting on a reviewer, or an hours exception (the counts in needsReviewMeta).
     const needsReview = allActive.filter(
       (t) =>
@@ -453,12 +804,8 @@ export class SalesTicketsService implements OnModuleInit {
         t.status === SalesTicketStatus.SUBMITTED ||
         EXCEPTION_STATUSES.includes(reconOf(t)),
     ).length;
-    const under = allActive.filter(
-      (t) => reconOf(t) === 'UNDER_BILLED',
-    ).length;
-    const over = allActive.filter(
-      (t) => reconOf(t) === 'OVER_BILLED',
-    ).length;
+    const under = allActive.filter((t) => reconOf(t) === 'UNDER_BILLED').length;
+    const over = allActive.filter((t) => reconOf(t) === 'OVER_BILLED').length;
     const missing = allActive.filter(
       (t) => reconOf(t) === 'MISSING_TIME' || reconOf(t) === 'NOT_BILL',
     ).length;
@@ -476,40 +823,36 @@ export class SalesTicketsService implements OnModuleInit {
     ).length;
 
     return {
-      data: paginate(
-        rows.map((r) => this.mapTicket(r, worked.get(r.id) ?? null)),
-        total,
-        page,
-        pageSize,
-      ),
-      kpi: {
-        waitingReview: waiting,
-        returned,
-        adjusted,
-        total: allActive.length,
-        approvedValue: Math.round(approvedValue),
-        approvedValueLabel: `$${(Math.round(approvedValue)).toLocaleString('en-US')}`,
-        // KPIs cover every active ticket, not a billing period.
-        periodLabel: 'ALL TICKETS',
-        billedHours: Math.round(billedHoursSum * 10) / 10,
-        billableHours: Math.round(workedHoursSum * 10) / 10,
-        // Hours worked but not billed, on the under-billed tickets only (billing reconciliation's figure).
-        underbilledHours: Math.round(
+      waitingReview: waiting,
+      returned,
+      adjusted,
+      total: allActive.length,
+      approvedValue: Math.round(approvedValue),
+      approvedValueLabel: `$${Math.round(approvedValue).toLocaleString('en-US')}`,
+      // KPIs cover every active ticket, not a billing period.
+      periodLabel: 'ALL TICKETS',
+      billedHours: Math.round(billedHoursSum * 10) / 10,
+      billableHours: Math.round(workedHoursSum * 10) / 10,
+      // Hours worked but not billed, on the under-billed tickets only (billing reconciliation's figure).
+      underbilledHours:
+        Math.round(
           allActive
             .filter((t) => reconOf(t) === 'UNDER_BILLED')
-            .reduce((s, t) => s + Math.max(0, (workedOf(t) ?? 0) - hours(t.billedHours)), 0) * 10,
+            .reduce(
+              (s, t) =>
+                s + Math.max(0, (workedOf(t) ?? 0) - hours(t.billedHours)),
+              0,
+            ) * 10,
         ) / 10,
-        matched: matched,
-        matchedPct: allActive.length
-            ? Math.round((matched / allActive.length) * 100)
-            : 0,
-        needsReview: needsReview,
-        needsReviewMeta: `${under} UNDERBILLED . ${over} OVERBILLED . ${missing} MISSING DATA`,
-      },
+      matched: matched,
+      reconcilable,
+      matchedPct: reconcilable ? Math.round((matched / reconcilable) * 100) : 0,
+      needsReview: needsReview,
+      needsReviewMeta: `${under} UNDER · ${over} OVER · ${missing} MISSING DATA`,
     };
   }
 
-  async getOne(id: string) {
+  async getOne(id: string, reveal = false) {
     const row = await this.prisma.salesTicket.findFirst({
       where: {
         archivedAt: null,
@@ -518,102 +861,51 @@ export class SalesTicketsService implements OnModuleInit {
       include: this.include,
     });
     if (!row) throw new NotFoundException('Sales ticket not found');
-    return { data: await this.detailOf(row) };
+    return { data: await this.detailOf(row, reveal) };
   }
 
-  async createFromWorkOrder(workOrderId?: string) {
-    const wo = workOrderId
-      ? await this.prisma.workOrder.findFirst({
-          where: { id: workOrderId, archivedAt: null },
-          include: {
-            customer: { select: { id: true, name: true } },
-            location: { select: { name: true } },
-            dispatchAssignments: {
-              where: { employeeId: { not: null } },
-              take: 1,
-              select: { employeeId: true },
-            },
-          },
-        })
-      : await this.prisma.workOrder.findFirst({
-          where: {
-            archivedAt: null,
-            salesTickets: { none: {} },
-          },
-          orderBy: { createdAt: 'desc' },
-          include: {
-            customer: { select: { id: true, name: true } },
-            location: { select: { name: true } },
-            dispatchAssignments: {
-              where: { employeeId: { not: null } },
-              take: 1,
-              select: { employeeId: true },
-            },
-          },
-        });
-
-    if (!wo) {
-      throw new BadRequestException('No work order available to create from');
-    }
-
-    const code = await this.nextCode();
-    const created = await this.prisma.salesTicket.create({
-      data: {
-        code,
-        workOrderId: wo.id,
-        customerId: wo.customerId,
-        employeeId: wo.dispatchAssignments[0]?.employeeId ?? null,
-        serviceItem: 'SITE SAFETY TECHNICIAN',
-        status: SalesTicketStatus.SUBMITTED,
-        submittedRate: 160,
-        submittedHours: 10,
-        hoursLocked: true,
-        rateSource: 'CUSTOMER PRICING RULE',
-        submittedValue: 1600,
-        locationLabel: `${wo.customer.name} / ${wo.location?.name ?? 'SITE'}`,
-        jobDateLabel: new Date()
-          .toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-          .toUpperCase(),
-        workedHours: 10,
-        billedHours: 10,
-        deltaHours: 0,
-        amount: 1600,
-        reconciliation: 'BILLED',
-        approvalStatus: 'DRAFT',
-        netsuiteStatus: 'NOT_SENT',
-        workflowStep: 'DRAFT',
-        issueLabel: '-',
-      },
-      include: this.include,
-    });
-
-    return { data: this.mapTicket(created) };
-  }
-
-  async accept(id: string, user: AuthUser) {
+  /** The ticket, if a reviewer can still change it; 409 with the reason otherwise. */
+  private async openTicket(id: string) {
     const row = await this.prisma.salesTicket.findFirst({
       where: { OR: [{ id }, { code: id }], archivedAt: null },
     });
     if (!row) throw new NotFoundException('Sales ticket not found');
+    const locked = readOnlyReason(row);
+    if (locked || !OPEN_STATUSES.includes(row.status))
+      throw new ConflictException(
+        locked ?? 'This ticket cannot be changed now.',
+      );
+    return row;
+  }
 
+  private async actorName(user: AuthUser) {
     const actor = await this.prisma.user.findUnique({
       where: { id: user.id },
       select: { firstName: true, lastName: true, email: true },
     });
+    return actor ? displayUser(actor) : user.email;
+  }
 
+  /** The stored packet with a new audit note on top ("when" is the ISO time; the page shows it in yard time). */
+  private withAudit(row: SalesTicket, title: string, detail: string) {
     const packet =
       row.detailPacket && typeof row.detailPacket === 'object'
         ? { ...(row.detailPacket as Record<string, unknown>) }
         : {};
-    const audit = Array.isArray((packet as any).auditNotes)
-      ? [...((packet as any).auditNotes as unknown[])]
+    const audit = Array.isArray(packet.auditNotes)
+      ? [...(packet.auditNotes as unknown[])]
       : [];
-    audit.unshift({
-      title: 'Accepted for Billing',
-      when: 'just now',
-      detail: actor ? displayUser(actor) : user.email,
-    });
-    (packet as any).auditNotes = audit;
+    audit.unshift({ title, when: new Date().toISOString(), detail });
+    return { ...packet, auditNotes: audit } as Record<string, unknown>;
+  }
+
+  async accept(id: string, user: AuthUser) {
+    const row = await this.openTicket(id);
+    const packet = this.withAudit(
+      row,
+      'Accepted for Billing',
+      await this.actorName(user),
+    );
 
     const updated = await this.prisma.salesTicket.update({
       where: { id: row.id },
@@ -635,56 +927,28 @@ export class SalesTicketsService implements OnModuleInit {
   }
 
   async save(id: string, dto: SaveSalesTicketDto, user: AuthUser) {
-    const row = await this.prisma.salesTicket.findFirst({
-      where: { OR: [{ id }, { code: id }], archivedAt: null },
-    });
-    if (!row) throw new NotFoundException('Sales ticket not found');
-
-    const packet =
-      row.detailPacket && typeof row.detailPacket === 'object'
-        ? { ...(row.detailPacket as Record<string, unknown>) }
-        : {};
-    const ns = {
-      ...((packet as any).netsuiteCorrection ?? {}),
+    // There is no NetSuite connection: nothing can be confirmed as updated there.
+    if (dto.markNetsuiteUpdated)
+      throw new ConflictException(NETSUITE_NOT_CONNECTED);
+    const row = await this.openTicket(id);
+    const packet = this.withAudit(
+      row,
+      'Sales Ticket Saved',
+      await this.actorName(user),
+    );
+    packet.netsuiteCorrection = {
+      ...(packet.netsuiteCorrection ?? {}),
       ...(dto.netsuiteReason != null
-        ? { reason: dto.netsuiteReason }
+        ? { reason: dto.netsuiteReason.trim() }
         : {}),
       ...(dto.netsuiteReference != null
-        ? { reference: dto.netsuiteReference }
-        : {}),
-      ...(dto.markNetsuiteUpdated
-        ? { status: 'UPDATED' }
+        ? { reference: dto.netsuiteReference.trim() }
         : {}),
     };
-    (packet as any).netsuiteCorrection = ns;
-
-    const actor = await this.prisma.user.findUnique({
-      where: { id: user.id },
-      select: { firstName: true, lastName: true, email: true },
-    });
-    const audit = Array.isArray((packet as any).auditNotes)
-      ? [...((packet as any).auditNotes as unknown[])]
-      : [];
-    audit.unshift({
-      title: dto.markNetsuiteUpdated
-        ? 'Marked Updated in NetSuite'
-        : 'Sales Ticket Saved',
-      when: 'just now',
-      detail: actor ? displayUser(actor) : user.email,
-    });
-    (packet as any).auditNotes = audit;
 
     const updated = await this.prisma.salesTicket.update({
       where: { id: row.id },
-      data: {
-        detailPacket: packet as Prisma.InputJsonValue,
-        ...(dto.markNetsuiteUpdated
-          ? {
-              netsuiteStatus: 'CORRECTED_NETSUITE',
-              workflowStep: 'READY_FOR_NETSUITE',
-            }
-          : {}),
-      },
+      data: { detailPacket: packet as Prisma.InputJsonValue },
       include: this.include,
     });
 
@@ -692,29 +956,28 @@ export class SalesTicketsService implements OnModuleInit {
   }
 
   async adjustRate(id: string, dto: AdjustSalesTicketRateDto, user: AuthUser) {
-    const row = await this.prisma.salesTicket.findFirst({
-      where: { OR: [{ id }, { code: id }], archivedAt: null },
-    });
-    if (!row) throw new NotFoundException('Sales ticket not found');
+    const row = await this.openTicket(id);
 
     const hrs = hours(row.submittedHours);
     const adjustedRate = Math.round(Number(dto.adjustedRate) * 100) / 100;
     if (!(adjustedRate > 0)) {
       throw new BadRequestException('adjustedRate must be greater than 0');
     }
-    // Rentals, mileage and inspections are priced per item: a rate x 0 hours would wipe the ticket value.
+    // Rentals, mileage and inspections are priced per item: a ticket with no hourly line has no hourly rate.
     if (!(hrs > 0)) {
-      throw new BadRequestException('This ticket has no hourly line, so its hourly rate cannot be adjusted.');
+      throw new BadRequestException(
+        'This ticket has no hourly line, so its hourly rate cannot be adjusted.',
+      );
     }
     const submittedValue = money(row.submittedValue);
-    const adjustedValue = Math.round(adjustedRate * hrs * 100) / 100;
+    const adjustedValue = valueAtRate(
+      submittedValue,
+      money(row.submittedRate),
+      hrs,
+      adjustedRate,
+    );
     const rateDifference =
       Math.round((adjustedValue - submittedValue) * 100) / 100;
-
-    const actor = await this.prisma.user.findUnique({
-      where: { id: user.id },
-      select: { firstName: true, lastName: true, email: true },
-    });
 
     const updated = await this.prisma.salesTicket.update({
       where: { id: row.id },
@@ -725,7 +988,7 @@ export class SalesTicketsService implements OnModuleInit {
         rateAdjustReason: dto.reason.trim(),
         rateAdjustedAt: new Date(),
         rateAdjustedById: user.id,
-        rateAdjustedByName: actor ? displayUser(actor) : user.email,
+        rateAdjustedByName: await this.actorName(user),
         status: SalesTicketStatus.ADJUSTED,
         approvalStatus: 'PENDING_REVIEW',
       },
@@ -740,10 +1003,12 @@ export class SalesTicketsService implements OnModuleInit {
     dto: ReturnSalesTicketDto,
     user: AuthUser,
   ) {
-    const row = await this.prisma.salesTicket.findFirst({
-      where: { OR: [{ id }, { code: id }], archivedAt: null },
-    });
-    if (!row) throw new NotFoundException('Sales ticket not found');
+    const row = await this.openTicket(id);
+    // The technician sees returned tickets in the mobile app's notifications; with nobody on the ticket, nobody would.
+    if (!row.employeeId)
+      throw new ConflictException(
+        'This ticket has no technician to return it to.',
+      );
 
     const corrections = dto.corrections.map((c) => ({
       field: c.field.trim().toUpperCase(),
@@ -761,22 +1026,18 @@ export class SalesTicketsService implements OnModuleInit {
       dueBackBy = new Date(Date.now() + 24 * 60 * 60 * 1000);
     }
 
-    const actor = await this.prisma.user.findUnique({
-      where: { id: user.id },
-      select: { firstName: true, lastName: true, email: true },
-    });
-
     const updated = await this.prisma.salesTicket.update({
       where: { id: row.id },
       data: {
         corrections,
         returnNote: dto.note?.trim() || null,
         dueBackBy,
-        notifyPush: dto.notifyPush ?? true,
-        notifyEmail: dto.notifyEmail ?? true,
+        // In-app notice only: there is no email service for these.
+        notifyPush: true,
+        notifyEmail: false,
         returnedAt: new Date(),
         returnedById: user.id,
-        returnedByName: actor ? displayUser(actor) : user.email,
+        returnedByName: await this.actorName(user),
         status: SalesTicketStatus.RETURNED,
         approvalStatus: 'CORRECTION_REQUESTED',
         workflowStep: 'CORRECTION_NEEDED',

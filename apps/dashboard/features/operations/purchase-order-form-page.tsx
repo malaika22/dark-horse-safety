@@ -11,11 +11,11 @@ import {
 } from "@dark-horse-safety/ui";
 import { operationsApi } from "@/lib/operations-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import {
-  useSetHeaderActions,
-  useSetHeaderBreadcrumb,
-} from "@/features/app-shell/header-actions-context";
+import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
+import { useSession } from "@/features/app-shell/session-context";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
+import { useDebouncedValue } from "@/lib/use-url-search";
+import { yardTodayYmd } from "@/lib/yard-time";
 
 function Toggle({
   value,
@@ -75,10 +75,18 @@ function Section({
   );
 }
 
-type Line = { item: string; qty: number; unitPrice: number };
+type Line = { item: string; qty: string; unitPrice: string };
+type WoOption = { id: string; code: string; customerName: string; ticketId: string | null; ticketCode: string | null };
+
+const EMPTY_LINE: Line = { item: "", qty: "1", unitPrice: "" };
+const cellInput =
+  "h-9 rounded border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[13px] text-[#E4E4E7] outline-none";
 
 export function PurchaseOrderFormPage() {
   const router = useRouter();
+  const { user } = useSession();
+  // Same as the API's ManagerGuard on creating a PO.
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
@@ -87,40 +95,29 @@ export function PurchaseOrderFormPage() {
   const [categories, setCategories] = React.useState<string[]>([]);
   const [locations, setLocations] = React.useState<string[]>([]);
   const [receivers, setReceivers] = React.useState<string[]>([]);
-  const [markupOptions, setMarkupOptions] = React.useState<number[]>([15]);
-  const [workOrders, setWorkOrders] = React.useState<
-    Array<{ id: string; code: string; customerName: string }>
-  >([]);
-  const [tickets, setTickets] = React.useState<
-    Array<{ id: string; code: string }>
-  >([]);
-  const [poCode, setPoCode] = React.useState("AUTO");
+  const [threshold, setThreshold] = React.useState<number | null>(null);
+  const [poCode, setPoCode] = React.useState("");
 
   const [vendor, setVendor] = React.useState("");
   const [vendorContact, setVendorContact] = React.useState("");
-  const [orderDate, setOrderDate] = React.useState(() => new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }).toUpperCase());
-  const [expectedDelivery, setExpectedDelivery] =
-    React.useState("");
-  const [workOrderId, setWorkOrderId] = React.useState("");
-  const [customerName, setCustomerName] = React.useState("");
+  const [orderDate, setOrderDate] = React.useState(() => yardTodayYmd());
+  const [expectedDelivery, setExpectedDelivery] = React.useState("");
+  const [woSearch, setWoSearch] = React.useState("");
+  const woQuery = useDebouncedValue(woSearch.trim());
+  const [woOptions, setWoOptions] = React.useState<WoOption[]>([]);
+  const [workOrder, setWorkOrder] = React.useState<WoOption | null>(null);
   const [category, setCategory] = React.useState("");
   const [description, setDescription] = React.useState("");
-  const [lines, setLines] = React.useState<Line[]>([
-    { item: "", qty: 1, unitPrice: 0 },
-  ]);
+  const [lines, setLines] = React.useState<Line[]>([EMPTY_LINE]);
   const [deliveryLocation, setDeliveryLocation] = React.useState("");
   const [receivedDate, setReceivedDate] = React.useState("");
-  const [received, setReceived] = React.useState(true);
+  const [received, setReceived] = React.useState(false);
   const [receivedBy, setReceivedBy] = React.useState("");
   const [notes, setNotes] = React.useState("");
-  const [billBack, setBillBack] = React.useState(true);
-  const [markupPct, setMarkupPct] = React.useState(15);
-  const [ticketId, setTicketId] = React.useState("");
-  const [blocksPayroll, setBlocksPayroll] = React.useState(true);
+  const [billBack, setBillBack] = React.useState(false);
+  const [markupPct, setMarkupPct] = React.useState("");
+  const [blocksPayroll, setBlocksPayroll] = React.useState(false);
 
-  useSetHeaderBreadcrumb(
-    "Jobs / Operations / Purchase Orders / Add Purchase Order",
-  );
   useSetHeaderActions(null, []);
 
   React.useEffect(() => {
@@ -135,19 +132,8 @@ export function PurchaseOrderFormPage() {
         setCategories(res.data.categories);
         setLocations(res.data.deliveryLocations);
         setReceivers(res.data.receivers);
-        setMarkupOptions(res.data.markupOptions);
-        setWorkOrders(res.data.workOrders);
-        setTickets(res.data.salesTickets);
+        setThreshold(res.data.approvalThreshold);
         setPoCode(res.data.nextPoCode);
-        setVendor(res.data.vendors[0] ?? "");
-        setCategory(res.data.categories[0] ?? "");
-        if (res.data.workOrders[0]) {
-          setWorkOrderId(res.data.workOrders[0].id);
-          setCustomerName(res.data.workOrders[0].customerName);
-        }
-        if (res.data.salesTickets[0]) {
-          setTicketId(res.data.salesTickets[0].id);
-        }
       } catch (err) {
         if (!cancelled) {
           setError("Failed to load form options");
@@ -162,12 +148,25 @@ export function PurchaseOrderFormPage() {
     };
   }, []);
 
-  const subtotal = lines.reduce(
-    (s, l) => s + (Number(l.qty) || 0) * (Number(l.unitPrice) || 0),
-    0,
-  );
-  const billable = Math.round(subtotal * (1 + markupPct / 100) * 100) / 100;
-  const overThreshold = subtotal >= 1000;
+  // Work orders found on the server by code or customer; nothing is picked until the user picks it.
+  React.useEffect(() => {
+    let alive = true;
+    operationsApi
+      .purchaseOrderWorkOrders(woQuery)
+      .then((res) => {
+        if (alive) setWoOptions(res.data);
+      })
+      .catch(toastApiError);
+    return () => {
+      alive = false;
+    };
+  }, [woQuery]);
+
+  const amounts = lines.map((l) => (Number(l.qty) || 0) * (Number(l.unitPrice) || 0));
+  const subtotal = Math.round(amounts.reduce((s, v) => s + v, 0) * 100) / 100;
+  const markup = Number(markupPct) || 0;
+  const billable = Math.round(subtotal * (1 + markup / 100) * 100) / 100;
+  const overThreshold = threshold != null && subtotal >= threshold;
 
   function money(n: number) {
     return `$${n.toLocaleString("en-US", {
@@ -176,30 +175,45 @@ export function PurchaseOrderFormPage() {
     })}`;
   }
 
+  function setLine(idx: number, patch: Partial<Line>) {
+    setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
+  }
+
   async function submit() {
-    if (!vendor.trim() || !description.trim()) {
-      toastApiError(new Error("Vendor and description are required"));
+    const problem = !vendor.trim()
+      ? "Vendor is required"
+      : !description.trim()
+        ? "Description is required"
+        : !workOrder
+          ? "Pick the work order this PO is for"
+          : !workOrder.ticketId
+            ? `Work order ${workOrder.code} has no sales ticket to hold the PO yet`
+            : lines.some((l) => !l.item.trim() || !(Number(l.qty) > 0) || l.unitPrice === "" || !(Number(l.unitPrice) >= 0))
+              ? "Each line needs an item, a quantity above 0 and a price"
+              : null;
+    if (problem) {
+      toastApiError(new Error(problem));
       return;
     }
     setSaving(true);
     try {
       const res = await operationsApi.createPurchaseOrder({
-        vendor,
-        vendorContact: vendorContact || undefined,
-        orderDate,
-        expectedDelivery,
-        workOrderId: workOrderId || undefined,
-        ticketId: ticketId || undefined,
-        category,
-        description,
-        lineItems: lines,
-        deliveryLocation,
+        vendor: vendor.trim(),
+        vendorContact: vendorContact.trim() || undefined,
+        orderDate: orderDate || undefined,
+        expectedDelivery: expectedDelivery || undefined,
+        workOrderId: workOrder!.id,
+        ticketId: workOrder!.ticketId ?? undefined,
+        category: category || undefined,
+        description: description.trim(),
+        lineItems: lines.map((l) => ({ item: l.item.trim(), qty: Number(l.qty), unitPrice: Number(l.unitPrice) })),
+        deliveryLocation: deliveryLocation.trim() || undefined,
         received,
-        receivedBy,
-        receivedDate,
-        notes,
+        receivedBy: received ? receivedBy || undefined : undefined,
+        receivedDate: received ? receivedDate || undefined : undefined,
+        notes: notes.trim() || undefined,
         billBack,
-        markupPct,
+        markupPct: markup,
         blocksPayroll,
       });
       toastSuccess(`Created ${res.data.code}`);
@@ -209,6 +223,17 @@ export function PurchaseOrderFormPage() {
     } finally {
       setSaving(false);
     }
+  }
+
+  if (!canManage) {
+    return (
+      <div className="space-y-3 bg-[#09090B] p-5 font-sans text-[13px] uppercase text-[#C8C8C8]">
+        <p>Only admins and supervisors can add purchase orders.</p>
+        <Link href="/operations/purchase-orders" className="underline">
+          Back to purchase orders
+        </Link>
+      </div>
+    );
   }
 
   return (
@@ -221,49 +246,63 @@ export function PurchaseOrderFormPage() {
         <Section title="Order Details">
           <div className="grid gap-3 sm:grid-cols-2">
             <DashboardTextField
-              label="PO Number *"
+              label="PO Number"
               value={poCode}
               onChange={() => undefined}
               disabled
+              hint="Given when the PO is saved"
             />
-            <DashboardSelectField
+            <DashboardTextField
               label="Vendor *"
               value={vendor}
               onChange={(e) => setVendor(e.target.value)}
-              options={vendors.map((v) => ({ value: v, label: v }))}
+              list="po-vendors"
+              placeholder="Type or pick a vendor"
             />
+            <datalist id="po-vendors">
+              {vendors.map((v) => (
+                <option key={v} value={v} />
+              ))}
+            </datalist>
             <DashboardTextField
               label="Vendor Contact"
               value={vendorContact}
               onChange={(e) => setVendorContact(e.target.value)}
-              placeholder="Select or enter contact..."
             />
             <DashboardTextField
               label="Order Date *"
+              type="date"
               value={orderDate}
               onChange={(e) => setOrderDate(e.target.value)}
             />
             <DashboardTextField
               label="Expected Delivery"
+              type="date"
               value={expectedDelivery}
               onChange={(e) => setExpectedDelivery(e.target.value)}
             />
+            <DashboardTextField
+              label="Find Work Order *"
+              value={woSearch}
+              onChange={(e) => setWoSearch(e.target.value)}
+              placeholder="Work order # or customer"
+            />
             <DashboardSelectField
-              label="Work Order"
-              value={workOrderId}
-              onChange={(e) => { const id = e.target.value;
-                setWorkOrderId(id);
-                const wo = workOrders.find((w) => w.id === id);
-                setCustomerName(wo?.customerName ?? "");
-              }}
-              options={workOrders.map((w) => ({
-                value: w.id,
-                label: w.code,
-              }))}
+              label="Work Order *"
+              value={workOrder?.id ?? ""}
+              onChange={(e) => setWorkOrder(woOptions.find((w) => w.id === e.target.value) ?? workOrder)}
+              options={[
+                { value: "", label: woOptions.length ? "Select a work order..." : "No work order matches" },
+                // The picked one stays listed while the search changes.
+                ...[...(workOrder && !woOptions.some((w) => w.id === workOrder.id) ? [workOrder] : []), ...woOptions].map((w) => ({
+                  value: w.id,
+                  label: `${w.code} · ${w.customerName.toUpperCase()}`,
+                })),
+              ]}
             />
             <DashboardTextField
               label="Customer - From WO"
-              value={customerName}
+              value={workOrder?.customerName ?? ""}
               onChange={() => undefined}
               disabled
             />
@@ -271,7 +310,10 @@ export function PurchaseOrderFormPage() {
               label="Category"
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              options={categories.map((c) => ({ value: c, label: c }))}
+              options={[
+                { value: "", label: "Select a purchase type..." },
+                ...categories.map((c) => ({ value: c, label: c })),
+              ]}
             />
           </div>
           <div className="mt-3">
@@ -289,25 +331,23 @@ export function PurchaseOrderFormPage() {
               </p>
               <button
                 type="button"
-                onClick={() =>
-                  setLines((prev) => [
-                    ...prev,
-                    { item: "NEW ITEM", qty: 1, unitPrice: 0 },
-                  ])
-                }
+                onClick={() => setLines((prev) => [...prev, EMPTY_LINE])}
                 className="font-sans text-[12px] uppercase text-[#3B82F6]"
               >
                 + Add Line Item
               </button>
             </div>
             <div className="overflow-x-auto rounded-lg border-[0.5px] border-[#18181B]">
-              <table className="w-full min-w-[520px] text-left">
+              <table className="w-full min-w-[560px] text-left">
                 <thead>
                   <tr className="border-b-[0.5px] border-[#18181B] text-[12px] uppercase text-[#71717B]">
                     <th className="px-3 py-2">Item *</th>
                     <th className="px-3 py-2">Qty *</th>
                     <th className="px-3 py-2">Unit Price *</th>
                     <th className="px-3 py-2">Total</th>
+                    <th className="px-3 py-2">
+                      <span className="sr-only">Remove</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -315,80 +355,79 @@ export function PurchaseOrderFormPage() {
                     <tr key={idx} className="border-b-[0.5px] border-[#18181B]">
                       <td className="px-2 py-2">
                         <input
-                          className="h-9 w-full rounded border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
+                          aria-label={`Line ${idx + 1} item`}
+                          className={cn(cellInput, "w-full uppercase")}
                           value={line.item}
-                          onChange={(e) => {
-                            const next = lines.slice();
-                            next[idx] = { ...line, item: e.target.value };
-                            setLines(next);
-                          }}
+                          onChange={(e) => setLine(idx, { item: e.target.value })}
                         />
                       </td>
                       <td className="px-2 py-2">
                         <input
+                          aria-label={`Line ${idx + 1} quantity`}
                           type="number"
-                          className="h-9 w-20 rounded border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[13px] text-[#E4E4E7] outline-none"
+                          min="0"
+                          step="any"
+                          className={cn(cellInput, "w-20")}
                           value={line.qty}
-                          onChange={(e) => {
-                            const next = lines.slice();
-                            next[idx] = {
-                              ...line,
-                              qty: Number(e.target.value),
-                            };
-                            setLines(next);
-                          }}
+                          onChange={(e) => setLine(idx, { qty: e.target.value })}
                         />
                       </td>
                       <td className="px-2 py-2">
                         <input
+                          aria-label={`Line ${idx + 1} unit price`}
                           type="number"
-                          className="h-9 w-28 rounded border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[13px] text-[#E4E4E7] outline-none"
+                          min="0"
+                          step="0.01"
+                          className={cn(cellInput, "w-28")}
                           value={line.unitPrice}
-                          onChange={(e) => {
-                            const next = lines.slice();
-                            next[idx] = {
-                              ...line,
-                              unitPrice: Number(e.target.value),
-                            };
-                            setLines(next);
-                          }}
+                          onChange={(e) => setLine(idx, { unitPrice: e.target.value })}
                         />
                       </td>
                       <td className="px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]">
-                        {money(line.qty * line.unitPrice)}
+                        {money(amounts[idx] ?? 0)}
+                      </td>
+                      <td className="px-2 py-2">
+                        <button
+                          type="button"
+                          aria-label={`Remove line ${idx + 1}`}
+                          disabled={lines.length === 1}
+                          onClick={() => setLines((prev) => prev.filter((_, i) => i !== idx))}
+                          className="font-sans text-[12px] uppercase text-[#E86A6A] disabled:opacity-30"
+                        >
+                          Remove
+                        </button>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <div className="mt-3 space-y-1 text-right font-sans text-[13px] uppercase text-[#C8C8C8]">
-              <p>Subtotal: {money(subtotal)}</p>
-              <p>Tax: $0.00</p>
-              <p className="text-[#E4E4E7]">Total *: {money(subtotal)}</p>
+            <div className="mt-3 space-y-1 text-right font-sans text-[13px] uppercase text-[#E4E4E7]">
+              <p>Total: {money(subtotal)}</p>
             </div>
           </div>
 
           {overThreshold ? (
             <div className="mt-4 rounded-lg border-[0.5px] border-[#6B4E1E] bg-[#2A2418] px-4 py-3 font-sans text-[13px] uppercase text-[#E8C547]">
-              ⚠ Over Approval Threshold - Approval Required Before Ordering
+              ⚠ {money(threshold!)} Or More - Saved As Needs Review Until Approved
             </div>
           ) : null}
         </Section>
 
         <Section title="Fulfillment">
           <div className="grid gap-3 sm:grid-cols-2">
-            <DashboardSelectField
+            <DashboardTextField
               label="Delivery Location"
               value={deliveryLocation}
               onChange={(e) => setDeliveryLocation(e.target.value)}
-              options={locations.map((l) => ({ value: l, label: l }))}
+              list="po-locations"
+              placeholder="Yard or job site"
             />
-            <DashboardTextField
-              label="Received Date"
-              value={receivedDate}
-              onChange={(e) => setReceivedDate(e.target.value)}
-            />
+            <datalist id="po-locations">
+              {locations.map((l) => (
+                <option key={l} value={l} />
+              ))}
+            </datalist>
             <div className="space-y-1">
               <p className="font-sans text-[12px] uppercase text-[#71717B]">
                 Received
@@ -399,20 +438,25 @@ export function PurchaseOrderFormPage() {
                 label={received ? "Yes" : "No"}
               />
             </div>
-            <DashboardSelectField
-              label="Received By"
-              value={receivedBy}
-              onChange={(e) => setReceivedBy(e.target.value)}
-              options={receivers.map((r) => ({ value: r, label: r }))}
-            />
-            <div className="sm:col-span-2">
-              <DashboardTextField
-                label="Receipt Attachment"
-                value={`RECEIPT_${poCode.replace(/\s+/g, "")}.PDF - ATTACHED`}
-                onChange={() => undefined}
-                disabled
-              />
-            </div>
+            {received ? (
+              <>
+                <DashboardSelectField
+                  label="Received By"
+                  value={receivedBy}
+                  onChange={(e) => setReceivedBy(e.target.value)}
+                  options={[
+                    { value: "", label: "Select who received it..." },
+                    ...receivers.map((r) => ({ value: r, label: r })),
+                  ]}
+                />
+                <DashboardTextField
+                  label="Received Date"
+                  type="date"
+                  value={receivedDate}
+                  onChange={(e) => setReceivedDate(e.target.value)}
+                />
+              </>
+            ) : null}
             <div className="sm:col-span-2">
               <DashboardTextField
                 label="Notes"
@@ -427,27 +471,22 @@ export function PurchaseOrderFormPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1 sm:col-span-2">
               <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                Bill Back To Customer *
+                Bill Back To Customer
               </p>
-              <div className="flex flex-wrap items-center gap-3">
-                <Toggle
-                  value={billBack}
-                  onChange={setBillBack}
-                  label={billBack ? "Yes" : "No"}
-                />
-                <span className="font-sans text-[12px] uppercase text-[#71717B]">
-                  PO Total {money(subtotal)} - Markup {markupPct}%
-                </span>
-              </div>
+              <Toggle
+                value={billBack}
+                onChange={setBillBack}
+                label={billBack ? "Yes" : "No"}
+              />
             </div>
-            <DashboardSelectField
+            <DashboardTextField
               label="Markup %"
-              value={String(markupPct)}
-              onChange={(e) => setMarkupPct(Number(e.target.value))}
-              options={markupOptions.map((m) => ({
-                value: String(m),
-                label: `${m}%`,
-              }))}
+              type="number"
+              min="0"
+              step="any"
+              value={markupPct}
+              onChange={(e) => setMarkupPct(e.target.value)}
+              placeholder="0"
             />
             <DashboardTextField
               label="Billable Amount"
@@ -455,18 +494,15 @@ export function PurchaseOrderFormPage() {
               onChange={() => undefined}
               disabled
             />
-            <DashboardSelectField
-              label="Linked Sales Ticket"
-              value={ticketId}
-              onChange={(e) => setTicketId(e.target.value)}
-              options={[
-                { value: "", label: "Search or link sales ticket..." },
-                ...tickets.map((t) => ({ value: t.id, label: t.code })),
-              ]}
+            <DashboardTextField
+              label="Linked Sales Ticket - From WO"
+              value={workOrder ? (workOrder.ticketCode ?? "No sales ticket on this work order") : ""}
+              onChange={() => undefined}
+              disabled
             />
             <DashboardTextField
               label="Billing Customer"
-              value={customerName}
+              value={workOrder?.customerName ?? ""}
               onChange={() => undefined}
               disabled
             />

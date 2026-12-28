@@ -129,14 +129,23 @@ function HeaderBackButton() {
   }, [pathname]);
   const segments = pathname.split("/").filter(Boolean);
   if (segments.length < 3) return null;
-  const parent = "/" + segments.slice(0, -1).join("/");
+  // Up to the nearest ancestor that is a page (/operations/netsuite/<id>/error has no /operations/netsuite/<id>),
+  // else the module list as the user left it.
+  const goUp = async () => {
+    for (let n = segments.length - 1; n > 2; n -= 1) {
+      const path = "/" + segments.slice(0, n).join("/");
+      const res = await fetch(path, { method: "HEAD" }).catch(() => null);
+      if (res?.ok) return router.push(path);
+    }
+    router.push(listBackHref("/" + segments.slice(0, 2).join("/")));
+  };
   return (
     <button
       type="button"
       aria-label="Back"
       title="Back"
       className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border-[0.5px] border-[#27272A] bg-[#18181B] text-[#E4E4E7] transition-colors hover:bg-[#27272A]"
-      onClick={() => (navigated.current ? router.back() : router.push(segments.length === 3 ? listBackHref(parent) : parent))}
+      onClick={() => (navigated.current ? router.back() : void goUp())}
     >
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
         <path d="M15 18l-6-6 6-6" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />

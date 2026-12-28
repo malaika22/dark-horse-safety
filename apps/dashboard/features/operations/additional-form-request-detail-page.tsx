@@ -3,12 +3,17 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ApiError } from "@dark-horse-safety/api-client";
 import { DashboardToolbarButton, cn } from "@dark-horse-safety/ui";
+import { assetUrl } from "@/lib/api";
 import {
   operationsApi,
   type AdditionalFormDetail,
 } from "@/lib/operations-api";
 import { toastApiError } from "@/lib/toast";
+import { listBackHref } from "@/lib/use-url-search";
+import { formatYardDateTime } from "@/lib/yard-time";
+import { useSession } from "@/features/app-shell/session-context";
 import {
   useSetHeaderActions,
   useSetHeaderBreadcrumb,
@@ -82,8 +87,12 @@ function urgencyTone(urgency: string) {
 
 export function AdditionalFormRequestDetailPage({ id }: { id: string }) {
   const router = useRouter();
+  const { user } = useSession();
+  // Deciding is for admins and supervisors (the API refuses everyone else).
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
+  const [notFound, setNotFound] = React.useState(false);
   const [detail, setDetail] = React.useState<AdditionalFormDetail | null>(null);
   const [codeOpen, setCodeOpen] = React.useState(false);
   const [approveOpen, setApproveOpen] = React.useState(false);
@@ -99,13 +108,22 @@ export function AdditionalFormRequestDetailPage({ id }: { id: string }) {
   const reload = React.useCallback(async () => {
     setLoading(true);
     setError(null);
+    setNotFound(false);
     try {
       const res = await operationsApi.getAdditionalFormRequest(id);
       setDetail(res.data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load");
+      const missing = err instanceof ApiError && err.status === 404;
+      setNotFound(missing);
+      setError(
+        missing
+          ? "This additional form request doesn't exist."
+          : err instanceof Error
+            ? err.message
+            : "Failed to load",
+      );
       setDetail(null);
-      toastApiError(err);
+      if (!missing) toastApiError(err);
     } finally {
       setLoading(false);
     }
@@ -115,34 +133,49 @@ export function AdditionalFormRequestDetailPage({ id }: { id: string }) {
     void reload();
   }, [reload]);
 
+  const allowed = React.useMemo(
+    () => ({
+      approve: canManage && Boolean(detail?.allowedActions.approve),
+      deny: canManage && Boolean(detail?.allowedActions.deny),
+      "more-info": canManage && Boolean(detail?.allowedActions.moreInfo),
+    }),
+    [canManage, detail],
+  );
+
   const openAction = React.useCallback(
     (action: "approve" | "deny" | "more-info") => {
-      if (!detail) return;
+      if (!detail || !allowed[action]) return;
       if (action === "approve") setApproveOpen(true);
       else if (action === "deny") setDenyOpen(true);
       else setMoreInfoOpen(true);
     },
-    [detail],
+    [detail, allowed],
   );
 
   useSetHeaderActions(
-    detail ? (
+    detail && (allowed.approve || allowed.deny || allowed["more-info"]) ? (
       <div className="flex flex-wrap gap-2">
-        <DashboardToolbarButton onClick={() => openAction("deny")}>
-          Deny
-        </DashboardToolbarButton>
-        <DashboardToolbarButton onClick={() => openAction("more-info")}>
-          Request More Info
-        </DashboardToolbarButton>
-        <DashboardToolbarButton
-          variant="primary"
-          onClick={() => openAction("approve")}
-        >
-          Approve & Add Form
-        </DashboardToolbarButton>
+        {allowed.deny ? (
+          <DashboardToolbarButton onClick={() => openAction("deny")}>
+            Deny
+          </DashboardToolbarButton>
+        ) : null}
+        {allowed["more-info"] ? (
+          <DashboardToolbarButton onClick={() => openAction("more-info")}>
+            Request More Info
+          </DashboardToolbarButton>
+        ) : null}
+        {allowed.approve ? (
+          <DashboardToolbarButton
+            variant="primary"
+            onClick={() => openAction("approve")}
+          >
+            Approve & Add Form
+          </DashboardToolbarButton>
+        ) : null}
       </div>
     ) : null,
-    [detail, openAction],
+    [detail, allowed, openAction],
   );
 
   React.useEffect(() => {
@@ -171,7 +204,7 @@ export function AdditionalFormRequestDetailPage({ id }: { id: string }) {
     <OpsDetailStateGate
       loading={loading}
       error={error}
-      onRetry={() => void reload()}
+      onRetry={notFound ? undefined : () => void reload()}
     >
       {detail ? (
         <div className="space-y-5 bg-[#09090B] p-5">
@@ -219,7 +252,9 @@ export function AdditionalFormRequestDetailPage({ id }: { id: string }) {
                     urgencyTone(detail.urgency),
                   )}
                 >
-                  {detail.urgency}
+                  {detail.workStopped
+                    ? `${detail.urgency} - WORK STOPPED`
+                    : detail.urgency}
                 </span>
               </div>
               <p className="mt-2 font-sans text-[13px] uppercase text-[#71717B]">
@@ -231,7 +266,7 @@ export function AdditionalFormRequestDetailPage({ id }: { id: string }) {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3">
               <Link
-                href="/operations/additional-form-requests"
+                href={listBackHref("/operations/additional-form-requests")}
                 className="font-sans text-[12px] uppercase text-[#71717B] hover:text-[#E4E4E7]"
               >
                 ← Additional Form Requests
@@ -318,7 +353,21 @@ export function AdditionalFormRequestDetailPage({ id }: { id: string }) {
             <div className="space-y-4">
               <Card title="Request Details">
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  <Field label="Work Order" value={detail.details.workOrder} />
+                  <Field
+                    label="Work Order"
+                    value={
+                      detail.details.workOrderId ? (
+                        <Link
+                          href={`/operations/work-orders/${detail.details.workOrderId}`}
+                          className="underline hover:text-white"
+                        >
+                          {detail.details.workOrder}
+                        </Link>
+                      ) : (
+                        detail.details.workOrder
+                      )
+                    }
+                  />
                   <Field label="Customer" value={detail.details.customer} />
                   <Field label="Location" value={detail.details.location} />
                   <Field
@@ -342,22 +391,42 @@ export function AdditionalFormRequestDetailPage({ id }: { id: string }) {
                       </span>
                     }
                   />
+                  <Field
+                    label="Reviewer"
+                    value={detail.reviewer === "UNASSIGNED" ? "—" : detail.reviewer}
+                  />
                 </div>
               </Card>
 
               <Card title="Request History">
-                <ul className="space-y-3">
-                  {detail.history.map((h, i) => (
-                    <li key={i}>
-                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                        {h.when}
-                      </p>
-                      <p className="mt-0.5 font-sans text-[13px] uppercase text-[#E4E4E7]">
-                        {h.text}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
+                {detail.history.length ? (
+                  <ul className="space-y-3">
+                    {detail.history.map((h, i) => (
+                      <li key={i}>
+                        <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                          {h.when ? formatYardDateTime(h.when) : "—"}
+                        </p>
+                        <p className="mt-0.5 font-sans text-[13px] uppercase text-[#E4E4E7]">
+                          {h.text}
+                        </p>
+                        {h.url ? (
+                          <a
+                            href={assetUrl(h.url)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="mt-1 inline-block font-sans text-[12px] uppercase text-[#A1A1AA] underline hover:text-white"
+                          >
+                            Open attachment
+                          </a>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                    No history yet
+                  </p>
+                )}
               </Card>
 
               <Card title="Reason">

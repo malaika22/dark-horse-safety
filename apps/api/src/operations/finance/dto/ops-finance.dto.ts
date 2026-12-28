@@ -4,10 +4,26 @@ import {
   IsBoolean,
   IsNumber,
   IsOptional,
+  IsPositive,
   IsString,
+  Matches,
+  Min,
   MinLength,
   ValidateNested,
 } from 'class-validator';
+import { ListQueryDto } from '../../../common/dto/list-query.dto';
+
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+
+export class PurchaseOrderListQueryDto extends ListQueryDto {
+  @IsOptional()
+  @IsString()
+  status?: string;
+
+  @IsOptional()
+  @IsString()
+  workOrderId?: string;
+}
 
 export class MarkBillingReviewedDto {
   @IsOptional()
@@ -24,16 +40,36 @@ export class MarkBillingReviewedDto {
   markNetsuiteUpdated?: boolean;
 }
 
+/** Billing list: status = one reconciliation status (default: every exception); cycleId = a pay cycle or "all". */
+export class BillingListQueryDto extends ListQueryDto {
+  @IsOptional()
+  @IsString()
+  status?: string;
+
+  @IsOptional()
+  @IsString()
+  cycleId?: string;
+}
+
+/** NetSuite queue: status = one export status. */
+export class NetsuiteListQueryDto extends ListQueryDto {
+  @IsOptional()
+  @IsString()
+  status?: string;
+}
+
 export class PoLineItemDto {
   @IsString()
   @MinLength(1)
   item!: string;
 
   @IsNumber()
+  @IsPositive()
   @Type(() => Number)
   qty!: number;
 
   @IsNumber()
+  @Min(0)
   @Type(() => Number)
   unitPrice!: number;
 }
@@ -48,11 +84,11 @@ export class CreatePurchaseOrderDto {
   vendorContact?: string;
 
   @IsOptional()
-  @IsString()
+  @Matches(YMD, { message: 'orderDate must be YYYY-MM-DD' })
   orderDate?: string;
 
   @IsOptional()
-  @IsString()
+  @Matches(YMD, { message: 'expectedDelivery must be YYYY-MM-DD' })
   expectedDelivery?: string;
 
   @IsOptional()
@@ -91,7 +127,7 @@ export class CreatePurchaseOrderDto {
   receivedBy?: string;
 
   @IsOptional()
-  @IsString()
+  @Matches(YMD, { message: 'receivedDate must be YYYY-MM-DD' })
   receivedDate?: string;
 
   @IsOptional()
@@ -105,6 +141,7 @@ export class CreatePurchaseOrderDto {
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
   @Type(() => Number)
   markupPct?: number;
 

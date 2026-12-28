@@ -13,6 +13,7 @@ import {
   useSetHeaderBreadcrumb,
 } from "@/features/app-shell/header-actions-context";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
+import { useSession } from "@/features/app-shell/session-context";
 
 function Card({
   title,
@@ -58,8 +59,10 @@ export function NetsuiteErrorDetailPage({ id }: { id: string }) {
   const [error, setError] = React.useState<string | null>(null);
   const [detail, setDetail] = React.useState<NetsuiteErrorDetail | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const { user } = useSession();
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
 
-  useSetHeaderBreadcrumb("Jobs / Operations / NetSuite Error");
+  useSetHeaderBreadcrumb("Operations / NetSuite Handoff / Send Detail");
 
   const reload = React.useCallback(async () => {
     setLoading(true);
@@ -80,11 +83,13 @@ export function NetsuiteErrorDetailPage({ id }: { id: string }) {
     void reload();
   }, [reload]);
 
+  // Follow-up and retry only exist for a recorded send failure; retry stays disabled while NetSuite is not connected.
   useSetHeaderActions(
-    detail ? (
+    detail?.hasError ? (
       <div className="flex flex-wrap gap-2">
         <DashboardToolbarButton
-          disabled={busy || detail.followUp}
+          disabled={busy || detail.followUp || !canManage}
+          title={canManage ? undefined : "Only admins and supervisors can do this"}
           onClick={() => {
             void (async () => {
               setBusy(true);
@@ -107,32 +112,14 @@ export function NetsuiteErrorDetailPage({ id }: { id: string }) {
         </Link>
         <DashboardToolbarButton
           variant="primary"
-          disabled={busy}
-          onClick={() => {
-            void (async () => {
-              setBusy(true);
-              try {
-                const res = await operationsApi.retryNetsuiteSend(detail.id);
-                toastSuccess(
-                  res.data.message ??
-                    (res.data.ok === false
-                      ? "Retry failed"
-                      : "Retry complete"),
-                );
-                await reload();
-              } catch (err) {
-                toastApiError(err);
-              } finally {
-                setBusy(false);
-              }
-            })();
-          }}
+          disabled={detail.connected !== true}
+          title={detail.notConnected}
         >
           Retry Send
         </DashboardToolbarButton>
       </div>
     ) : null,
-    [detail, busy, reload],
+    [detail, busy, reload, canManage],
   );
 
   return (
@@ -147,11 +134,14 @@ export function NetsuiteErrorDetailPage({ id }: { id: string }) {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="font-sans text-[22px] font-[590] uppercase text-[#E4E4E7]">
-                  {detail.title.includes("·")
-                    ? detail.title
-                    : `NETSUITE ERROR · ${detail.code}`}
+                  {detail.title}
                 </h1>
-                <span className="rounded-md bg-[#3A1C1C] px-2.5 py-1 font-sans text-[12px] uppercase text-[#E86A6A]">
+                <span
+                  className={cn(
+                    "rounded-md px-2.5 py-1 font-sans text-[12px] uppercase",
+                    detail.hasError ? "bg-[#3A1C1C] text-[#E86A6A]" : "bg-[#27272A] text-[#A1A1AA]",
+                  )}
+                >
                   {detail.status}
                 </span>
               </div>
@@ -174,6 +164,7 @@ export function NetsuiteErrorDetailPage({ id }: { id: string }) {
             <Card title="Error Details">
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="ST" value={detail.salesTicket} />
+                <Field label="Client ST #" value={detail.stNumbers ?? "—"} />
                 <Field
                   label="WO"
                   value={
@@ -196,13 +187,24 @@ export function NetsuiteErrorDetailPage({ id }: { id: string }) {
                 <p className="font-sans text-[12px] uppercase text-[#71717B]">
                   Message
                 </p>
-                <p className="mt-1 font-sans text-[13px] uppercase leading-relaxed text-[#E86A6A]">
+                <p
+                  className={cn(
+                    "mt-1 font-sans text-[13px] uppercase leading-relaxed",
+                    detail.hasError ? "text-[#E86A6A]" : "text-[#A1A1AA]",
+                  )}
+                >
                   {detail.message}
                 </p>
+                {detail.notConnected ? (
+                  <p className="mt-2 font-sans text-[12px] uppercase text-[#71717B]">{detail.notConnected}</p>
+                ) : null}
               </div>
             </Card>
 
             <Card title="Sync Log">
+              {detail.syncLog.length === 0 ? (
+                <p className="font-sans text-[12px] uppercase text-[#71717B]">No sync attempts</p>
+              ) : null}
               <ul className="space-y-3">
                 {detail.syncLog.map((entry, i) => (
                   <li key={i} className="flex gap-3">
@@ -220,6 +222,7 @@ export function NetsuiteErrorDetailPage({ id }: { id: string }) {
             <Card title="Affected Records">
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Invoice" value={detail.affected.invoice} />
+                <Field label="Amount" value={detail.affected.amountLabel ?? "—"} />
                 <Field
                   label="Line Items"
                   value={String(detail.affected.lineItems)}
@@ -227,7 +230,7 @@ export function NetsuiteErrorDetailPage({ id }: { id: string }) {
                 <Field
                   label="NetSuite Result"
                   value={
-                    <span className="rounded bg-[#3A1C1C] px-2 py-0.5 text-[#E86A6A]">
+                    <span className="rounded bg-[#27272A] px-2 py-0.5 text-[#A1A1AA]">
                       {detail.affected.netsuiteResult}
                     </span>
                   }
@@ -236,6 +239,9 @@ export function NetsuiteErrorDetailPage({ id }: { id: string }) {
             </Card>
 
             <Card title="Resolution Steps">
+              {detail.resolution.length === 0 ? (
+                <p className="font-sans text-[12px] uppercase text-[#71717B]">No resolution steps recorded</p>
+              ) : null}
               <ol className="list-decimal space-y-2 pl-4">
                 {detail.resolution.map((step, i) => (
                   <li

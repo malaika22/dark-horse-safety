@@ -2,8 +2,10 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   DashboardDataTable,
+  DashboardPagination,
   DashboardSearchInput,
   DashboardStatCell,
   DashboardStatGrid,
@@ -19,6 +21,7 @@ import {
   operationsApi,
   type BillingKpi,
   type BillingVarianceItem,
+  type OpsCycleOption,
 } from "@/lib/operations-api";
 import { toastApiError } from "@/lib/toast";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
@@ -28,23 +31,22 @@ import {
   OpsNoVariancesState,
 } from "@/features/operations/operations-states";
 import { downloadCsv } from "@/features/fleet/fleet-ui";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
+import { formatYardDate } from "@/lib/yard-time";
 
 function statusTone(v?: string | null) {
   const s = (v ?? "").toUpperCase();
-  if (s.includes("MATCHED") || (s.includes("BILLED") && !s.includes("UNDER") && !s.includes("OVER")))
-    return "border-[#3D8B6E] text-[#5ECF8E]";
-  if (s.includes("UNDER") || s.includes("OVER"))
-    return "border-[#B84A4A] text-[#E86A6A]";
-  if (s.includes("MISSING")) return "border-[#C47A3A] text-[#E8A05C]";
+  if (s.includes("MATCHED") || s === "BILLED") return "border-[#3D8B6E] text-[#5ECF8E]";
+  if (s.includes("UNDER") || s.includes("OVER")) return "border-[#B84A4A] text-[#E86A6A]";
+  if (s.includes("MISSING") || s.includes("NOT BILL")) return "border-[#C47A3A] text-[#E8A05C]";
   return "border-[#27272A] text-[#71717B]";
 }
 
 function nsTone(v?: string | null) {
   const s = (v ?? "").toUpperCase();
-  if (s.includes("MATCHED")) return "border-[#3D8B6E] text-[#5ECF8E]";
-  if (s.includes("NEEDED")) return "bg-[#3A3218] text-[#E8C547]";
-  return "text-[#71717B]";
+  if (s.includes("SENT") || s.includes("CORRECTED")) return "border-[#3D8B6E] text-[#5ECF8E]";
+  if (s.includes("READY")) return "bg-[#3A3218] text-[#E8C547]";
+  return "border-[#27272A] text-[#71717B]";
 }
 
 const EMPTY_KPI: BillingKpi = {
@@ -68,125 +70,140 @@ const EMPTY_KPI: BillingKpi = {
   periodLabel: "",
 };
 
-function compareKeys(a: string | number, b: string | number) {
-  return typeof a === "number" && typeof b === "number"
-    ? a - b
-    : String(a).localeCompare(String(b), undefined, { numeric: true });
-}
-
 const SORT_OPTIONS = [
-  { id: "date", label: "Date" },
+  { id: "date", label: "Job Date" },
   { id: "customer", label: "Customer" },
   { id: "difference", label: "Difference" },
   { id: "amount", label: "Amount" },
 ];
 
-const SORT_KEYS: Record<string, (r: BillingVarianceItem) => string | number> = {
-  customer: (r) => r.customerName,
-  difference: (r) => Math.abs(r.deltaHours),
-  amount: (r) => r.amount,
-};
+/** Status filter: "" = every exception, "ALL" = every ticket. */
+const STATUS_OPTIONS = [
+  { id: "", label: "All exceptions" },
+  { id: "UNDER_BILLED", label: "Under billed" },
+  { id: "OVER_BILLED", label: "Over billed" },
+  { id: "MISSING_TIME", label: "Missing time" },
+  { id: "NOT_BILL", label: "Not bill" },
+  { id: "MATCHED", label: "Matched" },
+  { id: "NOT_RECONCILED", label: "Not reconciled" },
+  { id: "ALL", label: "All tickets" },
+];
+
+/** List state in the URL; cycle "" = the current pay cycle, "all" = every ticket. */
+const URL_DEFAULTS = { status: "", sort: "date", dir: "desc", page: "1", pageSize: "25", cycle: "" };
 
 export function BillingReconciliationPage() {
-  const [loading, setLoading] = React.useState(true);
+  const router = useRouter();
+  const urlReady = useUrlReady();
+  useRememberListUrl();
+  const [initialLoading, setInitialLoading] = React.useState(true);
+  const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [items, setItems] = React.useState<BillingVarianceItem[]>([]);
+  const [total, setTotal] = React.useState(0);
+  const [statusCounts, setStatusCounts] = React.useState<Record<string, number>>({});
   const [kpi, setKpi] = React.useState<BillingKpi>(EMPTY_KPI);
+  const [cycles, setCycles] = React.useState<OpsCycleOption[]>([]);
+  const [cycleId, setCycleId] = React.useState<string | null>(null);
+  const [exporting, setExporting] = React.useState(false);
   const [q, setQ] = useUrlSearch();
-  const [status, setStatus] = React.useState("");
+  const debouncedQ = useDebouncedValue(q.trim());
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
+  const page = Math.max(1, Number(url.page) || 1);
+  const pageSize = Number(url.pageSize) || 25;
+  const sortDir: DashboardSortDirection = url.dir === "asc" ? "asc" : "desc";
   const [filterOpen, setFilterOpen] = React.useState(false);
   const filterRef = React.useRef<HTMLButtonElement>(null);
-  const [sortField, setSortField] = React.useState("date");
-  const [sortDir, setSortDir] = React.useState<DashboardSortDirection>("desc");
+
+  const params = React.useMemo(
+    () => ({
+      q: debouncedQ || undefined,
+      status: url.status || undefined,
+      sort: url.sort,
+      direction: sortDir,
+      cycleId: url.cycle || undefined,
+    }),
+    [debouncedQ, url.status, url.sort, sortDir, url.cycle],
+  );
 
   const load = React.useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await operationsApi.billingOverview();
+      const res = await operationsApi.billingOverview({ ...params, page, pageSize });
       setItems(res.data.items);
+      setTotal(res.data.total);
+      setStatusCounts(res.data.statusCounts);
       setKpi(res.data.kpis);
+      setCycleId(res.data.cycle?.id ?? null);
     } catch (err) {
-      setError("Couldn't load billing variances.");
+      setError("Couldn't load billing reconciliation.");
       toastApiError(err);
     } finally {
       setLoading(false);
+      setInitialLoading(false);
     }
-  }, []);
+  }, [params, page, pageSize]);
 
   React.useEffect(() => {
-    void load();
-  }, [load]);
+    if (urlReady) void load();
+  }, [load, urlReady]);
+
+  React.useEffect(() => {
+    operationsApi
+      .dashboardCycles()
+      .then((res) => setCycles(res.data))
+      .catch(() => setCycles([]));
+  }, []);
+
+  // One export: every row of the current filters, not only this page.
+  const exportCsv = React.useCallback(async () => {
+    setExporting(true);
+    try {
+      const rows: BillingVarianceItem[] = [];
+      for (let p = 1; ; p += 1) {
+        const res = await operationsApi.billingOverview({ ...params, page: p, pageSize: 200 });
+        rows.push(...res.data.items);
+        if (rows.length >= res.data.total || res.data.items.length === 0) break;
+      }
+      downloadCsv(
+        "billing-reconciliation.csv",
+        ["Sales Ticket", "Client ST #", "WO Number", "Job Date", "Customer", "Worked Hrs", "Billed Hrs", "Difference Hrs", "Amount", "NetSuite", "Status"],
+        rows.map((r) => [r.code, r.stNumbers, r.workOrderCode, r.jobDateLabel, r.customerName, r.workedHours, r.billedHours, r.deltaHours, r.amount, r.netsuiteStatus, r.reconciliationLabel]),
+      );
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setExporting(false);
+    }
+  }, [params]);
 
   useSetHeaderActions(
-    <DashboardToolbarButton
-      onClick={() => {
-        const blob = new Blob([JSON.stringify(items, null, 2)], {
-          type: "application/json",
-        });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = "billing-reconciliation.json";
-        a.click();
-        URL.revokeObjectURL(url);
-      }}
-    >
-      Export
+    <DashboardToolbarButton disabled={exporting || total === 0} onClick={() => void exportCsv()}>
+      {exporting ? "Exporting…" : "Export"}
     </DashboardToolbarButton>,
-    [items],
+    [exporting, total, exportCsv],
   );
 
-  const statuses = React.useMemo(
-    () => [...new Set(items.map((r) => r.reconciliationLabel))].sort(),
-    [items],
-  );
-
-  const filtered = React.useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    const matched = items.filter(
-      (r) =>
-        (!status || r.reconciliationLabel === status) &&
-        (!needle ||
-          r.code.toLowerCase().includes(needle) ||
-          r.customerName.toLowerCase().includes(needle) ||
-          (r.workOrderCode ?? "").toLowerCase().includes(needle)),
-    );
-    const key = SORT_KEYS[sortField];
-    // API returns newest first, so "Date" ascending is the reverse.
-    const asc = key
-      ? matched.sort((a, b) => compareKeys(key(a), key(b)))
-      : matched.reverse();
-    return sortDir === "asc" ? asc : asc.reverse();
-  }, [items, q, status, sortField, sortDir]);
-
-  const columns = React.useMemo<
-    DashboardDataTableColumn<BillingVarianceItem>[]
-  >(
+  const columns = React.useMemo<DashboardDataTableColumn<BillingVarianceItem>[]>(
     () => [
       {
         id: "wo",
         header: "WO Number",
-        className: "min-w-[110px] max-w-[140px]",
+        className: "min-w-[100px]",
         cell: (row) => (
           <div className="space-y-0.5">
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
-              {row.workOrderYear ?? "—"}
-            </p>
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.workOrderYear ?? "—"}</p>
             {row.workOrderId ? (
               <Link
-                href={`/operations/billing/${row.id}`}
+                href={`/operations/work-orders/${row.workOrderId}`}
+                onClick={(e) => e.stopPropagation()}
                 className="font-sans text-[13px] uppercase text-[#A1A1AA] underline"
               >
                 {row.workOrderCode}
               </Link>
             ) : (
-              <Link
-                href={`/operations/billing/${row.id}`}
-                className="font-sans text-[13px] uppercase text-[#A1A1AA] underline"
-              >
-                {row.code}
-              </Link>
+              <span className="font-sans text-[13px] uppercase text-[#71717B]">—</span>
             )}
           </div>
         ),
@@ -194,41 +211,39 @@ export function BillingReconciliationPage() {
       {
         id: "st",
         header: "Sales Ticket",
-        className: "min-w-[110px] max-w-[150px]",
-        cell: (row) =>
-          row.stMissing ? (
-            <span className="rounded-full bg-[#3A1C1C] px-2 py-0.5 font-sans text-[12px] uppercase text-[#E86A6A]">
-              Missing
-            </span>
-          ) : (
+        className: "min-w-[110px]",
+        cell: (row) => (
+          <div className="space-y-0.5">
             <Link
               href={`/operations/sales-tickets/${row.id}`}
+              onClick={(e) => e.stopPropagation()}
               className="font-sans text-[13px] uppercase text-[#A1A1AA] underline"
             >
               {row.code}
             </Link>
-          ),
+            {row.stNumbers ? (
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">ST {row.stNumbers}</p>
+            ) : null}
+          </div>
+        ),
       },
       {
-        id: "sub",
-        header: "Submitted By",
-        className: "min-w-[110px] max-w-[170px]",
+        id: "date",
+        header: "Job Date",
         cell: (row) => (
-          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
-            {row.submittedBy ?? "—"}
+          <span className="whitespace-nowrap font-sans text-[13px] uppercase text-[#C8C8C8]">
+            {row.jobDateLabel ? formatYardDate(`${row.jobDateLabel}T00:00:00.000Z`) : "—"}
           </span>
         ),
       },
       {
         id: "emp",
-        header: "Employee",
-        className: "min-w-[110px] max-w-[150px]",
+        header: "Submitted By / Customer",
+        className: "min-w-[130px] max-w-[200px]",
         cell: (row) => (
-          <div className="space-y-0.5">
-            <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
-              {row.employsName ?? row.employs}
-            </p>
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
+          <div className="min-w-0 space-y-0.5">
+            <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.submittedBy ?? "—"}</p>
+            <p className="truncate font-sans text-[12px] uppercase text-[#71717B]" title={row.employsCompany}>
               {row.employsCompany}
             </p>
           </div>
@@ -237,20 +252,12 @@ export function BillingReconciliationPage() {
       {
         id: "worked",
         header: "Worked",
-        cell: (row) => (
-          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
-            {row.workedLabel ?? (row.workedHours == null ? "—" : `${row.workedHours.toFixed(1)}H`)}
-          </span>
-        ),
+        cell: (row) => <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">{row.workedLabel ?? "—"}</span>,
       },
       {
         id: "billed",
         header: "Billed",
-        cell: (row) => (
-          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
-            {row.billedLabel ?? `${row.billedHours.toFixed(1)}H`}
-          </span>
-        ),
+        cell: (row) => <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">{row.billedLabel ?? "—"}</span>,
       },
       {
         id: "diff",
@@ -259,30 +266,31 @@ export function BillingReconciliationPage() {
           <span
             className={cn(
               "font-sans text-[13px] uppercase",
-              row.deltaHours < 0 ? "text-[#E86A6A]" : "text-[#C8C8C8]",
+              (row.deltaHours ?? 0) < 0 ? "text-[#E86A6A]" : "text-[#C8C8C8]",
             )}
           >
-            {row.differenceLabel ??
-              `${row.deltaHours >= 0 ? "+" : ""}${row.deltaHours.toFixed(1)}H`}
+            {row.differenceLabel ?? "—"}
           </span>
         ),
       },
       {
+        id: "amount",
+        header: "Amount",
+        cell: (row) => <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">{row.amountLabel}</span>,
+      },
+      {
         id: "ns",
         header: "NetSuite",
-        cell: (row) =>
-          row.netsuiteStatus === "—" ? (
-            <span className="font-sans text-[13px] text-[#71717B]">—</span>
-          ) : (
-            <span
-              className={cn(
-                "inline-flex rounded-md border-[0.5px] px-2 py-1 font-sans text-[12px] uppercase",
-                nsTone(row.netsuiteStatus),
-              )}
-            >
-              {row.netsuiteStatus}
-            </span>
-          ),
+        cell: (row) => (
+          <span
+            className={cn(
+              "inline-flex whitespace-nowrap rounded-md border-[0.5px] px-2 py-1 font-sans text-[12px] uppercase",
+              nsTone(row.netsuiteStatus),
+            )}
+          >
+            {row.netsuiteStatus ?? "—"}
+          </span>
+        ),
       },
       {
         id: "status",
@@ -290,7 +298,7 @@ export function BillingReconciliationPage() {
         cell: (row) => (
           <span
             className={cn(
-              "inline-flex rounded-md border-[0.5px] px-2 py-1 font-sans text-[12px] uppercase",
+              "inline-flex whitespace-nowrap rounded-md border-[0.5px] px-2 py-1 font-sans text-[12px] uppercase",
               statusTone(row.reconciliationLabel),
             )}
           >
@@ -302,51 +310,41 @@ export function BillingReconciliationPage() {
     [],
   );
 
-  if (loading) return <OpsLoadingListState />;
-  if (error)
-    return <OpsLoadFailedState description={error} onRetry={load} />;
-  if (items.length === 0) {
-    return (
-      <div className="bg-[#09090B] p-5">
-        <OpsNoVariancesState />
-      </div>
-    );
-  }
+  if (initialLoading) return <OpsLoadingListState />;
+  if (error && items.length === 0) return <OpsLoadFailedState description={error} onRetry={load} />;
+
+  const statusLabel = STATUS_OPTIONS.find((o) => o.id === url.status)?.label ?? url.status;
+  const filtered = Boolean(debouncedQ || url.status);
 
   return (
     <div className="space-y-5 bg-[#09090B] p-5">
       <DashboardStatGrid>
         <DashboardStatRow>
-          <DashboardStatCell
-            title="Tickets"
-            value={String(kpi.ticketsThisCycle)}
-            meta={kpi.cycleLabel}
-            icon="document"
-          />
+          <DashboardStatCell title="Tickets" value={String(kpi.ticketsThisCycle)} meta={kpi.cycleLabel} icon="document" />
           <DashboardStatCell
             title="Matched"
             value={String(kpi.matched)}
-            meta={`${kpi.matchedPct}%`}
+            meta={`${kpi.matchedPct}% of ${kpi.reconcilable ?? 0}`}
             icon="time"
           />
           <DashboardStatCell
-            title="Needs Correction"
+            title="Exceptions"
             value={String(kpi.needsCorrection)}
-            meta={kpi.needsCorrectionMeta}
+            meta={`${kpi.underbilled} under · ${kpi.overbilled} over`}
             icon="alert"
           />
           <DashboardStatCell
-            title="Unbilled Value"
+            title="Missing Data"
+            value={String(kpi.missing)}
+            meta={`${statusCounts.MISSING_TIME ?? 0} no time · ${statusCounts.NOT_BILL ?? 0} not bill`}
+            icon="alert"
+          />
+          <DashboardStatCell
+            title="Unbilled"
             value={kpi.unbilledValueLabel}
             meta={kpi.unbilledMeta}
             icon="lightning"
             className="bg-[#2A2418]"
-          />
-          <DashboardStatCell
-            title="Ready For NetSuite"
-            value={String(kpi.readyForNetsuite)}
-            meta={kpi.readyForNetsuiteValueLabel}
-            icon="folder"
           />
         </DashboardStatRow>
       </DashboardStatGrid>
@@ -354,61 +352,81 @@ export function BillingReconciliationPage() {
       <div className="flex flex-wrap items-center gap-2">
         <DashboardSearchInput
           value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Search ticket, WO or customer"
+          onChange={(e) => {
+            setQ(e.target.value);
+            setUrl({ page: "1" });
+          }}
+          placeholder="Search ticket, ST #, WO, customer or location"
           className="min-w-[220px] flex-1"
         />
-        <DashboardToolbarButton
-          ref={filterRef}
-          aria-expanded={filterOpen}
-          onClick={() => setFilterOpen((o) => !o)}
+        <label className="sr-only" htmlFor="billing-cycle">
+          Pay cycle
+        </label>
+        <select
+          id="billing-cycle"
+          value={url.cycle || cycleId || ""}
+          onChange={(e) => setUrl({ cycle: e.target.value, page: "1" })}
+          className="h-8 max-w-[280px] rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
         >
-          {status ? `Filter: ${status}` : "Filter"}
+          {!url.cycle && !cycleId ? <option value="">Current cycle</option> : null}
+          <option value="all">All time</option>
+          {cycles.map((c) => (
+            <option key={c.id} value={c.id}>
+              {`${c.code} · ${formatYardDate(c.startDate)} – ${formatYardDate(c.endDate)}`}
+            </option>
+          ))}
+        </select>
+        <DashboardToolbarButton ref={filterRef} aria-expanded={filterOpen} onClick={() => setFilterOpen((o) => !o)}>
+          {url.status ? `Filter: ${statusLabel}` : "Filter"}
         </DashboardToolbarButton>
         <DashboardMenuPopover
           open={filterOpen}
           onClose={() => setFilterOpen(false)}
           anchorRef={filterRef}
-          items={["", ...statuses].map((s) => ({
-            id: s || "all",
-            label: s || "All statuses",
-            onSelect: () => setStatus(s),
+          items={STATUS_OPTIONS.map((o) => ({
+            id: o.id || "exceptions",
+            label:
+              o.id === ""
+                ? `${o.label} (${kpi.needsCorrection})`
+                : o.id === "ALL"
+                  ? `${o.label} (${kpi.ticketsThisCycle})`
+                  : `${o.label} (${statusCounts[o.id] ?? 0})`,
+            onSelect: () => setUrl({ status: o.id, page: "1" }),
           }))}
         />
         <DashboardSortMenu
           options={SORT_OPTIONS}
-          field={sortField}
+          field={url.sort}
           direction={sortDir}
-          onFieldChange={setSortField}
-          onDirectionChange={setSortDir}
+          onFieldChange={(sort) => setUrl({ sort, page: "1" })}
+          onDirectionChange={(dir) => setUrl({ dir, page: "1" })}
           showDirectionInTrigger={false}
         />
-        <DashboardToolbarButton
-          onClick={() =>
-            downloadCsv(
-              "billing-reconciliation.csv",
-              ["Sales Ticket", "WO Number", "Customer", "Worked Hrs", "Billed Hrs", "Difference Hrs", "Amount", "NetSuite", "Status"],
-              filtered.map((r) => [r.code, r.workOrderCode, r.customerName, r.workedHours, r.billedHours, r.deltaHours, r.amount, r.netsuiteStatus, r.reconciliationLabel]),
-            )
-          }
-        >
-          Export
-        </DashboardToolbarButton>
       </div>
 
-      <DashboardDataTable
-        columns={columns}
-        rows={filtered}
-        getRowId={(r) => r.id}
-        onRowClick={(row) => {
-          window.location.href = `/operations/billing/${row.id}`;
-        }}
-      />
-      {kpi.needsCorrection === 0 && items.length < kpi.ticketsThisCycle ? (
-        <p className="font-sans text-[12px] uppercase text-[#71717B]">
-          No variances. Showing the {items.length} most recently updated of {kpi.ticketsThisCycle} tickets.
-        </p>
-      ) : null}
+      {total === 0 && !loading && !filtered ? (
+        <OpsNoVariancesState />
+      ) : (
+        <>
+          <div className={cn(loading && "opacity-60 transition-opacity")}>
+            <DashboardDataTable
+              columns={columns}
+              rows={items}
+              getRowId={(r) => r.id}
+              emptyMessage="No tickets match this search or filter."
+              onRowClick={(row) => router.push(`/operations/billing/${row.id}`)}
+              rowHref={(row) => `/operations/billing/${row.id}`}
+            />
+          </div>
+          <DashboardPagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={(p) => setUrl({ page: String(p) })}
+            onPageSizeChange={(size) => setUrl({ pageSize: String(size), page: "1" })}
+          />
+        </>
+      )}
     </div>
   );
 }

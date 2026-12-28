@@ -33,6 +33,12 @@ describe('CloseoutsService.buildPacket', () => {
     expect(p.forms).toEqual([{ name: 'JSA', status: 'SUBMITTED' }, { name: 'Customer Sign-Off', status: 'MISSING' }]);
     expect(p.salesLines).toEqual([{ item: 'H2S Standby', hours: 10, total: 900 }]);
   });
+
+  it('counts a PO total the client repeated on every item row once per row', () => {
+    const row = (lineTotal: number, unitPrice: number) => ({ code: 'PO-2', poNumber: '2025 67000524-PO', vendorName: 'V', itemDescription: null, lineTotal: dec(lineTotal), unitPrice: dec(unitPrice), quantity: null });
+    const p = service().buildPacket({ ticket: null, timeEntries: [], purchaseOrders: [row(532.65, 187.3), row(532.65, 92.35), row(532.65, 15), row(532.65, 238)], requiredForms: [], missingForms: [] });
+    expect(p.purchaseOrders.map((po) => po.amount)).toEqual([187.3, 92.35, 15, 238]);
+  });
 });
 
 describe('CloseoutsService.decide', () => {

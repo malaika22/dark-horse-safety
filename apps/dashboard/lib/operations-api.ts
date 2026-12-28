@@ -31,6 +31,9 @@ export type DispatchCard = {
   id: string;
   workOrderId: string | null;
   workOrderCode: string | null;
+  workOrderStatus?: string | null;
+  /** The client's job type (job_type), else wo_type. */
+  workOrderType?: string | null;
   customerName: string | null;
   locationName: string | null;
   locationMeta?: string | null;
@@ -99,6 +102,7 @@ export type DispatchBoard = {
 export type DispatchEligibility = {
   workOrderId: string;
   workOrderCode: string;
+  workOrderStatus?: string;
   customerName: string;
   locationName: string;
   banner: string;
@@ -107,7 +111,7 @@ export type DispatchEligibility = {
   gates: Array<{
     key: string;
     label: string;
-    status: "MET" | "BLOCKED" | "WARNING" | string;
+    status: "MET" | "BLOCKED" | "WARNING" | "NOT_CHECKED" | string;
     detail: string;
   }>;
   technicians: Array<{
@@ -160,7 +164,6 @@ export type DispatchReassignResult = {
   oldTechnicianName?: string;
   technicianName?: string;
   notifiedNew?: boolean;
-  notifiedOriginal?: boolean;
 };
 
 export type DispatchOverrideRequestResult = {
@@ -184,7 +187,7 @@ export type DispatchOptions = {
 };
 
 export type DispatchDeliveryPreview = {
-  kind: "post" | "notify";
+  kind: "post";
   jobs: number;
   technicianCount: number;
   dateLabel: string;
@@ -198,9 +201,10 @@ export type DispatchDeliveryPreview = {
   assignmentIds: string[];
 };
 
+/** Posting writes POSTED (the mobile app lists those jobs); no push or text is sent. */
 export type DispatchDeliveryResult = {
   ok: boolean;
-  outcome: "success" | "partial" | "failed";
+  outcome: "success";
   jobs: number;
   technicianCount: number;
   deliveredCount: number;
@@ -212,13 +216,10 @@ export type DispatchDeliveryResult = {
   technicians: Array<{
     employeeId: string;
     name: string;
-    status: "DELIVERED" | "NOT_RECEIVED";
+    status: "POSTED";
     assignmentIds?: string[];
   }>;
-  failedTechnicianName?: string | null;
-  failedEmployeeId?: string | null;
   updated?: number;
-  notified?: number;
 };
 
 export type OpsDashboardStat = {
@@ -251,7 +252,7 @@ export type OpsDashboardActivityItem = {
 export type OpsCockpit = {
   cycle: {
     label: string; cycleNumber: number; cycleCount: number; startDate: string; endDate: string;
-    lockAt: string | null; lockIn: string; day: number; totalDays: number;
+    lockAt: string | null; status: string; lockIn: string; day: number; totalDays: number;
     approved: number; notReady: number; blocked: number; total: number;
   };
   unbilled: {
@@ -273,8 +274,10 @@ export type OpsCockpit = {
   ticketMatch: { matchedPct: number; matched: number; total: number; under: number; over: number; missing: number };
   dispatch: { toDispatch: number; posted: number; declined: number; readyToStart: number };
   netsuite: { value: number; tickets: number; approved: number; pending: number; returned: number; heldUntilCorrections: number };
-  mobileSync: { upToDate: number; failed: number; queued: number; offline: number; attention: Array<{ who: string; detail: string }> };
+  mobileSync: { upToDate: number; failed: number; queued: number; offline: number; attentionMore: number; attention: Array<{ who: string; detail: string }> };
 };
+
+export type OpsCycleOption = { id: string; code: string; startDate: string; endDate: string; status: string };
 
 export type OpsDashboardOverview = {
   lastSyncAt: string;
@@ -299,13 +302,15 @@ export type OpsDashboardOverview = {
 export const operationsApi = {
   dashboardOverview: () =>
     api.get<ApiData<OpsDashboardOverview>>(`/operations/dashboard`),
-  dashboardCockpit: () => api.get<ApiData<OpsCockpit>>(`/operations/dashboard/cockpit`),
+  dashboardCockpit: (cycleId?: string) =>
+    api.get<ApiData<OpsCockpit>>(`/operations/dashboard/cockpit${q({ cycleId })}`),
+  dashboardCycles: () => api.get<ApiData<OpsCycleOption[]>>(`/operations/dashboard/cycles`),
   dashboardSync: () =>
     api.post<ApiData<{ syncedAt: string; lastSyncLabel: string }>>(
       `/operations/dashboard/sync`,
     ),
 
-  dispatchKpi: (params?: { from?: string; to?: string }) =>
+  dispatchKpi: (params?: { from?: string; to?: string; crew?: string; customerId?: string; q?: string }) =>
     api.get<ApiData<DispatchKpi>>(`/operations/dispatch/kpi${q(params)}`),
 
   dispatchSchedule: (params?: {
@@ -333,8 +338,8 @@ export const operationsApi = {
       `/operations/dispatch/acceptance${q(params)}`,
     ),
 
-  dispatchOptions: () =>
-    api.get<ApiData<DispatchOptions>>(`/operations/dispatch/options`),
+  dispatchOptions: (params?: { woQ?: string }) =>
+    api.get<ApiData<DispatchOptions>>(`/operations/dispatch/options${q(params)}`),
 
   dispatchEligibility: (workOrderId: string) =>
     api.get<ApiData<DispatchEligibility>>(
@@ -361,30 +366,9 @@ export const operationsApi = {
       `/operations/dispatch/post-to-mobile/preview${q({ date })}`,
     ),
 
-  postDispatchToMobile: (body?: {
-    ids?: string[];
-    date?: string;
-    forceFail?: boolean;
-    forcePartial?: boolean;
-  }) =>
+  postDispatchToMobile: (body?: { ids?: string[]; date?: string }) =>
     api.post<ApiData<DispatchDeliveryResult>>(
       `/operations/dispatch/post-to-mobile`,
-      body ?? {},
-    ),
-
-  notifyDispatchPreview: (date?: string) =>
-    api.get<ApiData<DispatchDeliveryPreview>>(
-      `/operations/dispatch/notify-techs/preview${q({ date })}`,
-    ),
-
-  notifyDispatchTechs: (body?: {
-    ids?: string[];
-    date?: string;
-    forceFail?: boolean;
-    forcePartial?: boolean;
-  }) =>
-    api.post<ApiData<DispatchDeliveryResult>>(
-      `/operations/dispatch/notify-techs`,
       body ?? {},
     ),
 
@@ -394,6 +378,7 @@ export const operationsApi = {
       employeeId?: string;
       scheduledDate?: string;
       force?: boolean;
+      reason?: string;
     },
   ) =>
     api.post<
@@ -403,6 +388,7 @@ export const operationsApi = {
         fromLabel?: string;
         toLabel?: string;
         conflict?: { message: string; detail: string } | null;
+        warning?: string | null;
         assignment?: DispatchCard;
       }>
     >(`/operations/dispatch/${id}/reschedule`, body),
@@ -417,9 +403,7 @@ export const operationsApi = {
     body: {
       employeeId: string;
       notifyTechnician?: boolean;
-      notifyOriginal?: boolean;
       note?: string;
-      forceFail?: boolean;
     },
   ) =>
     api.post<ApiData<DispatchReassignResult>>(
@@ -432,7 +416,6 @@ export const operationsApi = {
     body: {
       employeeId: string;
       justification: string;
-      overrideByName?: string;
     },
   ) =>
     api.post<ApiData<DispatchOverrideRequestResult>>(
@@ -448,22 +431,28 @@ export const operationsApi = {
 
   overrideDispatch: (
     id: string,
-    body: { reason: string; overrideByName?: string },
+    body: { reason: string },
   ) =>
     api.post<
-      ApiData<{ assignment: DispatchCard; message: string }>
+      ApiData<{ assignment: DispatchCard; posted: boolean; message: string }>
     >(`/operations/dispatch/${id}/override`, body),
 
-  cancelDispatch: (id: string) =>
-    api.patch<ApiData<DispatchCard>>(`/operations/dispatch/${id}/cancel`, {}),
+  cancelDispatch: (id: string, body: { reason: string }) =>
+    api.patch<ApiData<DispatchCard>>(`/operations/dispatch/${id}/cancel`, body),
 
-  billingOverview: () =>
+  /** cycleId: a pay cycle, "all" for every ticket, empty for the current cycle; status: one reconciliation status, "ALL", or empty for every exception. */
+  billingOverview: (params?: Record<string, string | number | undefined>) =>
     api.get<
       ApiData<{
         kpis: BillingKpi;
         items: BillingVarianceItem[];
+        total: number;
+        page: number;
+        pageSize: number;
+        statusCounts: Record<string, number>;
+        cycle: { id: string | null; code: string | null; from: string; to: string } | null;
       }>
-    >(`/operations/billing`),
+    >(`/operations/billing${q(params)}`),
 
   getBillingDetail: (id: string) =>
     api.get<ApiData<BillingDetail>>(`/operations/billing/${id}`),
@@ -478,13 +467,28 @@ export const operationsApi = {
   ) =>
     api.patch<ApiData<BillingDetail>>(`/operations/billing/${id}`, body),
 
-  purchaseOrdersOverview: () =>
+  purchaseOrdersOverview: (params?: {
+    q?: string;
+    status?: string;
+    workOrderId?: string;
+    sort?: string;
+    direction?: "asc" | "desc";
+    page?: number;
+    pageSize?: number;
+  }) =>
     api.get<
       ApiData<{
         kpis: PurchaseOrderKpi;
+        statuses: Array<{ id: string; label: string; count: number }>;
         items: OpsPurchaseOrderItem[];
+        total: number;
+        page: number;
+        pageSize: number;
       }>
-    >(`/operations/purchase-orders`),
+    >(`/operations/purchase-orders${q(params)}`),
+
+  purchaseOrderDetail: (key: string) =>
+    api.get<ApiData<PurchaseOrderDetail>>(`/operations/purchase-orders/${encodeURIComponent(key)}`),
 
   purchaseOrderOptions: () =>
     api.get<
@@ -493,16 +497,15 @@ export const operationsApi = {
         categories: string[];
         deliveryLocations: string[];
         receivers: string[];
-        markupOptions: number[];
-        workOrders: Array<{
-          id: string;
-          code: string;
-          customerName: string;
-        }>;
-        salesTickets: Array<{ id: string; code: string }>;
+        approvalThreshold: number;
         nextPoCode: string;
       }>
     >(`/operations/purchase-orders/options`),
+
+  purchaseOrderWorkOrders: (search?: string) =>
+    api.get<
+      ApiData<Array<{ id: string; code: string; customerName: string; ticketId: string | null; ticketCode: string | null }>>
+    >(`/operations/purchase-orders/work-orders${q({ q: search || undefined })}`),
 
   createPurchaseOrder: (body: {
     vendor: string;
@@ -540,13 +543,19 @@ export const operationsApi = {
       }>
     >(`/operations/purchase-orders`, body),
 
-  netsuiteOverview: () =>
+  netsuiteOverview: (params?: Record<string, string | number | undefined>) =>
     api.get<
       ApiData<{
         kpis: NetsuiteKpi;
         items: NetsuiteHandoffItem[];
+        total: number;
+        page: number;
+        pageSize: number;
+        statusCounts: Record<string, number>;
+        connected: boolean;
+        notConnected: string;
       }>
-    >(`/operations/netsuite`),
+    >(`/operations/netsuite${q(params)}`),
 
   sendToNetsuite: (id: string) =>
     api.post<
@@ -596,38 +605,40 @@ export const operationsApi = {
       `/operations/form-corrections/${id}`,
     ),
 
-  approveFormCorrection: (
-    id: string,
-    body?: { note?: string; forceFail?: boolean },
-  ) =>
-    api.post<ApiData<FormCorrectionActionResult>>(
-      `/operations/form-corrections/${id}/approve`,
-      body ?? {},
+  listFormCorrectionSources: (params: { q?: string; id?: string }) =>
+    api.get<ApiData<{ items: FormCorrectionSource[] }>>(
+      `/operations/form-corrections/sources${q(params)}`,
     ),
 
-  denyFormCorrection: (
-    id: string,
-    body?: { reason?: string; note?: string; forceFail?: boolean },
-  ) =>
+  createFormCorrection: (body: {
+    submissionId: string;
+    issue: string;
+    instructions: string;
+  }) =>
+    api.post<ApiData<{ id: string; code: string }>>(
+      `/operations/form-corrections`,
+      body,
+    ),
+
+  approveFormCorrection: (id: string) =>
+    api.post<ApiData<FormCorrectionActionResult>>(
+      `/operations/form-corrections/${id}/approve`,
+      {},
+    ),
+
+  denyFormCorrection: (id: string, body: { reason: string }) =>
     api.post<ApiData<FormCorrectionActionResult>>(
       `/operations/form-corrections/${id}/deny`,
-      body ?? {},
+      body,
     ),
 
   moreInfoFormCorrection: (
     id: string,
-    body?: {
-      form?: string;
-      issue?: string;
-      instructions?: string;
-      message?: string;
-      note?: string;
-      forceFail?: boolean;
-    },
+    body: { issue?: string; instructions: string },
   ) =>
     api.post<ApiData<FormCorrectionActionResult>>(
       `/operations/form-corrections/${id}/more-info`,
-      body ?? {},
+      body,
     ),
 
   listAdditionalFormRequests: () =>
@@ -644,31 +655,22 @@ export const operationsApi = {
       `/operations/additional-form-requests/${id}`,
     ),
 
-  approveAdditionalFormRequest: (
-    id: string,
-    body?: { note?: string; forceFail?: boolean },
-  ) =>
+  approveAdditionalFormRequest: (id: string, body?: { note?: string }) =>
     api.post<ApiData<AdditionalFormActionResult>>(
       `/operations/additional-form-requests/${id}/approve`,
       body ?? {},
     ),
 
-  denyAdditionalFormRequest: (
-    id: string,
-    body?: { reason?: string; note?: string; forceFail?: boolean },
-  ) =>
+  denyAdditionalFormRequest: (id: string, body: { reason: string }) =>
     api.post<ApiData<AdditionalFormActionResult>>(
       `/operations/additional-form-requests/${id}/deny`,
-      body ?? {},
+      body,
     ),
 
-  moreInfoAdditionalFormRequest: (
-    id: string,
-    body?: { message?: string; note?: string; forceFail?: boolean },
-  ) =>
+  moreInfoAdditionalFormRequest: (id: string, body: { message: string }) =>
     api.post<ApiData<AdditionalFormActionResult>>(
       `/operations/additional-form-requests/${id}/more-info`,
-      body ?? {},
+      body,
     ),
 
   getInvoicePreview: (id: string) =>
@@ -704,22 +706,19 @@ export const operationsApi = {
     status?: string;
     customerId?: string;
     sort?: string;
+    /** "0" skips the queue KPIs (they don't change with the filters). */
+    kpi?: string;
   }) =>
     api.get<
       ApiList<SalesTicket> & {
-        kpi: SalesTicketQueueKpi;
+        kpi: SalesTicketQueueKpi | null;
       }
     >(`/operations/sales-tickets${q(params)}`),
 
-  getSalesTicket: (id: string) =>
+  /** `reveal` (admins only): the full company phone and billing address instead of the last 4. */
+  getSalesTicket: (id: string, reveal = false) =>
     api.get<ApiData<SalesTicketDetail>>(
-      `/operations/sales-tickets/${id}`,
-    ),
-
-  createSalesTicketFromWorkOrder: (body?: { workOrderId?: string }) =>
-    api.post<ApiData<SalesTicket>>(
-      `/operations/sales-tickets/from-work-order`,
-      body ?? {},
+      `/operations/sales-tickets/${id}${reveal ? "?reveal=1" : ""}`,
     ),
 
   saveSalesTicket: (
@@ -761,8 +760,6 @@ export const operationsApi = {
       corrections: Array<{ field: string; issue: string; expected: string }>;
       note?: string;
       dueBackBy?: string;
-      notifyPush?: boolean;
-      notifyEmail?: boolean;
     },
   ) =>
     api.post<ApiData<SalesTicket>>(
@@ -801,9 +798,14 @@ export const operationsApi = {
       | "MONTHLY"
       | "QUARTERLY"
       | "ANNUALLY";
+    /** First service day "YYYY-MM-DD" (yard day); the API requires it. */
     nextOccurrence?: string;
+    endsAfterOccurrences?: number;
+    /** Older form of endsAfterOccurrences: made + remaining. */
     generatedCount?: number;
     remainingCount?: number;
+    /** Work order already made for the first day; becomes occurrence 01. */
+    firstWorkOrderId?: string;
     notes?: string;
   }) =>
     api.post<ApiData<RecurringWorkOrderSeries>>(
@@ -821,33 +823,19 @@ export const operationsApi = {
         | "MONTHLY"
         | "QUARTERLY"
         | "ANNUALLY";
-      nextOccurrence?: string | null;
-      dayRule?: string;
-      generateAheadDays?: number;
       endsAfterOccurrences?: number;
-      endsOnDate?: string | null;
-      endsNever?: boolean;
-      crewTemplate?: string;
-      estimatedDurationHours?: number;
-      requiredForms?: string;
-      requiredEquipment?: string;
-      notes?: string;
-      updateScope?: "FUTURE_ONLY" | "ALL_UNSTARTED";
+      crewTemplate?: string | null;
+      estimatedDurationHours?: number | null;
+      requiredForms?: string | null;
+      requiredEquipment?: string | null;
+      notes?: string | null;
     },
   ) =>
     api.patch<
-      ApiData<
-        RecurringSeriesDetail & {
-          lastUpdate?: {
-            scope: string;
-            affectedCount: number;
-            message: string;
-          };
-        }
-      >
+      ApiData<RecurringSeriesDetail & { lastUpdate?: { message: string } }>
     >(`/operations/recurring-series/${id}`, body),
 
-  cancelRecurringSeries: (id: string, body?: { reason?: string }) =>
+  cancelRecurringSeries: (id: string, body: { reason: string }) =>
     api.post<
       ApiData<
         RecurringSeriesDetail & {
@@ -875,6 +863,8 @@ export type BillingKpi = {
   cycleLabel: string;
   matched: number;
   matchedPct: number;
+  /** tickets with worked and billed hours both known (the matched % base) */
+  reconcilable?: number;
   needsCorrection: number;
   needsCorrectionMeta: string;
   unbilledValue: number;
@@ -906,8 +896,8 @@ export type BillingVarianceItem = {
   reconciliation?: string | null;
   reconciliationLabel: string;
   workedHours: number | null;
-  billedHours: number;
-  deltaHours: number;
+  billedHours: number | null;
+  deltaHours: number | null;
   workedLabel?: string;
   billedLabel?: string;
   differenceLabel?: string;
@@ -917,7 +907,8 @@ export type BillingVarianceItem = {
   issueLabel?: string | null;
   approvalStatus?: string | null;
   jobDateLabel?: string | null;
-  stMissing?: boolean;
+  /** the client's sales ticket number(s) */
+  stNumbers?: string | null;
 };
 
 export type BillingDetail = {
@@ -983,59 +974,106 @@ export type BillingDetail = {
     submittedLabel: string;
     items: Array<{ name: string; status: string }>;
   };
+  techTimeNote?: string | null;
   adminNotes: Array<{ when: string; text: string }>;
   auditHistory: Array<{ when: string; title: string; detail: string }>;
   reviewed: boolean;
+  reviewedLabel?: string | null;
+  reconciliation?: string;
+  stNumbers?: string | null;
 };
 
 export type PurchaseOrderKpi = {
   total: number;
   totalAmount: number;
   totalAmountLabel: string;
-  received: number;
-  awaiting: number;
+  /** null: only app-made POs have a receipt / invoice-check status (the client forms have none). */
+  received: number | null;
+  awaiting: number | null;
   billedBack: number;
   billedBackAmountLabel: string;
-  missingBeforeInvoice: number;
-  missingMeta: string;
+  notBilled: number;
+  missingBeforeInvoice: number | null;
   overThreshold: number;
-  overThresholdMeta: string;
-  notOnTicket: number;
+  overThresholdLabel: string;
+  needApproval: number;
 };
 
 export type OpsPurchaseOrderItem = {
   id: string;
+  /** Opens GET /operations/purchase-orders/:key. */
+  key: string;
   code: string;
+  source: "CLIENT" | "APP";
   status: string;
   statusLabel: string;
   vendor: string;
   type: string;
-  employs: string;
   employsName: string;
   employsCompany: string;
   approvedBy: string;
   customerName: string;
-  workOrderId?: string | null;
-  workOrderCode?: string | null;
+  workOrderId: string | null;
+  workOrderCode: string | null;
   ticketId: string;
   ticketCode: string;
   amount: number;
   amountLabel: string;
-  note?: string | null;
-  /** null: the imported POs carry no receipt status */
-  received?: boolean | null;
-  billBack?: boolean;
-  overThreshold?: boolean;
-  dateLabel?: string | null;
-  itemsLabel?: string | null;
+  billedAmount: number;
+  /** The client's reason when the PO was not billed back. */
+  note: string | null;
+  /** null: the client forms have no receipt field */
+  received: boolean | null;
+  billBack: boolean;
+  overThreshold: boolean;
+  dateLabel: string | null;
+  itemsLabel: string | null;
+};
+
+export type PurchaseOrderDetail = {
+  key: string;
+  code: string;
+  source: "CLIENT" | "APP";
+  status: string;
+  statusLabel: string;
+  dateLabel: string | null;
+  vendor: string;
+  type: string;
+  employeeName: string;
+  approvedBy: string;
+  customerName: string;
+  workOrderId: string | null;
+  workOrderCode: string | null;
+  ticketId: string | null;
+  ticketCode: string | null;
+  clientTicketNumbers: string[];
+  invoiceNumbers: string[];
+  assetNumbers: string[];
+  shippingMethods: string[];
+  inspected: string[];
+  notBilledReasons: string[];
+  comments: string[];
+  amount: number;
+  amountLabel: string;
+  lines: Array<{
+    section: string | null;
+    item: string | null;
+    qty: number | null;
+    unitPrice: number | null;
+    total: number | null;
+    billedBack: string | null;
+  }>;
+  photos: string[];
 };
 
 export type NetsuiteKpi = {
   ready: number;
   readyValue: number;
   readyValueLabel: string;
+  readyMeta?: string;
   sent: number;
   sentValueLabel: string;
+  sentMeta?: string;
   corrected: number;
   correctedMeta: string;
   failed: number;
@@ -1049,11 +1087,11 @@ export type NetsuiteHandoffItem = {
   workOrderCode?: string | null;
   workOrderYear?: string | null;
   customerName: string;
-  locationLabel?: string | null;
-  locationWell?: string | null;
-  locationField?: string;
+  /** the client's location text as written */
+  location?: string | null;
+  /** the client's sales ticket number(s) */
+  stNumbers?: string | null;
   serviceDate?: string;
-  hoursLabel?: string;
   amount: number;
   amountLabel: string;
   netsuiteIdLabel?: string | null;
@@ -1063,9 +1101,15 @@ export type NetsuiteHandoffItem = {
   exportStatus?: string;
   actionStatus?: string;
   workflowStep?: string | null;
-  stMissing?: boolean;
   ready: boolean;
+  /** why the ticket can't be sent, null when ready */
+  notReady?: string | null;
+  sent?: boolean;
+  /** a recorded NetSuite send failure */
   failed?: boolean;
+  /** hours to review on the billing screen (over billed, not bill, missing time) or a failed send */
+  needsReview?: boolean;
+  prePlatform?: boolean;
 };
 
 export type NetsuiteErrorDetail = {
@@ -1083,12 +1127,17 @@ export type NetsuiteErrorDetail = {
   syncLog: Array<{ when: string; text: string }>;
   affected: {
     invoice: string;
+    amountLabel?: string;
     lineItems: number;
     netsuiteResult: string;
   };
   resolution: string[];
   followUp: boolean;
   attempts: number;
+  hasError?: boolean;
+  stNumbers?: string | null;
+  connected?: boolean;
+  notConnected?: string;
 };
 
 export type FormCorrectionKpi = {
@@ -1145,6 +1194,7 @@ export type FormCorrectionDetail = {
     submitted: string;
     lockedLabel: string;
   };
+  workOrderId?: string | null;
   workOrderCode?: string;
   version?: string;
   formDisplay?: string;
@@ -1159,7 +1209,19 @@ export type FormCorrectionDetail = {
     submitted: string;
     status: string;
   } | null;
+  decision: { reviewedBy: string | null; rejectReason: string | null };
+  allowedActions: { approve: boolean; deny: boolean; moreInfo: boolean };
   rule: string;
+};
+
+export type FormCorrectionSource = {
+  id: string;
+  code: string;
+  label: string;
+  workOrderCode: string | null;
+  customerName: string | null;
+  submittedBy: string | null;
+  submittedLabel: string;
 };
 
 export type FormCorrectionActionResult = {
@@ -1203,6 +1265,7 @@ export type AdditionalFormItem = {
   formRequested: string;
   reasonShort: string;
   urgency: string;
+  workStopped: boolean;
   status: string;
   statusLabel: string;
   ageLabel: string;
@@ -1216,6 +1279,7 @@ export type AdditionalFormDetail = {
   status: string;
   statusLabel: string;
   urgency: string;
+  workStopped: boolean;
   metaLabel: string;
   index: number;
   total: number;
@@ -1227,6 +1291,7 @@ export type AdditionalFormDetail = {
     pendingLabel: string;
   }>;
   details: {
+    workOrderId: string | null;
     workOrder: string;
     customer: string;
     location: string;
@@ -1234,7 +1299,10 @@ export type AdditionalFormDetail = {
     formRequested: string;
     urgency: string;
   };
-  history: Array<{ when: string; text: string }>;
+  reviewer: string;
+  /** Oldest first; `when` is an ISO instant (null for old rows without a time); `url` is an attached photo/file. */
+  history: Array<{ when: string | null; text: string; url: string | null }>;
+  allowedActions: { approve: boolean; deny: boolean; moreInfo: boolean };
   reason: string;
   rule: string;
 };
@@ -1352,6 +1420,8 @@ export type SalesTicketQueueKpi = {
   billableHours: number;
   underbilledHours: number;
   matched: number;
+  /** Tickets with both linked time and billed hours (the only ones that can match). */
+  reconcilable?: number;
   matchedPct: number;
   needsReview: number;
   needsReviewMeta: string;
@@ -1374,7 +1444,7 @@ export type SalesTicket = {
   status: SalesTicketStatus;
   jobDateLabel?: string | null;
   hours?: number | null;
-  billedHours?: number;
+  billedHours?: number | null;
   deltaHours?: number | null;
   billedDeltaLabel?: string;
   reconciliation?: string | null;
@@ -1389,11 +1459,14 @@ export type SalesTicket = {
   stMissing?: boolean;
   billingFlag?: string | null;
   workflowStep?: string | null;
+  /** Client history and approved tickets can't be changed; the reason says why. */
+  readOnly?: boolean;
+  readOnlyReason?: string | null;
   submittedRate: number;
   submittedRateLabel: string;
   submittedHours: number;
   hoursLocked: boolean;
-  rateSource: string;
+  rateSource: string | null;
   submittedValue: number;
   submittedValueLabel: string;
   adjustedRate?: number | null;
@@ -1427,6 +1500,8 @@ export type SalesTicketDetail = SalesTicket & {
       phone?: string;
       email?: string;
       billingAddress?: string;
+      /** Phone and billing address show their last 4 only (admins can reveal them). */
+      masked?: boolean;
       industry?: string;
       primaryContact?: string;
       customerSince?: string;
@@ -1438,7 +1513,10 @@ export type SalesTicketDetail = SalesTicket & {
       date?: string;
       paymentTerms?: string;
       subtotal?: number;
+      approvedBy?: string;
     };
+    /** The ticket's technician and the others dispatched to its work order. */
+    technicians?: string[];
     lineItems?: Array<{
       item: string;
       qty: number;
@@ -1447,6 +1525,8 @@ export type SalesTicketDetail = SalesTicket & {
       rateLabel?: string;
       amount: number;
       woLink?: string;
+      /** The client's sales ticket number the line was billed on. */
+      salesTicket?: string;
     }>;
     totals?: { subtotal: number; taxPct: number; tax: number; total: number };
     variance?: {
@@ -1458,6 +1538,9 @@ export type SalesTicketDetail = SalesTicket & {
       unbilledLabel?: string;
     };
     techTime?: Array<{
+      id?: string;
+      /** Work day, "YYYY-MM-DD". */
+      date?: string;
       name: string;
       clockIn: string;
       clockOut: string;
@@ -1476,6 +1559,10 @@ export type SalesTicketDetail = SalesTicket & {
     };
     locationCard?: {
       address?: string;
+      location?: string;
+      rigNumber?: string;
+      lat?: number;
+      lng?: number;
       serviceDate?: string;
       woNumber?: string;
       source?: string;
@@ -1535,11 +1622,10 @@ export type RecurringWorkOrderSeries = {
   generatedCount: number;
   remainingCount: number;
   status: RecurringSeriesStatus;
-  dayRule?: string;
-  generateAheadDays?: number;
+  startDate?: string | null;
+  startDateLabel?: string | null;
+  dayRule?: string | null;
   endsAfterOccurrences?: number;
-  endsOnDate?: string | null;
-  endsNever?: boolean;
   crewTemplate?: string | null;
   estimatedDurationHours?: number | null;
   requiredForms?: string | null;
@@ -1557,12 +1643,9 @@ export type RecurringSeriesDetail = RecurringWorkOrderSeries & {
   settings: {
     frequency: string;
     dayRule: string;
-    dayRuleHint: string;
-    generateAheadDays: number;
+    startLabel: string;
     generateLabel: string;
     endsLabel: string;
-    otherEndLabel: string;
-    editScopeNote: string;
     footerNote?: string;
     footerTone?: "muted" | "warning";
   };
@@ -1571,21 +1654,6 @@ export type RecurringSeriesDetail = RecurringWorkOrderSeries & {
     estimatedDuration: string;
     requiredForms: string;
     requiredEquipment: string;
-  };
-  editScope: {
-    futureOnly: {
-      value: "FUTURE_ONLY";
-      label: string;
-      description: string;
-    };
-    allUnstarted: {
-      value: "ALL_UNSTARTED";
-      label: string;
-      description: string;
-    };
-    warning: string;
-    remainingCount: number;
-    unstartedCount: number;
   };
   cancelPreview: {
     question: string;
@@ -1598,7 +1666,6 @@ export type RecurringSeriesDetail = RecurringWorkOrderSeries & {
 };
 
 export type RecurringSeriesOptions = {
-  customers: Array<{ value: string; label: string }>;
   frequencies: Array<{ value: string; label: string }>;
   jobTypes: Array<{ value: string; label: string }>;
 };

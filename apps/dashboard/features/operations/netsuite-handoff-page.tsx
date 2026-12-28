@@ -22,30 +22,30 @@ import {
   type NetsuiteHandoffItem,
   type NetsuiteKpi,
 } from "@/lib/operations-api";
-import { crmApi } from "@/lib/crm-api";
-import { toastApiError, toastSuccess } from "@/lib/toast";
+import { toastApiError } from "@/lib/toast";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import {
   OpsLoadFailedState,
   OpsLoadingListState,
   OpsNothingReadyForNetsuiteState,
 } from "@/features/operations/operations-states";
-import { PoRequiredGateModal } from "@/features/operations/work-order-modals";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
+import { formatYardDate } from "@/lib/yard-time";
 
 function exportTone(v?: string | null) {
   const s = (v ?? "").toUpperCase();
   if (s.includes("UNDER")) return "bg-[#3A3218] text-[#E8C547]";
   if (s.includes("NOT RECONCILED")) return "bg-[#18181B] text-[#71717B]";
-  if (s.includes("NOT") || s.includes("OVER") || s.includes("FAIL"))
-    return "bg-[#3A1C1C] text-[#E86A6A]";
+  if (s.includes("MISSING")) return "bg-[#3A2818] text-[#E8A05C]";
+  if (s.includes("NOT") || s.includes("OVER") || s.includes("FAIL")) return "bg-[#3A1C1C] text-[#E86A6A]";
   return "bg-[#1C3A2A] text-[#5ECF8E]";
 }
 
 function actionTone(v?: string | null) {
   const s = (v ?? "").toUpperCase();
-  if (s.includes("CORRECT")) return "bg-[#1C3A2A] text-[#5ECF8E]";
-  if (s.includes("PROGRESS") || s === "READY") return "bg-[#2A1C3A] text-[#B794F4]";
+  if (s.includes("CORRECT") || s === "SENT") return "bg-[#1C3A2A] text-[#5ECF8E]";
+  if (s === "READY") return "bg-[#2A1C3A] text-[#B794F4]";
+  if (s.includes("PRE")) return "bg-[#27272A] text-[#A1A1AA]";
   return "bg-[#3A3218] text-[#E8C547]";
 }
 
@@ -56,189 +56,124 @@ const EMPTY_KPI: NetsuiteKpi = {
   sent: 0,
   sentValueLabel: "$0.00",
   corrected: 0,
-  correctedMeta: "HELD FROM EXPORT",
+  correctedMeta: "",
   failed: 0,
   failedMeta: "",
 };
 
-function compareKeys(a: string | number, b: string | number) {
-  return typeof a === "number" && typeof b === "number"
-    ? a - b
-    : String(a).localeCompare(String(b), undefined, { numeric: true });
-}
-
-const exportLabel = (r: NetsuiteHandoffItem) => r.exportStatus ?? r.netsuiteLabel;
-
 const SORT_OPTIONS = [
-  { id: "date", label: "Date" },
+  { id: "date", label: "Service Date" },
   { id: "customer", label: "Customer" },
   { id: "amount", label: "Amount" },
   { id: "export", label: "Export Status" },
 ];
 
-const SORT_KEYS: Record<string, (r: NetsuiteHandoffItem) => string | number> = {
-  customer: (r) => r.customerName,
-  amount: (r) => r.amount,
-  export: (r) => exportLabel(r),
-};
+const STATUSES = ["BILLED", "UNDER BILLED", "OVER BILLED", "MISSING TIME", "NOT BILL", "NOT RECONCILED"];
+
+/** Filter, sort and page in the URL, so refresh and Back keep them. */
+const URL_DEFAULTS = { status: "", sort: "date", dir: "desc", page: "1", pageSize: "50" };
+
+/** Where a row's review goes: a recorded send failure to its error page, an hours gap to the billing detail. */
+const reviewHref = (r: NetsuiteHandoffItem) =>
+  r.failed ? `/operations/netsuite/${r.id}/error` : `/operations/billing/${r.id}`;
 
 export function NetsuiteHandoffPage() {
   const router = useRouter();
-  const [loading, setLoading] = React.useState(true);
+  const urlReady = useUrlReady();
+  useRememberListUrl();
+  const [initialLoading, setInitialLoading] = React.useState(true);
+  const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [items, setItems] = React.useState<NetsuiteHandoffItem[]>([]);
-  const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(50);
+  const [total, setTotal] = React.useState(0);
+  const [statusCounts, setStatusCounts] = React.useState<Record<string, number>>({});
   const [kpi, setKpi] = React.useState<NetsuiteKpi>(EMPTY_KPI);
+  const [notConnected, setNotConnected] = React.useState("NetSuite isn't connected yet.");
   const [q, setQ] = useUrlSearch();
-  const [status, setStatus] = React.useState("");
+  const debouncedQ = useDebouncedValue(q.trim());
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
+  const page = Math.max(1, Number(url.page) || 1);
+  const pageSize = Number(url.pageSize) || 50;
+  const sortDir: DashboardSortDirection = url.dir === "asc" ? "asc" : "desc";
   const [filterOpen, setFilterOpen] = React.useState(false);
   const filterRef = React.useRef<HTMLButtonElement>(null);
-  const [sortField, setSortField] = React.useState("date");
-  const [sortDir, setSortDir] = React.useState<DashboardSortDirection>("desc");
-  const [busy, setBusy] = React.useState(false);
-  const [busyId, setBusyId] = React.useState<string | null>(null);
-  const [poGateOpen, setPoGateOpen] = React.useState(false);
-  const [poWorkOrderId, setPoWorkOrderId] = React.useState<string | null>(null);
-  const pendingActionRef = React.useRef<null | (() => Promise<void>)>(null);
 
   const load = React.useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await operationsApi.netsuiteOverview();
+      const res = await operationsApi.netsuiteOverview({
+        q: debouncedQ || undefined,
+        status: url.status || undefined,
+        sort: url.sort,
+        direction: sortDir,
+        page,
+        pageSize,
+      });
       setItems(res.data.items);
+      setTotal(res.data.total);
+      setStatusCounts(res.data.statusCounts);
       setKpi(res.data.kpis);
+      setNotConnected(res.data.notConnected);
     } catch (err) {
       setError("Couldn't load NetSuite queue.");
       toastApiError(err);
     } finally {
       setLoading(false);
+      setInitialLoading(false);
     }
-  }, []);
+  }, [debouncedQ, url.status, url.sort, sortDir, page, pageSize]);
 
   React.useEffect(() => {
-    void load();
-  }, [load]);
+    if (urlReady) void load();
+  }, [load, urlReady]);
 
-  const ensurePoThen = React.useCallback(
-    async (workOrderId: string | null | undefined, action: () => Promise<void>) => {
-      if (!workOrderId) {
-        await action();
-        return;
-      }
-      try {
-        const res = await crmApi.getWorkOrderPoStatus(workOrderId);
-        if (res.data.missing) {
-          pendingActionRef.current = action;
-          setPoWorkOrderId(workOrderId);
-          setPoGateOpen(true);
-          return;
-        }
-        await action();
-      } catch (err) {
-        toastApiError(err);
-      }
-    },
-    [],
-  );
-
+  // There is no NetSuite connection: the export is shown disabled with the reason (the API refuses it too).
   useSetHeaderActions(
-    <DashboardToolbarButton
-      variant="primary"
-      disabled={busy || kpi.ready === 0}
-      onClick={() => {
-        void (async () => {
-          setBusy(true);
-          try {
-            const firstReady = items.find((i) => i.ready && i.workOrderId);
-            await ensurePoThen(firstReady?.workOrderId, async () => {
-              const res = await operationsApi.exportReadyToNetsuite();
-              toastSuccess(res.data.message);
-              await load();
-            });
-          } catch (err) {
-            toastApiError(err);
-          } finally {
-            setBusy(false);
-          }
-        })();
-      }}
-    >
+    <DashboardToolbarButton variant="primary" disabled title={notConnected}>
       Export To NetSuite
     </DashboardToolbarButton>,
-    [busy, kpi.ready, load, items, ensurePoThen],
+    [notConnected],
   );
 
-  const statuses = React.useMemo(
-    () => [...new Set(items.map((r) => exportLabel(r)))].sort(),
-    [items],
-  );
-
-  const filtered = React.useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    const matched = items.filter(
-      (r) =>
-        (!status || exportLabel(r) === status) &&
-        (!needle ||
-          r.code.toLowerCase().includes(needle) ||
-          r.customerName.toLowerCase().includes(needle) ||
-          (r.workOrderCode ?? "").toLowerCase().includes(needle) ||
-          (r.locationLabel ?? "").toLowerCase().includes(needle)),
-    );
-    const key = SORT_KEYS[sortField];
-    // API returns newest first, so "Date" ascending is the reverse.
-    const asc = key
-      ? matched.sort((a, b) => compareKeys(key(a), key(b)))
-      : matched.reverse();
-    return sortDir === "asc" ? asc : asc.reverse();
-  }, [items, q, status, sortField, sortDir]);
-
-  // The queue holds thousands of tickets; drawing them all froze the page.
-  const safePage = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)));
-
-  const columns = React.useMemo<
-    DashboardDataTableColumn<NetsuiteHandoffItem>[]
-  >(
+  const columns = React.useMemo<DashboardDataTableColumn<NetsuiteHandoffItem>[]>(
     () => [
       {
         id: "st",
         header: "Sales Ticket",
-        className: "min-w-[110px] max-w-[150px]",
-        cell: (row) =>
-          row.stMissing ? (
-            <span className="rounded-full bg-[#3A1C1C] px-2 py-0.5 font-sans text-[12px] uppercase text-[#E86A6A]">
-              Missing
-            </span>
-          ) : (
+        className: "min-w-[110px]",
+        cell: (row) => (
+          <div className="space-y-0.5">
             <Link
               href={`/operations/sales-tickets/${row.id}`}
+              onClick={(e) => e.stopPropagation()}
               className="font-sans text-[13px] uppercase text-[#A1A1AA] underline"
             >
               {row.code}
             </Link>
-          ),
+            {row.stNumbers ? (
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">ST {row.stNumbers}</p>
+            ) : null}
+          </div>
+        ),
       },
       {
         id: "wo",
         header: "WO Number",
-        className: "min-w-[110px] max-w-[140px]",
+        className: "min-w-[100px]",
         cell: (row) => (
           <div className="space-y-0.5">
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
-              {row.workOrderYear ?? "—"}
-            </p>
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.workOrderYear ?? "—"}</p>
             {row.workOrderId ? (
               <Link
                 href={`/operations/work-orders/${row.workOrderId}`}
+                onClick={(e) => e.stopPropagation()}
                 className="font-sans text-[13px] uppercase text-[#A1A1AA] underline"
               >
                 {row.workOrderCode}
               </Link>
             ) : (
-              <span className="font-sans text-[13px] uppercase text-[#71717B]">
-                —
-              </span>
+              <span className="font-sans text-[13px] uppercase text-[#71717B]">—</span>
             )}
           </div>
         ),
@@ -246,75 +181,66 @@ export function NetsuiteHandoffPage() {
       {
         id: "cust",
         header: "Customer",
-        className: "min-w-[110px] max-w-[160px]",
+        className: "min-w-[110px] max-w-[180px]",
         cell: (row) => (
-          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
+          <p className="truncate font-sans text-[13px] uppercase text-[#E4E4E7]" title={row.customerName}>
             {row.customerName}
-          </span>
+          </p>
         ),
       },
       {
         id: "loc",
         header: "Location / Well",
-        className: "min-w-[100px] max-w-[120px]",
+        className: "min-w-[100px] max-w-[180px]",
         cell: (row) => (
-          <div className="space-y-0.5">
-            <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
-              {row.locationWell ?? row.locationLabel ?? "—"}
-            </p>
-            {row.locationField ? (
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                {row.locationField}
-              </p>
-            ) : null}
-          </div>
+          <p className="truncate font-sans text-[13px] uppercase text-[#E4E4E7]" title={row.location ?? undefined}>
+            {row.location ?? "—"}
+          </p>
         ),
       },
       {
         id: "date",
         header: "Service Date",
         cell: (row) => (
-          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
-            {row.serviceDate ?? "—"}
+          <span className="whitespace-nowrap font-sans text-[13px] uppercase text-[#C8C8C8]">
+            {row.serviceDate && row.serviceDate !== "—" ? formatYardDate(`${row.serviceDate}T00:00:00.000Z`) : "—"}
           </span>
         ),
       },
       {
-        id: "hrs",
+        id: "amt",
         header: "Amount",
-        cell: (row) => (
-          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
-            {row.amountLabel}
-          </span>
-        ),
+        cell: (row) => <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">{row.amountLabel}</span>,
       },
       {
         id: "nsid",
-        header: "NetSuite ID",
+        header: "NetSuite",
         cell: (row) => (
-          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
-            {row.netsuiteIdLabel ?? "—"}
-          </span>
+          <div className="space-y-0.5">
+            <p className="whitespace-nowrap font-sans text-[12px] uppercase text-[#A1A1AA]">{row.netsuiteLabel}</p>
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.netsuiteIdLabel ?? "—"}</p>
+          </div>
         ),
       },
       {
         id: "export",
         header: "Export Status",
         cell: (row) =>
-          row.failed ? (
+          row.needsReview ? (
             <Link
-              href={`/operations/netsuite/${row.id}/error`}
+              href={reviewHref(row)}
+              onClick={(e) => e.stopPropagation()}
               className={cn(
-                "inline-flex rounded-md px-2 py-1 font-sans text-[12px] uppercase underline",
+                "inline-flex whitespace-nowrap rounded-md px-2 py-1 font-sans text-[12px] uppercase underline",
                 exportTone(row.exportStatus),
               )}
             >
-              {row.exportStatus ?? "FAILED"}
+              {row.exportStatus}
             </Link>
           ) : (
             <span
               className={cn(
-                "inline-flex rounded-md px-2 py-1 font-sans text-[12px] uppercase",
+                "inline-flex whitespace-nowrap rounded-md px-2 py-1 font-sans text-[12px] uppercase",
                 exportTone(row.exportStatus),
               )}
             >
@@ -326,61 +252,35 @@ export function NetsuiteHandoffPage() {
         id: "act",
         header: "Action",
         cell: (row) =>
-          row.failed ? (
+          row.needsReview ? (
             <Link
-              href={`/operations/netsuite/${row.id}/error`}
-              className={cn(
-                "inline-flex rounded-md px-2 py-1 font-sans text-[12px] uppercase",
-                actionTone("PENDING"),
-              )}
+              href={reviewHref(row)}
+              onClick={(e) => e.stopPropagation()}
+              className={cn("inline-flex rounded-md px-2 py-1 font-sans text-[12px] uppercase", actionTone("PENDING"))}
             >
               Review
             </Link>
           ) : (
-            <button
-              type="button"
-              disabled={busyId === row.id || !row.ready}
-              onClick={() => {
-                if (!row.ready) return;
-                void (async () => {
-                  setBusyId(row.id);
-                  try {
-                    await ensurePoThen(row.workOrderId, async () => {
-                      await operationsApi.sendToNetsuite(row.id);
-                      toastSuccess(`${row.code} marked sent`);
-                      await load();
-                    });
-                  } catch (err) {
-                    toastApiError(err);
-                  } finally {
-                    setBusyId(null);
-                  }
-                })();
-              }}
+            // Nothing is sent from here: no NetSuite connection (or the ticket is pre-platform / not ready).
+            <span
+              title={row.notReady ?? notConnected}
               className={cn(
-                "inline-flex rounded-md px-2 py-1 font-sans text-[12px] uppercase",
+                "inline-flex whitespace-nowrap rounded-md px-2 py-1 font-sans text-[12px] uppercase",
                 actionTone(row.actionStatus),
-                !row.ready && "opacity-70",
               )}
             >
               {row.actionStatus ?? "PENDING"}
-            </button>
+            </span>
           ),
       },
     ],
-    [busyId, load, ensurePoThen],
+    [notConnected],
   );
 
-  if (loading) return <OpsLoadingListState />;
-  if (error)
-    return <OpsLoadFailedState description={error} onRetry={load} />;
-  if (items.length === 0) {
-    return (
-      <div className="bg-[#09090B] p-5">
-        <OpsNothingReadyForNetsuiteState />
-      </div>
-    );
-  }
+  if (initialLoading) return <OpsLoadingListState />;
+  if (error && items.length === 0) return <OpsLoadFailedState description={error} onRetry={load} />;
+
+  const filtered = Boolean(debouncedQ || url.status);
 
   return (
     <div className="space-y-5 bg-[#09090B] p-5">
@@ -389,101 +289,79 @@ export function NetsuiteHandoffPage() {
           <DashboardStatCell
             title="Ready To Export"
             value={String(kpi.ready)}
-            meta={kpi.readyValueLabel}
+            meta={kpi.readyMeta ?? kpi.readyValueLabel}
             icon="document"
           />
           <DashboardStatCell
-            title="Exported This Cycle"
+            title="Sent This Cycle"
             value={String(kpi.sent)}
-            meta={kpi.sentValueLabel}
+            meta={kpi.sentMeta ?? kpi.sentValueLabel}
             icon="time"
           />
-          <DashboardStatCell
-            title="Corrections Pending"
-            value={String(kpi.corrected)}
-            meta={kpi.correctedMeta}
-            icon="alert"
-          />
-          <DashboardStatCell
-            title="Needs Review"
-            value={String(kpi.failed)}
-            meta={kpi.failedMeta}
-            icon="alert"
-          />
+          <DashboardStatCell title="Corrected" value={String(kpi.corrected)} meta={kpi.correctedMeta} icon="alert" />
+          <DashboardStatCell title="Needs Review" value={String(kpi.failed)} meta={kpi.failedMeta} icon="alert" />
         </DashboardStatRow>
       </DashboardStatGrid>
+
+      <p className="font-sans text-[12px] uppercase text-[#71717B]">{notConnected}</p>
 
       <div className="flex flex-wrap items-center gap-2">
         <DashboardSearchInput
           value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Search ticket, WO, customer or location"
+          onChange={(e) => {
+            setQ(e.target.value);
+            setUrl({ page: "1" });
+          }}
+          placeholder="Search ticket, ST #, WO, customer or location"
           className="min-w-[220px] flex-1"
         />
-        <DashboardToolbarButton
-          ref={filterRef}
-          aria-expanded={filterOpen}
-          onClick={() => setFilterOpen((o) => !o)}
-        >
-          {status ? `Filter: ${status}` : "Filter"}
+        <DashboardToolbarButton ref={filterRef} aria-expanded={filterOpen} onClick={() => setFilterOpen((o) => !o)}>
+          {url.status ? `Filter: ${url.status}` : "Filter"}
         </DashboardToolbarButton>
         <DashboardMenuPopover
           open={filterOpen}
           onClose={() => setFilterOpen(false)}
           anchorRef={filterRef}
-          items={["", ...statuses].map((s) => ({
+          items={["", ...STATUSES].map((s) => ({
             id: s || "all",
-            label: s || "All statuses",
-            onSelect: () => setStatus(s),
+            label: s ? `${s} (${statusCounts[s] ?? 0})` : "All statuses",
+            onSelect: () => setUrl({ status: s, page: "1" }),
           }))}
         />
         <DashboardSortMenu
           options={SORT_OPTIONS}
-          field={sortField}
+          field={url.sort}
           direction={sortDir}
-          onFieldChange={setSortField}
-          onDirectionChange={setSortDir}
+          onFieldChange={(sort) => setUrl({ sort, page: "1" })}
+          onDirectionChange={(dir) => setUrl({ dir, page: "1" })}
           showDirectionInTrigger={false}
         />
-        <Link href="/operations/billing">
-          <DashboardToolbarButton>Billed Reconciliation</DashboardToolbarButton>
-        </Link>
+        <DashboardToolbarButton onClick={() => router.push("/operations/billing")}>Billing Reconciliation</DashboardToolbarButton>
       </div>
 
-      <DashboardDataTable
-        columns={columns}
-        rows={filtered.slice((safePage - 1) * pageSize, safePage * pageSize)}
-        getRowId={(r) => r.id}
-        onRowClick={(r) => router.push((r.stMissing ? `/operations/work-orders/${r.workOrderId}` : `/operations/sales-tickets/${r.id}`))}
-        rowHref={(r) => (r.stMissing ? `/operations/work-orders/${r.workOrderId}` : `/operations/sales-tickets/${r.id}`)}
-      />
-      <DashboardPagination
-        page={safePage}
-        pageSize={pageSize}
-        total={filtered.length}
-        onPageChange={setPage}
-        onPageSizeChange={(size) => {
-          setPageSize(size);
-          setPage(1);
-        }}
-      />
-
-      <PoRequiredGateModal
-        open={poGateOpen}
-        workOrderId={poWorkOrderId}
-        onClose={() => {
-          setPoGateOpen(false);
-          setPoWorkOrderId(null);
-          pendingActionRef.current = null;
-        }}
-        onCleared={() => {
-          const action = pendingActionRef.current;
-          pendingActionRef.current = null;
-          setPoGateOpen(false);
-          setPoWorkOrderId(null);
-          if (action) void action();
-        }}
-      />
+      {total === 0 && !loading && !filtered ? (
+        <OpsNothingReadyForNetsuiteState />
+      ) : (
+        <>
+          <div className={cn(loading && "opacity-60 transition-opacity")}>
+            <DashboardDataTable
+              columns={columns}
+              rows={items}
+              getRowId={(r) => r.id}
+              emptyMessage="No tickets match this search or filter."
+              onRowClick={(r) => router.push(`/operations/sales-tickets/${r.id}`)}
+              rowHref={(r) => `/operations/sales-tickets/${r.id}`}
+            />
+          </div>
+          <DashboardPagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={(p) => setUrl({ page: String(p) })}
+            onPageSizeChange={(size) => setUrl({ pageSize: String(size), page: "1" })}
+          />
+        </>
+      )}
     </div>
   );
 }

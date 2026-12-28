@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import {
   DashboardBadge,
   DashboardDataTable,
@@ -14,6 +14,7 @@ import {
   DashboardStatCell,
   DashboardStatGrid,
   DashboardStatRow,
+  DashboardTableTruncatedText,
   DashboardToolbarButton,
   Popover,
   PopoverContent,
@@ -35,7 +36,14 @@ import {
 import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
 import { OpsWorkOrdersEmptyState } from "@/features/operations/operations-states";
 import { CloseRuleModal, CancelWorkOrderModal } from "@/features/operations/work-order-modals";
-import { useUrlSearch } from "@/lib/use-url-search";
+import {
+  useDebouncedValue,
+  useRememberListUrl,
+  useUrlParams,
+  useUrlReady,
+  useUrlSearch,
+} from "@/lib/use-url-search";
+import { useSession } from "@/features/app-shell/session-context";
 import type { CrmHoursByPayCycle } from "@/lib/crm-api";
 
 // Chip labels use the Status badge's wording (statusBadge below).
@@ -50,6 +58,16 @@ const STATUS_API: Record<string, string> = {
 const DATE_CHIPS = ["TODAY", "THIS WEEK", "FUTURE", "MULTI-DAY", "ROLLED OVER"];
 const EXCEPTION_CHIPS = ["MISSING ST", "MISSING FORMS", "UNDERBILLED", "UNASSIGNED", "TIME PENDING", "WO MISMATCH"];
 const STATUS_CHIPS = Object.keys(STATUS_API);
+const API_STATUS_CHIP = Object.fromEntries(Object.entries(STATUS_API).map(([chip, api]) => [api, chip]));
+
+// Filters, sort and page live in the URL (refresh, Back and shared links keep them). `status` holds API statuses,
+// `dates` / `exceptions` the chip names, comma-separated (e.g. ?exceptions=MISSING ST,MISSING FORMS).
+// Job date by default: imported jobs were all created on the import day.
+const URL_DEFAULTS = {
+  status: "", dates: "", exceptions: "", customerId: "", locationId: "",
+  sort: "serviceDate", dir: "desc", page: "1", pageSize: "25",
+};
+const csv = (v: string) => v.split(",").map((s) => s.trim()).filter(Boolean);
 
 const SORT_OPTIONS = [
   { id: "createdAt", label: "Created" },
@@ -108,19 +126,34 @@ function WarnTriangle() {
 
 export function WorkOrdersPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
+  const { user } = useSession();
+  // Writes are for admins and supervisors (the API refuses others).
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
+  useRememberListUrl();
+  const urlReady = useUrlReady();
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
   // The API filters by customer id; a `customer` name param would be rejected (400).
-  const customerFilter = searchParams.get("customerId")?.trim() || "";
-  const locationFilter = searchParams.get("locationId")?.trim() || "";
-  const statusFilter = searchParams.get("status")?.trim() || "";
+  const customerFilter = url.customerId.trim();
+  const locationFilter = url.locationId.trim();
 
   const [query, setQuery] = useUrlSearch();
-  // Job date by default: imported jobs were all created on the import day.
-  const [sortField, setSortField] = React.useState("serviceDate");
-  const [sortDirection, setSortDirection] =
-    React.useState<DashboardSortDirection>("desc");
-  const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(25);
+  const debouncedQuery = useDebouncedValue(query.trim());
+  const sortField = url.sort;
+  const sortDirection: DashboardSortDirection = url.dir === "asc" ? "asc" : "desc";
+  const setSortField = (sort: string) => setUrl({ sort, page: "1" });
+  const setSortDirection = (dir: DashboardSortDirection) => setUrl({ dir, page: "1" });
+  const page = Math.max(1, Number(url.page) || 1);
+  const pageSize = Number(url.pageSize) || 25;
+  const setPage = (p: number) => setUrl({ page: String(p) });
+  const opsStatus = React.useMemo(() => csv(url.status).map((s) => API_STATUS_CHIP[s] ?? s), [url.status]);
+  const dates = React.useMemo(() => csv(url.dates), [url.dates]);
+  const exceptions = React.useMemo(() => csv(url.exceptions), [url.exceptions]);
+  const activeFilterCount =
+    opsStatus.length + dates.length + exceptions.length + (customerFilter ? 1 : 0) + (locationFilter ? 1 : 0);
+  const clearFilters = () => {
+    setUrl({ status: "", dates: "", exceptions: "", customerId: "", locationId: "", page: "1" });
+    setQuery("");
+  };
   const [rows, setRows] = React.useState<CrmOpsWorkOrderRow[]>([]);
   const [total, setTotal] = React.useState(0);
   const [loading, setLoading] = React.useState(true);
@@ -131,9 +164,6 @@ export function WorkOrdersPage() {
   const [cancelOpen, setCancelOpen] = React.useState(false);
   const [cancelId, setCancelId] = React.useState<string | null>(null);
   const [filterOpen, setFilterOpen] = React.useState(false);
-  const [opsStatus, setOpsStatus] = React.useState<string[]>([]);
-  const [dates, setDates] = React.useState<string[]>([]);
-  const [exceptions, setExceptions] = React.useState<string[]>([]);
   const [draftStatus, setDraftStatus] = React.useState<string[]>([]);
   const [draftDates, setDraftDates] = React.useState<string[]>([]);
   const [draftExceptions, setDraftExceptions] = React.useState<string[]>([]);
@@ -145,37 +175,38 @@ export function WorkOrdersPage() {
       >
         Import Sync
       </DashboardToolbarButton>
-      <DashboardToolbarButton
-        variant="primary"
-        leftIcon={<PlusIcon />}
-        showChevron
-        onClick={() => router.push("/operations/work-orders/new")}
-      >
-        Create Work Order
-      </DashboardToolbarButton>
+      {canManage ? (
+        <DashboardToolbarButton
+          variant="primary"
+          leftIcon={<PlusIcon />}
+          onClick={() => router.push("/operations/work-orders/new")}
+        >
+          Create Work Order
+        </DashboardToolbarButton>
+      ) : null}
     </div>,
-    [router],
+    [router, canManage],
   );
 
   const refresh = React.useCallback(() => setReloadKey((k) => k + 1), []);
 
   React.useEffect(() => {
+    // The first render may still read the previous page's URL: wait for this page's filters.
+    if (!urlReady) return;
     let cancelled = false;
     setLoading(true);
     void (async () => {
       try {
         const [listRes, kpiRes] = await Promise.all([
           crmApi.listWorkOrders({
-            q: query || undefined,
+            q: debouncedQuery || undefined,
             page,
             pageSize,
             sort: sortField,
             direction: sortDirection,
             customerId: customerFilter || undefined,
             locationId: locationFilter || undefined,
-            status: opsStatus.length
-              ? opsStatus.map((item) => STATUS_API[item]).filter(Boolean).join(",")
-              : statusFilter || undefined,
+            status: url.status || undefined,
             dates: dates.length ? dates.join(",") : undefined,
             exceptions: exceptions.length ? exceptions.join(",") : undefined,
           }),
@@ -200,15 +231,15 @@ export function WorkOrdersPage() {
       cancelled = true;
     };
   }, [
-    query,
+    urlReady,
+    debouncedQuery,
     page,
     pageSize,
     sortField,
     sortDirection,
     customerFilter,
     locationFilter,
-    statusFilter,
-    opsStatus,
+    url.status,
     dates,
     exceptions,
     reloadKey,
@@ -242,29 +273,37 @@ export function WorkOrdersPage() {
         header: "Customer",
         className: "min-w-[90px] max-w-[110px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
+          <DashboardTableTruncatedText className="font-sans text-[12px] uppercase text-[#E4E4E7]">
             {row.customerName}
-          </span>
+          </DashboardTableTruncatedText>
         ),
       },
       {
         id: "location",
         header: "Location",
-        className: "min-w-[80px] max-w-[90px]",
-        cell: (row) => (
-          <span className="max-w-[110px] truncate font-sans text-[12px] uppercase text-[#C8C8C8]">
-            {row.locationShort}
-          </span>
-        ),
+        className: "min-w-[80px] max-w-[120px]",
+        cell: (row) =>
+          row.locationLinked === false && row.locationName !== "—" ? (
+            // The client's own site text: not in the location list.
+            <span title="Client's location name · not in the location list" className="block">
+              <DashboardTableTruncatedText className="font-sans text-[12px] uppercase italic text-[#A1A1AA]">
+                {row.locationName}
+              </DashboardTableTruncatedText>
+            </span>
+          ) : (
+            <DashboardTableTruncatedText className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+              {row.locationName}
+            </DashboardTableTruncatedText>
+          ),
       },
       {
         id: "jobType",
         header: "Job Type",
-        className: "min-w-[70px] max-w-[90px]",
+        className: "min-w-[70px] max-w-[100px]",
         cell: (row) => (
-          <span className="max-w-[90px] truncate font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <DashboardTableTruncatedText className="font-sans text-[12px] uppercase text-[#C8C8C8]">
             {row.jobType}
-          </span>
+          </DashboardTableTruncatedText>
         ),
       },
       {
@@ -289,10 +328,15 @@ export function WorkOrdersPage() {
         header: "Assigned Tech",
         className: "min-w-[90px] max-w-[100px]",
         cell: (row) => (
-          <div>
-            <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
+          <div title={row.techUnconfirmed ? "Client's technician name · not matched to an employee" : undefined}>
+            <DashboardTableTruncatedText
+              className={cn(
+                "font-sans text-[12px] uppercase",
+                row.techUnconfirmed ? "italic text-[#A1A1AA]" : "text-[#E4E4E7]",
+              )}
+            >
               {row.assignedTech}
-            </p>
+            </DashboardTableTruncatedText>
             <p className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]">
               {row.techStatus}
             </p>
@@ -314,6 +358,9 @@ export function WorkOrdersPage() {
               className="font-sans text-[12px] uppercase text-[#E4E4E7] underline underline-offset-2 hover:text-white"
             >
               {row.salesTicketCode}
+              {row.salesTicketNumber ? (
+                <span className="block text-[11px] text-[#71717B] no-underline">#{row.salesTicketNumber}</span>
+              ) : null}
             </button>
           ) : (
             <DashboardBadge variant="error" pill>
@@ -357,37 +404,45 @@ export function WorkOrdersPage() {
       {
         id: "actions",
         header: "",
-        cell: (row) => (
-          <DashboardRowActionMenu
-            items={[
-              {
-                id: "open",
-                label: "Open Job Packet",
-                onSelect: () =>
-                  router.push(`/operations/work-orders/${row.id}`),
-              },
-              {
-                id: "hold",
-                label: "Hold / Cancel",
-                onSelect: () => {
-                  setCloseId(row.id);
-                  setCloseOpen(true);
+        cell: (row) => {
+          // Completed / cancelled jobs (all client history) are read-only; writes are for managers.
+          const writable = canManage && row.status !== "COMPLETE" && row.status !== "ARCHIVED";
+          return (
+            <DashboardRowActionMenu
+              items={[
+                {
+                  id: "open",
+                  label: "Open Job Packet",
+                  onSelect: () =>
+                    router.push(`/operations/work-orders/${row.id}`),
                 },
-              },
-              {
-                id: "cancel",
-                label: "Cancel Work Order",
-                onSelect: () => {
-                  setCancelId(row.id);
-                  setCancelOpen(true);
-                },
-              },
-            ]}
-          />
-        ),
+                ...(writable
+                  ? [
+                      {
+                        id: "hold",
+                        label: "Hold…",
+                        onSelect: () => {
+                          setCloseId(row.id);
+                          setCloseOpen(true);
+                        },
+                      },
+                      {
+                        id: "cancel",
+                        label: "Cancel Work Order",
+                        onSelect: () => {
+                          setCancelId(row.id);
+                          setCancelOpen(true);
+                        },
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          );
+        },
       },
     ],
-    [router],
+    [router, canManage],
   );
 
   const crossesCount = rows.filter((r) => r.crossesCycle).length;
@@ -439,7 +494,7 @@ export function WorkOrdersPage() {
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
-                setPage(1);
+                if (page !== 1) setPage(1);
               }}
             />
           }
@@ -448,7 +503,7 @@ export function WorkOrdersPage() {
               <Popover open={filterOpen} onOpenChange={setFilterOpen}>
                 <PopoverTrigger asChild>
                   <DashboardToolbarButton onClick={() => { setDraftStatus(opsStatus); setDraftDates(dates); setDraftExceptions(exceptions); }}>
-                    Filter
+                    {activeFilterCount ? `Filter · ${activeFilterCount}` : "Filter"}
                   </DashboardToolbarButton>
                 </PopoverTrigger>
                 <PopoverContent align="start" className="w-[340px] max-w-[calc(100vw-1rem)] bg-[#27272A] p-4">
@@ -461,10 +516,24 @@ export function WorkOrdersPage() {
                     onExceptions={setDraftExceptions}
                     onClose={() => setFilterOpen(false)}
                     onClear={() => { setDraftStatus([]); setDraftDates([]); setDraftExceptions([]); }}
-                    onApply={() => { setOpsStatus(draftStatus); setDates(draftDates); setExceptions(draftExceptions); setPage(1); setFilterOpen(false); }}
+                    onApply={() => {
+                      setUrl({
+                        status: draftStatus.map((item) => STATUS_API[item] ?? item).join(","),
+                        dates: draftDates.join(","),
+                        exceptions: draftExceptions.join(","),
+                        page: "1",
+                      });
+                      setFilterOpen(false);
+                    }}
                   />
                 </PopoverContent>
               </Popover>
+              {customerFilter ? (
+                <FilterChip label="Customer filter" onClear={() => setUrl({ customerId: "", page: "1" })} />
+              ) : null}
+              {locationFilter ? (
+                <FilterChip label="Location filter" onClear={() => setUrl({ locationId: "", page: "1" })} />
+              ) : null}
               {crossesCount > 0 ? (
                 <span className="inline-flex items-center gap-1 rounded-md border-[0.5px] border-[#534A1E] bg-[#352E1B] px-2 py-1 font-sans text-[12px] uppercase text-[#CAC897]">
                   <WarnTriangle /> Crosses Cycle
@@ -491,7 +560,7 @@ export function WorkOrdersPage() {
                 items={[
                   {
                     id: "csv",
-                    label: "Export current view · CSV",
+                    label: "Export this page · CSV",
                     onSelect: () => {
                       const header = [
                         "WO",
@@ -510,7 +579,7 @@ export function WorkOrdersPage() {
                           r.jobType,
                           r.jobDateLabel,
                           r.assignedTech,
-                          r.status,
+                          statusBadge(r.status).label,
                         ]
                           .map((v) => `"${String(v).replace(/"/g, '""')}"`)
                           .join(","),
@@ -534,27 +603,33 @@ export function WorkOrdersPage() {
         />
 
         {rows.length === 0 && !loading ? (
-          <OpsWorkOrdersEmptyState />
+          <OpsWorkOrdersEmptyState
+            query={query}
+            filtersActive={activeFilterCount > 0}
+            onClearFilters={clearFilters}
+            onCreate={canManage ? () => router.push("/operations/work-orders/new") : undefined}
+          />
         ) : (
           <>
-            <DashboardDataTable
-              columns={columns}
-              rows={rows}
-              getRowId={(row) => row.id}
-              onRowClick={(row) => router.push(`/operations/work-orders/${row.id}`)}
-              rowHref={(row) => `/operations/work-orders/${row.id}`}
-            />
+            {/* Old rows stay readable but dimmed while the next page loads. */}
+            <div aria-busy={loading} className={cn("transition-opacity", loading && "pointer-events-none opacity-50")}>
+              <DashboardDataTable
+                columns={columns}
+                rows={rows}
+                getRowId={(row) => row.id}
+                onRowClick={(row) => router.push(`/operations/work-orders/${row.id}`)}
+                rowHref={(row) => `/operations/work-orders/${row.id}`}
+              />
+            </div>
             <DashboardPagination
               page={page}
               pageSize={pageSize}
               total={total}
               onPageChange={setPage}
-              onPageSizeChange={(size) => {
-                setPageSize(size);
-                setPage(1);
-              }}
+              onPageSizeChange={(size) => setUrl({ pageSize: String(size), page: "1" })}
             />
-            <PayCyclePanel row={rows.find((r) => r.crossesCycle) ?? rows[0]} />
+            {/* The hours-by-cycle panel is only for a job that really crosses a pay-cycle boundary. */}
+            <PayCyclePanel row={rows.find((r) => r.crossesCycle)} />
           </>
         )}
 
@@ -575,6 +650,17 @@ export function WorkOrdersPage() {
   );
 }
 
+
+function FilterChip({ label, onClear }: { label: string; onClear: () => void }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full border-[0.5px] border-[#27272A] bg-[#18181B] px-2.5 py-1 font-sans text-[12px] uppercase text-[#E4E4E7]">
+      {label}
+      <button type="button" aria-label={`Clear ${label.toLowerCase()}`} onClick={onClear} className="text-[#71717B] hover:text-[#E4E4E7]">
+        ×
+      </button>
+    </span>
+  );
+}
 
 function toggleChip(values: string[], value: string) {
   return values.includes(value) ? values.filter((item) => item !== value) : [...values, value];

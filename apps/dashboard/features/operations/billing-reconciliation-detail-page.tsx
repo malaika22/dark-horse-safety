@@ -19,6 +19,16 @@ import {
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
+import { useSession } from "@/features/app-shell/session-context";
+
+/** Badge colours by reconciliation status (red only for under / over billed). */
+function statusBadge(status?: string | null) {
+  const s = (status ?? "").toUpperCase();
+  if (s.includes("MATCHED") || s === "BILLED") return "bg-[#1C3A2A] text-[#5ECF8E]";
+  if (s.includes("UNDER") || s.includes("OVER")) return "bg-[#3A1C1C] text-[#E86A6A]";
+  if (s.includes("MISSING") || s.includes("NOT BILL")) return "bg-[#3A2818] text-[#E8A05C]";
+  return "bg-[#27272A] text-[#A1A1AA]";
+}
 
 function Card({
   title,
@@ -83,9 +93,12 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
   const [nsRef, setNsRef] = React.useState("");
   const [note, setNote] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const { user } = useSession();
+  // Mark reviewed / updated in NetSuite: admins and supervisors (the API refuses others).
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
 
   useSetHeaderBreadcrumb(
-    detail?.headerBreadcrumb ?? "Reconciliation / Detail",
+    detail?.headerBreadcrumb ?? "Billing Reconciliation / Detail",
   );
 
   const reload = React.useCallback(async () => {
@@ -94,7 +107,7 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
     try {
       const res = await operationsApi.getBillingDetail(id);
       setDetail(res.data);
-      setNsRef(res.data.netsuiteCorrection.reference ?? "NS-CORR-");
+      setNsRef(res.data.netsuiteCorrection.reference ?? "");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load");
       setDetail(null);
@@ -108,57 +121,37 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
     void reload();
   }, [reload]);
 
+  async function save(body: { markNetsuiteUpdated?: boolean }, done: string) {
+    if (!detail) return;
+    setBusy(true);
+    try {
+      const res = await operationsApi.markBillingReviewed(detail.id, {
+        ...body,
+        netsuiteRef: nsRef.trim() || undefined,
+        note: note.trim() || undefined,
+      });
+      setDetail(res.data);
+      setNsRef(res.data.netsuiteCorrection.reference ?? "");
+      setNote("");
+      toastSuccess(done);
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   useSetHeaderActions(
     detail ? (
-      <div className="flex flex-wrap gap-2">
-        <DashboardToolbarButton
-          disabled={busy}
-          onClick={() => {
-            void (async () => {
-              setBusy(true);
-              try {
-                await operationsApi.markBillingReviewed(detail.id, {
-                  note: note || undefined,
-                });
-                toastSuccess("Marked reviewed");
-                await reload();
-              } catch (err) {
-                toastApiError(err);
-              } finally {
-                setBusy(false);
-              }
-            })();
-          }}
-        >
-          Mark Reviewed
-        </DashboardToolbarButton>
-        <DashboardToolbarButton
-          variant="primary"
-          disabled={busy}
-          onClick={() => {
-            void (async () => {
-              setBusy(true);
-              try {
-                await operationsApi.markBillingReviewed(detail.id, {
-                  netsuiteRef: nsRef,
-                  markNetsuiteUpdated: true,
-                  note: note || undefined,
-                });
-                toastSuccess("Marked updated in NetSuite");
-                await reload();
-              } catch (err) {
-                toastApiError(err);
-              } finally {
-                setBusy(false);
-              }
-            })();
-          }}
-        >
-          Mark Updated In NetSuite
-        </DashboardToolbarButton>
-      </div>
+      <DashboardToolbarButton
+        disabled={busy || !canManage}
+        title={canManage ? undefined : "Only admins and supervisors can mark a ticket reviewed"}
+        onClick={() => void save({}, "Marked reviewed")}
+      >
+        {detail.reviewed ? "Mark Reviewed Again" : "Mark Reviewed"}
+      </DashboardToolbarButton>
     ) : null,
-    [detail, busy, nsRef, note, reload],
+    [detail, busy, nsRef, note, canManage],
   );
 
   function goException(dir: -1 | 1) {
@@ -186,9 +179,17 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
                 <h1 className="font-sans text-[22px] font-[590] uppercase text-[#E4E4E7]">
                   {detail.title}
                 </h1>
-                <span className="rounded-md bg-[#3A1C1C] px-2.5 py-1 font-sans text-[12px] uppercase text-[#E86A6A]">
+                <span className={cn("rounded-md px-2.5 py-1 font-sans text-[12px] uppercase", statusBadge(detail.statusLabel))}>
                   {detail.statusLabel}
                 </span>
+                {detail.reviewed ? (
+                  <span
+                    title={detail.reviewedLabel ?? undefined}
+                    className="rounded-md bg-[#1C3A2A] px-2.5 py-1 font-sans text-[12px] uppercase text-[#5ECF8E]"
+                  >
+                    {detail.reviewedLabel ?? "Reviewed"}
+                  </span>
+                ) : null}
               </div>
               <p className="mt-2 font-sans text-[13px] uppercase text-[#71717B]">
                 {detail.subtitle}
@@ -204,9 +205,14 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
               >
                 ← Billing Reconciliation
               </Link>
-              <span className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
-                {detail.workOrder.code} ⌄
-              </span>
+              {detail.workOrder.id ? (
+                <Link
+                  href={`/operations/work-orders/${detail.workOrder.id}`}
+                  className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#18181B]"
+                >
+                  WO {detail.workOrder.code}
+                </Link>
+              ) : null}
             </div>
             <div className="flex items-center gap-2 font-sans text-[12px] uppercase text-[#71717B]">
               <button type="button" onClick={() => goException(-1)}>
@@ -252,12 +258,13 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
               </p>
               <div className="mt-4 space-y-2.5 border-t-[0.5px] border-[#27272A] pt-4">
                 <Field label="ST #" value={detail.salesTicket.code} />
+                <Field label="Client ST #" value={detail.stNumbers ?? "—"} />
                 <Field label="Source" value={detail.salesTicket.source} />
                 <Field label="PO #" value={detail.salesTicket.poNumber} />
                 <Field
                   label="Status"
                   value={
-                    <span className="rounded bg-[#3A1C1C] px-2 py-0.5 text-[#E86A6A]">
+                    <span className={cn("rounded px-2 py-0.5", statusBadge(detail.salesTicket.status))}>
                       {detail.salesTicket.status}
                     </span>
                   }
@@ -276,7 +283,7 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
                 <Field
                   label="Status"
                   value={
-                    <span className="rounded bg-[#3A1C1C] px-2 py-0.5 text-[#E86A6A]">
+                    <span className="rounded bg-[#27272A] px-2 py-0.5 text-[#A1A1AA]">
                       {detail.netsuiteCorrection.status}
                     </span>
                   }
@@ -296,32 +303,19 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
                     NetSuite Reference
                   </span>
                   <input
-                    className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
+                    className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#71717B] disabled:opacity-60"
+                    placeholder="Reference of the change made in NetSuite"
                     value={nsRef}
+                    disabled={!canManage}
                     onChange={(e) => setNsRef(e.target.value)}
                   />
                 </label>
                 <button
                   type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    void (async () => {
-                      setBusy(true);
-                      try {
-                        await operationsApi.markBillingReviewed(detail.id, {
-                          netsuiteRef: nsRef,
-                          markNetsuiteUpdated: true,
-                        });
-                        toastSuccess("Marked updated in NetSuite");
-                        await reload();
-                      } catch (err) {
-                        toastApiError(err);
-                      } finally {
-                        setBusy(false);
-                      }
-                    })();
-                  }}
-                  className="w-full rounded-lg border-[0.5px] border-[#27272A] px-3 py-2.5 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#18181B]"
+                  disabled={busy || !canManage}
+                  title={canManage ? "Records that the correction was made in NetSuite; nothing is sent to NetSuite" : "Only admins and supervisors can do this"}
+                  onClick={() => void save({ markNetsuiteUpdated: true }, "Recorded as updated in NetSuite")}
+                  className="w-full rounded-lg border-[0.5px] border-[#27272A] px-3 py-2.5 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#18181B] disabled:opacity-50"
                 >
                   Mark Updated In NetSuite
                 </button>
@@ -334,7 +328,7 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
               <Card
                 title="Site Safety Comparison"
                 right={
-                  <span className="font-sans text-[12px] uppercase text-[#E86A6A]">
+                  <span className={cn("font-sans text-[12px] uppercase", detail.comparison.varianceHours ? "text-[#E86A6A]" : "text-[#71717B]")}>
                     {detail.comparison.deltaLabel}
                   </span>
                 }
@@ -376,8 +370,13 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
                 </div>
 
                 <p className="mt-5 mb-2 font-sans text-[12px] uppercase text-[#71717B]">
-                  Selected Linked Technician Time
+                  Time Linked To This Ticket
                 </p>
+                {detail.techTimeNote ? (
+                  <p className="mb-2 font-sans text-[12px] uppercase leading-relaxed text-[#A1A1AA]">
+                    {detail.techTimeNote}
+                  </p>
+                ) : null}
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[520px] text-left">
                     <thead>
@@ -404,7 +403,7 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
                             {t.billable ??
                               (t.hours != null ? `${t.hours}H` : "—")}
                           </td>
-                          <td className="py-2">{t.category ?? "REGULAR"}</td>
+                          <td className="py-2">{t.category ?? "—"}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -455,20 +454,27 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
                     </p>
                   </div>
                 ))}
+                {detail.adminNotes.length === 0 ? (
+                  <p className="mb-3 font-sans text-[12px] uppercase text-[#71717B]">No notes yet</p>
+                ) : null}
                 <label className="mt-2 block space-y-1">
                   <span className="font-sans text-[12px] uppercase text-[#71717B]">
-                    Add Note
+                    Add Note (saved with Mark Reviewed)
                   </span>
                   <input
-                    className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#71717B]"
+                    className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#71717B] disabled:opacity-60"
                     placeholder="Add a new note"
                     value={note}
+                    disabled={!canManage}
                     onChange={(e) => setNote(e.target.value)}
                   />
                 </label>
               </Card>
 
               <Card title="Audit History">
+                {detail.auditHistory.length === 0 ? (
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">No reviews recorded yet</p>
+                ) : null}
                 <ul className="space-y-3">
                   {detail.auditHistory.map((a, i) => (
                     <li key={i}>

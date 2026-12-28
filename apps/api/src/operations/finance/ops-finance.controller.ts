@@ -5,15 +5,24 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import {
   CreatePurchaseOrderDto,
+  BillingListQueryDto,
   MarkBillingReviewedDto,
+  NetsuiteListQueryDto,
+  PurchaseOrderListQueryDto,
 } from './dto/ops-finance.dto';
 import { OpsFinanceService } from './ops-finance.service';
+import { ManagerGuard } from '../../auth/guards/admin.guard';
+import {
+  CurrentUser,
+  type AuthUser,
+} from '../../common/decorators/current-user.decorator';
 
 @ApiTags('operations-finance')
 @ApiBearerAuth()
@@ -23,9 +32,9 @@ export class OpsFinanceController {
   constructor(private readonly service: OpsFinanceService) {}
 
   @Get('billing')
-  @ApiOperation({ summary: 'Billing reconciliation variances' })
-  billing() {
-    return this.service.billingOverview();
+  @ApiOperation({ summary: 'Billing reconciliation (one pay cycle, ?cycleId=all for every ticket; paged)' })
+  billing(@Query() query: BillingListQueryDto) {
+    return this.service.billingOverview(query);
   }
 
   @Get('billing/:id')
@@ -35,12 +44,14 @@ export class OpsFinanceController {
   }
 
   @Patch('billing/:id')
-  @ApiOperation({ summary: 'Mark reviewed / update NetSuite correction' })
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: 'Mark reviewed / update NetSuite correction (admins and supervisors)' })
   markBilling(
     @Param('id') id: string,
     @Body() dto: MarkBillingReviewedDto,
+    @CurrentUser() user: AuthUser,
   ) {
-    return this.service.markBillingReviewed(id, dto);
+    return this.service.markBillingReviewed(id, dto, user);
   }
 
   @Get('purchase-orders/options')
@@ -49,26 +60,42 @@ export class OpsFinanceController {
     return this.service.purchaseOrderFormOptions();
   }
 
+  @Get('purchase-orders/work-orders')
+  @ApiOperation({ summary: 'Add PO form: work order search' })
+  poWorkOrders(@Query('q') q?: string) {
+    return this.service.purchaseOrderWorkOrders(q);
+  }
+
   @Get('purchase-orders')
-  @ApiOperation({ summary: 'Purchase orders list' })
-  purchaseOrders() {
-    return this.service.purchaseOrdersOverview();
+  @ApiOperation({
+    summary: 'Purchase orders list (paged; ?workOrderId= for one work order)',
+  })
+  purchaseOrders(@Query() query: PurchaseOrderListQueryDto) {
+    return this.service.purchaseOrdersOverview(query);
+  }
+
+  @Get('purchase-orders/:key')
+  @ApiOperation({ summary: 'Purchase order detail (PO number)' })
+  purchaseOrder(@Param('key') key: string) {
+    return this.service.purchaseOrderDetail(key);
   }
 
   @Post('purchase-orders')
-  @ApiOperation({ summary: 'Create purchase order' })
-  createPo(@Body() dto: CreatePurchaseOrderDto) {
-    return this.service.createPurchaseOrder(dto);
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: 'Create purchase order (admins and supervisors)' })
+  createPo(@Body() dto: CreatePurchaseOrderDto, @CurrentUser() user: AuthUser) {
+    return this.service.createPurchaseOrder(dto, user);
   }
 
   @Get('netsuite')
-  @ApiOperation({ summary: 'NetSuite handoff export preview' })
-  netsuite() {
-    return this.service.netsuiteOverview();
+  @ApiOperation({ summary: 'NetSuite handoff queue (paged)' })
+  netsuite(@Query() query: NetsuiteListQueryDto) {
+    return this.service.netsuiteOverview(query);
   }
 
   @Post('netsuite/export-ready')
-  @ApiOperation({ summary: 'Export all ready tickets to NetSuite' })
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: 'Export all ready tickets to NetSuite (409: NetSuite is not connected)' })
   exportReady() {
     return this.service.exportAllReady();
   }
@@ -80,19 +107,22 @@ export class OpsFinanceController {
   }
 
   @Post('netsuite/:id/follow-up')
-  @ApiOperation({ summary: 'Mark NetSuite error for follow-up' })
-  followUp(@Param('id') id: string) {
-    return this.service.markNetsuiteFollowUp(id);
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: 'Mark a recorded NetSuite error for follow-up' })
+  followUp(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.service.markNetsuiteFollowUp(id, user);
   }
 
   @Post('netsuite/:id/retry')
-  @ApiOperation({ summary: 'Retry NetSuite send' })
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: 'Retry a failed NetSuite send (409: NetSuite is not connected)' })
   retry(@Param('id') id: string) {
     return this.service.retryNetsuiteSend(id);
   }
 
   @Post('netsuite/:id/send')
-  @ApiOperation({ summary: 'Mark sales ticket sent to NetSuite' })
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: 'Send one ready ticket to NetSuite (409: not ready, or NetSuite is not connected)' })
   send(@Param('id') id: string) {
     return this.service.markNetsuiteSent(id);
   }

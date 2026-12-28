@@ -28,7 +28,11 @@ import {
   OpsLoadingListState,
   OpsNoOpenRequestsState,
 } from "@/features/operations/operations-states";
-import { useUrlSearch } from "@/lib/use-url-search";
+import {
+  useRememberListUrl,
+  useUrlParams,
+  useUrlSearch,
+} from "@/lib/use-url-search";
 
 function statusTone(status: string) {
   const s = status.toUpperCase();
@@ -69,6 +73,8 @@ const SORT_KEYS: Record<string, (r: AdditionalFormItem) => string | number> = {
   status: (r) => r.statusLabel,
 };
 
+const LIST_DEFAULTS = { status: "", sort: "urgency", dir: "desc" };
+
 const EMPTY_KPI: AdditionalFormKpi = {
   pending: 0,
   pendingMeta: "",
@@ -90,11 +96,13 @@ export function AdditionalFormRequestsPage() {
   const [kpi, setKpi] = React.useState<AdditionalFormKpi>(EMPTY_KPI);
   const [alert, setAlert] = React.useState<string | null>(null);
   const [q, setQ] = useUrlSearch();
-  const [status, setStatus] = React.useState("");
+  const [params, setParams] = useUrlParams(LIST_DEFAULTS);
+  const status = params.status;
+  const sortField = params.sort;
+  const sortDir = params.dir as DashboardSortDirection;
   const [filterOpen, setFilterOpen] = React.useState(false);
   const filterRef = React.useRef<HTMLButtonElement>(null);
-  const [sortField, setSortField] = React.useState("urgency");
-  const [sortDir, setSortDir] = React.useState<DashboardSortDirection>("desc");
+  useRememberListUrl();
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -118,6 +126,7 @@ export function AdditionalFormRequestsPage() {
 
   useSetHeaderActions(
     <DashboardToolbarButton
+      disabled={items.length === 0}
       onClick={() => {
         const blob = new Blob([JSON.stringify(items, null, 2)], {
           type: "application/json",
@@ -180,11 +189,20 @@ export function AdditionalFormRequestsPage() {
       {
         id: "wo",
         header: "Work Order",
-        cell: (row) => (
-          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
-            {row.workOrderCode ?? "—"}
-          </span>
-        ),
+        cell: (row) =>
+          row.workOrderId && row.workOrderCode ? (
+            <Link
+              href={`/operations/work-orders/${row.workOrderId}`}
+              className="font-sans text-[13px] uppercase text-[#A1A1AA] underline"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {row.workOrderCode}
+            </Link>
+          ) : (
+            <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
+              {row.workOrderCode ?? "—"}
+            </span>
+          ),
       },
       {
         id: "cust",
@@ -235,7 +253,7 @@ export function AdditionalFormRequestsPage() {
               urgencyTone(row.urgency),
             )}
           >
-            {row.urgency}
+            {row.workStopped ? `${row.urgency} - WORK STOPPED` : row.urgency}
           </span>
         ),
       },
@@ -267,7 +285,7 @@ export function AdditionalFormRequestsPage() {
         header: "Review",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
-            {row.reviewer}
+            {row.reviewer === "UNASSIGNED" ? "—" : row.reviewer}
           </span>
         ),
       },
@@ -281,7 +299,10 @@ export function AdditionalFormRequestsPage() {
   if (items.length === 0) {
     return (
       <div className="bg-[#09090B] p-5">
-        <OpsNoOpenRequestsState />
+        <OpsNoOpenRequestsState
+          title="No Additional Form Requests Yet"
+          description="Technicians send them from the mobile app when the job scope changes."
+        />
       </div>
     );
   }
@@ -313,12 +334,6 @@ export function AdditionalFormRequestsPage() {
             value={String(kpi.needsInfo)}
             meta={kpi.needsInfoMeta}
             icon="edit"
-          />
-          <DashboardStatCell
-            title="Form Added"
-            value={String(kpi.formAdded)}
-            meta={kpi.formAddedMeta}
-            icon="folder"
           />
         </DashboardStatRow>
       </DashboardStatGrid>
@@ -353,15 +368,15 @@ export function AdditionalFormRequestsPage() {
           items={["", ...statuses].map((s) => ({
             id: s || "all",
             label: s || "All statuses",
-            onSelect: () => setStatus(s),
+            onSelect: () => setParams({ status: s }),
           }))}
         />
         <DashboardSortMenu
           options={SORT_OPTIONS}
           field={sortField}
           direction={sortDir}
-          onFieldChange={setSortField}
-          onDirectionChange={setSortDir}
+          onFieldChange={(sort) => setParams({ sort })}
+          onDirectionChange={(dir) => setParams({ dir })}
           showDirectionInTrigger={false}
         />
       </div>
@@ -370,6 +385,7 @@ export function AdditionalFormRequestsPage() {
         columns={columns}
         rows={filtered}
         getRowId={(r) => r.id}
+        emptyMessage="No requests match this search or filter"
         rowHref={(row) => `/operations/additional-form-requests/${row.id}`}
         onRowClick={(row) => {
           router.push(`/operations/additional-form-requests/${row.id}`);
