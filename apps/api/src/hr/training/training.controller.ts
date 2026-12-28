@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
+import { ManagerGuard } from '../../auth/guards/admin.guard';
 import {
   AssignTrainingDto,
   CreateCertificateDto,
@@ -13,6 +14,7 @@ import { TrainingService } from './training.service';
 @ApiTags('hr-training')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
+// Writes: admins and supervisors (who else may add training data is a client question); reads stay open.
 @Controller('hr/training')
 export class TrainingController {
   constructor(private readonly service: TrainingService) {}
@@ -43,18 +45,21 @@ export class TrainingController {
 
   @Post('records')
   @ApiOperation({ summary: 'Create training record' })
+  @UseGuards(ManagerGuard)
   createRecord(@Body() dto: CreateTrainingRecordDto) {
     return this.service.createRecord(dto);
   }
 
   @Post('assign')
   @ApiOperation({ summary: 'Assign training to technicians' })
+  @UseGuards(ManagerGuard)
   assign(@Body() dto: AssignTrainingDto) {
     return this.service.assign(dto);
   }
 
   @Post('certificates')
   @ApiOperation({ summary: 'Create certificate record' })
+  @UseGuards(ManagerGuard)
   createCertificate(@Body() dto: CreateCertificateDto) {
     return this.service.createCertificate(dto);
   }
@@ -67,6 +72,7 @@ export class TrainingController {
 
   @Post('sse')
   @ApiOperation({ summary: 'Create SSE mentor-mentee pairing' })
+  @UseGuards(ManagerGuard)
   createSse(@Body() dto: CreateSsePairingDto) {
     return this.service.createSsePairing(dto);
   }

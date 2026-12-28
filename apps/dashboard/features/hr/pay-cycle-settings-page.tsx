@@ -14,6 +14,7 @@ import {
 } from "@/lib/hr-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { useRouter } from "next/navigation";
+import { useUrlParams } from "@/lib/use-url-search";
 import { ApiError } from "@dark-horse-safety/api-client";
 import {
   useSetHeaderActions,
@@ -128,8 +129,10 @@ function StatusPill({ status }: { status: string }) {
       ? "bg-[#C9A227] text-[#111111]"
       : s === "UPCOMING"
         ? "bg-[#203B2C] text-[#ACEBCE]"
-        : s === "CLOSED"
+        : s === "LOCKED"
           ? "bg-[#3B2A55] text-[#D4C4F0]"
+          : s.startsWith("ENDED")
+            ? "bg-[#3A2A12] text-[#F5C26B]"
           : "bg-[#18181B] text-[#71717B]";
   return (
     <span
@@ -162,6 +165,7 @@ function FieldInput({
         {label}
       </span>
       <input
+        aria-label={label}
         value={value}
         placeholder={placeholder}
         onChange={(e) => onChange?.(e.target.value)}
@@ -254,14 +258,17 @@ function parseNum(raw: string): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
+// No year in the URL: the API answers with the year of the current cycle (yard time).
+const URL_DEFAULTS = { year: "" };
+
 export function PayCycleSettingsPage() {
   const router = useRouter();
   const { askConfirm, askPrompt, dialogs } = useCrmDialogs();
   const [loading, setLoading] = React.useState(true);
   const [adminOnly, setAdminOnly] = React.useState(false);
   const [data, setData] = React.useState<HrPayCycleOverview | null>(null);
-  // No year asked for: the API answers with the year of the current cycle (yard time).
-  const [pickedYear, setPickedYear] = React.useState<number | undefined>(undefined);
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
+  const pickedYear = Number(url.year) || undefined;
   const [reveal, setReveal] = React.useState(false);
   const [holidayAdd, setHolidayAdd] = React.useState(false);
   const [reloadKey, setReloadKey] = React.useState(0);
@@ -383,15 +390,15 @@ export function PayCycleSettingsPage() {
 
   async function closeCycle(row: HrPayCycleRow) {
     const ok = await askConfirm({
-      title: `Close ${row.cycleLabel}?`,
-      description: `${row.dateRange}. Time entries in a closed cycle can no longer be edited until it is reopened.`,
-      confirmLabel: "Close Cycle",
+      title: `Lock ${row.cycleLabel}?`,
+      description: `${row.dateRange}. Approved and pending time entries in the cycle are locked; after that they change only through an unlock request.`,
+      confirmLabel: "Lock Cycle",
       destructive: true,
     });
     if (!ok) return;
     try {
       await hrApi.closePayCycle(row.id);
-      toastSuccess(`Closed ${row.cycleLabel}`);
+      toastSuccess(`Locked ${row.cycleLabel}`);
       setReloadKey((k) => k + 1);
     } catch (err) {
       toastApiError(err);
@@ -499,7 +506,7 @@ export function PayCycleSettingsPage() {
             <select
               id="pay-cycle-year"
               value={data.year}
-              onChange={(e) => setPickedYear(Number(e.target.value))}
+              onChange={(e) => setUrl({ year: e.target.value })}
               className="h-8 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
             >
               {(data.years.includes(data.year) ? data.years : [data.year, ...data.years]).map((y) => (
@@ -516,7 +523,7 @@ export function PayCycleSettingsPage() {
 
         <SectionCard
           title="Pay Cycles"
-          meta={`${data.year} — ${data.cycleCount} Cycles`}
+          meta={`${data.year} — ${data.cycleCount} Cycle${data.cycleCount === 1 ? "" : "s"}`}
         >
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] border-collapse">
@@ -578,20 +585,21 @@ export function PayCycleSettingsPage() {
                         {row.amountLabel ?? money(row.amount)}
                       </td>
                       <td className="px-2 py-3">
-                        {row.status === "OPEN" ? (
-                          <DashboardToolbarButton
-                            variant="primary"
-                            onClick={() => void closeCycle(row)}
-                          >
-                            Close Cycle
-                          </DashboardToolbarButton>
-                        ) : (
+                        <div className="flex items-center gap-2">
+                          {row.canLock ? (
+                            <DashboardToolbarButton
+                              variant="primary"
+                              onClick={() => void closeCycle(row)}
+                            >
+                              Lock Cycle
+                            </DashboardToolbarButton>
+                          ) : null}
                           <DashboardToolbarButton
                             onClick={() => router.push(`/hr/payroll-review?cycle=${row.id}`)}
                           >
                             View
                           </DashboardToolbarButton>
-                        )}
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -752,7 +760,7 @@ export function PayCycleSettingsPage() {
                   />
                 </div>
                 <div className="mt-4 flex items-center justify-between gap-3">
-                  {current.status === "CLOSED" ? (
+                  {current.locked ? (
                     <DashboardToolbarButton
                       onClick={() => void reopenCycle(current.id)}
                     >
@@ -767,8 +775,9 @@ export function PayCycleSettingsPage() {
                           dateRange: current.dateRange,
                         } as HrPayCycleRow)
                       }
+                      disabled={!current.canLock}
                     >
-                      Close Cycle
+                      Lock Cycle
                     </DashboardToolbarButton>
                   )}
                 </div>

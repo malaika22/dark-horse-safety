@@ -61,9 +61,16 @@ export function HrCockpitPage() {
         </span>
       ) : null}
       <div className="order-2 flex flex-wrap gap-2">
-      {payAccess ? <DashboardToolbarButton onClick={() => router.push("/hr/payroll-review")}>Open payroll review</DashboardToolbarButton> : null}
-      <DashboardToolbarButton variant="primary" onClick={() => router.push("/hr/time-entries")}>
-        Clear exceptions
+      {/* Short labels on a phone, as the main dashboard's header does, so the buttons fit beside the bell. */}
+      {payAccess ? (
+        <DashboardToolbarButton className="!px-2.5 sm:!px-3" onClick={() => router.push("/hr/payroll-review")}>
+          <span className="hidden sm:inline">Open payroll review</span>
+          <span className="sm:hidden">Payroll</span>
+        </DashboardToolbarButton>
+      ) : null}
+      <DashboardToolbarButton variant="primary" className="!px-2.5 sm:!px-3" onClick={() => router.push("/hr/time-entries?status=PENDING")}>
+        <span className="hidden sm:inline">Clear exceptions</span>
+        <span className="sm:hidden">Exceptions</span>
       </DashboardToolbarButton>
       </div>
     </>,
@@ -117,7 +124,7 @@ export function HrCockpitPage() {
         <SectionHead title={cycleTitle} href={payAccess ? "/hr/payroll-review" : undefined} action="Open payroll review" />
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard title="Technicians" icon={UserGroupIcon} value={k.technicians} meta={`${k.blockedAtGate} blocked at the gate · ${k.leaving} leaving`} />
-          <StatCard title="Compliance docs" icon={FileValidationIcon} value={`${k.docsPct}%`} tone={GREEN} meta={`${k.docsSubmitted} of ${k.docsRequired} ${k.docsUnit}`} />
+          <StatCard title="Compliance docs" icon={FileValidationIcon} value={k.docsPct == null ? "—" : `${k.docsPct}%`} tone={k.docsPct == null ? undefined : GREEN} meta={`${k.docsSubmitted} of ${k.docsRequired} ${k.docsUnit}`} />
           <StatCard title="Awaiting your decision" icon={LockIcon} value={k.decisions} tone={AMBER} meta={`Across ${plural(k.queues, "queue", "queues")}`} />
           <StatCard
             title="Payroll locks in"
@@ -156,7 +163,7 @@ export function HrCockpitPage() {
             <SectionHead title="Awaiting your decision" href="/hr/time-edit-requests" action="Open inbox" />
             <div className="grid gap-5 sm:grid-cols-2">
               <StatCard title="Time edits" icon={Time04Icon} value={dd.timeEdits.count} tone={AMBER} meta={`${dd.timeEdits.clarify} need clarification`} href="/hr/time-edit-requests" />
-              <StatCard title="Time off" icon={Calendar03Icon} value={dd.timeOff.count} tone={AMBER} meta={`${plural(dd.timeOff.needsCoverage, "needs", "need")} coverage`} href="/hr/time-off" />
+              <StatCard title="Time off" icon={Calendar03Icon} value={dd.timeOff.count} tone={AMBER} meta={`${plural(dd.timeOff.needsCoverage, "needs", "need")} coverage`} href="/hr/time-off?status=PENDING" />
               <StatCard title="GPS flags" icon={Location01Icon} value={dd.gpsFlags.count} tone={dd.gpsFlags.count ? RED : undefined} meta={`${dd.gpsFlags.explained} explained · ${dd.gpsFlags.awaiting} awaiting tech`} href="/hr/gps-flag-review" />
               <StatCard title="Onboarding" icon={UserAdd01Icon} value={dd.onboarding.count} meta="Hired in the last 30 days" href="/hr/employees" />
             </div>
@@ -245,7 +252,9 @@ export function HrCockpitPage() {
             <DashboardPanel className="p-4">
               <Bar label="Billing · 25%" pct={d.bonus.billingPct} color={GREEN} />
               <Bar label="Doc submittal · 25%" pct={d.bonus.docPct} color={AMBER} />
-              <Row label="BBS cards this quarter" value={`${d.bonus.bbsCards ?? 0}${d.bonus.bbsLatest ? ` · latest ${d.bonus.bbsLatest}` : ""}`} />
+              {/* Count and latest day on their own rows: one long value cut the label off on a phone. */}
+              <Row label="BBS cards this quarter" value={d.bonus.bbsCards ?? 0} />
+              {d.bonus.bbsLatest ? <Row label="Latest BBS card" value={d.bonus.bbsLatest} /> : null}
               <div className="flex items-center justify-between py-1.5">
                 <span className="font-sans text-[12px] uppercase text-[#71717B]">Driving · cleanliness</span>
                 <Pill tone="grey">Manual entry</Pill>
@@ -262,8 +271,11 @@ export function HrCockpitPage() {
               {d.certs.expiring.map((c) => (
                 <IconRow key={c.label + c.who} title={`${c.label} · ${c.who}`} sub={`Expires in ${c.days} days`} badge={`${c.days}D`} tone={c.days <= 14 ? "red" : "amber"} />
               ))}
+              {d.certs.expiring.length === 0 ? (
+                <IconRow title="Certs expiring" sub={d.certs.withExpiry ? "None in the next 60 days" : "No expiry dates on file"} tone="grey" />
+              ) : null}
               <IconRow title="Training assignments" sub={`${d.certs.assignmentsDue} due`} badge={String(d.certs.assignmentsDue)} tone="grey" />
-              <IconRow title="SSE evaluations" sub={`${d.certs.sseOpen} open`} badge={d.certs.sseOpen ? `${d.certs.sseOpen} open` : undefined} tone="amber" />
+              <IconRow title="SSE evaluations" sub={`${d.certs.sseOpen} open in the app · ${d.certs.sseForms} rating forms on file`} badge={d.certs.sseOpen ? `${d.certs.sseOpen} open` : undefined} tone="amber" />
             </DashboardPanel>
           </section>
         </div>

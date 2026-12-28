@@ -107,8 +107,11 @@ export class PayrollReviewController {
 
   @Post('approve')
   @ApiOperation({ summary: 'Approve payroll total for cycle' })
-  approve(@Query('cycleId') cycleId?: string) {
-    return this.service.approve(cycleId);
+  approve(
+    @CurrentUser() user: AuthUser,
+    @Query('cycleId') cycleId?: string,
+  ) {
+    return this.service.approve(cycleId, user);
   }
 
   @Post('lock')

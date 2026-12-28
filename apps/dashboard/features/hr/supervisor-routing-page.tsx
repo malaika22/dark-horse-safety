@@ -211,7 +211,7 @@ function RecordCard({ group }: { group: HrSupervisorRecordGroup }) {
         {group.code} · {group.roleTitle || "—"}
       </p>
       <p className="mt-3 font-sans text-[13px] uppercase text-[#E4E4E7]">
-        {group.memberCount} active staff report to them
+        {group.memberCount} current staff report to them
       </p>
     </Link>
   );
@@ -299,8 +299,12 @@ export function SupervisorRoutingPage() {
     setAddOpen(true);
     if (!supervisorOptions.length) {
       void hrApi
-        .employeeFilterOptions()
-        .then((res) => setSupervisorOptions(res.data.supervisors.filter((s) => s.value)))
+        .supervisorRouteOptions()
+        .then((res) =>
+          setSupervisorOptions(
+            res.data.map((e) => ({ value: e.id, label: `${e.name} (${e.code})${e.roleTitle ? ` · ${e.roleTitle}` : ""}` })),
+          ),
+        )
         .catch(toastApiError);
     }
   }, [tier, supervisorOptions.length]);

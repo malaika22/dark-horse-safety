@@ -28,6 +28,7 @@ import {
 } from "@/features/app-shell/header-actions-context";
 import { CrmDetailStateGate } from "@/features/crm/crm-states";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
+import { useSession } from "@/features/app-shell/session-context";
 import {
   OffboardingChecklistModal,
   TerminationConfirmModal,
@@ -391,6 +392,9 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { askPrompt, dialogs } = useCrmDialogs();
+  const { user } = useSession();
+  // Employee writes (edit, notes, offboarding, password reset) are admins and supervisors only; the API refuses others.
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [detail, setDetail] = React.useState<HrEmployeeDetail | null>(null);
@@ -505,6 +509,8 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
         className="flex flex-wrap items-center justify-end gap-2"
         data-print-hide
       >
+        {canManage ? (
+        <>
         <DashboardToolbarButton
           onClick={() => {
             void (async () => {
@@ -533,12 +539,14 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
         >
           Edit Employee
         </DashboardToolbarButton>
+        </>
+        ) : null}
         <DashboardToolbarButton onClick={printProfile}>
           Print Profile
         </DashboardToolbarButton>
       </div>
     ) : null,
-    [detail?.id, employeeId, printProfile, askPrompt],
+    [detail?.id, employeeId, printProfile, askPrompt, canManage],
   );
 
   const d = detail;
@@ -550,8 +558,10 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
     paid ? ` · ${h}H paid ${paid.from?.slice(0, 4) ?? ""}–${paid.to?.slice(0, 4) ?? ""}` : "";
   const totals = d?.totals;
   // "50 Requests · Latest 10" when the list holds only the newest rows.
+  // "1 Item", "2 Items", "1 Entry".
+  const nounFor = (n: number, noun: string) => (n === 1 ? noun.replace(/ies$/, "y").replace(/s$/, "") : noun);
   const countMeta = (total: number | undefined, shown: number, noun: string) =>
-    `${total ?? shown} ${noun}${(total ?? shown) > shown ? ` · Latest ${shown}` : ""}`;
+    `${total ?? shown} ${nounFor(total ?? shown, noun)}${(total ?? shown) > shown ? ` · Latest ${shown}` : ""}`;
   const cycleTotals = d?.cycleTotals ?? EMPTY_CYCLE;
   const timeEntries = d?.timeEntries ?? [];
   const trainingCerts = d?.trainingCerts ?? [];
@@ -617,7 +627,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                     align="right"
                     className="min-w-[180px]"
                     items={[
-                      {
+                      ...(canManage ? [{
                         id: "edit",
                         label: "Edit Employee",
                         onSelect: () =>
@@ -647,19 +657,19 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                             }
                           })();
                         },
-                      },
+                      }] : []),
                       {
                         id: "print",
                         label: "Print Profile",
                         onSelect: () => printProfile(),
                       },
-                      {
+                      ...(canManage ? [{
                         id: "offboard",
                         label: d.offboardingStartedAt
                           ? "Open Offboarding"
                           : "Start Offboarding",
                         onSelect: () => setOffboardOpen(true),
-                      },
+                      }] : []),
                     ]}
                   />
                 </div>
@@ -974,7 +984,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                 <SectionPanel
                   icon={<LightningIcon />}
                   title="Equipment"
-                  meta={`${equipment.length} Items`}
+                  meta={`${equipment.length} ${nounFor(equipment.length, "Items")}`}
                 >
                   {equipment.length === 0 ? (
                     <EmptyBlock label="No equipment assigned." />
@@ -1047,6 +1057,8 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                 </div>
 
                 <div className="flex flex-wrap gap-2" data-print-hide>
+                  {canManage ? (
+                  <>
                   <DashboardToolbarButton
                     onClick={() => setOffboardOpen(true)}
                   >
@@ -1070,6 +1082,8 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                   >
                     Reset Password
                   </DashboardToolbarButton>
+                  </>
+                  ) : null}
                   <DashboardToolbarButton onClick={printProfile}>
                     Print Profile
                   </DashboardToolbarButton>

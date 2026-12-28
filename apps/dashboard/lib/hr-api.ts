@@ -518,7 +518,10 @@ export type HrPayCycleRow = {
   startDate: string;
   endDate: string;
   lockTime: string;
-  status: "CLOSED" | "OPEN" | "UPCOMING" | string;
+  /** OPEN, UPCOMING, ENDED – NOT LOCKED or LOCKED. */
+  status: string;
+  locked: boolean;
+  canLock: boolean;
   hours: number | null;
   /** Shown only after an admin reveals pay; null when masked or not known. */
   amount: number | null;
@@ -557,6 +560,8 @@ export type HrPayCycleOverview = {
     code: string;
     dateRange: string;
     status: string;
+    locked: boolean;
+    canLock: boolean;
     activeEmployees: number;
     daysRemaining: number;
     totalHours: number;
@@ -609,6 +614,8 @@ export type HrPayrollReviewRow = {
   vacationHours: number;
   otherHours: number;
   totalHours: number;
+  /** No time entry in the cycle: the hours are from the person's pay check. */
+  hoursFromChecks?: boolean;
   /** Null when masked or not known; `grossLabel` is what to show. */
   gross: number | null;
   grossLabel: string;
@@ -629,8 +636,11 @@ export type HrPayrollReviewKpi = {
   cycleCode: string;
   cycleLabel: string;
   dateRange: string;
+  /** OPEN, UPCOMING, ENDED – NOT LOCKED or LOCKED. */
   cycleStatus: string;
   locked: boolean;
+  /** Started and not locked yet. */
+  canLock: boolean;
   payrollApprovedAt: string | null;
   payrollApprovedLabel: string | null;
   payrollExportedLabel: string | null;
@@ -746,7 +756,7 @@ export type HrCockpit = {
   };
   kpis: {
     technicians: number; blockedAtGate: number; leaving: number;
-    docsPct: number; docsSubmitted: number; docsRequired: number; docsUnit: string;
+    docsPct: number | null; docsSubmitted: number; docsRequired: number; docsUnit: string;
     decisions: number; queues: number; blocking: number;
   };
   /** Null for anyone but an admin (company pay data). */
@@ -764,8 +774,8 @@ export type HrCockpit = {
     onboarding: { count: number };
   };
   /** billingPct null: no worked hours to divide by. deductionTotal null for non-admins. */
-  bonus: { quarter: number; billingPct: number | null; docPct: number; deductionCount: number; deductionTotal: number | null; bbsCards?: number; bbsLatest?: string | null };
-  certs: { expiring: Array<{ label: string; who: string; days: number }>; assignmentsDue: number; sseOpen: number };
+  bonus: { quarter: number; billingPct: number | null; docPct: number | null; deductionCount: number; deductionTotal: number | null; bbsCards?: number; bbsLatest?: string | null };
+  certs: { expiring: Array<{ label: string; who: string; days: number }>; withExpiry: number; assignmentsDue: number; sseOpen: number; sseForms: number };
   crew: Array<{ name: string; hours: number; docs: string; docsOk: boolean; bbs: number; certs: string; bonus: string }>;
   onCall: { weekends: Array<{ date: string; label: string; person: string | null }>; unassigned: string[]; weekendsLeft: number };
 };
@@ -777,6 +787,9 @@ export const hrApi = {
     api.get<ApiData<HrEmployeeKpi>>("/hr/employees/kpi"),
   listEmployees: (params?: HrListParams) =>
     api.get<ApiList<HrEmployee>>(`/hr/employees${q(params)}`),
+  /** CSV of every employee matching the list filters, built by the API. */
+  exportEmployees: (params?: HrListParams) =>
+    api.get<ApiData<{ csv: string; filename: string; count: number }>>(`/hr/employees/export${q(params)}`),
   employeeFilterOptions: () =>
     api.get<ApiData<HrEmployeeFilterOptions>>("/hr/employees/filter-options"),
   getEmployee: (id: string) =>
@@ -1203,8 +1216,8 @@ export const hrApi = {
         cycleCode: string;
         dateRange: string;
         cycleStatus: string;
-        /** The cycle's dates come from the client's rule, not their export (or the app made the cycle). */
-        derived: boolean;
+        /** "derived": dates worked out from the client's pay check dates; "generated": the app's biweekly calendar made the cycle. */
+        cycleSource: "derived" | "generated" | null;
         exportedLabel: string | null;
         payRevealed: boolean;
         ready: number;
@@ -1247,6 +1260,7 @@ export const hrApi = {
         cycleId: string;
         payCycle: string;
         employeeCount: string;
+        exportableCount: number;
         totalHours: string;
         grossTotal: string;
         fileFormat: string;
@@ -1316,6 +1330,11 @@ export const hrApi = {
         }>;
       }>
     >(`/hr/supervisor-routing${q(params)}`),
+  /** Current staff who can lead a route (as on the Employees page). */
+  supervisorRouteOptions: () =>
+    api.get<ApiData<Array<{ id: string; code: string; name: string; roleTitle: string | null }>>>(
+      "/hr/supervisor-routing/supervisor-options",
+    ),
   createSupervisorRoute: (body: {
     name: string;
     code?: string;

@@ -533,7 +533,8 @@ async function fillPeopleGaps(prisma, root, counts) {
           label,
           expiryAt: day(cert.expiration_date),
           verification: result.verification,
-          issuingBody: cert.instructor || cert.source_form || null,
+          // the roster / form that certifies it, as on the record; the instructor stays on the record
+          issuingBody: cert.source_form || null,
           fileName: fileName || null,
         });
       }

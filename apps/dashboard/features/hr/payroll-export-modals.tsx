@@ -113,6 +113,7 @@ export function ConfirmPayrollExportModal({
   busy,
   payCycle,
   employeeCount,
+  exportableCount,
   totalHours,
   grossTotal,
   fileFormat,
@@ -126,6 +127,8 @@ export function ConfirmPayrollExportModal({
   busy?: boolean;
   payCycle: string;
   employeeCount: string;
+  /** Rows the file would hold; Export Now is off at 0. */
+  exportableCount: number;
   totalHours: string;
   grossTotal: string;
   fileFormat: string;
@@ -151,7 +154,10 @@ export function ConfirmPayrollExportModal({
           >
             Review Exceptions
           </DashboardToolbarButton>
-          <PayrollPrimaryButton disabled={busy} onClick={onExportNow}>
+          <PayrollPrimaryButton
+            disabled={busy || exportableCount === 0}
+            onClick={onExportNow}
+          >
             Export Now
           </PayrollPrimaryButton>
         </div>
@@ -188,6 +194,7 @@ export function ExportCreatedModal({
   grossTotal,
   timestamp,
   warning,
+  cycleLocked,
   onClose,
   onViewHistory,
   onLockCycle,
@@ -201,6 +208,7 @@ export function ExportCreatedModal({
   grossTotal: string;
   timestamp: string;
   warning?: string | null;
+  cycleLocked?: boolean;
   onClose: () => void;
   onViewHistory: () => void;
   onLockCycle: () => void;
@@ -220,8 +228,8 @@ export function ExportCreatedModal({
             <DashboardToolbarButton onClick={onViewHistory} disabled={busy}>
               View Export History
             </DashboardToolbarButton>
-            <DashboardToolbarButton onClick={onLockCycle} disabled={busy}>
-              Lock Cycle
+            <DashboardToolbarButton onClick={onLockCycle} disabled={busy || cycleLocked}>
+              {cycleLocked ? "Cycle Locked" : "Lock Cycle"}
             </DashboardToolbarButton>
             <PayrollPrimaryButton disabled={busy} onClick={onDownload}>
               Download File

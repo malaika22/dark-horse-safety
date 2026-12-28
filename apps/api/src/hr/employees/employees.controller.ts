@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
-import { AdminGuard } from '../../auth/guards/admin.guard';
+import { AdminGuard, ManagerGuard } from '../../auth/guards/admin.guard';
 import { HidePayInterceptor } from './hide-pay.interceptor';
 import {
   AddNoteDto,
@@ -34,6 +34,7 @@ import {
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
 @UseInterceptors(HidePayInterceptor)
+// Writes are ManagerGuard (admins and supervisors); reads stay open to portal roles (client question).
 @Controller('hr/employees')
 export class EmployeesController {
   constructor(
@@ -59,6 +60,12 @@ export class EmployeesController {
     return this.service.list(query);
   }
 
+  @Get('export')
+  @ApiOperation({ summary: 'CSV of every employee matching the list filters' })
+  exportCsv(@Query() query: EmployeeQueryDto) {
+    return this.service.exportCsv(query);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Employee detail' })
   getOne(@Param('id') id: string) {
@@ -66,18 +73,21 @@ export class EmployeesController {
   }
 
   @Post()
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Create employee' })
   create(@Body() dto: CreateEmployeeDto, @CurrentUser() user: AuthUser) {
     return this.service.create(dto, user);
   }
 
   @Patch('bulk-assign')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Bulk assign supervisor / crew / training' })
   bulkAssign(@Body() dto: BulkAssignDto) {
     return this.service.bulkAssign(dto);
   }
 
   @Patch(':id')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Update employee' })
   update(
     @Param('id') id: string,
@@ -88,24 +98,28 @@ export class EmployeesController {
   }
 
   @Post(':id/notes')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Add employee note' })
   addNote(@Param('id') id: string, @Body() dto: AddNoteDto) {
     return this.service.addNote(id, dto);
   }
 
   @Post(':id/training')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Add training / cert record' })
   addTraining(@Param('id') id: string, @Body() dto: AddTrainingDto) {
     return this.service.addTraining(id, dto);
   }
 
   @Post(':id/reset-password')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Trigger password reset for linked user' })
   resetPassword(@Param('id') id: string) {
     return this.service.resetPassword(id);
   }
 
   @Post(':id/offboarding/start')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Start offboarding checklist' })
   startOffboarding(@Param('id') id: string, @Body() dto: StartOffboardingDto) {
     return this.service.startOffboarding(id, dto);
@@ -187,6 +201,7 @@ export class EmployeesController {
   }
 
   @Patch(':id/offboarding')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Update offboarding checklist' })
   updateOffboarding(
     @Param('id') id: string,
@@ -202,6 +217,7 @@ export class EmployeesController {
   }
 
   @Post(':id/terminate')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Complete employee termination' })
   terminate(@Param('id') id: string) {
     return this.service.terminate(id);

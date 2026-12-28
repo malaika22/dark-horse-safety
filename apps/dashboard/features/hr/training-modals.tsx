@@ -286,7 +286,7 @@ export function AssignTrainingModal({
             Cancel
           </button>
           <PayrollPrimaryButton onClick={submit} disabled={busy}>
-            Assign Training
+            {defaultReason === "BBS_RETRAIN" ? "Assign Retrain" : "Assign Training"}
           </PayrollPrimaryButton>
         </div>
       }

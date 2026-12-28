@@ -13,7 +13,7 @@ import {
   cn,
 } from "@dark-horse-safety/ui";
 import { hrApi, type HrEmployee, type HrSseDashboard } from "@/lib/hr-api";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { downloadCsv } from "@/features/fleet/fleet-ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
@@ -21,6 +21,7 @@ import {
   useSetHeaderActions,
   useSetHeaderBreadcrumb,
 } from "@/features/app-shell/header-actions-context";
+import { useSession } from "@/features/app-shell/session-context";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
 import { AssignTrainingModal, listAllEmployees } from "@/features/hr/training-modals";
 
@@ -126,18 +127,24 @@ type CardRow = {
 /** A widget card that shows 10 rows a page, filtered by the page's search. */
 function PagedCard({
   title,
+  urlKey,
   rows,
   search,
   top,
   footer,
 }: {
   title: string;
+  /** The card's page in the URL (?ratingsPage=2), so refresh and Back keep it. */
+  urlKey: string;
   rows: CardRow[];
   search: string;
   top?: React.ReactNode;
   footer?: React.ReactNode;
 }) {
-  const [page, setPage] = React.useState(0);
+  const defaults = React.useMemo(() => ({ [urlKey]: "1" }), [urlKey]);
+  const [url, setUrl] = useUrlParams(defaults);
+  const page = Math.max(0, (Number(url[urlKey]) || 1) - 1);
+  const setPage = (p: number) => setUrl({ [urlKey]: String(p + 1) });
   const needle = search.trim().toLowerCase();
   const shown = needle
     ? rows.filter((r) => [r.title, r.subtitle, r.detail].some((v) => v?.toLowerCase().includes(needle)))
@@ -211,6 +218,8 @@ function WidgetRow({ title, subtitle, detail, employeeId, right }: CardRow) {
 }
 
 export function SseProgrammePage() {
+  const { user } = useSession();
+  const canWrite = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const [dash, setDash] = React.useState<HrSseDashboard>(EMPTY);
   const [loading, setLoading] = React.useState(true);
   const [loaded, setLoaded] = React.useState(false);
@@ -282,21 +291,26 @@ export function SseProgrammePage() {
       >
         Export Compliance
       </DashboardToolbarButton>
-      <DashboardToolbarButton onClick={() => setBbsOpen(true)}>
-        BBS Retrain
-      </DashboardToolbarButton>
-      <DashboardToolbarButton onClick={() => setAssignOpen(true)}>
-        Assign
-      </DashboardToolbarButton>
-      <DashboardToolbarButton
-        variant="primary"
-        leftIcon={<BlocksIcon />}
-        onClick={openNew}
-      >
-        New Record
-      </DashboardToolbarButton>
+      {/* The API takes training writes from admins and supervisors only. */}
+      {canWrite ? (
+        <>
+          <DashboardToolbarButton onClick={() => setBbsOpen(true)}>
+            BBS Retrain
+          </DashboardToolbarButton>
+          <DashboardToolbarButton onClick={() => setAssignOpen(true)}>
+            Assign
+          </DashboardToolbarButton>
+          <DashboardToolbarButton
+            variant="primary"
+            leftIcon={<BlocksIcon />}
+            onClick={openNew}
+          >
+            New Record
+          </DashboardToolbarButton>
+        </>
+      ) : null}
     </div>,
-    [openNew, exportCompliance],
+    [openNew, exportCompliance, canWrite],
   );
 
   async function savePairing() {
@@ -367,19 +381,19 @@ export function SseProgrammePage() {
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-4">
-          <PagedCard title="SSE / Mentor Pairings" search={search} rows={widgets.pairings.map(plain)} />
-          <PagedCard title="Mentor Scorecard" search={search} rows={widgets.mentorScorecard.map(plain)} />
+          <PagedCard title="SSE / Mentor Pairings" urlKey="pairsPage" search={search} rows={widgets.pairings.map(plain)} />
+          <PagedCard title="Mentor Scorecard" urlKey="scorecardPage" search={search} rows={widgets.mentorScorecard.map(plain)} />
           <PagedCard
-            title="Supervisor Graduation Decision"
+            title="Supervisor Graduation Decision" urlKey="decisionsPage"
             search={search}
             rows={widgets.decisions.map((r) => ({ id: r.id, title: r.label, subtitle: r.detail }))}
           />
-          <PagedCard title="SSE Onboarding Forms" search={search} rows={widgets.onboarding.map(plain)} />
+          <PagedCard title="SSE Onboarding Forms" urlKey="onboardingPage" search={search} rows={widgets.onboarding.map(plain)} />
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
           <PagedCard
-            title="Mentor Ratings of SSEs"
+            title="Mentor Ratings of SSEs" urlKey="ratingsPage"
             search={search}
             rows={widgets.evaluationsDue.rows.map((r) => ({
               id: r.id,
@@ -409,11 +423,11 @@ export function SseProgrammePage() {
             }
           />
           <PagedCard
-            title="Graduation Status"
+            title="Graduation Status" urlKey="graduationPage"
             search={search}
             rows={widgets.graduation.map((r) => ({ id: r.id, title: r.name, subtitle: r.label, employeeId: r.employeeId }))}
           />
-          <PagedCard title="SSE Feedback About Mentor" search={search} rows={widgets.feedback.map(plain)} />
+          <PagedCard title="SSE Feedback About Mentor" urlKey="feedbackPage" search={search} rows={widgets.feedback.map(plain)} />
         </div>
       </div>
 

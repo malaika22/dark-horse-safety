@@ -341,7 +341,7 @@ export function CloseoutReviewPage() {
             title="Avg Distance"
             value={overview.kpis.avgDistance}
             meta={overview.kpis.avgMeta}
-            icon="time"
+            icon="gps"
           />
           <DashboardStatCell
             title="Oldest Flag"

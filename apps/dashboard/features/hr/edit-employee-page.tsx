@@ -451,6 +451,8 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
   const { user } = useSession();
   // The session role is lower case ("admin"). Restricted fields are admin-only (the API enforces it too).
   const isAdmin = user?.role?.toUpperCase() === "ADMIN";
+  // Editing and terminating are admins and supervisors only (the API refuses others).
+  const canManage = isAdmin || user?.role?.toUpperCase() === "SUPERVISOR";
   const [options, setOptions] =
     React.useState<HrEmployeeFilterOptions | null>(null);
   const [neighborIds, setNeighborIds] = React.useState<string[]>([]);
@@ -1017,7 +1019,7 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
             <div className="sticky bottom-0 z-10 -mx-3 flex flex-wrap items-center justify-end gap-2 border-t-[0.5px] border-[#27272A] bg-shell/95 px-3 py-3 backdrop-blur sm:-mx-5 sm:px-5">
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || !canManage}
                 onClick={() => setOffboardOpen(true)}
                 className="inline-flex h-9 items-center justify-center rounded-lg bg-[#DC2626] px-4 font-sans text-[12px] font-[590] uppercase text-white disabled:opacity-50"
               >
@@ -1031,7 +1033,8 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
               </DashboardToolbarButton>
               <DashboardToolbarButton
                 variant="primary"
-                disabled={busy}
+                disabled={busy || !canManage}
+                title={canManage ? undefined : "Only admins and supervisors can edit employees"}
                 onClick={() => void save()}
               >
                 Save

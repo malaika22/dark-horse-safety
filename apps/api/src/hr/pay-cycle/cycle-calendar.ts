@@ -1,4 +1,5 @@
-import { PayCycleStatus } from '@prisma/client';
+import { BadRequestException } from '@nestjs/common';
+import { PayCycleStatus, TimeEntryStatus } from '@prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
 
@@ -44,7 +45,12 @@ export function cyclesAfter(
   return out;
 }
 
-/** Locked (closed by HR or imported as closed), upcoming, or open; past-end cycles that nobody locked count as closed on screen. */
+/** One vocabulary for a cycle on every screen: LOCKED (by HR, or imported as closed), UPCOMING, OPEN, or ENDED (past its end, not locked). */
+export type CycleState = 'LOCKED' | 'UPCOMING' | 'OPEN' | 'ENDED';
+
+export const isLocked = (c: { status: PayCycleStatus; closedAt: Date | null }) =>
+  c.status === PayCycleStatus.CLOSED || Boolean(c.closedAt);
+
 export function cycleStatus(
   c: {
     startDate: Date;
@@ -53,12 +59,58 @@ export function cycleStatus(
     closedAt: Date | null;
   },
   today = yardTodayYmd(),
-): PayCycleStatus {
-  if (c.closedAt || c.status === PayCycleStatus.CLOSED)
-    return PayCycleStatus.CLOSED;
-  if (today < ymd(c.startDate)) return PayCycleStatus.UPCOMING;
-  if (today > ymd(c.endDate)) return PayCycleStatus.CLOSED;
-  return PayCycleStatus.OPEN;
+): CycleState {
+  if (isLocked(c)) return 'LOCKED';
+  if (today < ymd(c.startDate)) return 'UPCOMING';
+  if (today > ymd(c.endDate)) return 'ENDED';
+  return 'OPEN';
+}
+
+/** What a state shows as. */
+export const cycleStatusLabel = (s: CycleState) =>
+  s === 'ENDED' ? 'ENDED – NOT LOCKED' : s;
+
+/** A cycle can be locked once it has started and until it is locked. */
+export const canLock = (s: CycleState) => s === 'OPEN' || s === 'ENDED';
+
+/** Locks a cycle: the cycle is closed and its approved and pending time entries are locked. Pay Cycle and Payroll Review both lock through this. */
+export async function lockCycleRow(
+  prisma: PrismaService,
+  cycle: {
+    id: string;
+    code: string;
+    startDate: Date;
+    endDate: Date;
+    status: PayCycleStatus;
+    closedAt: Date | null;
+  },
+) {
+  const state = cycleStatus(cycle);
+  if (!canLock(state))
+    throw new BadRequestException(
+      state === 'LOCKED'
+        ? `Cycle ${cycle.code} is already locked`
+        : `Cycle ${cycle.code} has not started yet`,
+    );
+  const now = new Date();
+  const [updated] = await prisma.$transaction([
+    prisma.payCycle.update({
+      where: { id: cycle.id },
+      data: {
+        status: PayCycleStatus.CLOSED,
+        closedAt: now,
+        lockAt: now,
+      },
+    }),
+    prisma.timeEntry.updateMany({
+      where: {
+        workDate: { gte: cycle.startDate, lte: cycle.endDate },
+        status: { in: [TimeEntryStatus.APPROVED, TimeEntryStatus.PENDING] },
+      },
+      data: { locked: true, status: TimeEntryStatus.LOCKED },
+    }),
+  ]);
+  return updated;
 }
 
 /** Whole yard days left in a cycle, counting today. */

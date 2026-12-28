@@ -2355,12 +2355,13 @@ export class WorkOrdersService {
       data: {
         workOrderId: id,
         cycles: [...buckets.values()].reverse().map((b) => {
-          const days = [...b.days].map(([date, hours]) => ({ date, hours: Math.round(hours * 10) / 10 }));
+          const days = [...b.days].map(([date, hours]) => ({ date, hours: Math.round(hours * 100) / 100 }));
           return {
             id: b.id,
             label: b.label,
             code: b.code,
-            totalHours: Math.round(days.reduce((s, d) => s + d.hours, 0) * 10) / 10,
+            // exact hours summed, rounded once (summing rounded days drifts from the work order's total)
+            totalHours: Math.round([...b.days.values()].reduce((s, h) => s + h, 0) * 100) / 100,
             days,
           };
         }),

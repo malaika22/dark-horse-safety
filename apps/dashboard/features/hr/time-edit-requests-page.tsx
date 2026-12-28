@@ -566,9 +566,9 @@ export function TimeEditRequestsPage() {
                 </div>
               </div>
             ) : (
-              <div className="flex min-h-[320px] items-center justify-center px-4 py-8">
+              <div className="flex min-h-[120px] items-center justify-center px-4 py-8 xl:min-h-[320px]">
                 <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                  Select a request to review
+                  {total ? "Select a request to review" : "Nothing to review"}
                 </p>
               </div>
             )}

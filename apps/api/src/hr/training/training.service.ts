@@ -78,12 +78,14 @@ const ACTIVE_STAFF: Prisma.EmployeeWhereInput = { archivedAt: null, status: 'ACT
 const DONE_STATUSES: TrainingRecordStatus[] = [TrainingRecordStatus.COMPLETE, TrainingRecordStatus.CURRENT];
 const ASSIGNMENT_DONE = ['COMPLETE', 'COMPLETED'];
 
-const RECORD_SORT: Record<string, (dir: Prisma.SortOrder) => Prisma.TrainingRecordOrderByWithRelationInput> = {
+type RecordOrder = Prisma.TrainingRecordOrderByWithRelationInput;
+const RECORD_SORT: Record<string, (dir: Prisma.SortOrder) => RecordOrder | RecordOrder[]> = {
   date: (dir) => ({ completedAt: { sort: dir, nulls: 'last' } }),
   employee: (dir) => ({ employee: { lastName: dir } }),
   topic: (dir) => ({ topic: dir }),
   type: (dir) => ({ kind: dir }),
-  score: (dir) => ({ score: { sort: dir, nulls: 'last' } }),
+  // By value over the scale (140/140 above 98/130), then the PASS / FAIL results, then records with no score.
+  score: (dir) => [{ scoreValue: { sort: dir, nulls: 'last' } }, { score: { sort: dir, nulls: 'last' } }],
   status: (dir) => ({ status: dir }),
   verification: (dir) => ({ verification: dir }),
 };
@@ -137,11 +139,7 @@ export class TrainingService {
         orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
         include: { employee: { select: { firstName: true, lastName: true } } },
       }),
-      this.prisma.trainingCertificate.findMany({
-        take: 10,
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        include: { employee: { select: { firstName: true, lastName: true } } },
-      }),
+      this.newestCertificates(),
       // The most-taken courses, by record count.
       this.prisma.trainingRecord.groupBy({
         by: ['courseId'],
@@ -261,6 +259,27 @@ export class TrainingService {
     };
   }
 
+  /**
+   * The 10 newest certificates by completion date: imported ones share a load time, so take the date of the
+   * training record they came from; one added in the app (no record) counts from the day it was added.
+   */
+  private async newestCertificates() {
+    const ids = await this.prisma.$queryRaw<Array<{ id: string }>>`
+      SELECT c.id FROM "TrainingCertificate" c
+      LEFT JOIN LATERAL (
+        SELECT max(t."completedAt") AS d FROM "TrainingRecord" t
+        WHERE t."employeeId" = c."employeeId" AND t.topic = c.label AND (c."fileName" IS NULL OR t."submissionNumber" = c."fileName")
+      ) r ON true
+      ORDER BY COALESCE(r.d, c."createdAt"::date) DESC, c.id DESC
+      LIMIT 10`;
+    const rows = await this.prisma.trainingCertificate.findMany({
+      where: { id: { in: ids.map((r) => r.id) } },
+      include: { employee: { select: { firstName: true, lastName: true } } },
+    });
+    const at = new Map(ids.map((r, i) => [r.id, i]));
+    return rows.sort((a, b) => at.get(a.id)! - at.get(b.id)!);
+  }
+
   private mapRecord(r: RecordRow) {
     return {
       id: r.id,
@@ -301,11 +320,11 @@ export class TrainingService {
     return where;
   }
 
-  private recordsOrder(query: TrainingQueryDto): Prisma.TrainingRecordOrderByWithRelationInput[] {
+  private recordsOrder(query: TrainingQueryDto): RecordOrder[] {
     const sort = RECORD_SORT[query.sort ?? ''] ?? RECORD_SORT.date;
     const dir: Prisma.SortOrder = RECORD_SORT[query.sort ?? ''] && query.direction === 'asc' ? 'asc' : 'desc';
     // The id tiebreak keeps pages stable: hundreds of records share a date.
-    return [sort(dir), { id: 'asc' }];
+    return [...[sort(dir)].flat(), { id: 'asc' }];
   }
 
   async listRecords(query: TrainingQueryDto) {

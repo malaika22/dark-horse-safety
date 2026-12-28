@@ -70,7 +70,7 @@ export class MobileJobsService {
     const { employee, a } = await this.own(userId, id);
     const [profile, supervisor] = await Promise.all([
       this.prisma.mobileProfile.findUnique({ where: { userId } }),
-      employee.supervisorId ? this.prisma.employee.findUnique({ where: { id: employee.supervisorId } }) : null,
+      employee.supervisorId ? this.prisma.employee.findUnique({ where: { id: employee.supervisorId }, include: { user: { select: { phone: true } } } }) : null,
     ]);
     const loc = a.workOrder.location;
     const dist = profile?.homeLat != null && loc?.latitude != null && loc.longitude != null
@@ -89,7 +89,7 @@ export class MobileJobsService {
         h2sRequired: /h2s/i.test(`${a.workOrder.title ?? ''} ${a.workOrder.notes ?? ''} ${a.notes ?? ''}`),
         certificationWarning: a.conflictKind === 'CERT' ? a.conflictLabel : null,
         distanceFromHomeMeters: dist,
-        supervisor: supervisor ? { name: `${supervisor.firstName} ${supervisor.lastName}`, phone: supervisor.phone } : null,
+        supervisor: supervisor ? { name: `${supervisor.firstName} ${supervisor.lastName}`, phone: supervisor.user?.phone ?? null } : null,
         respondBy: a.status === 'POSTED' ? a.scheduledDate : null,
       },
     };

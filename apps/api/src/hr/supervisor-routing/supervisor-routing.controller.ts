@@ -27,6 +27,12 @@ export class SupervisorRoutingController {
     return this.service.overview(query);
   }
 
+  @Get('supervisor-options')
+  @ApiOperation({ summary: 'Current staff who can lead a route' })
+  supervisorOptions() {
+    return this.service.supervisorOptions();
+  }
+
   @Post()
   @UseGuards(AdminGuard)
   @ApiOperation({ summary: 'Add supervisor route' })

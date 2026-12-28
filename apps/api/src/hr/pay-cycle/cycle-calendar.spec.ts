@@ -1,5 +1,11 @@
 import { PayCycleStatus } from '@prisma/client';
-import { cycleStatus, cyclesAfter, daysRemaining } from './cycle-calendar';
+import {
+  canLock,
+  cycleStatus,
+  cycleStatusLabel,
+  cyclesAfter,
+  daysRemaining,
+} from './cycle-calendar';
 
 const d = (s: string) => new Date(`${s}T00:00:00.000Z`);
 
@@ -42,13 +48,18 @@ describe('cycleStatus / daysRemaining (yard day)', () => {
     status: PayCycleStatus.OPEN,
     closedAt: null,
   };
-  it('counts the last day as open and the stored lock as closed', () => {
-    expect(cycleStatus(c, '2026-10-03')).toBe(PayCycleStatus.OPEN);
-    expect(cycleStatus(c, '2026-10-04')).toBe(PayCycleStatus.CLOSED);
-    expect(cycleStatus(c, '2026-09-19')).toBe(PayCycleStatus.UPCOMING);
+  it('counts the last day as open, an unlocked past cycle as ended and the stored lock as locked', () => {
+    expect(cycleStatus(c, '2026-10-03')).toBe('OPEN');
+    expect(cycleStatus(c, '2026-10-04')).toBe('ENDED');
+    expect(cycleStatus(c, '2026-09-19')).toBe('UPCOMING');
     expect(
       cycleStatus({ ...c, status: PayCycleStatus.CLOSED }, '2026-09-25'),
-    ).toBe(PayCycleStatus.CLOSED);
+    ).toBe('LOCKED');
+    expect(cycleStatus({ ...c, closedAt: new Date() }, '2026-10-10')).toBe(
+      'LOCKED',
+    );
+    expect(cycleStatusLabel('ENDED')).toBe('ENDED – NOT LOCKED');
+    expect(['OPEN', 'ENDED', 'UPCOMING', 'LOCKED'].map((s) => canLock(s as never))).toEqual([true, true, false, false]);
     expect(daysRemaining(c.endDate, '2026-10-03')).toBe(1);
     expect(daysRemaining(c.endDate, '2026-09-20')).toBe(14);
   });

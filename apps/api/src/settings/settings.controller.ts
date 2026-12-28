@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/auth.guards';
+import { ManagerGuard } from '../auth/guards/admin.guard';
 import { CurrentUser, type AuthUser } from '../common/decorators/current-user.decorator';
 import {
   CompanyProfileDto,
@@ -395,6 +396,8 @@ export class SettingsController {
     return this.settings.onCallRules();
   }
 
+  // Same rule as on-call generate/publish: admins and supervisors.
+  @UseGuards(ManagerGuard)
   @Put('on-call-rules')
   @ApiOperation({ summary: 'Save on-call rotation rules' })
   saveOnCallRules(@Body() dto: OnCallRulesDto) {

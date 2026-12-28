@@ -53,10 +53,12 @@ export function TimeOffRequestFacts({ req }: { req: HrTimeOffRequest }) {
         label="All Day / Part Day"
         value={
           req.durationMode === "PARTIAL"
-            ? `Part day${req.partialHours ? ` · ${Number(req.partialHours).toFixed(1)}h` : ""}${req.partDayDetail ? ` · ${req.partDayDetail}` : ""}`
+            ? `Part day${req.partialHours ? ` · ${Number(req.partialHours).toFixed(1)}h` : ""}`
             : "All day"
         }
       />
+      {/* Some all-day forms still carry part-day notes, so they show whatever the mode. */}
+      <Fact label="Part-Day Notes" value={req.partDayDetail} />
       <Fact label="Coverage" value={req.coveragePersonName || (req.coverage === "NEEDED" ? "Needed" : null)} />
       <Fact label="Form Flags" value={req.formFlags.length ? req.formFlags.join(", ").replace(/_/g, " ") : null} />
       <div className="col-span-2 sm:col-span-3">

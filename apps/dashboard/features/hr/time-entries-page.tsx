@@ -557,7 +557,7 @@ export function TimeEntriesPage() {
       {
         id: "technician",
         header: "Technician",
-        className: "min-w-[120px]",
+        className: "min-w-[120px] max-w-[160px]",
         cell: (row) => (
           <div className="min-w-0">
             <p className="truncate font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
@@ -640,11 +640,20 @@ export function TimeEntriesPage() {
       {
         id: "hours",
         header: "Hours",
-        className: "min-w-[90px]",
+        className: "min-w-[100px]",
         cell: (row) => (
           <div className="min-w-0">
             <p className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
               {Number(row.hours).toFixed(2)}H
+            </p>
+            {/* billable sits under the hours (no own column), so the table fits a 1280 px screen */}
+            <p
+              className={cn(
+                "mt-0.5 font-sans text-[12px] uppercase",
+                row.billable ? "text-[#E4E4E7]" : "text-[#71717B]",
+              )}
+            >
+              {row.billable ? "Billable" : "Non-Billable"}
             </p>
             {row.duplicateOfId ? (
               <p className="mt-0.5 font-sans text-[12px] uppercase text-[#F59E0B]">
@@ -661,48 +670,23 @@ export function TimeEntriesPage() {
         ),
       },
       {
-        id: "billable",
-        header: "Billable",
-        className: "min-w-[100px]",
-        cell: (row) => (
-          <span
-            className={cn(
-              "font-sans text-[12px] uppercase",
-              row.billable ? "text-[#E4E4E7]" : "text-[#71717B]",
-            )}
-          >
-            {row.billable ? "Billable" : "Non-Billable"}
-          </span>
-        ),
-      },
-      {
-        id: "gps",
-        header: "GPS",
-        className: "min-w-[70px]",
-        cell: (row) => (
-          <span
-            className={cn(
-              "font-sans text-[12px] font-normal uppercase",
-              gpsTone(row),
-            )}
-          >
-            {row.gpsLabel}
-          </span>
-        ),
-      },
-      {
         id: "status",
-        header: "Status",
+        header: "Status / GPS",
         className: "min-w-[110px]",
         cell: (row) => (
-          <span
-            className={cn(
-              "inline-flex rounded-full border-[0.5px] px-2.5 py-1 font-sans text-[12px] font-normal uppercase",
-              statusTone(row.status),
-            )}
-          >
-            {statusLabel(row.status)}
-          </span>
+          <div className="min-w-0">
+            <span
+              className={cn(
+                "inline-flex rounded-full border-[0.5px] px-2.5 py-1 font-sans text-[12px] font-normal uppercase",
+                statusTone(row.status),
+              )}
+            >
+              {statusLabel(row.status)}
+            </span>
+            <p className={cn("mt-1 font-sans text-[12px] font-normal uppercase", gpsTone(row))}>
+              GPS {row.gpsLabel}
+            </p>
+          </div>
         ),
       },
       {

@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { Employee, Prisma, User, UserRole } from '@prisma/client';
 import { UploadsService } from '../common/services/uploads.service';
+import { ensureCycles } from '../hr/pay-cycle/cycle-calendar';
 import { YARD_TZ, yardYmd } from '../common/utils/yard-time.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { MobileSettingsLink } from './mobile-settings-link.service';
@@ -187,9 +188,10 @@ export class MobileContext implements OnModuleInit {
 
   /** Create the employee row this login was missing and attach it to the user. */
   private async provision(user: User): Promise<Employee> {
-    const firstName = user.firstName?.trim() || 'Field';
-    const lastName = user.lastName?.trim() || 'Technician';
-    const displayName = `${firstName.charAt(0)}. ${lastName}`.trim();
+    // No invented names: a login without a name gets an empty one ("—" on screens).
+    const firstName = user.firstName?.trim() ?? '';
+    const lastName = user.lastName?.trim() ?? '';
+    const displayName = [firstName && `${firstName.charAt(0)}.`, lastName].filter(Boolean).join(' ') || null;
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
         return await this.prisma.employee.create({
@@ -198,9 +200,9 @@ export class MobileContext implements OnModuleInit {
             firstName,
             lastName,
             displayName,
-            roleTitle: 'Field Technician',
+            // No invented role; the login phone stays on User (personal phones are restricted, never plain on Employee).
+            roleTitle: '',
             email: user.email,
-            phone: user.phone,
             userId: user.id,
             mobileAppAccess: true,
             status: 'ACTIVE',
@@ -257,9 +259,9 @@ export class MobileContext implements OnModuleInit {
 
   async cycleLabelFor(date: Date): Promise<string> {
     const d = dateOnly(date);
-    const cycle = await this.prisma.payCycle.findFirst({
-      where: { startDate: { lte: d }, endDate: { gte: d } },
-    });
+    const find = () => this.prisma.payCycle.findFirst({ where: { startDate: { lte: d }, endDate: { gte: d } } });
+    // Cycles past the client's data are added lazily (Pay Cycle page): add them here too, so a clock-in gets its cycle.
+    const cycle = (await find()) ?? ((await ensureCycles(this.prisma)) ? await find() : null);
     // No pay cycle set up for this day yet: no label rather than a made-up "YYYY-00".
     if (!cycle) return '';
     return cycle.code.includes('-')

@@ -5,8 +5,9 @@
 export const YARD_TZ = "America/Chicago";
 
 // shortcut: a real timestamp at exactly 00:00:00.000 UTC reads as date-only; storing date-only values at noon UTC would remove this.
+// A plain "YYYY-MM-DD" (what the API sends for work dates) is date-only too; new Date() would read it as UTC midnight.
 export function isStoredDateOnly(iso?: string | null) {
-  return Boolean(iso?.endsWith("T00:00:00.000Z"));
+  return Boolean(iso && (iso.endsWith("T00:00:00.000Z") || /^\d{4}-\d{2}-\d{2}$/.test(iso)));
 }
 
 function toDate(iso?: string | null) {

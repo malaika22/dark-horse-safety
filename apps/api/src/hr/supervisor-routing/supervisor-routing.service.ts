@@ -10,7 +10,7 @@ import {
   CreateSupervisorRouteDto,
   SupervisorRoutingQueryDto,
 } from './dto/supervisor-routing.dto';
-import { NOT_STAFF } from '../employees/staff';
+import { currentStaffWhere } from '../employees/staff';
 
 // Where each part of the structure is used. Escalation, backups and coverage windows are not automated yet.
 const STRUCTURE_DRIVES = [
@@ -46,7 +46,6 @@ const STRUCTURE_DRIVES = [
   },
 ];
 
-const STAFF: Prisma.EmployeeWhereInput = { archivedAt: null, status: 'ACTIVE', NOT: NOT_STAFF };
 const shortName = (first: string, last: string) => `${first.trim().charAt(0)}. ${last.trim()}`.toUpperCase();
 
 @Injectable()
@@ -92,8 +91,8 @@ export class SupervisorRoutingService {
   }
 
   async kpi() {
-    // Active staff, as on the Employees page (not every imported person).
-    const staff = STAFF;
+    // Current staff, as on the Employees page (not every imported person, not "no recent paycheck").
+    const staff = await currentStaffWhere(this.prisma);
     const [routes, unassignedMembers, supervised, crews, regions] = await Promise.all([
       this.prisma.supervisorRoute.findMany(),
       this.prisma.employee.count({
@@ -193,11 +192,11 @@ export class SupervisorRoutingService {
     };
   }
 
-  /** Supervisors and their active staff, from Employee.supervisorId. */
+  /** Supervisors and their current staff, from Employee.supervisorId. */
   private async recordGroups() {
     const groups = await this.prisma.employee.groupBy({
       by: ['supervisorId'],
-      where: { ...STAFF, supervisorId: { not: null } },
+      where: { ...(await currentStaffWhere(this.prisma)), supervisorId: { not: null } },
       _count: { _all: true },
     });
     const supervisors = await this.prisma.employee.findMany({
@@ -220,13 +219,25 @@ export class SupervisorRoutingService {
       .sort((a, b) => b.memberCount - a.memberCount || a.code.localeCompare(b.code));
   }
 
+  /** Who can lead a route: current staff, as on the Employees page. */
+  async supervisorOptions() {
+    const rows = await this.prisma.employee.findMany({
+      where: await currentStaffWhere(this.prisma),
+      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+      select: { id: true, code: true, firstName: true, lastName: true, roleTitle: true },
+    });
+    return {
+      data: rows.map((e) => ({ id: e.id, code: e.code, name: shortName(e.firstName, e.lastName), roleTitle: e.roleTitle || null })),
+    };
+  }
+
   async create(dto: CreateSupervisorRouteDto) {
     if (dto.supervisorEmployeeId) {
       const sup = await this.prisma.employee.findFirst({
-        where: { id: dto.supervisorEmployeeId, archivedAt: null },
+        where: { ...(await currentStaffWhere(this.prisma)), id: dto.supervisorEmployeeId },
         select: { id: true },
       });
-      if (!sup) throw new BadRequestException('Supervisor not found');
+      if (!sup) throw new BadRequestException('Supervisor must be a current employee');
     }
     const count = await this.prisma.supervisorRoute.count();
     const code =

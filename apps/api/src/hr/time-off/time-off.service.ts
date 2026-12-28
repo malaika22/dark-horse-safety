@@ -53,7 +53,7 @@ const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', '
  * Days a search for a date as the list shows it ("Jun 6", "Jun 6, 2024") means: that day in the given year, or in
  * every year from 2015 to next year. Null when the text is not such a date.
  */
-export function searchDays(q: string, thisYear = new Date().getUTCFullYear()) {
+export function searchDays(q: string, thisYear = Number(yardTodayYmd().slice(0, 4))) {
   const m = /^([a-z]{3})[a-z]*\.?\s+(\d{1,2})(?:,?\s+(\d{4}))?$/i.exec(q.trim());
   const month = m ? MONTHS.indexOf(m[1].toLowerCase()) : -1;
   if (!m || month < 0) return null;
@@ -120,19 +120,18 @@ type Balances = {
 
 /**
  * Hours the request is checked against, or why it is not: unpaid, bereavement and holiday leave use no balance, and
- * an employee with no balance, accrual or use on file has nothing to check (the handoff has no accrual data).
+ * an employee with no balance or accrual on file has nothing to check (the handoff has no accrual data).
  */
 export function balanceFor(employee: Balances, type: TimeOffType): { hours: number | null; note: string | null } {
   if (type !== TimeOffType.PTO && type !== TimeOffType.SICK) {
     return { hours: null, note: `${type.toLowerCase()} leave uses no balance` };
   }
   const sick = type === TimeOffType.SICK;
-  const [balance, annual, used] = (
-    sick
-      ? [employee.sickBalance, employee.sickAnnual, employee.sickUsed]
-      : [employee.ptoBalance, employee.ptoAnnual, employee.ptoUsed]
+  const [balance, annual] = (
+    sick ? [employee.sickBalance, employee.sickAnnual] : [employee.ptoBalance, employee.ptoAnnual]
   ).map(Number);
-  if (!balance && !annual && !used) {
+  // Days used (counted from the forms) are not a balance: only a balance or an accrual on file is checked.
+  if (!balance && !annual) {
     return { hours: null, note: `No ${sick ? 'sick' : 'PTO'} balance on file` };
   }
   return { hours: balance, note: null };
@@ -700,8 +699,8 @@ export class TimeOffService {
         balanceAfter,
         shortfall,
         insufficient,
-        balanceBeforeLabel: balanceBefore == null ? '—' : `${balanceBefore.toFixed(1)} HRS`,
-        balanceAfterLabel: balanceAfter == null ? '—' : `${balanceAfter.toFixed(1)} HRS`,
+        balanceBeforeLabel: balanceBefore == null ? 'Not checked' : `${balanceBefore.toFixed(1)} HRS`,
+        balanceAfterLabel: balanceAfter == null ? 'Not checked' : `${balanceAfter.toFixed(1)} HRS`,
         balanceNote,
         insufficientMessage: insufficient
           ? `Insufficient balance — this request exceeds available ${type === TimeOffType.SICK ? 'sick' : 'PTO'} time by ${shortfall.toFixed(1)} hours. Submitting requires an approved override from an eligible role below.`

@@ -28,6 +28,7 @@ import { useCrmSavedViews, type CrmSavedViewItem } from "@/lib/use-crm-saved-vie
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
+import { useSession } from "@/features/app-shell/session-context";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import {
   OffboardingChecklistModal,
@@ -342,6 +343,9 @@ export function EmployeesPage() {
   const router = useRouter();
   const { askPrompt, dialogs } = useCrmDialogs();
   const saved = useCrmSavedViews("EMPLOYEES");
+  const { user } = useSession();
+  // Employee writes are admins and supervisors only (the API refuses others too).
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const [loading, setLoading] = React.useState(true);
   const [busy, setBusy] = React.useState(false);
   const [rows, setRows] = React.useState<HrEmployee[]>([]);
@@ -469,14 +473,16 @@ export function EmployeesPage() {
   }, [load]);
 
   useSetHeaderActions(
-    <DashboardToolbarButton
-      variant="primary"
-      leftIcon={<PlusPersonIcon />}
-      onClick={() => router.push("/hr/employees/new")}
-    >
-      Add Employee
-    </DashboardToolbarButton>,
-    [router],
+    canManage ? (
+      <DashboardToolbarButton
+        variant="primary"
+        leftIcon={<PlusPersonIcon />}
+        onClick={() => router.push("/hr/employees/new")}
+      >
+        Add Employee
+      </DashboardToolbarButton>
+    ) : null,
+    [router, canManage],
   );
 
   function toggleSelect(id: string) {
@@ -496,9 +502,23 @@ export function EmployeesPage() {
     setSelected(new Set(rows.map((r) => r.id)));
   }
 
+  /** Every employee matching the filters, built by the API (not just this page). */
+  async function exportAll() {
+    setBusy(true);
+    try {
+      const res = await hrApi.exportEmployees(employeeListParams(listQuery));
+      downloadCsv(res.data.csv, res.data.filename);
+      toastSuccess(`Exported ${res.data.count} rows`);
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** The selected rows (selection is per page). */
   function handleExport() {
-    const source =
-      selected.size > 0 ? rows.filter((r) => selected.has(r.id)) : rows;
+    const source = rows.filter((r) => selected.has(r.id));
     const header = [
       "Name",
       "Code",
@@ -522,7 +542,8 @@ export function EmployeesPage() {
         r.certExpiringLabel,
         r.bbsThisWeek,
       ]
-        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+        // A leading = + - @ would run as a formula in a spreadsheet.
+        .map((v) => `"${String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`)
         .join(","),
     );
     downloadCsv([header.join(","), ...lines].join("\n"), "employees.csv");
@@ -655,7 +676,8 @@ export function EmployeesPage() {
         header: "Role",
         className: "min-w-[140px]",
         cell: (row) => (
-          <span className="block whitespace-nowrap font-sans text-[13px] uppercase text-[#E4E4E7]">
+          // Long roles wrap, so Hours, Certs and BBS fit at 1280 px without the table scrolling.
+          <span className="block font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.roleTitle || "—"}
           </span>
         ),
@@ -680,7 +702,7 @@ export function EmployeesPage() {
         header: "Supervisor",
         className: "min-w-[120px]",
         cell: (row) => (
-          <span className="whitespace-nowrap font-sans text-[13px] uppercase text-[#E4E4E7]">
+          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.supervisor?.name ?? "—"}
           </span>
         ),
@@ -802,24 +824,28 @@ export function EmployeesPage() {
               >
                 Export
               </DashboardToolbarButton>
-              <DashboardToolbarButton
-                disabled={busy}
-                onClick={() => void bulkAssign("training")}
-              >
-                Assign Training
-              </DashboardToolbarButton>
-              <DashboardToolbarButton
-                disabled={busy}
-                onClick={() => void bulkAssign("crew")}
-              >
-                Assign Crew
-              </DashboardToolbarButton>
-              <DashboardToolbarButton
-                disabled={busy}
-                onClick={() => void bulkAssign("supervisor")}
-              >
-                Assign Supervisor
-              </DashboardToolbarButton>
+              {canManage ? (
+                <>
+                  <DashboardToolbarButton
+                    disabled={busy}
+                    onClick={() => void bulkAssign("training")}
+                  >
+                    Assign Training
+                  </DashboardToolbarButton>
+                  <DashboardToolbarButton
+                    disabled={busy}
+                    onClick={() => void bulkAssign("crew")}
+                  >
+                    Assign Crew
+                  </DashboardToolbarButton>
+                  <DashboardToolbarButton
+                    disabled={busy}
+                    onClick={() => void bulkAssign("supervisor")}
+                  >
+                    Assign Supervisor
+                  </DashboardToolbarButton>
+                </>
+              ) : null}
             </>
           }
         />
@@ -926,7 +952,7 @@ export function EmployeesPage() {
               align="right"
               className="min-w-[180px]"
               items={[
-                { id: "csv", label: "Export CSV", onSelect: handleExport },
+                { id: "csv", label: "Export CSV", onSelect: () => void exportAll() },
                 {
                   id: "views",
                   label: "Save View",
@@ -1155,7 +1181,8 @@ export function EmployeesPage() {
         items={
           rowMenu
             ? [
-                {
+                // Writes: admins and supervisors only.
+                ...(canManage ? [{
                   id: "truck",
                   label: "Assign Truck",
                   onSelect: () => {
@@ -1242,7 +1269,7 @@ export function EmployeesPage() {
                       }
                     })();
                   },
-                },
+                }] : []),
                 {
                   id: "preview",
                   label: "Preview As This User",
@@ -1260,7 +1287,7 @@ export function EmployeesPage() {
                     router.push(`/hr/employees/${rowMenu.id}?print=1`);
                   },
                 },
-                {
+                ...(canManage ? [{
                   id: "offboard",
                   label: "Start Offboarding",
                   destructive: true,
@@ -1268,7 +1295,7 @@ export function EmployeesPage() {
                     setOffboardEmployeeId(rowMenu.id);
                     setOffboardOpen(true);
                   },
-                },
+                }] : []),
               ]
             : []
         }

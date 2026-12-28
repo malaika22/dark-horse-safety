@@ -1,7 +1,8 @@
 /**
  * Training records: the client's own result per certification (dhs_training_seed.json `status`) instead of
  * COMPLETE / VERIFIED on every row, the score where the client gives one (PASS / FAIL, SSE overall ratings) and the
- * client's submission number. Certificates take the verification of their records when those agree.
+ * client's submission number. Certificates take the verification of their records when those agree, and the
+ * records' source form as issuer (not the instructor).
  * Records are found by the loader's topicCode (submission number | course | date); a roster that holds people with
  * different results is told apart by the person's name. Changes only rows whose values differ, so a second run
  * changes 0. Nothing is deleted.
@@ -135,10 +136,27 @@ async function run(prisma) {
     FROM (SELECT "employeeId", topic, min(verification::text) AS v FROM "TrainingRecord"
           WHERE "topicCode" LIKE 'HO-%' GROUP BY 1, 2 HAVING count(DISTINCT verification) = 1) r
     WHERE c."fileName" IS NULL AND c."employeeId" = r."employeeId" AND c.label = r.topic AND c.verification::text <> r.v`;
+  // Certificates named the course instructor as their issuer: give them the client's source form (the roster or
+  // form that certifies it), as their records have. The instructor stays on the record (Instructor column).
+  counts.trainingCertificateIssuersFixed = await prisma.$executeRaw`
+    UPDATE "TrainingCertificate" c SET "issuingBody" = r.form, "updatedAt" = now()
+    FROM (SELECT "employeeId", topic, "submissionNumber", instructor, min("issuingBody") AS form FROM "TrainingRecord"
+          WHERE "topicCode" LIKE 'HO-%' AND "submissionNumber" IS NOT NULL AND instructor IS NOT NULL AND "issuingBody" IS NOT NULL
+          GROUP BY 1, 2, 3, 4 HAVING count(DISTINCT "issuingBody") = 1) r
+    WHERE c."employeeId" = r."employeeId" AND c.label = r.topic AND c."fileName" = r."submissionNumber"
+      AND c."issuingBody" = r.instructor AND c."issuingBody" <> r.form`;
+  counts.trainingCertificateIssuersFixed += await prisma.$executeRaw`
+    UPDATE "TrainingCertificate" c SET "issuingBody" = r.form, "updatedAt" = now()
+    FROM (SELECT "employeeId", topic, instructor, min("issuingBody") AS form FROM "TrainingRecord"
+          WHERE "topicCode" LIKE 'HO-%' AND instructor IS NOT NULL AND "issuingBody" IS NOT NULL
+          GROUP BY 1, 2, 3 HAVING count(DISTINCT "issuingBody") = 1) r
+    WHERE c."fileName" IS NULL AND c."fileUrl" IS NULL AND c."employeeId" = r."employeeId" AND c.label = r.topic
+      AND c."issuingBody" = r.instructor AND c."issuingBody" <> r.form`;
   // Single-name trainees were saved with the made-up last name "Trainee"; keep the one name they have.
+  // No backslash classes here: in a JS template '\s' arrives in SQL as a plain 's' (that left 44 names behind).
   counts.trainingTraineeNamesFixed = await prisma.$executeRaw`
     UPDATE "Employee" SET "lastName" = '', "updatedAt" = now()
-    WHERE "lastName" = 'Trainee' AND (code LIKE 'TRN-%' OR code LIKE 'EXT-%') AND "displayName" !~ '\s'`;
+    WHERE "lastName" = 'Trainee' AND (code LIKE 'TRN-%' OR code LIKE 'EXT-%') AND btrim("displayName") !~ '[[:space:]]'`;
   return counts;
 }
 
