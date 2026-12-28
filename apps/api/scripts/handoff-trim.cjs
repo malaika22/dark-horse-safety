@@ -59,11 +59,16 @@ const KEEP = {
 
 // Fields dropped from datasets whose other fields are read whole.
 const DROP = {
-  // inspections.service.ts answersOf shows every field but signatures, photos, links and blanks; the rest is unused.
+  // inspections.service.ts answersOf shows every field but signatures, photos, links and blanks, and formPhotos
+  // shows the form's pictures from their GoCanvas value links; signatures and other links are unused.
   supp_fleet_inspection_details: {
     top: ['person_key', 'person_match', 'wo_match_status', 'access_tier', 'source_sheet'],
-    field: (label, value) => /SIGNATURE|PICTURE|PHOTO/.test(label.toUpperCase())
-      || value == null || String(value).trim() === '' || /^https?:\/\//i.test(String(value).trim()),
+    field: (label, value) => {
+      const text = String(value ?? '').trim();
+      if (!text || /SIGNATURE/.test(label.toUpperCase())) return true;
+      const picture = /^https?:\/\/(www\.)?gocanvas\.com\/values\/\d+$/i.test(text);
+      return !picture && (/PICTURE|PHOTO/.test(label.toUpperCase()) || /^https?:\/\//i.test(text));
+    },
   },
 };
 

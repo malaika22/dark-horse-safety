@@ -14,6 +14,10 @@ function publicBase() {
   return (process.env.R2_PUBLIC_BASE_URL?.trim() || DEFAULT_PUBLIC_BASE).replace(/\/+$/, '');
 }
 
+/** A signature is the signer's sign-off on a form, not a picture of the record. */
+export const notSignature = (photo: LinkedPhoto) =>
+  photo.kind !== 'signature' && !/SIGNATURE/i.test(photo.columnName ?? '');
+
 /** Public URL for a standard job photo. Restricted keys and anything outside media/ stay unlinked. */
 export function r2ObjectUrl(storageKey: string | null | undefined): string | null {
   if (!storageKey) return null;

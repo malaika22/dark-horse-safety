@@ -904,6 +904,7 @@ export type FleetInspectionDetail = FleetInspection & {
   correctiveActionRaised: boolean;
   /** What the tech wrote on the handoff form, for an inspection with no checklist. */
   recordedAnswers?: Array<{ label: string; value: string }>;
+  formPhotos?: Array<{ url: string; caption: string }>;
   nextCode?: string;
   nav: {
     index: number;
