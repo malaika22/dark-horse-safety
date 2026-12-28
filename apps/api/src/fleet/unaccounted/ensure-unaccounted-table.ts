@@ -27,9 +27,10 @@ async function createUnaccountedTable(prisma: PrismaService) {
       "id" TEXT NOT NULL,
       "assetLabel" TEXT NOT NULL,
       "assetCode" TEXT NOT NULL,
-      "replacementValue" DECIMAL(14,2) NOT NULL,
+      "replacementValue" DECIMAL(14,2),
       "lastTruck" TEXT,
       "lastHolder" TEXT,
+      "lastSeenBy" TEXT,
       "markedMissingAt" TIMESTAMP(3) NOT NULL,
       "locateDays" INTEGER NOT NULL DEFAULT 14,
       "status" "UnaccountedStatus" NOT NULL DEFAULT 'LOCATING',
@@ -43,6 +44,13 @@ async function createUnaccountedTable(prisma: PrismaService) {
       "updatedAt" TIMESTAMP(3) NOT NULL,
       CONSTRAINT "UnaccountedAsset_pkey" PRIMARY KEY ("id")
     )`,
+  );
+  // Same as migration 20261230050000_fleet_rules, for a table made here before it.
+  await prisma.$executeRawUnsafe(
+    `ALTER TABLE "UnaccountedAsset" ALTER COLUMN "replacementValue" DROP NOT NULL`,
+  );
+  await prisma.$executeRawUnsafe(
+    `ALTER TABLE "UnaccountedAsset" ADD COLUMN IF NOT EXISTS "lastSeenBy" TEXT`,
   );
   await prisma.$executeRawUnsafe(
     `CREATE INDEX IF NOT EXISTS "UnaccountedAsset_status_idx" ON "UnaccountedAsset"("status")`,

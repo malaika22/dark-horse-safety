@@ -14,7 +14,7 @@ const crypto = require('crypto');
 const { PrismaClient } = require('@prisma/client');
 
 // Bump when a step is added or changed, so it runs once more on a database that already has these steps.
-const STEPS = 'customer_merges,contact_merges,expenses,sales_activity,eod,pay_cycles,purchase_orders,yards,extras,locations,emergency,calibration,invoiced_total,work_orders,time_entry_links,ticket_employees,activity_links,rep_owners,crm_backfills,customer_dupes,activity_core,primary_contacts,expense_receipts,dupes_resource,crm_contacts_tz,crm_qa_fixes,crm_recheck_fixes,hr_fixes,hr_recheck_fixes';
+const STEPS = 'customer_merges,contact_merges,expenses,sales_activity,eod,pay_cycles,purchase_orders,yards,extras,locations,emergency,calibration,invoiced_total,work_orders,time_entry_links,ticket_employees,activity_links,rep_owners,crm_backfills,customer_dupes,activity_core,primary_contacts,expense_receipts,dupes_resource,crm_contacts_tz,crm_qa_fixes,crm_recheck_fixes,hr_fixes,hr_recheck_fixes,fleet_fixes';
 const SEEDS = path.join(__dirname, '..', 'data', 'handoff', 'seeds');
 
 const readSeed = (name) => JSON.parse(fs.readFileSync(path.join(SEEDS, name), 'utf8'));
@@ -678,6 +678,11 @@ async function main() {
       ['sales activity links', async (db, counts) => { const again = {}; await linkSalesActivities(db, again); counts.salesActivityContactsLinkedAfterCrm = again.salesActivityContactsLinked; }],
       ['pay amounts encrypted', async (db, counts) => { counts.payAmounts = await require('./v8-steps/pay-amounts.cjs').run(db); }],
       ['hr employees', async (db, counts) => { counts.hrEmployees = await require('./v8-steps/hr-employees.cjs').run(db); }],
+      ['fleet assets', async (db, counts) => { counts.fleetAssets = await require('./v8-steps/fleet-assets.cjs').run(db); }],
+      ['fleet truck inventory', async (db, counts) => { counts.fleetYard = await require('./v8-steps/fleet-yard.cjs').run(db); }],
+      ['fleet unaccounted register', async (db, counts) => { counts.fleetRules = await require('./v8-steps/fleet-rules.cjs').run(db); }],
+      ['fleet inspections', async (db, counts) => { counts.fleetInspections = await require('./v8-steps/fleet-inspections.cjs').run(db); }],
+      ['fleet calibration and customer equipment', async (db, counts) => { counts.fleetCalibration = await require('./v8-steps/fleet-calibration.cjs').run(db); }],
       ['ticket employees', linkTicketEmployees], ['locations', loadLocations], ['calibration', loadCalibration],
       ['invoiced totals', loadInvoicedTotals], ['work orders', loadWorkOrders], ['time entry links', linkTimeEntries],
       ['time entries from the seed', async (db, counts) => { counts.timeEntries = await require('./v8-steps/time-entries.cjs').run(db); }]]) {

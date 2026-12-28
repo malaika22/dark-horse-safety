@@ -9,10 +9,7 @@ import {
   IsString,
   MaxLength,
 } from 'class-validator';
-import {
-  FleetRepairPriority,
-  FleetRepairStatus,
-} from '@prisma/client';
+import { FleetRepairPriority, FleetRepairStatus } from '@prisma/client';
 import { ListQueryDto } from '../../../common/dto/list-query.dto';
 
 export class RepairListQueryDto extends ListQueryDto {
@@ -68,6 +65,12 @@ export class UpdateRepairDto {
   @IsString()
   @MaxLength(120)
   etaLabel?: string;
+
+  /** ETA as a yard day, "YYYY-MM-DD"; drives "Overdue vs ETA". Empty string clears it. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  etaAt?: string;
 
   @IsOptional()
   @IsString()
@@ -166,6 +169,12 @@ export class CreateRepairDto {
   @MaxLength(120)
   etaLabel?: string;
 
+  /** ETA as a yard day, "YYYY-MM-DD"; drives "Overdue vs ETA". Empty string clears it. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  etaAt?: string;
+
   @IsOptional()
   @IsString()
   @MaxLength(2000)
@@ -200,6 +209,12 @@ export class CreateRepairDto {
   @IsString()
   @MaxLength(80)
   reportedBy?: string;
+
+  /** The day the issue was reported, "YYYY-MM-DD" (yard day); defaults to now. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  reportedAt?: string;
 }
 
 export class RepairPartDto {

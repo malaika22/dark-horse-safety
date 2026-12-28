@@ -3,21 +3,24 @@ import { Type } from 'class-transformer';
 import {
   IsArray,
   IsEnum,
+  IsIn,
   IsInt,
+  IsNotEmpty,
   IsOptional,
   IsString,
   MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
-import { FleetCalibrationResult, FleetCalibrationStatus } from '@prisma/client';
+import { FleetCalibrationResult } from '@prisma/client';
 import { ListQueryDto } from '../../../common/dto/list-query.dto';
+import { CAL_STATUSES, type CalStatus } from '../calibration-status';
 
 export class CalibrationListQueryDto extends ListQueryDto {
-  @ApiPropertyOptional({ enum: FleetCalibrationStatus })
+  @ApiPropertyOptional({ enum: CAL_STATUSES })
   @IsOptional()
-  @IsEnum(FleetCalibrationStatus)
-  status?: FleetCalibrationStatus;
+  @IsIn(CAL_STATUSES)
+  status?: CalStatus;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -178,4 +181,11 @@ export class AdjustFrequencyDto {
   @IsInt()
   @Min(1)
   frequencyDays!: number;
+}
+
+export class CalibrationNoteDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  text!: string;
 }

@@ -6,6 +6,7 @@ import { DashboardModal, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { crmApi } from "@/lib/crm-api";
 import { fleetApi, type FleetAsset, type FleetPlaceCard } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { yardTodayYmd } from "@/lib/yard-time";
 
 const fieldClass =
   "w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
@@ -21,14 +22,15 @@ export function RepairCreatePage() {
   const [parentTruck, setParentTruck] = React.useState(params.get("truck") ?? "");
   const [location, setLocation] = React.useState(params.get("location") ?? "");
   const [returnedBy, setReturnedBy] = React.useState(params.get("returnedBy") ?? "");
-  const [dateLabel, setDateLabel] = React.useState(params.get("date") ?? "");
+  const dateParam = params.get("date") ?? "";
+  const [reportedDay, setReportedDay] = React.useState(/^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : yardTodayYmd());
   const [issueType, setIssueType] = React.useState(params.get("issueType") ?? "CONDITION ON RETURN");
-  const [priority, setPriority] = React.useState("MEDIUM");
+  const [priority, setPriority] = React.useState("");
   const [category, setCategory] = React.useState(params.get("category") ?? "");
   const [issue, setIssue] = React.useState(params.get("issue") ?? "");
   const [assignedName, setAssignedName] = React.useState(params.get("assign") ?? "");
   const [vendorName, setVendorName] = React.useState("");
-  const [etaLabel, setEtaLabel] = React.useState("");
+  const [etaDay, setEtaDay] = React.useState("");
   const [estimatedCost, setEstimatedCost] = React.useState("");
   const [partsNeeded, setPartsNeeded] = React.useState("");
   const [expectedDowntime, setExpectedDowntime] = React.useState("");
@@ -58,7 +60,8 @@ export function RepairCreatePage() {
     if (!selected) return;
     if (!parentTruck && selected.parentTruck) setParentTruck(selected.parentTruck);
     if (!category && selected.equipmentType) setCategory(selected.equipmentType);
-  }, [selected, parentTruck, category]);
+    if (!serial && selected.serial) setSerial(selected.serial);
+  }, [selected, parentTruck, category, serial]);
 
   const prefilled = params.get("from") === "check-in" || params.get("returnedBy") || params.get("issue");
 
@@ -110,12 +113,14 @@ export function RepairCreatePage() {
         parentTruck: parentTruck.trim() || undefined,
         location: location.trim() || undefined,
         issue: issue.trim(),
-        issueType,
-        priority,
+        issueType: issueType.trim() || undefined,
+        // Left out when not picked, so the request shows "Not set" instead of an invented priority.
+        priority: priority || undefined,
         category: category.trim() || undefined,
         vendorName: vendorName.trim() || undefined,
         assignedName: assignedName.trim() || undefined,
-        etaLabel: etaLabel.trim() || undefined,
+        etaAt: etaDay || undefined,
+        reportedAt: reportedDay || undefined,
         notes: notes.trim() || undefined,
         photoUrls: photos,
         estimatedCost: estimatedCost.trim() ? Number(estimatedCost) : undefined,
@@ -180,7 +185,7 @@ export function RepairCreatePage() {
         <div className="rounded-lg border-[0.5px] border-[#2450A6] bg-[#16356B] px-3 py-2 font-sans text-[13px] uppercase text-[#D6E4FF]">
           Pre-filled from check-in
           {selected ? ` · ${selected.assetLabel} ${selected.assetCode}` : assetCode ? ` · ${assetCode}` : ""}
-          {dateLabel ? ` · ${dateLabel}` : ""}
+          {dateParam ? ` · ${dateParam}` : ""}
           {returnedBy ? ` · returned by ${returnedBy}` : ""}
           {params.get("condition") ? ` · condition: ${params.get("condition")}` : ""}
         </div>
@@ -212,7 +217,7 @@ export function RepairCreatePage() {
           <Field label="Reported by">
             <input className={fieldClass} list="repair-create-people" value={returnedBy} onChange={(e) => setReturnedBy(e.target.value)} />
           </Field>
-          <Field label="Date"><input className={fieldClass} value={dateLabel} onChange={(e) => setDateLabel(e.target.value)} placeholder="Reported date" /></Field>
+          <Field label="Reported date"><input type="date" className={fieldClass} value={reportedDay} max={yardTodayYmd()} onChange={(e) => setReportedDay(e.target.value)} /></Field>
         </div>
       </Section>
 
@@ -221,6 +226,7 @@ export function RepairCreatePage() {
           <Field label="Issue type"><input className={fieldClass} value={issueType} onChange={(e) => setIssueType(e.target.value)} /></Field>
           <Field label="Priority">
             <select className={fieldClass} value={priority} onChange={(e) => setPriority(e.target.value)}>
+              <option value="">Not set</option>
               {["URGENT", "HIGH", "MEDIUM", "LOW"].map((item) => <option key={item}>{item}</option>)}
             </select>
           </Field>
@@ -240,7 +246,7 @@ export function RepairCreatePage() {
           <Field label="Parts needed"><input className={fieldClass} value={partsNeeded} onChange={(e) => setPartsNeeded(e.target.value)} /></Field>
           <Field label="Expected downtime"><input className={fieldClass} value={expectedDowntime} onChange={(e) => setExpectedDowntime(e.target.value)} /></Field>
           <Field label="Vendor"><input className={fieldClass} value={vendorName} onChange={(e) => setVendorName(e.target.value)} /></Field>
-          <Field label="ETA"><input className={fieldClass} value={etaLabel} onChange={(e) => setEtaLabel(e.target.value)} /></Field>
+          <Field label="ETA"><input type="date" className={fieldClass} value={etaDay} onChange={(e) => setEtaDay(e.target.value)} /></Field>
         </div>
         <label className="flex items-start gap-2 font-sans text-[13px] uppercase text-[#E4E4E7]">
           <input type="checkbox" checked={moveAsset} onChange={(e) => setMoveAsset(e.target.checked)} />

@@ -12,14 +12,30 @@ import {
   DashboardStatCell,
   DashboardStatRow,
   DashboardToolbarButton,
+  useConfirm,
   type DashboardDataTableColumn,
 } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetAsset, type FleetKpiCell } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
 import { fleetBadgeTone } from "./fleet-ui";
-import { AssetFiltersDrawer, EMPTY_ASSET_FILTERS, type AssetFilterState } from "./asset-filters";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { AssetFiltersDrawer, type AssetFilterState } from "./asset-filters";
+import { useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
+import { useSession } from "@/features/app-shell/session-context";
+
+/** List state kept in the URL, so refresh and Back keep it. */
+const LIST_DEFAULTS = {
+  status: "",
+  readinessBelow: "",
+  issue: "",
+  parent: "",
+  location: "",
+  type: "",
+  group: "FLAT",
+  sort: "LOW",
+  page: "1",
+  pageSize: "25",
+};
 
 function barColor(readiness: number) {
   if (readiness < 75) return "bg-[#E06A7A]";
@@ -51,7 +67,7 @@ function matches(row: FleetAsset, filters: AssetFilterState, query: string) {
   if (filters.location && row.location !== filters.location) return false;
   if (filters.type && row.equipmentType !== filters.type) return false;
   if (!query) return true;
-  return [row.assetLabel, row.assetCode, row.equipmentType, row.parentTruck, row.location]
+  return [row.assetLabel, row.assetCode, row.equipmentType, row.serial, row.model, row.parentTruck, row.location]
     .filter(Boolean)
     .some((value) => String(value).toLowerCase().includes(query));
 }
@@ -62,13 +78,24 @@ export function AssetsPage() {
   const [items, setItems] = React.useState<FleetAsset[]>([]);
   const [cells, setCells] = React.useState<FleetKpiCell[]>([]);
   const [q, setQ] = useUrlSearch();
-  const [filters, setFilters] = React.useState<AssetFilterState>(EMPTY_ASSET_FILTERS);
+  const [params, setParams] = useUrlParams(LIST_DEFAULTS);
+  useRememberListUrl();
+  const { user } = useSession();
+  // Asset writes are admins and supervisors only (the API refuses others too).
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
+  const [confirm, confirmDialog] = useConfirm();
+  const { status, group, sort } = params;
+  const page = Number(params.page) || 1;
+  const pageSize = Number(params.pageSize) || 25;
+  const filters: AssetFilterState = {
+    readinessBelow: params.readinessBelow,
+    issue: params.issue,
+    parent: params.parent,
+    location: params.location,
+    type: params.type,
+  };
+  const setPage = (next: number) => setParams({ page: String(next) });
   const [filtersOpen, setFiltersOpen] = React.useState(false);
-  const [group, setGroup] = React.useState<"FLAT" | "TRUCK">("FLAT");
-  const [sort, setSort] = React.useState<"LOW" | "HIGH">("LOW");
-  const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(25);
-  const [status, setStatus] = React.useState("");
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
   const [bulk, setBulk] = React.useState<"MOVE" | "ASSIGN" | null>(null);
   const [destination, setDestination] = React.useState("");
@@ -102,13 +129,16 @@ export function AssetsPage() {
     .sort((a, b) => {
       const left = a.readiness ?? (sort === "LOW" ? -1 : 101);
       const right = b.readiness ?? (sort === "LOW" ? -1 : 101);
-      return sort === "LOW" ? left - right : right - left;
+      // Asset code breaks ties, so paging never repeats or skips rows.
+      return (sort === "LOW" ? left - right : right - left) || a.assetCode.localeCompare(b.assetCode);
     });
 
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, pages);
   const slice = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
   const activeFilters = Object.values(filters).filter(Boolean).length + (status ? 1 : 0);
+  // No asset sits at a yard or shop today; the column shows only once one does.
+  const hasLocations = items.some((row) => row.location);
 
   const columns = React.useMemo<DashboardDataTableColumn<FleetAsset>[]>(
     () => [
@@ -123,9 +153,11 @@ export function AssetsPage() {
           </div>
         ),
       },
-      { id: "type", header: "Equipment type", className: "min-w-[110px] max-w-[150px]", cell: (row) => <span className="block truncate" title={row.equipmentType ?? undefined}>{row.equipmentType}</span> },
+      { id: "type", header: "Equipment type", className: "min-w-[110px] max-w-[150px]", cell: (row) => <span className="block truncate" title={row.equipmentType || undefined}>{row.equipmentType || "—"}</span> },
       { id: "truck", header: "Parent truck", className: "min-w-[90px] max-w-[110px]", cell: (row) => <span className="block truncate" title={row.parentTruck ?? undefined}>{row.parentTruck ?? "—"}</span> },
-      { id: "location", header: "Location", className: "min-w-[90px] max-w-[130px]", cell: (row) => <span className="block truncate" title={row.location ?? undefined}>{row.location ?? "—"}</span> },
+      ...(hasLocations
+        ? [{ id: "location", header: "Location", className: "min-w-[90px] max-w-[130px]", cell: (row: FleetAsset) => <span className="block truncate" title={row.location ?? undefined}>{row.location ?? "—"}</span> }]
+        : []),
       {
         id: "readiness",
         header: "Readiness",
@@ -164,9 +196,15 @@ export function AssetsPage() {
           <DashboardRowActionMenu
             items={[
               { id: "open", label: "Open asset", onSelect: () => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}`) },
-              { id: "edit", label: "Edit", onSelect: () => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}/edit`) },
-              { id: "move", label: "Move", onSelect: () => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}/move`) },
-              { id: "out", label: "Check out", onSelect: () => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}?action=checkout`) },
+              ...(canManage
+                ? [
+                    { id: "edit", label: "Edit", onSelect: () => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}/edit`) },
+                    { id: "move", label: "Move", onSelect: () => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}/move`) },
+                  ]
+                : []),
+              ...(row.status === "READY" || row.status === "NEEDS_REVIEW"
+                ? [{ id: "out", label: "Check out", onSelect: () => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}?action=checkout`) }]
+                : []),
               { id: "cal", label: "Add calibration", onSelect: () => router.push(`/fleet/calibration/new?asset=${encodeURIComponent(row.assetCode)}`) },
               { id: "insp", label: "Add inspection", onSelect: () => router.push(`/fleet/inspections/new?asset=${encodeURIComponent(row.assetCode)}`) },
               { id: "repair", label: "Create repair request", onSelect: () => router.push(`/fleet/repair-requests/new?asset=${encodeURIComponent(row.assetCode)}`) },
@@ -176,7 +214,7 @@ export function AssetsPage() {
         ),
       },
     ],
-    [router],
+    [router, canManage, hasLocations],
   );
 
   if (loading && items.length === 0) {
@@ -211,6 +249,11 @@ export function AssetsPage() {
   }
 
   async function markOut() {
+    const ok = await confirm(`Mark ${selectedIds.length} asset${selectedIds.length === 1 ? "" : "s"} out of service? They stop counting as ready.`, {
+      confirmLabel: "Mark out of service",
+      destructive: true,
+    });
+    if (!ok) return;
     try {
       const res = await fleetApi.bulkAssets({ codes: selectedIds, action: "OUT_OF_SERVICE" });
       toastSuccess(res.data.message);
@@ -228,12 +271,15 @@ export function AssetsPage() {
       groups.set(key, [...(groups.get(key) ?? []), row]);
     }
   }
+  // Trucks in order; NO TRUCK and CHECKED OUT last.
+  const groupRank = (name: string) => (name === "NO TRUCK" ? 2 : name === "CHECKED OUT" ? 1 : 0);
+  const groupList = [...groups.entries()].sort(([a], [b]) => groupRank(a) - groupRank(b) || a.localeCompare(b));
 
   return (
     <div className="space-y-5 bg-[#09090B] p-5">
       <div className="flex items-center justify-between gap-3">
         <h1 className="font-sans text-[18px] font-[590] uppercase text-[#E4E4E7] md:text-[22px]">Assets</h1>
-        <DashboardToolbarButton variant="primary" onClick={() => router.push("/fleet/assets/new")}>Add asset</DashboardToolbarButton>
+        {canManage ? <DashboardToolbarButton variant="primary" onClick={() => router.push("/fleet/assets/new")}>Add asset</DashboardToolbarButton> : null}
       </div>
       <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414]">
         <DashboardStatRow columns={5}>
@@ -249,7 +295,7 @@ export function AssetsPage() {
                       ? "CHECKED_OUT"
                       : "";
             return (
-              <button key={cell.title} type="button" className="text-left" onClick={() => setStatus(status === key ? "" : key)}>
+              <button key={cell.title} type="button" className={`text-left ${key && status === key ? "bg-[#18181B]" : ""}`} aria-pressed={key ? status === key : undefined} onClick={() => setParams({ status: status === key ? "" : key, page: "1" })}>
                 <DashboardStatCell title={cell.title} value={cell.value} meta={cell.meta} />
               </button>
             );
@@ -259,9 +305,9 @@ export function AssetsPage() {
       <div className="flex flex-wrap items-center gap-2">
         <DashboardSearchInput value={q} onChange={(event) => { setQ(event.target.value); setPage(1); }} placeholder="Asset ID, serial, model, truck, location" containerClassName="min-w-[240px] flex-1" />
         <DashboardToolbarButton onClick={() => setFiltersOpen(true)}>Filter{activeFilters ? ` · ${activeFilters}` : ""}</DashboardToolbarButton>
-        <DashboardToolbarButton variant={group === "FLAT" ? "primary" : "glass"} onClick={() => setGroup("FLAT")}>Flat</DashboardToolbarButton>
-        <DashboardToolbarButton variant={group === "TRUCK" ? "primary" : "glass"} onClick={() => setGroup("TRUCK")}>By truck</DashboardToolbarButton>
-        <DashboardToolbarButton onClick={() => setSort(sort === "LOW" ? "HIGH" : "LOW")}>
+        <DashboardToolbarButton variant={group === "FLAT" ? "primary" : "glass"} onClick={() => setParams({ group: "FLAT" })}>Flat</DashboardToolbarButton>
+        <DashboardToolbarButton variant={group === "TRUCK" ? "primary" : "glass"} onClick={() => setParams({ group: "TRUCK" })}>By truck</DashboardToolbarButton>
+        <DashboardToolbarButton onClick={() => setParams({ sort: sort === "LOW" ? "HIGH" : "LOW", page: "1" })}>
           Sort: readiness {sort === "LOW" ? "lowest first" : "highest first"}
         </DashboardToolbarButton>
         <DashboardToolbarButton onClick={() => download(filtered)}>Export</DashboardToolbarButton>
@@ -272,9 +318,13 @@ export function AssetsPage() {
           actions={
             <>
               <DashboardToolbarButton onClick={() => download(items.filter((row) => selectedIds.includes(row.assetCode)))}>Export</DashboardToolbarButton>
-              <DashboardToolbarButton onClick={() => void openBulk("ASSIGN")}>Assign to truck</DashboardToolbarButton>
-              <DashboardToolbarButton onClick={() => void markOut()}>Mark out of service</DashboardToolbarButton>
-              <DashboardToolbarButton onClick={() => void openBulk("MOVE")}>Move to location</DashboardToolbarButton>
+              {canManage ? (
+                <>
+                  <DashboardToolbarButton onClick={() => void openBulk("ASSIGN")}>Assign to truck</DashboardToolbarButton>
+                  <DashboardToolbarButton onClick={() => void markOut()}>Mark out of service</DashboardToolbarButton>
+                  <DashboardToolbarButton onClick={() => void openBulk("MOVE")}>Move to location</DashboardToolbarButton>
+                </>
+              ) : null}
             </>
           }
         />
@@ -283,7 +333,7 @@ export function AssetsPage() {
         <DashboardDataTable columns={columns} rows={slice} getRowId={(row) => row.assetCode} emptyMessage="No assets match these filters." selectable selectedIds={selectedIds} onSelectedIdsChange={setSelectedIds} onRowClick={(row) => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}`)} rowHref={(row) => `/fleet/assets/${encodeURIComponent(row.assetCode)}`} />
       ) : (
         <div className="space-y-4">
-          {[...groups.entries()].map(([name, rows]) => (
+          {groupList.map(([name, rows]) => (
             <section key={name} className="overflow-hidden rounded-lg border-[0.5px] border-[#27272A]">
               <div className="bg-[#18181B] px-4 py-2 font-sans text-[12px] uppercase tracking-[0.08em] text-[#C8C8C8]">
                 {name} · {rows.length}
@@ -294,6 +344,7 @@ export function AssetsPage() {
           {groups.size === 0 ? <p className="font-sans text-[13px] uppercase text-[#71717B]">No assets match these filters.</p> : null}
         </div>
       )}
+      {group === "FLAT" ? (
       <div className="flex flex-wrap items-center justify-between gap-3 font-sans text-[12px] uppercase text-[#71717B]">
         <span>
           Showing {filtered.length === 0 ? 0 : (safePage - 1) * pageSize + 1}-{Math.min(safePage * pageSize, filtered.length)} of {filtered.length}
@@ -303,7 +354,7 @@ export function AssetsPage() {
             Page size
             <select
               value={pageSize}
-              onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }}
+              onChange={(event) => setParams({ pageSize: event.target.value, page: "1" })}
               className="ml-2 rounded border-[0.5px] border-[#27272A] bg-[#18181B] px-2 py-1 text-[#E4E4E7]"
             >
               {[10, 25, 50].map((size) => (
@@ -316,6 +367,9 @@ export function AssetsPage() {
           <button type="button" disabled={safePage >= pages} onClick={() => setPage(safePage + 1)} className="rounded border-[0.5px] border-[#27272A] px-2 py-1 disabled:opacity-40">Next</button>
         </div>
       </div>
+      ) : (
+        <p className="font-sans text-[12px] uppercase text-[#71717B]">{filtered.length} assets in {groups.size} groups</p>
+      )}
       <DashboardModal
         open={Boolean(bulk)}
         onClose={() => setBulk(null)}
@@ -338,10 +392,11 @@ export function AssetsPage() {
         value={filters}
         parents={[...new Set(items.map((row) => row.parentTruck).filter((name): name is string => Boolean(name)))].sort()}
         locations={[...new Set(items.map((row) => row.location).filter((name): name is string => Boolean(name)))].sort()}
-        types={[...new Set(items.map((row) => row.equipmentType))].sort()}
+        types={[...new Set(items.map((row) => row.equipmentType).filter(Boolean))].sort()}
         onClose={() => setFiltersOpen(false)}
-        onApply={(next) => { setFilters(next); setPage(1); setFiltersOpen(false); }}
+        onApply={(next) => { setParams({ ...next, page: "1" }); setFiltersOpen(false); }}
       />
+      {confirmDialog}
     </div>
   );
 }

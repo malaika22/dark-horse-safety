@@ -11,10 +11,11 @@ import {
 import { crmApi } from "@/lib/crm-api";
 import { fleetApi } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { yardDateTimeLocal, yardDateTimeToIso } from "@/lib/yard-time";
 import { PageLoader } from "@/features/loading/brand-loader";
 
-type Check = { label: string; tag?: string };
 type Result = "" | "PASS" | "FAIL" | "N/A";
+type Overall = "" | "PASS" | "PASS_WITH_FINDINGS" | "FAILED";
 
 const fieldClass =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none";
@@ -40,13 +41,12 @@ export function InspectionAddPage() {
     Array<{
       assetCode: string;
       assetLabel: string;
-      serial: string | null;
       parentTruck: string | null;
     }>
   >([]);
   const [inspectors, setInspectors] = React.useState<string[]>([]);
   const [types, setTypes] = React.useState<string[]>([]);
-  const [checklists, setChecklists] = React.useState<Record<string, Check[]>>({});
+  const [overallPick, setOverallPick] = React.useState<Overall>("");
   const [failedInspections, setFailedInspections] = React.useState<
     Array<{
       id: string;
@@ -65,8 +65,8 @@ export function InspectionAddPage() {
   const [assetCode, setAssetCode] = React.useState("");
   const [inspector, setInspector] = React.useState("");
   const [inspectedAt, setInspectedAt] = React.useState("");
-  const [type, setType] = React.useState("PRE-JOB");
-  const [source, setSource] = React.useState("MOBILE_APP");
+  const [type, setType] = React.useState("");
+  const [source, setSource] = React.useState("WEB");
   const [results, setResults] = React.useState<Record<string, Result>>({});
   const [notes, setNotes] = React.useState<Record<string, string>>({});
   const [findings, setFindings] = React.useState("");
@@ -82,22 +82,24 @@ export function InspectionAddPage() {
     let cancelled = false;
     void (async () => {
       try {
-        const res = await fleetApi.inspectionFormOptions();
+        // Assets come from the asset register (same list as Fleet → Assets).
+        const [res, assetRes] = await Promise.all([fleetApi.inspectionFormOptions(), fleetApi.listAssets()]);
         if (cancelled) return;
         const data = res.data;
-        setAssets(data.assets);
+        const register = (assetRes.data.items ?? [])
+          .map((row) => ({ assetCode: row.assetCode, assetLabel: row.assetLabel, parentTruck: row.parentTruck ?? null }))
+          .sort((a, b) => a.assetCode.localeCompare(b.assetCode));
+        setAssets(register);
         setInspectors(data.inspectors);
         setTypes(data.types);
-        setChecklists(data.checklists);
+        setType(data.types.find((t) => t !== "RE-INSPECTION") ?? "");
         setFailedInspections(data.failedInspections ?? []);
         setParentId(data.failedInspections?.[0]?.id ?? "");
         const requested = params.get("asset");
-        const match = data.assets.find((row) => row.assetCode === requested);
-        setAssetCode(match?.assetCode ?? data.assets[0]?.assetCode ?? "");
-        setInspector(data.inspectors[0] ?? "");
-        const now = new Date();
-        now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
-        setInspectedAt(now.toISOString().slice(0, 16));
+        const match = register.find((row) => row.assetCode === requested);
+        setAssetCode(match?.assetCode ?? "");
+        setInspector("");
+        setInspectedAt(yardDateTimeLocal(new Date().toISOString()));
       } catch (err) {
         if (!cancelled) toastApiError(err);
       } finally {
@@ -110,30 +112,37 @@ export function InspectionAddPage() {
   }, [params]);
 
   const parent = failedInspections.find((row) => row.id === parentId) ?? null;
+  // Only a re-inspection of a record with a checklist has items; no checklist is made up for an asset type.
   const checks =
     type === "RE-INSPECTION"
       ? (parent?.failedItems ?? []).map((label) => ({
           label,
           tag: parent ? `FAILED ON ${parent.code}` : undefined,
         }))
-      : (checklists[type] ?? []);
+      : [];
   const asset =
     (type === "RE-INSPECTION" && parent
       ? assets.find((row) => row.assetCode === parent.assetCode) ?? {
           assetCode: parent.assetCode,
           assetLabel: parent.assetLabel,
-          serial: parent.serial,
           parentTruck: parent.parentTruck,
         }
       : assets.find((row) => row.assetCode === assetCode)) ?? null;
   const answered = checks.filter((item) => results[item.label]);
   const failed = checks.filter((item) => results[item.label] === "FAIL");
   const passed = checks.filter((item) => results[item.label] === "PASS");
-  const overall = failed.length ? "FAIL" : answered.length === checks.length && checks.length ? "PASS" : "—";
+  const overall: Overall = checks.length
+    ? failed.length
+      ? "FAILED"
+      : answered.length === checks.length
+        ? "PASS"
+        : ""
+    : overallPick;
+  const needsRepair = overall === "FAILED" || overall === "PASS_WITH_FINDINGS";
 
   React.useEffect(() => {
-    if (!repairTouched) setCreateRepair(failed.length > 0);
-  }, [failed.length, repairTouched]);
+    if (!repairTouched) setCreateRepair(overall === "FAILED");
+  }, [overall, repairTouched]);
 
   async function onPhotos(files: FileList | null) {
     if (!files?.length) return;
@@ -162,12 +171,20 @@ export function InspectionAddPage() {
   }
 
   async function save() {
-    if (!assetCode || !inspector || !inspectedAt) {
-      toastApiError(new Error("Asset, inspector, and date are required"));
+    if (!(asset?.assetCode ?? assetCode) || !inspector || !inspectedAt || !type) {
+      toastApiError(new Error("Asset, inspector, form and date are required"));
       return;
     }
-    if (!checks.length || answered.length !== checks.length) {
+    if (checks.length && answered.length !== checks.length) {
       toastApiError(new Error("Mark every checklist item Pass, Fail, or N/A"));
+      return;
+    }
+    if (!checks.length && !overallPick) {
+      toastApiError(new Error("Pick the overall result"));
+      return;
+    }
+    if (!checks.length && overallPick !== "PASS" && !findings.trim()) {
+      toastApiError(new Error("Describe the findings"));
       return;
     }
     if (reinspect && !dueAt) {
@@ -179,26 +196,29 @@ export function InspectionAddPage() {
       const res = await fleetApi.createInspectionRecord({
         assetCode: asset?.assetCode ?? assetCode,
         assetLabel: asset?.assetLabel,
-        serial: asset?.serial ?? undefined,
         parentTruck: asset?.parentTruck ?? undefined,
         parentInspectionId: type === "RE-INSPECTION" ? parent?.id : undefined,
         incidentReference: type === "POST-INCIDENT" ? incidentRef.trim() || undefined : undefined,
         inspectorName: inspector,
-        inspectedAt: new Date(inspectedAt).toISOString(),
+        inspectedAt: yardDateTimeToIso(inspectedAt),
         type,
         source,
-        checklistItems: checks.map((item) => ({
-          label: item.label,
-          result: results[item.label] || "PASS",
-          note: notes[item.label]?.trim() || undefined,
-          tag: item.tag,
-        })),
+        checklistItems: checks.length
+          ? checks.map((item) => ({
+              label: item.label,
+              result: results[item.label] || "PASS",
+              note: notes[item.label]?.trim() || undefined,
+              tag: item.tag,
+            }))
+          : undefined,
+        result: checks.length ? undefined : overallPick || undefined,
         findingsSummary: findings.trim() || undefined,
         photoUrls: photos,
-        createRepair,
+        createRepair: createRepair && needsRepair,
         markOutOfService: outOfService,
         reinspectionRequired: reinspect,
-        reinspectionDueAt: reinspect && dueAt ? new Date(dueAt).toISOString() : undefined,
+        // A yard day, kept as that day.
+        reinspectionDueAt: reinspect && dueAt ? dueAt : undefined,
       });
       toastSuccess(res.data.message);
       router.push(`/fleet/inspections/${res.data.id}`);
@@ -255,6 +275,7 @@ export function InspectionAddPage() {
                   {parent.assetCode} · {parent.assetLabel}
                 </option>
               ) : null}
+              <option value="">Select asset</option>
               {assets.map((row) => (
                 <option key={row.assetCode} value={row.assetCode}>
                   {row.assetCode} · {row.assetLabel}
@@ -263,22 +284,24 @@ export function InspectionAddPage() {
             </select>
           </label>
           <label className="block">
-            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Serial (auto)</span>
-            <input className={fieldClass} readOnly value={asset?.serial ?? "—"} />
-          </label>
-          <label className="block">
             <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Parent Truck (auto)</span>
             <input className={fieldClass} readOnly value={asset?.parentTruck ?? "—"} />
           </label>
           <label className="block">
             <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Inspector *</span>
-            <select className={fieldClass} value={inspector} onChange={(e) => setInspector(e.target.value)}>
+            {/* Thousands of names: type to search instead of scrolling a select. */}
+            <input
+              className={fieldClass}
+              list="inspection-inspectors"
+              placeholder="Type a name"
+              value={inspector}
+              onChange={(e) => setInspector(e.target.value)}
+            />
+            <datalist id="inspection-inspectors">
               {inspectors.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
+                <option key={name} value={name} />
               ))}
-            </select>
+            </datalist>
           </label>
           {type === "RE-INSPECTION" ? (
             <label className="block md:col-span-2">
@@ -308,7 +331,7 @@ export function InspectionAddPage() {
             </label>
           ) : null}
           <label className="block md:col-span-2">
-            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Date & Time *</span>
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Date & Time (CT) *</span>
             <input
               type="datetime-local"
               className={fieldClass}
@@ -321,7 +344,7 @@ export function InspectionAddPage() {
           <div>
             <p className="mb-1.5 font-sans text-[12px] uppercase text-[#71717B]">Inspection Type *</p>
             <div className="flex flex-wrap gap-2">
-              {(types.length ? types : ["MONTHLY", "PRE-JOB", "ANNUAL", "POST-INCIDENT", "RE-INSPECTION"]).map((item) => (
+              {types.map((item) => (
                 <button
                   key={item}
                   type="button"
@@ -341,7 +364,7 @@ export function InspectionAddPage() {
           <div>
             <p className="mb-1.5 font-sans text-[12px] uppercase text-[#71717B]">Source</p>
             <div className="inline-flex rounded-lg border-[0.5px] border-[#27272A] p-0.5">
-              {["MOBILE_APP", "WEB"].map((item) => (
+              {["WEB", "MOBILE_APP"].map((item) => (
                 <button
                   key={item}
                   type="button"
@@ -362,13 +385,9 @@ export function InspectionAddPage() {
       <DashboardPanel className="p-4 sm:p-5">
         <DashboardPanelTitle icon="clipboard" title="Checklist" />
         <p className="mt-2 font-sans text-[12px] uppercase text-[#71717B]">
-          Gas monitor · {type} · {checks.length} items
-          {type === "MONTHLY" ? " · includes pre-job" : ""}
-          {type === "ANNUAL" ? " · includes monthly" : ""}
-          {type === "POST-INCIDENT" ? " · includes annual" : ""}
-          {type === "RE-INSPECTION" && parent
-            ? ` · failed items from ${parent.code}`
-            : ""}
+          {checks.length
+            ? `${checks.length} failed item${checks.length === 1 ? "" : "s"} from ${parent?.code ?? "the earlier inspection"}`
+            : "No checklist on file for this form and asset. Pick the overall result and describe the findings below."}
         </p>
         <div className="mt-4 hidden grid-cols-[1fr_220px_1fr] gap-3 font-sans text-[12px] uppercase text-[#6B6B6D] md:grid">
           <span>Check</span>
@@ -416,18 +435,33 @@ export function InspectionAddPage() {
         <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
           <label className="block">
             <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Overall Result *</span>
-            <input className={fieldClass} readOnly value={overall} />
+            {checks.length ? (
+              <input className={fieldClass} readOnly value={overall ? overall.replace(/_/g, " ") : "—"} />
+            ) : (
+              <select className={fieldClass} value={overallPick} onChange={(e) => setOverallPick(e.target.value as Overall)}>
+                <option value="">Select result</option>
+                <option value="PASS">Pass</option>
+                <option value="PASS_WITH_FINDINGS">Pass with findings</option>
+                <option value="FAILED">Failed</option>
+              </select>
+            )}
           </label>
-          <label className="block">
-            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Items Passed (auto)</span>
-            <input className={fieldClass} readOnly value={`${passed.length} of ${checks.length}`} />
-          </label>
-          <label className="block">
-            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Items Failed (auto)</span>
-            <input className={fieldClass} readOnly value={`${failed.length} of ${checks.length}`} />
-          </label>
+          {checks.length ? (
+            <>
+              <label className="block">
+                <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Items Passed (auto)</span>
+                <input className={fieldClass} readOnly value={`${passed.length} of ${checks.length}`} />
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Items Failed (auto)</span>
+                <input className={fieldClass} readOnly value={`${failed.length} of ${checks.length}`} />
+              </label>
+            </>
+          ) : null}
           <label className="block md:col-span-2">
-            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Findings Narrative</span>
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
+              Findings Narrative{!checks.length && overallPick && overallPick !== "PASS" ? " *" : ""}
+            </span>
             <textarea
               value={findings}
               onChange={(e) => setFindings(e.target.value)}
@@ -465,7 +499,8 @@ export function InspectionAddPage() {
             <label className="flex items-start gap-2">
               <input
                 type="checkbox"
-                checked={createRepair}
+                checked={createRepair && needsRepair}
+                disabled={!needsRepair}
                 onChange={(e) => {
                   setRepairTouched(true);
                   setCreateRepair(e.target.checked);
@@ -474,13 +509,13 @@ export function InspectionAddPage() {
               />
               <span>
                 <span className="block font-sans text-[12px] uppercase text-[#E4E4E7]">Create Repair Request</span>
-                {failed.length ? (
+                {overall === "FAILED" ? (
                   <span className="block font-sans text-[12px] uppercase text-[#E8C547]">
-                    Default on because {failed.length} checklist item{failed.length === 1 ? "" : "s"} failed
+                    On because the inspection failed
                   </span>
                 ) : (
                   <span className="block font-sans text-[12px] uppercase text-[#6B6B6D]">
-                    Off — no items failed on re-check
+                    {needsRepair ? "Optional for findings" : "Only for a failed inspection or one with findings"}
                   </span>
                 )}
               </span>

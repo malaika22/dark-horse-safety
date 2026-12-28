@@ -1,10 +1,13 @@
 import { randomUUID } from 'crypto';
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { asciiSafe, shortName } from '../common/fleet.util';
 import { ensureFleetTables } from '../ensure-fleet-tables';
-import { fleetDetail, loadFleetPlaces, locationData } from './trucks.snapshot';
+import type { AuthUser } from '../../common/decorators/current-user.decorator';
+import { actorLabel } from '../../safety/records/safety-input';
+import { yardTodayYmd } from '../../common/utils/yard-time.util';
+import { fleetDetail, inventoryStatus, loadFleetPlaces, locationData, slug } from './trucks.snapshot';
 
 @Injectable()
 export class TrucksService {
@@ -75,7 +78,7 @@ export class TrucksService {
           {
             title: 'On the Road',
             value: String(trucks.length - inShop),
-            meta: `${inShop} WITH AN OPEN REPAIR · ${locations.length} LOCATIONS`,
+            meta: `${inShop} IN THE SHOP`,
           },
           {
             title: 'Open Repairs',
@@ -150,28 +153,49 @@ export class TrucksService {
       assetsConfirmed: count('Assets Confirmed on Truck'),
       assetsUnconfirmed: count('Assets Last Seen Here, Unconfirmed'),
       inventoriesThisYear: count('Inventories This Year'),
+      assetsIdentified: count('Assets Identified'),
+      linesOnLastInventory: count('Lines on Last Inventory'),
+      linesWithoutAsset: count('Lines w/o Valid Asset #'),
+      extraEquipment: value('Extra Equipment Listed') || null,
       missingEquipment: value('Missing Equipment?') || null,
       outOfService: count('Out of Service / Needs Service'),
       openRepair: value('Open Repair Request?') || null,
     };
   }
 
-  async assign(employeeId: string, truckName: string) {
+  /** The signed-in user as audit rows show people ("R. CRAWFORD"). */
+  async actorName(user: AuthUser) {
+    const row = await this.prisma.user.findUnique({ where: { id: user.id }, select: { firstName: true, lastName: true } });
+    return actorLabel(row?.firstName, row?.lastName, user.email);
+  }
+
+  /** Makes the employee the truck's one driver: anyone else on that truck is moved off it in the same transaction. */
+  async assign(employeeId: string, truckName: string, actor: string) {
     const name = asciiSafe(truckName.trim().toUpperCase());
-    if (!name) throw new NotFoundException('Truck name is required');
+    if (!name) throw new BadRequestException('Truck name is required');
+    // Only a truck the fleet already knows (client vehicle list or records): a typo must not create a phantom truck.
+    const snap = await loadFleetPlaces(this.prisma);
+    if (!snap.cards.some((card) => card.kind === 'TRUCK' && card.name === name)) {
+      throw new BadRequestException(`${name} is not a truck in the fleet`);
+    }
     const employee = await this.prisma.employee.findFirst({
       where: { id: employeeId, archivedAt: null },
     });
     if (!employee) throw new NotFoundException('Employee not found');
-    await this.prisma.employee.update({
-      where: { id: employee.id },
-      data: { assignedTruck: name },
+    const sameTruck = { assignedTruck: { equals: name, mode: 'insensitive' as const }, archivedAt: null };
+    const before = await this.prisma.employee.findMany({
+      where: { ...sameTruck, id: { not: employee.id } },
+      select: { firstName: true, lastName: true },
     });
+    await this.prisma.$transaction([
+      this.prisma.employee.updateMany({ where: { ...sameTruck, id: { not: employee.id } }, data: { assignedTruck: null } }),
+      this.prisma.employee.update({ where: { id: employee.id }, data: { assignedTruck: name } }),
+    ]);
     await this.pushAudit(name, {
       field: 'ASSIGNED TECHNICIAN',
-      from: employee.assignedTruck ?? 'UNASSIGNED',
+      from: before.map((row) => shortName(row.firstName, row.lastName)).join(', ') || 'UNASSIGNED',
       to: shortName(employee.firstName, employee.lastName),
-      who: 'DISPATCH',
+      who: actor,
     });
     return {
       data: {
@@ -184,12 +208,19 @@ export class TrucksService {
     };
   }
 
-  async unassign(truckName: string) {
+  async unassign(truckName: string, actor: string) {
     const name = asciiSafe(truckName.trim().toUpperCase());
-    const result = await this.prisma.employee.updateMany({
-      where: { assignedTruck: { equals: name, mode: 'insensitive' }, archivedAt: null },
-      data: { assignedTruck: null },
-    });
+    const where = { assignedTruck: { equals: name, mode: 'insensitive' as const }, archivedAt: null };
+    const before = await this.prisma.employee.findMany({ where, select: { firstName: true, lastName: true } });
+    const result = await this.prisma.employee.updateMany({ where, data: { assignedTruck: null } });
+    if (result.count) {
+      await this.pushAudit(name, {
+        field: 'ASSIGNED TECHNICIAN',
+        from: before.map((row) => shortName(row.firstName, row.lastName)).join(', '),
+        to: 'UNASSIGNED',
+        who: actor,
+      });
+    }
     return {
       data: {
         updated: result.count,
@@ -276,9 +307,18 @@ export class TrucksService {
       status: dto.status ? asciiSafe(dto.status.trim().toUpperCase()) : 'ACTIVE',
       notes: dto.notes ? asciiSafe(dto.notes.trim()) : null,
     };
-    const row = id
-      ? await this.prisma.fleetLocation.update({ where: { id }, data })
-      : await this.prisma.fleetLocation.create({ data });
+    if (!id) return { data: locationData(await this.prisma.fleetLocation.create({ data })) };
+    // The edit URL may carry the slug (andrews-hq) instead of the id.
+    const current = (await this.getLocation(id)).data;
+    const activeYard = (row: { type: string; status: string }) => row.type === 'YARD' && row.status !== 'INACTIVE';
+    if (activeYard(current) && !activeYard(data)) {
+      const yards = await this.prisma.fleetLocation.count({
+        where: { archivedAt: null, type: 'YARD', status: { not: 'INACTIVE' }, id: { not: current.id } },
+      });
+      // Trucks take their base location from the one active yard.
+      if (!yards) throw new BadRequestException(`${current.name} is the only active yard; add another before deactivating it`);
+    }
+    const row = await this.prisma.fleetLocation.update({ where: { id: current.id }, data });
     return { data: locationData(row) };
   }
 
@@ -299,7 +339,8 @@ export class TrucksService {
     id: string,
     item: string,
     qty: number,
-    minimum: number,
+    minimum: number | null,
+    actor: string,
     extra?: { sku?: string; unit?: string; preferredVendor?: string },
   ) {
     if (!item.trim()) throw new BadRequestException('Item name is required');
@@ -309,14 +350,17 @@ export class TrucksService {
       id: randomUUID(),
       item: asciiSafe(item.trim().toUpperCase()),
       qty: Math.max(0, Math.round(qty)),
-      minimum: Math.max(0, Math.round(minimum)),
+      // Left out = no par level set (the client's forms have none).
+      minimum: minimum == null ? null : Math.max(0, Math.round(minimum)),
       sku: extra?.sku ? asciiSafe(extra.sku.trim()) : undefined,
       unit: extra?.unit ? asciiSafe(extra.unit.trim()) : undefined,
       preferredVendor: extra?.preferredVendor ? asciiSafe(extra.preferredVendor.trim()) : undefined,
       tracked: true,
+      countedAt: yardTodayYmd(),
       documents: [],
     };
     profile.inventory.unshift(row);
+    this.audit(profile, { field: `${row.item} ADDED`, from: '-', to: `QTY ${row.qty}`, who: actor });
     await this.writeProfile(place, profile);
     return { data: row };
   }
@@ -326,20 +370,27 @@ export class TrucksService {
     itemId: string,
     patch: {
       qty?: number;
-      minimum?: number;
+      minimum?: number | null;
       sku?: string;
       unit?: string;
       preferredVendor?: string;
       tracked?: boolean;
       purchaseQty?: number;
     },
+    actor: string,
   ) {
     const place = await this.placeName(id);
     const profile = await this.readProfile(place);
     const row = profile.inventory.find((item) => item.id === itemId);
     if (!row) throw new NotFoundException('Inventory item not found');
-    if (patch.qty != null) row.qty = Math.max(0, Math.round(patch.qty));
-    if (patch.minimum != null) row.minimum = Math.max(0, Math.round(patch.minimum));
+    const was = { qty: row.qty, minimum: row.minimum ?? null, tracked: row.tracked !== false };
+    if (patch.qty != null) {
+      row.qty = Math.max(0, Math.round(patch.qty));
+      // A count typed in the app is a new check of this line.
+      row.countedAt = yardTodayYmd();
+      row.countNote = undefined;
+    }
+    if (patch.minimum !== undefined) row.minimum = patch.minimum == null ? null : Math.max(0, Math.round(patch.minimum));
     if (patch.sku !== undefined) row.sku = patch.sku ? asciiSafe(patch.sku.trim()) : undefined;
     if (patch.unit !== undefined) row.unit = patch.unit ? asciiSafe(patch.unit.trim()) : undefined;
     if (patch.preferredVendor !== undefined) {
@@ -355,20 +406,31 @@ export class TrucksService {
         at: new Date().toISOString(),
       };
     }
+    const show = (value: number | null) => (value == null ? 'NOT SET' : String(value));
+    if (row.qty !== was.qty) this.audit(profile, { field: `${row.item} COUNT`, from: String(was.qty), to: String(row.qty), who: actor });
+    if ((row.minimum ?? null) !== was.minimum) {
+      this.audit(profile, { field: `${row.item} MINIMUM`, from: show(was.minimum), to: show(row.minimum ?? null), who: actor });
+    }
+    if ((row.tracked !== false) !== was.tracked) {
+      this.audit(profile, { field: `${row.item} TRACKING`, from: was.tracked ? 'TRACKED' : 'NOT TRACKED', to: was.tracked ? 'NOT TRACKED' : 'TRACKED', who: actor });
+    }
     await this.writeProfile(place, profile);
     return { data: row };
   }
 
-  async moveInventory(id: string, itemId: string, to: string, qty: number) {
+  async moveInventory(id: string, itemId: string, to: string, qty: number, actor: string) {
     const from = await this.placeName(id);
-    const destination = asciiSafe(to.trim());
     const amount = Math.max(1, Math.round(qty || 1));
-    if (!destination) throw new BadRequestException('Destination is required');
+    if (!to.trim()) throw new BadRequestException('Destination is required');
+    // Only to a truck or location the fleet knows: a typo must not start a new stock list.
+    const destination = await this.placeByName(to);
+    if (destination === from) throw new BadRequestException('Pick a different truck or location');
     const source = await this.readProfile(from);
     const row = source.inventory.find((item) => item.id === itemId);
     if (!row) throw new NotFoundException('Inventory item not found');
     if (row.qty < amount) throw new BadRequestException('Not enough quantity to move');
     row.qty -= amount;
+    this.audit(source, { field: `${row.item} MOVED OUT`, from: String(row.qty + amount), to: `${row.qty} (${amount} TO ${destination})`, who: actor });
     await this.writeProfile(from, source);
     const target = await this.readProfile(destination);
     const match = target.inventory.find((item) => item.item === row.item);
@@ -378,8 +440,11 @@ export class TrucksService {
         ...row,
         id: randomUUID(),
         qty: amount,
+        countedAt: yardTodayYmd(),
+        countNote: undefined,
       });
     }
+    this.audit(target, { field: `${row.item} MOVED IN`, from: from, to: `+${amount}`, who: actor });
     await this.writeProfile(destination, target);
     return { data: { from, to: destination, item: row.item, qty: amount } };
   }
@@ -404,12 +469,14 @@ export class TrucksService {
     return { data: row };
   }
 
-  async issueInventory(id: string, itemId: string, qty: number) {
+  async issueInventory(id: string, itemId: string, qty: number, actor: string) {
     const place = await this.placeName(id);
     const profile = await this.readProfile(place);
     const row = profile.inventory.find((item) => item.id === itemId);
     if (!row) throw new NotFoundException('Inventory item not found');
+    const was = row.qty;
     row.qty = Math.max(0, row.qty - Math.max(1, Math.round(qty || 1)));
+    this.audit(profile, { field: `${row.item} ISSUED`, from: String(was), to: String(row.qty), who: actor });
     await this.writeProfile(place, profile);
     return { data: row };
   }
@@ -447,34 +514,36 @@ export class TrucksService {
     return { data: { message: asciiSafe(`${code} MOVED TO ${destination}`) } };
   }
 
-  async markMissing(id: string, assetCode: string, assetLabel: string, value: number, holder: string | null) {
+  async markMissing(id: string, assetCode: string, assetLabel: string, value: number | null, holder: string | null, actor: string) {
     const from = await this.placeName(id);
     const code = asciiSafe(assetCode.trim().toUpperCase());
+    if (!code) throw new BadRequestException('Asset is required');
     const existing = await this.prisma.unaccountedAsset.findFirst({
       where: { assetCode: code, archivedAt: null, status: { not: 'RECOVERED' } },
     });
-    if (!existing) {
-      await this.prisma.unaccountedAsset.create({
-        data: {
-          assetLabel: asciiSafe((assetLabel || code).trim().toUpperCase()),
-          assetCode: code,
-          replacementValue: new Prisma.Decimal(Math.max(0, value || 0)),
-          lastTruck: from,
-          lastHolder: holder ? asciiSafe(holder) : null,
-          markedMissingAt: new Date(),
-          locateDays: 14,
-          status: 'LOCATING',
-          history: [{ at: new Date().toISOString(), entry: `REPORTED MISSING FROM ${from}` }],
-        },
-      });
-    }
+    // A second click must not log a second loss.
+    if (existing) throw new ConflictException(`${code} is already on the unaccounted list`);
+    await this.prisma.unaccountedAsset.create({
+      data: {
+        assetLabel: asciiSafe((assetLabel || code).trim().toUpperCase()),
+        assetCode: code,
+        // No value given = unknown (not $0).
+        replacementValue: value != null && value > 0 ? new Prisma.Decimal(value) : null,
+        lastTruck: from,
+        lastHolder: holder ? asciiSafe(holder) : null,
+        markedMissingAt: new Date(),
+        locateDays: 14,
+        status: 'LOCATING',
+        history: [{ at: new Date().toISOString(), entry: `REPORTED MISSING FROM ${from} BY ${asciiSafe(actor)}` }],
+      },
+    });
     const profile = await this.readProfile(from);
     profile.movements.unshift({
       id: randomUUID(),
       asset: code,
       from,
       to: 'UNACCOUNTED',
-      who: holder ? asciiSafe(holder) : 'DISPATCH',
+      who: asciiSafe(actor),
       when: new Date().toISOString(),
       why: 'MARKED MISSING',
     });
@@ -482,16 +551,41 @@ export class TrucksService {
     return { data: { message: asciiSafe(`${code} REPORTED MISSING FROM ${from}`) } };
   }
 
+  /**
+   * The place's name from its card id (slug). Trucks with an inventory form but not on the vehicle list (DHS-1002 ...)
+   * have no card; their stock stays editable through their profile.
+   */
   private async placeName(id: string) {
-    const snap = await fleetDetail(this.prisma, id);
-    return snap.data.card.name;
+    const snap = await loadFleetPlaces(this.prisma);
+    const card = snap.cards.find((row) => row.id === id);
+    if (card) return card.name;
+    const profiles = await this.profileNames();
+    const name = profiles.find((row) => slug(row) === id);
+    if (!name) throw new NotFoundException('Truck or location not found');
+    return name;
   }
 
-  private async pushAudit(
-    name: string,
+  /** A typed truck or location name, as the fleet spells it; refused when the fleet has no such place. */
+  private async placeByName(value: string) {
+    const name = asciiSafe(value.trim().toUpperCase());
+    const snap = await loadFleetPlaces(this.prisma);
+    const hit = snap.cards.find((card) => card.name === name) ?? (await this.profileNames()).find((row) => row === name);
+    const found = typeof hit === 'string' ? hit : hit?.name;
+    if (!found) throw new BadRequestException(`${name} is not a truck or location in the fleet`);
+    return found;
+  }
+
+  private async profileNames() {
+    const rows = await this.prisma.$queryRaw<Array<{ name: string }>>`SELECT name FROM "FleetTruckProfile"`.catch(
+      () => [] as Array<{ name: string }>,
+    );
+    return rows.map((row) => asciiSafe(row.name.toUpperCase()));
+  }
+
+  private audit(
+    profile: TruckProfile,
     entry: { field: string; from: string; to: string; who: string },
   ) {
-    const profile = await this.readProfile(name);
     profile.audit.unshift({
       id: randomUUID(),
       field: asciiSafe(entry.field),
@@ -500,17 +594,23 @@ export class TrucksService {
       who: asciiSafe(entry.who),
       when: new Date().toISOString(),
     });
+  }
+
+  private async pushAudit(
+    name: string,
+    entry: { field: string; from: string; to: string; who: string },
+  ) {
+    const profile = await this.readProfile(name);
+    this.audit(profile, entry);
     await this.writeProfile(name, profile);
   }
 
   async listInventory() {
     await this.ensureLocations();
     const snap = await loadFleetPlaces(this.prisma);
-    let rows: Array<{ name: string; inventory: unknown; updatedAt: Date | null }> = [];
+    let rows: Array<{ name: string; inventory: unknown }> = [];
     try {
-      rows = await this.prisma.$queryRawUnsafe(
-        `SELECT name, inventory, "updatedAt" FROM "FleetTruckProfile"`,
-      );
+      rows = await this.prisma.$queryRawUnsafe(`SELECT name, inventory FROM "FleetTruckProfile"`);
     } catch {
       rows = [];
     }
@@ -523,13 +623,15 @@ export class TrucksService {
       sku: string;
       unit: string;
       qty: number;
-      minimum: number;
+      minimum: number | null;
       status: string;
       statusTone: string;
       vendor: string;
       docs: number;
       countedAt: string | null;
+      countNote: string | null;
     }> = [];
+    const places = snap.cards.map((card) => ({ id: card.id, name: card.name, kind: card.kind }));
     for (const row of rows) {
       const card = snap.cards.find(
         (entry) => entry.name.toUpperCase() === String(row.name).toUpperCase(),
@@ -537,15 +639,16 @@ export class TrucksService {
       const kind =
         card?.kind ??
         (/YARD|BAY|SHOP|STORAGE|HQ|LOCATION/i.test(row.name) ? 'LOCATION' : 'TRUCK');
-      for (const item of asList<InventoryItem>(row.inventory)) {
-        if (item.tracked === false) continue;
+      const placeId = card?.id ?? slug(asciiSafe(row.name.toUpperCase()));
+      const items = asList<InventoryItem>(row.inventory).filter((item) => item.tracked !== false);
+      if (!card && items.length) places.push({ id: placeId, name: row.name, kind });
+      for (const item of items) {
         const qty = Number(item.qty) || 0;
-        const minimum = Number(item.minimum) || 0;
-        const ratio = minimum > 0 ? qty / minimum : 1;
-        const status = qty <= 0 || (minimum > 0 && ratio <= 0.3) ? 'CRITICAL' : qty < minimum ? 'LOW' : 'STOCKED';
+        const minimum = item.minimum == null ? null : Number(item.minimum) || 0;
+        const status = inventoryStatus(qty, minimum);
         lines.push({
           id: item.id,
-          placeId: card?.id ?? row.name,
+          placeId,
           place: row.name,
           kind,
           item: item.item,
@@ -554,18 +657,20 @@ export class TrucksService {
           qty,
           minimum,
           status,
-          statusTone: status === 'CRITICAL' ? 'danger' : status === 'LOW' ? 'warning' : 'success',
+          statusTone: status === 'OUT' || status === 'CRITICAL' ? 'danger' : status === 'LOW' ? 'warning' : 'success',
           vendor: item.preferredVendor ?? '',
           docs: item.documents?.length ?? 0,
-          countedAt: row.updatedAt ? new Date(row.updatedAt).toISOString() : null,
+          // The day this line was last counted (client form or app count), not the profile's last write.
+          countedAt: item.countedAt ?? null,
+          countNote: item.countNote ?? null,
         });
       }
     }
-    lines.sort((a, b) => a.item.localeCompare(b.item));
+    lines.sort((a, b) => a.item.localeCompare(b.item) || a.place.localeCompare(b.place) || a.id.localeCompare(b.id));
     return {
       data: {
         items: lines,
-        places: snap.cards.map((card) => ({ id: card.id, name: card.name, kind: card.kind })),
+        places,
       },
     };
   }
@@ -597,13 +702,13 @@ export class TrucksService {
   private async writeProfile(name: string, profile: TruckProfile) {
     await this.prisma.$executeRawUnsafe(
       `INSERT INTO "FleetTruckProfile" (id, name, documents, inventory, audit, movements, "updatedAt")
-       VALUES ($1, $2, $3::jsonb, $4::jsonb, $5::jsonb, $6::jsonb, NOW())
+       VALUES ($1, $2, $3::jsonb, $4::jsonb, $5::jsonb, $6::jsonb, NOW() AT TIME ZONE 'UTC')
        ON CONFLICT (name) DO UPDATE SET
          documents = EXCLUDED.documents,
          inventory = EXCLUDED.inventory,
          audit = EXCLUDED.audit,
          movements = EXCLUDED.movements,
-         "updatedAt" = NOW()`,
+         "updatedAt" = NOW() AT TIME ZONE 'UTC'`,
       randomUUID(),
       name,
       JSON.stringify(profile.documents),
@@ -625,7 +730,12 @@ type InventoryItem = {
   id: string;
   item: string;
   qty: number;
-  minimum: number;
+  /** null / missing = no par level set. */
+  minimum?: number | null;
+  /** "YYYY-MM-DD": the day this line was last counted (the client's form date, or an app count). */
+  countedAt?: string;
+  /** The client's free-text "how many" answer when it isn't a plain number ("1/2 a roll"). */
+  countNote?: string;
   sku?: string;
   unit?: string;
   preferredVendor?: string;

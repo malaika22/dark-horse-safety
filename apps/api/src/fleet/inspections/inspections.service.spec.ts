@@ -1,0 +1,192 @@
+import {
+  InspectionsService,
+  inspectionListWhere,
+  inspectionOrder,
+} from './inspections.service';
+import { pickSerial } from './serial.util';
+import { yardRangeWhere } from './date-range.util';
+
+// A client (handoff) inspection: no checklist, result taken from the client's form.
+const handoff = {
+  id: 'i1',
+  code: 'INS-H-1',
+  assetCode: 'DHS-2294',
+  assetLabel: 'AIR HOSE',
+  parentTruck: 'DHS-1015',
+  inspectorName: 'J. DOE',
+  inspectedAt: new Date('2026-09-24T00:00:00Z'),
+  dueAt: null,
+  result: 'FAILED',
+  status: 'NEEDS_REVIEW',
+  type: 'COMPANY ASSET INSPECTION',
+  flags: { clientResult: 'OUT OF SERVICE' },
+  failedItems: null,
+  checklistItems: null,
+  findingsSummary: null,
+  payrollBlocking: false,
+  hasLinkedRepair: false,
+  repairCode: null,
+  workOrderId: null,
+  workOrderCode: null,
+  customerName: null,
+  locationLabel: null,
+  reviewedAt: null,
+  reviewedBy: null,
+  serial: 'DHS-2294',
+  source: 'HANDOFF',
+  version: 1,
+  originalSnapshot: null,
+};
+
+type Sent = {
+  result?: string;
+  editedBy?: string;
+  failedItems?: unknown;
+  flags: { clientResult?: string; notes: Array<{ text: string }> };
+};
+/** The `data` of the first prisma update call. */
+const sent = (update: jest.Mock) =>
+  (update.mock.calls[0] as [{ data: Sent }])[0].data;
+
+function service(row: Record<string, unknown>) {
+  const update = jest
+    .fn()
+    .mockImplementation(({ data }) => Promise.resolve({ ...row, ...data }));
+  const prisma = {
+    fleetInspection: { findFirst: jest.fn().mockResolvedValue(row), update },
+  };
+  return { svc: new InspectionsService(prisma as never), update };
+}
+
+describe('InspectionsService.edit keeps the client result', () => {
+  it.each(['FAILED', 'PASS_WITH_FINDINGS', 'NOT_DONE'])(
+    'a save with no checklist leaves a %s client inspection as it was',
+    async (result) => {
+      const { svc, update } = service({ ...handoff, result });
+      // What the edit page sends for a row with no checklist: an empty list and no result pick.
+      await svc.edit(
+        'i1',
+        { reason: 'DATA ENTRY ERROR', details: 'typo', checklistItems: [] },
+        'A. ADMIN',
+      );
+      const data = sent(update);
+      expect(data.result).toBe(result);
+      expect(data).not.toHaveProperty('failedItems');
+      expect(data).not.toHaveProperty('checklistItems');
+      expect(data.editedBy).toBe('A. ADMIN');
+    },
+  );
+
+  it('recomputes only when a checklist result changed', async () => {
+    const checklistItems = [
+      { label: 'HOSE', detail: 'OK', result: 'PASS' },
+      { label: 'FITTING', detail: 'OK', result: 'PASS' },
+    ];
+    const row = { ...handoff, result: 'PASS_WITH_FINDINGS', checklistItems };
+    const same = service(row);
+    await same.svc.edit(
+      'i1',
+      {
+        reason: 'OTHER',
+        details: 'x',
+        checklistItems: [{ label: 'HOSE', result: 'PASS' }],
+      },
+      'A',
+    );
+    expect(sent(same.update).result).toBe('PASS_WITH_FINDINGS');
+
+    const changed = service(row);
+    await changed.svc.edit(
+      'i1',
+      {
+        reason: 'OTHER',
+        details: 'x',
+        checklistItems: [{ label: 'hose', result: 'FAIL' }],
+      },
+      'A',
+    );
+    const data = sent(changed.update);
+    expect(data.result).toBe('FAILED');
+    expect(data.failedItems).toEqual([
+      { label: 'HOSE', detail: 'OK', failed: true },
+    ]);
+  });
+
+  it('an explicit result pick wins', async () => {
+    const { svc, update } = service(handoff);
+    await svc.edit(
+      'i1',
+      { reason: 'RESULT CORRECTION', details: 'x', result: 'PASS' },
+      'A',
+    );
+    expect(sent(update).result).toBe('PASS');
+  });
+});
+
+describe('InspectionsService.addNote', () => {
+  it('appends a note and touches nothing else', async () => {
+    const { svc, update } = service({
+      ...handoff,
+      flags: {
+        clientResult: 'OUT OF SERVICE',
+        notes: [{ text: 'first', by: 'B', at: 'x' }],
+      },
+    });
+    await svc.addNote('i1', 'second', 'A. ADMIN');
+    const data = sent(update);
+    expect(Object.keys(data)).toEqual(['flags']);
+    expect(data.flags.clientResult).toBe('OUT OF SERVICE');
+    expect(data.flags.notes.map((n) => n.text)).toEqual(['first', 'second']);
+  });
+});
+
+describe('inspection list', () => {
+  it('search narrows the asset filter instead of replacing it', () => {
+    const where = inspectionListWhere({
+      q: 'hewett',
+      asset: 'DHS-2056',
+    });
+    expect(where).not.toHaveProperty('OR');
+    expect(where.AND).toHaveLength(2);
+  });
+
+  it('every sort ends with an id tie-break', () => {
+    for (const sort of ['inspected', 'asset', 'type', 'result'])
+      expect(inspectionOrder(sort, 'desc').at(-1)).toEqual({ id: 'asc' });
+  });
+});
+
+describe('pickSerial', () => {
+  it('drops the asset code, falls back to the register, masks phone-shaped values', () => {
+    expect(pickSerial('DHS-2294', 'DHS-2294', '680927')).toEqual({
+      serial: '680927',
+      serialFlag: null,
+    });
+    expect(pickSerial('DHS-2294', 'dhs-2294')).toEqual({
+      serial: null,
+      serialFlag: null,
+    });
+    const masked = pickSerial('DHS-1022', '(432)-555-0100');
+    expect(masked.serial).toBe('***0100');
+    expect(masked.serialFlag).toBeTruthy();
+    expect(pickSerial('DHS-1', '1234567890').serial).toBe('1234567890');
+  });
+});
+
+describe('yard date range', () => {
+  it('a "to" day keeps that whole Texas day and refuses bad input', () => {
+    const where = yardRangeWhere(
+      'inspectedAt',
+      undefined,
+      '2026-09-24',
+    ) as unknown as {
+      OR: Array<{ inspectedAt: { lte: Date } }>;
+    };
+    // 8 PM CT on the 24th is 01:00Z on the 25th; it is still in range.
+    expect(where.OR[0].inspectedAt.lte.getTime()).toBeGreaterThan(
+      new Date('2026-09-25T01:00:00Z').getTime(),
+    );
+    expect(yardRangeWhere('inspectedAt')).toBeNull();
+    expect(() => yardRangeWhere('inspectedAt', 'yesterday')).toThrow();
+  });
+});

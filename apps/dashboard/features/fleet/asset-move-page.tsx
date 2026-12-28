@@ -5,29 +5,29 @@ import { useRouter } from "next/navigation";
 import { DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetAssetDetail, type FleetAssetMoveResult } from "@/lib/fleet-api";
 import { PageLoader } from "@/features/loading/brand-loader";
+import { sessionDisplayName, useSession } from "@/features/app-shell/session-context";
+import { formatYardDateTime } from "@/lib/yard-time";
 
 const control =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
 
 const REASONS = ["REPAIR NEEDED", "JOB ASSIGNMENT", "CALIBRATION", "RESTOCK", "RETURN FROM REPAIR", "OTHER"];
 
-function stamp(date = new Date()) {
-  return date
-    .toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })
-    .replace(",", "")
-    .toUpperCase();
+/** Now, in yard (Texas) time with "CT". */
+function stamp() {
+  return formatYardDateTime(new Date().toISOString()).toUpperCase();
 }
 
 export function AssetMovePage({ code }: { code: string }) {
   const router = useRouter();
+  const { user } = useSession();
   const [loading, setLoading] = React.useState(true);
   const [busy, setBusy] = React.useState(false);
   const [detail, setDetail] = React.useState<FleetAssetDetail | null>(null);
   const [to, setTo] = React.useState("");
-  const [reason, setReason] = React.useState("REPAIR NEEDED");
+  const [reason, setReason] = React.useState("");
   const [parent, setParent] = React.useState("N/A");
   const [checkedOutTo, setCheckedOutTo] = React.useState("");
-  const [movedBy, setMovedBy] = React.useState("");
   const [notes, setNotes] = React.useState("");
   const [when] = React.useState(stamp);
   const [failure, setFailure] = React.useState("");
@@ -37,17 +37,8 @@ export function AssetMovePage({ code }: { code: string }) {
     setLoading(true);
     try {
       const res = await fleetApi.getAsset(code);
+      // The user picks the destination and reason; nothing is preselected.
       setDetail(res.data);
-      const places = res.data.places;
-      const fromName = res.data.from?.name ?? "";
-      const repairBay = places.find((place) => /REPAIR|BAY/i.test(place.name) && place.name !== fromName);
-      const other = places.find((place) => place.name !== fromName);
-      const expired = res.data.asset.calibration === "EXPIRED";
-      setTo((repairBay && expired ? repairBay.name : other?.name) ?? "");
-      setMovedBy(res.data.asset.technician || res.data.employees[0]?.name || "");
-      if (res.data.asset.repairCode) {
-        setNotes(`OPEN REPAIR ${res.data.asset.repairCode} STAYS LINKED AFTER THE MOVE.`);
-      }
     } catch (err) {
       setFailure(err instanceof Error ? err.message : "Couldn't load this asset");
     } finally {
@@ -69,14 +60,13 @@ export function AssetMovePage({ code }: { code: string }) {
         reason,
         newParentTruck: parent === "N/A" ? "N/A" : parent,
         checkedOutTo: checkedOutTo || undefined,
-        movedBy,
         notes,
       });
       setResult(res.data);
     } catch (err) {
       const from = detail.from?.name || detail.asset.home || "ITS CURRENT LOCATION";
-      setFailure(`Couldn't complete the move. Your entries are saved. ${detail.asset.assetCode} is still on ${from}.`);
-      if (err instanceof Error && err.message) setFailure((current) => current);
+      const why = err instanceof Error && err.message ? `${err.message}. ` : "";
+      setFailure(`Couldn't complete the move. ${why}Your entries are saved. ${detail.asset.assetCode} is still on ${from}.`);
     } finally {
       setBusy(false);
     }
@@ -111,6 +101,7 @@ export function AssetMovePage({ code }: { code: string }) {
   const destination = detail.places.find((place) => place.name === to) ?? null;
   const trucks = detail.places.filter((place) => place.kind === "TRUCK");
   const expired = asset.calibration === "EXPIRED";
+  const detailHref = `/fleet/assets/${encodeURIComponent(asset.assetCode)}`;
 
   return (
     <div className="bg-shell p-5">
@@ -129,7 +120,8 @@ export function AssetMovePage({ code }: { code: string }) {
           <label className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4">
             <div className="font-sans text-[12px] uppercase text-[#71717B]">To · new location</div>
             <select className={`${control} mt-3`} value={to} onChange={(event) => setTo(event.target.value)}>
-              {detail.places.map((place) => (
+              <option value="">Select a truck or location</option>
+              {detail.places.filter((place) => place.name !== from?.name).map((place) => (
                 <option key={place.id} value={place.name}>{place.name}</option>
               ))}
             </select>
@@ -153,6 +145,7 @@ export function AssetMovePage({ code }: { code: string }) {
           <div className="grid gap-3 md:grid-cols-3">
             <Field label="Reason *">
               <select className={control} value={reason} onChange={(event) => setReason(event.target.value)}>
+                <option value="">Select a reason</option>
                 {REASONS.map((item) => <option key={item}>{item}</option>)}
               </select>
             </Field>
@@ -172,9 +165,8 @@ export function AssetMovePage({ code }: { code: string }) {
               <input className={control} value={when} readOnly />
             </Field>
             <Field label="Moved by">
-              <select className={control} value={movedBy} onChange={(event) => setMovedBy(event.target.value)}>
-                {detail.employees.map((employee) => <option key={employee.id} value={employee.name}>{employee.name}</option>)}
-              </select>
+              {/* The API records the signed-in user. */}
+              <input className={control} value={sessionDisplayName(user)} readOnly />
             </Field>
             <Field label="Notes">
               <textarea className={`${control} h-20 py-2`} value={notes} onChange={(event) => setNotes(event.target.value)} />
@@ -188,8 +180,8 @@ export function AssetMovePage({ code }: { code: string }) {
           </div>
         ) : null}
         <div className="flex justify-end gap-2">
-          <DashboardToolbarButton onClick={() => router.push("/fleet/assets")}>Cancel</DashboardToolbarButton>
-          <DashboardToolbarButton variant="primary" disabled={busy || !to} onClick={() => void confirm()}>
+          <DashboardToolbarButton onClick={() => router.push(detailHref)}>Cancel</DashboardToolbarButton>
+          <DashboardToolbarButton variant="primary" disabled={busy || !to || !reason} onClick={() => void confirm()}>
             {busy ? "Moving" : "Confirm move"}
           </DashboardToolbarButton>
         </div>
@@ -205,7 +197,7 @@ export function AssetMovePage({ code }: { code: string }) {
             {result.repairCode ? ` · ${result.repairCode} still linked` : ""}
           </div>
           <div className="mt-2 flex gap-3 font-sans text-[12px] uppercase text-[#8EB4FF]">
-            <button type="button" onClick={() => router.push(`/fleet/assets/${encodeURIComponent(result.assetCode)}/edit`)}>View asset</button>
+            <button type="button" onClick={() => router.push(`/fleet/assets/${encodeURIComponent(result.assetCode)}`)}>View asset</button>
             {result.fromId ? <button type="button" onClick={() => router.push(`/fleet/trucks/${result.fromId}`)}>View {result.from}</button> : null}
             <button type="button" disabled={busy} onClick={() => void undo()}>Undo</button>
           </div>

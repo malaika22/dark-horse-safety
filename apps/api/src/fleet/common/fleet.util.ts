@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { yardTodayYmd, yardYmd } from '../../common/utils/yard-time.util';
 
 export const FLEET_TZ = 'America/Chicago';
 export const DAY_MS = 86_400_000;
@@ -42,9 +43,11 @@ export function fmtShortDate(d: Date | null | undefined) {
     .toUpperCase();
 }
 
+/** Whole yard (Texas) days from today to `d`'s day: 0 = due today, -1 = due yesterday. Date-only values keep their UTC day. */
 export function daysUntil(d: Date | null | undefined, now = new Date()) {
   if (!d) return null;
-  return Math.ceil((d.getTime() - now.getTime()) / DAY_MS);
+  const day = (ymd: string) => Date.parse(`${ymd}T00:00:00Z`);
+  return Math.round((day(yardYmd(d)) - day(yardTodayYmd(now))) / DAY_MS);
 }
 
 export function buildDueLabel(dueAt: Date | null | undefined, prefix = 'DUE') {

@@ -10,9 +10,14 @@ import {
   type FleetAssetDetail,
 } from "@/lib/fleet-api";
 import { toastApiError } from "@/lib/toast";
+import { useSession } from "@/features/app-shell/session-context";
+import { listBackHref } from "@/lib/use-url-search";
+import { addDaysYmd, yardDateTimeToIso, yardYmd } from "@/lib/yard-time";
 
 const fieldClass =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7]";
+const textareaClass =
+  "min-h-[96px] w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] text-[#E4E4E7]";
 
 type Reading = {
   gas: string;
@@ -38,16 +43,22 @@ function judge(span: string, reading: string) {
   return Math.abs(actual - expected) / Math.abs(expected) <= 0.1 ? "PASS" : "FAIL";
 }
 
-function plusDays(value: string, days: number) {
-  const date = value ? new Date(value) : new Date();
-  if (Number.isNaN(date.getTime())) return "";
-  date.setDate(date.getDate() + days);
-  return date.toISOString().slice(0, 10);
+/** The yard day of a datetime-local value typed in yard time ("" when empty). */
+function yardDayOf(local: string) {
+  const iso = yardDateTimeToIso(local);
+  return iso ? yardYmd(iso) : "";
+}
+
+/** Whole days from one "YYYY-MM-DD" to another. */
+function daysBetween(from: string, to: string) {
+  return Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86400000);
 }
 
 export function CalibrationFormPage() {
   const router = useRouter();
   const params = useSearchParams();
+  const { user } = useSession();
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const [assets, setAssets] = React.useState<FleetAsset[]>([]);
   const [detail, setDetail] = React.useState<FleetAssetDetail | null>(null);
   const [assetCode, setAssetCode] = React.useState(params.get("asset") ?? "");
@@ -57,7 +68,8 @@ export function CalibrationFormPage() {
   const [parentTruck, setParentTruck] = React.useState("");
   const [lot, setLot] = React.useState("");
   const [lotExpiry, setLotExpiry] = React.useState("");
-  const [interval, setInterval] = React.useState("90");
+  // Empty until the asset's own interval is known; never an assumed default.
+  const [interval, setInterval] = React.useState("");
   const [nextDue, setNextDue] = React.useState("");
   const [dueTouched, setDueTouched] = React.useState(false);
   const [readings, setReadings] = React.useState<Reading[]>([]);
@@ -70,10 +82,6 @@ export function CalibrationFormPage() {
   const [photoName, setPhotoName] = React.useState("");
   const [markOut, setMarkOut] = React.useState(false);
   const [outTouched, setOutTouched] = React.useState(false);
-  const [notify, setNotify] = React.useState(true);
-  const [remind30, setRemind30] = React.useState(true);
-  const [remind7, setRemind7] = React.useState(true);
-  const [remindDue, setRemindDue] = React.useState(true);
   const [override, setOverride] = React.useState(false);
   const [overrideResult, setOverrideResult] = React.useState("PASS");
   const [overrideReason, setOverrideReason] = React.useState("");
@@ -95,31 +103,52 @@ export function CalibrationFormPage() {
     fleetApi.getAsset(assetCode).then((res) => setDetail(res.data)).catch(() => setDetail(null));
   }, [assetCode]);
 
+  // The asset's latest calibration: its interval and the gases on the client's last calibration form.
+  type LastCal = { asset: string; frequencyDays: number | null; gases: Array<{ gas: string; span: string }> };
+  const [lastCalState, setLastCal] = React.useState<LastCal | null>(null);
+  const lastCal = lastCalState?.asset === assetCode ? lastCalState : null;
+  React.useEffect(() => {
+    if (!assetCode) return;
+    fleetApi
+      .getCalibration(assetCode)
+      .then((res) =>
+        setLastCal({
+          asset: assetCode,
+          frequencyDays: res.data.frequencyDays,
+          gases: res.data.readings.map((reading) => ({
+            gas: reading.gas,
+            span: (reading.expected ?? "").match(/^[\d.]+/)?.[0] ?? "",
+          })),
+        }),
+      )
+      .catch(() => setLastCal({ asset: assetCode, frequencyDays: null, gases: [] }));
+  }, [assetCode]);
+
   React.useEffect(() => {
     if (!detail) return;
     setParentTruck(detail.asset.home || "");
     setTechnician(detail.asset.technician || "");
-    setReadings(
-      detail.asset.sensors.map((sensor) => ({
-        gas: sensor.gas,
-        span: "",
-        reading: "",
-        result: "",
-        alarmLow: sensor.alarmLow,
-        alarmHigh: sensor.alarmHigh,
-      })),
-    );
-    const parsed = Number(String(detail.asset.calibrationInterval).replace(/\D/g, ""));
-    if (parsed > 0) setInterval(String(parsed));
   }, [detail]);
 
+  // Sensors from the asset record, else the gases of the client's last calibration form (spans prefilled),
+  // and the interval from the last calibration, else the asset record.
   React.useEffect(() => {
-    if (calType === "BUMP TEST") setInterval("1");
-  }, [calType]);
+    const sensors = detail?.asset.sensors ?? [];
+    setReadings(
+      sensors.length
+        ? sensors.map((sensor) => ({ gas: sensor.gas, span: "", reading: "", result: "", alarmLow: sensor.alarmLow, alarmHigh: sensor.alarmHigh }))
+        : (lastCal?.gases ?? []).map((gas) => ({ gas: gas.gas, span: gas.span, reading: "", result: "", alarmLow: "", alarmHigh: "" })),
+    );
+    const parsed = Number(String(detail?.asset.calibrationInterval ?? "").replace(/\D/g, ""));
+    const days = lastCal?.frequencyDays || (parsed > 0 ? parsed : null);
+    setInterval(days ? String(days) : "");
+  }, [detail, lastCal]);
 
+  const whenDay = yardDayOf(when);
   React.useEffect(() => {
-    if (!dueTouched) setNextDue(plusDays(when, Number(interval) || 0));
-  }, [when, interval, dueTouched]);
+    // Next due stays empty until the date and an interval are known.
+    if (!dueTouched) setNextDue(whenDay && Number(interval) > 0 ? addDaysYmd(whenDay, Number(interval)) : "");
+  }, [whenDay, interval, dueTouched]);
 
   const bump = calType === "BUMP TEST";
   const judged = readings.filter((row) => row.result === "PASS" || row.result === "FAIL");
@@ -155,22 +184,19 @@ export function CalibrationFormPage() {
       model: detail?.asset.model || undefined,
       parentTruck: parentTruck || undefined,
       technician: technician || undefined,
-      result: result || "PASS",
-      lastCalAt: when ? new Date(when).toISOString() : undefined,
-      frequencyDays: dueTouched && when && nextDue
-        ? Math.max(1, Math.round((new Date(nextDue).getTime() - new Date(when).getTime()) / 86400000))
-        : Number(interval) || undefined,
+      result: result || undefined,
+      lastCalAt: when ? yardDateTimeToIso(when) || undefined : undefined,
+      // A bump test is a daily check: it keeps the asset's calibration interval.
+      frequencyDays: bump
+        ? undefined
+        : dueTouched && whenDay && nextDue
+          ? Math.max(1, daysBetween(whenDay, nextDue))
+          : Number(interval) || undefined,
       calType,
       method: bump ? "BUMP TEST" : calType,
       lot: lot || undefined,
       lotExpiry: lotExpiry || undefined,
-      notes: [
-        notes,
-        bumpNote,
-        !bump && remind30 ? "REMIND 30 DAYS BEFORE" : null,
-        !bump && remind7 ? "REMIND 7 DAYS BEFORE" : null,
-        !bump && remindDue ? "REMIND ON DUE DATE" : null,
-      ].filter(Boolean).join(" · ") || undefined,
+      notes: [notes, bumpNote].filter(Boolean).join(" · ") || undefined,
       bumpGas: bump ? bumpGas || undefined : undefined,
       bumpResponse: bump ? bumpResponse || undefined : undefined,
       bumpResult: bump ? bumpResult || undefined : undefined,
@@ -199,7 +225,7 @@ export function CalibrationFormPage() {
     setOverrideReason("");
     setError(null);
     setOutcome(null);
-    setReadings((rows) => rows.map((row) => ({ ...row, span: "", reading: "", result: "" })));
+    setReadings((rows) => rows.map((row) => ({ ...row, reading: "", result: "" })));
   }
 
   async function onPhoto(file: File) {
@@ -278,13 +304,13 @@ export function CalibrationFormPage() {
           return;
         }
       }
-      const due = nextDue || created.data.dueLabel;
+      const due = created.data.dueLabel;
       const detailText = [
         `${created.data.code} saved.`,
         moved ? `${detail?.asset.name ?? assetCode} returned to ${home}.` : null,
         readiness != null ? `${home} readiness updated to ${readiness}%.` : null,
         due ? `Next calibration due ${due}.` : null,
-        notify && technician ? `Technician ${technician} is recorded on this calibration.` : null,
+        technician ? `Technician ${technician} is recorded on this calibration.` : null,
       ].filter(Boolean).join(" ");
       window.localStorage.removeItem(DRAFT_KEY);
       setOutcome({ kind: "saved", code: created.data.code, detail: detailText });
@@ -300,14 +326,17 @@ export function CalibrationFormPage() {
   const places = detail?.places ?? [];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 p-5">
       <h1 className="font-sans text-[22px] uppercase text-[#E4E4E7]">Add calibration record</h1>
+      {!canManage ? (
+        <p className="font-sans text-[12px] uppercase text-[#E8C547]">Only admins and supervisors can record a calibration.</p>
+      ) : null}
 
       <Section title="Asset & truck">
         <div className="grid gap-3 md:grid-cols-3">
           <Field label="Asset">
             <select className={fieldClass} value={assetCode} onChange={(e) => setAssetCode(e.target.value)}>
-              <option value="">Search by asset</option>
+              <option value="">Select an asset</option>
               {assets.map((item) => (
                 <option key={item.assetCode} value={item.assetCode}>{item.assetLabel} · {item.assetCode}</option>
               ))}
@@ -361,11 +390,18 @@ export function CalibrationFormPage() {
           <Field label="Next due date">
             <input type="date" className={fieldClass} value={nextDue} onChange={(e) => { setDueTouched(true); setNextDue(e.target.value); }} />
           </Field>
-          <Field label="Interval (days)">
-            <select className={fieldClass} value={interval} onChange={(e) => { setDueTouched(false); setInterval(e.target.value); }}>
-              {["1", "30", "90", "180", "365"].map((days) => <option key={days} value={days}>{days}</option>)}
-            </select>
-          </Field>
+          {!bump ? (
+            <Field label="Interval (days)">
+              <input
+                type="number"
+                min={1}
+                className={fieldClass}
+                value={interval}
+                placeholder="Not set"
+                onChange={(e) => { setDueTouched(false); setInterval(e.target.value); }}
+              />
+            </Field>
+          ) : null}
         </div>
         <p className="font-sans text-[12px] uppercase text-[#8EB4FF]">{resultText}</p>
         <label className="flex items-center gap-2 font-sans text-[12px] uppercase text-[#E8C547]">
@@ -405,15 +441,22 @@ export function CalibrationFormPage() {
         </Section>
       ) : (
         <Section title="Sensor readings">
+          {!detail?.asset.sensors.length && readings.length ? (
+            <p className="font-sans text-[12px] uppercase text-[#6B6B6E]">Gases from the last calibration form of this asset; span values are its cal gas concentrations.</p>
+          ) : null}
           {readings.length ? (
             <div className="overflow-x-auto">
               <div className="grid min-w-[640px] grid-cols-[1.2fr_1fr_1fr_auto] gap-3 font-sans text-[12px] uppercase text-[#71717B]">
                 <span>Gas</span><span>Span value</span><span>Reading</span><span>Result</span>
               </div>
               {readings.map((row, index) => (
-                <div key={`${row.gas}-${index}`} className={`mt-2 grid min-w-[640px] grid-cols-[1.2fr_1fr_1fr_auto] items-center gap-3 rounded-lg px-2 py-2 ${row.result === "FAIL" ? "bg-[#3A1717]" : ""}`}>
+                <div key={index} className={`mt-2 grid min-w-[640px] grid-cols-[1.2fr_1fr_1fr_auto] items-center gap-3 rounded-lg px-2 py-2 ${row.result === "FAIL" ? "bg-[#3A1717]" : ""}`}>
                   <div>
-                    <p className="font-sans text-[13px] text-[#E4E4E7]">{row.gas}</p>
+                    {row.alarmLow || row.alarmHigh || detail?.asset.sensors.length ? (
+                      <p className="font-sans text-[13px] text-[#E4E4E7]">{row.gas}</p>
+                    ) : (
+                      <input className={fieldClass} aria-label="Gas" placeholder="Gas" value={row.gas} onChange={(e) => updateReading(index, { gas: e.target.value })} />
+                    )}
                     {row.alarmLow || row.alarmHigh ? (
                       <p className="font-sans text-[12px] uppercase text-[#6B6B6E]" title={`Low alarm ${row.alarmLow || "—"} · High alarm ${row.alarmHigh || "—"} · From asset record · Sensors · ${assetCode}`}>
                         Low {row.alarmLow || "—"} · High {row.alarmHigh || "—"}
@@ -429,8 +472,13 @@ export function CalibrationFormPage() {
               ))}
             </div>
           ) : (
-            <p className="font-sans text-[13px] uppercase text-[#71717B]">No sensors are stored on this asset, so no readings are prefilled.</p>
+            <p className="font-sans text-[13px] uppercase text-[#71717B]">No sensors or earlier gas readings are stored for this asset. Add each gas you calibrated.</p>
           )}
+          <DashboardToolbarButton
+            onClick={() => setReadings((rows) => [...rows, { gas: "", span: "", reading: "", result: "", alarmLow: "", alarmHigh: "" }])}
+          >
+            Add gas
+          </DashboardToolbarButton>
         </Section>
       )}
 
@@ -444,25 +492,17 @@ export function CalibrationFormPage() {
             </label>
           </Section>
           <Section title="Notes">
-            <textarea className={fieldClass} rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} />
+            <textarea className={textareaClass} rows={4} aria-label="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
           </Section>
         </div>
       ) : (
         <Section title="Notes">
-          <textarea className={fieldClass} rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
+          <textarea className={textareaClass} rows={3} aria-label="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
         </Section>
       )}
 
       <Section title="Follow-up">
-        <Check checked={markOut} onChange={(checked) => { setOutTouched(true); setMarkOut(checked); }} label="Mark asset out of service" hint={result === "FAILED" ? "On because the result is fail." : "Off while the result is pass."} />
-        <Check checked={notify} onChange={setNotify} label="Record the assigned technician on save" hint={technician || "No technician is assigned on this asset."} />
-        {!bump ? (
-          <>
-            <Check checked={remind30} onChange={setRemind30} label="Remind 30 days before" hint={nextDue ? `From ${nextDue}` : "Set a due date first"} />
-            <Check checked={remind7} onChange={setRemind7} label="Remind 7 days before" hint={nextDue || ""} />
-            <Check checked={remindDue} onChange={setRemindDue} label="Remind on the due date" hint={nextDue || ""} />
-          </>
-        ) : null}
+        <Check checked={markOut} onChange={(checked) => { setOutTouched(true); setMarkOut(checked); }} label="Mark asset out of service" hint={result === "FAILED" ? "On because the result is fail." : result ? "Off while the result is pass." : "Set once a result is entered."} />
         {detail?.asset.repairCode ? (
           <p className="font-sans text-[12px] uppercase text-[#8EB4FF]">Linked repair {detail.asset.repairCode}</p>
         ) : null}
@@ -477,9 +517,9 @@ export function CalibrationFormPage() {
       ) : null}
 
       <div className="flex justify-end gap-2">
-        <DashboardToolbarButton onClick={() => router.push("/fleet/calibration")}>Cancel</DashboardToolbarButton>
+        <DashboardToolbarButton onClick={() => router.push(listBackHref("/fleet/calibration"))}>Cancel</DashboardToolbarButton>
         <DashboardToolbarButton disabled={busy} onClick={saveDraft}>Save as draft</DashboardToolbarButton>
-        <DashboardToolbarButton variant="primary" disabled={busy} onClick={() => void submit()}>Save calibration</DashboardToolbarButton>
+        <DashboardToolbarButton variant="primary" disabled={busy || !canManage} onClick={() => void submit()}>Save calibration</DashboardToolbarButton>
       </div>
 
       {outcome ? (

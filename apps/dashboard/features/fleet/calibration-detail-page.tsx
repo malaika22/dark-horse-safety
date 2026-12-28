@@ -7,7 +7,10 @@ import {
   DashboardMenuPopover,
   DashboardModal,
   DashboardToolbarButton,
+  useConfirm,
 } from "@dark-horse-safety/ui";
+import { useSession } from "@/features/app-shell/session-context";
+import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 import { fleetBadgeTone } from "./fleet-ui";
 import {
   fleetApi,
@@ -17,6 +20,8 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 
 const fieldClass =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7]";
+const textareaClass =
+  "min-h-[96px] w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] text-[#E4E4E7]";
 
 export function CalibrationDetailPage({ code }: { code: string }) {
   const router = useRouter();
@@ -28,6 +33,9 @@ export function CalibrationDetailPage({ code }: { code: string }) {
   const [editOpen, setEditOpen] = React.useState(false);
   const [noteOpen, setNoteOpen] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
+  const [confirm, confirmDialog] = useConfirm();
+  const { user } = useSession();
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
 
   const load = React.useCallback(() => {
     setError(null);
@@ -55,6 +63,7 @@ export function CalibrationDetailPage({ code }: { code: string }) {
       row.method ? `Method ${row.method}` : null,
       row.technician ? `Technician ${row.technician}` : null,
       row.lot ? `Lot ${row.lot}` : null,
+      row.lotExpiry ? `Lot expiry ${row.lotExpiry}` : null,
       ...row.readings.map((reading) =>
         `${reading.gas}: ${reading.reading || "—"} / ${reading.expected || "—"}${reading.result ? ` ${reading.result}` : ""}`,
       ),
@@ -76,17 +85,28 @@ export function CalibrationDetailPage({ code }: { code: string }) {
         gas: reading.gas,
         text: [reading.reading, reading.expected].filter(Boolean).join(" / "),
         result: reading.result || "",
+        calGas: Boolean(reading.expected && !reading.reading),
         sensor: row.sensors.find((sensor) => sensor.gas.toUpperCase() === reading.gas.toUpperCase()) ?? null,
       }))
     : row.sensors.map((sensor) => ({
         gas: sensor.gas,
         text: sensor.range || "No reading stored",
         result: "",
+        calGas: false,
         sensor,
       }));
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 p-5">
+      {confirmDialog}
+      {row.newer ? (
+        <p className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] px-4 py-2 font-sans text-[12px] uppercase text-[#E8C547]">
+          A newer calibration of {row.assetCode} was recorded{row.newer.dateLabel ? ` on ${row.newer.dateLabel}` : ""}.{" "}
+          <button type="button" className="underline underline-offset-2" onClick={() => router.push(`/fleet/calibration/${row.newer?.code}`)}>
+            Open {row.newer.code}
+          </button>
+        </p>
+      ) : null}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 basis-[360px]">
           <h1 className="truncate font-sans text-[22px] uppercase leading-7 text-[#E4E4E7]" title={`${row.code} · ${row.assetLabel}`}>{row.code} · {row.assetLabel}</h1>
@@ -99,7 +119,7 @@ export function CalibrationDetailPage({ code }: { code: string }) {
             Previous
           </DashboardToolbarButton>
           <span className="font-sans text-[12px] uppercase text-[#71717B]">
-            {row.nav.index} of {row.nav.total} · ordered by next due
+            {row.nav.index ? `${row.nav.index} of ${row.nav.total} · ordered by next due` : "Earlier record · not in the list"}
           </span>
           <DashboardToolbarButton
             disabled={!row.nav.nextCode}
@@ -110,9 +130,11 @@ export function CalibrationDetailPage({ code }: { code: string }) {
           <DashboardToolbarButton ref={menuRef} onClick={() => setMenu((open) => !open)}>Actions</DashboardToolbarButton>
           <DashboardToolbarButton onClick={downloadCertificate}>Print certificate</DashboardToolbarButton>
           <DashboardToolbarButton onClick={() => setNoteOpen(true)}>Add note</DashboardToolbarButton>
-          <DashboardToolbarButton variant="primary" onClick={() => router.push(`/fleet/calibration/new?asset=${encodeURIComponent(row.assetCode)}`)}>
-            Add new calibration
-          </DashboardToolbarButton>
+          {canManage ? (
+            <DashboardToolbarButton variant="primary" onClick={() => router.push(`/fleet/calibration/new?asset=${encodeURIComponent(row.assetCode)}`)}>
+              Add new calibration
+            </DashboardToolbarButton>
+          ) : null}
         </div>
       </div>
       <DashboardMenuPopover
@@ -121,23 +143,30 @@ export function CalibrationDetailPage({ code }: { code: string }) {
         anchorRef={menuRef}
         align="right"
         items={[
-          { id: "add", label: "Add new calibration", onSelect: () => router.push(`/fleet/calibration/new?asset=${encodeURIComponent(row.assetCode)}`) },
+          ...(canManage ? [{ id: "add", label: "Add new calibration", onSelect: () => router.push(`/fleet/calibration/new?asset=${encodeURIComponent(row.assetCode)}`) }] : []),
           { id: "cert", label: "Download certificate", onSelect: downloadCertificate },
           { id: "asset", label: `View asset · ${row.assetCode}`, onSelect: () => router.push(`/fleet/assets/${row.assetCode}`) },
-          { id: "freq", label: "Adjust frequency", onSelect: () => setFreqOpen(true) },
-          {
-            id: "oos",
-            label: "Mark out of service",
-            destructive: true,
-            onSelect: () => {
-              setBusy(true);
-              fleetApi.markCalibrationOutOfService(row.id)
-                .then(() => { toastSuccess(`${row.code} marked out of service`); load(); })
-                .catch(toastApiError)
-                .finally(() => setBusy(false));
-            },
-          },
-          { id: "edit", label: "Edit record", hint: "Admin only · reason required · logged", onSelect: () => setEditOpen(true) },
+          ...(canManage
+            ? [
+                { id: "freq", label: "Adjust frequency", onSelect: () => setFreqOpen(true) },
+                {
+                  id: "oos",
+                  label: "Mark out of service",
+                  destructive: true,
+                  onSelect: () => {
+                    void (async () => {
+                      if (!(await confirm(`Mark ${row.assetCode} · ${row.assetLabel} out of service? Asset cannot deploy until cleared.`, { confirmLabel: "Mark out of service", destructive: true }))) return;
+                      setBusy(true);
+                      fleetApi.markCalibrationOutOfService(row.id)
+                        .then(() => { toastSuccess(`${row.code} marked out of service`); load(); })
+                        .catch(toastApiError)
+                        .finally(() => setBusy(false));
+                    })();
+                  },
+                },
+                { id: "edit", label: "Edit record", hint: "Admins and supervisors · reason required · logged", onSelect: () => setEditOpen(true) },
+              ]
+            : []),
         ]}
       />
 
@@ -166,6 +195,11 @@ export function CalibrationDetailPage({ code }: { code: string }) {
             <Info label="Method" value={row.method || "—"} />
             <Info label="Technician" value={row.technician || "—"} />
             <Info label="Cal gas lot" value={row.lot || "—"} />
+            <Info label="Cal gas expiry" value={row.lotExpiry ? formatYardDate(row.lotExpiry) : "—"} />
+            <Info label="Client form" value={row.sourceForm || "—"} />
+            <Info label="Submission no." value={row.submissionNumber || "—"} />
+            <Info label="Work order" value={row.woNumber || "—"} />
+            <Info label="Customer" value={row.customer || "—"} />
           </dl>
         </section>
         <section className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
@@ -182,7 +216,7 @@ export function CalibrationDetailPage({ code }: { code: string }) {
       <section className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
         <h2 className="font-sans text-[13px] uppercase text-[#71717B]">Sensor results</h2>
         <p className="mb-3 mt-1 font-sans text-[12px] uppercase text-[#6B6B6E]">
-          Readings are shown only when they were saved with this calibration. Alarm thresholds come from the asset sensor record.
+          Cal gas = the bottle concentration on the client calibration form (the device readings were not recorded). The one pass / fail on that form is the result above. Alarm thresholds come from the asset sensor record.
         </p>
         {readings.length ? readings.map((reading) => (
           <div key={reading.gas} className="flex items-center justify-between gap-3 border-t-[0.5px] border-[#27272A] py-3">
@@ -198,13 +232,13 @@ export function CalibrationDetailPage({ code }: { code: string }) {
                   </span>
                 ) : null}
               </p>
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">{reading.text}</p>
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">{reading.calGas ? `Cal gas ${reading.text}` : reading.text}</p>
             </div>
             {reading.result ? (
               <DashboardBadge pill variant={reading.result === "FAIL" || reading.result === "FAILED" ? "error" : "success"}>
                 {reading.result}
               </DashboardBadge>
-            ) : (
+            ) : reading.calGas ? null : (
               <span className="font-sans text-[12px] uppercase text-[#71717B]">Not recorded</span>
             )}
           </div>
@@ -260,14 +294,14 @@ export function CalibrationDetailPage({ code }: { code: string }) {
               <p className="mb-1 font-sans text-[12px] uppercase text-[#71717B]">Calibration history · {row.history.length}</p>
               {row.history.map((item, index) => (
                 <p key={`${item.date}-${index}`} className="font-sans text-[12px] uppercase text-[#C8C8C8]">
-                  {[item.date, item.result, item.technician, item.customer].filter(Boolean).join(" · ")}
+                  {[item.date ? formatYardDate(item.date) : null, item.result, item.technician, item.customer].filter(Boolean).join(" · ")}
                 </p>
               ))}
             </div>
           ) : null}
-          {row.edits.map((edit) => (
-            <p key={edit.at} className="font-sans text-[12px] uppercase text-[#71717B]">
-              Logged {edit.at.slice(0, 10)} · {edit.reason}
+          {row.edits.map((edit, index) => (
+            <p key={`${edit.at}-${index}`} className="font-sans text-[12px] uppercase text-[#71717B]">
+              Logged {formatYardDateTime(edit.at)}{edit.by ? ` · ${edit.by}` : ""} · {edit.reason}
             </p>
           ))}
         </div>
@@ -291,6 +325,7 @@ export function CalibrationDetailPage({ code }: { code: string }) {
         row={row}
         busy={busy}
         onClose={() => setEditOpen(false)}
+        setBusy={setBusy}
         onSaved={() => { setEditOpen(false); load(); }}
       />
       <NoteModal
@@ -299,7 +334,7 @@ export function CalibrationDetailPage({ code }: { code: string }) {
         onClose={() => setNoteOpen(false)}
         onSave={(note) => {
           setBusy(true);
-          fleetApi.updateCalibration(row.id, { assetCode: row.assetCode, reason: `NOTE · ${note}` })
+          fleetApi.addCalibrationNote(row.id, note)
             .then(() => { toastSuccess(`Note logged on ${row.code}`); setNoteOpen(false); load(); })
             .catch(toastApiError)
             .finally(() => setBusy(false));
@@ -351,18 +386,19 @@ function FrequencyModal({
       }
     >
       <label className="font-sans text-[12px] uppercase text-[#71717B]">Frequency in days
-        <input className={fieldClass} value={value} onChange={(e) => setValue(e.target.value)} />
+        <input className={fieldClass} type="number" min={1} value={value} onChange={(e) => setValue(e.target.value)} />
       </label>
     </DashboardModal>
   );
 }
 
 function EditModal({
-  open, row, busy, onClose, onSaved,
+  open, row, busy, setBusy, onClose, onSaved,
 }: {
   open: boolean;
   row: FleetCalibrationDetail;
   busy: boolean;
+  setBusy: (busy: boolean) => void;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -388,13 +424,14 @@ function EditModal({
             variant="primary"
             disabled={busy || !reason.trim()}
             onClick={() => {
+              setBusy(true);
               fleetApi.updateCalibration(row.id, {
                 assetCode: row.assetCode,
                 method,
                 technician,
                 lot,
                 reason: reason.trim(),
-              }).then(() => { toastSuccess(`${row.code} updated`); onSaved(); }).catch(toastApiError);
+              }).then(() => { toastSuccess(`${row.code} updated`); onSaved(); }).catch(toastApiError).finally(() => setBusy(false));
             }}
           >
             Save record
@@ -442,7 +479,9 @@ function NoteModal({
         </div>
       }
     >
-      <textarea className={fieldClass} rows={4} value={note} onChange={(e) => setNote(e.target.value)} />
+      <label className="block font-sans text-[12px] uppercase text-[#71717B]">Note
+        <textarea className={textareaClass} rows={4} value={note} onChange={(e) => setNote(e.target.value)} />
+      </label>
     </DashboardModal>
   );
 }

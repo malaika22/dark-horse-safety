@@ -8,13 +8,17 @@ import {
   shortName,
   FLEET_TZ,
 } from '../common/fleet.util';
+import { yardTodayYmd, yardYmd } from '../../common/utils/yard-time.util';
 import { AssetsService } from '../assets/assets.service';
 import { CalibrationService } from '../calibration/calibration.service';
+import { CalStatus, calStatusOf, calStatusWhere } from '../calibration/calibration-status';
+import { coStatusWhere } from '../customer-owned/customer-owned-status';
 import { CustomerOwnedService } from '../customer-owned/customer-owned.service';
 import { InspectionsService } from '../inspections/inspections.service';
 import { RepairRequestsService } from '../repair-requests/repair-requests.service';
 import { TrucksService } from '../trucks/trucks.service';
 import { loadFleetPlaces } from '../trucks/trucks.snapshot';
+import { effectiveStatus, locateDaysLeft } from '../unaccounted/unaccounted.service';
 
 function ageLabel(from: Date) {
   const ms = Math.max(0, Date.now() - from.getTime());
@@ -42,6 +46,15 @@ function fmtUpdatedAt(d: Date) {
   );
 }
 
+/** The client's truck inventory and truck inspection forms: the monthly truck audit. */
+const TRUCK_AUDIT_TYPES = ['TRUCK INVENTORY', 'TRUCK INVENTORY REPORT', 'TRUCK INSPECTION'];
+
+/** "First Last" (or "LAST, FIRST") as "F. LAST". */
+function holderName(name: string) {
+  const [last, first] = name.includes(',') ? name.split(',') : [name.split(' ').slice(1).join(' '), name.split(' ')[0]];
+  return shortName(first, last);
+}
+
 @Injectable()
 export class FleetDashboardService {
   constructor(
@@ -54,24 +67,12 @@ export class FleetDashboardService {
     private readonly trucksService: TrucksService,
   ) {}
 
-  /** Touch seeders so dashboard always has related rows when empty. */
-  private async ensureRelated() {
-    await Promise.all([
-      this.repairs.list({ page: 1, pageSize: 1 }),
-      this.calibrations.list({ page: 1, pageSize: 1 }),
-      this.inspections.list({ page: 1, pageSize: 1 }),
-      this.customerOwned.list({ page: 1, pageSize: 1 }),
-    ]);
-  }
-
   async overview() {
-    await this.ensureRelated();
 
     const [
       openRepairs,
       closedRepairs,
       calibGroups,
-      failedInspCount,
       needsReviewInspCount,
       customerOwnedTotal,
       customerNeedsReview,
@@ -95,20 +96,17 @@ export class FleetDashboardService {
         orderBy: { updatedAt: 'desc' },
         take: 6,
       }),
-      this.prisma.fleetCalibration.groupBy({
-        by: ['status'],
-        where: { archivedAt: null },
-        _count: { _all: true },
-      }),
-      this.prisma.fleetInspection.count({
-        where: { archivedAt: null, result: 'FAILED' },
+      // Latest calibration per asset, status worked out from Texas today (same rule as the Calibration screen).
+      this.prisma.fleetCalibration.findMany({
+        where: { archivedAt: null, supersededAt: null },
+        select: { status: true, result: true, nextDueAt: true },
       }),
       this.prisma.fleetInspection.count({
         where: { archivedAt: null, status: { in: ['NEEDS_REVIEW', 'EXPIRED'] } },
       }),
       this.prisma.customerOwnedEquipment.count({ where: { archivedAt: null } }),
       this.prisma.customerOwnedEquipment.count({
-        where: { archivedAt: null, status: 'NEEDS_REVIEW' },
+        where: { AND: [{ archivedAt: null }, coStatusWhere('NEEDS_REVIEW')] },
       }),
       this.prisma.fleetInspection.findMany({
         where: { archivedAt: null, result: 'FAILED' },
@@ -116,7 +114,11 @@ export class FleetDashboardService {
         take: 30,
       }),
       this.prisma.fleetCalibration.findMany({
-        where: { archivedAt: null, status: { in: ['DUE_SOON', 'OVERDUE'] } },
+        where: {
+          archivedAt: null,
+          supersededAt: null,
+          OR: [calStatusWhere('DUE_SOON'), calStatusWhere('OVERDUE')],
+        },
         orderBy: { nextDueAt: 'asc' },
         take: 5,
       }),
@@ -127,18 +129,20 @@ export class FleetDashboardService {
       this.assets.catalog(),
       this.trucksService.listInventory(),
     ]);
-    const calibCount = (status: string) =>
-      calibGroups.find((row) => row.status === status)?._count._all ?? 0;
+    const calibCount = (status: CalStatus) =>
+      calibGroups.filter((row) => calStatusOf(row) === status).length;
 
-    const expiredCalibCount = calibCount('OVERDUE');
     const oosCalibCount = calibCount('OUT_OF_SERVICE');
     const assetsReady = calibCount('CURRENT');
-    const calibTotal = calibGroups.reduce((sum, row) => sum + row._count._all, 0);
+    const calibTotal = calibGroups.length;
     const assetsNeedReview = needsReviewInspCount + customerNeedsReview;
     // Same sources as the Trucks, Assets and Inventory pages, so the numbers agree.
     const truckCards = places.cards.filter((card) => card.kind === 'TRUCK');
     const trucksReady = truckCards.filter((card) => card.status === 'READY').length;
     const assetsReadyCount = assetCatalog.filter((row) => row.status === 'READY').length;
+    // Counted the way the Assets screen's Needs Review cell counts.
+    const assetsNeedReviewCount = assetCatalog.filter((row) => row.status === 'NEEDS_REVIEW').length;
+    const calibrationDueCount = assetCatalog.filter((row) => ['EXPIRED', 'FAILED', 'DUE SOON'].includes(row.calibration)).length;
     const checkedOut = assetCatalog.filter((row) => row.status === 'CHECKED_OUT').length;
     const lowConsumables = inventory.data.items.filter((row) => row.status !== 'STOCKED').length;
 
@@ -157,14 +161,14 @@ export class FleetDashboardService {
       },
       {
         title: 'Need Review',
-        value: String(needsReviewInspCount),
-        meta: 'FLAGS OPEN',
+        value: String(assetsNeedReviewCount),
+        meta: 'ASSETS',
         icon: 'time',
       },
       {
         title: 'Assets Ready',
         value: String(assetsReadyCount),
-        meta: 'IN CALIBRATION',
+        meta: 'NO EXCEPTION',
         icon: 'time',
       },
       {
@@ -175,7 +179,8 @@ export class FleetDashboardService {
       },
       {
         title: 'Expired Calib',
-        value: String(expiredCalibCount),
+        // Assets whose latest calibration has expired, as on Asset Readiness.
+        value: String(assetCatalog.filter((row) => row.exceptions.includes('CALIBRATION_EXPIRED')).length),
         meta: 'OVERDUE',
         icon: 'time',
       },
@@ -187,7 +192,8 @@ export class FleetDashboardService {
       },
       {
         title: 'Failed Insp',
-        value: String(failedInspCount),
+        // Assets whose latest inspection failed (not every failed form in history), as on Asset Readiness.
+        value: String(assetCatalog.filter((row) => row.exceptions.includes('FAILED_INSPECTION')).length),
         meta: 'NEEDS ACTION',
         icon: 'time',
       },
@@ -225,12 +231,12 @@ export class FleetDashboardService {
 
     const calibExpiring = dueSoonCalib.slice(0, 5).map((c) => {
       const days = daysUntil(c.nextDueAt);
-      const expired = c.status === 'OVERDUE' || (days != null && days < 0);
+      const expired = days != null && days < 0;
       return {
         id: c.id,
         assetLabel: c.assetLabel ?? c.model,
         assetCode: c.assetCode,
-        status: c.status,
+        status: expired ? 'OVERDUE' : 'DUE_SOON',
         statusLabel: expired
           ? 'EXPIRED'
           : days != null
@@ -314,8 +320,9 @@ export class FleetDashboardService {
         id: row.id,
         name: asciiSafe(row.item.toUpperCase()),
         location: row.place,
-        stockLabel: asciiSafe(`${row.qty} LEFT - MIN ${row.minimum}`),
-        tone: row.status === 'CRITICAL' ? 'error' : 'warning',
+        // No minimum in the client data: only show one someone set.
+        stockLabel: asciiSafe(`${row.qty} LEFT${row.minimum != null ? ` - MIN ${row.minimum}` : ''}`),
+        tone: row.status === 'CRITICAL' || row.status === 'OUT' ? 'error' : 'warning',
       }));
 
     const assetHealth = [
@@ -355,6 +362,7 @@ export class FleetDashboardService {
         stats,
         openRepairs: openRepairItems,
         calibrationExpiring: calibExpiring,
+        calibrationDueCount,
         failedInspections: failedInspectionItems,
         truckReadiness,
         recentMovement: movement.slice(0, 6),
@@ -369,31 +377,29 @@ export class FleetDashboardService {
    * Built from the same asset catalog the Assets list uses, so numbers agree.
    */
   async cockpit() {
-    await this.ensureRelated();
     const now = new Date();
-    const DAY = 86_400_000;
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const in7 = new Date(now.getTime() + 7 * DAY);
-    const in14 = new Date(now.getTime() + 14 * DAY);
-    const in30 = new Date(now.getTime() + 30 * DAY);
+    // Yard (Texas) month, so the last evening of a month doesn't count as the next one.
+    const thisMonth = yardTodayYmd(now).slice(0, 7);
 
-    const [catalog, crew, calibrations, unaccounted, truckInspections, places] = await Promise.all([
+    const [catalog, crew, calibrations, unaccounted, truckAudits, places] = await Promise.all([
       this.assets.catalog(),
       this.prisma.employee.findMany({
         where: { archivedAt: null, status: 'ACTIVE', assignedTruck: { not: null } },
         select: { firstName: true, lastName: true, assignedTruck: true },
       }),
       this.prisma.fleetCalibration.findMany({
-        where: { archivedAt: null },
-        select: { assetCode: true, nextDueAt: true, status: true },
+        where: { archivedAt: null, supersededAt: null },
+        select: { assetCode: true, nextDueAt: true, status: true, result: true },
       }),
       this.prisma.unaccountedAsset.findMany({
         where: { archivedAt: null, status: { not: 'RECOVERED' } },
-        orderBy: { replacementValue: 'desc' },
+        orderBy: [{ replacementValue: { sort: 'desc', nulls: 'last' } }, { markedMissingAt: 'desc' }, { id: 'asc' }],
       }),
-      this.prisma.fleetInspection.findMany({
-        where: { archivedAt: null, parentTruck: { not: null }, inspectedAt: { not: null } },
-        select: { parentTruck: true, inspectedAt: true },
+      // Truck audits: the client's truck inventory and truck inspection forms (latest per truck).
+      this.prisma.fleetInspection.groupBy({
+        by: ['parentTruck'],
+        where: { archivedAt: null, parentTruck: { not: null }, type: { in: TRUCK_AUDIT_TYPES } },
+        _max: { inspectedAt: true },
       }),
       loadFleetPlaces(this.prisma),
     ]);
@@ -403,6 +409,8 @@ export class FleetDashboardService {
     // Trucks: the Trucks page's truck list, so counts here match it.
     const truckCards = places.cards.filter((card) => card.kind === 'TRUCK');
     type Truck = {
+      id: string;
+      status: string;
       name: string;
       assignedTo: string | null;
       total: number;
@@ -415,12 +423,12 @@ export class FleetDashboardService {
     const trucks = new Map<string, Truck>(
       truckCards.map((card) => [
         key(card.name),
-        { name: key(card.name), assignedTo: null, total: 0, ready: 0, missing: 0, inShop: false, value: 0, lastAudit: null },
+        { id: card.id, status: card.status, name: key(card.name), assignedTo: null, total: 0, ready: 0, missing: 0, inShop: false, value: 0, lastAudit: null },
       ]),
     );
     for (const e of crew) {
       const t = trucks.get(key(e.assignedTruck));
-      if (t) t.assignedTo ??= shortName(`${e.firstName} ${e.lastName}`);
+      if (t) t.assignedTo ??= shortName(e.firstName, e.lastName);
     }
     for (const a of catalog) {
       const t = trucks.get(key(a.parentTruck));
@@ -431,27 +439,29 @@ export class FleetDashboardService {
       if (a.exceptions.includes('OPEN_REPAIR') && a.blockingDispatch) t.inShop = true;
       t.value += a.replacementValue ?? 0;
     }
-    for (const i of truckInspections) {
+    for (const i of truckAudits) {
       const t = trucks.get(key(i.parentTruck));
-      if (t && (!t.lastAudit || i.inspectedAt! > t.lastAudit)) t.lastAudit = i.inspectedAt;
+      const at = i._max.inspectedAt;
+      if (t && at && (!t.lastAudit || at > t.lastAudit)) t.lastAudit = at;
     }
+    const audited = (t: Truck) => Boolean(t.lastAudit && yardYmd(t.lastAudit).slice(0, 7) === thisMonth);
     const truckRows = [...trucks.values()].map((t) => {
+      // Same READY / NEED REVIEW as the Trucks page; in shop and missing come first.
       const status = t.inShop
         ? { label: 'IN SHOP', tone: 'error' }
         : t.missing > 0
           ? { label: `${t.missing} MISSING`, tone: 'error' }
-          : !t.lastAudit
-            ? { label: 'NO AUDIT', tone: 'warning' }
-            : t.total > 0 && t.ready < t.total
-              ? { label: 'REVIEW', tone: 'warning' }
-              : { label: 'READY', tone: 'success' };
+          : t.status === 'READY'
+            ? { label: 'READY', tone: 'success' }
+            : { label: t.status.replace(/_/g, ' '), tone: 'warning' };
       return {
+        id: t.id,
         truck: t.name,
         assignedTo: t.assignedTo,
         manifest: t.total ? `${t.ready} OF ${t.total}` : '—',
         manifestTone: t.total && t.ready === t.total ? 'success' : t.total ? 'error' : 'neutral',
         lastAudit: t.lastAudit ? fmtShortDate(t.lastAudit) : '—',
-        auditStale: !t.lastAudit || t.lastAudit < monthStart,
+        auditStale: !audited(t),
         value: t.value,
         status: status.label,
         statusTone: status.tone,
@@ -463,34 +473,42 @@ export class FleetDashboardService {
     // Same truck cards and READY rule as the Trucks page.
     const roadReady = truckCards.filter((card) => card.status === 'READY').length;
     const inShop = truckRows.filter((r) => r.status === 'IN SHOP').length;
-    const audited = [...trucks.values()].filter((t) => t.lastAudit && t.lastAudit >= monthStart).length;
+    const auditedCount = [...trucks.values()].filter(audited).length;
 
     // Equipment by category (ready of total).
     const cats = new Map<string, { total: number; ready: number }>();
     for (const a of catalog) {
-      const c = cats.get(a.equipmentType) ?? { total: 0, ready: 0 };
+      const name = a.equipmentType || 'TYPE NOT SET';
+      const c = cats.get(name) ?? { total: 0, ready: 0 };
       c.total += 1;
       if (a.status === 'READY') c.ready += 1;
-      cats.set(a.equipmentType, c);
+      cats.set(name, c);
     }
     const categories = [...cats.entries()]
       .map(([name, c]) => ({ name, ready: c.ready, total: c.total }))
       .sort((a, b) => b.total - a.total)
       .slice(0, 6);
 
-    // Calibration expiry clock.
-    const due = (c: { nextDueAt: Date | null }) => c.nextDueAt?.getTime() ?? null;
-    const overdue = calibrations
-      .filter((c) => due(c) !== null && due(c)! < now.getTime())
-      .sort((a, b) => due(a)! - due(b)!);
-    const due7 = calibrations.filter((c) => due(c) !== null && due(c)! >= now.getTime() && due(c)! <= in7.getTime()).length;
-    const due30 = calibrations.filter((c) => due(c) !== null && due(c)! > in7.getTime() && due(c)! <= in30.getTime()).length;
-    const due14 = calibrations.filter((c) => due(c) !== null && due(c)! >= now.getTime() && due(c)! <= in14.getTime()).length;
-    // Same status the Calibration page counts as calibrated (CURRENT or DUE SOON).
-    const calibrated = calibrations.filter((c) => c.status === 'CURRENT' || c.status === 'DUE_SOON').length;
+    // Calibration expiry clock, in yard days. Calibrated = a known due date not passed; no due date = no interval set.
+    const live = calibrations
+      .filter((c) => c.status !== 'OUT_OF_SERVICE' && c.result !== 'FAILED')
+      .map((c) => ({ ...c, days: daysUntil(c.nextDueAt, now) }));
+    const overdue = live.filter((c) => c.days != null && c.days < 0).sort((a, b) => a.days! - b.days!);
+    const inWindow = (from: number, to: number) => live.filter((c) => c.days != null && c.days >= from && c.days <= to).length;
+    const due7 = inWindow(0, 7);
+    const due30 = inWindow(8, 30);
+    const due14 = inWindow(0, 14);
+    const calibrated = live.filter((c) => c.days != null && c.days >= 0).length;
+    const noInterval = live.filter((c) => c.days == null).length;
     const firstOverdue = overdue[0];
 
-    const missingValue = unaccounted.reduce((s, u) => s + Number(u.replacementValue), 0);
+    // Values the client never gave stay out of the sum; null when no item has one.
+    const valued = unaccounted.filter((u) => u.replacementValue != null);
+    const missingValue = valued.length ? valued.reduce((s, u) => s + Number(u.replacementValue), 0) : null;
+    // Same read-time rule as the Unaccounted screen: overdue once the locate window has passed (yard days).
+    const unaccountedOverdue = unaccounted.filter(
+      (u) => effectiveStatus(u.status, locateDaysLeft(u.markedMissingAt, u.locateDays)) === 'OVERDUE',
+    ).length;
     const accounted = catalog.filter((a) => !a.exceptions.includes('MISSING')).length;
     const accountedValue = catalog.reduce(
       (s, a) => s + (a.exceptions.includes('MISSING') ? 0 : (a.replacementValue ?? 0)),
@@ -506,13 +524,16 @@ export class FleetDashboardService {
           trucksInShop: inShop,
           accountedPct: catalog.length ? Math.round((accounted / catalog.length) * 100) : 0,
           accountedValue,
-          accountedTrucks: trucks.size,
+          // Trucks that carry equipment.
+          accountedTrucks: [...trucks.values()].filter((t) => t.total > 0).length,
           calibrated,
+          calNoInterval: noInterval,
           calibrationsTotal: calibrations.length,
           calOverdue: overdue.length,
           calDue14: due14,
           unaccountedValue: missingValue,
           unaccountedCount: unaccounted.length,
+          unaccountedOverdue,
         },
         trucks: truckRows.slice(0, 4),
         trucksShown: Math.min(4, truckRows.length),
@@ -523,20 +544,26 @@ export class FleetDashboardService {
         expiry: {
           overdue: overdue.length,
           overdueFirst: firstOverdue
-            ? `${asciiSafe(firstOverdue.assetCode)} due ${fmtShortDate(firstOverdue.nextDueAt)} · overdue ${Math.max(1, Math.round((now.getTime() - due(firstOverdue)!) / DAY))}d`
+            ? `${asciiSafe(firstOverdue.assetCode)} due ${fmtShortDate(firstOverdue.nextDueAt)} · overdue ${-firstOverdue.days!}d`
             : null,
           due7,
           due30,
-          current: Math.max(0, calibrated - due7 - due30),
+          current: live.filter((c) => c.days != null && c.days > 30).length,
+          noInterval,
         },
-        audit: { audited, total: trucks.size },
+        audit: { audited: auditedCount, total: trucks.size },
         unaccounted: unaccounted.slice(0, 4).map((u) => ({
           id: u.id,
+          assetCode: asciiSafe(u.assetCode),
           label: `${asciiSafe(u.assetLabel)} · ${asciiSafe(u.assetCode)}`,
-          meta: [u.lastTruck, u.lastHolder ? shortName(u.lastHolder) : null, u.status.replace(/_/g, ' ')]
+          meta: [
+            u.lastTruck,
+            u.lastHolder ? holderName(u.lastHolder) : null,
+            effectiveStatus(u.status, locateDaysLeft(u.markedMissingAt, u.locateDays)).replace(/_/g, ' '),
+          ]
             .filter(Boolean)
             .join(' · '),
-          value: Number(u.replacementValue),
+          value: u.replacementValue == null ? null : Number(u.replacementValue),
         })),
       },
     };

@@ -8,29 +8,36 @@ import {
   DashboardModal,
   DashboardRowActionMenu,
   DashboardToolbarButton,
+  useConfirm,
 } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetPlaceCard, type FleetRepairDetail } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { formatYardDateTime } from "@/lib/yard-time";
+import { useSession } from "@/features/app-shell/session-context";
 import { fleetBadgeTone } from "./fleet-ui";
 
 const fieldClass =
   "w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
 
-function stamp(iso?: string | null) {
-  if (!iso) return "—";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date
-    .toLocaleString("en-US", {
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-      timeZone: "America/Chicago",
-    })
-    .toUpperCase();
-}
+// Yard time; a date-only value (client rows) shows just its day.
+const stamp = (iso?: string | null) => formatYardDateTime(iso).toUpperCase();
+
+const STATUS_LABELS: Record<string, string> = {
+  OPEN: "Open",
+  IN_REPAIR: "In repair",
+  AWAITING_PARTS: "Awaiting parts",
+  CLOSED: "Closed",
+  CANCELLED: "Cancelled",
+};
+
+const TONE_TEXT: Record<string, string> = {
+  error: "text-[#FF8A9A]",
+  danger: "text-[#FF8A9A]",
+  warning: "text-[#E8C547]",
+  success: "text-[#7DCEA0]",
+  info: "text-[#8EB4FF]",
+};
+const toneText = (tone?: string | null) => TONE_TEXT[tone ?? ""] ?? "text-[#E4E4E7]";
 
 function money(value?: number | null) {
   if (value == null || Number.isNaN(value)) return null;
@@ -39,6 +46,10 @@ function money(value?: number | null) {
 
 export function RepairDetailPage({ code }: { code: string }) {
   const router = useRouter();
+  const { user } = useSession();
+  // Edit, cancel, resolve and parts are for admins and supervisors (the API refuses others).
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
+  const [confirm, confirmDialog] = useConfirm();
   const [repair, setRepair] = React.useState<FleetRepairDetail | null>(null);
   const [places, setPlaces] = React.useState<FleetPlaceCard[]>([]);
   const [people, setPeople] = React.useState<string[]>([]);
@@ -64,7 +75,7 @@ export function RepairDetailPage({ code }: { code: string }) {
   React.useEffect(() => {
     void load()
       .then((row) => {
-        if (window.location.hash === "#resolve") setResolveOpen(true);
+        if (window.location.hash === "#resolve" && row.status !== "CLOSED" && row.status !== "CANCELLED") setResolveOpen(true);
         if (window.location.hash === "#print") window.setTimeout(() => window.print(), 300);
         return row;
       })
@@ -75,7 +86,14 @@ export function RepairDetailPage({ code }: { code: string }) {
   }, [load]);
 
   if (error && !repair) {
-    return <p className="p-6 font-sans text-[13px] uppercase text-[#FF8A9A]">{error}</p>;
+    return (
+      <div className="space-y-3 p-6">
+        <p className="font-sans text-[13px] uppercase text-[#FF8A9A]">{error}</p>
+        <Link href="/fleet/repair-requests" className="font-sans text-[13px] uppercase text-[#8EB4FF]">
+          ← Back to repair requests
+        </Link>
+      </div>
+    );
   }
   if (!repair) {
     return <p className="p-6 font-sans text-[13px] uppercase text-[#71717B]">Loading repair request…</p>;
@@ -86,6 +104,23 @@ export function RepairDetailPage({ code }: { code: string }) {
   const prev = index > 0 ? peers[index - 1] : null;
   const next = index >= 0 && index < peers.length - 1 ? peers[index + 1] : null;
   const partTotal = repair.parts.reduce((sum, part) => sum + (part.cost ?? 0), 0);
+  const finished = repair.status === "CLOSED" || repair.status === "CANCELLED";
+  const canStart = repair.status === "OPEN" || repair.status === "AWAITING_PARTS";
+
+  async function cancelRequest() {
+    const ok = await confirm(`Cancel repair request ${repair!.code}?`, {
+      confirmLabel: "Cancel request",
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await fleetApi.cancelRepair(repair!.id);
+      toastSuccess(`${repair!.code} cancelled`);
+      router.push("/fleet/repair-requests");
+    } catch (err) {
+      toastApiError(err);
+    }
+  }
 
   async function save(body: Parameters<typeof fleetApi.updateRepair>[1], message: string) {
     setBusy(true);
@@ -102,6 +137,7 @@ export function RepairDetailPage({ code }: { code: string }) {
 
   return (
     <div className="space-y-4 bg-shell p-5">
+      {confirmDialog}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="font-sans text-[18px] font-[590] uppercase text-[#E4E4E7] md:text-[22px]">
@@ -113,15 +149,19 @@ export function RepairDetailPage({ code }: { code: string }) {
             <button type="button" disabled={!next} onClick={() => next && router.push(`/fleet/repair-requests/${next}`)} className="rounded-md border-[0.5px] border-[#27272A] px-2 py-1 font-sans text-[12px] text-[#E4E4E7] disabled:opacity-40">›</button>
           </div>
         </div>
-        <DashboardToolbarButton onClick={() => setEditOpen(true)}>Edit request</DashboardToolbarButton>
+        {canManage && !finished ? (
+          <DashboardToolbarButton onClick={() => setEditOpen(true)}>Edit request</DashboardToolbarButton>
+        ) : null}
       </div>
 
       <section className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-sans text-[16px] uppercase text-[#E4E4E7]">{repair.code} · {repair.assetLabel}</h2>
               <DashboardBadge pill variant={fleetBadgeTone(repair.priorityTone)}>{repair.priorityLabel}</DashboardBadge>
+              {repair.issueType ? (
+                <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">{repair.issueType}</span>
+              ) : null}
             </div>
             <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
               {[repair.parentTruck, repair.reportedBy ? `Reported by ${repair.reportedBy}` : null, repair.dateLabel].filter(Boolean).join(" · ")}
@@ -138,8 +178,25 @@ export function RepairDetailPage({ code }: { code: string }) {
           </Panel>
           <Panel title="Asset & location">
             <dl className="grid gap-3 sm:grid-cols-3">
-              <Fact label="Asset" value={`${repair.assetLabel} · ${repair.assetCode}`} />
-              <Fact label="Serial" value={repair.serial} />
+              <Fact
+                label="Asset"
+                value={
+                  <Link href={`/fleet/assets/${encodeURIComponent(repair.assetCode)}`} className="text-[#8EB4FF]">
+                    {repair.assetLabel} · {repair.assetCode}
+                  </Link>
+                }
+              />
+              <Fact
+                label="Serial"
+                value={
+                  repair.serialFlag ? (
+                    <span>
+                      {repair.serial ?? "—"}
+                      <span className="block text-[12px] text-[#E8C547]">{repair.serialFlag}</span>
+                    </span>
+                  ) : repair.serial
+                }
+              />
               <Fact label="Category" value={repair.category} />
               <Fact label="Parent truck" value={repair.parentTruck} />
               <Fact label="Current location" value={repair.location} />
@@ -155,6 +212,18 @@ export function RepairDetailPage({ code }: { code: string }) {
               />
             </dl>
           </Panel>
+          {repair.photos.length ? (
+            <Panel title="Photos">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {repair.photos.map((photo) => (
+                  <a key={photo.id} href={photo.url} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-md border-[0.5px] border-[#27272A]">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={photo.url} alt={photo.name} className="h-28 w-full object-cover" />
+                  </a>
+                ))}
+              </div>
+            </Panel>
+          ) : null}
           <Panel title="Activity timeline">
             {repair.timeline.length === 0 ? (
               <p className="font-sans text-[13px] uppercase text-[#71717B]">No activity yet.</p>
@@ -206,14 +275,15 @@ export function RepairDetailPage({ code }: { code: string }) {
         <div className="space-y-4">
           <Panel title="Details">
             <dl className="space-y-2">
-              <Row label="Priority" value={<span className="text-[#FF8A9A]">{repair.priorityLabel}</span>} />
-              <Row label="Status" value={<span className="text-[#7DCEA0]">{repair.statusLabel}</span>} />
+              <Row label="Priority" value={<span className={toneText(repair.priorityTone)}>{repair.priorityLabel}</span>} />
+              <Row label="Status" value={<span className={toneText(repair.statusTone)}>{repair.statusLabel}</span>} />
               <Row label="Assigned to" value={repair.assignedName} />
               <Row label="Downtime" value={repair.daysOpen != null ? `${repair.daysOpen} days` : null} />
               <Row label="Vendor / shop" value={repair.vendor} />
               <Row label="ETA" value={repair.etaLabel} />
-              <Row label="Repair type" value={repair.category} />
               <Row label="Repairs made" value={repair.resolution} />
+              <Row label="Outcome" value={repair.outcome} />
+              {repair.resolvedBy ? <Row label="Resolved by" value={repair.resolvedBy} /> : null}
               <Row label="Repair cost" value={money(repair.actualCost)} />
             </dl>
           </Panel>
@@ -222,41 +292,42 @@ export function RepairDetailPage({ code }: { code: string }) {
             extra={
               <DashboardRowActionMenu
                 items={[
-                  { id: "resolve", label: "Resolve", onSelect: () => setResolveOpen(true) },
-                  { id: "vendor", label: "Reassign vendor", onSelect: () => setEditOpen(true) },
-                  { id: "eta", label: "Update ETA", onSelect: () => setEditOpen(true) },
-                  { id: "po", label: "Link purchase order", onSelect: () => setPartOpen(true) },
+                  ...(canManage && !finished
+                    ? [
+                        { id: "resolve", label: "Resolve", onSelect: () => setResolveOpen(true) },
+                        { id: "vendor", label: "Reassign vendor", onSelect: () => setEditOpen(true) },
+                        { id: "eta", label: "Update ETA", onSelect: () => setEditOpen(true) },
+                        { id: "po", label: "Link purchase order", onSelect: () => setPartOpen(true) },
+                      ]
+                    : []),
                   { id: "move", label: "Move asset", onSelect: () => router.push(`/fleet/assets/${encodeURIComponent(repair.assetCode)}/move`) },
                   { id: "print", label: "Print work ticket", onSelect: () => window.print() },
-                  {
-                    id: "corrective",
-                    label: "Create corrective action",
-                    onSelect: () => {
-                      if (repair.inspectionId) router.push(`/fleet/inspections/${repair.inspectionId}`);
-                      else toastSuccess("This request has no linked inspection");
-                    },
-                  },
-                  {
-                    id: "cancel",
-                    label: "Cancel request",
-                    destructive: true,
-                    onSelect: () => {
-                      void fleetApi.cancelRepair(repair.id).then(() => {
-                        toastSuccess(`${repair.code} cancelled`);
-                        router.push("/fleet/repair-requests");
-                      }).catch(toastApiError);
-                    },
-                  },
+                  ...(repair.inspectionId
+                    ? [{ id: "inspection", label: "Open linked inspection", onSelect: () => router.push(`/fleet/inspections/${repair.inspectionId}`) }]
+                    : []),
+                  ...(canManage && !finished
+                    ? [{ id: "cancel", label: "Cancel request", destructive: true, onSelect: () => void cancelRequest() }]
+                    : []),
                 ]}
               />
             }
           >
             <div className="flex flex-col gap-2">
-              <DashboardToolbarButton variant="primary" disabled={busy || repair.status === "CLOSED"} onClick={() => void save({ status: "IN_REPAIR" }, "Marked in progress")}>
-                Mark in progress
-              </DashboardToolbarButton>
-              <DashboardToolbarButton onClick={() => setPartOpen(true)}>Order parts</DashboardToolbarButton>
-              <DashboardToolbarButton onClick={() => setAssignOpen(true)}>Assign technician</DashboardToolbarButton>
+              {canManage ? (
+                <>
+                  <DashboardToolbarButton
+                    variant="primary"
+                    disabled={busy || !canStart}
+                    title={!canStart ? `Already ${repair.statusLabel.toLowerCase()}` : undefined}
+                    className="disabled:cursor-not-allowed disabled:opacity-40"
+                    onClick={() => void save({ status: "IN_REPAIR" }, "Marked in progress")}
+                  >
+                    Mark in progress
+                  </DashboardToolbarButton>
+                  <DashboardToolbarButton disabled={finished} className="disabled:cursor-not-allowed disabled:opacity-40" onClick={() => setPartOpen(true)}>Order parts</DashboardToolbarButton>
+                  <DashboardToolbarButton disabled={finished} className="disabled:cursor-not-allowed disabled:opacity-40" onClick={() => setAssignOpen(true)}>Assign technician</DashboardToolbarButton>
+                </>
+              ) : null}
               <DashboardToolbarButton onClick={() => setNoteOpen(true)}>Add note</DashboardToolbarButton>
             </div>
           </Panel>
@@ -394,22 +465,37 @@ function EditModal({
   onSave: (body: Parameters<typeof fleetApi.updateRepair>[1]) => Promise<void>;
 }) {
   const [issue, setIssue] = React.useState(repair.issue);
-  const [priority, setPriority] = React.useState(repair.priority);
+  // A client row with no priority stays "Not set" unless the user picks one.
+  const unsetPriority = repair.priorityLabel === "—";
+  const [priority, setPriority] = React.useState(unsetPriority ? "" : repair.priority);
   const [status, setStatus] = React.useState(repair.status);
   const [vendor, setVendor] = React.useState(repair.vendor ?? "");
-  const [eta, setEta] = React.useState(repair.etaLabel ?? "");
+  const [eta, setEta] = React.useState(repair.etaAt ? repair.etaAt.slice(0, 10) : "");
   const [assigned, setAssigned] = React.useState(repair.assignedName ?? "");
   const [location, setLocation] = React.useState(repair.location ?? "");
   React.useEffect(() => {
     if (!open) return;
     setIssue(repair.issue);
-    setPriority(repair.priority);
+    setPriority(unsetPriority ? "" : repair.priority);
     setStatus(repair.status);
     setVendor(repair.vendor ?? "");
-    setEta(repair.etaLabel ?? "");
+    setEta(repair.etaAt ? repair.etaAt.slice(0, 10) : "");
     setAssigned(repair.assignedName ?? "");
     setLocation(repair.location ?? "");
-  }, [open, repair]);
+  }, [open, repair, unsetPriority]);
+  const save = () => {
+    // Only what changed, so an untouched location or ETA is not logged as a move or a new date.
+    const body: Parameters<typeof fleetApi.updateRepair>[1] = {};
+    if (issue !== repair.issue) body.issue = issue;
+    if (priority && priority !== repair.priority) body.priority = priority;
+    if (priority && unsetPriority) body.priority = priority;
+    if (status !== repair.status) body.status = status;
+    if (vendor !== (repair.vendor ?? "")) body.vendorName = vendor;
+    if (eta !== (repair.etaAt ? repair.etaAt.slice(0, 10) : "")) body.etaAt = eta;
+    if (assigned !== (repair.assignedName ?? "")) body.assignedName = assigned;
+    if (location !== (repair.location ?? "")) body.location = location;
+    void onSave(body);
+  };
   return (
     <DashboardModal
       open={open}
@@ -419,17 +505,17 @@ function EditModal({
       footer={
         <div className="flex justify-end gap-2">
           <DashboardToolbarButton onClick={onClose}>Cancel</DashboardToolbarButton>
-          <DashboardToolbarButton variant="primary" disabled={busy} onClick={() => void onSave({ issue, priority, status, vendorName: vendor, etaLabel: eta, assignedName: assigned, location })}>Save</DashboardToolbarButton>
+          <DashboardToolbarButton variant="primary" disabled={busy} onClick={save}>Save</DashboardToolbarButton>
         </div>
       }
     >
       <div className="grid gap-3">
         <label className="font-sans text-[12px] uppercase text-[#71717B]">Issue<textarea className={fieldClass} rows={3} value={issue} onChange={(e) => setIssue(e.target.value)} /></label>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="font-sans text-[12px] uppercase text-[#71717B]">Priority<select className={fieldClass} value={priority} onChange={(e) => setPriority(e.target.value)}>{["URGENT", "HIGH", "MEDIUM", "LOW"].map((item) => <option key={item}>{item}</option>)}</select></label>
-          <label className="font-sans text-[12px] uppercase text-[#71717B]">Status<select className={fieldClass} value={status} onChange={(e) => setStatus(e.target.value)}>{["OPEN", "IN_REPAIR", "AWAITING_PARTS", "CLOSED", "CANCELLED"].map((item) => <option key={item}>{item}</option>)}</select></label>
+          <label className="font-sans text-[12px] uppercase text-[#71717B]">Priority<select className={fieldClass} value={priority} onChange={(e) => setPriority(e.target.value)}>{unsetPriority ? <option value="">Not set</option> : null}{["URGENT", "HIGH", "MEDIUM", "LOW"].map((item) => <option key={item}>{item}</option>)}</select></label>
+          <label className="font-sans text-[12px] uppercase text-[#71717B]">Status<select className={fieldClass} value={status} onChange={(e) => setStatus(e.target.value)}>{["OPEN", "IN_REPAIR", "AWAITING_PARTS"].map((item) => <option key={item} value={item}>{STATUS_LABELS[item]}</option>)}</select></label>
           <label className="font-sans text-[12px] uppercase text-[#71717B]">Vendor<input className={fieldClass} value={vendor} onChange={(e) => setVendor(e.target.value)} /></label>
-          <label className="font-sans text-[12px] uppercase text-[#71717B]">ETA<input className={fieldClass} value={eta} onChange={(e) => setEta(e.target.value)} /></label>
+          <label className="font-sans text-[12px] uppercase text-[#71717B]">ETA<input type="date" className={fieldClass} value={eta} onChange={(e) => setEta(e.target.value)} /></label>
           <label className="font-sans text-[12px] uppercase text-[#71717B]">Assigned<input className={fieldClass} value={assigned} onChange={(e) => setAssigned(e.target.value)} /></label>
           <label className="font-sans text-[12px] uppercase text-[#71717B]">Location<input className={fieldClass} value={location} onChange={(e) => setLocation(e.target.value)} /></label>
         </div>
@@ -580,7 +666,7 @@ function ResolveModal({
     >
       <p className="mb-4 font-sans text-[12px] uppercase text-[#71717B]">Confirm the repair outcome and return location.</p>
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="font-sans text-[12px] uppercase text-[#71717B]">Resolution
+        <label className="font-sans text-[12px] uppercase text-[#71717B]">Outcome
           <select className={fieldClass} value={resolution} onChange={(e) => setResolution(e.target.value)}>
             {["REPAIRED", "REPLACED", "NO FAULT FOUND", "WRITTEN OFF"].map((item) => <option key={item}>{item}</option>)}
           </select>

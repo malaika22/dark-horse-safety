@@ -42,22 +42,45 @@ import {
   OpsLoadFailedState,
   OpsLoadingListState,
 } from "@/features/operations/operations-states";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { useSession } from "@/features/app-shell/session-context";
+import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 
-const SORT_OPTIONS = [{ id: "nextDueAt", label: "Next Due (Soonest)" }];
+const SORT_OPTIONS = [
+  { id: "nextDueAt", label: "Next Due" },
+  { id: "lastCal", label: "Last Calibration" },
+  { id: "asset", label: "Asset" },
+  { id: "status", label: "Status" },
+];
 
 const STATUS_CHIPS = [
   { id: "OVERDUE", label: "Overdue" },
   { id: "DUE_SOON", label: "Due Soon" },
   { id: "CURRENT", label: "Current" },
-  { id: "OUT_OF_SERVICE", label: "Out of Service" },
+  { id: "NO_INTERVAL", label: "No Interval" },
+  { id: "OUT_OF_SERVICE", label: "Failed / Out of Service" },
 ];
 
-const CAL_STATUSES = ["OVERDUE", "DUE_SOON", "CURRENT", "OUT_OF_SERVICE"];
+const CAL_STATUSES = STATUS_CHIPS.map((chip) => chip.id);
+
+/** List state kept in the URL, so reload and Back keep it. */
+const URL_DEFAULTS = {
+  status: "",
+  asset: "",
+  truck: "",
+  from: "",
+  to: "",
+  sort: "nextDueAt",
+  dir: "asc",
+  page: "1",
+  pageSize: "25",
+};
 
 export function CalibrationPage() {
   const router = useRouter();
+  const { user } = useSession();
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const [loading, setLoading] = React.useState(true);
+  const [loaded, setLoaded] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [kpi, setKpi] = React.useState<FleetKpiCell[]>([]);
   const [emptyHints, setEmptyHints] = React.useState<
@@ -66,14 +89,25 @@ export function CalibrationPage() {
   const [rows, setRows] = React.useState<FleetCalibration[]>([]);
   const [total, setTotal] = React.useState(0);
   const [q, setQ] = useUrlSearch();
-  const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(25);
-  const [sortField, setSortField] = React.useState("nextDueAt");
-  const [sortDirection, setSortDirection] =
-    React.useState<DashboardSortDirection>("asc");
+  const debouncedQ = useDebouncedValue(q.trim(), 300);
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
+  useRememberListUrl();
+  const page = Math.max(1, Number(url.page) || 1);
+  const pageSize = Number(url.pageSize) || 25;
+  const sortField = url.sort;
+  const sortDirection: DashboardSortDirection = url.dir === "desc" ? "desc" : "asc";
+  const appliedFilters = React.useMemo<FleetFilterValues>(
+    () => ({
+      ...DEFAULT_FLEET_FILTERS,
+      status: url.status,
+      asset: url.asset,
+      parentTruck: url.truck,
+      dateFrom: url.from,
+      dateTo: url.to,
+    }),
+    [url.status, url.asset, url.truck, url.from, url.to],
+  );
   const [filtersOpen, setFiltersOpen] = React.useState(false);
-  const [appliedFilters, setAppliedFilters] =
-    React.useState<FleetFilterValues>(DEFAULT_FLEET_FILTERS);
   const [draftFilters, setDraftFilters] =
     React.useState<FleetFilterValues>(DEFAULT_FLEET_FILTERS);
 
@@ -85,58 +119,73 @@ export function CalibrationPage() {
 
   const filterCount = countActiveFleetFilters(appliedFilters);
 
+  function setFilters(next: FleetFilterValues) {
+    setUrl({
+      status: next.status,
+      asset: next.asset,
+      truck: next.parentTruck,
+      from: next.dateFrom,
+      to: next.dateTo,
+      page: "1",
+    });
+  }
+
+  // A new search starts at page 1; the first render keeps the page from the URL.
+  const lastQ = React.useRef(debouncedQ);
+  React.useEffect(() => {
+    if (lastQ.current === debouncedQ) return;
+    lastQ.current = debouncedQ;
+    setUrl({ page: "1" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedQ]);
+
+  const listParams = React.useMemo(
+    () => ({
+      q: debouncedQ || undefined,
+      sort: sortField,
+      direction: sortDirection,
+      ...fleetFiltersToParams(appliedFilters),
+    }),
+    [debouncedQ, sortField, sortDirection, appliedFilters],
+  );
+
   const reload = React.useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const [listRes, kpiRes] = await Promise.all([
-        fleetApi.listCalibrations({
-          page,
-          pageSize,
-          q: q.trim() || undefined,
-          sort: sortField,
-          direction: sortDirection,
-          ...fleetFiltersToParams(appliedFilters),
-        }),
+        fleetApi.listCalibrations({ ...listParams, page, pageSize }),
         fleetApi.calibrationsKpi(),
       ]);
       setRows(listRes.data.items ?? []);
       setTotal(listRes.data.total ?? 0);
       setKpi(kpiRes.data.cells ?? []);
       setEmptyHints(kpiRes.data.emptyHints ?? {});
+      setLoaded(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load");
       toastApiError(err);
     } finally {
       setLoading(false);
     }
-  }, [page, pageSize, q, sortField, sortDirection, appliedFilters]);
+  }, [listParams, page, pageSize]);
 
   React.useEffect(() => {
     void reload();
   }, [reload]);
 
   function applyStatusFilter(status: string) {
-    const next = {
-      ...appliedFilters,
-      status: appliedFilters.status === status ? "" : status,
-    };
-    setAppliedFilters(next);
-    setDraftFilters(next);
-    setPage(1);
+    setFilters({ ...appliedFilters, status: appliedFilters.status === status ? "" : status });
   }
 
   function clearStatusFilter() {
-    const next = { ...appliedFilters, status: "" };
-    setAppliedFilters(next);
-    setDraftFilters(next);
-    setPage(1);
+    setFilters({ ...appliedFilters, status: "" });
   }
 
   async function markOutOfService(row: FleetCalibration) {
     if (
       !(await confirm(
-        `Mark ${row.assetLabel} out of service? Asset cannot deploy until cleared.`,
+        `Mark ${row.assetCode} · ${row.assetLabel} out of service? Asset cannot deploy until cleared.`,
         { confirmLabel: "Mark out of service", destructive: true },
       ))
     ) {
@@ -169,13 +218,24 @@ export function CalibrationPage() {
     }
   }
 
-  const needsAction = rows.filter(
-    (r) =>
-      r.status === "OVERDUE" ||
-      r.status === "DUE_SOON" ||
-      r.status === "OUT_OF_SERVICE",
-  );
-  const currentRows = rows.filter((r) => r.status === "CURRENT");
+  async function exportAll() {
+    // Every row the filters match, not only this page.
+    try {
+      const all: FleetCalibration[] = [];
+      for (let next = 1; ; next++) {
+        const res = await fleetApi.listCalibrations({ ...listParams, page: next, pageSize: 200 });
+        all.push(...(res.data.items ?? []));
+        if (all.length >= (res.data.total ?? 0) || !(res.data.items ?? []).length) break;
+      }
+      downloadCsv(
+        "calibrations.csv",
+        ["Code", "Asset", "Serial", "Truck", "Last", "Next due", "Result", "Status"],
+        all.map((row) => [row.code, `${row.assetCode} ${row.assetLabel}`, row.serial, row.parentTruck, row.dateLabel, row.dueLabel, row.resultLabel, row.statusLabel]),
+      );
+    } catch (err) {
+      toastApiError(err);
+    }
+  }
 
   const columns = React.useMemo<DashboardDataTableColumn<FleetCalibration>[]>(
     () => [
@@ -190,7 +250,7 @@ export function CalibrationPage() {
               {row.assetCode}
             </div>
             <div className="truncate font-sans text-[12px] uppercase text-[#71717B]">
-              {[row.serial, row.parentTruck].filter(Boolean).join(" · ") || row.assetLabel}
+              {[row.serial || "—", row.parentTruck].filter(Boolean).join(" · ")}
             </div>
           </div>
         ),
@@ -251,12 +311,14 @@ export function CalibrationPage() {
                 label: "Open Record",
                 onSelect: () => router.push(`/fleet/calibration/${row.code}`),
               },
-              {
-                id: "add",
-                label: "Add Calibration",
-                onSelect: () =>
-                  router.push(`/fleet/calibration/new?asset=${encodeURIComponent(row.assetCode)}`),
-              },
+              ...(canManage
+                ? [{
+                    id: "add",
+                    label: "Add Calibration",
+                    onSelect: () =>
+                      router.push(`/fleet/calibration/new?asset=${encodeURIComponent(row.assetCode)}`),
+                  }]
+                : []),
               {
                 id: "asset",
                 label: "View Asset",
@@ -277,6 +339,7 @@ export function CalibrationPage() {
                       item.dateLabel ? `Calibrated ${item.dateLabel}` : null,
                       item.dueLabel ? `Next due ${item.dueLabel}` : null,
                       item.lot ? `Lot ${item.lot}` : null,
+                      item.lotExpiry ? `Lot expiry ${item.lotExpiry}` : null,
                       item.technician ? `Technician ${item.technician}` : null,
                     ].filter(Boolean);
                     const blob = new Blob([lines.join("\n")], { type: "text/plain" });
@@ -289,69 +352,51 @@ export function CalibrationPage() {
                   }).catch(toastApiError);
                 },
               },
-              {
-                id: "freq",
-                label: "Adjust Frequency",
-                onSelect: () => {
-                  setFreqRow(row);
-                  setFreqDays(row.frequencyDays);
-                  setFreqOpen(true);
-                },
-              },
-              {
-                id: "oos",
-                label: "Mark Out of Service",
-                destructive: true,
-                onSelect: () => void markOutOfService(row),
-              },
+              ...(canManage
+                ? [
+                    {
+                      id: "freq",
+                      label: "Adjust Frequency",
+                      onSelect: () => {
+                        setFreqRow(row);
+                        setFreqDays(row.frequencyDays);
+                        setFreqOpen(true);
+                      },
+                    },
+                    {
+                      id: "oos",
+                      label: "Mark Out of Service",
+                      destructive: true,
+                      onSelect: () => void markOutOfService(row),
+                    },
+                  ]
+                : []),
             ]}
           />
         ),
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+    [canManage],
   );
 
   const statusFilter = appliedFilters.status;
   const emptyHint = statusFilter ? emptyHints[statusFilter] : undefined;
-  const showFilteredEmpty = !loading && total === 0 && Boolean(emptyHint);
+  const showFilteredEmpty = !loading && total === 0 && Boolean(emptyHint) && !debouncedQ;
 
-  function renderTable(sectionRows: FleetCalibration[], title?: string) {
-    if (!sectionRows.length) return null;
-    return (
-      <div className="space-y-2">
-        {title ? (
-          <p className="font-sans text-[13px] font-normal uppercase text-[#71717B]">
-            {title}
-          </p>
-        ) : null}
-        <DashboardDataTable
-          columns={columns}
-          rows={sectionRows}
-          getRowId={(row) => row.id}
-          onRowClick={(row) => router.push(`/fleet/calibration/${row.code}`)}
-          rowHref={(row) => `/fleet/calibration/${row.code}`}
-          emptyMessage="No calibration records"
-        />
-      </div>
-    );
-  }
-
-  if (loading && rows.length === 0 && !error) {
+  // The full-page loader only before the first answer; later refetches keep the table (and the search box focus).
+  if (!loaded && !error) {
     return <OpsLoadingListState />;
   }
-  if (error && rows.length === 0) {
+  if (error && !loaded) {
     return <OpsLoadFailedState description={error} onRetry={reload} />;
   }
-
-  const grouped = !statusFilter && needsAction.length && currentRows.length;
 
   return (
     <div className="space-y-5 bg-[#09090B] p-5">
       {confirmDialog}
       <DashboardStatGrid>
-        <DashboardStatRow columns={4}>
+        <DashboardStatRow columns={5}>
           {kpi.map((cell) => {
             const key = cell.filterKey ?? "";
             const active = Boolean(key && statusFilter === key);
@@ -377,23 +422,22 @@ export function CalibrationPage() {
           <DashboardSearchInput
             placeholder="Search asset, model, serial…"
             value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
-              setPage(1);
-            }}
+            onChange={(e) => setQ(e.target.value)}
           />
         }
         filters={
+          <DashboardToolbarButton
+            leftIcon={<DashboardToolbarIcons.Filter className="shrink-0" />}
+            onClick={() => {
+              setDraftFilters(appliedFilters);
+              setFiltersOpen(true);
+            }}
+          >
+            {filterCount > 0 ? `Filter (${filterCount})` : "Filter"}
+          </DashboardToolbarButton>
+        }
+        chips={
           <div className="flex flex-wrap items-center gap-2">
-            <DashboardToolbarButton
-              leftIcon={<DashboardToolbarIcons.Filter className="shrink-0" />}
-              onClick={() => {
-                setDraftFilters(appliedFilters);
-                setFiltersOpen(true);
-              }}
-            >
-              {filterCount > 0 ? `Filter (${filterCount})` : "Filter"}
-            </DashboardToolbarButton>
             {STATUS_CHIPS.map((chip) => (
               <button
                 key={chip.id}
@@ -416,24 +460,15 @@ export function CalibrationPage() {
               options={SORT_OPTIONS}
               field={sortField}
               direction={sortDirection}
-              onFieldChange={setSortField}
-              onDirectionChange={setSortDirection}
-              showDirectionInTrigger={false}
+              onFieldChange={(field) => setUrl({ sort: field, page: "1" })}
+              onDirectionChange={(dir) => setUrl({ dir, page: "1" })}
             />
-            <span className="hidden font-sans text-[12px] uppercase text-[#71717B] sm:inline">
-              Overdue rows stay pinned
-            </span>
             <DashboardExportMenu
               items={[
                 {
                   id: "csv",
-                  label: "Export current view · CSV",
-                  onSelect: () =>
-                    downloadCsv(
-                      "calibrations.csv",
-                      ["Code", "Asset", "Serial", "Truck", "Last", "Next due", "Result", "Status"],
-                      rows.map((row) => [row.code, row.assetLabel, row.serial, row.parentTruck, row.dateLabel, row.dueLabel, row.resultLabel, row.statusLabel]),
-                    ),
+                  label: "Export filtered rows · CSV",
+                  onSelect: () => void exportAll(),
                 },
               ]}
             />
@@ -445,7 +480,7 @@ export function CalibrationPage() {
         <div className="flex flex-wrap items-center gap-2 font-sans text-[12px] uppercase text-[#71717B]">
           <span>Filtered by:</span>
           <span className="inline-flex items-center gap-1.5 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2 py-1 text-[#E4E4E7]">
-            {statusFilter.replace(/_/g, " ")}
+            {STATUS_CHIPS.find((chip) => chip.id === statusFilter)?.label ?? statusFilter.replace(/_/g, " ")}
             <button type="button" onClick={clearStatusFilter} aria-label="Clear">
               ×
             </button>
@@ -469,24 +504,30 @@ export function CalibrationPage() {
         />
       ) : (
         <>
-          {grouped ? (
-            <>
-              {renderTable(needsAction, "Needs Action")}
-              {renderTable(currentRows, "Current")}
-            </>
+          {!loading && total === 0 ? (
+            <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] px-6 py-10 text-center">
+              <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">No calibrations match</p>
+              <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
+                {debouncedQ ? `Nothing found for “${debouncedQ}” with these filters.` : "No records with these filters."}
+              </p>
+            </div>
           ) : (
-            renderTable(rows)
+            <DashboardDataTable
+              columns={columns}
+              rows={rows}
+              getRowId={(row) => row.id}
+              onRowClick={(row) => router.push(`/fleet/calibration/${row.code}`)}
+              rowHref={(row) => `/fleet/calibration/${row.code}`}
+              emptyMessage="No calibration records"
+            />
           )}
 
           <DashboardPagination
             page={page}
             pageSize={pageSize}
             total={total}
-            onPageChange={setPage}
-            onPageSizeChange={(size) => {
-              setPageSize(size);
-              setPage(1);
-            }}
+            onPageChange={(next) => setUrl({ page: String(next) })}
+            onPageSizeChange={(size) => setUrl({ pageSize: String(size), page: "1" })}
           />
         </>
       )}
@@ -498,15 +539,14 @@ export function CalibrationPage() {
         onDraftChange={setDraftFilters}
         fields={["status", "asset", "parentTruck", "dateFrom", "dateTo"]}
         statusOptions={CAL_STATUSES}
+        dateLabel="Next due"
         onClearAll={() => {
           setDraftFilters(DEFAULT_FLEET_FILTERS);
-          setAppliedFilters(DEFAULT_FLEET_FILTERS);
-          setPage(1);
+          setFilters(DEFAULT_FLEET_FILTERS);
           setFiltersOpen(false);
         }}
         onApply={() => {
-          setAppliedFilters(draftFilters);
-          setPage(1);
+          setFilters(draftFilters);
           setFiltersOpen(false);
         }}
       />
@@ -514,7 +554,7 @@ export function CalibrationPage() {
       <DashboardModal
         open={freqOpen}
         onClose={() => setFreqOpen(false)}
-        title="Adjust Calibration Frequency"
+        title={freqRow ? `Adjust frequency · ${freqRow.assetCode}` : "Adjust Calibration Frequency"}
         footer={
           <>
             <DashboardToolbarButton onClick={() => setFreqOpen(false)}>
@@ -544,7 +584,7 @@ export function CalibrationPage() {
         </label>
         {freqRow ? (
           <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">
-            Asset: {freqRow.assetLabel}
+            Asset: {freqRow.assetCode} · {freqRow.assetLabel}. Next due moves to the last calibration plus this interval; the change is logged.
           </p>
         ) : null}
       </DashboardModal>

@@ -2501,12 +2501,15 @@ model FleetCalibration {
   // Null until the client gives the interval; no form states one.
   frequencyDays Int?
   archivedAt    DateTime?
+  // Set when a newer calibration of the same asset is recorded; the row stays as the asset's previous record.
+  supersededAt  DateTime?
   createdAt     DateTime               @default(now())
   updatedAt     DateTime               @updatedAt
 
   @@index([status])
   @@index([nextDueAt])
   @@index([archivedAt])
+  @@index([assetCode])
 }
 
 model FleetRepairRequest {
@@ -2617,9 +2620,12 @@ model UnaccountedAsset {
   id               String            @id @default(uuid())
   assetLabel       String
   assetCode        String
-  replacementValue Decimal           @db.Decimal(14, 2)
+  /// Null when nobody has given a value (the client register has none).
+  replacementValue Decimal?          @db.Decimal(14, 2)
   lastTruck        String?
   lastHolder       String?
+  /// Who last recorded it (client register "Last Inspected By"); not a holder.
+  lastSeenBy       String?
   markedMissingAt  DateTime
   locateDays       Int               @default(14)
   status           UnaccountedStatus @default(LOCATING)

@@ -7,19 +7,26 @@ import { crmApi } from "@/lib/crm-api";
 import { fleetApi } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
+import { useSession } from "@/features/app-shell/session-context";
+import { listBackHref, useDebouncedValue } from "@/lib/use-url-search";
+import { yardYmd } from "@/lib/yard-time";
 
 const field =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
 
 const TYPES = ["RIG", "VESSEL", "MONITOR", "GAS DETECTOR", "OTHER"];
 const FREQUENCIES = ["MONTHLY", "QUARTERLY", "ANNUAL", "PRE-JOB"];
-const RESULTS = ["PASS", "PASS WITH FINDINGS", "FAIL", "OVERDUE"];
+const RESULTS = ["PASS", "PASS WITH FINDINGS", "FAIL"];
+const LIST = "/fleet/customer-owned-equipment";
 
+/** Choices plus the stored value, so an edit never swaps the client's text for another option. */
+function withStored(options: string[], stored: string) {
+  return stored && !options.includes(stored) ? [stored, ...options] : options;
+}
+
+/** "YYYY-MM-DD" for a date input, by yard day. */
 function day(value?: string | null) {
-  if (!value) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value.slice(0, 10);
-  return date.toISOString().slice(0, 10);
+  return value ? yardYmd(value) || value.slice(0, 10) : "";
 }
 
 function fileToBase64(file: File) {
@@ -33,38 +40,42 @@ function fileToBase64(file: File) {
 
 export function CustomerOwnedFormPage({ id }: { id?: string }) {
   const router = useRouter();
+  const { user } = useSession();
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const [loading, setLoading] = React.useState(Boolean(id));
   const [busy, setBusy] = React.useState(false);
   const [customers, setCustomers] = React.useState<Array<{ id: string; name: string }>>([]);
   const [form, setForm] = React.useState({
     name: "",
-    type: "RIG",
+    type: "",
     customerId: "",
     customerName: "",
     serial: "",
     location: "",
     operationalStatus: "ACTIVE",
-    frequency: "QUARTERLY",
+    frequency: "",
     formName: "",
     nextDue: "",
     lastInspected: "",
-    lastResult: "PASS",
+    lastResult: "",
     notes: "",
     photoUrl: "",
   });
 
+  // Customers matching what is typed (the server searches all of them, not the first page).
+  const customerQ = useDebouncedValue(form.customerName.trim(), 300);
   React.useEffect(() => {
-    void (async () => {
-      try {
-        const listed = await crmApi.listCustomers({ pageSize: 100 });
-        setCustomers(
-          (listed.data.items ?? []).map((item) => ({ id: item.id, name: item.name })),
-        );
-      } catch (error) {
-        toastApiError(error);
-      }
-    })();
-  }, []);
+    let live = true;
+    crmApi
+      .listCustomers({ pageSize: 50, q: customerQ || undefined })
+      .then((listed) => {
+        if (live) setCustomers((listed.data.items ?? []).map((item) => ({ id: item.id, name: item.name })));
+      })
+      .catch(toastApiError);
+    return () => {
+      live = false;
+    };
+  }, [customerQ]);
 
   React.useEffect(() => {
     if (!id) return;
@@ -74,17 +85,17 @@ export function CustomerOwnedFormPage({ id }: { id?: string }) {
         const row = res.data;
         setForm({
           name: row.description,
-          type: row.type || "OTHER",
+          type: row.type || "",
           customerId: row.customerId ?? "",
           customerName: row.customerName,
           serial: row.serial ?? "",
-          location: row.wellSite,
+          location: row.wellSite || "",
           operationalStatus: row.operationalStatus || "ACTIVE",
-          frequency: row.frequency || "QUARTERLY",
+          frequency: row.frequency || "",
           formName: row.formName || "",
           nextDue: day(row.nextDueAt),
           lastInspected: day(row.lastInspectionAt),
-          lastResult: row.lastInspectionResult || "PASS",
+          lastResult: row.lastInspectionResult || "",
           notes: row.notes || "",
           photoUrl: row.photoUrl || "",
         });
@@ -113,8 +124,8 @@ export function CustomerOwnedFormPage({ id }: { id?: string }) {
   }
 
   async function save() {
-    if (!form.name.trim() || !form.customerName.trim()) {
-      toastApiError(new Error("Equipment name and owning customer are required"));
+    if (!form.name.trim() || !form.customerName.trim() || !form.type.trim()) {
+      toastApiError(new Error("Equipment name, type and owning customer are required"));
       return;
     }
     setBusy(true);
@@ -128,18 +139,18 @@ export function CustomerOwnedFormPage({ id }: { id?: string }) {
           serial: form.serial,
           location: form.location,
           operationalStatus: form.operationalStatus,
-          frequency: form.frequency,
+          frequency: form.frequency || undefined,
           formName: form.formName,
           nextDue: form.nextDue || undefined,
           lastInspected: form.lastInspected || undefined,
-          lastResult: form.lastResult,
+          lastResult: form.lastResult || undefined,
           notes: form.notes,
           photoUrl: form.photoUrl,
         },
         id,
       );
       toastSuccess(id ? "Equipment updated" : `${res.data.code} registered`);
-      router.push("/fleet/customer-owned-equipment");
+      router.push(listBackHref(LIST));
     } catch (error) {
       toastApiError(error);
     } finally {
@@ -148,6 +159,14 @@ export function CustomerOwnedFormPage({ id }: { id?: string }) {
   }
 
   if (loading) return <PageLoader />;
+  if (!canManage) {
+    return (
+      <div className="space-y-3 bg-shell p-5">
+        <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">Only admins and supervisors can add or edit customer-owned equipment.</p>
+        <DashboardToolbarButton onClick={() => router.push(listBackHref(LIST))}>Back to list</DashboardToolbarButton>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4 bg-shell p-5">
@@ -170,7 +189,8 @@ export function CustomerOwnedFormPage({ id }: { id?: string }) {
           <label className="space-y-1">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">Type</span>
             <select className={field} value={form.type} onChange={(e) => set("type", e.target.value)}>
-              {TYPES.map((type) => (
+              <option value="">Select a type</option>
+              {withStored(TYPES, form.type).map((type) => (
                 <option key={type}>{type}</option>
               ))}
             </select>
@@ -225,7 +245,8 @@ export function CustomerOwnedFormPage({ id }: { id?: string }) {
           <label className="space-y-1">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">Inspection frequency</span>
             <select className={field} value={form.frequency} onChange={(e) => set("frequency", e.target.value)}>
-              {FREQUENCIES.map((item) => (
+              <option value="">Not set</option>
+              {withStored(FREQUENCIES, form.frequency).map((item) => (
                 <option key={item}>{item}</option>
               ))}
             </select>
@@ -250,7 +271,8 @@ export function CustomerOwnedFormPage({ id }: { id?: string }) {
           <label className="space-y-1">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">Last result</span>
             <select className={field} value={form.lastResult} onChange={(e) => set("lastResult", e.target.value)}>
-              {RESULTS.map((item) => (
+              <option value="">Not recorded</option>
+              {withStored(RESULTS, form.lastResult).map((item) => (
                 <option key={item}>{item}</option>
               ))}
             </select>
@@ -283,12 +305,18 @@ export function CustomerOwnedFormPage({ id }: { id?: string }) {
 
       <section className="space-y-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#141416] p-4">
         <h2 className="font-sans text-[12px] uppercase tracking-wide text-[#71717B]">Notes</h2>
-        <input className={field} value={form.notes} onChange={(e) => set("notes", e.target.value)} />
+        <textarea
+          aria-label="Notes"
+          rows={4}
+          className="min-h-[96px] w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] text-[#E4E4E7] outline-none"
+          value={form.notes}
+          onChange={(e) => set("notes", e.target.value)}
+        />
         <div className="flex justify-end gap-2">
           <button
             type="button"
             className="font-sans text-[12px] uppercase text-[#71717B]"
-            onClick={() => router.push("/fleet/customer-owned-equipment")}
+            onClick={() => router.push(listBackHref(LIST))}
           >
             Cancel
           </button>

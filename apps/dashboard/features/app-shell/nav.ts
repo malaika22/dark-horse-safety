@@ -216,11 +216,6 @@ export const APP_NAV: NavItem[] = [
         href: "/fleet/repair-requests",
       },
       {
-        id: "fleet-assignments",
-        label: "Asset Assignments",
-        href: "/fleet/checkout",
-      },
-      {
         id: "fleet-customer-owned",
         label: "Customer-Owned Equipment",
         href: "/fleet/customer-owned-equipment",

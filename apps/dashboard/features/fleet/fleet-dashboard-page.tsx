@@ -17,6 +17,8 @@ import {
 import { DashboardPanel, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetCockpit } from "@/lib/fleet-api";
 import { toastApiError } from "@/lib/toast";
+import { formatYardTime } from "@/lib/yard-time";
+import { useSession } from "@/features/app-shell/session-context";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { PageLoader } from "@/features/loading/brand-loader";
 import {
@@ -32,11 +34,14 @@ import {
 } from "@/features/dashboard/cockpit-ui";
 
 /** Compact money ("$11.2K"); a dash when the value is unknown. */
-function compactMoney(n: number) {
+function compactMoney(n: number | null) {
   if (!n) return "—";
   if (n >= 1000) return `$${(n / 1000).toFixed(1)}K`;
   return money(n);
 }
+
+/** The truck audits: the client's truck inventory forms. */
+const AUDITS_HREF = `/fleet/inspections?type=${encodeURIComponent("TRUCK INVENTORY")}`;
 
 function toneColor(tone: string) {
   return tone === "success" ? GREEN : tone === "warning" ? AMBER : tone === "error" ? RED : "#71717B";
@@ -78,6 +83,9 @@ function AuditBlocks({ audited, total }: { audited: number; total: number }) {
 
 export function FleetDashboardPage() {
   const router = useRouter();
+  const { user } = useSession();
+  // Adding assets is admins and supervisors only (the API refuses others too).
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const [d, setD] = React.useState<FleetCockpit | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [failed, setFailed] = React.useState(false);
@@ -106,9 +114,8 @@ export function FleetDashboardPage() {
     };
   }, [reload]);
 
-  const synced = d
-    ? new Date(d.syncedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
-    : "";
+  // When this page's numbers were read, in yard (Texas) time.
+  const synced = d ? `${formatYardTime(d.syncedAt)} CT` : "";
   const toChase = d ? Math.max(0, d.audit.total - d.audit.audited) : 0;
 
   // Figma header: "Last synced …" · bell (order-1, from the shell) · Add asset · Chase N trucks
@@ -116,17 +123,17 @@ export function FleetDashboardPage() {
     <>
       {d ? (
         <span className="order-0 hidden whitespace-nowrap font-sans text-[13px] uppercase leading-5 text-[#E4E4E7] md:inline">
-          Last synced {synced}
+          Updated {synced}
         </span>
       ) : null}
       <div className="order-2 flex gap-2">
-        <DashboardToolbarButton onClick={() => router.push("/fleet/assets/new")}>Add asset</DashboardToolbarButton>
-        <DashboardToolbarButton variant="primary" onClick={() => router.push("/fleet/inspections")}>
+        {canManage ? <DashboardToolbarButton onClick={() => router.push("/fleet/assets/new")}>Add asset</DashboardToolbarButton> : null}
+        <DashboardToolbarButton variant="primary" onClick={() => router.push(AUDITS_HREF)}>
           {toChase ? `Chase ${toChase} truck${toChase === 1 ? "" : "s"}` : "Truck audits"}
         </DashboardToolbarButton>
       </div>
     </>,
-    [router, synced, toChase],
+    [router, synced, toChase, canManage],
   );
 
   if (loading && !d) {
@@ -147,7 +154,7 @@ export function FleetDashboardPage() {
   const e = d.expiry;
 
   return (
-    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
+    <div className="min-w-0 space-y-5 bg-[#09090B] p-5">
       <section>
         <SectionHead title="Fleet health" href="/fleet/trucks" action="View all trucks" />
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
@@ -157,28 +164,30 @@ export function FleetDashboardPage() {
             value={`${h.trucksReady}/${h.trucksTotal}`}
             tone={GREEN}
             meta={`${d.trucksShown} shown below · ${h.trucksInShop} in shop`}
+            href="/fleet/trucks"
           />
           <StatCard
             title="Equipment accounted"
             icon={PackageIcon}
             value={`${h.accountedPct}%`}
             tone={h.accountedPct >= 95 ? GREEN : AMBER}
-            meta={`${h.accountedValue ? `${compactMoney(h.accountedValue)} across ` : ""}${h.accountedTrucks} trucks`}
+            meta={`${h.accountedValue ? `${compactMoney(h.accountedValue)} across ` : ""}${h.accountedTrucks} trucks with equipment`}
+            href="/fleet/assets"
           />
           <StatCard
-            title="Monitors calibrated"
+            title="Calibrations current"
             icon={DashboardSpeed01Icon}
             value={`${h.calibrated}/${h.calibrationsTotal}`}
             tone={h.calOverdue ? AMBER : GREEN}
-            meta={`${h.calOverdue} overdue · ${h.calDue14} due ≤14d`}
+            meta={`${h.calOverdue} overdue · ${h.calDue14} due ≤14d${h.calNoInterval ? ` · ${h.calNoInterval} no interval set` : ""}`}
             href="/fleet/calibration"
           />
           <StatCard
             title="Unaccounted value"
             icon={AlertCircleIcon}
-            value={h.unaccountedValue ? compactMoney(h.unaccountedValue) : "$0"}
+            value={h.unaccountedValue != null ? compactMoney(h.unaccountedValue) : h.unaccountedCount ? "Not set" : "$0"}
             tone={h.unaccountedCount ? RED : undefined}
-            meta={`${h.unaccountedCount} item${h.unaccountedCount === 1 ? "" : "s"} missing`}
+            meta={`${h.unaccountedCount} item${h.unaccountedCount === 1 ? "" : "s"} missing${h.unaccountedOverdue ? ` · ${h.unaccountedOverdue} overdue` : ""}`}
             href="/fleet/unaccounted"
           />
         </div>
@@ -188,8 +197,9 @@ export function FleetDashboardPage() {
         <div className="space-y-5">
           <section>
             <SectionHead title="Trucks · equipment manifest health" href="/fleet/trucks" action={`View all ${h.trucksTotal} trucks`} />
-            <DashboardPanel className="overflow-hidden p-0">
-              <table className="w-full font-sans text-[13px] uppercase leading-5">
+            {/* Scrolls inside its panel on narrow screens. */}
+            <DashboardPanel className="overflow-x-auto p-0">
+              <table className="w-full min-w-[560px] font-sans text-[13px] uppercase leading-5">
                 <thead>
                   <tr className="border-b-[0.5px] border-[#27272A] text-left text-[12px] text-[#E4E4E7]">
                     <th className="px-3 py-2 font-normal">Truck</th>
@@ -203,17 +213,23 @@ export function FleetDashboardPage() {
                 <tbody>
                   {d.trucks.length ? (
                     d.trucks.map((t) => (
-                      <tr key={t.truck} className="border-b-[0.5px] border-[#27272A] last:border-0">
-                        <td className="px-3 py-2 text-[#71717B]">{t.truck}</td>
+                      <tr
+                        key={t.truck}
+                        className={`border-b-[0.5px] border-[#27272A] last:border-0 ${t.id ? "cursor-pointer hover:bg-[#27272A]/40" : ""}`}
+                        onClick={() => t.id && router.push(`/fleet/trucks/${t.id}`)}
+                      >
+                        <td className="whitespace-nowrap px-3 py-2 text-[#71717B]">
+                          {t.id ? <Link href={`/fleet/trucks/${t.id}`} onClick={(event) => event.stopPropagation()}>{t.truck}</Link> : t.truck}
+                        </td>
                         <td className="px-3 py-2 text-right text-[#71717B]">{t.assignedTo ?? "Spare"}</td>
                         <td className="px-3 py-2 text-right" style={{ color: toneColor(t.manifestTone) }}>
                           {t.manifest}
                         </td>
-                        <td className="px-3 py-2 text-right" style={{ color: t.auditStale ? AMBER : "#E4E4E7" }}>
+                        <td className="whitespace-nowrap px-3 py-2 text-right" style={{ color: t.auditStale ? AMBER : "#E4E4E7" }}>
                           {t.lastAudit}
                         </td>
                         <td className="px-3 py-2 text-right text-[#71717B]">{compactMoney(t.value)}</td>
-                        <td className="px-3 py-2">
+                        <td className="whitespace-nowrap px-3 py-2">
                           <Pill tone={pillTone(t.statusTone)}>{t.status}</Pill>
                         </td>
                       </tr>
@@ -255,7 +271,7 @@ export function FleetDashboardPage() {
                 value={e.overdue}
                 tone={e.overdue ? RED : undefined}
                 meta={e.overdueFirst ?? "Nothing overdue"}
-                href="/fleet/calibration"
+                href="/fleet/calibration?status=OVERDUE"
               />
               <StatCard
                 title="Due in 7 days"
@@ -263,7 +279,7 @@ export function FleetDashboardPage() {
                 value={e.due7}
                 tone={e.due7 ? AMBER : undefined}
                 meta="Calibrations"
-                href="/fleet/calibration"
+                href="/fleet/calibration?status=DUE_SOON"
               />
               <StatCard
                 title="Due in 8–30 days"
@@ -271,14 +287,14 @@ export function FleetDashboardPage() {
                 value={e.due30}
                 tone={e.due30 ? AMBER : undefined}
                 meta="Calibrations"
-                href="/fleet/calibration"
+                href="/fleet/calibration?status=DUE_SOON"
               />
               <StatCard
                 title="Current"
                 icon={CheckmarkCircle02Icon}
                 value={e.current}
-                meta="Due after 30 days"
-                href="/fleet/calibration"
+                meta={`Due after 30 days${e.noInterval ? ` · ${e.noInterval} with no interval set` : ""}`}
+                href="/fleet/calibration?status=CURRENT"
               />
             </div>
           </section>
@@ -286,7 +302,7 @@ export function FleetDashboardPage() {
 
         <div className="space-y-5">
           <section>
-            <SectionHead title="Monthly truck audit" href="/fleet/inspections" action={toChase ? `Chase ${toChase} trucks` : "View audits"} />
+            <SectionHead title="Monthly truck audit" href={AUDITS_HREF} action={toChase ? `Chase ${toChase} trucks` : "View audits"} />
             <DashboardPanel className="space-y-3 p-4">
               <p className="font-sans text-[20px] leading-7 text-[#E4E4E7]">
                 {d.audit.audited}/{d.audit.total}{" "}
@@ -304,7 +320,7 @@ export function FleetDashboardPage() {
 
           <section>
             <SectionHead
-              title={`Unaccounted${h.unaccountedValue ? ` · ${money(h.unaccountedValue)}` : ""}`}
+              title={`Unaccounted${h.unaccountedValue != null ? ` · ${money(h.unaccountedValue)}` : ""}`}
               href="/fleet/unaccounted"
               action="View all"
             />
@@ -313,7 +329,7 @@ export function FleetDashboardPage() {
                 d.unaccounted.map((u) => (
                   <Link
                     key={u.id}
-                    href="/fleet/unaccounted"
+                    href={u.assetCode ? `/fleet/unaccounted?q=${encodeURIComponent(u.assetCode)}` : "/fleet/unaccounted"}
                     className="flex items-center gap-3 rounded-md px-2 py-2 hover:bg-[#27272A]/40"
                   >
                     <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#09090B] ring-[0.5px] ring-inset ring-[#3F3F46] text-[#71717B]">

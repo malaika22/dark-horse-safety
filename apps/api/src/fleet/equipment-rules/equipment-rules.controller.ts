@@ -9,12 +9,14 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ManagerGuard } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import {
   AddCustomerOverrideDto,
   CopyEquipmentRuleDto,
   CreateEquipmentRuleDto,
   EquipmentRuleListQueryDto,
+  TestEquipmentRuleDto,
   UpdateEquipmentRuleDto,
 } from './dto/equipment-rule.dto';
 import { EquipmentRulesService } from './equipment-rules.service';
@@ -44,7 +46,14 @@ export class EquipmentRulesController {
     return this.service.insights();
   }
 
+  @Get('job-types')
+  @ApiOperation({ summary: 'Job types from the work orders, with counts' })
+  async jobTypes() {
+    return { data: { items: await this.service.jobTypes() } };
+  }
+
   @Post()
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Create equipment rule' })
   create(@Body() dto: CreateEquipmentRuleDto) {
     return this.service.create(dto);
@@ -57,24 +66,28 @@ export class EquipmentRulesController {
   }
 
   @Patch(':id')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Update equipment rule' })
   update(@Param('id') id: string, @Body() dto: UpdateEquipmentRuleDto) {
     return this.service.update(id, dto);
   }
 
   @Post(':id/deactivate')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Deactivate equipment rule' })
   deactivate(@Param('id') id: string) {
     return this.service.deactivate(id);
   }
 
   @Post(':id/copy')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Copy rule to another job type' })
   copy(@Param('id') id: string, @Body() dto: CopyEquipmentRuleDto) {
     return this.service.copy(id, dto);
   }
 
   @Post(':id/overrides')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Add customer override' })
   addOverride(@Param('id') id: string, @Body() dto: AddCustomerOverrideDto) {
     return this.service.addOverride(id, dto);
@@ -88,7 +101,7 @@ export class EquipmentRulesController {
 
   @Post(':id/test')
   @ApiOperation({ summary: 'Test rule against a work order' })
-  test(@Param('id') id: string, @Body() body: { workOrderId: string }) {
+  test(@Param('id') id: string, @Body() body: TestEquipmentRuleDto) {
     return this.service.testAgainstWorkOrder(id, body.workOrderId);
   }
 }

@@ -26,106 +26,6 @@ type OverrideRow = {
   standardQty: number;
 };
 
-const JOB_TYPES = [
-  'Confined Space Standby',
-  'H2S Standby',
-  'Fire Watch',
-  'Gas Detection Survey',
-  'Rescue Standby',
-  'Vessel Entry',
-] as const;
-
-const SEED_RULES: Array<{
-  equipment: string;
-  qty: number;
-  per: EquipmentPerUnit;
-  enforcement: EquipmentEnforcement;
-  substitutes?: string;
-  appliesTo?: string;
-  condition?: string;
-  jobType: string;
-}> = [
-  {
-    equipment: 'TRIPOD & WINCH',
-    qty: 1,
-    per: 'JOB',
-    enforcement: 'BLOCKS_DISPATCH',
-    substitutes: 'Airline + Escape Bottle',
-    jobType: 'Confined Space Standby',
-  },
-  {
-    equipment: 'RETRIEVAL HARNESS',
-    qty: 2,
-    per: 'TECHNICIAN',
-    enforcement: 'BLOCKS_DISPATCH',
-    jobType: 'Confined Space Standby',
-  },
-  {
-    equipment: '4-GAS MONITOR',
-    qty: 1,
-    per: 'TECHNICIAN',
-    enforcement: 'WARNING',
-    substitutes: 'Personal H2S + O2',
-    jobType: 'Confined Space Standby',
-  },
-  {
-    equipment: 'SCBA SET',
-    qty: 2,
-    per: 'TRUCK',
-    enforcement: 'BLOCKS_DISPATCH',
-    jobType: 'H2S Standby',
-  },
-  {
-    equipment: 'PERSONAL H2S MONITOR',
-    qty: 1,
-    per: 'TECHNICIAN',
-    enforcement: 'BLOCKS_DISPATCH',
-    jobType: 'H2S Standby',
-  },
-  {
-    equipment: 'FIRE EXTINGUISHER 20LB',
-    qty: 2,
-    per: 'JOB',
-    enforcement: 'BLOCKS_DISPATCH',
-    jobType: 'Fire Watch',
-  },
-  {
-    equipment: 'FIRE BLANKET',
-    qty: 1,
-    per: 'JOB',
-    enforcement: 'WARNING',
-    jobType: 'Fire Watch',
-  },
-  {
-    equipment: 'MULTI-GAS DETECTOR',
-    qty: 1,
-    per: 'TECHNICIAN',
-    enforcement: 'BLOCKS_DISPATCH',
-    jobType: 'Gas Detection Survey',
-  },
-  {
-    equipment: 'CALIBRATION KIT',
-    qty: 1,
-    per: 'TRUCK',
-    enforcement: 'INFORMATIONAL',
-    jobType: 'Gas Detection Survey',
-  },
-  {
-    equipment: 'RESCUE LITTER',
-    qty: 1,
-    per: 'JOB',
-    enforcement: 'BLOCKS_DISPATCH',
-    jobType: 'Rescue Standby',
-  },
-  {
-    equipment: 'FIRST AID KIT',
-    qty: 1,
-    per: 'TRUCK',
-    enforcement: 'WARNING',
-    jobType: 'Rescue Standby',
-  },
-];
-
 function asciiSafe(s: string) {
   return s
     .replace(/\uFFFD/g, '')
@@ -165,54 +65,30 @@ function enforcementTone(e: EquipmentEnforcement) {
 export class EquipmentRulesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private async ensureSeed() {
-    return;
-    const count = await this.prisma.equipmentRule.count();
-    if (count > 0) return;
+  /**
+   * The client's job types: WorkOrder.jobType split on ";" (combined jobs list several), with how many work
+   * orders carry each. Nothing else in the data names job types.
+   */
+  async jobTypes() {
+    const rows = await this.prisma.$queryRaw<
+      Array<{ jobType: string; workOrders: number }>
+    >`
+      SELECT upper(btrim(t)) AS "jobType", count(*)::int AS "workOrders"
+      FROM "WorkOrder" w, unnest(string_to_array(w."jobType", ';')) t
+      WHERE w."archivedAt" IS NULL AND btrim(t) <> ''
+      GROUP BY 1 ORDER BY 2 DESC, 1`;
+    return rows;
+  }
 
-    const customers = await this.prisma.customer.findMany({
-      where: { archivedAt: null },
-      orderBy: { updatedAt: 'desc' },
-      take: 6,
-      select: { id: true, name: true },
+  /** Next free ER-nnnn code (a count would reuse a code after a hard delete). */
+  private async nextCode() {
+    const last = await this.prisma.equipmentRule.findFirst({
+      where: { code: { startsWith: 'ER-' } },
+      orderBy: { code: 'desc' },
+      select: { code: true },
     });
-
-    await this.prisma.equipmentRule.createMany({
-      data: SEED_RULES.map((r, i) => {
-        const overrideCustomer = customers[i % Math.max(customers.length, 1)];
-        const hasOverride =
-          Boolean(overrideCustomer) &&
-          (r.enforcement === 'BLOCKS_DISPATCH' || i % 3 === 0);
-        const overrides =
-          hasOverride && overrideCustomer
-            ? [
-                {
-                  customerId: overrideCustomer.id,
-                  customerName: overrideCustomer.name.toUpperCase(),
-                  qty: r.qty + 1,
-                  standardQty: r.qty,
-                },
-              ]
-            : undefined;
-        return {
-          code: `ER-${String(i + 1).padStart(4, '0')}`,
-          equipment: asciiSafe(r.equipment),
-          qty: r.qty,
-          per: r.per,
-          enforcement: r.enforcement,
-          substitutes: r.substitutes ? asciiSafe(r.substitutes) : null,
-          appliesTo: overrides
-            ? asciiSafe(overrideCustomer!.name.toUpperCase())
-            : 'ALL JOBS',
-          condition: r.condition ? asciiSafe(r.condition) : null,
-          jobType: r.jobType,
-          status: 'ACTIVE' as EquipmentRuleStatus,
-          overrides: overrides
-            ? (overrides as unknown as Prisma.InputJsonValue)
-            : Prisma.JsonNull,
-        };
-      }),
-    });
+    const n = Number(last?.code.slice(3)) || 0;
+    return `ER-${String(n + 1).padStart(4, '0')}`;
   }
 
   private mapRow(row: {
@@ -252,7 +128,6 @@ export class EquipmentRulesService {
   }
 
   async list(query: EquipmentRuleListQueryDto) {
-    await this.ensureSeed();
     const { page, pageSize, skip } = parsePage(query.page, query.pageSize);
     const q = query.q?.trim();
     const where: Prisma.EquipmentRuleWhereInput = {
@@ -278,13 +153,19 @@ export class EquipmentRulesService {
     const sort = (query.sort ?? 'jobType').toLowerCase();
     const orderBy: Prisma.EquipmentRuleOrderByWithRelationInput[] =
       sort === 'equipment'
-        ? [{ equipment: 'asc' }, { jobType: 'asc' }]
+        ? [{ equipment: 'asc' }, { jobType: 'asc' }, { id: 'asc' }]
         : sort === 'enforcement'
-          ? [{ enforcement: 'asc' }, { jobType: 'asc' }]
-          : [{ jobType: 'asc' }, { equipment: 'asc' }];
+          ? [{ enforcement: 'asc' }, { jobType: 'asc' }, { id: 'asc' }]
+          : [{ jobType: 'asc' }, { equipment: 'asc' }, { id: 'asc' }];
 
-    const [total, rows] = await Promise.all([
+    const [total, counts, rows] = await Promise.all([
       this.prisma.equipmentRule.count({ where }),
+      // Group headers count every matching rule of the job type, not only this page's.
+      this.prisma.equipmentRule.groupBy({
+        by: ['jobType'],
+        where,
+        _count: { _all: true },
+      }),
       this.prisma.equipmentRule.findMany({
         where,
         orderBy,
@@ -300,9 +181,10 @@ export class EquipmentRulesService {
       list.push(item);
       groupsMap.set(item.jobType, list);
     }
+    const countOf = new Map(counts.map((c) => [c.jobType, c._count._all]));
     const groups = [...groupsMap.entries()].map(([jobType, rules]) => ({
       jobType,
-      count: rules.length,
+      count: countOf.get(jobType) ?? rules.length,
       rules,
     }));
 
@@ -315,29 +197,40 @@ export class EquipmentRulesService {
   }
 
   async kpi() {
-    await this.ensureSeed();
-    const rows = await this.prisma.equipmentRule.findMany({
-      where: { archivedAt: null },
-      select: {
-        status: true,
-        jobType: true,
-        enforcement: true,
-        overrides: true,
-      },
-    });
+    const [rows, jobTypes] = await Promise.all([
+      this.prisma.equipmentRule.findMany({
+        where: { archivedAt: null },
+        select: {
+          status: true,
+          jobType: true,
+          enforcement: true,
+          overrides: true,
+        },
+      }),
+      this.jobTypes(),
+    ]);
     const active = rows.filter((r) => r.status === 'ACTIVE');
-    const jobTypesWithRules = new Set(active.map((r) => r.jobType));
-    const allJobTypes = new Set([...JOB_TYPES, ...jobTypesWithRules]);
+    const jobTypesWithRules = new Set(
+      active.map((r) => r.jobType.toUpperCase()),
+    );
+    const allJobTypes = new Set([
+      ...jobTypes.map((j) => j.jobType),
+      ...jobTypesWithRules,
+    ]);
     const uncovered = [...allJobTypes].filter((j) => !jobTypesWithRules.has(j));
     const blocking = active.filter(
       (r) => r.enforcement === 'BLOCKS_DISPATCH',
     ).length;
     const overrideCustomers = new Set<string>();
+    let overrideCount = 0;
     for (const r of rows) {
       for (const o of overridesOf(r.overrides)) {
+        overrideCount += 1;
         if (o.customerId) overrideCustomers.add(o.customerId);
       }
     }
+    const plural = (n: number, one: string, many: string) =>
+      `${n} ${n === 1 ? one : many}`;
 
     return {
       data: {
@@ -345,25 +238,26 @@ export class EquipmentRulesService {
           {
             title: 'Active Rules',
             value: String(active.length),
-            meta: `ACROSS ${jobTypesWithRules.size} JOB TYPES`,
+            meta: `ACROSS ${plural(jobTypesWithRules.size, 'JOB TYPE', 'JOB TYPES')}`,
           },
           {
             title: 'Job Types Covered',
             value: `${jobTypesWithRules.size} OF ${allJobTypes.size}`,
             meta:
               uncovered.length > 0
-                ? `${uncovered.length} HAS NO RULES`
+                ? `${uncovered.length} ${uncovered.length === 1 ? 'HAS' : 'HAVE'} NO RULES`
                 : 'ALL COVERED',
           },
           {
-            title: 'Blocking Dispatch',
+            title: 'Marked Blocks Dispatch',
             value: String(blocking),
-            meta: 'RULES THAT STOP A JOB',
+            // Nothing reads these rules yet: dispatch, checkout and truck readiness don't check them.
+            meta: 'NOT ENFORCED YET',
           },
           {
             title: 'Customer Overrides',
-            value: String(overrideCustomers.size),
-            meta: `ACROSS ${overrideCustomers.size} CUSTOMERS`,
+            value: String(overrideCount),
+            meta: `ACROSS ${plural(overrideCustomers.size, 'CUSTOMER', 'CUSTOMERS')}`,
           },
         ],
       },
@@ -371,10 +265,13 @@ export class EquipmentRulesService {
   }
 
   async insights() {
-    await this.ensureSeed();
-    const rules = await this.prisma.equipmentRule.findMany({
-      where: { archivedAt: null, status: 'ACTIVE' },
-    });
+    const [rules, jobTypes] = await Promise.all([
+      this.prisma.equipmentRule.findMany({
+        where: { archivedAt: null, status: 'ACTIVE' },
+        select: { jobType: true },
+      }),
+      this.jobTypes(),
+    ]);
 
     // Nothing records which equipment a job or truck actually has, so no job
     // can be shown as blocked and no truck as missing items.
@@ -385,11 +282,13 @@ export class EquipmentRulesService {
       missing: string;
       dateLabel: string;
     }> = [];
-    const covered = new Set(rules.map((r) => r.jobType));
-    const coverageGaps = JOB_TYPES.filter((j) => !covered.has(j)).map((j) => ({
-      jobType: j,
-      message: 'NO RULES DEFINED - DISPATCH CANNOT VERIFY READINESS',
-    }));
+    const covered = new Set(rules.map((r) => r.jobType.toUpperCase()));
+    const coverageGaps = jobTypes
+      .filter((j) => !covered.has(j.jobType))
+      .map((j) => ({
+        jobType: j.jobType,
+        message: `${j.workOrders.toLocaleString('en-US')} WORK ORDERS - NO RULES DEFINED`,
+      }));
 
     // No per-truck equipment absence log exists yet, so nothing to rank.
     const mostMissed: Array<{
@@ -418,7 +317,6 @@ export class EquipmentRulesService {
   }
 
   async getById(id: string) {
-    await this.ensureSeed();
     const row = await this.prisma.equipmentRule.findFirst({
       where: {
         archivedAt: null,
@@ -430,26 +328,22 @@ export class EquipmentRulesService {
   }
 
   async create(dto: CreateEquipmentRuleDto) {
-    await this.ensureSeed();
     if (!dto.equipment?.trim() || !dto.jobType?.trim()) {
       throw new BadRequestException('Equipment and job type are required');
     }
-    const count = await this.prisma.equipmentRule.count();
     const row = await this.prisma.equipmentRule.create({
       data: {
-        code: `ER-${String(count + 1).padStart(4, '0')}`,
+        code: await this.nextCode(),
         equipment: asciiSafe(dto.equipment.trim().toUpperCase()),
         qty: dto.qty ?? 1,
         per: dto.per ?? 'JOB',
         enforcement: dto.enforcement ?? 'BLOCKS_DISPATCH',
-        substitutes: dto.substitutes
-          ? asciiSafe(dto.substitutes.trim())
-          : null,
+        substitutes: dto.substitutes ? asciiSafe(dto.substitutes.trim()) : null,
         appliesTo: dto.appliesTo
           ? asciiSafe(dto.appliesTo.trim().toUpperCase())
           : 'ALL JOBS',
         condition: dto.condition ? asciiSafe(dto.condition.trim()) : null,
-        jobType: dto.jobType.trim(),
+        jobType: dto.jobType.trim().toUpperCase(),
         status: dto.status ?? 'ACTIVE',
       },
     });
@@ -484,12 +378,12 @@ export class EquipmentRulesService {
           : {}),
         ...(dto.condition !== undefined
           ? {
-              condition: dto.condition
-                ? asciiSafe(dto.condition.trim())
-                : null,
+              condition: dto.condition ? asciiSafe(dto.condition.trim()) : null,
             }
           : {}),
-        ...(dto.jobType !== undefined ? { jobType: dto.jobType.trim() } : {}),
+        ...(dto.jobType !== undefined
+          ? { jobType: dto.jobType.trim().toUpperCase() }
+          : {}),
         ...(dto.status !== undefined ? { status: dto.status } : {}),
       },
     });
@@ -516,10 +410,9 @@ export class EquipmentRulesService {
     if (!dto.jobType?.trim()) {
       throw new BadRequestException('Job type is required');
     }
-    const count = await this.prisma.equipmentRule.count();
     const row = await this.prisma.equipmentRule.create({
       data: {
-        code: `ER-${String(count + 1).padStart(4, '0')}`,
+        code: await this.nextCode(),
         equipment: existing.equipment,
         qty: existing.qty,
         per: existing.per,
@@ -527,7 +420,7 @@ export class EquipmentRulesService {
         substitutes: existing.substitutes,
         appliesTo: existing.appliesTo,
         condition: existing.condition,
-        jobType: dto.jobType.trim(),
+        jobType: dto.jobType.trim().toUpperCase(),
         status: 'ACTIVE',
         overrides: existing.overrides ?? Prisma.JsonNull,
       },
@@ -552,16 +445,13 @@ export class EquipmentRulesService {
       {
         customerId: customer.id,
         customerName: customer.name.toUpperCase(),
-        qty: dto.qty ?? existing.qty + 1,
+        qty: dto.qty,
         standardQty: existing.qty,
       },
     ];
     const row = await this.prisma.equipmentRule.update({
       where: { id },
-      data: {
-        overrides: next as unknown as Prisma.InputJsonValue,
-        appliesTo: customer.name.toUpperCase(),
-      },
+      data: { overrides: next as unknown as Prisma.InputJsonValue },
     });
     return { data: this.mapRow(row) };
   }
@@ -571,24 +461,26 @@ export class EquipmentRulesService {
       where: { id, archivedAt: null },
     });
     if (!rule) throw new NotFoundException('Equipment rule not found');
+    // Work orders whose job type (one of its ";" parts) is the rule's job type.
+    const matches = await this.prisma.$queryRaw<
+      Array<{ id: string; total: number }>
+    >`
+      SELECT w.id, count(*) OVER ()::int AS total
+      FROM "WorkOrder" w
+      WHERE w."archivedAt" IS NULL
+        AND EXISTS (SELECT 1 FROM unnest(string_to_array(w."jobType", ';')) t WHERE upper(btrim(t)) = upper(${rule.jobType}))
+      ORDER BY w."updatedAt" DESC, w.id
+      LIMIT 20`;
     const workOrders = await this.prisma.workOrder.findMany({
-      where: {
-        archivedAt: null,
-        OR: [
-          { category: { contains: rule.jobType, mode: 'insensitive' } },
-          { title: { contains: rule.jobType.split(' ')[0]!, mode: 'insensitive' } },
-        ],
-      },
-      take: 20,
-      orderBy: { updatedAt: 'desc' },
+      where: { id: { in: matches.map((m) => m.id) } },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
       include: { customer: { select: { name: true } } },
     });
-    // Only orders that match the rule's job type; no unrelated recent orders as filler.
     const items = workOrders.map((wo) => ({
       id: wo.id,
       code: wo.code,
       customerName: wo.customer.name.toUpperCase(),
-      title: (wo.title ?? wo.category ?? rule.jobType).toUpperCase(),
+      title: (wo.title ?? wo.jobType ?? '—').toUpperCase(),
       status: wo.status,
     }));
     return {
@@ -596,36 +488,54 @@ export class EquipmentRulesService {
         ruleId: rule.id,
         equipment: rule.equipment,
         jobType: rule.jobType,
+        total: matches[0]?.total ?? 0,
         items,
       },
     };
   }
 
+  /**
+   * Whether the rule applies to the work order (its job type). Nothing records which equipment is on a job or
+   * truck, so the result never claims the equipment is missing or present.
+   */
   async testAgainstWorkOrder(id: string, workOrderId: string) {
     const rule = await this.prisma.equipmentRule.findFirst({
       where: { id, archivedAt: null },
     });
     if (!rule) throw new NotFoundException('Equipment rule not found');
+    const key = workOrderId.trim();
     const wo = await this.prisma.workOrder.findFirst({
       where: {
         archivedAt: null,
-        OR: [{ id: workOrderId }, { code: workOrderId }],
+        OR: [{ id: key }, { code: { equals: key, mode: 'insensitive' } }],
       },
       include: { customer: { select: { name: true } } },
     });
     if (!wo) throw new NotFoundException('Work order not found');
+    const applies = ruleAppliesTo(rule.jobType, wo.jobType);
     return {
       data: {
         ok: true,
+        applies,
         workOrderCode: wo.code,
         customerName: wo.customer.name.toUpperCase(),
         equipment: rule.equipment,
         enforcement: enforcementLabel(rule.enforcement),
-        result:
-          rule.enforcement === 'BLOCKS_DISPATCH'
-            ? `WO ${wo.code} WOULD BE BLOCKED - MISSING ${rule.equipment}`
-            : `WO ${wo.code} WOULD WARN - CHECK ${rule.equipment}`,
+        result: applies
+          ? `RULE APPLIES TO WO ${wo.code} (${rule.jobType}). CAN'T CHECK ${rule.equipment}: NO RECORD OF THE EQUIPMENT ON THIS JOB`
+          : `RULE DOESN'T APPLY TO WO ${wo.code}: ITS JOB TYPE IS ${wo.jobType?.trim() ? wo.jobType.toUpperCase() : 'NOT SET'}, THE RULE IS FOR ${rule.jobType}`,
       },
     };
   }
+}
+
+/** True when one of the work order's ";"-joined job types is the rule's. */
+export function ruleAppliesTo(
+  ruleJobType: string,
+  workOrderJobType: string | null,
+) {
+  const want = ruleJobType.trim().toUpperCase();
+  return (workOrderJobType ?? '')
+    .split(';')
+    .some((part) => part.trim().toUpperCase() === want);
 }

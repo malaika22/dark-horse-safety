@@ -1,4 +1,4 @@
-import { assetReadiness } from './assets/assets.service';
+import { assetReadiness, assetSerial, clientRecord, equipmentType } from './assets/assets.service';
 import { answersForAsset } from './inspections/inspections.service';
 import { repairInfo } from './repair-requests/repair-requests.service';
 import { truckReadiness } from './trucks/trucks.snapshot';
@@ -71,5 +71,29 @@ describe('repairInfo', () => {
       '2026-02-10T00:00:00.000Z',
     );
     expect(repairInfo({ code: 'REP-0001', status: 'IN_REPAIR' }, extra, null).closedAt).toBeNull();
+  });
+});
+
+describe('asset fields from the client data', () => {
+  it('counts a failed latest calibration like an expired one', () => {
+    expect(assetReadiness({ calibration: 'FAILED', failed: false, open: false, out: false }).readiness).toBe(55);
+  });
+
+  it('uses the client asset_type as the equipment type', () => {
+    expect(equipmentType(' Gas Detection ')).toBe('GAS DETECTION');
+    expect(equipmentType('')).toBe('');
+  });
+
+  it('never shows the asset code as its serial', () => {
+    expect(assetSerial('DHS-4000', 'DHS-4000', '', 'M02004023615')).toBe('M02004023615');
+    expect(assetSerial('DHS-4000', 'dhs-4000', null)).toBe('');
+  });
+
+  it('shows only the client fields that have a value', () => {
+    const rows = clientRecord({ Status: 'Active', 'Needs Review': '' }, { vehicle_details: { license_plate: '0000', vin: 'V1' } });
+    expect(rows).toEqual([
+      { label: 'Register status', value: 'Active' },
+      { label: 'VIN', value: 'V1' },
+    ]);
   });
 });

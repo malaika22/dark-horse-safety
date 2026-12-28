@@ -5,7 +5,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { DashboardToolbarButton, Dialog, DialogContent, DialogTitle } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetLocationRecord } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { ApiError } from "@dark-horse-safety/api-client";
 import { PageLoader } from "@/features/loading/brand-loader";
+import { useSession } from "@/features/app-shell/session-context";
 
 const field =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
@@ -13,6 +15,9 @@ const field =
 export function LocationFormPage({ id }: { id?: string }) {
   const router = useRouter();
   const params = useSearchParams();
+  const { user } = useSession();
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
+  const [missing, setMissing] = React.useState(false);
   const [loading, setLoading] = React.useState(Boolean(id));
   const [busy, setBusy] = React.useState(false);
   const [confirm, setConfirm] = React.useState(false);
@@ -20,12 +25,12 @@ export function LocationFormPage({ id }: { id?: string }) {
     name: "",
     type: params.get("type") ?? "YARD",
     address: "",
-    city: "MIDLAND",
-    state: "TX",
+    city: "",
+    state: "",
     latitude: "",
     longitude: "",
     responsibleName: "",
-    accessHours: "24-HOUR YARD",
+    accessHours: "",
     maxCapacity: "",
     bayCount: "",
     emergencyContact: "",
@@ -40,7 +45,8 @@ export function LocationFormPage({ id }: { id?: string }) {
         const res = await fleetApi.getLocation(id);
         fill(res.data);
       } catch (err) {
-        toastApiError(err);
+        if (err instanceof ApiError && err.status === 404) setMissing(true);
+        else toastApiError(err);
       } finally {
         setLoading(false);
       }
@@ -102,7 +108,6 @@ export function LocationFormPage({ id }: { id?: string }) {
       toastApiError(err);
     } finally {
       setBusy(false);
-      setConfirm(false);
     }
   }
 
@@ -126,14 +131,27 @@ export function LocationFormPage({ id }: { id?: string }) {
       <PageLoader label="Loading location" />
     );
   }
+  if (missing || !canManage) {
+    return (
+      <div className="space-y-3 bg-shell p-5">
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">
+          {missing ? "This location doesn't exist or was removed." : "Only admins and supervisors can add or edit locations."}
+        </p>
+        <DashboardToolbarButton onClick={() => router.push("/fleet/trucks/locations")}>Back to locations</DashboardToolbarButton>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4 bg-shell p-5">
       <div className="flex items-center justify-between">
         <h1 className="font-sans text-[20px] uppercase text-[#E4E4E7]">{id ? "Edit Location" : "Add Location"}</h1>
-        <DashboardToolbarButton variant="primary" disabled={busy} onClick={() => void save()}>
-          {id ? "Save Changes" : "Save Location"}
-        </DashboardToolbarButton>
+        <div className="flex gap-2">
+          <DashboardToolbarButton disabled={busy} onClick={() => router.back()}>Cancel</DashboardToolbarButton>
+          <DashboardToolbarButton variant="primary" disabled={busy} onClick={() => void save()}>
+            {id ? "Save Changes" : "Save Location"}
+          </DashboardToolbarButton>
+        </div>
       </div>
       <section className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
         <h2 className="mb-3 font-sans text-[13px] uppercase text-[#E4E4E7]">Location details</h2>
@@ -186,7 +204,8 @@ export function LocationFormPage({ id }: { id?: string }) {
       </section>
       <Dialog open={confirm} onOpenChange={setConfirm}>
           <DialogContent className="max-w-md p-5">
-            <DialogTitle className="font-sans text-[14px] uppercase text-[#E4E4E7]">Confirm current location</DialogTitle>
+            <DialogTitle className="font-sans text-[14px] uppercase text-[#E4E4E7]">Confirm coordinates</DialogTitle>
+            <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">They go into the form; Save Location saves them.</p>
             <dl className="mt-4 space-y-2 font-sans text-[13px] uppercase">
               <Row label="Address" value={[form.address, form.city, form.state].filter(Boolean).join(", ") || "—"} />
               <Row label="Coordinates" value={form.latitude && form.longitude ? `${form.latitude}, ${form.longitude}` : "—"} />
@@ -194,7 +213,7 @@ export function LocationFormPage({ id }: { id?: string }) {
             </dl>
             <div className="mt-5 flex justify-end gap-2">
               <DashboardToolbarButton onClick={() => setConfirm(false)}>Cancel</DashboardToolbarButton>
-              <DashboardToolbarButton variant="primary" disabled={busy} onClick={() => void save()}>Use this location</DashboardToolbarButton>
+              <DashboardToolbarButton variant="primary" onClick={() => setConfirm(false)}>Use these coordinates</DashboardToolbarButton>
             </div>
           </DialogContent>
       </Dialog>

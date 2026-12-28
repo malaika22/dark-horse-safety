@@ -136,11 +136,18 @@ export class AddCustomerOverrideDto {
   @IsString()
   customerId!: string;
 
-  @IsOptional()
+  /** The customer's quantity, entered by the user. */
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  qty?: number;
+  qty!: number;
+}
+
+export class TestEquipmentRuleDto {
+  /** Work order id or number. */
+  @IsString()
+  @MaxLength(80)
+  workOrderId!: string;
 }
 
 export class DeactivateEquipmentRuleDto {

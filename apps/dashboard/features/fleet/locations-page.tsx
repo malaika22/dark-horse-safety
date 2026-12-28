@@ -15,9 +15,12 @@ import { fleetApi, type FleetLocationRecord } from "@/lib/fleet-api";
 import { toastApiError } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
 import { useUrlSearch } from "@/lib/use-url-search";
+import { useSession } from "@/features/app-shell/session-context";
 
 export function LocationsPage() {
   const router = useRouter();
+  const { user } = useSession();
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const [loading, setLoading] = React.useState(true);
   const [rows, setRows] = React.useState<FleetLocationRecord[]>([]);
   const [q, setQ] = useUrlSearch();
@@ -39,12 +42,14 @@ export function LocationsPage() {
   const visible = rows.filter((row) => {
     const query = q.trim().toLowerCase();
     if (!query) return true;
-    return [row.name, row.address, row.city, row.type].some((value) =>
+    return [row.name, row.address, row.city, row.state, row.type.replace("_", " ")].some((value) =>
       String(value ?? "").toLowerCase().includes(query),
     );
   });
   const assets = rows.reduce((sum, row) => sum + (row.assets ?? 0), 0);
   const yards = rows.filter((row) => row.type === "YARD").length;
+  const active = rows.filter((row) => row.status === "ACTIVE").length;
+  const holding = rows.filter((row) => (row.assets ?? 0) > 0).length;
 
   if (loading) {
     return (
@@ -56,6 +61,7 @@ export function LocationsPage() {
     <div className="space-y-4 bg-shell p-5">
       <div className="flex items-center justify-between gap-3">
         <h1 className="font-sans text-[20px] uppercase text-[#E4E4E7]">Locations</h1>
+        {canManage ? (
         <div className="relative">
           <DashboardToolbarButton variant="primary" onClick={() => setMenu((open) => !open)}>
             Add Location
@@ -75,20 +81,28 @@ export function LocationsPage() {
             </div>
           ) : null}
         </div>
+        ) : null}
       </div>
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
-          <DashboardStatCell title="Locations" value={String(rows.length)} meta="MANAGED" />
-          <DashboardStatCell title="Active" value={String(rows.filter((row) => row.status === "ACTIVE").length)} meta="NO INACTIVE" />
-          <DashboardStatCell title="Assets Held" value={String(assets)} meta="ACROSS LOCATIONS" />
-          <DashboardStatCell title="Yards" value={String(yards)} meta="MAIN YARD" />
+          <DashboardStatCell title="Locations" value={String(rows.length)} meta={`${rows.length - yards} BAYS / STORAGE`} />
+          <DashboardStatCell title="Active" value={String(active)} meta={`${rows.length - active} INACTIVE`} />
+          <DashboardStatCell title="Assets Held" value={String(assets)} meta={`AT ${holding} LOCATION${holding === 1 ? "" : "S"}`} />
+          <DashboardStatCell title="Yards" value={String(yards)} meta={`${rows.filter((row) => row.type === "YARD" && row.status === "ACTIVE").length} ACTIVE`} />
         </DashboardStatRow>
       </DashboardStatGrid>
       <DashboardSearchInput placeholder="Search location or address" value={q} onChange={(e) => setQ(e.target.value)} />
-      <div className="overflow-hidden rounded-lg border-[0.5px] border-[#27272A]">
+      {/* Scrolls sideways on a phone instead of squeezing six columns into 375px. */}
+      <div className="overflow-x-auto rounded-lg border-[0.5px] border-[#27272A]">
+        <div className="min-w-[720px]">
         <div className="grid grid-cols-[1.2fr_0.8fr_1.2fr_0.6fr_0.8fr_0.7fr] gap-2 border-b-[0.5px] border-[#27272A] px-4 py-2 font-sans text-[12px] uppercase text-[#71717B]">
-          <span>Location</span><span>Type</span><span>Address</span><span>Assets</span><span>Last audited</span><span>Status</span>
+          <span>Location</span><span>Type</span><span>City / address</span><span>Assets</span><span>Last audited</span><span>Status</span>
         </div>
+        {visible.length === 0 ? (
+          <p className="px-4 py-6 text-center font-sans text-[13px] uppercase text-[#71717B]">
+            {rows.length === 0 ? "No locations yet." : `No locations match “${q.trim()}”.`}
+          </p>
+        ) : null}
         {visible.map((row) => (
           <div key={row.id} className="grid grid-cols-[1.2fr_0.8fr_1.2fr_0.6fr_0.8fr_0.7fr] items-center gap-2 border-b-[0.5px] border-[#27272A] px-4 py-3 last:border-b-0">
             <button type="button" className="text-left font-sans text-[13px] uppercase text-[#8EB4FF]" onClick={() => router.push(`/fleet/trucks/locations/${row.slug ?? row.id}`)}>
@@ -103,13 +117,18 @@ export function LocationsPage() {
               <DashboardRowActionMenu
                 items={[
                   { id: "open", label: "Open Location", onSelect: () => router.push(`/fleet/trucks/locations/${row.slug ?? row.id}`) },
-                  { id: "edit", label: "Edit", onSelect: () => router.push(`/fleet/trucks/locations/${row.id}/edit`) },
-                  { id: "asset", label: "Add Asset to Location", onSelect: () => router.push(`/fleet/assets/new?home=${encodeURIComponent(row.name)}`) },
+                  ...(canManage
+                    ? [
+                        { id: "edit", label: "Edit", onSelect: () => router.push(`/fleet/trucks/locations/${row.id}/edit`) },
+                        { id: "asset", label: "Add Asset to Location", onSelect: () => router.push(`/fleet/assets/new?home=${encodeURIComponent(row.name)}`) },
+                      ]
+                    : []),
                 ]}
               />
             </div>
           </div>
         ))}
+        </div>
       </div>
     </div>
   );

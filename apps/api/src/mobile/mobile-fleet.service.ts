@@ -6,11 +6,19 @@ import { InspectionsService } from '../fleet/inspections/inspections.service';
 import { RepairRequestsService } from '../fleet/repair-requests/repair-requests.service';
 import { TrucksService } from '../fleet/trucks/trucks.service';
 import { UnaccountedService } from '../fleet/unaccounted/unaccounted.service';
-import { MobileAssetNoteDto, MobileCalibrationDto, MobileInspectionDto, MobileMoveDto, MobileRepairDto } from './dto/mobile.dto';
+import {
+  MobileAssetNoteDto,
+  MobileCalibrationDto,
+  MobileInspectionDto,
+  MobileMoveDto,
+  MobileRepairDto,
+} from './dto/mobile.dto';
 import { MobileContext } from './mobile-context.service';
 
 function personName(employee: Employee) {
-  return (employee.displayName?.trim() || `${employee.firstName} ${employee.lastName}`).trim();
+  return (
+    employee.displayName?.trim() || `${employee.firstName} ${employee.lastName}`
+  ).trim();
 }
 
 function samePlace(left?: string | null, right?: string | null) {
@@ -19,6 +27,55 @@ function samePlace(left?: string | null, right?: string | null) {
   if (!a || !b) return false;
   return a === b || a.includes(b) || b.includes(a);
 }
+
+// shortcut: the mobile app still uses this built-in gas-monitor list for every asset; replace it when the client says which checklist each asset type uses.
+const PRE_JOB_CHECKS: Array<{ label: string; tag?: string }> = [
+  { label: 'SENSOR RESPONSE' },
+  { label: 'ALARM TEST' },
+  { label: 'BATTERY LEVEL' },
+  { label: 'CALIBRATION CURRENT' },
+  { label: 'PHYSICAL CONDITION' },
+  { label: 'DISPLAY / SCREEN LEGIBLE', tag: 'PRE-JOB' },
+  { label: 'BUMP TEST CURRENT', tag: 'PRE-JOB' },
+  { label: 'CARRYING CASE / HOLSTER PRESENT', tag: 'PRE-JOB' },
+];
+
+const MONTHLY_CHECKS: Array<{ label: string; tag?: string }> = [
+  ...PRE_JOB_CHECKS,
+  { label: 'ZERO CALIBRATION CHECK', tag: 'MONTHLY' },
+  { label: 'SENSOR CROSS-SENSITIVITY', tag: 'MONTHLY' },
+];
+
+const ANNUAL_CHECKS: Array<{ label: string; tag?: string }> = [
+  ...MONTHLY_CHECKS,
+  { label: 'FULL SENSOR REPLACEMENT CHECK', tag: 'ANNUAL' },
+  { label: 'HOUSING INTEGRITY TEST', tag: 'ANNUAL' },
+];
+
+const POST_INCIDENT_CHECKS: Array<{ label: string; tag?: string }> = [
+  ...ANNUAL_CHECKS,
+  { label: 'DATALOG / EVENT LOG DOWNLOADED', tag: 'POST-INCIDENT' },
+  { label: 'PEAK EXPOSURE READING REVIEWED', tag: 'POST-INCIDENT' },
+];
+
+const MOBILE_CHECKLISTS: Record<
+  string,
+  Array<{ label: string; tag?: string }>
+> = {
+  'PRE-JOB': PRE_JOB_CHECKS,
+  MONTHLY: MONTHLY_CHECKS,
+  ANNUAL: ANNUAL_CHECKS,
+  'POST-INCIDENT': POST_INCIDENT_CHECKS,
+  'RE-INSPECTION': PRE_JOB_CHECKS,
+};
+
+const MOBILE_INSPECTION_TYPES = [
+  'MONTHLY',
+  'PRE-JOB',
+  'ANNUAL',
+  'POST-INCIDENT',
+  'RE-INSPECTION',
+];
 
 @Injectable()
 export class MobileFleetService {
@@ -56,7 +113,8 @@ export class MobileFleetService {
     const listed = await this.assets.list();
     const items = listed.data.items.filter((row) => {
       const onTruck = samePlace(row.parentTruck, truckName);
-      const held = samePlace(row.holder, name) || samePlace(row.holder, employee.lastName);
+      const held =
+        samePlace(row.holder, name) || samePlace(row.holder, employee.lastName);
       return onTruck || held;
     });
     return { data: { assignedTruck: truckName, items } };
@@ -68,12 +126,16 @@ export class MobileFleetService {
 
   async checkout(userId: string, code: string, clientRequestId?: string) {
     const { name } = await this.mine(userId);
-    return this.ctx.idempotent(userId, clientRequestId, () => this.assets.checkout(code, name));
+    return this.ctx.idempotent(userId, clientRequestId, () =>
+      this.assets.checkout(code, name),
+    );
   }
 
   async checkIn(userId: string, code: string, clientRequestId?: string) {
     await this.ctx.actor(userId);
-    return this.ctx.idempotent(userId, clientRequestId, () => this.assets.checkIn(code));
+    return this.ctx.idempotent(userId, clientRequestId, () =>
+      this.assets.checkIn(code),
+    );
   }
 
   /** Reports the asset missing through the unaccounted register the admin portal lists. */
@@ -82,9 +144,18 @@ export class MobileFleetService {
     return this.ctx.idempotent(userId, clientRequestId, async () => {
       const detail = await this.assets.detail(code);
       const asset = detail.data.asset;
-      const value = Number(asset.replacementValue ?? 0);
+      // Unknown value stays unknown (null), not $0.
+      const value =
+        asset.replacementValue == null ? null : Number(asset.replacementValue);
       if (card) {
-        await this.trucks.markMissing(card.id, asset.assetCode, asset.name, value, name);
+        await this.trucks.markMissing(
+          card.id,
+          asset.assetCode,
+          asset.name,
+          value,
+          name,
+          name,
+        );
         return { data: { assetCode: asset.assetCode, status: 'LOCATING' } };
       }
       const reported = await this.unaccounted.report({
@@ -94,28 +165,53 @@ export class MobileFleetService {
         lastTruck: asset.home || undefined,
         lastHolder: name,
       });
-      return { data: { assetCode: reported.data.assetCode, status: reported.data.status } };
+      return {
+        data: {
+          assetCode: reported.data.assetCode,
+          status: reported.data.status,
+        },
+      };
     });
   }
 
   async inspectionsFor(userId: string) {
     const { name, truckName } = await this.mine(userId);
-    const listed = await this.inspections.list({ page: 1, pageSize: 200, parentTruck: truckName || undefined });
+    const listed = await this.inspections.list({
+      page: 1,
+      pageSize: 200,
+      parentTruck: truckName || undefined,
+    });
     const last = name.split(' ').pop() ?? name;
     const items = listed.data.items.filter(
-      (row) => samePlace(row.parentTruck, truckName) || samePlace(row.inspectorName, last),
+      (row) =>
+        samePlace(row.parentTruck, truckName) ||
+        samePlace(row.inspectorName, last),
     );
     return { data: { assignedTruck: truckName, items, total: items.length } };
   }
 
   async formOptions(userId: string) {
     const { name, truckName } = await this.mine(userId);
-    const options = await this.inspections.formOptions();
-    const assets = options.data.assets.filter((row) => !truckName || samePlace(row.parentTruck, truckName));
+    const [options, listed] = await Promise.all([
+      this.inspections.formOptions(),
+      this.assets.list(),
+    ]);
+    const all = listed.data.items.map((row) => ({
+      assetCode: row.assetCode,
+      assetLabel: row.assetLabel,
+      serial: null,
+      parentTruck: row.parentTruck ?? null,
+    }));
+    const assets = all.filter(
+      (row) => !truckName || samePlace(row.parentTruck, truckName),
+    );
     return {
       data: {
         ...options.data,
-        assets: assets.length ? assets : options.data.assets,
+        // The mobile app's own form keeps its types and checklists (moved here unchanged from the web form options).
+        types: MOBILE_INSPECTION_TYPES,
+        checklists: MOBILE_CHECKLISTS,
+        assets: assets.length ? assets : all,
         inspectors: [name],
         source: 'MOBILE_APP',
       },
@@ -125,8 +221,15 @@ export class MobileFleetService {
   /** Creates the inspection with source MOBILE_APP. The admin inspections list reads that same row. */
   async createInspection(userId: string, dto: MobileInspectionDto) {
     const { name, truckName } = await this.mine(userId);
-    const uploaded = await Promise.all((dto.photos ?? []).map((file) => this.ctx.fileUrl('inspections', undefined, file)));
-    const photoUrls = [...(dto.photoUrls ?? []), ...uploaded.filter((url): url is string => !!url)];
+    const uploaded = await Promise.all(
+      (dto.photos ?? []).map((file) =>
+        this.ctx.fileUrl('inspections', undefined, file),
+      ),
+    );
+    const photoUrls = [
+      ...(dto.photoUrls ?? []),
+      ...uploaded.filter((url): url is string => !!url),
+    ];
     const { photos, ...rest } = dto;
     void photos;
     return this.ctx.idempotent(userId, dto.clientRequestId, () =>
@@ -168,10 +271,34 @@ export class MobileFleetService {
 
   async calibrationFor(userId: string) {
     const { truckName } = await this.mine(userId);
-    if (!truckName) return { data: { assignedTruck: null, items: [], total: 0, page: 1, pageSize: 25 } };
-    const listed = await this.calibration.list({ page: 1, pageSize: 200, parentTruck: truckName });
-    const items = listed.data.items.filter((row) => samePlace(row.parentTruck, truckName));
-    return { data: { assignedTruck: truckName, ...listed.data, items, total: items.length, page: 1, pageSize: 25 } };
+    if (!truckName)
+      return {
+        data: {
+          assignedTruck: null,
+          items: [],
+          total: 0,
+          page: 1,
+          pageSize: 25,
+        },
+      };
+    const listed = await this.calibration.list({
+      page: 1,
+      pageSize: 200,
+      parentTruck: truckName,
+    });
+    const items = listed.data.items.filter((row) =>
+      samePlace(row.parentTruck, truckName),
+    );
+    return {
+      data: {
+        assignedTruck: truckName,
+        ...listed.data,
+        items,
+        total: items.length,
+        page: 1,
+        pageSize: 25,
+      },
+    };
   }
 
   repairDetail(userId: string, id: string) {
@@ -210,8 +337,19 @@ export class MobileFleetService {
 
   async repairsFor(userId: string) {
     const { truckName } = await this.mine(userId);
-    if (!truckName) return { data: { assignedTruck: null, items: [], total: 0 } };
-    const listed = await this.repairs.list({ page: 1, pageSize: 200, parentTruck: truckName });
-    return { data: { assignedTruck: truckName, items: listed.data.items, total: listed.data.total } };
+    if (!truckName)
+      return { data: { assignedTruck: null, items: [], total: 0 } };
+    const listed = await this.repairs.list({
+      page: 1,
+      pageSize: 200,
+      parentTruck: truckName,
+    });
+    return {
+      data: {
+        assignedTruck: truckName,
+        items: listed.data.items,
+        total: listed.data.total,
+      },
+    };
   }
 }

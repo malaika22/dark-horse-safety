@@ -1,19 +1,21 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsArray,
-  IsEnum,
+  IsIn,
   IsOptional,
   IsString,
   MaxLength,
 } from 'class-validator';
-import { CustomerOwnedStatus } from '@prisma/client';
 import { ListQueryDto } from '../../../common/dto/list-query.dto';
+import { CO_STATUSES } from '../customer-owned-status';
+
+const STATUS_FILTERS = [...CO_STATUSES, 'OUT_OF_SERVICE'] as const;
 
 export class CustomerOwnedListQueryDto extends ListQueryDto {
-  @ApiPropertyOptional({ enum: CustomerOwnedStatus })
+  @ApiPropertyOptional({ enum: STATUS_FILTERS })
   @IsOptional()
-  @IsEnum(CustomerOwnedStatus)
-  status?: CustomerOwnedStatus;
+  @IsIn(STATUS_FILTERS)
+  status?: (typeof STATUS_FILTERS)[number];
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -30,7 +32,10 @@ export class CustomerOwnedListQueryDto extends ListQueryDto {
   @IsString()
   to?: string;
 
-  @ApiPropertyOptional({ description: 'Customer id; rows with no customer link match on customerName' })
+  @ApiPropertyOptional({
+    description:
+      'Customer id; rows with no customer link match on customerName',
+  })
   @IsOptional()
   @IsString()
   customerId?: string;
@@ -116,6 +121,7 @@ export class BulkReviewDto {
   @IsString({ each: true })
   ids!: string[];
 
+  /** Ignored: the reviewer is the signed-in user. Kept so older clients that still send it are not refused. */
   @IsOptional()
   @IsString()
   @MaxLength(120)

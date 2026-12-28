@@ -76,6 +76,7 @@ export class BulkReviewDto {
   @IsString({ each: true })
   ids!: string[];
 
+  /** Ignored: the reviewer is the signed-in user. Kept so older clients that send it are not refused. */
   @IsOptional()
   @IsString()
   @MaxLength(120)
@@ -182,10 +183,17 @@ export class EditInspectionDto {
   @Type(() => EditChecklistItemDto)
   checklistItems?: EditChecklistItemDto[];
 
+  /** Ignored: the editor is the signed-in user. Kept so older clients that send it are not refused. */
   @IsOptional()
   @IsString()
   @MaxLength(120)
   editedBy?: string;
+}
+
+export class InspectionNoteDto {
+  @IsString()
+  @MaxLength(2000)
+  text!: string;
 }
 
 export class CreateChecklistItemDto {
@@ -234,16 +242,24 @@ export class CreateInspectionRecordDto {
   @IsString()
   inspectedAt!: string;
 
-  @IsIn(['MONTHLY', 'PRE-JOB', 'ANNUAL', 'POST-INCIDENT', 'RE-INSPECTION'])
+  /** One of the client's inspection forms, or RE-INSPECTION (checked against the data in the service). */
+  @IsString()
+  @MaxLength(120)
   type!: string;
 
   @IsIn(['MOBILE_APP', 'WEB'])
   source!: string;
 
+  @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => CreateChecklistItemDto)
-  checklistItems!: CreateChecklistItemDto[];
+  checklistItems?: CreateChecklistItemDto[];
+
+  /** The overall result when there is no checklist for the asset type. */
+  @IsOptional()
+  @IsIn(['PASS', 'PASS_WITH_FINDINGS', 'FAILED'])
+  result?: 'PASS' | 'PASS_WITH_FINDINGS' | 'FAILED';
 
   @IsOptional()
   @IsString()

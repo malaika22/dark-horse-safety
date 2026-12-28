@@ -12,12 +12,15 @@ import {
   DashboardStatRow,
   DashboardToolbarButton,
   cn,
+  useConfirm,
 } from "@dark-horse-safety/ui";
 import {
   fleetApi,
   type FleetInspectionDetail,
 } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { addDaysYmd, formatYardDateTime, yardTodayYmd } from "@/lib/yard-time";
+import { useSession } from "@/features/app-shell/session-context";
 import { PageLoader } from "@/features/loading/brand-loader";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { fleetBadgeTone } from "./fleet-ui";
@@ -37,6 +40,10 @@ export function InspectionDetailPage() {
   const params = useParams<{ id: string }>();
   const id = params?.id ?? "";
   const router = useRouter();
+  const { user } = useSession();
+  // Edit, review, corrective action and re-inspect are for admins and supervisors (the API refuses others).
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
+  const [confirm, confirmDialog] = useConfirm();
   const [loading, setLoading] = React.useState(true);
   const [data, setData] = React.useState<FleetInspectionDetail | null>(null);
   const [menuOpen, setMenuOpen] = React.useState(false);
@@ -53,7 +60,7 @@ export function InspectionDetailPage() {
   const [includeAll, setIncludeAll] = React.useState(false);
   const [inspector, setInspector] = React.useState("");
   const [dueAt, setDueAt] = React.useState("");
-  const [source, setSource] = React.useState("MOBILE_APP");
+  const [source, setSource] = React.useState("WEB");
   const [notes, setNotes] = React.useState("");
 
   const reload = React.useCallback(async () => {
@@ -69,9 +76,9 @@ export function InspectionDetailPage() {
       setInspector(res.data.inspectorName);
       setIncludeAll(false);
       setNotes("");
-      setSource(res.data.source ?? "MOBILE_APP");
-      const d = new Date(Date.now() + 7 * 86400000);
-      setDueAt(d.toISOString().slice(0, 16));
+      setSource("WEB");
+      // A yard day a week out; the user can change it.
+      setDueAt(addDaysYmd(yardTodayYmd(), 7));
     } catch (err) {
       toastApiError(err);
       setData(null);
@@ -88,6 +95,11 @@ export function InspectionDetailPage() {
 
   async function createRepair() {
     if (!data) return;
+    setMenuOpen(false);
+    const ok = await confirm(`Raise a repair request for ${data.assetCode} from ${data.code}?`, {
+      confirmLabel: "Raise Repair",
+    });
+    if (!ok) return;
     setBusy(true);
     try {
       const res = await fleetApi.createRepairFromInspection(data.id);
@@ -110,7 +122,7 @@ export function InspectionDetailPage() {
         recheckLabels: includeAll ? undefined : recheck,
         includeAll,
         inspectorName: inspector,
-        dueAt: dueAt ? new Date(dueAt).toISOString() : undefined,
+        dueAt: dueAt || undefined,
         source,
         notes: notes.trim() || undefined,
       });
@@ -156,6 +168,17 @@ export function InspectionDetailPage() {
   const failed = data.itemsFailed ?? checklist.filter((c) => c.result === "FAIL").length;
   const totalItems = data.checklistTotal ?? checklist.length;
   const failItems = checklist.filter((c) => c.result === "FAIL");
+  const canRaiseRepair = data.result === "FAILED" || data.result === "PASS_WITH_FINDINGS";
+  const resultColor =
+    data.result === "FAILED"
+      ? "text-[#FF8A9A]"
+      : data.result === "PASS"
+        ? "text-[#7DCEA0]"
+        : data.result === "PASS_WITH_FINDINGS"
+          ? "text-[#E8C547]"
+          : "text-[#A1A1AA]";
+  const findingsText =
+    data.findingsSummary ?? (failItems.map((f) => f.detail).join(" ") || null);
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
@@ -216,12 +239,11 @@ export function InspectionDetailPage() {
             {menuOpen ? (
               <div className="absolute right-0 z-40 mt-2 w-64 rounded-lg border-[0.5px] border-[#18181B] bg-[#09090B] py-2 shadow-xl">
                 {[
-                  {
-                    label: "Create Repair Request",
-                    onClick: () => void createRepair(),
-                  },
+                  ...(canRaiseRepair
+                    ? [{ label: "Create Repair Request", onClick: () => void createRepair() }]
+                    : []),
                   // Same rule as the list page: only failed inspections raise one.
-                  ...(data.result === "FAILED"
+                  ...(canManage && data.result === "FAILED"
                     ? [
                         {
                           label: "Create Corrective Action",
@@ -242,7 +264,9 @@ export function InspectionDetailPage() {
                           data.assetLabel,
                           data.assetCode,
                           data.result,
+                          data.clientResult ?? "",
                           data.inspectorName,
+                          data.dateLabel ?? "",
                           data.findingsSummary ?? "",
                         ].join("\n")],
                         { type: "text/plain" },
@@ -283,20 +307,24 @@ export function InspectionDetailPage() {
                     {item.label}
                   </button>
                 ))}
-                <div className="my-2 border-t-[0.5px] border-[#18181B]" />
-                <button
-                  type="button"
-                  className="block w-full px-4 py-2.5 text-left font-sans text-[12px] font-normal uppercase text-[#E8C547] hover:bg-[#18181B]"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    router.push(`/fleet/inspections/${data.id}/edit`);
-                  }}
-                >
-                  Edit Inspection
-                  <span className="mt-1 block text-[12px] text-[#71717B]">
-                    Admin only · Reason required · Logged
-                  </span>
-                </button>
+                {canManage ? (
+                  <>
+                    <div className="my-2 border-t-[0.5px] border-[#18181B]" />
+                    <button
+                      type="button"
+                      className="block w-full px-4 py-2.5 text-left font-sans text-[12px] font-normal uppercase text-[#E8C547] hover:bg-[#18181B]"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        router.push(`/fleet/inspections/${data.id}/edit`);
+                      }}
+                    >
+                      Edit Inspection
+                      <span className="mt-1 block text-[12px] text-[#71717B]">
+                        Admins and supervisors · Reason required · Logged
+                      </span>
+                    </button>
+                  </>
+                ) : null}
               </div>
             ) : null}
           </div>
@@ -307,8 +335,9 @@ export function InspectionDetailPage() {
             onClick={() => {
               const note = window.prompt("Add a note");
               if (!note?.trim() || !data) return;
+              // Its own append-only note: never an edit, so the result and earlier notes stay as they are.
               void fleetApi
-                .editInspection(data.id, { reason: "NOTE", details: note.trim() })
+                .addInspectionNote(data.id, note.trim())
                 .then((res) => {
                   toastSuccess(res.data.message || "Note saved");
                   return reload();
@@ -318,9 +347,12 @@ export function InspectionDetailPage() {
           >
             Add Note
           </DashboardToolbarButton>
+          {canManage ? (
           <DashboardToolbarButton
             variant="primary"
             disabled={data.result !== "FAILED"}
+            title={data.result !== "FAILED" ? "Only a failed inspection is re-inspected" : undefined}
+            className="disabled:cursor-not-allowed disabled:opacity-40"
             onClick={() => {
               setErrorBanner(null);
               setReinspectOpen(true);
@@ -328,6 +360,7 @@ export function InspectionDetailPage() {
           >
             Re-Inspect
           </DashboardToolbarButton>
+          ) : null}
         </div>
       </div>
 
@@ -337,10 +370,8 @@ export function InspectionDetailPage() {
             icon="alert"
             title="Result"
             value={data.resultLabel}
-            valueClassName={
-              data.result === "FAILED" ? "text-[#FF8A9A]" : "text-[#7DCEA0]"
-            }
-            meta={`${data.type ?? "INSPECTION"} · ${data.dateLabel ?? "—"}`}
+            valueClassName={resultColor}
+            meta={data.clientResult ? `CLIENT: ${data.clientResult}` : (data.dateLabel ?? "—")}
           />
           <DashboardStatCell
             icon="safety"
@@ -449,7 +480,42 @@ export function InspectionDetailPage() {
               <div>
                 <dt className="text-[#71717B]">Serial</dt>
                 <dd className="mt-0.5 text-[#E4E4E7]">{data.serial ?? "—"}</dd>
+                {data.serialFlag ? (
+                  <dd className="mt-0.5 text-[#E8C547]">{data.serialFlag}</dd>
+                ) : null}
               </div>
+              <div>
+                <dt className="text-[#71717B]">Truck at Inspection</dt>
+                <dd className="mt-0.5 text-[#E4E4E7]">{data.parentTruck ?? "—"}</dd>
+              </div>
+              {data.mileage != null ? (
+                <div>
+                  <dt className="text-[#71717B]">Mileage</dt>
+                  <dd className="mt-0.5 text-[#E4E4E7]">{data.mileage.toLocaleString("en-US")}</dd>
+                </div>
+              ) : null}
+              <div>
+                <dt className="text-[#71717B]">Work Order</dt>
+                <dd className="mt-0.5">
+                  {data.workOrderCode && data.workOrderId ? (
+                    <button
+                      type="button"
+                      className="text-[#8EB4FF]"
+                      onClick={() => router.push(`/operations/work-orders/${data.workOrderId}`)}
+                    >
+                      {data.workOrderCode} →
+                    </button>
+                  ) : (
+                    <span className="text-[#E4E4E7]">{data.workOrderCode ?? "—"}</span>
+                  )}
+                </dd>
+              </div>
+              {data.submissionNumber ? (
+                <div>
+                  <dt className="text-[#71717B]">Client Submission</dt>
+                  <dd className="mt-0.5 text-[#E4E4E7]">{data.submissionNumber}</dd>
+                </div>
+              ) : null}
               <div>
                 <dt className="text-[#71717B]">Source</dt>
                 <dd className="mt-0.5 text-[#E4E4E7]">
@@ -465,11 +531,21 @@ export function InspectionDetailPage() {
 
           <DashboardPanel className="p-4 sm:p-5">
             <DashboardPanelTitle icon="activity" title="Findings & Linked Records" />
-            <p className="mt-4 font-sans text-[12px] uppercase leading-relaxed text-[#FF6B6B]">
-              {data.findingsSummary ??
-                (failItems.map((f) => f.detail).join(" ") ||
-                  "No findings recorded.")}
-            </p>
+            {data.clientResult ? (
+              <p className="mt-4 font-sans text-[12px] uppercase leading-relaxed">
+                <span className="text-[#71717B]">Client result: </span>
+                <span className={resultColor}>{data.clientResult}</span>
+              </p>
+            ) : null}
+            {findingsText && findingsText !== data.clientResult ? (
+              <p className="mt-3 font-sans text-[12px] uppercase leading-relaxed text-[#FF6B6B]">
+                {findingsText}
+              </p>
+            ) : !data.clientResult ? (
+              <p className="mt-4 font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
+                No findings recorded.
+              </p>
+            ) : null}
             {data.actionsTaken?.length ? (
               <ul className="mt-3 list-none space-y-1 font-sans text-[12px] uppercase text-[#71717B]">
                 {data.actionsTaken.map((a) => (
@@ -514,9 +590,9 @@ export function InspectionDetailPage() {
               </div>
               <div className="flex items-start justify-between gap-3">
                 <dt className="text-[#71717B]">Corrective Action</dt>
-                <dd className="text-[#E8C547]">
+                <dd className="text-right text-[#E8C547]">
                   {data.correctiveActionRaised
-                    ? data.correctiveActions[0]?.code
+                    ? data.correctiveActions.map((a) => a.code).join(" · ")
                     : "NOT RAISED YET"}
                 </dd>
               </div>
@@ -526,21 +602,38 @@ export function InspectionDetailPage() {
                   <button
                     type="button"
                     className="text-[#8EB4FF]"
-                    onClick={() => router.push("/fleet/assets")}
+                    onClick={() => router.push(`/fleet/assets/${encodeURIComponent(data.assetCode)}`)}
                   >
                     {data.assetCode}
                     {data.parentTruck ? ` · ${data.parentTruck}` : ""} →
                   </button>
                 </dd>
               </div>
-              <div className="flex items-start justify-between gap-3">
-                <dt className="text-[#71717B]">Source</dt>
-                <dd className="text-[#E4E4E7]">
-                  {data.sourceLabel ?? data.source ?? "—"}
-                  {data.type ? ` · ${data.type}` : ""}
-                </dd>
-              </div>
             </dl>
+          </DashboardPanel>
+
+          <DashboardPanel className="p-4 sm:p-5">
+            <DashboardPanelTitle icon="document" title="Notes" />
+            {data.notes?.length ? (
+              <ul className="mt-4 list-none space-y-3 font-sans text-[12px] uppercase">
+                {data.notes.map((note) => (
+                  <li key={`${note.at}-${note.text}`}>
+                    <p className="text-[#E4E4E7]">{note.text}</p>
+                    <p className="mt-0.5 text-[#71717B]">
+                      {note.by} · {formatYardDateTime(note.at)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-4 font-sans text-[12px] uppercase text-[#71717B]">No notes yet.</p>
+            )}
+            {data.editedAt ? (
+              <p className="mt-4 font-sans text-[12px] uppercase text-[#71717B]">
+                Edited by {data.editedBy ?? "—"} · {formatYardDateTime(data.editedAt)}
+                {data.editReason ? ` · ${data.editReason}` : ""}
+              </p>
+            ) : null}
           </DashboardPanel>
         </div>
       </div>
@@ -577,7 +670,7 @@ export function InspectionDetailPage() {
             </DashboardToolbarButton>
             <DashboardToolbarButton
               variant="primary"
-              disabled={busy || (!includeAll && recheck.length === 0)}
+              disabled={busy || !dueAt || (checklist.length > 0 && !includeAll && recheck.length === 0)}
               onClick={() => {
                 setConfirmOpen(true);
                 setReinspectOpen(false);
@@ -597,8 +690,14 @@ export function InspectionDetailPage() {
             Based on {data.code}{" "}
             <DashboardBadge pill variant="error">{data.resultLabel}</DashboardBadge>{" "}
             {data.dateLabel}
+            {data.clientResult ? ` · ${data.clientResult}` : ""}
           </p>
 
+          {!checklist.length ? (
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
+              {data.code} has no checklist on file, so the re-inspection starts without one. Say what to re-check in the notes.
+            </p>
+          ) : (
           <div>
             <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
               Failed Items Being Re-Checked
@@ -647,6 +746,7 @@ export function InspectionDetailPage() {
               </label>
             </div>
           </div>
+          )}
 
           <label className="block">
             <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
@@ -664,10 +764,10 @@ export function InspectionDetailPage() {
 
           <label className="block">
             <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
-              Date & Time *
+              Due *
             </span>
             <input
-              type="datetime-local"
+              type="date"
               value={dueAt}
               onChange={(e) => setDueAt(e.target.value)}
               className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] text-[#E4E4E7] outline-none"
@@ -767,7 +867,10 @@ export function InspectionDetailPage() {
           </p>
           <p>
             <span className="text-[#71717B]">Re-checks:</span>{" "}
-            {(includeAll ? checklist.map((c) => c.label) : recheck).join(" · ")}
+            {(includeAll ? checklist.map((c) => c.label) : recheck).join(" · ") || "—"}
+          </p>
+          <p>
+            <span className="text-[#71717B]">Due:</span> {dueAt || "—"}
           </p>
           <p>
             <span className="text-[#71717B]">Inspector:</span> {inspector}
@@ -788,6 +891,7 @@ export function InspectionDetailPage() {
         onClose={() => setCaOpen(false)}
         onCreated={() => void reload()}
       />
+      {confirmDialog}
     </div>
   );
 }

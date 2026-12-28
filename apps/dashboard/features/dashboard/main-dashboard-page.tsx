@@ -165,7 +165,8 @@ export function MainDashboardPage() {
     if (ops.blockers.missingSalesTicket.workOrders) exceptions.push({ text: `${ops.blockers.missingSalesTicket.workOrders} work orders missing ticket`, tag: "Operations", tone: "grey", href: "/operations/work-orders" });
   }
   if (fleet) {
-    const cal = fleet.calibrationExpiring.length;
+    // Same count as the Assets screen (expired, failed or due soon), not the first 5 listed.
+    const cal = fleet.calibrationDueCount ?? fleet.calibrationExpiring.length;
     if (cal) exceptions.push({ text: `${cal} equipment need calibration`, tag: "Fleet", tone: "grey", href: "/fleet/calibration" });
   }
   if (safety?.blocked.length) exceptions.unshift({ text: `${safety.blocked.length} technicians blocked at the gate • JSA or permit incomplete`, tag: "Safety", tone: "red", href: "/safety/permits" });
@@ -193,7 +194,8 @@ export function MainDashboardPage() {
     : [];
   const crewMore = crew ? crew.blockedNames.length + crew.unsyncedNames.length - crewPeople.length : 0;
 
-  const truckTone = { success: [GREEN, "Ready"], warning: [AMBER, "No audit"], error: [RED, "Missing"] } as const;
+  // Ring colour is the truck's readiness score; the caption says the score, not a guessed reason.
+  const truckTone = { success: GREEN, warning: AMBER, error: RED } as const;
   const fleetIcon = (title: string) =>
     /truck/i.test(title) ? TruckIcon : /equip|asset/i.test(title) ? Wrench01Icon : /audit|review/i.test(title) ? Audit02Icon : HelpCircleIcon;
 
@@ -367,8 +369,7 @@ export function MainDashboardPage() {
                 {fleet.truckReadiness.length ? (
                   <div className="flex justify-center gap-3.5 border-b-[0.5px] border-[#27272A] px-4 py-3.5">
                     {fleet.truckReadiness.slice(0, 4).map((t) => {
-                      const [color, caption] = truckTone[t.tone];
-                      return <RingBadge key={t.truck} icon={TruckIcon} color={color} title={t.truck} caption={caption} />;
+                      return <RingBadge key={t.truck} icon={TruckIcon} color={truckTone[t.tone]} title={t.truck} caption={`${t.percent}% ready`} />;
                     })}
                   </div>
                 ) : null}

@@ -7,9 +7,14 @@ import { fleetApi, type FleetTruckDetail } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
 import { fleetBadgeTone } from "./fleet-ui";
+import { useSession } from "@/features/app-shell/session-context";
+import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 
 export function LocationDetailPage({ id }: { id: string }) {
   const router = useRouter();
+  const { user } = useSession();
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
+  const { askConfirm, dialogs } = useCrmDialogs();
   const [loading, setLoading] = React.useState(true);
   const [detail, setDetail] = React.useState<FleetTruckDetail | null>(null);
   const [view, setView] = React.useState<"CARDS" | "LIST">("CARDS");
@@ -64,13 +69,20 @@ export function LocationDetailPage({ id }: { id: string }) {
         <div className="flex gap-2">
           <DashboardToolbarButton variant={view === "CARDS" ? "primary" : "glass"} onClick={() => setView("CARDS")}>Cards</DashboardToolbarButton>
           <DashboardToolbarButton variant={view === "LIST" ? "primary" : "glass"} onClick={() => setView("LIST")}>List</DashboardToolbarButton>
-          {place ? (
+          {place && canManage ? (
             <>
               <DashboardToolbarButton onClick={() => router.push(`/fleet/trucks/locations/${place.id}/edit`)}>Edit location</DashboardToolbarButton>
               <DashboardToolbarButton
-                disabled={detail.children.length > 0}
+                disabled={detail.children.length > 0 || place.status === "INACTIVE"}
                 onClick={() => {
-                  void fleetApi
+                  void askConfirm({
+                    title: `Deactivate ${place.name}?`,
+                    description: "It stops showing as an active yard or bay. You can make it active again from Edit location.",
+                    confirmLabel: "Deactivate",
+                    destructive: true,
+                  }).then(async (ok) => {
+                    if (!ok) return;
+                    await fleetApi
                     .saveLocation(
                       {
                         name: place.name,
@@ -96,9 +108,10 @@ export function LocationDetailPage({ id }: { id: string }) {
                       setDetail(next.data);
                     })
                     .catch(toastApiError);
+                  });
                 }}
               >
-                {detail.children.length > 0 ? `Move ${detail.children.length} assets before deactivating` : "Deactivate location"}
+                {place.status === "INACTIVE" ? "Inactive" : detail.children.length > 0 ? `Move ${detail.children.length} assets before deactivating` : "Deactivate location"}
               </DashboardToolbarButton>
             </>
           ) : null}
@@ -136,6 +149,7 @@ export function LocationDetailPage({ id }: { id: string }) {
           ))}
         </div>
       )}
+      {dialogs}
     </div>
   );
 }

@@ -18,6 +18,8 @@ import {
   DashboardStatRow,
   DashboardToolbarButton,
   DashboardToolbarIcons,
+  cn,
+  useConfirm,
   type DashboardDataTableColumn,
   type DashboardSortDirection,
 } from "@dark-horse-safety/ui";
@@ -39,7 +41,8 @@ import {
   OpsLoadFailedState,
   OpsLoadingListState,
 } from "@/features/operations/operations-states";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { useSession } from "@/features/app-shell/session-context";
+import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 
 const SORT_OPTIONS = [
   { id: "nextDueAt", label: "Next Due" },
@@ -53,24 +56,46 @@ const CO_STATUSES = [
   "EXPIRING",
   "NEEDS_REVIEW",
   "CURRENT",
+  "OUT_OF_SERVICE",
 ];
+
+/** List state kept in the URL, so reload and Back keep it. */
+const URL_DEFAULTS = {
+  status: "",
+  asset: "",
+  from: "",
+  to: "",
+  sort: "nextDueAt",
+  dir: "asc",
+  page: "1",
+  pageSize: "25",
+};
 
 export function CustomerOwnedEquipmentPage() {
   const router = useRouter();
+  const { user } = useSession();
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const [loading, setLoading] = React.useState(true);
+  const [loaded, setLoaded] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [kpi, setKpi] = React.useState<FleetKpiCell[]>([]);
+  const [registered, setRegistered] = React.useState<number | null>(null);
   const [rows, setRows] = React.useState<FleetCustomerOwned[]>([]);
   const [total, setTotal] = React.useState(0);
   const [q, setQ] = useUrlSearch();
-  const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(25);
-  const [sortField, setSortField] = React.useState("nextDueAt");
-  const [sortDirection, setSortDirection] =
-    React.useState<DashboardSortDirection>("asc");
+  const debouncedQ = useDebouncedValue(q.trim(), 300);
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
+  useRememberListUrl();
+  const page = Math.max(1, Number(url.page) || 1);
+  const pageSize = Number(url.pageSize) || 25;
+  const sortField = url.sort;
+  const sortDirection: DashboardSortDirection = url.dir === "desc" ? "desc" : "asc";
+  const appliedFilters = React.useMemo<FleetFilterValues>(
+    () => ({ ...DEFAULT_FLEET_FILTERS, status: url.status, asset: url.asset, dateFrom: url.from, dateTo: url.to }),
+    [url.status, url.asset, url.from, url.to],
+  );
   const [filtersOpen, setFiltersOpen] = React.useState(false);
-  const [appliedFilters, setAppliedFilters] =
-    React.useState<FleetFilterValues>(DEFAULT_FLEET_FILTERS);
+  const [confirm, confirmDialog] = useConfirm();
   const [draftFilters, setDraftFilters] =
     React.useState<FleetFilterValues>(DEFAULT_FLEET_FILTERS);
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
@@ -79,54 +104,73 @@ export function CustomerOwnedEquipmentPage() {
   const [detailOpen, setDetailOpen] = React.useState(false);
   const [detail, setDetail] = React.useState<FleetCustomerOwned | null>(null);
 
-  const [freqOpen, setFreqOpen] = React.useState(false);
-  const [freqRow, setFreqRow] = React.useState<FleetCustomerOwned | null>(null);
-  const [freqDays, setFreqDays] = React.useState(365);
-
   const filterCount = countActiveFleetFilters(appliedFilters);
   const bulkOpen = selectedIds.length > 0;
+
+  function setFilters(next: FleetFilterValues) {
+    setUrl({ status: next.status, asset: next.asset, from: next.dateFrom, to: next.dateTo, page: "1" });
+  }
+
+  // A new search starts at page 1; the first render keeps the page from the URL.
+  const lastQ = React.useRef(debouncedQ);
+  React.useEffect(() => {
+    if (lastQ.current === debouncedQ) return;
+    lastQ.current = debouncedQ;
+    setUrl({ page: "1" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedQ]);
+
+  const listParams = React.useMemo(
+    () => ({
+      q: debouncedQ || undefined,
+      sort: sortField,
+      direction: sortDirection,
+      ...fleetFiltersToParams(appliedFilters),
+    }),
+    [debouncedQ, sortField, sortDirection, appliedFilters],
+  );
 
   const reload = React.useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const [listRes, kpiRes] = await Promise.all([
-        fleetApi.listCustomerOwned({
-          page,
-          pageSize,
-          q: q.trim() || undefined,
-          sort: sortField,
-          direction: sortDirection,
-          ...fleetFiltersToParams(appliedFilters),
-        }),
+        fleetApi.listCustomerOwned({ ...listParams, page, pageSize }),
         fleetApi.customerOwnedKpi(),
       ]);
       setRows(listRes.data.items ?? []);
       setTotal(listRes.data.total ?? 0);
       setKpi(kpiRes.data.cells ?? []);
+      setRegistered(kpiRes.data.total ?? null);
+      setLoaded(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load");
       toastApiError(err);
     } finally {
       setLoading(false);
     }
-  }, [page, pageSize, q, sortField, sortDirection, appliedFilters]);
+  }, [listParams, page, pageSize]);
 
   React.useEffect(() => {
     void reload();
   }, [reload]);
 
+  // "Total Registered" is every record, not the filtered list count.
   const kpiCells = React.useMemo(() => {
     const cells = [...kpi];
-    if (cells.length < 5) {
+    if (cells.length < 5 && registered != null) {
       cells.push({
         title: "Total Registered",
-        value: String(total),
+        value: String(registered),
         meta: "ON CUSTOMER SITES",
       });
     }
     return cells.slice(0, 5);
-  }, [kpi, total]);
+  }, [kpi, registered]);
+
+  function applyStatusFilter(status: string) {
+    setFilters({ ...appliedFilters, status: appliedFilters.status === status ? "" : status });
+  }
 
   async function openRecord(row: FleetCustomerOwned) {
     try {
@@ -140,6 +184,7 @@ export function CustomerOwnedEquipmentPage() {
 
   async function markReviewed(ids: string[]) {
     if (!ids.length) return;
+    if (!(await confirm(`Mark ${ids.length} item(s) reviewed? Your name and the time are recorded on each.`, { confirmLabel: "Mark reviewed" }))) return;
     setBusy(true);
     try {
       await fleetApi.markCustomerOwnedReviewed(ids);
@@ -153,30 +198,11 @@ export function CustomerOwnedEquipmentPage() {
     }
   }
 
-  function ownedBody(row: FleetCustomerOwned, patch: { operationalStatus?: string; frequency?: string }) {
-    const date = (value?: string | null) => (value && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : undefined);
-    return {
-      name: row.description,
-      type: row.type || "EQUIPMENT",
-      customerName: row.customerName,
-      customerId: row.customerId || undefined,
-      serial: row.serial || undefined,
-      location: row.wellSite || undefined,
-      operationalStatus: patch.operationalStatus ?? row.operationalStatus,
-      frequency: patch.frequency ?? row.frequency,
-      formName: row.formName,
-      nextDue: date(row.nextDueAt),
-      lastInspected: date(row.lastInspectionAt),
-      lastResult: row.lastInspectionResult || undefined,
-      notes: row.notes,
-      photoUrl: row.photoUrl,
-    };
-  }
-
   async function markOutOfService(row: FleetCustomerOwned) {
+    if (!(await confirm(`Mark ${row.code} · ${row.description} out of service?`, { confirmLabel: "Mark out of service", destructive: true }))) return;
     setBusy(true);
     try {
-      await fleetApi.saveCustomerOwned(ownedBody(row, { operationalStatus: "OUT OF SERVICE" }), row.id);
+      await fleetApi.markCustomerOwnedOutOfService(row.id);
       toastSuccess(`${row.code} marked out of service`);
       void reload();
     } catch (err) {
@@ -186,18 +212,22 @@ export function CustomerOwnedEquipmentPage() {
     }
   }
 
-  async function submitFrequency() {
-    if (!freqRow) return;
-    setBusy(true);
+  async function exportAll() {
+    // Every row the filters match, not only this page.
     try {
-      await fleetApi.saveCustomerOwned(ownedBody(freqRow, { frequency: `${freqDays} DAYS` }), freqRow.id);
-      toastSuccess(`${freqRow.code} frequency saved`);
-      setFreqOpen(false);
-      void reload();
+      const all: FleetCustomerOwned[] = [];
+      for (let next = 1; ; next++) {
+        const res = await fleetApi.listCustomerOwned({ ...listParams, page: next, pageSize: 200 });
+        all.push(...(res.data.items ?? []));
+        if (all.length >= (res.data.total ?? 0) || !(res.data.items ?? []).length) break;
+      }
+      downloadCsv(
+        "customer-owned.csv",
+        ["Code", "Equipment", "Serial", "Type", "Customer", "Location", "Last inspected", "Result", "Due", "Status"],
+        all.map((row) => [row.code, row.description, row.serial, row.type, row.customerName, row.wellSite, row.dateLabel, row.lastInspectionResult, row.dueLabel, row.statusLabel]),
+      );
     } catch (err) {
       toastApiError(err);
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -206,11 +236,12 @@ export function CustomerOwnedEquipmentPage() {
       {
         id: "code",
         header: "Code",
-        className: "w-[100px] max-w-[110px]",
+        className: "min-w-[120px] max-w-[190px]",
         cell: (row) => (
           <button
             type="button"
-            className="font-sans text-[12px] uppercase text-[#E4E4E7] underline underline-offset-2"
+            title={row.code}
+            className="block max-w-full truncate font-sans text-[12px] uppercase text-[#E4E4E7] underline underline-offset-2"
             onClick={(e) => {
               e.stopPropagation();
               void openRecord(row);
@@ -223,11 +254,14 @@ export function CustomerOwnedEquipmentPage() {
       {
         id: "asset",
         header: "Equipment",
-        className: "min-w-[130px] max-w-[170px]",
+        className: "min-w-[160px] max-w-[240px]",
         cell: (row) => (
-          <div>
+          <div className="min-w-0">
             <div className="truncate font-sans text-[12px] uppercase text-[#E4E4E7]" title={row.description}>
               {row.description}
+            </div>
+            <div className="truncate font-sans text-[12px] uppercase text-[#71717B]" title={row.serial || undefined}>
+              {row.serial ? `SN ${row.serial}` : "SN —"}
             </div>
             <DashboardBadge pill variant="review" className="mt-1">
               Customer Owned
@@ -238,30 +272,30 @@ export function CustomerOwnedEquipmentPage() {
       {
         id: "type",
         header: "Type",
-        className: "min-w-[80px] max-w-[100px]",
+        className: "min-w-[90px] max-w-[140px]",
         cell: (row) => (
-          <span className="block truncate font-sans text-[12px] uppercase text-[#C8C8C8]">
-            {row.type ?? "—"}
+          <span className="block truncate font-sans text-[12px] uppercase text-[#C8C8C8]" title={row.type || undefined}>
+            {row.type || "—"}
           </span>
         ),
       },
       {
         id: "customer",
         header: "Owning Customer",
-        className: "min-w-[100px] max-w-[130px]",
+        className: "min-w-[100px] max-w-[160px]",
         cell: (row) => (
-          <span className="block truncate font-sans text-[12px] uppercase text-[#C8C8C8]">
-            {row.customerName}
+          <span className="block truncate font-sans text-[12px] uppercase text-[#C8C8C8]" title={row.customerName || undefined}>
+            {row.customerName || "—"}
           </span>
         ),
       },
       {
         id: "location",
         header: "Location / Well",
-        className: "min-w-[100px] max-w-[130px]",
+        className: "min-w-[100px] max-w-[160px]",
         cell: (row) => (
-          <span className="block truncate font-sans text-[12px] uppercase text-[#C8C8C8]">
-            {row.wellSite}
+          <span className="block truncate font-sans text-[12px] uppercase text-[#C8C8C8]" title={row.wellSite || undefined}>
+            {row.wellSite || "—"}
           </span>
         ),
       },
@@ -315,11 +349,13 @@ export function CustomerOwnedEquipmentPage() {
                 label: "Open Record",
                 onSelect: () => void openRecord(row),
               },
-              {
-                id: "edit",
-                label: "Edit equipment",
-                onSelect: () => router.push(`/fleet/customer-owned-equipment/${row.id}/edit`),
-              },
+              ...(canManage
+                ? [{
+                    id: "edit",
+                    label: "Edit equipment",
+                    onSelect: () => router.push(`/fleet/customer-owned-equipment/${row.id}/edit`),
+                  }]
+                : []),
               ...(row.photoUrl
                 ? [{
                     id: "photo",
@@ -327,39 +363,34 @@ export function CustomerOwnedEquipmentPage() {
                     onSelect: () => window.open(row.photoUrl, "_blank", "noopener,noreferrer"),
                   }]
                 : []),
-              {
-                id: "freq",
-                label: "Adjust Frequency",
-                onSelect: () => {
-                  setFreqRow(row);
-                  setFreqDays(365);
-                  setFreqOpen(true);
-                },
-              },
-              {
-                id: "oos",
-                label: "Mark Out of Service",
-                destructive: true,
-                onSelect: () => void markOutOfService(row),
-              },
+              ...(canManage && row.operationalStatus !== "OUT OF SERVICE"
+                ? [{
+                    id: "oos",
+                    label: "Mark Out of Service",
+                    destructive: true,
+                    onSelect: () => void markOutOfService(row),
+                  }]
+                : []),
             ]}
           />
         ),
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+    [canManage],
   );
 
-  if (loading && rows.length === 0 && !error) {
+  // The full-page loader only before the first answer; later refetches keep the table (and the search box focus).
+  if (!loaded && !error) {
     return <OpsLoadingListState />;
   }
-  if (error && rows.length === 0) {
+  if (error && !loaded) {
     return <OpsLoadFailedState description={error} onRetry={reload} />;
   }
 
   return (
     <div className="space-y-5 bg-[#09090B] p-5">
+      {confirmDialog}
       <div className="rounded-lg border-[0.5px] border-[#2D4A6E] bg-[#121A24] px-4 py-3">
         <p className="font-sans text-[12px] uppercase leading-relaxed text-[#93C5FD]">
           Customer-owned equipment is tracked for inspection compliance only.
@@ -370,13 +401,25 @@ export function CustomerOwnedEquipmentPage() {
 
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>
-          {kpiCells.map((cell) => (
-            <DashboardStatCell key={cell.title} {...cell} />
-          ))}
+          {kpiCells.map((cell) => {
+            const key = cell.filterKey ?? "";
+            return key ? (
+              <button
+                key={cell.title}
+                type="button"
+                onClick={() => applyStatusFilter(key)}
+                className={cn("text-left", appliedFilters.status === key && "border-b-2 border-[#E4E4E7]")}
+              >
+                <DashboardStatCell {...cell} />
+              </button>
+            ) : (
+              <DashboardStatCell key={cell.title} {...cell} />
+            );
+          })}
         </DashboardStatRow>
       </DashboardStatGrid>
 
-      {bulkOpen ? (
+      {bulkOpen && canManage ? (
         <DashboardBulkSelectBar
           selectedCount={selectedIds.length}
           actions={
@@ -392,12 +435,9 @@ export function CustomerOwnedEquipmentPage() {
         <DashboardListToolbar
           search={
             <DashboardSearchInput
-              placeholder="Search customer, well, equipment…"
+              placeholder="Search customer, well, equipment, serial…"
               value={q}
-              onChange={(e) => {
-                setQ(e.target.value);
-                setPage(1);
-              }}
+              onChange={(e) => setQ(e.target.value)}
             />
           }
           filters={
@@ -417,24 +457,21 @@ export function CustomerOwnedEquipmentPage() {
                 options={SORT_OPTIONS}
                 field={sortField}
                 direction={sortDirection}
-                onFieldChange={setSortField}
-                onDirectionChange={setSortDirection}
+                onFieldChange={(field) => setUrl({ sort: field, page: "1" })}
+                onDirectionChange={(dir) => setUrl({ dir, page: "1" })}
                 showDirectionInTrigger={false}
               />
-              <DashboardToolbarButton onClick={() => router.push("/fleet/customer-owned-equipment/new")}>
-                Add equipment
-              </DashboardToolbarButton>
+              {canManage ? (
+                <DashboardToolbarButton onClick={() => router.push("/fleet/customer-owned-equipment/new")}>
+                  Add equipment
+                </DashboardToolbarButton>
+              ) : null}
               <DashboardExportMenu
                 items={[
                   {
                     id: "csv",
-                    label: "Export current view · CSV",
-                    onSelect: () =>
-                      downloadCsv(
-                        "customer-owned.csv",
-                        ["Code", "Equipment", "Customer", "Location", "Status", "Due"],
-                        rows.map((row) => [row.code, row.description, row.customerName, row.wellSite, row.statusLabel, row.dueLabel]),
-                      ),
+                    label: "Export filtered rows · CSV",
+                    onSelect: () => void exportAll(),
                   },
                 ]}
               />
@@ -443,27 +480,37 @@ export function CustomerOwnedEquipmentPage() {
         />
       )}
 
-      <DashboardDataTable
-        columns={columns}
-        rows={rows}
-        getRowId={(row) => row.id}
-        onRowClick={(row) => router.push(`/fleet/customer-owned-equipment/${row.id}/edit`)}
-        rowHref={(row) => `/fleet/customer-owned-equipment/${row.id}/edit`}
-        selectable
-        selectedIds={selectedIds}
-        onSelectedIdsChange={setSelectedIds}
-        emptyMessage="No customer-owned equipment matches your filters"
-      />
+      {!loading && total === 0 ? (
+        <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] px-6 py-10 text-center">
+          <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">No customer-owned equipment matches</p>
+          <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
+            {debouncedQ ? `Nothing found for “${debouncedQ}” with these filters.` : "No records with these filters."}
+          </p>
+          {filterCount > 0 ? (
+            <button type="button" className="mt-3 font-sans text-[12px] uppercase text-[#A1A1AA] underline underline-offset-2" onClick={() => setFilters(DEFAULT_FLEET_FILTERS)}>
+              Clear filters
+            </button>
+          ) : null}
+        </div>
+      ) : (
+        <DashboardDataTable
+          columns={columns}
+          rows={rows}
+          getRowId={(row) => row.id}
+          onRowClick={(row) => void openRecord(row)}
+          selectable={canManage}
+          selectedIds={selectedIds}
+          onSelectedIdsChange={setSelectedIds}
+          emptyMessage="No customer-owned equipment matches your filters"
+        />
+      )}
 
       <DashboardPagination
         page={page}
         pageSize={pageSize}
         total={total}
-        onPageChange={setPage}
-        onPageSizeChange={(size) => {
-          setPageSize(size);
-          setPage(1);
-        }}
+        onPageChange={(next) => setUrl({ page: String(next) })}
+        onPageSizeChange={(size) => setUrl({ pageSize: String(size), page: "1" })}
       />
 
       <FleetFiltersDrawer
@@ -473,15 +520,14 @@ export function CustomerOwnedEquipmentPage() {
         onDraftChange={setDraftFilters}
         fields={["status", "asset", "dateFrom", "dateTo"]}
         statusOptions={CO_STATUSES}
+        dateLabel="Next due"
         onClearAll={() => {
           setDraftFilters(DEFAULT_FLEET_FILTERS);
-          setAppliedFilters(DEFAULT_FLEET_FILTERS);
-          setPage(1);
+          setFilters(DEFAULT_FLEET_FILTERS);
           setFiltersOpen(false);
         }}
         onApply={() => {
-          setAppliedFilters(draftFilters);
-          setPage(1);
+          setFilters(draftFilters);
           setFiltersOpen(false);
         }}
       />
@@ -490,6 +536,13 @@ export function CustomerOwnedEquipmentPage() {
         open={detailOpen}
         onClose={() => setDetailOpen(false)}
         title={detail ? detail.code : "Equipment"}
+        footer={
+          detail && canManage ? (
+            <DashboardToolbarButton onClick={() => router.push(`/fleet/customer-owned-equipment/${detail.id}/edit`)}>
+              Edit equipment
+            </DashboardToolbarButton>
+          ) : undefined
+        }
       >
         {detail ? (
           <div className="space-y-4 font-sans text-[12px] uppercase">
@@ -505,12 +558,15 @@ export function CustomerOwnedEquipmentPage() {
             </section>
             <section>
               <p className="mb-2 text-[#71717B]">Owning Customer</p>
-              <p className="text-[#E4E4E7]">{detail.customerName}</p>
+              <p className="text-[#E4E4E7]">{detail.customerName || "—"}</p>
+              {detail.formCustomerName && detail.formCustomerName !== detail.customerName ? (
+                <p className="text-[#71717B]">On the client form: {detail.formCustomerName}</p>
+              ) : null}
             </section>
             <section>
               <p className="mb-2 text-[#71717B]">Location / Well</p>
               <p className="text-[#E4E4E7]">
-                {detail.wellSite ?? "—"}
+                {detail.wellSite || "—"}
                 {detail.county ? ` · ${detail.county}` : ""}
               </p>
             </section>
@@ -522,43 +578,15 @@ export function CustomerOwnedEquipmentPage() {
                   ? `· ${detail.lastInspectionResult}`
                   : ""}
               </p>
+              <p className="text-[#C8C8C8]">Next due: {detail.dueLabel ?? "—"}</p>
+              {detail.formName ? <p className="text-[#C8C8C8]">Form: {detail.formName}</p> : null}
+              {detail.submissionNumber ? <p className="text-[#C8C8C8]">Submission no.: {detail.submissionNumber}</p> : null}
               {detail.notes ? <p className="text-[#C8C8C8]">{detail.notes}</p> : null}
             </section>
           </div>
         ) : null}
       </DashboardModal>
 
-      <DashboardModal
-        open={freqOpen}
-        onClose={() => setFreqOpen(false)}
-        title="Adjust Frequency"
-        footer={
-          <>
-            <DashboardToolbarButton onClick={() => setFreqOpen(false)}>
-              Cancel
-            </DashboardToolbarButton>
-            <DashboardToolbarButton
-              variant="primary"
-              onClick={() => void submitFrequency()}
-            >
-              Save
-            </DashboardToolbarButton>
-          </>
-        }
-      >
-        <label className="block">
-          <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
-            Frequency (Days)
-          </span>
-          <input
-            type="number"
-            min={1}
-            value={freqDays}
-            onChange={(e) => setFreqDays(Number(e.target.value) || 1)}
-            className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] text-[#E4E4E7] outline-none"
-          />
-        </label>
-      </DashboardModal>
     </div>
   );
 }

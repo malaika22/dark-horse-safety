@@ -23,6 +23,7 @@ const ISSUES = [
   { value: "", label: "All issue types" },
   { value: "FAILED_INSPECTION", label: "Failed inspection" },
   { value: "CALIBRATION_EXPIRED", label: "Expired calibration" },
+  { value: "CALIBRATION_FAILED", label: "Failed calibration" },
   { value: "OPEN_REPAIR", label: "Open repair" },
   { value: "OUT_OF_SERVICE", label: "Out of service" },
   { value: "MISSING", label: "Missing" },

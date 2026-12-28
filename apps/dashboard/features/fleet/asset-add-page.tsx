@@ -13,11 +13,35 @@ import { PageLoader } from "@/features/loading/brand-loader";
 const control =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
 
+/** The client's asset categories (fleet_asset asset_type / asset register Category). */
+export const ASSET_CATEGORIES = [
+  "Gas Detection",
+  "Detection Equipment",
+  "Breathing Air Supply",
+  "Respiratory",
+  "Fire Protection",
+  "Fall Protection",
+  "Site Equipment",
+  "Tools & Electronics",
+  "Cylinders",
+  "Work Unit",
+  "Misc",
+];
+
+/** The 4-gas template, only for gas detection; the user edits it after saving. */
+const GAS_SENSORS = [
+  { gas: "O2", range: "0-30%", alarmLow: "19.5%", alarmHigh: "23.5%" },
+  { gas: "LEL", range: "0-100%", alarmLow: "10%", alarmHigh: "20%" },
+  { gas: "H2S", range: "0-100 PPM", alarmLow: "10 PPM", alarmHigh: "15 PPM" },
+  { gas: "CO", range: "0-500 PPM", alarmLow: "35 PPM", alarmHigh: "200 PPM" },
+];
+
+// Nothing the user didn't choose is saved: no category, condition or calibration interval preset.
 const empty = (): FleetAssetDraft & { assetCode: string } => ({
   assetCode: "",
   kind: "ASSET",
   name: "",
-  category: "DETECTION",
+  category: "",
   serial: "",
   manufacturer: "",
   model: "",
@@ -40,7 +64,7 @@ const empty = (): FleetAssetDraft & { assetCode: string } => ({
   unitCost: null,
   preferredVendor: "",
   lastPurchaseOrder: "",
-  condition: "GOOD",
+  condition: "",
   sizeClass: "",
   agent: "",
   clocks: [],
@@ -49,16 +73,11 @@ const empty = (): FleetAssetDraft & { assetCode: string } => ({
   notes: "",
   calibrationRequired: "YES",
   calibrationDate: "",
-  calibrationInterval: "90 DAYS",
+  calibrationInterval: "",
   nextCalibrationDue: "",
   bumpTestDate: "",
   bumpResult: "",
-  sensors: [
-    { gas: "O2", range: "0-30%", alarmLow: "19.5%", alarmHigh: "23.5%" },
-    { gas: "LEL", range: "0-100%", alarmLow: "10%", alarmHigh: "20%" },
-    { gas: "H2S", range: "0-100 PPM", alarmLow: "10 PPM", alarmHigh: "15 PPM" },
-    { gas: "CO", range: "0-500 PPM", alarmLow: "35 PPM", alarmHigh: "200 PPM" },
-  ],
+  sensors: [],
   cylinderSize: "",
   cylinderMaterial: "",
 });
@@ -119,6 +138,7 @@ export function AssetAddPage() {
     });
   }
 
+  const gas = form.kind === "ASSET" && form.category === "Gas Detection";
   const errors: Record<string, string> = tried ? { ...localErrors(form), ...server } : server;
   const attention = Object.keys(errors).length;
 
@@ -130,10 +150,11 @@ export function AssetAddPage() {
     setBusy(true);
     try {
       const { assetCode, ...draft } = form;
-      const res = await fleetApi.createAsset({ ...draft, ...(assetCode.trim() ? { assetCode: assetCode.trim() } : {}) });
+      const sensors = gas ? GAS_SENSORS : [];
+      const res = await fleetApi.createAsset({ ...draft, sensors, ...(assetCode.trim() ? { assetCode: assetCode.trim() } : {}) });
       toastSuccess(`${res.data.asset.assetCode} saved`);
       if (another) {
-        setForm(empty());
+        setForm({ ...empty(), home: params.get("home") ?? "" });
         setTried(false);
         return;
       }
@@ -156,8 +177,6 @@ export function AssetAddPage() {
       <PageLoader label="Loading form" />
     );
   }
-
-  const gas = form.kind === "ASSET" && form.category === "DETECTION";
 
   return (
     <div className="space-y-4 bg-shell p-5">
@@ -183,7 +202,8 @@ export function AssetAddPage() {
           <label className="flex flex-col gap-2">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">Category</span>
             <select className={control} value={form.category} onChange={(event) => set("category", event.target.value)}>
-              {["DETECTION", "AIR SUPPLY", "RESPIRATORY", "FIRE SUPPRESSION", "CAL GAS", "PPE"].map((item) => <option key={item}>{item}</option>)}
+              <option value="">Not set</option>
+              {ASSET_CATEGORIES.map((item) => <option key={item}>{item}</option>)}
             </select>
           </label>
           <label className="flex flex-col gap-2">
@@ -192,6 +212,7 @@ export function AssetAddPage() {
               <option value="ASSET">Asset</option>
               <option value="RENTAL">Rental</option>
               <option value="CONSUMABLE">Consumable</option>
+              <option value="EXTINGUISHER">Extinguisher</option>
             </select>
           </label>
           {form.kind !== "CONSUMABLE" ? (
@@ -225,7 +246,7 @@ export function AssetAddPage() {
           <label className="flex flex-col gap-2">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">Status</span>
             <select className={control} value={form.status} onChange={(event) => set("status", event.target.value)}>
-              {["READY", "NEEDS REVIEW", "OUT OF SERVICE"].map((item) => <option key={item}>{item}</option>)}
+              {["READY", "OUT OF SERVICE"].map((item) => <option key={item}>{item}</option>)}
             </select>
           </label>
         </div>
@@ -240,7 +261,7 @@ export function AssetAddPage() {
             </label>
             <label className="flex flex-col gap-2">
               <span className="font-sans text-[12px] uppercase text-[#71717B]">Calibration interval</span>
-              <input className={control} value={form.calibrationInterval} onChange={(event) => set("calibrationInterval", event.target.value)} />
+              <input className={control} value={form.calibrationInterval} placeholder="e.g. 180 DAYS" onChange={(event) => set("calibrationInterval", event.target.value)} />
             </label>
             <label className="flex flex-col gap-2">
               <span className="font-sans text-[12px] uppercase text-[#71717B]">Next calibration due</span>

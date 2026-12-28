@@ -10,12 +10,18 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  IsBoolean,
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
   MaxLength,
+  Min,
+  MinLength,
 } from 'class-validator';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
+import { ManagerGuard } from '../../auth/guards/admin.guard';
+import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
 import { TrucksService } from './trucks.service';
 
 class AssignTruckDto {
@@ -104,9 +110,65 @@ class SaveLocationDto {
   notes?: string;
 }
 
+class AddDocumentDto {
+  @IsString() @MinLength(1) @MaxLength(160) name!: string;
+  @IsString() @MaxLength(2000) url!: string;
+}
+
+class AddInventoryDto {
+  @IsString() @MinLength(1) @MaxLength(120) item!: string;
+  @Type(() => Number) @IsInt() @Min(0) qty!: number;
+  // Left out = no minimum (par level) set.
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) minimum?: number | null;
+  @IsOptional() @IsString() @MaxLength(80) sku?: string;
+  @IsOptional() @IsString() @MaxLength(40) unit?: string;
+  @IsOptional() @IsString() @MaxLength(120) preferredVendor?: string;
+}
+
+class UpdateInventoryDto {
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) qty?: number;
+  // null clears the minimum.
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) minimum?: number | null;
+  @IsOptional() @IsString() @MaxLength(80) sku?: string;
+  @IsOptional() @IsString() @MaxLength(40) unit?: string;
+  @IsOptional() @IsString() @MaxLength(120) preferredVendor?: string;
+  @IsOptional() @IsBoolean() tracked?: boolean;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) purchaseQty?: number;
+}
+
+class MoveInventoryDto {
+  @IsString() @MinLength(1) @MaxLength(80) to!: string;
+  @Type(() => Number) @IsInt() @Min(1) qty!: number;
+}
+
+class InventoryDocumentDto {
+  @IsOptional() @IsString() @MaxLength(40) type?: string;
+  @IsString() @MinLength(1) @MaxLength(160) name!: string;
+  @IsOptional() @IsString() @MaxLength(2000) url?: string;
+}
+
+class IssueInventoryDto {
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) qty?: number;
+}
+
+class MoveTruckAssetDto {
+  @IsString() @MinLength(1) @MaxLength(80) assetCode!: string;
+  @IsString() @MinLength(1) @MaxLength(80) to!: string;
+  @IsOptional() @IsString() @MaxLength(200) why?: string;
+}
+
+class MarkMissingDto {
+  @IsString() @MinLength(1) @MaxLength(80) assetCode!: string;
+  @IsOptional() @IsString() @MaxLength(200) assetLabel?: string;
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(0) value?: number;
+  @IsOptional() @IsString() @MaxLength(80) holder?: string;
+}
+
 @ApiTags('fleet-trucks')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
+// Reads stay open to any signed-in user. Writes (drivers, locations, stock, moves, missing): admins and supervisors.
+// Who else may do them is a client question.
 @Controller('fleet/trucks')
 export class TrucksController {
   constructor(private readonly service: TrucksService) {}
@@ -123,6 +185,7 @@ export class TrucksController {
   }
 
   @Post('locations')
+  @UseGuards(ManagerGuard)
   createLocation(@Body() dto: SaveLocationDto) {
     return this.service.saveLocation(dto);
   }
@@ -133,96 +196,95 @@ export class TrucksController {
   }
 
   @Patch('locations/:id')
+  @UseGuards(ManagerGuard)
   updateLocation(@Param('id') id: string, @Body() dto: SaveLocationDto) {
     return this.service.saveLocation(dto, id);
   }
 
   @Post('assign')
-  @ApiOperation({ summary: 'Assign a truck name to an employee' })
-  assign(@Body() dto: AssignTruckDto) {
-    return this.service.assign(dto.employeeId, dto.truckName);
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: "Make an employee the truck's driver" })
+  async assign(@Body() dto: AssignTruckDto, @CurrentUser() user: AuthUser) {
+    return this.service.assign(dto.employeeId, dto.truckName, await this.service.actorName(user));
   }
 
   @Post('unassign')
-  unassign(@Body() dto: UnassignTruckDto) {
-    return this.service.unassign(dto.truckName);
+  @UseGuards(ManagerGuard)
+  async unassign(@Body() dto: UnassignTruckDto, @CurrentUser() user: AuthUser) {
+    return this.service.unassign(dto.truckName, await this.service.actorName(user));
   }
 
   @Post(':id/documents')
-  addDocument(
-    @Param('id') id: string,
-    @Body() body: { name?: string; url?: string },
-  ) {
-    return this.service.addDocument(id, body.name ?? 'DOCUMENT', body.url ?? '');
+  @UseGuards(ManagerGuard)
+  addDocument(@Param('id') id: string, @Body() body: AddDocumentDto) {
+    return this.service.addDocument(id, body.name, body.url);
   }
 
   @Post(':id/inventory')
-  addInventory(
-    @Param('id') id: string,
-    @Body() body: { item?: string; qty?: number; minimum?: number; sku?: string; unit?: string; preferredVendor?: string },
-  ) {
-    return this.service.addInventory(id, body.item ?? '', Number(body.qty ?? 0), Number(body.minimum ?? 0), body);
+  @UseGuards(ManagerGuard)
+  async addInventory(@Param('id') id: string, @Body() body: AddInventoryDto, @CurrentUser() user: AuthUser) {
+    return this.service.addInventory(id, body.item, body.qty, body.minimum ?? null, await this.service.actorName(user), body);
   }
 
   @Patch(':id/inventory/:itemId')
-  updateInventory(
+  @UseGuards(ManagerGuard)
+  async updateInventory(
     @Param('id') id: string,
     @Param('itemId') itemId: string,
-    @Body() body: {
-      qty?: number;
-      minimum?: number;
-      sku?: string;
-      unit?: string;
-      preferredVendor?: string;
-      tracked?: boolean;
-      purchaseQty?: number;
-    },
+    @Body() body: UpdateInventoryDto,
+    @CurrentUser() user: AuthUser,
   ) {
-    return this.service.updateInventory(id, itemId, body);
+    return this.service.updateInventory(id, itemId, body, await this.service.actorName(user));
   }
 
   @Post(':id/inventory/:itemId/move')
-  moveInventory(
+  @UseGuards(ManagerGuard)
+  async moveInventory(
     @Param('id') id: string,
     @Param('itemId') itemId: string,
-    @Body() body: { to?: string; qty?: number },
+    @Body() body: MoveInventoryDto,
+    @CurrentUser() user: AuthUser,
   ) {
-    return this.service.moveInventory(id, itemId, body.to ?? '', Number(body.qty ?? 1));
+    return this.service.moveInventory(id, itemId, body.to, body.qty, await this.service.actorName(user));
   }
 
   @Post(':id/inventory/:itemId/documents')
+  @UseGuards(ManagerGuard)
   addInventoryDocument(
     @Param('id') id: string,
     @Param('itemId') itemId: string,
-    @Body() body: { type?: string; name?: string; url?: string },
+    @Body() body: InventoryDocumentDto,
   ) {
-    return this.service.addInventoryDocument(id, itemId, { type: body.type, name: body.name ?? 'DOCUMENT', url: body.url });
+    return this.service.addInventoryDocument(id, itemId, { type: body.type, name: body.name, url: body.url });
   }
 
   @Post(':id/inventory/:itemId/issue')
-  issueInventory(@Param('id') id: string, @Param('itemId') itemId: string, @Body() body: { qty?: number }) {
-    return this.service.issueInventory(id, itemId, Number(body.qty ?? 1));
+  @UseGuards(ManagerGuard)
+  async issueInventory(
+    @Param('id') id: string,
+    @Param('itemId') itemId: string,
+    @Body() body: IssueInventoryDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.issueInventory(id, itemId, body.qty ?? 1, await this.service.actorName(user));
   }
 
   @Post(':id/move')
-  move(
-    @Param('id') id: string,
-    @Body() body: { assetCode?: string; to?: string; why?: string; who?: string },
-  ) {
-    return this.service.moveAsset(id, body.assetCode ?? '', body.to ?? '', body.why ?? '', body.who ?? 'DISPATCH');
+  @UseGuards(ManagerGuard)
+  async move(@Param('id') id: string, @Body() body: MoveTruckAssetDto, @CurrentUser() user: AuthUser) {
+    return this.service.moveAsset(id, body.assetCode, body.to, body.why ?? '', await this.service.actorName(user));
   }
 
   @Post(':id/missing')
-  missing(
-    @Param('id') id: string,
-    @Body() body: { assetCode?: string; assetLabel?: string; value?: number; holder?: string },
-  ) {
+  @UseGuards(ManagerGuard)
+  async missing(@Param('id') id: string, @Body() body: MarkMissingDto, @CurrentUser() user: AuthUser) {
     return this.service.markMissing(
       id,
-      body.assetCode ?? '',
+      body.assetCode,
       body.assetLabel ?? '',
-      Number(body.value ?? 0),
+      body.value ?? null,
       body.holder ?? null,
+      await this.service.actorName(user),
     );
   }
 

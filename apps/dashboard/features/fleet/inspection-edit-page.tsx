@@ -17,6 +17,7 @@ import { fleetBadgeTone } from "./fleet-ui";
 
 export function InspectionEditPage() {
   const { user } = useSession();
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const params = useParams<{ id: string }>();
   const id = params?.id ?? "";
   const router = useRouter();
@@ -77,8 +78,8 @@ export function InspectionEditPage() {
         details: details.trim(),
         findingsSummary: findingsSummary.trim() || undefined,
         result: overrideResult || undefined,
-        checklistItems,
-        editedBy: sessionDisplayName(user),
+        // Only a recorded checklist is sent; the editor's name comes from the sign-in on the server.
+        checklistItems: checklistItems.length ? checklistItems : undefined,
       });
       toastSuccess(res.data.message);
       setSaveMessage(res.data.message || `${data.code} updated. The original submission stays on the record.`);
@@ -109,7 +110,8 @@ export function InspectionEditPage() {
     );
   }
 
-  const canSave = Boolean(reason.trim() && details.trim());
+  const canSave = canManage && Boolean(reason.trim() && details.trim());
+  const hasChecklist = (data.checklistItems ?? []).length > 0;
 
   return (
     <div className="space-y-5 bg-[#09090B] p-5">
@@ -117,6 +119,7 @@ export function InspectionEditPage() {
         You are editing a submitted inspection. A reason is required. Every
         change will be logged against your name, with the time and original
         value.
+        {!canManage ? " Only admins and supervisors can save edits." : ""}
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-5">
@@ -146,6 +149,19 @@ export function InspectionEditPage() {
 
           <DashboardPanel className="p-4 sm:p-5">
             <DashboardPanelTitle icon="clipboard" title="Checklist Results" />
+            {!hasChecklist ? (
+              <div className="mt-4 space-y-2">
+                <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                  No checklist on file. The result stays as recorded unless you pick a new one below.
+                </p>
+                {(data.recordedAnswers ?? []).map((row) => (
+                  <div key={row.label} className="flex items-start justify-between gap-3 border-b-[0.5px] border-[#18181B] py-2 font-sans text-[12px] uppercase last:border-b-0">
+                    <span className="text-[#71717B]">{row.label}</span>
+                    <span className="text-right text-[#C8C8C8]">{row.value}</span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
             <ul className="mt-4 list-none space-y-4">
               {(data.checklistItems ?? []).map((item) => {
                 const edit = edits[item.label] ?? {
@@ -252,15 +268,19 @@ export function InspectionEditPage() {
               <DashboardBadge pill variant={fleetBadgeTone(data.resultTone)}>
                 {data.resultLabel}
               </DashboardBadge>
+              {data.clientResult ? (
+                <span className="font-sans text-[12px] uppercase text-[#71717B]">Client: {data.clientResult}</span>
+              ) : null}
               <select
                 value={overrideResult}
                 onChange={(e) => setOverrideResult(e.target.value)}
                 className="h-10 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7]"
               >
-                <option value="">Computed from checklist</option>
+                <option value="">{hasChecklist ? "From checklist changes, else keep original" : "Keep original result"}</option>
                 <option value="PASS">PASS</option>
                 <option value="FAILED">FAILED</option>
                 <option value="PASS_WITH_FINDINGS">PASS WITH FINDINGS</option>
+                <option value="NOT_DONE">NOT DONE</option>
               </select>
             </div>
             <p className="mt-2 font-sans text-[12px] uppercase text-[#6B6B6D]">
@@ -331,7 +351,7 @@ export function InspectionEditPage() {
               {data.code} · V{(data.version ?? 1) + 1}
             </p>
             <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
-              Edited by R. Crawford
+              Edited by {sessionDisplayName(user)}
               {reason ? ` · ${reason}` : ""}
             </p>
           </DashboardPanel>

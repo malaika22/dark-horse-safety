@@ -232,32 +232,11 @@ async function linkEmployees(prisma) {
   return { employeeEmails: email, employeeSupervisors: supervisor, employeeTrucks: trucks };
 }
 
-// Each truck's consumables from its latest truck inventory form: a "do you have X?" yes is 1 on hand, no is 0, minimum 1.
-// Only trucks without a saved profile get one, so counts edited in the app are kept.
+// Each truck's consumables from its latest truck inventory form (rules in v8-steps/fleet-yard.cjs, shared with the v8
+// step): yes / no and the form's own count, no invented minimum. Profiles edited in the app are kept.
 async function linkFleet(prisma) {
-  const trucks = await prisma.$executeRawUnsafe(`
-    WITH latest AS (
-      SELECT DISTINCT ON (payload->>'truck_asset_number') payload->>'truck_asset_number' truck,
-             payload->>'submission_number' sub, (payload->>'submission_date')::timestamp counted
-      FROM "HandoffRecord"
-      WHERE dataset = 'supp_truck_consumables' AND COALESCE(payload->>'truck_asset_number', '') <> ''
-      ORDER BY payload->>'truck_asset_number', payload->>'submission_date' DESC, payload->>'submission_number' DESC),
-    answers AS (
-      SELECT DISTINCT ON (l.truck, k) l.truck, l.counted,
-             regexp_replace(regexp_replace(k, '^DO YOU HAVE (AN? )?', ''), '\\?$', '') item, v
-      FROM latest l
-      JOIN "HandoffRecord" h ON h.dataset = 'supp_truck_consumables' AND h.payload->>'submission_number' = l.sub,
-           jsonb_each_text(h.payload->'fields') f(k, v)
-      WHERE k LIKE 'DO YOU HAVE %' AND k NOT LIKE '%BELONG TO DARK HORSE%' AND v IN ('YES', 'NO')
-      ORDER BY l.truck, k, v DESC)
-    INSERT INTO "FleetTruckProfile" (id, name, documents, inventory, audit, movements, "updatedAt")
-    SELECT gen_random_uuid()::text, truck, '[]'::jsonb,
-           jsonb_agg(jsonb_build_object('id', gen_random_uuid()::text, 'item', item, 'qty', CASE WHEN v = 'YES' THEN 1 ELSE 0 END,
-                                        'minimum', 1, 'tracked', true, 'documents', '[]'::jsonb) ORDER BY item),
-           '[]'::jsonb, '[]'::jsonb, counted
-    FROM answers GROUP BY truck, counted
-    ON CONFLICT (name) DO NOTHING`);
-  return { truckInventories: trucks };
+  const { truckInventoriesCreated, truckInventoriesRefreshed } = await require('./v8-steps/fleet-yard.cjs').run(prisma);
+  return { truckInventories: truckInventoriesCreated + truckInventoriesRefreshed };
 }
 
 /**
