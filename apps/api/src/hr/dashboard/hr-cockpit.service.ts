@@ -17,6 +17,9 @@ import { payRatesByCode } from '../employees/restricted.service';
 import { currentCycle } from '../pay-cycle/cycle-calendar';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
 
+const shortDay = (date: Date) =>
+  date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).toUpperCase();
+
 const num = (v: unknown) => (v == null ? 0 : Number(v));
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
 const DAY = 86_400_000;
@@ -266,7 +269,10 @@ export class HrCockpitService {
         gross: admin
           ? {
               total: regV + otV + ptoV, hours: regH + otH, techs: techCount,
-              cycleCode: cycle?.code ?? null, source: checks.length ? 'PAY_CHECKS' : 'TIME_ENTRIES',
+              cycleCode: cycle?.code ?? null,
+              // The client codes a cycle by the year it ends (2027-01 runs DEC 27 - JAN 9), so screens show its dates.
+              cycleDates: cycle ? `${shortDay(cycle.startDate)} - ${shortDay(cycle.endDate)}` : null,
+              source: checks.length ? 'PAY_CHECKS' : 'TIME_ENTRIES',
               regular: { hours: regH, value: regV }, overtime: { hours: otH, value: otV }, pto: { hours: ptoH, value: ptoV },
             }
           : null,

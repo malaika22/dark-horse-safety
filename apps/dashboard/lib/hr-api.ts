@@ -763,7 +763,7 @@ export type HrCockpit = {
   gross: null | {
     total: number; hours: number; techs: number;
     /** Cycle shown; source PAY_CHECKS = the cycle had no timesheet rows, totals are its pay checks. */
-    cycleCode: string | null; source: "TIME_ENTRIES" | "PAY_CHECKS";
+    cycleCode: string | null; cycleDates?: string | null; source: "TIME_ENTRIES" | "PAY_CHECKS";
     regular: { hours: number; value: number }; overtime: { hours: number; value: number }; pto: { hours: number; value: number };
   };
   timeEntry: { pct: number; approved: number; total: number; pending: number; gps: number; blocked: number };

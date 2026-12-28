@@ -8,7 +8,7 @@ import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { actorLabel } from '../../safety/records/safety-input';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
 import { fleetDetail, inventoryStatus, loadFleetPlaces, locationData, slug } from './trucks.snapshot';
-import { linkedRecordPhotos, type LinkedPhoto } from '../../common/r2-media';
+import { linkedRecordPhotos, linkedRecordPhotosFor, type LinkedPhoto } from '../../common/r2-media';
 import { clientMovements } from '../common/client-movements';
 
 const fileId = (url: string) => Number(/(\d+)\.\w+$/.exec(url)?.[1] ?? 0);
@@ -46,6 +46,7 @@ export class TrucksService {
       SELECT DISTINCT upper(payload->>'asset_number') AS truck FROM "HandoffRecord"
       WHERE dataset = 'supp_register_truck_summary' AND upper(trim(payload->>'Open Repair Request?')) = 'YES'`;
     const inShop = trucks.filter((card) => card.repairs > 0 || registerOpen.some((r) => r.truck === card.name.toUpperCase())).length;
+    const photos = await linkedRecordPhotosFor(this.prisma, 'dhs_fleet_seed', trucks.map((card) => card.name.toUpperCase()));
     return {
       data: {
         cells: [
@@ -75,7 +76,7 @@ export class TrucksService {
             filterKey: 'CALIB',
           },
         ],
-        cards: snap.cards,
+        cards: snap.cards.map((card) => ({ ...card, photoUrl: card.kind === 'TRUCK' ? truckPhoto(photos.get(card.name.toUpperCase()) ?? []) : null })),
         employees: snap.employees.map((employee) => ({
           id: employee.id,
           name:

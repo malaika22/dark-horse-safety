@@ -1459,6 +1459,8 @@ export type FleetPlaceCard = {
   lastAudit: string | null;
   status: string;
   statusLabel: string;
+  /** Latest front picture from the client's truck inspections. */
+  photoUrl?: string | null;
 };
 
 export type UnaccountedAsset = {

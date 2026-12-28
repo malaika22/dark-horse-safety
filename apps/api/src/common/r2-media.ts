@@ -132,6 +132,21 @@ export async function recordPhotosMap(prisma: PrismaService, targetTable: string
   return new Map(rows.map((row) => [row.recordKey.slice(prefix.length), photosFromPayload(row.payload)]));
 }
 
+/** Photos of several records of one seed table, keyed by record id. */
+export async function linkedRecordPhotosFor(
+  prisma: PrismaService,
+  targetTable: string,
+  targetIds: string[],
+): Promise<Map<string, LinkedPhoto[]>> {
+  const rows = targetIds.length
+    ? await prisma.handoffRecord.findMany({
+        where: { dataset: 'media_record', recordKey: { in: targetIds.map((id) => `${targetTable}|${id}`) } },
+        select: { recordKey: true, payload: true },
+      })
+    : [];
+  return new Map(rows.map((row) => [row.recordKey.slice(targetTable.length + 1), photosFromPayload(row.payload)]));
+}
+
 /** Photos tied to a non-work-order record (fleet asset, incident, audit, ...). Key: `<target_table>|<target_id>`. */
 export async function linkedRecordPhotos(
   prisma: PrismaService,
