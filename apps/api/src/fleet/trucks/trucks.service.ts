@@ -8,6 +8,22 @@ import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { actorLabel } from '../../safety/records/safety-input';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
 import { fleetDetail, inventoryStatus, loadFleetPlaces, locationData, slug } from './trucks.snapshot';
+import { linkedRecordPhotos, type LinkedPhoto } from '../../common/r2-media';
+import { clientMovements } from '../common/client-movements';
+
+const fileId = (url: string) => Number(/(\d+)\.\w+$/.exec(url)?.[1] ?? 0);
+
+/** The truck's latest front picture from the client's truck inspections (full front, else a front side). */
+export function truckPhoto(photos: LinkedPhoto[]) {
+  const sides = ['FULL FRONT', 'DRIVER SIDE FRONT', 'PASSENGER SIDE FRONT'];
+  for (const side of sides) {
+    const latest = photos
+      .filter((photo) => (photo.columnName ?? '').toUpperCase().replace(/\.\d+$/, '') === side)
+      .sort((a, b) => fileId(b.url) - fileId(a.url))[0];
+    if (latest) return latest.url;
+  }
+  return null;
+}
 
 @Injectable()
 export class TrucksService {
@@ -108,15 +124,21 @@ export class TrucksService {
   async detail(id: string) {
     const base = await fleetDetail(this.prisma, id);
     const profile = await this.readProfile(base.data.card.name);
-    const register = await this.registerSummary(base.data.card.name);
+    const [register, photos, seen] = await Promise.all([
+      this.registerSummary(base.data.card.name),
+      linkedRecordPhotos(this.prisma, 'dhs_fleet_seed', base.data.card.name.toUpperCase()),
+      clientMovements(this.prisma, { truck: base.data.card.name }),
+    ]);
     return {
       data: {
         ...base.data,
         register,
+        photoUrl: truckPhoto(photos),
         documents: profile.documents,
         inventory: profile.inventory,
         audit: profile.audit,
-        movements: profile.movements,
+        // Moves made in the app first, then the moves seen in the client's records.
+        movements: [...profile.movements, ...seen],
       },
     };
   }

@@ -1354,6 +1354,7 @@ export type FleetTruckDetail = {
   total: number;
   technician: string | null;
   baseLocation: string | null;
+  photoUrl?: string | null;
   lastInspection: string | null;
   openIssues: string;
   fleetNo: string | null;
