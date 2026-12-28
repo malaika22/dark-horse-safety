@@ -428,6 +428,8 @@ export function AddEmployeePage() {
   const { user } = useSession();
   // Restricted fields (personal phone, address, birth date, pay rate, card) are admin-only; the API enforces it too.
   const isAdmin = user?.role?.toUpperCase() === "ADMIN";
+  // Adding employees is admins and supervisors only (the API refuses others).
+  const canManage = isAdmin || user?.role?.toUpperCase() === "SUPERVISOR";
   const adminOnly = (placeholder: string) => (isAdmin ? placeholder : "Admin only");
 
   React.useEffect(() => {
@@ -1075,7 +1077,8 @@ export function AddEmployeePage() {
         ) : (
           <DashboardToolbarButton
             variant="primary"
-            disabled={busy}
+            disabled={busy || !canManage}
+            title={canManage ? undefined : "Only admins and supervisors can add employees"}
             onClick={() => void create()}
           >
             Create Employee

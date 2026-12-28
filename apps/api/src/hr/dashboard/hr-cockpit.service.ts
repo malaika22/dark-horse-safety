@@ -23,7 +23,7 @@ const DAY = 86_400_000;
 
 function lockLabel(lockAt: Date | null, now: Date, closed: boolean) {
   if (closed) return 'CLOSED';
-  if (!lockAt) return '—';
+  if (!lockAt) return 'NOT SET';
   const ms = lockAt.getTime() - now.getTime();
   if (ms <= 0) return 'LOCKED';
   const h = Math.floor(ms / 3_600_000);
@@ -62,7 +62,7 @@ export class HrCockpitService {
     const [
       technicians, needReview, leaving,
       entries, pendingEdits, editsClarify, timeOffPending, timeOffCoverage, gpsPending, gpsExplained, onboarding,
-      ptoApproved, certs, assignmentsDue, sseOpen, deductions, ticketAgg,
+      ptoApproved, certs, certsWithExpiry, assignmentsDue, sseOpen, sseForms, deductions, ticketAgg,
       employees, oncall,
     ] = await Promise.all([
       this.prisma.employee.count({ where: { status: { not: EmployeeStatus.OFFLINE }, NOT: NOT_STAFF } }),
@@ -100,8 +100,11 @@ export class HrCockpitService {
         take: 2,
         select: { label: true, expiryAt: true, employee: { select: { firstName: true, lastName: true } } },
       }),
+      this.prisma.trainingCertificate.count({ where: { expiryAt: { not: null } } }),
       this.prisma.trainingAssignment.count({ where: { status: { not: 'COMPLETE' }, dueDate: { not: null } } }),
       this.prisma.ssePairing.count({ where: { evalStatus: 'DUE' } }),
+      // The client's SSE / mentor rating forms (no open status of their own).
+      this.prisma.handoffRecord.count({ where: { dataset: 'supp_sse_mentor_ratings' } }),
       this.prisma.bonusDeduction.findMany({ where: { createdAt: { gte: qStart } }, select: { amount: true, reason: true } }),
       this.prisma.salesTicket.aggregate({
         _sum: { submittedHours: true },
@@ -255,7 +258,8 @@ export class HrCockpitService {
         },
         kpis: {
           technicians, blockedAtGate: needReview, leaving,
-          docsPct: pct(docsSub, docsReq), docsSubmitted: docsSub, docsRequired: docsReq,
+          // Nothing required: no percentage (not a green 0%).
+          docsPct: docsReq > 0 ? pct(docsSub, docsReq) : null, docsSubmitted: docsSub, docsRequired: docsReq,
           docsUnit: entryGroups.length ? 'time entry docs submitted' : 'work orders with forms filed',
           decisions, queues, blocking: pending + blocked,
         },
@@ -275,7 +279,7 @@ export class HrCockpitService {
         },
         bonus: {
           // No worked hours: there is nothing to divide by, so no billing percentage (not 0%).
-          quarter, billingPct: workedH > 0 ? pct(billedH, workedH) : null, docPct: pct(docsSub, docsReq),
+          quarter, billingPct: workedH > 0 ? pct(billedH, workedH) : null, docPct: docsReq > 0 ? pct(docsSub, docsReq) : null,
           deductionCount: deductions.length, deductionTotal: admin ? deductions.reduce((a, d) => a + num(d.amount), 0) : null,
           bbsCards: bbsQuarter?.n ?? 0, bbsLatest: bbsQuarter?.latest ?? null,
         },
@@ -285,8 +289,10 @@ export class HrCockpitService {
             who: short(c.employee.firstName, c.employee.lastName),
             days: Math.max(0, Math.ceil((c.expiryAt!.getTime() - today.getTime()) / DAY)),
           })),
+          withExpiry: certsWithExpiry,
           assignmentsDue,
           sseOpen,
+          sseForms,
         },
         crew,
         onCall: { weekends, unassigned: unassigned.map((u) => u.label), weekendsLeft },

@@ -92,7 +92,7 @@ export function DashboardPagination({
       )}
     >
       <p className="font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
-        Showing {start}–{end} of {total}
+        Showing {start.toLocaleString("en-US")}–{end.toLocaleString("en-US")} of {total.toLocaleString("en-US")}
       </p>
       <div className="flex w-full flex-wrap items-center justify-between gap-3 sm:w-auto sm:justify-end">
         {onPageSizeChange ? (

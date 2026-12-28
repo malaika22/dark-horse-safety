@@ -85,13 +85,13 @@ export class PayCycleController {
   }
 
   @Post(':id/close')
-  @ApiOperation({ summary: 'Close an open pay cycle' })
+  @ApiOperation({ summary: 'Lock a pay cycle and its time entries' })
   close(@Param('id') id: string) {
     return this.service.closeCycle(id);
   }
 
   @Post(':id/reopen')
-  @ApiOperation({ summary: 'Reopen a closed pay cycle' })
+  @ApiOperation({ summary: 'Unlock a locked pay cycle' })
   reopen(@Param('id') id: string) {
     return this.service.reopenCycle(id);
   }

@@ -1238,6 +1238,8 @@ model PayCycle {
   totalAmount       Decimal?       @db.Decimal(14, 2)
   closedAt          DateTime?
   payrollApprovedAt DateTime?
+  /// "F. LAST" of the admin who approved the payroll total.
+  payrollApprovedBy String?
   payrollReportAt   DateTime?
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
@@ -1691,6 +1693,9 @@ model TrainingRecord {
   mentor          Employee?            @relation("TrainingMentor", fields: [mentorId], references: [id], onDelete: SetNull)
   mentorName      String?
   score           String?
+  /// score as a number for sorting ("98/130" -> 0.754, "85" or "85%" -> 0.85; PASS/FAIL -> null).
+  /// A STORED generated column (migration 20261229050000_hr2_training): read it, never write it.
+  scoreValue      Float?
   cost            String?
   issuingBody     String?
   instructor      String?

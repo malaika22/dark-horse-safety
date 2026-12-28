@@ -4,7 +4,6 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
-  PayCycleStatus,
   Prisma,
   TimeEntryCategory,
   TimeEntryStatus,
@@ -21,9 +20,13 @@ import { MASKED, actorName, auditPay, cycleChecks } from './cycle-checks';
 import { NOT_STAFF } from '../employees/staff';
 import { payRatesByCode } from '../employees/restricted.service';
 import {
+  canLock,
   currentCycle,
   cycleStatus,
+  cycleStatusLabel,
   ensureCycles,
+  isLocked,
+  lockCycleRow,
 } from '../pay-cycle/cycle-calendar';
 
 function dec(n: Prisma.Decimal | number | null | undefined, fallback = 0) {
@@ -115,9 +118,6 @@ function dayLabel(d: Date, year = true) {
     .toUpperCase();
 }
 
-const isLocked = (c: { status: PayCycleStatus; closedAt: Date | null }) =>
-  c.status === PayCycleStatus.CLOSED || Boolean(c.closedAt);
-
 type ExceptionTone = 'warn' | 'danger' | 'info';
 
 type ExceptionKind = 'clock-out' | 'edit' | 'gps' | 'docs' | 'form' | 'locked';
@@ -207,7 +207,7 @@ export class PayrollReviewService {
         id: c.id,
         code: c.code,
         dateRange: `${dayLabel(c.startDate)} – ${dayLabel(c.endDate)}`,
-        status: cycleStatus(c, today),
+        status: cycleStatusLabel(cycleStatus(c, today)),
         locked: isLocked(c),
       })),
     };
@@ -458,10 +458,17 @@ export class PayrollReviewService {
         .filter((e) => e.code.startsWith('PAY-') && e.displayName)
         .map((e) => [e.displayName!.trim(), e.id]),
     );
+    // Per person: someone paid with no RT / OT timesheet hours in the cycle shows the hours on their check (as their
+    // Pay checks tab does). Taken before the loop so a second check of the same person is added too.
+    const noTimesheet = new Set(
+      [...byEmp.values()]
+        .filter((r) => r.rtHours + r.otHours === 0)
+        .map((r) => r.employeeId),
+    );
     for (const c of await cycleChecks(this.prisma, cycle.code)) {
       const row = byEmp.get(idByName.get(c.employeeName.trim()) ?? '');
       if (!row) continue;
-      if (!entries.length) {
+      if (noTimesheet.has(row.employeeId)) {
         row.hoursFromChecks = true;
         row.rtHours += c.regularHours;
         row.otHours += c.overtimeHours;
@@ -619,6 +626,7 @@ export class PayrollReviewService {
       vacationHours: row.vacationHours,
       otherHours: row.otherHours,
       totalHours: row.totalHours,
+      hoursFromChecks: Boolean(row.hoursFromChecks),
       gross: reveal ? row.gross : null,
       grossLabel: payLabel(row.gross, reveal),
       exceptions: row.exceptions,
@@ -659,6 +667,11 @@ export class PayrollReviewService {
     const label = (n: number) => payLabel(anyPay ? money(n) : null, reveal);
     const totalHours = Math.round((rt + ot + leave) * 10) / 10;
     const hasChecks = rows.some((r) => r.pay);
+    const fromChecks = rows.filter((r) => r.hoursFromChecks).length;
+    const timesheet = rows.some(
+      (r) => !r.hoursFromChecks && r.rtHours + r.otHours > 0,
+    );
+    const state = cycleStatus(cycle);
 
     return {
       data: {
@@ -666,11 +679,12 @@ export class PayrollReviewService {
         cycleCode: cycle.code,
         cycleLabel: cycle.label,
         dateRange: `${dayLabel(cycle.startDate)} – ${dayLabel(cycle.endDate)}`,
-        cycleStatus: cycleStatus(cycle),
+        cycleStatus: cycleStatusLabel(state),
         locked: isLocked(cycle),
+        canLock: canLock(state),
         payrollApprovedAt: cycle.payrollApprovedAt?.toISOString() ?? null,
         payrollApprovedLabel: cycle.payrollApprovedAt
-          ? ctStamp(cycle.payrollApprovedAt)
+          ? `${ctStamp(cycle.payrollApprovedAt)}${cycle.payrollApprovedBy ? ` by ${cycle.payrollApprovedBy}` : ''}`
           : null,
         payrollExportedLabel: cycle.payrollReportAt
           ? ctStamp(cycle.payrollReportAt)
@@ -678,10 +692,10 @@ export class PayrollReviewService {
         payRevealed: reveal,
         banner: !rows.length
           ? `No time entries or pay checks for cycle ${cycle.code} yet.`
-          : rows.some((r) => r.hoursFromChecks)
+          : fromChecks && !timesheet
             ? `No timesheet rows for cycle ${cycle.code}: hours and gross are the pay checks from the client's payroll export (recent exports do not split RT / OT, so all hours show as RT).`
             : hasChecks
-              ? "Hours come from approved billable time entries (breaks, travel and standby are excluded from RT / OT). Gross is the pay checks from the client's payroll export."
+              ? `Hours come from approved billable time entries (breaks, travel and standby are excluded from RT / OT). Gross is the pay checks from the client's payroll export.${fromChecks ? ` ${fromChecks} ${fromChecks === 1 ? 'person' : 'people'} paid with no timesheet hours in this cycle show the hours on their pay check.` : ''}`
               : 'Hours come from approved billable time entries (breaks, travel and standby are excluded from RT / OT). Gross is hours × the pay rate on file; people with no rate show "—".',
         regularTimeTotal: hoursLabel(Math.round(rt * 10) / 10),
         regularTimeMeta: label(pay.rt),
@@ -778,11 +792,11 @@ export class PayrollReviewService {
     };
   }
 
-  async approve(cycleId?: string) {
+  async approve(cycleId: string | undefined, actor: AuthUser) {
     const cycle = await this.resolveCycle(cycleId);
     if (isLocked(cycle))
       throw new BadRequestException(
-        `Cycle ${cycle.code} is closed; its payroll can no longer be approved`,
+        `Cycle ${cycle.code} is locked; its payroll can no longer be approved`,
       );
     if (cycle.payrollApprovedAt)
       throw new BadRequestException(
@@ -798,13 +812,17 @@ export class PayrollReviewService {
 
     const updated = await this.prisma.payCycle.update({
       where: { id: cycle.id },
-      data: { payrollApprovedAt: new Date() },
+      data: {
+        payrollApprovedAt: new Date(),
+        payrollApprovedBy: await actorName(this.prisma, actor),
+      },
     });
 
     return {
       data: {
         id: updated.id,
         payrollApprovedAt: updated.payrollApprovedAt?.toISOString() ?? null,
+        payrollApprovedBy: updated.payrollApprovedBy,
         message: `Payroll total approved for ${cycle.code}`,
       },
     };
@@ -1272,25 +1290,7 @@ export class PayrollReviewService {
 
   async lockCycle(cycleId?: string) {
     const cycle = await this.resolveCycle(cycleId);
-    if (isLocked(cycle))
-      throw new BadRequestException(`Cycle ${cycle.code} is already closed`);
-    const updated = await this.prisma.payCycle.update({
-      where: { id: cycle.id },
-      data: {
-        status: PayCycleStatus.CLOSED,
-        closedAt: new Date(),
-        lockAt: new Date(),
-      },
-    });
-    await this.prisma.timeEntry.updateMany({
-      where: {
-        workDate: { gte: cycle.startDate, lte: cycle.endDate },
-        status: {
-          in: [TimeEntryStatus.APPROVED, TimeEntryStatus.PENDING],
-        },
-      },
-      data: { locked: true, status: TimeEntryStatus.LOCKED },
-    });
+    const updated = await lockCycleRow(this.prisma, cycle);
     return {
       data: {
         id: updated.id,
@@ -1630,8 +1630,13 @@ export class PayrollReviewService {
         cycleId: cycle.id,
         cycleCode: cycle.code,
         dateRange: `${dayLabel(cycle.startDate)} – ${dayLabel(cycle.endDate)}`,
-        cycleStatus: cycleStatus(cycle),
-        derived: /\(derived\)|\(generated\)/.test(cycle.label),
+        cycleStatus: cycleStatusLabel(cycleStatus(cycle)),
+        // "(derived)": dates worked out from the client's pay check dates; "(generated)": added by the app's biweekly calendar.
+        cycleSource: /\(generated\)/.test(cycle.label)
+          ? 'generated'
+          : /\(derived\)/.test(cycle.label)
+            ? 'derived'
+            : null,
         exportedLabel: cycle.payrollReportAt
           ? ctStamp(cycle.payrollReportAt)
           : null,
@@ -1729,6 +1734,7 @@ export class PayrollReviewService {
         cycleId: cycle.id,
         payCycle: cycle.code,
         employeeCount: `${exportable.length} TO EXPORT`,
+        exportableCount: exportable.length,
         totalHours: hoursLabel(Math.round(totalHours * 10) / 10),
         grossTotal: payLabel(known.length ? gross : null, reveal),
         fileFormat: 'CSV',

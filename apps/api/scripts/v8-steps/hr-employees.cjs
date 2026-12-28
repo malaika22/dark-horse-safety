@@ -12,7 +12,8 @@
  *    Pay history entries that hold amounts are copied as `pay_history_amounts`, then kept without the amounts.
  *    Without the key this part logs and changes nothing.
  *  - roles: earlier loads gave "Field Technician" to payroll people with no job title in the payroll file, and to the
- *    training file's listed staff (no title there). Those rows get an empty role (the screens show "—").
+ *    training file's listed staff (no title there), and the mobile app gave it to logins it made an employee row for
+ *    (EMP- code, linked login, no dashboard audit entry). Those rows get an empty role (the screens show "—").
  */
 const crypto = require('crypto');
 
@@ -147,6 +148,11 @@ async function roles(prisma, counts) {
   counts.inventedJobTitlesCleared = await prisma.$executeRaw`
     UPDATE "Employee" SET "jobTitle" = NULL, "updatedAt" = now()
     WHERE code LIKE 'TRN-%' AND "jobTitle" = 'Field Technician'`;
+  // Rows the mobile app made on a first sign-in (linked login, no dashboard audit entry) got the same default.
+  counts.mobileRolesCleared = await prisma.$executeRaw`
+    UPDATE "Employee" SET "roleTitle" = '', "updatedAt" = now()
+    WHERE code LIKE 'EMP-%' AND "roleTitle" = 'Field Technician' AND "userId" IS NOT NULL
+      AND ("auditHistory" IS NULL OR "auditHistory" = '[]'::jsonb)`;
 }
 
 async function run(prisma, env = process.env) {

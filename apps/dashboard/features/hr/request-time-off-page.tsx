@@ -177,7 +177,8 @@ export function RequestTimeOffPage() {
     let cancelled = false;
     void (async () => {
       try {
-        const res = await hrApi.listEmployees({ pageSize: 100 });
+        // Current staff, as the Employees page counts them (ACTIVE leaves out "no recent paycheck").
+        const res = await hrApi.listEmployees({ status: "ACTIVE", pageSize: 100 });
         if (!cancelled) setEmployees(res.data.items);
       } catch (err) {
         toastApiError(err);
@@ -313,9 +314,9 @@ export function RequestTimeOffPage() {
             : undefined,
         coveragePersonId: form.coveragePersonId || undefined,
         coveragePersonName: cover?.name,
-        allowOverride: form.allowOverride,
-        overrideRoles: form.overrideRoles,
-        requireOverrideReason: form.requireOverrideReason,
+        allowOverride: form.allowOverride && !preview?.balanceNote,
+        overrideRoles: preview?.balanceNote ? [] : form.overrideRoles,
+        requireOverrideReason: form.requireOverrideReason && !preview?.balanceNote,
         notifySupervisor: form.notifySupervisor,
       });
       toastSuccess("Time off requested");
@@ -473,13 +474,16 @@ export function RequestTimeOffPage() {
             </div>
           ) : null}
 
-          <BlueToggle
-            label="Allow Approved Override"
-            checked={form.allowOverride}
-            onChange={(v) => setForm((f) => ({ ...f, allowOverride: v }))}
-          />
+          {/* An override only matters when a balance is checked. */}
+          {preview?.balanceNote ? null : (
+            <BlueToggle
+              label="Allow Approved Override"
+              checked={form.allowOverride}
+              onChange={(v) => setForm((f) => ({ ...f, allowOverride: v }))}
+            />
+          )}
 
-          {form.allowOverride ? (
+          {form.allowOverride && !preview?.balanceNote ? (
             <div>
               <span className="mb-2 block font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
                 Override Permitted By

@@ -31,6 +31,7 @@ import {
   useSetHeaderActions,
   useSetHeaderBreadcrumb,
 } from "@/features/app-shell/header-actions-context";
+import { useSession } from "@/features/app-shell/session-context";
 import {
   AssignTrainingModal,
   CertificateRecordModal,
@@ -257,6 +258,8 @@ function WidgetRow({
 
 export function TrainingPage() {
   const router = useRouter();
+  const { user } = useSession();
+  const canWrite = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const [dash, setDash] = React.useState<HrTrainingDashboard>(EMPTY_DASH);
   // Tab, sort and page live in the URL, so refresh, Back and shared links keep them.
   const [url, setUrl] = useUrlParams(URL_DEFAULTS);
@@ -358,21 +361,26 @@ export function TrainingPage() {
       >
         {exporting ? "Exporting…" : "Export Compliance"}
       </DashboardToolbarButton>
-      <DashboardToolbarButton onClick={() => setBbsOpen(true)}>
-        BBS Retrain
-      </DashboardToolbarButton>
-      <DashboardToolbarButton onClick={() => setAssignOpen(true)}>
-        Assign
-      </DashboardToolbarButton>
-      <DashboardToolbarButton
-        variant="primary"
-        leftIcon={<BlocksIcon />}
-        onClick={openNew}
-      >
-        New Record
-      </DashboardToolbarButton>
+      {/* The API takes training writes from admins and supervisors only. */}
+      {canWrite ? (
+        <>
+          <DashboardToolbarButton onClick={() => setBbsOpen(true)}>
+            BBS Retrain
+          </DashboardToolbarButton>
+          <DashboardToolbarButton onClick={() => setAssignOpen(true)}>
+            Assign
+          </DashboardToolbarButton>
+          <DashboardToolbarButton
+            variant="primary"
+            leftIcon={<BlocksIcon />}
+            onClick={openNew}
+          >
+            New Record
+          </DashboardToolbarButton>
+        </>
+      ) : null}
     </div>,
-    [openNew, exportCompliance, exporting],
+    [openNew, exportCompliance, exporting, canWrite],
   );
 
   const columns = React.useMemo<DashboardDataTableColumn<HrTrainingRecord>[]>(
@@ -616,11 +624,13 @@ export function TrainingPage() {
             title="Certificate Documents"
             empty="No certificates on file"
             footer={
-              <div className="flex flex-wrap gap-2">
-                <DashboardToolbarButton onClick={() => setCertOpen(true)}>
-                  Add Certificate
-                </DashboardToolbarButton>
-              </div>
+              canWrite ? (
+                <div className="flex flex-wrap gap-2">
+                  <DashboardToolbarButton onClick={() => setCertOpen(true)}>
+                    Add Certificate
+                  </DashboardToolbarButton>
+                </div>
+              ) : undefined
             }
           >
             {widgets.certificates.map((row) => {

@@ -15,6 +15,7 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import {
   useSetHeaderActions,
   useSetHeaderBreadcrumb,
+  useSetHeaderPageTitle,
 } from "@/features/app-shell/header-actions-context";
 import { CrmDetailStateGate } from "@/features/crm/crm-states";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
@@ -332,6 +333,7 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
       : "Time Entries / Detail",
   );
 
+  useSetHeaderPageTitle(entry ? "Time Entry" : null);
   useSetHeaderActions(null, []);
 
   const onApprove = React.useCallback(() => {
@@ -656,6 +658,8 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                       </p>
                       <p className="mt-1.5 font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
                         {dash(entry.clockOut)}
+                        {/* a clock-out earlier than the clock-in is the next day */}
+                        {entry.clockIn && entry.clockOut && entry.clockOut < entry.clockIn ? " +1 day" : ""}
                         {entry.clockOutLat != null ? (
                           <>
                             {" · "}
@@ -766,6 +770,14 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
 
               <div className="space-y-4">
                 <Panel title="Billing Comparison">
+                  {entry.duplicateOfId ? (
+                    <p className="font-sans text-[13px] uppercase text-[#F59E0B]">
+                      Duplicate — not counted in payroll or billing.{" "}
+                      <Link href={`/hr/time-entries/${entry.duplicateOfId}`} className="underline">
+                        Open the original entry
+                      </Link>
+                    </p>
+                  ) : (
                   <div className="grid grid-cols-2 gap-4">
                     <div>
                       <p className="font-sans text-[12px] uppercase text-[#71717B]">
@@ -790,6 +802,7 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                       </p>
                     </div>
                   </div>
+                  )}
                   {entry.salesTicketId ? (
                     <DashboardToolbarButton
                       className="mt-4 w-full"

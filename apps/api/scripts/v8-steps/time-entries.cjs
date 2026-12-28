@@ -7,7 +7,8 @@
  *  - a WO field that holds no WO ("Na", "X", "OFFICE", ".", "'-") is not billable;
  *  - the client's qa_flags are kept on the row;
  *  - an xlsx row that repeats another entry (same tech, day and hours) is marked duplicateOfId, so it is not counted twice;
- *  - cycle label: the pay cycle the work date falls in (not "HANDOFF" or "YYYY-00").
+ *  - cycle label: the pay cycle the work date falls in (not "HANDOFF" or "YYYY-00");
+ *  - mobile clock-ins made before the yard-clock fix (#86) saved UTC clock times and the UTC day: moved to Texas time.
  * Rows an admin has corrected keep their hours and billable flag. Idempotent; deletes nothing. `run(prisma)` returns counts.
  */
 const fs = require('fs');
@@ -69,9 +70,44 @@ async function update(prisma, rows, columns) {
   return changed;
 }
 
+const YARD_TZ = 'America/Chicago';
+// Mobile entries made after this were written in yard time; the UTC test in mobileToYard guards the margin.
+const YARD_CLOCK_FIX = new Date('2026-12-29T00:00:00Z');
+const clock = (d, timeZone) => d.toLocaleTimeString('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+/** Mobile clock-in/out strings still on the UTC clock of their own history event, moved to the yard clock and day. */
+async function mobileToYard(prisma) {
+  const rows = await prisma.timeEntry.findMany({
+    where: { source: 'MOBILE', createdAt: { lt: YARD_CLOCK_FIX } },
+    select: { id: true, workDate: true, clockIn: true, clockOut: true, editHistory: true },
+  });
+  let changed = 0;
+  for (const t of rows) {
+    const history = Array.isArray(t.editHistory) ? t.editHistory : [];
+    const at = (what) => {
+      const d = new Date(history.find((h) => h && h.what === what)?.at ?? NaN);
+      return Number.isNaN(d.getTime()) ? null : d;
+    };
+    const data = {};
+    const inAt = at('Clocked in (mobile)');
+    const outAt = at('Clocked out (mobile)');
+    // Only a value that still equals the UTC clock of its event (UTC and yard clocks never agree).
+    if (inAt && t.clockIn === clock(inAt, 'UTC')) {
+      data.clockIn = clock(inAt, YARD_TZ);
+      const day = inAt.toLocaleDateString('en-CA', { timeZone: YARD_TZ });
+      if (t.workDate.toISOString().slice(0, 10) !== day) data.workDate = new Date(`${day}T00:00:00.000Z`);
+    }
+    if (outAt && t.clockOut === clock(outAt, 'UTC')) data.clockOut = clock(outAt, YARD_TZ);
+    if (!Object.keys(data).length) continue;
+    await prisma.timeEntry.update({ where: { id: t.id }, data });
+    changed++;
+  }
+  return changed;
+}
+
 async function run(prisma) {
-  const counts = {};
-  if (!fs.existsSync(SEED)) return { skipped: 'no timesheet seed' };
+  const counts = { mobileClocksMovedToYard: await mobileToYard(prisma) };
+  if (!fs.existsSync(SEED)) return { ...counts, skipped: 'no timesheet seed' };
   const seed = JSON.parse(fs.readFileSync(SEED, 'utf8'));
   const byKey = new Map(seed.map((r) => [r.entry_id, r]));
 
@@ -162,4 +198,4 @@ async function run(prisma) {
   return counts;
 }
 
-module.exports = { run, workDay };
+module.exports = { run, workDay, mobileToYard };

@@ -78,3 +78,19 @@ describe('EmployeesService.update (edit form save)', () => {
     await expect(service.update('e1', { supervisorId: 'e1' }, actor)).rejects.toBeInstanceOf(BadRequestException);
   });
 });
+
+describe('EmployeesService.exportCsv', () => {
+  it('exports every matching row across pages, with formula cells kept as text', async () => {
+    const { service } = setup();
+    const row = (i: number) => ({ name: i === 0 ? '=HYPERLINK("x")' : `P${i}`, code: `PAY-${i}`, roleTitle: '', status: 'ACTIVE', supervisor: null, assignedTruck: null, hoursThisCycle: 0, certExpiringLabel: 'NONE', bbsThisWeek: 'N/A' });
+    const list = jest.spyOn(service, 'list').mockImplementation(async (q) => {
+      const page = q.page ?? 1;
+      return { data: { items: Array.from({ length: page === 1 ? 200 : 5 }, (_, i) => row((page - 1) * 200 + i)), page, pageSize: 200, total: 205 } } as never;
+    });
+    const { data } = await service.exportCsv({ status: 'ACTIVE' });
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(list.mock.calls[1][0]).toMatchObject({ status: 'ACTIVE', page: 2, pageSize: 200 });
+    expect(data.count).toBe(205);
+    expect(data.csv.split('\n')[1].startsWith(`"'=HYPERLINK(""x"")"`)).toBe(true);
+  });
+});

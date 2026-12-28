@@ -502,7 +502,8 @@ async function main() {
           label: cert.cert_name || cert.cert_type || 'Training',
           expiryAt: day(cert.expiration_date),
           verification: cert.date_completed ? 'VERIFIED' : 'PENDING',
-          issuingBody: cert.instructor || null,
+          // the roster / form that certifies it; the instructor goes on the training record
+          issuingBody: cert.source_form || null,
         });
       }
     }

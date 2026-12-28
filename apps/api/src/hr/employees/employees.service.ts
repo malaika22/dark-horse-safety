@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { EmployeeStatus, PayCycleStatus, Prisma } from '@prisma/client';
+import { EmployeeStatus, Prisma } from '@prisma/client';
 import {
   containsCi,
   orderByFrom,
@@ -14,8 +14,10 @@ import { AuthService } from '../../auth/auth.service';
 import { AssetsService } from '../../fleet/assets/assets.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { cycleChecks, payAmounts } from '../payroll-review/cycle-checks';
+import { csvCell } from '../payroll-review/payroll-review.service';
+import { currentCycle } from '../pay-cycle/cycle-calendar';
 import { loadSseForms } from '../training/sse-forms';
-import { today as yardToday, weekStart } from '../../safety/records/safety-input';
+import { addDays, today as yardToday, weekStart } from '../../safety/records/safety-input';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { RestrictedService, cleanEdits, profileEdits } from './restricted.service';
@@ -813,8 +815,24 @@ export class EmployeesService {
     };
   }
 
+  /** CSV of every employee matching the list filters and sort (the list's own rows, read in pages of 200). */
+  async exportCsv(query: EmployeeQueryDto) {
+    // A cell starting with = + - @ is a formula in a spreadsheet: prefix it with ' so it stays text.
+    const cell = (v: string | number | null | undefined) => csvCell(/^[=+\-@]/.test(String(v ?? '')) ? `'${v}` : v);
+    const header = ['Name', 'Code', 'Role', 'Status', 'Supervisor', 'Truck', 'Hours', 'Certs', 'BBS'];
+    const lines = [header.join(',')];
+    for (let page = 1; ; page += 1) {
+      const { data } = await this.list({ ...query, page, pageSize: 200 });
+      for (const r of data.items) {
+        lines.push([r.name, r.code, r.roleTitle, r.status, r.supervisor?.name, r.assignedTruck, r.hoursThisCycle, r.certExpiringLabel, r.bbsThisWeek].map(cell).join(','));
+      }
+      if (page * data.pageSize >= data.total || !data.items.length) break;
+    }
+    return { data: { csv: lines.join('\n'), filename: 'employees.csv', count: lines.length - 1 } };
+  }
+
   /**
-   * Hours per employee id for the current pay cycle (open, else latest): timesheet hours, or that cycle's pay
+   * Hours per employee id for the current pay cycle (currentCycle(), as the HR cockpit and payroll screens): timesheet hours, or that cycle's pay
    * checks when it has no timesheets (the HR cockpit's rule). Employee.hoursThisCycle holds each person's own
    * latest check, whatever cycle that was, so it is not used here.
    */
@@ -831,9 +849,7 @@ export class EmployeesService {
       const t = totals.get(id) ?? { rt: 0, ot: 0, pto: 0 };
       totals.set(id, { rt: t.rt + rt, ot: t.ot + ot, pto: t.pto + pto });
     };
-    const cycle =
-      (await this.prisma.payCycle.findFirst({ where: { status: PayCycleStatus.OPEN }, orderBy: { startDate: 'desc' } })) ??
-      (await this.prisma.payCycle.findFirst({ orderBy: { startDate: 'desc' } }));
+    const cycle = await currentCycle(this.prisma);
     if (!cycle) return totals;
     const entries = await this.prisma.timeEntry.groupBy({
       by: ['employeeId', 'category'],
@@ -1607,11 +1623,7 @@ export class EmployeesService {
   }) {
     const lastDay =
       row.lastDay ??
-      (() => {
-        const d = new Date();
-        d.setDate(d.getDate() + 14);
-        return d;
-      })();
+      new Date(`${addDays(yardTodayYmd(), 14)}T12:00:00.000Z`);
     let tasks = asArray<OffboardingTask>(row.offboardingTasks);
     if (!tasks.length) tasks = defaultOffboardingTasks(lastDay);
     const complete = tasks.filter((t) => t.status === 'COMPLETE').length;
@@ -1652,11 +1664,7 @@ export class EmployeesService {
 
     const lastDay = dto.lastDay
       ? new Date(`${dto.lastDay}T12:00:00.000Z`)
-      : (() => {
-          const d = new Date();
-          d.setDate(d.getDate() + 14);
-          return d;
-        })();
+      : new Date(`${addDays(yardTodayYmd(), 14)}T12:00:00.000Z`);
 
     const tasks = defaultOffboardingTasks(lastDay);
     const audit = asArray<JsonObj>(row.auditHistory);

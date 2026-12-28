@@ -71,6 +71,7 @@ const EMPTY_KPI: HrPayrollReviewKpi = {
   dateRange: "",
   cycleStatus: "",
   locked: false,
+  canLock: false,
   payrollApprovedAt: null,
   payrollApprovedLabel: null,
   payrollExportedLabel: null,
@@ -466,11 +467,11 @@ export function PayrollReviewPage() {
     adminOnly ? null : (
     <div className="flex flex-wrap items-center justify-end gap-2">
       <DashboardToolbarButton
-        disabled={busy || kpi.locked || !kpi.cycleId}
-        title={kpi.locked ? "This cycle is closed" : undefined}
+        disabled={busy || !kpi.canLock || !kpi.cycleId}
+        title={kpi.locked ? "This cycle is locked" : !kpi.canLock && kpi.cycleId ? "This cycle has not started" : undefined}
         onClick={() => void openLockModal()}
       >
-        {kpi.locked ? "Cycle Closed" : "Lock Cycle"}
+        {kpi.locked ? "Cycle Locked" : "Lock Cycle"}
       </DashboardToolbarButton>
       <DashboardToolbarButton
         variant="primary"
@@ -482,7 +483,7 @@ export function PayrollReviewPage() {
       </DashboardToolbarButton>
     </div>
     ),
-    [adminOnly, busy, generateReport, kpi.cycleId, kpi.locked],
+    [adminOnly, busy, generateReport, kpi.canLock, kpi.cycleId, kpi.locked],
   );
 
 
@@ -601,7 +602,15 @@ export function PayrollReviewPage() {
         id: "total",
         header: "Total",
         align: "right",
-        cell: (row) => hoursOrDash(row.totalHours),
+        cell: (row) =>
+          row.hoursFromChecks ? (
+            <span title="No time entry in this cycle: hours are from the pay check">
+              {hoursOrDash(row.totalHours)}
+              <span className="block text-[10px] text-[#71717B]">From pay check</span>
+            </span>
+          ) : (
+            hoursOrDash(row.totalHours)
+          ),
       },
       {
         id: "gross",
@@ -662,7 +671,7 @@ export function PayrollReviewPage() {
       <div className="flex flex-col gap-3 rounded-lg border-[0.5px] border-divider bg-panel px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
         <div className="min-w-0 space-y-1">
           <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
-            {kpi.cycleCode ? `Cycle ${kpi.cycleCode} · ${kpi.dateRange} · ${kpi.cycleStatus}${kpi.locked ? " (LOCKED)" : ""}` : "—"}
+            {kpi.cycleCode ? `Cycle ${kpi.cycleCode} · ${kpi.dateRange} · ${kpi.cycleStatus}` : "—"}
           </p>
           <p className="font-sans text-[12px] uppercase text-[#71717B]">
             {kpi.payrollApprovedLabel ? `Payroll approved ${kpi.payrollApprovedLabel}` : "Payroll not approved"}
@@ -684,7 +693,7 @@ export function PayrollReviewPage() {
             ) : null}
             {cycles.map((c) => (
               <option key={c.id} value={c.id}>
-                {`${c.code} · ${c.dateRange} · ${c.locked ? "LOCKED" : c.status}`}
+                {`${c.code} · ${c.dateRange} · ${c.status}`}
               </option>
             ))}
           </select>
@@ -789,7 +798,7 @@ export function PayrollReviewPage() {
           <DashboardToolbarButton
             leftIcon={<ClipboardCheckIcon />}
             disabled={busy || kpi.locked || Boolean(kpi.payrollApprovedAt) || !kpi.cycleId}
-            title={kpi.locked ? "This cycle is closed" : kpi.payrollApprovedAt ? "Already approved" : undefined}
+            title={kpi.locked ? "This cycle is locked" : kpi.payrollApprovedAt ? "Already approved" : undefined}
             onClick={() => setApproveOpen(true)}
           >
             {kpi.payrollApprovedAt ? "Payroll Approved" : "Approve Payroll Total"}

@@ -12,6 +12,7 @@ import {
   type HrOnCallAssignment,
   type HrOnCallGenerateBody,
 } from "@/lib/hr-api";
+import { settingsApi, type OnCallRules } from "@/lib/settings-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
 
@@ -392,6 +393,7 @@ export function GenerateRotationModal({
   const [maxConsecutive, setMaxConsecutive] = React.useState("");
   const [minGap, setMinGap] = React.useState("");
   const [respectTimeOff, setRespectTimeOff] = React.useState(true);
+  const [rules, setRules] = React.useState<OnCallRules | null>(null);
   const [preview, setPreview] = React.useState<
     Awaited<ReturnType<typeof hrApi.previewOnCallGenerate>>["data"] | null
   >(null);
@@ -402,7 +404,8 @@ export function GenerateRotationModal({
     setStep(0);
     setFromDate("");
     setToDate("");
-    setCoverage("");
+    // On-Call Rules have no coverage setting; every day is what the generator does without one.
+    setCoverage("BOTH");
     setSelectedTechs([]);
     setPattern("");
     setMaxConsecutive("");
@@ -417,6 +420,11 @@ export function GenerateRotationModal({
         toastApiError(err);
       }
     })();
+    // Only for the placeholders: blank constraints use these saved rules on the server.
+    void settingsApi
+      .onCallRules()
+      .then((res) => setRules(res.data))
+      .catch(() => setRules(null));
   }, [open]);
 
   function toggleId(list: string[], id: string) {
@@ -606,7 +614,7 @@ export function GenerateRotationModal({
                 options={[
                   { value: "WEEKENDS", label: "Weekends" },
                   { value: "WEEKNIGHTS", label: "Weeknights" },
-                  { value: "BOTH", label: "Both" },
+                  { value: "BOTH", label: "Both (every day)" },
                 ]}
               />
             </div>
@@ -674,7 +682,7 @@ export function GenerateRotationModal({
               min={1}
               value={maxConsecutive}
               onChange={(e) => setMaxConsecutive(e.target.value)}
-              placeholder="Blank: On-Call Rules setting"
+              placeholder={`Blank: On-Call Rules setting${rules ? ` (${rules.maxConsecutiveDays})` : ""}`}
             />
             <DashboardTextField
               label="Minimum Rest Days Between Stretches"
@@ -682,7 +690,7 @@ export function GenerateRotationModal({
               min={0}
               value={minGap}
               onChange={(e) => setMinGap(e.target.value)}
-              placeholder="Blank: On-Call Rules setting"
+              placeholder={`Blank: On-Call Rules setting${rules ? ` (${rules.minRestDays})` : ""}`}
             />
             <div className="flex items-center justify-between gap-4">
               <FieldLabel>Respect Time Off</FieldLabel>
@@ -799,6 +807,12 @@ export function GenerateRotationModal({
               Assignments are saved as drafts. Technicians see them after Publish to Mobile.
             </p>
           </div>
+        ) : null}
+        {/* Why Next is disabled. */}
+        {stepError ? (
+          <p className="font-sans text-[12px] uppercase text-[#D88C51]" role="status">
+            {stepError}
+          </p>
         ) : null}
       </div>
     </DashboardModal>

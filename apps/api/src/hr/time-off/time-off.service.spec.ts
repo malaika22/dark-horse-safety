@@ -44,6 +44,8 @@ describe('time off service helpers', () => {
     expect(balanceFor(none, TimeOffType.PTO).hours).toBeNull();
     expect(balanceFor({ ...none, ptoBalance: 80 }, TimeOffType.UNPAID).hours).toBeNull();
     expect(balanceFor({ ...none, ptoAnnual: 80 }, TimeOffType.PTO).hours).toBe(0);
+    // Days used from the forms alone are no balance.
+    expect(balanceFor({ ...none, ptoUsed: 3 }, TimeOffType.PTO)).toEqual({ hours: null, note: 'No PTO balance on file' });
     expect(balanceFor({ ...none, sickBalance: 16 }, TimeOffType.SICK).hours).toBe(16);
   });
 

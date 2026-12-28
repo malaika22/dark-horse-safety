@@ -9,7 +9,15 @@ import { YARD_TZ, yardTodayYmd } from '../../common/utils/yard-time.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NOT_STAFF } from '../employees/staff';
 import { MASKED, auditPay, payAmounts } from '../payroll-review/cycle-checks';
-import { cycleStatus, daysRemaining, ensureCycles } from './cycle-calendar';
+import {
+  canLock,
+  cycleStatus,
+  cycleStatusLabel,
+  daysRemaining,
+  ensureCycles,
+  isLocked,
+  lockCycleRow,
+} from './cycle-calendar';
 import {
   AddHolidayDto,
   AddPayCycleNoteDto,
@@ -50,6 +58,20 @@ function fmtLock(d: Date | null | undefined) {
     })
     .toUpperCase()
     .replace(',', '');
+}
+
+/** When an unlocked cycle is due to lock: its last day at the cadence lock time ("11:59 PM CT"). */
+function plannedLock(end: Date, lockTime: string) {
+  const day = end
+    .toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC',
+    })
+    .toUpperCase()
+    .replace(',', '');
+  return lockTime ? `${day} ${lockTime} (PLANNED)` : '—';
 }
 
 function fmtHolidayDate(d: Date) {
@@ -169,7 +191,8 @@ export class PayCycleService {
 
     const mappedCycles = cycles.map((c) => {
       const status = cycleStatus(c, today);
-      const isUpcoming = status === PayCycleStatus.UPCOMING;
+      const isUpcoming = status === 'UPCOMING';
+      const locked = isLocked(c);
       const amount = amounts.get(c.code);
       return {
         id: c.id,
@@ -178,8 +201,12 @@ export class PayCycleService {
         dateRange: fmtRange(c.startDate, c.endDate),
         startDate: c.startDate.toISOString().slice(0, 10),
         endDate: c.endDate.toISOString().slice(0, 10),
-        lockTime: fmtLock(c.lockAt),
-        status,
+        lockTime: locked
+          ? fmtLock(c.lockAt)
+          : plannedLock(c.endDate, settings.lockTime),
+        status: cycleStatusLabel(status),
+        locked,
+        canLock: canLock(status),
         hours: isUpcoming || c.totalHours == null ? null : dec(c.totalHours),
         amount: reveal && amount != null ? amount : null,
         amountLabel: amount == null ? '—' : reveal ? null : MASKED,
@@ -242,7 +269,9 @@ export class PayCycleService {
               id: currentDb.id,
               code: currentDb.code,
               dateRange: fmtRange(currentDb.startDate, currentDb.endDate),
-              status: currentStatus,
+              status: currentStatus && cycleStatusLabel(currentStatus),
+              locked: isLocked(currentDb),
+              canLock: currentStatus ? canLock(currentStatus) : false,
               activeEmployees,
               daysRemaining: daysRemaining(currentDb.endDate, today),
               totalHours:
@@ -271,80 +300,30 @@ export class PayCycleService {
     };
   }
 
+  /** Locks the cycle and its time entries, the same as Lock Cycle on Payroll Review. */
   async closeCycle(id: string) {
     const row = await this.prisma.payCycle.findUnique({ where: { id } });
     if (!row) throw new NotFoundException('Pay cycle not found');
-    const status = cycleStatus(row);
-    if (status === PayCycleStatus.CLOSED) {
-      throw new BadRequestException('Cycle is already closed');
-    }
-    if (status === PayCycleStatus.UPCOMING) {
-      throw new BadRequestException('Cannot close an upcoming cycle');
-    }
-
-    const updated = await this.prisma.payCycle.update({
-      where: { id },
-      data: {
-        status: PayCycleStatus.CLOSED,
-        closedAt: new Date(),
-        lockAt: row.lockAt ?? new Date(),
-      },
-    });
-
-    // Promote next upcoming cycle to OPEN if none open
-    const next = await this.prisma.payCycle.findFirst({
-      where: {
-        startDate: { gt: row.endDate },
-        closedAt: null,
-        status: { not: PayCycleStatus.CLOSED },
-      },
-      orderBy: { startDate: 'asc' },
-    });
-    if (next) {
-      await this.prisma.payCycle.update({
-        where: { id: next.id },
-        data: { status: PayCycleStatus.OPEN },
-      });
-    }
-
-    return { data: { id: updated.id, status: PayCycleStatus.CLOSED } };
+    const updated = await lockCycleRow(this.prisma, row);
+    return { data: { id: updated.id, status: cycleStatusLabel('LOCKED') } };
   }
 
+  /** Unlocks a locked cycle. Other cycles are left as they are; its locked time entries stay locked. */
   async reopenCycle(id: string) {
     const row = await this.prisma.payCycle.findUnique({ where: { id } });
     if (!row) throw new NotFoundException('Pay cycle not found');
-
-    const status = cycleStatus(row);
-
-    // Already open — treat as success (UI shows both actions on current cycle)
-    if (status === PayCycleStatus.OPEN && !row.closedAt) {
-      return { data: { id: row.id, status: PayCycleStatus.OPEN } };
-    }
-
-    // Only one OPEN cycle at a time — close any other currently open cycle
-    const others = await this.prisma.payCycle.findMany({
-      where: {
-        id: { not: id },
-        closedAt: null,
-        status: PayCycleStatus.OPEN,
-      },
-    });
-    if (others.length > 0) {
-      await this.prisma.payCycle.updateMany({
-        where: { id: { in: others.map((o) => o.id) } },
-        data: { status: PayCycleStatus.CLOSED, closedAt: new Date() },
-      });
-    }
-
+    if (!isLocked(row))
+      throw new BadRequestException(`Cycle ${row.code} is not locked`);
     const updated = await this.prisma.payCycle.update({
       where: { id },
-      data: {
-        status: PayCycleStatus.OPEN,
-        closedAt: null,
-      },
+      data: { status: PayCycleStatus.OPEN, closedAt: null },
     });
-
-    return { data: { id: updated.id, status: PayCycleStatus.OPEN } };
+    return {
+      data: {
+        id: updated.id,
+        status: cycleStatusLabel(cycleStatus(updated)),
+      },
+    };
   }
 
   async updateOvertime(dto: UpdateOvertimeRulesDto) {

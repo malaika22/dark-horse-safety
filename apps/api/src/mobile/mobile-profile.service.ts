@@ -33,7 +33,7 @@ export class MobileProfileService {
     const [p, user, supervisor] = await Promise.all([
       this.profile(userId),
       this.prisma.user.findUnique({ where: { id: userId } }),
-      e.supervisorId ? this.prisma.employee.findUnique({ where: { id: e.supervisorId } }) : null,
+      e.supervisorId ? this.prisma.employee.findUnique({ where: { id: e.supervisorId }, include: { user: { select: { phone: true } } } }) : null,
     ]);
     return {
       data: {
@@ -51,7 +51,7 @@ export class MobileProfileService {
         // Restricted: the employee sees their own emergency phone masked (last 4), like every other screen.
         emergencyContact: { name: e.emergencyContactName, phone: (await this.restricted.maskedProfile(e.id)).emergencyContactPhone },
         supervisor: supervisor
-          ? { id: supervisor.id, name: supervisor.displayName ?? `${supervisor.firstName} ${supervisor.lastName}`, phone: supervisor.phone }
+          ? { id: supervisor.id, name: supervisor.displayName ?? `${supervisor.firstName} ${supervisor.lastName}`, phone: supervisor.user?.phone ?? null }
           : null,
         homeLocation: p.homeLat != null ? { address: p.homeAddress, lat: p.homeLat, lng: p.homeLng, setAt: p.homeLocationSetAt } : null,
         settings: { defaultTimeCategory: e.defaultTimeCategory ?? 'REGULAR', notificationsEnabled: p.notificationsEnabled },
@@ -295,12 +295,12 @@ export class MobileProfileService {
   async onCallShift(userId: string, id: string) {
     const { employee: e } = await this.ctx.actor(userId);
     const r = await this.ctx.mustFind(this.prisma.onCallAssignment.findFirst({ where: { id, OR: [{ employeeId: e.id }, { backupId: e.id }] } }), 'On-call shift');
-    const supervisor = e.supervisorId ? await this.prisma.employee.findUnique({ where: { id: e.supervisorId } }) : null;
+    const supervisor = e.supervisorId ? await this.prisma.employee.findUnique({ where: { id: e.supervisorId }, include: { user: { select: { phone: true } } } }) : null;
     return {
       data: {
         id: r.id, date: isoDate(r.date), zone: r.zone, status: r.status,
         role: r.employeeId === e.id ? 'PRIMARY' : 'BACKUP', instructions: r.notes,
-        supervisor: supervisor ? { name: `${supervisor.firstName} ${supervisor.lastName}`, phone: supervisor.phone } : null,
+        supervisor: supervisor ? { name: `${supervisor.firstName} ${supervisor.lastName}`, phone: supervisor.user?.phone ?? null } : null,
       },
     };
   }
