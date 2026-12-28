@@ -336,11 +336,6 @@ export class SettingsController {
     return this.settings.cancelAccessInvite(id);
   }
 
-  @Post('access/users/:id/preview')
-  previewAccessUser(@Param('id') id: string) {
-    return this.settings.previewAccessUser(id);
-  }
-
   @Get('access/teams')
   @ApiOperation({ summary: 'Team access directory' })
   accessTeams(
@@ -440,14 +435,8 @@ export class SettingsController {
     return this.settings.formSubmissions(q, review);
   }
 
-  @Get('forms/documents')
-  @ApiOperation({ summary: 'Printed form documents' })
-  formDocuments() {
-    return this.settings.formDocuments();
-  }
-
   @Get('forms/documents/:id')
-  @ApiOperation({ summary: 'One printed form, including a mobile submission when the id matches' })
+  @ApiOperation({ summary: 'One filed form by its form number (mobile or handoff); empty "not on file" page otherwise' })
   formDocument(@Param('id') id: string) {
     return this.settings.formDocument(id);
   }

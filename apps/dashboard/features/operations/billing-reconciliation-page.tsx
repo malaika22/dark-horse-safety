@@ -49,27 +49,6 @@ function nsTone(v?: string | null) {
   return "border-[#27272A] text-[#71717B]";
 }
 
-const EMPTY_KPI: BillingKpi = {
-  ticketsThisCycle: 0,
-  cycleLabel: "",
-  matched: 0,
-  matchedPct: 0,
-  needsCorrection: 0,
-  needsCorrectionMeta: "",
-  unbilledValue: 0,
-  unbilledValueLabel: "$0.00",
-  unbilledMeta: "",
-  readyForNetsuite: 0,
-  readyForNetsuiteValueLabel: "$0.00",
-  variances: 0,
-  underbilled: 0,
-  overbilled: 0,
-  missing: 0,
-  underValue: 0,
-  underValueLabel: "$0",
-  periodLabel: "",
-};
-
 const SORT_OPTIONS = [
   { id: "date", label: "Job Date" },
   { id: "customer", label: "Customer" },
@@ -102,7 +81,7 @@ export function BillingReconciliationPage() {
   const [items, setItems] = React.useState<BillingVarianceItem[]>([]);
   const [total, setTotal] = React.useState(0);
   const [statusCounts, setStatusCounts] = React.useState<Record<string, number>>({});
-  const [kpi, setKpi] = React.useState<BillingKpi>(EMPTY_KPI);
+  const [kpi, setKpi] = React.useState<BillingKpi | null>(null);
   const [cycles, setCycles] = React.useState<OpsCycleOption[]>([]);
   const [cycleId, setCycleId] = React.useState<string | null>(null);
   const [exporting, setExporting] = React.useState(false);
@@ -317,7 +296,9 @@ export function BillingReconciliationPage() {
     [],
   );
 
-  if (initialLoading) return <OpsLoadingListState />;
+  // No KPI numbers until a load succeeds, so a failed load never shows made-up zeros.
+  if (initialLoading || !kpi)
+    return error ? <OpsLoadFailedState description={error} onRetry={load} /> : <OpsLoadingListState />;
   if (error && items.length === 0) return <OpsLoadFailedState description={error} onRetry={load} />;
 
   const statusLabel = STATUS_OPTIONS.find((o) => o.id === url.status)?.label ?? url.status;

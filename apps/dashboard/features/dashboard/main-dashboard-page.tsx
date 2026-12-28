@@ -218,7 +218,7 @@ export function MainDashboardPage() {
             title="Gross payroll"
             icon={Wallet01Icon}
             value={hr?.gross ? money(hr.gross.total) : "—"}
-            meta={hr?.gross ? `${hr.gross.hours.toFixed(1)}h • ${hr.gross.techs} techs${hr.gross.cycleCode ? ` • cycle ${hr.gross.cycleCode}${hr.gross.source === "PAY_CHECKS" ? " pay checks" : ""}` : ""}` : hr ? "Admins only" : undefined}
+            meta={hr?.gross ? `${hr.gross.hours.toFixed(1)}h • ${hr.gross.techs} techs${hr.gross.cycleCode ? ` • cycle ${hr.gross.cycleDates ?? hr.gross.cycleCode}${hr.gross.source === "PAY_CHECKS" ? " pay checks" : ""}` : ""}` : hr ? "Admins only" : undefined}
           />
           <StatCard
             title="Open pipeline"

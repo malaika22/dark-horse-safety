@@ -85,7 +85,7 @@ export function PayrollRulesPage() {
         </div>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           <Select label="Pay cycle length" value={form.payCycleLength} options={CYCLE} onChange={(value) => set("payCycleLength", value)} />
-          <Field label="Current cycle start" value={form.currentCycleStart} onChange={(value) => set("currentCycleStart", value)} />
+          <Field label="Current cycle start" value={saved.currentCycleStart} />
           <Select label="Overtime threshold" value={form.overtimeThreshold} options={OT} onChange={(value) => set("overtimeThreshold", value)} />
           <Select label="Long-shift flag" value={form.longShiftFlag} options={LONG} onChange={(value) => set("longShiftFlag", value)} />
         </div>
@@ -103,7 +103,7 @@ export function PayrollRulesPage() {
         <RuleRow title="Auto-approve clean entries" detail="No GPS/duration flags · within scheduled window">
           <Toggle on={form.autoApproveClean} onClick={() => set("autoApproveClean", !form.autoApproveClean)} />
         </RuleRow>
-        <RuleRow title="Round clock entries" detail="Nearest 15 minutes">
+        <RuleRow title="Round clock entries" detail={`Nearest ${form.roundClockEntries.replace(/\s*MIN$/i, "")} minutes`}>
           <Select label="" value={form.roundClockEntries} options={ROUND} onChange={(value) => set("roundClockEntries", value)} compact />
         </RuleRow>
         <RuleRow title="Require admin note on edits" detail="When admin changes a technician’s hours">
@@ -161,11 +161,12 @@ export function PayrollRulesPage() {
   );
 }
 
-function Field({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+/** Read-only: the current cycle comes from the pay cycles (HR), not from this form. */
+function Field({ label, value }: { label: string; value: string }) {
   return (
     <label className={labelClass}>
       {label}
-      <input className={`${fieldClass} mt-1`} value={value} onChange={(event) => onChange(event.target.value)} />
+      <input className={`${fieldClass} mt-1`} value={value} readOnly />
     </label>
   );
 }

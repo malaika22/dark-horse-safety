@@ -146,7 +146,7 @@ export function HrCockpitPage() {
                   {money(d.gross.total)}
                   <span className="text-[12px] uppercase text-[#71717B]">
                     {hoursLabel(d.gross.hours)} · {d.gross.techs} techs
-                    {d.gross.cycleCode ? ` · cycle ${d.gross.cycleCode}${d.gross.source === "PAY_CHECKS" ? " pay checks (no timesheets)" : ""}` : ""}
+                    {d.gross.cycleCode ? ` · cycle ${d.gross.cycleDates ?? d.gross.cycleCode}${d.gross.source === "PAY_CHECKS" ? " pay checks (no timesheets)" : ""}` : ""}
                   </span>
                 </p>
                 <SegBar parts={[{ value: d.gross.regular.value, color: GREEN }, { value: d.gross.overtime.value, color: AMBER }, { value: d.gross.pto.value, color: BLUE }]} />

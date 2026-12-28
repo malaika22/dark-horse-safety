@@ -43,6 +43,13 @@ type ChecklistItem = {
   tag?: string;
 };
 
+/** A recorded answer, or null when the item was left blank or holds an unknown value (never read as PASS). */
+export function checklistResult(value: unknown): ChecklistItem['result'] | null {
+  const raw = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  if (raw === 'PASS' || raw === 'FAIL') return raw;
+  return raw === 'N/A' || raw === 'NA' ? 'N/A' : null;
+}
+
 function checklistOf(value: Prisma.JsonValue | null): ChecklistItem[] {
   if (!Array.isArray(value)) return [];
   return value
@@ -51,13 +58,8 @@ function checklistOf(value: Prisma.JsonValue | null): ChecklistItem[] {
       const row = x as Record<string, unknown>;
       const label = String(row.label ?? '');
       if (!label) return null;
-      const raw = String(row.result ?? 'PASS').toUpperCase();
-      const result: ChecklistItem['result'] =
-        raw === 'FAIL'
-          ? 'FAIL'
-          : raw === 'N/A' || raw === 'NA'
-            ? 'N/A'
-            : 'PASS';
+      // Unanswered: not recorded, so it is not counted as a pass.
+      const result = checklistResult(row.result) ?? 'N/A';
       return {
         label,
         detail: String(row.detail ?? ''),
@@ -79,9 +81,7 @@ export function editedChecklist(
       (p) => p.label.toUpperCase() === item.label.toUpperCase(),
     );
     if (!patch) return item;
-    const raw = String(patch.result ?? item.result).toUpperCase();
-    const result: ChecklistItem['result'] =
-      raw === 'FAIL' ? 'FAIL' : raw === 'N/A' || raw === 'NA' ? 'N/A' : 'PASS';
+    const result = checklistResult(patch.result) ?? item.result;
     const note = patch.note?.trim() ? asciiSafe(patch.note.trim()) : item.note;
     return { ...item, result, note, detail: note || item.detail };
   });
@@ -1134,13 +1134,10 @@ export class InspectionsService {
     );
 
     const checklist = (dto.checklistItems ?? []).map((item) => {
-      const raw = item.result.toUpperCase();
-      const result: ChecklistItem['result'] =
-        raw === 'FAIL'
-          ? 'FAIL'
-          : raw === 'N/A' || raw === 'NA'
-            ? 'N/A'
-            : 'PASS';
+      const result = checklistResult(item.result);
+      if (!result) {
+        throw new BadRequestException('Mark every checklist item Pass, Fail, or N/A');
+      }
       const note = item.note?.trim() ? asciiSafe(item.note.trim()) : undefined;
       return {
         label: asciiSafe(item.label.trim().toUpperCase()),

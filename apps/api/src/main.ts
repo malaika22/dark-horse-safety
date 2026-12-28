@@ -72,13 +72,6 @@ async function bootstrap() {
   app.useStaticAssets(uploads.root(), {
     prefix: '/uploads/',
   });
-  const templateImages = [
-    join(process.cwd(), 'assets', 'form-templates'),
-    join(__dirname, '..', '..', 'assets', 'form-templates'),
-  ].find((dir) => existsSync(dir));
-  if (templateImages) {
-    app.useStaticAssets(templateImages, { prefix: '/form-templates/' });
-  }
 
   app.useGlobalPipes(
     new ValidationPipe({

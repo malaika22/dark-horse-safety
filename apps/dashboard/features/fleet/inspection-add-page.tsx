@@ -206,7 +206,7 @@ export function InspectionAddPage() {
         checklistItems: checks.length
           ? checks.map((item) => ({
               label: item.label,
-              result: results[item.label] || "PASS",
+              result: results[item.label],
               note: notes[item.label]?.trim() || undefined,
               tag: item.tag,
             }))

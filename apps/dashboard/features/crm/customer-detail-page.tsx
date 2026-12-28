@@ -1070,8 +1070,8 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
     woNumber: wo.workOrderNumber || wo.code || "—",
     customer: wo.customer?.name ?? c.name,
     category: {
-      label: titleCaseStatus(wo.category || "Billable"),
-      variant: statusVariant(wo.category || "BILLABLE"),
+      label: wo.category ? titleCaseStatus(wo.category) : "—",
+      variant: statusVariant(wo.category || ""),
     },
     // Imported jobs have no schedule; their clock times are on the timesheets.
     clockIn: wo.scheduledStart ? formatClock(wo.scheduledStart) : wo.firstClockIn ?? "—",

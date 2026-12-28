@@ -689,9 +689,6 @@ export const operationsApi = {
       cc?: string;
       subject: string;
       message?: string;
-      scheduleMode?: "NOW" | "LATER";
-      scheduledAt?: string;
-      forceFail?: boolean;
     },
   ) =>
     api.post<ApiData<InvoiceSendResult>>(
@@ -1339,7 +1336,7 @@ export type InvoicePreview = {
     location: string;
     dateRange: string;
   };
-  terms: string;
+  terms: string | null;
   subtotal: number;
   taxPct: number;
   tax: number;
@@ -1385,7 +1382,6 @@ export type InvoicePreview = {
     signature: string;
     attachmentName: string;
     attachmentSize: string | null;
-    scheduleDefault: string;
   };
   lastSend?: Record<string, unknown> | null;
   workOrderId?: string | null;

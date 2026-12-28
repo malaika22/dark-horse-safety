@@ -740,7 +740,7 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
         status: "ACTIVE",
       });
       const rules = (res.data.items ?? []).filter(
-        (r) => (r.approvalStatus ?? "APPROVED").toUpperCase() === "APPROVED",
+        (r) => (r.approvalStatus ?? "").toUpperCase() === "APPROVED",
       );
       if (!rules.length) {
         toastInfo("No active pricing rules for this customer");
@@ -788,7 +788,7 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
         status: "ACTIVE",
       });
       const rules = (res.data.items ?? []).filter(
-        (r) => (r.approvalStatus ?? "APPROVED").toUpperCase() === "APPROVED",
+        (r) => (r.approvalStatus ?? "").toUpperCase() === "APPROVED",
       );
       if (!rules.length) {
         toastInfo("No active pricing rules for this customer");

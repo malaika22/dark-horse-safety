@@ -550,7 +550,8 @@ export class AssetsService {
       model: stored.model || calibration?.model || '',
       home,
       technician: stored.technician || from?.driver || row?.holder || '',
-      status: stored.status || (kind === 'CONSUMABLE' ? 'STOCKED' : row?.statusLabel || 'READY'),
+      // The shared list/readiness rule; an asset with no fleet record has no status, not READY.
+      status: stored.status || (!row ? '' : kind === 'CONSUMABLE' && row.status === 'READY' ? 'STOCKED' : row.statusLabel),
       replacementValue: stored.replacementValue ?? row?.replacementValue ?? null,
       purchaseDate: stored.purchaseDate || '',
       purchaseOrder: stored.purchaseOrder || '',
@@ -1449,6 +1450,13 @@ export function mergeStoredProfile(stored: unknown, next: object): Record<string
   return { ...(base as Record<string, unknown>), ...next };
 }
 
+/** From the document's expiry (re-read on every load); no expiry or an unreadable one: no status. */
+export function documentStatus(expiry: string, now = new Date()) {
+  const at = expiry ? Date.parse(expiry) : NaN;
+  if (Number.isNaN(at)) return '';
+  return (daysUntil(new Date(at), now) ?? 0) < 0 ? 'EXPIRED' : 'CURRENT';
+}
+
 function normalizeProfile(base: AssetProfile, patch: AssetProfileInput): AssetProfile {
   // Raw handoff keys (serial_number, asset_type, current_truck) fill app fields left empty.
   const raw = patch as Record<string, unknown>;
@@ -1468,7 +1476,7 @@ function normalizeProfile(base: AssetProfile, patch: AssetProfileInput): AssetPr
         name: text(doc?.name),
         url: text(doc?.url),
         expiry: text(doc?.expiry),
-        status: text(doc?.status) || 'CURRENT',
+        status: documentStatus(text(doc?.expiry)),
       }))
     : base.documents;
   return {

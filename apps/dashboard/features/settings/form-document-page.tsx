@@ -95,10 +95,10 @@ function SectionView({ section }: { section: FormDocument["sections"][number] })
       <section className="border-t-[0.5px] border-[#18181B] pt-4">
         {section.title ? <p className="mb-3 font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">{section.title}</p> : null}
         <div className="flex flex-wrap gap-3">
-          {Array.from({ length: section.count }, (_, index) => (
-            <div key={index} className="flex h-16 w-16 items-center justify-center rounded-md bg-[#18181B] text-center font-sans text-[12px] uppercase text-[#71717B]">
-              Picture #{index + 1}
-            </div>
+          {section.urls.map((url, index) => (
+            <a key={url} href={url} target="_blank" rel="noreferrer">
+              <img src={url} alt={`Photo ${index + 1}`} loading="lazy" className="h-32 w-32 rounded-md bg-[#18181B] object-cover" />
+            </a>
           ))}
         </div>
       </section>

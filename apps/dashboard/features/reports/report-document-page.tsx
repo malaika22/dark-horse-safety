@@ -86,7 +86,7 @@ export function ReportDocumentPage() {
         ) : null}
         {doc.footnote ? <p className="mt-3 text-[12px] uppercase text-[#71717B]">{doc.footnote}</p> : null}
         <p className="mt-4 text-[12px] uppercase text-[#71717B]">{doc.source}</p>
-        <p className="text-[12px] uppercase text-[#71717B]">Confidential · Dark Horse Display · page 1 of 1</p>
+        <p className="text-[12px] uppercase text-[#71717B]">Confidential · Dark Horse Display</p>
       </section>
     </div>
   );

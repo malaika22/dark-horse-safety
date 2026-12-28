@@ -729,7 +729,8 @@ export class SafetyOpsService {
   returnPermit(id: string, reason: string, actor: string) {
     const why = required(reason, 'What needs correcting', 1000);
     const row = editablePermit(id, PERMIT_PENDING, 'returned');
-    row.version = row.version === 'V1' || !row.version ? 'V2' : 'V3';
+    // Each return is a new version; no version on file counts as V1.
+    row.version = `V${(Number(/^V(\d+)$/i.exec(row.version ?? '')?.[1]) || 1) + 1}`;
     row.reviewerMeta = 'RETURNED';
     row.history.unshift({ title: `RETURNED FOR CORRECTION · ${row.version}`, meta: `${actor} · ${stamp()} · ${why}`, badge: 'RETURNED' });
     return this.permit(id);

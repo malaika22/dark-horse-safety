@@ -197,7 +197,7 @@ export function AccessUsersPage() {
           <DialogContent label="Reset password?" className="max-w-md rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] p-5">
             <p className="font-sans text-[13px] font-[590] uppercase tracking-[0.06em] text-[#E4E4E7]">Reset password?</p>
             <p className="mt-3 font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]">
-              Send a password-reset link to {resetUser.email}. The current password stops working once a new one is set.
+              Log a password reset for {resetUser.email}. No reset email or link is sent from here yet.
             </p>
             <div className="mt-4 flex justify-end gap-3 border-t-[0.5px] border-[#27272A] pt-4">
               <button type="button" onClick={() => setResetUser(null)} className="px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">Cancel</button>
@@ -206,11 +206,11 @@ export function AccessUsersPage() {
                 onClick={() => {
                   const user = resetUser;
                   setResetUser(null);
-                  run(settingsApi.resetAccessPassword(user.id), "Password reset sent");
+                  run(settingsApi.resetAccessPassword(user.id), "Reset logged · nothing emailed");
                 }}
                 className="rounded-full bg-white px-4 py-2 font-sans text-[12px] font-[590] uppercase text-black"
               >
-                Send reset link
+                Log reset
               </button>
             </div>
           </DialogContent>
@@ -219,10 +219,10 @@ export function AccessUsersPage() {
 
       {resentEmail ? (
         <Dialog open onOpenChange={(open) => !open && setResentEmail(null)}>
-          <DialogContent label="Invite resent" className="max-w-sm rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] p-6 text-center">
+          <DialogContent label="Invite pending" className="max-w-sm rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] p-6 text-center">
             <p className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-[#3A3A3C] text-[#4ADE80]">✓</p>
-            <p className="mt-4 font-sans text-[16px] font-[590] uppercase text-[#E4E4E7]">Invite resent</p>
-            <p className="mt-2 font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]">A new invite was sent to {resentEmail}. It expires in 7 days.</p>
+            <p className="mt-4 font-sans text-[16px] font-[590] uppercase text-[#E4E4E7]">Invite pending</p>
+            <p className="mt-2 font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]">Nothing was emailed to {resentEmail}: invite email isn&apos;t set up yet.</p>
             <button type="button" onClick={() => setResentEmail(null)} className="mt-5 w-full rounded-lg bg-white px-4 py-2 font-sans text-[12px] font-[590] uppercase text-black">Done</button>
           </DialogContent>
         </Dialog>
@@ -335,12 +335,12 @@ function UserActions({ row, onReset, onDeactivate, onReactivate, onResend, onDel
     : row.status === "INVITED"
       ? [
           { id: "edit", label: "Edit user", onSelect: () => router.push(`/settings/access-control/users/${row.id}`) },
-          { id: "resend", label: "Resend invite", onSelect: onResend },
+          { id: "resend", label: "Reset invite to pending", onSelect: onResend },
           { id: "cancel", label: "Cancel invite", destructive: true, onSelect: () => void settingsApi.cancelAccessInvite(row.id).then(() => { toastSuccess("Invite cancelled"); onDelete(); }).catch(toastApiError) },
         ]
       : [
           { id: "edit", label: "Edit user", onSelect: () => router.push(`/settings/access-control/users/${row.id}`) },
-          { id: "reset", label: "Reset password", onSelect: onReset },
+          { id: "reset", label: "Log password reset", onSelect: onReset },
           { id: "preview", label: "Preview as user", onSelect: () => router.push(`/settings/access-control/preview?role=${encodeURIComponent(row.role)}`) },
           { id: "deactivate", label: "Deactivate", destructive: true, onSelect: onDeactivate },
         ];

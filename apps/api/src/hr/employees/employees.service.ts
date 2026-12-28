@@ -1214,7 +1214,7 @@ export class EmployeesService {
             id: `cert-${Date.now()}`,
             name: certName,
             expiresAt: dto.certExpiryDate ?? null,
-            status: 'APPROVED',
+            status: 'PENDING',
           },
         ]
       : [];
@@ -1567,7 +1567,8 @@ export class EmployeesService {
       id: `cert-${Date.now()}`,
       name: dto.name.trim(),
       expiresAt: dto.expiresAt ?? null,
-      status: (dto.status || 'APPROVED').toUpperCase(),
+      // Not verified until someone reviews it.
+      status: (dto.status || 'PENDING').toUpperCase(),
     });
     await this.prisma.employee.update({
       where: { id },

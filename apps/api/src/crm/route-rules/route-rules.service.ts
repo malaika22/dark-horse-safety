@@ -27,7 +27,6 @@ import {
 const SYSTEM_DEFAULTS = {
   // Same as the clock-in check's default (mobile-clock.service DEFAULT_RADIUS_FT) for a site with no radius.
   geofenceRadiusFt: 500,
-  mileageRate: '$0.67/mi',
   gpsAccuracyMeters: '15 m',
   gpsUnavailableBehavior: 'BLOCK_CLOCK_IN',
   clockInBeforeMin: 15,
@@ -623,7 +622,8 @@ export class RouteRulesService {
         originLat,
         originLng,
         autoTravelMinutes,
-        systemMileageRate: SYSTEM_DEFAULTS.mileageRate,
+        // No company mileage rate is configured anywhere, so there is no default to show.
+        systemMileageRate: null,
         systemGpsAccuracy: SYSTEM_DEFAULTS.gpsAccuracyMeters,
         systemGpsUnavailableBehavior: SYSTEM_DEFAULTS.gpsUnavailableBehavior,
         defaultClockInBeforeMin: SYSTEM_DEFAULTS.clockInBeforeMin,

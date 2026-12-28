@@ -20,7 +20,7 @@ export const BUSINESS_RULES = [
   { code: 'BR-GEOFENCE', area: 'Geofence Rules', source: 'Routes / GPS', appliesTo: 'Location + job', enforcement: 'Clock-in / review', owner: 'Operations', status: 'ACTIVE', statusLabel: 'ACTIVE', domain: 'ROUTES / GPS', hardGate: true, customerOverride: false, pendingReview: false, sortOrder: 3 },
   { code: 'BR-PRICING', area: 'Pricing Rules', source: 'CRM / CUSTOMER', appliesTo: 'Customer + service', enforcement: 'Quote / sales ticket', owner: 'Billing', status: 'ACTIVE', statusLabel: 'ACTIVE', domain: 'CRM / CUSTOMER', hardGate: false, customerOverride: true, pendingReview: false, sortOrder: 4 },
   { code: 'BR-FORMS', area: 'Required Form Rules', source: 'CRM / CUSTOMER', appliesTo: 'Customer + job', enforcement: 'Clock-in / closeout', owner: 'Safety', status: 'ACTIVE', statusLabel: 'ACTIVE', domain: 'CRM / CUSTOMER', hardGate: true, customerOverride: true, pendingReview: false, sortOrder: 5 },
-  { code: 'BR-BLOCKING', area: 'Blocking Workflows', source: 'Cross-module', appliesTo: 'Work order / payroll', enforcement: 'Stop action + reason', owner: 'Admin', status: 'REVIEW', statusLabel: '2 REVIEW', domain: 'CROSS-MODULE', hardGate: true, customerOverride: false, pendingReview: true, sortOrder: 6 },
+  { code: 'BR-BLOCKING', area: 'Blocking Workflows', source: 'Cross-module', appliesTo: 'Work order / payroll', enforcement: 'Stop action + reason', owner: 'Admin', status: 'REVIEW', statusLabel: 'REVIEW', domain: 'CROSS-MODULE', hardGate: true, customerOverride: false, pendingReview: true, sortOrder: 6 },
 ];
 
 export const RETENTION_NOTE =
@@ -44,7 +44,8 @@ export const GLOBAL_DEFAULTS = {
   workStoppedOwner: 'Admin',
   recurringGeneration: '14 days before occurrence',
   recurringOwner: 'Operations',
-  payCycle: 'Bi-weekly · Jun 2–15',
+  // Read from PayCycle at read time (settings.service payCycleReadout).
+  payCycle: '—',
   payCycleOwner: 'Payroll',
   poApproval: 'Approval limit configured per role',
   poOwner: 'Operations + finance',
@@ -82,7 +83,7 @@ export const TIME_CATEGORIES = [
 export const PAYROLL_RULES = {
   id: 'default',
   payCycleLength: 'BIWEEKLY',
-  currentCycleStart: 'JUN 1, 2026',
+  currentCycleStart: '—',
   overtimeThreshold: 'AFTER 8H / DAY',
   longShiftFlag: 'OVER 12H / SHIFT',
   seventhDayRule: true,

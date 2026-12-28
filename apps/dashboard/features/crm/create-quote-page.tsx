@@ -421,7 +421,7 @@ export function CreateQuotePage({
           );
         }
         const rules = (pricingRes?.data.items ?? []).filter(
-          (r) => (r.approvalStatus ?? "APPROVED").toUpperCase() === "APPROVED",
+          (r) => (r.approvalStatus ?? "").toUpperCase() === "APPROVED",
         );
         setPricingRules(
           rules.map((r) => ({

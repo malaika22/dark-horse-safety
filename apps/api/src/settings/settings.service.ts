@@ -4,8 +4,19 @@ import { type AuthUser } from '../common/decorators/current-user.decorator';
 import { actorLabel } from '../safety/records/safety-input';
 import { PrismaService } from '../prisma/prisma.service';
 import { ACCESS_ROLE_DEFS } from './access.defaults';
-import { ARCHIVED_CANVASES, DATA_INTEGRATIONS, FORM_DRAFT, FORM_LIBRARY_STAT, FORM_TEMPLATES, NOTIFICATION_PREFERENCES, ON_CALL_RULES } from './forms.defaults';
-import { FORM_DOCUMENTS, documentFromSubmission, emptyFormDocument, formDocumentById, scalarFields } from './form-documents.data';
+import { linkedWorkOrderPhotos, notSignature, photosForForm } from '../common/r2-media';
+import {
+  DATA_INTEGRATIONS,
+  FORM_DRAFT,
+  FORM_LIBRARY_STAT,
+  FORM_TEMPLATES,
+  NETSUITE_SUMMARY,
+  NOTIFICATION_PREFERENCES,
+  ON_CALL_RULES,
+  SAMPLE_ARCHIVED_CANVASES,
+  STALE_NETSUITE_SUMMARY,
+} from './forms.defaults';
+import { type FormDocument, documentFromSubmission, emptyFormDocument, scalarFields } from './form-documents.data';
 import { handoffFilingByNumber, handoffFilingsFor, handoffTemplateCounts, recentHandoffFilings } from './form-handoff.filings';
 import { FORM_TEMPLATE_PROFILES, TEMPLATE_PERMISSIONS, formTemplateById, ruleMatchesTemplate } from './form-templates.data';
 import {
@@ -132,10 +143,11 @@ export class SettingsService implements OnModuleInit {
     if ((await this.prisma.formTemplate.count()) === 0) {
       await this.prisma.formTemplate.createMany({ data: FORM_TEMPLATES });
     }
+    // Earlier builds seeded RIG INSPECTION twice (OPERATIONS and PURCHASING); keep the OPERATIONS one.
+    await this.prisma.formTemplate.deleteMany({ where: { name: 'RIG INSPECTION', category: 'PURCHASING' } });
     // No demo form rules are seeded any more: the 8 that were (CHEVRON GPS PACKET, …) were never client rules.
-    if ((await this.prisma.archivedCanvas.count()) === 0) {
-      await this.prisma.archivedCanvas.createMany({ data: ARCHIVED_CANVASES });
-    }
+    // Archived GoCanvas forms come only from the handoff import; drop the made-up ones earlier builds seeded.
+    await this.prisma.archivedCanvas.deleteMany({ where: sampleArchivedWhere() });
     if ((await this.prisma.formDraft.count()) === 0) {
       await this.prisma.formDraft.create({ data: FORM_DRAFT });
     }
@@ -146,6 +158,19 @@ export class SettingsService implements OnModuleInit {
     if ((await this.prisma.dataIntegration.count()) === 0) {
       await this.prisma.dataIntegration.createMany({ data: DATA_INTEGRATIONS });
     }
+    // Earlier builds stored NetSuite as a working export and a made-up "2 REVIEW" count; fix only those stale values.
+    await this.prisma.dataIntegration.updateMany({
+      where: { code: 'INT-02', summary: STALE_NETSUITE_SUMMARY },
+      data: { badge: 'NOT CONNECTED', summary: NETSUITE_SUMMARY },
+    });
+    await this.prisma.businessRule.updateMany({ where: { code: 'BR-BLOCKING', statusLabel: '2 REVIEW' }, data: { statusLabel: 'REVIEW' } });
+  }
+
+  /** The pay cycle covering today, else the latest one. Null when no cycles exist. */
+  private async currentPayCycle() {
+    const today = new Date(new Date().toISOString().slice(0, 10));
+    const current = await this.prisma.payCycle.findFirst({ where: { startDate: { lte: today }, endDate: { gte: today } }, orderBy: { startDate: 'desc' } });
+    return current ?? this.prisma.payCycle.findFirst({ orderBy: { startDate: 'desc' } });
   }
 
   /** One access row per real login account. Rows already there keep what was edited in the app. */
@@ -311,13 +336,13 @@ export class SettingsService implements OnModuleInit {
   async globalDefaults() {
     await this.ensure();
     const row = await this.prisma.globalDefaults.findUniqueOrThrow({ where: { id: 'default' } });
-    return { data: row };
+    return { data: { ...row, payCycle: payCycleReadout(await this.currentPayCycle()).payCycle } };
   }
 
   async saveGlobalDefaults(dto: GlobalDefaultsDto) {
     await this.ensure();
     const row = await this.prisma.globalDefaults.update({ where: { id: 'default' }, data: dto });
-    return { data: row };
+    return { data: { ...row, payCycle: payCycleReadout(await this.currentPayCycle()).payCycle } };
   }
 
   async recipients() {
@@ -518,16 +543,17 @@ export class SettingsService implements OnModuleInit {
     return this.payrollRules();
   }
 
-  /** Last export / next close come from the pay cycles; the stored text was sample data. */
+  /** Current cycle start, last export and next close come from the pay cycles; the stored text was sample data. */
   private async withPayrollReadouts<T extends object>(row: T) {
-    const [exported, next] = await Promise.all([
+    const [exported, next, current] = await Promise.all([
       this.prisma.payCycle.findFirst({ where: { payrollReportAt: { not: null } }, orderBy: { payrollReportAt: 'desc' } }),
       this.prisma.payCycle.findFirst({ where: { lockAt: { gt: new Date() } }, orderBy: { lockAt: 'asc' } }),
+      this.currentPayCycle(),
     ]);
-    const day = (d: Date) =>
-      d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).toUpperCase();
+    const day = cycleDay;
     return {
       ...row,
+      currentCycleStart: payCycleReadout(current).currentCycleStart,
       lastExportLabel: exported ? `CYCLE ${exported.code} · ${day(exported.startDate)} – ${day(exported.endDate)}` : 'NO PAYROLL EXPORTED YET',
       lastExportDate: exported?.payrollReportAt ? day(exported.payrollReportAt) : '—',
       nextCloseLabel: next?.lockAt ? `CYCLE ${next.code} LOCKS ${day(next.lockAt)}` : 'NO CYCLE LOCK SCHEDULED',
@@ -914,7 +940,7 @@ export class SettingsService implements OnModuleInit {
         team: dto.team,
         region: dto.region,
         lastLoginLabel: '—',
-        lastLoginDetail: 'INVITE SENT',
+        lastLoginDetail: 'INVITE NOT EMAILED',
         loginAge: 1,
         mobileLabel: dto.mobileEnabled ? 'ENABLED' : '—',
         mobileDetail: dto.mobileEnabled ? 'INVITE PENDING' : 'NOT SET UP',
@@ -933,7 +959,7 @@ export class SettingsService implements OnModuleInit {
       actor,
       action: 'USER INVITED',
       target: row.name,
-      detail: `${row.role} · INVITE SENT`,
+      detail: `${row.role} · NOT EMAILED (NO INVITE EMAIL SET UP)`,
       type: 'USER',
       result: 'SUCCESS',
       severity: 'INFO',
@@ -1027,34 +1053,27 @@ export class SettingsService implements OnModuleInit {
     if (!existing) throw new NotFoundException('User not found');
     await this.writeAudit({
       actor,
-      action: 'PASSWORD RESET',
+      action: 'PASSWORD RESET REQUESTED',
       target: existing.name,
-      detail: 'LINK SENT · EXPIRES 24H',
+      detail: 'NO LINK CREATED OR EMAILED (NO RESET EMAIL SET UP)',
       type: 'AUTH',
       result: 'SUCCESS',
       severity: 'INFO',
     });
-    return { data: { message: `Password reset sent to ${existing.email}`, email: existing.email } };
+    return { data: { message: `Reset logged · nothing was emailed to ${existing.email}`, email: existing.email } };
   }
 
   async resendAccessInvite(id: string) {
     await this.ensure();
     const row = await this.prisma.accessUser.update({
       where: { id },
-      data: { status: 'INVITED', inviteStatus: 'PENDING', lastLoginDetail: 'INVITE SENT' },
+      data: { status: 'INVITED', inviteStatus: 'PENDING', lastLoginDetail: 'INVITE NOT EMAILED' },
     });
-    return { data: { message: `Invite resent to ${row.email}`, email: row.email } };
+    return { data: { message: `Invite set to pending · nothing was emailed to ${row.email}`, email: row.email } };
   }
 
   async cancelAccessInvite(id: string) {
     return this.deleteAccessUser(id);
-  }
-
-  async previewAccessUser(id: string) {
-    await this.ensure();
-    const existing = await this.prisma.accessUser.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException('User not found');
-    return { data: { message: `Previewing as ${existing.name} · ${existing.role}`, name: existing.name, role: existing.role } };
   }
 
   async accessTeams(q?: string, region?: string, access?: string, owner?: string, kind?: string, sort = 'RECENT') {
@@ -1324,7 +1343,7 @@ export class SettingsService implements OnModuleInit {
         id: profile.id,
         name: profile.name,
         category: profile.category,
-        submissions: profile.submissionsThisCycle,
+        submissions: 0,
         sortOrder: 100 + items.length,
       });
     }
@@ -1334,16 +1353,15 @@ export class SettingsService implements OnModuleInit {
       data: {
         items: items.map((row) => {
           const profile = formTemplateById(row.name);
-          const seeded = profile ? seededCounts.get(profile.id) : undefined;
           return {
             ...row,
-            submissions: seeded ? seeded : row.submissions,
-            image: profile?.image ?? null,
+            // Only handoff counts are real; the stored column held sample numbers. Unknown is null ("—").
+            submissions: profile ? (seededCounts.get(profile.id) ?? null) : null,
             templateId: profile?.id ?? null,
           };
         }),
-        // No source records missing-field, import-failure or review counts yet, so those stay 0.
-        summary: { activeTemplates, submissions: [...seededCounts.values()].reduce((sum, n) => sum + n, 0), missingRequired: 0, failedImports: 0, pendingReview: 0 },
+        // Nothing records missing-field, import-failure or review counts yet: null, shown as "not tracked".
+        summary: { activeTemplates, submissions: [...seededCounts.values()].reduce((sum, n) => sum + n, 0), missingRequired: null, failedImports: null, pendingReview: null },
       },
     };
   }
@@ -1395,26 +1413,26 @@ export class SettingsService implements OnModuleInit {
         name,
         title,
         category: profile?.category ?? stored!.category,
-        version: profile?.version ?? 'V1.0',
-        source: profile?.source ?? 'INTERNAL',
-        status: profile?.status ?? 'PUBLISHED',
+        // No template versioning, status, source, approval or billing flags are recorded yet.
+        version: null,
+        source: null,
+        status: null,
         ownerModule: profile?.ownerModule ?? stored!.category,
         jobTypes: profile?.jobTypes ?? stored!.category,
         mobileEnabled: profile?.mobileEnabled ?? 'YES',
         payrollBlocking: profile?.payrollBlocking ?? 'NO',
-        approvalRequired: profile?.approvalRequired ?? 'NO',
-        billingImpact: profile?.billingImpact ?? 'NO',
-        submissionsThisCycle: seeded?.count || profile?.submissionsThisCycle || stored!.submissions,
+        approvalRequired: null,
+        billingImpact: null,
+        submissionsThisCycle: seeded?.count ?? null,
         filingsNote: seeded?.count
           ? `${seeded.count.toLocaleString('en-US')} ON FILE FROM THE HANDOFF · SHOWING THE ${seeded.filings.length} MOST RECENT`
           : null,
         autoUpdates: profile?.autoUpdates ?? stored!.category,
         flow: profile?.flow ?? stored!.category,
-        image: profile?.image ?? null,
         whereUsed: `ATTACHED AUTOMATICALLY THROUGH REQUIRED FORM RULES AND SHOWN ON THE TECHNICIAN'S WORK ORDER. SUBMISSIONS FLOW INTO ${profile?.flow ?? stored!.category}.`,
         rules: profile?.showAllRules ? rules : rules.filter((rule) => ruleMatchesTemplate(rule.forms, tokens)),
-        // Only the current version is known; earlier versions lived in GoCanvas.
-        versions: [{ version: profile?.version ?? 'V1.0', note: `CURRENT — ${profile?.status ?? 'PUBLISHED'}`, when: '—', current: true }],
+        // No version history is recorded; earlier versions lived in GoCanvas.
+        versions: [],
         permissions: TEMPLATE_PERMISSIONS,
         filings,
         submissions,
@@ -1450,7 +1468,8 @@ export class SettingsService implements OnModuleInit {
         review: row.status,
         source: 'MOBILE',
         linked: row.workOrderCode || '—',
-        attachments: 0 as number | null,
+        // Mobile filings don't count their attachments, so none is claimed.
+        attachments: null as number | null,
       })),
       ...filings.map(({ templateId, filing }) => ({
         id: filing.id,
@@ -1478,21 +1497,11 @@ export class SettingsService implements OnModuleInit {
     return { data: { items, rejected: all.filter((row) => row.review === 'REJECTED').length } };
   }
 
-  formDocuments() {
-    return { data: { items: FORM_DOCUMENTS.map((row) => ({ id: row.id, title: row.title, kicker: row.kicker })) } };
-  }
-
+  /** A filed submission by its form number (or mobile id). Never a sample: unknown numbers get an empty "not on file" page. */
   async formDocument(id: string) {
-    const known = formDocumentById(decodeURIComponent(id));
-    if (known) return { data: known };
     await this.ensure();
     const submission = await this.prisma.formSubmission.findFirst({
-      where: {
-        OR: [
-          { formNumber: { equals: id, mode: 'insensitive' } },
-          { formType: { equals: id.replace(/-/g, ' '), mode: 'insensitive' } },
-        ],
-      },
+      where: { formNumber: { equals: id, mode: 'insensitive' } },
     });
     if (submission) return { data: documentFromSubmission(submission) };
     const mobile = await this.prisma.safetyFormSubmission.findFirst({
@@ -1507,7 +1516,7 @@ export class SettingsService implements OnModuleInit {
         ...(mobile.locationLabel ? [{ label: 'LOCATION', value: mobile.locationLabel }] : []),
       ];
       return {
-        data: documentFromSubmission(
+        data: await this.withPhotos(documentFromSubmission(
           {
             formType: mobile.form.title,
             formNumber: mobile.code,
@@ -1517,16 +1526,17 @@ export class SettingsService implements OnModuleInit {
             review: mobile.status,
           },
           extra,
-        ),
+        ), mobile.workOrderCode, mobile.form.title),
       };
     }
     const handoff = await handoffFilingByNumber(this.prisma, decodeURIComponent(id));
     if (handoff) {
       const { filing, payload } = handoff;
+      const formType = formTemplateById(handoff.templateId)?.title ?? filing.source;
       return {
-        data: documentFromSubmission(
+        data: await this.withPhotos(documentFromSubmission(
           {
-            formType: formTemplateById(handoff.templateId)?.title ?? filing.source,
+            formType,
             formNumber: filing.formNumber,
             customer: filing.customer,
             submittedBy: filing.submittedBy,
@@ -1538,10 +1548,21 @@ export class SettingsService implements OnModuleInit {
             { label: 'SOURCE', value: filing.source },
             ...scalarFields(payload),
           ],
-        ),
+        ), filing.workOrder, formType),
       };
     }
     return { data: emptyFormDocument(id) };
+  }
+
+  /** Adds the photos the work order holds for this form (signatures left out). No photos, no section. */
+  // shortcut: matched by work order + form name (as mobile-forms does), so several filings of one form on a WO share photos; narrow by media ids (safety-forms.service) if that matters.
+  private async withPhotos(doc: FormDocument, workOrder: string | null, formTitle: string) {
+    if (!workOrder || workOrder === '—') return doc;
+    const urls = photosForForm(await linkedWorkOrderPhotos(this.prisma, workOrder), formTitle)
+      .filter(notSignature)
+      .map((photo) => photo.url);
+    if (urls.length) doc.sections.splice(-1, 0, { kind: 'pictures', title: 'PHOTOS', urls });
+    return doc;
   }
 
   async markSubmissionsReviewed() {
@@ -1676,6 +1697,23 @@ export class SettingsService implements OnModuleInit {
 }
 
 /** Highest app version any registered device reports (V3.10.0 beats V3.9.2). */
+const cycleDay = (d: Date) =>
+  d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).toUpperCase();
+
+/** Settings read-outs for one pay cycle ("—" when there is none). */
+export function payCycleReadout(cycle: { code: string; startDate: Date; endDate: Date } | null) {
+  if (!cycle) return { currentCycleStart: '—', payCycle: '—' };
+  return {
+    currentCycleStart: cycleDay(cycle.startDate),
+    payCycle: `CYCLE ${cycle.code} · ${cycleDay(cycle.startDate)} – ${cycleDay(cycle.endDate)}`,
+  };
+}
+
+/** Archived rows still holding a seeded sample's exact name, version and count. Real imports use version GOCANVAS. */
+export function sampleArchivedWhere(): Prisma.ArchivedCanvasWhereInput {
+  return { OR: SAMPLE_ARCHIVED_CANVASES.map(({ name, version, subs }) => ({ name, version, subs })) };
+}
+
 function newestVersion(versions: string[]) {
   const parts = (value: string) => value.replace(/^V/i, '').split('.').map(Number);
   return versions.filter(Boolean).sort((a, b) => {

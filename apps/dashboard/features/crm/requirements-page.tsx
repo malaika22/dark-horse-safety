@@ -547,8 +547,8 @@ export function RequirementsPage() {
       name: t.name,
       role: t.role,
       status: {
-        label: t.status?.label ?? "MET",
-        variant: asBadgeVariant(t.status?.variant ?? "success"),
+        label: t.status?.label ?? "—",
+        variant: asBadgeVariant(t.status?.variant ?? "neutral"),
       },
     }));
     setAffectedTechs(techs);

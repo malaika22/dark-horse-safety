@@ -329,10 +329,15 @@ export function TrucksPage() {
         {shown
           .map((card) => (
             <article key={card.id} className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
-              <div className="relative mb-3 flex h-28 items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] bg-[#101010]">
-                <span className="font-sans text-[12px] uppercase text-[#6B6B6D]">
-                  {card.kind === "TRUCK" ? "Truck" : "Location"}
-                </span>
+              <div className="relative mb-3 flex h-28 items-center justify-center overflow-hidden rounded-lg border-[0.5px] border-dashed border-[#27272A] bg-[#101010]">
+                {card.photoUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- R2 photos, not optimised by next/image
+                  <img src={card.photoUrl} alt={`${card.name} from its latest truck inspection`} loading="lazy" className="h-full w-full object-cover" />
+                ) : (
+                  <span className="font-sans text-[12px] uppercase text-[#6B6B6D]">
+                    {card.kind === "TRUCK" ? "No photo" : "Location"}
+                  </span>
+                )}
                 <span
                   className={cn(
                     "absolute right-3 top-3 rounded-full px-2 py-0.5 font-sans text-[12px] uppercase",
