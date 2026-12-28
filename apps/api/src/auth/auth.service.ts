@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   HttpException,
   HttpStatus,
@@ -13,6 +14,7 @@ import { OAuth2Client } from 'google-auth-library';
 import { PrismaService } from '../prisma/prisma.service';
 import { generateToken, hashToken } from '../common/utils/token.util';
 import { MailService } from './mail.service';
+import { isActiveAdmin } from './guards/admin.guard';
 import { TokenService } from './token.service';
 import {
   AcceptInviteDto,
@@ -208,7 +210,18 @@ export class AuthService {
     return this.authResponse(updated);
   }
 
-  async register(dto: RegisterDto) {
+  /** `actorId`: the signed-in user, if any. Only an admin can create another admin. */
+  async register(dto: RegisterDto, actorId?: string) {
+    if (
+      dto.role === 'admin' &&
+      !(await isActiveAdmin(this.prisma, actorId))
+    ) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'Only an admin can create an admin account.',
+      });
+    }
+
     if (dto.password !== dto.confirmPassword) {
       throw new BadRequestException({
         code: 'VALIDATION_ERROR',
@@ -734,9 +747,22 @@ export class AuthService {
     };
   }
 
-  async resendInvite(dto: ResendInviteDto) {
+  /** `actorId`: the signed-in user, if any. Only an admin can create an invite that does not exist yet. */
+  async resendInvite(dto: ResendInviteDto, actorId?: string) {
     const email = dto.email.trim().toLowerCase();
-    const result = await this.issueAndSendInvite(email, true);
+    const admin = await isActiveAdmin(this.prisma, actorId);
+    const result = await this.issueAndSendInvite(email, true, admin);
+    if (!result) await this.mail.notifyInviteRequest(email);
+    // Same answer with or without an invite, so nobody can probe which emails exist.
+    if (!admin || !result)
+      return {
+        data: {
+          message:
+            'If you have an invite, it was sent again. If not, your administrator was asked for one.',
+          email,
+          expiresInDays: this.inviteDays(),
+        },
+      };
     return {
       data: {
         message: 'Invite resent',
@@ -747,9 +773,17 @@ export class AuthService {
     };
   }
 
-  /** Create or refresh invite token and email the accept URL to the user. */
-  private async issueAndSendInvite(email: string, isResend: boolean) {
-    const days = Number(this.config.get('INVITE_EXPIRES_DAYS', 7));
+  private inviteDays() {
+    return Number(this.config.get('INVITE_EXPIRES_DAYS', 7));
+  }
+
+  /** Refresh the invite token (or, if `mayCreate`, create one) and email the accept URL; null when there is none. */
+  private async issueAndSendInvite(
+    email: string,
+    isResend: boolean,
+    mayCreate: boolean,
+  ) {
+    const days = this.inviteDays();
 
     const pending = await this.prisma.invite.findFirst({
       where: {
@@ -759,6 +793,7 @@ export class AuthService {
       orderBy: { createdAt: 'desc' },
       include: { inviter: true },
     });
+    if (!pending && !mayCreate) return null;
 
     const raw = generateToken();
     const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
@@ -774,6 +809,17 @@ export class AuthService {
         },
       });
     } else {
+      const existing = await this.prisma.user.findUnique({ where: { email } });
+      if (
+        existing?.status === AccountStatus.ACTIVE ||
+        existing?.status === AccountStatus.LOCKED
+      ) {
+        throw new ConflictException({
+          code: 'ALREADY_EXISTS',
+          message: 'This user already has an active account.',
+        });
+      }
+
       await this.prisma.invite.create({
         data: {
           email,

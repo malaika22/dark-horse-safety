@@ -30,7 +30,7 @@ import {
   ResendInviteDto,
   ResetPasswordDto,
 } from './dto/auth.dto';
-import { JwtAuthGuard } from './guards/auth.guards';
+import { JwtAuthGuard, OptionalJwtAuthGuard } from './guards/auth.guards';
 import { InviteTokenPipe } from '../common/validators/invite-token.pipe';
 
 @ApiTags('auth')
@@ -53,10 +53,12 @@ export class AuthController {
   @ApiOperation({
     summary: 'Register a new user (Swagger / internal)',
     description:
-      'Create admin or technician users. Provide email, phone, or both (at least one required). Seed admin login remains available separately.',
+      'Technician sign-up is open. Creating an admin needs the access token of an active admin (403 otherwise). Provide email, phone, or both (at least one required). Seed admin login remains available separately.',
   })
-  register(@Body() dto: RegisterDto) {
-    return this.auth.register(dto);
+  @ApiBearerAuth('access-token')
+  @UseGuards(OptionalJwtAuthGuard)
+  register(@Body() dto: RegisterDto, @Req() req: { user?: AuthUser }) {
+    return this.auth.register(dto, req.user?.id);
   }
 
   @Post('google')
@@ -150,8 +152,14 @@ export class AuthController {
   }
 
   @Post('invite/resend')
-  @ApiOperation({ summary: 'Resend invite email' })
-  resendInvite(@Body() dto: ResendInviteDto) {
-    return this.auth.resendInvite(dto);
+  @ApiOperation({
+    summary: 'Resend invite email',
+    description:
+      'Sends an existing pending or expired invite again; without one, the administrator is told someone asked. The answer is the same either way. With the access token of an active admin it creates the missing invite.',
+  })
+  @ApiBearerAuth('access-token')
+  @UseGuards(OptionalJwtAuthGuard)
+  resendInvite(@Body() dto: ResendInviteDto, @Req() req: { user?: AuthUser }) {
+    return this.auth.resendInvite(dto, req.user?.id);
   }
 }

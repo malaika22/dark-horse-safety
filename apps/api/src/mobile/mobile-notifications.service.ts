@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsQuery } from './dto/mobile.dto';
 import { MobileContext } from './mobile-context.service';
+import { correctionsOf } from './mobile-forms.service';
 
 type Cand = { key: string; type: string; title: string; body: string; actionLabel?: string; ref: Record<string, unknown>; action: boolean; open: boolean };
 const full = (e: { firstName: string; lastName: string; displayName: string | null }) => e.displayName ?? `${e.firstName} ${e.lastName}`;
@@ -15,11 +16,12 @@ export class MobileNotificationsService {
   private async sync(userId: string) {
     const { employee: e } = await this.ctx.actor(userId);
     const name = { equals: full(e), mode: 'insensitive' as const };
+    const mine = await correctionsOf(this.prisma, e);
     const [jobs, edits, afr, fcr, tickets, closeouts] = await Promise.all([
       this.prisma.dispatchAssignment.findMany({ where: { employeeId: e.id, status: { in: ['POSTED', 'ACCEPTED', 'REASSIGNED'] }, createdAt: { gt: new Date(Date.now() - 30 * 86_400_000) } }, include: { workOrder: true }, take: 50 }),
       this.prisma.timeEditRequest.findMany({ where: { employeeId: e.id, status: { not: 'PENDING' } }, take: 50, orderBy: { updatedAt: 'desc' } }),
       this.prisma.additionalFormRequest.findMany({ where: { technicianName: name, status: { not: 'PENDING' } }, take: 50 }),
-      this.prisma.formCorrectionRequest.findMany({ where: { submittedBy: name, status: { in: ['OPEN', 'NEEDS_INFO'] } }, take: 50 }),
+      this.prisma.formCorrectionRequest.findMany({ where: { AND: [mine], status: { in: ['OPEN', 'NEEDS_INFO'] } }, take: 50 }),
       this.prisma.salesTicket.findMany({ where: { employeeId: e.id, status: 'RETURNED' }, take: 50 }),
       this.prisma.closeoutReview.findMany({ where: { submittedById: e.id, status: 'RETURNED' }, include: { workOrder: true }, take: 50 }),
     ]);

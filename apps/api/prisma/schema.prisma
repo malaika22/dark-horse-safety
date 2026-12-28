@@ -2286,7 +2286,7 @@ model FormCorrectionRequest {
   version               String               @default("V1")
   issueFlagged          String
   correctionInstruction String
-  /// { version, resubmittedBy, submitted, status }
+  /// { version, resubmittedBy, submitted, status, values, note, history: every request, resubmission and decision }
   resubmission          Json?
   rule                  String
   submittedBy           String

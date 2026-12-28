@@ -18,6 +18,7 @@ import {
   timeDataWindow,
   workedHoursOf,
 } from '../common/ticket-hours';
+import { ticketLines } from '../common/ticket-packet';
 
 /** Billing reconciliation and the NetSuite handoff queue (GET/PATCH /operations/billing, /operations/netsuite). */
 
@@ -983,9 +984,7 @@ export async function netsuiteError(prisma: PrismaService, id: string) {
       affected: {
         invoice: recorded?.invoice ?? '—',
         amountLabel: moneyLabel(amount),
-        lineItems: Array.isArray(packet.lineItems)
-          ? packet.lineItems.length
-          : (client?.n ?? 0),
+        lineItems: ticketLines(packet)?.length ?? client?.n ?? 0,
         netsuiteResult:
           recorded?.result ??
           (ns === 'PRE_PLATFORM' ? 'PRE-PLATFORM' : ns.replace(/_/g, ' ')),

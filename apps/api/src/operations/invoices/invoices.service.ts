@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { ticketLines } from '../common/ticket-packet';
 import { SaveInvoiceDto, SendInvoiceDto } from './dto/invoice.dto';
 
 function money(n: Prisma.Decimal | number | null | undefined) {
@@ -127,9 +128,9 @@ export class InvoicesService implements OnModuleInit {
     const invoiceSend = packet.invoiceSend ?? null;
 
     // Stored lines, else the ticket's own billed hours x rate; nothing invented.
-    const lineItems = Array.isArray(packet.lineItems)
-      ? packet.lineItems
-      : billed && rate
+    const lineItems: Array<Record<string, any>> =
+      ticketLines(packet) ??
+      (billed && rate
         ? [
             {
               item: 'BILLED HOURS',
@@ -140,7 +141,7 @@ export class InvoicesService implements OnModuleInit {
               woLink: packet.listWoCode ?? row.workOrder?.code,
             },
           ]
-        : [];
+        : []);
 
     const lineTotal = lineItems.reduce(
       (s: number, l: any) => s + money(l.amount),

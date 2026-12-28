@@ -65,7 +65,8 @@ export class RegisterDto {
   @ApiProperty({
     enum: ['admin', 'technician'],
     example: 'technician',
-    description: 'Admin for dashboard app, technician for technician app',
+    description:
+      'Admin for dashboard app (only an admin can create one), technician for technician app',
   })
   @Validate(RequireEmailOrPhoneConstraint)
   @IsIn(['admin', 'technician'], {

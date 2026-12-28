@@ -10,8 +10,15 @@ import {
   FormCorrectionStatus,
   Prisma,
 } from '@prisma/client';
+import { normalizeDefinition } from '../../mobile/mobile-form-schema';
 import { PrismaService } from '../../prisma/prisma.service';
 import { actorLabel } from '../../safety/records/safety-input';
+import {
+  compareAnswers,
+  correctionHistory,
+  withCorrectionEvent,
+  type CorrectionEvent,
+} from './correction-history';
 
 type HistoryEntry = { when: string; text: string; url?: string };
 
@@ -166,6 +173,14 @@ function resubmissionOf(value: Prisma.JsonValue | null): Resubmission | null {
     status: String(row.status ?? ''),
   };
 }
+
+const HISTORY_LABEL: Record<CorrectionEvent['type'], string> = {
+  REQUESTED: 'CORRECTION REQUESTED',
+  RESUBMITTED: 'RESUBMITTED BY TECHNICIAN',
+  NEEDS_INFO: 'RETURNED FOR CORRECTION',
+  APPROVED: 'APPROVED',
+  REJECTED: 'REJECTED',
+};
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 'S'}`;
 
@@ -371,13 +386,43 @@ export class FormRequestsService implements OnModuleInit {
       row.submissionId
         ? this.prisma.safetyFormSubmission.findUnique({
             where: { id: row.submissionId },
-            select: { submittedAt: true },
+            select: {
+              submittedAt: true,
+              values: true,
+              meta: true,
+              form: { select: { definition: true } },
+            },
           })
         : null,
     ]);
     const ids = all.map((r) => r.id);
     const index = ids.indexOf(row.id) + 1;
     const woCode = row.workOrder?.code ?? '';
+
+    // Read-only for the reviewer: the technician's own answers, never written from here.
+    const original = source
+      ? ((source.values ?? {}) as Record<string, unknown>)
+      : null;
+    // The form as it was filled in, else as it is now.
+    const snapshot = (
+      source?.meta as {
+        definition?: ReturnType<typeof normalizeDefinition>;
+      } | null
+    )?.definition;
+    const sections = Array.isArray(snapshot?.sections)
+      ? snapshot.sections
+      : normalizeDefinition(source?.form.definition).sections;
+    const questions = new Map(
+      sections.flatMap((s) =>
+        (s.fields ?? []).map((f) => [f.key, f.label] as const),
+      ),
+    );
+    const history = correctionHistory(row).map(({ values, ...h }) => ({
+      ...h,
+      label: HISTORY_LABEL[h.type],
+      version: h.version ?? null,
+      answers: values ? compareAnswers(questions, original, values) : null,
+    }));
 
     return {
       data: {
@@ -419,6 +464,11 @@ export class FormRequestsService implements OnModuleInit {
           instruction: row.correctionInstruction,
         },
         resubmission: resubmissionOf(row.resubmission),
+        // The latest corrected version next to the original; the original alone until one is sent.
+        answers:
+          history.findLast((h) => h.answers)?.answers ??
+          compareAnswers(questions, original, {}),
+        history,
         decision: {
           reviewedBy: row.reviewedBy,
           rejectReason: row.rejectReason,
@@ -459,10 +509,23 @@ export class FormRequestsService implements OnModuleInit {
 
     // Conditional update: a request that is already decided (or changed meanwhile) is never overwritten.
     const { count } = await this.prisma.formCorrectionRequest.updateMany({
-      where: { id: row.id, status: { in: CORRECTION_FROM[status] } },
+      where: {
+        id: row.id,
+        status: { in: CORRECTION_FROM[status] },
+        updatedAt: row.updatedAt,
+      },
       data: {
         status,
         reviewedBy: actor,
+        resubmission: withCorrectionEvent(row, {
+          type: status,
+          by: actor,
+          when: new Date().toISOString(),
+          note:
+            status === 'REJECTED'
+              ? reason!
+              : [issue, instructions].filter(Boolean).join(' - ') || null,
+        }),
         ...(status === 'REJECTED' ? { rejectReason: reason } : {}),
         ...(issue
           ? { issueFlagged: issue, reasonShort: issue.slice(0, 120) }
@@ -472,7 +535,9 @@ export class FormRequestsService implements OnModuleInit {
     });
     if (!count)
       throw new ConflictException(
-        `This correction is ${this.statusLabel(row.status)}, so it can't be ${status === 'APPROVED' ? 'approved' : status === 'REJECTED' ? 'rejected' : 'sent back'}.`,
+        CORRECTION_FROM[status].includes(row.status)
+          ? 'This correction just changed. Reload it and try again.'
+          : `This correction is ${this.statusLabel(row.status)}, so it can't be ${status === 'APPROVED' ? 'approved' : status === 'REJECTED' ? 'rejected' : 'sent back'}.`,
       );
 
     const resub = resubmissionOf(row.resubmission);

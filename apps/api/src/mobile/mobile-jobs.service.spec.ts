@@ -1,0 +1,207 @@
+import { ConflictException } from '@nestjs/common';
+import { InvoicesService } from '../operations/invoices/invoices.service';
+import { SalesTicketsService } from '../operations/sales-tickets/sales-tickets.service';
+import { MobileJobsService } from './mobile-jobs.service';
+
+type Row = Record<string, unknown>;
+
+const employee = {
+  id: 'e1',
+  firstName: 'Test',
+  lastName: 'Tech',
+  displayName: 'T. TECH',
+};
+const assignment = {
+  id: 'a1',
+  workOrderId: 'w1',
+  scheduledDate: new Date('2026-12-01'),
+  workOrder: { code: 'WO-1', customerId: 'c1', location: null },
+};
+const lines = [
+  { item: 'Technician labor', hours: 8, rate: 95 },
+  { item: 'Standby', hours: 1.5, rate: 33.33 },
+];
+const stored = [
+  { item: 'Technician labor', qty: 8, rate: 95, amount: 760 },
+  { item: 'Standby', qty: 1.5, rate: 33.33, amount: 50 },
+];
+
+/** A one-ticket, one-closeout database: what the mobile service writes is what the office services read. */
+function setup(ticket: Row | null, closeout: Row | null = null) {
+  const db = { ticket, closeout };
+  const joined = () =>
+    db.ticket && {
+      ...db.ticket,
+      customer: { id: 'c1', name: 'ACME' },
+      workOrder: { id: 'w1', code: 'WO-1' },
+      employee: null,
+      createdAt: new Date(),
+      updatedAt: db.ticket.updatedAt ?? new Date(),
+    };
+  /** updateMany: applied unless `where` no longer matches. */
+  const updateMany =
+    (key: 'ticket' | 'closeout') =>
+    ({ where, data }: { where: Row; data: Row }) => {
+      const row = db[key]!;
+      const refused =
+        (where.updatedAt && where.updatedAt !== row.updatedAt) ||
+        (where.status && row.status === (where.status as { not: string }).not);
+      if (!refused) db[key] = { ...row, ...data };
+      return Promise.resolve({ count: refused ? 0 : 1 });
+    };
+  const create =
+    (key: 'ticket' | 'closeout', status: string) =>
+    ({ data }: { data: Row }) => {
+      db[key] = { id: 'new', status, ...data };
+      return Promise.resolve(db[key]);
+    };
+  const prisma = {
+    dispatchAssignment: {
+      findFirst: jest.fn().mockResolvedValue(assignment),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
+    salesTicket: {
+      findFirst: jest.fn(() => Promise.resolve(joined())),
+      updateMany: jest.fn(updateMany('ticket')),
+      create: jest.fn(create('ticket', 'SUBMITTED')),
+    },
+    closeoutReview: {
+      findUnique: jest.fn(() => Promise.resolve(db.closeout)),
+      updateMany: jest.fn(updateMany('closeout')),
+      create: jest.fn(create('closeout', 'PENDING')),
+    },
+    mobileNotification: { updateMany: jest.fn() },
+    timeEntry: {
+      groupBy: jest.fn().mockResolvedValue([]),
+      aggregate: jest.fn().mockResolvedValue({ _min: {}, _max: {} }),
+    },
+    $queryRaw: jest.fn().mockResolvedValue([]),
+  };
+  const ctx = {
+    actor: () => Promise.resolve({ employee }),
+    idempotent: (_u: string, _k: unknown, fn: () => unknown) => fn(),
+    mustFind: (p: unknown) => p,
+    fileUrl: () => Promise.resolve(undefined),
+  };
+  const service = new MobileJobsService(ctx as never, prisma as never, {} as never);
+  jest
+    .spyOn(service, 'closeout')
+    .mockResolvedValue({ data: { canSubmit: true } } as never);
+  return { db, prisma, service };
+}
+
+const existing = (over: Row = {}): Row => ({
+  id: 't1',
+  code: 'ST-M-1',
+  status: 'SUBMITTED',
+  netsuiteStatus: null,
+  submittedValue: 100,
+  submittedRate: 10,
+  submittedHours: 10,
+  returnNote: null,
+  detailPacket: {},
+  updatedAt: new Date('2026-12-01T12:00:00Z'),
+  ...over,
+});
+
+describe('mobile sales ticket', () => {
+  it.each([
+    ['approved', { status: 'APPROVED' }, /approved/],
+    ['cancelled', { status: 'CANCELLED' }, /cancelled/],
+    ['client history', { netsuiteStatus: 'PRE_PLATFORM' }, /Client history/],
+    ['sent to NetSuite', { netsuiteStatus: 'SENT_INVOICE' }, /invoiced/],
+    ['marked sent', { detailPacket: { invoiceSend: { status: 'SENT' } } }, /invoiced/],
+  ])('refuses to correct a ticket that is %s', async (_n, over, message) => {
+    const { service, prisma } = setup(existing(over));
+    const call = service.correctTicket('u1', 'a1', { lineItems: lines });
+    await expect(call).rejects.toBeInstanceOf(ConflictException);
+    await expect(call).rejects.toThrow(message);
+    expect(prisma.salesTicket.updateMany).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['submitted', { status: 'SUBMITTED' }],
+    ['under review', { status: 'UNDER_REVIEW' }],
+    ['adjusted', { status: 'ADJUSTED' }],
+    ['returned', { status: 'RETURNED' }],
+    ['returned after it was invoiced', { status: 'RETURNED', netsuiteStatus: 'CORRECTED_NETSUITE' }],
+  ])('still corrects a ticket that is %s', async (_n, over) => {
+    const { service, db } = setup(existing(over));
+    const res = await service.correctTicket('u1', 'a1', { lineItems: lines });
+    expect(res.data).toEqual({ id: 't1', code: 'ST-M-1', status: 'SUBMITTED', amount: 810 });
+    expect(db.ticket).toMatchObject({ status: 'SUBMITTED', submittedValue: 810 });
+  });
+
+  it('keeps the office packet and adds to its audit notes', async () => {
+    const { service, db } = setup(
+      existing({
+        status: 'RETURNED',
+        returnNote: 'Wrong hours',
+        detailPacket: {
+          auditNotes: [{ title: 'Sales Ticket Saved', when: 'x', detail: 'OFFICE' }],
+          vendorPos: { items: [1] },
+          lines,
+        },
+      }),
+    );
+    await service.correctTicket('u1', 'a1', { lineItems: lines, notes: 'Fixed' });
+    const packet = db.ticket!.detailPacket as Row & { auditNotes: Row[] };
+    expect(packet).toMatchObject({ vendorPos: { items: [1] }, lineItems: stored, notes: 'Fixed' });
+    expect(packet).not.toHaveProperty('lines');
+    expect(packet.auditNotes.map((n) => n.title)).toEqual(['Corrected by Technician', 'Sales Ticket Saved']);
+    expect(packet.auditNotes[0].detail).toBe('T. TECH - $100.00 -> $810.00 - Returned for: Wrong hours');
+  });
+
+  it('refuses when the office changed the ticket after it was read', async () => {
+    const { service, db, prisma } = setup(existing());
+    prisma.salesTicket.findFirst.mockImplementationOnce(() => {
+      const read = { ...db.ticket } as never;
+      db.ticket = { ...db.ticket, status: 'APPROVED', updatedAt: new Date() };
+      return Promise.resolve(read);
+    });
+    await expect(service.correctTicket('u1', 'a1', { lineItems: lines })).rejects.toBeInstanceOf(ConflictException);
+    expect(db.ticket!.status).toBe('APPROVED');
+  });
+
+  it.each(['new', 'saved before the fix'])(
+    'shows the field lines and one total in the office detail and the invoice (%s)',
+    async (kind) => {
+      const { service, db, prisma } = setup(null);
+      await service.createTicket('u1', 'a1', { lineItems: lines });
+      if (kind !== 'new') db.ticket!.detailPacket = { lines, notes: null };
+      const detail = await new SalesTicketsService(prisma as never).getOne('new');
+      expect(detail.data.detail).toMatchObject({
+        lineItems: stored,
+        summary: { subtotal: 810 },
+        totals: { subtotal: 810, tax: 0, total: 810 },
+      });
+      expect(detail.data.amount).toBe(810);
+      const invoice = await new InvoicesService(prisma as never).preview('new');
+      expect(invoice.data).toMatchObject({ lineItems: stored, subtotal: 810, total: 810 });
+    },
+  );
+});
+
+describe('mobile closeout', () => {
+  it('refuses to re-open an accepted closeout', async () => {
+    const { service, db } = setup(null, { id: 'r1', status: 'ACCEPTED' });
+    const call = service.submitCloseout('u1', 'a1', {});
+    await expect(call).rejects.toBeInstanceOf(ConflictException);
+    await expect(call).rejects.toThrow(/already accepted/);
+    expect(db.closeout).toEqual({ id: 'r1', status: 'ACCEPTED' });
+  });
+
+  it('refuses when it is accepted while the technician submits', async () => {
+    const { service, db, prisma } = setup(null, { id: 'r1', status: 'ACCEPTED' });
+    prisma.closeoutReview.findUnique.mockResolvedValueOnce({ id: 'r1', status: 'PENDING' });
+    await expect(service.submitCloseout('u1', 'a1', {})).rejects.toBeInstanceOf(ConflictException);
+    expect(db.closeout!.status).toBe('ACCEPTED');
+  });
+
+  it.each([null, 'PENDING', 'RETURNED', 'HELD'])('still submits when the closeout is %s', async (status) => {
+    const { service, db } = setup(null, status ? { id: 'r1', status } : null);
+    const res = await service.submitCloseout('u1', 'a1', { notes: 'Done' });
+    expect(res.data).toEqual({ id: status ? 'r1' : 'new', status: 'SUBMITTED' });
+    expect(db.closeout).toMatchObject({ status: 'PENDING', submissionNote: 'Done' });
+  });
+});
