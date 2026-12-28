@@ -3,7 +3,6 @@ import { api } from "@/lib/api";
 type ApiData<T> = { data: T };
 
 export type ComplianceSummary = {
-  submittedPct: number;
   required: number;
   requiredMeta: string;
   blocksPayroll: number;
@@ -14,6 +13,8 @@ export type ComplianceSummary = {
   expiredMeta: string;
   mismatch: number;
   mismatchMeta: string;
+  /** Forms with an item OUT OF SERVICE / REQUIRES REPAIR / REQUIRES SERVICE / FAIL. */
+  actionNeeded: number;
 };
 
 export type ComplianceDoc = {
@@ -23,14 +24,23 @@ export type ComplianceDoc = {
   customer: string;
   formNumber: string | null;
   gps: string | null;
-  source: "MOBILE" | "INTERNAL" | null;
+  /** CLIENT FORM, DEVON SUBMITTAL or PAPER SUBMITTAL for the client's own forms. */
+  source: string | null;
+  technician?: string;
   status: string;
   blocksPayroll: boolean;
   missing: boolean;
   expiring: boolean;
   mismatch: boolean;
   submittedAt: string;
+  /** The earliest readable expiry / due date as written on the form, and that day (YYYY-MM-DD). */
   expiresAt: string | null;
+  expiresOn?: string | null;
+  /** Detail only: contact phones show their last 4 until an admin reveals them. */
+  contactMasked?: boolean;
+  contactRestricted?: boolean;
+  /** Detail only: why it can't be changed (the client's own form). */
+  readOnlyReason?: string | null;
   detail: {
     subtitle: string;
     badges: string[];
@@ -77,13 +87,24 @@ export type IncidentRecord = {
   recordable: boolean;
   overdue: boolean;
   daysOpen: number;
+  /** "handoff": the client's own record. */
+  source?: string;
+  /** Investigation due day (YYYY-MM-DD), when one was set. */
+  due?: string;
+  /** Why changes are refused (client history), else null. */
+  readOnly?: string | null;
+  /** Injury details and narratives show "RESTRICTED" (admins can reveal them). */
+  masked?: boolean;
+  notes?: Array<{ text: string; meta: string }>;
   position?: number;
   total?: number;
   previousId?: string | null;
   nextId?: string | null;
   detail: {
     headline: string;
+    /** Incident date (YYYY-MM-DD) or the ISO timestamp entered. */
     when: string;
+    reported?: string;
     where: string;
     who: string;
     what: string;
@@ -97,6 +118,7 @@ export type IncidentRecord = {
     actions: Array<{ code: string; text: string; meta: string; status: string }>;
     rootCauseNote: string;
     photos: Array<{ name: string; meta: string; url?: string }>;
+    signatures?: Array<{ name: string; meta: string; url?: string }>;
     documents: Array<{ name: string; meta: string }>;
     equipment: Array<{ name: string; meta: string; badge: string }>;
     gps: string;
@@ -114,6 +136,9 @@ export type IncidentRecord = {
     audit: Array<{ text: string; meta: string; badge?: string }>;
   };
 };
+
+/** An incidents list row: the list fields only (the detail comes from the incident itself). */
+export type IncidentListRow = Omit<IncidentRecord, "detail">;
 
 export type BbsSummary = {
   thisWeek: number;
@@ -136,8 +161,12 @@ export type BbsRecord = {
   truck: string;
   observer: string;
   date: string;
+  dateOn?: string;
   well: string;
   behavior: string;
+  jobType?: string;
+  readOnlyReason?: string;
+  history?: Array<{ text: string; meta: string }>;
   followUp: string;
   followStatus: string;
   status: "SAFE" | "AT-RISK";
@@ -169,51 +198,72 @@ function q(params?: Record<string, string | undefined>) {
   return text ? `?${text}` : "";
 }
 
+/** One customer with work orders in the month (or a packet generated for it); id is null until generated. */
 export type CompliancePacket = {
-  id: string;
+  id: string | null;
   customerId: string;
   customerName: string;
   packetType: string;
+  period: string;
   periodLabel: string;
-  itemCount: number;
-  format: string;
-  status: "PENDING" | "READY" | "SENT" | "OVERDUE";
-  recipientEmail: string | null;
+  workOrders: number;
+  status: "NOT_GENERATED" | "READY" | "SENT";
+  itemCount: number | null;
+  contents: {
+    workOrders: number;
+    jsas: number;
+    permits: number;
+    otherForms: number;
+    airQualityReports: number;
+    siteEquipmentInspections: number;
+  } | null;
+  format: string | null;
+  contactEmail: string | null;
   generatedAt: string | null;
+  generatedBy: string | null;
   sentAt: string | null;
+  sentBy: string | null;
 };
 
 export type CompliancePacketsResponse = {
+  period: string;
+  periodLabel: string;
+  /** The yard month of the newest work order on file. */
+  latestPeriod: string | null;
   items: CompliancePacket[];
-  kpi: { packets: number; customers: number; ready: number; pending: number; sent: number; overdue: number };
+  kpi: { customers: number; notGenerated: number; ready: number; sent: number };
+  total: number;
+  page: number;
+  pageSize: number;
   syncedAt: string;
 };
 
 export const safetyRecordsApi = {
-  compliancePackets: (params?: { q?: string; status?: string }) => {
-    const qs = new URLSearchParams();
-    if (params?.q) qs.set("q", params.q);
-    if (params?.status) qs.set("status", params.status);
-    const suffix = qs.toString() ? `?${qs}` : "";
-    return api.get<{ data: CompliancePacketsResponse }>(`/safety/compliance-packets${suffix}`);
-  },
-  generateCompliancePacket: (id: string) =>
-    api.post<{ data: CompliancePacket }>(`/safety/compliance-packets/${id}/generate`, {}),
+  compliancePackets: (params?: Record<string, string | undefined>) =>
+    api.get<{ data: CompliancePacketsResponse }>(`/safety/compliance-packets${q(params)}`),
+  generateCompliancePacket: (body: { customerId: string; period: string }) =>
+    api.post<{ data: CompliancePacket }>(`/safety/compliance-packets/generate`, body),
+  exportCompliancePacket: (id: string) =>
+    api.get<{ data: { csv: string; filename: string } }>(`/safety/compliance-packets/${id}/export`),
   markCompliancePacketSent: (id: string) =>
     api.post<{ data: CompliancePacket }>(`/safety/compliance-packets/${id}/mark-sent`, {}),
   documents(params?: Record<string, string | undefined>) {
-    return api.get<ApiData<{ summary: ComplianceSummary; items: ComplianceDoc[]; total: number; filters: { types: string[]; statuses: string[]; customers: string[]; workOrders: string[] } }>>(
+    return api.get<ApiData<{ summary: ComplianceSummary; items: ComplianceDoc[]; total: number; page: number; pageSize: number; filters: { types: string[]; statuses: string[]; customers: string[]; workOrders: string[] } }>>(
       `/safety/compliance-documents${q(params)}`,
     );
   },
-  document(id: string) {
-    return api.get<ApiData<ComplianceDoc>>(`/safety/compliance-documents/${id}`);
+  document(id: string, reveal = false) {
+    return api.get<ApiData<ComplianceDoc>>(`/safety/compliance-documents/${encodeURIComponent(id)}${reveal ? "?reveal=1" : ""}`);
+  },
+  /** Every document in the list's current view (filters, search, sort) as CSV. */
+  exportDocuments(params?: Record<string, string | undefined>) {
+    return api.get<ApiData<{ csv: string; filename: string }>>(`/safety/compliance-documents/export${q(params)}`);
   },
   resolveDocument(id: string) {
     return api.post<ApiData<ComplianceDoc>>(`/safety/compliance-documents/${id}/resolve`, {});
   },
   incidents(params?: Record<string, string | undefined>) {
-    return api.get<ApiData<{ summary: IncidentSummary; items: IncidentRecord[]; total: number; drafts: number; employees: string[]; types?: string[]; locations?: string[] }>>(
+    return api.get<ApiData<{ summary: IncidentSummary; items: IncidentListRow[]; total: number; drafts: number; employees: string[]; types?: string[]; locations?: string[] }>>(
       `/safety/incidents${q(params)}`,
     );
   },
@@ -223,28 +273,32 @@ export const safetyRecordsApi = {
   reportIncident(body: IncidentReport) {
     return api.post<ApiData<{ incident: IncidentRecord; actions: CorrectiveAction[] }>>("/safety/incidents", body);
   },
-  incident(id: string) {
-    return api.get<ApiData<IncidentRecord>>(`/safety/incidents/${id}`);
+  /** `reveal` (admins only): the restricted injury details instead of "RESTRICTED". */
+  incident(id: string, reveal = false) {
+    return api.get<ApiData<IncidentRecord>>(`/safety/incidents/${encodeURIComponent(id)}${reveal ? "?reveal=1" : ""}`);
   },
   addWitness(id: string, body: { name: string; statement: string }) {
-    return api.post<ApiData<IncidentRecord>>(`/safety/incidents/${id}/witnesses`, body);
+    return api.post<ApiData<IncidentRecord>>(`/safety/incidents/${encodeURIComponent(id)}/witnesses`, body);
   },
   addCorrective(id: string, body: { text: string; owner: string }) {
-    return api.post<ApiData<IncidentRecord>>(`/safety/incidents/${id}/corrective-actions`, body);
+    return api.post<ApiData<IncidentRecord>>(`/safety/incidents/${encodeURIComponent(id)}/corrective-actions`, body);
   },
   closeIncident(id: string) {
-    return api.post<ApiData<IncidentRecord>>(`/safety/incidents/${id}/close`, {});
+    return api.post<ApiData<IncidentRecord>>(`/safety/incidents/${encodeURIComponent(id)}/close`, {});
   },
   bbs(params?: Record<string, string | undefined>) {
-    return api.get<ApiData<{ summary: BbsSummary; items: BbsRecord[]; total: number }>>(
+    return api.get<ApiData<{ summary: BbsSummary; items: BbsRecord[]; total: number; page: number; pageSize: number }>>(
       `/safety/bbs${q(params)}`,
     );
   },
+  exportBbs(params?: Record<string, string | undefined>) {
+    return api.get<ApiData<{ csv: string; filename: string }>>(`/safety/bbs/export${q(params)}`);
+  },
   observation(id: string) {
-    return api.get<ApiData<BbsRecord>>(`/safety/bbs/${id}`);
+    return api.get<ApiData<BbsRecord>>(`/safety/bbs/${encodeURIComponent(id)}`);
   },
   followUp(id: string, body: { type: BbsRecord["follow"]["type"]; assignedTo?: string; dueDate?: string }) {
-    return api.post<ApiData<BbsRecord>>(`/safety/bbs/${id}/follow-up`, body);
+    return api.post<ApiData<BbsRecord>>(`/safety/bbs/${encodeURIComponent(id)}/follow-up`, body);
   },
   resolveDocumentWith(id: string, body: { resolution: string; reason: string }) {
     return api.post<ApiData<ComplianceDoc>>(`/safety/compliance-documents/${id}/resolve`, body);
@@ -273,22 +327,25 @@ export const safetyRecordsApi = {
   osha(params?: Record<string, string | undefined>) {
     return api.get<ApiData<OshaLog>>(`/safety/osha${q(params)}`);
   },
-  markPrivacy(id: string) {
-    return api.post<ApiData<OshaCase>>(`/safety/osha/${id}/privacy`, {});
+  /** Sets or clears a privacy case (the API refuses the state it already has). */
+  markPrivacy(id: string, privacy: boolean) {
+    return api.post<ApiData<Pick<OshaCase, "id" | "privacy" | "history">>>(`/safety/osha/${id}/privacy`, { privacy });
   },
-  addOshaCase(body: { incidentId: string; classification: string; daysAway?: number; daysRestricted?: number }) {
+  addOshaCase(body: { incidentId: string; classification: string; daysAway?: number; daysRestricted?: number; injuryType?: string }) {
     return api.post<ApiData<OshaCase>>("/safety/osha/cases", body);
   },
-  certify300A(year: number, body: { name: string; title: string }) {
+  /** Admins only, once the year has ended; the certifier is the signed-in admin. */
+  certify300A(year: number, body: { title: string }) {
     return api.post<ApiData<{ name: string; title: string; date: string }>>(`/safety/osha/${year}/certify`, body);
   },
-  createAudit(body: { name: string; type?: string; auditor?: string; date?: string; scope?: string }) {
+  /** The signed-in user is the auditor; the audit is dated today. */
+  createAudit(body: { name: string; type?: string; scope?: string }) {
     return api.post<ApiData<AuditRecord>>("/safety/audits", body);
   },
   createTalk(body: { topic: string; date?: string; location?: string; facilitator?: string; expected?: number }) {
     return api.post<ApiData<ToolboxTalk>>("/safety/toolbox-talks", body);
   },
-  createObservation(body: { technician: string; behavior: string; observer?: string; truck?: string; well?: string; atRisk?: boolean; comment?: string; date?: string }) {
+  createObservation(body: { technician: string; behavior: string; truck?: string; well?: string; atRisk?: boolean; comment?: string }) {
     return api.post<ApiData<BbsRecord>>("/safety/bbs", body);
   },
   closeObservation(id: string) {
@@ -309,44 +366,51 @@ export const safetyRecordsApi = {
   actions(params?: Record<string, string | undefined>) {
     return api.get<ApiData<{ summary: ActionSummary; items: CorrectiveAction[]; total: number; owners?: string[] }>>(`/safety/corrective-actions${q(params)}`);
   },
-  action(id: string) {
-    return api.get<ApiData<CorrectiveAction>>(`/safety/corrective-actions/${id}`);
+  /** `reveal` (admins only): injury/medical text instead of "RESTRICTED". */
+  action(id: string, reveal = false) {
+    return api.get<ApiData<CorrectiveAction>>(`/safety/corrective-actions/${encodeURIComponent(id)}${reveal ? "?reveal=1" : ""}`);
   },
-  verifyAction(id: string, body: { verifier: string; note?: string }) {
-    return api.post<ApiData<CorrectiveAction & { blocked?: boolean; message?: string | null }>>(`/safety/corrective-actions/${id}/verify`, body);
+  /** The signed-in user verifies; the API refuses the person who completed or owns it. */
+  verifyAction(id: string, body: { note?: string }) {
+    return api.post<ApiData<CorrectiveAction>>(`/safety/corrective-actions/${encodeURIComponent(id)}/verify`, body);
   },
-  extendAction(id: string) {
-    return api.post<ApiData<CorrectiveAction>>(`/safety/corrective-actions/${id}/extend`, {});
+  extendAction(id: string, reason: string) {
+    return api.post<ApiData<CorrectiveAction>>(`/safety/corrective-actions/${encodeURIComponent(id)}/extend`, { reason });
   },
-  rejectAction(id: string) {
-    return api.post<ApiData<CorrectiveAction>>(`/safety/corrective-actions/${id}/reject`, {});
+  rejectAction(id: string, reason: string) {
+    return api.post<ApiData<CorrectiveAction>>(`/safety/corrective-actions/${encodeURIComponent(id)}/reject`, { reason });
   },
-  completeAction(id: string) {
-    return api.post<ApiData<CorrectiveAction>>(`/safety/corrective-actions/${id}/complete`, {});
+  /** `note` is the completion evidence. */
+  completeAction(id: string, note: string) {
+    return api.post<ApiData<CorrectiveAction>>(`/safety/corrective-actions/${encodeURIComponent(id)}/complete`, { note });
   },
-  reassignAction(id: string, owner: string) {
-    return api.post<ApiData<CorrectiveAction>>(`/safety/corrective-actions/${id}/reassign`, { owner });
+  reassignAction(id: string, ownerId: string) {
+    return api.post<ApiData<CorrectiveAction>>(`/safety/corrective-actions/${encodeURIComponent(id)}/reassign`, { ownerId });
   },
-  createAction(body: { description: string; owner?: string; source?: string; sourceRef?: string; due?: string }) {
+  createAction(body: { description: string; owner?: string; ownerId?: string; source?: string; sourceRef?: string; due?: string }) {
     return api.post<ApiData<CorrectiveAction>>("/safety/corrective-actions", body);
   },
   audits(params?: Record<string, string | undefined>) {
     return api.get<ApiData<{ summary: AuditSummary; items: AuditRecord[]; total: number; auditors?: string[] }>>(`/safety/audits${q(params)}`);
   },
   audit(id: string) {
-    return api.get<ApiData<AuditRecord>>(`/safety/audits/${id}`);
+    return api.get<ApiData<AuditRecord>>(`/safety/audits/${encodeURIComponent(id)}`);
   },
-  addFinding(id: string) {
-    return api.post<ApiData<AuditRecord>>(`/safety/audits/${id}/findings`, {});
+  /** Photos and signatures of a client audit, through the media controller. */
+  auditPhotos(id: string) {
+    return api.get<ApiData<Array<{ url: string; kind: string | null; formName: string | null; columnName: string | null }>>>(`/media/record?table=dhs_safety_seed&id=${encodeURIComponent(id)}`);
+  },
+  addFinding(id: string, text: string) {
+    return api.post<ApiData<AuditRecord>>(`/safety/audits/${encodeURIComponent(id)}/findings`, { text });
   },
   closeFinding(id: string, findingId: string) {
-    return api.post<ApiData<AuditRecord>>(`/safety/audits/${id}/findings/${findingId}/close`, {});
+    return api.post<ApiData<AuditRecord>>(`/safety/audits/${encodeURIComponent(id)}/findings/${findingId}/close`, {});
   },
-  addFindingEvidence(id: string, findingId: string) {
-    return api.post<ApiData<AuditRecord>>(`/safety/audits/${id}/findings/${findingId}/evidence`, {});
+  addFindingEvidence(id: string, findingId: string, note: string) {
+    return api.post<ApiData<AuditRecord>>(`/safety/audits/${encodeURIComponent(id)}/findings/${findingId}/evidence`, { note });
   },
   closeAudit(id: string) {
-    return api.post<ApiData<AuditRecord>>(`/safety/audits/${id}/close`, {});
+    return api.post<ApiData<AuditRecord>>(`/safety/audits/${encodeURIComponent(id)}/close`, {});
   },
   reportCatalogue() {
     return api.get<ApiData<ReportCatalogue>>("/safety/report-catalogue");
@@ -376,7 +440,7 @@ export const safetyRecordsApi = {
     return api.post<ApiData<HubReport>>("/safety/reports-hub/custom", body);
   },
   talks(params?: Record<string, string | undefined>) {
-    return api.get<ApiData<{ summary: TalkSummary; items: ToolboxTalk[]; topics?: string[]; facilitators?: string[]; locations?: string[] }>>(`/safety/toolbox-talks${q(params)}`);
+    return api.get<ApiData<{ summary: TalkSummary; items: ToolboxTalk[]; years?: string[]; topics?: string[]; facilitators?: string[]; locations?: string[] }>>(`/safety/toolbox-talks${q(params)}`);
   },
   talk(id: string) {
     return api.get<ApiData<ToolboxTalk>>(`/safety/toolbox-talks/${id}`);
@@ -394,16 +458,16 @@ export const safetyRecordsApi = {
     return api.post<ApiData<{ sent: string[] }>>(`/safety/policies/${id}/reminders`, {});
   },
   rootCause(id: string) {
-    return api.get<ApiData<RootCause>>(`/safety/incidents/${id}/root-cause`);
+    return api.get<ApiData<RootCause>>(`/safety/incidents/${encodeURIComponent(id)}/root-cause`);
   },
   saveRoot(id: string, body: { statement?: string; whys?: Array<{ q: string; a: string }>; complete?: boolean }) {
-    return api.post<ApiData<RootCause>>(`/safety/incidents/${id}/root-cause`, body);
+    return api.post<ApiData<RootCause>>(`/safety/incidents/${encodeURIComponent(id)}/root-cause`, body);
   },
   addIncidentNote(id: string, note: string) {
-    return api.post<ApiData<{ incidentId: string; notes: string[] }>>(`/safety/incidents/${id}/notes`, { note });
+    return api.post<ApiData<{ incidentId: string; notes: Array<{ text: string; meta: string }> }>>(`/safety/incidents/${encodeURIComponent(id)}/notes`, { note });
   },
   permits(params?: Record<string, string | undefined>) {
-    return api.get<ApiData<{ summary: PermitSummary; items: PermitRecord[]; total: number; customers: string[]; reviewers: string[] }>>(`/safety/permits${q(params)}`);
+    return api.get<ApiData<{ summary: PermitSummary; items: PermitRecord[]; total: number; page: number; pageSize: number; customers: string[]; reviewers: string[]; statuses: string[] }>>(`/safety/permits${q(params)}`);
   },
   permit(id: string) {
     return api.get<ApiData<PermitDetail>>(`/safety/permits/${id}`);
@@ -430,11 +494,16 @@ export const safetyRecordsApi = {
 
 export type PermitSummary = {
   pending: number;
-  pendingBlocking: number;
+  notCompleted: number;
+  completed: number;
+  notApplicable: number;
+  submitted: number;
   approved: number;
   rejected: number;
+  active: number;
   expiring: number;
-  hardGate: number;
+  jsa: number;
+  ptw: number;
 };
 
 export type PermitRecord = {
@@ -455,6 +524,9 @@ export type PermitRecord = {
   hardGate: boolean;
   expiring: boolean;
   expiry: string;
+  /** Worked out by the API from the permit's own expiry, at request time. */
+  active: boolean;
+  expiresIn: string;
   technician: string;
   truck: string;
   photos?: Array<{ url: string; kind: string; columnName: string; name?: string }>;
@@ -474,7 +546,11 @@ export type PermitDetail = PermitRecord & {
   queueTotal: number;
   nextId: string | null;
   nextTechnician: string | null;
+  /** Why the record can't be changed here (client records), else "". */
+  readOnly: string;
+  canReview: boolean;
   canExtend: boolean;
+  canOverride: boolean;
   denied?: boolean;
 };
 
@@ -509,6 +585,8 @@ export type SafetyPolicy = {
   reack: boolean;
   deadline: string;
   versions: Array<{ version: string; date: string; state: string; ack: string; owner: string }>;
+  /** Settings changes, with who and when. */
+  history?: Array<{ text: string; meta: string }>;
 };
 
 export type OshaCase = {
@@ -526,33 +604,44 @@ export type OshaCase = {
   privacy: boolean;
   incidentId: string;
   location: string;
+  /** Who changed the case and when, newest first. */
+  history?: Array<{ text: string; meta: string }>;
 };
 
+/** Injury descriptions come back "RESTRICTED" unless an admin passes reveal=1; privacy cases show "PRIVACY CASE". */
 export type OshaLog = {
   year: number;
   years: number[];
   items: OshaCase[];
   locations?: string[];
   summary: {
-    trir: number;
-    dart: number;
+    /** Null when the year has no hours on file. */
+    trir: number | null;
+    dart: number | null;
     recordables: number;
-    daysAwayCases: number;
+    dartCases: number;
+    /** The year's incidents not yet classified; with no cases on the log, no rate is shown. */
+    unclassified: number;
     daysSince: number | null;
     lastCase: string | null;
-    hours: number;
+    hours: number | null;
+    /** "2025" or "2026 YEAR TO DATE". */
+    period: string;
     formula: string;
     chips: { daysAway: number; other: number; restricted: number; privacy: number };
   };
+  /** Null where Settings or the time entries have nothing. */
   company: {
-    name: string;
-    address: string;
-    naics: string;
-    employees: number;
-    hoursYtd: number;
-    hoursRolling: number;
+    name: string | null;
+    address: string | null;
+    naics: string | null;
+    executive: string | null;
+    employees: string | null;
+    employeesSource: string;
+    hours: number | null;
+    period: string;
+    complete: boolean;
     certifyBy: string;
-    certifier: string;
     postWindow: string;
   };
   certification: { name: string; title: string; date: string } | null;
@@ -576,21 +665,29 @@ export type CorrectiveAction = {
   sourceRef: string;
   description: string;
   owner: string;
-  assigned: string;
+  ownerId?: string;
+  /** YYYY-MM-DD: the source form's date, or the day the action was created. */
+  assignedOn: string;
   due: string;
   dueOn: string;
   overdueDays: number;
   dueThisWeek: boolean;
   verification: string;
+  /** OPEN · PENDING CLOSURE · CLOSED (verified) · RECORDED (written on the incident form, never verified). */
   status: string;
   open: boolean;
+  /** From the client's records: read-only. */
+  client?: boolean;
+  restricted?: boolean;
   summary: string;
   equipment: string;
-  evidence: Array<{ name: string; meta: string }>;
+  evidence: Array<{ name: string; meta: string; by?: string; at?: string }>;
   note: string;
-  history: Array<{ text: string; meta: string }>;
-  blocked?: boolean;
-  message?: string | null;
+  history: Array<{ text: string; meta: string; by?: string; at?: string }>;
+  completedBy?: string;
+  completedAt?: string;
+  verifiedBy?: string;
+  verifiedAt?: string;
 };
 
 export type ActionSummary = {
@@ -600,9 +697,25 @@ export type ActionSummary = {
   weekMeta: string;
   overdue: number;
   overdueMeta: string;
+  recorded: number;
   closed: number;
-  closedMeta: string;
+  all: number;
   bbs: number;
+};
+
+export type AuditItem = {
+  id: string;
+  text: string;
+  /** The client's answer (YES · NO · NOT APPLICABLE); blank on a finding added in the app. */
+  answer: string;
+  /** OPEN (failed) · CLOSED · PASS · N/A. */
+  status: string;
+  action?: string;
+  evidence?: Array<{ note: string; by: string; at: string }>;
+  addedBy?: string;
+  addedAt?: string;
+  closedBy?: string;
+  closedAt?: string;
 };
 
 export type AuditRecord = {
@@ -610,18 +723,33 @@ export type AuditRecord = {
   name: string;
   type: string;
   auditor: string;
-  date: string;
+  /** YYYY-MM-DD. */
   dateOn: string;
   scope: string;
+  /** Failed answers (plus findings added in the app). */
   findings: number;
+  questions: number;
   open: number;
   status: string;
-  overdue: boolean;
-  items: Array<{ id: string; text: string; clause: string; severity: string; owner: string; due: string; status: string; action?: string; evidence?: string }>;
-  photos?: Array<{ url: string; name: string; columnName?: string }>;
+  /** Status written on the client's form, '' when none. */
+  formStatus: string;
+  client?: boolean;
+  items: AuditItem[];
+  detail?: {
+    wo: string;
+    employeeAudited: string;
+    asset: string;
+    company: string;
+    comments: string;
+    issues: string[];
+    fields: Array<{ label: string; value: string }>;
+    signers: Array<{ role: string; name: string }>;
+    checks: Array<{ check: string; serial: string; condition: string; answers: Array<{ label: string; value: string }> }>;
+  };
+  history?: Array<{ text: string; by: string; at: string }>;
 };
 
-export type AuditSummary = { openFindings: number; overdue: number; closed: number; audits: number; linked: number; openAudits: number; internal: number; customer: number; regulatory: number };
+export type AuditSummary = { openFindings: number; closed: number; audits: number; linked: number; openAudits: number; internal: number; customer: number; regulatory: number };
 
 export type ToolboxTalk = {
   id: string;
@@ -639,16 +767,22 @@ export type ToolboxTalk = {
   inPacket: boolean;
   agenda: string[];
   notes: string;
-  attendance: Array<{ name: string; signed: boolean; time: string; gps: string; method: string; role: string }>;
+  rosterNumber?: string;
+  source?: string;
+  readOnlyReason?: string;
+  history?: Array<{ text: string; meta: string }>;
+  attendance: Array<{ id?: string; name: string; company?: string; signed: boolean; time: string; gps: string; method: string; role: string }>;
 };
 
 export type TalkSummary = {
   meetings: number;
   missingMeta: string;
   month: number;
-  rate: number;
+  /** null when no meeting has an expected count. */
+  rate: number | null;
   signed: number;
   expected: number;
+  attendees: number;
   topics: number;
   missing: number;
   absences: number;
@@ -672,6 +806,12 @@ export type RootCause = {
   statement: string;
   factors: Array<{ group: string; text: string }>;
   complete: boolean;
+  /** Who saved or completed it, and when. */
+  meta?: string;
+  /** "FROM THE CLIENT FORM" when the statement is the form's own root cause. */
+  source?: string;
+  /** Why it can't be edited (client history), else null. */
+  readOnly?: string | null;
 };
 
 export type IncidentReport = {
@@ -785,13 +925,23 @@ export type ReportCatalogue = {
   scheduled: Array<{ name: string; meta: string }>;
 };
 
+/** Worked out per request. Rates are rolling 12 months; null with no hours, or while incidents are unclassified. */
 export type SafetyDashboard = {
-  blocked: Array<{ name: string; truck: string; reason: string }>;
-  record: { daysSince: number | null; since: string; trir: number; recordables: number; hours: string; dart: number; dartCases: number };
-  incidents: { logged: number; investigating: number; recordable: number; closed: number };
+  record: {
+    daysSince: number | null;
+    since: string;
+    trir: number | null;
+    dart: number | null;
+    recordables: number;
+    ytd: number;
+    unclassified: number;
+    hours: string | null;
+    dartCases: number;
+  };
+  incidents: { logged: number; open: number; recordable: number; closed: number; noStatus: number };
   leading: { bbs: string; inspections: string; training: string; jsaRejected: number; cycle?: string };
-  behaviours: Array<{ name: string; open: number; state: string }>;
+  /** At-risk BBS cards in the last 30 yard days, by at-risk item. */
+  behaviours: { from: string; to: string; cards: number; items: Array<{ name: string; count: number }> };
   documents: { submitted: string; missing: number; expiring: number; mismatch: number };
-  reports: Array<{ name: string; to: string; due: string; status: string }>;
   actions: Array<{ id: string; description: string; source: string; owner: string; due: string; overdue: string; status: string }>;
 };

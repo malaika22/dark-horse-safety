@@ -98,7 +98,9 @@ export function NetsuiteHandoffPage() {
   const [filterOpen, setFilterOpen] = React.useState(false);
   const filterRef = React.useRef<HTMLButtonElement>(null);
 
+  const requestId = React.useRef(0);
   const load = React.useCallback(async () => {
+    const id = ++requestId.current;
     setLoading(true);
     setError(null);
     try {
@@ -110,17 +112,22 @@ export function NetsuiteHandoffPage() {
         page,
         pageSize,
       });
+      // A slower, older request must not overwrite a newer one.
+      if (id !== requestId.current) return;
       setItems(res.data.items);
       setTotal(res.data.total);
       setStatusCounts(res.data.statusCounts);
       setKpi(res.data.kpis);
       setNotConnected(res.data.notConnected);
     } catch (err) {
+      if (id !== requestId.current) return;
       setError("Couldn't load NetSuite queue.");
       toastApiError(err);
     } finally {
-      setLoading(false);
-      setInitialLoading(false);
+      if (id === requestId.current) {
+        setLoading(false);
+        setInitialLoading(false);
+      }
     }
   }, [debouncedQ, url.status, url.sort, sortDir, page, pageSize]);
 
@@ -313,7 +320,7 @@ export function NetsuiteHandoffPage() {
             setUrl({ page: "1" });
           }}
           placeholder="Search ticket, ST #, WO, customer or location"
-          className="min-w-[220px] flex-1"
+          containerClassName="min-w-[220px] flex-1"
         />
         <DashboardToolbarButton ref={filterRef} aria-expanded={filterOpen} onClick={() => setFilterOpen((o) => !o)}>
           {url.status ? `Filter: ${url.status}` : "Filter"}

@@ -19,7 +19,6 @@ import {
   LicenseDraftIcon,
   Loading03Icon,
   Mailbox01Icon,
-  MinusSignCircleIcon,
   SentIcon,
   Shield01Icon,
   SmartPhone01Icon,
@@ -169,7 +168,6 @@ export function MainDashboardPage() {
     const cal = fleet.calibrationDueCount ?? fleet.calibrationExpiring.length;
     if (cal) exceptions.push({ text: `${cal} equipment need calibration`, tag: "Fleet", tone: "grey", href: "/fleet/calibration" });
   }
-  if (safety?.blocked.length) exceptions.unshift({ text: `${safety.blocked.length} technicians blocked at the gate • JSA or permit incomplete`, tag: "Safety", tone: "red", href: "/safety/permits" });
 
   const cyc = ops?.cycle;
   const crmQ = crm?.quotes;
@@ -327,27 +325,6 @@ export function MainDashboardPage() {
             </section>
           ) : null}
 
-          {safety ? (
-            <section>
-              <SectionHead title="Reports due" href="/reports" action="View reports" />
-              <DashboardPanel className="overflow-hidden">
-                {safety.reports.map((r) => (
-                  <div
-                    key={r.name}
-                    className="flex items-center justify-between gap-3 border-b-[0.5px] border-[#27272A] px-4 py-3 font-sans text-[13px] uppercase leading-5 last:border-b-0"
-                  >
-                    <span className="flex min-w-0 items-center gap-2 text-[#71717B]">
-                      <span className="truncate">{r.name}</span>
-                      <Pill tone={r.status.includes("FAILED") ? "red" : "grey"}>{r.status}</Pill>
-                    </span>
-                    <span className="shrink-0 text-[#E4E4E7]">
-                      {r.to} • Due {r.due}
-                    </span>
-                  </div>
-                ))}
-              </DashboardPanel>
-            </section>
-          ) : null}
         </div>
 
         <div className="space-y-5">
@@ -356,8 +333,7 @@ export function MainDashboardPage() {
               <SectionHead title="Safety record" href="/safety" action="View safety" />
               <RowsCard>
                 <Row icon={Calendar03Icon} label="Days • no recordable" value={safety.record.daysSince ?? "—"} />
-                <Row icon={Shield01Icon} label="TRIR" value={safety.record.trir} />
-                <Row icon={MinusSignCircleIcon} label="Blocked now" value={safety.blocked.length} tone={safety.blocked.length ? RED : undefined} />
+                <Row icon={Shield01Icon} label="TRIR • 12 mo" value={safety.record.trir == null ? "—" : safety.record.trir.toFixed(1)} />
               </RowsCard>
             </section>
           ) : null}

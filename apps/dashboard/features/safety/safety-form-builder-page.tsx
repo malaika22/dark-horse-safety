@@ -3,15 +3,25 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { cn } from "@dark-horse-safety/ui";
+import {
+  DashboardDataTable,
+  DashboardPagination,
+  DashboardSearchInput,
+  cn,
+  type DashboardDataTableColumn,
+} from "@dark-horse-safety/ui";
 import {
   safetyApi,
   type SafetyFieldLibraryCategory,
   type SafetyFormDetail,
   type SafetyFormField,
   type SafetyFormSection,
+  type SafetyFormSubmissionRow,
 } from "@/lib/safety-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { formatYardDate } from "@/lib/yard-time";
+import { useDebouncedValue, useUrlParams } from "@/lib/use-url-search";
+import { useSession } from "@/features/app-shell/session-context";
 import {
   useSetHeaderActions,
   useSetHeaderBreadcrumb,
@@ -492,8 +502,133 @@ function FieldLibraryPanel({
   );
 }
 
+const typeLabel = (type: string | null) => (type ? type.replace(/_/g, " ") : "Not recorded");
+
+const SUBMISSION_DEFAULTS = { q: "", type: "", from: "", to: "", dir: "desc", page: "1", size: "25" };
+
+/** The form's submissions (newest first), each opening its own print preview. */
+function FormSubmissions({ formId }: { formId: string }) {
+  const router = useRouter();
+  const [params, setParams] = useUrlParams(SUBMISSION_DEFAULTS);
+  const q = useDebouncedValue(params.q);
+  const [rows, setRows] = React.useState<SafetyFormSubmissionRow[] | null>(null);
+  const [total, setTotal] = React.useState(0);
+  const [counts, setCounts] = React.useState<Array<{ type: string; count: number }>>([]);
+  const [error, setError] = React.useState<string | null>(null);
+  const request = React.useRef(0);
+  const page = Number(params.page) || 1;
+  const pageSize = Number(params.size) || 25;
+
+  React.useEffect(() => {
+    const mine = ++request.current;
+    safetyApi
+      .listFormSubmissions(formId, { q: q || undefined, type: params.type || undefined, from: params.from || undefined, to: params.to || undefined, dir: params.dir, page, pageSize })
+      .then((res) => {
+        if (mine !== request.current) return;
+        setError(null);
+        setRows(res.data.items);
+        setTotal(res.data.total);
+        setCounts(res.data.typeCounts);
+      })
+      .catch((err: unknown) => {
+        if (mine === request.current) setError(err instanceof Error ? err.message : "Failed to load submissions");
+      });
+  }, [formId, q, params.type, params.from, params.to, params.dir, page, pageSize]);
+
+  const href = (row: SafetyFormSubmissionRow) => `/safety/forms/${formId}/preview?submissionId=${row.id}`;
+  const columns: DashboardDataTableColumn<SafetyFormSubmissionRow>[] = [
+    { id: "number", header: "Submission", cell: (row) => <span className="text-[#E4E4E7]">{row.submissionNumber ?? row.code}</span> },
+    { id: "type", header: "Form", cell: (row) => typeLabel(row.type) },
+    {
+      id: "wo",
+      header: "Work Order",
+      cell: (row) =>
+        row.workOrderId ? (
+          <Link href={`/operations/work-orders/${row.workOrderId}`} className="text-[#E4E4E7] hover:text-[#3B82F6]">{row.workOrderCode}</Link>
+        ) : (row.workOrderCode ?? "—"),
+    },
+    { id: "tech", header: "Technician", cell: (row) => row.submittedByName ?? "Not recorded" },
+    { id: "location", header: "Location", wrap: true, cell: (row) => row.locationLabel ?? "Not recorded" },
+    {
+      id: "date",
+      header: (
+        <button type="button" onClick={() => setParams({ dir: params.dir === "desc" ? "asc" : "desc", page: "1" })} className="uppercase">
+          Date {params.dir === "desc" ? "↓" : "↑"}
+        </button>
+      ),
+      cell: (row) => formatYardDate(row.submittedAt),
+    },
+  ];
+  const filtered = Boolean(params.q || params.type || params.from || params.to);
+  const all = counts.reduce((sum, c) => sum + c.count, 0);
+  const chip = (active: boolean) =>
+    cn(
+      "rounded-full border-[0.5px] px-3 py-1 font-sans text-[12px] uppercase",
+      active ? "border-[#3B82F6] text-[#E4E4E7]" : "border-[#27272A] text-[#71717B] hover:text-[#E4E4E7]",
+    );
+  const dateInput = "h-8 rounded-[8px] border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[13px] text-[#E4E4E7]";
+
+  return (
+    <div className="space-y-3">
+      <p className="font-sans text-[13px] font-medium uppercase text-[#E4E4E7]">Submissions</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={chip(!params.type)} onClick={() => setParams({ type: "", page: "1" })}>
+          All · {all.toLocaleString("en-US")}
+        </button>
+        {counts.map((c) => (
+          <button key={c.type} type="button" className={chip(params.type === c.type)} onClick={() => setParams({ type: c.type, page: "1" })}>
+            {typeLabel(c.type)} · {c.count.toLocaleString("en-US")}
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <DashboardSearchInput
+          placeholder="Search number, work order, technician, customer, location"
+          value={params.q}
+          onChange={(e) => setParams({ q: e.target.value, page: "1" })}
+          containerClassName="min-w-[220px]"
+        />
+        <label className="flex items-center gap-1 font-sans text-[12px] uppercase text-[#71717B]">
+          From
+          <input type="date" className={dateInput} value={params.from} max={params.to || undefined} onChange={(e) => setParams({ from: e.target.value, page: "1" })} />
+        </label>
+        <label className="flex items-center gap-1 font-sans text-[12px] uppercase text-[#71717B]">
+          To
+          <input type="date" className={dateInput} value={params.to} min={params.from || undefined} onChange={(e) => setParams({ to: e.target.value, page: "1" })} />
+        </label>
+      </div>
+      {error ? (
+        <p className="font-sans text-[13px] uppercase text-[#E31C23]">{error}</p>
+      ) : rows === null ? (
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">Loading submissions…</p>
+      ) : (
+        <>
+          <DashboardDataTable
+            columns={columns}
+            rows={rows}
+            getRowId={(row) => row.id}
+            rowHref={href}
+            onRowClick={(row) => router.push(href(row))}
+            emptyMessage={filtered ? "No submissions match these filters" : "No submissions yet"}
+          />
+          <DashboardPagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={(next) => setParams({ page: String(next) })}
+            onPageSizeChange={(size) => setParams({ size: String(size) })}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
 export function SafetyFormBuilderPage({ formId }: { formId: string }) {
   const router = useRouter();
+  const { user } = useSession();
+  // Saving is for admins and supervisors (the API refuses everyone else).
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
 
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -650,6 +785,8 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
     sections
       .flatMap((s) => s.fields)
       .find((f) => f.id === selectedFieldId) ?? null;
+  const client = Boolean(form?.clientHistory);
+  const editable = canManage && !client;
 
   return (
     <OpsDetailStateGate
@@ -660,26 +797,33 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
       {form ? (
         <div className="bg-shell p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <button
-              type="button"
-              disabled={!dirty || saving}
-              onClick={() => void save()}
-              className={cn(
-                "font-sans text-[13px] font-medium uppercase",
-                dirty && !saving
-                  ? "text-[#E4E4E7] hover:text-[#3B82F6]"
-                  : "text-[#71717B]",
-              )}
-            >
-              {saving ? "← Saving…" : "← Save"}
-            </button>
-            <div className="flex items-center gap-2">
+            {editable ? (
+              <button
+                type="button"
+                disabled={!dirty || saving}
+                onClick={() => void save()}
+                className={cn(
+                  "font-sans text-[13px] font-medium uppercase",
+                  dirty && !saving
+                    ? "text-[#E4E4E7] hover:text-[#3B82F6]"
+                    : "text-[#71717B]",
+                )}
+              >
+                {saving ? "Saving…" : "Save"}
+              </button>
+            ) : (
+              <span className="font-sans text-[12px] uppercase text-[#71717B]">
+                {client ? "Read-only" : "Only admins and supervisors can edit forms"}
+              </span>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
               <Link
                 href={`/safety/forms/${formId}/preview`}
                 className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#18181B]"
               >
                 Print Preview
               </Link>
+              {editable ? (
               <button
                 type="button"
                 onClick={() => setAdvanced((v) => !v)}
@@ -692,6 +836,7 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
               >
                 {advanced ? "Simple Edit" : "Advance Edit"}
               </button>
+              ) : null}
               <button
                 type="button"
                 onClick={() => router.push("/safety/forms")}
@@ -702,7 +847,18 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
             </div>
           </div>
 
-          <div className="flex flex-col gap-4 lg:flex-row">
+          {client ? (
+            <div className="space-y-4">
+              <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 py-3">
+                <p className="break-words font-sans text-[16px] font-medium uppercase text-[#E4E4E7]">{form.title}</p>
+                <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
+                  {form.code} · {form.status} · {form.readOnlyReason}
+                </p>
+              </div>
+              <FormSubmissions formId={form.id} />
+            </div>
+          ) : (
+          <fieldset disabled={!editable} className="flex min-w-0 flex-col gap-4 lg:flex-row">
             <div className="min-w-0 flex-1 space-y-4">
               <div className="flex items-center gap-3 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] px-4 py-3">
                 <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#18181B] text-[#71717B]">
@@ -749,7 +905,8 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
                   + Add Section
                 </button>
                 <span className="font-sans text-[12px] uppercase text-[#71717B]">
-                  {form.code} · {form.version} · {form.status}
+                  {form.code} · {form.version ?? "Version not recorded"} · {form.status}
+                  {form.updatedByName ? ` · Last saved by ${form.updatedByName} on ${formatYardDate(form.updatedAt)}` : ""}
                   {dirty ? " · Unsaved" : ""}
                 </span>
               </div>
@@ -763,7 +920,13 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
                 onUpdateField={updateSelectedField}
               />
             ) : null}
-          </div>
+          </fieldset>
+          )}
+          {!client ? (
+            <div className="mt-6">
+              <FormSubmissions formId={form.id} />
+            </div>
+          ) : null}
         </div>
       ) : null}
     </OpsDetailStateGate>

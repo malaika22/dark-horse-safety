@@ -442,8 +442,8 @@ export function HardGateOverrideModal({
       <div className="space-y-4">
         <div className="rounded-lg border-[0.5px] border-[#7F1D1D] bg-[#3B2020] px-3 py-3 font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]">
           Overriding dispatches <strong>{techName}</strong> without the{" "}
-          <strong>{requirement}</strong>. The job will be flagged non-compliant
-          and this override recorded against your name.
+          <strong>{requirement}</strong>. This override is recorded against
+          your name with your reason.
         </div>
         <label className="flex flex-col gap-2">
           <span className="font-sans text-[12px] uppercase text-[#71717B]">
@@ -677,7 +677,10 @@ export function AssignJobModal({
       footer={
         <div className="flex flex-wrap justify-end gap-2">
           <SecondaryBtn onClick={onClose}>Cancel</SecondaryBtn>
-          <PayrollPrimaryButton disabled={busy} onClick={() => void submit()}>
+          <PayrollPrimaryButton
+            disabled={busy || !employeeId || !workOrderId || !scheduledDate}
+            onClick={() => void submit()}
+          >
             Assign Job
           </PayrollPrimaryButton>
         </div>

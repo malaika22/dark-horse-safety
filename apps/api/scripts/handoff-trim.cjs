@@ -14,7 +14,8 @@ const DROP_DATASETS = new Set([
   // supplement tables
   'supp_extra_forms', 'supp_unlinked_safety_forms',
   'supp_unmatched_asset_inspections', 'supp_calibration_due', 'supp_department_by_check', 'supp_other_revenue_details',
-  'supp_document_submittals', 'supp_internal_requests', 'supp_safety_form_details',
+  // supp_document_submittals is read: safety-live.sync.ts shows them as compliance documents
+  'supp_internal_requests', 'supp_safety_form_details',
   'supp_observed_cadence', 'supp_purchase_orders', 'supp_sales_rep_review',
   'supp_ref_customers_rd', 'supp_ref_asset_ids_2024_07_16', 'supp_ref_items_rd', 'supp_ref_jsa_steps_list',
   'supp_ref_non_emergency_phone_numbers', 'supp_ref_register_description_key', 'supp_ref_register_lines_missing_asset',

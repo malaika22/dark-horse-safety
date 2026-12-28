@@ -7,6 +7,7 @@ import {
   DashboardDataTable,
   DashboardDrawer,
   DashboardExportMenu,
+  DashboardPagination,
   DashboardSearchInput,
   DashboardSelectField,
   DashboardSortMenu,
@@ -19,132 +20,160 @@ import {
   type DashboardDataTableColumn,
   type DashboardSortDirection,
 } from "@dark-horse-safety/ui";
-import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
-import { safetyRecordsApi, type ComplianceDoc } from "@/lib/safety-records-api";
+import { safetyRecordsApi, type ComplianceDoc, type ComplianceSummary } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { formatYardDate } from "@/lib/yard-time";
+import { useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 
 const SORTS = [
-  { id: "expiry", label: "Expiry (soonest)" },
-  { id: "submitted", label: "Submitted (newest)" },
+  { id: "submitted", label: "Date" },
+  { id: "expiry", label: "Expiry / due date" },
   { id: "status", label: "Status" },
   { id: "customer", label: "Customer" },
 ];
 
+// Filters, chip, sort and page live in the URL, so refresh, Back from a document and shared links keep them.
+const URL_DEFAULTS = { sort: "submitted", direction: "desc", chip: "", type: "", status: "", customer: "", wo: "", blocksPayroll: "", expiringWithin: "", page: "1", pageSize: "50" };
+const NO_FILTERS = { type: "", status: "", customer: "", wo: "", blocksPayroll: "", expiringWithin: "" };
+const EMPTY_SUMMARY: ComplianceSummary = { required: 0, blocksPayroll: 0, missing: 0, expired: 0, mismatch: 0, actionNeeded: 0, requiredMeta: "", blocksMeta: "", missingMeta: "", expiredMeta: "", mismatchMeta: "" };
+
+const label = (value: string) => value.replace(/_/g, " ");
+
 function tone(status: string): DashboardBadgeVariant {
   const value = status.toUpperCase();
-  if (value.includes("COMPLETE")) return "success";
-  if (value.includes("MISMATCH") || value.includes("EXPIRED") || value.includes("MISSING")) return "error";
+  if (value.includes("ACTION") || value.includes("MISMATCH") || value.includes("EXPIRED") || value.includes("MISSING")) return "error";
   if (value.includes("EXPIR")) return "warning";
   return "operations";
 }
 
-function sourceTone(source: string): DashboardBadgeVariant {
-  return source === "INTERNAL" ? "operations" : "success";
-}
-
 export function ComplianceDocumentsPage() {
   const router = useRouter();
+  useRememberListUrl();
+  const ready = useUrlReady();
   const [query, setQuery] = useUrlSearch();
-  const [sort, setSort] = React.useState("expiry");
-  const [direction, setDirection] = React.useState<DashboardSortDirection>("asc");
-  const [chip, setChip] = React.useState("");
+  const [url, update] = useUrlParams(URL_DEFAULTS);
+  const page = Number(url.page) || 1;
+  const pageSize = Number(url.pageSize) || 50;
   const [rows, setRows] = React.useState<ComplianceDoc[]>([]);
   const [total, setTotal] = React.useState(0);
-  const [summary, setSummary] = React.useState({ required: 0, blocksPayroll: 0, missing: 0, expired: 0, mismatch: 0, submittedPct: 0, requiredMeta: "", blocksMeta: "", missingMeta: "", expiredMeta: "", mismatchMeta: "" });
+  const [summary, setSummary] = React.useState<ComplianceSummary>(EMPTY_SUMMARY);
   const [filters, setFilters] = React.useState({ types: [] as string[], statuses: [] as string[], customers: [] as string[], workOrders: [] as string[] });
   const [open, setOpen] = React.useState(false);
-  const [draft, setDraft] = React.useState({ type: "", status: "", customer: "", wo: "", blocksPayroll: false, expiringWithin: "" });
-  const [applied, setApplied] = React.useState(draft);
-  const [loading, setLoading] = React.useState(true);
+  const [draft, setDraft] = React.useState(NO_FILTERS);
+  const [loaded, setLoaded] = React.useState(false);
+  const latest = React.useRef(0);
 
-  useSetHeaderActions(
-    <DashboardToolbarButton variant="primary" onClick={() => window.print()}>
-      Generate Payroll Report
-    </DashboardToolbarButton>,
-  );
+  const params = {
+    q: query || undefined,
+    sort: url.sort,
+    direction: url.direction,
+    chip: url.chip || undefined,
+    type: url.type || undefined,
+    status: url.status || undefined,
+    customer: url.customer || undefined,
+    wo: url.wo || undefined,
+    blocksPayroll: url.blocksPayroll || undefined,
+    expiringWithin: url.expiringWithin || undefined,
+  };
+  const paramsKey = JSON.stringify(params);
 
   React.useEffect(() => {
-    let live = true;
-    setLoading(true);
+    if (!ready) return;
+    const request = ++latest.current;
     safetyRecordsApi
-      .documents({
-        q: query || undefined,
-        sort,
-        chip: chip || undefined,
-        type: applied.type || undefined,
-        status: applied.status || undefined,
-        customer: applied.customer || undefined,
-        wo: applied.wo || undefined,
-        blocksPayroll: applied.blocksPayroll ? "yes" : undefined,
-        expiringWithin: applied.expiringWithin || undefined,
-      })
+      .documents({ ...JSON.parse(paramsKey), page: String(page), pageSize: String(pageSize) })
       .then((res) => {
-        if (!live) return;
+        if (request !== latest.current) return; // a newer search is on its way
         setRows(res.data.items);
         setTotal(res.data.total);
         setSummary(res.data.summary);
         setFilters(res.data.filters);
+        setLoaded(true);
       })
-      .catch((error) => toastApiError(error))
-      .finally(() => {
-        if (live) setLoading(false);
+      .catch((error) => {
+        if (request === latest.current) toastApiError(error);
       });
-    return () => {
-      live = false;
-    };
-  }, [query, sort, chip, applied]);
+  }, [ready, paramsKey, page, pageSize]);
 
+  function exportCsv() {
+    safetyRecordsApi
+      .exportDocuments(params)
+      .then((res) => {
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(new Blob([res.data.csv], { type: "text/csv;charset=utf-8" }));
+        link.download = res.data.filename;
+        link.click();
+        URL.revokeObjectURL(link.href);
+      })
+      .catch((error) => toastApiError(error));
+  }
+
+  const href = (row: ComplianceDoc) => `/safety/compliance-documents/${encodeURIComponent(row.id)}`;
   const columns: DashboardDataTableColumn<ComplianceDoc>[] = [
-    { id: "wo", header: "WO NUMBER", cell: (row) => <button className="text-left underline" onClick={() => router.push(`/safety/compliance-documents/${row.id}`)}>{row.woNumber}</button> },
-    { id: "type", className: "min-w-[110px] max-w-[150px]", header: "DOCUMENT TYPE", cell: (row) => row.documentType.replace(/_/g, " ") },
-    { id: "customer", className: "min-w-[120px] max-w-[200px]", header: "CUSTOMER", cell: (row) => row.customer },
-    { id: "form", header: "FORM #", cell: (row) => row.formNumber ?? "—" },
-    { id: "gps", header: "GPS / TIMESTAMP", cell: (row) => row.gps ?? "—" },
-    { id: "source", header: "SOURCE", cell: (row) => row.source ? <span className={"inline-flex rounded-full px-2 py-0.5 text-[12px] uppercase " + (/MOBILE/i.test(row.source) ? "bg-[#032E15] text-[#05DF72]" : /INTERNAL/i.test(row.source) ? "bg-[#2E1065] text-[#A684FF]" : "bg-[#27272A] text-[#A1A1AA]")}>{row.source}</span> : "—" },
-    { id: "status", header: "STATUS", cell: (row) => <DashboardBadge pill variant={tone(row.status)}>{row.status}</DashboardBadge> },
+    { id: "date", header: "DATE", className: "whitespace-nowrap", cell: (row) => formatYardDate(row.submittedAt) },
+    { id: "wo", header: "WO NUMBER", className: "whitespace-nowrap", cell: (row) => <button className="text-left underline" onClick={() => router.push(href(row))}>{row.woNumber}</button> },
+    { id: "type", header: "DOCUMENT TYPE", className: "min-w-[140px] whitespace-normal", cell: (row) => label(row.documentType) },
+    { id: "customer", header: "CUSTOMER", className: "min-w-[120px] whitespace-normal", cell: (row) => row.customer },
+    { id: "form", header: "FORM #", className: "whitespace-nowrap", cell: (row) => row.formNumber ?? "—" },
+    { id: "source", header: "SOURCE", className: "whitespace-nowrap", cell: (row) => row.source ?? "—" },
+    { id: "status", header: "STATUS", cell: (row) => (
+      <div className="flex flex-wrap gap-1">
+        <DashboardBadge pill variant={tone(row.status)}>{row.status}</DashboardBadge>
+        {row.mismatch ? <DashboardBadge pill variant="error">WO MISMATCH</DashboardBadge> : null}
+      </div>
+    ) },
   ];
 
   const chips = [
-    { id: "missing", label: `MISSING · ${summary.missing}` },
-    { id: "expiring", label: `EXPIRING · ${summary.expired}` },
-    { id: "payroll", label: `BLOCKS PAYROLL · ${summary.blocksPayroll}` },
+    { id: "action", label: `ACTION NEEDED · ${summary.actionNeeded}` },
+    { id: "expiring", label: `EXPIRED / DUE IN 30 DAYS · ${summary.expired}` },
     { id: "mismatch", label: `WO MISMATCH · ${summary.mismatch}` },
+    { id: "missing", label: `MISSING · ${summary.missing}` },
+    { id: "payroll", label: `BLOCKS PAYROLL · ${summary.blocksPayroll}` },
   ];
+  const filtered = Boolean(query || url.chip || url.type || url.status || url.customer || url.wo || url.blocksPayroll || url.expiringWithin);
+  const setFilter = (patch: Partial<typeof URL_DEFAULTS>) => update({ ...patch, page: "1" });
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
         <p className="font-sans text-[13px] uppercase text-[#71717B]">
-          Compliance documents · {summary.required} on file · all time · missing {summary.missing} · blocks payroll {summary.blocksPayroll} · wo mismatch {summary.mismatch}
+          Compliance documents · {summary.required} client forms · action needed {summary.actionNeeded} · wo mismatch {summary.mismatch}
         </p>
       </div>
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>
-          <DashboardStatCell icon="document" title="ON FILE · ALL TIME" value={String(summary.required)} meta={summary.requiredMeta} />
-          <DashboardStatCell icon="time" title="BLOCKS PAYROLL" value={String(summary.blocksPayroll)} meta={summary.blocksMeta} />
-          <DashboardStatCell icon="alert" title="MISSING" value={String(summary.missing)} meta={summary.missingMeta} />
-          <DashboardStatCell icon="folder" title="EXPIRED / EXPIRING" value={String(summary.expired)} meta={summary.expiredMeta} />
+          <DashboardStatCell icon="document" title="FORMS · ALL TIME" value={String(summary.required)} meta={summary.requiredMeta} />
+          <DashboardStatCell icon="alert" title="ACTION NEEDED" value={String(summary.actionNeeded)} meta="ITEMS OUT OF SERVICE / REPAIR / FAIL" />
+          <DashboardStatCell icon="folder" title="EXPIRED / DUE" value={String(summary.expired)} meta={summary.expiredMeta} />
           <DashboardStatCell icon="lightning" title="WO MISMATCH" value={String(summary.mismatch)} meta={summary.mismatchMeta} />
+          <DashboardStatCell icon="time" title="BLOCKS PAYROLL" value={String(summary.blocksPayroll)} meta={summary.blocksMeta} />
         </DashboardStatRow>
       </DashboardStatGrid>
       <div className="flex flex-wrap items-center gap-2">
-        <DashboardSearchInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search document, WO, customer, type..." className="min-w-[240px] flex-1" />
-        <DashboardToolbarButton onClick={() => { setDraft(applied); setOpen(true); }}>Filter</DashboardToolbarButton>
-        <DashboardSortMenu options={SORTS} field={sort} direction={direction} onFieldChange={setSort} onDirectionChange={setDirection} showDirectionInTrigger={false} />
-        <DashboardToolbarButton onClick={() => setChip("mismatch")}>Resolve WO mismatches · {summary.mismatch}</DashboardToolbarButton>
-        <DashboardExportMenu items={[{ id: "csv", label: "Export current view • CSV", onSelect: () => exportCsv(rows) }]} />
+        <DashboardSearchInput value={query} onChange={(event) => { setQuery(event.target.value); update({ page: "1" }); }} placeholder="Search form #, WO, customer, type, technician..." className="min-w-0 flex-1 sm:min-w-[240px]" />
+        <DashboardToolbarButton onClick={() => { setDraft({ type: url.type, status: url.status, customer: url.customer, wo: url.wo, blocksPayroll: url.blocksPayroll, expiringWithin: url.expiringWithin }); setOpen(true); }}>Filter</DashboardToolbarButton>
+        <DashboardSortMenu options={SORTS} field={url.sort} direction={url.direction as DashboardSortDirection} onFieldChange={(sort) => setFilter({ sort })} onDirectionChange={(direction) => setFilter({ direction })} showDirectionInTrigger={false} />
+        <DashboardToolbarButton onClick={() => setFilter({ chip: "mismatch" })}>Show WO mismatches · {summary.mismatch}</DashboardToolbarButton>
+        <DashboardExportMenu items={[{ id: "csv", label: `Export current view • CSV (${total})`, onSelect: exportCsv }]} />
       </div>
       <div className="flex flex-wrap gap-2">
         {chips.map((item) => (
-          <button key={item.id} type="button" onClick={() => setChip(chip === item.id ? "" : item.id)} className={`rounded-md border-[0.5px] px-3 py-1 text-[12px] uppercase tracking-wide ${chip === item.id ? "border-white bg-white text-black" : "border-[#27272A] text-[#E4E4E7]"}`}>
+          <button key={item.id} type="button" onClick={() => setFilter({ chip: url.chip === item.id ? "" : item.id })} className={`rounded-md border-[0.5px] px-3 py-1 text-[12px] uppercase tracking-wide ${url.chip === item.id ? "border-white bg-white text-black" : "border-[#27272A] text-[#E4E4E7]"}`}>
             {item.label}
           </button>
         ))}
       </div>
-      <DashboardDataTable columns={columns} rows={rows} getRowId={(row) => row.id} onRowClick={(row) => router.push(`/safety/compliance-documents/${row.id}`)} rowHref={(row) => `/safety/compliance-documents/${row.id}`} emptyMessage={loading ? "Loading documents..." : "No documents match these filters."} />
-      {total > rows.length ? (
-        <p className="text-[12px] uppercase text-[#71717B]">Showing the first {rows.length} of {total} · search or filter to narrow the list</p>
+      <DashboardDataTable columns={columns} rows={rows} getRowId={(row) => row.id} onRowClick={(row) => router.push(href(row))} rowHref={href} emptyMessage={!loaded ? "Loading documents..." : filtered ? "No documents match this search or filter." : "No compliance documents yet."} />
+      {total > 0 ? (
+        <DashboardPagination
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          pageSizeOptions={[25, 50, 100]}
+          onPageChange={(next) => update({ page: String(next) })}
+          onPageSizeChange={(size) => update({ pageSize: String(size), page: "1" })}
+        />
       ) : null}
       <DashboardDrawer
         open={open}
@@ -153,32 +182,26 @@ export function ComplianceDocumentsPage() {
         footer={
           <div className="flex justify-end gap-2">
             <DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton>
-            <DashboardToolbarButton onClick={() => setDraft({ type: "", status: "", customer: "", wo: "", blocksPayroll: false, expiringWithin: "" })}>Clear all</DashboardToolbarButton>
-            <DashboardToolbarButton variant="primary" onClick={() => { setApplied(draft); setOpen(false); }}>Apply</DashboardToolbarButton>
+            <DashboardToolbarButton onClick={() => setDraft(NO_FILTERS)}>Clear all</DashboardToolbarButton>
+            <DashboardToolbarButton variant="primary" onClick={() => { setFilter(draft); setOpen(false); }}>Apply</DashboardToolbarButton>
           </div>
         }
       >
         <div className="space-y-3">
-          <DashboardSelectField label="TYPE" placeholder="ALL DOCUMENT TYPES" value={draft.type} onChange={(event) => setDraft({ ...draft, type: event.target.value })} options={filters.types.filter((item) => !item.startsWith("ALL")).map((item) => ({ value: item, label: item.replace(/_/g, " ") }))} />
-          <DashboardSelectField label="STATUS" placeholder="ANY STATUS" value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value })} options={filters.statuses.filter((item) => !item.startsWith("ANY")).map((item) => ({ value: item, label: item }))} hint="Complete · missing · expired · mismatched." />
+          <DashboardSelectField label="TYPE" placeholder="ALL DOCUMENT TYPES" value={draft.type} onChange={(event) => setDraft({ ...draft, type: event.target.value })} options={filters.types.filter((item) => !item.startsWith("ALL")).map((item) => ({ value: item, label: label(item) }))} />
+          <DashboardSelectField label="STATUS" placeholder="ANY STATUS" value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value })} options={filters.statuses.filter((item) => !item.startsWith("ANY")).map((item) => ({ value: item, label: item }))} hint="Action needed: an item is out of service, needs repair or service, or failed." />
           <DashboardSelectField label="CUSTOMER" placeholder="ALL CUSTOMERS" value={draft.customer} onChange={(event) => setDraft({ ...draft, customer: event.target.value })} options={filters.customers.filter((item) => !item.startsWith("ALL")).map((item) => ({ value: item, label: item }))} />
           <DashboardSelectField label="WO" placeholder="ALL WORK ORDERS" value={draft.wo} onChange={(event) => setDraft({ ...draft, wo: event.target.value })} options={filters.workOrders.filter((item) => !item.startsWith("ALL")).map((item) => ({ value: item, label: item }))} />
-          <DashboardToggle label="BLOCKS PAYROLL?" checked={draft.blocksPayroll} onCheckedChange={(checked) => setDraft({ ...draft, blocksPayroll: checked })} />
-          <DashboardSelectField label="EXPIRING WITHIN" value={draft.expiringWithin} onChange={(event) => setDraft({ ...draft, expiringWithin: event.target.value })} options={[{ value: "", label: "ANY" }, { value: "today", label: "TODAY" }]} />
+          <DashboardToggle label="BLOCKS PAYROLL?" checked={draft.blocksPayroll === "yes"} onCheckedChange={(checked) => setDraft({ ...draft, blocksPayroll: checked ? "yes" : "" })} />
+          <DashboardSelectField
+            label="EXPIRY / DUE DATE"
+            value={draft.expiringWithin}
+            onChange={(event) => setDraft({ ...draft, expiringWithin: event.target.value })}
+            options={[{ value: "", label: "ANY" }, { value: "expired", label: "EXPIRED" }, { value: "30", label: "DUE WITHIN 30 DAYS" }, { value: "60", label: "DUE WITHIN 60 DAYS" }, { value: "90", label: "DUE WITHIN 90 DAYS" }]}
+            hint="Only dates the form gives as a day or a month and year."
+          />
         </div>
       </DashboardDrawer>
     </div>
   );
-}
-
-function exportCsv(rows: ComplianceDoc[]) {
-  const header = ["WO", "Type", "Customer", "Form", "Status"];
-  const body = rows.map((row) => [row.woNumber, row.documentType, row.customer, row.formNumber ?? "", row.status].join(","));
-  const blob = new Blob([[header.join(","), ...body].join("\n")], { type: "text/csv" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "compliance-documents.csv";
-  link.click();
-  URL.revokeObjectURL(url);
 }

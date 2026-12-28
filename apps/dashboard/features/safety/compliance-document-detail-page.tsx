@@ -1,32 +1,44 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
+import { ApiError } from "@dark-horse-safety/api-client";
 import { DashboardBadge, DashboardMenuPopover, DashboardModal, DashboardPanel, DashboardToolbarButton, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
+import { useSession } from "@/features/app-shell/session-context";
 import { safetyRecordsApi, type ComplianceDoc } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
 import { assetUrl } from "@/lib/api";
+import { formatYardDate } from "@/lib/yard-time";
+import { listBackHref } from "@/lib/use-url-search";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 import { crmApi } from "@/lib/crm-api";
 
 function badgeTone(value: string): DashboardBadgeVariant {
   const text = value.toUpperCase();
-  if (text.includes("CURRENT") || text.includes("COMPLETE")) return "success";
-  if (text.includes("HOLD") || text.includes("MISMATCH") || text.includes("BLOCK")) return "error";
-  if (text.includes("SUPERSED")) return "operations";
-  return "warning";
+  if (text.includes("CURRENT")) return "success";
+  if (text.includes("HOLD") || text.includes("MISMATCH") || text.includes("BLOCK") || text.includes("ACTION")) return "error";
+  return "operations";
 }
+
+const LIST = "/safety/compliance-documents";
 
 export function ComplianceDocumentDetailPage() {
   const params = useParams<{ id: string }>();
+  const id = params.id ? decodeURIComponent(params.id) : "";
+  const { user } = useSession();
+  const role = user?.role?.toUpperCase() ?? "";
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(role);
   const [doc, setDoc] = React.useState<ComplianceDoc | null>(null);
+  const [notFound, setNotFound] = React.useState(false);
+  const [reveal, setReveal] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [resolveOpen, setResolveOpen] = React.useState(false);
   const [waiveOpen, setWaiveOpen] = React.useState(false);
   const [more, setMore] = React.useState(false);
-  const [reason, setReason] = React.useState("TECHNICIAN PICKED THE PREVIOUS DAY'S WORK ORDER ON MOBILE");
+  const [reason, setReason] = React.useState("");
   const [waiveReason, setWaiveReason] = React.useState("");
   const moreRef = React.useRef<HTMLButtonElement>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
@@ -52,12 +64,16 @@ export function ComplianceDocumentDetailPage() {
     }
   }
 
-  const load = React.useCallback(() => {
-    if (!params.id) return;
-    safetyRecordsApi.document(params.id).then((res) => setDoc(res.data)).catch((error) => toastApiError(error));
-  }, [params.id]);
-
-  React.useEffect(() => { load(); }, [load]);
+  React.useEffect(() => {
+    if (!id) return;
+    safetyRecordsApi
+      .document(id, reveal)
+      .then((res) => setDoc(res.data))
+      .catch((error) => {
+        if (error instanceof ApiError && error.status === 404) setNotFound(true);
+        else toastApiError(error);
+      });
+  }, [id, reveal]);
 
   function release() {
     if (!doc) return;
@@ -68,25 +84,40 @@ export function ComplianceDocumentDetailPage() {
     }).then((res) => { setDoc(res.data); setResolveOpen(false); }).catch((error) => toastApiError(error)).finally(() => setBusy(false));
   }
 
-  // Only uploaded replacements carry a file; older records print the page instead.
+  // The client's own forms are read-only; everyone but admins and supervisors only reads.
+  const locked = doc?.readOnlyReason ?? (canManage ? undefined : "Only admins and supervisors can change compliance documents.");
+  // Only uploaded replacements carry a file.
   const fileUrl = doc?.detail.versions.find((version) => version.state === "CURRENT")?.url;
   useSetHeaderActions(
     doc ? (
       <div className="flex flex-wrap gap-2">
         <DashboardToolbarButton ref={moreRef} onClick={() => setMore((value) => !value)}>More</DashboardToolbarButton>
         <DashboardMenuPopover open={more} onClose={() => setMore(false)} anchorRef={moreRef} items={[
-          { id: "request", label: "Request from technician", onSelect: () => safetyRecordsApi.requestDocument(doc.id).then((res) => setDoc(res.data)).catch((error) => toastApiError(error)) },
-          { id: "waive", label: "Waive with reason", onSelect: () => setWaiveOpen(true) },
+          ...(locked ? [] : [
+            { id: "request", label: "Mark as requested from technician", onSelect: () => safetyRecordsApi.requestDocument(doc.id).then((res) => setDoc(res.data)).catch((error) => toastApiError(error)) },
+            ...(doc.blocksPayroll ? [{ id: "waive", label: "Waive with reason", onSelect: () => setWaiveOpen(true) }] : []),
+          ]),
           { id: "audit", label: "View audit trail", onSelect: () => document.getElementById("audit-trail")?.scrollIntoView({ behavior: "smooth" }) },
         ]} />
-        <DashboardToolbarButton onClick={() => (fileUrl ? window.open(assetUrl(fileUrl), "_blank", "noopener") : window.print())}>Download</DashboardToolbarButton>
-        <DashboardToolbarButton disabled={busy} onClick={() => fileRef.current?.click()}>Replace</DashboardToolbarButton>
+        {fileUrl ? <DashboardToolbarButton onClick={() => window.open(assetUrl(fileUrl), "_blank", "noopener")}>Download</DashboardToolbarButton> : null}
+        <DashboardToolbarButton disabled={busy || Boolean(locked)} title={locked} onClick={() => fileRef.current?.click()}>Replace</DashboardToolbarButton>
         <input ref={fileRef} type="file" accept=".pdf,image/*" hidden onChange={(event) => { const file = event.target.files?.[0]; if (file) void replace(file); }} />
-        <DashboardToolbarButton variant="primary" disabled={!doc.mismatch || busy} onClick={() => setResolveOpen(true)}>Resolve WO mismatch</DashboardToolbarButton>
+        {doc.mismatch ? (
+          <DashboardToolbarButton variant={locked ? "muted" : "primary"} disabled={busy || Boolean(locked)} title={locked} onClick={() => setResolveOpen(true)}>Resolve WO mismatch</DashboardToolbarButton>
+        ) : null}
       </div>
     ) : null,
-    [doc, busy, more, reason],
+    [doc, busy, more, reason, locked, fileUrl],
   );
+
+  if (notFound) {
+    return (
+      <div className="space-y-3 overflow-x-hidden bg-[#09090B] p-5">
+        <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">Compliance document {id} doesn&apos;t exist.</p>
+        <Link href={listBackHref(LIST)} className="text-[13px] uppercase text-[#C8C8C8] underline">Back to compliance documents</Link>
+      </div>
+    );
+  }
 
   if (!doc) {
     return (
@@ -96,41 +127,46 @@ export function ComplianceDocumentDetailPage() {
     );
   }
   const detail = doc.detail;
+  const technician = detail.preview.find((row) => row.label === "TECHNICIAN")?.value;
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
-      <div>
-        <h1 className="font-sans text-[22px] uppercase leading-7 text-[#E4E4E7]">{doc.id}</h1>
-        <p className="mt-1 font-sans text-[14px] uppercase text-[#A1A1AA]">{detail.subtitle.replace(/_/g, " ")}</p>
-        <div className="mt-2 flex flex-wrap gap-2">
+      <div className="min-w-0">
+        <h1 className="break-words font-sans text-[22px] uppercase leading-7 text-[#E4E4E7]">{doc.id}</h1>
+        <p className="mt-1 break-words font-sans text-[14px] uppercase text-[#A1A1AA]">{detail.subtitle.replace(/_/g, " ")}</p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
           {detail.badges.map((badge) => <DashboardBadge pill key={badge} variant={badgeTone(badge)}>{badge}</DashboardBadge>)}
-          <span className="text-xs text-[#71717B]">SUBMITTED BY {doc.submittedAt}</span>
+          <span className="text-xs uppercase text-[#71717B]">Submitted {formatYardDate(doc.submittedAt)}{technician && technician !== "—" ? ` · by ${technician}` : ""}</span>
         </div>
+        {locked ? <p className="mt-2 text-[12px] uppercase text-[#71717B]">{locked}</p> : null}
       </div>
       {detail.payrollBanner ? <div className="rounded-lg border-[0.5px] border-[#6B5A2E] bg-[#3A3218] px-4 py-3 text-xs uppercase tracking-wide text-[#E6D7A2]">{detail.payrollBanner}</div> : null}
       {detail.mismatchBanner ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border-[0.5px] border-[#6B3030] bg-[#3A1C1C] px-4 py-3 text-xs uppercase tracking-wide text-[#F3C7C7]">
           <span>{detail.mismatchBanner}</span>
-          <DashboardToolbarButton variant="primary" disabled={busy} onClick={() => setResolveOpen(true)}>Resolve WO mismatch</DashboardToolbarButton>
+          {locked ? null : <DashboardToolbarButton variant="primary" disabled={busy} onClick={() => setResolveOpen(true)}>Resolve WO mismatch</DashboardToolbarButton>}
         </div>
       ) : null}
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <DashboardPanel className="p-4">
-          <div className="mb-3 flex justify-between text-[12px] uppercase tracking-wide text-[#71717B]">
-            <span>{detail.fileName.replace(/_/g, " ")}</span><span>Page 1 of 1 · 100%</span>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <DashboardPanel className="min-w-0 p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-[12px] uppercase tracking-wide text-[#71717B]">
+            <span className="min-w-0 break-words">{detail.fileName.replace(/_/g, " ")}</span>
+            {role === "ADMIN" && (doc.contactMasked || reveal) ? (
+              <DashboardToolbarButton onClick={() => setReveal((value) => !value)}>{reveal ? "Hide contact phone" : "Reveal contact phone"}</DashboardToolbarButton>
+            ) : null}
           </div>
-          <div className="space-y-3 rounded-lg bg-[#141414] p-6">
+          <div className="min-w-0 space-y-3 rounded-lg bg-[#141414] p-4 sm:p-6">
             <h2 className="text-center text-lg uppercase text-white">{doc.documentType.replace(/_/g, " ")}</h2>
             {detail.preview.map((row) => (
-              <div key={row.label} className={`flex justify-between gap-4 border-b-[0.5px] border-[#18181B] py-2 text-sm ${row.highlight ? "bg-[#3A3218] px-2" : ""}`}>
+              <div key={row.label} className={`flex flex-wrap justify-between gap-x-4 gap-y-1 border-b-[0.5px] border-[#18181B] py-2 text-sm ${row.highlight ? "bg-[#3A3218] px-2" : ""}`}>
                 <span className="text-[#71717B]">{row.label}</span>
-                <span className="text-right text-white">{row.value}</span>
+                <span className="min-w-0 break-words text-right text-white">{row.value}</span>
               </div>
             ))}
             {detail.table ? (
-              <div className="pt-3">
+              <div className="min-w-0 pt-3">
                 <h3 className="mb-2 text-xs uppercase tracking-wide text-white">{detail.table.title}</h3>
-                <div className="max-h-[420px] overflow-auto rounded-md border-[0.5px] border-[#27272A] [scrollbar-width:thin]">
+                <div className="max-h-[420px] max-w-full overflow-auto rounded-md border-[0.5px] border-[#27272A] [scrollbar-width:thin]">
                   <table className="w-full border-collapse text-left text-[12px] uppercase">
                     <thead className="sticky top-0 bg-[#18181B]">
                       <tr>
@@ -154,13 +190,13 @@ export function ComplianceDocumentDetailPage() {
             ) : null}
           </div>
         </DashboardPanel>
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <DashboardPanel className="space-y-3 p-4">
             <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Fields</h3>
             {detail.fields.map((field) => (
               <div key={field.label} className="flex items-center justify-between gap-2 border-b-[0.5px] border-[#27272A] pb-2.5 last:border-0">
                 <div className="min-w-0">
-                  <p className="text-[12px] uppercase leading-4 text-[#E4E4E7]">{String(field.value ?? "—").replace(/_/g, " ")}</p>
+                  <p className="break-words text-[12px] uppercase leading-4 text-[#E4E4E7]">{String(field.value ?? "—").replace(/_/g, " ")}</p>
                   <p className="mt-1 text-[12px] uppercase leading-4 text-[#71717B]">{field.label}</p>
                 </div>
                 {field.badge ? <DashboardBadge pill variant={badgeTone(field.badge)}>{field.badge}</DashboardBadge> : null}
@@ -181,25 +217,27 @@ export function ComplianceDocumentDetailPage() {
               </div>
             </DashboardPanel>
           ) : null}
-          <DashboardPanel className="space-y-3 p-4">
-            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Version history</h3>
-            {detail.versions.map((version) => (
-              <div key={version.name} className="flex items-start justify-between gap-2 border-b-[0.5px] border-[#18181B] pb-2">
-                <div>
-                  <p className="text-sm text-white">{version.name}</p>
-                  <p className="text-[12px] text-[#71717B]">{version.meta}</p>
+          {detail.versions.length ? (
+            <DashboardPanel className="space-y-3 p-4">
+              <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Version history</h3>
+              {detail.versions.map((version, index) => (
+                <div key={`${version.name}-${index}`} className="flex items-start justify-between gap-2 border-b-[0.5px] border-[#18181B] pb-2">
+                  <div className="min-w-0">
+                    <p className="break-words text-sm text-white">{version.name}</p>
+                    <p className="text-[12px] text-[#71717B]">{version.meta}</p>
+                  </div>
+                  <DashboardBadge pill variant={badgeTone(version.state)}>{version.state}</DashboardBadge>
                 </div>
-                <DashboardBadge pill variant={badgeTone(version.state)}>{version.state}</DashboardBadge>
-              </div>
-            ))}
-          </DashboardPanel>
+              ))}
+            </DashboardPanel>
+          ) : null}
           <DashboardPanel id="audit-trail" className="space-y-3 p-4">
             <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Audit trail</h3>
-            {detail.audit.map((entry) => (
-              <div key={entry.title} className="flex items-start justify-between gap-2 border-b-[0.5px] border-[#18181B] pb-2">
-                <div>
+            {detail.audit.map((entry, index) => (
+              <div key={`${entry.title}-${index}`} className="flex items-start justify-between gap-2 border-b-[0.5px] border-[#18181B] pb-2">
+                <div className="min-w-0">
                   <p className="text-sm text-white">{entry.title}</p>
-                  <p className="text-[12px] text-[#71717B]">{entry.meta}</p>
+                  <p className="break-words text-[12px] text-[#71717B]">{entry.meta}</p>
                 </div>
                 {entry.badge ? <DashboardBadge pill variant={badgeTone(entry.badge)}>{entry.badge}</DashboardBadge> : null}
               </div>
@@ -211,16 +249,14 @@ export function ComplianceDocumentDetailPage() {
         open={resolveOpen}
         onClose={() => setResolveOpen(false)}
         title={`RESOLVE WO MISMATCH · ${doc.id}`}
-        footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setResolveOpen(false)}>Cancel</DashboardToolbarButton><DashboardToolbarButton variant="primary" disabled={busy || !reason.trim()} onClick={release}>Resolve and release payroll</DashboardToolbarButton></div>}
+        footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setResolveOpen(false)}>Cancel</DashboardToolbarButton><DashboardToolbarButton variant="primary" disabled={busy || !reason.trim()} onClick={release}>Resolve</DashboardToolbarButton></div>}
       >
-        <p className="mb-3 text-[12px] uppercase text-[#71717B]">Unlocks payroll for {doc.woNumber} once saved</p>
-        <label className="block text-[12px] uppercase text-[#71717B]">Document references</label>
-        <p className="mb-3 rounded-md bg-[#18181B] px-3 py-2 text-sm text-white">WO 46005949 · NOT A PERMIAN BASIN WO THIS CYCLE</p>
+        {detail.mismatchBanner ? <p className="mb-3 rounded-md bg-[#18181B] px-3 py-2 text-sm uppercase text-white">{detail.mismatchBanner}</p> : null}
         <label className="block text-[12px] uppercase text-[#71717B]">Resolution *</label>
         <p className="mb-3 rounded-md bg-[#18181B] px-3 py-2 text-sm text-white">CORRECT THE REFERENCE TO {doc.woNumber} (WORK ORDER ON FILE)</p>
-        <label className="block text-[12px] uppercase text-[#71717B]">Reason *</label>
-        <textarea value={reason} onChange={(event) => setReason(event.target.value)} className="mb-2 w-full rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 text-sm text-white" />
-        <p className="text-[12px] uppercase text-[#71717B]">Logged: who resolved · reason · timestamp. Payroll for {doc.woNumber} is released.</p>
+        <label className="block text-[12px] uppercase text-[#71717B]" htmlFor="resolve-reason">Reason *</label>
+        <textarea id="resolve-reason" value={reason} onChange={(event) => setReason(event.target.value)} className="mb-2 w-full rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 text-sm text-white" />
+        <p className="text-[12px] uppercase text-[#71717B]">The audit trail records the reason, your name and the time.</p>
       </DashboardModal>
       <DashboardModal
         open={waiveOpen}
@@ -228,7 +264,7 @@ export function ComplianceDocumentDetailPage() {
         title="WAIVE WITH REASON"
         footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setWaiveOpen(false)}>Cancel</DashboardToolbarButton><DashboardToolbarButton variant="primary" disabled={!waiveReason.trim()} onClick={() => safetyRecordsApi.waiveDocument(doc.id, waiveReason).then((res) => { setDoc(res.data); setWaiveOpen(false); }).catch((error) => toastApiError(error))}>Waive</DashboardToolbarButton></div>}
       >
-        <textarea value={waiveReason} onChange={(event) => setWaiveReason(event.target.value)} placeholder="Reason" className="w-full rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 text-sm text-white" />
+        <textarea value={waiveReason} onChange={(event) => setWaiveReason(event.target.value)} placeholder="Reason" aria-label="Reason" className="w-full rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 text-sm text-white" />
       </DashboardModal>
     </div>
   );

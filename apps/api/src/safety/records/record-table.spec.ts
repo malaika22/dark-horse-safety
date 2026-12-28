@@ -1,4 +1,4 @@
-import { correctiveActions, ptwDetail, ptwFromSheet, recordTable, relatedRecords, toolboxTalks } from './safety-live.sync';
+import { correctiveActions, mapObservation, ptwDetail, ptwFromSheet, recordTable, relatedRecords, shortName, toolboxTalks } from './safety-live.sync';
 import { weekStart } from './safety-input';
 import type { AuditRecord } from './safety-ops.data';
 import type { IncidentRecord } from './safety-records.data';
@@ -50,33 +50,73 @@ describe('correctiveActions', () => {
     const audit = {
       id: 'AUD-1',
       name: 'YARD AUDIT',
-      date: 'MAR 3',
+      dateOn: '2025-03-03',
       auditor: 'C. D.',
       status: 'OPEN',
       items: [
-        { id: 'Q1', text: 'Extinguisher tagged', status: 'OPEN' },
-        { id: 'Q2', text: 'Eyewash ok', status: 'CLOSED' },
+        { id: 'Q1', text: 'Extinguisher tagged', answer: 'NO', status: 'OPEN' },
+        { id: 'Q2', text: 'Eyewash ok', answer: 'YES', status: 'PASS' },
       ],
     } as unknown as AuditRecord;
-    const rows = correctiveActions([incident], [audit]);
-    expect(rows.map((row) => [row.id, row.source, row.open])).toEqual([
-      ['CA-INC-1', 'INCIDENT', false],
-      ['CA-AUD-1-Q1', 'AUDIT', true],
+    const rows = correctiveActions([incident], [audit], new Map([['INC-1', '2025-03-02']]));
+    // Incident actions are only "recorded" (never verified); audit failures have no owner in the data.
+    expect(rows.map((row) => [row.id, row.source, row.open, row.status, row.owner, row.assignedOn, row.client])).toEqual([
+      ['CA-INC-1', 'INCIDENT', false, 'RECORDED', 'A. B.', '2025-03-02', true],
+      ['CA-AUD-1-Q1', 'AUDIT', true, 'OPEN', '—', '2025-03-03', true],
     ]);
   });
 });
 
 describe('toolboxTalks', () => {
   it('groups attendees by meeting, date and instructor, newest first', () => {
+    const roster = { roster: '1/14/2025 42002904-TR', source: 'Training roster', company: 'Hunt Energy' };
     const talks = toolboxTalks([
-      { topic: 'Safety meeting', day: '2025-01-14', instructor: 'Kim Bueno', name: 'Ann Lee' },
-      { topic: 'Safety meeting', day: '2025-01-14', instructor: 'Kim Bueno', name: 'Bob Ray' },
-      { topic: 'Safety meeting', day: '2025-03-18', instructor: null, name: 'Ann Lee' },
+      { id: 'r1', topic: 'Safety meeting', day: '2025-01-14', instructor: 'Kim Bueno', name: 'Ann Lee', ...roster },
+      { id: 'r2', topic: 'Safety meeting', day: '2025-01-14', instructor: 'Kim Bueno', name: 'RAY, BOB', ...roster },
+      { id: 'r3', topic: 'Safety meeting', day: '2025-03-18', instructor: null, name: 'Ann Lee', roster: null, source: null, company: null },
     ]);
-    expect(talks.map((row) => [row.id, row.dateOn, row.signed])).toEqual([
-      ['TT-2025-0002', '2025-03-18', 1],
-      ['TT-2025-0001', '2025-01-14', 2],
+    expect(talks.map((row) => [row.id, row.dateOn, row.date, row.signed, row.expected])).toEqual([
+      ['TT-2025-0002', '2025-03-18', 'MAR 18, 2025', 1, 0],
+      ['TT-2025-0001', '2025-01-14', 'JAN 14, 2025', 2, 0],
     ]);
+    expect(talks[1]).toMatchObject({ rosterNumber: roster.roster, source: 'TRAINING ROSTER' });
+    expect(talks[1].readOnlyReason).toMatch(/read-only/);
+    expect(talks[1].attendance.map((row) => [row.id, row.name, row.company])).toEqual([
+      ['r1', 'A. LEE', 'HUNT ENERGY'],
+      ['r2', 'B. RAY', 'HUNT ENERGY'],
+    ]);
+  });
+});
+
+describe('shortName', () => {
+  it('reads "Last, First" and keeps a suffix after the surname', () => {
+    expect(shortName('RODRIGUEZ, JOSE')).toBe('J. RODRIGUEZ');
+    expect(shortName('victor balderas jr')).toBe('V. BALDERAS JR');
+    expect(shortName('Ann Lee')).toBe('A. LEE');
+    expect(shortName('')).toBe('UNASSIGNED');
+  });
+});
+
+describe('mapObservation', () => {
+  const card = {
+    observation_id: '2026 51000419-BBS',
+    date: '2023-09-27',
+    observer: 'Ann Lee',
+    employee_name: 'Ann Lee',
+    classification: 'AT-RISK',
+    at_risk_items: ['Line of fire'],
+    safe_item_count: 20,
+    observation_type: 'OBSERVATION',
+    job_type: 'Flowback',
+  };
+
+  it('counts safe items from safe_item_count and invents no observed worker or follow-up', () => {
+    const row = mapObservation(card, new Map());
+    expect([row.date, row.dateOn, row.items, row.pass, row.atRiskCount]).toEqual(['SEP 27, 2023', '2023-09-27', 21, 20, 1]);
+    expect(row.technician).toBe('');
+    expect(row.follow).toEqual({ type: 'NONE', assignedTo: '', dueDate: '', note: '' });
+    expect(row.followUp).toBe('NOT RECORDED');
+    expect(row.readOnlyReason).toMatch(/read-only/);
   });
 });
 
@@ -92,7 +132,8 @@ describe('ptwDetail', () => {
       personnel: [{ name: 'Ann Lee', signature: 'x', time_stamp: '08:28 AM' }, { name: 'Bo Ray', time_stamp: '' }],
     });
     expect(sections.map((s) => s.title)).toEqual(['PERMIT CONDITIONS · 3', 'GAS READINGS · 1', 'ENTRY LOG · 1']);
-    expect(sections[0].items.map((i) => i.status)).toEqual(['COMPLETE', 'NOT APPLICABLE', 'NO']);
+    // The form's own answers, not turned into "complete".
+    expect(sections[0].items.map((i) => i.status)).toEqual(['YES', 'NOT REQUIRED', 'NO']);
     expect(sections[1].items[0]).toEqual({ title: '03:30 PM', note: 'O2 20.9 · LEL 0 · H2S 0 · CO 0', status: 'RECORDED' });
     expect(sections[2].items[0].note).toBe('IN 08:00 AM · OUT —');
     expect(signoffs).toEqual([

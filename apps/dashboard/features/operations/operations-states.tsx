@@ -331,7 +331,8 @@ export function OpsAllCaughtUpState({ className }: { className?: string }) {
   );
 }
 
-export function OpsNoVariancesState({ className }: { className?: string }) {
+/** `noTickets`: the cycle has no tickets at all, so there is nothing that "reconciled". */
+export function OpsNoVariancesState({ className, noTickets }: { className?: string; noTickets?: boolean }) {
   return (
     <OpsStatePanel
       className={className}
@@ -340,8 +341,8 @@ export function OpsNoVariancesState({ className }: { className?: string }) {
           <PlaceholderSquareIcon />
         </IconSquare>
       }
-      title="No Variances This Cycle"
-      description="Billing reconciled cleanly this cycle."
+      title={noTickets ? "No Tickets This Cycle" : "No Variances This Cycle"}
+      description={noTickets ? "There are no sales tickets in this pay cycle yet." : "Billing reconciled cleanly this cycle."}
     />
   );
 }
@@ -614,12 +615,17 @@ export function OpsSaveFailedState({
 }
 
 export function OpsLoadFailedState({
+  title = "Load Failed",
   description = "Couldn't load this work order.",
   onRetry,
+  backHref,
   className,
 }: {
+  title?: string;
   description?: string;
   onRetry?: () => void;
+  /** Opt-in "Back" link, e.g. to the list when the record doesn't exist. */
+  backHref?: string;
   className?: string;
 }) {
   return (
@@ -631,10 +637,15 @@ export function OpsLoadFailedState({
           <FailXIcon />
         </IconSquare>
       }
-      title="Load Failed"
+      title={title}
       description={description}
       actions={
-        onRetry ? <OpsStateButton onClick={onRetry}>Retry</OpsStateButton> : null
+        onRetry || backHref ? (
+          <>
+            {backHref ? <OpsStateButton href={backHref}>Back</OpsStateButton> : null}
+            {onRetry ? <OpsStateButton onClick={onRetry}>Retry</OpsStateButton> : null}
+          </>
+        ) : null
       }
     />
   );
@@ -785,6 +796,8 @@ export function OpsDetailStateGate({
   cancelled,
   cancelledDescription,
   onRetry,
+  errorTitle,
+  backHref,
   children,
   className,
 }: {
@@ -793,6 +806,9 @@ export function OpsDetailStateGate({
   cancelled?: boolean;
   cancelledDescription?: string;
   onRetry?: () => void;
+  /** Opt-in: title and Back link for the error panel (e.g. "Not Found" + the list). */
+  errorTitle?: string;
+  backHref?: string;
   children: React.ReactNode;
   className?: string;
 }) {
@@ -806,7 +822,7 @@ export function OpsDetailStateGate({
   if (error) {
     return (
       <div className={cn("bg-shell p-5", className)}>
-        <OpsLoadFailedState description={error} onRetry={onRetry} />
+        <OpsLoadFailedState title={errorTitle} description={error} onRetry={onRetry} backHref={backHref} />
       </div>
     );
   }

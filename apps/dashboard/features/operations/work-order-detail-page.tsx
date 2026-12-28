@@ -563,7 +563,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                           </p>
                           </div>
                         </div>
-                        <DashboardBadge variant="success" pill>
+                        <DashboardBadge variant={t.status === "NAME_NOT_CONFIRMED" ? "neutral" : "success"} pill>
                           {t.status.replace(/_/g, " ")}
                         </DashboardBadge>
                       </li>

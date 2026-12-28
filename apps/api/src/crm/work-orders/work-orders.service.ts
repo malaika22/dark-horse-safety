@@ -113,6 +113,12 @@ function shortEmployeeName(emp?: {
   return (last || emp.firstName || '—').toUpperCase();
 }
 
+/** The client's own tech name text ("John Smith") in the same short form as a matched employee ("J. SMITH"). */
+export function clientTechName(text: string) {
+  const [first, ...rest] = text.trim().split(/\s+/);
+  return shortEmployeeName({ firstName: first, lastName: rest.join(' ') });
+}
+
 function ageLabel(from: Date, now = new Date()) {
   const ms = Math.max(0, now.getTime() - from.getTime());
   const hrs = Math.floor(ms / 3_600_000);
@@ -447,7 +453,7 @@ export class WorkOrdersService {
         missingReqDocs: docsMissing,
         missingDocsMeta: `No filed forms · ${cycleLabel}`,
         payrollReadyWos: payrollReady,
-        payrollReadyMeta: 'Time and req docs approved',
+        payrollReadyMeta: 'Time + docs approved',
       },
     };
   }
@@ -1476,13 +1482,17 @@ export class WorkOrdersService {
     const uniqueTechs = [...new Set(techs)];
     // A sales rep is not a technician: no dispatch means no tech, except the client's own (unconfirmed) name text.
     const techUnconfirmed = !uniqueTechs.length && !!ctx.clientTech;
-    const lead = uniqueTechs[0] ?? (techUnconfirmed ? ctx.clientTech!.toUpperCase() : '—');
+    const lead =
+      uniqueTechs[0] ??
+      (techUnconfirmed ? clientTechName(ctx.clientTech!) : '—');
     const extra = Math.max(0, uniqueTechs.length - 1);
     const latestDispatch = row.dispatchAssignments[row.dispatchAssignments.length - 1];
     // A completed job's crew is no longer on site, whatever its last dispatch said.
     const techStatus = techUnconfirmed
       ? 'NAME NOT CONFIRMED'
-      : row.status === CrmRecordStatus.COMPLETE
+      : !uniqueTechs.length
+        ? 'UNASSIGNED'
+        : row.status === CrmRecordStatus.COMPLETE
         ? 'COMPLETED'
         : latestDispatch?.status === DispatchAssignmentStatus.ACCEPTED
           ? 'ON SITE'
@@ -2204,9 +2214,11 @@ export class WorkOrdersService {
         Array<{
           name: string | null; phone: string | null; otherRevenue: unknown; payroll: unknown; corrections: unknown;
           jobDate: string | null; woDate: string | null; netsuite: string | null; derived: string | null; approvedBy: string | null;
+          tech: string | null;
         }>
       >`
         SELECT payload->>'contact_name' AS name, payload->>'contact_phone' AS phone, payload->>'approved_by' AS "approvedBy",
+               NULLIF(trim(payload->>'tech_name'), '') AS tech,
                payload->'other_revenue_documents' AS "otherRevenue",
                payload->'payroll_summary' AS payroll, payload->'time_corrections' AS corrections,
                payload->>'job_date' AS "jobDate", payload->>'wo_date' AS "woDate",
@@ -2291,9 +2303,23 @@ export class WorkOrdersService {
         crew: d.employee!.crew,
       }));
 
-    const uniqueTechs = [
-      ...new Map(techs.map((t) => [t.id, t])).values(),
-    ];
+    const uniqueTechs: Array<{
+      id: string;
+      name: string;
+      role: string;
+      status: string;
+      crew: string | null;
+    }> = [...new Map(techs.map((t) => [t.id, t])).values()];
+    // No dispatch: the client's own tech name text, as the list shows it (not matched to an employee).
+    if (!uniqueTechs.length && handoff?.tech) {
+      uniqueTechs.push({
+        id: 'client-tech',
+        name: clientTechName(handoff.tech),
+        role: 'Name not confirmed',
+        status: 'NAME_NOT_CONFIRMED',
+        crew: null,
+      });
+    }
 
     const totalHours = timeRows.reduce(
       (s, r) => s + Number(r.clocked ?? 0),
@@ -2939,13 +2965,8 @@ export class WorkOrdersService {
     // Customers, locations, quotes and technicians are searched on the server (formSearch), not capped lists.
     return {
       data: {
-        trucks: [
-          { value: '', label: 'SELECT TRUCK…' },
-          ...truckLabels.map((t) => ({
-            value: t,
-            label: t.toUpperCase(),
-          })),
-        ],
+        // The form's select adds its own "Select…" placeholder.
+        trucks: truckLabels.map((t) => ({ value: t, label: t.toUpperCase() })),
         jobTypes: jobTypes.map((v) => ({ value: v, label: v })),
         // No subcategory or asset-package catalogue exists in the data yet.
         subcategories: [] as { value: string; label: string }[],

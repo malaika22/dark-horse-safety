@@ -25,6 +25,27 @@ export function addDays(iso: string, days: number) {
   return d.toISOString().slice(0, 10);
 }
 
+/** The yard day of a stored date or time ("YYYY-MM-DD"); date-only values keep their day. Null for a label with no year. */
+export function eventDay(value: string | null | undefined) {
+  const match = /^(\d{4}-\d{2}-\d{2})(T.*(Z|[+-]\d{2}:?\d{2}))?/.exec(
+    value ?? '',
+  );
+  if (!match) return null;
+  if (!match[2] || /T00:00:00(\.000)?Z$/.test(value!)) return match[1];
+  const at = new Date(value!);
+  return Number.isNaN(at.getTime()) ? match[1] : today(at);
+}
+
+/** OSHA TRIR / DART: cases × 200,000 ÷ hours worked, to 1 decimal; null when there are no hours to divide by. */
+export function oshaRate(cases: number, hours: number) {
+  return hours > 0 ? Math.round(((cases * 200000) / hours) * 10) / 10 : null;
+}
+
+/** "DEC 28, 2026, 9:41 AM CT": a history time with its year, for records that span years. */
+export function stampWithYear(now = new Date()) {
+  return `${stamp(now).replace(/^([A-Z]{3} \d{1,2}),/, `$1, ${today(now).slice(0, 4)},`)} CT`;
+}
+
 /** "DEC 12, 9:41 AM" — for history entries, which are saved, so never "JUST NOW". */
 export function stamp(now = new Date()) {
   const time = now.toLocaleTimeString('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' });

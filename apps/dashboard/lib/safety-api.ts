@@ -52,95 +52,84 @@ export type SafetyFieldLibraryCategory = {
   items: Array<{ type: string; label: string }>;
 };
 
-export type SafetyFormListItem = {
+/** `version` is null on the client's GoCanvas forms (each submission carries its own); they are read-only. */
+type SafetyFormHead = {
   id: string;
   code: string;
   title: string;
-  version: string;
+  version: string | null;
   status: string;
-  submissionCount: number;
+  clientHistory: boolean;
+  readOnlyReason: string | null;
   updatedAt: string;
+  updatedByName: string | null;
 };
 
-export type SafetyFormDetail = {
-  id: string;
-  code: string;
-  title: string;
-  version: string;
-  status: string;
+export type SafetyFormListItem = SafetyFormHead & {
+  submissionCount: number;
+};
+
+export type SafetyFormDetail = SafetyFormHead & {
   sections: SafetyFormSection[];
   definition: { sections: SafetyFormSection[] };
   fieldLibrary: SafetyFieldLibraryCategory[];
-  updatedAt: string;
   createdAt: string;
 };
 
+export type SafetyFormSubmissionRow = {
+  id: string;
+  code: string;
+  submissionNumber: string | null;
+  /** GoCanvas form: CONFINED_SPACE_PERMIT, HOT_WORK_PERMIT, ... or JSA / JSA-NEW. */
+  type: string | null;
+  workOrderId: string | null;
+  workOrderCode: string | null;
+  customerName: string | null;
+  locationLabel: string | null;
+  submittedByName: string | null;
+  submittedAt: string | null;
+  status: string;
+};
+
+export type SafetyFormSubmissionQuery = {
+  q?: string;
+  type?: string;
+  from?: string;
+  to?: string;
+  dir?: string;
+  page?: number;
+  pageSize?: number;
+};
+
+/** One submission with its own answers, read per record. Phones show their last 4 unless an admin reveals them. */
 export type SafetyFormPreview = {
-  form: {
-    id: string;
-    code: string;
-    title: string;
-    version: string;
-    sections: SafetyFormSection[];
-  };
+  form: { id: string; code: string; title: string; version: string | null };
   submission: {
     id: string;
     code: string;
+    submissionNumber: string | null;
     status: string;
+    clientStatus: string | null;
+    formType: string;
+    formVersion: string | null;
+    workOrderId: string | null;
     workOrderCode: string | null;
     customerName: string | null;
     locationLabel: string | null;
     submittedByName: string | null;
     submittedAt: string | null;
     lockedAt: string | null;
-    values: Record<string, unknown>;
-    meta: {
-      company?: {
-        name?: string;
-        address?: string;
-        phone?: string;
-        website?: string;
-      };
-      formLabel?: string;
-      formDate?: string;
-      workOrder?: string;
-      customer?: string;
-      location?: string;
-      submittedLabel?: string;
-      employee?: {
-        name?: string;
-        id?: string;
-        inspectionDate?: string;
-        crew?: string;
-      };
-      companyInfo?: {
-        name?: string;
-        contact?: string;
-        phone?: string;
-        siteAddress?: string;
-      };
-      equipment?: {
-        type?: string;
-        serial?: string;
-        lastCalibrated?: string;
-        condition?: string;
-      };
-      signature?: {
-        title?: string;
-        onFile?: boolean;
-        signedBy?: string;
-        signedAt?: string;
-        gps?: string;
-      };
-      footer?: {
-        submissionId?: string;
-        submittedBy?: string;
-        submittedAt?: string;
-        locked?: boolean;
-      };
-      [key: string]: unknown;
-    };
   };
+  answers: {
+    fields: Array<{ label: string; value: string }>;
+    sections: Array<{ title: string; items: Array<{ title: string; note: string; status: string }> }>;
+    tables: Array<{ title: string; columns: string[]; rows: string[][] }>;
+    signoffs: Array<{ name: string; role: string; meta: string; status: string }>;
+    photos: Array<{ url: string; kind: string; columnName: string }>;
+    gps: string | null;
+  };
+  masked: boolean;
+  canReveal: boolean;
   printTitle: string;
   previewDate: string;
 };
@@ -171,9 +160,21 @@ export const safetyApi = {
     return api.patch<ApiData<SafetyFormDetail>>(`/safety/forms/${id}`, body);
   },
 
-  previewForm(id: string, submissionId?: string) {
+  previewForm(id: string, submissionId?: string, reveal = false) {
     return api.get<ApiData<SafetyFormPreview>>(
-      `/safety/forms/${id}/preview${q({ submissionId })}`,
+      `/safety/forms/${id}/preview${q({ submissionId, reveal: reveal ? 1 : undefined })}`,
     );
+  },
+
+  listFormSubmissions(id: string, params: SafetyFormSubmissionQuery) {
+    return api.get<
+      ApiData<{
+        items: SafetyFormSubmissionRow[];
+        total: number;
+        page: number;
+        pageSize: number;
+        typeCounts: Array<{ type: string; count: number }>;
+      }>
+    >(`/safety/forms/${id}/submissions${q(params)}`);
   },
 };

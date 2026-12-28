@@ -124,6 +124,17 @@ function WarnTriangle() {
   );
 }
 
+/** Why a row has the warning triangle (the API sets `warning` from these three). */
+function warningReason(row: { crossesCycle: boolean; docsTone: string; closeoutTone: string }) {
+  return [
+    row.crossesCycle && "Crosses pay cycles",
+    row.docsTone === "neg" && "Required forms missing",
+    row.closeoutTone === "warn" && "Closeout not reviewed",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 export function WorkOrdersPage() {
   const router = useRouter();
   const { user } = useSession();
@@ -254,7 +265,11 @@ export function WorkOrdersPage() {
         className: "min-w-[110px] max-w-[120px]",
         cell: (row) => (
           <span className="inline-flex items-center gap-1.5">
-            {row.warning ? <WarnTriangle /> : null}
+            {row.warning ? (
+              <span role="img" title={warningReason(row)} aria-label={`Warning: ${warningReason(row)}`} className="inline-flex">
+                <WarnTriangle />
+              </span>
+            ) : null}
             <button
               type="button"
               className="font-sans text-[12px] uppercase text-[#A1A1AA] underline underline-offset-2"
@@ -445,7 +460,7 @@ export function WorkOrdersPage() {
     [router, canManage],
   );
 
-  const crossesCount = rows.filter((r) => r.crossesCycle).length;
+  const warningCount = rows.filter((r) => r.warning).length;
 
   return (
     <CrmListLoadGate loading={loading} hasData={rows.length > 0 || !loading} error={null} onRetry={refresh} kpiCount={5}>
@@ -472,13 +487,13 @@ export function WorkOrdersPage() {
                 icon="alert"
               />
               <DashboardStatCell
-                title="Missing Required Docs"
+                title="Missing Docs"
                 value={String(kpi.missingReqDocs)}
                 meta={kpi.missingDocsMeta}
                 icon="folder"
               />
               <DashboardStatCell
-                title="Payroll-Ready WOs"
+                title="Payroll-Ready"
                 value={String(kpi.payrollReadyWos)}
                 meta={kpi.payrollReadyMeta}
                 icon="time"
@@ -534,9 +549,10 @@ export function WorkOrdersPage() {
               {locationFilter ? (
                 <FilterChip label="Location filter" onClear={() => setUrl({ locationId: "", page: "1" })} />
               ) : null}
-              {crossesCount > 0 ? (
-                <span className="inline-flex items-center gap-1 rounded-md border-[0.5px] border-[#534A1E] bg-[#352E1B] px-2 py-1 font-sans text-[12px] uppercase text-[#CAC897]">
-                  <WarnTriangle /> Crosses Cycle
+              {warningCount > 0 ? (
+                // A key, not a filter: plain text, no chip.
+                <span className="inline-flex items-center gap-1 font-sans text-[12px] uppercase text-[#71717B]">
+                  <WarnTriangle /> = crosses pay cycles, forms missing or closeout not reviewed
                 </span>
               ) : null}
             </div>

@@ -8,7 +8,10 @@ import { PrismaService } from '../../prisma/prisma.service';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { MobileSettingsLink } from '../../mobile/mobile-settings-link.service';
 import { CloseoutDecisionDto, CloseoutListQueryDto } from './dto/closeout.dto';
-import { poLineAmounts } from '../../operations/common/po-total';
+import {
+  PO_APPROVAL_THRESHOLD,
+  poLineAmounts,
+} from '../../operations/common/po-total';
 
 type FlagItem = { code: string; message: string };
 type TimeRow = {
@@ -294,8 +297,8 @@ export class CloseoutsService {
       }
     }
 
-    // shortcut: $1,000 PO threshold is not a client setting yet (client question); move it to Settings when it is.
-    const poThreshold = 1000;
+    // Same threshold as the PO list and form. shortcut: not a client setting yet (client question); move it to Settings when it is.
+    const poThreshold = PO_APPROVAL_THRESHOLD;
     // Old client forms repeat the whole PO total on every item row: each row's own money, per PO.
     const byPo = new Map<string, typeof input.purchaseOrders>();
     for (const po of input.purchaseOrders) byPo.set(po.poNumber || po.code, [...(byPo.get(po.poNumber || po.code) ?? []), po]);

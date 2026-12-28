@@ -1,58 +1,72 @@
 "use client";
 
 import * as React from "react";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { DashboardBadge, DashboardModal, DashboardPanel, DashboardSelectField, DashboardToolbarButton } from "@dark-horse-safety/ui";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { ApiError } from "@dark-horse-safety/api-client";
+import { DashboardBadge, DashboardPanel, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
+import { useSession } from "@/features/app-shell/session-context";
 import { safetyRecordsApi, type CorrectiveAction } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
 import { SectionHead } from "@/features/dashboard/cockpit-ui";
-import { useStaffNames } from "@/lib/use-staff-names";
+import { SafetyFormModal } from "@/features/safety/safety-form-modal";
+import { sourceHref, useStaffUsers } from "@/features/safety/corrective-actions-page";
+import { listBackHref } from "@/lib/use-url-search";
+import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 
+const CLIENT_REASON = "From the client's records · read-only";
+type Modal = "" | "complete" | "verify" | "reject" | "extend" | "reassign";
 
 export function CorrectiveActionDetailPage() {
   const params = useParams<{ id: string }>();
-  const staff = useStaffNames();
-  const search = useSearchParams();
-  const router = useRouter();
+  const { user } = useSession();
+  const role = user?.role?.toUpperCase() ?? "";
+  // Changing actions is for admins and supervisors (the API refuses everyone else); only admins reveal restricted text.
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(role);
+  const staff = useStaffUsers();
+  const id = decodeURIComponent(params.id ?? "");
   const [row, setRow] = React.useState<CorrectiveAction | null>(null);
-  const [verifyOpen, setVerifyOpen] = React.useState(search.get("verify") === "1");
-  const [verifier, setVerifier] = React.useState("");
-  const [note, setNote] = React.useState("");
-  const [warning, setWarning] = React.useState("");
+  const [missing, setMissing] = React.useState(false);
+  const [reveal, setReveal] = React.useState(false);
+  const [modal, setModal] = React.useState<Modal>("");
 
-  const load = React.useCallback(() => {
-    if (!params.id) return;
-    safetyRecordsApi.action(params.id).then((res) => setRow(res.data)).catch((error) => toastApiError(error));
-  }, [params.id]);
-  React.useEffect(() => { load(); }, [load]);
+  React.useEffect(() => {
+    if (!id) return;
+    safetyRecordsApi.action(id, reveal).then((res) => setRow(res.data)).catch((error) => {
+      if (error instanceof ApiError && error.status === 404) setMissing(true);
+      else toastApiError(error);
+    });
+  }, [id, reveal]);
 
-  const [reassignOpen, setReassignOpen] = React.useState(search.get("reassign") === "1");
-  const [newOwner, setNewOwner] = React.useState("");
-  const ownerBlocked = Boolean(verifier) && Boolean(row?.owner) && verifier.startsWith(row?.owner ?? "");
-  const reassign = () => {
-    if (!row || !newOwner) return;
-    safetyRecordsApi.reassignAction(row.id, newOwner).then((res) => { setRow(res.data); setReassignOpen(false); }).catch((error) => toastApiError(error));
-  };
-  const verify = () => {
-    if (!row || !verifier || ownerBlocked) return;
-    safetyRecordsApi.verifyAction(row.id, { verifier, note }).then((res) => {
-      if (res.data.blocked) { setWarning(res.data.message ?? "Owner cannot verify"); return; }
-      setRow(res.data);
-      setVerifyOpen(false);
-    }).catch((error) => toastApiError(error));
-  };
+  const editable = Boolean(row && canManage && !row.client && row.open);
+  const reason = row?.client ? CLIENT_REASON : row && !row.open ? `${row.status.toLowerCase()}` : "";
+  const pending = row?.status === "PENDING CLOSURE";
+  const done = (res: { data: CorrectiveAction }) => { setRow(res.data); setModal(""); };
 
   useSetHeaderActions(
-    row ? (
+    row && canManage ? (
       <div className="flex gap-2">
-        <DashboardToolbarButton onClick={() => setReassignOpen(true)}>Reassign</DashboardToolbarButton>
-        <DashboardToolbarButton variant="primary" disabled={!verifier || ownerBlocked} onClick={verify}>Verify closure</DashboardToolbarButton>
+        <DashboardToolbarButton disabled={!editable} title={reason} onClick={() => setModal("reassign")}>Reassign</DashboardToolbarButton>
+        <DashboardToolbarButton disabled={!editable} title={reason} onClick={() => setModal("extend")}>Extend due date</DashboardToolbarButton>
+        {pending ? (
+          <DashboardToolbarButton variant="primary" disabled={!editable} title={reason} onClick={() => setModal("verify")}>Verify closure</DashboardToolbarButton>
+        ) : (
+          <DashboardToolbarButton variant="primary" disabled={!editable} title={reason} onClick={() => setModal("complete")}>Mark complete</DashboardToolbarButton>
+        )}
       </div>
     ) : null,
-    [row, verifier],
+    [row, canManage, editable, reason, pending],
   );
 
+  if (missing) {
+    return (
+      <div className="space-y-3 bg-[#09090B] p-5">
+        <p className="text-sm uppercase text-white">Corrective action {id} doesn&apos;t exist</p>
+        <Link href={listBackHref("/safety/corrective-actions")} className="text-xs uppercase text-[#E6D7A2]">Back to corrective actions</Link>
+      </div>
+    );
+  }
   if (!row) {
     return (
       <div className="overflow-x-hidden bg-[#09090B] p-5">
@@ -61,40 +75,40 @@ export function CorrectiveActionDetailPage() {
     );
   }
 
+  const source = sourceHref(row);
+  const closure = row.verifiedAt ? formatYardDateTime(row.verifiedAt) : row.status === "RECORDED" ? "Not recorded" : "— Set when verified";
   return (
     <div className="overflow-x-hidden bg-[#09090B] p-5">
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-5">
           <section>
-            <SectionHead title={`${row.id} · ${row.summary || row.description}`} href={row.source === "INCIDENT" ? `/safety/incidents/${encodeURIComponent(row.sourceRef)}` : undefined} action="View source record" />
+            <SectionHead title={`${row.id} · ${row.summary || row.description}`} href={source ?? undefined} action="View source record" />
             <DashboardPanel className="divide-y-[0.5px] divide-transparent px-4 py-2">
-              <KV label="Status" value={<span className="flex flex-wrap gap-2"><DashboardBadge pill variant={row.status === "CLOSED" ? "success" : "warning"}>{row.status}</DashboardBadge>{row.status !== "CLOSED" ? <DashboardBadge pill variant="warning">Awaiting verification</DashboardBadge> : null}</span>} />
-              <KV label="Source record" value={`${row.source} ${row.sourceRef}`} />
-              <KV label="Description" value={row.description} />
-              <KV label="Assigned owner" value={row.owner} />
-              <KV label="Due date" value={`${row.dueOn} · ${row.due}`} />
+              <KV label="Status" value={<span className="flex flex-wrap gap-2"><DashboardBadge pill variant={row.status === "CLOSED" ? "success" : "warning"}>{row.status}</DashboardBadge>{pending ? <DashboardBadge pill variant="warning">Awaiting verification</DashboardBadge> : null}</span>} />
+              <KV label="Source record" value={source ? <Link href={source} className="text-[#E6D7A2]">{row.source} {row.sourceRef}</Link> : `${row.source} ${row.sourceRef}`} />
+              <KV label="Description" value={<span className="flex flex-wrap items-center gap-2">{row.description}{row.restricted && role === "ADMIN" && !reveal ? <button type="button" className="text-[#E6D7A2]" onClick={() => setReveal(true)}>Reveal</button> : null}</span>} />
+              <KV label="Owner" value={row.owner} />
+              <KV label="Source date" value={formatYardDate(row.assignedOn)} />
+              <KV label="Due date" value={formatYardDate(row.dueOn)} />
               <KV label="Equipment" value={row.equipment || "—"} />
+              {row.client ? <KV label="Record" value={CLIENT_REASON} /> : null}
             </DashboardPanel>
           </section>
+          {row.note ? (
+            <section>
+              <SectionHead title="Source note" />
+              <DashboardPanel className="p-4"><p className="text-[12px] uppercase text-[#E4E4E7]">{row.note}</p></DashboardPanel>
+            </section>
+          ) : null}
           <section>
             <SectionHead title="Completion evidence" />
             <DashboardPanel className="space-y-2 p-4">
-              <p className="text-[12px] uppercase text-[#E4E4E7]">{row.note || "No completion note yet."}</p>
-              {row.evidence.map((file) => (
-                <div key={file.name} className="flex items-center justify-between rounded-md bg-[#09090B] px-3 py-2 text-[12px] uppercase">
-                  <span className="text-[#E4E4E7]">{file.name}</span>
-                  <span className="text-[#71717B]">{file.meta}</span>
+              {row.evidence.length ? row.evidence.map((file, i) => (
+                <div key={i} className="rounded-md bg-[#09090B] px-3 py-2 text-[12px]">
+                  <p className="text-[#E4E4E7]">{file.name}</p>
+                  <p className="uppercase text-[#71717B]">{file.by ? `${file.by} · ${formatYardDateTime(file.at)}` : file.meta}</p>
                 </div>
-              ))}
-            </DashboardPanel>
-          </section>
-          <section>
-            <SectionHead title="Effectiveness review · after closure" />
-            <DashboardPanel className="px-4 py-2">
-              <KV label="Status" value={<DashboardBadge pill variant="operations">Not started</DashboardBadge>} />
-              <KV label="Review due" value="30 days after closure" />
-              <KV label="What it checks" value={`No repeat faults on ${(row.equipment || "the equipment").split("·")[0]} and no related incidents`} />
-              <KV label="Reviewer" value="Assigned when the action is verified" />
+              )) : <p className="text-[12px] uppercase text-[#71717B]">{row.client ? "Not recorded" : "None yet · added when the action is marked complete"}</p>}
             </DashboardPanel>
           </section>
         </div>
@@ -102,59 +116,42 @@ export function CorrectiveActionDetailPage() {
           <section>
             <SectionHead title="Verification · second person" />
             <DashboardPanel className="space-y-3 p-4">
-              <p className="text-[12px] uppercase text-[#E4E4E7]">A corrective action closed by its owner is not verified. {row.owner} can&apos;t verify {row.id}.</p>
-              <DashboardSelectField label="Verifier" placeholder="CHOOSE VERIFIER" value={verifier} onChange={(event) => setVerifier(event.target.value)} options={staff.filter((value) => !value.startsWith(row.owner)).map((value) => ({ value, label: value }))} />
-              <p className="text-[12px] uppercase text-[#71717B]">Eligible: S. Nguyen · D. Reed · R. Crowford</p>
-              <div className="grid grid-cols-2 gap-2">
-                <DashboardToolbarButton onClick={() => safetyRecordsApi.rejectAction(row.id).then((res) => setRow(res.data)).catch((error) => toastApiError(error))}>Reject</DashboardToolbarButton>
-                <DashboardToolbarButton variant="primary" disabled={!verifier || ownerBlocked} onClick={verify}>Verify closure</DashboardToolbarButton>
-              </div>
+              <p className="text-[12px] uppercase text-[#E4E4E7]">An admin or supervisor other than the person who marked it complete, and other than its owner, verifies it.</p>
+              <KV label="Verification" value={row.verification === "NOT RECORDED" ? "Not recorded" : row.verification} />
+              {row.completedBy ? <KV label="Completed by" value={`${row.completedBy} · ${formatYardDateTime(row.completedAt)}`} /> : null}
+              {canManage && pending ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <DashboardToolbarButton disabled={!editable} title={reason} onClick={() => setModal("reject")}>Reject</DashboardToolbarButton>
+                  <DashboardToolbarButton variant="primary" disabled={!editable} title={reason} onClick={() => setModal("verify")}>Verify closure</DashboardToolbarButton>
+                </div>
+              ) : null}
             </DashboardPanel>
           </section>
           <section>
             <SectionHead title="Closure" />
             <DashboardPanel className="px-4 py-2">
-              <KV label="Closure date" value={row.status === "CLOSED" ? row.due : "— Set when verified"} />
-              <KV label="Closed by" value={row.status === "CLOSED" ? row.owner : "—"} />
+              <KV label="Closure date" value={closure} />
+              <KV label="Closed by" value={row.verifiedBy ?? (row.status === "RECORDED" ? "Not recorded" : "—")} />
             </DashboardPanel>
           </section>
           <section>
             <SectionHead title="History" />
             <DashboardPanel className="divide-y-[0.5px] divide-[#27272A] px-4">
-              {row.history.map((item) => (
-                <div key={item.text} className="py-2.5">
+              {row.history.map((item, i) => (
+                <div key={i} className="py-2.5">
                   <p className="text-[12px] uppercase text-[#E4E4E7]">{item.text}</p>
-                  <p className="text-[12px] uppercase text-[#71717B]">{item.meta}</p>
+                  <p className="text-[12px] uppercase text-[#71717B]">{[item.by && `${item.by} · ${formatYardDateTime(item.at)}`, item.meta].filter(Boolean).join(" · ") || "—"}</p>
                 </div>
               ))}
-              {row.status !== "CLOSED" ? <p className="py-2.5 text-[12px] uppercase text-[#E4E4E7]">Awaiting second-person verification</p> : null}
             </DashboardPanel>
           </section>
         </div>
       </div>
-      <DashboardModal
-        open={verifyOpen}
-        onClose={() => setVerifyOpen(false)}
-        title={`VERIFY CLOSURE · ${row.id}`}
-        footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setVerifyOpen(false)}>Cancel</DashboardToolbarButton><DashboardToolbarButton variant="primary" disabled={!verifier || ownerBlocked} onClick={verify}>Verify closure</DashboardToolbarButton></div>}
-      >
-        <p className="mb-3 text-[12px] uppercase text-[#71717B]">Verification needs a second person</p>
-        <label className="text-[12px] uppercase text-[#71717B]">Owner</label>
-        <p className="mb-3 rounded-md bg-[#18181B] px-3 py-2 text-sm text-white">{row.owner}</p>
-        <DashboardSelectField label="Verifier" value={verifier} onChange={(event) => setVerifier(event.target.value)} options={staff.map((value) => ({ value, label: value }))} />
-        {ownerBlocked || warning ? <div className="my-3 rounded-md border-[0.5px] border-[#6B3030] bg-[#3A1C1C] px-3 py-2 text-[12px] uppercase text-[#F3C7C7]">You own {row.id} · this wouldn't be verified. A corrective action closed by the person who owns it is not verified. Ask S. Nguyen, D. Reed or R. Crowford to verify.</div> : null}
-        <label className="text-[12px] uppercase text-[#71717B]">Verification note</label>
-        <textarea value={note} onChange={(event) => setNote(event.target.value)} className="mt-1 w-full rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 text-sm text-white" />
-        <p className="mt-2 text-[12px] uppercase text-[#71717B]">On verification the closure date is set automatically and the effectiveness review is scheduled for 30 days later.</p>
-      </DashboardModal>
-      <DashboardModal
-        open={reassignOpen}
-        onClose={() => setReassignOpen(false)}
-        title={`REASSIGN · ${row.id}`}
-        footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setReassignOpen(false)}>Cancel</DashboardToolbarButton><DashboardToolbarButton variant="primary" disabled={!newOwner} onClick={reassign}>Reassign</DashboardToolbarButton></div>}
-      >
-        <DashboardSelectField label="New owner" placeholder="CHOOSE OWNER" value={newOwner} onChange={(event) => setNewOwner(event.target.value)} options={staff.filter((value) => value !== row.owner).map((value) => ({ value, label: value }))} />
-      </DashboardModal>
+      <SafetyFormModal open={modal === "complete"} onClose={() => setModal("")} title={`Mark complete · ${row.id}`} submitLabel="Mark complete" fields={[{ name: "note", label: "What was done (completion evidence)", type: "textarea", required: true }]} onSubmit={(v) => safetyRecordsApi.completeAction(row.id, v.note).then(done)} />
+      <SafetyFormModal open={modal === "verify"} onClose={() => setModal("")} title={`Verify closure · ${row.id} · you are recorded as the verifier`} submitLabel="Verify closure" fields={[{ name: "note", label: "Verification note", type: "textarea" }]} onSubmit={(v) => safetyRecordsApi.verifyAction(row.id, { note: v.note }).then(done)} />
+      <SafetyFormModal open={modal === "reject"} onClose={() => setModal("")} title={`Reject completion · ${row.id}`} submitLabel="Reject" fields={[{ name: "reason", label: "Reason", type: "textarea", required: true }]} onSubmit={(v) => safetyRecordsApi.rejectAction(row.id, v.reason).then(done)} />
+      <SafetyFormModal open={modal === "extend"} onClose={() => setModal("")} title={`Extend due date by 7 days · ${row.id}`} submitLabel="Extend" fields={[{ name: "reason", label: "Reason", type: "textarea", required: true }]} onSubmit={(v) => safetyRecordsApi.extendAction(row.id, v.reason).then(done)} />
+      <SafetyFormModal open={modal === "reassign"} onClose={() => setModal("")} title={`Reassign · ${row.id}`} submitLabel="Reassign" fields={[{ name: "ownerId", label: "New owner", type: "select", required: true, options: staff.filter((person) => person.id !== row.ownerId).map((person) => ({ value: person.id, label: person.name })) }]} onSubmit={(v) => safetyRecordsApi.reassignAction(row.id, v.ownerId).then(done)} />
     </div>
   );
 }
@@ -163,7 +160,7 @@ function KV({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="grid grid-cols-[140px_minmax(0,1fr)] gap-3 py-2 font-sans text-[12px] uppercase leading-5">
       <span className="text-[#71717B]">{label}</span>
-      <span className="text-[#E4E4E7]">{value}</span>
+      <span className="break-words text-[#E4E4E7]">{value}</span>
     </div>
   );
 }

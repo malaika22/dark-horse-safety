@@ -520,7 +520,10 @@ export function WorkOrderFormPage() {
                   label="Truck"
                   value={truck}
                   onChange={(e) => setTruck(e.target.value)}
-                  options={options?.trucks ?? [{ value: "", label: "SELECT…" }]}
+                  options={options?.trucks ?? []}
+                  placeholder="Select truck…"
+                  loading={!options}
+                  emptyMessage="No trucks on record"
                   containerClassName="md:col-span-2"
                 />
                 {options?.assetPackages?.length ? (

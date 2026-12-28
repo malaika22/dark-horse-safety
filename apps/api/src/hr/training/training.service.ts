@@ -88,7 +88,48 @@ const RECORD_SORT: Record<string, (dir: Prisma.SortOrder) => RecordOrder | Recor
   score: (dir) => [{ scoreValue: { sort: dir, nulls: 'last' } }, { score: { sort: dir, nulls: 'last' } }],
   status: (dir) => ({ status: dir }),
   verification: (dir) => ({ verification: dir }),
+  expiry: (dir) => ({ expiryAt: { sort: dir, nulls: 'last' } }),
 };
+
+/**
+ * Safety / Certifications result groups. Only completed or current-at-check records whose expiry (if any) has not
+ * passed count as certified; rostered (signed up), failed and not-current records are listed apart.
+ */
+export function resultWhere(
+  result?: string,
+  todayYmd = yardTodayYmd(),
+): Prisma.TrainingRecordWhereInput | null {
+  const today = new Date(`${todayYmd}T00:00:00.000Z`); // expiryAt is a date-only column
+  switch (result) {
+    case 'certified':
+      return {
+        status: { in: DONE_STATUSES },
+        OR: [{ expiryAt: null }, { expiryAt: { gte: today } }],
+      };
+    case 'expired':
+      return {
+        OR: [
+          { status: TrainingRecordStatus.EXPIRED },
+          { status: { in: DONE_STATUSES }, expiryAt: { lt: today } },
+        ],
+      };
+    case 'rostered':
+      return { status: TrainingRecordStatus.PENDING };
+    case 'failed':
+      return { status: TrainingRecordStatus.FAILED };
+    case 'not_current':
+      return {
+        status: {
+          in: [
+            TrainingRecordStatus.NEEDS_REVIEW,
+            TrainingRecordStatus.BBS_MISSING,
+          ],
+        },
+      };
+    default:
+      return null;
+  }
+}
 
 const RECORD_INCLUDE = {
   employee: { select: { id: true, code: true, firstName: true, lastName: true } },
@@ -301,6 +342,9 @@ export class TrainingService {
       kind: r.kind,
       source: r.issuingBody,
       certificateUrl: r.certificateUrl,
+      certType: r.certType,
+      // The loader keeps an imported trainee's companies in notes; app records' notes are free text.
+      company: r.topicCode?.startsWith('HO-') ? r.notes : null,
     };
   }
 
@@ -317,7 +361,11 @@ export class TrainingService {
         { employee: { OR: [{ firstName: q }, { lastName: q }, { displayName: q }, { code: q }] } },
       ];
     }
-    return where;
+    if (query.people)
+      where.employee =
+        query.people === 'outside' ? { OR: NOT_STAFF } : { NOT: NOT_STAFF };
+    const result = resultWhere(query.result);
+    return result ? { AND: [where, result] } : where;
   }
 
   private recordsOrder(query: TrainingQueryDto): RecordOrder[] {

@@ -227,14 +227,16 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
             </DashboardToolbarButton>
             <DashboardToolbarButton
               disabled={locked || noHours}
-              title={lockReason ?? (noHours ? "This ticket has no hourly line, so it has no hourly rate to adjust." : undefined)}
+              title={lockReason}
+              disabledReason={lockReason ? undefined : "No hourly line to adjust"}
               onClick={() => setAdjustOpen(true)}
             >
               Adjust Rate
             </DashboardToolbarButton>
             <DashboardToolbarButton
               disabled={locked || !detail.employeeId}
-              title={lockReason ?? (detail.employeeId ? undefined : "This ticket has no technician to return it to.")}
+              title={lockReason}
+              disabledReason={lockReason ? undefined : "No technician to return it to"}
               onClick={() => setReturnOpen(true)}
             >
               Return for Correction

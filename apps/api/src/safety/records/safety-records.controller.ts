@@ -1,6 +1,7 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, Post, Query, UseGuards, UseInterceptors } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
+import { AdminGuard, isAdmin, ManagerGuard } from '../../auth/guards/admin.guard';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
 import { SafetyOpsService } from './safety-ops.service';
 import { SafetyRecordsService, type IncidentReportBody } from './safety-records.service';
@@ -9,6 +10,7 @@ import { SafetySaveInterceptor } from './safety-save.interceptor';
 import { PrismaService } from '../../prisma/prisma.service';
 import { actorLabel } from './safety-input';
 import { JsaDetailsService } from './jsa-details';
+import { liveDashboard, oshaFacts } from './safety-live.sync';
 
 @ApiTags('safety-records')
 @ApiBearerAuth()
@@ -28,6 +30,18 @@ export class SafetyRecordsController {
   private async actor(user: AuthUser) {
     const row = await this.prisma.user.findUnique({ where: { id: user.id }, select: { firstName: true, lastName: true } });
     return actorLabel(row?.firstName, row?.lastName, user.email);
+  }
+
+  /** The signed-in user's id (second-person checks) and name (history). */
+  private async who(user: AuthUser) {
+    return { id: user.id, name: await this.actor(user) };
+  }
+
+  /** An app user picked as a corrective action's owner, by id. */
+  private async ownerById(id?: string) {
+    const row = id ? await this.prisma.user.findUnique({ where: { id }, select: { id: true, firstName: true, lastName: true, email: true } }) : null;
+    if (!row) throw new BadRequestException('Pick the owner from the list of users.');
+    return { id: row.id, name: actorLabel(row.firstName, row.lastName, row.email) };
   }
 
   @Get('reports-hub')
@@ -73,6 +87,7 @@ export class SafetyRecordsController {
     return { data: this.ops.permitsList(query) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('permits')
   async createPermit(@Body() body: { type?: 'JSA' | 'PTW' }, @CurrentUser() user: AuthUser) {
     return { data: this.ops.createPermit(body.type === 'PTW' ? 'PTW' : 'JSA', await this.actor(user)) };
@@ -84,26 +99,31 @@ export class SafetyRecordsController {
     return { data: await this.jsa.enrich(this.ops.permit(id)) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('permits/:id/approve')
   async approvePermit(@Param('id') id: string, @CurrentUser() user: AuthUser) {
     return { data: await this.jsa.enrich(this.ops.approvePermit(id, await this.actor(user))) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('permits/:id/reject')
   async rejectPermit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { reason?: string }) {
     return { data: await this.jsa.enrich(this.ops.rejectPermit(id, body.reason ?? '', await this.actor(user))) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('permits/:id/return')
-  async returnPermit(@Param('id') id: string, @Body() body: { reason?: string }) {
-    return { data: await this.jsa.enrich(this.ops.returnPermit(id, body.reason ?? '')) };
+  async returnPermit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { reason?: string }) {
+    return { data: await this.jsa.enrich(this.ops.returnPermit(id, body.reason ?? '', await this.actor(user))) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('permits/:id/extend')
-  extendPermit(@Param('id') id: string, @Body() body: { expiry?: string; reason?: string }) {
-    return { data: this.ops.extendPermit(id, body.expiry ?? '', body.reason ?? '') };
+  async extendPermit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { expiry?: string; reason?: string }) {
+    return { data: await this.jsa.enrich(this.ops.extendPermit(id, body.expiry ?? '', body.reason ?? '', await this.actor(user))) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('permits/:id/override')
   async overridePermit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { reason?: string }) {
     return { data: await this.jsa.enrich(this.ops.overridePermit(id, body.reason ?? '', user.role, await this.actor(user))) };
@@ -121,74 +141,88 @@ export class SafetyRecordsController {
     return { data: this.hub.overview() };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('audits/:id/findings')
-  addFinding(@Param('id') id: string) {
-    return { data: this.ops.addFinding(id) };
+  async addFinding(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { text?: string }) {
+    return { data: this.ops.addFinding(id, await this.who(user), body.text) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('audits/:id/findings/:findingId/close')
-  closeFinding(@Param('id') id: string, @Param('findingId') findingId: string) {
-    return { data: this.ops.closeFinding(id, findingId) };
+  async closeFinding(@Param('id') id: string, @Param('findingId') findingId: string, @CurrentUser() user: AuthUser) {
+    return { data: this.ops.closeFinding(id, findingId, await this.who(user)) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('audits/:id/findings/:findingId/evidence')
-  addEvidence(@Param('id') id: string, @Param('findingId') findingId: string) {
-    return { data: this.ops.addEvidence(id, findingId) };
+  async addEvidence(@Param('id') id: string, @Param('findingId') findingId: string, @CurrentUser() user: AuthUser, @Body() body: { note?: string }) {
+    return { data: this.ops.addEvidence(id, findingId, await this.who(user), body.note) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('audits/:id/close')
-  closeAudit(@Param('id') id: string) {
-    return { data: this.ops.closeAudit(id) };
+  async closeAudit(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return { data: this.ops.closeAudit(id, await this.who(user)) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('corrective-actions/:id/reject')
-  reject(@Param('id') id: string) {
-    return { data: this.ops.reject(id) };
+  async reject(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { reason?: string }) {
+    return { data: this.ops.reject(id, await this.who(user), body.reason) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('corrective-actions/:id/complete')
-  complete(@Param('id') id: string) {
-    return { data: this.ops.complete(id) };
+  async complete(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { note?: string }) {
+    return { data: this.ops.complete(id, await this.who(user), body.note) };
   }
 
   @Get('dashboard')
-  dashboard() {
-    return { data: this.ops.dashboard() };
+  async dashboard() {
+    return { data: this.ops.dashboard(await liveDashboard(this.prisma)) };
   }
 
+  /** Injury/medical text is masked; `?reveal=1` shows it to admins only. */
   @Get('corrective-actions')
-  actions(@Query() query: Record<string, string | undefined>) {
-    return { data: this.ops.actions(query) };
+  async actions(@Query() query: Record<string, string | undefined>, @CurrentUser() user: AuthUser) {
+    return { data: this.ops.actions(query, query.reveal === '1' && (await isAdmin(this.prisma, user.id))) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('corrective-actions')
-  createAction(@Body() body: { description?: string; owner?: string; source?: string; sourceRef?: string; due?: string }) {
-    return { data: this.ops.createAction(body) };
+  async createAction(@Body() body: { description?: string; owner?: string; ownerId?: string; source?: string; sourceRef?: string; due?: string }, @CurrentUser() user: AuthUser) {
+    // An owner picked from the users (by id); the root-cause screen still passes the incident's investigator as text.
+    const owner = body.ownerId ? await this.ownerById(body.ownerId) : null;
+    return { data: this.ops.createAction({ ...body, owner: owner?.name ?? body.owner, ownerId: owner?.id }, await this.who(user)) };
   }
 
   @Get('corrective-actions/:id')
-  correctiveAction(@Param('id') id: string) {
-    return { data: this.ops.action(id) };
+  async correctiveAction(@Param('id') id: string, @Query('reveal') reveal: string | undefined, @CurrentUser() user: AuthUser) {
+    return { data: this.ops.action(id, reveal === '1' && (await isAdmin(this.prisma, user.id))) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('corrective-actions/:id/verify')
-  verify(@Param('id') id: string, @Body() body: { verifier?: string; note?: string }) {
-    return { data: this.ops.verify(id, body) };
+  async verify(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { note?: string }) {
+    return { data: this.ops.verify(id, await this.who(user), body.note) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('corrective-actions/:id/extend')
-  extend(@Param('id') id: string) {
-    return { data: this.ops.extend(id) };
+  async extend(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { reason?: string }) {
+    return { data: this.ops.extend(id, await this.who(user), body.reason) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('corrective-actions/:id/reassign')
-  reassign(@Param('id') id: string, @Body() body: { owner?: string }) {
-    return { data: this.ops.reassign(id, body.owner) };
+  async reassign(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { ownerId?: string }) {
+    return { data: this.ops.reassign(id, await this.ownerById(body.ownerId), await this.who(user)) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('audits')
-  createAudit(@Body() body: { name?: string; type?: string; auditor?: string; date?: string; scope?: string }) {
-    return { data: this.ops.createAudit(body) };
+  async createAudit(@Body() body: { name?: string; type?: string; scope?: string }, @CurrentUser() user: AuthUser) {
+    return { data: this.ops.createAudit(body, await this.who(user)) };
   }
 
   @Get('audits')
@@ -201,9 +235,10 @@ export class SafetyRecordsController {
     return { data: this.ops.audit(id) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('toolbox-talks')
-  createTalk(@Body() body: { topic?: string; date?: string; location?: string; facilitator?: string; expected?: number }) {
-    return { data: this.ops.createTalk(body) };
+  async createTalk(@Body() body: { topic?: string; date?: string; location?: string; facilitator?: string; expected?: number }, @CurrentUser() user: AuthUser) {
+    return { data: this.ops.createTalk(body, await this.actor(user)) };
   }
 
   @Get('toolbox-talks')
@@ -216,14 +251,16 @@ export class SafetyRecordsController {
     return { data: this.ops.talk(id) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('toolbox-talks/:id/attendees')
-  attendee(@Param('id') id: string, @Body() body: { name?: string }) {
-    return { data: this.ops.addAttendee(id, body.name) };
+  async attendee(@Param('id') id: string, @Body() body: { name?: string }, @CurrentUser() user: AuthUser) {
+    return { data: this.ops.addAttendee(id, body.name, await this.actor(user)) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('toolbox-talks/:id/complete')
-  completeTalk(@Param('id') id: string) {
-    return { data: this.ops.completeTalk(id) };
+  async completeTalk(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return { data: this.ops.completeTalk(id, await this.actor(user)) };
   }
 
   @Get('policies/:id/acknowledgements')
@@ -231,6 +268,7 @@ export class SafetyRecordsController {
     return { data: this.ops.acknowledgements(this.service.policy(id), query) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('policies/:id/reminders')
   remind(@Param('id') id: string) {
     return { data: this.ops.remind(this.service.policy(id).code) };
@@ -238,17 +276,24 @@ export class SafetyRecordsController {
 
   @Get('incidents/:id/root-cause')
   root(@Param('id') id: string) {
-    return { data: this.ops.rootCause(id) };
+    return { data: this.ops.rootCause(this.service.incident(id)) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('incidents/:id/root-cause')
-  saveRoot(@Param('id') id: string, @Body() body: { statement?: string; whys?: Array<{ q: string; a: string }>; complete?: boolean }) {
-    return { data: this.ops.saveRoot(id, body) };
+  async saveRoot(@Param('id') id: string, @Body() body: { statement?: string; whys?: Array<{ q: string; a: string }>; complete?: boolean }, @CurrentUser() user: AuthUser) {
+    this.service.assertEditable(id);
+    const actor = await this.actor(user);
+    const saved = this.ops.saveRoot(this.service.incident(id), body, actor);
+    this.service.logIncident(id, body.complete ? 'ROOT CAUSE ANALYSIS COMPLETED' : 'ROOT CAUSE ANALYSIS SAVED', actor);
+    return { data: saved };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('incidents/:id/notes')
-  note(@Param('id') id: string, @Body() body: { note?: string }) {
-    return { data: this.ops.addNote(id, body.note) };
+  async note(@Param('id') id: string, @Body() body: { note?: string }, @CurrentUser() user: AuthUser) {
+    this.service.incident(id);
+    return { data: this.ops.addNote(id, body.note, await this.actor(user)) };
   }
 
   @Get('compliance-documents')
@@ -256,34 +301,46 @@ export class SafetyRecordsController {
     return { data: this.service.documents(query) };
   }
 
+  @Get('compliance-documents/export')
+  exportDocuments(@Query() query: Record<string, string | undefined>) {
+    return { data: this.service.documentsCsv(query) };
+  }
+
+  /** Contact phones show their last 4; `?reveal=1` shows them to admins only. */
   @Get('compliance-documents/:id')
-  document(@Param('id') id: string) {
-    return { data: this.service.document(id) };
+  async document(@Param('id') id: string, @CurrentUser() user: AuthUser, @Query('reveal') reveal?: string) {
+    const admin = (reveal === '1' || reveal === 'true') && (await isAdmin(this.prisma, user.id));
+    return { data: this.service.document(id, admin) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('compliance-documents/:id/resolve')
-  resolve(@Param('id') id: string, @Body() body: { resolution?: string; reason?: string }) {
-    return { data: this.service.resolveMismatch(id, body) };
+  async resolve(@Param('id') id: string, @Body() body: { resolution?: string; reason?: string }, @CurrentUser() user: AuthUser) {
+    return { data: this.service.resolveMismatch(id, body, await this.actor(user)) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('compliance-documents/:id/request')
-  request(@Param('id') id: string) {
-    return { data: this.service.requestDocument(id) };
+  async request(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return { data: this.service.requestDocument(id, await this.actor(user)) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('compliance-documents/:id/replace')
-  replaceDocument(@Param('id') id: string, @Body() body: { fileName?: string; url?: string }) {
-    return { data: this.service.replaceDocument(id, body) };
+  async replaceDocument(@Param('id') id: string, @Body() body: { fileName?: string; url?: string }, @CurrentUser() user: AuthUser) {
+    return { data: this.service.replaceDocument(id, body, await this.actor(user)) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('compliance-documents/:id/waive')
-  waive(@Param('id') id: string, @Body() body: { reason?: string }) {
-    return { data: this.service.waiveDocument(id, body.reason) };
+  async waive(@Param('id') id: string, @Body() body: { reason?: string }, @CurrentUser() user: AuthUser) {
+    return { data: this.service.waiveDocument(id, body.reason, await this.actor(user)) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('policies')
-  createPolicy(@Body() body: { name?: string; category?: string; owner?: string }) {
-    return { data: this.service.createPolicy(body) };
+  async createPolicy(@Body() body: { name?: string; category?: string; owner?: string }, @CurrentUser() user: AuthUser) {
+    return { data: this.service.createPolicy(body, await this.actor(user)) };
   }
 
   @Get('policies')
@@ -296,90 +353,117 @@ export class SafetyRecordsController {
     return { data: this.service.policy(id) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('policies/:id/archive')
-  archive(@Param('id') id: string) {
-    return { data: this.service.archivePolicy(id) };
+  async archive(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return { data: this.service.archivePolicy(id, await this.actor(user)) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('policies/:id/publish')
-  publish(@Param('id') id: string) {
-    return { data: this.service.publishPolicy(id) };
+  async publish(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return { data: this.service.publishPolicy(id, await this.actor(user)) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('policies/:id/settings')
-  settings(@Param('id') id: string, @Body() body: { audience?: string; reack?: boolean; deadline?: string }) {
-    return { data: this.service.updatePolicy(id, body) };
+  async settings(@Param('id') id: string, @Body() body: { audience?: string; reack?: boolean; deadline?: string }, @CurrentUser() user: AuthUser) {
+    return { data: this.service.updatePolicy(id, body, await this.actor(user)) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('osha/cases')
-  addOshaCase(@Body() body: { incidentId?: string; classification?: string; daysAway?: number; daysRestricted?: number; injuryType?: string }) {
-    return { data: this.service.addOshaCase(body) };
+  async addOshaCase(
+    @Body() body: { incidentId?: string; classification?: string; daysAway?: number; daysRestricted?: number; injuryType?: string },
+    @CurrentUser() user: AuthUser,
+  ) {
+    return { data: this.service.addOshaCase(body, await this.actor(user)) };
   }
 
+  /** Admins only: the certifier is the signed-in admin, not a typed name. */
+  @UseGuards(AdminGuard)
   @Post('osha/:year/certify')
-  certify(@Param('year') year: string, @Body() body: { name?: string; title?: string }) {
-    return { data: this.service.certify300A(Number(year), body) };
+  async certify(@Param('year') year: string, @Body() body: { title?: string }, @CurrentUser() user: AuthUser) {
+    return { data: this.service.certify300A(Number(year), body, await this.actor(user)) };
   }
 
+  /** Injury descriptions are restricted; `?reveal=1` shows them to admins only. */
   @Get('osha')
-  osha(@Query() query: Record<string, string | undefined>) {
-    return { data: this.service.osha(query) };
+  async osha(@Query() query: Record<string, string | undefined>, @CurrentUser() user: AuthUser) {
+    const year = this.service.oshaYear(query.year);
+    const reveal = (query.reveal === '1' || query.reveal === 'true') && (await isAdmin(this.prisma, user.id));
+    return { data: this.service.osha(year, query, await oshaFacts(this.prisma, year), reveal) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('osha/:id/privacy')
-  privacy(@Param('id') id: string) {
-    return { data: this.service.markPrivacy(id) };
+  async privacy(@Param('id') id: string, @Body() body: { privacy?: boolean }, @CurrentUser() user: AuthUser) {
+    return { data: this.service.markPrivacy(id, body, await this.actor(user)) };
   }
 
   @Post('incidents/drafts')
-  draft(@Body() body: IncidentReportBody) {
-    return { data: this.service.saveDraft(body) };
+  async draft(@Body() body: IncidentReportBody, @CurrentUser() user: AuthUser) {
+    return { data: this.service.saveDraft(body, await this.actor(user)) };
   }
 
   @Post('incidents')
-  report(@Body() body: IncidentReportBody) {
-    const incident = this.service.reportIncident(body);
+  async report(@Body() body: IncidentReportBody, @CurrentUser() user: AuthUser) {
+    const who = await this.who(user);
+    const incident = this.service.reportIncident(body, who.name);
     const actions = (body.actions ?? [])
       .filter((action) => action.text?.trim())
-      .map((action) => this.ops.createAction({ description: action.text, owner: action.owner, due: action.due || undefined, source: 'INCIDENT', sourceRef: incident.id }));
+      .map((action) => this.ops.createAction({ description: action.text, owner: action.owner, due: action.due || undefined, source: 'INCIDENT', sourceRef: incident.id }, who));
     return { data: { incident: this.service.setActionCodes(incident.id, actions.map((action) => action.id)), actions } };
   }
 
+  /** Corrective-action text of injury/illness incidents is restricted: admins only. Only list fields are returned. */
   @Get('incidents')
-  incidents(@Query() query: Record<string, string | undefined>) {
-    return { data: this.service.incidents(query) };
+  async incidents(@Query() query: Record<string, string | undefined>, @CurrentUser() user: AuthUser) {
+    return { data: this.service.incidents(query, await isAdmin(this.prisma, user.id)) };
   }
 
+  /** Injury details and narratives are masked; ?reveal=1 shows them to admins only. Notes are listed with who and when. */
   @Get('incidents/:id')
-  incident(@Param('id') id: string) {
-    return { data: this.service.incident(id) };
+  async incident(@Param('id') id: string, @CurrentUser() user: AuthUser, @Query('reveal') reveal?: string) {
+    const admin = (reveal === '1' || reveal === 'true') && (await isAdmin(this.prisma, user.id));
+    return { data: { ...this.service.incident(id, admin), notes: this.ops.notesFor(id) } };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('incidents/:id/witnesses')
-  witness(@Param('id') id: string, @Body() body: { name?: string; statement?: string }) {
-    return { data: this.service.addWitness(id, body) };
+  async witness(@Param('id') id: string, @Body() body: { name?: string; statement?: string }, @CurrentUser() user: AuthUser) {
+    return { data: this.service.addWitness(id, body, await this.actor(user)) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('incidents/:id/corrective-actions')
-  action(@Param('id') id: string, @Body() body: { text?: string; owner?: string }) {
-    this.service.incident(id);
-    const created = this.ops.createAction({ description: body.text?.trim() || 'NEW CORRECTIVE ACTION', owner: body.owner, source: 'INCIDENT', sourceRef: id });
-    return { data: this.service.addCorrective(id, body, created.id) };
+  async action(@Param('id') id: string, @Body() body: { text?: string; owner?: string }, @CurrentUser() user: AuthUser) {
+    this.service.assertEditable(id);
+    const who = await this.who(user);
+    const created = this.ops.createAction({ description: body.text, owner: body.owner, source: 'INCIDENT', sourceRef: id }, who);
+    return { data: this.service.addCorrective(id, body, created.id, who.name) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('incidents/:id/recordable')
-  recordable(@Param('id') id: string, @Body() body: { recordable?: boolean }) {
-    return { data: this.service.setRecordable(id, body.recordable !== false) };
+  async recordable(@Param('id') id: string, @Body() body: { recordable?: boolean }, @CurrentUser() user: AuthUser) {
+    return { data: this.service.setRecordable(id, body.recordable !== false, await this.actor(user)) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('incidents/:id/close')
-  close(@Param('id') id: string) {
-    return { data: this.service.closeIncident(id) };
+  async close(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return { data: this.service.closeIncident(id, await this.actor(user)) };
   }
 
   @Get('bbs')
   bbs(@Query() query: Record<string, string | undefined>) {
     return { data: this.service.observations(query) };
+  }
+
+  @Get('bbs/export')
+  exportBbs(@Query() query: Record<string, string | undefined>) {
+    return { data: this.service.observationsCsv(query) };
   }
 
   @Get('bbs/:id')
@@ -388,22 +472,26 @@ export class SafetyRecordsController {
   }
 
   @Post('bbs')
-  createObservation(
-    @Body() body: { technician?: string; observer?: string; truck?: string; well?: string; behavior?: string; atRisk?: boolean; comment?: string; date?: string },
+  async createObservation(
+    @Body() body: { technician?: string; truck?: string; well?: string; behavior?: string; atRisk?: boolean; comment?: string; date?: string },
+    @CurrentUser() user: AuthUser,
   ) {
-    return { data: this.service.createObservation(body) };
+    return { data: this.service.createObservation(body, await this.actor(user)) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('bbs/:id/close')
-  closeObservation(@Param('id') id: string) {
-    return { data: this.service.closeObservation(id) };
+  async closeObservation(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return { data: this.service.closeObservation(id, await this.actor(user)) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('bbs/:id/follow-up')
-  followUp(
+  async followUp(
     @Param('id') id: string,
     @Body() body: { type?: 'COACHING' | 'RETRAIN' | 'WORK ORDER' | 'NONE'; assignedTo?: string; dueDate?: string },
+    @CurrentUser() user: AuthUser,
   ) {
-    return { data: this.service.assignFollowUp(id, body) };
+    return { data: this.service.assignFollowUp(id, body, await this.actor(user)) };
   }
 }

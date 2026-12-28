@@ -291,8 +291,9 @@ export function PurchaseOrderFormPage() {
               label="Work Order *"
               value={workOrder?.id ?? ""}
               onChange={(e) => setWorkOrder(woOptions.find((w) => w.id === e.target.value) ?? workOrder)}
+              placeholder="Select a work order..."
+              emptyMessage="No work order matches"
               options={[
-                { value: "", label: woOptions.length ? "Select a work order..." : "No work order matches" },
                 // The picked one stays listed while the search changes.
                 ...[...(workOrder && !woOptions.some((w) => w.id === workOrder.id) ? [workOrder] : []), ...woOptions].map((w) => ({
                   value: w.id,
@@ -310,10 +311,8 @@ export function PurchaseOrderFormPage() {
               label="Category"
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              options={[
-                { value: "", label: "Select a purchase type..." },
-                ...categories.map((c) => ({ value: c, label: c })),
-              ]}
+              placeholder="Select a purchase type..."
+              options={categories.map((c) => ({ value: c, label: c }))}
             />
           </div>
           <div className="mt-3">
