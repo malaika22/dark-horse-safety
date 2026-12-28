@@ -86,9 +86,16 @@ export function reconcileTicket(
   return delta === 0 ? 'MATCHED' : delta > 0 ? 'OVER_BILLED' : 'UNDER_BILLED';
 }
 
-/** First and last work day of the time entries ("YYYY-MM-DD"), or null when there are none. */
+/**
+ * First and last work day of the client's imported time entries ("YYYY-MM-DD"), or null when there are none.
+ * App-made entries are left out: one logged after the client's last day must not flag later tickets as missing time.
+ */
 export async function timeDataWindow(prisma: PrismaService) {
-  const r = await prisma.timeEntry.aggregate({ where: { archivedAt: null }, _min: { workDate: true }, _max: { workDate: true } });
+  const r = await prisma.timeEntry.aggregate({
+    where: { archivedAt: null, source: 'IMPORTED' },
+    _min: { workDate: true },
+    _max: { workDate: true },
+  });
   return r._min.workDate && r._max.workDate
     ? { from: r._min.workDate.toISOString().slice(0, 10), to: r._max.workDate.toISOString().slice(0, 10) }
     : null;

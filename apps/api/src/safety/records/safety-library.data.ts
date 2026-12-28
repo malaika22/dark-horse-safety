@@ -20,7 +20,10 @@ export type SafetyPolicy = {
   audience: string;
   reack: boolean;
   deadline: string;
+  /** Each version: when (with the year) and who published, drafted or archived it (`owner`). */
   versions: Array<{ version: string; date: string; state: string; ack: string; owner: string }>;
+  /** Settings changes: what, and who and when. */
+  history?: Array<{ text: string; meta: string }>;
 };
 
 export type OshaCase = {
@@ -38,32 +41,17 @@ export type OshaCase = {
   privacy: boolean;
   incidentId: string;
   location: string;
+  /** Who changed the case and when, newest first (signed-in user, yard time). */
+  history?: Array<{ text: string; meta: string }>;
 };
 
-export type OshaCompany = {
-  name: string;
-  address: string;
-  naics: string;
-  employees: number;
-  hoursYtd: number;
-  hoursRolling: number;
-  certifyBy: string;
-  certifier: string;
-  postWindow: string;
+/** One 300A year's facts, read per request (oshaFacts): null where Settings or the time entries have nothing. */
+export type OshaFacts = {
+  name: string | null;
+  address: string | null;
+  naics: string | null;
+  executive: string | null;
+  employees: string | null;
+  employeesSource: string;
+  hours: number;
 };
-
-/** Hours and headcount come from the database at boot (SafetyLiveSync); company details from Settings. */
-export function oshaCompanyDefaults(): OshaCompany {
-  const next = new Date().getFullYear() + 1;
-  return {
-    name: '—',
-    address: '—',
-    naics: '—',
-    employees: 0,
-    hoursYtd: 0,
-    hoursRolling: 0,
-    certifyBy: `FEB 1, ${next}`,
-    certifier: 'COMPANY EXECUTIVE',
-    postWindow: `FEB 1 – APR 30, ${next}`,
-  };
-}

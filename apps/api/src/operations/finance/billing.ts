@@ -181,7 +181,7 @@ export function netsuiteState(
     ['OVER BILLED', 'NOT BILL', 'MISSING TIME'].includes(exportStatus);
   const approved = t.status === 'APPROVED' || t.approvalStatus === 'APPROVED';
   const notReady = prePlatform
-    ? 'Pre-platform ticket: it was invoiced before the platform and is not sent from here.'
+    ? "Pre-platform ticket: from the client's records, not sent from here."
     : sent
       ? 'Already sent to NetSuite.'
       : needsReview

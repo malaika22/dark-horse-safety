@@ -23,7 +23,16 @@ describe('CloseoutsService.buildPacket', () => {
         { hours: dec(6), billableHours: null, nonBillableHours: null, employee: { firstName: 'Ann', lastName: 'Lee' }, clockInDistanceMi: 0.4 },
         { hours: dec(6), billableHours: dec(5), nonBillableHours: dec(1), employee: { firstName: 'Bo', lastName: 'Ray' }, clockInDistanceMi: null },
       ],
-      purchaseOrders: [{ code: 'PO-1', poNumber: '7741', vendorName: 'Rig Supply', itemDescription: null, lineTotal: dec(1240) }],
+      // over the $3,000 PO_APPROVAL_THRESHOLD
+      purchaseOrders: [
+        {
+          code: 'PO-1',
+          poNumber: '7741',
+          vendorName: 'Rig Supply',
+          itemDescription: null,
+          lineTotal: dec(3240),
+        },
+      ],
       requiredForms: ['JSA', 'Customer Sign-Off'],
       missingForms: ['Customer Sign-Off'],
     });

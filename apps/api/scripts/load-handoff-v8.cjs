@@ -14,7 +14,7 @@ const crypto = require('crypto');
 const { PrismaClient } = require('@prisma/client');
 
 // Bump when a step is added or changed, so it runs once more on a database that already has these steps.
-const STEPS = 'customer_merges,contact_merges,expenses,sales_activity,eod,pay_cycles,purchase_orders,yards,extras,locations,emergency,calibration,invoiced_total,work_orders,time_entry_links,ticket_employees,activity_links,rep_owners,crm_backfills,customer_dupes,activity_core,primary_contacts,expense_receipts,dupes_resource,crm_contacts_tz,crm_qa_fixes,crm_recheck_fixes,hr_fixes,hr_recheck_fixes,fleet_fixes,ops_fixes';
+const STEPS = 'customer_merges,contact_merges,expenses,sales_activity,eod,pay_cycles,purchase_orders,yards,extras,locations,emergency,calibration,invoiced_total,work_orders,time_entry_links,ticket_employees,activity_links,rep_owners,crm_backfills,customer_dupes,activity_core,primary_contacts,expense_receipts,dupes_resource,crm_contacts_tz,crm_qa_fixes,crm_recheck_fixes,hr_fixes,hr_recheck_fixes,fleet_fixes,ops_fixes,safety_fixes';
 const SEEDS = path.join(__dirname, '..', 'data', 'handoff', 'seeds');
 
 const readSeed = (name) => JSON.parse(fs.readFileSync(path.join(SEEDS, name), 'utf8'));
@@ -674,6 +674,7 @@ async function main() {
       ['time off forms', async (db, counts) => { counts.timeOff = await require('./v8-steps/time-off.cjs').run(db); }],
       ['netsuite ids from picklist', async (db, counts) => { counts.netsuiteRd = await require('./v8-steps/netsuite-rd-customers.cjs').run(db); }],
       ['training results', async (db, counts) => { counts.training = await require('./v8-steps/training.cjs').run(db); }],
+      ['training record types', async (db, counts) => { counts.safetyCertsPackets = await require('./v8-steps/safety-certs-packets.cjs').run(db); }],
       // Again for the contacts the CRM step made from sales-call emails.
       ['sales activity links', async (db, counts) => { const again = {}; await linkSalesActivities(db, again); counts.salesActivityContactsLinkedAfterCrm = again.salesActivityContactsLinked; }],
       ['pay amounts encrypted', async (db, counts) => { counts.payAmounts = await require('./v8-steps/pay-amounts.cjs').run(db); }],
@@ -685,6 +686,8 @@ async function main() {
       ['fleet calibration and customer equipment', async (db, counts) => { counts.fleetCalibration = await require('./v8-steps/fleet-calibration.cjs').run(db); }],
       ['purchase order section lines', async (db, counts) => { counts.opsPurchaseOrders = await require('./v8-steps/ops-po.cjs').run(db); }],
       ['work order dates', async (db, counts) => { counts.opsWorkOrders = await require('./v8-steps/ops-workorders.cjs').run(db); }],
+      ['safety form locations', async (db, counts) => { counts.safetyForms = await require('./v8-steps/safety-forms.cjs').run(db); }],
+      ['document submittals', async (db, counts) => { counts.safetyDocsPolicies = await require('./v8-steps/safety-docs-policies.cjs').run(db); }],
       ['ticket employees', linkTicketEmployees], ['locations', loadLocations], ['calibration', loadCalibration],
       ['invoiced totals', loadInvoicedTotals], ['work orders', loadWorkOrders], ['time entry links', linkTimeEntries],
       ['time entries from the seed', async (db, counts) => { counts.timeEntries = await require('./v8-steps/time-entries.cjs').run(db); }],

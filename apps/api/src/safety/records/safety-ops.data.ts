@@ -4,45 +4,102 @@ export type CorrectiveAction = {
   sourceRef: string;
   description: string;
   owner: string;
-  assigned: string;
+  /** User id of the owner when one was picked from the app's users; client rows have none. */
+  ownerId?: string;
+  /** YYYY-MM-DD: the source form's date (client rows) or the day the action was created. */
+  assignedOn: string;
   due: string;
   dueOn: string;
   overdueDays: number;
   dueThisWeek: boolean;
   verification: string;
+  /** OPEN · PENDING CLOSURE · CLOSED (verified) · RECORDED (written on the incident form, never verified). */
   status: string;
   open: boolean;
+  /** From the client's records: read-only. */
+  client?: boolean;
+  /** Text may hold injury/medical detail: masked unless an admin reveals it. */
+  restricted?: boolean;
   summary: string;
   equipment: string;
-  evidence: Array<{ name: string; meta: string }>;
+  evidence: Array<{ name: string; meta: string; by?: string; at?: string }>;
   note: string;
-  history: Array<{ text: string; meta: string }>;
+  history: Array<{ text: string; meta: string; by?: string; at?: string }>;
+  completedById?: string;
+  completedBy?: string;
+  completedAt?: string;
+  verifiedBy?: string;
+  verifiedAt?: string;
+};
+
+export type AuditItem = {
+  id: string;
+  text: string;
+  /** The client's answer (YES · NO · NOT APPLICABLE); blank on a finding added in the app. */
+  answer: string;
+  /** OPEN (failed, not closed) · CLOSED · PASS · N/A. */
+  status: string;
+  action?: string;
+  evidence?: Array<{ note: string; by: string; at: string }>;
+  addedBy?: string;
+  addedAt?: string;
+  closedBy?: string;
+  closedAt?: string;
+};
+
+export type AuditDetail = {
+  wo: string;
+  employeeAudited: string;
+  asset: string;
+  company: string;
+  comments: string;
+  issues: string[];
+  fields: Array<{ label: string; value: string }>;
+  signers: Array<{ role: string; name: string }>;
+  checks: Array<{ check: string; serial: string; condition: string; answers: Array<{ label: string; value: string }> }>;
 };
 
 export type AuditRecord = {
   id: string;
+  /** The form the audit was written on. */
   name: string;
   type: string;
   auditor: string;
-  date: string;
+  /** YYYY-MM-DD. */
   dateOn: string;
   scope: string;
+  /** Failed answers (plus findings added in the app). */
   findings: number;
+  /** Checklist questions answered. */
+  questions: number;
   open: number;
   status: string;
-  overdue: boolean;
-  items: Array<{ id: string; text: string; clause: string; severity: string; owner: string; due: string; status: string; action?: string; evidence?: string }>;
-  photos?: Array<{ url: string; name: string; columnName?: string }>;
+  /** The status written on the client's form (ISSUES FOUND · NO ISSUES), '' when none. */
+  formStatus: string;
+  client?: boolean;
+  items: AuditItem[];
+  /** Packed while listed; unpacked when one audit is opened. */
+  detail?: AuditDetail;
+  history?: Array<{ text: string; by: string; at: string }>;
 };
 
 export type ToolboxTalk = {
   id: string;
   date: string;
   dateOn: string;
+  /** The client's roster number, e.g. "2021 26000068-TR". */
+  rosterNumber?: string;
+  /** The client's form: TRAINING ROSTER / VIRTUAL TRAINING ROSTER. */
+  source?: string;
+  /** Set on client rosters: why they can't be changed. */
+  readOnlyReason?: string;
+  /** Who changed the meeting and when. */
+  history?: Array<{ text: string; meta: string }>;
   topic: string;
   location: string;
   facilitator: string;
   signed: number;
+  /** 0 when no expected count was recorded. */
   expected: number;
   status: string;
   missing: boolean;
@@ -51,7 +108,7 @@ export type ToolboxTalk = {
   inPacket: boolean;
   agenda: string[];
   notes: string;
-  attendance: Array<{ name: string; signed: boolean; time: string; gps: string; method: string; role: string }>;
+  attendance: Array<{ id?: string; name: string; company?: string; signed: boolean; time: string; gps: string; method: string; role: string }>;
 };
 
 export type AckRow = {
@@ -73,25 +130,30 @@ export type RootCause = {
   statement: string;
   factors: Array<{ group: string; text: string }>;
   complete: boolean;
+  /** Who saved or completed it, and when. */
+  meta?: string;
+  /** "FROM THE CLIENT FORM" when the statement is the form's own root cause. */
+  source?: string;
+  /** Why it can't be edited (client history), else null. */
+  readOnly?: string | null;
 };
 
 export type SafetyDashboard = {
-  blocked: Array<{ name: string; truck: string; reason: string }>;
-  record: { daysSince: number | null; since: string; trir: number; recordables: number; hours: string; dart: number; dartCases: number };
-  incidents: { logged: number; investigating: number; recordable: number; closed: number };
+  /** Rolling 12 months: recordables in the window ÷ hours worked in it. Rates are null with no hours, or while incidents are unclassified. */
+  record: {
+    daysSince: number | null;
+    since: string;
+    trir: number | null;
+    dart: number | null;
+    recordables: number;
+    ytd: number;
+    unclassified: number;
+    hours: string | null;
+    dartCases: number;
+  };
+  incidents: { logged: number; open: number; recordable: number; closed: number; noStatus: number };
   leading: { bbs: string; inspections: string; training: string; jsaRejected: number; cycle?: string };
-  behaviours: Array<{ name: string; open: number; state: string }>;
+  /** At-risk BBS cards in the last 30 yard days, by at-risk item. */
+  behaviours: { from: string; to: string; cards: number; items: Array<{ name: string; count: number }> };
   documents: { submitted: string; missing: number; expiring: number; mismatch: number };
-  reports: Array<{ name: string; to: string; due: string; status: string }>;
 };
-
-/** Until the database sync has run: zeros, never sample figures. */
-export const emptySafetyDashboard = (): SafetyDashboard => ({
-  blocked: [],
-  record: { daysSince: null, since: '—', trir: 0, recordables: 0, hours: '—', dart: 0, dartCases: 0 },
-  incidents: { logged: 0, investigating: 0, recordable: 0, closed: 0 },
-  leading: { bbs: '—', inspections: '—', training: '—', jsaRejected: 0 },
-  behaviours: [],
-  documents: { submitted: '—', missing: 0, expiring: 0, mismatch: 0 },
-  reports: [],
-});

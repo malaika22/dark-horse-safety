@@ -2,60 +2,51 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { ApiError } from "@dark-horse-safety/api-client";
 import { cn } from "@dark-horse-safety/ui";
 import { safetyApi, type SafetyFormPreview } from "@/lib/safety-api";
+import { formatYardDate } from "@/lib/yard-time";
+import { useUrlSearch } from "@/lib/use-url-search";
 import {
   useSetHeaderActions,
   useSetHeaderBreadcrumb,
 } from "@/features/app-shell/header-actions-context";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 
-function MetaCell({ label, value }: { label: string; value: string }) {
+function MetaCell({ label, value, href }: { label: string; value: string; href?: string }) {
   return (
     <div className="min-w-0">
       <p className="font-sans text-[12px] uppercase tracking-[0.04em] text-[#71717B]">
         {label}
       </p>
-      <p className="mt-1 truncate font-sans text-[13px] font-medium uppercase text-[#E4E4E7]">
-        {value}
-      </p>
+      {href ? (
+        <Link href={href} className="mt-1 block break-words font-sans text-[13px] font-medium uppercase text-[#E4E4E7] hover:text-[#3B82F6]">
+          {value}
+        </Link>
+      ) : (
+        <p className="mt-1 whitespace-pre-line break-words font-sans text-[13px] font-medium uppercase text-[#E4E4E7]">
+          {value}
+        </p>
+      )}
     </div>
   );
 }
 
-function InfoBlock({
-  title,
-  rows,
-}: {
-  title: string;
-  rows: Array<{ label: string; value: string }>;
-}) {
-  const left = rows.filter((_, i) => i % 2 === 0);
-  const right = rows.filter((_, i) => i % 2 === 1);
+function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] p-4">
-      <p className="mb-3 font-sans text-[12px] font-medium uppercase text-[#71717B]">
-        {title}
-      </p>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-3">
-          {left.map((r) => (
-            <MetaCell key={r.label} label={r.label} value={r.value} />
-          ))}
-        </div>
-        <div className="space-y-3">
-          {right.map((r) => (
-            <MetaCell key={r.label} label={r.label} value={r.value} />
-          ))}
-        </div>
-      </div>
+    <div className="break-inside-avoid rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4">
+      <p className="mb-3 font-sans text-[12px] font-medium uppercase text-[#71717B]">{title}</p>
+      {children}
     </div>
   );
 }
 
 export function SafetyFormPrintPreviewPage({ formId }: { formId: string }) {
+  const [submissionId] = useUrlSearch("submissionId");
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
+  const [notFound, setNotFound] = React.useState(false);
+  const [reveal, setReveal] = React.useState(false);
   const [preview, setPreview] = React.useState<SafetyFormPreview | null>(null);
 
   useSetHeaderBreadcrumb(
@@ -69,46 +60,44 @@ export function SafetyFormPrintPreviewPage({ formId }: { formId: string }) {
   const load = React.useCallback(async () => {
     setLoading(true);
     setError(null);
+    setNotFound(false);
     try {
-      const res = await safetyApi.previewForm(formId);
+      const res = await safetyApi.previewForm(formId, submissionId || undefined, reveal);
       setPreview(res.data);
     } catch (err) {
+      setNotFound(err instanceof ApiError && err.status === 404);
       setError(err instanceof Error ? err.message : "Failed to load preview");
     } finally {
       setLoading(false);
     }
-  }, [formId]);
+  }, [formId, submissionId, reveal]);
 
   React.useEffect(() => {
     void load();
   }, [load]);
 
-  const meta = preview?.submission.meta;
-  const locked =
-    preview?.submission.status === "LOCKED" || meta?.footer?.locked;
-
-  function downloadJson() {
-    if (!preview) return;
-    const blob = new Blob([JSON.stringify(preview, null, 2)], {
-      type: "application/json",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${preview.submission.code || "form-preview"}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
+  const sub = preview?.submission;
+  const answers = preview?.answers;
+  const locked = sub?.status === "LOCKED";
+  const submitted = formatYardDate(sub?.submittedAt);
+  const empty =
+    answers &&
+    !answers.fields.length &&
+    !answers.sections.length &&
+    !answers.tables.length &&
+    !answers.signoffs.length &&
+    !answers.photos.length;
 
   return (
     <OpsDetailStateGate
       loading={loading}
       error={error}
       onRetry={() => void load()}
+      errorTitle={notFound ? "Submission doesn't exist" : undefined}
+      backHref={notFound ? `/safety/forms/${formId}` : undefined}
     >
-      {preview && meta ? (
+      {preview && sub && answers ? (
         <div className="mx-auto max-w-3xl bg-shell p-5">
-          {/* Figma chrome bar */}
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
             <div className="flex min-w-0 items-center gap-2">
               <Link
@@ -118,220 +107,170 @@ export function SafetyFormPrintPreviewPage({ formId }: { formId: string }) {
               >
                 ✕
               </Link>
-              <span className="flex h-7 w-7 items-center justify-center rounded bg-[#E31C23]/[0.15] text-[#E31C23]">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6zm1 7V3.5L18.5 9H15z" />
-                </svg>
-              </span>
-              <p className="truncate font-sans text-[13px] font-medium uppercase text-[#E4E4E7]">
+              <p className="min-w-0 break-words font-sans text-[13px] font-medium uppercase text-[#E4E4E7]">
                 {preview.printTitle}
               </p>
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-2">
+              {preview.canReveal ? (
+                <button
+                  type="button"
+                  onClick={() => setReveal((v) => !v)}
+                  className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#18181B]"
+                >
+                  {reveal ? "Hide Phones" : "Reveal Phones"}
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-[#71717B] hover:bg-[#18181B] hover:text-[#E4E4E7]"
-                aria-label="Print"
+                className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#18181B]"
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-                  <path
-                    d="M6 9V3h12v6M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                  />
-                  <path
-                    d="M6 14h12v7H6v-7z"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                  />
-                </svg>
-              </button>
-              <button
-                type="button"
-                onClick={downloadJson}
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-[#71717B] hover:bg-[#18181B] hover:text-[#E4E4E7]"
-                aria-label="Download"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-                  <path
-                    d="M12 3v12m0 0l-4-4m4 4l4-4M4 21h16"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
+                Print
               </button>
             </div>
           </div>
 
-          <div className="rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] p-5 sm:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-4 border-b-[0.5px] border-[#18181B] pb-5">
-              <div className="flex gap-3">
-                <div className="h-12 w-12 shrink-0 rounded-md bg-[#E4E4E7]" />
-                <div>
-                  <p className="font-sans text-[13px] font-semibold uppercase text-[#E4E4E7]">
-                    {meta.company?.name ?? "DARK HORSE DISPLAY"}
-                  </p>
-                  <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
-                    {meta.company?.address}
-                  </p>
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                    {meta.company?.phone} · {meta.company?.website}
-                  </p>
-                </div>
-              </div>
-              <div className="text-right">
-                <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                  {meta.formLabel ?? "SAFETY FORM"}
-                </p>
-                <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
-                  {preview.form.version}
+          <div className="space-y-4 rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] p-5 sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b-[0.5px] border-[#27272A] pb-4">
+              <div className="min-w-0">
+                <p className="break-words font-sans text-[14px] font-semibold uppercase text-[#E4E4E7]">
+                  {preview.form.title}
                 </p>
                 <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
-                  {meta.formDate ?? preview.previewDate}
+                  {sub.formType}
+                  {sub.formVersion ? ` · GoCanvas version ${sub.formVersion}` : ""}
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
+                  {sub.submissionNumber ?? sub.code}
+                </p>
+                <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
+                  {preview.previewDate}
                 </p>
               </div>
             </div>
 
-            <div className="mt-4 grid grid-cols-2 gap-3 border-b-[0.5px] border-[#18181B] pb-4 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <MetaCell
                 label="Work Order"
-                value={meta.workOrder ?? preview.submission.workOrderCode ?? "—"}
+                value={sub.workOrderCode ?? "—"}
+                href={sub.workOrderId ? `/operations/work-orders/${sub.workOrderId}` : undefined}
               />
-              <MetaCell
-                label="Customer"
-                value={meta.customer ?? preview.submission.customerName ?? "—"}
-              />
-              <MetaCell
-                label="Location"
-                value={
-                  meta.location ?? preview.submission.locationLabel ?? "—"
-                }
-              />
-              <MetaCell
-                label="Submitted"
-                value={
-                  meta.submittedLabel ??
-                  preview.submission.submittedAt ??
-                  "—"
-                }
-              />
+              <MetaCell label="Customer" value={sub.customerName ?? "—"} />
+              <MetaCell label="Location" value={sub.locationLabel ?? "Not recorded"} />
+              <MetaCell label="Submitted" value={submitted} />
+              <MetaCell label="Submitted By" value={sub.submittedByName ?? "Not recorded"} />
+              <MetaCell label="Client Status" value={sub.clientStatus ?? "Not recorded"} />
+              <MetaCell label="GPS" value={answers.gps ?? "Not recorded"} />
             </div>
 
-            <div className="mt-4 space-y-3">
-              <InfoBlock
-                title="Employee Information"
-                rows={[
-                  {
-                    label: "Employee Name",
-                    value: meta.employee?.name ?? "—",
-                  },
-                  {
-                    label: "Employee ID",
-                    value: meta.employee?.id ?? "—",
-                  },
-                  {
-                    label: "Date of Inspection",
-                    value: meta.employee?.inspectionDate ?? "—",
-                  },
-                  {
-                    label: "Crew / Team",
-                    value: meta.employee?.crew ?? "—",
-                  },
-                ]}
-              />
-              <InfoBlock
-                title="Company Information"
-                rows={[
-                  {
-                    label: "Company Name",
-                    value: meta.companyInfo?.name ?? "—",
-                  },
-                  {
-                    label: "Contact",
-                    value: meta.companyInfo?.contact ?? "—",
-                  },
-                  {
-                    label: "Contact Phone",
-                    value: meta.companyInfo?.phone ?? "—",
-                  },
-                  {
-                    label: "Site Address",
-                    value: meta.companyInfo?.siteAddress ?? "—",
-                  },
-                ]}
-              />
-              <InfoBlock
-                title="Equipment Information"
-                rows={[
-                  {
-                    label: "Equipment Type",
-                    value: meta.equipment?.type ?? "—",
-                  },
-                  {
-                    label: "Serial Number",
-                    value: meta.equipment?.serial ?? "—",
-                  },
-                  {
-                    label: "Last Calibrated",
-                    value: meta.equipment?.lastCalibrated ?? "—",
-                  },
-                  {
-                    label: "Condition",
-                    value: meta.equipment?.condition ?? "—",
-                  },
-                ]}
-              />
-            </div>
-
-            <div className="mt-4">
-              <p className="mb-2 font-sans text-[12px] font-medium uppercase text-[#71717B]">
-                {meta.signature?.title ?? "Title Name — Signature"}
+            {preview.masked ? (
+              <p className="font-sans text-[12px] uppercase text-[#71717B] print:hidden">
+                Phone numbers show their last 4
+                {preview.canReveal ? " · Reveal Phones shows them" : " · only admins can reveal them"}
               </p>
-              <div className="flex min-h-[100px] items-center justify-center rounded-lg border-[0.5px] border-[#18181B] bg-[#09090B]">
-                <p className="font-sans text-[13px] uppercase text-[#71717B]">
-                  {meta.signature?.onFile
-                    ? "[SIGNATURE ON FILE]"
-                    : "No signature"}
-                </p>
-              </div>
-              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <MetaCell
-                  label="Signed By"
-                  value={meta.signature?.signedBy ?? "—"}
-                />
-                <MetaCell
-                  label="Signed At"
-                  value={meta.signature?.signedAt ?? "—"}
-                />
-                <MetaCell label="GPS" value={meta.signature?.gps ?? "—"} />
-              </div>
-            </div>
+            ) : null}
 
-            <div className="mt-6 flex flex-wrap items-end justify-between gap-4 border-t-[0.5px] border-[#18181B] pt-4">
-              <div className="space-y-1">
-                <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                  Submission ID:{" "}
-                  <span className="text-[#71717B]">
-                    {meta.footer?.submissionId ?? preview.submission.code}
-                  </span>
-                </p>
-                <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                  Submitted By:{" "}
-                  <span className="text-[#71717B]">
-                    {meta.footer?.submittedBy ??
-                      preview.submission.submittedByName}
-                  </span>
-                </p>
-                <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                  Submitted At:{" "}
-                  <span className="text-[#71717B]">
-                    {meta.footer?.submittedAt ?? meta.submittedLabel}
-                  </span>
-                </p>
+            {empty ? (
+              <p className="font-sans text-[13px] uppercase text-[#71717B]">
+                No answers were captured for this submission.
+              </p>
+            ) : null}
+
+            {answers.fields.length ? (
+              <Block title="Answers">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {answers.fields.map((f, i) => (
+                    <MetaCell key={`${f.label}-${i}`} label={f.label} value={f.value} />
+                  ))}
+                </div>
+              </Block>
+            ) : null}
+
+            {answers.sections.map((section) => (
+              <Block key={section.title} title={section.title}>
+                <ul className="space-y-2">
+                  {section.items.map((item, i) => (
+                    <li key={`${item.title}-${i}`} className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="break-words font-sans text-[13px] uppercase text-[#E4E4E7]">{item.title}</p>
+                        {item.note ? (
+                          <p className="break-words font-sans text-[12px] uppercase text-[#71717B]">{item.note}</p>
+                        ) : null}
+                      </div>
+                      <span className="shrink-0 font-sans text-[12px] uppercase text-[#A1A1AA]">{item.status}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Block>
+            ))}
+
+            {answers.tables.map((table) => (
+              <Block key={table.title} title={table.title}>
+                <div className="overflow-x-auto">
+                  <table className="w-full font-sans text-[12px] uppercase">
+                    <thead>
+                      <tr>
+                        {table.columns.map((c) => (
+                          <th key={c} className="px-2 py-1 text-left font-medium text-[#71717B]">{c}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {table.rows.map((row, r) => (
+                        <tr key={r} className="border-t-[0.5px] border-[#27272A]">
+                          {row.map((cell, c) => (
+                            <td key={c} className="px-2 py-1 align-top text-[#E4E4E7]">{cell}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </Block>
+            ))}
+
+            {answers.signoffs.length ? (
+              <Block title="Sign-offs">
+                <ul className="space-y-2">
+                  {answers.signoffs.map((p, i) => (
+                    <li key={`${p.name}-${i}`} className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="break-words font-sans text-[13px] uppercase text-[#E4E4E7]">{p.name}</p>
+                        <p className="break-words font-sans text-[12px] uppercase text-[#71717B]">
+                          {[p.role, p.meta].filter(Boolean).join(" · ")}
+                        </p>
+                      </div>
+                      <span className="shrink-0 font-sans text-[12px] uppercase text-[#A1A1AA]">{p.status}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Block>
+            ) : null}
+
+            {answers.photos.length ? (
+              <Block title={`Signatures & Photos · ${answers.photos.length}`}>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {answers.photos.map((photo) => (
+                    <figure key={photo.url} className="min-w-0">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={photo.url} alt={photo.columnName} loading="lazy" className="h-28 w-full rounded-md bg-[#E4E4E7] object-contain" />
+                      <figcaption className="mt-1 break-words font-sans text-[11px] uppercase text-[#71717B]">
+                        {photo.columnName}
+                      </figcaption>
+                    </figure>
+                  ))}
+                </div>
+              </Block>
+            ) : null}
+
+            <div className="flex flex-wrap items-end justify-between gap-4 border-t-[0.5px] border-[#27272A] pt-4">
+              <div className="space-y-1 font-sans text-[12px] uppercase text-[#71717B]">
+                <p>Submission ID: {sub.submissionNumber ?? sub.code}</p>
+                <p>Submitted By: {sub.submittedByName ?? "Not recorded"}</p>
+                <p>Submitted At: {submitted}</p>
               </div>
               <span
                 className={cn(
@@ -341,7 +280,7 @@ export function SafetyFormPrintPreviewPage({ formId }: { formId: string }) {
                     : "border-[#27272A] text-[#71717B]",
                 )}
               >
-                {locked ? "Locked Submission" : preview.submission.status}
+                {locked ? "Locked Submission" : sub.status}
               </span>
             </div>
           </div>

@@ -102,6 +102,8 @@ export interface DashboardToolbarButtonProps
   leftIcon?: React.ReactNode;
   rightIcon?: React.ReactNode;
   showChevron?: boolean;
+  /** Opt-in: while disabled, why — shown as text next to the button (tooltips never show on touch). */
+  disabledReason?: string;
 }
 
 /** Shared toolbar / filter / export action button. */
@@ -114,18 +116,21 @@ export const DashboardToolbarButton = React.forwardRef<
     leftIcon,
     rightIcon,
     showChevron = false,
+    disabledReason,
     className,
     children,
     ...props
   },
   ref,
 ) {
-  return (
+  const reason = props.disabled ? disabledReason : undefined;
+  const button = (
     <button
       ref={ref}
       type="button"
+      title={reason}
       className={cn(
-        "btn-base inline-flex h-8 shrink-0 flex-row flex-nowrap items-center justify-center gap-1.5 overflow-visible whitespace-nowrap font-sans text-[13px] font-normal uppercase leading-none",
+        "btn-base inline-flex h-8 shrink-0 flex-row flex-nowrap items-center justify-center gap-1.5 overflow-visible whitespace-nowrap font-sans text-[13px] font-normal uppercase leading-none disabled:cursor-not-allowed disabled:opacity-50",
         variant === "glass" && "btn-glass-surface text-white",
         variant === "muted" &&
           "border-[0.5px] border-[#27272A] bg-[#18181B] text-foreground-muted hover:bg-[#27272A] hover:text-foreground-muted",
@@ -149,6 +154,13 @@ export const DashboardToolbarButton = React.forwardRef<
         <ChevronDownIcon className="h-3 w-3 shrink-0" />
       ) : null}
     </button>
+  );
+  if (!reason) return button;
+  return (
+    <>
+      {button}
+      <span className="self-center font-sans text-[12px] uppercase leading-4 text-[#71717B]">{reason}</span>
+    </>
   );
 });
 

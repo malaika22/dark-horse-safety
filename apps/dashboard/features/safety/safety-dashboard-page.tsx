@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { DashboardPanel, DashboardToolbarButton, rowLinkProps } from "@dark-horse-safety/ui";
 import { Alert02Icon, Calendar03Icon, Cancel01Icon, Certificate01Icon, CheckListIcon, Clock01Icon, EyeIcon, FileUnknownIcon, FileValidationIcon, Search01Icon, Shield01Icon } from "@hugeicons/core-free-icons";
+import { formatYardDate, formatYardTime } from "@/lib/yard-time";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type SafetyDashboard } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
@@ -30,17 +31,18 @@ export function SafetyDashboardPage() {
   const router = useRouter();
   const [data, setData] = React.useState<SafetyDashboard | null>(null);
   const [logOpen, setLogOpen] = React.useState(false);
-  const [formula, setFormula] = React.useState<"trir" | "dart" | null>(null);
+  const [formula, setFormula] = React.useState(false);
 
   React.useEffect(() => {
     safetyRecordsApi.dashboard().then((res) => setData(res.data)).catch((error) => toastApiError(error));
   }, []);
 
-  const [syncedAt] = React.useState(() => new Date());
+  // The API works the figures out per request, so they are as of when this page loaded.
+  const [loadedAt] = React.useState(() => new Date().toISOString());
   useSetHeaderActions(
     <>
       <span className="order-0 hidden whitespace-nowrap font-sans text-[13px] uppercase leading-5 text-[#E4E4E7] md:inline">
-        Last synced {syncedAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
+        Figures as of {formatYardTime(loadedAt)} CT
       </span>
       <div className="order-2 flex gap-2">
         <DashboardToolbarButton onClick={() => setLogOpen(true)}>Log incident</DashboardToolbarButton>
@@ -49,7 +51,7 @@ export function SafetyDashboardPage() {
         </DashboardToolbarButton>
       </div>
     </>,
-    [router, syncedAt],
+    [router, loadedAt],
   );
 
   if (!data) {
@@ -60,62 +62,41 @@ export function SafetyDashboardPage() {
     );
   }
 
-  const { record, incidents, leading, documents } = data;
-  const maxOpen = Math.max(1, ...data.behaviours.map((b) => b.open));
+  const { record, incidents, leading, documents, behaviours } = data;
+  const maxCount = Math.max(1, ...behaviours.items.map((b) => b.count));
+  const rate = (value: number | null) => (value == null ? "—" : value.toFixed(1));
+  const rateMeta = (cases: number, label: string) =>
+    !record.hours
+      ? "Hours not available · no time entries in the last 12 months"
+      : record.unclassified && !record.recordables
+        ? `${record.unclassified} incidents not yet classified · 12 mo`
+        : `${cases} ${label} · ${record.hours} · 12 mo${record.unclassified ? ` · ${record.unclassified} not classified` : ""}`;
   const openCount = data.actions.filter((a) => !a.status.includes("PENDING")).length;
   const overdueCount = data.actions.filter((a) => a.status.includes("OVERDUE")).length;
   const pendingCount = data.actions.filter((a) => a.status.includes("PENDING")).length;
   const bbsParts = leading.bbs.split("/").map((n) => parseInt(n, 10));
   const bbsMissing = bbsParts.length === 2 && !bbsParts.some(Number.isNaN) ? Math.max(0, bbsParts[1]! - bbsParts[0]!) : null;
-  const first = data.behaviours.find((b) => b.open > 0);
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
-      {/* blocked at the gate */}
-      {data.blocked.length > 0 ? (
-        <section>
-          <SectionHead title="Blocked at the gate · right now" href="/safety/permits" action="Review" />
-          <div className="overflow-hidden rounded-lg border-[0.5px] border-[#7F1D1D] bg-[#450A0A]">
-            <div className="border-b-[0.5px] border-[#7F1D1D] p-4">
-              <p className="font-sans text-[20px] uppercase leading-7 text-[#E4E4E7]">
-                {data.blocked.length} technicians{" "}
-                <span className="text-[13px]">blocked at the gate right now · cannot clock in</span>
-              </p>
-              <p className="font-sans text-[12px] uppercase leading-4 text-[#E4E4E7]">JSA or permit incomplete</p>
-            </div>
-            <div className="divide-y-[0.5px] divide-transparent px-4 py-2">
-              {data.blocked.map((p) => (
-                <div key={p.name + p.truck} className="flex items-center justify-between py-1.5 font-sans text-[13px] uppercase leading-5 text-[#E4E4E7]">
-                  <span>
-                    {p.name} · {p.truck}
-                  </span>
-                  <span>{p.reason}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-      ) : null}
-
       {/* recordable safety record */}
       <section>
         <SectionHead title="Recordable safety record" href="/safety/incidents" action="View incidents" />
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard icon={Calendar03Icon} title="Days since last recordable" value={record.daysSince ?? "—"} tone={AMBER} meta={`Since ${record.since}`} />
-          <div onMouseEnter={() => setFormula("trir")} onMouseLeave={() => setFormula(null)}>
-            <StatCard icon={Shield01Icon} title="TRIR" value={record.trir} meta={`${record.recordables} recordables · ${record.hours} · 12 mo`} />
-          </div>
-          <StatCard icon={Alert02Icon} title="Recordables YTD" value={record.recordables} meta={`Of ${incidents.logged} incidents logged`} />
-          <div onMouseEnter={() => setFormula("dart")} onMouseLeave={() => setFormula(null)}>
-            <StatCard icon={Search01Icon} title="DART" value={record.dart} meta={`${record.dartCases} DART cases · ${record.hours} · 12 mo`} />
-          </div>
+          <StatCard icon={Calendar03Icon} title="Days since last recordable" value={record.daysSince ?? "—"} tone={AMBER} meta={record.daysSince == null ? "No incident marked recordable" : `Since ${record.since}`} />
+          <StatCard icon={Shield01Icon} title="TRIR" value={rate(record.trir)} meta={rateMeta(record.recordables, "recordables")} />
+          <StatCard icon={Alert02Icon} title="Recordables YTD" value={record.ytd} meta={`Of ${incidents.logged} incidents logged this year`} />
+          <StatCard icon={Search01Icon} title="DART" value={rate(record.dart)} meta={rateMeta(record.dartCases, "DART cases")} />
         </div>
+        <button type="button" aria-expanded={formula} onClick={() => setFormula((value) => !value)} className="mt-2 text-left font-sans text-[12px] uppercase leading-4 text-[#71717B] underline-offset-2 hover:underline">
+          {formula ? "Hide" : "Show"} how TRIR and DART are worked out
+        </button>
         {formula ? (
-          <p className="mt-2 font-sans text-[12px] uppercase leading-4 text-[#71717B]">
-            {formula === "trir"
-              ? `TRIR = (recordables × 200,000) ÷ hours worked · ${record.recordables} recordables · rolling 12 months · ${record.hours} from timesheets`
-              : `DART = (days-away, restricted or transfer cases × 200,000) ÷ hours worked · ${record.dartCases} DART cases · rolling 12 months · ${record.hours} from timesheets`}
-          </p>
+          <div className="mt-1 space-y-1 font-sans text-[12px] uppercase leading-4 text-[#71717B]">
+            <p>TRIR = (recordable cases × 200,000) ÷ hours worked · {record.recordables} recordables in the rolling 12 months</p>
+            <p>DART = (days-away + restricted / transfer cases × 200,000) ÷ hours worked · {record.dartCases} DART cases in the rolling 12 months</p>
+            <p>Hours worked · rolling 12 months · {record.hours ? `${record.hours} from time entries` : "not available (no time entries)"}</p>
+          </div>
         ) : null}
       </section>
 
@@ -126,8 +107,8 @@ export function SafetyDashboardPage() {
           <p className="font-sans text-[20px] leading-7 text-[#E4E4E7]">
             {incidents.logged} <span className="text-[13px] uppercase text-[#71717B]">Incidents logged</span>
           </p>
-          <SegBar height={6} parts={[{ value: incidents.investigating, color: AMBER }, { value: incidents.recordable, color: RED }, { value: incidents.closed, color: GREEN }]} />
-          <Legend items={[{ color: AMBER, label: `${incidents.investigating} investigating` }, { color: RED, label: `${incidents.recordable} recordable` }, { color: GREEN, label: `${incidents.closed} closed` }]} />
+          <SegBar height={6} parts={[{ value: incidents.open, color: AMBER }, { value: incidents.closed, color: GREEN }, { value: incidents.noStatus, color: GREY }]} />
+          <Legend items={[{ color: AMBER, label: `${incidents.open} open` }, { color: GREEN, label: `${incidents.closed} closed` }, { color: GREY, label: `${incidents.noStatus} no status on the source form` }, { color: RED, label: `${incidents.recordable} marked recordable` }]} />
         </DashboardPanel>
       </section>
 
@@ -144,29 +125,26 @@ export function SafetyDashboardPage() {
 
       {/* BBS pattern */}
       <section>
-        <SectionHead title="BBS behaviour pattern · 30 days" href="/safety/bbs" action="View observations" />
+        <SectionHead title="BBS at-risk items · last 30 days" href="/safety/bbs" action="View observations" />
         <DashboardPanel>
-          <div className="space-y-2 p-4">
-            {data.behaviours.map((b) => {
-              const color = b.open >= maxOpen && b.open > 0 ? RED : b.open > 0 ? AMBER : GREY;
-              return (
+          {behaviours.items.length ? (
+            <div className="space-y-2 p-4">
+              {behaviours.items.map((b) => (
                 <div key={b.name} className="flex items-center gap-4">
-                  <span className="w-[120px] shrink-0 font-sans text-[12px] uppercase leading-4 text-[#71717B]">{b.name}</span>
+                  <span className="w-[140px] shrink-0 font-sans text-[12px] uppercase leading-4 text-[#71717B]">{b.name}</span>
                   <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#27272A]">
-                    <div className="h-full rounded-full" style={{ width: `${b.open > 0 ? Math.max(20, (b.open / maxOpen) * 100) : 40}%`, background: color }} />
+                    <div className="h-full rounded-full" style={{ width: `${Math.max(8, (b.count / maxCount) * 100)}%`, background: b.count >= maxCount ? RED : AMBER }} />
                   </div>
-                  <span className="w-16 text-right font-sans text-[12px] uppercase leading-4" style={{ color: b.open > 0 ? AMBER : "#71717B" }}>
-                    {b.open > 0 ? `${b.open} open` : "Closed"}
-                  </span>
+                  <span className="w-20 text-right font-sans text-[12px] uppercase leading-4 text-[#E4E4E7]">{b.count} {b.count === 1 ? "card" : "cards"}</span>
                 </div>
-              );
-            })}
-          </div>
-          {first ? (
-            <div className="flex items-center justify-between border-t-[0.5px] border-[#27272A] px-4 py-3 font-sans text-[12px] uppercase leading-4">
-              <span className="text-[#71717B]">{first.name} recurring · {first.state}</span>
+              ))}
             </div>
-          ) : null}
+          ) : (
+            <p className="p-4 font-sans text-[12px] uppercase leading-4 text-[#71717B]">No at-risk BBS cards in the last 30 days</p>
+          )}
+          <div className="border-t-[0.5px] border-[#27272A] px-4 py-3 font-sans text-[12px] uppercase leading-4 text-[#71717B]">
+            {behaviours.cards} at-risk {behaviours.cards === 1 ? "card" : "cards"} · {formatYardDate(behaviours.from)} – {formatYardDate(behaviours.to)}
+          </div>
         </DashboardPanel>
       </section>
 
@@ -211,32 +189,6 @@ export function SafetyDashboardPage() {
           <StatCard icon={Clock01Icon} title="Expiring" value={documents.expiring} tone={AMBER} meta="Calibration and permits" href="/safety/compliance-documents" />
           <StatCard icon={FileUnknownIcon} title="WO mismatch" value={documents.mismatch} meta="Wrong work order reference" href="/safety/compliance-documents" />
         </div>
-      </section>
-
-      {/* monthly reports due */}
-      <section>
-        <SectionHead title="Monthly reports due" href="/reports" action="View reports" />
-        <DashboardPanel className="overflow-x-auto">
-          <table className="w-full min-w-[560px] border-collapse text-left font-sans text-[12px] uppercase">
-            <thead>
-              <tr className="border-b-[0.5px] border-[#27272A] text-[#E4E4E7]">
-                {["Report", "Delivered to", "Due", "Status"].map((h) => (
-                  <th key={h} className="px-4 py-3 font-normal">{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {data.reports.map((r) => (
-                <tr key={r.name} className="border-b-[0.5px] border-[#27272A] last:border-0">
-                  <td className="px-4 py-2.5 text-[#E4E4E7]">{r.name}</td>
-                  <td className="px-4 py-2.5 text-[#E4E4E7]">{r.to}</td>
-                  <td className="px-4 py-2.5 text-[#E4E4E7]">{r.due}</td>
-                  <td className="px-4 py-2.5"><Pill tone={statusTone(r.status)}>{r.status}</Pill></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </DashboardPanel>
       </section>
 
       <LogIncidentDialog open={logOpen} onClose={() => setLogOpen(false)} />

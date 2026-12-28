@@ -6,7 +6,6 @@ import {
   DashboardBadge,
   DashboardDataTable,
   DashboardDrawer,
-  DashboardExportMenu,
   DashboardRowActionMenu,
   DashboardSearchInput,
   DashboardSelectField,
@@ -17,35 +16,60 @@ import {
   DashboardToolbarButton,
   type DashboardBadgeVariant,
   type DashboardDataTableColumn,
+  type DashboardSortDirection,
 } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
+import { useSession } from "@/features/app-shell/session-context";
 import { safetyRecordsApi, type ActionSummary, type CorrectiveAction } from "@/lib/safety-records-api";
+import { settingsApi } from "@/lib/settings-api";
 import { toastApiError } from "@/lib/toast";
 import { SafetyFormModal, type SafetyFormField } from "@/features/safety/safety-form-modal";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
+import { formatYardDate } from "@/lib/yard-time";
 
 const SORTS = [
   { id: "overdue", label: "Overdue first, then due date" },
   { id: "due", label: "Due date" },
-  { id: "assigned", label: "Assigned date" },
+  { id: "assigned", label: "Source date" },
   { id: "owner", label: "Owner" },
   { id: "source", label: "Source" },
 ];
 
 const SOURCES = ["INCIDENT", "BBS", "INSPECTION", "AUDIT", "CUSTOMER", "INTERNAL"];
 
-const ACTION_FIELDS: SafetyFormField[] = [
-  { name: "description", label: "Description", type: "textarea", required: true },
-  { name: "owner", label: "Owner" },
-  { name: "due", label: "Due date", type: "date" },
-  { name: "source", label: "Source", type: "select", initial: "INTERNAL", options: SOURCES.map((value) => ({ value, label: value })) },
-  { name: "sourceRef", label: "Source record (e.g. incident or BBS number)" },
+// List state kept in the URL (module constant, as useUrlParams needs).
+const DEFAULTS = { view: "", sort: "overdue", dir: "asc", source: "", status: "", owner: "", due: "", verify: "" };
+type Filters = Pick<typeof DEFAULTS, "source" | "status" | "owner" | "due" | "verify">;
+const NO_FILTERS: Filters = { source: "", status: "", owner: "", due: "", verify: "" };
+
+const VIEWS: Array<{ id: string; label: string; count: (s: ActionSummary) => number; empty: string }> = [
+  { id: "", label: "Open", count: (s) => s.open, empty: "No open corrective actions" },
+  { id: "recorded", label: "Recorded on form", count: (s) => s.recorded, empty: "No actions recorded on incident forms" },
+  { id: "closed", label: "Closed", count: (s) => s.closed, empty: "No verified (closed) corrective actions" },
+  { id: "all", label: "All", count: (s) => s.all, empty: "No corrective actions yet" },
 ];
 
+/** Active app users with their ids, for owner pickers (the API checks owners and verifiers by id). */
+export function useStaffUsers() {
+  const [users, setUsers] = React.useState<Array<{ id: string; name: string }>>([]);
+  React.useEffect(() => {
+    let cancelled = false;
+    settingsApi
+      .accessUsers({ status: "ACTIVE", sort: "NAME", pageSize: "100" })
+      .then((res) => { if (!cancelled) setUsers(res.data.items.map((user) => ({ id: user.id, name: user.name }))); })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
+  return users;
+}
+
 /** Detail page for the record an action came from, when that kind has one. */
-function sourceHref(row: CorrectiveAction) {
-  const ref = encodeURIComponent(row.sourceRef);
+export function sourceHref(row: Pick<CorrectiveAction, "source" | "sourceRef">) {
+  // Audit actions point at "<audit id> · <finding>".
+  const ref = encodeURIComponent(row.sourceRef.split(" · ")[0]);
+  if (!ref || ref === "%E2%80%94") return null;
   if (row.source === "INCIDENT") return `/safety/incidents/${ref}`;
+  if (row.source === "AUDIT") return `/safety/audits/${ref}`;
   if (row.source === "BBS") return `/safety/bbs/${ref}`;
   return null;
 }
@@ -60,64 +84,82 @@ function tone(value: string): DashboardBadgeVariant {
 
 export function CorrectiveActionsPage() {
   const router = useRouter();
-  const [items, setItems] = React.useState<CorrectiveAction[]>([]);
-  const [summary, setSummary] = React.useState<ActionSummary | null>(null);
+  const { user } = useSession();
+  // Creating actions is for admins and supervisors (the API refuses everyone else).
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
+  useRememberListUrl();
+  const staff = useStaffUsers();
   const [q, setQ] = useUrlSearch();
-  const [sort, setSort] = React.useState("overdue");
-  const [direction, setDirection] = React.useState<"asc" | "desc">("asc");
-  const [chip, setChip] = React.useState("");
-  const [view, setView] = React.useState("");
+  const query = useDebouncedValue(q);
+  const [state, setState] = useUrlParams(DEFAULTS);
   const [open, setOpen] = React.useState(false);
   const [newOpen, setNewOpen] = React.useState(false);
-  const [draft, setDraft] = React.useState({ source: "", status: "", owner: "", due: "", verify: "" });
-  const [applied, setApplied] = React.useState(draft);
-  const [owners, setOwners] = React.useState<string[]>([]);
+  const [draft, setDraft] = React.useState<Filters>(NO_FILTERS);
 
-  const load = React.useCallback(() => {
-    safetyRecordsApi.actions({ q, sort, chip, view, source: applied.source, status: applied.status, owner: applied.owner, due: applied.due, verify: applied.verify })
-      .then((res) => { setItems(res.data.items); setSummary(res.data.summary); setOwners(res.data.owners ?? []); })
-      .catch((error) => toastApiError(error));
-  }, [q, sort, chip, view, applied]);
-
-  React.useEffect(() => { load(); }, [load]);
+  const { view, sort, dir, source, status, owner, due, verify } = state;
+  const key = JSON.stringify({ q: query, sort, direction: dir, view, source, status, owner, due, verify });
+  const [data, setData] = React.useState<{ key: string; items: CorrectiveAction[]; summary: ActionSummary | null; owners: string[] } | null>(null);
+  React.useEffect(() => {
+    // Only the latest request's answer is shown, so a slow earlier search can't overwrite it.
+    let latest = true;
+    safetyRecordsApi.actions(JSON.parse(key))
+      .then((res) => { if (latest) setData({ key, items: res.data.items, summary: res.data.summary, owners: res.data.owners ?? [] }); })
+      .catch((error) => {
+        if (!latest) return;
+        toastApiError(error);
+        setData((prev) => ({ key, items: [], summary: prev?.summary ?? null, owners: prev?.owners ?? [] }));
+      });
+    return () => { latest = false; };
+  }, [key]);
+  const loading = data?.key !== key;
+  const items = data?.items ?? [];
+  const summary = data?.summary ?? null;
+  const owners = data?.owners ?? [];
+  const actionFields: SafetyFormField[] = [
+    { name: "description", label: "Description", type: "textarea", required: true },
+    { name: "ownerId", label: "Owner", type: "select", options: staff.map((person) => ({ value: person.id, label: person.name })) },
+    { name: "due", label: "Due date", type: "date" },
+    { name: "source", label: "Source", type: "select", initial: "INTERNAL", options: SOURCES.map((value) => ({ value, label: value })) },
+    { name: "sourceRef", label: "Source record (e.g. incident or BBS number)" },
+  ];
   useSetHeaderActions(
-    <div className="flex gap-2">
-      <DashboardExportMenu items={[{ id: "pdf", label: "Export as PDF", onSelect: () => window.print() }]} />
-      <DashboardToolbarButton variant="primary" onClick={() => setNewOpen(true)}>New corrective action</DashboardToolbarButton>
-      <SafetyFormModal
-        open={newOpen}
-        onClose={() => setNewOpen(false)}
-        title="New corrective action"
-        submitLabel="Create action"
-        fields={ACTION_FIELDS}
-        onSubmit={(v) => safetyRecordsApi.createAction({ description: v.description, owner: v.owner, due: v.due || undefined, source: v.source, sourceRef: v.sourceRef }).then((res) => router.push(`/safety/corrective-actions/${encodeURIComponent(res.data.id)}`))}
-      />
-    </div>,
-    [newOpen, router],
+    canManage ? (
+      <div className="flex gap-2">
+        <DashboardToolbarButton variant="primary" onClick={() => setNewOpen(true)}>New corrective action</DashboardToolbarButton>
+        <SafetyFormModal
+          open={newOpen}
+          onClose={() => setNewOpen(false)}
+          title="New corrective action"
+          submitLabel="Create action"
+          fields={actionFields}
+          onSubmit={(v) => safetyRecordsApi.createAction({ description: v.description, ownerId: v.ownerId || undefined, due: v.due || undefined, source: v.source, sourceRef: v.sourceRef }).then((res) => router.push(`/safety/corrective-actions/${encodeURIComponent(res.data.id)}`))}
+        />
+      </div>
+    ) : null,
+    [newOpen, router, canManage, staff],
   );
 
+  const href = (row: CorrectiveAction) => `/safety/corrective-actions/${encodeURIComponent(row.id)}`;
   const columns: DashboardDataTableColumn<CorrectiveAction>[] = [
     { id: "id", className: "min-w-[110px] max-w-[130px]", header: "CA #", cell: (row) => <span className="block whitespace-normal break-all">{row.id}</span> },
     { id: "source", className: "min-w-[80px] max-w-[100px]", header: "Source", cell: (row) => <span>{row.source}</span> },
     { id: "description", className: "min-w-[180px] max-w-[300px]", header: "Description", cell: (row) => <span className="line-clamp-2 whitespace-normal" title={row.description}>{row.description}</span> },
     { id: "owner", className: "min-w-[80px] max-w-[110px]", header: "Owner", cell: (row) => row.owner },
-    { id: "assigned", className: "min-w-[80px] max-w-[110px]", header: "Assigned", cell: (row) => row.assigned },
-    { id: "due", header: "Due", cell: (row) => row.due },
+    { id: "assigned", className: "min-w-[100px]", header: "Source date", cell: (row) => <span className="whitespace-nowrap">{formatYardDate(row.assignedOn)}</span> },
+    { id: "due", header: "Due", cell: (row) => <span className="whitespace-nowrap">{formatYardDate(row.dueOn)}</span> },
     { id: "overdue", header: "Days overdue", cell: (row) => row.overdueDays ? `${row.overdueDays}D` : "—" },
-    { id: "verification", header: "Verification", cell: (row) => row.verification === "PENDING" ? <DashboardBadge pill variant="warning">Awaiting</DashboardBadge> : row.verification },
+    { id: "verification", header: "Verification", cell: (row) => row.verification === "PENDING" ? <DashboardBadge pill variant="warning">Awaiting</DashboardBadge> : row.verification === "NOT RECORDED" ? "Not recorded" : row.verification },
     { id: "status", header: "Status", cell: (row) => <DashboardBadge pill variant={tone(row.status)}>{row.status}</DashboardBadge> },
     { id: "actions", header: "", cell: (row) => (
       <DashboardRowActionMenu items={[
-        { id: "open", label: "Open", onSelect: () => router.push(`/safety/corrective-actions/${row.id}`) },
-        { id: "reassign", label: "Reassign", onSelect: () => router.push(`/safety/corrective-actions/${row.id}?reassign=1`) },
-        { id: "extend", label: "Extend due date", onSelect: () => safetyRecordsApi.extendAction(row.id).then(() => load()).catch((error) => toastApiError(error)) },
-        { id: "complete", label: "Mark complete", onSelect: () => safetyRecordsApi.completeAction(row.id).then(() => load()).catch((error) => toastApiError(error)) },
-        { id: "verify", label: "Verify closure", onSelect: () => router.push(`/safety/corrective-actions/${row.id}?verify=1`) },
+        { id: "open", label: "Open", onSelect: () => router.push(href(row)) },
         ...(sourceHref(row) ? [{ id: "source", label: "View source record", onSelect: () => router.push(sourceHref(row)!) }] : []),
       ]} />
     ) },
   ];
 
+  const current = VIEWS.find((item) => item.id === view) ?? VIEWS[0];
+  const filtered = Boolean(q || source || status || owner || due || verify);
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <p className="font-sans text-[13px] uppercase text-[#71717B]">Open {summary?.open ?? 0} · due this week {summary?.week ?? 0} · overdue {summary?.overdue ?? 0} · pending closure {summary?.pending ?? 0}</p>
@@ -125,51 +167,50 @@ export function CorrectiveActionsPage() {
         <DashboardStatGrid>
           <DashboardStatRow columns={4}>
             <DashboardStatCell icon="lightning" title="Open" value={String(summary.open)} meta={`${summary.pending} pending closure`} />
-            <DashboardStatCell icon="time" title="Due this week" value={String(summary.week)} meta={summary.weekMeta} />
+            <DashboardStatCell icon="time" title="Due this week" value={String(summary.week)} meta={summary.weekMeta === "—" ? "—" : summary.weekMeta.split(" · ").map((day) => formatYardDate(day)).join(" · ")} />
             <DashboardStatCell icon="alert" title="Overdue" value={String(summary.overdue)} meta={summary.overdueMeta} valueClassName="text-[#D45B5B]" />
-            <DashboardStatCell icon="document" title="Closed" value={String(summary.closed)} meta={summary.closedMeta} />
+            <DashboardStatCell icon="document" title="Closed" value={String(summary.closed)} meta={`Verified · ${summary.recorded} recorded on incident forms, not verified`} />
           </DashboardStatRow>
         </DashboardStatGrid>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
-        <DashboardSearchInput value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search CA #, description, owner, source..." />
-        <DashboardToolbarButton onClick={() => setOpen(true)}>Filter</DashboardToolbarButton>
+        <DashboardSearchInput containerClassName="min-w-[220px]" value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search CA #, description, owner, source..." />
+        <DashboardToolbarButton onClick={() => { setDraft({ source, status, owner, due, verify }); setOpen(true); }}>Filter</DashboardToolbarButton>
         <div className="ml-auto flex gap-2">
-          <DashboardSortMenu options={SORTS} field={sort} direction={direction} onFieldChange={setSort} onDirectionChange={setDirection} showDirectionInTrigger={false} />
-          <DashboardExportMenu items={[{ id: "pdf", label: "Export as PDF", onSelect: () => window.print() }]} />
+          <DashboardSortMenu options={SORTS} field={sort} direction={dir as DashboardSortDirection} directionFormat="long" onFieldChange={(next) => setState({ sort: next })} onDirectionChange={(next) => setState({ dir: next })} showDirectionInTrigger={false} />
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
-        {[
-          ["", `Open · ${summary?.open ?? 0}`],
-          ["closed", `Closed · ${summary?.closed ?? 0}`],
-          ["all", `All · ${(summary?.open ?? 0) + (summary?.closed ?? 0)}`],
-        ].map(([id, label]) => (
-          <button key={id} type="button" onClick={() => { setChip(""); setView(id === "closed" ? "closed" : id === "all" ? "all" : ""); }} className={`rounded-full px-3 py-1 text-[12px] uppercase ${(id === "closed" ? view === "closed" : id === "all" ? view === "all" : view === "") ? "bg-white text-black" : "bg-[#18181B] text-[#E4E4E7]"}`}>{label}</button>
+        {VIEWS.map((item) => (
+          <button key={item.id || "open"} type="button" onClick={() => setState({ view: item.id })} className={`rounded-full px-3 py-1 text-[12px] uppercase ${view === item.id ? "bg-white text-black" : "bg-[#18181B] text-[#E4E4E7]"}`}>{item.label} · {summary ? item.count(summary) : 0}</button>
         ))}
       </div>
       {summary && summary.overdue > 0 && !view ? (
         <div className="flex items-center justify-between rounded-lg border-[0.5px] border-[#6B3030] bg-[#3A1C1C] px-4 py-3 text-xs uppercase text-[#F3C7C7]">
-          <span>{summary.overdue} corrective action is overdue — {summary.overdueMeta}</span>
-          <button type="button" onClick={() => router.push(`/safety/corrective-actions/${summary.overdueMeta}`)}>Open {summary.overdueMeta}</button>
+          <span>{summary.overdue} corrective action{summary.overdue === 1 ? " is" : "s are"} overdue — most overdue {summary.overdueMeta}</span>
+          <button type="button" onClick={() => router.push(`/safety/corrective-actions/${encodeURIComponent(summary.overdueMeta)}`)}>Open {summary.overdueMeta}</button>
         </div>
       ) : null}
       {items.length === 0 ? (
         <div className="rounded-lg border-[0.5px] border-[#18181B] px-6 py-16 text-center">
-          <p className="text-sm uppercase text-white">No open corrective actions</p>
-          <p className="mt-2 text-[12px] uppercase text-[#71717B]">New ones appear here from incidents, at-risk BBS cards, failed inspections, audits and customers</p>
-          <DashboardToolbarButton className="mt-4" onClick={() => setView("closed")}>View closed · {summary?.closed ?? 0}</DashboardToolbarButton>
+          <p className="text-sm uppercase text-white">{loading ? "Loading corrective actions…" : filtered ? "No corrective actions match this search or filter" : current.empty}</p>
+          {!loading && !filtered && !view ? (
+            <>
+              <p className="mt-2 text-[12px] uppercase text-[#71717B]">New ones appear here from incidents, at-risk BBS cards, failed inspections, audits and customers</p>
+              <DashboardToolbarButton className="mt-4" onClick={() => setState({ view: "all" })}>View all · {summary?.all ?? 0}</DashboardToolbarButton>
+            </>
+          ) : null}
         </div>
       ) : (
-        <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => router.push(`/safety/corrective-actions/${row.id}`)} rowHref={(row) => `/safety/corrective-actions/${row.id}`} />
+        <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => router.push(href(row))} rowHref={href} />
       )}
-      <p className="text-[12px] uppercase text-[#71717B]">Showing {items.length} open · {summary?.closed ?? 0} closed hidden by the open view</p>
-      <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setDraft({ source: "", status: "", owner: "", due: "", verify: "" })}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => { setApplied(draft); setOpen(false); }}>Apply</DashboardToolbarButton></div>}>
+      <p className="text-[12px] uppercase text-[#71717B]">Showing {items.length} of {summary ? current.count(summary) : 0} · {current.label}</p>
+      <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setDraft(NO_FILTERS)}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => { setState(draft); setOpen(false); }}>Apply</DashboardToolbarButton></div>}>
         <div className="space-y-3">
           <DashboardSelectField label="Source" value={draft.source} onChange={(event) => setDraft({ ...draft, source: event.target.value })} placeholder="ALL" hint="Incident · BBS · inspection · audit · customer · internal." options={SOURCES.map((value) => ({ value, label: value }))} />
-          <DashboardSelectField label="Status" value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value })} placeholder="ALL" hint="Open · overdue · pending closure · closed · recorded." options={["OPEN", "OVERDUE", "PENDING CLOSURE", "CLOSED", "RECORDED"].map((value) => ({ value, label: value }))} />
+          <DashboardSelectField label="Status" value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value })} placeholder="ALL" hint="Narrows the chosen view (open · recorded · closed · all)." options={["OPEN", "OVERDUE", "PENDING CLOSURE", "CLOSED", "RECORDED"].map((value) => ({ value, label: value }))} />
           <DashboardSelectField label="Owner" value={draft.owner} onChange={(event) => setDraft({ ...draft, owner: event.target.value })} placeholder="ALL" options={owners.map((value) => ({ value, label: value }))} />
-          <DashboardSelectField label="Due date" value={draft.due} onChange={(event) => setDraft({ ...draft, due: event.target.value })} placeholder="ALL" options={[{ value: "week", label: "THIS WEEK" }]} />
+          <DashboardSelectField label="Due date" value={draft.due} onChange={(event) => setDraft({ ...draft, due: event.target.value })} placeholder="ALL" hint="Due in the next 7 days, not yet overdue." options={[{ value: "week", label: "THIS WEEK" }]} />
           <DashboardSelectField label="Needs verification" value={draft.verify} onChange={(event) => setDraft({ ...draft, verify: event.target.value })} placeholder="ALL" hint="Completed but not verified by a second person." options={[{ value: "yes", label: "NEEDS VERIFICATION" }]} />
         </div>
       </DashboardDrawer>

@@ -311,7 +311,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   {
     path: "/safety/permits",
-    breadcrumb: "Safety & Compliance / JSA / PTW Review",
+    breadcrumb: "Safety & Compliance / JSA ∕ PTW Review", // "∕" (U+2215): the breadcrumb splits on every "/".
     pageTitle: "JSA / PTW Review",
   },
   {
@@ -665,11 +665,11 @@ function headerMetaForPath(pathname: string): HeaderMeta {
   const permit = pathname.match(/^\/safety\/permits\/([^/]+)$/);
   if (permit) {
     const code = decodeURIComponent(permit[1] ?? "").toUpperCase();
-    return { breadcrumb: `Safety & Compliance / JSA / PTW Review / ${code}`, pageTitle: null };
+    return { breadcrumb: `Safety & Compliance / JSA ∕ PTW Review / ${code}`, pageTitle: null };
   }
   const audit = pathname.match(/^\/safety\/audits\/([^/]+)$/);
   if (audit) {
-    const code = decodeURIComponent(audit[1] ?? "").replace(/-/g, " ").toUpperCase();
+    const code = decodeURIComponent(audit[1] ?? "").toUpperCase();
     return { breadcrumb: `Safety & Compliance / Audit Findings / ${code}`, pageTitle: null };
   }
   const talk = pathname.match(/^\/safety\/toolbox-talks\/([^/]+)$/);

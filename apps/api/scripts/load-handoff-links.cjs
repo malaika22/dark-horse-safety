@@ -561,6 +561,7 @@ async function fillPeopleGaps(prisma, root, counts) {
         status: result.status,
         score: result.score,
         submissionNumber: fileName || null,
+        certType: cert.cert_type ? String(cert.cert_type).trim() : null,
         notes: company || null,
       });
     }
@@ -1150,6 +1151,16 @@ async function main() {
     }
     await create(prisma, 'safetyFormSubmission', subs, 200);
     counts.jsaAndPermitSubmissions = subs.length;
+    // createMany skips rows an earlier load made: give those the location they were loaded without.
+    counts.submissionLocationsFilled = 0;
+    const located = subs.filter((s) => s.locationLabel);
+    for (let i = 0; i < located.length; i += 1000) {
+      const chunk = located.slice(i, i + 1000);
+      counts.submissionLocationsFilled += await prisma.$executeRaw`
+        UPDATE "SafetyFormSubmission" s SET "locationLabel" = v.loc, "updatedAt" = now()
+        FROM unnest(${chunk.map((r) => r.code)}::text[], ${chunk.map((r) => storable(r.locationLabel))}::text[]) AS v(code, loc)
+        WHERE s.code = v.code AND s."locationLabel" IS NULL`;
+    }
 
     // ---- 8. PTO / sick / holiday usage from the loaded time-off requests ----
     console.log('Time-off usage');

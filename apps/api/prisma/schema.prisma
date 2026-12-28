@@ -1711,6 +1711,8 @@ model TrainingRecord {
   certificateUrl  String?
   /// The client's submission number on imported records, e.g. "2026 10000145-FT".
   submissionNumber String?
+  /// The client's cert_type on imported records (training, safety_meeting, equipment_check, ...).
+  certType        String?
   reminderLead    String?
   notes           String?
   createdAt       DateTime             @default(now())
@@ -2208,6 +2210,8 @@ model SafetyForm {
   definition  Json
   createdAt   DateTime               @default(now())
   updatedAt   DateTime               @updatedAt
+  /// Who last saved the definition (the signed-in user, never the request body)
+  updatedByName String?
   submissions SafetyFormSubmission[]
 
   @@index([status])
@@ -3389,6 +3393,12 @@ model CompliancePacket {
   recipientEmail String?
   generatedAt    DateTime?
   sentAt         DateTime?
+  /// Who generated / marked it sent (the signed-in user), and the record counts the generate found.
+  generatedById  String?
+  generatedBy    String?
+  sentById       String?
+  sentBy         String?
+  contents       Json?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 

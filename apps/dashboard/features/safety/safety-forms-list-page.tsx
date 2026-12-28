@@ -40,7 +40,7 @@ const columns: DashboardDataTableColumn<SafetyFormListItem>[] = [
     header: "Version",
     cell: (row) => (
       <span className="font-sans text-[13px] uppercase text-[#71717B]">
-        {row.version}
+        {row.version ?? "Not recorded"}
       </span>
     ),
   },
@@ -50,6 +50,7 @@ const columns: DashboardDataTableColumn<SafetyFormListItem>[] = [
     cell: (row) => (
       <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
         {row.status}
+        {row.clientHistory ? " · Read-only" : ""}
       </span>
     ),
   },
@@ -58,7 +59,7 @@ const columns: DashboardDataTableColumn<SafetyFormListItem>[] = [
     header: "Submissions",
     cell: (row) => (
       <span className="font-sans text-[13px] uppercase text-[#71717B]">
-        {row.submissionCount}
+        {row.submissionCount.toLocaleString("en-US")}
       </span>
     ),
   },
@@ -71,7 +72,7 @@ const columns: DashboardDataTableColumn<SafetyFormListItem>[] = [
           href={`/safety/forms/${row.id}`}
           className="rounded-md border-[0.5px] border-[#27272A] px-2.5 py-1 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#18181B]"
         >
-          Edit
+          {row.clientHistory ? "Submissions" : "Edit"}
         </Link>
         <Link
           href={`/safety/forms/${row.id}/preview`}

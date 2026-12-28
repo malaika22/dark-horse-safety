@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ApiError } from "@dark-horse-safety/api-client";
 import { DashboardPanel, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { operationsApi, type OpsCockpit, type OpsCycleOption } from "@/lib/operations-api";
 import { toastApiError } from "@/lib/toast";
@@ -144,6 +145,7 @@ export function OpsCockpitPage() {
   const [cycles, setCycles] = React.useState<OpsCycleOption[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [reload, setReload] = React.useState(0);
+  const [cycleMissing, setCycleMissing] = React.useState(false);
 
   const [syncedAt, setSyncedAt] = React.useState<Date | null>(null);
   // Figma header: "Last synced …" · bell (order-1, from the shell) · Export to NetSuite · Review blockers
@@ -181,6 +183,7 @@ export function OpsCockpitPage() {
   React.useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setCycleMissing(false);
     operationsApi
       .dashboardCockpit(url.cycleId || undefined)
       .then((res) => {
@@ -190,7 +193,9 @@ export function OpsCockpitPage() {
       })
       .catch((e) => {
         if (!cancelled) {
-          toastApiError(e);
+          const missing = !!url.cycleId && e instanceof ApiError && e.status === 404;
+          setCycleMissing(missing);
+          if (!missing) toastApiError(e);
           setD(null);
         }
       })
@@ -205,6 +210,14 @@ export function OpsCockpitPage() {
       <PageLoader label="Loading operations dashboard" />
     );
   }
+  if (!d && cycleMissing) {
+    return (
+      <div className="bg-[#09090B] p-5">
+        <p className="mb-3 font-sans text-[13px] uppercase text-[#71717B]">Pay cycle not found.</p>
+        <DashboardToolbarButton onClick={() => setUrl({ cycleId: "" })}>Current cycle</DashboardToolbarButton>
+      </div>
+    );
+  }
   if (!d) {
     return (
       <div className="bg-[#09090B] p-5">
@@ -214,6 +227,8 @@ export function OpsCockpitPage() {
     );
   }
 
+  // These cards always show today, whichever cycle is picked.
+  const now = url.cycleId ? " · now" : "";
   const start = dayLabel(d.cycle.startDate);
   const end = dayLabel(d.cycle.endDate, true);
   const cyclePicker = (
@@ -239,7 +254,7 @@ export function OpsCockpitPage() {
   );
 
   return (
-    <div className="grid gap-5 overflow-x-hidden bg-[#09090B] p-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 overflow-x-hidden bg-[#09090B] p-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
       {/* ---------------- left column ---------------- */}
       <div className="space-y-5">
         <section>
@@ -319,7 +334,7 @@ export function OpsCockpitPage() {
         </section>
 
         <section>
-          <SectionHead title={`Live crew · ${d.liveCrew.total} technicians`} href="/hr/time-entries" action="View crew" />
+          <SectionHead title={`Live crew${now} · ${d.liveCrew.total} technicians`} href="/hr/time-entries" action="View crew" />
           <DashboardPanel>
             <div className="grid grid-cols-3 gap-2 p-4 sm:grid-cols-5">
               <CrewStat n={d.liveCrew.clockedIn} label="Clocked in" icon={CheckmarkCircle02Icon} color={GREEN} />
@@ -336,7 +351,7 @@ export function OpsCockpitPage() {
         </section>
 
         <section>
-          <SectionHead title="Tech request queues" href="/operations/additional-form-requests" action="View all requests" />
+          <SectionHead title={`Tech request queues${now}`} href="/operations/additional-form-requests" action="View all requests" />
           <DashboardPanel className="divide-y-[0.5px] divide-[#27272A]">
             {[
               { t: "Additional form requests", s: `${d.techRequests.additionalForms} pending`, n: d.techRequests.additionalForms, href: "/operations/additional-form-requests", c: RED, i: FileAddIcon },
@@ -377,7 +392,7 @@ export function OpsCockpitPage() {
         </section>
 
         <section>
-          <SectionHead title="Dispatch" href="/operations/dispatch" action="Open calendar" />
+          <SectionHead title={`Dispatch${now}`} href="/operations/dispatch" action="Open calendar" />
           <DashboardPanel className="divide-y-[0.5px] divide-[#27272A] px-4 py-1">
             <Row icon={Calendar03Icon} label="To dispatch" value={d.dispatch.toDispatch} />
             <Row icon={SentIcon} label="Posted · awaiting response" value={d.dispatch.posted} tone={AMBER} />
@@ -402,7 +417,7 @@ export function OpsCockpitPage() {
         </section>
 
         <section>
-          <SectionHead title="Mobile sync" href="/settings/mobile-sync" action="Sync details" />
+          <SectionHead title={`Mobile sync${now}`} href="/settings/mobile-sync" action="Sync details" />
           <DashboardPanel>
             <div className="grid grid-cols-4 gap-2 p-4">
               <CrewStat n={d.mobileSync.upToDate} label="Up to date" icon={CheckmarkCircle02Icon} color={GREEN} />

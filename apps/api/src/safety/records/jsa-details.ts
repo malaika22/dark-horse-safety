@@ -27,6 +27,18 @@ const ANSWER = /^(YES|NO|N\/?A|NONE|COMPLETED)$/i;
 const str = (value: unknown) => (typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '');
 const list = (value: string) => value.split(/\r?\n/).map((item) => item.trim()).filter(Boolean).join(' · ');
 const valueId = (url: string) => url.match(/gocanvas\.com\/values\/(\d+)/i)?.[1] ?? null;
+const photoId = (url: string) => url.match(/\/(\d+)\.\w+$/)?.[1] ?? '';
+
+/** The GoCanvas value ids (pictures and signatures) anywhere in a form's answers, its crew and reading lists included. */
+export function formMediaIds(value: unknown, ids = new Set<string>()) {
+  if (typeof value === 'string') {
+    const id = valueId(value);
+    if (id) ids.add(id);
+  } else if (value && typeof value === 'object') {
+    for (const item of Object.values(value)) formMediaIds(item, ids);
+  }
+  return ids;
+}
 
 function shortName(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -132,38 +144,80 @@ export function jsaDetail(rows: JsaRow[], site: Site | null) {
   return { fields, sections, signoffs, hazards: steps.length + other.length, mediaIds };
 }
 
-/** Lays the client's JSA detail rows (supp_jsa_details) over a JSA review record, read per JSA when it is opened. */
+/**
+ * Lays the client's JSA detail rows (supp_jsa_details) over a JSA review record, and a permit's signatures and photos
+ * over a PTW record, read per record when it is opened.
+ */
 @Injectable()
 export class JsaDetailsService {
   private readonly log = new Logger(JsaDetailsService.name);
-  // shortcut: submission number → row ids, built once from one light query (≈6k JSAs, a few MB); the rows are then
-  // read by primary key. Add a (payload->>'submission_number') index instead if this dataset grows past ~100k rows.
-  private index: Promise<Map<string, string[]>> | null = null;
+  // shortcut: submission number → row ids, built once per kind from one light query (≈6k JSAs, 3k permits, a few MB);
+  // the rows are then read by primary key. Add a (payload->>'submission_number') index instead past ~100k rows.
+  private readonly indexes = new Map<'jsa' | 'ptw' | 'sheet', Promise<Map<string, string[]>>>();
 
   constructor(private readonly prisma: PrismaService) {}
 
-  private ids(submission: string) {
-    this.index ??= this.prisma.$queryRaw<Array<{ id: string; sub: string }>>`
-      SELECT id, payload->>'submission_number' AS sub FROM "HandoffRecord" WHERE dataset = 'supp_jsa_details'`
-      .then((rows) => {
-        const map = new Map<string, string[]>();
-        for (const row of rows) map.set(row.sub, [...(map.get(row.sub) ?? []), row.id]);
-        // Not loaded yet (the loader runs before the API, so this is rare): try again on the next request.
-        if (!map.size) this.index = null;
-        return map;
-      })
-      .catch((error: unknown) => {
-        this.index = null;
-        throw error;
-      });
-    return this.index.then((map) => map.get(submission) ?? []);
+  private ids(kind: 'jsa' | 'ptw' | 'sheet', submission: string) {
+    let index = this.indexes.get(kind);
+    if (!index) {
+      const query =
+        kind === 'jsa'
+          ? this.prisma.$queryRaw<Array<{ id: string; sub: string }>>`
+              SELECT id, payload->>'submission_number' AS sub FROM "HandoffRecord" WHERE dataset = 'supp_jsa_details'`
+          : kind === 'sheet'
+            ? this.prisma.$queryRaw<Array<{ id: string; sub: string }>>`
+              SELECT id, payload->>'submission_number' AS sub FROM "HandoffRecord" WHERE dataset = 'supp_permit_to_work_details'`
+            : this.prisma.$queryRaw<Array<{ id: string; sub: string }>>`
+              SELECT h.id, f->>'submission_number' AS sub FROM "HandoffRecord" h
+              CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(h.payload->'ptw_forms') = 'array' THEN h.payload->'ptw_forms' ELSE '[]'::jsonb END) f
+              WHERE h.dataset = 'work_order'`;
+      index = query
+        .then((rows) => {
+          const map = new Map<string, string[]>();
+          for (const row of rows) map.set(row.sub, [...(map.get(row.sub) ?? []), row.id]);
+          // Not loaded yet (the loader runs before the API, so this is rare): try again on the next request.
+          if (!map.size) this.indexes.delete(kind);
+          return map;
+        })
+        .catch((error: unknown) => {
+          this.indexes.delete(kind);
+          throw error;
+        });
+      this.indexes.set(kind, index);
+    }
+    return index.then((map) => map.get(submission) ?? []);
+  }
+
+  /** The permit's own signatures and photos (crew, technician, company rep, equipment), matched by GoCanvas value id. */
+  private async ptwPhotos<T extends PermitRecord>(record: T): Promise<T> {
+    if (!record.wo || record.wo === '—') return record;
+    const [orders, sheets] = await Promise.all([this.ids('ptw', record.id), this.ids('sheet', record.id)]);
+    if (!orders.length && !sheets.length) return record;
+    const [forms, rows] = await Promise.all([
+      orders.length
+        ? this.prisma.$queryRaw<Array<{ form: unknown }>>`
+            SELECT f AS form FROM "HandoffRecord" h, jsonb_array_elements(h.payload->'ptw_forms') f
+            WHERE h.id = ANY(${orders}) AND f->>'submission_number' = ${record.id}`
+        : [],
+      sheets.length ? this.prisma.handoffRecord.findMany({ where: { id: { in: sheets } }, select: { payload: true } }) : [],
+    ]);
+    const ids = formMediaIds([forms, rows]);
+    if (!ids.size) return record;
+    const photos = (await linkedWorkOrderPhotos(this.prisma, record.wo)).filter((photo) => ids.has(photoId(photo.url)));
+    return merge(record, { fields: [], sections: [], signoffs: [], hazards: 0 }, photos);
   }
 
   /** A copy of the record with the form's details; the in-memory record is left as it is. */
   async enrich<T extends PermitRecord>(record: T): Promise<T> {
+    if (record.type === 'PTW') {
+      return this.ptwPhotos(record).catch((error: unknown) => {
+        this.log.warn(`PTW photos for ${record.id} not read: ${(error as Error).message}`);
+        return record;
+      });
+    }
     if (record.type !== 'JSA') return record;
     try {
-      const ids = await this.ids(record.id);
+      const ids = await this.ids('jsa', record.id);
       if (!ids.length) return record;
       const [rows, order] = await Promise.all([
         this.prisma.handoffRecord.findMany({ where: { id: { in: ids } }, select: { payload: true } }),
@@ -183,7 +237,7 @@ export class JsaDetailsService {
       ]);
       const detail = jsaDetail(rows.map((row) => row.payload as JsaRow), order?.location ?? null);
       const photos = detail.mediaIds.size && record.wo && record.wo !== '—'
-        ? (await linkedWorkOrderPhotos(this.prisma, record.wo)).filter((photo) => detail.mediaIds.has(photo.url.match(/\/(\d+)\.\w+$/)?.[1] ?? ''))
+        ? (await linkedWorkOrderPhotos(this.prisma, record.wo)).filter((photo) => detail.mediaIds.has(photoId(photo.url)))
         : [];
       return merge(record, detail, photos);
     } catch (error) {

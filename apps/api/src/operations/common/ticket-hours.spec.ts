@@ -1,4 +1,12 @@
-import { inTimeWindow, jobSpan, pickTicketPo, reconcileTicket, ticketDelta, workedHoursOf } from './ticket-hours';
+import {
+  inTimeWindow,
+  jobSpan,
+  pickTicketPo,
+  reconcileTicket,
+  ticketDelta,
+  timeDataWindow,
+  workedHoursOf,
+} from './ticket-hours';
 import { requestDays } from '../../hr/time-off/time-off.service';
 import { fmtShortDate } from '../../fleet/common/fleet.util';
 
@@ -42,6 +50,31 @@ describe('inTimeWindow', () => {
     expect(inTimeWindow(w, '2024-03-24')).toBe(false);
     expect(inTimeWindow(null, '2026-03-24')).toBe(false);
     expect(inTimeWindow(w, null)).toBe(false);
+  });
+});
+
+describe('timeDataWindow', () => {
+  it("spans only the client's imported entries", async () => {
+    const aggregate = jest.fn().mockResolvedValue({
+      _min: { workDate: new Date('2025-11-30T00:00:00Z') },
+      _max: { workDate: new Date('2026-09-19T00:00:00Z') },
+    });
+    const w = await timeDataWindow({ timeEntry: { aggregate } } as never);
+    expect(aggregate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { archivedAt: null, source: 'IMPORTED' },
+      }),
+    );
+    expect(w).toEqual({ from: '2025-11-30', to: '2026-09-19' });
+  });
+  it('is null with no imported entries', async () => {
+    const aggregate = jest.fn().mockResolvedValue({
+      _min: { workDate: null },
+      _max: { workDate: null },
+    });
+    expect(
+      await timeDataWindow({ timeEntry: { aggregate } } as never),
+    ).toBeNull();
   });
 });
 

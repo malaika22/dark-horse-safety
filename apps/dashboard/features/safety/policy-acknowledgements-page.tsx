@@ -1,14 +1,14 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
-import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardExportMenu, DashboardPanel, DashboardSearchInput, DashboardSelectField, DashboardSortMenu, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, type DashboardDataTableColumn, type DashboardSortDirection } from "@dark-horse-safety/ui";
+import { ApiError } from "@dark-horse-safety/api-client";
+import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardSearchInput, DashboardSelectField, DashboardSortMenu, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, type DashboardDataTableColumn, type DashboardSortDirection } from "@dark-horse-safety/ui";
 import { useSetHeaderActions, useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type AckLog } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
-import { FlashIcon } from "@hugeicons/core-free-icons";
-import { Icon } from "@/features/dashboard/cockpit-ui";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { listBackHref, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 
 const SORTS = [
   { id: "outstanding", label: "Outstanding first" },
@@ -17,30 +17,51 @@ const SORTS = [
   { id: "acked", label: "Acknowledged" },
 ];
 
+const URL_DEFAULTS = { sort: "outstanding", direction: "asc", chip: "", status: "" };
+// No email, SMS or push service is connected, so the API refuses to "send" one.
+const NO_REMINDERS = "No reminder service is connected, so the app can't send reminders. Remind employees directly.";
+
 export function PolicyAcknowledgementsPage() {
   const params = useParams<{ id: string }>();
+  const id = params.id ? decodeURIComponent(params.id) : "";
+  const ready = useUrlReady();
   const [log, setLog] = React.useState<AckLog | null>(null);
+  const [notFound, setNotFound] = React.useState(false);
   const [q, setQ] = useUrlSearch();
-  const [sort, setSort] = React.useState("outstanding");
-  const [direction, setDirection] = React.useState<DashboardSortDirection>("asc");
-  const [chip, setChip] = React.useState("");
+  const [url, update] = useUrlParams(URL_DEFAULTS);
   const [open, setOpen] = React.useState(false);
   const [status, setStatus] = React.useState("");
-  const [sent, setSent] = React.useState<string[]>([]);
+  const latest = React.useRef(0);
 
-  const load = React.useCallback(() => {
-    if (!params.id) return;
-    safetyRecordsApi.acknowledgements(params.id, { q, sort, chip, status }).then((res) => setLog(res.data)).catch((error) => toastApiError(error));
-  }, [params.id, q, sort, chip, status]);
-  React.useEffect(() => { load(); }, [load]);
+  React.useEffect(() => {
+    if (!id || !ready) return;
+    const request = ++latest.current;
+    safetyRecordsApi
+      .acknowledgements(id, { q: q || undefined, sort: url.sort, direction: url.direction, chip: url.chip || undefined, status: url.status || undefined })
+      .then((res) => {
+        if (request === latest.current) setLog(res.data);
+      })
+      .catch((error) => {
+        if (request !== latest.current) return;
+        if (error instanceof ApiError && error.status === 404) setNotFound(true);
+        else toastApiError(error);
+      });
+  }, [id, ready, q, url.sort, url.direction, url.chip, url.status]);
   useSetHeaderBreadcrumb(log ? `Safety & Compliance / Safety Policies / ${log.policy}` : null);
   useSetHeaderActions(
-    <div className="flex gap-2">
-      <DashboardExportMenu />
-      <DashboardToolbarButton variant="primary" onClick={() => params.id && safetyRecordsApi.remind(params.id).then((res) => setSent(res.data.sent)).catch((error) => toastApiError(error))}>Send reminder to all outstanding · {log?.summary.outstanding ?? 0}</DashboardToolbarButton>
-    </div>,
-    [log, params.id],
+    log ? <DashboardToolbarButton variant="muted" disabled title={NO_REMINDERS}>Send reminder · not available</DashboardToolbarButton> : null,
+    [log],
   );
+
+  if (notFound) {
+    return (
+      <div className="space-y-3 overflow-x-hidden bg-[#09090B] p-5">
+        <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">Policy {id} doesn&apos;t exist.</p>
+        <Link href={listBackHref("/safety/policies")} className="text-[13px] uppercase text-[#C8C8C8] underline">Back to safety policies</Link>
+      </div>
+    );
+  }
+
   if (!log) {
     return (
       <div className="overflow-x-hidden bg-[#09090B] p-5">
@@ -55,11 +76,12 @@ export function PolicyAcknowledgementsPage() {
     { id: "acked", header: "Acknowledged", cell: (row) => row.acknowledged },
     { id: "days", header: "Outstanding days", cell: (row) => row.outstandingDays ? <DashboardBadge pill variant="error">{row.outstandingDays} days outstanding</DashboardBadge> : "—" },
   ];
+  const filtered = Boolean(q || url.chip || url.status);
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
-      <div>
-        <h1 className="font-sans text-[22px] uppercase leading-7 text-[#E4E4E7]">{log.policy}</h1>
-        <p className="text-xs uppercase text-[#71717B]">Published {log.published} · deadline {log.deadline}</p>
+      <div className="min-w-0">
+        <h1 className="break-words font-sans text-[22px] uppercase leading-7 text-[#E4E4E7]">{log.policy}</h1>
+        <p className="text-xs uppercase text-[#71717B]">Effective {log.published} · deadline {log.deadline}</p>
       </div>
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
@@ -70,36 +92,23 @@ export function PolicyAcknowledgementsPage() {
         </DashboardStatRow>
       </DashboardStatGrid>
       <div className="flex flex-wrap items-center gap-2">
-        <DashboardSearchInput value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search employee..." />
-        <DashboardToolbarButton onClick={() => setOpen(true)}>Filter</DashboardToolbarButton>
-        <div className="ml-auto"><DashboardSortMenu options={SORTS} field={sort} direction={direction} onFieldChange={setSort} onDirectionChange={setDirection} showDirectionInTrigger={false} /></div>
+        <DashboardSearchInput value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search employee..." className="min-w-0 flex-1 sm:min-w-[240px]" />
+        <DashboardToolbarButton onClick={() => { setStatus(url.status); setOpen(true); }}>Filter</DashboardToolbarButton>
+        <div className="ml-auto"><DashboardSortMenu options={SORTS} field={url.sort} direction={url.direction as DashboardSortDirection} onFieldChange={(sort) => update({ sort })} onDirectionChange={(direction) => update({ direction })} showDirectionInTrigger={false} /></div>
       </div>
       <div className="flex flex-wrap gap-2">
-        {[["", "All"], ["outstanding", `Outstanding · ${log.summary.unsigned}`], ["viewed", `Viewed, not signed · ${log.summary.viewedOnly}`], ["unopened", `Not viewed · ${log.summary.notViewed}`], ["acked", `Acknowledged · ${log.summary.acknowledged}`]].map(([id, label]) => (
-          <button key={label} type="button" onClick={() => setChip(id)} className={`rounded-full px-3 py-1 text-[12px] uppercase ${chip === id ? "bg-white text-black" : "bg-[#18181B] text-[#E4E4E7]"}`}>{label}</button>
+        {[["", "All"], ["outstanding", `Outstanding · ${log.summary.unsigned}`], ["viewed", `Viewed, not signed · ${log.summary.viewedOnly}`], ["unopened", `Not viewed · ${log.summary.notViewed}`], ["acked", `Acknowledged · ${log.summary.acknowledged}`]].map(([chip, label]) => (
+          <button key={label} type="button" onClick={() => update({ chip })} className={`rounded-full px-3 py-1 text-[12px] uppercase ${url.chip === chip ? "bg-white text-black" : "bg-[#18181B] text-[#E4E4E7]"}`}>{label}</button>
         ))}
       </div>
-      <DashboardDataTable columns={columns} rows={log.items} getRowId={(row) => row.name} />
-      <p className="text-[12px] uppercase text-[#71717B]">Each acknowledgement stores the employee, version, signed name, timestamp and GPS</p>
-      {sent.length ? <p className="text-xs uppercase text-[#3DDC97]">Reminder sent to {sent.join(", ")}</p> : null}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <DashboardPanel className="space-y-2 p-4">
-          <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Mobile flow · technician</h3>
-          <p className="text-sm text-[#E4E4E7]">1. Push notification — new version of H2S emergency response plan · sign by Jun 8</p>
-          <p className="text-sm text-[#E4E4E7]">2. Open the policy — must scroll to the end before the sign button unlocks</p>
-          <p className="text-sm text-[#E4E4E7]">3. Sign with name and timestamp — typed name, time stamped on the device</p>
-          <p className="text-sm text-[#E4E4E7]">4. Submit — GPS recorded at the moment of acknowledgement</p>
-        </DashboardPanel>
-        <DashboardPanel className="space-y-2 p-4">
-          <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Reminders</h3>
-          <p className="text-sm text-white">Deadline reminder · 2 employees <DashboardBadge pill variant="success">Sent</DashboardBadge></p>
-          <p className="text-sm text-white">Overdue reminder · T. Whitlock, K. Osei <DashboardBadge pill variant="success">Sent</DashboardBadge></p>
-          <p className="text-sm text-[#E6D7A2]">Both are also blocked at the gate today · JSA-6611 · JSA-6612 <DashboardBadge pill variant="error">Hard-gate</DashboardBadge></p>
-        </DashboardPanel>
-      </div>
-      <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setStatus("")}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => setOpen(false)}>Apply</DashboardToolbarButton></div>}>
+      <DashboardDataTable
+        columns={columns}
+        rows={log.items}
+        getRowId={(row) => row.name}
+        emptyMessage={filtered ? "No acknowledgements match this search or filter." : "No acknowledgements recorded. The app doesn't collect policy sign-offs yet."}
+      />
+      <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setStatus("")}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => { update({ status }); setOpen(false); }}>Apply</DashboardToolbarButton></div>}>
         <DashboardSelectField label="Status" value={status} onChange={(event) => setStatus(event.target.value)} placeholder="ALL" hint="Acknowledged · viewed, not signed · not viewed." options={["ACKNOWLEDGED", "VIEWED", "NOT VIEWED", "OUTSTANDING"].map((value) => ({ value, label: value }))} />
-
       </DashboardDrawer>
     </div>
   );

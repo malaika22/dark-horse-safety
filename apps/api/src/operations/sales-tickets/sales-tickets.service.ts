@@ -18,6 +18,7 @@ import {
   parsePage,
 } from '../../common/utils/pagination.util';
 import { yardYmd } from '../../common/utils/yard-time.util';
+import { poTotal, type PoLine } from '../common/po-total';
 import { maskLast4 } from '../../crm/work-orders/work-orders.service';
 import {
   EXCEPTION_STATUSES,
@@ -98,7 +99,7 @@ export function readOnlyReason(row: {
   netsuiteStatus: string | null;
 }) {
   if (row.netsuiteStatus === 'PRE_PLATFORM')
-    return 'Client history: this ticket was invoiced before the platform, so it is read-only.';
+    return "Client history: this ticket came from the client's records, so it is read-only.";
   if (row.status === SalesTicketStatus.APPROVED)
     return 'This ticket is already approved, so it is read-only.';
   if (row.status === SalesTicketStatus.CANCELLED)
@@ -124,6 +125,51 @@ const NETSUITE_NOT_CONNECTED =
 /** "$1,234.50" */
 const usd = (n: number) =>
   `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+type TicketPoRow = PoLine & {
+  code: string;
+  poNumber: string | null;
+  submissionNumber: string | null;
+  vendorName: string | null;
+  purchaseType: string | null;
+  billedBackToCustomer: string | null;
+};
+
+/**
+ * One card row per vendor PO (a PO is several item rows, same key as the Purchase Orders screen), with its total from
+ * poTotal so a form total repeated on every item row counts once.
+ */
+export function ticketVendorPos(rows: TicketPoRow[]) {
+  const byPo = new Map<string, TicketPoRow[]>();
+  for (const r of rows) {
+    const key = r.poNumber?.trim() || r.submissionNumber?.trim() || r.code;
+    byPo.set(key, [...(byPo.get(key) ?? []), r]);
+  }
+  return [...byPo.values()].map((lines) => {
+    const first = (pick: (r: TicketPoRow) => string | null) =>
+      lines
+        .map(pick)
+        .find((v) => v?.trim())
+        ?.trim() ?? null;
+    const priced = lines.some(
+      (l) => l.lineTotal != null || (l.quantity != null && l.unitPrice != null),
+    );
+    const billedBack = first((r) => r.billedBackToCustomer);
+    const poNumber = first((r) => r.poNumber);
+    return {
+      code: poNumber ? `PO ${poNumber}` : lines[0].code,
+      status: [
+        first((r) => r.vendorName),
+        first((r) => r.purchaseType),
+        priced ? usd(poTotal(lines)) : null,
+        billedBack ? `Billed back: ${billedBack}` : null,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      tone: 'neutral',
+    };
+  });
+}
 
 /** Codes of the sample tickets earlier builds saved on every boot; archived once at startup. */
 const DEMO_TICKET_CODES = [
@@ -517,8 +563,11 @@ export class SalesTicketsService implements OnModuleInit {
           id: true,
           code: true,
           poNumber: true,
+          submissionNumber: true,
           vendorName: true,
           purchaseType: true,
+          quantity: true,
+          unitPrice: true,
           lineTotal: true,
           billedBackToCustomer: true,
         },
@@ -609,22 +658,7 @@ export class SalesTicketsService implements OnModuleInit {
           value: `${line.qty.toLocaleString('en-US')} MI · ${usd(line.amount)}`,
           tone: 'neutral',
         })),
-      vendorPos: {
-        items: pos.map((po) => ({
-          code: po.poNumber ? `PO ${po.poNumber}` : po.code,
-          status: [
-            po.vendorName,
-            po.purchaseType,
-            po.lineTotal != null ? usd(Number(po.lineTotal)) : null,
-            po.billedBackToCustomer
-              ? `Billed back: ${po.billedBackToCustomer}`
-              : null,
-          ]
-            .filter(Boolean)
-            .join(' · '),
-          tone: 'neutral',
-        })),
-      },
+      vendorPos: { items: ticketVendorPos(pos) },
       locationCard: {
         location: str(p.location_name) ?? undefined,
         serviceDate: jobDate ?? undefined,
@@ -848,7 +882,7 @@ export class SalesTicketsService implements OnModuleInit {
       reconcilable,
       matchedPct: reconcilable ? Math.round((matched / reconcilable) * 100) : 0,
       needsReview: needsReview,
-      needsReviewMeta: `${under} UNDER · ${over} OVER · ${missing} MISSING DATA`,
+      needsReviewMeta: `${under} UNDER · ${over} OVER · ${missing} MISSING`,
     };
   }
 

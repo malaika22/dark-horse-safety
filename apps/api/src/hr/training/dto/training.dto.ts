@@ -4,6 +4,7 @@ import {
   IsArray,
   IsBoolean,
   IsEnum,
+  IsIn,
   IsOptional,
   IsString,
   MaxLength,
@@ -19,6 +20,16 @@ export class TrainingQueryDto extends ListQueryDto {
   @IsOptional()
   @IsEnum(TrainingTopicKind)
   kind?: TrainingTopicKind;
+
+  /** Safety / Certifications tabs: the record's result group (unset = every record). */
+  @IsOptional()
+  @IsIn(['certified', 'rostered', 'failed', 'not_current', 'expired'])
+  result?: string;
+
+  /** Employees (on payroll) or outside trainees (EXT-/TRN- training-file people). */
+  @IsOptional()
+  @IsIn(['employees', 'outside'])
+  people?: string;
 }
 
 export class CreateTrainingRecordDto {

@@ -1690,6 +1690,10 @@ export type HrTrainingRecord = {
   verification: string;
   status: string;
   kind: string;
+  /** The client's cert_type (training, safety_meeting, equipment_check, ...); null on app records. */
+  certType?: string | null;
+  /** An imported trainee's companies, from the training file. */
+  company?: string | null;
 };
 
 export type HrTrainingDashboard = {

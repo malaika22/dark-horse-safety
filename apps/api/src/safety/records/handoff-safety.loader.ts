@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import type { BbsRecord, IncidentRecord } from './safety-records.data';
-import type { AuditRecord } from './safety-ops.data';
 import type { PermitRecord } from './permits.data';
 
 type Photo = { url: string; kind?: string; columnName?: string; name?: string };
@@ -153,43 +152,6 @@ export function handoffObservations(): BbsRecord[] {
       photos: photoCards(row.photos),
       gps: row.latitude != null && row.longitude != null ? `${row.latitude}, ${row.longitude}` : '—',
       comment: String(row.comments || ''),
-    };
-  });
-}
-
-export function handoffAudits(): AuditRecord[] {
-  return (load()?.audits ?? []).map((row) => {
-    const findings = Array.isArray(row.findings) ? row.findings : [];
-    const open = findings.filter((item) => String((item as { answer?: string }).answer || '').toUpperCase() === 'NO').length;
-    const status = String(row.status || '').toUpperCase();
-    const closed = status.includes('NO ISSUE') || open === 0;
-    const photos = photoCards(row.photos);
-    return {
-      id: String(row.id),
-      name: String(row.sourceForm || row.id),
-      type: String(row.scope || 'internal').toUpperCase() === 'INTERNAL' ? 'INTERNAL' : 'CUSTOMER',
-      auditor: shortName(row.auditor),
-      date: monthLabel(row.date),
-      dateOn: String(row.date || ''),
-      scope: String(row.location || row.scope || ''),
-      findings: findings.length,
-      open: closed ? 0 : open || findings.length,
-      status: closed ? 'CLOSED' : 'OPEN',
-      overdue: false,
-      items: findings.map((item, index) => {
-        const finding = item as { question?: string; text?: string; answer?: string };
-        const answer = String(finding.answer || '').toUpperCase();
-        return {
-          id: `F-${index + 1}`,
-          text: String(finding.question || finding.text || 'FINDING'),
-          clause: '',
-          severity: answer === 'NO' ? 'MAJOR' : 'MINOR',
-          owner: shortName(row.auditor),
-          due: monthLabel(row.date),
-          status: answer === 'NO' ? 'OPEN' : 'CLOSED',
-        };
-      }),
-      photos: photos.map((photo) => ({ url: photo.url || '', name: photo.name, columnName: photo.meta })),
     };
   });
 }

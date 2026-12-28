@@ -15,28 +15,40 @@ import {
   DashboardStatGrid,
   DashboardStatRow,
   DashboardToolbarButton,
+  useConfirm,
   type DashboardBadgeVariant,
   type DashboardDataTableColumn,
   type DashboardSortDirection,
 } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
+import { useSession } from "@/features/app-shell/session-context";
 import { safetyRecordsApi, type PolicySummary, type SafetyPolicy } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
 import { SafetyFormModal, type SafetyFormField } from "@/features/safety/safety-form-modal";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 
 const SORTS = [
-  { id: "ack", label: "Ack rate (lowest first)" },
+  { id: "ack", label: "Ack rate" },
   { id: "name", label: "Name" },
   { id: "category", label: "Category" },
   { id: "revised", label: "Last revised" },
   { id: "effective", label: "Effective date" },
 ];
 
+// Filters, chip and sort live in the URL, so refresh, Back and shared links keep them.
+const URL_DEFAULTS = { sort: "ack", direction: "asc", chip: "", category: "", status: "", ack: "", owner: "" };
+const NO_FILTERS = { category: "", status: "", ack: "", owner: "" };
+
 function categoryTone(category: string): DashboardBadgeVariant {
   if (category === "H2S SAFETY" || category === "EMERGENCY RESPONSE") return "error";
   if (category === "CONFINED SPACE" || category === "VEHICLE SAFETY") return "operations";
   return "success";
+}
+
+/** "3 / 11": green only when everyone required has signed; "—" when no audience is tracked. */
+export function AckBadge({ policy, suffix = "" }: { policy: SafetyPolicy; suffix?: string }) {
+  if (!policy.required) return <DashboardBadge pill variant="operations">NO ACKNOWLEDGEMENTS TRACKED</DashboardBadge>;
+  return <DashboardBadge pill variant={policy.acknowledged < policy.required ? "warning" : "success"}>{policy.acknowledged} / {policy.required}{suffix}</DashboardBadge>;
 }
 
 const POLICY_FIELDS: SafetyFormField[] = [
@@ -47,40 +59,62 @@ const POLICY_FIELDS: SafetyFormField[] = [
 
 export function SafetyPoliciesPage() {
   const router = useRouter();
+  useRememberListUrl();
+  const ready = useUrlReady();
+  const { user } = useSession();
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
+  const [confirm, confirmDialog] = useConfirm();
   const [query, setQuery] = useUrlSearch();
-  const [sort, setSort] = React.useState("ack");
-  const [direction, setDirection] = React.useState<DashboardSortDirection>("asc");
-  const [chip, setChip] = React.useState("");
+  const [url, update] = useUrlParams(URL_DEFAULTS);
   const [rows, setRows] = React.useState<SafetyPolicy[]>([]);
+  const [loaded, setLoaded] = React.useState(false);
   const [summary, setSummary] = React.useState<PolicySummary>({ active: 0, pending: 0, updated: 0, activeMeta: "", pendingMeta: "", updatedMeta: "", draft: 0 });
   const [filters, setFilters] = React.useState({ categories: [] as string[], statuses: [] as string[], owners: [] as string[] });
   const [open, setOpen] = React.useState(false);
-  const [draft, setDraft] = React.useState({ category: "", status: "", ack: "", owner: "" });
-  const [applied, setApplied] = React.useState(draft);
+  const [draft, setDraft] = React.useState(NO_FILTERS);
+  const latest = React.useRef(0);
+
+  const paramsKey = JSON.stringify({
+    q: query || undefined,
+    sort: url.sort,
+    direction: url.direction,
+    chip: url.chip || undefined,
+    category: url.category || undefined,
+    status: url.status || undefined,
+    ack: url.ack || undefined,
+    owner: url.owner || undefined,
+  });
 
   const load = React.useCallback(() => {
-    safetyRecordsApi.policies({
-      q: query || undefined,
-      sort,
-      chip: chip || undefined,
-      category: applied.category || undefined,
-      status: applied.status || undefined,
-      ack: applied.ack || undefined,
-      owner: applied.owner || undefined,
-    }).then((res) => {
+    const request = ++latest.current;
+    safetyRecordsApi.policies(JSON.parse(paramsKey)).then((res) => {
+      if (request !== latest.current) return; // a newer search is on its way
       setRows(res.data.items);
       setSummary(res.data.summary);
       setFilters(res.data.filters);
-    }).catch((error) => toastApiError(error));
-  }, [query, sort, chip, applied]);
+      setLoaded(true);
+    }).catch((error) => {
+      if (request === latest.current) toastApiError(error);
+    });
+  }, [paramsKey]);
 
-  React.useEffect(() => { load(); }, [load]);
+  React.useEffect(() => { if (ready) load(); }, [ready, load]);
+
+  async function publish(row: SafetyPolicy) {
+    if (!(await confirm(`Publish ${row.name} as a new version? It becomes the active version from today.`, { confirmLabel: "Publish" }))) return;
+    safetyRecordsApi.publishPolicy(row.id).then(() => load()).catch((error) => toastApiError(error));
+  }
+
+  async function archive(row: SafetyPolicy) {
+    if (!(await confirm(`Archive ${row.name}? An archived policy can't be published or changed.`, { confirmLabel: "Archive", destructive: true }))) return;
+    safetyRecordsApi.archivePolicy(row.id).then(() => load()).catch((error) => toastApiError(error));
+  }
 
   const [newOpen, setNewOpen] = React.useState(false);
   useSetHeaderActions(
     <div className="flex gap-2">
       <DashboardToolbarButton onClick={() => exportCsv(rows)}>Export</DashboardToolbarButton>
-      <DashboardToolbarButton variant="primary" onClick={() => setNewOpen(true)}>New policy</DashboardToolbarButton>
+      {canManage ? <DashboardToolbarButton variant="primary" onClick={() => setNewOpen(true)}>New policy</DashboardToolbarButton> : null}
       <SafetyFormModal
         open={newOpen}
         onClose={() => setNewOpen(false)}
@@ -91,23 +125,25 @@ export function SafetyPoliciesPage() {
       />
     </div>,
     // rows: Export used to capture the empty first-render list.
-    [rows, newOpen],
+    [rows, newOpen, canManage],
   );
 
   const columns: DashboardDataTableColumn<SafetyPolicy>[] = [
     { id: "name", header: "POLICY", cell: (row) => <div><p className="text-white">{row.name}</p><p className="text-[12px] text-[#71717B]">{row.code}{row.note ? ` · ${row.note}` : ""}</p></div> },
     { id: "version", header: "VERSION", cell: (row) => row.version },
-    { id: "effective", header: "EFFECTIVE DATE", cell: (row) => row.effectiveDate },
+    { id: "effective", header: "EFFECTIVE DATE", className: "whitespace-nowrap", cell: (row) => row.effectiveDate },
     { id: "category", header: "CATEGORY", cell: (row) => <DashboardBadge pill variant={categoryTone(row.category)}>{row.category}</DashboardBadge> },
-    { id: "ack", header: "ACK RATE", cell: (row) => <DashboardBadge pill variant={row.acknowledged < row.required ? "warning" : "success"}>{row.acknowledged} / {row.required}</DashboardBadge> },
-    { id: "revised", header: "LAST REVISED", cell: (row) => row.lastRevised },
-    { id: "status", header: "STATUS", cell: (row) => <DashboardBadge pill variant={row.status === "ARCHIVED" ? "operations" : "success"}>{row.status}</DashboardBadge> },
+    { id: "ack", header: "ACK RATE", cell: (row) => <AckBadge policy={row} /> },
+    { id: "revised", header: "LAST REVISED", className: "whitespace-nowrap", cell: (row) => row.lastRevised },
+    { id: "status", header: "STATUS", cell: (row) => <DashboardBadge pill variant={row.status === "ACTIVE" ? "success" : "operations"}>{row.status}</DashboardBadge> },
     { id: "menu", header: "", cell: (row) => (
       <DashboardRowActionMenu items={[
-        { id: "view", label: "View", onSelect: () => router.push(`/safety/policies/${row.id}`) },
-        { id: "publish", label: "Publish new version", onSelect: () => safetyRecordsApi.publishPolicy(row.id).then(() => load()).catch((error) => toastApiError(error)) },
-        { id: "ack", label: "View acknowledgements", onSelect: () => router.push(`/safety/policies/${row.id}`) },
-        { id: "archive", label: "Archive", destructive: true, onSelect: () => safetyRecordsApi.archivePolicy(row.id).then(() => load()).catch((error) => toastApiError(error)) },
+        { id: "view", label: "View", onSelect: () => router.push(`/safety/policies/${encodeURIComponent(row.id)}`) },
+        { id: "ack", label: "View acknowledgements", onSelect: () => router.push(`/safety/policies/${encodeURIComponent(row.id)}/acknowledgements`) },
+        ...(canManage && row.status !== "ARCHIVED" ? [
+          { id: "publish", label: "Publish new version", onSelect: () => void publish(row) },
+          { id: "archive", label: "Archive", destructive: true, onSelect: () => void archive(row) },
+        ] : []),
       ]} />
     ) },
   ];
@@ -116,8 +152,9 @@ export function SafetyPoliciesPage() {
     { id: "pending", label: `PENDING ACKNOWLEDGEMENT · ${summary.pending}` },
     { id: "updated", label: `UPDATED THIS MONTH · ${summary.updated}` },
     { id: "draft", label: `REVISION IN DRAFT · ${summary.draft ?? 0}` },
-    { id: "", label: "ALL CATEGORIES" },
+    { id: "", label: "ALL POLICIES" },
   ];
+  const filtered = Boolean(query || url.chip || url.category || url.status || url.ack || url.owner);
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
@@ -132,32 +169,34 @@ export function SafetyPoliciesPage() {
         </DashboardStatRow>
       </DashboardStatGrid>
       <div className="flex flex-wrap items-center gap-2">
-        <DashboardSearchInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search policy, category, owner..." className="min-w-[240px] flex-1" />
-        <DashboardToolbarButton onClick={() => { setDraft(applied); setOpen(true); }}>Filter</DashboardToolbarButton>
-        <DashboardSortMenu options={SORTS} field={sort} direction={direction} onFieldChange={setSort} onDirectionChange={setDirection} showDirectionInTrigger={false} />
+        <DashboardSearchInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search policy, code, category, owner..." className="min-w-0 flex-1 sm:min-w-[240px]" />
+        <DashboardToolbarButton onClick={() => { setDraft({ category: url.category, status: url.status, ack: url.ack, owner: url.owner }); setOpen(true); }}>Filter</DashboardToolbarButton>
+        <DashboardSortMenu options={SORTS} field={url.sort} direction={url.direction as DashboardSortDirection} onFieldChange={(sort) => update({ sort })} onDirectionChange={(direction) => update({ direction })} showDirectionInTrigger={false} />
         <DashboardExportMenu items={[{ id: "csv", label: "Export current view • CSV", onSelect: () => exportCsv(rows) }]} />
       </div>
       <div className="flex flex-wrap gap-2">
         {chips.map((item) => (
-          <button key={item.label} type="button" onClick={() => setChip(item.id)} className={`rounded-md border-[0.5px] px-3 py-1 text-[12px] uppercase tracking-wide ${chip === item.id ? "border-white bg-white text-black" : "border-[#27272A] text-[#E4E4E7]"}`}>{item.label}</button>
+          <button key={item.label} type="button" onClick={() => update({ chip: item.id })} className={`rounded-md border-[0.5px] px-3 py-1 text-[12px] uppercase tracking-wide ${url.chip === item.id ? "border-white bg-white text-black" : "border-[#27272A] text-[#E4E4E7]"}`}>{item.label}</button>
         ))}
       </div>
-      <DashboardDataTable columns={columns} rows={rows} getRowId={(row) => row.id} onRowClick={(row) => router.push(`/safety/policies/${row.id}`)} rowHref={(row) => `/safety/policies/${row.id}`} emptyMessage="No policies match these filters." />
-      <p className="text-[12px] uppercase tracking-wide text-[#71717B]">Sorted by acknowledgement rate · re-acknowledgement is requested automatically when a new version is published</p>
-      <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setDraft({ category: "", status: "", ack: "", owner: "" })}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => { setApplied(draft); setOpen(false); }}>Apply</DashboardToolbarButton></div>}>
+      <DashboardDataTable columns={columns} rows={rows} getRowId={(row) => row.id} onRowClick={(row) => router.push(`/safety/policies/${encodeURIComponent(row.id)}`)} rowHref={(row) => `/safety/policies/${encodeURIComponent(row.id)}`} emptyMessage={!loaded ? "Loading policies..." : filtered ? "No policies match this search or filter." : "No policies yet."} />
+      <p className="text-[12px] uppercase tracking-wide text-[#71717B]">Acknowledgements aren&apos;t collected in the app yet, so no policy counts as signed off</p>
+      <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setDraft(NO_FILTERS)}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => { update(draft); setOpen(false); }}>Apply</DashboardToolbarButton></div>}>
         <div className="space-y-3">
-          <DashboardSelectField label="CATEGORY" placeholder="ALL" value={draft.category} onChange={(event) => setDraft({ ...draft, category: event.target.value })} hint="H2S safety · PPE · emergency response · confined space · vehicle safety · general." options={filters.categories.filter((item) => item !== "ALL").map((item) => ({ value: item, label: item }))} />
+          <DashboardSelectField label="CATEGORY" placeholder="ALL" value={draft.category} onChange={(event) => setDraft({ ...draft, category: event.target.value })} options={filters.categories.filter((item) => item !== "ALL").map((item) => ({ value: item, label: item }))} />
           <DashboardSelectField label="STATUS" placeholder="ALL" value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value })} hint="Active · revision draft · archived." options={filters.statuses.filter((item) => item !== "ALL").map((item) => ({ value: item, label: item }))} />
           <DashboardSelectField label="ACK RATE" placeholder="ALL" value={draft.ack} onChange={(event) => setDraft({ ...draft, ack: event.target.value })} options={[{ value: "partial", label: "OUTSTANDING" }, { value: "complete", label: "COMPLETE" }]} />
           <DashboardSelectField label="OWNER" placeholder="ALL" value={draft.owner} onChange={(event) => setDraft({ ...draft, owner: event.target.value })} options={filters.owners.filter((item) => item !== "ALL").map((item) => ({ value: item, label: item }))} />
         </div>
       </DashboardDrawer>
+      {confirmDialog}
     </div>
   );
 }
 
 function exportCsv(rows: SafetyPolicy[]) {
-  const lines = ["Policy,Version,Category,Ack,Status", ...rows.map((row) => [row.name, row.version, row.category, `${row.acknowledged}/${row.required}`, row.status].join(","))];
+  const cell = (value: string) => (/[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
+  const lines = ["Policy,Version,Category,Ack,Status", ...rows.map((row) => [row.name, row.version, row.category, row.required ? `${row.acknowledged}/${row.required}` : "not tracked", row.status].map(cell).join(","))];
   const blob = new Blob([lines.join("\n")], { type: "text/csv" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");

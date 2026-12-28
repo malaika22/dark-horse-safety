@@ -170,6 +170,8 @@ export function FormCorrectionDetailPage({ id }: { id: string }) {
     function onKey(e: KeyboardEvent) {
       if (!detail) return;
       if (approveOpen || rejectOpen || requestOpen) return;
+      // Cmd+A / Ctrl+D etc. are browser shortcuts, not ours.
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       const key = e.key.toLowerCase();
@@ -193,6 +195,8 @@ export function FormCorrectionDetailPage({ id }: { id: string }) {
       loading={loading}
       error={error}
       onRetry={notFound ? undefined : () => void reload()}
+      errorTitle={notFound ? "Not Found" : undefined}
+      backHref={notFound ? listBackHref("/operations/form-corrections") : undefined}
     >
       {detail ? (
         <div className="space-y-5 bg-[#09090B] p-5">

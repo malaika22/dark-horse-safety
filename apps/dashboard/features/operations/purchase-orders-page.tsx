@@ -234,7 +234,7 @@ export function PurchaseOrdersPage() {
               icon="folder"
             />
             <DashboardStatCell
-              title="Missing Before Invoice"
+              title="Before Invoice"
               value={kpi.missingBeforeInvoice == null ? "—" : String(kpi.missingBeforeInvoice)}
               meta={kpi.missingBeforeInvoice == null ? "NOT ON CLIENT FORMS" : "APP POS TO CHECK"}
               icon="alert"
@@ -258,7 +258,7 @@ export function PurchaseOrdersPage() {
           }}
           placeholder="Search PO #, vendor, customer, type, employee or item"
           aria-label="Search purchase orders"
-          className="min-w-[180px] flex-1 basis-full sm:basis-auto"
+          containerClassName="min-w-[180px] flex-1 basis-full sm:basis-auto"
         />
         <DashboardToolbarButton ref={filterRef} aria-expanded={filterOpen} onClick={() => setFilterOpen((o) => !o)}>
           {params.status ? `Filter: ${statusLabel}` : "Filter"}

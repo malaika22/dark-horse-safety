@@ -5,7 +5,9 @@ export type ComplianceDoc = {
   customer: string;
   formNumber: string | null;
   gps: string | null;
-  source: 'MOBILE' | 'INTERNAL' | null;
+  /** The form it came from: CLIENT FORM, DEVON SUBMITTAL, PAPER SUBMITTAL (client history, read-only), MOBILE, INTERNAL. */
+  source: string | null;
+  technician?: string;
   status: string;
   blocksPayroll: boolean;
   missing: boolean;
@@ -47,9 +49,16 @@ export type IncidentRecord = {
   recordable: boolean;
   overdue: boolean;
   daysOpen: number;
+  /** 'handoff': the client's own record (read-only history); absent for incidents logged in the app. */
+  source?: 'handoff';
+  /** Investigation due day, YYYY-MM-DD; none on the client forms. */
+  due?: string;
   detail: {
     headline: string;
+    /** Incident date (YYYY-MM-DD) or, for app reports, the ISO timestamp entered. */
     when: string;
+    /** Date the form was reported, when the form has one. */
+    reported?: string;
     where: string;
     who: string;
     what: string;
@@ -63,6 +72,8 @@ export type IncidentRecord = {
     actions: Array<{ code: string; text: string; meta: string; status: string }>;
     rootCauseNote: string;
     photos: Array<{ name: string; meta: string; url?: string }>;
+    /** Signature images from the form (the field names who signed: investigator, supervisor, HSE). */
+    signatures?: Array<{ name: string; meta: string; url?: string }>;
     documents: Array<{ name: string; meta: string }>;
     equipment: Array<{ name: string; meta: string; badge: string }>;
     gps: string;
@@ -88,10 +99,15 @@ export type BbsRecord = {
   truck: string;
   observer: string;
   date: string;
-  /** YYYY-MM-DD the card was filled in (handoff rows). */
+  /** YYYY-MM-DD the card was filled in. */
   dateOn?: string;
   well: string;
   behavior: string;
+  jobType?: string;
+  /** Set on client cards: why they can't be changed. */
+  readOnlyReason?: string;
+  /** Who changed the card and when. */
+  history?: Array<{ text: string; meta: string }>;
   followUp: string;
   followStatus: string;
   status: 'SAFE' | 'AT-RISK';

@@ -1,4 +1,4 @@
-import { jsaDetail, merge } from './jsa-details';
+import { formMediaIds, jsaDetail, merge } from './jsa-details';
 import type { PermitRecord } from './permits.data';
 
 // Packed like pack-supplement.cjs: the header on the first row only, then one row per sign-off / job step.
@@ -70,5 +70,15 @@ describe('jsaDetail', () => {
     expect(merged.signoffs.map((person) => person.role)).toEqual(['DHS TECH']);
     expect(merged.photos).toEqual([{ url: 'https://r2/media/222.jpg', kind: 'photo', columnName: 'MUSTER POINT' }]);
     expect(record.fields).toHaveLength(2);
+  });
+});
+
+describe('formMediaIds', () => {
+  it('finds the GoCanvas value ids anywhere in a permit, crew and sheet rows included', () => {
+    const ids = formMediaIds([
+      [{ form: { technician_signature: 'https://www.gocanvas.com/values/10', personnel: [{ signature: 'http://www.gocanvas.com/values/11' }], date: '2026-01-09' } }],
+      [{ payload: { fields: { 'DARK HORSE SAFETY TECHNICIAN #1': 'https://www.gocanvas.com/values/12', NAME: 'x' } } }],
+    ]);
+    expect([...ids].sort()).toEqual(['10', '11', '12']);
   });
 });

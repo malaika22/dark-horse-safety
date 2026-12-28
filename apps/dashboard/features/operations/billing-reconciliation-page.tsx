@@ -126,22 +126,29 @@ export function BillingReconciliationPage() {
     [debouncedQ, url.status, url.sort, sortDir, url.cycle],
   );
 
+  const requestId = React.useRef(0);
   const load = React.useCallback(async () => {
+    const id = ++requestId.current;
     setLoading(true);
     setError(null);
     try {
       const res = await operationsApi.billingOverview({ ...params, page, pageSize });
+      // A slower, older request must not overwrite a newer one.
+      if (id !== requestId.current) return;
       setItems(res.data.items);
       setTotal(res.data.total);
       setStatusCounts(res.data.statusCounts);
       setKpi(res.data.kpis);
       setCycleId(res.data.cycle?.id ?? null);
     } catch (err) {
+      if (id !== requestId.current) return;
       setError("Couldn't load billing reconciliation.");
       toastApiError(err);
     } finally {
-      setLoading(false);
-      setInitialLoading(false);
+      if (id === requestId.current) {
+        setLoading(false);
+        setInitialLoading(false);
+      }
     }
   }, [params, page, pageSize]);
 
@@ -357,7 +364,7 @@ export function BillingReconciliationPage() {
             setUrl({ page: "1" });
           }}
           placeholder="Search ticket, ST #, WO, customer or location"
-          className="min-w-[220px] flex-1"
+          containerClassName="min-w-[220px] flex-1"
         />
         <label className="sr-only" htmlFor="billing-cycle">
           Pay cycle
@@ -405,7 +412,7 @@ export function BillingReconciliationPage() {
       </div>
 
       {total === 0 && !loading && !filtered ? (
-        <OpsNoVariancesState />
+        <OpsNoVariancesState noTickets={kpi.ticketsThisCycle === 0} />
       ) : (
         <>
           <div className={cn(loading && "opacity-60 transition-opacity")}>

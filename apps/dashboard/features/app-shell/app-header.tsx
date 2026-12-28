@@ -117,6 +117,35 @@ function UnfoldMoreIcon({ className }: { className?: string }) {
   );
 }
 
+/**
+ * Pages under app/(app) (3+ segments) that have deeper pages below them; "[x]" is any segment. A HEAD probe can't
+ * tell: the [...missing] catch-all answers 200 for every path.
+ * shortcut: hand-kept list; a new deep route whose parent is a page must be added here, else Back goes to the list.
+ */
+const PARENT_PAGES = [
+  "crm/accounts/[id]",
+  "crm/accounts/[id]/expenses",
+  "crm/contacts/[id]",
+  "crm/locations/[id]",
+  "crm/quotes/[id]",
+  "crm/sales/[id]",
+  "fleet/assets/[code]",
+  "fleet/inspections/[id]",
+  "fleet/trucks/locations",
+  "fleet/trucks/locations/[id]",
+  "hr/employees/[id]",
+  "safety/forms/[id]",
+  "safety/incidents/[id]",
+  "safety/policies/[id]",
+  "settings/access-control/users",
+  "settings/forms/builder",
+].map((p) => p.split("/"));
+
+const isParentPage = (segments: string[]) =>
+  PARENT_PAGES.some(
+    (p) => p.length === segments.length && p.every((s, i) => s.startsWith("[") || s === segments[i]),
+  );
+
 /** Figma Header / Breadcrumb — 13px, zinc/500 trail, zinc/200 current page. */
 /** Back arrow on detail, add and edit pages (3+ path segments): the previous in-app screen, else the parent page. */
 function HeaderBackButton() {
@@ -131,11 +160,9 @@ function HeaderBackButton() {
   if (segments.length < 3) return null;
   // Up to the nearest ancestor that is a page (/operations/netsuite/<id>/error has no /operations/netsuite/<id>),
   // else the module list as the user left it.
-  const goUp = async () => {
+  const goUp = () => {
     for (let n = segments.length - 1; n > 2; n -= 1) {
-      const path = "/" + segments.slice(0, n).join("/");
-      const res = await fetch(path, { method: "HEAD" }).catch(() => null);
-      if (res?.ok) return router.push(path);
+      if (isParentPage(segments.slice(0, n))) return router.push("/" + segments.slice(0, n).join("/"));
     }
     router.push(listBackHref("/" + segments.slice(0, 2).join("/")));
   };
@@ -145,7 +172,7 @@ function HeaderBackButton() {
       aria-label="Back"
       title="Back"
       className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border-[0.5px] border-[#27272A] bg-[#18181B] text-[#E4E4E7] transition-colors hover:bg-[#27272A]"
-      onClick={() => (navigated.current ? router.back() : void goUp())}
+      onClick={() => (navigated.current ? router.back() : goUp())}
     >
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
         <path d="M15 18l-6-6 6-6" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
