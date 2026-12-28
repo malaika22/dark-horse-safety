@@ -529,7 +529,9 @@ function headerMetaForPath(pathname: string): HeaderMeta {
     /^\/fleet\/inspections\/[^/]+$/.test(pathname) &&
     pathname !== "/fleet/inspections"
   ) {
-    const code = pathname.split("/").pop()?.toUpperCase() ?? "DETAIL";
+    // The route segment is the record id; only an INS code is worth showing.
+    const segment = pathname.split("/").pop()?.toUpperCase() ?? "";
+    const code = segment.startsWith("INS-") ? segment : "Detail";
     return {
       breadcrumb: `Fleet & Assets / Inspections / ${code}`,
       pageTitle: null,
@@ -605,6 +607,14 @@ function headerMetaForPath(pathname: string): HeaderMeta {
   if (pathname === "/fleet/inventory") {
     return { breadcrumb: "Fleet & Assets / Inventory", pageTitle: null };
   }
+  // Truck and location records: the URL carries the name's slug ("dhs-1017", "andrews-hq") or a location's uuid.
+  const placeRecord = pathname.match(/^\/fleet\/trucks\/(locations\/)?([^/]+)(\/edit)?$/);
+  if (placeRecord && placeRecord[2] !== "new" && (placeRecord[1] || placeRecord[2] !== "locations")) {
+    const raw = decodeURIComponent(placeRecord[2] ?? "");
+    const name = /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(raw) ? "" : placeRecord[1] ? raw.replace(/-/g, " ").toUpperCase() : raw.toUpperCase();
+    const trail = [placeRecord[1] ? "Locations" : "", name, placeRecord[3] ? "Edit" : ""].filter(Boolean).join(" / ");
+    return { breadcrumb: `Fleet & Assets / Trucks & Locations / ${trail}`, pageTitle: null };
+  }
   if (pathname === "/fleet/customer-owned-equipment/new") {
     return { breadcrumb: "Fleet & Assets / Customer Equipment / Add", pageTitle: null };
   }
@@ -616,7 +626,8 @@ function headerMetaForPath(pathname: string): HeaderMeta {
   }
   const assetMove = pathname.match(/^\/fleet\/assets\/([^/]+)\/move$/);
   if (assetMove) {
-    return { breadcrumb: "Fleet & Assets / Assets / Move Asset", pageTitle: null };
+    const code = decodeURIComponent(assetMove[1] ?? "").toUpperCase();
+    return { breadcrumb: `Fleet & Assets / Assets / ${code} / Move`, pageTitle: null };
   }
   const assetEdit = pathname.match(/^\/fleet\/assets\/([^/]+)\/edit$/);
   if (assetEdit) {

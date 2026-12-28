@@ -43,7 +43,15 @@ import {
   OpsLoadFailedState,
   OpsLoadingListState,
 } from "@/features/operations/operations-states";
-import { useUrlSearch } from "@/lib/use-url-search";
+import {
+  useDebouncedValue,
+  useRememberListUrl,
+  useUrlParams,
+  useUrlReady,
+  useUrlSearch,
+} from "@/lib/use-url-search";
+import { formatYardDate } from "@/lib/yard-time";
+import { useSession } from "@/features/app-shell/session-context";
 
 const SORT_OPTIONS = [
   { id: "priority", label: "Priority Then Age" },
@@ -64,9 +72,36 @@ const REPAIR_PRIORITIES = ["URGENT", "HIGH", "MEDIUM", "LOW"];
 
 type ModalKind = "vendor" | "eta" | "asset" | "po" | null;
 
+// List state kept in the URL, so refresh and Back from a request keep it.
+const URL_DEFAULTS = {
+  status: "",
+  priority: "",
+  asset: "",
+  truck: "",
+  from: "",
+  to: "",
+  overdue: "",
+  sort: "priority",
+  dir: "desc",
+  page: "1",
+  pageSize: "25",
+};
+
+const FILTER_LABELS: Array<[keyof FleetFilterValues, string]> = [
+  ["status", "Status"],
+  ["priority", "Priority"],
+  ["asset", "Asset"],
+  ["parentTruck", "Truck"],
+  ["dateFrom", "From"],
+  ["dateTo", "To"],
+];
+
 export function RepairRequestsPage() {
   const router = useRouter();
-  const [loading, setLoading] = React.useState(true);
+  const { user } = useSession();
+  // Edit, cancel, resolve and parts are for admins and supervisors (the API refuses others).
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
+  const [loaded, setLoaded] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [kpi, setKpi] = React.useState<FleetKpiCell[]>([]);
   const [emptyHints, setEmptyHints] = React.useState<
@@ -83,14 +118,40 @@ export function RepairRequestsPage() {
   >([]);
   const [total, setTotal] = React.useState(0);
   const [q, setQ] = useUrlSearch();
-  const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(25);
-  const [sortField, setSortField] = React.useState("priority");
-  const [sortDirection, setSortDirection] =
-    React.useState<DashboardSortDirection>("asc");
+  const debouncedQ = useDebouncedValue(q.trim());
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
+  const urlReady = useUrlReady();
+  useRememberListUrl();
+  const page = Math.max(1, Number(url.page) || 1);
+  const pageSize = Number(url.pageSize) || 25;
+  const setPage = (p: number) => setUrl({ page: String(p) });
+  const sortField = url.sort;
+  const sortDirection: DashboardSortDirection = url.dir === "asc" ? "asc" : "desc";
+  const overdueOnly = url.overdue === "1";
+  const appliedFilters = React.useMemo<FleetFilterValues>(
+    () => ({
+      ...DEFAULT_FLEET_FILTERS,
+      status: url.status,
+      priority: url.priority,
+      asset: url.asset,
+      parentTruck: url.truck,
+      dateFrom: url.from,
+      dateTo: url.to,
+    }),
+    [url],
+  );
+  const setAppliedFilters = (f: FleetFilterValues, overdue = overdueOnly) =>
+    setUrl({
+      status: f.status,
+      priority: f.priority,
+      asset: f.asset,
+      truck: f.parentTruck,
+      from: f.dateFrom,
+      to: f.dateTo,
+      overdue: overdue ? "1" : "",
+      page: "1",
+    });
   const [filtersOpen, setFiltersOpen] = React.useState(false);
-  const [appliedFilters, setAppliedFilters] =
-    React.useState<FleetFilterValues>(DEFAULT_FLEET_FILTERS);
   const [draftFilters, setDraftFilters] =
     React.useState<FleetFilterValues>(DEFAULT_FLEET_FILTERS);
 
@@ -99,79 +160,86 @@ export function RepairRequestsPage() {
   const [modalValue, setModalValue] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [confirm, confirmDialog] = useConfirm();
-  const [overdueOnly, setOverdueOnly] = React.useState(false);
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
   const [bulkKind, setBulkKind] = React.useState<"eta" | "vendor" | null>(null);
   const [bulkValue, setBulkValue] = React.useState("");
 
   const filterCount = countActiveFleetFilters(appliedFilters);
 
-  const reload = React.useCallback(async () => {
-    setLoading(true);
+  // Counts and workflow: on open and after a write, not on every keystroke.
+  const reloadSide = React.useCallback(
+    () =>
+      Promise.all([fleetApi.repairsKpi(), fleetApi.repairsWorkflow()])
+        .then(([kpiRes, wfRes]) => {
+          setKpi(kpiRes.data.cells ?? []);
+          setEmptyHints(kpiRes.data.emptyHints ?? {});
+          setWorkflow(wfRes.data.columns ?? []);
+        })
+        .catch(toastApiError),
+    [],
+  );
+
+  const requestId = React.useRef(0);
+  const reloadList = React.useCallback(async () => {
+    if (!urlReady) return;
+    const id = ++requestId.current;
     setError(null);
     try {
-      const [listRes, kpiRes, wfRes] = await Promise.all([
-        fleetApi.listRepairs({
-          page,
-          pageSize,
-          q: q.trim() || undefined,
-          sort: sortField,
-          direction: sortDirection,
-          status: appliedFilters.status || undefined,
-          overdueVsEta: overdueOnly || undefined,
-          ...fleetFiltersToParams(appliedFilters),
-        }),
-        fleetApi.repairsKpi(),
-        fleetApi.repairsWorkflow(),
-      ]);
+      const listRes = await fleetApi.listRepairs({
+        page,
+        pageSize,
+        q: debouncedQ || undefined,
+        sort: sortField,
+        direction: sortDirection,
+        overdueVsEta: overdueOnly || undefined,
+        ...fleetFiltersToParams(appliedFilters),
+      });
+      // A slower, older request must not overwrite a newer one.
+      if (id !== requestId.current) return;
       setRows(listRes.data.items ?? []);
       setTotal(listRes.data.total ?? 0);
-      setKpi(kpiRes.data.cells ?? []);
-      setEmptyHints(kpiRes.data.emptyHints ?? {});
-      setWorkflow(wfRes.data.columns ?? []);
     } catch (err) {
+      if (id !== requestId.current) return;
       setError(err instanceof Error ? err.message : "Failed to load");
       toastApiError(err);
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoaded(true);
     }
-  }, [page, pageSize, q, sortField, sortDirection, appliedFilters, overdueOnly]);
+  }, [urlReady, page, pageSize, debouncedQ, sortField, sortDirection, appliedFilters, overdueOnly]);
+
+  const reload = React.useCallback(async () => {
+    await Promise.all([reloadList(), reloadSide()]);
+  }, [reloadList, reloadSide]);
 
   React.useEffect(() => {
-    void reload();
-  }, [reload]);
+    void reloadList();
+  }, [reloadList]);
+
+  React.useEffect(() => {
+    void reloadSide();
+  }, [reloadSide]);
 
   function applyStatusFilter(status: string) {
     if (status === "OVERDUE") {
-      setOverdueOnly((current) => !current);
-      const next = { ...appliedFilters, status: "" };
-      setAppliedFilters(next);
-      setDraftFilters(next);
-      setPage(1);
+      setAppliedFilters({ ...appliedFilters, status: "" }, !overdueOnly);
       return;
     }
-    setOverdueOnly(false);
-    const next = {
-      ...appliedFilters,
-      status: appliedFilters.status === status ? "" : status,
-    };
-    setAppliedFilters(next);
-    setDraftFilters(next);
-    setPage(1);
+    setAppliedFilters(
+      { ...appliedFilters, status: appliedFilters.status === status ? "" : status },
+      false,
+    );
   }
 
-  function clearStatusFilter() {
-    const next = { ...appliedFilters, status: "" };
-    setAppliedFilters(next);
-    setDraftFilters(next);
-    setPage(1);
+  /** Empty-state action and "Clear filters": back to every request, overdue toggle included. */
+  function clearAllFilters() {
+    setAppliedFilters(DEFAULT_FLEET_FILTERS, false);
   }
 
   function openModal(kind: ModalKind, row: FleetRepair) {
     setModalKind(kind);
     setActiveRow(row);
     if (kind === "vendor") setModalValue(row.vendor ?? "");
-    else if (kind === "eta") setModalValue(row.etaLabel ?? "");
+    else if (kind === "eta") setModalValue(row.etaAt ? row.etaAt.slice(0, 10) : "");
     else if (kind === "asset") setModalValue(row.assignedName ?? "");
     else if (kind === "po") setModalValue(row.purchaseOrder ?? "");
     else setModalValue("");
@@ -183,7 +251,7 @@ export function RepairRequestsPage() {
     try {
       const body: Record<string, string> = {};
       if (modalKind === "vendor") body.vendorName = modalValue.trim();
-      if (modalKind === "eta") body.etaLabel = modalValue.trim();
+      if (modalKind === "eta") body.etaAt = modalValue.trim();
       if (modalKind === "asset") body.assignedName = modalValue.trim();
       if (modalKind === "po") body.purchaseOrder = modalValue.trim();
       await fleetApi.updateRepair(activeRow.id, body);
@@ -211,15 +279,22 @@ export function RepairRequestsPage() {
     }
   }
 
-  const columns = React.useMemo<DashboardDataTableColumn<FleetRepair>[]>(
-    () => [
+  const columns: DashboardDataTableColumn<FleetRepair>[] = [
       {
         id: "code",
         header: "RR#",
-        className: "w-[100px] max-w-[110px]",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
+          <span className="whitespace-nowrap font-sans text-[12px] uppercase text-[#A1A1AA]">
             {row.code}
+          </span>
+        ),
+      },
+      {
+        id: "reportedAt",
+        header: "Reported",
+        cell: (row) => (
+          <span className="whitespace-nowrap font-sans text-[12px] uppercase text-[#C8C8C8]">
+            {row.reportedAt ? formatYardDate(row.reportedAt) : row.dateLabel ?? "—"}
           </span>
         ),
       },
@@ -332,6 +407,8 @@ export function RepairRequestsPage() {
                 label: "Open",
                 onSelect: () => router.push(`/fleet/repair-requests/${row.code}`),
               },
+              ...(canManage && row.status !== "CLOSED" && row.status !== "CANCELLED"
+                ? [
               {
                 id: "resolve",
                 label: "Resolve",
@@ -353,6 +430,14 @@ export function RepairRequestsPage() {
                 onSelect: () => openModal("po", row),
               },
               {
+                id: "cancel",
+                label: "Cancel Request",
+                destructive: true,
+                onSelect: () => void cancelRepair(row),
+              },
+                  ]
+                : []),
+              {
                 id: "asset",
                 label: "Move Asset",
                 onSelect: () => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}/move`),
@@ -362,25 +447,11 @@ export function RepairRequestsPage() {
                 label: "Print Work Ticket",
                 onSelect: () => router.push(`/fleet/repair-requests/${row.code}#print`),
               },
-              {
-                id: "corrective",
-                label: "Create Corrective Action",
-                onSelect: () => router.push(`/fleet/repair-requests/${row.code}`),
-              },
-              {
-                id: "cancel",
-                label: "Cancel Request",
-                destructive: true,
-                onSelect: () => void cancelRepair(row),
-              },
             ]}
           />
         ),
       },
-    ],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
-  );
+  ];
 
   const modalTitle =
     modalKind === "vendor"
@@ -399,9 +470,14 @@ export function RepairRequestsPage() {
     : statusFilter
       ? emptyHints[statusFilter]
       : undefined;
-  const showFilteredEmpty = !loading && total === 0 && Boolean(emptyHint);
+  const showFilteredEmpty = loaded && total === 0 && Boolean(emptyHint);
+  const chips = FILTER_LABELS.filter(([key]) => appliedFilters[key]).map(([key, label]) => ({
+    key,
+    label: `${label}: ${String(appliedFilters[key]).replace(/_/g, " ")}`,
+  }));
 
-  if (loading && rows.length === 0 && !error) {
+  // The full-page loader only before the first answer; later refetches keep the table and the search focus.
+  if (!loaded && !error) {
     return <OpsLoadingListState />;
   }
   if (error && rows.length === 0) {
@@ -456,17 +532,19 @@ export function RepairRequestsPage() {
                 </div>
                 <div className="space-y-1.5">
                   {col.items.slice(0, 4).map((item) => (
-                    <div
+                    <button
                       key={item.id}
-                      className="rounded border-[0.5px] border-[#27272A] px-2 py-1.5"
+                      type="button"
+                      onClick={() => router.push(`/fleet/repair-requests/${item.code}`)}
+                      className="block w-full rounded border-[0.5px] border-[#27272A] px-2 py-1.5 text-left hover:bg-[#18181B]"
                     >
-                      <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
+                      <p className="break-all font-sans text-[12px] uppercase text-[#A1A1AA]">
                         {item.code}
                       </p>
                       <p className="truncate font-sans text-[12px] uppercase text-[#C8C8C8]">
                         {item.assetLabel}
                       </p>
-                    </div>
+                    </button>
                   ))}
                 </div>
               </div>
@@ -478,11 +556,11 @@ export function RepairRequestsPage() {
       <DashboardListToolbar
         search={
           <DashboardSearchInput
-            placeholder="Search RR#, asset, vendor…"
+            placeholder="Search RR#, asset, truck, reporter…"
             value={q}
             onChange={(e) => {
               setQ(e.target.value);
-              setPage(1);
+              if (page !== 1) setPage(1);
             }}
           />
         }
@@ -503,10 +581,7 @@ export function RepairRequestsPage() {
               New request
             </DashboardToolbarButton>
             <DashboardToolbarButton
-              onClick={() => {
-                setOverdueOnly((current) => !current);
-                setPage(1);
-              }}
+              onClick={() => setAppliedFilters(appliedFilters, !overdueOnly)}
             >
               {overdueOnly ? "Overdue only ×" : "Overdue only"}
             </DashboardToolbarButton>
@@ -514,8 +589,8 @@ export function RepairRequestsPage() {
               options={SORT_OPTIONS}
               field={sortField}
               direction={sortDirection}
-              onFieldChange={setSortField}
-              onDirectionChange={setSortDirection}
+              onFieldChange={(sort) => setUrl({ sort, page: "1" })}
+              onDirectionChange={(dir) => setUrl({ dir, page: "1" })}
               showDirectionInTrigger={false}
             />
             <span className="hidden font-sans text-[12px] uppercase text-[#71717B] sm:inline">
@@ -529,8 +604,8 @@ export function RepairRequestsPage() {
                   onSelect: () =>
                     downloadCsv(
                       "repair-requests.csv",
-                      ["Code", "Asset", "Issue", "Truck", "Status", "Priority", "Vendor", "ETA"],
-                      rows.map((row) => [row.code, row.assetLabel, row.issue, row.parentTruck, row.statusLabel, row.priorityLabel, row.vendorName, row.etaLabel]),
+                      ["Code", "Reported", "Asset", "Issue", "Truck", "Status", "Priority", "Vendor", "ETA"],
+                      rows.map((row) => [row.code, row.dateLabel, row.assetLabel, row.issue, row.parentTruck, row.statusLabel, row.priorityLabel, row.vendorName, row.etaLabel]),
                     ),
                 },
               ]}
@@ -539,21 +614,38 @@ export function RepairRequestsPage() {
         }
       />
 
-      {statusFilter ? (
+      {chips.length || overdueOnly ? (
         <div className="flex flex-wrap items-center gap-2 font-sans text-[12px] uppercase text-[#71717B]">
           <span>Filtered by:</span>
-          <span className="inline-flex items-center gap-1.5 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2 py-1 text-[#E4E4E7]">
-            {statusFilter.replace(/_/g, " ")}
-            <button type="button" onClick={clearStatusFilter} aria-label="Clear">
-              ×
-            </button>
-          </span>
+          {chips.map((chip) => (
+            <span
+              key={chip.key}
+              className="inline-flex items-center gap-1.5 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2 py-1 text-[#E4E4E7]"
+            >
+              {chip.label}
+              <button
+                type="button"
+                onClick={() => setAppliedFilters({ ...appliedFilters, [chip.key]: DEFAULT_FLEET_FILTERS[chip.key] })}
+                aria-label={`Clear ${chip.label}`}
+              >
+                ×
+              </button>
+            </span>
+          ))}
+          {overdueOnly ? (
+            <span className="inline-flex items-center gap-1.5 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2 py-1 text-[#E4E4E7]">
+              Overdue vs ETA
+              <button type="button" onClick={() => setAppliedFilters(appliedFilters, false)} aria-label="Clear overdue">
+                ×
+              </button>
+            </span>
+          ) : null}
           <button
             type="button"
             className="text-[#A1A1AA] underline underline-offset-2"
-            onClick={clearStatusFilter}
+            onClick={clearAllFilters}
           >
-            Clear Filter
+            Clear Filters
           </button>
         </div>
       ) : null}
@@ -563,11 +655,11 @@ export function RepairRequestsPage() {
           title={emptyHint.title}
           subtitle={emptyHint.subtitle}
           actionLabel={emptyHint.actionLabel}
-          onAction={clearStatusFilter}
+          onAction={clearAllFilters}
         />
       ) : (
         <>
-          {selectedIds.length > 0 ? (
+          {canManage && selectedIds.length > 0 ? (
             <DashboardBulkSelectBar
               selectedCount={selectedIds.length}
               actions={
@@ -584,7 +676,7 @@ export function RepairRequestsPage() {
             getRowId={(row) => row.id}
             onRowClick={(row) => router.push(`/fleet/repair-requests/${row.code}`)}
             rowHref={(row) => `/fleet/repair-requests/${row.code}`}
-            selectable
+            selectable={canManage}
             selectedIds={selectedIds}
             onSelectedIdsChange={setSelectedIds}
             emptyMessage="No repair requests match your filters"
@@ -595,10 +687,7 @@ export function RepairRequestsPage() {
             pageSize={pageSize}
             total={total}
             onPageChange={setPage}
-            onPageSizeChange={(size) => {
-              setPageSize(size);
-              setPage(1);
-            }}
+            onPageSizeChange={(size) => setUrl({ pageSize: String(size), page: "1" })}
           />
         </>
       )}
@@ -613,13 +702,11 @@ export function RepairRequestsPage() {
         priorityOptions={REPAIR_PRIORITIES}
         onClearAll={() => {
           setDraftFilters(DEFAULT_FLEET_FILTERS);
-          setAppliedFilters(DEFAULT_FLEET_FILTERS);
-          setPage(1);
+          clearAllFilters();
           setFiltersOpen(false);
         }}
         onApply={() => {
           setAppliedFilters(draftFilters);
-          setPage(1);
           setFiltersOpen(false);
         }}
       />
@@ -640,7 +727,7 @@ export function RepairRequestsPage() {
                     selectedIds.map((id) =>
                       fleetApi.updateRepair(
                         id,
-                        bulkKind === "eta" ? { etaLabel: bulkValue.trim() } : { vendorName: bulkValue.trim() },
+                        bulkKind === "eta" ? { etaAt: bulkValue.trim() } : { vendorName: bulkValue.trim() },
                       ),
                     ),
                   );
@@ -661,9 +748,10 @@ export function RepairRequestsPage() {
         }
       >
         <input
+          type={bulkKind === "eta" ? "date" : "text"}
           value={bulkValue}
           onChange={(event) => setBulkValue(event.target.value)}
-          placeholder={bulkKind === "eta" ? "JUN 21" : "Vendor name"}
+          placeholder={bulkKind === "eta" ? "" : "Vendor name"}
           className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
         />
       </DashboardModal>
@@ -691,6 +779,7 @@ export function RepairRequestsPage() {
             {modalTitle}
           </span>
           <input
+            type={modalKind === "eta" ? "date" : "text"}
             value={modalValue}
             onChange={(e) => setModalValue(e.target.value)}
             className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"

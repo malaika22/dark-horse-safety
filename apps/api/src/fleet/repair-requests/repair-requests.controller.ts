@@ -10,6 +10,11 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
+import { ManagerGuard } from '../../auth/guards/admin.guard';
+import {
+  CurrentUser,
+  type AuthUser,
+} from '../../common/decorators/current-user.decorator';
 import {
   CancelRepairDto,
   CreateRepairDto,
@@ -54,8 +59,8 @@ export class RepairRequestsController {
 
   @Post('records')
   @ApiOperation({ summary: 'Create a repair request' })
-  create(@Body() dto: CreateRepairDto) {
-    return this.service.create(dto);
+  async create(@Body() dto: CreateRepairDto, @CurrentUser() user: AuthUser) {
+    return this.service.create(dto, await this.service.actorName(user));
   }
 
   @Get(':id')
@@ -65,32 +70,62 @@ export class RepairRequestsController {
   }
 
   @Patch(':id')
-  @ApiOperation({ summary: 'Update repair request' })
-  update(@Param('id') id: string, @Body() dto: UpdateRepairDto) {
-    return this.service.update(id, dto);
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: 'Update repair request (admins and supervisors)' })
+  async update(
+    @Param('id') id: string,
+    @Body() dto: UpdateRepairDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.update(id, dto, await this.service.actorName(user));
   }
 
   @Post(':id/cancel')
-  @ApiOperation({ summary: 'Cancel repair request' })
-  cancel(@Param('id') id: string, @Body() _dto: CancelRepairDto) {
-    return this.service.cancel(id);
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: 'Cancel repair request (admins and supervisors)' })
+  async cancel(
+    @Param('id') id: string,
+    @Body() _dto: CancelRepairDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.cancel(id, await this.service.actorName(user));
   }
 
   @Post(':id/resolve')
-  @ApiOperation({ summary: 'Resolve / close repair request and return the asset' })
-  resolve(@Param('id') id: string, @Body() dto: ResolveRepairDto) {
-    return this.service.resolve(id, dto);
+  @UseGuards(ManagerGuard)
+  @ApiOperation({
+    summary:
+      'Resolve / close repair request and return the asset (admins and supervisors)',
+  })
+  async resolve(
+    @Param('id') id: string,
+    @Body() dto: ResolveRepairDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.resolve(id, dto, await this.service.actorName(user));
   }
 
   @Post(':id/parts')
-  @ApiOperation({ summary: 'Add a part line and mark the request awaiting parts' })
-  addPart(@Param('id') id: string, @Body() dto: RepairPartDto) {
-    return this.service.addPart(id, dto);
+  @UseGuards(ManagerGuard)
+  @ApiOperation({
+    summary:
+      'Add a part line and mark the request awaiting parts (admins and supervisors)',
+  })
+  async addPart(
+    @Param('id') id: string,
+    @Body() dto: RepairPartDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.addPart(id, dto, await this.service.actorName(user));
   }
 
   @Post(':id/notes')
   @ApiOperation({ summary: 'Add a note to the repair timeline' })
-  addNote(@Param('id') id: string, @Body() dto: RepairNoteDto) {
-    return this.service.addNote(id, dto);
+  async addNote(
+    @Param('id') id: string,
+    @Body() dto: RepairNoteDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.addNote(id, dto, await this.service.actorName(user));
   }
 }

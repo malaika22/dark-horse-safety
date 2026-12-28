@@ -10,6 +10,11 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
+import { ManagerGuard } from '../../auth/guards/admin.guard';
+import {
+  CurrentUser,
+  type AuthUser,
+} from '../../common/decorators/current-user.decorator';
 import {
   BulkReviewDto,
   CreateCorrectiveActionDto,
@@ -17,6 +22,7 @@ import {
   CreateRepairFromInspectionDto,
   EditInspectionDto,
   InspectionListQueryDto,
+  InspectionNoteDto,
   ReinspectDto,
 } from './dto/inspection.dto';
 import { InspectionsService } from './inspections.service';
@@ -47,13 +53,21 @@ export class InspectionsController {
   }
 
   @Post('bulk-review')
-  @ApiOperation({ summary: 'Mark inspections reviewed' })
-  bulkReview(@Body() dto: BulkReviewDto) {
-    return this.service.bulkMarkReviewed(dto);
+  @UseGuards(ManagerGuard)
+  @ApiOperation({
+    summary: 'Mark inspections reviewed (admins and supervisors)',
+  })
+  async bulkReview(@Body() dto: BulkReviewDto, @CurrentUser() user: AuthUser) {
+    return this.service.bulkMarkReviewed(
+      dto,
+      await this.service.actorName(user),
+    );
   }
 
   @Get('form-options')
-  @ApiOperation({ summary: 'Assets, inspectors, and checklists for a new record' })
+  @ApiOperation({
+    summary: 'Assets, inspectors, and checklists for a new record',
+  })
   formOptions() {
     return this.service.formOptions();
   }
@@ -71,6 +85,7 @@ export class InspectionsController {
   }
 
   @Post(':id/corrective-action')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Create corrective action from inspection' })
   createCorrectiveAction(
     @Param('id') id: string,
@@ -80,15 +95,44 @@ export class InspectionsController {
   }
 
   @Post(':id/reinspect')
-  @ApiOperation({ summary: 'Create re-inspection draft from failed inspection' })
-  reinspect(@Param('id') id: string, @Body() dto: ReinspectDto) {
-    return this.service.reinspect(id, dto);
+  @UseGuards(ManagerGuard)
+  @ApiOperation({
+    summary: 'Create re-inspection draft from failed inspection',
+  })
+  async reinspect(
+    @Param('id') id: string,
+    @Body() dto: ReinspectDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.reinspect(id, dto, await this.service.actorName(user));
   }
 
   @Patch(':id')
-  @ApiOperation({ summary: 'Edit submitted inspection (reason required)' })
-  edit(@Param('id') id: string, @Body() dto: EditInspectionDto) {
-    return this.service.edit(id, dto);
+  @UseGuards(ManagerGuard)
+  @ApiOperation({
+    summary:
+      'Edit submitted inspection (reason required; admins and supervisors)',
+  })
+  async edit(
+    @Param('id') id: string,
+    @Body() dto: EditInspectionDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.edit(id, dto, await this.service.actorName(user));
+  }
+
+  @Post(':id/notes')
+  @ApiOperation({ summary: 'Add a note (append-only; any signed-in user)' })
+  async addNote(
+    @Param('id') id: string,
+    @Body() dto: InspectionNoteDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.addNote(
+      id,
+      dto.text,
+      await this.service.actorName(user),
+    );
   }
 
   @Post(':id/repair')

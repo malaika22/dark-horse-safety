@@ -18,6 +18,7 @@ import {
   DashboardToolbarButton,
   DashboardToolbarIcons,
   cn,
+  useConfirm,
   type DashboardDataTableColumn,
   type DashboardSortDirection,
 } from "@dark-horse-safety/ui";
@@ -42,15 +43,22 @@ import {
   OpsLoadFailedState,
   OpsLoadingListState,
 } from "@/features/operations/operations-states";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { useSession } from "@/features/app-shell/session-context";
+import {
+  useDebouncedValue,
+  useRememberListUrl,
+  useUrlParams,
+  useUrlReady,
+  useUrlSearch,
+} from "@/lib/use-url-search";
 
 const SORT_OPTIONS = [
-  { id: "inspected", label: "Date Newest First" },
+  { id: "inspected", label: "Date" },
   { id: "asset", label: "Asset" },
   { id: "inspector", label: "Inspector" },
   { id: "result", label: "Result" },
+  { id: "status", label: "Status" },
   { id: "type", label: "Type" },
-  { id: "itemsFailed", label: "Items Failed" },
 ];
 
 const INSPECTION_STATUSES = [
@@ -68,9 +76,44 @@ const INSPECTION_RESULTS = [
   "NOT_DONE",
 ];
 
+// List state kept in the URL, so refresh and Back from a record keep it.
+const URL_DEFAULTS = {
+  status: "",
+  result: "",
+  type: "",
+  asset: "",
+  truck: "",
+  inspector: "",
+  from: "",
+  to: "",
+  linked: "",
+  sort: "inspected",
+  dir: "desc",
+  page: "1",
+  pageSize: "25",
+};
+
+const FILTER_LABELS: Array<[keyof FleetFilterValues, string]> = [
+  ["status", "Status"],
+  ["result", "Result"],
+  ["type", "Type"],
+  ["asset", "Asset"],
+  ["parentTruck", "Truck"],
+  ["inspector", "Inspector"],
+  ["dateFrom", "From"],
+  ["dateTo", "To"],
+];
+
+/** A repair is raised from a failed inspection or one with findings only. */
+const canRaiseRepair = (row: FleetInspection) =>
+  row.result === "FAILED" || row.result === "PASS_WITH_FINDINGS";
+
 export function InspectionsPage() {
   const router = useRouter();
-  const [loading, setLoading] = React.useState(true);
+  const { user } = useSession();
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
+  const [confirm, confirmDialog] = useConfirm();
+  const [loaded, setLoaded] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [kpi, setKpi] = React.useState<FleetKpiCell[]>([]);
   const [typeOptions, setTypeOptions] = React.useState<string[]>([]);
@@ -80,14 +123,43 @@ export function InspectionsPage() {
   const [rows, setRows] = React.useState<FleetInspection[]>([]);
   const [total, setTotal] = React.useState(0);
   const [q, setQ] = useUrlSearch();
-  const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(25);
-  const [sortField, setSortField] = React.useState("inspected");
-  const [sortDirection, setSortDirection] =
-    React.useState<DashboardSortDirection>("desc");
+  const debouncedQ = useDebouncedValue(q.trim());
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
+  const urlReady = useUrlReady();
+  useRememberListUrl();
+  const page = Math.max(1, Number(url.page) || 1);
+  const pageSize = Number(url.pageSize) || 25;
+  const sortField = url.sort;
+  const sortDirection: DashboardSortDirection = url.dir === "asc" ? "asc" : "desc";
+  const appliedFilters = React.useMemo<FleetFilterValues>(
+    () => ({
+      ...DEFAULT_FLEET_FILTERS,
+      status: url.status,
+      result: url.result,
+      type: url.type,
+      asset: url.asset,
+      parentTruck: url.truck,
+      inspector: url.inspector,
+      dateFrom: url.from,
+      dateTo: url.to,
+      hasLinkedRepair: url.linked === "1",
+    }),
+    [url],
+  );
+  const setAppliedFilters = (f: FleetFilterValues) =>
+    setUrl({
+      status: f.status,
+      result: f.result,
+      type: f.type,
+      asset: f.asset,
+      truck: f.parentTruck,
+      inspector: f.inspector,
+      from: f.dateFrom,
+      to: f.dateTo,
+      linked: f.hasLinkedRepair ? "1" : "",
+      page: "1",
+    });
   const [filtersOpen, setFiltersOpen] = React.useState(false);
-  const [appliedFilters, setAppliedFilters] =
-    React.useState<FleetFilterValues>(DEFAULT_FLEET_FILTERS);
   const [draftFilters, setDraftFilters] =
     React.useState<FleetFilterValues>(DEFAULT_FLEET_FILTERS);
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
@@ -98,67 +170,84 @@ export function InspectionsPage() {
   const filterCount = countActiveFleetFilters(appliedFilters);
   const bulkOpen = selectedIds.length > 0;
 
+  // Counts and type options: on open and after a write, not on every keystroke.
+  const reloadKpi = React.useCallback(
+    () =>
+      fleetApi
+        .inspectionsKpi()
+        .then((kpiRes) => {
+          setKpi(kpiRes.data.cells ?? []);
+          setTypeOptions(kpiRes.data.types ?? []);
+          setEmptyHints(kpiRes.data.emptyHints ?? {});
+        })
+        .catch(toastApiError),
+    [],
+  );
+
+  const requestId = React.useRef(0);
   const reload = React.useCallback(async () => {
-    setLoading(true);
+    if (!urlReady) return;
+    const id = ++requestId.current;
     setError(null);
     try {
-      const [listRes, kpiRes] = await Promise.all([
-        fleetApi.listInspections({
-          page,
-          pageSize,
-          q: q.trim() || undefined,
-          sort: sortField,
-          direction: sortDirection,
-          ...fleetFiltersToParams(appliedFilters),
-        }),
-        fleetApi.inspectionsKpi(),
-      ]);
+      const listRes = await fleetApi.listInspections({
+        page,
+        pageSize,
+        q: debouncedQ || undefined,
+        sort: sortField,
+        direction: sortDirection,
+        ...fleetFiltersToParams(appliedFilters),
+      });
+      // A slower, older request must not overwrite a newer one.
+      if (id !== requestId.current) return;
       setRows(listRes.data.items ?? []);
       setTotal(listRes.data.total ?? 0);
-      setKpi(kpiRes.data.cells ?? []);
-      setTypeOptions(kpiRes.data.types ?? []);
-      setEmptyHints(kpiRes.data.emptyHints ?? {});
     } catch (err) {
+      if (id !== requestId.current) return;
       setError(err instanceof Error ? err.message : "Failed to load");
       toastApiError(err);
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoaded(true);
     }
-  }, [page, pageSize, q, sortField, sortDirection, appliedFilters]);
+  }, [urlReady, page, pageSize, debouncedQ, sortField, sortDirection, appliedFilters]);
 
   React.useEffect(() => {
     void reload();
   }, [reload]);
+
+  React.useEffect(() => {
+    void reloadKpi();
+  }, [reloadKpi]);
 
   function openRecord(row: FleetInspection) {
     router.push(`/fleet/inspections/${row.id}`);
   }
 
   function applyStatusFilter(status: string) {
-    const next = {
+    setAppliedFilters({
       ...appliedFilters,
       status: appliedFilters.status === status ? "" : status,
-    };
-    setAppliedFilters(next);
-    setDraftFilters(next);
-    setPage(1);
+    });
   }
 
-  function clearStatusFilter() {
-    const next = { ...appliedFilters, status: "" };
-    setAppliedFilters(next);
-    setDraftFilters(next);
-    setPage(1);
+  function clearFilter(key: keyof FleetFilterValues) {
+    setAppliedFilters({ ...appliedFilters, [key]: DEFAULT_FLEET_FILTERS[key] });
   }
 
   async function markReviewed(ids: string[]) {
     if (!ids.length) return;
+    const ok = await confirm(
+      `Mark ${ids.length} inspection${ids.length === 1 ? "" : "s"} reviewed? This clears the Needs Review flag and records your name.`,
+      { confirmLabel: "Mark Reviewed" },
+    );
+    if (!ok) return;
     setBusy(true);
     try {
       await fleetApi.markInspectionsReviewed(ids);
       toastSuccess(`${ids.length} inspection(s) marked reviewed`);
       setSelectedIds([]);
       void reload();
+      void reloadKpi();
     } catch (err) {
       toastApiError(err);
     } finally {
@@ -166,128 +255,136 @@ export function InspectionsPage() {
     }
   }
 
-  const columns = React.useMemo<DashboardDataTableColumn<FleetInspection>[]>(
-    () => [
-      {
-        id: "code",
-        header: "INS#",
-        cell: (row) => (
-          <button
-            type="button"
-            className="font-sans text-[12px] uppercase text-[#E4E4E7] underline underline-offset-2"
-            onClick={(e) => {
-              e.stopPropagation();
-              void openRecord(row);
-            }}
-          >
-            {row.code}
-          </button>
-        ),
-      },
-      {
-        id: "asset",
-        header: "Asset",
-        cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
+  async function raiseRepair(row: FleetInspection) {
+    const ok = await confirm(`Raise a repair request for ${row.assetCode} from ${row.code}?`, {
+      confirmLabel: "Raise Repair",
+    });
+    if (!ok) return;
+    try {
+      const res = await fleetApi.createRepairFromInspection(row.id);
+      toastSuccess(res.data.message);
+      void reload();
+      void reloadKpi();
+    } catch (err) {
+      toastApiError(err);
+    }
+  }
+
+  const columns: DashboardDataTableColumn<FleetInspection>[] = [
+    {
+      id: "code",
+      header: "INS#",
+      cell: (row) => (
+        <button
+          type="button"
+          className="font-sans text-[12px] uppercase text-[#E4E4E7] underline underline-offset-2"
+          onClick={(e) => {
+            e.stopPropagation();
+            openRecord(row);
+          }}
+        >
+          {row.code}
+        </button>
+      ),
+    },
+    {
+      id: "asset",
+      header: "Asset",
+      cell: (row) => (
+        <div className="max-w-[260px] font-sans text-[12px] uppercase">
+          <div className="text-[#E4E4E7]">{row.assetCode}</div>
+          <div className="truncate text-[#71717B]" title={row.assetLabel}>
             {row.assetLabel}
-          </span>
-        ),
-      },
-      {
-        id: "inspector",
-        header: "Inspector",
-        cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
-            {row.inspectorName}
-          </span>
-        ),
-      },
-      {
-        id: "date",
-        header: "Date/Due",
-        cell: (row) => (
-          <div className="font-sans text-[12px] uppercase">
-            <div className="text-[#E4E4E7]">{row.dateLabel ?? "—"}</div>
-            {row.dueLabel ? (
-              <div className="text-[#71717B]">{row.dueLabel}</div>
-            ) : null}
           </div>
-        ),
-      },
-      {
-        id: "result",
-        header: "Result",
-        cell: (row) => (
+        </div>
+      ),
+    },
+    {
+      id: "type",
+      header: "Type",
+      cell: (row) => (
+        <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">{row.type ?? "—"}</span>
+      ),
+    },
+    {
+      id: "inspector",
+      header: "Inspector",
+      cell: (row) => (
+        <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+          {row.inspectorName}
+        </span>
+      ),
+    },
+    {
+      id: "date",
+      header: "Date/Due",
+      cell: (row) => (
+        <div className="font-sans text-[12px] uppercase">
+          <div className="text-[#E4E4E7]">{row.dateLabel ?? "—"}</div>
+          {row.dueLabel ? (
+            <div className="text-[#71717B]">{row.dueLabel}</div>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      id: "result",
+      header: "Result",
+      cell: (row) => (
+        <div className="space-y-1">
           <DashboardBadge pill variant={fleetBadgeTone(row.resultTone)}>
             {row.resultLabel}
           </DashboardBadge>
-        ),
-      },
-      {
-        id: "status",
-        header: "Status",
-        cell: (row) => (
-          <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>
-            {row.statusLabel}
-          </DashboardBadge>
-        ),
-      },
-      {
-        id: "actions",
-        header: "",
-        cell: (row) => (
-          <DashboardRowActionMenu
-            items={[
-              {
-                id: "open",
-                label: "Open Record",
-                onSelect: () => void openRecord(row),
-              },
-              ...(row.result === "FAILED"
-                ? [
-                    {
-                      id: "ca",
-                      label: "Create Corrective Action",
-                      onSelect: () => setCaInspection(row),
-                    },
-                  ]
-                : []),
-              {
-                id: "repair",
-                label: "Raise Repair",
-                onSelect: () => {
-                  void (async () => {
-                    try {
-                      const res = await fleetApi.createRepairFromInspection(
-                        row.id,
-                      );
-                      toastSuccess(res.data.message);
-                      void reload();
-                    } catch (err) {
-                      toastApiError(err);
-                    }
-                  })();
-                },
-              },
-              {
-                id: "reviewed",
-                label: "Mark Reviewed",
-                onSelect: () => void markReviewed([row.id]),
-              },
-            ]}
-          />
-        ),
-      },
-    ],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [router],
-  );
+          {row.clientResult && row.clientResult.toUpperCase() !== row.resultLabel ? (
+            <div className="max-w-[180px] truncate font-sans text-[12px] uppercase text-[#71717B]" title={row.clientResult}>
+              {row.clientResult}
+            </div>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      id: "status",
+      header: "Status",
+      cell: (row) => (
+        <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>
+          {row.statusLabel}
+        </DashboardBadge>
+      ),
+    },
+    {
+      id: "actions",
+      header: "",
+      cell: (row) => (
+        <DashboardRowActionMenu
+          items={[
+            { id: "open", label: "Open Record", onSelect: () => openRecord(row) },
+            ...(canManage && row.result === "FAILED"
+              ? [{ id: "ca", label: "Create Corrective Action", onSelect: () => setCaInspection(row) }]
+              : []),
+            ...(canRaiseRepair(row)
+              ? [{ id: "repair", label: "Raise Repair", onSelect: () => void raiseRepair(row) }]
+              : []),
+            ...(canManage && row.status !== "REVIEWED"
+              ? [{ id: "reviewed", label: "Mark Reviewed", onSelect: () => void markReviewed([row.id]) }]
+              : []),
+          ]}
+        />
+      ),
+    },
+  ];
 
   const statusFilter = appliedFilters.status;
   const emptyHint = statusFilter ? emptyHints[statusFilter] : undefined;
-  const showFilteredEmpty = !loading && total === 0 && Boolean(emptyHint);
+  const showFilteredEmpty = loaded && total === 0 && Boolean(emptyHint);
+  const chips = FILTER_LABELS.filter(([key]) => appliedFilters[key]).map(([key, label]) => ({
+    key,
+    label: `${label}: ${String(appliedFilters[key]).replace(/_/g, " ")}`,
+  }));
+  if (appliedFilters.hasLinkedRepair) chips.push({ key: "hasLinkedRepair", label: "Has linked repair" });
 
-  if (loading && rows.length === 0 && !error) {
+  // The full-page loader only before the first answer; later refetches keep the table and the search focus.
+  if (!loaded && !error) {
     return <OpsLoadingListState />;
   }
   if (error && rows.length === 0) {
@@ -318,7 +415,7 @@ export function InspectionsPage() {
         </DashboardStatRow>
       </DashboardStatGrid>
 
-      {bulkOpen ? (
+      {bulkOpen && canManage ? (
         <DashboardBulkSelectBar
           selectedCount={selectedIds.length}
           actions={
@@ -335,11 +432,11 @@ export function InspectionsPage() {
       <DashboardListToolbar
         search={
           <DashboardSearchInput
-            placeholder="Search INS #, Asset, Inspector..."
+            placeholder="Search INS #, Asset, Inspector, WO..."
             value={q}
             onChange={(e) => {
               setQ(e.target.value);
-              setPage(1);
+              if (page !== 1) setUrl({ page: "1" });
             }}
           />
         }
@@ -366,42 +463,10 @@ export function InspectionsPage() {
               options={SORT_OPTIONS}
               field={sortField}
               direction={sortDirection}
-              onFieldChange={setSortField}
-              onDirectionChange={setSortDirection}
+              onFieldChange={(sort) => setUrl({ sort, page: "1" })}
+              onDirectionChange={(dir) => setUrl({ dir, page: "1" })}
               showDirectionInTrigger={false}
             />
-            <span className="hidden font-sans text-[12px] uppercase text-[#71717B] lg:inline">
-              Failed rows stay pinned to top
-            </span>
-            <div className="group relative">
-              <DashboardToolbarButton
-                disabled={busy || selectedIds.length === 0}
-                onClick={() => void markReviewed(selectedIds)}
-              >
-                Mark Selected as Reviewed
-              </DashboardToolbarButton>
-              {selectedIds.length === 0 ? (
-                <div className="pointer-events-none absolute right-0 top-full z-30 mt-2 hidden w-72 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-3 shadow-xl group-hover:block">
-                  <p className="font-sans text-[12px] font-[590] uppercase text-[#E4E4E7]">
-                    Select Rows First
-                  </p>
-                  <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
-                    Available to Safety Manager and Fleet Manager
-                  </p>
-                  <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
-                    Reviewing clears the Needs Review flag — status becomes
-                    Reviewed
-                  </p>
-                  <p className="mt-2 font-sans text-[12px] uppercase text-[#5ECF8E]">
-                    Recorded: Reviewed by R. Crawford · Jun 15, 2:40 PM CT
-                  </p>
-                  <p className="mt-2 font-sans text-[12px] uppercase text-[#E8C547]">
-                    Failed items still require a repair request or corrective
-                    action
-                  </p>
-                </div>
-              ) : null}
-            </div>
             <DashboardExportMenu
               items={[
                 {
@@ -410,19 +475,25 @@ export function InspectionsPage() {
                   onSelect: () => {
                     const header = [
                       "INS#",
+                      "Asset Code",
                       "Asset",
+                      "Type",
                       "Inspector",
                       "Date",
                       "Result",
+                      "Client Result",
                       "Status",
                     ];
                     const lines = rows.map((r) =>
                       [
                         r.code,
+                        r.assetCode,
                         r.assetLabel,
+                        r.type,
                         r.inspectorName,
                         r.dateLabel,
                         r.resultLabel,
+                        r.clientResult,
                         r.statusLabel,
                       ]
                         .map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`)
@@ -432,12 +503,12 @@ export function InspectionsPage() {
                       [[header.join(","), ...lines].join("\n")],
                       { type: "text/csv" },
                     );
-                    const url = URL.createObjectURL(blob);
+                    const href = URL.createObjectURL(blob);
                     const a = document.createElement("a");
-                    a.href = url;
+                    a.href = href;
                     a.download = "inspections.csv";
                     a.click();
-                    URL.revokeObjectURL(url);
+                    URL.revokeObjectURL(href);
                   },
                 },
               ]}
@@ -446,21 +517,26 @@ export function InspectionsPage() {
         }
       />
 
-      {statusFilter ? (
+      {chips.length ? (
         <div className="flex flex-wrap items-center gap-2 font-sans text-[12px] uppercase text-[#71717B]">
           <span>Filtered by:</span>
-          <span className="inline-flex items-center gap-1.5 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2 py-1 text-[#E4E4E7]">
-            {statusFilter.replace(/_/g, " ")}
-            <button type="button" onClick={clearStatusFilter} aria-label="Clear">
-              ×
-            </button>
-          </span>
+          {chips.map((chip) => (
+            <span
+              key={chip.key}
+              className="inline-flex items-center gap-1.5 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2 py-1 text-[#E4E4E7]"
+            >
+              {chip.label}
+              <button type="button" onClick={() => clearFilter(chip.key)} aria-label={`Clear ${chip.label}`}>
+                ×
+              </button>
+            </span>
+          ))}
           <button
             type="button"
             className="text-[#A1A1AA] underline underline-offset-2"
-            onClick={clearStatusFilter}
+            onClick={() => setAppliedFilters(DEFAULT_FLEET_FILTERS)}
           >
-            Clear Filter
+            Clear Filters
           </button>
         </div>
       ) : null}
@@ -470,7 +546,7 @@ export function InspectionsPage() {
           title={emptyHint.title}
           subtitle={emptyHint.subtitle}
           actionLabel={emptyHint.actionLabel}
-          onAction={clearStatusFilter}
+          onAction={() => clearFilter("status")}
         />
       ) : (
         <>
@@ -480,7 +556,7 @@ export function InspectionsPage() {
             getRowId={(row) => row.id}
             onRowClick={(row) => router.push(`/fleet/inspections/${row.id}`)}
             rowHref={(row) => `/fleet/inspections/${row.id}`}
-            selectable
+            selectable={canManage}
             selectedIds={selectedIds}
             onSelectedIdsChange={setSelectedIds}
             emptyMessage="No inspections match your filters"
@@ -490,11 +566,8 @@ export function InspectionsPage() {
             page={page}
             pageSize={pageSize}
             total={total}
-            onPageChange={setPage}
-            onPageSizeChange={(size) => {
-              setPageSize(size);
-              setPage(1);
-            }}
+            onPageChange={(p) => setUrl({ page: String(p) })}
+            onPageSizeChange={(size) => setUrl({ pageSize: String(size), page: "1" })}
           />
         </>
       )}
@@ -521,12 +594,10 @@ export function InspectionsPage() {
         onClearAll={() => {
           setDraftFilters(DEFAULT_FLEET_FILTERS);
           setAppliedFilters(DEFAULT_FLEET_FILTERS);
-          setPage(1);
           setFiltersOpen(false);
         }}
         onApply={() => {
           setAppliedFilters(draftFilters);
-          setPage(1);
           setFiltersOpen(false);
         }}
       />
@@ -535,8 +606,12 @@ export function InspectionsPage() {
         key={caInspection?.id ?? "none"}
         inspection={caInspection}
         onClose={() => setCaInspection(null)}
-        onCreated={() => void reload()}
+        onCreated={() => {
+          void reload();
+          void reloadKpi();
+        }}
       />
+      {confirmDialog}
     </div>
   );
 }

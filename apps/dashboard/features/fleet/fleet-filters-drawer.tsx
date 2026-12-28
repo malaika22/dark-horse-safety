@@ -66,6 +66,8 @@ type FleetFiltersDrawerProps = {
   resultOptions?: string[];
   typeOptions?: string[];
   priorityOptions?: string[];
+  /** What the date range filters, e.g. "Next due" (labels "Next due from / to"); default "Date". */
+  dateLabel?: string;
 };
 
 export function FleetFiltersDrawer({
@@ -80,6 +82,7 @@ export function FleetFiltersDrawer({
   resultOptions = [],
   typeOptions = [],
   priorityOptions = [],
+  dateLabel = "Date",
 }: FleetFiltersDrawerProps) {
   const active = countActiveFleetFilters(draft);
   const title =
@@ -230,7 +233,7 @@ export function FleetFiltersDrawer({
           <div className="grid grid-cols-2 gap-3">
             {show("dateFrom") ? (
               <label className="block">
-                <span className={labelClass}>Date From</span>
+                <span className={labelClass}>{dateLabel} From</span>
                 <input
                   type="date"
                   value={draft.dateFrom}
@@ -243,7 +246,7 @@ export function FleetFiltersDrawer({
             ) : null}
             {show("dateTo") ? (
               <label className="block">
-                <span className={labelClass}>Date To</span>
+                <span className={labelClass}>{dateLabel} To</span>
                 <input
                   type="date"
                   value={draft.dateTo}

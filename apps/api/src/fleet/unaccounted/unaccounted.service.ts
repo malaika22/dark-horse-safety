@@ -1,116 +1,100 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, UnaccountedStatus } from '@prisma/client';
+import { Prisma, UnaccountedAsset, UnaccountedStatus } from '@prisma/client';
+import {
+  containsCi,
+  paginate,
+  parsePage,
+} from '../../common/utils/pagination.util';
+import {
+  yardDayRangeWhere,
+  yardTodayYmd,
+  yardYmd,
+} from '../../common/utils/yard-time.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { asciiSafe, DAY_MS, fmtShortDate } from '../common/fleet.util';
 import { ensureUnaccountedTable } from './ensure-unaccounted-table';
 
 function money(value: Prisma.Decimal | number | null | undefined) {
-  const amount = Number(value ?? 0);
-  return amount.toLocaleString('en-US', {
+  if (value == null) return '—';
+  return Number(value).toLocaleString('en-US', {
     style: 'currency',
     currency: 'USD',
     maximumFractionDigits: 0,
   });
 }
 
-function quarterLabel(date = new Date()) {
-  const quarter = Math.floor(date.getMonth() / 3) + 1;
-  return `Q${quarter} ${date.getFullYear()}`;
+const ymdShift = (ymd: string, days: number) =>
+  new Date(Date.parse(`${ymd}T12:00:00Z`) + days * DAY_MS)
+    .toISOString()
+    .slice(0, 10);
+
+/** The yard (Texas) quarter that `ymd` falls in: its label and first and last day. */
+export function yardQuarter(ymd = yardTodayYmd()) {
+  const [year, month] = ymd.split('-').map(Number) as [number, number];
+  const q = Math.floor((month - 1) / 3);
+  const from = `${year}-${String(q * 3 + 1).padStart(2, '0')}-01`;
+  const next =
+    q === 3
+      ? `${year + 1}-01-01`
+      : `${year}-${String(q * 3 + 4).padStart(2, '0')}-01`;
+  return { label: `Q${q + 1} ${year}`, from, to: ymdShift(next, -1) };
+}
+
+/** Yard days left in the locate window: 0 on its last day, negative once it has passed. */
+export function locateDaysLeft(
+  markedMissingAt: Date,
+  locateDays: number,
+  today = yardTodayYmd(),
+) {
+  const marked = Date.parse(`${yardYmd(markedMissingAt)}T00:00:00Z`);
+  return (
+    locateDays -
+    Math.round((Date.parse(`${today}T00:00:00Z`) - marked) / DAY_MS)
+  );
+}
+
+/** Overdue is worked out when read, never stored by a read. */
+export function effectiveStatus(
+  status: UnaccountedStatus,
+  daysLeft: number,
+): UnaccountedStatus {
+  if (status !== 'LOCATING' && status !== 'OVERDUE') return status;
+  return daysLeft < 0 ? 'OVERDUE' : 'LOCATING';
+}
+
+const OPEN: UnaccountedStatus[] = ['LOCATING', 'OVERDUE'];
+
+/** List tabs. The default (and the KPI "Items") is every row not recovered. */
+export function statusWhere(
+  status?: string,
+): Prisma.UnaccountedAssetWhereInput {
+  const key = (status ?? '').toUpperCase();
+  switch (key) {
+    case 'ALL':
+      return {};
+    case 'OPEN':
+      return { status: { in: OPEN } };
+    case 'CHARGE_PENDING':
+    case 'WRITTEN_OFF':
+    case 'RECOVERED':
+      return { status: key };
+    default:
+      return { status: { not: 'RECOVERED' } };
+  }
 }
 
 @Injectable()
 export class UnaccountedService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private async ensureSeed() {
-    await ensureUnaccountedTable(this.prisma);
-    return;
-    const count = await this.prisma.unaccountedAsset.count();
-    if (count > 0) return;
-    const now = Date.now();
-    const rows: Prisma.UnaccountedAssetCreateManyInput[] = [
-      {
-        assetLabel: 'GAS MONITOR',
-        assetCode: 'GM-8841',
-        replacementValue: new Prisma.Decimal(2200),
-        lastTruck: 'TRUCK 07',
-        lastHolder: 'D. REED',
-        markedMissingAt: new Date(now - 12 * DAY_MS),
-        locateDays: 14,
-        status: 'LOCATING',
-      },
-      {
-        assetLabel: 'SCBA SET',
-        assetCode: 'SC-1180',
-        replacementValue: new Prisma.Decimal(3400),
-        lastTruck: 'TRUCK 03',
-        lastHolder: 'T. WHITLOCK',
-        markedMissingAt: new Date(now - 20 * DAY_MS),
-        locateDays: 14,
-        status: 'CHARGE_PENDING',
-      },
-      {
-        assetLabel: 'TRIPOD & WINCH',
-        assetCode: 'TR-0473',
-        replacementValue: new Prisma.Decimal(1850),
-        lastTruck: 'TRUCK 15',
-        lastHolder: 'P. GRANT',
-        markedMissingAt: new Date(now - 14 * DAY_MS),
-        locateDays: 14,
-        status: 'OVERDUE',
-      },
-      {
-        assetLabel: 'REGULATOR',
-        assetCode: 'RG-0091',
-        replacementValue: new Prisma.Decimal(3790),
-        lastTruck: 'TRUCK 15',
-        lastHolder: 'J. MARTINEZ',
-        markedMissingAt: new Date(now - 30 * DAY_MS),
-        locateDays: 14,
-        status: 'WRITTEN_OFF',
-      },
-    ];
-    await this.prisma.unaccountedAsset.createMany({ data: rows });
-  }
-
-  private daysLeft(row: { markedMissingAt: Date; locateDays: number }) {
-    const end = row.markedMissingAt.getTime() + row.locateDays * DAY_MS;
-    return Math.ceil((end - Date.now()) / DAY_MS);
-  }
-
-  private async mapRow(row: {
-    id: string;
-    assetLabel: string;
-    assetCode: string;
-    replacementValue: Prisma.Decimal;
-    lastTruck: string | null;
-    lastHolder: string | null;
-    markedMissingAt: Date;
-    locateDays: number;
-    status: UnaccountedStatus;
-    chargeMethod: string | null;
-    chargeReason: string | null;
-    notifyTechnician: boolean;
-    chargedAmount: Prisma.Decimal | null;
-    history: Prisma.JsonValue;
-  }) {
-    let status = row.status;
-    const left = this.daysLeft(row);
-    if (
-      (status === 'LOCATING' || status === 'OVERDUE') &&
-      left < 0 &&
-      status !== 'OVERDUE'
-    ) {
-      status = 'OVERDUE';
-      await this.prisma.unaccountedAsset.update({
-        where: { id: row.id },
-        data: { status },
-      });
-    }
+  private mapRow(row: UnaccountedAsset) {
+    const left = locateDaysLeft(row.markedMissingAt, row.locateDays);
+    const status = effectiveStatus(row.status, left);
     const tone =
       status === 'WRITTEN_OFF'
         ? 'muted'
@@ -125,21 +109,20 @@ export class UnaccountedService {
       id: row.id,
       assetLabel: row.assetLabel,
       assetCode: row.assetCode,
-      replacementValue: Number(row.replacementValue),
+      replacementValue:
+        row.replacementValue == null ? null : Number(row.replacementValue),
       valueLabel: money(row.replacementValue),
       lastTruck: row.lastTruck,
       lastHolder: row.lastHolder,
+      lastSeenBy: row.lastSeenBy,
       markedOn: fmtShortDate(row.markedMissingAt),
       locateDays: row.locateDays,
       daysLeft: left,
-      locateLabel:
-        status === 'WRITTEN_OFF'
-          ? '—'
-          : left < 0
-            ? 'OVERDUE'
-            : left === 0
-              ? '0 DAYS LEFT'
-              : `${left} DAYS LEFT`,
+      locateLabel: !OPEN.includes(status)
+        ? '—'
+        : left < 0
+          ? `OVERDUE ${-left} ${left === -1 ? 'DAY' : 'DAYS'}`
+          : `${left} ${left === 1 ? 'DAY' : 'DAYS'} LEFT`,
       status,
       statusLabel: status.replace('_', ' '),
       statusTone: tone,
@@ -151,126 +134,223 @@ export class UnaccountedService {
     };
   }
 
-  async list(q?: string, status?: string) {
-    await this.ensureSeed();
-    const rows = await this.prisma.unaccountedAsset.findMany({
-      where: {
-        archivedAt: null,
-        ...(status ? { status: status as UnaccountedStatus } : {}),
-        ...(q?.trim()
+  async list(query: {
+    q?: string;
+    status?: string;
+    page?: number;
+    pageSize?: number;
+  }) {
+    await ensureUnaccountedTable(this.prisma);
+    const { page, pageSize, skip, take } = parsePage(
+      query.page,
+      query.pageSize,
+    );
+    const text = containsCi(query.q);
+    const where: Prisma.UnaccountedAssetWhereInput = {
+      archivedAt: null,
+      AND: [
+        statusWhere(query.status),
+        text
           ? {
               OR: [
-                { assetLabel: { contains: q.trim(), mode: 'insensitive' } },
-                { assetCode: { contains: q.trim(), mode: 'insensitive' } },
-                { lastHolder: { contains: q.trim(), mode: 'insensitive' } },
-                { lastTruck: { contains: q.trim(), mode: 'insensitive' } },
+                { assetLabel: text },
+                { assetCode: text },
+                { lastHolder: text },
+                { lastSeenBy: text },
+                { lastTruck: text },
               ],
             }
-          : {}),
-      },
-      orderBy: { markedMissingAt: 'desc' },
-    });
-    return { data: { items: await Promise.all(rows.map((row) => this.mapRow(row))) } };
+          : {},
+      ],
+    };
+    const [total, rows] = await Promise.all([
+      this.prisma.unaccountedAsset.count({ where }),
+      this.prisma.unaccountedAsset.findMany({
+        where,
+        orderBy: [{ markedMissingAt: 'desc' }, { id: 'asc' }],
+        skip,
+        take,
+      }),
+    ]);
+    return {
+      data: paginate(
+        rows.map((row) => this.mapRow(row)),
+        total,
+        page,
+        pageSize,
+      ),
+    };
   }
 
   async kpi() {
-    await this.ensureSeed();
-    const rows = await this.prisma.unaccountedAsset.findMany({
-      where: { archivedAt: null, status: { not: 'RECOVERED' } },
-    });
-    const recovered = await this.prisma.unaccountedAsset.findMany({
-      where: { status: 'RECOVERED' },
-    });
-    const charged = rows.filter((row) => row.status === 'CHARGE_PENDING');
-    const total = rows.reduce((sum, row) => sum + Number(row.replacementValue), 0);
-    const recoveredValue = recovered.reduce(
-      (sum, row) => sum + Number(row.replacementValue),
-      0,
-    );
-    const chargedValue = charged.reduce(
-      (sum, row) => sum + Number(row.chargedAmount ?? row.replacementValue),
-      0,
-    );
+    await ensureUnaccountedTable(this.prisma);
+    const quarter = yardQuarter();
+    const live = { archivedAt: null };
+    const [items, marked, recovered, charged] = await Promise.all([
+      this.prisma.unaccountedAsset.count({
+        where: { ...live, status: { not: 'RECOVERED' } },
+      }),
+      this.prisma.unaccountedAsset.aggregate({
+        where: {
+          ...live,
+          status: { not: 'RECOVERED' },
+          AND: [yardDayRangeWhere('markedMissingAt', quarter.from, quarter.to)],
+        },
+        _count: { _all: true, replacementValue: true },
+        _sum: { replacementValue: true },
+      }),
+      // A recovered row takes no more actions, so its updatedAt is when it was recovered.
+      this.prisma.unaccountedAsset.aggregate({
+        where: {
+          ...live,
+          status: 'RECOVERED',
+          AND: [yardDayRangeWhere('updatedAt', quarter.from, quarter.to)],
+        },
+        _count: { _all: true },
+        _sum: { replacementValue: true },
+      }),
+      this.prisma.unaccountedAsset.aggregate({
+        where: { ...live, status: 'CHARGE_PENDING' },
+        _count: { _all: true },
+        _sum: { chargedAmount: true },
+      }),
+    ]);
+    const noValue = marked._count._all - marked._count.replacementValue;
     return {
       data: {
+        quarter: quarter.label,
         cells: [
           {
             title: 'Unaccounted',
-            value: money(total),
-            meta: 'TOTAL THIS QUARTER',
+            // Rows but none with a value: "—", not a made-up $0.
+            value:
+              marked._count._all && !marked._count.replacementValue
+                ? '—'
+                : money(marked._sum.replacementValue ?? 0),
+            meta: `${marked._count._all} MARKED MISSING IN ${quarter.label}${noValue ? ` · ${noValue} WITH NO VALUE` : ''}`,
           },
-          { title: 'Items', value: String(rows.length), meta: 'UNACCOUNTED' },
+          {
+            title: 'Items',
+            value: String(items),
+            meta: 'NOT RECOVERED · ANY DATE',
+          },
           {
             title: 'Recovered',
-            value: String(recovered.length),
-            meta: `THIS QUARTER · ${money(recoveredValue)}`,
+            value: String(recovered._count._all),
+            meta: `IN ${quarter.label} · ${money(recovered._sum.replacementValue ?? 0)}`,
           },
           {
             title: 'Charged',
-            value: String(charged.length),
-            meta: `TECHNICIANS · ${money(chargedValue)}`,
+            value: String(charged._count._all),
+            meta: `TECHNICIANS · ${money(charged._sum.chargedAmount ?? 0)}`,
           },
         ],
       },
     };
   }
 
-  private async find(id: string) {
+  private async find(id: string, allowed: UnaccountedStatus[], action: string) {
     await ensureUnaccountedTable(this.prisma);
     const row = await this.prisma.unaccountedAsset.findFirst({
       where: { id, archivedAt: null },
     });
     if (!row) throw new NotFoundException('Unaccounted asset not found');
+    if (!allowed.includes(row.status)) {
+      throw new ConflictException(
+        `${row.assetCode} is ${row.status.replace('_', ' ').toLowerCase()}, so it can't be ${action}`,
+      );
+    }
     return row;
   }
 
   private history(row: { history: Prisma.JsonValue }, entry: string) {
     const current = Array.isArray(row.history) ? row.history : [];
-    return [...current, { at: new Date().toISOString(), entry: asciiSafe(entry) }];
+    return [
+      ...current,
+      { at: new Date().toISOString(), entry: asciiSafe(entry) },
+    ];
   }
 
   async report(dto: {
-    assetLabel: string;
+    assetLabel?: string;
     assetCode: string;
-    replacementValue: number;
+    replacementValue?: number | null;
     lastTruck?: string;
     lastHolder?: string;
   }) {
-    await this.ensureSeed();
+    await ensureUnaccountedTable(this.prisma);
+    const code = asciiSafe(dto.assetCode.trim().toUpperCase());
+    if (!code) throw new BadRequestException('Asset ID is required');
+    const open = await this.prisma.unaccountedAsset.findFirst({
+      where: {
+        assetCode: code,
+        archivedAt: null,
+        status: { not: 'RECOVERED' },
+      },
+      select: { id: true },
+    });
+    if (open)
+      throw new ConflictException(`${code} is already on the unaccounted list`);
+    // The client register names the asset and its truck when the reporter leaves them blank.
+    const [register] = await this.prisma.$queryRaw<
+      Array<{ description: string | null; truck: string | null }>
+    >`
+      SELECT payload->'fields'->>'Description' AS description, payload->'fields'->>'Current Truck' AS truck
+      FROM "HandoffRecord"
+      WHERE dataset = 'supp_ref_register_asset_register' AND upper(payload->'fields'->>'Asset #') = ${code}
+      LIMIT 1`;
+    const label = dto.assetLabel?.trim() || register?.description?.trim();
+    if (!label)
+      throw new BadRequestException(
+        `${code} is not in the asset register; enter the asset name`,
+      );
+    const truck = dto.lastTruck?.trim() || register?.truck?.trim();
     const created = await this.prisma.unaccountedAsset.create({
       data: {
-        assetLabel: asciiSafe(dto.assetLabel.trim().toUpperCase()),
-        assetCode: asciiSafe(dto.assetCode.trim().toUpperCase()),
-        replacementValue: new Prisma.Decimal(dto.replacementValue),
-        lastTruck: dto.lastTruck ? asciiSafe(dto.lastTruck.trim().toUpperCase()) : null,
-        lastHolder: dto.lastHolder ? asciiSafe(dto.lastHolder.trim().toUpperCase()) : null,
+        assetLabel: asciiSafe(label.toUpperCase()),
+        assetCode: code,
+        replacementValue:
+          dto.replacementValue == null
+            ? null
+            : new Prisma.Decimal(dto.replacementValue),
+        lastTruck: truck ? asciiSafe(truck.toUpperCase()) : null,
+        lastHolder: dto.lastHolder?.trim()
+          ? asciiSafe(dto.lastHolder.trim().toUpperCase())
+          : null,
         markedMissingAt: new Date(),
         locateDays: 14,
         status: 'LOCATING',
         history: [{ at: new Date().toISOString(), entry: 'REPORTED MISSING' }],
       },
     });
-    return { data: await this.mapRow(created) };
+    return { data: this.mapRow(created) };
   }
 
   async extend(id: string, days: number) {
     if (!Number.isFinite(days) || days < 1) {
       throw new BadRequestException('Extension days must be at least 1');
     }
-    const row = await this.find(id);
+    const row = await this.find(id, OPEN, 'given more time');
     const updated = await this.prisma.unaccountedAsset.update({
       where: { id },
       data: {
         locateDays: row.locateDays + Math.round(days),
-        status: row.status === 'WRITTEN_OFF' ? row.status : 'LOCATING',
-        history: this.history(row, `LOCATE WINDOW EXTENDED ${Math.round(days)} DAYS`),
+        status: 'LOCATING',
+        history: this.history(
+          row,
+          `LOCATE WINDOW EXTENDED ${Math.round(days)} DAYS`,
+        ),
       },
     });
-    return { data: await this.mapRow(updated) };
+    return { data: this.mapRow(updated) };
   }
 
   async recover(id: string) {
-    const row = await this.find(id);
+    const row = await this.find(
+      id,
+      [...OPEN, 'CHARGE_PENDING', 'WRITTEN_OFF'],
+      'marked recovered',
+    );
     const updated = await this.prisma.unaccountedAsset.update({
       where: { id },
       data: {
@@ -278,11 +358,11 @@ export class UnaccountedService {
         history: this.history(row, 'MARKED RECOVERED'),
       },
     });
-    return { data: await this.mapRow(updated) };
+    return { data: this.mapRow(updated) };
   }
 
   async writeOff(id: string) {
-    const row = await this.find(id);
+    const row = await this.find(id, [...OPEN, 'CHARGE_PENDING'], 'written off');
     const updated = await this.prisma.unaccountedAsset.update({
       where: { id },
       data: {
@@ -290,65 +370,102 @@ export class UnaccountedService {
         history: this.history(row, 'WRITTEN OFF'),
       },
     });
-    return { data: await this.mapRow(updated) };
+    return { data: this.mapRow(updated) };
   }
 
+  /** Charges the employee picked by id or code; a name is never matched. */
   async charge(
     id: string,
-    dto: { method: 'BONUS' | 'PAY'; reason: string; notify: boolean },
+    dto: {
+      method: 'BONUS' | 'PAY';
+      reason: string;
+      notify: boolean;
+      employeeId: string;
+    },
   ) {
     const reason = dto.reason?.trim();
     if (!reason) throw new BadRequestException('A reason is required');
-    const row = await this.find(id);
-    let bonusId: string | null = null;
-    if (dto.method === 'BONUS' && row.lastHolder) {
-      const last = row.lastHolder.split(' ').pop() ?? '';
-      const employee = await this.prisma.employee.findFirst({
-        where: {
-          archivedAt: null,
-          lastName: { contains: last, mode: 'insensitive' },
-        },
-      });
-      const user = employee?.email
-        ? await this.prisma.user.findFirst({
-            where: { email: { equals: employee.email, mode: 'insensitive' } },
-          })
-        : null;
-      if (user) {
-        const bonus = await this.prisma.bonusDeduction.create({
-          data: {
-            userId: user.id,
-            amount: row.replacementValue,
-            quarterLabel: quarterLabel(),
-            reason: asciiSafe(
-              `${row.assetCode} ${row.assetLabel}: ${reason}`,
-            ),
-          },
-        });
-        bonusId = bonus.id;
-      }
+    const row = await this.find(id, OPEN, 'charged');
+    const value = row.replacementValue;
+    if (value == null) {
+      throw new BadRequestException(
+        `${row.assetCode} has no replacement value on record, so there is nothing to charge`,
+      );
     }
-    const quarter = quarterLabel();
-    const updated = await this.prisma.unaccountedAsset.update({
-      where: { id },
-      data: {
-        status: 'CHARGE_PENDING',
-        chargeMethod: dto.method,
-        chargeReason: asciiSafe(reason),
-        notifyTechnician: dto.notify,
-        chargedAmount: row.replacementValue,
-        history: this.history(
-          row,
-          `CHARGED ${money(row.replacementValue)} VIA ${dto.method === 'BONUS' ? `${quarter} BONUS` : 'PAY'}${bonusId ? ' · BONUS RECORDED' : ''}${dto.notify ? ' · TECHNICIAN NOTIFIED' : ''}`,
-        ),
+    const employee = await this.prisma.employee.findFirst({
+      where: {
+        archivedAt: null,
+        OR: [{ id: dto.employeeId }, { code: dto.employeeId }],
+      },
+      select: {
+        code: true,
+        firstName: true,
+        lastName: true,
+        userId: true,
+        email: true,
       },
     });
-    const mapped = await this.mapRow(updated);
+    if (!employee) throw new NotFoundException('Employee not found');
+    const who = asciiSafe(
+      `${employee.firstName} ${employee.lastName}`.trim().toUpperCase(),
+    );
+    const quarter = yardQuarter().label;
+    let userId: string | null = null;
+    if (dto.method === 'BONUS') {
+      const user = employee.userId
+        ? { id: employee.userId }
+        : employee.email
+          ? await this.prisma.user.findFirst({
+              where: { email: { equals: employee.email, mode: 'insensitive' } },
+              select: { id: true },
+            })
+          : null;
+      if (!user) {
+        throw new BadRequestException(
+          `${who} has no app login, so a bonus deduction can't be recorded`,
+        );
+      }
+      userId = user.id;
+    }
+    // Claim the row first, so a double click can't record two deductions.
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.unaccountedAsset.updateMany({
+        where: { id, status: { in: OPEN } },
+        data: { status: 'CHARGE_PENDING' },
+      });
+      if (!claimed.count)
+        throw new ConflictException(
+          `${row.assetCode} has already been charged`,
+        );
+      if (userId) {
+        await tx.bonusDeduction.create({
+          data: {
+            userId,
+            amount: value,
+            quarterLabel: quarter,
+            reason: asciiSafe(`${row.assetCode} ${row.assetLabel}: ${reason}`),
+          },
+        });
+      }
+      return tx.unaccountedAsset.update({
+        where: { id },
+        data: {
+          chargeMethod: dto.method,
+          chargeReason: asciiSafe(reason),
+          notifyTechnician: dto.notify,
+          chargedAmount: value,
+          history: this.history(
+            row,
+            `CHARGED ${money(value)} TO ${employee.code} VIA ${dto.method === 'BONUS' ? `${quarter} BONUS · BONUS RECORDED` : 'PAY (RECORDED ONLY)'}${dto.notify ? ' · TECHNICIAN TOLD' : ''}`,
+          ),
+        },
+      });
+    });
     return {
       data: {
-        ...mapped,
+        ...this.mapRow(updated),
         message: asciiSafe(
-          `THIS RECORDS A ${money(row.replacementValue)} DEDUCTION AGAINST ${row.lastHolder ?? 'THE TECHNICIAN'} ${dto.method === 'BONUS' ? quarter : 'PAY'}${dto.notify ? ' AND NOTIFIES THEM' : ''}.`,
+          `RECORDED A ${money(value)} DEDUCTION AGAINST ${who} ${dto.method === 'BONUS' ? `${quarter} BONUS` : 'PAY (NOT SENT TO PAYROLL)'}.`,
         ),
       },
     };

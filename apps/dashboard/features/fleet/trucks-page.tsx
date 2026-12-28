@@ -19,9 +19,15 @@ import { fleetApi, type FleetPlaceCard } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
 import { downloadCsv } from "./fleet-ui";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { useUrlParams, useUrlSearch } from "@/lib/use-url-search";
+import { useSession } from "@/features/app-shell/session-context";
+import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 
 type Tab = "TRUCKS" | "LOCATIONS" | "ALL";
+type Sort = "READINESS" | "NAME" | "TECH";
+
+// Tab, filters (comma list) and sort live in the URL, so refresh and Back from a truck keep the view.
+const LIST_DEFAULTS = { tab: "ALL", filters: "", sort: "READINESS" };
 
 const FILTERS = [
   { id: "READY", label: "Ready" },
@@ -51,9 +57,17 @@ function barColor(readiness: number) {
 export function TrucksPage() {
   const router = useRouter();
   const [loading, setLoading] = React.useState(true);
-  const [tab, setTab] = React.useState<Tab>("ALL");
+  const { user } = useSession();
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
+  const { askConfirm, dialogs } = useCrmDialogs();
+  const [params, setParams] = useUrlParams(LIST_DEFAULTS);
+  const tab = (["TRUCKS", "LOCATIONS", "ALL"].includes(params.tab) ? params.tab : "ALL") as Tab;
+  const setTab = (next: Tab) => setParams({ tab: next });
+  const filters = params.filters ? params.filters.split(",").filter(Boolean) : [];
+  const setFilters = (update: (current: string[]) => string[]) => setParams({ filters: update(filters).join(",") });
+  const sort = (["READINESS", "NAME", "TECH"].includes(params.sort) ? params.sort : "READINESS") as Sort;
+  const setSort = (next: Sort) => setParams({ sort: next });
   const [q, setQ] = useUrlSearch();
-  const [filters, setFilters] = React.useState<string[]>([]);
   const [cards, setCards] = React.useState<FleetPlaceCard[]>([]);
   const [cells, setCells] = React.useState<Array<{ title: string; value: string; meta?: string; filterKey?: string }>>([]);
   const [employees, setEmployees] = React.useState<Array<{ id: string; name: string; assignedTruck: string | null }>>([]);
@@ -63,7 +77,6 @@ export function TrucksPage() {
   const [truckName, setTruckName] = React.useState("");
   const [employeeId, setEmployeeId] = React.useState("");
   const [busy, setBusy] = React.useState(false);
-  const [sort, setSort] = React.useState<"READINESS" | "NAME" | "TECH">("READINESS");
   const [sortOpen, setSortOpen] = React.useState(false);
   const addMenuRef = React.useRef<HTMLButtonElement>(null);
   const sortRef = React.useRef<HTMLButtonElement>(null);
@@ -76,7 +89,6 @@ export function TrucksPage() {
       setCards(res.data.cards);
       setCells(res.data.cells);
       setEmployees(res.data.employees);
-      setEmployeeId(res.data.employees[0]?.id ?? "");
     } catch (err) {
       toastApiError(err);
     } finally {
@@ -94,15 +106,52 @@ export function TrucksPage() {
     if (filters.length && !filters.every((filter) => matches(card, filter))) return false;
     const query = q.trim().toLowerCase();
     if (!query) return true;
-    return [card.name, card.driver, card.unit, card.site]
+    // Same text the card prints, "Unassigned" included.
+    return [card.name, card.driver ?? card.site ?? "Unassigned", card.unit, card.site]
       .filter(Boolean)
       .some((value) => String(value).toLowerCase().includes(query));
   });
+  // Sort the whole list first, then show the first `limit`.
+  visible.sort((a, b) => {
+    if (sort === "NAME") return a.name.localeCompare(b.name);
+    if (sort === "TECH") return (a.driver ?? "").localeCompare(b.driver ?? "") || a.name.localeCompare(b.name);
+    return (a.readiness ?? 101) - (b.readiness ?? 101) || a.name.localeCompare(b.name);
+  });
   const shown = visible.slice(0, limit);
+  const truckNames = cards.filter((card) => card.kind === "TRUCK").map((card) => card.name);
+
+  async function importCsv(text: string) {
+    const plan: Array<{ truck: string; employee: { id: string; name: string } }> = [];
+    const skipped: string[] = [];
+    for (const line of text.split(/\r?\n/).map((row) => row.trim()).filter(Boolean)) {
+      const [truck, person] = line.split(",").map((part) => part.trim().replace(/^"|"$/g, ""));
+      if (!truck || !person || (/truck/i.test(truck) && /tech|driver|employee/i.test(person))) continue;
+      // Exact names only: a partial match could pick the wrong driver.
+      const people = employees.filter((row) => row.name.toLowerCase() === person.toLowerCase());
+      const known = truckNames.find((name) => name.toLowerCase() === truck.toLowerCase());
+      if (!known) skipped.push(`${truck}: not a fleet truck`);
+      else if (people.length !== 1) skipped.push(`${truck}: ${people.length ? "more than one" : "no"} active employee named ${person}`);
+      else plan.push({ truck: known, employee: people[0] });
+    }
+    const ok = await askConfirm({
+      title: `Assign ${plan.length} truck${plan.length === 1 ? "" : "s"}?`,
+      description: [
+        plan.map((row) => `${row.truck} → ${row.employee.name}`).join(" · ") || "Nothing to import.",
+        skipped.length ? `Skipped ${skipped.length}: ${skipped.join(" · ")}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
+      confirmLabel: "Import",
+    });
+    if (!ok || !plan.length) return;
+    for (const row of plan) await fleetApi.assignTruck(row.employee.id, row.truck);
+    toastSuccess(`${plan.length} truck assignment${plan.length === 1 ? "" : "s"} imported`);
+    await load();
+  }
 
   async function assign() {
     if (!employeeId || !truckName.trim()) {
-      toastApiError(new Error("Choose a driver and a truck name"));
+      toastApiError(new Error("Choose a truck and a driver"));
       return;
     }
     setBusy(true);
@@ -133,8 +182,9 @@ export function TrucksPage() {
         </h1>
         <div className="flex gap-2">
           <DashboardExportMenu
-            items={[{ id: "csv", label: "Export current view · CSV", onSelect: () => downloadCsv("trucks.csv", ["Name", "Unit", "Driver", "Readiness", "Assets", "Repairs", "Status"], cards.map((card) => [card.name, card.unit, card.driver, card.readiness, card.assets, card.repairs, card.statusLabel])) }]}
+            items={[{ id: "csv", label: "Export current view · CSV", onSelect: () => downloadCsv("trucks.csv", ["Name", "Unit", "Driver", "Readiness", "Assets", "Repairs", "Status"], visible.map((card) => [card.name, card.unit, card.driver, card.readiness, card.assets, card.repairs, card.statusLabel])) }]}
           />
+          {canManage ? (
           <div className="relative">
             <DashboardToolbarButton ref={addMenuRef} variant="primary" onClick={() => setMenuOpen((open) => !open)}>
               Add Truck / Location
@@ -145,34 +195,39 @@ export function TrucksPage() {
               anchorRef={addMenuRef}
               className="w-52"
               items={[
-                { id: "truck", label: "Add Truck", onSelect: () => setAssignOpen(true) },
+                { id: "truck", label: "Assign driver to truck", onSelect: () => { setTruckName(""); setEmployeeId(""); setAssignOpen(true); } },
                 { id: "location", label: "Add Location", onSelect: () => router.push("/fleet/trucks/locations/new") },
-                { id: "import", label: "Import trucks from CSV", onSelect: () => fileRef.current?.click() },
+                { id: "import", label: "Import driver assignments (CSV)", onSelect: () => fileRef.current?.click() },
               ]}
             />
           </div>
+          ) : null}
         </div>
       </div>
 
       <DashboardStatGrid>
         <DashboardStatRow columns={5} className="xl:grid-cols-6">
-          {cells.map((cell) => (
-            <button
-              key={cell.title}
-              type="button"
-              className="text-left"
-              onClick={() => {
-                const key = cell.filterKey;
-                if (!key) return;
-                setTab("TRUCKS");
-                setFilters((current) =>
-                  current.includes(key) ? current.filter((item) => item !== key) : [key],
-                );
-              }}
-            >
-              <DashboardStatCell title={cell.title} value={cell.value} meta={cell.meta} />
-            </button>
-          ))}
+          {cells.map((cell) => {
+            const key = cell.filterKey;
+            const stat = <DashboardStatCell title={cell.title} value={cell.value} meta={cell.meta} />;
+            // Only cells with a filter are buttons.
+            if (!key) return <div key={cell.title}>{stat}</div>;
+            return (
+              <button
+                key={cell.title}
+                type="button"
+                className="text-left"
+                onClick={() =>
+                  setParams({
+                    tab: "TRUCKS",
+                    filters: filters.includes(key) ? filters.filter((item) => item !== key).join(",") : key,
+                  })
+                }
+              >
+                {stat}
+              </button>
+            );
+          })}
         </DashboardStatRow>
       </DashboardStatGrid>
 
@@ -225,11 +280,13 @@ export function TrucksPage() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <DashboardSearchInput
-          placeholder="Search truck #, unit # or tech"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
+        <div className="min-w-[220px] flex-1 sm:max-w-sm">
+          <DashboardSearchInput
+            placeholder="Search truck #, unit # or tech"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </div>
         {FILTERS.map((filter) => {
           const on = filters.includes(filter.id);
           return (
@@ -255,21 +312,21 @@ export function TrucksPage() {
           <button
             type="button"
             className="font-sans text-[12px] uppercase text-[#8EB4FF]"
-            onClick={() => setFilters([])}
+            onClick={() => setParams({ filters: "" })}
           >
             Clear all
           </button>
         ) : null}
       </div>
 
+      {visible.length === 0 ? (
+        <p className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-6 text-center font-sans text-[13px] uppercase text-[#71717B]">
+          No trucks or locations match {q.trim() ? `“${q.trim()}”` : "these filters"}.
+          {filters.length ? " Clear the filters to see more." : ""}
+        </p>
+      ) : null}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {shown
-          .slice()
-          .sort((a, b) => {
-            if (sort === "NAME") return a.name.localeCompare(b.name);
-            if (sort === "TECH") return (a.driver ?? "").localeCompare(b.driver ?? "");
-            return (a.readiness ?? 101) - (b.readiness ?? 101);
-          })
           .map((card) => (
             <article key={card.id} className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
               <div className="relative mb-3 flex h-28 items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] bg-[#101010]">
@@ -364,38 +421,30 @@ export function TrucksPage() {
         onChange={(event) => {
           const file = event.target.files?.[0];
           if (!file) return;
-          void (async () => {
-            const text = await file.text();
-            const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-            let assigned = 0;
-            for (const line of lines) {
-              const [truck, person] = line.split(",").map((part) => part.trim());
-              if (!truck || !person || /truck/i.test(truck) && /tech|driver|employee/i.test(person)) continue;
-              const employee = employees.find((row) => row.name.toLowerCase().includes(person.toLowerCase()));
-              if (!employee) continue;
-              await fleetApi.assignTruck(employee.id, truck);
-              assigned += 1;
-            }
-            toastSuccess(`${assigned} truck assignment${assigned === 1 ? "" : "s"} imported`);
-            await load();
-          })().catch(toastApiError);
+          void file.text().then(importCsv).catch(toastApiError);
           event.target.value = "";
         }}
       />
       <Dialog open={assignOpen} onOpenChange={setAssignOpen}>
           <DialogContent className="max-w-md p-5">
-            <DialogTitle className="font-sans text-[14px] uppercase text-[#E4E4E7]">Add Truck</DialogTitle>
+            <DialogTitle className="font-sans text-[14px] uppercase text-[#E4E4E7]">Assign driver to truck</DialogTitle>
             <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
-              Assigns the truck on the employee record.
+              Makes the employee the truck&apos;s driver; anyone else on that truck is moved off it.
             </p>
             <label className="mt-4 block">
-              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Truck name</span>
-              <input
+              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Truck</span>
+              <select
                 value={truckName}
                 onChange={(e) => setTruckName(e.target.value)}
                 className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
-                placeholder="TRUCK 16"
-              />
+              >
+                <option value="">Pick a truck</option>
+                {truckNames.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
             </label>
             <label className="mt-3 block">
               <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Driver</span>
@@ -404,6 +453,7 @@ export function TrucksPage() {
                 onChange={(e) => setEmployeeId(e.target.value)}
                 className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
               >
+                <option value="">Pick a driver</option>
                 {employees.map((employee) => (
                   <option key={employee.id} value={employee.id}>
                     {employee.name}
@@ -414,12 +464,13 @@ export function TrucksPage() {
             </label>
             <div className="mt-5 flex justify-end gap-2">
               <DashboardToolbarButton onClick={() => setAssignOpen(false)}>Cancel</DashboardToolbarButton>
-              <DashboardToolbarButton variant="primary" disabled={busy} onClick={() => void assign()}>
-                Assign Truck
+              <DashboardToolbarButton variant="primary" disabled={busy || !truckName || !employeeId} onClick={() => void assign()}>
+                Assign driver
               </DashboardToolbarButton>
             </div>
           </DialogContent>
       </Dialog>
+      {dialogs}
     </div>
   );
 }

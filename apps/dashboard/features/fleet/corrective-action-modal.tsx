@@ -115,7 +115,7 @@ export function CorrectiveActionModal({
           ).map(([label, value, setter]) => (
             <label key={label} className="block">
               <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
-                {label}
+                {label} *
               </span>
               <input
                 value={value}
@@ -145,7 +145,7 @@ export function CorrectiveActionModal({
                 onChange={(e) => setPriority(e.target.value)}
                 className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
               >
-                {["LOW", "NORMAL", "HIGH", "URGENT"].map((p) => (
+                {["URGENT", "HIGH", "MEDIUM", "LOW"].map((p) => (
                   <option key={p} value={p}>
                     {p}
                   </option>

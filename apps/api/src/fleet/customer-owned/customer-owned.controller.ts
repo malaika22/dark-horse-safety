@@ -9,7 +9,14 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ManagerGuard } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
+import {
+  CurrentUser,
+  type AuthUser,
+} from '../../common/decorators/current-user.decorator';
+import { PrismaService } from '../../prisma/prisma.service';
+import { actorLabel } from '../../safety/records/safety-input';
 import {
   BulkReviewDto,
   CustomerOwnedListQueryDto,
@@ -22,7 +29,10 @@ import { CustomerOwnedService } from './customer-owned.service';
 @UseGuards(JwtAuthGuard)
 @Controller('fleet/customer-owned')
 export class CustomerOwnedController {
-  constructor(private readonly service: CustomerOwnedService) {}
+  constructor(
+    private readonly service: CustomerOwnedService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: 'List customer-owned equipment' })
@@ -31,7 +41,9 @@ export class CustomerOwnedController {
   }
 
   @Post()
-  @ApiOperation({ summary: 'List customer-owned equipment (POST body filters)' })
+  @ApiOperation({
+    summary: 'List customer-owned equipment (POST body filters)',
+  })
   listPost(@Body() query: CustomerOwnedListQueryDto) {
     return this.service.list(query);
   }
@@ -43,13 +55,27 @@ export class CustomerOwnedController {
   }
 
   @Post('bulk-review')
-  @ApiOperation({ summary: 'Mark customer-owned equipment reviewed' })
-  bulkReview(@Body() dto: BulkReviewDto) {
-    return this.service.bulkMarkReviewed(dto);
+  @UseGuards(ManagerGuard)
+  @ApiOperation({
+    summary:
+      'Mark customer-owned equipment reviewed (admins and supervisors; reviewer = signed-in user)',
+  })
+  async bulkReview(@Body() dto: BulkReviewDto, @CurrentUser() user: AuthUser) {
+    const row = await this.prisma.user.findUnique({
+      where: { id: user.id },
+      select: { firstName: true, lastName: true, email: true },
+    });
+    return this.service.bulkMarkReviewed(
+      dto,
+      actorLabel(row?.firstName, row?.lastName, row?.email ?? user.email),
+    );
   }
 
   @Post('records')
-  @ApiOperation({ summary: 'Register customer-owned equipment' })
+  @UseGuards(ManagerGuard)
+  @ApiOperation({
+    summary: 'Register customer-owned equipment (admins and supervisors)',
+  })
   create(@Body() dto: SaveCustomerOwnedDto) {
     return this.service.create(dto);
   }
@@ -61,8 +87,21 @@ export class CustomerOwnedController {
   }
 
   @Patch(':id')
-  @ApiOperation({ summary: 'Update customer-owned equipment' })
+  @UseGuards(ManagerGuard)
+  @ApiOperation({
+    summary: 'Update customer-owned equipment (admins and supervisors)',
+  })
   update(@Param('id') id: string, @Body() dto: SaveCustomerOwnedDto) {
     return this.service.update(id, dto);
+  }
+
+  @Post(':id/out-of-service')
+  @UseGuards(ManagerGuard)
+  @ApiOperation({
+    summary:
+      'Mark customer-owned equipment out of service (admins and supervisors)',
+  })
+  outOfService(@Param('id') id: string) {
+    return this.service.markOutOfService(id);
   }
 }

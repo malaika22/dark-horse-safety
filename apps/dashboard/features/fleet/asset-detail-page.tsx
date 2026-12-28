@@ -1,28 +1,47 @@
 "use client";
 
 import * as React from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { DashboardBadge, DashboardModal, DashboardRowActionMenu, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetAssetDetail } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
 import { CrmLoadFailedState } from "@/features/crm/crm-states";
+import { useSession } from "@/features/app-shell/session-context";
+import { formatYardDate, formatYardDateTime, yardDateTimeToIso } from "@/lib/yard-time";
 const TABS = ["OVERVIEW", "CALIBRATION & DATES", "HISTORY", "WORK ORDERS", "MOVEMENT", "INCIDENTS", "DOCUMENTS", "PHOTOS", "NOTES"] as const;
 
+/** Yard (Texas) day; date-only values keep their day. */
 function shortDate(value: string) {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  // Date-only values (UTC midnight) would show the day before in US time zones.
-  const dateOnly = /^\d{4}-\d{2}-\d{2}(T00:00:00(\.000)?Z)?$/.test(value);
-  return date
-    .toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", ...(dateOnly ? { timeZone: "UTC" } : {}) })
-    .toUpperCase();
+  return formatYardDate(value).toUpperCase();
+}
+
+/** Yard date and time ("… CT") for real timestamps (moves, notes). */
+function shortDateTime(value: string) {
+  return formatYardDateTime(value).toUpperCase();
+}
+
+/** Readiness colours: green from 85, amber from 60, red below. */
+function scoreColor(value: number | null) {
+  if (value == null) return "#71717B";
+  return value >= 85 ? "#3DDC97" : value >= 60 ? "#E8C547" : "#FF6B7A";
+}
+
+function statusTone(status: string) {
+  const value = status.toUpperCase();
+  if (value === "READY" || value === "STOCKED") return "success" as const;
+  if (value === "OUT OF SERVICE" || value === "RETIRED" || value === "CRITICAL") return "error" as const;
+  return "warning" as const;
 }
 
 export function AssetDetailPage({ code }: { code: string }) {
   const router = useRouter();
+  const pathname = usePathname();
   const params = useSearchParams();
+  const { user } = useSession();
+  // Edit, move, out of service, missing, retire and calibration are admins and supervisors only (the API refuses others).
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const [loading, setLoading] = React.useState(true);
   const [detail, setDetail] = React.useState<FleetAssetDetail | null>(null);
   const [failure, setFailure] = React.useState<string | null>(null);
@@ -64,8 +83,9 @@ export function AssetDetailPage({ code }: { code: string }) {
 
   if (!loading && !detail) {
     return (
-      <div className="bg-shell p-3 sm:p-5">
+      <div className="space-y-3 bg-shell p-3 sm:p-5">
         <CrmLoadFailedState description={failure ?? "Couldn't load this asset."} onRetry={() => void load()} />
+        <Link href="/fleet/assets" className="font-sans text-[12px] uppercase text-[#8EB4FF]">Back to assets</Link>
       </div>
     );
   }
@@ -82,6 +102,16 @@ export function AssetDetailPage({ code }: { code: string }) {
   const prev = index > 0 ? detail.peers[index - 1] : null;
   const next = index >= 0 && index < detail.peers.length - 1 ? detail.peers[index + 1] : null;
   const score = record.weighted;
+  const status = (asset.status || "READY").toUpperCase();
+  const outOfService = status === "OUT OF SERVICE" || status === "RETIRED";
+  const checkedOut = Boolean(asset.checkedOutTo);
+  const historyCount = (record.historyTotal ?? record.history.length) + (detail.maintenance?.length ?? 0);
+  const codeParam = encodeURIComponent(asset.assetCode);
+  const closeAction = () => {
+    setAction(null);
+    // Drop ?action= so a refresh doesn't reopen the dialog.
+    if (params.get("action")) router.replace(pathname);
+  };
 
   async function saveNote() {
     if (!note.trim()) return;
@@ -99,30 +129,42 @@ export function AssetDetailPage({ code }: { code: string }) {
     <div className="space-y-4 bg-shell p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <span className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]">{asset.name} · {asset.assetCode}</span>
-          <button type="button" disabled={!prev} onClick={() => prev && router.push(`/fleet/assets/${encodeURIComponent(prev)}`)} className="rounded border-[0.5px] border-[#27272A] px-2 py-1 text-[#E4E4E7] disabled:opacity-40">‹</button>
-          <span className="font-sans text-[12px] uppercase text-[#71717B]">{index + 1} of {detail.peers.length}</span>
-          <button type="button" disabled={!next} onClick={() => next && router.push(`/fleet/assets/${encodeURIComponent(next)}`)} className="rounded border-[0.5px] border-[#27272A] px-2 py-1 text-[#E4E4E7] disabled:opacity-40">›</button>
+          <span className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]">{asset.assetCode}</span>
+          {index >= 0 ? (
+            <>
+              <button type="button" disabled={!prev} onClick={() => prev && router.push(`/fleet/assets/${encodeURIComponent(prev)}`)} className="rounded border-[0.5px] border-[#27272A] px-2 py-1 text-[#E4E4E7] disabled:opacity-40">‹</button>
+              <span className="font-sans text-[12px] uppercase text-[#71717B]">{index + 1} of {detail.peers.length}</span>
+              <button type="button" disabled={!next} onClick={() => next && router.push(`/fleet/assets/${encodeURIComponent(next)}`)} className="rounded border-[0.5px] border-[#27272A] px-2 py-1 text-[#E4E4E7] disabled:opacity-40">›</button>
+            </>
+          ) : null}
         </div>
         <div className="flex items-center gap-2">
           <DashboardRowActionMenu
             items={[
-              { id: "edit", label: "Edit", onSelect: () => router.push(`/fleet/assets/${encodeURIComponent(asset.assetCode)}/edit`) },
-              { id: "move", label: "Move", onSelect: () => router.push(`/fleet/assets/${encodeURIComponent(asset.assetCode)}/move`) },
-              { id: "out", label: "Check out", onSelect: () => setAction("checkout") },
-              { id: "in", label: "Check in", onSelect: () => setAction("checkin") },
-              { id: "cal", label: "Mark calibration complete", onSelect: () => setAction("cal") },
-              { id: "insp", label: "Add inspection", onSelect: () => router.push("/fleet/inspections/new") },
-              { id: "repair", label: "Create repair request", onSelect: () => router.push("/fleet/repair-requests") },
+              ...(canManage
+                ? [
+                    { id: "edit", label: "Edit", onSelect: () => router.push(`/fleet/assets/${codeParam}/edit`) },
+                    { id: "move", label: "Move", onSelect: () => router.push(`/fleet/assets/${codeParam}/move`) },
+                  ]
+                : []),
+              ...(!checkedOut && !outOfService ? [{ id: "out", label: "Check out", onSelect: () => setAction("checkout") }] : []),
+              ...(checkedOut ? [{ id: "in", label: "Check in", onSelect: () => setAction("checkin") }] : []),
+              ...(canManage ? [{ id: "cal", label: "Mark calibration complete", onSelect: () => setAction("cal") }] : []),
+              { id: "insp", label: "Add inspection", onSelect: () => router.push(`/fleet/inspections/new?asset=${codeParam}`) },
+              { id: "repair", label: "Create repair request", onSelect: () => router.push(`/fleet/repair-requests/new?asset=${codeParam}`) },
               { id: "note", label: "Add note", onSelect: () => setTab("NOTES") },
-              { id: "truck", label: "View parent truck", onSelect: () => detail.from && router.push(`/fleet/trucks/${detail.from.id}`) },
-              { id: "oos", label: "Mark out of service", destructive: true, onSelect: () => setAction("oos") },
-              { id: "missing", label: "Mark missing", destructive: true, onSelect: () => setAction("missing") },
-              { id: "retire", label: "Retire asset", destructive: true, onSelect: () => setAction("retire") },
+              ...(detail.from ? [{ id: "truck", label: "View parent truck", onSelect: () => router.push(`/fleet/trucks/${detail.from!.id}`) }] : []),
+              ...(canManage && !outOfService ? [{ id: "oos", label: "Mark out of service", destructive: true, onSelect: () => setAction("oos") }] : []),
+              ...(canManage ? [{ id: "missing", label: "Mark missing", destructive: true, onSelect: () => setAction("missing") }] : []),
+              ...(canManage && status !== "RETIRED" ? [{ id: "retire", label: "Retire asset", destructive: true, onSelect: () => setAction("retire") }] : []),
             ]}
           />
-          <DashboardToolbarButton onClick={() => router.push(`/fleet/assets/${encodeURIComponent(asset.assetCode)}/edit`)}>Edit asset</DashboardToolbarButton>
-          <DashboardToolbarButton variant="primary" onClick={() => router.push(`/fleet/assets/${encodeURIComponent(asset.assetCode)}/move`)}>Move asset</DashboardToolbarButton>
+          {canManage ? (
+            <>
+              <DashboardToolbarButton onClick={() => router.push(`/fleet/assets/${codeParam}/edit`)}>Edit asset</DashboardToolbarButton>
+              <DashboardToolbarButton variant="primary" onClick={() => router.push(`/fleet/assets/${codeParam}/move`)}>Move asset</DashboardToolbarButton>
+            </>
+          ) : null}
         </div>
       </div>
 
@@ -137,8 +179,8 @@ export function AssetDetailPage({ code }: { code: string }) {
           </div>
         </div>
         <div className="text-right">
-          <div className="font-sans text-[28px] text-[#7DCEA0]">{score != null ? `${score}%` : "—"}</div>
-          <DashboardBadge pill variant={score != null && score >= 85 ? "success" : "warning"}>{asset.status || "READY"}</DashboardBadge>
+          <div className="font-sans text-[28px]" style={{ color: scoreColor(score) }}>{score != null ? `${score}%` : "—"}</div>
+          <DashboardBadge pill variant={statusTone(status)}>{status}</DashboardBadge>
           <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">Readiness</p>
         </div>
       </section>
@@ -147,7 +189,7 @@ export function AssetDetailPage({ code }: { code: string }) {
         {TABS.map((item) => (
           <button key={item} type="button" onClick={() => setTab(item)} className={`rounded-full px-3 py-1 font-sans text-[12px] uppercase ${tab === item ? "bg-[#E4E4E7] text-[#09090B]" : "bg-[#18181B] text-[#C8C8C8]"}`}>
             {item}
-            {item === "HISTORY" ? ` ${record.history.length + (detail.maintenance?.length ?? 0)}` : ""}
+            {item === "HISTORY" ? ` ${historyCount}` : ""}
             {item === "MOVEMENT" ? ` ${record.movements.length + (detail.rentals?.length ?? 0)}` : ""}
             {item === "INCIDENTS" ? ` ${record.incidents.length}` : ""}
             {item === "DOCUMENTS" ? ` ${record.documents.length}` : ""}
@@ -170,6 +212,16 @@ export function AssetDetailPage({ code }: { code: string }) {
               <Info label="Vendor" value={asset.vendor || asset.preferredVendor || "—"} />
               <Info label="Replacement value" value={asset.replacementValue == null ? "—" : `$${asset.replacementValue.toLocaleString()}`} />
               <Info label="Purchase date" value={asset.purchaseDate || "—"} />
+              {detail.clientRecord?.length ? (
+                <div className="sm:col-span-3">
+                  <h3 className="mb-2 mt-2 text-[12px] text-[#71717B]">From the client&apos;s records</h3>
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    {detail.clientRecord.map((row) => (
+                      <Info key={row.label} label={row.label} value={row.value} />
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </div>
           ) : null}
           {tab === "CALIBRATION & DATES" ? (
@@ -186,23 +238,28 @@ export function AssetDetailPage({ code }: { code: string }) {
             </div>
           ) : null}
           {tab === "HISTORY" ? (
+            <div className="space-y-3">
+            {(record.historyTotal ?? 0) > record.history.length ? (
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">Latest {record.history.length} of {record.historyTotal} inspections, calibrations and repairs</p>
+            ) : null}
             <Rows
               empty="No inspections, calibrations, repairs or maintenance on this asset."
               rows={[
-                ...record.history.map((row) => ({ title: `${row.code} · ${row.label}`, meta: `${shortDate(row.date)} · ${row.result}`, href: row.href })),
+                ...record.history.map((row) => ({ key: row.id, title: `${row.code} · ${row.label}`, meta: `${shortDate(row.date)} · ${row.result.replace(/_/g, " ")}`, href: row.href })),
                 ...(detail.maintenance ?? []).map((row) => ({
                   title: `Maintenance · ${row.description || "Vehicle maintenance"}`,
                   meta: [shortDate(row.date), row.cost != null ? `$${row.cost.toFixed(2)}` : "", row.mileage != null ? `${row.mileage.toLocaleString("en-US")} mi` : "", row.submittedBy, row.submission].filter(Boolean).join(" · "),
                 })),
               ]}
             />
+            </div>
           ) : null}
           {tab === "WORK ORDERS" ? <Rows empty="No work orders list this asset." rows={(detail.linkedWorkOrders ?? []).map((row) => ({ title: row.code, meta: [shortDate(row.date), row.customer].filter(Boolean).join(" · "), href: `/operations/work-orders/${row.id}` }))} /> : null}
           {tab === "MOVEMENT" ? (
             <Rows
               empty="No recorded moves."
               rows={[
-                ...record.movements.map((row) => ({ title: `${row.from || "—"} → ${row.to || "—"}`, meta: `${row.who} · ${shortDate(row.when)} · ${row.why}` })),
+                ...record.movements.map((row) => ({ title: `${row.from || "—"} → ${row.to || "—"}`, meta: `${row.who} · ${shortDateTime(row.when)} · ${row.why}` })),
                 ...(detail.rentals ?? []).map((row) => ({
                   title: `Rental report · ${row.direction || "Equipment report"}`,
                   meta: [shortDate(row.date), row.customer, row.workOrder ? `WO ${row.workOrder}` : "", row.condition, row.submission].filter(Boolean).join(" · "),
@@ -210,7 +267,7 @@ export function AssetDetailPage({ code }: { code: string }) {
               ]}
             />
           ) : null}
-          {tab === "INCIDENTS" ? <Rows empty="No failed inspections or repair requests." rows={record.incidents.map((row) => ({ title: `${row.code} · ${row.severity}`, meta: `${row.summary || "Logged from the fleet record"} · ${shortDate(row.date)}`, href: row.href }))} /> : null}
+          {tab === "INCIDENTS" ? <Rows empty="No failed inspections or repair requests." rows={record.incidents.map((row) => ({ key: row.id, title: `${row.code} · ${row.severity}${row.status ? ` · ${row.status.replace(/_/g, " ")}` : ""}`, meta: `${row.summary || "Logged from the fleet record"} · ${shortDate(row.date)}`, href: row.href }))} /> : null}
           {tab === "DOCUMENTS" ? <Rows empty="No documents attached." rows={record.documents.map((row) => ({ title: row.name, meta: `${row.type} · ${row.expiry || "No expiry"} · ${row.status}`, href: row.url }))} /> : null}
           {tab === "PHOTOS" ? (
             detail.photos?.length ? (
@@ -234,7 +291,7 @@ export function AssetDetailPage({ code }: { code: string }) {
           ) : null}
           {tab === "NOTES" ? (
             <div className="space-y-3">
-              <Rows empty="No notes yet." rows={record.notes.map((row) => ({ title: row.text, meta: shortDate(row.at) }))} />
+              <Rows empty="No notes yet." rows={record.notes.map((row) => ({ key: row.id, title: row.text, meta: row.at ? shortDateTime(row.at) : "—" }))} />
               <div className="flex gap-2">
                 <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="Add a note" className="h-10 flex-1 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7]" />
                 <DashboardToolbarButton variant="primary" onClick={() => void saveNote()}>Save note</DashboardToolbarButton>
@@ -248,14 +305,18 @@ export function AssetDetailPage({ code }: { code: string }) {
             {record.health.map((row) => (
               <div key={row.label}>
                 <div className="mb-1 flex justify-between font-sans text-[12px] uppercase text-[#C8C8C8]"><span>{row.label}</span><span>{row.value}%</span></div>
-                <div className="h-1.5 overflow-hidden rounded-full bg-[#18181B]"><div className="h-full bg-[#3DDC97]" style={{ width: `${row.value}%` }} /></div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-[#18181B]"><div className="h-full" style={{ width: `${row.value}%`, backgroundColor: scoreColor(row.value) }} /></div>
               </div>
             ))}
           </div>
           <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">Readiness · {record.readinessNote ?? (record.weighted != null ? `${record.weighted}%` : "—")}</p>
-          <DashboardToolbarButton className="mt-4" onClick={() => setAction(asset.checkedOutTo ? "checkin" : "checkout")}>
-            {asset.checkedOutTo ? `Check in from ${asset.checkedOutTo}` : "Check out"}
-          </DashboardToolbarButton>
+          {checkedOut || !outOfService ? (
+            <DashboardToolbarButton className="mt-4" onClick={() => setAction(checkedOut ? "checkin" : "checkout")}>
+              {checkedOut ? `Check in from ${asset.checkedOutTo}` : "Check out"}
+            </DashboardToolbarButton>
+          ) : (
+            <p className="mt-4 font-sans text-[12px] uppercase text-[#71717B]">Out of service: can&apos;t be checked out</p>
+          )}
         </aside>
       </div>
       <AssetActionModal
@@ -264,8 +325,8 @@ export function AssetDetailPage({ code }: { code: string }) {
         detail={detail}
         people={detail.employees.map((person) => person.name)}
         places={detail.places.map((place) => place.name)}
-        onClose={() => setAction(null)}
-        onDone={() => { setAction(null); void load(); }}
+        onClose={closeAction}
+        onDone={() => { closeAction(); void load(); }}
       />
     </div>
   );
@@ -318,6 +379,8 @@ function AssetActionModal({
       const home = asset.home || destination;
       if (action === "checkout") {
         await fleetApi.checkoutAsset(asset.assetCode, { technician: person.trim(), due: due || undefined, reference: reference.trim() || undefined });
+        // The checkout itself has no notes field; keep them on the asset like check-in does.
+        if (notes.trim()) await fleetApi.addAssetNote(asset.assetCode, `CHECK OUT · ${notes.trim()}`);
       }
       if (action === "checkin") {
         await fleetApi.checkInAsset(asset.assetCode);
@@ -363,7 +426,7 @@ function AssetActionModal({
           parentTruck: home || undefined,
           technician: person.trim(),
           result,
-          lastCalAt: when ? new Date(when).toISOString() : new Date().toISOString(),
+          lastCalAt: (when && yardDateTimeToIso(when)) || new Date().toISOString(),
           notes: notes.trim() || undefined,
           calType: "FULL CALIBRATION",
         });
@@ -463,7 +526,7 @@ function AssetActionModal({
         </p>
       ) : null}
       {action === "retire" ? (
-        <p className="mb-3 font-sans text-[12px] uppercase text-[#E8C547]">Admin only. This removes the asset from active inventory and cannot be reversed.</p>
+        <p className="mb-3 font-sans text-[12px] uppercase text-[#E8C547]">Admins and supervisors only. This removes the asset from active inventory and cannot be reversed.</p>
       ) : null}
       <label className="block font-sans text-[12px] uppercase text-[#71717B]">Notes
         <textarea className={fieldClass} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
@@ -488,12 +551,12 @@ function Info({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Rows({ rows, empty }: { rows: Array<{ title: string; meta: string; href?: string }>; empty: string }) {
+function Rows({ rows, empty }: { rows: Array<{ key?: string; title: string; meta: string; href?: string }>; empty: string }) {
   if (!rows.length) return <p className="font-sans text-[13px] uppercase text-[#71717B]">{empty}</p>;
   return (
     <div className="divide-y divide-[#27272A]">
-      {rows.map((row) => (
-        <div key={`${row.title}-${row.meta}`} className="flex items-center justify-between gap-3 py-2">
+      {rows.map((row, i) => (
+        <div key={row.key ?? `${row.title}-${row.meta}-${i}`} className="flex items-center justify-between gap-3 py-2">
           <div>
             <div className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.title}</div>
             <div className="font-sans text-[12px] uppercase text-[#71717B]">{row.meta}</div>

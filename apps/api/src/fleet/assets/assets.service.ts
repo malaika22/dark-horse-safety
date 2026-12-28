@@ -2,16 +2,21 @@ import { randomUUID } from 'crypto';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { storedCalStatus } from '../calibration/calibration-status';
 import { linkedRecordPhotos } from '../../common/r2-media';
-import { asciiSafe, DAY_MS, fmtShortDate, shortName } from '../common/fleet.util';
+import { actorLabel } from '../../safety/records/safety-input';
+import { asciiSafe, daysUntil, fmtShortDate, shortName } from '../common/fleet.util';
 import { loadFleetPlaces, type FleetPlaceCard } from '../trucks/trucks.snapshot';
 import { ensureUnaccountedTable } from '../unaccounted/ensure-unaccounted-table';
+import { yardYmd as checkoutYardYmd } from '../../common/utils/yard-time.util';
 
 export type FleetAssetRow = {
   id: string;
   assetCode: string;
   assetLabel: string;
   equipmentType: string;
+  serial: string;
+  model: string;
   parentTruck: string | null;
   location: string | null;
   holder: string | null;
@@ -36,6 +41,7 @@ export type FleetAssetRow = {
   repairId: string | null;
   unaccountedId: string | null;
   checkoutDue: string | null;
+  checkedOutAt: string | null;
   checkoutRef: string | null;
   lastCheckInAt: string | null;
   dailyRate: number | null;
@@ -51,20 +57,30 @@ function money(value: number | null) {
   return value.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 }
 
-function equipmentType(label: string) {
-  const value = label.toUpperCase();
-  if (value.includes('MONITOR')) return 'GAS MONITOR';
-  if (value.includes('TRAILER')) return 'AIR TRAILER';
-  if (value.includes('CYL') || value.includes('CALIB')) return 'CAL CYLINDER';
-  if (value.includes('SCBA')) return 'SCBA';
-  if (value.includes('REGUL')) return 'REGULATOR';
-  if (value.includes('SENSOR')) return 'SENSOR MODULE';
-  return value.slice(0, 28);
+/** The client's asset type (fleet_asset asset_type, or the category set in the app); '' when the client sent none. */
+export function equipmentType(category: string) {
+  return asciiSafe(category.trim().toUpperCase());
 }
+
+/**
+ * The asset's serial: the profile's (app or client fleet_asset), else the client register's, else the calibration
+ * form's. The client's forms often put the asset code in the serial field, so a serial equal to the code is skipped.
+ */
+export function assetSerial(code: string, ...candidates: Array<string | null | undefined>) {
+  return candidates.map((s) => (s ?? '').trim()).find((s) => s && s.toUpperCase() !== code.toUpperCase()) ?? '';
+}
+
+/** Gas monitors: an expired calibration blocks dispatch. Read from the asset name, as before. */
+const isMonitor = (row: { assetLabel: string }) => row.assetLabel.includes('MONITOR');
+
+/** The client's vehicles (asset type Truck / Trucks & Trailers): trucks, not equipment, so not counted as assets. */
+const VEHICLE_TYPES = new Set(['TRUCK', 'TRUCKS & TRAILERS']);
 
 /** The one asset readiness rule: the Assets list, Asset Readiness and asset detail all read it. */
 export function assetReadiness(input: { calibration: string; failed: boolean; open: boolean; out: boolean }) {
-  const calibration = input.calibration === 'EXPIRED' ? 55 : input.calibration === 'DUE SOON' ? 88 : 100;
+  // A failed latest calibration counts like an expired one.
+  const calibration =
+    input.calibration === 'EXPIRED' || input.calibration === 'FAILED' ? 55 : input.calibration === 'DUE SOON' ? 88 : 100;
   const inspection = input.failed ? 70 : 100;
   const repair = input.open ? 80 : 100;
   const readiness = input.out ? 0 : Math.max(0, calibration + inspection + repair - 200);
@@ -92,7 +108,8 @@ export type RentalReport = {
  */
 export function openRentalCheckouts(rows: Array<RentalReport & { appHolder: string | null; appCheckInAt: string | null }>) {
   return rows
-    .filter((row) => row.direction === 'CHECKING OUT' && !row.appHolder && !(row.appCheckInAt && row.appCheckInAt.slice(0, 10) >= row.date))
+    // The report date is a yard day, so compare the yard day of the app check-in (not its UTC date).
+    .filter((row) => row.direction === 'CHECKING OUT' && !row.appHolder && !(row.appCheckInAt && checkoutYardYmd(new Date(row.appCheckInAt)) >= row.date))
     .map(({ appHolder: _holder, appCheckInAt: _checkIn, ...report }) => report);
 }
 
@@ -102,7 +119,8 @@ const RETURNS_SHOWN = 50;
 export class AssetsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async catalog() {
+  /** Every asset with its readiness. Vehicles (the client's trucks) are left out unless `vehicles` is set. */
+  async catalog(opts: { vehicles?: boolean } = {}) {
     await ensureUnaccountedTable(this.prisma);
     const [calibrations, inspections, repairs, missing, registerConditions] = await Promise.all([
       this.prisma.$queryRaw<
@@ -113,11 +131,13 @@ export class AssetsService {
           model: string;
           parentTruck: string | null;
           status: string;
+          result: string;
+          serial: string | null;
           nextDueAt: Date | null;
         }>
       >`
         SELECT DISTINCT ON ("assetCode")
-          id, "assetCode", "assetLabel", model, "parentTruck", status::text AS status, "nextDueAt"
+          id, "assetCode", "assetLabel", model, "parentTruck", status::text AS status, result::text AS result, serial, "nextDueAt"
         FROM "FleetCalibration"
         WHERE "archivedAt" IS NULL
         ORDER BY "assetCode", "updatedAt" DESC
@@ -145,15 +165,21 @@ export class AssetsService {
       this.prisma.unaccountedAsset.findMany({
         where: { archivedAt: null, status: { not: 'RECOVERED' } },
       }),
-      // Client asset register: the last condition the techs recorded (the asset detail's Condition).
-      this.prisma.$queryRaw<Array<{ code: string; condition: string }>>`
+      // Client asset register: the last condition the techs recorded (the asset detail's Condition) and the serial.
+      this.prisma.$queryRaw<Array<{ code: string; condition: string | null; serial: string | null }>>`
         SELECT DISTINCT ON (upper(payload->'fields'->>'Asset #'))
-          upper(payload->'fields'->>'Asset #') AS code, upper(trim(payload->'fields'->>'Last Condition')) AS condition
+          upper(payload->'fields'->>'Asset #') AS code, NULLIF(upper(trim(payload->'fields'->>'Last Condition')), '') AS condition,
+          NULLIF(trim(payload->'fields'->>'Serial #'), '') AS serial
         FROM "HandoffRecord"
-        WHERE dataset = 'supp_ref_register_asset_register' AND COALESCE(payload->'fields'->>'Last Condition', '') <> ''
+        WHERE dataset = 'supp_ref_register_asset_register'
       `,
     ]);
-    const conditionByCode = new Map(registerConditions.map((r) => [r.code, r.condition]));
+    const conditionByCode = new Map(
+      registerConditions.filter((r) => r.condition).map((r) => [r.code, r.condition as string]),
+    );
+    const registerSerial = new Map(registerConditions.map((r) => [r.code, r.serial ?? '']));
+    const calSerial = new Map<string, string>();
+    const vehicles = new Set<string>();
 
     const byCode = new Map<string, FleetAssetRow>();
     const touch = (code: string, label: string) => {
@@ -164,7 +190,9 @@ export class AssetsService {
           id: slug(key),
           assetCode: key,
           assetLabel: asciiSafe(label.trim().toUpperCase()) || key,
-          equipmentType: equipmentType(label || key),
+          equipmentType: '',
+          serial: '',
+          model: '',
           parentTruck: null,
           location: null,
           holder: null,
@@ -189,6 +217,7 @@ export class AssetsService {
           repairId: null,
           unaccountedId: null,
           checkoutDue: null,
+          checkedOutAt: null,
           checkoutRef: null,
           lastCheckInAt: null,
           dailyRate: null,
@@ -203,23 +232,22 @@ export class AssetsService {
       const row = touch(cal.assetCode, cal.assetLabel || cal.model || cal.assetCode);
       if (!row.parentTruck && cal.parentTruck) row.parentTruck = asciiSafe(cal.parentTruck.toUpperCase());
       row.calibrationId = row.calibrationId ?? cal.id;
-      // No due date = interval unknown: not expired, no readiness penalty.
-      const dueKnown = cal.nextDueAt != null;
-      const expired =
-        cal.status === 'OUT_OF_SERVICE' ||
-        (dueKnown && (cal.status === 'OVERDUE' || cal.nextDueAt!.getTime() < Date.now()));
-      if (expired) {
-        row.calibration = 'EXPIRED';
-        row.calibrationTone = 'danger';
-      } else if (!dueKnown) {
-        if (row.calibration === 'N/A') row.calibration = 'DUE DATE UNKNOWN';
-      } else if (cal.status === 'DUE_SOON' && row.calibration !== 'EXPIRED') {
-        row.calibration = 'DUE SOON';
-        row.calibrationTone = 'warning';
-      } else if (row.calibration === 'N/A' || row.calibration === 'DUE DATE UNKNOWN') {
-        row.calibration = 'CURRENT';
-        row.calibrationTone = 'success';
-      }
+      calSerial.set(row.assetCode, cal.serial ?? '');
+      // From the due date's yard day at read time (the stored status is set once). No due date = interval unknown:
+      // not expired, no readiness penalty. A failed latest calibration is never ready.
+      const days = daysUntil(cal.nextDueAt);
+      const failed = cal.result === 'FAILED';
+      if (failed) row.exceptions.push('CALIBRATION_FAILED');
+      [row.calibration, row.calibrationTone] =
+        cal.status === 'OUT_OF_SERVICE' || (days != null && days < 0)
+          ? ['EXPIRED', 'danger']
+          : failed
+            ? ['FAILED', 'danger']
+            : days == null
+              ? ['DUE DATE UNKNOWN', 'neutral']
+              : days <= 30
+                ? ['DUE SOON', 'warning']
+                : ['CURRENT', 'success'];
     }
 
     for (const inspection of inspections) {
@@ -228,7 +256,7 @@ export class AssetsService {
         row.parentTruck = asciiSafe(inspection.parentTruck.toUpperCase());
       }
       row.inspectionId = row.inspectionId ?? inspection.id;
-      const flags = (inspection.flags ?? {}) as { outOfService?: boolean };
+      const flags = (inspection.flags ?? {});
       if (flags.outOfService) row.status = 'OUT_OF_SERVICE';
       if (inspection.result === 'FAILED' && !row.exceptions.includes('FAILED_INSPECTION')) {
         row.exceptions.push('FAILED_INSPECTION');
@@ -246,7 +274,8 @@ export class AssetsService {
     for (const item of missing) {
       const row = touch(item.assetCode, item.assetLabel);
       row.unaccountedId = item.id;
-      row.replacementValue = Number(item.replacementValue);
+      // No value on file stays "—", not $0.
+      row.replacementValue = item.replacementValue == null ? null : Number(item.replacementValue);
       row.valueLabel = money(row.replacementValue);
       row.holder = item.lastHolder;
       if (!row.parentTruck && item.lastTruck) row.parentTruck = asciiSafe(item.lastTruck.toUpperCase());
@@ -254,7 +283,13 @@ export class AssetsService {
     }
 
     for (const saved of await this.savedProfiles()) {
-      const row = touch(saved.code, saved.profile.name || saved.code);
+      const row = touch(saved.code, saved.profile.name || saved.profile.model || saved.profile.category || saved.code);
+      // Profiles from the client register have no name; title by model or type rather than repeating the code.
+      if (row.assetLabel === row.assetCode) row.assetLabel = asciiSafe((saved.profile.model || saved.profile.category || row.assetCode).trim().toUpperCase());
+      row.equipmentType = equipmentType(saved.profile.category);
+      row.model = saved.profile.model;
+      row.serial = saved.profile.serial;
+      if (VEHICLE_TYPES.has(row.equipmentType)) vehicles.add(row.assetCode);
       if (saved.profile.home) row.parentTruck = asciiSafe(saved.profile.home.toUpperCase());
       if (saved.profile.replacementValue != null) {
         row.replacementValue = saved.profile.replacementValue;
@@ -265,6 +300,7 @@ export class AssetsService {
         row.status = 'CHECKED_OUT';
       }
       row.checkoutDue = saved.profile.checkoutDue || null;
+      row.checkedOutAt = saved.profile.checkedOutAt || null;
       row.checkoutRef = saved.profile.checkoutRef || null;
       row.lastCheckInAt = saved.profile.lastCheckInAt || null;
       row.dailyRate = saved.profile.dailyRate;
@@ -291,8 +327,14 @@ export class AssetsService {
       if (row && condition === 'OUT OF SERVICE' && row.status !== 'CHECKED_OUT') row.status = 'OUT_OF_SERVICE';
     }
 
-    const rows = [...byCode.values()].map((row) => this.score(row));
-    rows.sort((a, b) => (a.readiness ?? 101) - (b.readiness ?? 101));
+    for (const row of byCode.values()) {
+      row.serial = assetSerial(row.assetCode, row.serial, registerSerial.get(row.assetCode), calSerial.get(row.assetCode));
+    }
+    const rows = [...byCode.values()]
+      .filter((row) => opts.vehicles || !vehicles.has(row.assetCode))
+      .map((row) => this.score(row));
+    // Unique tie-break so the list and the detail's Prev/Next keep one order.
+    rows.sort((a, b) => (a.readiness ?? 101) - (b.readiness ?? 101) || a.assetCode.localeCompare(b.assetCode));
     return rows;
   }
 
@@ -300,6 +342,7 @@ export class AssetsService {
     const failed = row.exceptions.includes('FAILED_INSPECTION');
     const missing = row.exceptions.includes('MISSING');
     const expired = row.calibration === 'EXPIRED';
+    const calFailed = row.exceptions.includes('CALIBRATION_FAILED');
     const open = row.repair === 'OPEN';
     const out = row.status === 'OUT_OF_SERVICE';
     const low = row.exceptions.includes('LOW_STOCK');
@@ -313,11 +356,12 @@ export class AssetsService {
     if (out) exceptions.push('OUT_OF_SERVICE');
     if (failed) exceptions.push('FAILED_INSPECTION');
     if (expired) exceptions.push('CALIBRATION_EXPIRED');
+    if (calFailed) exceptions.push('CALIBRATION_FAILED');
     if (open) exceptions.push('OPEN_REPAIR');
     if (low) exceptions.push('LOW_STOCK');
     const exception = exceptions[0] ?? null;
 
-    const blocking = out || failed || (expired && row.equipmentType === 'GAS MONITOR');
+    const blocking = out || failed || ((expired || calFailed) && isMonitor(row));
 
     let status = 'READY';
     if (row.status === 'OUT_OF_SERVICE') status = 'OUT_OF_SERVICE';
@@ -343,7 +387,7 @@ export class AssetsService {
       statusTone: tone,
       blockingDispatch: blocking,
       blockingLabel: blocking
-        ? row.equipmentType === 'GAS MONITOR'
+        ? isMonitor(row)
           ? 'YES · REQUIRED'
           : 'YES'
         : missing
@@ -381,7 +425,8 @@ export class AssetsService {
         id: `${row.id}-${key.toLowerCase()}`,
         exception: key,
         exceptionLabel: key.replace(/_/g, ' '),
-        exceptionTone: key === 'OPEN_REPAIR' ? 'warning' : 'danger',
+        // Same tones as the Assets list.
+        exceptionTone: key === 'OPEN_REPAIR' || key === 'LOW_STOCK' ? 'warning' : 'danger',
       })),
     );
     const count = (key: string) => items.filter((row) => row.exception === key).length;
@@ -397,6 +442,7 @@ export class AssetsService {
             meta: 'NO EXCEPTION',
           },
           { title: 'Expired Calib', value: String(count('CALIBRATION_EXPIRED')), filterKey: 'CALIBRATION_EXPIRED' },
+          { title: 'Failed Calib', value: String(count('CALIBRATION_FAILED')), filterKey: 'CALIBRATION_FAILED' },
           { title: 'Failed Insp', value: String(count('FAILED_INSPECTION')), filterKey: 'FAILED_INSPECTION' },
           { title: 'Open Repair', value: String(count('OPEN_REPAIR')), filterKey: 'OPEN_REPAIR' },
           { title: 'Out of Service', value: String(count('OUT_OF_SERVICE')), filterKey: 'OUT_OF_SERVICE' },
@@ -407,11 +453,6 @@ export class AssetsService {
         items,
       },
     };
-  }
-
-  daysUntil(date: Date | null) {
-    if (!date) return null;
-    return Math.ceil((date.getTime() - Date.now()) / DAY_MS);
   }
 
   labelDate(date: Date | null) {
@@ -431,7 +472,8 @@ export class AssetsService {
   }
 
   async detail(code: string) {
-    const items = await this.catalog();
+    // Vehicles too, so a truck's asset page still opens; Prev/Next walks the Assets list only.
+    const items = await this.catalog({ vehicles: true });
     const key = this.resolveCode(code, items);
     const row = items.find((item) => item.assetCode === key);
     const stored = await this.readProfile(key);
@@ -449,9 +491,9 @@ export class AssetsService {
       loadFleetPlaces(this.prisma),
       linkedRecordPhotos(this.prisma, 'dhs_fleet_seed', key),
       this.prisma.fleetAssetProfile.findUnique({ where: { assetCode: key }, select: { profile: true } }),
-      // Client asset register (supplement): last condition the techs recorded for the asset.
-      this.prisma.$queryRaw<Array<{ condition: string | null }>>`
-        SELECT payload->'fields'->>'Last Condition' AS condition FROM "HandoffRecord"
+      // Client asset register (supplement): last condition the techs recorded for the asset, and its other columns.
+      this.prisma.$queryRaw<Array<{ condition: string | null; fields: Record<string, unknown> | null }>>`
+        SELECT payload->'fields'->>'Last Condition' AS condition, payload->'fields' AS fields FROM "HandoffRecord"
         WHERE dataset = 'supp_ref_register_asset_register' AND upper(payload->'fields'->>'Asset #') = ${key}
         LIMIT 1`,
     ]);
@@ -502,7 +544,7 @@ export class AssetsService {
       kind,
       name: stored.name || row?.assetLabel || key,
       category: stored.category || row?.equipmentType || '',
-      serial: stored.serial || calibration?.serial || '',
+      serial: row?.serial ?? assetSerial(key, stored.serial, calibration?.serial),
       manufacturer: stored.manufacturer || '',
       model: stored.model || calibration?.model || '',
       home,
@@ -536,7 +578,7 @@ export class AssetsService {
       checkedOutTo: stored.checkedOutTo,
       calibrationRequired: stored.calibrationRequired || (kind === 'CONSUMABLE' ? 'NO' : 'YES'),
       calibrationDate: stored.calibrationDate || (calibration?.lastCalAt ? calibration.lastCalAt.toISOString().slice(0, 10) : ''),
-      calibrationInterval: stored.calibrationInterval || (calibration ? `${calibration.frequencyDays} DAYS` : ''),
+      calibrationInterval: stored.calibrationInterval || (calibration?.frequencyDays ? `${calibration.frequencyDays} DAYS` : ''),
       nextCalibrationDue: stored.nextCalibrationDue || (calibration?.nextDueAt ? calibration.nextDueAt.toISOString().slice(0, 10) : ''),
       bumpTestDate: stored.bumpTestDate,
       bumpResult: stored.bumpResult,
@@ -562,7 +604,8 @@ export class AssetsService {
           id: employee.id,
           name: employee.displayName?.trim() || shortName(employee.firstName, employee.lastName),
         })),
-        peers: items.map((item) => item.assetCode),
+        peers: items.filter((item) => !VEHICLE_TYPES.has(item.equipmentType)).map((item) => item.assetCode),
+        clientRecord: clientRecord(register?.fields ?? null, handoffProfile),
         record,
         photos: latestPhotos,
         photoTotal: photos.length,
@@ -647,7 +690,16 @@ export class AssetsService {
     return this.detail(key);
   }
 
-  async bulk(codes: string[], action: string, to?: string) {
+  /** The signed-in user as movement rows show people ("R. CRAWFORD"). */
+  async actorName(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { firstName: true, lastName: true, email: true },
+    });
+    return asciiSafe(actorLabel(user?.firstName, user?.lastName, user?.email));
+  }
+
+  async bulk(codes: string[], action: string, to?: string, movedBy?: string) {
     const unique = [...new Set(codes.map((code) => asciiSafe(code).trim().toUpperCase()).filter(Boolean))];
     if (!unique.length) throw new BadRequestException('Select at least one asset');
     if ((action === 'MOVE' || action === 'ASSIGN') && !asciiSafe(to ?? '').trim()) {
@@ -655,9 +707,9 @@ export class AssetsService {
     }
     for (const code of unique) {
       if (action === 'MOVE') {
-        await this.move(code, { to: to ?? '', reason: 'JOB ASSIGNMENT', newParentTruck: 'N/A' });
+        await this.move(code, { to: to ?? '', reason: 'JOB ASSIGNMENT', newParentTruck: 'N/A', movedBy });
       } else if (action === 'ASSIGN') {
-        await this.move(code, { to: to ?? '', reason: 'JOB ASSIGNMENT', newParentTruck: to });
+        await this.move(code, { to: to ?? '', reason: 'JOB ASSIGNMENT', newParentTruck: to, movedBy });
       } else if (action === 'OUT_OF_SERVICE') {
         await this.markOut(code);
       }
@@ -676,6 +728,13 @@ export class AssetsService {
     const name = asciiSafe(technician.trim());
     if (!name) throw new BadRequestException('Technician is required');
     const profile = await this.readProfile(key);
+    const row = items.find((item) => item.assetCode === key);
+    // A new checkout (not an extend) of an asset that may not be issued, or one reported missing, is refused.
+    if (!profile.checkedOutTo && row?.blockingDispatch) {
+      throw new BadRequestException(`${key} can't be issued: ${row.exceptionLabel ?? 'blocking dispatch'}`);
+    }
+    if (!profile.checkedOutTo && row?.unaccountedId) throw new BadRequestException(`${key} is reported missing`);
+    if (!profile.checkedOutTo) profile.checkedOutAt = new Date().toISOString();
     profile.checkedOutTo = name;
     profile.checkoutDue = due?.trim() ? due.trim().slice(0, 10) : profile.checkoutDue || '';
     profile.checkoutRef = reference?.trim()
@@ -691,9 +750,12 @@ export class AssetsService {
     const items = await this.catalog();
     const key = this.resolveCode(code, items);
     const profile = await this.readProfile(key);
+    // A second click (or a stale board) must not log a second check-in.
+    if (!profile.checkedOutTo) throw new BadRequestException(`${key} is not checked out in the app`);
     profile.lastCheckInAt = new Date().toISOString();
     profile.lastCheckInBy = profile.checkedOutTo || '';
     profile.checkedOutTo = '';
+    profile.checkedOutAt = '';
     profile.checkoutDue = '';
     if (!profile.name) profile.name = key;
     await this.writeProfile(key, profile);
@@ -701,7 +763,14 @@ export class AssetsService {
   }
 
   /** The client's rental check in/out reports: assets the last report left out, and the latest check-ins. */
-  async rentalReports() {
+  async rentalReports(q?: string) {
+    // The board's search reaches every check-in, not only the latest page: code, customer, WO, or the asset's label.
+    const like = q?.trim() ? `%${q.trim().replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
+    const search = like
+      ? Prisma.sql`AND (e."assetCode" ILIKE ${like} OR e.customer ILIKE ${like} OR e."workOrder" ILIKE ${like}
+          OR e."assetCode" IN (SELECT upper("assetCode") FROM "FleetCalibration" WHERE "assetLabel" ILIKE ${like} OR model ILIKE ${like}
+            UNION SELECT upper("assetCode") FROM "FleetInspection" WHERE "assetLabel" ILIKE ${like}))`
+      : Prisma.empty;
     // Directional entries only: a blank direction is a rental equipment report (usage on a job), not a move.
     // DISTINCT: the client's file repeats one line word for word.
     const entries = Prisma.sql`
@@ -718,7 +787,9 @@ export class AssetsService {
       ) AS r
       WHERE h.dataset = 'fleet_asset'
         AND r->>'direction' IN ('CHECKING OUT', 'CHECKING IN')
-        AND COALESCE(r->>'date', '') <> ''`;
+        AND COALESCE(r->>'date', '') <> ''
+        -- Assets kept out of the register (DHS-4055, unknown per the handoff) have no profile and no page to open.
+        AND EXISTS (SELECT 1 FROM "FleetAssetProfile" p WHERE upper(p."assetCode") = upper(h.payload->>'asset_number'))`;
     const [latest, returns] = await Promise.all([
       // Same-day in and out lines sit on different forms; the higher form number is the later one.
       this.prisma.$queryRaw<Array<RentalReport & { appHolder: string | null; appCheckInAt: string | null }>>`
@@ -732,7 +803,7 @@ export class AssetsService {
       this.prisma.$queryRaw<Array<RentalReport & { total: number }>>`
         WITH e AS (${entries})
         SELECT *, count(*) OVER ()::int AS total FROM e
-        WHERE direction = 'CHECKING IN'
+        WHERE direction = 'CHECKING IN' ${search}
         ORDER BY date DESC, submission DESC, "assetCode"
         LIMIT ${RETURNS_SHOWN}`,
     ]);
@@ -836,7 +907,7 @@ export class AssetsService {
     };
   }
 
-  async undoMove(code: string, from: string, to: string) {
+  async undoMove(code: string, from: string, to: string, by: string) {
     const items = await this.catalog();
     const key = this.resolveCode(code, items);
     const origin = asciiSafe(from.trim().toUpperCase());
@@ -864,7 +935,7 @@ export class AssetsService {
       asset: key,
       from: destination,
       to: origin,
-      who: 'DISPATCH',
+      who: by,
       why: 'MOVE UNDONE',
     });
     return { data: { message: asciiSafe(`${key} RETURNED TO ${origin}`) } };
@@ -873,7 +944,9 @@ export class AssetsService {
   private async savedProfiles() {
     try {
       const rows = await this.prisma.$queryRawUnsafe<Array<{ assetCode: string; profile: unknown }>>(
-        `SELECT "assetCode", profile FROM "FleetAssetProfile"`,
+        // The client's history arrays are read by the asset detail only; leave them out of the every-asset read.
+        `SELECT "assetCode", profile - ARRAY['inspection_history', 'calibration_history', 'repair_requests', 'rental_usage',
+           'maintenance_history', 'linked_work_orders', 'sources'] AS profile FROM "FleetAssetProfile"`,
       );
       return rows.map((row) => ({
         code: asciiSafe(row.assetCode).trim().toUpperCase(),
@@ -922,9 +995,10 @@ export class AssetsService {
     const last = dateOrNull(profile.calibrationDate);
     const next = dateOrNull(profile.nextCalibrationDue);
     const frequency = intervalDays(profile.calibrationInterval);
-    const status = next && next.getTime() < Date.now() ? 'OVERDUE' : 'CURRENT';
+    // Same rule as the Calibration screen (Texas days; the screen recomputes it on read).
+    const status = storedCalStatus(undefined, next);
     const existing = await this.prisma.fleetCalibration.findFirst({
-      where: { assetCode: code, archivedAt: null },
+      where: { assetCode: code, archivedAt: null, supersededAt: null },
       orderBy: { updatedAt: 'desc' },
     });
     if (existing) {
@@ -942,10 +1016,12 @@ export class AssetsService {
       });
       return;
     }
-    const count = await this.prisma.fleetCalibration.count();
+    // count+1 collides once codes have gaps; take the highest CAL-n instead (same as CalibrationService).
+    const [top] = await this.prisma.$queryRaw<Array<{ n: number | null }>>`
+      SELECT max(substring(code from 5)::int) AS n FROM "FleetCalibration" WHERE code ~ '^CAL-[0-9]+$'`;
     await this.prisma.fleetCalibration.create({
       data: {
-        code: `CAL-${String(count + 1).padStart(4, '0')}`,
+        code: `CAL-${String(Number(top?.n ?? 0) + 1).padStart(4, '0')}`,
         assetCode: code,
         assetLabel: asciiSafe(profile.name || code),
         model: asciiSafe(profile.model || profile.name || code),
@@ -953,7 +1029,8 @@ export class AssetsService {
         parentTruck: profile.home || null,
         lastCalAt: last,
         nextDueAt: next,
-        result: 'PASS',
+        // The asset form records dates only, not a calibration outcome.
+        result: 'NOT_DONE',
         status,
         frequencyDays: frequency || null,
       },
@@ -978,10 +1055,10 @@ export class AssetsService {
     },
     row: FleetAssetRow | undefined,
   ) {
-    const [inspections, calibrations, repairs] = await Promise.all([
+    const [inspections, calibrations, repairs, historyTotal] = await Promise.all([
       this.prisma.fleetInspection.findMany({
         where: { assetCode: code, archivedAt: null },
-        orderBy: { inspectedAt: 'desc' },
+        orderBy: [{ inspectedAt: 'desc' }, { id: 'asc' }],
         take: 12,
       }),
       this.prisma.fleetCalibration.findMany({
@@ -994,6 +1071,12 @@ export class AssetsService {
         orderBy: { reportedAt: 'desc' },
         take: 8,
       }),
+      // The History tab shows the latest rows; the count is every record on file.
+      Promise.all([
+        this.prisma.fleetInspection.count({ where: { assetCode: code, archivedAt: null } }),
+        this.prisma.fleetCalibration.count({ where: { assetCode: code, archivedAt: null } }),
+        this.prisma.fleetRepairRequest.count({ where: { assetCode: code, archivedAt: null } }),
+      ]).then((counts) => counts.reduce((sum, n) => sum + n, 0)),
     ]);
     let movements: Array<{ from: string; to: string; who: string; when: string; why: string }> = [];
     try {
@@ -1057,7 +1140,7 @@ export class AssetsService {
           label: 'CALIBRATION',
           date: row.lastCalAt?.toISOString() ?? '',
           result: row.result,
-          href: '/fleet/calibration',
+          href: `/fleet/calibration/${encodeURIComponent(row.code)}`,
         })),
         ...repairs.map((row) => ({
           id: row.id,
@@ -1066,9 +1149,10 @@ export class AssetsService {
           label: row.issue,
           date: row.reportedAt.toISOString(),
           result: row.status,
-          href: '/fleet/repair-requests',
+          href: `/fleet/repair-requests/${row.id}`,
         })),
-      ].sort((a, b) => b.date.localeCompare(a.date)),
+      ].sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id)),
+      historyTotal,
       movements,
       incidents: [
         ...inspections
@@ -1079,6 +1163,7 @@ export class AssetsService {
             severity: 'HIGH',
             summary: row.findingsSummary || row.assetLabel,
             date: row.inspectedAt?.toISOString() ?? '',
+            status: 'FAILED',
             href: `/fleet/inspections/${row.id}`,
           })),
         ...repairs.map((row) => ({
@@ -1087,7 +1172,8 @@ export class AssetsService {
           severity: row.priority,
           summary: row.issue,
           date: row.reportedAt.toISOString(),
-          href: '/fleet/repair-requests',
+          status: row.status,
+          href: `/fleet/repair-requests/${row.id}`,
         })),
       ],
       clocks: asset.clocks,
@@ -1202,6 +1288,7 @@ type AssetProfile = {
   documents: AssetDocument[];
   notes: string;
   checkedOutTo: string;
+  checkedOutAt: string;
   checkoutDue: string;
   checkoutRef: string;
   lastCheckInAt: string;
@@ -1257,6 +1344,7 @@ function emptyProfile(): AssetProfile {
     documents: [],
     notes: '',
     checkedOutTo: '',
+    checkedOutAt: '',
     checkoutDue: '',
     checkoutRef: '',
     lastCheckInAt: '',
@@ -1349,7 +1437,7 @@ function text(value: unknown) {
 
 function asProfile(value: unknown): AssetProfileInput {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-  return value as AssetProfileInput;
+  return value;
 }
 
 /** App keys overwrite; keys the app doesn't know (raw handoff data) are kept. */
@@ -1415,6 +1503,7 @@ function normalizeProfile(base: AssetProfile, patch: AssetProfileInput): AssetPr
     documents,
     notes: text(patch.notes ?? base.notes),
     checkedOutTo: text(patch.checkedOutTo ?? base.checkedOutTo),
+    checkedOutAt: text(patch.checkedOutAt ?? base.checkedOutAt),
     checkoutDue: text(patch.checkoutDue ?? base.checkoutDue),
     checkoutRef: text(patch.checkoutRef ?? base.checkoutRef),
     lastCheckInAt: text(patch.lastCheckInAt ?? base.lastCheckInAt),
@@ -1462,6 +1551,44 @@ function intervalDays(value: string) {
   if (textValue.includes('YEAR')) return amount * 365;
   if (textValue.includes('MONTH')) return amount * 30;
   return amount;
+}
+
+/**
+ * Client fields the other asset panels don't show: the asset register's review columns, a vehicle's details and
+ * mileage, and the gas expiry on the latest calibration form. Empty values are left out; dates stay "YYYY-MM-DD".
+ * The vehicle's driver login (an email) is not shown.
+ */
+export function clientRecord(register: Record<string, unknown> | null, profile: Record<string, unknown>) {
+  const str = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? asciiSafe(String(v).trim()) : '');
+  const day = (v: unknown) => str(v).slice(0, 10);
+  const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+  const fields = obj(register);
+  const vehicle = obj(profile.vehicle_details);
+  const mileage = obj(profile.latest_mileage);
+  const latestCal = (Array.isArray(profile.calibration_history) ? profile.calibration_history : [])
+    .map(obj)
+    .sort((a, b) => str(b.date).localeCompare(str(a.date)))[0];
+  const plate = str(vehicle.license_plate);
+  const rows: Array<[string, string]> = [
+    ['Register status', str(fields['Status'])],
+    ['Needs review', str(fields['Needs Review'])],
+    ['Review notes', str(fields['Review Notes'])],
+    ['History notes', str(fields['History Notes'])],
+    ['Times reported', str(fields['Times Reported'])],
+    ['Last inspected', day(fields['Last Inspected'])],
+    ['Last inspected by', str(fields['Last Inspected By'])],
+    ['Trucks seen on', str(fields['Trucks Seen On'])],
+    ['All serials reported', str(fields['All Serials Reported'])],
+    ['Hydro / posi (last reported)', str(fields['Hydro / Posi (last reported)'])],
+    ['VIN', str(vehicle.vin)],
+    ['Model year', str(vehicle.model_year)],
+    // The export fills unknown plates with zeros.
+    ['License plate', /^0+$/.test(plate) ? '' : plate],
+    ['Telematics status', str(vehicle.status)],
+    ['Latest mileage', str(mileage.value) ? `${Number(mileage.value).toLocaleString('en-US')}${day(mileage.date) ? ` (${day(mileage.date)})` : ''}` : ''],
+    ['Cal gas expiry (latest calibration form)', day(latestCal?.cal_gas_expiry_date)],
+  ];
+  return rows.filter(([, value]) => value).map(([label, value]) => ({ label, value }));
 }
 
 function placeView(card: FleetPlaceCard) {

@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import {
   DashboardBadge,
+  DashboardFilterTabs,
   DashboardListToolbar,
   DashboardModal,
   DashboardPagination,
@@ -15,6 +16,8 @@ import {
   DashboardStatRow,
   DashboardToolbarButton,
   cn,
+  useConfirm,
+  type DashboardMenuItem,
 } from "@dark-horse-safety/ui";
 import {
   fleetApi,
@@ -26,7 +29,16 @@ import {
 import { crmApi } from "@/lib/crm-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { useDebouncedValue, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
+import { useSession } from "@/features/app-shell/session-context";
+
+const LIST_DEFAULTS = { status: "", view: "grouped", page: "1", size: "25" };
+
+const STATUS_TABS = [
+  { id: "", label: "All" },
+  { id: "ACTIVE", label: "Active" },
+  { id: "INACTIVE", label: "Inactive" },
+];
 
 function enforcementBadge(tone: string) {
   if (tone === "danger") return "error" as const;
@@ -56,6 +68,10 @@ function GhostBtn({
 }
 
 export function RequiredEquipmentRulesPage() {
+  const { user } = useSession();
+  // Same as the API's ManagerGuard on create / edit / deactivate / copy / override.
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
+  const [confirm, confirmDialog] = useConfirm();
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [kpi, setKpi] = React.useState<EquipmentRulesKpiCell[]>([]);
@@ -63,11 +79,15 @@ export function RequiredEquipmentRulesPage() {
   const [insights, setInsights] =
     React.useState<EquipmentRulesInsights | null>(null);
   const [q, setQ] = useUrlSearch();
-  const [groupByJobType, setGroupByJobType] = React.useState(true);
+  const query = useDebouncedValue(q.trim());
+  const [params, setParams] = useUrlParams(LIST_DEFAULTS);
+  const groupByJobType = params.view !== "flat";
+  const page = Number(params.page) || 1;
+  const pageSize = Number(params.size) || 25;
+  const setPage = (next: number) => setParams({ page: String(next) });
   const [collapsed, setCollapsed] = React.useState<Record<string, boolean>>({});
-  const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(25);
   const [total, setTotal] = React.useState(0);
+  const [jobTypes, setJobTypes] = React.useState<Array<{ jobType: string; workOrders: number }>>([]);
 
   const [addOpen, setAddOpen] = React.useState(false);
   const [editRule, setEditRule] = React.useState<EquipmentRule | null>(null);
@@ -77,6 +97,7 @@ export function RequiredEquipmentRulesPage() {
   const [testRule, setTestRule] = React.useState<EquipmentRule | null>(null);
   const [affectedRule, setAffectedRule] =
     React.useState<EquipmentRule | null>(null);
+  const [affectedTotal, setAffectedTotal] = React.useState(0);
   const [affectedItems, setAffectedItems] = React.useState<
     Array<{
       id: string;
@@ -88,21 +109,20 @@ export function RequiredEquipmentRulesPage() {
   >([]);
 
   const [formEquipment, setFormEquipment] = React.useState("");
-  const [formJobType, setFormJobType] = React.useState(
-    "Confined Space Standby",
-  );
+  const [formJobType, setFormJobType] = React.useState("");
   const [formQty, setFormQty] = React.useState(1);
   const [formPer, setFormPer] = React.useState("JOB");
   const [formEnforcement, setFormEnforcement] =
     React.useState("BLOCKS_DISPATCH");
   const [formSubstitutes, setFormSubstitutes] = React.useState("");
+  const [formCondition, setFormCondition] = React.useState("");
   const [copyJobType, setCopyJobType] = React.useState("");
   const [customerId, setCustomerId] = React.useState("");
+  const [customerQ, setCustomerQ] = React.useState("");
+  const customerQuery = useDebouncedValue(customerQ.trim());
+  const [overrideQty, setOverrideQty] = React.useState("");
   const [customers, setCustomers] = React.useState<
     Array<{ id: string; name: string }>
-  >([]);
-  const [workOrders, setWorkOrders] = React.useState<
-    Array<{ id: string; code: string }>
   >([]);
   const [testWoId, setTestWoId] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -115,7 +135,8 @@ export function RequiredEquipmentRulesPage() {
         fleetApi.listEquipmentRules({
           page,
           pageSize,
-          q: q.trim() || undefined,
+          q: query || undefined,
+          status: params.status || undefined,
           sort: "jobType",
         }),
         fleetApi.equipmentRulesKpi(),
@@ -131,41 +152,39 @@ export function RequiredEquipmentRulesPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, pageSize, q]);
+  }, [page, pageSize, query, params.status]);
 
   React.useEffect(() => {
     void reload();
   }, [reload]);
 
   React.useEffect(() => {
-    void (async () => {
-      try {
-        const [cust, wos] = await Promise.all([
-          crmApi.listCustomers({ page: 1, pageSize: 50 }),
-          crmApi.listWorkOrders({ page: 1, pageSize: 50 }),
-        ]);
-        setCustomers(
-          (cust.data.items ?? []).map((c: { id: string; name: string }) => ({
-            id: c.id,
-            name: c.name,
-          })),
-        );
-        setWorkOrders(
-          (wos.data.items ?? []).map((w: { id: string; code: string }) => ({
-            id: w.id,
-            code: w.code,
-          })),
-        );
-      } catch {
-        /* optional pickers */
-      }
-    })();
+    void fleetApi
+      .equipmentRuleJobTypes()
+      .then((res) => setJobTypes(res.data.items))
+      .catch(toastApiError);
   }, []);
+
+  // Override dialog: customers found by name (752 of them), not the first 50.
+  React.useEffect(() => {
+    if (!overrideRule) return;
+    let alive = true;
+    void crmApi
+      .listCustomers({ page: 1, pageSize: 20, q: customerQuery || undefined })
+      .then((cust) => {
+        if (alive) setCustomers((cust.data.items ?? []).map((c: { id: string; name: string }) => ({ id: c.id, name: c.name })));
+      })
+      .catch(toastApiError);
+    return () => {
+      alive = false;
+    };
+  }, [overrideRule, customerQuery]);
 
   function openAdd(jobType?: string) {
     setEditRule(null);
     setFormEquipment("");
-    setFormJobType(jobType ?? "Confined Space Standby");
+    setFormJobType(jobType ?? "");
+    setFormCondition("");
     setFormQty(1);
     setFormPer("JOB");
     setFormEnforcement("BLOCKS_DISPATCH");
@@ -181,6 +200,7 @@ export function RequiredEquipmentRulesPage() {
     setFormPer(rule.per);
     setFormEnforcement(rule.enforcement);
     setFormSubstitutes(rule.substitutes ?? "");
+    setFormCondition(rule.condition ?? "");
     setAddOpen(true);
   }
 
@@ -198,7 +218,8 @@ export function RequiredEquipmentRulesPage() {
           qty: formQty,
           per: formPer,
           enforcement: formEnforcement,
-          substitutes: formSubstitutes.trim() || undefined,
+          substitutes: formSubstitutes.trim(),
+          condition: formCondition.trim(),
         });
         toastSuccess("Rule updated");
       } else {
@@ -209,6 +230,7 @@ export function RequiredEquipmentRulesPage() {
           per: formPer,
           enforcement: formEnforcement,
           substitutes: formSubstitutes.trim() || undefined,
+          condition: formCondition.trim() || undefined,
         });
         toastSuccess("Rule created");
       }
@@ -222,10 +244,24 @@ export function RequiredEquipmentRulesPage() {
   }
 
   async function deactivate(rule: EquipmentRule) {
+    if (!(await confirm(`Deactivate ${rule.code} ${rule.equipment} for ${rule.jobType}?`, { confirmLabel: "Deactivate", destructive: true }))) return;
     setBusy(true);
     try {
       await fleetApi.deactivateEquipmentRule(rule.id);
       toastSuccess("Rule deactivated");
+      await reload();
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reactivate(rule: EquipmentRule) {
+    setBusy(true);
+    try {
+      await fleetApi.updateEquipmentRule(rule.id, { status: "ACTIVE" });
+      toastSuccess("Rule reactivated");
       await reload();
     } catch (err) {
       toastApiError(err);
@@ -250,13 +286,15 @@ export function RequiredEquipmentRulesPage() {
   }
 
   async function submitOverride() {
+    const qty = Number(overrideQty);
     if (!overrideRule || !customerId) return;
+    if (!Number.isInteger(qty) || qty < 1) {
+      toastApiError(new Error("Enter the customer's quantity (1 or more)"));
+      return;
+    }
     setBusy(true);
     try {
-      await fleetApi.addCustomerOverride(overrideRule.id, {
-        customerId,
-        qty: overrideRule.qty + 1,
-      });
+      await fleetApi.addCustomerOverride(overrideRule.id, { customerId, qty });
       toastSuccess("Customer override added");
       setOverrideRule(null);
       await reload();
@@ -268,10 +306,10 @@ export function RequiredEquipmentRulesPage() {
   }
 
   async function submitTest() {
-    if (!testRule || !testWoId) return;
+    if (!testRule || !testWoId.trim()) return;
     setBusy(true);
     try {
-      const res = await fleetApi.testEquipmentRule(testRule.id, testWoId);
+      const res = await fleetApi.testEquipmentRule(testRule.id, testWoId.trim());
       toastSuccess(res.data.result);
       setTestRule(null);
     } catch (err) {
@@ -286,9 +324,11 @@ export function RequiredEquipmentRulesPage() {
     try {
       const res = await fleetApi.affectedWorkOrders(rule.id);
       setAffectedItems(res.data.items);
+      setAffectedTotal(res.data.total);
     } catch (err) {
       toastApiError(err);
       setAffectedItems([]);
+      setAffectedTotal(0);
     }
   }
 
@@ -297,6 +337,58 @@ export function RequiredEquipmentRulesPage() {
     ? groups
     : [{ jobType: "All Rules", count: flatRules.length, rules: flatRules }];
 
+  // The real job types, plus a rule's own if it isn't one of them.
+  const jobTypeOptions = (current: string) => {
+    const names = jobTypes.map((j) => j.jobType);
+    return current && !names.includes(current.toUpperCase()) ? [current, ...names] : names;
+  };
+
+  function ruleActions(rule: EquipmentRule): DashboardMenuItem[] {
+    const items: DashboardMenuItem[] = [
+      {
+        id: "test",
+        label: "Test Against a Work Order",
+        onSelect: () => {
+          setTestWoId("");
+          setTestRule(rule);
+        },
+      },
+      {
+        id: "affected",
+        label: "View Affected Work Orders",
+        onSelect: () => void openAffected(rule),
+      },
+    ];
+    if (!canManage) return items;
+    items.unshift(
+      { id: "edit", label: "Edit Rule", onSelect: () => openEdit(rule) },
+      {
+        id: "override",
+        label: "Add Customer Override",
+        onSelect: () => {
+          setCustomerId("");
+          setCustomerQ("");
+          setOverrideQty(String(rule.qty));
+          setOverrideRule(rule);
+        },
+      },
+      {
+        id: "copy",
+        label: "Copy to Another Job Type",
+        onSelect: () => {
+          setCopyJobType("");
+          setCopyRule(rule);
+        },
+      },
+    );
+    items.push(
+      rule.status === "ACTIVE"
+        ? { id: "deactivate", label: "Deactivate Rule", destructive: true, onSelect: () => void deactivate(rule) }
+        : { id: "reactivate", label: "Reactivate Rule", onSelect: () => void reactivate(rule) },
+    );
+    return items;
+  }
+
   const fieldClass =
     "w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
   const labelClass =
@@ -304,6 +396,11 @@ export function RequiredEquipmentRulesPage() {
 
   return (
     <div className="space-y-4 bg-shell p-5">
+      {confirmDialog}
+      <div className="rounded-lg border-[0.5px] border-[#E8C547]/40 bg-[#3A3218] px-4 py-3 font-sans text-[12px] uppercase leading-relaxed text-[#E8C547]">
+        Rules are recorded here only. Dispatch, truck checkout and truck readiness don&apos;t check them yet, so
+        &quot;Blocks Dispatch&quot; blocks nothing today.
+      </div>
       {error ? (
         <div className="rounded-lg border-[0.5px] border-[#B84A4A]/50 bg-[#2A1212] px-4 py-3 font-sans text-[13px] uppercase text-[#E86A6A]">
           {error}{" "}
@@ -320,7 +417,7 @@ export function RequiredEquipmentRulesPage() {
             : [
                 { title: "Active Rules", value: "—", meta: "LOADING" },
                 { title: "Job Types Covered", value: "—", meta: "LOADING" },
-                { title: "Blocking Dispatch", value: "—", meta: "LOADING" },
+                { title: "Marked Blocks Dispatch", value: "—", meta: "LOADING" },
                 { title: "Customer Overrides", value: "—", meta: "LOADING" },
               ]
           ).map((cell) => (
@@ -336,6 +433,12 @@ export function RequiredEquipmentRulesPage() {
 
       <div className="grid gap-4 xl:grid-cols-[1fr_320px]">
         <div className="min-w-0 space-y-4">
+          <DashboardFilterTabs
+            tabs={STATUS_TABS}
+            value={params.status}
+            onChange={(status) => setParams({ status, page: "1" })}
+          />
+
           <DashboardListToolbar
             search={
               <DashboardSearchInput
@@ -344,27 +447,30 @@ export function RequiredEquipmentRulesPage() {
                   setPage(1);
                   setQ(e.target.value);
                 }}
-                placeholder="Search Equipment or Job Type"
+                placeholder="Search equipment, job type, substitute or code"
               />
             }
             actions={
               <>
                 <DashboardToolbarButton
-                  onClick={() => setGroupByJobType((v) => !v)}
+                  onClick={() => setParams({ view: groupByJobType ? "flat" : "grouped" })}
                 >
                   {groupByJobType ? "Ungroup" : "Group by Job Type"}
                 </DashboardToolbarButton>
-                <DashboardToolbarButton
-                  variant="primary"
-                  onClick={() => openAdd()}
-                >
-                  + Add Rule
-                </DashboardToolbarButton>
+                {canManage ? (
+                  <DashboardToolbarButton
+                    variant="primary"
+                    onClick={() => openAdd()}
+                  >
+                    + Add Rule
+                  </DashboardToolbarButton>
+                ) : null}
               </>
             }
           />
 
-          <div className="overflow-hidden rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B]">
+          <div className="overflow-x-auto rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B]">
+            <div className="lg:min-w-[960px]">
             <div className="hidden grid-cols-[minmax(140px,1.4fr)_48px_88px_140px_minmax(120px,1fr)_minmax(110px,1fr)_minmax(100px,1fr)_88px_40px] gap-2 border-b-[0.5px] border-[#18181B] px-3 py-2 text-[12px] uppercase text-[#71717B] lg:grid">
               <span>Equipment</span>
               <span>Qty</span>
@@ -383,13 +489,17 @@ export function RequiredEquipmentRulesPage() {
               </p>
             ) : null}
 
-            {!loading && !displayGroups.length ? (
+            {!loading && !flatRules.length ? (
               <p className="px-4 py-8 text-center font-sans text-[13px] uppercase text-[#71717B]">
-                No equipment rules found
+                {query
+                  ? `No rules match "${query}"`
+                  : params.status
+                    ? `No ${params.status.toLowerCase()} rules`
+                    : "No required-equipment rules yet. None came with the client data; add them here."}
               </p>
             ) : null}
 
-            {displayGroups.map((group) => {
+            {(flatRules.length ? displayGroups : []).map((group) => {
               const isCollapsed = collapsed[group.jobType] === true;
               return (
                 <div key={group.jobType} className="border-b-[0.5px] border-[#18181B] last:border-b-0">
@@ -446,38 +556,19 @@ export function RequiredEquipmentRulesPage() {
                             {rule.substitutes ?? "—"}
                           </p>
                           <div>
-                            {rule.hasOverride && rule.overrides[0] ? (
-                              <div className="group relative">
-                                <button
-                                  type="button"
-                                  className="font-sans text-[12px] uppercase text-[#6BA3FF] hover:underline"
-                                >
-                                  {rule.overrides[0].customerName.split(" ")[0]}{" "}
-                                  <span className="text-[#3E7BDB]">
-                                    Override +
-                                  </span>
-                                </button>
-                                <div className="pointer-events-none absolute left-0 top-full z-20 mt-1 hidden w-64 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-3 shadow-xl group-hover:block">
-                                  <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
-                                    {rule.overrides[0].customerName}
-                                  </p>
-                                  <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
-                                    Qty {rule.overrides[0].qty} (Standard:{" "}
-                                    {rule.overrides[0].standardQty})
-                                  </p>
-                                  <Link
-                                    href={`/crm/accounts/${rule.overrides[0].customerId}`}
-                                    className="mt-2 inline-block font-sans text-[12px] uppercase text-[#6BA3FF]"
-                                  >
-                                    View in CRM → Customer Requirements
-                                  </Link>
-                                </div>
-                              </div>
-                            ) : (
-                              <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                                {rule.appliesTo}
-                              </p>
-                            )}
+                            <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                              {rule.appliesTo}
+                            </p>
+                            {rule.overrides.map((o) => (
+                              <Link
+                                key={o.customerId}
+                                href={`/crm/accounts/${o.customerId}`}
+                                className="mt-0.5 block font-sans text-[12px] uppercase text-[#6BA3FF] hover:underline"
+                                title={`Qty ${o.qty} (standard ${o.standardQty})`}
+                              >
+                                {o.customerName}: Qty {o.qty}
+                              </Link>
+                            ))}
                           </div>
                           <p className="font-sans text-[12px] uppercase text-[#71717B]">
                             {rule.condition ?? "—"}
@@ -494,55 +585,14 @@ export function RequiredEquipmentRulesPage() {
                           </div>
                           <div className="flex justify-end">
                             <DashboardRowActionMenu
-                              items={[
-                                {
-                                  id: "edit",
-                                  label: "Edit Rule",
-                                  onSelect: () => openEdit(rule),
-                                },
-                                {
-                                  id: "override",
-                                  label: "Add Customer Override",
-                                  onSelect: () => {
-                                    setCustomerId("");
-                                    setOverrideRule(rule);
-                                  },
-                                },
-                                {
-                                  id: "test",
-                                  label: "Test Against a Work Order",
-                                  onSelect: () => {
-                                    setTestWoId("");
-                                    setTestRule(rule);
-                                  },
-                                },
-                                {
-                                  id: "copy",
-                                  label: "Copy to Another Job Type",
-                                  onSelect: () => {
-                                    setCopyJobType("");
-                                    setCopyRule(rule);
-                                  },
-                                },
-                                {
-                                  id: "affected",
-                                  label: "View Affected Work Orders",
-                                  onSelect: () => void openAffected(rule),
-                                },
-                                {
-                                  id: "deactivate",
-                                  label: "Deactivate Rule",
-                                  destructive: true,
-                                  onSelect: () => void deactivate(rule),
-                                },
-                              ]}
+                              items={ruleActions(rule)}
                             />
                           </div>
                         </div>
                       ))
                     : null}
 
-                  {groupByJobType && !isCollapsed ? (
+                  {groupByJobType && !isCollapsed && canManage ? (
                     <button
                       type="button"
                       onClick={() => openAdd(group.jobType)}
@@ -554,6 +604,7 @@ export function RequiredEquipmentRulesPage() {
                 </div>
               );
             })}
+            </div>
           </div>
 
           <DashboardPagination
@@ -561,10 +612,7 @@ export function RequiredEquipmentRulesPage() {
             pageSize={pageSize}
             total={total}
             onPageChange={setPage}
-            onPageSizeChange={(n) => {
-              setPage(1);
-              setPageSize(n);
-            }}
+            onPageSizeChange={(n) => setParams({ size: String(n), page: "1" })}
           />
         </div>
 
@@ -625,13 +673,15 @@ export function RequiredEquipmentRulesPage() {
                 <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
                   {gap.message}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => openAdd(gap.jobType)}
-                  className="mt-2 font-sans text-[12px] uppercase text-[#6BA3FF] hover:underline"
-                >
-                  + Add Rules
-                </button>
+                {canManage ? (
+                  <button
+                    type="button"
+                    onClick={() => openAdd(gap.jobType)}
+                    className="mt-2 font-sans text-[12px] uppercase text-[#6BA3FF] hover:underline"
+                  >
+                    + Add Rules
+                  </button>
+                ) : null}
               </div>
             ))}
             {!insights?.coverageGaps.items?.length ? (
@@ -698,11 +748,18 @@ export function RequiredEquipmentRulesPage() {
           </label>
           <label className="block space-y-1">
             <span className={labelClass}>Job Type</span>
-            <input
+            <select
               className={fieldClass}
               value={formJobType}
               onChange={(e) => setFormJobType(e.target.value)}
-            />
+            >
+              <option value="">Select job type</option>
+              {jobTypeOptions(formJobType).map((j) => (
+                <option key={j} value={j}>
+                  {j}
+                </option>
+              ))}
+            </select>
           </label>
           <div className="grid grid-cols-2 gap-3">
             <label className="block space-y-1">
@@ -748,6 +805,15 @@ export function RequiredEquipmentRulesPage() {
               onChange={(e) => setFormSubstitutes(e.target.value)}
             />
           </label>
+          <label className="block space-y-1">
+            <span className={labelClass}>Condition</span>
+            <input
+              className={fieldClass}
+              value={formCondition}
+              placeholder="E.G. ONLY WHEN H2S IS PRESENT"
+              onChange={(e) => setFormCondition(e.target.value)}
+            />
+          </label>
         </div>
       </DashboardModal>
 
@@ -769,12 +835,20 @@ export function RequiredEquipmentRulesPage() {
       >
         <label className="block space-y-1">
           <span className={labelClass}>Target Job Type</span>
-          <input
+          <select
             className={fieldClass}
             value={copyJobType}
             onChange={(e) => setCopyJobType(e.target.value)}
-            placeholder="E.G. VESSEL ENTRY"
-          />
+          >
+            <option value="">Select job type</option>
+            {jobTypeOptions("")
+              .filter((j) => j !== copyRule?.jobType.toUpperCase())
+              .map((j) => (
+                <option key={j} value={j}>
+                  {j}
+                </option>
+              ))}
+          </select>
         </label>
       </DashboardModal>
 
@@ -797,7 +871,16 @@ export function RequiredEquipmentRulesPage() {
           </div>
         }
       >
-        <label className="block space-y-1">
+        <label className="mb-3 block space-y-1">
+          <span className={labelClass}>Find customer</span>
+          <input
+            className={fieldClass}
+            value={customerQ}
+            placeholder="Customer name"
+            onChange={(e) => setCustomerQ(e.target.value)}
+          />
+        </label>
+        <label className="mb-3 block space-y-1">
           <span className={labelClass}>Customer</span>
           <select
             className={fieldClass}
@@ -811,6 +894,18 @@ export function RequiredEquipmentRulesPage() {
               </option>
             ))}
           </select>
+        </label>
+        <label className="block space-y-1">
+          <span className={labelClass}>
+            Qty for this customer (standard {overrideRule?.qty})
+          </span>
+          <input
+            type="number"
+            min={1}
+            className={fieldClass}
+            value={overrideQty}
+            onChange={(e) => setOverrideQty(e.target.value)}
+          />
         </label>
       </DashboardModal>
 
@@ -831,20 +926,18 @@ export function RequiredEquipmentRulesPage() {
         }
       >
         <label className="block space-y-1">
-          <span className={labelClass}>Work Order</span>
-          <select
+          <span className={labelClass}>Work Order Number</span>
+          <input
             className={fieldClass}
             value={testWoId}
+            placeholder="E.G. 19000000"
             onChange={(e) => setTestWoId(e.target.value)}
-          >
-            <option value="">Select work order</option>
-            {workOrders.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.code}
-              </option>
-            ))}
-          </select>
+          />
         </label>
+        <p className="mt-2 font-sans text-[12px] uppercase text-[#71717B]">
+          Shows whether the rule applies to the work order&apos;s job type. Equipment on a job isn&apos;t recorded, so
+          it can&apos;t say whether the equipment is there.
+        </p>
       </DashboardModal>
 
       <DashboardModal
@@ -862,6 +955,7 @@ export function RequiredEquipmentRulesPage() {
       >
         <p className="mb-3 font-sans text-[12px] uppercase text-[#71717B]">
           {affectedRule?.equipment} · {affectedRule?.jobType}
+          {affectedTotal ? ` · ${affectedItems.length} most recent of ${affectedTotal.toLocaleString("en-US")}` : ""}
         </p>
         <ul className="space-y-2">
           {affectedItems.map((item) => (

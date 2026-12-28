@@ -7,16 +7,29 @@ import {
   DashboardStatCell,
   DashboardStatRow,
   DashboardToolbarButton,
+  useConfirm,
 } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetAsset, type FleetKpiCell } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
 import { fleetBadgeTone } from "./fleet-ui";
-import { AssetFiltersDrawer, EMPTY_ASSET_FILTERS, type AssetFilterState } from "./asset-filters";
+import { AssetFiltersDrawer, type AssetFilterState } from "./asset-filters";
+import { useUrlParams } from "@/lib/use-url-search";
+import { useSession } from "@/features/app-shell/session-context";
+
+/** Chip and filters kept in the URL, so View → Back keeps them. The chip is the issue filter. */
+const READINESS_DEFAULTS = { issue: "", readinessBelow: "", parent: "", location: "", type: "" };
+
+/** Cells that aren't a filter open the screen behind the number. */
+const CELL_LINKS: Record<string, string> = {
+  "Assets Ready": "/fleet/assets?status=READY",
+  "Trucks w/ Issues": "/fleet/trucks",
+};
 
 const CHIPS = [
   { id: "", label: "All exceptions" },
   { id: "CALIBRATION_EXPIRED", label: "Expired calib" },
+  { id: "CALIBRATION_FAILED", label: "Failed calib" },
   { id: "FAILED_INSPECTION", label: "Failed insp" },
   { id: "OPEN_REPAIR", label: "Open repair" },
   { id: "OUT_OF_SERVICE", label: "Out of service" },
@@ -32,7 +45,7 @@ function barColor(readiness: number) {
 
 function actionLabel(row: FleetAsset) {
   if (row.exception === "FAILED_INSPECTION") return "Create repair";
-  if (row.exception === "CALIBRATION_EXPIRED") return "Calibrate";
+  if (row.exception === "CALIBRATION_EXPIRED" || row.exception === "CALIBRATION_FAILED") return "Calibrate";
   if (row.exception === "MISSING") return "Open case";
   if (row.exception === "OUT_OF_SERVICE" || row.exception === "OPEN_REPAIR") return "Move asset";
   if (row.exception === "LOW_STOCK") return "Adjust qty";
@@ -44,10 +57,15 @@ export function AssetReadinessPage() {
   const [loading, setLoading] = React.useState(true);
   const [items, setItems] = React.useState<FleetAsset[]>([]);
   const [cells, setCells] = React.useState<FleetKpiCell[]>([]);
-  const [chip, setChip] = React.useState("");
-  const [filters, setFilters] = React.useState<AssetFilterState>(EMPTY_ASSET_FILTERS);
+  const [filters, setFilters] = useUrlParams(READINESS_DEFAULTS);
+  const chip = filters.issue;
+  const setChip = (issue: string) => setFilters({ issue });
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [busyId, setBusyId] = React.useState("");
+  const [confirm, confirmDialog] = useConfirm();
+  const { user } = useSession();
+  // Moving and editing assets is admins and supervisors only (the API refuses others too).
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -66,9 +84,8 @@ export function AssetReadinessPage() {
     void load();
   }, [load]);
 
-  const query = chip || filters.issue;
   const visible = items.filter((row) => {
-    if (query && row.exception !== query) return false;
+    if (chip && row.exception !== chip) return false;
     const below = Number(filters.readinessBelow);
     if (filters.readinessBelow && (row.readiness == null || row.readiness >= below)) return false;
     if (filters.parent && row.parentTruck !== filters.parent) return false;
@@ -82,9 +99,10 @@ export function AssetReadinessPage() {
     setBusyId(row.id);
     try {
       if (label === "Create repair" && row.inspectionId) {
-        const res = await fleetApi.createRepairFromInspection(row.inspectionId, {
-          issue: "Failed inspection",
-        });
+        const ok = await confirm(`Open a repair request for ${row.assetCode} from its failed inspection?`, { confirmLabel: "Create repair" });
+        if (!ok) return;
+        // The inspection's findings become the issue (server default).
+        const res = await fleetApi.createRepairFromInspection(row.inspectionId, {});
         toastSuccess(res.data.message || `${res.data.code} opened`);
         await load();
         return;
@@ -102,13 +120,22 @@ export function AssetReadinessPage() {
         router.push(`/fleet/unaccounted?q=${encodeURIComponent(row.assetCode)}`);
         return;
       }
-      toastSuccess(`${row.assetCode} has no parent truck on file`);
+      toastSuccess(`No action for ${row.assetCode} here. Open the asset to work on it.`);
     } catch (err) {
       toastApiError(err);
     } finally {
       setBusyId("");
     }
   }
+
+  const activeFilters = [filters.readinessBelow, filters.parent, filters.location, filters.type].filter(Boolean).length;
+  // Move / edit / calibrate are manager actions; no second repair once the asset has an open one.
+  const showAction = (row: FleetAsset) => {
+    const label = actionLabel(row);
+    if (!label) return false;
+    if (!canManage && ["Move asset", "Adjust qty", "Calibrate"].includes(label)) return false;
+    return !(label === "Create repair" && row.repairId);
+  };
 
   function view(row: FleetAsset) {
     router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}`);
@@ -123,7 +150,7 @@ export function AssetReadinessPage() {
   const exportRows = () => {
     const header = ["Asset", "Code", "Exception", "Readiness", "Value", "Blocking"];
     const body = visible.map((row) =>
-      [row.assetLabel, row.assetCode, row.exceptionLabel ?? "", row.readiness ?? "", row.valueLabel ?? "", row.blockingLabel]
+      [row.assetLabel.replace(/\s+/g, " "), row.assetCode, row.exceptionLabel ?? "", row.readiness ?? "", row.valueLabel ?? "", row.blockingLabel]
         .map((value) => `"${String(value).replace(/"/g, '""')}"`)
         .join(","),
     );
@@ -143,15 +170,20 @@ export function AssetReadinessPage() {
         <DashboardToolbarButton onClick={exportRows}>Export</DashboardToolbarButton>
       </div>
       <div className="space-y-3">
-        {[cells.slice(0, 4), cells.slice(4, 8)].map((row, index) => (
+        {[cells.slice(0, 5), cells.slice(5)].map((row, index) => (
           <div key={index} className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414]">
-            <DashboardStatRow columns={4}>
+            <DashboardStatRow columns={index === 0 ? 5 : 4}>
               {row.map((cell) => (
                 <button
                   key={cell.title}
                   type="button"
-                  className="text-left"
-                  onClick={() => cell.filterKey && setChip(chip === cell.filterKey ? "" : cell.filterKey)}
+                  className={`text-left ${cell.filterKey && chip === cell.filterKey ? "bg-[#18181B]" : ""}`}
+                  aria-pressed={cell.filterKey ? chip === cell.filterKey : undefined}
+                  onClick={() =>
+                    cell.filterKey
+                      ? setChip(chip === cell.filterKey ? "" : cell.filterKey)
+                      : CELL_LINKS[cell.title] && router.push(CELL_LINKS[cell.title])
+                  }
                 >
                   <DashboardStatCell title={cell.title} value={cell.value} meta={cell.meta} />
                 </button>
@@ -171,10 +203,14 @@ export function AssetReadinessPage() {
             {item.label}
           </button>
         ))}
-        <DashboardToolbarButton onClick={() => setFiltersOpen(true)}>Filters</DashboardToolbarButton>
+        <DashboardToolbarButton onClick={() => setFiltersOpen(true)}>
+          Filters{activeFilters ? ` · ${activeFilters}` : ""}
+        </DashboardToolbarButton>
       </div>
-      <div className="overflow-hidden rounded-lg border-[0.5px] border-[#27272A]">
-        <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_240px] gap-3 border-b-[0.5px] border-[#27272A] px-4 py-2 font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">
+      {/* Scrolls sideways on narrow screens instead of squeezing the columns. */}
+      <div className="overflow-x-auto rounded-lg border-[0.5px] border-[#27272A]">
+        <div className="min-w-[1000px]">
+        <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(190px,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_240px] gap-3 border-b-[0.5px] border-[#27272A] px-4 py-2 font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">
           <span>Asset</span>
           <span>Exception</span>
           <span>Readiness / stock</span>
@@ -188,7 +224,7 @@ export function AssetReadinessPage() {
           </p>
         ) : (
           visible.map((row) => (
-            <div key={row.id} className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_240px] items-center gap-3 border-b-[0.5px] border-[#27272A] px-4 py-3 last:border-b-0">
+            <div key={row.id} className="grid grid-cols-[minmax(0,1.4fr)_minmax(190px,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_240px] items-center gap-3 border-b-[0.5px] border-[#27272A] px-4 py-3 last:border-b-0">
               <div>
                 <div className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.assetLabel}</div>
                 <div className="font-sans text-[12px] uppercase text-[#71717B]">
@@ -220,7 +256,7 @@ export function AssetReadinessPage() {
                 <button type="button" onClick={() => view(row)} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
                   View
                 </button>
-                {actionLabel(row) ? (
+                {showAction(row) ? (
                   <button
                     type="button"
                     disabled={busyId === row.id}
@@ -234,16 +270,18 @@ export function AssetReadinessPage() {
             </div>
           ))
         )}
+        </div>
       </div>
       <AssetFiltersDrawer
         open={filtersOpen}
         value={filters}
         parents={[...new Set(items.map((row) => row.parentTruck).filter((name): name is string => Boolean(name)))].sort()}
         locations={[...new Set(items.map((row) => row.location).filter((name): name is string => Boolean(name)))].sort()}
-        types={[...new Set(items.map((row) => row.equipmentType))].sort()}
+        types={[...new Set(items.map((row) => row.equipmentType).filter(Boolean))].sort()}
         onClose={() => setFiltersOpen(false)}
-        onApply={(next) => { setFilters(next); setChip(next.issue); setFiltersOpen(false); }}
+        onApply={(next: AssetFilterState) => { setFilters(next); setFiltersOpen(false); }}
       />
+      {confirmDialog}
     </div>
   );
 }

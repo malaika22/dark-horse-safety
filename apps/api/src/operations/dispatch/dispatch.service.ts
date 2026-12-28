@@ -315,29 +315,15 @@ export class DispatchService {
       },
     });
 
-    const distanceMi = 20 + (emp.id.charCodeAt(0) % 70);
-    const truck = emp.assignedTruck || `TRUCK ${(emp.id.charCodeAt(1) % 20) + 1}`;
+    // No distance or truck equipment data exists: no distance, the real truck or none,
+    // and no equipment block (no required-equipment rule is enforced at dispatch).
+    const distanceMi: number | null = null;
+    const truck = emp.assignedTruck || null;
     const freeLabel =
       jobsThatDay > 0
         ? `${jobsThatDay} JOB THAT DAY`
         : 'FREE';
-    const meta = `${freeLabel} · ${distanceMi} MI · ${truck}`.toUpperCase();
-
-    // Demo: mark some techs blocked for equipment readiness
-    if ((emp.id.charCodeAt(2) ?? 0) % 11 === 0) {
-      const detail = `${truck} FAILS EQUIPMENT READINESS`;
-      return {
-        employeeId: emp.id,
-        name,
-        eligible: false,
-        status: 'BLOCKED' as const,
-        detail,
-        meta: detail,
-        truck,
-        distanceMi,
-        jobsThatDay,
-      };
-    }
+    const meta = [freeLabel, truck].filter(Boolean).join(' · ').toUpperCase();
 
     return {
       employeeId: emp.id,

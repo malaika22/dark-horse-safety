@@ -17,21 +17,33 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { ManagerGuard } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
+import { ListQueryDto } from '../../common/dto/list-query.dto';
 import { UnaccountedService } from './unaccounted.service';
 
+class UnaccountedListQueryDto extends ListQueryDto {
+  @IsOptional()
+  @IsIn(['ALL', 'OPEN', 'CHARGE_PENDING', 'WRITTEN_OFF', 'RECOVERED'])
+  status?: string;
+}
+
 class ReportMissingDto {
+  /** Taken from the client asset register when blank. */
+  @IsOptional()
   @IsString()
   @MaxLength(160)
-  assetLabel!: string;
+  assetLabel?: string;
 
   @IsString()
   @MaxLength(40)
   assetCode!: string;
 
+  /** Left out when nobody knows it: shown as "—", never saved as $0. */
+  @IsOptional()
   @IsNumber()
   @Min(0)
-  replacementValue!: number;
+  replacementValue?: number | null;
 
   @IsOptional()
   @IsString()
@@ -60,6 +72,11 @@ class ChargeTechnicianDto {
 
   @IsBoolean()
   notify!: boolean;
+
+  /** The employee's id or code, picked in the dialog. */
+  @IsString()
+  @MaxLength(80)
+  employeeId!: string;
 }
 
 @ApiTags('fleet-unaccounted')
@@ -71,8 +88,8 @@ export class UnaccountedController {
 
   @Get()
   @ApiOperation({ summary: 'List unaccounted equipment' })
-  list(@Query('q') q?: string, @Query('status') status?: string) {
-    return this.service.list(q, status);
+  list(@Query() query: UnaccountedListQueryDto) {
+    return this.service.list(query);
   }
 
   @Get('kpi')
@@ -88,21 +105,25 @@ export class UnaccountedController {
   }
 
   @Post(':id/extend')
+  @UseGuards(ManagerGuard)
   extend(@Param('id') id: string, @Body() dto: ExtendWindowDto) {
     return this.service.extend(id, dto.days);
   }
 
   @Post(':id/recover')
+  @UseGuards(ManagerGuard)
   recover(@Param('id') id: string) {
     return this.service.recover(id);
   }
 
   @Post(':id/write-off')
+  @UseGuards(ManagerGuard)
   writeOff(@Param('id') id: string) {
     return this.service.writeOff(id);
   }
 
   @Post(':id/charge')
+  @UseGuards(ManagerGuard)
   charge(@Param('id') id: string, @Body() dto: ChargeTechnicianDto) {
     return this.service.charge(id, dto);
   }

@@ -1,7 +1,9 @@
-import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { IsArray, IsNumber, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsArray, IsNumber, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { ManagerGuard } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
+import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
 import { AssetsService } from './assets.service';
 
 class SaveAssetDto {
@@ -71,8 +73,7 @@ class CheckoutAssetDto {
   technician!: string;
 
   @IsOptional()
-  @IsString()
-  @MaxLength(40)
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Return due must be a date (YYYY-MM-DD)' })
   due?: string;
 
   @IsOptional()
@@ -122,20 +123,22 @@ export class AssetsController {
 
   @Get('rental-reports')
   @ApiOperation({ summary: 'Client rental check in/out reports: assets still out per the last report, latest check-ins' })
-  rentalReports() {
-    return this.service.rentalReports();
+  rentalReports(@Query('q') q?: string) {
+    return this.service.rentalReports(q?.slice(0, 80));
   }
 
   @Post()
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Create an asset profile and, when it is not a consumable, a calibration row' })
   create(@Body() body: SaveAssetDto) {
     return this.service.create(body as Parameters<AssetsService["create"]>[0]);
   }
 
   @Post('bulk')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Move, assign, or mark selected assets out of service' })
-  bulk(@Body() body: BulkAssetDto) {
-    return this.service.bulk(body.codes, body.action, body.to);
+  async bulk(@Body() body: BulkAssetDto, @CurrentUser() user: AuthUser) {
+    return this.service.bulk(body.codes, body.action, body.to, await this.service.actorName(user.id));
   }
 
   @Get(':code')
@@ -145,15 +148,18 @@ export class AssetsController {
   }
 
   @Patch(':code')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Save asset identity, stock, rental terms, clocks, documents, and home' })
   save(@Param('code') code: string, @Body() body: SaveAssetDto) {
     return this.service.save(code, body as Parameters<AssetsService["save"]>[1]);
   }
 
   @Post(':code/move')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Move an asset to a truck or location' })
-  move(@Param('code') code: string, @Body() body: MoveAssetDto) {
-    return this.service.move(code, body);
+  async move(@Param('code') code: string, @Body() body: MoveAssetDto, @CurrentUser() user: AuthUser) {
+    // "Moved by" is the signed-in user, never a name from the request.
+    return this.service.move(code, { ...body, movedBy: await this.service.actorName(user.id) });
   }
 
   @Post(':code/checkout')
@@ -167,6 +173,7 @@ export class AssetsController {
   }
 
   @Post(':code/retire')
+  @UseGuards(ManagerGuard)
   retire(@Param('code') code: string) {
     return this.service.retire(code);
   }
@@ -177,8 +184,9 @@ export class AssetsController {
   }
 
   @Post(':code/move/undo')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Return an asset to the location it moved from' })
-  undo(@Param('code') code: string, @Body() body: UndoMoveDto) {
-    return this.service.undoMove(code, body.from, body.to);
+  async undo(@Param('code') code: string, @Body() body: UndoMoveDto, @CurrentUser() user: AuthUser) {
+    return this.service.undoMove(code, body.from, body.to, await this.service.actorName(user.id));
   }
 }

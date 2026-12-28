@@ -6,74 +6,139 @@ import {
   DashboardBadge,
   DashboardDataTable,
   DashboardExportMenu,
+  DashboardFilterTabs,
   DashboardListToolbar,
   DashboardModal,
+  DashboardPagination,
   DashboardRowActionMenu,
   DashboardSearchInput,
   DashboardStatCell,
   DashboardStatGrid,
   DashboardStatRow,
   DashboardToolbarButton,
+  useConfirm,
   type DashboardDataTableColumn,
+  type DashboardMenuItem,
 } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetKpiCell, type UnaccountedAsset } from "@/lib/fleet-api";
+import { hrApi } from "@/lib/hr-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { downloadCsv, fleetBadgeTone } from "./fleet-ui";
 import { OpsLoadFailedState, OpsLoadingListState } from "@/features/operations/operations-states";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { useSession } from "@/features/app-shell/session-context";
+import { useDebouncedValue, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
+import { formatYardDateTime } from "@/lib/yard-time";
 
 const fieldClass =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none";
 
+const LIST_DEFAULTS = { status: "", page: "1", size: "25" };
+
+const STATUS_TABS = [
+  { id: "", label: "Unaccounted" },
+  { id: "OPEN", label: "Locating / Overdue" },
+  { id: "CHARGE_PENDING", label: "Charge Pending" },
+  { id: "WRITTEN_OFF", label: "Written Off" },
+  { id: "RECOVERED", label: "Recovered" },
+  { id: "ALL", label: "All" },
+];
+
+const EMPTY_REPORT = { assetCode: "", assetLabel: "", replacementValue: "", lastTruck: "", lastHolder: "" };
+
+const isOpen = (row: UnaccountedAsset) => row.status === "LOCATING" || row.status === "OVERDUE";
+
 export function UnaccountedPage() {
   const router = useRouter();
-  const [loading, setLoading] = React.useState(true);
+  const { user } = useSession();
+  // Same as the API's ManagerGuard on extend / recover / write off / charge.
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
+  const [confirm, confirmDialog] = useConfirm();
+  const [loaded, setLoaded] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [rows, setRows] = React.useState<UnaccountedAsset[]>([]);
+  const [total, setTotal] = React.useState(0);
   const [kpi, setKpi] = React.useState<FleetKpiCell[]>([]);
+  const [quarter, setQuarter] = React.useState("");
   const [q, setQ] = useUrlSearch();
+  const query = useDebouncedValue(q.trim());
+  const [params, setParams] = useUrlParams(LIST_DEFAULTS);
+  const page = Number(params.page) || 1;
+  const pageSize = Number(params.size) || 25;
   const [busy, setBusy] = React.useState(false);
   const [chargeRow, setChargeRow] = React.useState<UnaccountedAsset | null>(null);
   const [method, setMethod] = React.useState<"BONUS" | "PAY">("BONUS");
   const [reason, setReason] = React.useState("");
-  const [notify, setNotify] = React.useState(true);
+  const [notify, setNotify] = React.useState(false);
+  const [personQ, setPersonQ] = React.useState("");
+  const personQuery = useDebouncedValue(personQ.trim());
+  const [people, setPeople] = React.useState<Array<{ id: string; code: string; name: string }>>([]);
+  const [employeeId, setEmployeeId] = React.useState("");
+  const [historyRow, setHistoryRow] = React.useState<UnaccountedAsset | null>(null);
   const [reportOpen, setReportOpen] = React.useState(false);
-  const [report, setReport] = React.useState({
-    assetLabel: "",
-    assetCode: "",
-    replacementValue: "",
-    lastTruck: "",
-    lastHolder: "",
-  });
+  const [report, setReport] = React.useState(EMPTY_REPORT);
 
-  const reload = React.useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [listRes, kpiRes] = await Promise.all([
-        fleetApi.listUnaccounted({ q: q.trim() || undefined }),
-        fleetApi.unaccountedKpi(),
-      ]);
-      setRows(listRes.data.items);
-      setKpi(kpiRes.data.cells);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load unaccounted equipment");
-    } finally {
-      setLoading(false);
-    }
-  }, [q]);
+  // Bumped after every action so the list and the KPIs load again.
+  const [version, setVersion] = React.useState(0);
+  const refresh = () => setVersion((v) => v + 1);
 
   React.useEffect(() => {
-    const timer = window.setTimeout(() => void reload(), 200);
-    return () => window.clearTimeout(timer);
-  }, [reload]);
+    let alive = true;
+    fleetApi
+      .listUnaccounted({ q: query || undefined, status: params.status || undefined, page, pageSize })
+      .then((res) => {
+        if (!alive) return;
+        setRows(res.data.items);
+        setTotal(res.data.total);
+        setError(null);
+      })
+      .catch((err) => {
+        if (alive) setError(err instanceof Error ? err.message : "Could not load unaccounted equipment");
+      })
+      .finally(() => {
+        if (alive) setLoaded(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [query, params.status, page, pageSize, version]);
+
+  // KPIs don't depend on the search, so typing doesn't reload them.
+  React.useEffect(() => {
+    let alive = true;
+    fleetApi
+      .unaccountedKpi()
+      .then((res) => {
+        if (!alive) return;
+        setKpi(res.data.cells);
+        setQuarter(res.data.quarter);
+      })
+      .catch(toastApiError);
+    return () => {
+      alive = false;
+    };
+  }, [version]);
+
+  // Charge dialog: employees found by name or code; the API charges the picked id, never a name match.
+  React.useEffect(() => {
+    if (!chargeRow) return;
+    let alive = true;
+    void hrApi
+      .listEmployees({ q: personQuery || undefined, pageSize: 20 })
+      .then((res) => {
+        if (alive) setPeople(res.data.items.map((e) => ({ id: e.id, code: e.code, name: e.name })));
+      })
+      .catch(toastApiError);
+    return () => {
+      alive = false;
+    };
+  }, [chargeRow, personQuery]);
 
   async function run(action: () => Promise<unknown>, message: string) {
     setBusy(true);
     try {
       await action();
       toastSuccess(message);
-      await reload();
+      refresh();
     } catch (err) {
       toastApiError(err);
     } finally {
@@ -83,21 +148,20 @@ export function UnaccountedPage() {
 
   async function submitCharge() {
     if (!chargeRow) return;
+    if (!employeeId) {
+      toastApiError(new Error("Pick the technician to charge"));
+      return;
+    }
     if (!reason.trim()) {
       toastApiError(new Error("Enter a reason for the charge"));
       return;
     }
     setBusy(true);
     try {
-      const res = await fleetApi.chargeTechnician(chargeRow.id, {
-        method,
-        reason: reason.trim(),
-        notify,
-      });
+      const res = await fleetApi.chargeTechnician(chargeRow.id, { method, reason: reason.trim(), notify, employeeId });
       toastSuccess(res.data.message ?? "Charge recorded");
       setChargeRow(null);
-      setReason("");
-      await reload();
+      refresh();
     } catch (err) {
       toastApiError(err);
     } finally {
@@ -106,24 +170,29 @@ export function UnaccountedPage() {
   }
 
   async function submitReport() {
-    const value = Number(report.replacementValue);
-    if (!report.assetLabel.trim() || !report.assetCode.trim() || !Number.isFinite(value)) {
-      toastApiError(new Error("Asset, code, and replacement value are required"));
+    const rawValue = report.replacementValue.trim();
+    const value = rawValue ? Number(rawValue) : null;
+    if (!report.assetCode.trim()) {
+      toastApiError(new Error("Asset ID is required"));
+      return;
+    }
+    if (value !== null && (!Number.isFinite(value) || value < 0)) {
+      toastApiError(new Error("Replacement value must be a number, or left blank when not known"));
       return;
     }
     setBusy(true);
     try {
       await fleetApi.reportMissing({
-        assetLabel: report.assetLabel.trim(),
         assetCode: report.assetCode.trim(),
+        assetLabel: report.assetLabel.trim() || undefined,
         replacementValue: value,
         lastTruck: report.lastTruck.trim() || undefined,
         lastHolder: report.lastHolder.trim() || undefined,
       });
       toastSuccess("Missing asset reported");
       setReportOpen(false);
-      setReport({ assetLabel: "", assetCode: "", replacementValue: "", lastTruck: "", lastHolder: "" });
-      await reload();
+      setReport(EMPTY_REPORT);
+      refresh();
     } catch (err) {
       toastApiError(err);
     } finally {
@@ -131,110 +200,113 @@ export function UnaccountedPage() {
     }
   }
 
-  const columns = React.useMemo<DashboardDataTableColumn<UnaccountedAsset>[]>(
-    () => [
-      {
-        id: "asset",
-        header: "Asset",
-        cell: (row) => (
-          <div>
-            <div className="font-sans text-[12px] uppercase text-[#E4E4E7]">{row.assetLabel}</div>
-            <div className="font-sans text-[12px] uppercase text-[#8EB4FF]">{row.assetCode}</div>
-          </div>
-        ),
-      },
-      {
-        id: "value",
-        header: "Replacement Value",
-        cell: (row) => <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">{row.valueLabel}</span>,
-      },
-      {
-        id: "truck",
-        header: "Last Known Truck",
-        cell: (row) => <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">{row.lastTruck ?? "—"}</span>,
-      },
-      {
-        id: "holder",
-        header: "Last Holder",
-        cell: (row) => <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">{row.lastHolder ?? "—"}</span>,
-      },
-      {
-        id: "marked",
-        header: "Marked Missing On",
-        cell: (row) => <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">{row.markedOn ?? "—"}</span>,
-      },
-      {
-        id: "window",
-        header: "Locate Window",
-        cell: (row) => (
-          <span className={row.daysLeft < 0 ? "font-sans text-[12px] uppercase text-[#FF8A9A]" : "font-sans text-[12px] uppercase text-[#E8C547]"}>
-            {row.locateLabel}
-          </span>
-        ),
-      },
-      {
-        id: "status",
-        header: "Status",
-        cell: (row) => <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>,
-      },
-      {
-        id: "actions",
-        header: "",
-        cell: (row) => (
-          <DashboardRowActionMenu
-            items={[
-              { id: "open", label: "Open Asset", onSelect: () => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}`) },
-              {
-                id: "extend",
-                label: "Extend Locate Window",
-                onSelect: () => void run(() => fleetApi.extendLocateWindow(row.id, 7), "Locate window extended 7 days"),
-              },
-              {
-                id: "recover",
-                label: "Mark Recovered",
-                onSelect: () => void run(() => fleetApi.markRecovered(row.id), `${row.assetCode} marked recovered`),
-              },
-              {
-                id: "charge",
-                label: "Charge to Technician",
-                onSelect: () => {
-                  setMethod("BONUS");
-                  setNotify(true);
-                  setReason("");
-                  setChargeRow(row);
-                },
-              },
-              {
-                id: "write",
-                label: "Write Off",
-                destructive: true,
-                onSelect: () => void run(() => fleetApi.writeOffUnaccounted(row.id), `${row.assetCode} written off`),
-              },
-              {
-                id: "history",
-                label: "View Movement History",
-                onSelect: () =>
-                  toastSuccess(
-                    row.history.length
-                      ? row.history.map((item) => item.entry).join(" · ")
-                      : "No movement history yet",
-                  ),
-              },
-            ]}
-          />
-        ),
-      },
-    ],
-    [],
-  );
+  function rowActions(row: UnaccountedAsset): DashboardMenuItem[] {
+    const items: DashboardMenuItem[] = [
+      { id: "open", label: "Open Asset", onSelect: () => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}`) },
+      { id: "history", label: "View Movement History", onSelect: () => setHistoryRow(row) },
+    ];
+    if (!canManage) return items;
+    if (isOpen(row)) {
+      items.push({
+        id: "extend",
+        label: "Extend Locate Window",
+        onSelect: () => void run(() => fleetApi.extendLocateWindow(row.id, 7), "Locate window extended 7 days"),
+      });
+    }
+    if (row.status !== "RECOVERED") {
+      items.push({
+        id: "recover",
+        label: "Mark Recovered",
+        onSelect: () =>
+          void (async () => {
+            if (!(await confirm(`Mark ${row.assetCode} recovered? It leaves the unaccounted list.`, { confirmLabel: "Mark recovered" }))) return;
+            await run(() => fleetApi.markRecovered(row.id), `${row.assetCode} marked recovered`);
+          })(),
+      });
+    }
+    if (isOpen(row)) {
+      items.push({
+        id: "charge",
+        label: row.replacementValue == null ? "Charge to Technician (no value on record)" : "Charge to Technician",
+        onSelect: () => {
+          if (row.replacementValue == null) {
+            toastApiError(new Error(`${row.assetCode} has no replacement value on record, so there is nothing to charge`));
+            return;
+          }
+          setMethod("BONUS");
+          setNotify(false);
+          setReason("");
+          setPersonQ("");
+          setEmployeeId("");
+          setChargeRow(row);
+        },
+      });
+    }
+    if (isOpen(row) || row.status === "CHARGE_PENDING") {
+      items.push({
+        id: "write",
+        label: "Write Off",
+        destructive: true,
+        onSelect: () =>
+          void (async () => {
+            if (!(await confirm(`Write off ${row.assetCode} ${row.assetLabel}? It stops being tracked as found or charged.`, { confirmLabel: "Write off", destructive: true }))) return;
+            await run(() => fleetApi.writeOffUnaccounted(row.id), `${row.assetCode} written off`);
+          })(),
+      });
+    }
+    return items;
+  }
 
-  if (loading && rows.length === 0 && !error) return <OpsLoadingListState />;
-  if (error && rows.length === 0) return <OpsLoadFailedState description={error} onRetry={reload} />;
+  const cellText = "font-sans text-[12px] uppercase text-[#C8C8C8]";
+  const columns: DashboardDataTableColumn<UnaccountedAsset>[] = [
+    {
+      id: "asset",
+      header: "Asset",
+      cell: (row) => (
+        <div>
+          <div className="font-sans text-[12px] uppercase text-[#E4E4E7]">{row.assetLabel}</div>
+          <div className="font-sans text-[12px] uppercase text-[#8EB4FF]">{row.assetCode}</div>
+        </div>
+      ),
+    },
+    { id: "value", header: "Replacement Value", cell: (row) => <span className={cellText}>{row.valueLabel}</span> },
+    {
+      id: "truck",
+      header: "Last Known Truck",
+      cell: (row) => (
+        <div>
+          <div className={cellText}>{row.lastTruck ?? "—"}</div>
+          {row.lastSeenBy ? <div className="font-sans text-[12px] uppercase text-[#71717B]">Seen by {row.lastSeenBy}</div> : null}
+        </div>
+      ),
+    },
+    { id: "holder", header: "Last Holder", cell: (row) => <span className={cellText}>{row.lastHolder ?? "—"}</span> },
+    { id: "marked", header: "Marked Missing On", cell: (row) => <span className={cellText}>{row.markedOn ?? "—"}</span> },
+    {
+      id: "window",
+      header: "Locate Window",
+      cell: (row) => (
+        <span className={row.daysLeft < 0 && isOpen(row) ? "font-sans text-[12px] uppercase text-[#FF8A9A]" : "font-sans text-[12px] uppercase text-[#E8C547]"}>
+          {row.locateLabel}
+        </span>
+      ),
+    },
+    {
+      id: "status",
+      header: "Status",
+      cell: (row) => <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>,
+    },
+    { id: "actions", header: "", cell: (row) => <DashboardRowActionMenu items={rowActions(row)} /> },
+  ];
 
-  const quarter = `Q${Math.floor(new Date().getMonth() / 3) + 1}`;
+  if (!loaded) return <OpsLoadingListState />;
+  if (error && rows.length === 0 && !query && !params.status) return <OpsLoadFailedState description={error} onRetry={refresh} />;
+
+  const statusLabel = STATUS_TABS.find((tab) => tab.id === params.status)?.label ?? "Unaccounted";
 
   return (
     <div className="space-y-5 bg-[#09090B] p-5">
+      {confirmDialog}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-sans text-[18px] font-[590] uppercase text-[#E4E4E7] md:text-[22px]">
           Unaccounted Equipment
@@ -252,22 +324,81 @@ export function UnaccountedPage() {
         </DashboardStatRow>
       </DashboardStatGrid>
 
+      <DashboardFilterTabs tabs={STATUS_TABS} value={params.status} onChange={(status) => setParams({ status, page: "1" })} />
+
       <DashboardListToolbar
         search={
           <DashboardSearchInput
-            placeholder="Search asset, serial or holder"
+            placeholder="Search asset, code, truck or holder"
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setParams({ page: "1" });
+            }}
           />
         }
         actions={
           <DashboardExportMenu
-            items={[{ id: "csv", label: "Export current view · CSV", onSelect: () => downloadCsv("unaccounted.csv", ["Asset", "Code", "Value", "Last truck", "Holder", "Status"], rows.map((row) => [row.assetLabel, row.assetCode, row.valueLabel, row.lastTruck, row.lastHolder, row.statusLabel])) }]}
+            items={[
+              {
+                id: "csv",
+                label: "Export current view · CSV",
+                onSelect: () =>
+                  downloadCsv(
+                    "unaccounted.csv",
+                    ["Asset", "Code", "Value", "Last truck", "Seen by", "Holder", "Marked missing", "Locate window", "Status"],
+                    rows.map((row) => [row.assetLabel, row.assetCode, row.valueLabel, row.lastTruck, row.lastSeenBy, row.lastHolder, row.markedOn, row.locateLabel, row.statusLabel]),
+                  ),
+              },
+            ]}
           />
         }
       />
 
-      <DashboardDataTable columns={columns} rows={rows} getRowId={(row) => row.id} emptyMessage="No unaccounted equipment" />
+      {error ? <p className="font-sans text-[12px] uppercase text-[#FF8A9A]">{error}</p> : null}
+
+      {rows.length ? (
+        <DashboardDataTable columns={columns} rows={rows} getRowId={(row) => row.id} />
+      ) : (
+        <div className="rounded-lg border-[0.5px] border-[#18181B] bg-[#141414] px-6 py-10 text-center font-sans text-[12px] uppercase text-[#71717B]">
+          {query ? `No match for "${query}" in ${statusLabel}` : params.status ? `Nothing in ${statusLabel}` : "No unaccounted equipment"}
+        </div>
+      )}
+
+      <DashboardPagination
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        onPageChange={(next) => setParams({ page: String(next) })}
+        onPageSizeChange={(size) => setParams({ size: String(size), page: "1" })}
+      />
+
+      <DashboardModal
+        open={Boolean(historyRow)}
+        onClose={() => setHistoryRow(null)}
+        title="Movement History"
+        widthClassName="max-w-lg"
+      >
+        {historyRow ? (
+          <div className="space-y-3">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">
+              {historyRow.assetCode} · {historyRow.assetLabel}
+            </p>
+            {historyRow.history.length ? (
+              <ul className="space-y-2">
+                {historyRow.history.map((item, index) => (
+                  <li key={`${item.at}-${index}`} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2">
+                    <p className="font-sans text-[12px] uppercase text-[#71717B]">{formatYardDateTime(item.at)}</p>
+                    <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">{item.entry}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">No movement history yet</p>
+            )}
+          </div>
+        ) : null}
+      </DashboardModal>
 
       <DashboardModal
         open={Boolean(chargeRow)}
@@ -279,7 +410,7 @@ export function UnaccountedPage() {
             <button type="button" className="font-sans text-[12px] uppercase text-[#71717B]" onClick={() => setChargeRow(null)}>
               Cancel
             </button>
-            <DashboardToolbarButton variant="primary" disabled={busy} onClick={() => void submitCharge()}>
+            <DashboardToolbarButton variant="primary" disabled={busy || !employeeId} onClick={() => void submitCharge()}>
               Charge to Technician
             </DashboardToolbarButton>
           </div>
@@ -288,28 +419,38 @@ export function UnaccountedPage() {
         {chargeRow ? (
           <div className="space-y-4">
             <p className="font-sans text-[12px] uppercase text-[#71717B]">
-              {chargeRow.assetCode} · {chargeRow.assetLabel} · {chargeRow.valueLabel} · {chargeRow.lastHolder ?? "Unassigned"}
+              {chargeRow.assetCode} · {chargeRow.assetLabel} · {chargeRow.valueLabel}
+              {chargeRow.lastHolder ? ` · Last holder ${chargeRow.lastHolder}` : ""}
             </p>
             <label className="block">
-              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Asset / Value / Technician</span>
+              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Technician *</span>
               <input
-                readOnly
                 className={fieldClass}
-                value={`${chargeRow.assetCode} · ${chargeRow.valueLabel} · ${chargeRow.lastHolder ?? "—"}`}
+                placeholder="Search name or employee code"
+                value={personQ}
+                onChange={(e) => setPersonQ(e.target.value)}
               />
+              <select className={`${fieldClass} mt-2`} value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
+                <option value="">Select technician</option>
+                {people.map((person) => (
+                  <option key={person.id} value={person.id}>
+                    {person.name} · {person.code}
+                  </option>
+                ))}
+              </select>
             </label>
-            <div>
-              <p className="mb-1.5 font-sans text-[12px] uppercase text-[#71717B]">Deduction method</p>
+            <fieldset>
+              <legend className="mb-1.5 font-sans text-[12px] uppercase text-[#71717B]">Deduction method</legend>
               {([
-                ["BONUS", `Deduct from ${quarter} bonus`],
-                ["PAY", "Deduct from pay"],
+                ["BONUS", `Deduct from ${quarter || "this quarter's"} bonus`],
+                ["PAY", "Deduct from pay (recorded here only, not sent to payroll)"],
               ] as const).map(([value, label]) => (
                 <label key={value} className="mb-2 flex items-center gap-2 rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">
-                  <input type="checkbox" checked={method === value} onChange={() => setMethod(value)} />
+                  <input type="radio" name="charge-method" checked={method === value} onChange={() => setMethod(value)} />
                   {label}
                 </label>
               ))}
-            </div>
+            </fieldset>
             <label className="block">
               <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Reason *</span>
               <input
@@ -321,11 +462,12 @@ export function UnaccountedPage() {
             </label>
             <label className="flex items-center gap-2 font-sans text-[12px] uppercase text-[#E4E4E7]">
               <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />
-              Notify technician
+              Technician has been told (recorded only, no message is sent)
             </label>
             <p className="rounded-lg bg-[#3A3418] px-3 py-2 font-sans text-[12px] uppercase text-[#E8C547]">
-              This records a {chargeRow.valueLabel} deduction against {chargeRow.lastHolder ?? "the technician"} {method === "BONUS" ? `${quarter} bonus` : "pay"}
-              {notify ? " and notifies them" : ""}.
+              This records a {chargeRow.valueLabel} deduction against{" "}
+              {people.find((person) => person.id === employeeId)?.name ?? "the technician you pick"}{" "}
+              {method === "BONUS" ? `${quarter} bonus` : "pay"}.
             </p>
           </div>
         ) : null}
@@ -347,17 +489,20 @@ export function UnaccountedPage() {
         <div className="space-y-3">
           {(
             [
-              ["assetLabel", "Asset"],
-              ["assetCode", "Asset ID"],
-              ["replacementValue", "Replacement value"],
-              ["lastTruck", "Last known truck"],
-              ["lastHolder", "Last holder"],
+              ["assetCode", "Asset ID *", "text", "E.G. DHS-2311"],
+              ["assetLabel", "Asset", "text", "Blank: name from the asset register"],
+              ["replacementValue", "Replacement value ($)", "number", "Blank when not known"],
+              ["lastTruck", "Last known truck", "text", "Blank: truck from the asset register"],
+              ["lastHolder", "Last holder", "text", ""],
             ] as const
-          ).map(([key, label]) => (
+          ).map(([key, label, type, placeholder]) => (
             <label key={key} className="block">
               <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">{label}</span>
               <input
+                type={type}
+                min={type === "number" ? 0 : undefined}
                 className={fieldClass}
+                placeholder={placeholder}
                 value={report[key]}
                 onChange={(e) => setReport((current) => ({ ...current, [key]: e.target.value }))}
               />

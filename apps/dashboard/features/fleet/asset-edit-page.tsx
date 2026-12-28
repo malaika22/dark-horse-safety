@@ -15,12 +15,15 @@ import {
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
 import { CrmLoadFailedState } from "@/features/crm/crm-states";
+import { yardTodayYmd, yardYmd } from "@/lib/yard-time";
+import { ASSET_CATEGORIES } from "./asset-add-page";
 
 const control =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
 
-const CATEGORIES = ["DETECTION", "AIR SUPPLY", "RESPIRATORY", "FIRE SUPPRESSION", "CAL GAS", "PPE", "RESCUE"];
-const STATUSES = ["READY", "NEEDS REVIEW", "OUT OF SERVICE", "STOCKED", "LOW", "CRITICAL"];
+// Stock levels are for consumables only.
+const STATUSES = ["READY", "NEEDS REVIEW", "OUT OF SERVICE"];
+const STOCK_STATUSES = ["STOCKED", "LOW", "CRITICAL"];
 
 function money(value: number) {
   return value.toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -45,20 +48,22 @@ function subtitle(layout: ReturnType<typeof layoutOf>) {
   return "Equipment type · asset — showing identity, home, and documents";
 }
 
+/** Whole yard (Texas) days from today to a "YYYY-MM-DD" date; null when it isn't a date. */
+function yardDaysFromToday(value: string) {
+  const ymd = yardYmd(value);
+  if (!ymd) return null;
+  return Math.round((Date.parse(`${ymd}T00:00:00Z`) - Date.parse(`${yardTodayYmd()}T00:00:00Z`)) / 86_400_000);
+}
+
 function rentalHint(draft: FleetAssetDraft) {
   if (!draft.rentalStart || draft.dailyRate == null) return "";
-  const start = new Date(draft.rentalStart);
-  if (Number.isNaN(start.getTime())) return "";
-  const daysOut = Math.max(0, Math.floor((Date.now() - start.getTime()) / 86_400_000));
+  const sinceStart = yardDaysFromToday(draft.rentalStart);
+  if (sinceStart == null) return "";
+  const daysOut = Math.max(0, -sinceStart);
   const accrued = daysOut * draft.dailyRate;
   let due = "";
-  if (draft.contractedReturn) {
-    const end = new Date(draft.contractedReturn);
-    if (!Number.isNaN(end.getTime())) {
-      const left = Math.ceil((end.getTime() - Date.now()) / 86_400_000);
-      due = left >= 0 ? ` · return due in ${left} days` : ` · ${Math.abs(left)} days past return`;
-    }
-  }
+  const left = draft.contractedReturn ? yardDaysFromToday(draft.contractedReturn) : null;
+  if (left != null) due = left >= 0 ? ` · return due in ${left} days` : ` · ${Math.abs(left)} days past return`;
   return `${daysOut} days out · ${money(accrued)} accrued${due} · late days billed at daily rate`;
 }
 
@@ -159,7 +164,7 @@ export function AssetEditPage({ code }: { code: string }) {
       const res = await fleetApi.saveAsset(detail.asset.assetCode, { ...draft, kind });
       setDetail(res.data);
       toastSuccess("Asset saved");
-      router.push("/fleet/assets");
+      router.push(`/fleet/assets/${encodeURIComponent(detail.asset.assetCode)}`);
     } catch (err) {
       toastApiError(err);
     } finally {
@@ -201,10 +206,11 @@ export function AssetEditPage({ code }: { code: string }) {
           <Field label="Category">
             <select className={control} value={draft.category} onChange={(event) => {
               const category = event.target.value;
+              const upper = category.toUpperCase();
               setDraft((current) => {
                 if (!current) return current;
-                const fire = category.includes("FIRE");
-                const scba = category.includes("RESPIRATORY");
+                const fire = upper.includes("FIRE");
+                const scba = upper.includes("RESPIRATORY");
                 const clocks = current.clocks.length > 0 ? current.clocks : fire
                   ? [
                       { test: "ANNUAL INSPECTION", lastDone: "", interval: "12 MONTHS", nextDue: "", result: "" },
@@ -218,7 +224,7 @@ export function AssetEditPage({ code }: { code: string }) {
                         { test: "FLOW TEST", lastDone: "", interval: "12 MONTHS", nextDue: "", result: "" },
                       ]
                     : current.clocks;
-                const sensors = category === "DETECTION" && current.sensors.length === 0
+                const sensors = upper === "GAS DETECTION" && current.sensors.length === 0
                   ? [
                       { gas: "O2", range: "0-30%", alarmLow: "19.5%", alarmHigh: "23.5%" },
                       { gas: "LEL", range: "0-100%", alarmLow: "10%", alarmHigh: "20%" },
@@ -229,19 +235,23 @@ export function AssetEditPage({ code }: { code: string }) {
                 return { ...current, category, clocks, sensors };
               });
             }}>
-              {!CATEGORIES.includes(draft.category) && draft.category ? <option>{draft.category}</option> : null}
-              {CATEGORIES.map((item) => <option key={item}>{item}</option>)}
+              <option value="">Not set</option>
+              {draft.category && !ASSET_CATEGORIES.some((item) => item.toUpperCase() === draft.category.toUpperCase()) ? <option>{draft.category}</option> : null}
+              {ASSET_CATEGORIES.map((item) => (
+                <option key={item} value={item.toUpperCase() === draft.category.toUpperCase() ? draft.category : item}>{item}</option>
+              ))}
             </select>
           </Field>
           <Field label="Type">
             <select
               className={control}
-              value={layout === "EXTINGUISHER" ? "ASSET" : draft.kind}
+              value={draft.kind || "ASSET"}
               onChange={(event) => set("kind", event.target.value as FleetAssetKind)}
             >
               <option value="ASSET">Asset</option>
               <option value="RENTAL">Rental</option>
               <option value="CONSUMABLE">Consumable</option>
+              <option value="EXTINGUISHER">Extinguisher</option>
             </select>
           </Field>
           {layout !== "CONSUMABLE" ? (
@@ -271,8 +281,8 @@ export function AssetEditPage({ code }: { code: string }) {
           ) : null}
           <Field label="Status">
             <select className={control} value={draft.status} onChange={(event) => set("status", event.target.value)}>
-              {!STATUSES.includes(draft.status) && draft.status ? <option>{draft.status}</option> : null}
-              {STATUSES.map((item) => <option key={item}>{item}</option>)}
+              {!(layout === "CONSUMABLE" ? STOCK_STATUSES : STATUSES).includes(draft.status) && draft.status ? <option>{draft.status}</option> : null}
+              {(layout === "CONSUMABLE" ? STOCK_STATUSES : STATUSES).map((item) => <option key={item}>{item}</option>)}
             </select>
           </Field>
         </div>
@@ -406,7 +416,7 @@ export function AssetEditPage({ code }: { code: string }) {
           {layout === "CONSUMABLE" ? (
             <Field label="Unit cost *"><input className={control} type="number" min="0" step="0.01" value={draft.unitCost ?? ""} onChange={(event) => set("unitCost", event.target.value === "" ? null : Number(event.target.value))} /></Field>
           ) : (
-            <Field label="Replacement value *"><input className={control} type="number" min="0" step="0.01" value={draft.replacementValue ?? ""} onChange={(event) => set("replacementValue", event.target.value === "" ? null : Number(event.target.value))} /></Field>
+            <Field label="Replacement value"><input className={control} type="number" min="0" step="0.01" value={draft.replacementValue ?? ""} onChange={(event) => set("replacementValue", event.target.value === "" ? null : Number(event.target.value))} /></Field>
           )}
           <Field label="Purchase date"><input className={control} type="date" value={draft.purchaseDate} onChange={(event) => set("purchaseDate", event.target.value)} /></Field>
           {layout === "RENTAL" ? (
@@ -475,7 +485,7 @@ export function AssetEditPage({ code }: { code: string }) {
       </Panel>
 
       <div className="flex justify-end gap-2">
-        <DashboardToolbarButton onClick={() => router.push("/fleet/assets")}>Cancel</DashboardToolbarButton>
+        <DashboardToolbarButton onClick={() => router.push(`/fleet/assets/${encodeURIComponent(detail.asset.assetCode)}`)}>Cancel</DashboardToolbarButton>
         <DashboardToolbarButton variant="primary" disabled={busy} onClick={() => void save()}>Save changes</DashboardToolbarButton>
       </div>
     </div>

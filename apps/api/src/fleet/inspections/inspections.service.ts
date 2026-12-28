@@ -13,16 +13,12 @@ import { PrismaService } from '../../prisma/prisma.service';
 import {
   asciiSafe,
   buildDueLabel,
-  cmpField,
   countFailedItems,
-  dateRangeWhere,
-  DAY_MS,
   findingsOf,
   fmtShortDate,
   labelOf,
   shortName,
   parseDate,
-  type FindingRow,
 } from '../common/fleet.util';
 import {
   BulkReviewDto,
@@ -33,6 +29,10 @@ import {
   InspectionListQueryDto,
   ReinspectDto,
 } from './dto/inspection.dto';
+import { pickSerial, registerSerials } from './serial.util';
+import { yardRangeWhere } from './date-range.util';
+import type { AuthUser } from '../../common/decorators/current-user.decorator';
+import { actorLabel } from '../../safety/records/safety-input';
 
 type ChecklistItem = {
   label: string;
@@ -41,91 +41,6 @@ type ChecklistItem = {
   note?: string;
   tag?: string;
 };
-
-const PRE_JOB_CHECKS: Array<{ label: string; tag?: string }> = [
-  { label: 'SENSOR RESPONSE' },
-  { label: 'ALARM TEST' },
-  { label: 'BATTERY LEVEL' },
-  { label: 'CALIBRATION CURRENT' },
-  { label: 'PHYSICAL CONDITION' },
-  { label: 'DISPLAY / SCREEN LEGIBLE', tag: 'PRE-JOB' },
-  { label: 'BUMP TEST CURRENT', tag: 'PRE-JOB' },
-  { label: 'CARRYING CASE / HOLSTER PRESENT', tag: 'PRE-JOB' },
-];
-
-const MONTHLY_CHECKS: Array<{ label: string; tag?: string }> = [
-  ...PRE_JOB_CHECKS,
-  { label: 'ZERO CALIBRATION CHECK', tag: 'MONTHLY' },
-  { label: 'SENSOR CROSS-SENSITIVITY', tag: 'MONTHLY' },
-];
-
-const ANNUAL_CHECKS: Array<{ label: string; tag?: string }> = [
-  ...MONTHLY_CHECKS,
-  { label: 'FULL SENSOR REPLACEMENT CHECK', tag: 'ANNUAL' },
-  { label: 'HOUSING INTEGRITY TEST', tag: 'ANNUAL' },
-];
-
-const POST_INCIDENT_CHECKS: Array<{ label: string; tag?: string }> = [
-  ...ANNUAL_CHECKS,
-  { label: 'DATALOG / EVENT LOG DOWNLOADED', tag: 'POST-INCIDENT' },
-  { label: 'PEAK EXPOSURE READING REVIEWED', tag: 'POST-INCIDENT' },
-];
-
-const FORM_CHECKLISTS: Record<string, Array<{ label: string; tag?: string }>> = {
-  'PRE-JOB': PRE_JOB_CHECKS,
-  MONTHLY: MONTHLY_CHECKS,
-  ANNUAL: ANNUAL_CHECKS,
-  'POST-INCIDENT': POST_INCIDENT_CHECKS,
-  'RE-INSPECTION': PRE_JOB_CHECKS,
-};
-
-const INSPECTION_TYPES = [
-  'MONTHLY',
-  'PRE-JOB',
-  'ANNUAL',
-  'POST-INCIDENT',
-  'RE-INSPECTION',
-];
-
-const DEFAULT_CHECKLIST: Array<{ label: string; passDetail: string; failDetail: string }> = [
-  {
-    label: 'SENSOR RESPONSE',
-    passDetail: 'SENSOR RESPONDED WITHIN RANGE TO TEST GAS.',
-    failDetail: 'H2S SENSOR SHOWED NO RESPONSE. READING 0 PPM VS 25 PPM CAL GAS.',
-  },
-  {
-    label: 'CALIBRATION CURRENT',
-    passDetail: 'CALIBRATION CERTIFICATE IS WITHIN SCHEDULE.',
-    failDetail: 'LAST CERTIFICATION EXPIRED. SENSOR MODULE FLAGGED FOR REPLACEMENT.',
-  },
-  {
-    label: 'ALARM TEST',
-    passDetail: 'BOTH AUDIO AND VISUAL ALARMS ACTIVATED WITHIN 2 SECS.',
-    failDetail: 'ALARM DID NOT ACTIVATE WITHIN REQUIRED WINDOW.',
-  },
-  {
-    label: 'BATTERY LEVEL',
-    passDetail: '87%. ESTIMATED 4+ DAYS AT CURRENT USAGE.',
-    failDetail: 'BATTERY BELOW MINIMUM OPERATING THRESHOLD.',
-  },
-  {
-    label: 'PHYSICAL CONDITION',
-    passDetail: 'NO CRACKS, CORROSION OR DAMAGE. HOUSING INTACT.',
-    failDetail: 'HOUSING DAMAGE OR LOOSE CLIPS DETECTED.',
-  },
-];
-
-function buildChecklist(failedLabels: string[]): ChecklistItem[] {
-  const failed = new Set(failedLabels.map((l) => l.toUpperCase()));
-  return DEFAULT_CHECKLIST.map((item) => {
-    const isFail = failed.has(item.label);
-    return {
-      label: item.label,
-      detail: isFail ? item.failDetail : item.passDetail,
-      result: isFail ? 'FAIL' : 'PASS',
-    };
-  });
-}
 
 function checklistOf(value: Prisma.JsonValue | null): ChecklistItem[] {
   if (!Array.isArray(value)) return [];
@@ -137,7 +52,11 @@ function checklistOf(value: Prisma.JsonValue | null): ChecklistItem[] {
       if (!label) return null;
       const raw = String(row.result ?? 'PASS').toUpperCase();
       const result: ChecklistItem['result'] =
-        raw === 'FAIL' ? 'FAIL' : raw === 'N/A' || raw === 'NA' ? 'N/A' : 'PASS';
+        raw === 'FAIL'
+          ? 'FAIL'
+          : raw === 'N/A' || raw === 'NA'
+            ? 'N/A'
+            : 'PASS';
       return {
         label,
         detail: String(row.detail ?? ''),
@@ -149,28 +68,109 @@ function checklistOf(value: Prisma.JsonValue | null): ChecklistItem[] {
     .filter((r): r is ChecklistItem => r != null);
 }
 
-const norm = (value: unknown) => String(value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+/** The checklist after an edit. `resultChanged` is true only when a recorded item's result actually changed. */
+export function editedChecklist(
+  before: ChecklistItem[],
+  patches?: Array<{ label: string; result?: string; note?: string }>,
+) {
+  const items = before.map((item): ChecklistItem => {
+    const patch = patches?.find(
+      (p) => p.label.toUpperCase() === item.label.toUpperCase(),
+    );
+    if (!patch) return item;
+    const raw = String(patch.result ?? item.result).toUpperCase();
+    const result: ChecklistItem['result'] =
+      raw === 'FAIL' ? 'FAIL' : raw === 'N/A' || raw === 'NA' ? 'N/A' : 'PASS';
+    const note = patch.note?.trim() ? asciiSafe(patch.note.trim()) : item.note;
+    return { ...item, result, note, detail: note || item.detail };
+  });
+  const changed = items.some(
+    (c, i) => c.result !== before[i].result || c.note !== before[i].note,
+  );
+  const resultChanged = items.some((c, i) => c.result !== before[i].result);
+  return { items, changed, resultChanged };
+}
+
+const RESULTS: FleetInspectionResult[] = [
+  'PASS',
+  'FAILED',
+  'NOT_DONE',
+  'PASS_WITH_FINDINGS',
+];
+
+/**
+ * Result after an edit: an explicit pick wins; otherwise it is recomputed only when the checklist results changed.
+ * A client inspection with no checklist keeps the client's result (an edit or note must never turn it into PASS).
+ */
+export function editedResult(
+  current: FleetInspectionResult,
+  next: { items: ChecklistItem[]; resultChanged: boolean },
+  picked?: string,
+): FleetInspectionResult {
+  const r = picked?.toUpperCase() as FleetInspectionResult | undefined;
+  if (r && RESULTS.includes(r)) return r;
+  if (!next.resultChanged) return current;
+  return next.items.some((c) => c.result === 'FAIL') ? 'FAILED' : 'PASS';
+}
+
+type InspectionNote = { text: string; by: string; at: string };
+
+/** Extra fields kept in `flags`: the client's own result text and mileage (handoff rows), and appended notes. */
+export function flagsOf(value: Prisma.JsonValue | null | undefined) {
+  const f =
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
+  return {
+    clientResult:
+      typeof f.clientResult === 'string' && f.clientResult.trim()
+        ? f.clientResult
+        : null,
+    mileage: typeof f.mileage === 'number' && f.mileage > 0 ? f.mileage : null,
+    notes: Array.isArray(f.notes) ? (f.notes as InspectionNote[]) : [],
+  };
+}
+
+const norm = (value: unknown) =>
+  String(value ?? '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
 
 /** The answers on one form line, minus signatures, photos and links. */
 function answersOf(fields: Record<string, unknown>) {
   return Object.entries(fields)
-    .map(([label, value]) => ({ label: asciiSafe(label.toUpperCase()), value: asciiSafe(String(value ?? '').trim()) }))
+    .map(([label, value]) => ({
+      label: asciiSafe(label.toUpperCase()),
+      value: asciiSafe(String(value ?? '').trim()),
+    }))
     .filter(
       (row) =>
         row.value &&
-        !/SIGNATURE|PICTURE|PHOTO/.test(row.label) &&
+        // Restricted (phones, places, people) and form housekeeping never show as answers.
+        !/SIGNATURE|PICTURE|PHOTO|PHONE|EMAIL|ADDRESS|LOCATION|GPS|EMPLOYEE NAME|SUBMISSION (DATE|TIME)|ASSET NUMBER/.test(
+          row.label,
+        ) &&
         !/^https?:\/\//i.test(row.value),
     );
 }
 
-export function answersForAsset(lines: Array<Record<string, unknown>>, assetLabel: string) {
+export function answersForAsset(
+  lines: Array<Record<string, unknown>>,
+  assetLabel: string,
+) {
   const label = norm(assetLabel);
-  const description = (fields: Record<string, unknown>) => norm(fields['ASSET DESCRIPTION'] ?? fields.DESCRIPTION);
+  const description = (fields: Record<string, unknown>) =>
+    norm(fields['ASSET DESCRIPTION'] ?? fields.DESCRIPTION);
   // One set of answers shared by every given line, else null.
-  const shared = (rows: Array<Record<string, unknown>>, drop: string[] = []) => {
+  const shared = (
+    rows: Array<Record<string, unknown>>,
+    drop: string[] = [],
+  ) => {
     const sets = new Map(
       rows.map((fields) => {
-        const answers = answersOf(fields).filter((row) => !drop.includes(row.label));
+        const answers = answersOf(fields).filter(
+          (row) => !drop.includes(row.label),
+        );
         return [JSON.stringify(answers), answers] as const;
       }),
     );
@@ -179,7 +179,9 @@ export function answersForAsset(lines: Array<Record<string, unknown>>, assetLabe
   if (lines.length <= 1) return shared(lines) ?? [];
   const described = lines.filter((fields) => {
     const value = description(fields);
-    return value !== '' && (value === label || value.replace(/S$/, '') === label);
+    return (
+      value !== '' && (value === label || value.replace(/S$/, '') === label)
+    );
   });
   // Otherwise only answers every line of the form shares (the descriptions differ per line).
   return (
@@ -203,354 +205,96 @@ function inspectionStatusTone(status: FleetInspectionStatus) {
   return 'muted';
 }
 
+const contains = (value: string) => ({
+  contains: value,
+  mode: 'insensitive' as const,
+});
+
+/** List filters. Search narrows the filters (each OR group sits in its own AND entry, so none overwrites another). */
+export function inspectionListWhere(
+  query: InspectionListQueryDto,
+): Prisma.FleetInspectionWhereInput {
+  const q = query.q?.trim();
+  const asset = query.asset?.trim();
+  const and: Prisma.FleetInspectionWhereInput[] = [];
+  if (asset)
+    and.push({
+      OR: [{ assetLabel: contains(asset) }, { assetCode: contains(asset) }],
+    });
+  // Matches the Date column: inspectedAt, falling back to dueAt when not yet inspected.
+  const inspectedIn = yardRangeWhere('inspectedAt', query.from, query.to);
+  const dueIn = yardRangeWhere('dueAt', query.from, query.to);
+  if (inspectedIn && dueIn)
+    and.push({ OR: [inspectedIn, { AND: [{ inspectedAt: null }, dueIn] }] });
+  if (q) {
+    and.push({
+      OR: [
+        { code: contains(q) },
+        { assetLabel: contains(q) },
+        { assetCode: contains(q) },
+        { parentTruck: contains(q) },
+        { inspectorName: contains(q) },
+        { customerName: contains(q) },
+        { workOrderCode: contains(q) },
+      ],
+    });
+  }
+  return {
+    archivedAt: null,
+    ...(query.status ? { status: query.status } : {}),
+    ...(query.result ? { result: query.result } : {}),
+    ...(query.type?.trim() ? { type: query.type.trim() } : {}),
+    ...(query.parentTruck?.trim()
+      ? { parentTruck: contains(query.parentTruck.trim()) }
+      : {}),
+    ...(query.inspector?.trim()
+      ? { inspectorName: contains(query.inspector.trim()) }
+      : {}),
+    ...(query.hasLinkedRepair != null
+      ? { hasLinkedRepair: query.hasLinkedRepair }
+      : {}),
+    ...(query.payrollBlocking != null
+      ? { payrollBlocking: query.payrollBlocking }
+      : {}),
+    ...(and.length ? { AND: and } : {}),
+  };
+}
+
+/** List order; `id` breaks ties so paging never repeats or skips rows. The detail page's Prev/Next uses the date order. */
+export function inspectionOrder(
+  sort?: string,
+  direction?: string,
+): Prisma.FleetInspectionOrderByWithRelationInput[] {
+  const dir = direction === 'asc' ? 'asc' : 'desc';
+  const key = (sort ?? 'inspected').toLowerCase();
+  const first: Prisma.FleetInspectionOrderByWithRelationInput =
+    key === 'asset'
+      ? { assetLabel: dir }
+      : key === 'inspector'
+        ? { inspectorName: dir }
+        : key === 'result'
+          ? { result: dir }
+          : key === 'status'
+            ? { status: dir }
+            : key === 'type'
+              ? { type: { sort: dir, nulls: 'last' } }
+              : key === 'due' || key === 'dueat'
+                ? { dueAt: { sort: dir, nulls: 'last' } }
+                : { inspectedAt: { sort: dir, nulls: 'last' } };
+  return [first, { id: 'asc' }];
+}
+
 @Injectable()
 export class InspectionsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private async ensureDetailFields() {
-    const stale = await this.prisma.fleetInspection.findMany({
-      where: { archivedAt: null, serial: null },
-      take: 50,
+  /** The signed-in user as audit fields show people ("R. CRAWFORD"). */
+  async actorName(user: AuthUser) {
+    const row = await this.prisma.user.findUnique({
+      where: { id: user.id },
+      select: { firstName: true, lastName: true },
     });
-    for (const row of stale) {
-      const findings = findingsOf(row.failedItems);
-      const failLabels = findings
-        .filter((f) => f.failed !== false)
-        .map((f) => f.label);
-      const checklist = buildChecklist(failLabels);
-      await this.prisma.fleetInspection.update({
-        where: { id: row.id },
-        data: {
-          checklistItems: checklist as unknown as Prisma.InputJsonValue,
-          serial: row.serial ?? `SN-${row.assetCode}`,
-          source: row.source ?? 'MOBILE_APP',
-          findingsSummary:
-            row.findingsSummary ??
-            (failLabels.length
-              ? asciiSafe(
-                  checklist
-                    .filter((c) => c.result === 'FAIL')
-                    .map((c) => c.detail)
-                    .join(' '),
-                )
-              : null),
-        },
-      });
-    }
-  }
-
-  private async ensureSeed() {
-    return;
-    const count = await this.prisma.fleetInspection.count();
-    if (count > 0) {
-      await this.ensureDetailFields();
-      return;
-    }
-
-    const [workOrders, customers, employees] = await Promise.all([
-      this.prisma.workOrder.findMany({
-        where: { archivedAt: null },
-        orderBy: { updatedAt: 'desc' },
-        take: 12,
-        include: {
-          customer: { select: { id: true, name: true } },
-          location: { select: { name: true, county: true } },
-        },
-      }),
-      this.prisma.customer.findMany({
-        where: { archivedAt: null },
-        orderBy: { updatedAt: 'desc' },
-        take: 8,
-        select: { id: true, name: true },
-      }),
-      this.prisma.employee.findMany({
-        where: {
-          archivedAt: null,
-          status: 'ACTIVE',
-          assignedTruck: { not: null },
-        },
-        orderBy: { updatedAt: 'desc' },
-        take: 10,
-        select: { firstName: true, lastName: true, assignedTruck: true },
-      }),
-    ]);
-
-    const trucks =
-      employees.length > 0
-        ? employees.map((e) =>
-            asciiSafe((e.assignedTruck ?? 'TRUCK').toUpperCase()),
-          )
-        : ['TRUCK 101', 'TRUCK 204', 'TRUCK 318', 'TRUCK 422'];
-    const inspectors =
-      employees.length > 0
-        ? employees.map((e) => shortName(e.firstName, e.lastName))
-        : ['J. SMITH', 'M. JOHNSON', 'R. DAVIS', 'K. WILSON'];
-    const customerNames =
-      customers.length > 0
-        ? customers.map((c) => asciiSafe(c.name.toUpperCase()))
-        : ['PIONEER NATURAL RESOURCES', 'EOG RESOURCES', 'DEVON ENERGY'];
-
-    const now = new Date();
-    const day = (offset: number) => new Date(now.getTime() + offset * DAY_MS);
-
-    const inspectionDefs: Array<{
-      result: FleetInspectionResult;
-      status: FleetInspectionStatus;
-      type: string;
-      assetCode: string;
-      assetLabel: string;
-      itemsFailed: number;
-      payrollBlocking: boolean;
-      hasLinkedRepair: boolean;
-      inspectedOffset?: number;
-      dueOffset: number;
-    }> = [
-      {
-        result: 'FAILED',
-        status: 'NEEDS_REVIEW',
-        type: 'UNIT INSPECTION',
-        assetCode: 'GAS-001',
-        assetLabel: '4-GAS MONITOR - TRUCK 101',
-        itemsFailed: 3,
-        payrollBlocking: true,
-        hasLinkedRepair: false,
-        inspectedOffset: -2,
-        dueOffset: -5,
-      },
-      {
-        result: 'FAILED',
-        status: 'REPAIR_RAISED',
-        type: 'TRUCK SAFETY',
-        assetCode: 'SCBA-002',
-        assetLabel: 'SCBA SET - TRUCK 204',
-        itemsFailed: 2,
-        payrollBlocking: false,
-        hasLinkedRepair: true,
-        inspectedOffset: -1,
-        dueOffset: -3,
-      },
-      {
-        result: 'PASS',
-        status: 'COMPLETE',
-        type: 'UNIT INSPECTION',
-        assetCode: 'TRP-003',
-        assetLabel: 'TRIPOD AND WINCH',
-        itemsFailed: 0,
-        payrollBlocking: false,
-        hasLinkedRepair: false,
-        inspectedOffset: -7,
-        dueOffset: 30,
-      },
-      {
-        result: 'PASS_WITH_FINDINGS',
-        status: 'NEEDS_REVIEW',
-        type: 'EQUIPMENT CHECK',
-        assetCode: 'HAR-004',
-        assetLabel: 'RETRIEVAL HARNESS',
-        itemsFailed: 1,
-        payrollBlocking: false,
-        hasLinkedRepair: false,
-        inspectedOffset: -4,
-        dueOffset: 14,
-      },
-      {
-        result: 'NOT_DONE',
-        status: 'MISSING',
-        type: 'ANNUAL DOT',
-        assetCode: 'TRK-318',
-        assetLabel: 'TRUCK 318',
-        itemsFailed: 0,
-        payrollBlocking: true,
-        hasLinkedRepair: false,
-        dueOffset: -10,
-      },
-      {
-        result: 'NOT_DONE',
-        status: 'EXPIRED',
-        type: 'UNIT INSPECTION',
-        assetCode: 'FEX-006',
-        assetLabel: 'FIRE EXTINGUISHER 20LB',
-        itemsFailed: 0,
-        payrollBlocking: false,
-        hasLinkedRepair: false,
-        dueOffset: -21,
-      },
-      {
-        result: 'PASS',
-        status: 'REVIEWED',
-        type: 'UNIT INSPECTION',
-        assetCode: 'FAK-007',
-        assetLabel: 'FIRST AID KIT',
-        itemsFailed: 0,
-        payrollBlocking: false,
-        hasLinkedRepair: false,
-        inspectedOffset: -14,
-        dueOffset: 60,
-      },
-      {
-        result: 'FAILED',
-        status: 'NEEDS_REVIEW',
-        type: 'EQUIPMENT CHECK',
-        assetCode: 'H2S-008',
-        assetLabel: 'PERSONAL H2S MONITOR',
-        itemsFailed: 4,
-        payrollBlocking: true,
-        hasLinkedRepair: false,
-        inspectedOffset: -1,
-        dueOffset: 7,
-      },
-      {
-        result: 'PASS',
-        status: 'COMPLETE',
-        type: 'TRUCK SAFETY',
-        assetCode: 'TRK-422',
-        assetLabel: 'TRUCK 422',
-        itemsFailed: 0,
-        payrollBlocking: false,
-        hasLinkedRepair: false,
-        inspectedOffset: -3,
-        dueOffset: 45,
-      },
-      {
-        result: 'NOT_DONE',
-        status: 'NEEDS_REVIEW',
-        type: 'ANNUAL DOT',
-        assetCode: 'TRK-101',
-        assetLabel: 'TRUCK 101',
-        itemsFailed: 0,
-        payrollBlocking: false,
-        hasLinkedRepair: false,
-        dueOffset: 5,
-      },
-      {
-        result: 'PASS_WITH_FINDINGS',
-        status: 'COMPLETE',
-        type: 'UNIT INSPECTION',
-        assetCode: 'MGD-011',
-        assetLabel: 'MULTI-GAS DETECTOR',
-        itemsFailed: 1,
-        payrollBlocking: false,
-        hasLinkedRepair: false,
-        inspectedOffset: -6,
-        dueOffset: 90,
-      },
-      {
-        result: 'FAILED',
-        status: 'EXPIRED',
-        type: 'EQUIPMENT CHECK',
-        assetCode: 'CAL-012',
-        assetLabel: 'CALIBRATION KIT',
-        itemsFailed: 2,
-        payrollBlocking: false,
-        hasLinkedRepair: false,
-        inspectedOffset: -30,
-        dueOffset: -15,
-      },
-    ];
-
-    await this.prisma.fleetInspection.createMany({
-      data: inspectionDefs.map((def, i) => {
-        const wo = workOrders[i % Math.max(workOrders.length, 1)];
-        const truck = trucks[i % trucks.length]!;
-        const inspector = inspectors[i % inspectors.length]!;
-        const failLabels =
-          def.itemsFailed > 0
-            ? DEFAULT_CHECKLIST.slice(0, Math.min(def.itemsFailed, 3)).map(
-                (c) => c.label,
-              )
-            : def.result === 'PASS_WITH_FINDINGS'
-              ? []
-              : [];
-        const checklist = buildChecklist(failLabels);
-        const failedItems: FindingRow[] | undefined =
-          failLabels.length > 0
-            ? checklist
-                .filter((c) => c.result === 'FAIL')
-                .map((c) => ({
-                  label: c.label,
-                  detail: c.detail,
-                  failed: true,
-                }))
-            : def.result === 'PASS_WITH_FINDINGS'
-              ? [
-                  {
-                    label: 'LABEL FADED',
-                    detail: 'REPLACE ASSET TAG',
-                    failed: false,
-                  },
-                ]
-              : undefined;
-        const findingsSummary =
-          failLabels.length > 0
-            ? asciiSafe(
-                checklist
-                  .filter((c) => c.result === 'FAIL')
-                  .map((c) => c.detail)
-                  .join(' '),
-              )
-            : null;
-        return {
-          code: `INS-${String(i + 1).padStart(4, '0')}`,
-          assetCode: def.assetCode,
-          assetLabel: asciiSafe(def.assetLabel),
-          parentTruck: truck,
-          inspectorName: inspector,
-          inspectedAt:
-            def.inspectedOffset != null ? day(def.inspectedOffset) : null,
-          dueAt: day(def.dueOffset),
-          result: def.result,
-          status: def.status,
-          type: def.type,
-          failedItems: failedItems
-            ? (failedItems as unknown as Prisma.InputJsonValue)
-            : Prisma.JsonNull,
-          checklistItems: checklist as unknown as Prisma.InputJsonValue,
-          findingsSummary,
-          serial: `MA219-${String(4000 + i).padStart(6, '0')}`,
-          source: i % 3 === 0 ? 'WEB' : 'MOBILE_APP',
-          photos:
-            failLabels.length > 0
-              ? ([
-                  {
-                    caption: 'SENSOR DISPLAY - 0 PPM READING',
-                    takenAt: 'JUN 12, 06:38',
-                    gps: '32.7801, -96.8000',
-                  },
-                  {
-                    caption: 'UNIT LABEL SHOWING CALIBRATION DATE',
-                    takenAt: 'JUN 12, 06:39',
-                    gps: '32.7801, -96.8000',
-                  },
-                ] as unknown as Prisma.InputJsonValue)
-              : Prisma.JsonNull,
-          actionsTaken:
-            failLabels.length > 0
-              ? ([
-                  `UNIT REMOVED FROM ${truck}`,
-                  def.hasLinkedRepair
-                    ? `REPAIR REQUEST CREATED - REP-${String(i + 1).padStart(4, '0')}`
-                    : 'AWAITING REPAIR REQUEST',
-                ] as unknown as Prisma.InputJsonValue)
-              : Prisma.JsonNull,
-          payrollBlocking: def.payrollBlocking,
-          hasLinkedRepair: def.hasLinkedRepair,
-          repairCode: def.hasLinkedRepair
-            ? `REP-${String(i + 1).padStart(4, '0')}`
-            : null,
-          workOrderId: wo?.id ?? null,
-          workOrderCode: wo?.code ?? null,
-          customerName: wo?.customer?.name
-            ? asciiSafe(wo.customer.name.toUpperCase())
-            : customerNames[i % customerNames.length]!,
-          locationLabel: wo?.location?.name
-            ? asciiSafe(wo.location.name.toUpperCase())
-            : null,
-          reviewedAt: def.status === 'REVIEWED' ? day(-1) : null,
-          reviewedBy: def.status === 'REVIEWED' ? 'FLEET ADMIN' : null,
-          version: 1,
-        };
-      }),
-    });
+    return asciiSafe(actorLabel(row?.firstName, row?.lastName, user.email));
   }
 
   private mapRow(row: {
@@ -589,7 +333,11 @@ export class InspectionsService {
     editDetails?: string | null;
     editedBy?: string | null;
     editedAt?: Date | null;
+    flags?: Prisma.JsonValue | null;
+    formName?: string | null;
+    submissionNumber?: string | null;
   }) {
+    const flags = flagsOf(row.flags);
     const findings = findingsOf(row.failedItems);
     // Handoff inspections have no checklist: never fill one in from the built-in list.
     const checklist = checklistOf(row.checklistItems ?? null);
@@ -607,10 +355,17 @@ export class InspectionsService {
       dateLabel: fmtShortDate(row.inspectedAt) ?? fmtShortDate(row.dueAt),
       dueLabel: buildDueLabel(row.dueAt),
       result: row.result,
-      resultLabel: labelOf(row.result),
+      // A submitted client form with a blank result is not a missing inspection.
+      resultLabel:
+        row.result === 'NOT_DONE' && row.inspectedAt
+          ? 'NO RESULT'
+          : labelOf(row.result),
       resultTone: inspectionResultTone(row.result),
       status: row.status,
-      statusLabel: labelOf(row.status),
+      statusLabel:
+        row.status === 'MISSING' && row.inspectedAt
+          ? 'NO RESULT'
+          : labelOf(row.status),
       statusTone: inspectionStatusTone(row.status),
       type: row.type,
       itemsFailed: itemsFailed || countFailedItems(row.failedItems),
@@ -628,10 +383,15 @@ export class InspectionsService {
       locationLabel: row.locationLabel,
       reviewedAt: row.reviewedAt,
       reviewedBy: row.reviewedBy,
-      serial: row.serial ?? null,
-      source: row.source ?? 'MOBILE_APP',
-      sourceLabel: labelOf(row.source ?? 'MOBILE_APP'),
+      ...pickSerial(row.assetCode, row.serial),
+      source: row.source ?? null,
+      sourceLabel: row.source ? labelOf(row.source) : null,
       findingsSummary: row.findingsSummary ?? null,
+      clientResult: flags.clientResult,
+      mileage: flags.mileage,
+      notes: flags.notes,
+      formName: row.formName ?? null,
+      submissionNumber: row.submissionNumber ?? null,
       photos: Array.isArray(row.photos) ? row.photos : [],
       actionsTaken: Array.isArray(row.actionsTaken)
         ? row.actionsTaken.map((x) => String(x))
@@ -649,99 +409,30 @@ export class InspectionsService {
   }
 
   async list(query: InspectionListQueryDto) {
-    await this.ensureSeed();
     const { page, pageSize } = parsePage(query.page, query.pageSize);
-    const dir = query.direction === 'asc' ? 'asc' : 'desc';
-    const q = query.q?.trim();
-    const dateRange = dateRangeWhere(query.from, query.to);
-    const where: Prisma.FleetInspectionWhereInput = {
-      archivedAt: null,
-      ...(query.status ? { status: query.status } : {}),
-      ...(query.result ? { result: query.result } : {}),
-      ...(query.type?.trim() ? { type: query.type.trim() } : {}),
-      ...(query.asset?.trim()
-        ? {
-            OR: [
-              {
-                assetLabel: {
-                  contains: query.asset.trim(),
-                  mode: 'insensitive',
-                },
-              },
-              {
-                assetCode: { contains: query.asset.trim(), mode: 'insensitive' },
-              },
-            ],
-          }
-        : {}),
-      ...(query.parentTruck?.trim()
-        ? {
-            parentTruck: {
-              contains: query.parentTruck.trim(),
-              mode: 'insensitive',
-            },
-          }
-        : {}),
-      ...(query.inspector?.trim()
-        ? {
-            inspectorName: {
-              contains: query.inspector.trim(),
-              mode: 'insensitive',
-            },
-          }
-        : {}),
-      ...(query.hasLinkedRepair != null
-        ? { hasLinkedRepair: query.hasLinkedRepair }
-        : {}),
-      ...(query.payrollBlocking != null
-        ? { payrollBlocking: query.payrollBlocking }
-        : {}),
-      // Matches the Date column: inspectedAt, falling back to dueAt when not yet inspected.
-      ...(dateRange
-        ? {
-            AND: [
-              {
-                OR: [
-                  { inspectedAt: dateRange },
-                  { inspectedAt: null, dueAt: dateRange },
-                ],
-              },
-            ],
-          }
-        : {}),
-      ...(q
-        ? {
-            OR: [
-              { code: { contains: q, mode: 'insensitive' } },
-              { assetLabel: { contains: q, mode: 'insensitive' } },
-              { assetCode: { contains: q, mode: 'insensitive' } },
-              { parentTruck: { contains: q, mode: 'insensitive' } },
-              { inspectorName: { contains: q, mode: 'insensitive' } },
-              { customerName: { contains: q, mode: 'insensitive' } },
-              { workOrderCode: { contains: q, mode: 'insensitive' } },
-            ],
-          }
-        : {}),
-    };
-
-    const sort = (query.sort ?? 'dueAt').toLowerCase();
-    const orderBy: Prisma.FleetInspectionOrderByWithRelationInput =
-      sort === 'asset' ? { assetLabel: dir }
-      : sort === 'inspector' ? { inspectorName: dir }
-      : sort === 'result' ? { result: dir }
-      : sort === 'status' ? { status: dir }
-      : sort === 'inspected' ? { inspectedAt: dir }
-      : { dueAt: dir };
+    const where = inspectionListWhere(query);
+    const orderBy = inspectionOrder(query.sort, query.direction);
     const skip = (page - 1) * pageSize;
     const [total, rows] = await this.prisma.$transaction([
       this.prisma.fleetInspection.count({ where }),
-      this.prisma.fleetInspection.findMany({ where, orderBy, skip, take: pageSize }),
+      this.prisma.fleetInspection.findMany({
+        where,
+        orderBy,
+        skip,
+        take: pageSize,
+      }),
     ]);
-    return { data: paginate(rows.map((r) => this.mapRow(r)), total, page, pageSize) };
+    return {
+      data: paginate(
+        rows.map((r) => this.mapRow(r)),
+        total,
+        page,
+        pageSize,
+      ),
+    };
   }
 
   async kpi() {
-    await this.ensureSeed();
     const where = { archivedAt: null, parentInspectionId: null };
     const [groups, typeGroups] = await Promise.all([
       this.prisma.fleetInspection.groupBy({
@@ -781,16 +472,17 @@ export class InspectionsService {
           },
 
           {
-            title: 'Missing',
+            // Client forms submitted with a blank result (Truck Inventory Reports), plus re-inspections not done yet.
+            title: 'No Result',
             value: String(missing),
-            meta: missing > 0 ? `${Math.round((missing / total) * 100)}% OF ${rowCount} TOTAL` : 'NONE MISSING',
+            meta: missing > 0 ? 'SUBMITTED WITHOUT A RESULT' : 'NONE',
             filterKey: 'MISSING',
           },
         ],
         emptyHints: {
           MISSING: {
-            title: 'NO MISSING INSPECTIONS',
-            subtitle: 'ALL REQUIRED INSPECTIONS HAVE BEEN SUBMITTED.',
+            title: 'NOTHING WITHOUT A RESULT',
+            subtitle: 'EVERY SUBMITTED INSPECTION HAS A RESULT.',
             actionLabel: 'VIEW ALL INSPECTIONS',
           },
           NEEDS_REVIEW: {
@@ -808,13 +500,9 @@ export class InspectionsService {
     };
   }
 
-  async bulkMarkReviewed(dto: BulkReviewDto) {
-    await this.ensureSeed();
+  async bulkMarkReviewed(dto: BulkReviewDto, reviewer: string) {
     if (!dto.ids?.length) throw new BadRequestException('ids required');
     const now = new Date();
-    const reviewer = dto.reviewedBy?.trim()
-      ? asciiSafe(dto.reviewedBy.trim().toUpperCase())
-      : 'FLEET ADMIN';
     await this.prisma.fleetInspection.updateMany({
       where: { id: { in: dto.ids }, archivedAt: null },
       data: { status: 'REVIEWED', reviewedAt: now, reviewedBy: reviewer },
@@ -831,7 +519,6 @@ export class InspectionsService {
   }
 
   async createCorrectiveAction(id: string, dto: CreateCorrectiveActionDto) {
-    await this.ensureSeed();
     const inspection = await this.prisma.fleetInspection.findFirst({
       where: {
         archivedAt: null,
@@ -861,11 +548,7 @@ export class InspectionsService {
       },
     });
 
-    await this.prisma.fleetInspection.update({
-      where: { id: inspection.id },
-      data: { status: 'REPAIR_RAISED' },
-    });
-
+    // A corrective action is not a repair: the inspection's status stays as it is.
     return {
       data: {
         message: `${code} saved`,
@@ -896,51 +579,82 @@ export class InspectionsService {
   }
 
   async getById(id: string) {
-    await this.ensureSeed();
     const row = await this.findInspection(id);
     const mapped = this.mapRow(row);
 
-    const navWhere = { archivedAt: null, parentInspectionId: null };
-    const [correctiveActions, linkedRepair, reInspection, navTotal, navPrev, navNext] =
-      await Promise.all([
-        this.prisma.fleetCorrectiveAction.findMany({
-          where: { inspectionId: row.id },
-          orderBy: { createdAt: 'desc' },
-        }),
-        row.repairCode
-          ? this.prisma.fleetRepairRequest.findFirst({
-              where: {
-                archivedAt: null,
-                OR: [
-                  { code: row.repairCode },
-                  { inspectionCode: row.code },
-                ],
-              },
-            })
-          : this.prisma.fleetRepairRequest.findFirst({
-              where: { archivedAt: null, inspectionCode: row.code },
-            }),
-        row.reInspectionId
-          ? this.prisma.fleetInspection.findFirst({
-              where: { id: row.reInspectionId, archivedAt: null },
-            })
-          : Promise.resolve(null),
-        this.prisma.fleetInspection.count({ where: navWhere }),
-        row.inspectedAt
-          ? this.prisma.fleetInspection.findFirst({
-              where: { ...navWhere, inspectedAt: { gt: row.inspectedAt } },
-              orderBy: { inspectedAt: 'asc' },
-              select: { id: true },
-            })
-          : Promise.resolve(null),
-        row.inspectedAt
-          ? this.prisma.fleetInspection.findFirst({
-              where: { ...navWhere, inspectedAt: { lt: row.inspectedAt } },
-              orderBy: { inspectedAt: 'desc' },
-              select: { id: true },
-            })
-          : Promise.resolve(null),
-      ]);
+    // Same order as the list's default (date newest first, then id), so Prev/Next and "N of M" match it.
+    const t = row.inspectedAt;
+    const above: Prisma.FleetInspectionWhereInput = t
+      ? {
+          OR: [
+            { inspectedAt: { gt: t } },
+            { inspectedAt: t, id: { lt: row.id } },
+          ],
+        }
+      : {
+          OR: [
+            { inspectedAt: { not: null } },
+            { inspectedAt: null, id: { lt: row.id } },
+          ],
+        };
+    const below: Prisma.FleetInspectionWhereInput = t
+      ? {
+          OR: [
+            { inspectedAt: { lt: t } },
+            { inspectedAt: t, id: { gt: row.id } },
+            { inspectedAt: null },
+          ],
+        }
+      : { inspectedAt: null, id: { gt: row.id } };
+    const live = { archivedAt: null };
+    const [
+      correctiveActions,
+      linkedRepair,
+      reInspection,
+      navTotal,
+      navAbove,
+      navPrev,
+      navNext,
+      register,
+    ] = await Promise.all([
+      this.prisma.fleetCorrectiveAction.findMany({
+        where: { inspectionId: row.id },
+        orderBy: { createdAt: 'desc' },
+      }),
+      row.repairCode
+        ? this.prisma.fleetRepairRequest.findFirst({
+            where: {
+              archivedAt: null,
+              OR: [{ code: row.repairCode }, { inspectionCode: row.code }],
+            },
+          })
+        : this.prisma.fleetRepairRequest.findFirst({
+            where: { archivedAt: null, inspectionCode: row.code },
+          }),
+      row.reInspectionId
+        ? this.prisma.fleetInspection.findFirst({
+            where: { id: row.reInspectionId, archivedAt: null },
+          })
+        : Promise.resolve(null),
+      this.prisma.fleetInspection.count({ where: live }),
+      this.prisma.fleetInspection.count({ where: { ...live, ...above } }),
+      this.prisma.fleetInspection.findFirst({
+        where: { ...live, ...above },
+        orderBy: [
+          { inspectedAt: { sort: 'asc', nulls: 'first' } },
+          { id: 'desc' },
+        ],
+        select: { id: true },
+      }),
+      this.prisma.fleetInspection.findFirst({
+        where: { ...live, ...below },
+        orderBy: inspectionOrder('inspected', 'desc'),
+        select: { id: true },
+      }),
+      mapped.serial && !mapped.serialFlag
+        ? Promise.resolve(null)
+        : registerSerials(this.prisma, [row.assetCode]),
+    ]);
 
     const prevId = navPrev?.id ?? null;
     const nextId = navNext?.id ?? null;
@@ -951,6 +665,13 @@ export class InspectionsService {
     return {
       data: {
         ...mapped,
+        ...(register
+          ? pickSerial(
+              row.assetCode,
+              row.serial,
+              register.get(row.assetCode.toUpperCase()),
+            )
+          : {}),
         recordedAnswers,
         correctiveActions: correctiveActions.map((a) => ({
           id: a.id,
@@ -986,7 +707,7 @@ export class InspectionsService {
           : null,
         correctiveActionRaised: correctiveActions.length > 0,
         nav: {
-          index: 1,
+          index: navAbove + 1,
           total: navTotal,
           prevId,
           nextId,
@@ -1018,52 +739,55 @@ export class InspectionsService {
    */
   private async recordedAnswers(submission: string | null, assetLabel: string) {
     if (!submission) return [];
-    const rows = await this.prisma.$queryRaw<Array<{ fields: Record<string, unknown> | null }>>`
+    // Company vehicle inspections keep their answers (horn, lights, oil change, recalls ...) in supp_vehicle_inspections.
+    const vehicle = await this.prisma.$queryRaw<
+      Array<{ fields: Record<string, unknown> | null }>
+    >`
+      SELECT payload->'fields' AS fields FROM "HandoffRecord"
+      WHERE dataset = 'supp_vehicle_inspections' AND payload->>'submission_number' = ${submission}
+      LIMIT 1`;
+    if (vehicle[0]?.fields)
+      return answersForAsset([vehicle[0].fields], assetLabel);
+    const rows = await this.prisma.$queryRaw<
+      Array<{ fields: Record<string, unknown> | null }>
+    >`
       SELECT payload->'fields' AS fields FROM "HandoffRecord"
       WHERE dataset = 'supp_fleet_inspection_details' AND payload->>'submission_number' = ${submission}
       LIMIT 200`;
-    return answersForAsset(rows.map((row) => row.fields ?? {}), assetLabel);
+    return answersForAsset(
+      rows.map((row) => row.fields ?? {}),
+      assetLabel,
+    );
   }
 
-  async reinspect(id: string, dto: ReinspectDto) {
-    await this.ensureSeed();
+  async reinspect(id: string, dto: ReinspectDto, actor: string) {
     const parent = await this.findInspection(id);
     const mapped = this.mapRow(parent);
+    const labels = mapped.checklistItems.map((c) => c.label);
     const failLabels = mapped.checklistItems
       .filter((c) => c.result === 'FAIL')
       .map((c) => c.label);
-    // A handoff inspection has no checklist, so its re-inspection gets the full app checklist.
-    const includeAll = dto.includeAll || !mapped.checklistItems.length;
-    const selected = includeAll
-      ? (mapped.checklistItems.length ? mapped.checklistItems : buildChecklist([])).map((c) => c.label)
-      : (dto.recheckLabels?.length ? dto.recheckLabels : failLabels).map((l) =>
-          l.toUpperCase(),
-        );
-    if (!selected.length) {
+    // Only the parent's own checklist is re-checked; a handoff inspection has none, so nothing is made up.
+    const selected = dto.includeAll
+      ? labels
+      : (dto.recheckLabels?.length
+          ? dto.recheckLabels.map((l) => l.toUpperCase())
+          : failLabels
+        ).filter((l) => labels.includes(l));
+    if (labels.length && !selected.length) {
       throw new BadRequestException('Select at least one item to re-check');
     }
 
     const count = await this.prisma.fleetInspection.count();
     const code = `INS-${String(count + 1).padStart(4, '0')}`;
-    const dueAt =
-      parseDate(dto.dueAt) ?? new Date(Date.now() + 7 * DAY_MS);
-    const inspector =
-      dto.inspectorName?.trim()
-        ? asciiSafe(dto.inspectorName.trim().toUpperCase())
-        : parent.inspectorName;
+    const dueAt = parseDate(dto.dueAt);
+    const inspector = dto.inspectorName?.trim()
+      ? asciiSafe(dto.inspectorName.trim().toUpperCase())
+      : parent.inspectorName;
     const source = dto.source?.trim()
       ? asciiSafe(dto.source.trim().toUpperCase())
-      : parent.source ?? 'MOBILE_APP';
-    const checklist = buildChecklist(
-      selected.filter((l) => failLabels.includes(l) || includeAll),
-    ).map((item) =>
-      selected.includes(item.label)
-        ? item
-        : { ...item, result: 'PASS' as const, detail: item.detail },
-    );
-    const recheckChecklist = includeAll
-      ? buildChecklist([])
-      : buildChecklist(selected);
+      : 'WEB';
+    const recheck = selected.length ? ` RE-CHECK: ${selected.join(', ')}.` : '';
 
     const created = await this.prisma.fleetInspection.create({
       data: {
@@ -1080,28 +804,26 @@ export class InspectionsService {
         serial: parent.serial,
         source,
         parentInspectionId: parent.id,
-        findingsSummary: dto.notes?.trim()
-          ? asciiSafe(dto.notes.trim())
-          : asciiSafe(`RE-CHECK BASED ON ${parent.code}`),
-        checklistItems: (includeAll
-          ? buildChecklist([])
-          : recheckChecklist) as unknown as Prisma.InputJsonValue,
+        findingsSummary: asciiSafe(
+          (dto.notes?.trim()
+            ? dto.notes.trim()
+            : `RE-CHECK BASED ON ${parent.code}.`) + recheck,
+        ),
+        checklistItems: Prisma.JsonNull,
         failedItems: Prisma.JsonNull,
         flags: {
           basedOn: parent.code,
           recheckLabels: selected,
           draft: true,
-        } as unknown as Prisma.InputJsonValue,
+          createdBy: actor,
+        },
         version: 1,
       },
     });
 
     await this.prisma.fleetInspection.update({
       where: { id: parent.id },
-      data: {
-        reInspectionId: created.id,
-        reInspectionDueAt: dueAt,
-      },
+      data: { reInspectionId: created.id, reInspectionDueAt: dueAt },
     });
 
     return {
@@ -1115,60 +837,21 @@ export class InspectionsService {
         },
         recheckLabels: selected,
         message: asciiSafe(
-          `RE-INSPECTION ${code} CREATED FOR ${parent.assetCode}. DUE ${fmtShortDate(dueAt)} - ASSIGNED TO ${inspector}.`,
+          `RE-INSPECTION ${code} CREATED FOR ${parent.assetCode}.${dueAt ? ` DUE ${fmtShortDate(dueAt)}.` : ''} ASSIGNED TO ${inspector}.`,
         ),
-        checklistPreview: checklist,
       },
     };
   }
 
-  async edit(id: string, dto: EditInspectionDto) {
-    await this.ensureSeed();
+  async edit(id: string, dto: EditInspectionDto, editor: string) {
     if (!dto.reason?.trim() || !dto.details?.trim()) {
       throw new BadRequestException('Reason and details are required');
     }
     const row = await this.findInspection(id);
     const before = this.mapRow(row);
-    const nextChecklist = dto.checklistItems?.length
-      ? before.checklistItems.map((item) => {
-          const patch = dto.checklistItems!.find(
-            (p) => p.label.toUpperCase() === item.label.toUpperCase(),
-          );
-          if (!patch) return item;
-          const result =
-            String(patch.result ?? item.result).toUpperCase() === 'FAIL'
-              ? 'FAIL'
-              : 'PASS';
-          return {
-            ...item,
-            result,
-            note: patch.note ?? item.note,
-            detail: patch.note?.trim() || item.detail,
-          };
-        })
-      : before.checklistItems;
+    const next = editedChecklist(before.checklistItems, dto.checklistItems);
+    const nextResult = editedResult(row.result, next, dto.result);
 
-    const failed = nextChecklist.filter((c) => c.result === 'FAIL');
-    let nextResult: FleetInspectionResult = row.result;
-    if (dto.result) {
-      const r = dto.result.toUpperCase();
-      if (
-        r === 'PASS' ||
-        r === 'FAILED' ||
-        r === 'NOT_DONE' ||
-        r === 'PASS_WITH_FINDINGS'
-      ) {
-        nextResult = r as FleetInspectionResult;
-      }
-    } else if (failed.length === 0) {
-      nextResult = 'PASS';
-    } else {
-      nextResult = 'FAILED';
-    }
-
-    const editor = dto.editedBy?.trim()
-      ? asciiSafe(dto.editedBy.trim().toUpperCase())
-      : 'FLEET ADMIN';
     const now = new Date();
     const updated = await this.prisma.fleetInspection.update({
       where: { id: row.id },
@@ -1177,12 +860,19 @@ export class InspectionsService {
         findingsSummary: dto.findingsSummary?.trim()
           ? asciiSafe(dto.findingsSummary.trim())
           : row.findingsSummary,
-        checklistItems: nextChecklist as unknown as Prisma.InputJsonValue,
-        failedItems: failed.map((f) => ({
-          label: f.label,
-          detail: f.detail,
-          failed: true,
-        })) as unknown as Prisma.InputJsonValue,
+        // No checklist on file (handoff rows): checklist and failed items stay exactly as they were.
+        ...(next.changed
+          ? {
+              checklistItems: next.items,
+              failedItems: next.items
+                .filter((c) => c.result === 'FAIL')
+                .map((f) => ({
+                  label: f.label,
+                  detail: f.detail,
+                  failed: true,
+                })),
+            }
+          : {}),
         version: (row.version ?? 1) + 1,
         editReason: asciiSafe(dto.reason.trim().toUpperCase()),
         editDetails: asciiSafe(dto.details.trim()),
@@ -1194,9 +884,10 @@ export class InspectionsService {
             version: row.version ?? 1,
             result: row.result,
             checklistItems: before.checklistItems,
+            failedItems: row.failedItems,
             findingsSummary: row.findingsSummary,
             inspectedAt: row.inspectedAt,
-          } as unknown as Prisma.InputJsonValue),
+          }),
       },
     });
 
@@ -1210,9 +901,51 @@ export class InspectionsService {
     };
   }
 
+  /** Append-only note: never touches the result, checklist or edit history. */
+  async addNote(id: string, text: string, by: string) {
+    const note = asciiSafe(String(text ?? '').trim());
+    if (!note) throw new BadRequestException('Note is required');
+    const row = await this.findInspection(id);
+    const flags = flagsOf(row.flags);
+    const notes = [
+      ...flags.notes,
+      { text: note, by, at: new Date().toISOString() },
+    ];
+    const updated = await this.prisma.fleetInspection.update({
+      where: { id: row.id },
+      data: {
+        flags: {
+          ...(row.flags as Record<string, unknown> | null),
+          notes,
+        },
+      },
+    });
+    return { data: { ...this.mapRow(updated), message: 'Note saved' } };
+  }
+
   async createRepair(id: string, dto: CreateRepairFromInspectionDto) {
-    await this.ensureSeed();
     const inspection = await this.findInspection(id);
+    if (
+      inspection.result !== 'FAILED' &&
+      inspection.result !== 'PASS_WITH_FINDINGS'
+    ) {
+      throw new BadRequestException(
+        'Only a failed inspection or one with findings raises a repair request',
+      );
+    }
+    // A double click must not raise two.
+    const open = await this.prisma.fleetRepairRequest.findFirst({
+      where: {
+        archivedAt: null,
+        inspectionCode: inspection.code,
+        status: { notIn: ['CLOSED', 'CANCELLED'] },
+      },
+      select: { code: true },
+    });
+    if (open)
+      throw new BadRequestException(
+        `${open.code} is already open for ${inspection.code}`,
+      );
     const count = await this.prisma.fleetRepairRequest.count();
     const code = `RR-${String(2000 + count + 1).padStart(4, '0')}`;
     const issue =
@@ -1254,50 +987,43 @@ export class InspectionsService {
     };
   }
 
+  /** The client's form names (from the data) plus RE-INSPECTION; new web records use these. */
+  private async inspectionTypes() {
+    const rows = await this.prisma.fleetInspection.groupBy({
+      by: ['type'],
+      where: { archivedAt: null, type: { not: null } },
+      orderBy: { type: 'asc' },
+    });
+    return [
+      ...new Set([...rows.map((row) => row.type as string), 'RE-INSPECTION']),
+    ];
+  }
+
+  /** Inspectors, types and re-inspection parents for a new record. Assets come from the asset register (assets API). */
   async formOptions() {
-    await this.ensureSeed();
-    const [inspections, failed, employees] = await Promise.all([
+    const [inspectorRows, failed, employees, types] = await Promise.all([
       this.prisma.fleetInspection.findMany({
         where: { archivedAt: null },
-        select: {
-          assetCode: true,
-          assetLabel: true,
-          serial: true,
-          parentTruck: true,
-          inspectorName: true,
-        },
-        orderBy: { updatedAt: 'desc' },
-        take: 200,
+        distinct: ['inspectorName'],
+        select: { inspectorName: true },
       }),
       this.prisma.fleetInspection.findMany({
         where: { archivedAt: null, result: 'FAILED' },
-        orderBy: { inspectedAt: 'desc' },
-        take: 40,
+        orderBy: inspectionOrder('inspected', 'desc'),
+        take: 500,
       }),
       this.prisma.employee.findMany({
         where: { archivedAt: null, status: 'ACTIVE' },
         select: { firstName: true, lastName: true, displayName: true },
-        orderBy: { lastName: 'asc' },
-        take: 80,
       }),
+      this.inspectionTypes(),
     ]);
 
-    const assets = new Map<
-      string,
-      { assetCode: string; assetLabel: string; serial: string | null; parentTruck: string | null }
-    >();
-    const inspectors = new Set<string>();
-    for (const row of inspections) {
-      if (!assets.has(row.assetCode)) {
-        assets.set(row.assetCode, {
-          assetCode: row.assetCode,
-          assetLabel: row.assetLabel,
-          serial: row.serial,
-          parentTruck: row.parentTruck,
-        });
-      }
-      if (row.inspectorName) inspectors.add(row.inspectorName);
-    }
+    const inspectors = new Set(
+      inspectorRows
+        .map((row) => row.inspectorName)
+        .filter((n) => n && n !== 'UNKNOWN'),
+    );
     for (const employee of employees) {
       inspectors.add(
         employee.displayName?.trim() ||
@@ -1307,11 +1033,9 @@ export class InspectionsService {
 
     return {
       data: {
-        assets: [...assets.values()],
         inspectors: [...inspectors].sort(),
-        types: INSPECTION_TYPES,
-        sources: ['MOBILE_APP', 'WEB'],
-        checklists: FORM_CHECKLISTS,
+        types,
+        sources: ['WEB', 'MOBILE_APP'],
         failedInspections: failed.map((row) => {
           const mapped = this.mapRow(row);
           return {
@@ -1319,11 +1043,11 @@ export class InspectionsService {
             code: row.code,
             assetCode: row.assetCode,
             assetLabel: row.assetLabel,
-            serial: row.serial,
+            serial: mapped.serial,
             parentTruck: row.parentTruck,
             inspectorName: row.inspectorName,
             dateLabel: mapped.dateLabel,
-            resultLabel: mapped.resultLabel,
+            resultLabel: mapped.clientResult ?? mapped.resultLabel,
             failedItems: mapped.checklistItems
               .filter((item) => item.result === 'FAIL')
               .map((item) => item.label),
@@ -1334,11 +1058,18 @@ export class InspectionsService {
   }
 
   async createRecord(dto: CreateInspectionRecordDto) {
-    await this.ensureSeed();
     const inspectedAt = parseDate(dto.inspectedAt);
-    if (!inspectedAt) throw new BadRequestException('Date and time are required');
-    if (!dto.checklistItems?.length) {
-      throw new BadRequestException('Checklist is required');
+    if (!inspectedAt)
+      throw new BadRequestException('Date and time are required');
+    // No checklist for the asset type: the inspector records the result and the findings in words.
+    const picked = dto.checklistItems?.length ? null : dto.result;
+    if (!dto.checklistItems?.length && !picked) {
+      throw new BadRequestException(
+        'Mark the checklist, or pick the overall result',
+      );
+    }
+    if (picked && picked !== 'PASS' && !dto.findingsSummary?.trim()) {
+      throw new BadRequestException('Describe the findings');
     }
 
     const parent = dto.parentInspectionId
@@ -1350,17 +1081,32 @@ export class InspectionsService {
       throw new NotFoundException('Parent inspection not found');
     }
 
-    const known =
-      parent ??
-      (await this.prisma.fleetInspection.findFirst({
-        where: { assetCode: dto.assetCode.trim(), archivedAt: null },
-        orderBy: { updatedAt: 'desc' },
-      }));
+    const assetCode = asciiSafe(
+      (parent?.assetCode ?? dto.assetCode).trim().toUpperCase(),
+    );
+    const [profile, register] = await Promise.all([
+      this.prisma.$queryRaw<Array<{ serial: string | null }>>`
+        SELECT COALESCE(NULLIF(profile->>'serial', ''), profile->>'serial_number') AS serial
+        FROM "FleetAssetProfile" WHERE "assetCode" = ${assetCode} LIMIT 1`,
+      registerSerials(this.prisma, [assetCode]),
+    ]);
+    // Keep the real serial when there is one; a phone-shaped or code-only value is not stored.
+    const serial = pickSerial(
+      assetCode,
+      parent?.serial,
+      profile[0]?.serial,
+      register.get(assetCode),
+      dto.serial,
+    );
 
-    const checklist = dto.checklistItems.map((item) => {
+    const checklist = (dto.checklistItems ?? []).map((item) => {
       const raw = item.result.toUpperCase();
       const result: ChecklistItem['result'] =
-        raw === 'FAIL' ? 'FAIL' : raw === 'N/A' || raw === 'NA' ? 'N/A' : 'PASS';
+        raw === 'FAIL'
+          ? 'FAIL'
+          : raw === 'N/A' || raw === 'NA'
+            ? 'N/A'
+            : 'PASS';
       const note = item.note?.trim() ? asciiSafe(item.note.trim()) : undefined;
       return {
         label: asciiSafe(item.label.trim().toUpperCase()),
@@ -1377,8 +1123,10 @@ export class InspectionsService {
       };
     });
     const failed = checklist.filter((item) => item.result === 'FAIL');
-    const result: FleetInspectionResult = failed.length ? 'FAILED' : 'PASS';
-    const status: FleetInspectionStatus = failed.length ? 'NEEDS_REVIEW' : 'COMPLETE';
+    const result: FleetInspectionResult =
+      picked ?? (failed.length ? 'FAILED' : 'PASS');
+    const status: FleetInspectionStatus =
+      result === 'PASS' ? 'COMPLETE' : 'NEEDS_REVIEW';
     const count = await this.prisma.fleetInspection.count();
     const code = `INS-${String(count + 1).padStart(4, '0')}`;
     const dueAt =
@@ -1389,12 +1137,21 @@ export class InspectionsService {
     const created = await this.prisma.fleetInspection.create({
       data: {
         code,
-        assetCode: asciiSafe((known?.assetCode ?? dto.assetCode).trim().toUpperCase()),
+        assetCode,
         assetLabel: asciiSafe(
-          (known?.assetLabel ?? dto.assetLabel ?? dto.assetCode).trim().toUpperCase(),
+          (parent?.assetLabel ?? dto.assetLabel ?? assetCode)
+            .trim()
+            .toUpperCase(),
         ),
-        parentTruck: known?.parentTruck ?? (dto.parentTruck ? asciiSafe(dto.parentTruck.trim()) : null),
-        serial: known?.serial ?? (dto.serial ? asciiSafe(dto.serial.trim()) : null),
+        // The truck the asset is on now (from the asset register), not the truck on an old inspection.
+        parentTruck: dto.parentTruck?.trim()
+          ? asciiSafe(dto.parentTruck.trim())
+          : (parent?.parentTruck ?? null),
+        serial: serial.serialFlag
+          ? null
+          : serial.serial
+            ? asciiSafe(serial.serial)
+            : null,
         inspectorName: asciiSafe(dto.inspectorName.trim().toUpperCase()),
         inspectedAt,
         dueAt,
@@ -1407,13 +1164,17 @@ export class InspectionsService {
         findingsSummary: dto.findingsSummary?.trim()
           ? asciiSafe(dto.findingsSummary.trim())
           : null,
-        checklistItems: checklist as unknown as Prisma.InputJsonValue,
+        checklistItems: checklist.length
+          ? (checklist as unknown as Prisma.InputJsonValue)
+          : Prisma.JsonNull,
         failedItems: failed.map((item) => ({
           label: item.label,
           detail: item.detail,
           failed: true,
-        })) as unknown as Prisma.InputJsonValue,
-        photos: (dto.photoUrls ?? []).map((url) => ({ url })) as unknown as Prisma.InputJsonValue,
+        })),
+        photos: (dto.photoUrls ?? []).map((url) => ({
+          url,
+        })),
         flags: {
           outOfService: Boolean(dto.markOutOfService),
           reinspectionRequired: Boolean(dto.reinspectionRequired),
@@ -1421,11 +1182,11 @@ export class InspectionsService {
             ? asciiSafe(dto.incidentReference.trim().toUpperCase())
             : null,
           basedOn: parent?.code ?? null,
-        } as unknown as Prisma.InputJsonValue,
+        },
         actionsTaken: [
           ...(dto.markOutOfService ? ['MARKED OUT OF SERVICE'] : []),
           ...(dto.reinspectionRequired ? ['RE-INSPECTION REQUIRED'] : []),
-        ] as unknown as Prisma.InputJsonValue,
+        ],
         version: 1,
       },
     });
@@ -1438,7 +1199,7 @@ export class InspectionsService {
     }
 
     let repair: { id: string; code: string } | null = null;
-    if (dto.createRepair && failed.length) {
+    if (dto.createRepair && result !== 'PASS') {
       const raised = await this.createRepair(created.id, {
         issue: dto.findingsSummary?.trim() || undefined,
         priority: 'HIGH',

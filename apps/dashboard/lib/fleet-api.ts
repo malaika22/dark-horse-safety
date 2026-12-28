@@ -108,6 +108,8 @@ export type FleetDashboardOverview = {
     statusLabel: string;
     statusTone: string;
   }>;
+  /** Assets whose calibration is expired, failed or due within 30 days (calibrationExpiring lists the first 5). */
+  calibrationDueCount?: number;
   failedInspections: Array<{
     id: string;
     code: string;
@@ -159,12 +161,16 @@ export type FleetCockpit = {
     accountedTrucks: number;
     calibrated: number;
     calibrationsTotal: number;
+    calNoInterval?: number;
     calOverdue: number;
     calDue14: number;
-    unaccountedValue: number;
+    /** Null when no unaccounted item has a value on file. */
+    unaccountedValue: number | null;
     unaccountedCount: number;
+    unaccountedOverdue?: number;
   };
   trucks: Array<{
+    id?: string;
     truck: string;
     assignedTo: string | null;
     manifest: string;
@@ -178,9 +184,9 @@ export type FleetCockpit = {
   trucksShown: number;
   averageTruckValue: number;
   categories: Array<{ name: string; ready: number; total: number }>;
-  expiry: { overdue: number; overdueFirst: string | null; due7: number; due30: number; current: number };
+  expiry: { overdue: number; overdueFirst: string | null; due7: number; due30: number; current: number; noInterval?: number };
   audit: { audited: number; total: number };
-  unaccounted: Array<{ id: string; label: string; meta: string; value: number }>;
+  unaccounted: Array<{ id: string; assetCode?: string; label: string; meta: string; value: number | null }>;
 };
 
 export const fleetApi = {
@@ -211,6 +217,10 @@ export const fleetApi = {
 
   equipmentRulesInsights: () =>
     api.get<ApiData<EquipmentRulesInsights>>(`/fleet/equipment-rules/insights`),
+
+  /** Job types from the work orders (";"-joined ones split), with work order counts. */
+  equipmentRuleJobTypes: () =>
+    api.get<ApiData<{ items: Array<{ jobType: string; workOrders: number }> }>>(`/fleet/equipment-rules/job-types`),
 
   getEquipmentRule: (id: string) =>
     api.get<ApiData<EquipmentRule>>(`/fleet/equipment-rules/${id}`),
@@ -254,7 +264,7 @@ export const fleetApi = {
 
   addCustomerOverride: (
     id: string,
-    body: { customerId: string; qty?: number },
+    body: { customerId: string; qty: number },
   ) =>
     api.post<ApiData<EquipmentRule>>(
       `/fleet/equipment-rules/${id}/overrides`,
@@ -267,6 +277,7 @@ export const fleetApi = {
         ruleId: string;
         equipment: string;
         jobType: string;
+        total: number;
         items: Array<{
           id: string;
           code: string;
@@ -281,6 +292,7 @@ export const fleetApi = {
     api.post<
       ApiData<{
         ok: boolean;
+        applies: boolean;
         workOrderCode: string;
         customerName: string;
         equipment: string;
@@ -308,16 +320,9 @@ export const fleetApi = {
   inspectionFormOptions: () =>
     api.get<
       ApiData<{
-        assets: Array<{
-          assetCode: string;
-          assetLabel: string;
-          serial: string | null;
-          parentTruck: string | null;
-        }>;
         inspectors: string[];
         types: string[];
         sources: string[];
-        checklists: Record<string, Array<{ label: string; tag?: string }>>;
         failedInspections: Array<{
           id: string;
           code: string;
@@ -342,12 +347,14 @@ export const fleetApi = {
     inspectedAt: string;
     type: string;
     source: string;
-    checklistItems: Array<{
+    checklistItems?: Array<{
       label: string;
       result: string;
       note?: string;
       tag?: string;
     }>;
+    /** Overall result when the asset type has no checklist. */
+    result?: "PASS" | "PASS_WITH_FINDINGS" | "FAILED";
     findingsSummary?: string;
     photoUrls?: string[];
     createRepair?: boolean;
@@ -425,6 +432,10 @@ export const fleetApi = {
       body,
     ),
 
+  /** Append-only note; never changes the result. */
+  addInspectionNote: (id: string, text: string) =>
+    api.post<ApiData<FleetInspection & { message: string }>>(`/fleet/inspections/${id}/notes`, { text }),
+
   createRepairFromInspection: (
     id: string,
     body?: {
@@ -459,6 +470,9 @@ export const fleetApi = {
 
   updateCalibration: (id: string, body: FleetCalibrationDraft & { reason: string }) =>
     api.patch<ApiData<FleetCalibrationDetail>>(`/fleet/calibration/${id}`, body),
+
+  addCalibrationNote: (id: string, text: string) =>
+    api.post<ApiData<FleetCalibrationDetail>>(`/fleet/calibration/${id}/notes`, { text }),
 
   markCalibrationOutOfService: (id: string) =>
     api.post<ApiData<FleetCalibration>>(
@@ -505,6 +519,8 @@ export const fleetApi = {
       vendorName: string;
       assignedName: string;
       etaLabel: string;
+      /** ETA yard day "YYYY-MM-DD"; "" clears it. */
+      etaAt: string;
       purchaseOrder: string;
       status: string;
       priority: string;
@@ -539,7 +555,10 @@ export const fleetApi = {
     ),
 
   customerOwnedKpi: () =>
-    api.get<ApiData<{ cells: FleetKpiCell[] }>>(`/fleet/customer-owned/kpi`),
+    api.get<ApiData<{ cells: FleetKpiCell[]; total?: number }>>(`/fleet/customer-owned/kpi`),
+
+  markCustomerOwnedOutOfService: (id: string) =>
+    api.post<ApiData<FleetCustomerOwned>>(`/fleet/customer-owned/${id}/out-of-service`, {}),
 
   getCustomerOwned: (id: string) =>
     api.get<ApiData<FleetCustomerOwned>>(`/fleet/customer-owned/${id}`),
@@ -609,7 +628,7 @@ export const fleetApi = {
 
   addTruckInventory: (
     id: string,
-    body: { item: string; qty: number; minimum: number; sku?: string; unit?: string; preferredVendor?: string },
+    body: { item: string; qty: number; minimum?: number | null; sku?: string; unit?: string; preferredVendor?: string },
   ) => api.post<ApiData<FleetInventoryItem>>(`/fleet/trucks/${id}/inventory`, body),
 
   updateTruckInventory: (
@@ -617,7 +636,7 @@ export const fleetApi = {
     itemId: string,
     body: {
       qty?: number;
-      minimum?: number;
+      minimum?: number | null;
       sku?: string;
       preferredVendor?: string;
       tracked?: boolean;
@@ -686,8 +705,10 @@ export const fleetApi = {
   checkInAsset: (code: string) =>
     api.post<ApiData<FleetAssetDetail>>(`/fleet/assets/${encodeURIComponent(code)}/check-in`, {}),
 
-  rentalReports: () =>
-    api.get<ApiData<{ out: FleetRentalReport[]; returns: FleetRentalReport[]; returnsTotal: number }>>(`/fleet/assets/rental-reports`),
+  rentalReports: (q?: string) =>
+    api.get<ApiData<{ out: FleetRentalReport[]; returns: FleetRentalReport[]; returnsTotal: number }>>(
+      `/fleet/assets/rental-reports${q?.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`,
+    ),
 
   retireAsset: (code: string) =>
     api.post<ApiData<FleetAssetDetail>>(`/fleet/assets/${encodeURIComponent(code)}/retire`, {}),
@@ -703,18 +724,20 @@ export const fleetApi = {
   undoAssetMove: (code: string, body: { from: string; to: string }) =>
     api.post<ApiData<{ message: string }>>(`/fleet/assets/${encodeURIComponent(code)}/move/undo`, body),
 
-  listUnaccounted: (params?: { q?: string; status?: string }) =>
-    api.get<ApiData<{ items: UnaccountedAsset[] }>>(
+  listUnaccounted: (params?: { q?: string; status?: string; page?: number; pageSize?: number }) =>
+    api.get<ApiList<UnaccountedAsset>>(
       `/fleet/unaccounted${q(params)}`,
     ),
 
+  /** `quarter` is the yard (Texas) quarter, e.g. "Q4 2026". */
   unaccountedKpi: () =>
-    api.get<ApiData<{ cells: FleetKpiCell[] }>>(`/fleet/unaccounted/kpi`),
+    api.get<ApiData<{ cells: FleetKpiCell[]; quarter: string }>>(`/fleet/unaccounted/kpi`),
 
   reportMissing: (body: {
-    assetLabel: string;
+    /** Taken from the client asset register when left out. */
+    assetLabel?: string;
     assetCode: string;
-    replacementValue: number;
+    replacementValue?: number | null;
     lastTruck?: string;
     lastHolder?: string;
   }) => api.post<ApiData<UnaccountedAsset>>(`/fleet/unaccounted/report`, body),
@@ -730,7 +753,7 @@ export const fleetApi = {
 
   chargeTechnician: (
     id: string,
-    body: { method: "BONUS" | "PAY"; reason: string; notify: boolean },
+    body: { method: "BONUS" | "PAY"; reason: string; notify: boolean; employeeId: string },
   ) =>
     api.post<ApiData<UnaccountedAsset & { message?: string }>>(
       `/fleet/unaccounted/${id}/charge`,
@@ -837,6 +860,16 @@ export type FleetInspection = {
   editDetails?: string | null;
   editedBy?: string | null;
   editedAt?: string | null;
+  /** The client's own result text on a handoff form (OUT OF SERVICE, FAIR, GOOD ...). */
+  clientResult?: string | null;
+  mileage?: number | null;
+  notes?: Array<{ text: string; by: string; at: string }>;
+  formName?: string | null;
+  submissionNumber?: string | null;
+  workOrderId?: string | null;
+  /** Set when the stored serial looks like a phone number; `serial` is then masked. */
+  serialFlag?: string | null;
+  inspectedAt?: string | null;
 };
 
 export type FleetInspectionDetail = FleetInspection & {
@@ -925,9 +958,16 @@ export type FleetCalibrationDetail = FleetCalibration & {
   certificateUrl: string;
   photoUrl: string;
   readings: FleetCalibrationReading[];
-  edits: Array<{ at: string; reason: string }>;
+  edits: Array<{ at: string; reason: string; by?: string }>;
   sensors: Array<{ gas: string; range: string; alarmLow: string; alarmHigh: string }>;
   previous: { code: string; dateLabel: string | null; resultLabel: string } | null;
+  /** A newer calibration of the same asset (this one is then only its history). */
+  newer?: { code: string; dateLabel: string | null } | null;
+  /** The client's calibration form: name, submission number, customer and work order. */
+  sourceForm?: string;
+  submissionNumber?: string;
+  customer?: string;
+  woNumber?: string;
   history?: Array<{ date: string; result: string; technician: string; customer: string }>;
   bump: { code: string; dateLabel: string | null; resultLabel: string } | null;
   linkedInspection: {
@@ -988,6 +1028,8 @@ export type FleetRepair = {
   inspectionCode: string | null;
   daysOpen?: number | null;
   reportedBy?: string | null;
+  etaAt?: string | null;
+  reportedAt?: string | null;
 };
 
 export type FleetRepairPart = {
@@ -1019,7 +1061,12 @@ export type FleetRepairDetail = FleetRepair & {
   photos: Array<{ id: string; url: string; name: string }>;
   parts: FleetRepairPart[];
   timeline: FleetRepairEvent[];
+  /** The client's "Repairs made" text, kept as written. */
   resolution: string | null;
+  /** The Resolve dialog's outcome pick. */
+  outcome?: string | null;
+  issueType?: string | null;
+  serialFlag?: string | null;
   resolvedBy: string | null;
   actualCost: number | null;
   partsUsed: string | null;
@@ -1043,6 +1090,10 @@ export type FleetRepairCreate = {
   vendorName?: string;
   assignedName?: string;
   etaLabel?: string;
+  /** ETA yard day "YYYY-MM-DD". */
+  etaAt?: string;
+  /** Reported yard day "YYYY-MM-DD". */
+  reportedAt?: string;
   notes?: string;
   inspectionCode?: string;
   photoUrls?: string[];
@@ -1078,7 +1129,12 @@ export type FleetInventoryItem = {
   id: string;
   item: string;
   qty: number;
-  minimum: number;
+  /** null = no minimum (par level) set. */
+  minimum?: number | null;
+  /** "YYYY-MM-DD" the line was last counted. */
+  countedAt?: string;
+  /** The client's free-text count ("1/2 a roll"). */
+  countNote?: string;
   sku?: string;
   unit?: string;
   preferredVendor?: string;
@@ -1092,6 +1148,8 @@ export type FleetAsset = {
   assetLabel: string;
   assetCode: string;
   equipmentType: string;
+  serial?: string;
+  model?: string;
   status: string;
   statusLabel: string;
   statusTone: string;
@@ -1117,6 +1175,8 @@ export type FleetAsset = {
   dueDays?: number | null;
   holder?: string | null;
   checkoutDue?: string | null;
+  checkedOutAt?: string | null;
+  unaccountedId?: string | null;
   checkoutRef?: string | null;
   lastCheckInAt?: string | null;
   dailyRate?: number | null;
@@ -1144,12 +1204,13 @@ export type FleetInventoryLine = {
   sku: string;
   unit: string;
   qty: number;
-  minimum: number;
+  minimum: number | null;
   status: string;
   statusTone: string;
   vendor: string;
   docs: number;
   countedAt: string | null;
+  countNote: string | null;
 };
 
 export type FleetAssetKind = "ASSET" | "RENTAL" | "CONSUMABLE" | "EXTINGUISHER";
@@ -1247,14 +1308,17 @@ export type FleetAssetDetail = {
   maintenance?: Array<{ date: string; description: string; cost: number | null; mileage: number | null; submittedBy: string; submission: string }>;
   rentals?: Array<{ date: string; direction: string; customer: string; workOrder: string; condition: string; submission: string }>;
   linkedWorkOrders?: Array<{ id: string; code: string; date: string; customer: string }>;
+  /** Client register / vehicle fields the other panels don't show. */
+  clientRecord?: Array<{ label: string; value: string }>;
   record: {
     readiness: number | null;
     weighted: number | null;
     readinessNote?: string | null;
     health: Array<{ label: string; value: number }>;
     history: Array<{ id: string; kind: string; code: string; label: string; date: string; result: string; href: string }>;
+    historyTotal?: number;
     movements: Array<{ from: string; to: string; who: string; when: string; why: string }>;
-    incidents: Array<{ id: string; code: string; severity: string; summary: string | null; date: string; href: string }>;
+    incidents: Array<{ id: string; code: string; severity: string; summary: string | null; date: string; href: string; status?: string }>;
     clocks: FleetAssetClock[];
     bumpTestDate: string;
     bumpResult: string;
@@ -1281,7 +1345,7 @@ export type FleetAssetMoveResult = {
 
 export type FleetTruckDetail = {
   card: FleetPlaceCard;
-  children: FleetAsset[];
+  children: Array<FleetAsset & { registerStatus?: string | null; reviewNote?: string | null }>;
   trucks: Array<{ id: string; name: string; unit: string }>;
   prevId: string | null;
   nextId: string | null;
@@ -1295,6 +1359,9 @@ export type FleetTruckDetail = {
   model: string | null;
   vin?: string | null;
   plate?: string | null;
+  recalls?: string | null;
+  inService?: string | null;
+  inspections?: Array<{ id: string; code: string; asset: string; type: string | null; result: string; when: string | null; inspector: string }>;
   breakdown: {
     equipment: number;
     calibration: number;
@@ -1325,6 +1392,10 @@ export type FleetTruckDetail = {
     assetsConfirmed: number | null;
     assetsUnconfirmed: number | null;
     inventoriesThisYear: number | null;
+    assetsIdentified?: number | null;
+    linesOnLastInventory?: number | null;
+    linesWithoutAsset?: number | null;
+    extraEquipment?: string | null;
     missingEquipment: string | null;
     outOfService: number | null;
     openRepair: string | null;
@@ -1392,10 +1463,13 @@ export type UnaccountedAsset = {
   id: string;
   assetLabel: string;
   assetCode: string;
-  replacementValue: number;
+  /** Null when nobody has given one; valueLabel is then "—". */
+  replacementValue: number | null;
   valueLabel: string;
   lastTruck: string | null;
   lastHolder: string | null;
+  /** Who last recorded it (client register "Last Inspected By"). */
+  lastSeenBy: string | null;
   markedOn: string | null;
   locateDays: number;
   daysLeft: number;
@@ -1432,6 +1506,10 @@ export type FleetCustomerOwned = {
   reviewedBy?: string | null;
   frequency?: string;
   formName?: string;
+  /** The owner as typed on the client's form (customerName is the linked CRM customer). */
+  formCustomerName?: string;
+  submissionNumber?: string | null;
+  deviceCount?: number | null;
   notes?: string;
   photoUrl?: string;
   operationalStatus?: string;

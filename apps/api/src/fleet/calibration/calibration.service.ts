@@ -1,22 +1,38 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import {
   FleetCalibrationResult,
   FleetCalibrationStatus,
   Prisma,
 } from '@prisma/client';
 import { paginate, parsePage } from '../../common/utils/pagination.util';
+import {
+  yardDayRangeWhere,
+  yardTodayYmd,
+  yardYmd,
+} from '../../common/utils/yard-time.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   asciiSafe,
   buildDueLabel,
-  cmpField,
-  dateRangeWhere,
-  DAY_MS,
   daysUntil,
   fmtShortDate,
   labelOf,
-  shortName,
 } from '../common/fleet.util';
+import {
+  CAL_STATUSES,
+  calStatusOf,
+  calStatusTone,
+  calStatusWhere,
+  dueDateFor,
+  readingsToShow,
+  storedCalStatus,
+  type CalStatus,
+} from './calibration-status';
 import {
   AdjustFrequencyDto,
   CalibrationListQueryDto,
@@ -35,36 +51,66 @@ type CalibrationExtra = {
   bumpResult?: string;
   certificateUrl?: string;
   photoUrl?: string;
-  readings?: Array<{ gas: string; reading?: string; expected?: string; result?: string }>;
-  edits?: Array<{ at: string; reason: string }>;
+  readings?: Array<{
+    gas: string;
+    reading?: string;
+    expected?: string;
+    result?: string;
+  }>;
+  edits?: Array<{ at: string; reason: string; by?: string }>;
   /** Earlier calibrations of this asset from the handoff, newest first. */
-  history?: Array<{ date: string; result: string; technician: string; customer: string }>;
+  history?: Array<{
+    date: string;
+    result: string;
+    technician: string;
+    customer: string;
+  }>;
+  /** The client's latest calibration form: its name, submission number and customer (handoff). */
+  sourceForm?: string;
+  submissionNumber?: string;
+  customer?: string;
 };
 
-function calibrationStatusTone(status: FleetCalibrationStatus) {
-  if (status === 'OVERDUE' || status === 'OUT_OF_SERVICE') return 'danger';
-  if (status === 'DUE_SOON') return 'warning';
-  return 'success';
+type CalRow = {
+  id: string;
+  code: string;
+  assetCode: string;
+  assetLabel: string | null;
+  model: string;
+  serial: string | null;
+  parentTruck: string | null;
+  lastCalAt: Date | null;
+  nextDueAt: Date | null;
+  result: FleetCalibrationResult;
+  status: FleetCalibrationStatus;
+  frequencyDays: number | null;
+};
+
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Rows the screens list: not archived, and not replaced by a newer calibration of the same asset. */
+const SHOWN = {
+  archivedAt: null,
+  supersededAt: null,
+} satisfies Prisma.FleetCalibrationWhereInput;
+
+function cleanReadings(readings: SaveCalibrationDto['readings']) {
+  return (readings ?? [])
+    .filter((reading) => reading.gas.trim())
+    .map((reading) => ({
+      gas: asciiSafe(reading.gas.trim()),
+      reading: reading.reading ? asciiSafe(reading.reading.trim()) : '',
+      expected: reading.expected ? asciiSafe(reading.expected.trim()) : '',
+      result: reading.result ? asciiSafe(reading.result.trim()) : '',
+    }));
 }
 
 @Injectable()
 export class CalibrationService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private mapRow(row: {
-    id: string;
-    code: string;
-    assetCode: string;
-    assetLabel: string | null;
-    model: string;
-    serial: string | null;
-    parentTruck: string | null;
-    lastCalAt: Date | null;
-    nextDueAt: Date | null;
-    result: FleetCalibrationResult;
-    status: FleetCalibrationStatus;
-    frequencyDays: number | null;
-  }) {
+  private mapRow(row: CalRow, today = yardTodayYmd()) {
+    const status: CalStatus = calStatusOf(row, today);
     return {
       id: row.id,
       code: row.code,
@@ -85,9 +131,12 @@ export class CalibrationService {
           : row.result === 'PASS_WITH_ADJUSTMENT'
             ? 'warning'
             : 'success',
-      status: row.status,
-      statusLabel: labelOf(row.status),
-      statusTone: calibrationStatusTone(row.status),
+      status,
+      statusLabel:
+        status === 'OUT_OF_SERVICE' && row.status !== 'OUT_OF_SERVICE'
+          ? 'FAILED'
+          : labelOf(status),
+      statusTone: calStatusTone(status),
       frequencyDays: row.frequencyDays,
     };
   }
@@ -96,84 +145,115 @@ export class CalibrationService {
     const { page, pageSize } = parsePage(query.page, query.pageSize);
     const dir = query.direction === 'asc' ? 'asc' : 'desc';
     const q = query.q?.trim();
-    const dueRange = dateRangeWhere(query.from, query.to);
-    const where: Prisma.FleetCalibrationWhereInput = {
-      archivedAt: null,
-      ...(query.status ? { status: query.status } : {}),
-      ...(query.asset?.trim()
-        ? {
-            OR: [
-              {
-                assetLabel: {
-                  contains: query.asset.trim(),
-                  mode: 'insensitive',
-                },
-              },
-              {
-                assetCode: { contains: query.asset.trim(), mode: 'insensitive' },
-              },
-              { model: { contains: query.asset.trim(), mode: 'insensitive' } },
-            ],
-          }
-        : {}),
-      ...(query.parentTruck?.trim()
-        ? {
-            parentTruck: {
-              contains: query.parentTruck.trim(),
-              mode: 'insensitive',
-            },
-          }
-        : {}),
-      ...(dueRange ? { nextDueAt: dueRange } : {}),
-      ...(q
-        ? {
-            OR: [
-              { code: { contains: q, mode: 'insensitive' } },
-              { assetCode: { contains: q, mode: 'insensitive' } },
-              { assetLabel: { contains: q, mode: 'insensitive' } },
-              { model: { contains: q, mode: 'insensitive' } },
-              { serial: { contains: q, mode: 'insensitive' } },
-              { parentTruck: { contains: q, mode: 'insensitive' } },
-            ],
-          }
-        : {}),
-    };
+    const asset = query.asset?.trim();
+    const from = query.from?.trim();
+    const to = query.to?.trim();
+    if ((from && !YMD.test(from)) || (to && !YMD.test(to)))
+      throw new BadRequestException('Dates must be YYYY-MM-DD');
+    // Each filter is its own AND part, so search narrows the other filters instead of replacing them.
+    const and: Prisma.FleetCalibrationWhereInput[] = [SHOWN];
+    if (query.status) and.push(calStatusWhere(query.status));
+    if (asset) {
+      and.push({
+        OR: [
+          { assetLabel: { contains: asset, mode: 'insensitive' } },
+          { assetCode: { contains: asset, mode: 'insensitive' } },
+          { model: { contains: asset, mode: 'insensitive' } },
+        ],
+      });
+    }
+    if (query.parentTruck?.trim()) {
+      and.push({
+        parentTruck: {
+          contains: query.parentTruck.trim(),
+          mode: 'insensitive',
+        },
+      });
+    }
+    if (from || to)
+      and.push(
+        yardDayRangeWhere(
+          'nextDueAt',
+          from || '1900-01-01',
+          to || '2999-12-31',
+        ),
+      );
+    if (q) {
+      and.push({
+        OR: [
+          { code: { contains: q, mode: 'insensitive' } },
+          { assetCode: { contains: q, mode: 'insensitive' } },
+          { assetLabel: { contains: q, mode: 'insensitive' } },
+          { model: { contains: q, mode: 'insensitive' } },
+          { serial: { contains: q, mode: 'insensitive' } },
+          { parentTruck: { contains: q, mode: 'insensitive' } },
+        ],
+      });
+    }
+    const where: Prisma.FleetCalibrationWhereInput = { AND: and };
 
     const sort = (query.sort ?? 'nextDueAt').toLowerCase();
-    const orderBy: Prisma.FleetCalibrationOrderByWithRelationInput =
-      sort === 'asset' ? { assetLabel: dir }
-      : sort === 'model' ? { model: dir }
-      : sort === 'status' ? { status: dir }
-      : sort === 'lastCal' ? { lastCalAt: dir }
-      : { nextDueAt: dir };
+    const primary: Prisma.FleetCalibrationOrderByWithRelationInput =
+      sort === 'asset'
+        ? { assetLabel: { sort: dir, nulls: 'last' } }
+        : sort === 'model'
+          ? { model: dir }
+          : sort === 'status'
+            ? { status: dir }
+            : sort === 'lastcal'
+              ? { lastCalAt: { sort: dir, nulls: 'last' } }
+              : { nextDueAt: { sort: dir, nulls: 'last' } };
+    // id tie-break: rows that share a due date never repeat or go missing across pages (same order as detail Prev/Next).
+    const orderBy = [primary, { id: 'asc' as const }];
     const skip = (page - 1) * pageSize;
     const [total, rows] = await this.prisma.$transaction([
       this.prisma.fleetCalibration.count({ where }),
-      this.prisma.fleetCalibration.findMany({ where, orderBy, skip, take: pageSize }),
+      this.prisma.fleetCalibration.findMany({
+        where,
+        orderBy,
+        skip,
+        take: pageSize,
+      }),
     ]);
-    return { data: paginate(rows.map((r) => this.mapRow(r)), total, page, pageSize) };
+    const today = yardTodayYmd();
+    return {
+      data: paginate(
+        rows.map((r) => this.mapRow(r, today)),
+        total,
+        page,
+        pageSize,
+      ),
+    };
   }
 
   async kpi() {
-    const [groups, nextDue] = await Promise.all([
-      this.prisma.fleetCalibration.groupBy({
-        by: ['status'],
-        where: { archivedAt: null },
-        _count: { _all: true },
-      }),
-      this.prisma.fleetCalibration.findFirst({
-        where: { archivedAt: null, status: { in: ['DUE_SOON', 'CURRENT'] }, nextDueAt: { not: null } },
-        orderBy: { nextDueAt: 'asc' },
-        select: { assetCode: true, nextDueAt: true },
-      }),
-    ]);
-    const countOf = (status: FleetCalibrationStatus) =>
-      groups.find((row) => row.status === status)?._count._all ?? 0;
+    const today = yardTodayYmd();
+    const counts = await this.prisma.$transaction(
+      CAL_STATUSES.map((status) =>
+        this.prisma.fleetCalibration.count({
+          where: { AND: [SHOWN, calStatusWhere(status, today)] },
+        }),
+      ),
+    );
+    const countOf = (status: CalStatus) =>
+      counts[CAL_STATUSES.indexOf(status)] ?? 0;
+    const nextDue = await this.prisma.fleetCalibration.findFirst({
+      where: {
+        AND: [
+          SHOWN,
+          { status: { not: 'OUT_OF_SERVICE' }, result: { not: 'FAILED' } },
+          yardDayRangeWhere('nextDueAt', today, '2999-12-31'),
+        ],
+      },
+      orderBy: [{ nextDueAt: 'asc' }, { id: 'asc' }],
+      select: { assetCode: true, nextDueAt: true },
+    });
     const overdue = countOf('OVERDUE');
     const dueSoon = countOf('DUE_SOON');
     const outOfService = countOf('OUT_OF_SERVICE');
     const current = countOf('CURRENT');
-    const rowCount = groups.reduce((sum, row) => sum + row._count._all, 0);
+    const noInterval = countOf('NO_INTERVAL');
+    const rowCount = counts.reduce((sum, n) => sum + n, 0);
     const nextDueHint = nextDue
       ? asciiSafe(`${nextDue.assetCode} - ${fmtShortDate(nextDue.nextDueAt)}`)
       : null;
@@ -184,7 +264,7 @@ export class CalibrationService {
           {
             title: 'Calibrated',
             value: String(current),
-            meta: 'WITHIN SCHEDULE',
+            meta: 'DUE IN MORE THAN 30 DAYS',
             filterKey: 'CURRENT',
           },
           {
@@ -200,7 +280,13 @@ export class CalibrationService {
             filterKey: 'OVERDUE',
           },
           {
-            title: 'Out of Service',
+            title: 'No Interval',
+            value: String(noInterval),
+            meta: noInterval === 0 ? 'EVERY ASSET HAS ONE' : 'NO DUE DATE SET',
+            filterKey: 'NO_INTERVAL',
+          },
+          {
+            title: 'Failed / Out of Service',
             value: String(outOfService),
             meta: outOfService === 0 ? 'NO ASSETS FLAGGED' : 'CANNOT DEPLOY',
             filterKey: 'OUT_OF_SERVICE',
@@ -208,24 +294,31 @@ export class CalibrationService {
         ],
         emptyHints: {
           OVERDUE: {
-            title: 'ALL CALIBRATIONS ARE CURRENT.',
-            subtitle: `${current} OF ${rowCount} MONITORS ARE WITHIN SCHEDULE.${
+            title: 'NO CALIBRATIONS ARE OVERDUE.',
+            subtitle: `${current + dueSoon} OF ${rowCount} MONITORS ARE WITHIN SCHEDULE.${
               nextDueHint ? ` NEXT DUE: ${nextDueHint}.` : ''
             }`,
             actionLabel: 'VIEW ALL CALIBRATIONS',
           },
           DUE_SOON: {
-            title: 'NO CALIBRATIONS DUE SOON',
-            subtitle: 'EVERYTHING IS WITHIN THE CURRENT WINDOW.',
+            title: 'NO CALIBRATIONS DUE IN THE NEXT 30 DAYS',
+            subtitle: overdue
+              ? `${overdue} ARE ALREADY OVERDUE.`
+              : 'NONE ARE OVERDUE.',
             actionLabel: 'VIEW ALL CALIBRATIONS',
           },
           OUT_OF_SERVICE: {
-            title: 'NO ASSETS OUT OF SERVICE',
-            subtitle: 'ALL UNITS ARE AVAILABLE FOR DEPLOYMENT.',
+            title: 'NO FAILED OR OUT-OF-SERVICE ASSETS',
+            subtitle: 'NO CALIBRATION HAS FAILED OR BEEN TAKEN OUT OF SERVICE.',
+            actionLabel: 'VIEW ALL CALIBRATIONS',
+          },
+          NO_INTERVAL: {
+            title: 'EVERY ASSET HAS A CALIBRATION INTERVAL',
+            subtitle: 'ASSETS WITH NO DUE DATE WILL APPEAR HERE.',
             actionLabel: 'VIEW ALL CALIBRATIONS',
           },
           CURRENT: {
-            title: 'NO CURRENT CALIBRATIONS',
+            title: 'NO CALIBRATIONS DUE IN MORE THAN 30 DAYS',
             subtitle: 'CALIBRATED ASSETS WILL APPEAR HERE.',
             actionLabel: 'VIEW ALL CALIBRATIONS',
           },
@@ -234,7 +327,7 @@ export class CalibrationService {
     };
   }
 
-  async markOutOfService(id: string) {
+  private async findByCode(id: string) {
     const existing = await this.prisma.fleetCalibration.findFirst({
       where: {
         archivedAt: null,
@@ -242,51 +335,61 @@ export class CalibrationService {
       },
     });
     if (!existing) throw new NotFoundException('Calibration not found');
+    return existing;
+  }
+
+  async markOutOfService(id: string, by?: string) {
+    const existing = await this.findByCode(id);
+    if (existing.status === 'OUT_OF_SERVICE')
+      return { data: this.mapRow(existing) };
     const row = await this.prisma.fleetCalibration.update({
       where: { id: existing.id },
       data: { status: 'OUT_OF_SERVICE', result: 'FAILED' },
     });
+    await this.logEdit(
+      existing.id,
+      `MARKED OUT OF SERVICE (RESULT WAS ${labelOf(existing.result)})`,
+      by,
+    );
     return { data: this.mapRow(row) };
   }
 
-  async adjustFrequency(id: string, dto: AdjustFrequencyDto) {
-    const existing = await this.prisma.fleetCalibration.findFirst({
-      where: {
-        archivedAt: null,
-        OR: [{ id }, { code: { equals: id, mode: 'insensitive' } }],
-      },
-    });
-    if (!existing) throw new NotFoundException('Calibration not found');
+  async adjustFrequency(id: string, dto: AdjustFrequencyDto, by?: string) {
+    const existing = await this.findByCode(id);
     const nextDueAt = existing.lastCalAt
-      ? new Date(existing.lastCalAt.getTime() + dto.frequencyDays * DAY_MS)
+      ? dueDateFor(existing.lastCalAt, dto.frequencyDays)
       : existing.nextDueAt;
-    const now = new Date();
-    let status: FleetCalibrationStatus = 'CURRENT';
-    if (nextDueAt) {
-      const days = daysUntil(nextDueAt, now)!;
-      if (days < 0) status = 'OVERDUE';
-      else if (days <= 30) status = 'DUE_SOON';
-    }
     const row = await this.prisma.fleetCalibration.update({
       where: { id: existing.id },
       data: {
         frequencyDays: dto.frequencyDays,
         nextDueAt,
-        status,
+        status: storedCalStatus(existing.status, nextDueAt),
       },
     });
+    const was = existing.frequencyDays
+      ? `${existing.frequencyDays} DAYS`
+      : 'NOT SET';
+    await this.logEdit(
+      existing.id,
+      `INTERVAL ${was} -> ${dto.frequencyDays} DAYS`,
+      by,
+    );
     return { data: this.mapRow(row) };
   }
 
   private async findRow(id: string) {
-    // Asset pages link by asset code (DHS-...), the calibration list by CAL- code.
+    // Asset pages link by asset code (DHS-...), the calibration list by CAL- code; an asset code opens its latest row.
     const row = await this.prisma.fleetCalibration.findFirst({
       where: {
         archivedAt: null,
         OR: [
           { id },
           { code: { equals: id, mode: 'insensitive' } },
-          { assetCode: { equals: id, mode: 'insensitive' } },
+          {
+            assetCode: { equals: id, mode: 'insensitive' },
+            supersededAt: null,
+          },
         ],
       },
       orderBy: { updatedAt: 'desc' },
@@ -296,22 +399,30 @@ export class CalibrationService {
   }
 
   /**
-   * The cal gas used on the calibration day, from the client's inspection forms (supplement v7.11), matched by device
-   * serial or asset number. The gas columns are the bottle's concentrations (0 = not in the bottle), so they are
-   * shown as expected values; the device's own readings were not recorded. The expiry is most likely the lot's.
+   * The cal gas used on the calibration day, from the client's inspection forms (supplement v7.11), matched by asset
+   * number, or by the device serial the form gives (most forms put the asset number there). The gas columns are the
+   * bottle's concentrations (0 = not in the bottle), so they are shown as expected values; the device's own readings
+   * were not recorded, and the form's one pass/fail is the calibration result, not each gas's.
    */
-  private async clientGasRecord(row: { assetCode: string; serial: string | null; lastCalAt: Date | null }) {
+  private async clientGasRecord(row: {
+    assetCode: string;
+    serial: string | null;
+    lastCalAt: Date | null;
+  }) {
     if (!row.lastCalAt) return null;
-    const [gas] = await this.prisma.$queryRaw<Array<{ p: Record<string, string> }>>`
+    const serial = row.serial?.trim() ?? '';
+    const [gas] = await this.prisma.$queryRaw<
+      Array<{ p: Record<string, string> }>
+    >`
       SELECT payload p FROM "HandoffRecord"
       WHERE dataset = 'supp_calibration_gas_readings'
         AND (payload->>'asset_number' = ${row.assetCode}
-             OR (${row.serial ?? ''} <> '' AND upper(trim(payload->>'device_serial')) = upper(trim(${row.serial ?? ''}))))
-        AND payload->>'submission_date' = ${row.lastCalAt.toISOString().slice(0, 10)}
+             OR upper(trim(payload->>'device_serial')) = upper(${row.assetCode})
+             OR (${serial} <> '' AND upper(trim(payload->>'device_serial')) = upper(${serial})))
+        AND payload->>'submission_date' = ${yardYmd(row.lastCalAt)}
       ORDER BY (payload->>'pass_fail' <> '') DESC
       LIMIT 1`;
     if (!gas) return null;
-    const result = (gas.p.pass_fail ?? '').toUpperCase();
     const readings = (
       [
         ['H2S', gas.p.h2s, 'PPM'],
@@ -321,44 +432,53 @@ export class CalibrationService {
       ] as const
     )
       .filter(([, value]) => Number(value) > 0)
-      .map(([name, value, unit]) => ({ gas: name, expected: `${value} ${unit}`, result }));
-    return { lot: gas.p.cal_gas_lot_number ?? '', lotExpiry: gas.p.cal_gas_expiry_date ?? '', readings };
+      .map(([name, value, unit]) => ({
+        gas: name,
+        expected: `${value} ${unit}`,
+      }));
+    return {
+      lot: gas.p.cal_gas_lot_number ?? '',
+      lotExpiry: gas.p.cal_gas_expiry_date ?? '',
+      woNumber: gas.p.wo_number ?? '',
+      readings,
+    };
   }
 
-  private async extraMap() {
-    const map = new Map<string, CalibrationExtra>();
-    try {
-      await this.prisma.$executeRawUnsafe(
-        `CREATE TABLE IF NOT EXISTS "FleetCalibrationExtra" (
-          "calibrationId" TEXT PRIMARY KEY,
-          extra JSONB NOT NULL,
-          "updatedAt" TIMESTAMP NOT NULL DEFAULT NOW()
-        )`,
-      );
-      const rows = await this.prisma.$queryRawUnsafe<
-        Array<{ calibrationId: string; extra: CalibrationExtra }>
-      >(`SELECT "calibrationId", extra FROM "FleetCalibrationExtra"`);
-      for (const row of rows) map.set(row.calibrationId, row.extra ?? {});
-    } catch {
-      return map;
-    }
-    return map;
+  private async extraFor(id: string): Promise<CalibrationExtra> {
+    const rows = await this.prisma.$queryRaw<
+      Array<{ extra: CalibrationExtra }>
+    >`
+      SELECT extra FROM "FleetCalibrationExtra" WHERE "calibrationId" = ${id}`;
+    return rows[0]?.extra ?? {};
   }
 
   private async writeExtra(id: string, extra: CalibrationExtra) {
-    await this.extraMap();
-    await this.prisma.$executeRawUnsafe(
-      `INSERT INTO "FleetCalibrationExtra" ("calibrationId", extra, "updatedAt")
-       VALUES ($1, $2::jsonb, NOW())
-       ON CONFLICT ("calibrationId") DO UPDATE SET extra = EXCLUDED.extra, "updatedAt" = NOW()`,
-      id,
-      JSON.stringify(extra),
-    );
+    await this.prisma.$executeRaw`
+      INSERT INTO "FleetCalibrationExtra" ("calibrationId", extra, "updatedAt")
+      VALUES (${id}, ${JSON.stringify(extra)}::jsonb, NOW())
+      ON CONFLICT ("calibrationId") DO UPDATE SET extra = EXCLUDED.extra, "updatedAt" = NOW()`;
+  }
+
+  private async logEdit(id: string, reason: string, by?: string) {
+    const extra = await this.extraFor(id);
+    await this.writeExtra(id, {
+      ...extra,
+      edits: [
+        {
+          at: new Date().toISOString(),
+          reason: asciiSafe(reason),
+          ...(by ? { by } : {}),
+        },
+        ...(extra.edits ?? []),
+      ],
+    });
   }
 
   private async sensorsFor(assetCode: string) {
     try {
-      const rows = await this.prisma.$queryRawUnsafe<Array<{ profile: { sensors?: unknown } }>>(
+      const rows = await this.prisma.$queryRawUnsafe<
+        Array<{ profile: { sensors?: unknown } }>
+      >(
         `SELECT profile FROM "FleetAssetProfile" WHERE "assetCode" = $1 LIMIT 1`,
         assetCode,
       );
@@ -390,65 +510,76 @@ export class CalibrationService {
     return `${days} DAYS`;
   }
 
-  private async present(row: {
-    id: string;
-    code: string;
-    assetCode: string;
-    assetLabel: string | null;
-    model: string;
-    serial: string | null;
-    parentTruck: string | null;
-    lastCalAt: Date | null;
-    nextDueAt: Date | null;
-    result: FleetCalibrationResult;
-    status: FleetCalibrationStatus;
-    frequencyDays: number | null;
-  }) {
-    const [navTotal, navPrev, navNext, sameAsset, inspections, sensors, extras] = await Promise.all([
-      this.prisma.fleetCalibration.count({ where: { archivedAt: null } }),
-      row.nextDueAt
-        ? this.prisma.fleetCalibration.findFirst({
-            where: { archivedAt: null, nextDueAt: { lt: row.nextDueAt } },
-            orderBy: { nextDueAt: 'desc' },
-            select: { code: true },
-          })
-        : Promise.resolve(null),
-      row.nextDueAt
-        ? this.prisma.fleetCalibration.findFirst({
-            where: { archivedAt: null, nextDueAt: { gt: row.nextDueAt } },
-            orderBy: { nextDueAt: 'asc' },
-            select: { code: true },
-          })
-        : Promise.resolve(null),
-      this.prisma.fleetCalibration.findMany({
-        where: { archivedAt: null, assetCode: row.assetCode, id: { not: row.id } },
-        orderBy: { lastCalAt: 'desc' },
-      }),
-      this.prisma.fleetInspection.findMany({
-        where: { archivedAt: null, assetCode: row.assetCode },
-        orderBy: { inspectedAt: 'desc' },
-        take: 8,
-      }),
-      this.sensorsFor(row.assetCode),
-      this.extraMap(),
-    ]);
-    const extra = extras.get(row.id) ?? {};
-    const gas = extra.lot || extra.readings?.length ? null : await this.clientGasRecord(row);
-    const index = navPrev ? 1 : 0;
-    const previous = sameAsset.find(
-      (item) => item.lastCalAt && row.lastCalAt && item.lastCalAt < row.lastCalAt,
-    ) ?? sameAsset[0] ?? null;
-    const bump = inspections.find((item) => (item.type ?? '').toUpperCase().includes('BUMP'));
+  /** Position in the list's default order (next due soonest, no due date last, then id), with its neighbours. */
+  private async navFor(id: string) {
+    const [nav] = await this.prisma.$queryRaw<
+      Array<{
+        pos: number;
+        total: number;
+        prev: string | null;
+        next: string | null;
+      }>
+    >`
+      SELECT pos::int AS pos, total::int AS total, prev, next FROM (
+        SELECT id, row_number() OVER w AS pos, count(*) OVER () AS total,
+          lag(code) OVER w AS prev, lead(code) OVER w AS next
+        FROM "FleetCalibration" WHERE "archivedAt" IS NULL AND "supersededAt" IS NULL
+        WINDOW w AS (ORDER BY "nextDueAt" ASC NULLS LAST, id ASC)) t
+      WHERE id = ${id}`;
+    return nav ?? null;
+  }
+
+  private async present(row: CalRow) {
+    const [nav, sameAsset, inspections, sensors, extra, gas] =
+      await Promise.all([
+        this.navFor(row.id),
+        this.prisma.fleetCalibration.findMany({
+          where: {
+            archivedAt: null,
+            assetCode: row.assetCode,
+            id: { not: row.id },
+          },
+          orderBy: [
+            { lastCalAt: { sort: 'desc', nulls: 'last' } },
+            { id: 'asc' },
+          ],
+          select: { code: true, lastCalAt: true, result: true },
+        }),
+        this.prisma.fleetInspection.findMany({
+          where: { archivedAt: null, assetCode: row.assetCode },
+          orderBy: { inspectedAt: 'desc' },
+          take: 8,
+        }),
+        this.sensorsFor(row.assetCode),
+        this.extraFor(row.id),
+        // The client's gas form always loads: an edit (technician, lot, date) is never a reason to hide its readings.
+        this.clientGasRecord(row),
+      ]);
+    const previous =
+      sameAsset.find(
+        (item) =>
+          item.lastCalAt && row.lastCalAt && item.lastCalAt < row.lastCalAt,
+      ) ?? null;
+    const newer =
+      sameAsset.find(
+        (item) =>
+          item.lastCalAt && row.lastCalAt && item.lastCalAt > row.lastCalAt,
+      ) ?? null;
+    const bump = inspections.find((item) =>
+      (item.type ?? '').toUpperCase().includes('BUMP'),
+    );
     const linked = inspections.find((item) => item.result === 'FAILED');
-    const daysLeft = row.nextDueAt ? daysUntil(row.nextDueAt, new Date()) : null;
+    const daysLeft = row.nextDueAt
+      ? daysUntil(row.nextDueAt, new Date())
+      : null;
     return {
       ...this.mapRow(row),
       daysLeft,
       frequencyLabel: this.frequencyLabel(row.frequencyDays),
       method: extra.method ?? '',
       technician: extra.technician ?? '',
-      lot: extra.lot ?? gas?.lot ?? '',
-      lotExpiry: extra.lotExpiry ?? gas?.lotExpiry ?? '',
+      lot: extra.lot || gas?.lot || '',
+      lotExpiry: extra.lotExpiry || gas?.lotExpiry || '',
       calType: extra.calType ?? '',
       notes: extra.notes ?? '',
       bumpGas: extra.bumpGas ?? '',
@@ -456,15 +587,30 @@ export class CalibrationService {
       bumpResult: extra.bumpResult ?? '',
       certificateUrl: extra.certificateUrl ?? '',
       photoUrl: extra.photoUrl ?? '',
-      readings: extra.readings ?? gas?.readings ?? [],
+      readings: readingsToShow(extra.readings, gas?.readings),
       edits: extra.edits ?? [],
       history: extra.history ?? [],
+      sourceForm: extra.sourceForm ?? '',
+      submissionNumber: extra.submissionNumber ?? '',
+      customer: extra.customer ?? '',
+      woNumber: gas?.woNumber ?? '',
       sensors,
       previous: previous
-        ? { code: previous.code, dateLabel: fmtShortDate(previous.lastCalAt), resultLabel: labelOf(previous.result) }
+        ? {
+            code: previous.code,
+            dateLabel: fmtShortDate(previous.lastCalAt),
+            resultLabel: labelOf(previous.result),
+          }
+        : null,
+      newer: newer
+        ? { code: newer.code, dateLabel: fmtShortDate(newer.lastCalAt) }
         : null,
       bump: bump
-        ? { code: bump.code, dateLabel: fmtShortDate(bump.inspectedAt), resultLabel: labelOf(bump.result) }
+        ? {
+            code: bump.code,
+            dateLabel: fmtShortDate(bump.inspectedAt),
+            resultLabel: labelOf(bump.result),
+          }
         : null,
       linkedInspection: linked
         ? {
@@ -472,48 +618,102 @@ export class CalibrationService {
             dateLabel: fmtShortDate(linked.inspectedAt),
             resultLabel: labelOf(linked.result),
             afterCalibration: Boolean(
-              linked.inspectedAt && row.lastCalAt && linked.inspectedAt >= row.lastCalAt,
+              linked.inspectedAt &&
+              row.lastCalAt &&
+              linked.inspectedAt >= row.lastCalAt,
             ),
           }
         : null,
       nav: {
-        index: index + 1,
-        total: navTotal,
-        prevCode: navPrev?.code ?? null,
-        nextCode: navNext?.code ?? null,
+        index: nav?.pos ?? 0,
+        total: nav?.total ?? 0,
+        prevCode: nav?.prev ?? null,
+        nextCode: nav?.next ?? null,
       },
     };
   }
 
-  async create(dto: SaveCalibrationDto) {
+  /** Next CAL-0001 style code; the handoff's CAL-H-<hash> codes are not numbers. */
+  private async nextCode() {
+    const [row] = await this.prisma.$queryRaw<Array<{ n: number | null }>>`
+      SELECT max(substring(code from 5)::int) AS n FROM "FleetCalibration" WHERE code ~ '^CAL-[0-9]+$'`;
+    return `CAL-${String(Number(row?.n ?? 0) + 1).padStart(4, '0')}`;
+  }
+
+  /** Only an asset's latest calibration is listed; the earlier ones stay as its previous records (nothing archived). */
+  private async supersedeOlder(assetCode: string) {
+    const latest = await this.prisma.fleetCalibration.findFirst({
+      where: { assetCode, archivedAt: null },
+      orderBy: [
+        { lastCalAt: { sort: 'desc', nulls: 'last' } },
+        { createdAt: 'desc' },
+        { id: 'desc' },
+      ],
+      select: { id: true },
+    });
+    if (!latest) return;
+    await this.prisma.$transaction([
+      this.prisma.fleetCalibration.updateMany({
+        where: {
+          assetCode,
+          archivedAt: null,
+          supersededAt: null,
+          id: { not: latest.id },
+        },
+        data: { supersededAt: new Date() },
+      }),
+      this.prisma.fleetCalibration.updateMany({
+        where: { id: latest.id },
+        data: { supersededAt: null },
+      }),
+    ]);
+  }
+
+  async create(dto: SaveCalibrationDto, by?: string) {
     const assetCode = asciiSafe(dto.assetCode.trim());
     if (!assetCode) throw new BadRequestException('Asset is required');
     const known = await this.prisma.fleetCalibration.findFirst({
       where: { assetCode, archivedAt: null },
-      orderBy: { lastCalAt: 'desc' },
+      orderBy: [{ lastCalAt: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }],
     });
     const lastCalAt = dto.lastCalAt ? new Date(dto.lastCalAt) : new Date();
+    if (Number.isNaN(lastCalAt.getTime()))
+      throw new BadRequestException('Invalid calibration date');
+    // A double click or a resent request must not record the same calibration twice.
+    const twin = await this.prisma.fleetCalibration.findFirst({
+      where: { assetCode, lastCalAt, archivedAt: null },
+      select: { code: true },
+    });
+    if (twin)
+      throw new ConflictException(
+        `This calibration is already recorded (${twin.code})`,
+      );
     const frequencyDays = dto.frequencyDays ?? known?.frequencyDays ?? null;
     const nextDueAt = frequencyDays
-      ? new Date(lastCalAt.getTime() + frequencyDays * DAY_MS)
+      ? dueDateFor(lastCalAt, frequencyDays)
       : null;
-    const days = nextDueAt ? (daysUntil(nextDueAt, new Date()) ?? 0) : null;
-    const rows = await this.prisma.fleetCalibration.findMany({ select: { code: true } });
-    const max = rows.reduce((n, item) => Math.max(n, Number(item.code.replace(/\D/g, '')) || 0), 0);
     const created = await this.prisma.fleetCalibration.create({
       data: {
-        code: `CAL-${String(max + 1).padStart(4, '0')}`,
+        code: await this.nextCode(),
         assetCode,
-        assetLabel: asciiSafe((dto.assetLabel || known?.assetLabel || assetCode).trim()),
-        model: dto.model ? asciiSafe(dto.model.trim()) : known?.model ?? asciiSafe((dto.assetLabel || assetCode).trim()),
-        serial: dto.serial ? asciiSafe(dto.serial.trim()) : known?.serial ?? null,
-        parentTruck: dto.parentTruck ? asciiSafe(dto.parentTruck.trim()) : known?.parentTruck ?? null,
+        assetLabel: asciiSafe(
+          (dto.assetLabel || known?.assetLabel || assetCode).trim(),
+        ),
+        model: dto.model
+          ? asciiSafe(dto.model.trim())
+          : (known?.model ?? asciiSafe((dto.assetLabel || assetCode).trim())),
+        serial: dto.serial
+          ? asciiSafe(dto.serial.trim())
+          : (known?.serial ?? null),
+        parentTruck: dto.parentTruck
+          ? asciiSafe(dto.parentTruck.trim())
+          : (known?.parentTruck ?? null),
         lastCalAt,
         nextDueAt,
         frequencyDays,
-        result: dto.result ?? 'PASS',
-        status:
-          days == null ? 'CURRENT' : days < 0 ? 'OVERDUE' : days <= 30 ? 'DUE_SOON' : 'CURRENT',
+        // No result given = not done; never an assumed pass.
+        result: dto.result ?? 'NOT_DONE',
+        status: storedCalStatus(undefined, nextDueAt),
       },
     });
     await this.writeExtra(created.id, {
@@ -528,70 +728,96 @@ export class CalibrationService {
       bumpResult: dto.bumpResult ? asciiSafe(dto.bumpResult.trim()) : '',
       certificateUrl: dto.certificateUrl || '',
       photoUrl: dto.photoUrl || '',
-      readings: (dto.readings ?? []).filter((reading) => reading.gas.trim()).map((reading) => ({
-        gas: asciiSafe(reading.gas.trim()),
-        reading: reading.reading ? asciiSafe(reading.reading.trim()) : '',
-        expected: reading.expected ? asciiSafe(reading.expected.trim()) : '',
-        result: reading.result ? asciiSafe(reading.result.trim()) : '',
-      })),
+      readings: cleanReadings(dto.readings),
       edits: dto.overrideReason?.trim()
-        ? [{ at: new Date().toISOString(), reason: asciiSafe(`RESULT OVERRIDE · ${dto.overrideReason.trim()}`) }]
+        ? [
+            {
+              at: new Date().toISOString(),
+              reason: asciiSafe(
+                `RESULT OVERRIDE - ${dto.overrideReason.trim()}`,
+              ),
+              ...(by ? { by } : {}),
+            },
+          ]
         : [],
     });
+    await this.supersedeOlder(assetCode);
     return { data: await this.present(created) };
   }
 
-  async update(id: string, dto: SaveCalibrationDto) {
+  async update(id: string, dto: SaveCalibrationDto, by?: string) {
     const reason = dto.reason?.trim();
-    if (!reason) throw new BadRequestException('A reason is required to edit a calibration record');
+    if (!reason)
+      throw new BadRequestException(
+        'A reason is required to edit a calibration record',
+      );
     const existing = await this.findRow(id);
-    const extras = await this.extraMap();
-    const extra = extras.get(existing.id) ?? {};
+    const extra = await this.extraFor(existing.id);
+    // Keep the client's gas form with the record before anything (the date) changes, so no edit can lose it.
+    const client =
+      extra.readings?.length && extra.lotExpiry
+        ? null
+        : await this.clientGasRecord(existing);
     const frequencyDays = dto.frequencyDays ?? existing.frequencyDays;
-    const lastCalAt = dto.lastCalAt ? new Date(dto.lastCalAt) : existing.lastCalAt;
+    const lastCalAt = dto.lastCalAt
+      ? new Date(dto.lastCalAt)
+      : existing.lastCalAt;
+    if (lastCalAt && Number.isNaN(lastCalAt.getTime()))
+      throw new BadRequestException('Invalid calibration date');
     const nextDueAt =
       lastCalAt && frequencyDays
-        ? new Date(lastCalAt.getTime() + frequencyDays * DAY_MS)
+        ? dueDateFor(lastCalAt, frequencyDays)
         : existing.nextDueAt;
-    const days = nextDueAt ? daysUntil(nextDueAt, new Date()) : null;
     const row = await this.prisma.fleetCalibration.update({
       where: { id: existing.id },
       data: {
-        assetLabel: dto.assetLabel ? asciiSafe(dto.assetLabel.trim()) : existing.assetLabel,
+        assetLabel: dto.assetLabel
+          ? asciiSafe(dto.assetLabel.trim())
+          : existing.assetLabel,
         serial: dto.serial ? asciiSafe(dto.serial.trim()) : existing.serial,
-        parentTruck: dto.parentTruck ? asciiSafe(dto.parentTruck.trim()) : existing.parentTruck,
+        parentTruck: dto.parentTruck
+          ? asciiSafe(dto.parentTruck.trim())
+          : existing.parentTruck,
         result: dto.result ?? existing.result,
         frequencyDays,
         lastCalAt,
         nextDueAt,
-        status:
-          existing.status === 'OUT_OF_SERVICE'
-            ? 'OUT_OF_SERVICE'
-            : days == null
-              ? existing.status
-              : days < 0
-                ? 'OVERDUE'
-                : days <= 30
-                  ? 'DUE_SOON'
-                  : 'CURRENT',
+        status: storedCalStatus(existing.status, nextDueAt),
       },
     });
+    const typed = cleanReadings(dto.readings);
     await this.writeExtra(existing.id, {
       ...extra,
       method: dto.method != null ? asciiSafe(dto.method.trim()) : extra.method,
-      technician: dto.technician != null ? asciiSafe(dto.technician.trim()) : extra.technician,
-      lot: dto.lot != null ? asciiSafe(dto.lot.trim()) : extra.lot,
-      calType: dto.calType != null ? asciiSafe(dto.calType.trim()) : extra.calType,
-      readings: dto.readings
-        ? dto.readings.map((reading) => ({
-            gas: asciiSafe(reading.gas.trim()),
-            reading: reading.reading ? asciiSafe(reading.reading.trim()) : '',
-            expected: reading.expected ? asciiSafe(reading.expected.trim()) : '',
-            result: reading.result ? asciiSafe(reading.result.trim()) : '',
-          }))
-        : extra.readings,
-      edits: [{ at: new Date().toISOString(), reason: asciiSafe(reason) }, ...(extra.edits ?? [])],
+      technician:
+        dto.technician != null
+          ? asciiSafe(dto.technician.trim())
+          : extra.technician,
+      lot: dto.lot?.trim()
+        ? asciiSafe(dto.lot.trim())
+        : extra.lot || client?.lot || '',
+      lotExpiry: extra.lotExpiry || client?.lotExpiry || '',
+      calType:
+        dto.calType != null ? asciiSafe(dto.calType.trim()) : extra.calType,
+      readings: typed.length
+        ? typed
+        : readingsToShow(extra.readings, client?.readings),
+      edits: [
+        {
+          at: new Date().toISOString(),
+          reason: asciiSafe(reason),
+          ...(by ? { by } : {}),
+        },
+        ...(extra.edits ?? []),
+      ],
     });
+    if (dto.lastCalAt) await this.supersedeOlder(existing.assetCode);
+    return { data: await this.present(row) };
+  }
+
+  async addNote(id: string, text: string, by?: string) {
+    const row = await this.findRow(id);
+    await this.logEdit(row.id, `NOTE - ${text.trim()}`, by);
     return { data: await this.present(row) };
   }
 

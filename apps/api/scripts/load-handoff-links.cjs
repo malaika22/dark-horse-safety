@@ -25,6 +25,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { PrismaClient } = require('@prisma/client');
 const { clientResult } = require('./v8-steps/training.cjs');
+const { ownedCode, ownedRow } = require('./v8-steps/fleet-calibration.cjs');
 
 function handoffDir() {
   const candidates = [
@@ -913,6 +914,11 @@ async function main() {
     const repairs = [];
     const owned = [];
     const nowIso = Date.now();
+    // Asset register serials (supplement; empty until load-supplement.cjs ran, v8-steps/fleet-calibration.cjs fills them then).
+    const registerSerials = new Map((await prisma.$queryRaw`
+      SELECT upper(payload->'fields'->>'Asset #') AS asset, trim(payload->'fields'->>'Serial #') AS serial FROM "HandoffRecord"
+      WHERE dataset = 'supp_ref_register_asset_register' AND COALESCE(trim(payload->'fields'->>'Serial #'), '') <> ''`)
+      .filter((row) => row.serial.toUpperCase() !== row.asset).map((row) => [row.asset, row.serial]));
     for (const a of fleet) {
       const label = [a.asset_type, a.model].filter(Boolean).join(' · ') || a.asset_number;
       for (const h of a.inspection_history || []) {
@@ -923,8 +929,16 @@ async function main() {
           code: `INS-H-${slug(`${a.asset_number}|${h.submission_number}|${h.date}`)}`,
           assetCode: a.asset_number,
           assetLabel: label,
-          parentTruck: text(a.current_truck) || null,
+          // The truck the form names at inspection time, else the asset's current truck.
+          parentTruck: text(h.on_truck) || text(a.current_truck) || null,
           inspectorName: text(h.inspector) || 'UNKNOWN',
+          // scripts/v8-steps/fleet-inspections.cjs backfills these flags on older loads.
+          // The client's own result text (OUT OF SERVICE, FAIR ...), mileage, and an OUT OF SERVICE result taking the asset out of service.
+          flags: {
+            clientResult: text(h.result) || null,
+            ...(Number(h.mileage) > 0 ? { mileage: Number(h.mileage) } : {}),
+            ...(text(h.result).toUpperCase().includes('OUT OF SERVICE') ? { outOfService: true } : {}),
+          },
           inspectedAt: at,
           dueAt: null,
           result,
@@ -956,7 +970,9 @@ async function main() {
           nextDueAt: null,
           result: text(c.result).toUpperCase().startsWith('FAIL') ? 'FAILED' : 'PASS',
           status: calStatus(null),
-          serial: text(c.serial_number) || text(a.serial_number) || null,
+          // Most forms put the asset number in the serial field: then the client register's serial, else none.
+          serial: (text(c.serial_number) && text(c.serial_number).toUpperCase() !== a.asset_number.toUpperCase()
+            ? text(c.serial_number) : registerSerials.get(a.asset_number.toUpperCase())) || null,
           frequencyDays: null,
         });
       }
@@ -995,6 +1011,7 @@ async function main() {
     const seen3 = new Set();
     const ownedBySerial = new Map();
     const gasExpiryByCode = new Map();
+    const firstCase = new Map();
     for (const o of orders) {
       const code = woCodeOf(o, seen3);
       for (const svc of o.customer_equipment_services || []) {
@@ -1005,27 +1022,11 @@ async function main() {
           const date = day(svc.date);
           const prev = ownedBySerial.get(serial);
           if (prev && prev.lastInspectionAt >= date) continue;
+          // Serials that differ only by letter case stay separate client rows (client question); no made-up site or owner.
+          const row = ownedRow({ code: ownedCode(serial, firstCase), serial, svc, dev, site: o.location_name, customerId, deviceCount: (svc.devices || []).length });
           // cal_gas_expiry_date is the calibration gas cylinder's expiry, not the device's due date.
-          const next = date ? addDays(date, 365) : null;
-          const left = next ? (next.getTime() - Date.now()) / 86400000 : null;
-          gasExpiryByCode.set(`COE-H-${slug(serial)}`, day(dev.cal_gas_expiry_date));
-          ownedBySerial.set(serial, {
-            code: `COE-H-${slug(serial)}`,
-            description: `${text(svc.form) || 'Equipment'} · ${serial}`,
-            customerId,
-            customerName: text(svc.company_name) || 'Unknown customer',
-            wellSite: text(o.location_name) || 'Unknown site',
-            lastInspectionResult: text(dev.result) || null,
-            lastInspectionAt: date,
-            nextDueAt: next,
-            status: left === null ? 'NEEDS_REVIEW' : left < 0 ? 'OVERDUE' : left <= 30 ? 'EXPIRING' : 'CURRENT',
-            customerOwned: true,
-            type: text(svc.form) || null,
-            serial,
-            formName: text(svc.form) || null,
-            submissionNumber: text(svc.submission_number) || null,
-            deviceCount: (svc.devices || []).length,
-          });
+          gasExpiryByCode.set(row.code, day(dev.cal_gas_expiry_date));
+          ownedBySerial.set(serial, row);
         }
       }
     }
