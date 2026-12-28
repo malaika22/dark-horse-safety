@@ -31,40 +31,6 @@ export class TrucksService {
 
   private async ensureLocations() {
     await ensureFleetTables(this.prisma);
-    return;
-    const count = await this.prisma.fleetLocation.count();
-    if (count > 0) return;
-    await this.prisma.fleetLocation.createMany({
-      data: [
-        {
-          name: 'MAIN YARD',
-          type: 'YARD',
-          address: '2201 W INDUSTRIAL AVE',
-          city: 'MIDLAND',
-          state: 'TX',
-          latitude: new Prisma.Decimal('31.997300'),
-          longitude: new Prisma.Decimal('-102.077900'),
-          accessHours: '24-HOUR YARD',
-          maxCapacity: 20,
-          status: 'ACTIVE',
-          notes: 'MAX 20 ASSETS',
-        },
-        {
-          name: 'REPAIR BAY',
-          type: 'REPAIR_BAY',
-          address: '2201 W INDUSTRIAL AVE',
-          city: 'MIDLAND',
-          state: 'TX',
-          latitude: new Prisma.Decimal('31.997300'),
-          longitude: new Prisma.Decimal('-102.077900'),
-          accessHours: 'SHOP HOURS',
-          maxCapacity: 8,
-          bayCount: 2,
-          status: 'ACTIVE',
-          notes: '2 BAYS',
-        },
-      ],
-    });
   }
 
   async overview() {

@@ -399,40 +399,14 @@ export class LookupsService {
     };
   }
 
-  /** Biweekly pay cycles fallback when PayCycle table is empty. */
-  private buildPayCycles(count = 24) {
-    const start = new Date(2026, 8, 7); // Sep 7, 2026
-    const out: { value: string; label: string }[] = [];
-    for (let i = 0; i < count; i++) {
-      const from = new Date(start);
-      from.setDate(start.getDate() + i * 14);
-      const to = new Date(from);
-      to.setDate(from.getDate() + 13);
-      const cycle = 18 + i;
-      const fmt = (d: Date) =>
-        d.toLocaleDateString('en-US', {
-          month: 'short',
-          day: 'numeric',
-          year: 'numeric',
-        });
-      const iso = from.toISOString().slice(0, 10);
-      out.push({
-        value: iso,
-        label: `Cycle ${cycle} · ${fmt(from)} – ${fmt(to)}`,
-      });
-    }
-    return out;
-  }
-
   async loadPayCycles() {
-    // The 48 most recent cycles, oldest first (not the 48 oldest from 2019).
+    // The 48 most recent real cycles, oldest first (not the 48 oldest from 2019); none recorded → [].
     const rows = (
       await this.prisma.payCycle.findMany({
         orderBy: { startDate: 'desc' },
         take: 48,
       })
     ).reverse();
-    if (!rows.length) return this.buildPayCycles(24);
     return rows.map((r) => ({
       value: r.startDate.toISOString().slice(0, 10),
       label: r.label,

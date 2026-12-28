@@ -1019,9 +1019,8 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                 <SectionPanel
                   icon={<LightningIcon />}
                   title="Performance"
-                  meta="0 Reviews"
                 >
-                  <EmptyBlock label="No performance reviews yet." />
+                  <EmptyBlock label="Performance reviews aren't tracked yet." />
                 </SectionPanel>
 
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -1050,9 +1049,8 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                   <SectionPanel
                     icon={<LightningIcon />}
                     title="Documents"
-                    meta="0 Uploaded"
                   >
-                    <EmptyBlock label="No documents uploaded." />
+                    <EmptyBlock label="Document uploads aren't tracked yet." />
                   </SectionPanel>
                 </div>
 

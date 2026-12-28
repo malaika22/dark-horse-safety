@@ -149,7 +149,7 @@ export function AccessUserFormPage({ userId }: { userId?: string }) {
       </SettingsPanel>
       <div className={`${detail ? "hidden" : "flex"} justify-end gap-2`}>
         <button type="button" onClick={() => router.push("/settings/access-control/users")} className="rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 text-[12px] uppercase text-[#E4E4E7]">Cancel</button>
-        <button type="button" onClick={() => void save()} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">{editing ? "Save changes" : "Send invite"}</button>
+        <button type="button" onClick={() => void save()} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">{editing ? "Save changes" : "Add user"}</button>
       </div>
       </div>
       {detail ? (
@@ -166,7 +166,7 @@ export function AccessUserFormPage({ userId }: { userId?: string }) {
           <SettingsPanel className="space-y-2 p-5">
             <p className="mb-2 text-[13px] uppercase text-[#E4E4E7]">Actions</p>
             <button type="button" onClick={() => void save()} className="w-full rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">Save user</button>
-            <button type="button" onClick={() => void settingsApi.resetAccessPassword(detail.id).then((res) => toastSuccess(res.data.message)).catch(toastApiError)} className="w-full rounded-lg border-[0.5px] border-[#3F3F46] px-4 py-2 text-[12px] uppercase text-[#E4E4E7]">Reset password</button>
+            <button type="button" onClick={() => void settingsApi.resetAccessPassword(detail.id).then((res) => toastSuccess(res.data.message)).catch(toastApiError)} className="w-full rounded-lg border-[0.5px] border-[#3F3F46] px-4 py-2 text-[12px] uppercase text-[#E4E4E7]">Log password reset</button>
             <button type="button" onClick={() => router.push(`/settings/access-control/preview?role=${encodeURIComponent(detail.role)}`)} className="w-full rounded-lg border-[0.5px] border-[#3F3F46] px-4 py-2 text-[12px] uppercase text-[#E4E4E7]">Preview as role</button>
             {detail.status !== "SUSPENDED" && detail.status !== "DEACTIVATED" ? (
               <button type="button" onClick={() => void settingsApi.deactivateAccessUser(detail.id).then((res) => { toastSuccess("User deactivated"); setDetail({ ...detail, status: res.data.status }); }).catch(toastApiError)} className="w-full rounded-lg border-[0.5px] border-[#82181A] px-4 py-2 text-[12px] uppercase text-[#FF6467]">Deactivate</button>
@@ -177,11 +177,11 @@ export function AccessUserFormPage({ userId }: { userId?: string }) {
       </div>
       {sentTo ? (
         <Dialog open onOpenChange={(open) => !open && router.push("/settings/access-control/users")}>
-          <DialogContent label="Invite sent" className="max-w-md rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] p-5">
+          <DialogContent label="User added" className="max-w-md rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] p-5">
             <p className="text-[#4ADE80]">✓</p>
-            <p className="mt-3 font-sans text-[13px] font-[590] uppercase tracking-[0.06em] text-[#E4E4E7]">Invite sent</p>
+            <p className="mt-3 font-sans text-[13px] font-[590] uppercase tracking-[0.06em] text-[#E4E4E7]">User added</p>
             <p className="mt-3 font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]">
-              An invite was emailed to {sentTo}. They&apos;ll set a password and MFA on first login.
+              No invite was emailed to {sentTo}: invite email isn&apos;t set up yet.
             </p>
             <div className="mt-4 flex justify-end border-t-[0.5px] border-[#27272A] pt-4">
               <button type="button" onClick={() => router.push("/settings/access-control/users")} className="rounded-full bg-white px-4 py-2 font-sans text-[12px] font-[590] uppercase text-black">Done</button>

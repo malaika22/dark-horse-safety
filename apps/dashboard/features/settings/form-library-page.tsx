@@ -77,7 +77,7 @@ export function FormLibraryPage() {
             <button key={item.id} type="button" onClick={() => router.push(formTemplatePath(item.name))} className="text-left">
               <FolderIcon />
               <p className="mt-2 truncate font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">{item.name}</p>
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">{item.submissions.toLocaleString("en-US")} submissions</p>
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">{item.submissions?.toLocaleString("en-US") ?? "—"} submissions</p>
             </button>
           ))}
         </div>
@@ -86,11 +86,12 @@ export function FormLibraryPage() {
   );
 }
 
-function Stat({ value, label }: { value: number; label: string }) {
+function Stat({ value, label }: { value: number | null; label: string }) {
   return (
     <div className="bg-[#141416] px-4 py-3">
       <p className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">{label}</p>
-      <p className="font-sans text-[28px] font-[590] text-[#E4E4E7]">{value}</p>
+      <p className="font-sans text-[28px] font-[590] text-[#E4E4E7]">{value ?? "—"}</p>
+      {value === null ? <p className="font-sans text-[12px] uppercase text-[#71717B]">Not tracked</p> : null}
     </div>
   );
 }

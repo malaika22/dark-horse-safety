@@ -24,7 +24,7 @@ export class InvoicesController {
   }
 
   @Post(':id/send')
-  @ApiOperation({ summary: 'Send invoice email (success or delivery failed)' })
+  @ApiOperation({ summary: 'Mark the invoice as sent by the user (no email or NetSuite send)' })
   send(@Param('id') id: string, @Body() dto: SendInvoiceDto) {
     return this.service.send(id, dto);
   }

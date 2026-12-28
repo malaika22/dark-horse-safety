@@ -102,7 +102,7 @@ export function AssetDetailPage({ code }: { code: string }) {
   const prev = index > 0 ? detail.peers[index - 1] : null;
   const next = index >= 0 && index < detail.peers.length - 1 ? detail.peers[index + 1] : null;
   const score = record.weighted;
-  const status = (asset.status || "READY").toUpperCase();
+  const status = (asset.status || "").toUpperCase();
   const outOfService = status === "OUT OF SERVICE" || status === "RETIRED";
   const checkedOut = Boolean(asset.checkedOutTo);
   const historyCount = (record.historyTotal ?? record.history.length) + (detail.maintenance?.length ?? 0);
@@ -180,7 +180,7 @@ export function AssetDetailPage({ code }: { code: string }) {
         </div>
         <div className="text-right">
           <div className="font-sans text-[28px]" style={{ color: scoreColor(score) }}>{score != null ? `${score}%` : "—"}</div>
-          <DashboardBadge pill variant={statusTone(status)}>{status}</DashboardBadge>
+          <DashboardBadge pill variant={status ? statusTone(status) : "neutral"}>{status || "—"}</DashboardBadge>
           <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">Readiness</p>
         </div>
       </section>
@@ -206,7 +206,7 @@ export function AssetDetailPage({ code }: { code: string }) {
             <div className="grid gap-4 font-sans text-[13px] uppercase text-[#C8C8C8] sm:grid-cols-3">
               <Info label="Category" value={asset.category || asset.equipmentType} />
               <Info label="Type" value={asset.kind} />
-              <Info label="Status" value={asset.status} />
+              <Info label="Status" value={asset.status || "—"} />
               <Info label="Condition" value={asset.condition || "—"} />
               <Info label="Assigned tech" value={asset.technician || "—"} />
               <Info label="Vendor" value={asset.vendor || asset.preferredVendor || "—"} />
@@ -268,7 +268,7 @@ export function AssetDetailPage({ code }: { code: string }) {
             />
           ) : null}
           {tab === "INCIDENTS" ? <Rows empty="No failed inspections or repair requests." rows={record.incidents.map((row) => ({ key: row.id, title: `${row.code} · ${row.severity}${row.status ? ` · ${row.status.replace(/_/g, " ")}` : ""}`, meta: `${row.summary || "Logged from the fleet record"} · ${shortDate(row.date)}`, href: row.href }))} /> : null}
-          {tab === "DOCUMENTS" ? <Rows empty="No documents attached." rows={record.documents.map((row) => ({ title: row.name, meta: `${row.type} · ${row.expiry || "No expiry"} · ${row.status}`, href: row.url }))} /> : null}
+          {tab === "DOCUMENTS" ? <Rows empty="No documents attached." rows={record.documents.map((row) => ({ title: row.name, meta: `${row.type} · ${row.expiry || "No expiry"} · ${row.status || "—"}`, href: row.url }))} /> : null}
           {tab === "PHOTOS" ? (
             detail.photos?.length ? (
               <div className="space-y-3">

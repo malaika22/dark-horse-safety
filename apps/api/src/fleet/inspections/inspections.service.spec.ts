@@ -1,4 +1,6 @@
 import {
+  checklistResult,
+  editedChecklist,
   formPhotos,
   InspectionsService,
   inspectionListWhere,
@@ -211,5 +213,21 @@ describe('formPhotos', () => {
   });
   it('skips pictures the photo index has no file for', () => {
     expect(formPhotos([{ 'PICTURE OF EQUIPMENT': v(5) }], [])).toEqual([]);
+  });
+});
+
+describe('checklist answers', () => {
+  it('never reads a blank or unknown answer as PASS', () => {
+    expect(checklistResult('pass')).toBe('PASS');
+    expect(checklistResult('NA')).toBe('N/A');
+    expect(checklistResult(undefined)).toBeNull();
+    expect(checklistResult('')).toBeNull();
+    expect(checklistResult('MAYBE')).toBeNull();
+  });
+  it('keeps the recorded answer when an edit sends an unknown one', () => {
+    const before = [{ label: 'TIRES', detail: '', result: 'FAIL' as const }];
+    const next = editedChecklist(before, [{ label: 'tires', result: 'X' }]);
+    expect(next.items[0].result).toBe('FAIL');
+    expect(next.resultChanged).toBe(false);
   });
 });

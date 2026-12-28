@@ -1,6 +1,4 @@
-import { Type } from 'class-transformer';
 import {
-  IsBoolean,
   IsOptional,
   IsString,
   MinLength,
@@ -22,20 +20,6 @@ export class SendInvoiceDto {
   @IsOptional()
   @IsString()
   message?: string;
-
-  @IsOptional()
-  @IsString()
-  scheduleMode?: 'NOW' | 'LATER';
-
-  @IsOptional()
-  @IsString()
-  scheduledAt?: string;
-
-  /** Demo path for Delivery Failed UI */
-  @IsOptional()
-  @IsBoolean()
-  @Type(() => Boolean)
-  forceFail?: boolean;
 }
 
 export class SaveInvoiceDto {

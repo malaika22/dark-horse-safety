@@ -16,7 +16,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { DashboardPanel, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
-import { AMBER, GREEN, Icon, Pill, RED, SectionHead, StatCard } from "@/features/dashboard/cockpit-ui";
+import { AMBER, Icon, Pill, RED, SectionHead, StatCard } from "@/features/dashboard/cockpit-ui";
 import {
   settingsApi,
   type AccessAuditPage,
@@ -42,6 +42,7 @@ const ring = "flex size-8 shrink-0 items-center justify-center rounded-full bg-[
 
 function badgeTone(badge: string): "green" | "amber" | "red" | "grey" {
   const b = badge.toUpperCase();
+  if (/NOT CONNECTED/.test(b)) return "grey";
   if (/FAIL|ERROR|DISCONNECT/.test(b)) return "red";
   if (/QUEUE|WARN|PENDING|ATTENTION/.test(b)) return "amber";
   if (/LIVE|CONNECTED|ACTIVE|OK/.test(b)) return "green";
@@ -106,7 +107,7 @@ export function SettingsIndexPage() {
       <section>
         <SectionHead title="Configuration health" href="/settings/company-profile" action="Finish setup" />
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard icon={CheckmarkCircle02Icon} title="Form templates" value={forms?.activeTemplates ?? "—"} tone={(forms?.missingRequired ?? 0) > 0 ? AMBER : GREEN} meta={`${forms?.missingRequired ?? 0} missing required · ${forms?.pendingReview ?? 0} pending review`} />
+          <StatCard icon={CheckmarkCircle02Icon} title="Form templates" value={forms?.activeTemplates ?? "—"} tone={(forms?.missingRequired ?? 0) > 0 ? AMBER : undefined} meta={forms?.missingRequired == null ? "Missing required + review: not tracked" : `${forms.missingRequired} missing required · ${forms.pendingReview ?? "—"} pending review`} />
           <StatCard icon={UserGroupIcon} title="Users" value={users?.total ?? "—"} meta={`${roles?.length ?? 0} roles · ${users?.invited ?? 0} invited`} />
           <StatCard icon={LockIcon} title="Failed logins" value={failedLogins} tone={failedLogins > 0 ? RED : undefined} meta="Last 7 days" />
           <StatCard icon={Link04Icon} title="Integrations" value={integrations?.length ?? "—"} meta={`${liveIntegrations} live`} />

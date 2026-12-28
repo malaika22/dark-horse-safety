@@ -151,10 +151,18 @@ function FlagMap({ flag }: { flag: HrGpsFlagDetail }) {
   const hasJob = jobLat != null && jobLng != null;
   const hasClock = clockLat != null && clockLng != null && !unavailable;
 
-  // Project lon/lat into % of map box (relative to job site as center)
+  if (!hasJob && !hasClock) {
+    return (
+      <div className="flex h-[240px] items-center justify-center rounded-lg border-[0.5px] border-[#27272A] bg-[#14181E] font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
+        No coordinates recorded
+      </div>
+    );
+  }
+
+  // Project lon/lat into % of map box (relative to the job site, else the clock-in, as center)
   function project(lat: number, lng: number): { left: number; top: number } {
-    const baseLat = hasJob ? jobLat! : 31.9973;
-    const baseLng = hasJob ? jobLng! : -102.0779;
+    const baseLat = hasJob ? jobLat! : clockLat!;
+    const baseLng = hasJob ? jobLng! : clockLng!;
     const dLat = (lat - baseLat) * 1200; // scale degrees → %
     const dLng = (lng - baseLng) * 900;
     const left = Math.min(88, Math.max(12, 28 + dLng));
@@ -162,16 +170,13 @@ function FlagMap({ flag }: { flag: HrGpsFlagDetail }) {
     return { left, top };
   }
 
-  const jobPos = hasJob
-    ? project(jobLat!, jobLng!)
-    : { left: 26, top: 34 };
-  const clockPos = hasClock
-    ? project(clockLat!, clockLng!)
-    : { left: 72, top: 54 };
+  const jobPos = hasJob ? project(jobLat!, jobLng!) : null;
+  const clockPos = hasClock ? project(clockLat!, clockLng!) : null;
 
-  const pathD = hasClock
+  // Only pins with real coordinates are drawn; the trail needs both ends.
+  const pathD = jobPos && clockPos
     ? `M${(jobPos.left / 100) * 400} ${(jobPos.top / 100) * 240} C${(jobPos.left / 100) * 400 + 40} ${(jobPos.top / 100) * 240 + 20}, ${(clockPos.left / 100) * 400 - 40} ${(clockPos.top / 100) * 240 - 10}, ${(clockPos.left / 100) * 400} ${(clockPos.top / 100) * 240}`
-    : "M130 95 C170 102, 210 128, 268 152";
+    : null;
 
   return (
     <div className="relative overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#14181E]">
@@ -184,6 +189,7 @@ function FlagMap({ flag }: { flag: HrGpsFlagDetail }) {
         }}
       />
       <div className="relative h-[240px]">
+        {jobPos ? (
         <div
           className="absolute flex flex-col items-center"
           style={{ left: `${jobPos.left}%`, top: `${jobPos.top}%`, transform: "translate(-50%, -50%)" }}
@@ -194,15 +200,14 @@ function FlagMap({ flag }: { flag: HrGpsFlagDetail }) {
           </div>
           <span className="mt-1.5 font-sans text-[12px] font-normal uppercase tracking-[-0.01em] text-[#6B9EFF]">
             Job Site
-            {hasJob ? (
-              <span className="block text-center text-[12px] text-[#71717B]">
-                {jobLat!.toFixed(4)}, {jobLng!.toFixed(4)}
-              </span>
-            ) : null}
+            <span className="block text-center text-[12px] text-[#71717B]">
+              {jobLat!.toFixed(4)}, {jobLng!.toFixed(4)}
+            </span>
           </span>
         </div>
+        ) : null}
 
-        {!unavailable ? (
+        {pathD ? (
           <svg
             className="absolute inset-0 h-full w-full"
             viewBox="0 0 400 240"
@@ -219,30 +224,20 @@ function FlagMap({ flag }: { flag: HrGpsFlagDetail }) {
           </svg>
         ) : null}
 
+        {clockPos ? (
         <div
           className="absolute flex flex-col items-center"
           style={{ left: `${clockPos.left}%`, top: `${clockPos.top}%`, transform: "translate(-50%, -50%)" }}
         >
-          <div
-            className={cn(
-              "h-3.5 w-3.5 rounded-full shadow-[0_0_0_5px_rgba(239,68,68,0.22)]",
-              unavailable ? "bg-[#71717B]" : "bg-[#EF4444]",
-            )}
-          />
-          <span
-            className={cn(
-              "mt-1.5 font-sans text-[12px] font-normal uppercase tracking-[-0.01em]",
-              unavailable ? "text-[#71717B]" : "text-[#F87171]",
-            )}
-          >
+          <div className="h-3.5 w-3.5 rounded-full bg-[#EF4444] shadow-[0_0_0_5px_rgba(239,68,68,0.22)]" />
+          <span className="mt-1.5 font-sans text-[12px] font-normal uppercase tracking-[-0.01em] text-[#F87171]">
             Clock-In
-            {hasClock ? (
-              <span className="block text-center text-[12px] text-[#71717B]">
-                {clockLat!.toFixed(4)}, {clockLng!.toFixed(4)}
-              </span>
-            ) : null}
+            <span className="block text-center text-[12px] text-[#71717B]">
+              {clockLat!.toFixed(4)}, {clockLng!.toFixed(4)}
+            </span>
           </span>
         </div>
+        ) : null}
       </div>
 
       <div className="relative flex flex-wrap items-center gap-4 border-t-[0.5px] border-[#18181B] bg-[#12161C]/90 px-3 py-2.5">

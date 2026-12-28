@@ -141,7 +141,7 @@ export function AssetEditPage({ code }: { code: string }) {
         name: file.name,
         url: uploaded.data.url,
         expiry: "",
-        status: "CURRENT",
+        status: "",
       };
       set("documents", [row, ...draft.documents]);
     } catch (err) {
@@ -463,7 +463,7 @@ export function AssetEditPage({ code }: { code: string }) {
                 <td>
                   <input className={control} type="date" value={doc.expiry} onChange={(event) => set("documents", draft.documents.map((item) => item.id === doc.id ? { ...item, expiry: event.target.value } : item))} />
                 </td>
-                <td className="text-[#7DCEA0]">{doc.status}</td>
+                <td className={doc.status === "EXPIRED" ? "text-[#FF8A9A]" : "text-[#7DCEA0]"}>{doc.status || "—"}</td>
               </tr>
             ))}
           </tbody>

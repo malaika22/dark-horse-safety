@@ -19,42 +19,34 @@ export const ON_CALL_RULES = {
 };
 
 export const FORM_TEMPLATES = [
-  { name: 'JOB SAFETY ANALYSIS', category: 'FIELD SAFETY', submissions: 16, sortOrder: 1 },
-  { name: 'PERMIT TO WORK', category: 'FIELD SAFETY', submissions: 16, sortOrder: 2 },
-  { name: 'AIR QUALITY TESTING', category: 'FIELD SAFETY', submissions: 16, sortOrder: 3 },
-  { name: 'BBS STOP CARD', category: 'FIELD SAFETY', submissions: 16, sortOrder: 4 },
-  { name: 'INCIDENT INVESTIGATION', category: 'FIELD SAFETY', submissions: 3, sortOrder: 5 },
-  { name: 'NOISE EXPOSURE MONITORING', category: 'FIELD SAFETY', submissions: 11, sortOrder: 6 },
-  { name: 'CALIBRATION REPORT', category: 'FLEET & ASSETS', submissions: 52, sortOrder: 7 },
-  { name: 'RENTAL EQUIPMENT REPORT', category: 'FLEET & ASSETS', submissions: 11, sortOrder: 8 },
-  { name: 'RIG INSPECTION', category: 'OPERATIONS', submissions: 3, sortOrder: 9 },
-  { name: 'FIRE EXTINGUISHER INSPECTION', category: 'FLEET & ASSETS', submissions: 11, sortOrder: 10 },
-  { name: 'CUSTOMER OWNED EQUIPMENT INSPECTION', category: 'FLEET & ASSETS', submissions: 52, sortOrder: 11 },
-  { name: 'SALES TICKET', category: 'OPERATIONS', submissions: 11, sortOrder: 12 },
-  { name: 'RIG INSPECTION', category: 'PURCHASING', submissions: 3, sortOrder: 13 },
+  { name: 'JOB SAFETY ANALYSIS', category: 'FIELD SAFETY', sortOrder: 1 },
+  { name: 'PERMIT TO WORK', category: 'FIELD SAFETY', sortOrder: 2 },
+  { name: 'AIR QUALITY TESTING', category: 'FIELD SAFETY', sortOrder: 3 },
+  { name: 'BBS STOP CARD', category: 'FIELD SAFETY', sortOrder: 4 },
+  { name: 'INCIDENT INVESTIGATION', category: 'FIELD SAFETY', sortOrder: 5 },
+  { name: 'NOISE EXPOSURE MONITORING', category: 'FIELD SAFETY', sortOrder: 6 },
+  { name: 'CALIBRATION REPORT', category: 'FLEET & ASSETS', sortOrder: 7 },
+  { name: 'RENTAL EQUIPMENT REPORT', category: 'FLEET & ASSETS', sortOrder: 8 },
+  { name: 'RIG INSPECTION', category: 'OPERATIONS', sortOrder: 9 },
+  { name: 'FIRE EXTINGUISHER INSPECTION', category: 'FLEET & ASSETS', sortOrder: 10 },
+  { name: 'CUSTOMER OWNED EQUIPMENT INSPECTION', category: 'FLEET & ASSETS', sortOrder: 11 },
+  { name: 'SALES TICKET', category: 'OPERATIONS', sortOrder: 12 },
 ];
 
-const archived = (
-  name: string,
-  category: string,
-  version: string,
-  subs: number,
-  lastLabel: string,
-  reason: string,
-  window: string,
-  sortOrder: number,
-) => ({ name, category, version, subs, lastLabel, reason, window, restored: false, sortOrder });
-
-export const ARCHIVED_CANVASES = [
-  archived('WORK ORDER (LEGACY)', 'OPERATIONS', 'GC V7', 186, 'JUN 12', 'SUPERSEDED BY NATIVE WO RECORD', 'ACTIVE', 1),
-  archived('WEEKLY TIMESHEET & REPORT', 'PAYROLL', 'GC V4', 312, 'JUN 12', 'REPLACED BY TIME MODULE', 'CURRENT', 2),
-  archived('TIME OFF REQUEST', 'PAYROLL', 'GC V2', 88, 'JUN 11', 'REPLACED BY TIME OFF SCREEN', 'CURRENT', 3),
-  archived('REPAIR / REPLACE REQUEST', 'FLEET', 'GC V3', 41, 'JUN 11', 'MERGED INTO FLEET REQUESTS', 'ACTIVE', 4),
-  archived('TRUCK INSPECTION', 'FLEET', 'GC V5', 220, 'JUN 10', 'REPLACED BY INSPECTIONS MODULE', 'FUTURE', 5),
-  archived('TRUCK INVENTORY', 'FLEET', 'GC V2', 96, 'JUN 12', 'IMPORT MAPPING DEPRECATED', 'ACTIVE', 6),
-  archived('TRAINING ROSTER', 'TRAINING', 'GC V3', 64, 'JUN 5', 'MOVED TO TRAINING / SSE', 'FUTURE', 7),
-  archived('FIT TESTING FORM', 'TRAINING', 'GC V2', 120, 'JUN 8', 'MOVED TO TRAINING / SSE', 'CURRENT', 8),
-  archived('SSE / TRAINING PACKET', 'TRAINING', 'GC V1', 47, 'JUN 7', 'MOVED TO TRAINING / SSE', 'FUTURE', 9),
+/**
+ * The made-up archived GoCanvas forms earlier builds seeded (fixed versions, counts and dates).
+ * Settings deletes rows that still match one of these exactly; real imports (version GOCANVAS) never match.
+ */
+export const SAMPLE_ARCHIVED_CANVASES = [
+  { name: 'WORK ORDER (LEGACY)', version: 'GC V7', subs: 186 },
+  { name: 'WEEKLY TIMESHEET & REPORT', version: 'GC V4', subs: 312 },
+  { name: 'TIME OFF REQUEST', version: 'GC V2', subs: 88 },
+  { name: 'REPAIR / REPLACE REQUEST', version: 'GC V3', subs: 41 },
+  { name: 'TRUCK INSPECTION', version: 'GC V5', subs: 220 },
+  { name: 'TRUCK INVENTORY', version: 'GC V2', subs: 96 },
+  { name: 'TRAINING ROSTER', version: 'GC V3', subs: 64 },
+  { name: 'FIT TESTING FORM', version: 'GC V2', subs: 120 },
+  { name: 'SSE / TRAINING PACKET', version: 'GC V1', subs: 47 },
 ];
 
 export const NOTIFICATION_PREFERENCES = [
@@ -67,9 +59,14 @@ export const NOTIFICATION_PREFERENCES = [
   { code: 'NP-07', event: 'PERMIT EXPIRING WITHIN 2 HOURS', detail: 'TECHNICIAN + SUPERVISOR · IMMEDIATE', inApp: true, email: true, sms: false, sortOrder: 7 },
 ];
 
+/** NetSuite has no connection: every send/export is refused with 409 (ops-finance, CRM mappings). */
+export const NETSUITE_SUMMARY = 'NOT CONNECTED · NOTHING IS SENT TO NETSUITE YET';
+/** What earlier builds stored for INT-02 before the connection state was shown. */
+export const STALE_NETSUITE_SUMMARY = 'EXPORT ONLY · INVOICES AND SALES TICKETS OUT TO ACCOUNTING';
+
 export const DATA_INTEGRATIONS = [
   { code: 'INT-01', name: 'MOBILE DEVICE SYNC', summary: 'LIVE · THE ONLY INBOUND PIPELINE: TIME ENTRIES, FORMS, PHOTOS, SIGNATURES, GPS, CLOSEOUTS FROM FIELD DEVICES', badge: 'LIVE', actionLabel: 'OPEN', href: '/settings/mobile-sync', sortOrder: 1 },
-  { code: 'INT-02', name: 'NETSUITE', summary: 'EXPORT ONLY · INVOICES AND SALES TICKETS OUT TO ACCOUNTING', badge: 'EXPORT ONLY', actionLabel: 'CONFIGURE', href: '/operations/netsuite', sortOrder: 2 },
+  { code: 'INT-02', name: 'NETSUITE', summary: NETSUITE_SUMMARY, badge: 'NOT CONNECTED', actionLabel: 'CONFIGURE', href: '/operations/netsuite', sortOrder: 2 },
   { code: 'INT-03', name: 'ADP WORKFORCE NOW', summary: 'EXPORT ONLY · APPROVED HOURS OUT TO PAYROLL', badge: 'EXPORT ONLY', actionLabel: 'EXPORT SETTINGS', href: '/settings/payroll-rules', sortOrder: 3 },
 ];
 

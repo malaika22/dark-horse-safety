@@ -204,7 +204,7 @@ export function RouteRuleFormPage({
         setSiteName(d.siteName);
         setOriginName(d.originName);
         setAutoTravelMinutes(d.autoTravelMinutes);
-        setSystemMileageRate(d.systemMileageRate);
+        setSystemMileageRate(d.systemMileageRate ?? "");
         setSystemGpsAccuracy(d.systemGpsAccuracy);
         setSiteLat(d.siteLat ?? null);
         setSiteLng(d.siteLng ?? null);
@@ -215,7 +215,7 @@ export function RouteRuleFormPage({
           setExpectedTravelTime(String(d.autoTravelMinutes));
         }
         if (!mileageRateIsOverride) {
-          setMileageRate(d.systemMileageRate);
+          setMileageRate(d.systemMileageRate ?? "");
         }
         if (!gpsAccuracyIsOverride) {
           setGpsAccuracy(d.systemGpsAccuracy);
@@ -279,7 +279,7 @@ export function RouteRuleFormPage({
         setPreferredRoute(r.preferredRoute ?? r.routeLabel ?? "");
         setExpectedTravelTime((r.expectedTravelTime ?? "").replace(/[^\d]/g, ""));
         setTravelTimeAuto(r.travelTimeAuto !== false);
-        setMileageRate(r.mileageRateOverride ?? "$0.67/mi");
+        setMileageRate(r.mileageRateOverride ?? "");
         setMileageRateIsOverride(Boolean(r.mileageRateIsOverride));
         setGpsAccuracy(r.gpsAccuracyMeters ?? "15 m");
         setGpsAccuracyIsOverride(Boolean(r.gpsAccuracyIsOverride));
@@ -744,7 +744,7 @@ export function RouteRuleFormPage({
                         setMileageRate(e.target.value);
                         setMileageRateIsOverride(true);
                       }}
-                      placeholder="$0.67/mi"
+                      placeholder="Not set"
                       className="min-w-0 flex-1 bg-transparent font-sans text-[13px] uppercase text-[#E4E4E7] outline-none md:text-[13px]"
                     />
                     <ModeButton

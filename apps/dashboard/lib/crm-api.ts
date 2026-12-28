@@ -547,7 +547,7 @@ export const crmApi = {
         originLat: number | null;
         originLng: number | null;
         autoTravelMinutes: number | null;
-        systemMileageRate: string;
+        systemMileageRate: string | null;
         systemGpsAccuracy: string;
         systemGpsUnavailableBehavior: string;
         defaultClockInBeforeMin: number;

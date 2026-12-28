@@ -347,7 +347,7 @@ export function PricingRuleFormPage({
         setWells(
           Array.isArray(wellsRaw) ? wellsRaw.map((w) => String(w)) : [],
         );
-        setApprovalStatus(r.approvalStatus ?? "APPROVED");
+        setApprovalStatus(r.approvalStatus ?? "PENDING");
         setApprovedBy(r.approvedBy ?? "");
         setApprovedAt(r.approvedAt ?? null);
         setReady(true);

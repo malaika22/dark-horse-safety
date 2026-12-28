@@ -199,7 +199,6 @@ export const settingsApi = {
   resetAccessPassword: (id: string) => api.post<{ data: { message: string } }>(`/settings/access/users/${id}/reset-password`, {}),
   resendAccessInvite: (id: string) => api.post<{ data: { message: string; email: string } }>(`/settings/access/users/${id}/resend-invite`, {}),
   cancelAccessInvite: (id: string) => api.post<{ data: { id: string } }>(`/settings/access/users/${id}/cancel-invite`, {}),
-  previewAccessUser: (id: string) => api.post<{ data: { message: string; name: string; role: string } }>(`/settings/access/users/${id}/preview`, {}),
   accessTeams: (params: { q?: string; region?: string; access?: string; owner?: string; kind?: string; sort?: string }) =>
     api.get<{ data: AccessTeamsPage }>(`/settings/access/teams${query(params)}`),
   createAccessTeam: (body: AccessTeamInput) => api.post<{ data: AccessTeam }>(`/settings/access/teams`, body),
@@ -216,7 +215,6 @@ export const settingsApi = {
   formLibrary: (category?: string) => api.get<{ data: FormLibraryPage }>(`/settings/forms/library${query({ category })}`),
   formTemplate: (id: string) => api.get<{ data: FormTemplateDetail }>(`/settings/forms/templates/${encodeURIComponent(id)}`),
   formSubmissions: (params: { q?: string; review?: string }) => api.get<{ data: FormSubmissionsPage }>(`/settings/forms/submissions${query(params)}`),
-  formDocuments: () => api.get<{ data: { items: Array<{ id: string; title: string; kicker: string }> } }>("/settings/forms/documents"),
   formDocument: (id: string) => api.get<{ data: FormDocument }>(`/settings/forms/documents/${encodeURIComponent(id)}`),
   markSubmissionsReviewed: () => api.post<{ data: FormSubmissionsPage }>("/settings/forms/submissions/mark-reviewed", {}),
   formRules: (params: { q?: string; windows?: string }) => api.get<{ data: { items: FormRule[] } }>(`/settings/forms/rules${query(params)}`),
@@ -547,7 +545,7 @@ export type FormDocumentField = { label: string; value: string };
 export type FormDocumentSection =
   | { kind: "fields"; title?: string; columns?: 2 | 3; fields: FormDocumentField[] }
   | { kind: "table"; title?: string; columns: string[]; rows: string[][] }
-  | { kind: "pictures"; title?: string; count: number }
+  | { kind: "pictures"; title?: string; urls: string[] }
   | { kind: "signature"; name: string; role: string; extra?: FormDocumentField[] }
   | { kind: "checks"; title: string; columns: Array<{ title: string; status?: string; items: string[] }> }
   | { kind: "note"; label: string; value: string };
@@ -572,9 +570,9 @@ const FORM_PRINTS: Record<string, string> = {
   "CALIBRATION REPORT": "calibration-report",
 };
 
-export function formPrintPath(nameOrNumber: string) {
-  const known = FORM_PRINTS[nameOrNumber.trim().toUpperCase()];
-  return `/settings/forms/builder/print/${encodeURIComponent(known ?? nameOrNumber)}`;
+/** The printed copy of one filed submission, by its form number. */
+export function formPrintPath(formNumber: string) {
+  return `/settings/forms/builder/print/${encodeURIComponent(formNumber)}`;
 }
 
 export function formTemplatePath(name: string) {
@@ -583,32 +581,29 @@ export function formTemplatePath(name: string) {
   return `/settings/forms/builder/template/${slug}`;
 }
 
-export function formTemplateImage(name: string) {
-  const known = FORM_PRINTS[name.trim().toUpperCase()];
-  return known ? `/form-templates/${known}.png` : null;
-}
-
-export type FormTemplate = { id: string; name: string; category: string; submissions: number; image?: string | null; templateId?: string | null };
+/** submissions: null when no real count is recorded */
+export type FormTemplate = { id: string; name: string; category: string; submissions: number | null; templateId?: string | null };
 
 export type FormTemplateDetail = {
   id: string;
   name: string;
   title: string;
   category: string;
-  version: string;
-  source: string;
-  status: string;
+  /** null: not recorded (no template versioning, status or source is stored yet) */
+  version: string | null;
+  source: string | null;
+  status: string | null;
   ownerModule: string;
   jobTypes: string;
   mobileEnabled: string;
   payrollBlocking: string;
-  approvalRequired: string;
-  billingImpact: string;
-  submissionsThisCycle: number;
+  approvalRequired: string | null;
+  billingImpact: string | null;
+  /** Filings on file from the handoff; null when none are counted */
+  submissionsThisCycle: number | null;
   filingsNote: string | null;
   autoUpdates: string;
   flow: string;
-  image: string | null;
   whereUsed: string;
   rules: FormRule[];
   versions: Array<{ version: string; note: string; when: string; current: boolean }>;
@@ -619,7 +614,8 @@ export type FormTemplateDetail = {
 };
 export type FormLibraryPage = {
   items: FormTemplate[];
-  summary: { activeTemplates: number; submissions: number; missingRequired: number; failedImports: number; pendingReview: number };
+  /** null: not tracked yet */
+  summary: { activeTemplates: number; submissions: number; missingRequired: number | null; failedImports: number | null; pendingReview: number | null };
 };
 export type FormSubmission = {
   id: string;

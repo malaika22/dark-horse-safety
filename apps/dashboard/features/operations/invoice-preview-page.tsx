@@ -83,7 +83,7 @@ export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
           variant="primary"
           onClick={() => setSendOpen(true)}
         >
-          Send
+          Mark as Sent
         </DashboardToolbarButton>
       </div>
     ) : null,
@@ -179,7 +179,7 @@ export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
                     Invoice
                   </h2>
                   <span className="font-sans text-[12px] uppercase text-[#71717B]">
-                    {preview.terms} · ${money(preview.subtotal)} Subtotal
+                    {preview.terms ?? "—"} · ${money(preview.subtotal)} Subtotal
                   </span>
                 </div>
                 <div className="overflow-x-auto">

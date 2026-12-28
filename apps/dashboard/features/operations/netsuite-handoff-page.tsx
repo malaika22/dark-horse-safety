@@ -49,18 +49,6 @@ function actionTone(v?: string | null) {
   return "bg-[#3A3218] text-[#E8C547]";
 }
 
-const EMPTY_KPI: NetsuiteKpi = {
-  ready: 0,
-  readyValue: 0,
-  readyValueLabel: "$0.00",
-  sent: 0,
-  sentValueLabel: "$0.00",
-  corrected: 0,
-  correctedMeta: "",
-  failed: 0,
-  failedMeta: "",
-};
-
 const SORT_OPTIONS = [
   { id: "date", label: "Service Date" },
   { id: "customer", label: "Customer" },
@@ -87,7 +75,7 @@ export function NetsuiteHandoffPage() {
   const [items, setItems] = React.useState<NetsuiteHandoffItem[]>([]);
   const [total, setTotal] = React.useState(0);
   const [statusCounts, setStatusCounts] = React.useState<Record<string, number>>({});
-  const [kpi, setKpi] = React.useState<NetsuiteKpi>(EMPTY_KPI);
+  const [kpi, setKpi] = React.useState<NetsuiteKpi | null>(null);
   const [notConnected, setNotConnected] = React.useState("NetSuite isn't connected yet.");
   const [q, setQ] = useUrlSearch();
   const debouncedQ = useDebouncedValue(q.trim());
@@ -284,7 +272,9 @@ export function NetsuiteHandoffPage() {
     [notConnected],
   );
 
-  if (initialLoading) return <OpsLoadingListState />;
+  // No KPI numbers until a load succeeds, so a failed load never shows made-up zeros.
+  if (initialLoading || !kpi)
+    return error ? <OpsLoadFailedState description={error} onRetry={load} /> : <OpsLoadingListState />;
   if (error && items.length === 0) return <OpsLoadFailedState description={error} onRetry={load} />;
 
   const filtered = Boolean(debouncedQ || url.status);

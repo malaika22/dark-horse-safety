@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  OnModuleInit,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -19,7 +20,7 @@ function hours(n: Prisma.Decimal | number | null | undefined) {
 
 function invoiceCodeFromTicket(code: string) {
   const digits = code.replace(/\D/g, '');
-  return `INV-${digits || '00000'}`;
+  return `INV-${digits || code}`;
 }
 
 function formatSentAt(d: Date) {
@@ -49,9 +50,28 @@ function asciiSafe(s: string) {
     .replace(/[^\x09\x0A\x0D\x20-\x7E]/g, '');
 }
 
+/** Reasons the removed "Simulate delivery failure (demo)" checkbox wrote; no real send ever failed. */
+const DEMO_FAILURE_REASONS = [
+  'SEND MARKED AS FAILED.',
+  'MAILBOX FULL. THE INVOICE WAS NOT RECEIVED.',
+];
+
 @Injectable()
-export class InvoicesService {
+export class InvoicesService implements OnModuleInit {
   constructor(private readonly prisma: PrismaService) {}
+
+  /** Earlier builds could save a fake FAILED send on a real ticket; drop only those entries once at startup. */
+  async onModuleInit() {
+    try {
+      await this.prisma.$executeRaw`
+        UPDATE "SalesTicket" SET "detailPacket" = "detailPacket" - 'invoiceSend'
+        WHERE "detailPacket"->'invoiceSend'->>'status' = 'FAILED'
+          AND "detailPacket"->'invoiceSend'->>'reason' IN (${Prisma.join(DEMO_FAILURE_REASONS)})
+      `;
+    } catch {
+      // table may not be migrated yet during boot
+    }
+  }
 
   private async findTicket(idOrCode: string) {
     const row = await this.prisma.salesTicket.findFirst({
@@ -144,16 +164,11 @@ export class InvoicesService {
       '';
 
     const status =
-      invoiceSend?.status === 'SENT'
+      invoiceSend?.status === 'SENT' || row.netsuiteStatus === 'SENT_INVOICE'
         ? 'SENT'
-        : invoiceSend?.status === 'FAILED'
-          ? 'FAILED'
-          : row.netsuiteStatus === 'SENT_INVOICE'
-            ? 'SENT'
-            : 'READY_TO_INVOICE';
+        : 'READY_TO_INVOICE';
 
-    const stepperCurrent =
-      status === 'SENT' ? 'SENT' : status === 'FAILED' ? 'DRAFT' : 'DRAFT';
+    const stepperCurrent = status === 'SENT' ? 'SENT' : 'DRAFT';
 
     return {
       data: {
@@ -161,33 +176,25 @@ export class InvoicesService {
         ticketCode: row.code,
         invoiceCode,
         status,
-        statusLabel:
-          status === 'READY_TO_INVOICE'
-            ? 'READY TO INVOICE'
-            : status === 'SENT'
-              ? 'SENT'
-              : 'DELIVERY FAILED',
-        badgeTone:
-          status === 'READY_TO_INVOICE'
-            ? 'warning'
-            : status === 'SENT'
-              ? 'success'
-              : 'error',
+        statusLabel: status === 'SENT' ? 'SENT' : 'READY TO INVOICE',
+        badgeTone: status === 'SENT' ? 'success' : 'warning',
         stepper: ['DRAFT', 'SENT', 'VIEWED', 'PAID', 'OVERDUE'],
         stepperCurrent,
         stepperMeta:
           status === 'SENT'
-            ? `SENT ${invoiceSend?.sentAtLabel ?? ''}`.trim()
+            ? invoiceSend?.sentAtLabel
+              ? `MARKED SENT ${invoiceSend.sentAtLabel}`
+              : 'SENT'
             : 'AWAITING SEND',
         jobRef: {
           ticketCode: row.code,
           customer: row.customer.name.toUpperCase(),
-          location: (row.locationLabel ?? packet.summary?.location ?? 'SITE')
+          location: (row.locationLabel ?? packet.summary?.location ?? '—')
             .toString()
             .toUpperCase(),
           dateRange: row.jobDateLabel ?? packet.summary?.date ?? '—',
         },
-        terms: packet.summary?.paymentTerms ?? row.customer.paymentTerms ?? 'NET 30',
+        terms: packet.summary?.paymentTerms ?? row.customer.paymentTerms ?? null,
         subtotal: total,
         taxPct: 0,
         tax: 0,
@@ -231,7 +238,6 @@ export class InvoicesService {
           signature: `- ${repName} - DARK HORSE SAFETY`,
           attachmentName: `INVOICE ${invoiceCode}.PDF`,
           attachmentSize: null,
-          scheduleDefault: '',
         },
         lastSend: invoiceSend,
         workOrderId: row.workOrderId,
@@ -271,39 +277,8 @@ export class InvoicesService {
       dto.recipient.split(/\s-\s/).pop()?.trim().toUpperCase() ??
       dto.recipient.toUpperCase();
 
-    const forceFail = dto.forceFail === true;
-
     if (!dto.recipient?.trim() || !dto.subject?.trim()) {
       throw new BadRequestException('Recipient and subject are required');
-    }
-
-    if (forceFail) {
-      const failed = {
-        status: 'FAILED',
-        recipient: asciiSafe(dto.recipient.trim().toUpperCase()),
-        recipientEmail: asciiSafe(recipientEmail),
-        cc: asciiSafe((dto.cc ?? '').trim().toUpperCase()) || null,
-        subject: asciiSafe(dto.subject.trim().toUpperCase()),
-        message: asciiSafe((dto.message ?? '').trim().toUpperCase()) || null,
-        attachmentName: `INVOICE ${invoiceCode}.PDF`,
-        attachmentSize: null,
-        triedAt: now.toISOString(),
-        triedAtLabel: formatSentAt(now),
-        reason: 'SEND MARKED AS FAILED.',
-        invoiceCode,
-        amountLabel: `$${money(row.invoicedTotal ?? row.amount ?? row.submittedValue).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      };
-      packet.invoiceSend = failed;
-      await this.prisma.salesTicket.update({
-        where: { id: row.id },
-        data: { detailPacket: packet as Prisma.InputJsonValue },
-      });
-      return {
-        data: {
-          ok: false,
-          ...failed,
-        },
-      };
     }
 
     const sent = {
@@ -317,8 +292,6 @@ export class InvoicesService {
       attachmentSize: null,
       sentAt: now.toISOString(),
       sentAtLabel: formatSentAt(now),
-      scheduleMode: dto.scheduleMode ?? 'NOW',
-      scheduledAt: dto.scheduledAt ? asciiSafe(dto.scheduledAt) : null,
       invoiceCode,
       amountLabel: `$${money(row.invoicedTotal ?? row.amount ?? row.submittedValue).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
     };
@@ -326,11 +299,8 @@ export class InvoicesService {
 
     await this.prisma.salesTicket.update({
       where: { id: row.id },
-      data: {
-        detailPacket: packet as Prisma.InputJsonValue,
-        netsuiteStatus: 'SENT_INVOICE',
-        workflowStep: 'SENT_TO_NETSUITE',
-      },
+      // Nothing is emailed or sent to NetSuite: the user marks an invoice they sent themselves.
+      data: { detailPacket: packet as Prisma.InputJsonValue },
     });
 
     return {

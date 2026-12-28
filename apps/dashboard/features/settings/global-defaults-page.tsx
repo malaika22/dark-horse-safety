@@ -62,7 +62,8 @@ export function GlobalDefaultsPage() {
             {group.rows.map((row) => (
               <div key={row.label} className="grid items-center gap-3 md:grid-cols-[220px_1fr_180px]">
                 <span className="font-sans text-[13px] text-[#E4E4E7]">{row.label}</span>
-                <input className={fieldClass} value={String(form[row.value] ?? "")} onChange={(event) => setForm({ ...form, [row.value]: event.target.value })} />
+                {/* The pay cycle is read from the pay cycles, so it is not edited here. */}
+                <input className={fieldClass} value={String(form[row.value] ?? "")} readOnly={row.value === "payCycle"} onChange={(event) => setForm({ ...form, [row.value]: event.target.value })} />
                 <input className={fieldClass} value={String(form[row.owner] ?? "")} onChange={(event) => setForm({ ...form, [row.owner]: event.target.value })} />
               </div>
             ))}

@@ -28,6 +28,8 @@ export function FormTemplatePage({ id }: { id: string }) {
       </div>
     );
   }
+  // Newest real filing (handoff or mobile); none on file disables the preview.
+  const latest = [...doc.filings].sort((a, b) => (Date.parse(b.submittedLabel) || 0) - (Date.parse(a.submittedLabel) || 0))[0];
 
   return (
     <div className={settingsPageClass}>
@@ -35,8 +37,14 @@ export function FormTemplatePage({ id }: { id: string }) {
         <button type="button" onClick={() => router.push("/settings/forms")} className="rounded-full bg-[#18181B] px-3 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
           ← Form library
         </button>
-        <button type="button" onClick={() => router.push(formPrintPath(doc.name))} className="rounded-full bg-white px-3 py-1.5 font-sans text-[12px] uppercase text-black">
-          Preview submission
+        <button
+          type="button"
+          disabled={!latest}
+          title={latest ? `Latest filed: ${latest.formNumber}` : "No submission of this form is on file yet"}
+          onClick={() => latest && router.push(formPrintPath(latest.formNumber))}
+          className="rounded-full bg-white px-3 py-1.5 font-sans text-[12px] uppercase text-black disabled:opacity-40"
+        >
+          {latest ? "Preview latest submission" : "No submission to preview"}
         </button>
       </div>
 
@@ -49,14 +57,14 @@ export function FormTemplatePage({ id }: { id: string }) {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="max-w-md font-sans text-[16px] font-[590] uppercase leading-tight text-[#E4E4E7]">{doc.title}</h2>
-                <DashboardBadge variant={doc.status === "PUBLISHED" ? "success" : "warning"}>{doc.status}</DashboardBadge>
+                {doc.status ? <DashboardBadge variant={doc.status === "PUBLISHED" ? "success" : "warning"}>{doc.status}</DashboardBadge> : null}
               </div>
-              <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">{doc.category} · {doc.version} · {doc.source}</p>
+              <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">{[doc.category, doc.version, doc.source].filter(Boolean).join(" · ")}</p>
             </div>
           </div>
           <div className="text-right">
-            <p className="font-sans text-[28px] font-[590] leading-none text-[#E4E4E7]">{doc.submissionsThisCycle.toLocaleString("en-US")}</p>
-            <p className="mt-1 font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">Submissions this cycle</p>
+            <p className="font-sans text-[28px] font-[590] leading-none text-[#E4E4E7]">{doc.submissionsThisCycle?.toLocaleString("en-US") ?? "—"}</p>
+            <p className="mt-1 font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">Submissions on file</p>
           </div>
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
@@ -78,11 +86,11 @@ export function FormTemplatePage({ id }: { id: string }) {
 
 function Overview({ doc }: { doc: FormTemplateDetail }) {
   const pairs: Array<[string, string, string, string]> = [
-    ["CATEGORY", doc.category, "STATUS", doc.status],
-    ["VERSION", doc.version, "SOURCE", doc.source],
+    ["CATEGORY", doc.category, "STATUS", doc.status ?? "—"],
+    ["VERSION", doc.version ?? "—", "SOURCE", doc.source ?? "—"],
     ["OWNER MODULE", doc.ownerModule, "USED BY JOB TYPES", doc.jobTypes],
-    ["MOBILE ENABLED", doc.mobileEnabled, "APPROVAL REQUIRED", doc.approvalRequired],
-    ["PAYROLL BLOCKING", doc.payrollBlocking, "BILLING IMPACT", doc.billingImpact],
+    ["MOBILE ENABLED", doc.mobileEnabled, "APPROVAL REQUIRED", doc.approvalRequired ?? "—"],
+    ["PAYROLL BLOCKING", doc.payrollBlocking, "BILLING IMPACT", doc.billingImpact ?? "—"],
   ];
   return (
     <div className="grid gap-4 lg:grid-cols-[1.4fr_0.8fr]">
@@ -102,8 +110,6 @@ function Overview({ doc }: { doc: FormTemplateDetail }) {
           <p className="mb-4 flex items-center gap-2 font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]"><BoltIcon /> Automation</p>
           <div className="space-y-3">
             <Field label="MOBILE ENABLED" value={doc.mobileEnabled} inline />
-            <Field label="GPS + PHOTO CAPTURE" value="ON" inline />
-            <Field label="OFFLINE DRAFTS" value="ALLOWED" inline />
             <Field label="AUTO-UPDATES RECORD" value={doc.autoUpdates} inline />
           </div>
         </section>
@@ -206,7 +212,7 @@ function Submissions({ rows, note, onOpen }: { rows: FormTemplateDetail["filings
         rows={rows}
         getRowId={(row) => row.id}
         onRowClick={(row) => onOpen(row.formNumber)}
-        emptyMessage="No submissions in this cycle."
+        emptyMessage="No submissions on file."
       />
     </div>
   );
@@ -218,6 +224,7 @@ function Version({ doc }: { doc: FormTemplateDetail }) {
       <section className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4">
         <p className="mb-3 font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">Version history</p>
         <div className="divide-y divide-white/10">
+          {doc.versions.length ? null : <p className="py-3 font-sans text-[12px] uppercase text-[#71717B]">No version history recorded</p>}
           {doc.versions.map((row) => (
             <div key={`${row.version}-${row.note}`} className="flex items-start justify-between gap-4 py-3">
               <div>
