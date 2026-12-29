@@ -23,7 +23,7 @@ export function jobDays(days: CrmJobPacket["jobDays"]) {
 /** Closed jobs have nothing left to chase; the page then says what is missing once, at the top. */
 export const isFinished = (packet: CrmJobPacket) => packet.status === "COMPLETE" || packet.status === "ARCHIVED";
 
-function poLabel(po: CrmJobPacket["po"]) {
+export function poLabel(po: CrmJobPacket["po"]) {
   if (po.number) return po.number;
   if (po.missing) return <span className="text-[#FFB900]">Required, none on file</span>;
   if (po.required) return "Received, number not recorded";
@@ -31,7 +31,7 @@ function poLabel(po: CrmJobPacket["po"]) {
 }
 
 /** Quoted against billed, for a job that came from a quote. */
-function QuoteFacts({ packet }: { packet: CrmJobPacket }) {
+export function QuoteFacts({ packet }: { packet: CrmJobPacket }) {
   const { quoted, billed } = packet.charges;
   const difference = quoted != null && billed != null ? Math.round((billed - quoted) * 100) / 100 : null;
   return (

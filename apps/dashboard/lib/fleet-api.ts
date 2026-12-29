@@ -1,5 +1,6 @@
 import type { Paginated } from "@dark-horse-safety/types";
 import { api } from "@/lib/api";
+import { whole } from "@/lib/whole-answer";
 
 type ApiData<T> = { data: T };
 type ApiList<T> = ApiData<Paginated<T>>;
@@ -626,7 +627,9 @@ export const fleetApi = {
     }),
 
   truckDetail: (id: string) =>
-    api.get<ApiData<FleetTruckDetail>>(`/fleet/trucks/${id}`),
+    api
+      .get<ApiData<FleetTruckDetail>>(`/fleet/trucks/${id}`)
+      .then(whole<FleetTruckDetail>({ card: {}, status: {}, children: [], trucks: [], equipmentRepairs: [], counts: {}, documents: [], inventory: [], audit: [], movements: [], employees: [] })),
 
   listTruckEquipmentJobs: (id: string, params: { q?: string; page: number; pageSize: number }) =>
     api.get<ApiList<FleetEquipmentJob>>(`/fleet/trucks/${id}/equipment-jobs${q(params)}`),
@@ -696,7 +699,13 @@ export const fleetApi = {
     api.get<ApiData<FleetAssetDetail>>(`/fleet/assets/${encodeURIComponent(code)}`),
 
   // The asset page: header and Overview in one read, then one read per tab.
-  getAssetOverview: (code: string) => api.get<ApiData<FleetAssetOverview>>(`${assetPath(code)}/overview`),
+  getAssetOverview: (code: string) =>
+    api.get<ApiData<FleetAssetOverview>>(`${assetPath(code)}/overview`).then(
+      whole<FleetAssetOverview>({
+        pictures: [], status: {}, use: { people: [] }, inspectionYears: [], reasons: [], checks: [], events: [], details: [], notRecorded: [], documents: [], notes: [],
+        inspectionResults: {}, counts: {},
+      }),
+    ),
   getAssetNeighbors: (code: string) => api.get<ApiData<{ prev: string | null; next: string | null; position: number; total: number }>>(`${assetPath(code)}/neighbors`),
   listAssetInspections: (code: string, params: { result?: string; page: number; pageSize: number }) =>
     api.get<ApiList<FleetAssetInspection>>(`${assetPath(code)}/inspections${q(params)}`),

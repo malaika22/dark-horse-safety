@@ -16,6 +16,7 @@ import { useCanManage } from "@/features/app-shell/managers-only";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { RecordHeader, RecordLink, RecordMedia, RecordMenu, RecordNeighbors } from "@/features/records/record-parts";
+import { MissingParts } from "@/features/records/missing-parts";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
 import { AssetPicture } from "./asset-detail-page";
 import { InspectionsTab, PersonLink, ReasonsPanel, mainProblem } from "./asset-tabs";
@@ -230,6 +231,7 @@ function TruckPage({ id }: { id: string }) {
         />
         {own ? <ReasonsPanel asset={own} /> : null}
         <AttentionPanel truck={truck} openEquipment={openEquipment} openTab={setTab} />
+        <MissingParts of={truck} onRetry={reload} />
         <RecordTabs
           label={`Truck ${name}`}
           value={tab}

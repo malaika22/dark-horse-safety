@@ -14,6 +14,7 @@ import { useCanManage } from "@/features/app-shell/managers-only";
 import { sessionDisplayName, useSession } from "@/features/app-shell/session-context";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { RecordHeader, RecordLink, RecordMenu, money } from "@/features/records/record-parts";
+import { MissingParts } from "@/features/records/missing-parts";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
 import { SendQuoteModal, type SendQuotePayload } from "./send-quote-modal";
 import {
@@ -417,6 +418,7 @@ function QuotePage({ quoteId }: { quoteId: string }) {
           }
         />
 
+        <MissingParts of={quote} onRetry={reload} />
         <RecordTabs
           label={`Quote ${quote.quoteNumber}`}
           value={tab}

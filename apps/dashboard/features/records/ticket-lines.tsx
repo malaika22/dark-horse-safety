@@ -8,14 +8,14 @@ import { EmptyLine, RecordLink, money } from "./record-parts";
 
 const UNITS = { HOUR: ["hour", "hours"], DAY: ["day", "days"], MILE: ["mile", "miles"] } as const;
 
-function quantityLabel({ quantity, unit }: BillLine) {
+export function quantityLabel({ quantity, unit }: BillLine) {
   if (quantity == null) return "";
   const n = quantity.toLocaleString("en-US");
   return unit ? `${n} ${UNITS[unit][quantity === 1 ? 0 : 1]}` : n;
 }
 
 /** The client writes the item's code before its name: "300-0002 MILEAGE (ROUND TRIP)", "DHS-1018 AIR TRUCK". */
-function splitItem(item: string) {
+export function splitItem(item: string) {
   const [, code, name] = /^((?:\d{3}|DHS)-\d{3,5})\s+(.+)$/i.exec(item) ?? [];
   return name ? { code, name } : { code: null, name: item };
 }
