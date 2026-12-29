@@ -23,6 +23,10 @@ const READERS = {
   FORM_RULE: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
   /** A setting of the office; the record id names the page's part ("dispatch-checks"). */
   SETTING: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
+  /** What a technician sent (message, call for help, check-in, location access): answered and handled. */
+  TECH_MESSAGE: ['ADMIN', 'SUPERVISOR'],
+  /** A new home address a technician asked for: a personal detail. */
+  HOME_ADDRESS_REQUEST: ['ADMIN'],
   /** A pay cycle: locked and unlocked. */
   PAY_CYCLE: ['ADMIN'],
 } satisfies Record<string, UserRole[]>;

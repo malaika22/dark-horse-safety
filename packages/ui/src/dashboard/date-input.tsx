@@ -7,8 +7,10 @@ import {
   MONTHS,
   addDays,
   addMonths,
+  firstTime,
   inRange,
   monthDays,
+  parseDate,
   parseValue,
   showDate,
   showTime,
@@ -89,7 +91,7 @@ export function DashboardDateInput({
   /** Leaving the field: take a short form such as "9/6/26", or go back to the stored value. */
   const settle = () => {
     if (draft === null) return;
-    const typed = parseValue(type, draft, value.slice(11, 16) || yardNow().slice(11));
+    const typed = parseValue(type, draft, value.slice(11, 16) || firstTime(parseDate(draft)));
     setDraft(null);
     if (typed) emit(typed);
   };
@@ -190,7 +192,7 @@ export function DashboardDateInput({
             max={max}
             range={range}
             onPick={(day) =>
-              type === "date" ? pick(day) : pick(`${day}T${value.slice(11, 16) || yardNow().slice(11)}`, false)
+              type === "date" ? pick(day) : pick(`${day}T${value.slice(11, 16) || firstTime(day)}`, false)
             }
           />
         )}

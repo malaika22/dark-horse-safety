@@ -302,7 +302,7 @@ const appTables = `
   OnCallAssignment OnCallRules OnCallSwapRequest PasswordResetToken PayCycleSettings PaymentCard PayrollRules
   QuoteAttachment QuoteVersion RecordEvent RecordStatusMapping RecurringSeriesOccurrence RecurringWorkOrderSeries
   RetentionClass RetentionPolicy RouteRule RuleOverride SafetyRecord SavedView SettingsFormRule SsePairing
-  SupervisorMessage SupervisorRoute SyncErrorCase SyncIncident SyncIncidentAttempt SyncIncidentItem
+  SupervisorMessage SupervisorMessageReply SupervisorRoute SyncErrorCase SyncIncident SyncIncidentAttempt SyncIncidentItem
   SyncIncidentStep TimeCategory TimeEditRequest TimeEntryPause TrainingAssignment User WeeklyReport
   WorkOrderRequiredForm _prisma_migrations`;
 

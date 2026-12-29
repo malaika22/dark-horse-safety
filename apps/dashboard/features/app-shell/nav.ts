@@ -229,6 +229,12 @@ export const APP_NAV: NavItem[] = [
         href: "/operations/work-orders",
       },
       {
+        id: "ops-tech-messages",
+        label: "Technician messages",
+        href: "/operations/tech-messages",
+        managerOnly: true,
+      },
+      {
         id: "ops-additional-forms",
         label: "Additional Form Req.",
         href: "/operations/additional-form-requests",

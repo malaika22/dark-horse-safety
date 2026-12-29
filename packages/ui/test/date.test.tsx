@@ -2,7 +2,7 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DashboardDateInput, DashboardDateRange, DashboardInput, DashboardTimeInput } from "../src/dashboard/date-input";
 import { DashboardTextField } from "../src/dashboard/form-field";
-import { addDays, addMonths, inRange, monthDays, parseDate, parseTime, parseValue, showValue, weekday, yardNow } from "../src/dashboard/date-text";
+import { addDays, addMonths, firstTime, inRange, monthDays, parseDate, parseTime, parseValue, showValue, weekday, yardNow } from "../src/dashboard/date-text";
 
 describe("typing a date", () => {
   it("reads the ways people write one", () => {
@@ -34,12 +34,18 @@ describe("typing a time", () => {
     expect(parseValue("datetime-local", "9/6/2026, 14:30")).toBe("2026-09-06T14:30");
     expect(parseValue("datetime-local", "9/6/26 2:30p")).toBe("2026-09-06T14:30");
     expect(parseValue("datetime-local", "2026-09-06T14:30")).toBe("2026-09-06T14:30");
+    expect(parseValue("datetime-local", "090620260230PM")).toBe("2026-09-06T14:30");
     expect(parseValue("datetime-local", "9/6/2026")).toBeNull();
     expect(parseValue("datetime-local", "9/6/2026", "08:15")).toBe("2026-09-06T08:15");
     expect(parseValue("month", "9/2026")).toBe("2026-09");
     expect(parseValue("month", "Sep 2026")).toBe("2026-09");
     expect(parseValue("month", "13/2026")).toBeNull();
   });
+});
+
+it("starts a day chosen without a time at 8:00, and today at the time it is", () => {
+  expect(firstTime("2026-09-07", "2026-09-06T14:30")).toBe("08:00");
+  expect(firstTime("2026-09-06", "2026-09-06T14:30")).toBe("14:30");
 });
 
 it("shows a stored value and reads the same value back", () => {

@@ -2875,6 +2875,7 @@ model HomeLocationChangeRequest {
   createdAt  DateTime  @default(now())
   decidedAt  DateTime?
   reviewer   String?
+  decisionNote String?
 
   @@index([userId])
   @@index([status])
@@ -2907,8 +2908,28 @@ model SupervisorMessage {
   body         String
   workOrderId  String?
   createdAt    DateTime @default(now())
+  /// Handled by the office. Null: open. An ONCALL_CHECKIN needs no answer, so it is never open.
+  doneAt       DateTime?
+  doneByName   String?
+  doneNote     String?
+  replies      SupervisorMessageReply[]
 
   @@index([employeeId])
+  @@index([workOrderId])
+}
+
+/// An answer of the office. The technician reads it on the phone.
+model SupervisorMessageReply {
+  id        String            @id @default(uuid())
+  messageId String
+  message   SupervisorMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  body      String
+  userId    String?
+  /// The name at the time.
+  userName  String
+  createdAt DateTime          @default(now())
+
+  @@index([messageId, createdAt])
 }
 
 model LocationAccessRequest {
@@ -2920,6 +2941,7 @@ model LocationAccessRequest {
   createdAt  DateTime  @default(now())
   reviewer   String?
   decidedAt  DateTime?
+  decisionNote String?
 
   @@index([employeeId])
 }

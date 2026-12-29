@@ -19,6 +19,9 @@ const ymd = (y: number, m: number, d: number) => `${String(y).padStart(4, "0")}-
 export const yardNow = (now = new Date()) =>
   now.toLocaleString("sv-SE", { timeZone: YARD_TZ }).slice(0, 16).replace(" ", "T");
 
+/** The time a day gets when only the day is chosen: now for today, the start of the working day for any other. */
+export const firstTime = (day: string | null, now = yardNow()) => (day === now.slice(0, 10) ? now.slice(11) : "08:00");
+
 export const daysInMonth = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
 /** 0 = Sunday. */
 export const weekday = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
@@ -104,7 +107,7 @@ export function parseValue(kind: DateKind, text: string, keepTime?: string): str
   if (kind === "date") return parseDate(text);
   if (kind === "time") return parseTime(text);
   if (kind === "month") return parseMonth(text);
-  const m = captures(text.trim(), /^(.*\d{4}|\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2})[,\sT]+(\d{1,2}(?::?\d{2})?\s*(?:[ap]\.?(?:m\.?)?)?)$/i);
+  const m = captures(text.trim(), /^(.*\d{4}|\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2})[,\sT]+(\d{1,2}(?::?\d{2})?\s*(?:[ap]\.?(?:m\.?)?)?)$/i, /^(\d{8})(\d{4}\s*(?:[ap]\.?(?:m\.?)?)?)$/i);
   const day = parseDate(m ? m[0] : text);
   const time = m ? parseTime(m[1]) : keepTime;
   return day && time ? `${day}T${time}` : null;

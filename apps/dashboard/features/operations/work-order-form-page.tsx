@@ -4,22 +4,28 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
+  DashboardChoiceChips,
   DashboardFormGrid,
   DashboardSelectField,
+  DashboardTextAreaField,
   DashboardTextField,
   cn,
+  personCase,
+  sentenceCase,
 } from "@dark-horse-safety/ui";
 import { CrmFormPageShell } from "@/features/crm/crm-form-page-shell";
-import { ApiError } from "@dark-horse-safety/api-client";
 import {
   crmApi,
+  type CrmQuoteConvertEligibility,
   type CrmWorkOrderFormOptions,
   type CrmWorkOrderPickerOption,
 } from "@/lib/crm-api";
+import { copiedCrew, copiedJobTypes, copiedTimes } from "@/lib/copy-job";
+import { fleetApi } from "@/lib/fleet-api";
 import { operationsApi } from "@/lib/operations-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { useDebouncedValue } from "@/lib/use-url-search";
-import { addDaysYmd, formatYardDate } from "@/lib/yard-time";
+import { addDaysYmd, formatYardDate, yardTodayYmd } from "@/lib/yard-time";
 import { useSession } from "@/features/app-shell/session-context";
 import { canOverride, isBlocked, notAboutJob } from "@/lib/dispatch-checks";
 import { DispatchChecks, OverrideReason, readDispatchChecks, useDispatchChecks } from "./dispatch-checks";
@@ -29,17 +35,11 @@ type PickerKind = "customer" | "location" | "contact" | "quote" | "technician";
 
 // The recurring-series API takes these frequencies.
 const FREQUENCIES = [
-  { value: "MONTHLY", label: "EVERY 1 MONTH" },
-  { value: "FORTNIGHTLY", label: "EVERY 2 WEEKS" },
-  { value: "WEEKLY", label: "EVERY 1 WEEK" },
+  { value: "MONTHLY", label: "Every month" },
+  { value: "FORTNIGHTLY", label: "Every 2 weeks" },
+  { value: "WEEKLY", label: "Every week" },
 ] as const;
 type Frequency = (typeof FREQUENCIES)[number]["value"];
-
-/** The job start / end inputs are yard (Texas) wall-clock times: "SEP 25, 2026 06:00 CT". */
-function formatRunLabel(local: string) {
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(local)) return "—";
-  return `${formatYardDate(local.slice(0, 10)).toUpperCase()} ${local.slice(11, 16)} CT`;
-}
 
 /** The next `count` run days after `startYmd` for a frequency, "YYYY-MM-DD". */
 function nextRunDays(startYmd: string, frequency: Frequency, count: number) {
@@ -58,8 +58,8 @@ function nextRunDays(startYmd: string, frequency: Frequency, count: number) {
   return out;
 }
 
-/** Server-searched options for one picker (no capped first page); the chosen value stays listed. */
-function usePickerSearch(kind: PickerKind, query: string, customerId?: string, enabled = true) {
+/** Server-searched options for one picker (no capped first page). */
+function usePickerSearch(kind: PickerKind, query: string, customerId?: string, enabled = true, /** Raise it to read the list again. */ refresh = 0) {
   const q = useDebouncedValue(query.trim());
   const [options, setOptions] = React.useState<CrmWorkOrderPickerOption[]>([]);
   const [loadedFor, setLoadedFor] = React.useState<string | null>(null);
@@ -78,8 +78,9 @@ function usePickerSearch(kind: PickerKind, query: string, customerId?: string, e
     return () => {
       alive = false;
     };
-  }, [kind, q, customerId, enabled, key]);
-  return { options, loading: enabled && loadedFor !== key };
+  }, [kind, q, customerId, enabled, key, refresh]);
+  // Also while the typing pause runs: the options still answer what was typed before.
+  return { options, loading: enabled && loadedFor !== `${kind}|${query.trim()}|${customerId ?? ""}` };
 }
 
 function withChosen(options: CrmWorkOrderPickerOption[], chosen: CrmWorkOrderPickerOption | null) {
@@ -95,6 +96,10 @@ export function WorkOrderFormPage() {
   const customerIdParam = searchParams.get("customerId") ?? "";
   const quoteIdParam = searchParams.get("quoteId") ?? "";
   const locationIdParam = searchParams.get("locationId") ?? "";
+  /** The work order this one is made like ("Create another like this" on its page). */
+  const fromParam = searchParams.get("from") ?? "";
+  /** Its number, once the form is filled in from it. */
+  const [copiedFrom, setCopiedFrom] = React.useState("");
 
   const [options, setOptions] = React.useState<CrmWorkOrderFormOptions | null>(null);
   const [customer, setCustomer] = React.useState<CrmWorkOrderPickerOption | null>(null);
@@ -102,16 +107,18 @@ export function WorkOrderFormPage() {
   const [location, setLocation] = React.useState<CrmWorkOrderPickerOption | null>(null);
   const [locationQ, setLocationQ] = React.useState("");
   const [quote, setQuote] = React.useState<CrmWorkOrderPickerOption | null>(null);
+  /** What the office should know before the quote becomes this job. */
+  const [quoteCheck, setQuoteCheck] = React.useState<CrmQuoteConvertEligibility | null>(null);
   const [techs, setTechs] = React.useState<CrmWorkOrderPickerOption[]>([]);
   const [techQ, setTechQ] = React.useState("");
+  const [contactQ, setContactQ] = React.useState("");
+  const [quoteQ, setQuoteQ] = React.useState("");
   const [poAfe, setPoAfe] = React.useState("");
-  const [countyState, setCountyState] = React.useState("");
   const [contact, setContact] = React.useState<CrmWorkOrderPickerOption | null>(null);
   /** Null until the office says otherwise: the customer's own setting is the default. */
   const [poRequired, setPoRequired] = React.useState<boolean | null>(null);
-  const [pricingRule, setPricingRule] = React.useState("");
-  const [jobType, setJobType] = React.useState("");
-  const [subcategory, setSubcategory] = React.useState("");
+  const [jobTypes, setJobTypes] = React.useState<string[]>([]);
+  const jobType = jobTypes.join("; ");
   const [jobStart, setJobStart] = React.useState("");
   const [estimatedEnd, setEstimatedEnd] = React.useState("");
   /** The truck of each chosen technician, by technician. */
@@ -123,6 +130,22 @@ export function WorkOrderFormPage() {
   const [frequency, setFrequency] = React.useState<Frequency>("MONTHLY");
   const [endsAfter, setEndsAfter] = React.useState("12");
   const [submitting, setSubmitting] = React.useState(false);
+  /** Missing fields are marked from the first try on. */
+  const [tried, setTried] = React.useState(false);
+
+  // A customer with one location has nothing to choose, so it is filled in. With more, a guess could send people to the
+  // wrong site: the list starts with the sites of the last jobs instead.
+  const wantedSite = React.useRef("");
+  const fillOnlySite = React.useCallback(async (of: string) => {
+    wantedSite.current = of;
+    try {
+      const { data: sites } = await crmApi.workOrderFormSearch({ kind: "location", customerId: of });
+      const only = sites.length === 1 ? sites[0] : undefined;
+      if (only && wantedSite.current === of) setLocation((chosen) => chosen ?? only);
+    } catch (err) {
+      toastApiError(err);
+    }
+  }, []);
 
   // The forms the rules already ask of this customer and job type (CRM → Required Forms).
   const [ruleForms, setRuleForms] = React.useState<string[]>([]);
@@ -140,9 +163,21 @@ export function WorkOrderFormPage() {
   }, [customerId, jobType]);
 
   const customerSearch = usePickerSearch("customer", customerQ);
-  const locationSearch = usePickerSearch("location", locationQ, customer?.value);
-  const contactSearch = usePickerSearch("contact", "", customer?.value, Boolean(customer));
-  const quoteSearch = usePickerSearch("quote", "", customer?.value, Boolean(customer));
+  const [siteLoad, setSiteLoad] = React.useState(0);
+  const locationSearch = usePickerSearch("location", locationQ, customer?.value, true, siteLoad);
+  const noSites = Boolean(customer) && !location && !locationQ && !locationSearch.loading && !locationSearch.options.length;
+  // The location is added in another tab, so what is typed here stays; coming back finds it.
+  React.useEffect(() => {
+    if (!noSites || !customerId) return;
+    const back = () => {
+      setSiteLoad((count) => count + 1);
+      void fillOnlySite(customerId);
+    };
+    window.addEventListener("focus", back);
+    return () => window.removeEventListener("focus", back);
+  }, [noSites, customerId, fillOnlySite]);
+  const contactSearch = usePickerSearch("contact", contactQ, customer?.value, Boolean(customer));
+  const quoteSearch = usePickerSearch("quote", quoteQ, customer?.value, Boolean(customer));
   const techSearch = usePickerSearch("technician", techQ);
 
   React.useEffect(() => {
@@ -156,22 +191,79 @@ export function WorkOrderFormPage() {
     };
   }, []);
 
+  // Another job's details to start from, all of them to be changed. What belongs to that one job stays there: its quote
+  // (used once), PO number, filed forms and booked time. A person, site or customer no longer on the lists is left out by the search.
+  React.useEffect(() => {
+    if (!fromParam) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const [{ data: job }, { data: packet }, { data: known }, trucks] = await Promise.all([
+          crmApi.getWorkOrder(fromParam),
+          crmApi.getWorkOrderPacket(fromParam),
+          crmApi.workOrderFormOptions(),
+          fleetApi.truckChoices(),
+        ]);
+        const crew = copiedCrew(packet.crew);
+        const one = async (kind: PickerKind, id?: string | null, of?: string) =>
+          id ? ((await crmApi.workOrderFormSearch({ kind, id, customerId: of })).data?.[0] ?? null) : null;
+        const [cust, loc, person, people] = await Promise.all([
+          one("customer", packet.customer.id),
+          one("location", packet.location?.id, packet.customer.id),
+          one("contact", packet.contactId, packet.customer.id),
+          Promise.all(crew.map((member) => one("technician", member.id))),
+        ]);
+        if (cancelled) return;
+        const times = copiedTimes(job, yardTodayYmd());
+        const current = new Set(trucks.data.items.map((truck) => truck.name));
+        setCustomer(cust);
+        setLocation(cust && loc);
+        setContact(cust && person);
+        if (!packet.imported && packet.po.required !== Boolean(cust?.requiresPo)) setPoRequired(packet.po.required);
+        setJobTypes(copiedJobTypes(packet.jobInfo.jobType, known.jobTypes.map((type) => type.value)));
+        setScope(packet.scope ?? "");
+        setJobStart(times.start);
+        setEstimatedEnd(times.end);
+        setTechs(people.flatMap((found) => found ?? []));
+        setTruckOf(Object.fromEntries(crew.map(({ id, truck }) => [id, current.has(truck) ? truck : ""])));
+        setForms(Object.fromEntries(known.requiredForms.filter((form) => packet.requiredForms?.includes(form.label)).map((form) => [form.id, true])));
+        setCopiedFrom(packet.code);
+      } catch (err) {
+        if (!cancelled) toastApiError(err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [fromParam]);
+
   // Links from a customer, location or quote page pre-select that record (and a location's customer).
   React.useEffect(() => {
+    if (fromParam) return;
     let cancelled = false;
     const one = async (kind: PickerKind, id: string) =>
       id ? ((await crmApi.workOrderFormSearch({ kind, id })).data?.[0] ?? null) : null;
     void (async () => {
       try {
-        const [loc, q] = await Promise.all([one("location", locationIdParam), one("quote", quoteIdParam)]);
-        const cust = await one("customer", customerIdParam || loc?.customerId || q?.customerId || "");
+        const [loc, q, words] = await Promise.all([
+          one("location", locationIdParam),
+          one("quote", quoteIdParam),
+          // What the client wrote the quote for, in their own words; the job can be made without it.
+          quoteIdParam ? crmApi.getQuote(quoteIdParam).then((res) => res.data.clientForm?.jobInformation?.trim() ?? "", () => "") : "",
+        ]);
+        const [cust, person] = await Promise.all([one("customer", customerIdParam || loc?.customerId || q?.customerId || ""), one("contact", q?.contactId ?? "")]);
         if (cancelled) return;
         if (cust) setCustomer(cust);
-        if (loc && (!cust || loc.customerId === cust.value)) {
-          setLocation(loc);
-          if (loc.meta) setCountyState(loc.meta.toUpperCase());
+        if (loc && (!cust || loc.customerId === cust.value)) setLocation(loc);
+        else if (cust) void fillOnlySite(cust.value);
+        if (quoteIdParam && (!q || q.status === "CONVERTED")) {
+          toastApiError(new Error(q ? `Quote ${q.label} already became a work order. This job will be made without a quote.` : "That quote is no longer on file. This job will be made without a quote."));
+        } else if (q && q.customerId === cust?.value) {
+          setQuote(q);
+          setContact(person);
+          setPoAfe(q.poNumber ?? "");
+          setScope(/^(n\/a|none)\b/i.test(words) ? "" : words);
         }
-        if (q) setQuote(q);
       } catch (err) {
         toastApiError(err);
       }
@@ -179,7 +271,23 @@ export function WorkOrderFormPage() {
     return () => {
       cancelled = true;
     };
-  }, [customerIdParam, locationIdParam, quoteIdParam]);
+  }, [customerIdParam, locationIdParam, quoteIdParam, fromParam, fillOnlySite]);
+
+  const quoteId = quote?.value;
+  React.useEffect(() => {
+    if (!quoteId) return;
+    let alive = true;
+    crmApi
+      .quoteConvertEligibility(quoteId)
+      .then((res) => alive && setQuoteCheck(res.data))
+      .catch((err) => alive && toastApiError(err));
+    return () => {
+      alive = false;
+    };
+  }, [quoteId]);
+  const quoteAnswer = quoteCheck?.quoteId === quoteId ? quoteCheck : null;
+  const quoteStopped = Boolean(quoteAnswer && !quoteAnswer.canConvert);
+  const quoteWarnings = quoteAnswer?.checks.filter((check) => !check.ok && !check.stops) ?? [];
 
   const startDay = jobStart.slice(0, 10);
   const nextRuns = React.useMemo(() => nextRunDays(startDay, frequency, Math.max(0, Number(endsAfter) - 1)), [startDay, frequency, endsAfter]);
@@ -201,113 +309,63 @@ export function WorkOrderFormPage() {
   const checked = useDispatchChecks(asked);
   const blocked = checked.results.some(isBlocked);
 
-  function toggleTech(option: CrmWorkOrderPickerOption) {
-    setTechs((prev) =>
-      prev.some((t) => t.value === option.value) ? prev.filter((t) => t.value !== option.value) : [...prev, option],
-    );
-  }
+  const missing = {
+    customer: customer ? "" : "Choose the customer",
+    start: jobStart ? "" : "Say when the job starts",
+    end: estimatedEnd && jobStart && estimatedEnd < jobStart ? "The end is before the start" : "",
+    jobType: recurring && !jobType ? "A repeated job needs a job type" : "",
+  };
 
   async function handleSave() {
     if (!canManage) {
       toastApiError(new Error("Only admins and supervisors can create work orders"));
       return;
     }
-    if (!customer) {
-      toastApiError(new Error("Customer is required"));
-      return;
-    }
-    if (estimatedEnd && jobStart && estimatedEnd < jobStart) {
-      toastApiError(new Error("The estimated end is before the job start"));
-      return;
-    }
-    if (techs.length && !jobStart) {
-      toastApiError(new Error("Pick the job start to put technicians on the dispatch board"));
-      return;
-    }
-    if (recurring && (!jobType || !startDay)) {
-      toastApiError(new Error("A recurring series needs a job type and a job start"));
+    setTried(true);
+    if (!customer || Object.values(missing).some(Boolean)) {
+      toastApiError(new Error("Fill in the fields marked in red"));
       return;
     }
     setSubmitting(true);
     try {
-      // A quote becomes a job before its people go on it, so they are checked before anything is saved.
-      const stopped = techs.length > 0 && (await readDispatchChecks(asked)).some(isBlocked);
+      const stopped = quoteStopped || (techs.length > 0 && (await readDispatchChecks(asked)).some(isBlocked));
       if (stopped && !overrideReason.trim()) {
-        toastApiError(new Error("Someone on this job is blocked. Choose somebody else, or write a reason to go ahead anyway."));
+        toastApiError(new Error("Something in red stops this job. Change it, or write a reason to go ahead anyway."));
+        setSubmitting(false);
         return;
       }
-      const serviceDate = startDay || undefined;
       const requiredForms = (options?.requiredForms ?? []).filter((f) => (forms[f.id] ?? false) && !ruleForms.includes(f.id)).map((f) => f.id);
-      // Fields with no column of their own are kept as text on the work order.
-      const notesParts = [
-        countyState ? `County/State: ${countyState}` : null,
-        pricingRule ? `Pricing: ${pricingRule}` : null,
-      ].filter(Boolean);
       const trucks = techs.flatMap(({ value: technicianId }) => (truckOf[technicianId] ? [{ technicianId, truck: truckOf[technicianId] }] : []));
-      const crew = {
+      // The quote is closed in the same step: it is never used up without a job, nor the other way round.
+      const created = await crmApi.createWorkOrder({
+        customerId: customer.value,
+        locationId: location?.value,
+        contactId: contact?.value,
+        quoteId: quote?.value,
+        category: jobType || undefined,
+        status: "OPEN",
+        serviceDate: startDay,
+        serviceEndDate: estimatedEnd ? estimatedEnd.slice(0, 10) : undefined,
+        scheduledStart: jobStart,
+        scheduledEnd: estimatedEnd || undefined,
         poNumber: poAfe.trim() || undefined,
+        poRequired: poRequired ?? undefined,
+        scope: scope.trim() || undefined,
+        requiredForms: requiredForms.length ? requiredForms : undefined,
         technicianIds: techs.length ? techs.map((t) => t.value) : undefined,
         trucks: trucks.length ? trucks : undefined,
         overrideReason: stopped ? overrideReason.trim() : undefined,
-      };
-      // Contact, scope, extra forms and the PO answer are the job's own fields.
-      const details = {
-        contactId: contact?.value,
-        scope: scope.trim() || undefined,
-        requiredForms: requiredForms.length ? requiredForms : undefined,
-        poRequired: poRequired ?? undefined,
-      };
-      const hasDetails = Object.values(details).some((value) => value !== undefined);
-
-      let woId: string | undefined;
-      if (quote && jobType && location && serviceDate) {
-        try {
-          const converted = await crmApi.convertQuoteToWorkOrder(quote.value, {
-            jobType,
-            locationId: location.value,
-            serviceDate,
-          });
-          woId = converted.data?.id;
-          // The convert call takes only the job basics; the rest goes on right after.
-          if (woId && (crew.poNumber || crew.technicianIds || notesParts.length || hasDetails)) {
-            await crmApi.updateWorkOrder(woId, { ...crew, ...details, ...(notesParts.length ? { notes: notesParts.join("\n") } : {}) });
-          }
-        } catch (err) {
-          if (err instanceof ApiError && err.code === "CONVERT_BLOCKED") {
-            toastApiError(err);
-            return;
-          }
-          if (woId) throw err;
-        }
-      }
-
-      if (!woId) {
-        const created = await crmApi.createWorkOrder({
-          customerId: customer.value,
-          locationId: location?.value,
-          category: jobType || undefined,
-          title: subcategory || undefined,
-          serviceDate,
-          serviceEndDate: estimatedEnd ? estimatedEnd.slice(0, 10) : undefined,
-          status: "OPEN",
-          scheduledStart: jobStart || undefined,
-          scheduledEnd: estimatedEnd || undefined,
-          notes: notesParts.join("\n") || undefined,
-          quoteId: quote?.value,
-          ...crew,
-          ...details,
-        });
-        woId = created.data?.id;
-      }
+      });
+      const woId = created.data?.id;
 
       let seriesMade = false;
-      if (recurring && woId && serviceDate) {
+      if (recurring && woId) {
         try {
           await operationsApi.createRecurringSeries({
             customerId: customer.value,
             jobType,
             frequency,
-            nextOccurrence: serviceDate,
+            nextOccurrence: startDay,
             firstWorkOrderId: woId,
             endsAfterOccurrences: Number(endsAfter),
           });
@@ -325,333 +383,243 @@ export function WorkOrderFormPage() {
             : "Work order created · recurring series NOT created"
           : "Work order created",
       );
+      // The button stays off until the job opens, so a second click can't make a second job.
       router.push(woId ? `/operations/work-orders/${woId}` : "/operations/work-orders");
     } catch (err) {
       toastApiError(err);
-    } finally {
       setSubmitting(false);
     }
   }
 
-  const customerOptions = withChosen(customerSearch.options, customer);
-  const locationOptions = withChosen(locationSearch.options, location);
-  const quoteOptions = withChosen(quoteSearch.options, quote);
-  const contactOptions = withChosen(contactSearch.options, contact);
+  // The chosen one stays listed, but not among the matches of a search.
+  const customerOptions = customerQ ? customerSearch.options : withChosen(customerSearch.options, customer);
+  const locationOptions = locationQ ? locationSearch.options : withChosen(locationSearch.options, location);
+  const quoteOptions = quoteQ ? quoteSearch.options : withChosen(quoteSearch.options, quote);
+  const contactOptions = contactQ ? contactSearch.options : withChosen(contactSearch.options, contact);
 
   return (
-    <CrmFormPageShell
-      cancelHref="/operations/work-orders"
-      submitLabel="Create Work Order"
-      submitting={submitting}
-      onSave={handleSave}
-      sections={[
-        {
-          title: "Customer & Job",
-          content: (
-            <DashboardFormGrid className="gap-x-4 gap-y-5">
-              {!canManage ? (
-                <p className="font-sans text-[12px] uppercase text-[#E86A6A] md:col-span-2">
-                  Only admins and supervisors can create work orders.
-                </p>
-              ) : null}
-              <DashboardTextField
-                label="Find Customer"
-                value={customerQ}
-                onChange={(e) => setCustomerQ(e.target.value)}
-                placeholder="Customer name or code"
-              />
-              <DashboardSelectField
-                label="Customer"
-                value={customer?.value ?? ""}
-                onChange={(e) => {
-                  setCustomer(customerOptions.find((c) => c.value === e.target.value) ?? null);
-                  // Site, contact and quote belong to one customer.
-                  setLocation(null);
-                  setContact(null);
-                  setQuote(null);
-                  setPoRequired(null);
-                }}
-                options={customerOptions.map((c) => ({ value: c.value, label: c.label }))}
-                placeholder="Select customer…"
-                loading={customerSearch.loading}
-                emptyMessage="No customer matches"
-              />
-              <DashboardTextField
-                label="Find Location / Well"
-                value={locationQ}
-                onChange={(e) => setLocationQ(e.target.value)}
-                placeholder="Site name, county or city"
-              />
-              <DashboardSelectField
-                label="Location / Well"
-                value={location?.value ?? ""}
-                onChange={(e) => {
-                  const loc = locationOptions.find((l) => l.value === e.target.value) ?? null;
-                  setLocation(loc);
-                  if (loc?.meta) setCountyState(loc.meta.toUpperCase());
-                  // A site picked first brings its customer: the API refuses a site of another customer.
-                  if (loc?.customerId && !customer) {
-                    crmApi
-                      .workOrderFormSearch({ kind: "customer", id: loc.customerId })
-                      .then((res) => setCustomer((chosen) => chosen ?? res.data?.[0] ?? null))
-                      .catch(toastApiError);
-                  }
-                }}
-                options={locationOptions.map((l) => ({ value: l.value, label: l.meta ? `${l.label} · ${l.meta}` : l.label }))}
-                placeholder={customer ? "Select location…" : "Select location (any customer)…"}
-                loading={locationSearch.loading}
-                emptyMessage="No location matches"
-              />
-              <DashboardTextField
-                label="PO / AFE Number"
-                value={poAfe}
-                onChange={(e) => setPoAfe(e.target.value)}
-                placeholder="Customer PO, AFE or cost code"
-              />
-              <DashboardTextField
-                label="County / State"
-                value={countyState}
-                onChange={(e) => setCountyState(e.target.value)}
-                placeholder="County, state"
-              />
-              <DashboardSelectField
-                label="Customer PO Required"
-                value={(poRequired ?? customer?.requiresPo ?? false) ? "yes" : "no"}
-                onChange={(e) => setPoRequired(e.target.value === "yes")}
-                options={[
-                  { value: "no", label: "No" },
-                  { value: "yes", label: "Yes" },
-                ]}
-              />
-              <DashboardSelectField
-                label="Contact"
-                value={contact?.value ?? ""}
-                onChange={(e) => setContact(contactOptions.find((c) => c.value === e.target.value) ?? null)}
-                options={[
-                  { value: "", label: customer ? "No contact" : "Select a customer first" },
-                  ...contactOptions.map((c) => ({ value: c.value, label: c.role ? `${c.label} · ${c.role}` : c.label })),
-                ]}
-                loading={contactSearch.loading}
-              />
-              <DashboardSelectField
-                label="Pricing Rule"
-                value={pricingRule}
-                onChange={(e) => setPricingRule(e.target.value)}
-                options={[
-                  { value: "", label: "—" },
-                  ...(options?.pricingRules ?? []).filter((p) => !p.customerId || p.customerId === customer?.value),
-                ]}
-              />
-              <DashboardSelectField
-                label="Job Type"
-                value={jobType}
-                onChange={(e) => setJobType(e.target.value)}
-                options={[{ value: "", label: "—" }, ...(options?.jobTypes ?? [])]}
-              />
-              {options?.subcategories?.length ? (
-                <DashboardSelectField
-                  label="Subcategory"
-                  value={subcategory}
-                  onChange={(e) => setSubcategory(e.target.value)}
-                  options={[{ value: "", label: "—" }, ...options.subcategories]}
-                />
-              ) : null}
-              <DashboardTextField
-                label="Job Start (CT)"
-                type="datetime-local"
-                value={jobStart}
-                onChange={(e) => setJobStart(e.target.value)}
-              />
-              <DashboardTextField
-                label="Estimated End (CT)"
-                type="datetime-local"
-                value={estimatedEnd}
-                onChange={(e) => setEstimatedEnd(e.target.value)}
-              />
-              <DashboardSelectField
-                label="Source Quote"
-                value={quote?.value ?? ""}
-                onChange={(e) => setQuote(quoteOptions.find((q) => q.value === e.target.value) ?? null)}
-                options={[
-                  { value: "", label: customer ? "No quote" : "Select a customer first" },
-                  ...quoteOptions.map((q) => ({ value: q.value, label: `${q.label} · ${q.status ?? ""}` })),
-                ]}
-                loading={quoteSearch.loading}
-              />
-              <DashboardTextField label="Quote Status" value={quote?.status ?? "—"} readOnly />
-            </DashboardFormGrid>
-          ),
-        },
-        {
-          title: "Recurring Schedule",
-          content: (
-            <div className="space-y-4">
-              <div className="flex items-center justify-end">
-                <label className="flex items-center gap-3">
-                  <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">Repeat</span>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={recurring}
-                    aria-label="Repeat this work order"
-                    onClick={() => setRecurring((v) => !v)}
-                    className={cn(
-                      "relative h-6 w-11 rounded-full transition-colors",
-                      recurring ? "bg-[#3D8B6E]" : "bg-[#27272A]",
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "absolute top-0.5 h-5 w-5 rounded-full bg-white transition-transform",
-                        recurring ? "left-5" : "left-0.5",
-                      )}
-                    />
-                  </button>
-                </label>
-              </div>
-
-              {recurring ? (
-                <>
-                  <DashboardFormGrid className="gap-x-4 gap-y-5">
-                    <DashboardSelectField
-                      label="Repeat"
-                      value={frequency}
-                      onChange={(e) => setFrequency(e.target.value as Frequency)}
-                      options={FREQUENCIES.map((f) => ({ value: f.value, label: f.label }))}
-                    />
-                    <DashboardTextField label="First Run" value={formatRunLabel(jobStart)} readOnly />
-                    <DashboardSelectField
-                      label="End"
-                      value={endsAfter}
-                      onChange={(e) => setEndsAfter(e.target.value)}
-                      options={[
-                        { value: "6", label: "AFTER 6 WORK ORDERS" },
-                        { value: "12", label: "AFTER 12 WORK ORDERS" },
-                        { value: "24", label: "AFTER 24 WORK ORDERS" },
-                      ]}
-                    />
-                  </DashboardFormGrid>
-
+    <div data-readable>
+      <CrmFormPageShell
+        cancelHref={fromParam ? `/operations/work-orders/${encodeURIComponent(fromParam)}` : "/operations/work-orders"}
+        showTopCancel={false}
+        submitLabel="Create Work Order"
+        submitting={submitting}
+        onSave={handleSave}
+        sections={[
+          {
+            title: "Job",
+            content: (
+              <div className="space-y-5">
+                {!canManage ? <p className="font-sans text-[13px] text-[#FF6467]">Only admins and supervisors can create work orders.</p> : null}
+                {fromParam ? (
+                  <p className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[13px] text-[#A1A1AA]">
+                    {copiedFrom ? `Filled in from ${copiedFrom}. Check the dates, change what is different, then create. Its quote and PO number are not copied.` : "Filling in from the other work order…"}
+                  </p>
+                ) : null}
+                {quote && quote.value === quoteIdParam ? (
+                  <p className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[13px] text-[#A1A1AA]">
+                    {`Filled in from quote ${quote.label}. Say when the job starts, change what is different, then create. The quote's items and prices go with it.`}
+                  </p>
+                ) : null}
+                <DashboardFormGrid className="gap-x-4 gap-y-5">
+                  <DashboardSelectField
+                    label="Customer *"
+                    value={customer?.value ?? ""}
+                    onChange={(e) => {
+                      setCustomer(customerOptions.find((c) => c.value === e.target.value) ?? null);
+                      // Site, contact and quote belong to one customer.
+                      setLocation(null);
+                      setContact(null);
+                      setQuote(null);
+                      setPoRequired(null);
+                      wantedSite.current = "";
+                      if (e.target.value) void fillOnlySite(e.target.value);
+                    }}
+                    options={customerOptions.map((c) => ({ value: c.value, label: c.label }))}
+                    placeholder="Choose a customer"
+                    loading={customerSearch.loading}
+                    onSearch={setCustomerQ}
+                    emptyMessage="No customer matches"
+                    error={tried ? missing.customer : null}
+                  />
                   <div>
-                    <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">Next Runs</p>
-                    {nextRuns.length ? (
-                      <div className="flex flex-wrap items-center gap-2">
-                        {nextRuns.slice(0, 3).map((ymd) => (
-                          <span
-                            key={ymd}
-                            className="rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2.5 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]"
-                          >
-                            {formatYardDate(ymd)}
-                          </span>
-                        ))}
-                        {nextRuns.length > 3 ? (
-                          <span className="font-sans text-[12px] uppercase text-[#71717B]">+ {nextRuns.length - 3} more</span>
-                        ) : null}
-                      </div>
-                    ) : (
-                      <p className="font-sans text-[12px] uppercase text-[#71717B]">Pick the job start to see the runs.</p>
-                    )}
+                    <DashboardSelectField
+                      label="Location / Well"
+                      value={location?.value ?? ""}
+                      onChange={(e) => {
+                        const loc = locationOptions.find((l) => l.value === e.target.value) ?? null;
+                        setLocation(loc);
+                        // A site picked first brings its customer: the API refuses a site of another customer.
+                        if (loc?.customerId && !customer) {
+                          crmApi
+                            .workOrderFormSearch({ kind: "customer", id: loc.customerId })
+                            .then((res) => setCustomer((chosen) => chosen ?? res.data?.[0] ?? null))
+                            .catch(toastApiError);
+                        }
+                      }}
+                      options={locationOptions.map((l) => ({ value: l.value, label: [l.label, l.meta, l.lastJob && l.value !== location?.value && `last job ${formatYardDate(l.lastJob)}`].filter(Boolean).join(" · ") }))}
+                      placeholder={customer ? "Choose a location" : "Choose a location of any customer"}
+                      loading={locationSearch.loading}
+                      onSearch={setLocationQ}
+                      emptyMessage={noSites ? "No locations on file for this customer" : customer ? "This customer has no location like that" : "No location matches"}
+                      hint={customer && location && !locationQ && locationSearch.options.length === 1 && locationSearch.options[0]?.value === location.value ? "The customer's only location" : null}
+                    />
+                    {noSites && customer && canManage ? (
+                      <Link
+                        href={`/crm/locations/new?customerId=${encodeURIComponent(customer.value)}`}
+                        target="_blank"
+                        className="mt-1.5 inline-block font-sans text-[13px] text-[#E4E4E7] underline underline-offset-2"
+                      >
+                        Add a location (opens a new tab)
+                      </Link>
+                    ) : null}
                   </div>
-
-                  <div className="flex flex-wrap gap-4 pt-1">
-                    <Link
-                      href="/operations/recurring-series"
-                      className="font-sans text-[12px] uppercase text-[#A1A1AA] hover:text-[#E4E4E7]"
-                    >
-                      Open Series List
-                    </Link>
-                  </div>
-                </>
-              ) : (
-                <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                  Turn on Repeat to make a recurring series that starts with this work order.
-                </p>
-              )}
-            </div>
-          ),
-        },
-        {
-          title: "Crew & Required Documents",
-          content: (
-            <div className="space-y-5">
-              <div>
-                <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
-                  Assign Technicians · added to the dispatch board to dispatch
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  {techs.length === 0 ? (
-                    <span className="font-sans text-[12px] uppercase text-[#71717B]">None chosen</span>
-                  ) : null}
-                  {techs.map((t, index) => (
-                    <div key={t.value} className="grid w-full items-start gap-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-3 md:grid-cols-2">
-                      <span className="inline-flex items-center gap-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
-                        {t.label}
-                        <button
-                          type="button"
-                          aria-label={`Remove ${t.label}`}
-                          className="text-[#71717B] hover:text-[#E4E4E7]"
-                          onClick={() => {
-                            toggleTech(t);
-                            setTruckOf((prev) => ({ ...prev, [t.value]: "" }));
-                          }}
-                        >
-                          ×
-                        </button>
-                      </span>
-                      <TruckSelect
-                        label={`Truck for ${t.label}`}
-                        value={truckOf[t.value] ?? ""}
-                        onChange={(truck) => setTruckOf((prev) => ({ ...prev, [t.value]: truck }))}
-                        trucks={truckChoices}
-                      />
-                      <div className="md:col-span-2">
-                        <DispatchChecks checks={notAboutJob(checked.results[index + 1] ?? [])} ready={!customer || checked.ready} />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                {customer ? (
-                  <div className="mt-3 space-y-3">
-                    <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">Checks of the job</p>
-                    <DispatchChecks checks={checked.results[0]} ready={checked.ready} />
-                    {canOverride(checked.results.flat()) ? <OverrideReason value={overrideReason} onChange={setOverrideReason} /> : null}
+                  <DashboardTextField
+                    label="Job start (CT) *"
+                    type="datetime-local"
+                    value={jobStart}
+                    onChange={(e) => setJobStart(e.target.value)}
+                    error={tried ? missing.start : null}
+                  />
+                  <DashboardTextField
+                    label="Estimated end (CT)"
+                    type="datetime-local"
+                    value={estimatedEnd}
+                    onChange={(e) => setEstimatedEnd(e.target.value)}
+                    error={missing.end}
+                  />
+                </DashboardFormGrid>
+                {options?.jobTypes.length ? (
+                  <div className="space-y-2">
+                    <DashboardChoiceChips
+                      label={recurring ? "Job type *" : "Job type · one or more"}
+                      options={options.jobTypes.map((type) => ({ id: type.value, label: type.label }))}
+                      value={jobTypes}
+                      onChange={setJobTypes}
+                    />
+                    {tried && missing.jobType ? <p className="font-sans text-[12px] text-[#FF6467]">{missing.jobType}</p> : null}
                   </div>
                 ) : null}
-                <div className="mt-3 grid gap-3 md:grid-cols-2">
-                  <DashboardTextField
-                    label="Find Technician"
-                    value={techQ}
-                    onChange={(e) => setTechQ(e.target.value)}
-                    placeholder="First or last name"
+                <DashboardTextAreaField
+                  label="What is to be done"
+                  value={scope}
+                  maxLength={8000}
+                  onChange={(e) => setScope(e.target.value)}
+                  placeholder="Scope, hazards, what the customer asks for"
+                />
+                <DashboardFormGrid className="gap-x-4 gap-y-5">
+                  <DashboardSelectField
+                    label="Customer contact"
+                    value={contact?.value ?? ""}
+                    onChange={(e) => setContact(contactOptions.find((c) => c.value === e.target.value) ?? null)}
+                    options={contactOptions.map((c) => ({ value: c.value, label: c.role ? `${c.label} · ${c.role}` : c.label }))}
+                    placeholder={customer ? "No contact" : "Choose a customer first"}
+                    disabled={!customer}
+                    loading={contactSearch.loading}
+                    onSearch={setContactQ}
+                    emptyMessage={!customer ? "Choose a customer first" : contactQ ? "No contact matches" : "No contacts for this customer"}
                   />
                   <DashboardSelectField
-                    label="Add Technician"
-                    value=""
-                    onChange={(e) => {
-                      const t = techSearch.options.find((o) => o.value === e.target.value);
-                      if (t && !techs.some((x) => x.value === t.value)) toggleTech(t);
-                    }}
-                    options={techSearch.options
-                      .filter((o) => !techs.some((t) => t.value === o.value))
-                      .map((o) => ({ value: o.value, label: o.role ? `${o.label} · ${o.role}` : o.label }))}
-                    placeholder="Select technician…"
-                    loading={techSearch.loading}
-                    emptyMessage="No technician matches"
+                    label="Quote"
+                    value={quote?.value ?? ""}
+                    onChange={(e) => setQuote(quoteOptions.find((q) => q.value === e.target.value) ?? null)}
+                    options={quoteOptions.map((q) => ({
+                      value: q.value,
+                      label: [q.label, q.status && sentenceCase(q.status), q.amount != null && q.amount.toLocaleString("en-US", { style: "currency", currency: "USD" })].filter(Boolean).join(" · "),
+                    }))}
+                    placeholder={customer ? "No quote" : "Choose a customer first"}
+                    disabled={!customer}
+                    loading={quoteSearch.loading}
+                    onSearch={setQuoteQ}
+                    emptyMessage={!customer ? "Choose a customer first" : quoteQ ? "No open quote matches" : "No open quotes for this customer"}
+                    hint={quote ? "The job takes the quote's prices, and the quote is closed as converted." : null}
                   />
-                </div>
+                  <DashboardTextField label="Customer PO / AFE number" value={poAfe} maxLength={120} onChange={(e) => setPoAfe(e.target.value)} placeholder="PO, AFE or cost code" />
+                  <DashboardSelectField
+                    label="Does the customer need a PO?"
+                    value={(poRequired ?? customer?.requiresPo ?? false) ? "yes" : "no"}
+                    onChange={(e) => {
+                      if (e.target.value) setPoRequired(e.target.value === "yes");
+                    }}
+                    options={[
+                      { value: "no", label: "No" },
+                      { value: "yes", label: "Yes" },
+                    ]}
+                    hint={customer && poRequired === null ? "From the customer's setting" : null}
+                  />
+                </DashboardFormGrid>
+                {quoteStopped ? <p className="rounded-lg border-[0.5px] border-[#7F1D1D] bg-[#3B2020] px-3 py-2.5 font-sans text-[13px] text-[#E8A0A0]">{quoteAnswer?.blockerMessage ?? "This quote can't become a job."}</p> : null}
+                {quoteWarnings.length ? (
+                  <p className="rounded-lg border-[0.5px] border-[#CAC897]/40 bg-[#2A2618] px-3 py-2.5 font-sans text-[13px] text-[#CAC897]">
+                    About this quote: {quoteWarnings.map((check) => `${check.label}: ${sentenceCase(check.detail.replace(/_/g, " "))}`).join(". ")}. You can still go ahead.
+                  </p>
+                ) : null}
               </div>
-
-              <div>
-                <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">Required Forms</p>
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">The job completes once these are filed</p>
-                </div>
+            ),
+          },
+          {
+            title: "Crew",
+            content: (
+              <div className="space-y-4">
+                {techs.map((t, index) => (
+                  <div key={t.value} className="grid w-full items-start gap-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-3 md:grid-cols-2">
+                    <span className="inline-flex items-center gap-1.5 font-sans text-[14px] text-[#E4E4E7]">
+                      {personCase(t.label)}
+                      <button
+                        type="button"
+                        aria-label={`Remove ${t.label}`}
+                        className="px-1 text-[#A1A1AA] hover:text-[#E4E4E7]"
+                        onClick={() => {
+                          setTechs((prev) => prev.filter((one) => one.value !== t.value));
+                          setTruckOf((prev) => ({ ...prev, [t.value]: "" }));
+                        }}
+                      >
+                        ×
+                      </button>
+                    </span>
+                    <TruckSelect
+                      label="Truck"
+                      aria-label={`Truck for ${t.label}`}
+                      value={truckOf[t.value] ?? ""}
+                      onChange={(truck) => setTruckOf((prev) => ({ ...prev, [t.value]: truck }))}
+                      trucks={truckChoices}
+                    />
+                    <div className="md:col-span-2">
+                      <DispatchChecks checks={notAboutJob(checked.results[index + 1] ?? [])} ready={!customer || checked.ready} />
+                    </div>
+                  </div>
+                ))}
+                <DashboardSelectField
+                  label="Technician"
+                  value=""
+                  onChange={(e) => {
+                    const t = techSearch.options.find((o) => o.value === e.target.value);
+                    if (t) setTechs((prev) => (prev.some((one) => one.value === t.value) ? prev : [...prev, t]));
+                  }}
+                  options={techSearch.options.filter((o) => !techs.some((t) => t.value === o.value)).map((o) => ({ value: o.value, label: o.role ? `${o.label} · ${o.role}` : o.label }))}
+                  placeholder={techs.length ? "Add another technician" : "Add a technician"}
+                  loading={techSearch.loading}
+                  onSearch={setTechQ}
+                  emptyMessage="No technician matches"
+                  hint="They go on the dispatch calendar. The phone gets the job when you post it there."
+                />
+                {customer && (!checked.ready || checked.results[0]?.length) ? (
+                  <div className="space-y-2">
+                    <p className="font-sans text-[13px] text-[#E4E4E7]">The job itself</p>
+                    <DispatchChecks checks={checked.results[0]} ready={checked.ready} />
+                  </div>
+                ) : null}
+                {canOverride(checked.results.flat()) || quoteStopped ? <OverrideReason value={overrideReason} onChange={setOverrideReason} /> : null}
+              </div>
+            ),
+          },
+          {
+            title: "Required forms",
+            content: (
+              <div className="space-y-3">
                 <ul className="space-y-2">
                   {(options?.requiredForms ?? []).map((f) => (
-                    <li
-                      key={f.id}
-                      className="flex items-center justify-between gap-2 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] px-3 py-2.5"
-                    >
+                    <li key={f.id} className="flex items-center justify-between gap-2 rounded-lg bg-[#18181B] px-3 py-2.5">
                       <label className="flex items-center gap-2">
                         <input
                           type="checkbox"
@@ -660,30 +628,73 @@ export function WorkOrderFormPage() {
                           checked={ruleForms.includes(f.id) || (forms[f.id] ?? false)}
                           onChange={(e) => setForms((prev) => ({ ...prev, [f.id]: e.target.checked }))}
                         />
-                        <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{f.label}</span>
+                        <span className="font-sans text-[14px] text-[#E4E4E7]">{sentenceCase(f.label)}</span>
                       </label>
-                      {ruleForms.includes(f.id) ? <span className="font-sans text-[12px] text-[#A1A1AA]">Needed by a rule</span> : null}
+                      {ruleForms.includes(f.id) ? <span className="font-sans text-[13px] text-[#A1A1AA]">Needed by a rule</span> : null}
                     </li>
                   ))}
                 </ul>
-                {options && !options.requiredForms.length ? (
-                  <p className="font-sans text-[13px] text-[#A1A1AA]">No form is published yet. Publish one in Safety → Form templates to require it here.</p>
+                <p className="font-sans text-[13px] text-[#A1A1AA]">
+                  {options && !options.requiredForms.length ? <>
+                      No form is on the technicians&apos; phones yet, so none can be required. An admin makes one in{" "}
+                      <Link href="/settings/forms/builder" target="_blank" className="text-[#E4E4E7] underline underline-offset-2">
+                        Settings → Form Builder
+                      </Link>
+                      .
+                    </> : "The job can't be completed until these are filed."}
+                </p>
+              </div>
+            ),
+          },
+          {
+            title: "Repeat this job",
+            content: (
+              <div className="space-y-4">
+                <label className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={recurring}
+                    aria-label="Repeat this work order"
+                    onClick={() => setRecurring((v) => !v)}
+                    className={cn("relative h-6 w-11 shrink-0 rounded-full transition-colors", recurring ? "bg-[#3D8B6E]" : "bg-[#27272A]")}
+                  >
+                    <span className={cn("absolute top-0.5 h-5 w-5 rounded-full bg-white", recurring ? "left-5" : "left-0.5")} />
+                  </button>
+                  <span className="font-sans text-[14px] text-[#E4E4E7]">Make a series that starts with this work order</span>
+                </label>
+                {recurring ? (
+                  <>
+                    <DashboardFormGrid className="gap-x-4 gap-y-5">
+                      <DashboardSelectField
+                        label="How often"
+                        value={frequency}
+                        onChange={(e) => {
+                          if (e.target.value) setFrequency(e.target.value as Frequency);
+                        }}
+                        options={FREQUENCIES.map((f) => ({ value: f.value, label: f.label }))}
+                      />
+                      <DashboardSelectField
+                        label="Ends"
+                        value={endsAfter}
+                        onChange={(e) => {
+                          if (e.target.value) setEndsAfter(e.target.value);
+                        }}
+                        options={["6", "12", "24"].map((count) => ({ value: count, label: `After ${count} work orders` }))}
+                      />
+                    </DashboardFormGrid>
+                    <p className="font-sans text-[13px] text-[#A1A1AA]">
+                      {nextRuns.length
+                        ? `Next: ${nextRuns.slice(0, 3).map((ymd) => formatYardDate(ymd)).join(" · ")}${nextRuns.length > 3 ? ` · and ${nextRuns.length - 3} more` : ""}`
+                        : "Fill in the job start to see the next dates."}
+                    </p>
+                  </>
                 ) : null}
               </div>
-
-              <div>
-                <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">Job Details / Scope</p>
-                <textarea
-                  className="min-h-[110px] w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#71717B]"
-                  value={scope}
-                  onChange={(e) => setScope(e.target.value)}
-                  placeholder="DESCRIBE THE SCOPE, HAZARDS, CLIENT PTW REQUIREMENTS…"
-                />
-              </div>
-            </div>
-          ),
-        },
-      ]}
-    />
+            ),
+          },
+        ]}
+      />
+    </div>
   );
 }
