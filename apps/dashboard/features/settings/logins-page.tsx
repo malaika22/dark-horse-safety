@@ -312,7 +312,6 @@ function Logins() {
   const filter = (patch: Partial<typeof URL_DEFAULTS>) => setUrl({ ...patch, page: "1" });
   const summary = data?.summary;
   const marks = (Object.keys(MARKS) as LoginMark[]).filter((mark) => summary?.marks[mark]);
-  const selectClass = `${INPUT} h-8 w-auto`;
 
   return (
     <div className={settingsPageClass}>
@@ -359,13 +358,13 @@ function Logins() {
           placeholder="Search name, employee, email or phone"
           containerClassName="max-w-sm"
         />
-        <select aria-label="Role" value={url.role} onChange={(e) => filter({ role: e.target.value })} className={`${selectClass} !w-auto`}>
+        <select aria-label="Role" value={url.role} onChange={(e) => filter({ role: e.target.value })} className={INPUT} style={{ width: "auto", height: 32, paddingBlock: 0 }}>
           <option value="">Any role</option>
           {ROLES.map((role) => (
             <option key={role.value} value={role.value}>{role.label}</option>
           ))}
         </select>
-        <select aria-label="Status" value={url.state} onChange={(e) => filter({ state: e.target.value })} className={`${selectClass} !w-auto`}>
+        <select aria-label="Status" value={url.state} onChange={(e) => filter({ state: e.target.value })} className={INPUT} style={{ width: "auto", height: 32, paddingBlock: 0 }}>
           <option value="">Any status</option>
           {STATES.map((state) => (
             <option key={state.value} value={state.value}>{state.label}</option>
