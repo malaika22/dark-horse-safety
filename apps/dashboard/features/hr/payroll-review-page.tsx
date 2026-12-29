@@ -40,6 +40,7 @@ import {
   ResolveLockedEntryModal,
   type ResolveKind,
 } from "@/features/hr/payroll-resolve-modals";
+import { CyclePicker, cycleState, cycleYear } from "@/features/dashboard/cycle-picker";
 import { useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 
 type SortKey = "name" | "gross" | "total" | "status" | "rt";
@@ -679,24 +680,12 @@ export function PayrollReviewPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <label className="sr-only" htmlFor="payroll-cycle">
-            Pay cycle
-          </label>
-          <select
-            id="payroll-cycle"
+          <CyclePicker
             value={url.cycle || kpi.cycleId}
-            onChange={(e) => setUrl({ cycle: e.target.value, page: "1" })}
-            className="h-8 max-w-[280px] rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
-          >
-            {!cycles.some((c) => c.id === kpi.cycleId) && kpi.cycleId ? (
-              <option value={kpi.cycleId}>{kpi.cycleCode}</option>
-            ) : null}
-            {cycles.map((c) => (
-              <option key={c.id} value={c.id}>
-                {`${c.code} · ${c.dateRange} · ${c.status}`}
-              </option>
-            ))}
-          </select>
+            label={cycles.some((c) => c.id === (url.cycle || kpi.cycleId)) ? undefined : kpi.dateRange || "Pay cycle"}
+            onPick={(cycle) => setUrl({ cycle, page: "1" })}
+            cycles={cycles.map((c) => ({ id: c.id, dates: c.dateRange, year: cycleYear(c.code), state: cycleState(c.status) }))}
+          />
           <DashboardToolbarButton onClick={() => setReveal((r) => !r)}>
             {reveal ? "Hide Pay" : "Show Pay"}
           </DashboardToolbarButton>
@@ -707,6 +696,15 @@ export function PayrollReviewPage() {
         <div className="rounded-lg border-[0.5px] border-divider bg-panel px-4 py-3 sm:px-5">
           <p className="font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]">
             {kpi.banner}
+            {kpi.latestWithData ? (
+              <button
+                type="button"
+                className="ml-2 uppercase underline"
+                onClick={() => setUrl({ cycle: kpi.latestWithData!.id, page: "1" })}
+              >
+                Show {kpi.latestWithData.dateRange}, the latest with data
+              </button>
+            ) : null}
           </p>
         </div>
       ) : null}

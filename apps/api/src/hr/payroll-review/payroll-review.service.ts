@@ -24,6 +24,7 @@ import {
   currentCycle,
   cycleStatus,
   cycleStatusLabel,
+  dashboardCycle,
   ensureCycles,
   isLocked,
   lockCycleRow,
@@ -185,6 +186,13 @@ export class PayrollReviewService {
     const row = await currentCycle(this.prisma);
     if (!row) throw new NotFoundException('No pay cycles configured');
     return row;
+  }
+
+  /** For an empty cycle: the one the dashboards show meanwhile, or null when that is this one. */
+  private async latestWithData(shownId: string) {
+    const { cycle } = await dashboardCycle(this.prisma);
+    if (!cycle || cycle.id === shownId) return null;
+    return { id: cycle.id, dateRange: `${dayLabel(cycle.startDate, false)} – ${dayLabel(cycle.endDate)}` };
   }
 
   /** Every pay cycle, newest first, for the cycle picker. */
@@ -697,8 +705,9 @@ export class PayrollReviewService {
           ? ctStamp(cycle.payrollReportAt)
           : null,
         payRevealed: reveal,
+        latestWithData: rows.length ? null : await this.latestWithData(cycle.id),
         banner: !rows.length
-          ? `No time entries or pay checks for cycle ${cycle.code} yet.`
+          ? 'No time entries or pay checks in this cycle yet.'
           : fromChecks && !timesheet
             ? `No timesheet rows for cycle ${cycle.code}: hours and gross are the pay checks from the client's payroll export (recent exports do not split RT / OT, so all hours show as RT).`
             : hasChecks

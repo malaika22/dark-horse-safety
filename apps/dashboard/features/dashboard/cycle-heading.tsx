@@ -6,13 +6,14 @@ import { ArrowUpRight01Icon } from "@hugeicons/core-free-icons";
 import { operationsApi, type DashboardPeriod, type OpsCycleOption } from "@/lib/operations-api";
 import { toastApiError } from "@/lib/toast";
 import { Icon } from "./cockpit-ui";
+import { CyclePicker, cycleState, cycleYear } from "./cycle-picker";
 
 /** The dashboards' URL key; empty = the cycle the API picks (the current one, or the latest with data). */
 export const CYCLE_URL_DEFAULTS = { cycleId: "" };
 
 const DAYS = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 /** "Sep 6 – 19, 2026" */
-const cycleDates = (c: { startDate: string; endDate: string }) => DAYS.formatRange(new Date(c.startDate), new Date(c.endDate));
+export const cycleDates = (c: { startDate: string; endDate: string }) => DAYS.formatRange(new Date(c.startDate), new Date(c.endDate));
 
 /** Wording for tiles: which cycle a figure belongs to, and a " · now" mark for figures that ignore the cycle shown. */
 export function cycleWords(p?: DashboardPeriod | null) {
@@ -23,6 +24,8 @@ export function cycleWords(p?: DashboardPeriod | null) {
     now: isCurrent ? "" : " · now",
     inCycle: isCurrent ? "this cycle" : "in that cycle",
     dates: p ? cycleDates(p) : "",
+    /** A link into a list that opens on the current cycle, kept on the cycle shown here. */
+    link: (path: string) => (isCurrent || !p ? path : `${path}?cycle=${p.id}`),
   };
 }
 
@@ -32,7 +35,6 @@ export function CycleHeading({
   cycleId,
   busy,
   onPick,
-  suffix = "",
   href,
   action,
 }: {
@@ -40,7 +42,6 @@ export function CycleHeading({
   cycleId: string;
   busy: boolean;
   onPick: (cycleId: string) => void;
-  suffix?: string;
   href?: string;
   action?: string;
 }) {
@@ -73,31 +74,22 @@ export function CycleHeading({
         <h2 className="font-sans text-[13px] uppercase leading-5 text-[#71717B]">
           {name}
           {p ? ` · ${cycleDates(p)}` : ""}
-          {suffix}
         </h2>
-        <label className="sr-only" htmlFor="dashboard-cycle">
-          Pay cycle
-        </label>
-        <select
-          id="dashboard-cycle"
-          value={cycleId}
-          disabled={busy}
-          onChange={(e) => onPick(e.target.value)}
-          className="h-8 max-w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
-        >
-          <option value="">Latest cycle with data</option>
-          {cycles.map((c) => (
-            <option key={c.id} value={c.id}>
-              {`${c.code} · ${cycleDates(c)} · ${c.status}`}
-            </option>
-          ))}
-        </select>
-        {href && action ? (
-          <Link href={href} className="flex items-center gap-0.5 font-sans text-[13px] uppercase leading-5 text-[#E4E4E7] hover:text-white">
-            {action}
-            <Icon icon={ArrowUpRight01Icon} />
-          </Link>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-3">
+          <CyclePicker
+            label="Change cycle"
+            disabled={busy}
+            value={p?.id ?? cycleId}
+            onPick={onPick}
+            cycles={cycles.map((c) => ({ id: c.id, dates: cycleDates(c), year: cycleYear(c.code), state: cycleState(c.status) }))}
+          />
+          {href && action ? (
+            <Link href={href} className="flex items-center gap-0.5 font-sans text-[13px] uppercase leading-5 text-[#E4E4E7] hover:text-white">
+              {action}
+              <Icon icon={ArrowUpRight01Icon} />
+            </Link>
+          ) : null}
+        </div>
       </div>
       {note || jump ? (
         <p className="flex flex-wrap items-center gap-x-2 font-sans text-[12px] uppercase leading-4 text-[#71717B]">
