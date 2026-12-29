@@ -25,6 +25,7 @@ import { CrmEmptyTabState, CrmLoadFailedState } from "@/features/crm/crm-states"
 import { useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
 import { CrmPromptFieldsModal } from "@/features/crm/crm-action-modals";
 import { NewExpenseModal } from "@/features/crm/new-expense-modal";
+import { useSession } from "@/features/app-shell/session-context";
 
 function formatMoney(n: number) {
   return n.toLocaleString("en-US", {
@@ -85,6 +86,9 @@ function WarningIcon() {
 export function CardReconciliationPage({ customerId }: { customerId: string }) {
   const router = useRouter();
   useSetHeaderBreadcrumb("Accounts / Customers / Card Reconciliation");
+  const { user } = useSession();
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
+  const isAdmin = user?.role?.toUpperCase() === "ADMIN";
 
   const [loading, setLoading] = React.useState(true);
   const [busy, setBusy] = React.useState(false);
@@ -262,7 +266,11 @@ export function CardReconciliationPage({ customerId }: { customerId: string }) {
             Reconciliation uses a real company card on file — no stub card
             numbers.
           </p>
-          {cards.length ? (
+          {!canManage ? (
+            <p className="mt-4 font-sans text-[12px] uppercase text-[#CAC897]">
+              An admin or supervisor starts the reconciliation.
+            </p>
+          ) : cards.length ? (
             <div className="mt-4 space-y-3">
               <DashboardSelectField
                 label="Payment card"
@@ -292,7 +300,7 @@ export function CardReconciliationPage({ customerId }: { customerId: string }) {
               />
             </div>
           )}
-          {cards.length ? (
+          {canManage && cards.length ? (
             <button
               type="button"
               className="mt-3 font-sans text-[12px] uppercase text-[#CAC897] hover:underline"
@@ -358,12 +366,14 @@ export function CardReconciliationPage({ customerId }: { customerId: string }) {
             {panelTitle}
           </h2>
           <div className="flex flex-wrap items-center gap-2">
-            <DashboardToolbarButton
-              disabled={busy || finished}
-              onClick={() => setAddChargeOpen(true)}
-            >
-              Add statement charge
-            </DashboardToolbarButton>
+            {canManage ? (
+              <DashboardToolbarButton
+                disabled={busy || finished}
+                onClick={() => setAddChargeOpen(true)}
+              >
+                Add statement charge
+              </DashboardToolbarButton>
+            ) : null}
             <DashboardBadge variant="gold" pill>
               {data.exceptionCount} EXCEPTION
               {data.exceptionCount === 1 ? "" : "S"}
@@ -412,7 +422,7 @@ export function CardReconciliationPage({ customerId }: { customerId: string }) {
               title="No exceptions"
               description="Add statement charges, then auto-match or log expenses."
               addLabel="Add statement charge"
-              onAdd={() => setAddChargeOpen(true)}
+              onAdd={canManage ? () => setAddChargeOpen(true) : undefined}
             />
           </div>
         ) : (
@@ -439,84 +449,86 @@ export function CardReconciliationPage({ customerId }: { customerId: string }) {
                       {formatMoney(ex.amount)}
                     </span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {ex.kind === "MISSING_RECEIPT" ? (
-                      <>
-                        <DashboardToolbarButton
-                          disabled={busy || finished || !data.id}
-                          onClick={() =>
-                            void run(
-                              () =>
-                                crmApi.requestCardExceptionReceipt(
-                                  data.id!,
-                                  ex.id,
-                                ),
-                              "Receipt requested",
-                            )
-                          }
-                        >
-                          Request receipt
-                        </DashboardToolbarButton>
+                  {canManage ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {ex.kind === "MISSING_RECEIPT" ? (
+                        <>
+                          <DashboardToolbarButton
+                            disabled={busy || finished || !data.id}
+                            onClick={() =>
+                              void run(
+                                () =>
+                                  crmApi.requestCardExceptionReceipt(
+                                    data.id!,
+                                    ex.id,
+                                  ),
+                                "Receipt requested",
+                              )
+                            }
+                          >
+                            Request receipt
+                          </DashboardToolbarButton>
+                          <DashboardToolbarButton
+                            disabled={busy || finished}
+                            onClick={() => setWaiveTarget(ex)}
+                          >
+                            Waive with reason
+                          </DashboardToolbarButton>
+                        </>
+                      ) : null}
+                      {ex.kind === "UNMATCHED_CHARGE" ? (
                         <DashboardToolbarButton
                           disabled={busy || finished}
-                          onClick={() => setWaiveTarget(ex)}
+                          onClick={() => setLogTarget(ex)}
                         >
-                          Waive with reason
+                          Log expense
                         </DashboardToolbarButton>
-                      </>
-                    ) : null}
-                    {ex.kind === "UNMATCHED_CHARGE" ? (
-                      <DashboardToolbarButton
-                        disabled={busy || finished}
-                        onClick={() => setLogTarget(ex)}
-                      >
-                        Log expense
-                      </DashboardToolbarButton>
-                    ) : null}
-                    {ex.kind === "UNMATCHED_EXPENSE" ? (
-                      <>
-                        <DashboardToolbarButton
-                          disabled={busy || finished || !data.id}
-                          onClick={() =>
-                            void run(
-                              () =>
-                                crmApi.markCardExceptionPersonal(
-                                  data.id!,
-                                  ex.id,
-                                ),
-                              "Marked personal",
-                            )
-                          }
-                        >
-                          Mark personal
-                        </DashboardToolbarButton>
-                        <DashboardToolbarButton
-                          disabled={busy || finished || !data.id}
-                          onClick={() =>
-                            void run(
-                              () =>
-                                crmApi.disputeCardException(data.id!, ex.id),
-                              "Disputed",
-                            )
-                          }
-                        >
-                          Dispute
-                        </DashboardToolbarButton>
-                        <DashboardToolbarButton
-                          disabled={busy || finished || !data.id}
-                          onClick={() =>
-                            void run(
-                              () =>
-                                crmApi.deleteCardException(data.id!, ex.id),
-                              "Deleted",
-                            )
-                          }
-                        >
-                          Delete
-                        </DashboardToolbarButton>
-                      </>
-                    ) : null}
-                  </div>
+                      ) : null}
+                      {ex.kind === "UNMATCHED_EXPENSE" ? (
+                        <>
+                          <DashboardToolbarButton
+                            disabled={busy || finished || !data.id}
+                            onClick={() =>
+                              void run(
+                                () =>
+                                  crmApi.markCardExceptionPersonal(
+                                    data.id!,
+                                    ex.id,
+                                  ),
+                                "Marked personal",
+                              )
+                            }
+                          >
+                            Mark personal
+                          </DashboardToolbarButton>
+                          <DashboardToolbarButton
+                            disabled={busy || finished || !data.id}
+                            onClick={() =>
+                              void run(
+                                () =>
+                                  crmApi.disputeCardException(data.id!, ex.id),
+                                "Disputed",
+                              )
+                            }
+                          >
+                            Dispute
+                          </DashboardToolbarButton>
+                          <DashboardToolbarButton
+                            disabled={busy || finished || !data.id}
+                            onClick={() =>
+                              void run(
+                                () =>
+                                  crmApi.deleteCardException(data.id!, ex.id),
+                                "Deleted",
+                              )
+                            }
+                          >
+                            Delete
+                          </DashboardToolbarButton>
+                        </>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </li>
               );
             })}
@@ -551,28 +563,36 @@ export function CardReconciliationPage({ customerId }: { customerId: string }) {
                         {data.bonusDeductionWarning}
                       </p>
                     ) : null}
-                    <div className="flex flex-wrap gap-2 pt-1">
-                      <DashboardToolbarButton
-                        disabled={busy}
-                        onClick={() => {
-                          document
-                            .getElementById(`exception-${unresolved[0]?.id}`)
-                            ?.scrollIntoView({
-                              behavior: "smooth",
-                              block: "center",
-                            });
-                        }}
-                      >
-                        Resolve first
-                      </DashboardToolbarButton>
-                      <DashboardToolbarButton
-                        variant="primary"
-                        disabled={busy}
-                        onClick={() => void handleFinish(true)}
-                      >
-                        Finish and record
-                      </DashboardToolbarButton>
-                    </div>
+                    {canManage ? (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <DashboardToolbarButton
+                          disabled={busy}
+                          onClick={() => {
+                            document
+                              .getElementById(`exception-${unresolved[0]?.id}`)
+                              ?.scrollIntoView({
+                                behavior: "smooth",
+                                block: "center",
+                              });
+                          }}
+                        >
+                          Resolve first
+                        </DashboardToolbarButton>
+                        {isAdmin ? (
+                          <DashboardToolbarButton
+                            variant="primary"
+                            disabled={busy}
+                            onClick={() => void handleFinish(true)}
+                          >
+                            Finish and record
+                          </DashboardToolbarButton>
+                        ) : (
+                          <p className="self-center font-sans text-[12px] uppercase text-[#CAC897]">
+                            Only an admin can finish and record the deduction
+                          </p>
+                        )}
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               </div>
@@ -580,27 +600,31 @@ export function CardReconciliationPage({ customerId }: { customerId: string }) {
           </>
         ) : null}
 
-        <div className="divider-line-full w-full" aria-hidden />
-        <div className="flex flex-wrap items-center justify-end gap-2 px-4 py-4">
-          <DashboardToolbarButton
-            disabled={busy || finished || !data.id}
-            onClick={() =>
-              void run(
-                () => crmApi.autoMatchCardReconciliation(data.id!),
-                "Auto-match complete",
-              )
-            }
-          >
-            Auto-Match
-          </DashboardToolbarButton>
-          <DashboardToolbarButton
-            variant="primary"
-            disabled={busy || finished || !data.id}
-            onClick={() => void handleFinish(false)}
-          >
-            Finish Reconciliation
-          </DashboardToolbarButton>
-        </div>
+        {canManage ? (
+          <>
+            <div className="divider-line-full w-full" aria-hidden />
+            <div className="flex flex-wrap items-center justify-end gap-2 px-4 py-4">
+              <DashboardToolbarButton
+                disabled={busy || finished || !data.id}
+                onClick={() =>
+                  void run(
+                    () => crmApi.autoMatchCardReconciliation(data.id!),
+                    "Auto-match complete",
+                  )
+                }
+              >
+                Auto-Match
+              </DashboardToolbarButton>
+              <DashboardToolbarButton
+                variant="primary"
+                disabled={busy || finished || !data.id}
+                onClick={() => void handleFinish(false)}
+              >
+                Finish Reconciliation
+              </DashboardToolbarButton>
+            </div>
+          </>
+        ) : null}
       </DashboardPanel>
 
       <div className="flex flex-wrap items-center justify-end gap-2">

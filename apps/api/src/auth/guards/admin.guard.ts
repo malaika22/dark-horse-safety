@@ -40,7 +40,7 @@ export class AdminGuard implements CanActivate {
       .switchToHttp()
       .getRequest<{ user?: { id: string } }>();
     if (!(await isAdmin(this.prisma, request.user?.id)))
-      throw new ForbiddenException('Only admins can see pay data');
+      throw new ForbiddenException('Only admins can do this');
     return true;
   }
 }

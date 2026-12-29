@@ -4,7 +4,7 @@ import * as React from "react";
 import { Dialog, DialogContent } from "@dark-horse-safety/ui";
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type AccessRole, type AccessRoleInput } from "@/lib/settings-api";
-import { AccessSectionLinks, fieldClass, labelClass, SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
+import { AccessSectionLinks, AdminOnlyNote, fieldClass, labelClass, settingsPageClass, SettingsPanel, SettingsStatusBadge, useIsAdmin } from "./settings-frame";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 
@@ -18,6 +18,7 @@ const blank = (): AccessRoleInput => ({
 });
 
 export function AccessRolesPage() {
+  const isAdmin = useIsAdmin();
   const [items, setItems] = React.useState<AccessRole[]>([]);
   const [editing, setEditing] = React.useState<AccessRole | null>(null);
   const [creating, setCreating] = React.useState(false);
@@ -68,9 +69,10 @@ export function AccessRolesPage() {
 
   return (
     <div className={settingsPageClass}>
+      <AdminOnlyNote />
       <div className="flex items-end justify-between gap-3">
         <AccessSectionLinks current="roles" />
-        <button type="button" onClick={openCreate} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">New role</button>
+        {isAdmin ? <button type="button" onClick={openCreate} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">New role</button> : null}
       </div>
 
       <div className="grid gap-3 lg:grid-cols-3">
@@ -86,22 +88,24 @@ export function AccessRolesPage() {
               <span>Modules</span><span className="text-right text-[#E4E4E7]">{role.modules}</span>
               <span>Access</span><span className="text-right text-[#E4E4E7]">{role.accessLabel}</span>
             </div>
-            <button type="button" onClick={() => openEdit(role)} className="mt-auto rounded-lg bg-[#3A3A3C] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">Edit role</button>
+            {isAdmin ? <button type="button" onClick={() => openEdit(role)} className="mt-auto rounded-lg bg-[#3A3A3C] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">Edit role</button> : null}
           </SettingsPanel>
         ))}
-        <SettingsPanel className="flex flex-col gap-3 p-4">
-          <div className="flex items-start justify-between gap-2">
-            <p className="font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">Custom role</p>
-            <span className="rounded-full bg-[#352E1B] px-2 py-0.5 font-sans text-[12px] uppercase text-[#CAC897]">Custom</span>
-          </div>
-          <p className="font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]">Build a role from scratch</p>
-          <div className="grid grid-cols-2 gap-2 font-sans text-[12px] uppercase text-[#71717B]">
-            <span>Users</span><span className="text-right text-[#E4E4E7]">0</span>
-            <span>Modules</span><span className="text-right text-[#E4E4E7]">Choose modules</span>
-            <span>Access</span><span className="text-right text-[#E4E4E7]">Custom</span>
-          </div>
-          <button type="button" onClick={openCreate} className="mt-auto rounded-lg bg-[#3A3A3C] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">Create role</button>
-        </SettingsPanel>
+        {isAdmin ? (
+          <SettingsPanel className="flex flex-col gap-3 p-4">
+            <div className="flex items-start justify-between gap-2">
+              <p className="font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">Custom role</p>
+              <span className="rounded-full bg-[#352E1B] px-2 py-0.5 font-sans text-[12px] uppercase text-[#CAC897]">Custom</span>
+            </div>
+            <p className="font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]">Build a role from scratch</p>
+            <div className="grid grid-cols-2 gap-2 font-sans text-[12px] uppercase text-[#71717B]">
+              <span>Users</span><span className="text-right text-[#E4E4E7]">0</span>
+              <span>Modules</span><span className="text-right text-[#E4E4E7]">Choose modules</span>
+              <span>Access</span><span className="text-right text-[#E4E4E7]">Custom</span>
+            </div>
+            <button type="button" onClick={openCreate} className="mt-auto rounded-lg bg-[#3A3A3C] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">Create role</button>
+          </SettingsPanel>
+        ) : null}
       </div>
 
       {editing || creating ? (

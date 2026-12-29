@@ -9,6 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ManagerGuard } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import {
   CreatePaymentCardDto,
@@ -29,18 +30,21 @@ export class PaymentCardsController {
     return this.cards.list(activeOnly !== 'false');
   }
 
+  @UseGuards(ManagerGuard)
   @Post()
   @ApiOperation({ summary: 'Create payment card' })
   create(@Body() dto: CreatePaymentCardDto) {
     return this.cards.create(dto);
   }
 
+  @UseGuards(ManagerGuard)
   @Patch(':id')
   @ApiOperation({ summary: 'Update payment card' })
   update(@Param('id') id: string, @Body() dto: UpdatePaymentCardDto) {
     return this.cards.update(id, dto);
   }
 
+  @UseGuards(ManagerGuard)
   @Post(':id/archive')
   @ApiOperation({ summary: 'Archive payment card' })
   archive(@Param('id') id: string) {

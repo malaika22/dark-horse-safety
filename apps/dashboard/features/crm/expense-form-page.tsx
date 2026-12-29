@@ -15,6 +15,7 @@ import { useCrmLookups, lookupOptions } from "@/lib/use-crm-lookups";
 import { toastApiError, toastSuccess, toastValidationError } from "@/lib/toast";
 import { CrmFormPageShell } from "./crm-form-page-shell";
 import { useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
+import { useSession } from "@/features/app-shell/session-context";
 
 function todayIso() {
   const d = new Date();
@@ -43,6 +44,8 @@ export function ExpenseFormPage({
   const router = useRouter();
   const searchParams = useSearchParams();
   const isEdit = mode === "edit";
+  const { user } = useSession();
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   useSetHeaderBreadcrumb(
     isEdit
       ? "Accounts / Customers / Expenses / Edit Expense"
@@ -70,6 +73,8 @@ export function ExpenseFormPage({
   const [submitting, setSubmitting] = React.useState(false);
   const [saveError, setSaveError] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(isEdit);
+  const [ownOpen, setOwnOpen] = React.useState(!isEdit);
+  const [isDraft, setIsDraft] = React.useState(false);
 
   const activityId = searchParams.get("activityId") ?? undefined;
   const cancelHref = `/crm/accounts/${customerId}/expenses`;
@@ -116,6 +121,8 @@ export function ExpenseFormPage({
         setPaymentMethod(e.paymentMethod ?? "");
         setAmount(e.amount != null ? String(e.amount) : "");
         setStatus(e.status ?? "PENDING");
+        setIsDraft(e.status === "DRAFT");
+        setOwnOpen(["DRAFT", "PENDING"].includes(e.status) && Boolean(e.repId) && e.repId === user?.id);
         setReimbursable(Boolean(e.reimbursable));
         setNotes(e.notes ?? "");
         setReceiptUrl(e.receiptUrl ?? "");
@@ -131,7 +138,7 @@ export function ExpenseFormPage({
     return () => {
       cancelled = true;
     };
-  }, [isEdit, expenseId]);
+  }, [isEdit, expenseId, user?.id]);
 
   const buildBody = () => {
     const amountNum = Number(amount);
@@ -154,7 +161,7 @@ export function ExpenseFormPage({
       amount: amountNum,
       customerId,
       paymentMethod: paymentMethod.trim() || undefined,
-      status: status || "PENDING",
+      status: isEdit && (canManage || isDraft) ? status || "PENDING" : undefined,
       reimbursable,
       locationId: locationId || undefined,
       notes: notes.trim() || undefined,
@@ -203,6 +210,14 @@ export function ExpenseFormPage({
     return (
       <div className="bg-shell p-6 font-sans text-sm text-[#71717B]">
         Loading…
+      </div>
+    );
+  }
+
+  if (!canManage && !ownOpen) {
+    return (
+      <div className="bg-shell p-6 font-sans text-sm text-[#71717B]">
+        You can edit your own expenses while they are a draft or pending. An admin or supervisor can change this one.
       </div>
     );
   }
@@ -269,12 +284,14 @@ export function ExpenseFormPage({
                 placeholder="0.00"
                 required
               />
-              <DashboardSelectField
-                label="Status"
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
-                options={statusOptions}
-              />
+              {isEdit && (canManage || isDraft) ? (
+                <DashboardSelectField
+                  label="Status"
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
+                  options={canManage ? statusOptions : statusOptions.filter((o) => ["DRAFT", "PENDING"].includes(o.value))}
+                />
+              ) : null}
               <DashboardTextField
                 label="Receipt URL"
                 value={receiptUrl}

@@ -10,6 +10,7 @@ import {
 import { crmApi, type CrmExpense } from "@/lib/crm-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { BrandLoader } from "@/features/loading/brand-loader";
+import { useSession } from "@/features/app-shell/session-context";
 
 function formatMoney(n: number) {
   return n.toLocaleString("en-US", {
@@ -209,6 +210,8 @@ export function ExpenseDetailsModal({
   onClose: () => void;
   onUpdated?: (expense: CrmExpense) => void;
 }) {
+  const { user } = useSession();
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const [expense, setExpense] = React.useState<CrmExpense | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [busy, setBusy] = React.useState<"approve" | "flag" | null>(null);
@@ -291,28 +294,31 @@ export function ExpenseDetailsModal({
         expense ? (
           <div className="flex w-full flex-col gap-4">
             <p className="font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
-              Flag for review sends this expense to a manager for a closer look
-              and pauses approval until it&apos;s resolved.
+              {canManage
+                ? "Flag for review sends this expense to a manager for a closer look and pauses approval until it's resolved."
+                : "Only admins and supervisors can approve or flag an expense."}
             </p>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <DashboardToolbarButton onClick={onClose}>
                 Close
               </DashboardToolbarButton>
-              <div className="flex flex-wrap items-center gap-2">
-                <DashboardToolbarButton
-                  disabled={!canFlag || busy === "approve"}
-                  onClick={() => void handleFlag()}
-                >
-                  {busy === "flag" ? "Flagging…" : "Flag for Review"}
-                </DashboardToolbarButton>
-                <DashboardToolbarButton
-                  variant="primary"
-                  disabled={!canAct || busy === "flag"}
-                  onClick={() => void handleApprove()}
-                >
-                  {busy === "approve" ? "Approving…" : "Approve"}
-                </DashboardToolbarButton>
-              </div>
+              {canManage ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <DashboardToolbarButton
+                    disabled={!canFlag || busy === "approve"}
+                    onClick={() => void handleFlag()}
+                  >
+                    {busy === "flag" ? "Flagging…" : "Flag for Review"}
+                  </DashboardToolbarButton>
+                  <DashboardToolbarButton
+                    variant="primary"
+                    disabled={!canAct || busy === "flag"}
+                    onClick={() => void handleApprove()}
+                  >
+                    {busy === "approve" ? "Approving…" : "Approve"}
+                  </DashboardToolbarButton>
+                </div>
+              ) : null}
             </div>
           </div>
         ) : undefined

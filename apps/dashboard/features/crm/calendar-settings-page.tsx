@@ -6,12 +6,13 @@ import { DashboardPanel } from "@dark-horse-safety/ui";
 import { crmApi } from "@/lib/crm-api";
 import { settingsApi } from "@/lib/settings-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { AdminOnlyNote, useIsAdmin } from "@/features/settings/settings-frame";
 
 /**
  * CRM → Connected Calendar (Figma "Connected Calendar Settings").
  * Live calendar sync runs in Phase 2: there is no OAuth link or sync job, so both
  * calendars always show "Not connected" and nothing reads the sync options yet.
- * Persisted through GET/PUT /settings/calendar (admins and supervisors only).
+ * Persisted through GET/PUT /settings/calendar (saving is for admins only).
  */
 
 type State = {
@@ -68,6 +69,7 @@ function Toggle({ on, onChange, label, disabled }: { on: boolean; onChange: (v: 
 }
 
 export function CalendarSettingsPage() {
+  const isAdmin = useIsAdmin();
   const [s, setS] = React.useState<State>(DEFAULT);
   const [loaded, setLoaded] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
@@ -135,6 +137,7 @@ export function CalendarSettingsPage() {
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
+      <AdminOnlyNote />
       <div className="grid gap-5 lg:grid-cols-2">
         <Card title="Calendar connections">
           <div className="space-y-3">
@@ -160,18 +163,18 @@ export function CalendarSettingsPage() {
         <Card title="Sync options · not used yet">
           {/* Stored for Phase 2; nothing (Sales Calendar included) reads these settings today. */}
           <Row label="Two-way sync" hint="Not used yet">
-            <Toggle on={s.twoWay} onChange={(v) => set("twoWay", v)} label="Two-way sync" disabled={!loaded} />
+            <Toggle on={s.twoWay} onChange={(v) => set("twoWay", v)} label="Two-way sync" disabled={!loaded || !isAdmin} />
           </Row>
           <Row label="Show sales activities" hint="Not used yet">
-            <Toggle on={s.showSales} onChange={(v) => set("showSales", v)} label="Show sales activities" disabled={!loaded} />
+            <Toggle on={s.showSales} onChange={(v) => set("showSales", v)} label="Show sales activities" disabled={!loaded || !isAdmin} />
           </Row>
           <Row label="Include follow-ups" hint="Not used yet">
-            <Toggle on={s.includeFollowUps} onChange={(v) => set("includeFollowUps", v)} label="Include follow-ups" disabled={!loaded} />
+            <Toggle on={s.includeFollowUps} onChange={(v) => set("includeFollowUps", v)} label="Include follow-ups" disabled={!loaded || !isAdmin} />
           </Row>
           <Row label="Default reminder" hint="Not used yet">
             <select
               aria-label="Default reminder"
-              disabled={!loaded}
+              disabled={!loaded || !isAdmin}
               value={s.reminder}
               onChange={(e) => set("reminder", e.target.value)}
               className="rounded-[4px] border-[0.5px] border-[#27272A] bg-[#18181B] px-2 py-0.5 font-sans text-[12px] uppercase text-[#E4E4E7]"
@@ -189,9 +192,11 @@ export function CalendarSettingsPage() {
           </p>
         </Card>
       </div>
-      <button type="button" onClick={() => void save()} disabled={!loaded || saving} className="btn-glass-surface h-8 min-w-[96px] rounded-[8px] px-4 font-sans text-[12px] uppercase">
-        {saving ? "Saving…" : "Save"}
-      </button>
+      {isAdmin ? (
+        <button type="button" onClick={() => void save()} disabled={!loaded || saving} className="btn-glass-surface h-8 min-w-[96px] rounded-[8px] px-4 font-sans text-[12px] uppercase">
+          {saving ? "Saving…" : "Save"}
+        </button>
+      ) : null}
     </div>
   );
 }

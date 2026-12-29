@@ -8,7 +8,12 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ManagerGuard } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
+import {
+  CurrentUser,
+  type AuthUser,
+} from '../../common/decorators/current-user.decorator';
 import {
   AddChargeDto,
   FinishReconciliationDto,
@@ -30,30 +35,42 @@ export class CardReconciliationsController {
     return this.reconciliations.getById(id);
   }
 
+  @UseGuards(ManagerGuard)
   @Post(':id/sync')
   @ApiOperation({ summary: 'Sync reconciliation exceptions from expenses' })
   sync(@Param('id') id: string) {
     return this.reconciliations.syncFromExpenses(id);
   }
 
+  @UseGuards(ManagerGuard)
   @Post(':id/auto-match')
   @ApiOperation({ summary: 'Auto-match unmatched charges to expenses' })
   autoMatch(@Param('id') id: string) {
     return this.reconciliations.autoMatch(id);
   }
 
+  @UseGuards(ManagerGuard)
   @Post(':id/charges')
   @ApiOperation({ summary: 'Add unmatched statement charge' })
   addCharge(@Param('id') id: string, @Body() dto: AddChargeDto) {
     return this.reconciliations.addCharge(id, dto);
   }
 
+  @UseGuards(ManagerGuard)
   @Post(':id/finish')
-  @ApiOperation({ summary: 'Finish card reconciliation' })
-  finish(@Param('id') id: string, @Body() dto: FinishReconciliationDto) {
-    return this.reconciliations.finish(id, dto);
+  @ApiOperation({
+    summary:
+      'Finish card reconciliation (admins only when open charges become a deduction)',
+  })
+  finish(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: FinishReconciliationDto,
+  ) {
+    return this.reconciliations.finish(id, dto, user);
   }
 
+  @UseGuards(ManagerGuard)
   @Post(':id/exceptions/:exceptionId/request-receipt')
   @ApiOperation({ summary: 'Request receipt for missing-receipt exception' })
   requestReceipt(
@@ -63,6 +80,7 @@ export class CardReconciliationsController {
     return this.reconciliations.requestReceipt(id, exceptionId);
   }
 
+  @UseGuards(ManagerGuard)
   @Post(':id/exceptions/:exceptionId/waive')
   @ApiOperation({ summary: 'Waive missing-receipt exception with reason' })
   waive(
@@ -73,6 +91,7 @@ export class CardReconciliationsController {
     return this.reconciliations.waive(id, exceptionId, dto);
   }
 
+  @UseGuards(ManagerGuard)
   @Post(':id/exceptions/:exceptionId/link-expense')
   @ApiOperation({ summary: 'Link logged expense to unmatched charge' })
   linkExpense(
@@ -83,6 +102,7 @@ export class CardReconciliationsController {
     return this.reconciliations.linkExpense(id, exceptionId, dto);
   }
 
+  @UseGuards(ManagerGuard)
   @Post(':id/exceptions/:exceptionId/mark-personal')
   @ApiOperation({ summary: 'Mark unmatched expense as personal' })
   markPersonal(
@@ -92,6 +112,7 @@ export class CardReconciliationsController {
     return this.reconciliations.markPersonal(id, exceptionId);
   }
 
+  @UseGuards(ManagerGuard)
   @Post(':id/exceptions/:exceptionId/dispute')
   @ApiOperation({ summary: 'Dispute unmatched expense' })
   dispute(
@@ -101,6 +122,7 @@ export class CardReconciliationsController {
     return this.reconciliations.dispute(id, exceptionId);
   }
 
+  @UseGuards(ManagerGuard)
   @Post(':id/exceptions/:exceptionId/delete')
   @ApiOperation({ summary: 'Delete unmatched expense from reconciliation' })
   deleteException(
