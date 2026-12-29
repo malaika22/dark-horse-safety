@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ApiError } from "@dark-horse-safety/api-client";
-import { DashboardBadge, DashboardPanel, DashboardSelectField, DashboardToolbarButton } from "@dark-horse-safety/ui";
+import { DashboardBadge, DashboardPanel, DashboardSelectField, DashboardToolbarButton, DashboardDateInput } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
 import { useStaffNames } from "@/lib/use-staff-names";
@@ -144,7 +144,7 @@ export function BbsDetailPage() {
               {disabled || row.follow.type === "NONE" ? (
                 <span className="mt-1 block text-[#E4E4E7]">{dueLabel(row.follow.dueDate)}</span>
               ) : (
-                <input type="date" min={yardTodayYmd()} value={/^\d{4}-/.test(row.follow.dueDate) ? row.follow.dueDate : ""} onChange={(event) => event.target.value && follow({ type: row.follow.type, dueDate: event.target.value })} className="mt-1 block w-full rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 text-sm text-white" />
+                <DashboardDateInput required min={yardTodayYmd()} value={/^\d{4}-/.test(row.follow.dueDate) ? row.follow.dueDate : ""} onChange={(event) => event.target.value && follow({ type: row.follow.type, dueDate: event.target.value })} className="mt-1 block w-full rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 text-sm text-white" />
               )}
             </label>
             {row.follow.note ? <div className="rounded-md border-[0.5px] border-[#2F5A38] bg-[#17301E] p-3 text-xs uppercase text-[#CDE8D2]">{row.follow.note}</div> : null}

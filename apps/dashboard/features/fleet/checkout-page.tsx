@@ -12,6 +12,7 @@ import {
   DashboardStatGrid,
   DashboardStatRow,
   DashboardToolbarButton,
+  DashboardDateInput,
 } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetAsset, type FleetRentalReport } from "@/lib/fleet-api";
 import { CalibrationWarning } from "./asset-actions";
@@ -473,7 +474,7 @@ export function CheckoutPage() {
           </label>
           <label className="block space-y-1">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">Return due</span>
-            <input className={field} type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+            <DashboardDateInput className={field} value={due} onChange={(e) => setDue(e.target.value)} />
           </label>
           <label className="block space-y-1">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">Work order or reference</span>

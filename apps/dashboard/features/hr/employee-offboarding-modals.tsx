@@ -5,6 +5,7 @@ import {
   DashboardModal,
   DashboardToolbarButton,
   cn,
+  DashboardDateInput,
 } from "@dark-horse-safety/ui";
 import {
   hrApi,
@@ -185,8 +186,7 @@ export function OffboardingChecklistModal({
             <span className="mb-1 block font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B] readable:text-[#A1A1AA]">
               Last Day
             </span>
-            <input
-              type="date"
+            <DashboardDateInput
               value={lastDay}
               onChange={(e) => setLastDay(e.target.value)}
               className="h-9 w-full rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[13px] text-[#E4E4E7] outline-none"

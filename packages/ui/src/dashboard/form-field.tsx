@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { cn } from "../lib/cn";
+import { DashboardInput } from "./date-input";
 import { DashboardSelect, type DashboardSelectProps } from "./select";
 
 export interface DashboardFieldProps {
@@ -98,7 +99,7 @@ export function DashboardTextField({
   const fieldId = id ?? React.useId();
   return (
     <DashboardField label={label} htmlFor={fieldId} className={containerClassName}>
-      <input
+      <DashboardInput
         id={fieldId}
         aria-invalid={Boolean(error)}
         className={cn(controlClass, error && errorControlClass, className)}

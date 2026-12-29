@@ -7,6 +7,7 @@ import {
   DashboardTextField,
   DashboardToolbarButton,
   cn,
+  DashboardDateInput,
 } from "@dark-horse-safety/ui";
 
 const inputClass =
@@ -291,12 +292,12 @@ export function SendQuoteModal({
               </button>
             ))}
             {schedule === "later" ? (
-              <input
+              <DashboardDateInput
                 type="datetime-local"
                 aria-label="Send on"
                 value={scheduledAt}
                 onChange={(e) => setScheduledAt(e.target.value)}
-                className="h-8 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] text-[#E4E4E7] outline-none [color-scheme:dark]"
+                className="h-8 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] text-[#E4E4E7] outline-none"
               />
             ) : null}
           </div>

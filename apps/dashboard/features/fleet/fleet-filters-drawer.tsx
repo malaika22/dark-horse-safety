@@ -5,6 +5,7 @@ import {
   DashboardSelect,
   DashboardDrawer,
   DashboardToolbarButton,
+  DashboardDateRange,
 } from "@dark-horse-safety/ui";
 
 export type FleetFilterValues = {
@@ -231,33 +232,15 @@ export function FleetFiltersDrawer({
         ) : null}
 
         {show("dateFrom") || show("dateTo") ? (
-          <div className="grid grid-cols-2 gap-3">
-            {show("dateFrom") ? (
-              <label className="block">
-                <span className={labelClass}>{dateLabel} From</span>
-                <input
-                  type="date"
-                  value={draft.dateFrom}
-                  onChange={(e) =>
-                    onDraftChange({ ...draft, dateFrom: e.target.value })
-                  }
-                  className={inputClass}
-                />
-              </label>
-            ) : null}
-            {show("dateTo") ? (
-              <label className="block">
-                <span className={labelClass}>{dateLabel} To</span>
-                <input
-                  type="date"
-                  value={draft.dateTo}
-                  onChange={(e) =>
-                    onDraftChange({ ...draft, dateTo: e.target.value })
-                  }
-                  className={inputClass}
-                />
-              </label>
-            ) : null}
+          <div>
+            <span className={labelClass}>{dateLabel}</span>
+            <DashboardDateRange
+              label={dateLabel}
+              from={draft.dateFrom}
+              to={draft.dateTo}
+              onChange={({ from, to }) => onDraftChange({ ...draft, dateFrom: from, dateTo: to })}
+              className="h-10 w-full"
+            />
           </div>
         ) : null}
 

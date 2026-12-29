@@ -179,7 +179,6 @@ export function NewTrainingRecordPage() {
             onChange={(e) =>
               setForm((f) => ({ ...f, completedAt: e.target.value }))
             }
-            placeholder="YYYY-MM-DD"
           />
           <DashboardTextField
             label="Expiry Date"
@@ -188,7 +187,6 @@ export function NewTrainingRecordPage() {
             onChange={(e) =>
               setForm((f) => ({ ...f, expiryAt: e.target.value }))
             }
-            placeholder="YYYY-MM-DD"
           />
           <DashboardTextField
             label="Score"

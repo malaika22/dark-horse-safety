@@ -6,6 +6,7 @@ import {
   DashboardModal,
   DashboardToolbarButton,
   cn,
+  DashboardDateInput,
 } from "@dark-horse-safety/ui";
 import {
   hrApi,
@@ -1086,8 +1087,7 @@ export function PayCycleSettingsPage() {
             <span className="mb-1.5 block font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
               Date
             </span>
-            <input
-              type="date"
+            <DashboardDateInput
               value={holidayDraft.observedOn}
               onChange={(e) => setHolidayDraft((d) => ({ ...d, observedOn: e.target.value }))}
               className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"

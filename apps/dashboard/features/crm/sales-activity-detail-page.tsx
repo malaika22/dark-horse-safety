@@ -11,6 +11,7 @@ import {
   DashboardTextField,
   DashboardToggle,
   DashboardToolbarButton,
+  DashboardDateInput,
 } from "@dark-horse-safety/ui";
 import { crmApi, type CrmSalesActivity, type CrmTask } from "@/lib/crm-api";
 import { activityOutcomeLabel } from "@/lib/crm-mappers";
@@ -232,8 +233,7 @@ export function LogFollowUpModal({
           onCheckedChange={setCreateFollowUp}
         />
         <DashboardField label="Follow-up Date">
-          <input
-            type="date"
+          <DashboardDateInput
             value={followUpDate}
             onChange={(e) => setFollowUpDate(e.target.value)}
             className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"

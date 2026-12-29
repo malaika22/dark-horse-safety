@@ -27,6 +27,7 @@ import {
   Dialog,
   DialogTitle,
   SheetContent,
+  DashboardDateRange,
 } from "@dark-horse-safety/ui";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { crmApi, downloadCsv, downloadPdf, downloadXlsx } from "@/lib/crm-api";
@@ -179,7 +180,7 @@ function FilterRow({ label, children }: { label: string; children: React.ReactNo
       <span className="shrink-0 font-sans text-[12px] uppercase text-[#E4E4E7]">
         {label}
       </span>
-      <div className="flex min-w-0 max-w-[200px] flex-1 justify-end">{children}</div>
+      <div className="flex min-w-0 max-w-[232px] flex-1 justify-end">{children}</div>
     </div>
   );
 }
@@ -271,11 +272,20 @@ function QuotesFiltersDrawer({
     </div>
   );
 
-  const rangePair = (minKey: keyof QuoteFilters, maxKey: keyof QuoteFilters, label: string, type = "text") => (
+  const dateRange = (minKey: keyof QuoteFilters, maxKey: keyof QuoteFilters, label: string) => (
+    <DashboardDateRange
+      label={label}
+      from={value[minKey] as string}
+      to={value[maxKey] as string}
+      onChange={({ from, to }) => range(minKey, maxKey, from, to)}
+      className="h-8 w-full rounded-md border-0 text-[12px]"
+    />
+  );
+
+  const rangePair = (minKey: keyof QuoteFilters, maxKey: keyof QuoteFilters, label: string) => (
     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
       <input
-        type={type}
-        inputMode={type === "text" ? "decimal" : undefined}
+        inputMode="decimal"
         aria-label={`${label} from`}
         value={value[minKey] as string}
         onChange={(e) => range(minKey, maxKey, e.target.value, value[maxKey] as string)}
@@ -283,8 +293,7 @@ function QuotesFiltersDrawer({
       />
       <span className="text-[#E4E4E7]" aria-hidden>-</span>
       <input
-        type={type}
-        inputMode={type === "text" ? "decimal" : undefined}
+        inputMode="decimal"
         aria-label={`${label} to`}
         value={value[maxKey] as string}
         onChange={(e) => range(minKey, maxKey, value[minKey] as string, e.target.value)}
@@ -314,8 +323,8 @@ function QuotesFiltersDrawer({
           <FilterRow label="Customer">{selectEl("customer", "Customer", customerOptions)}</FilterRow>
           <FilterRow label="Rep">{selectEl("rep", "Rep", repOptions)}</FilterRow>
           <FilterRow label="Value">{rangePair("valueMin", "valueMax", "Value")}</FilterRow>
-          <FilterRow label="Created">{rangePair("createdMin", "createdMax", "Created", "date")}</FilterRow>
-          <FilterRow label="Expires">{rangePair("expiresMin", "expiresMax", "Expires", "date")}</FilterRow>
+          <FilterRow label="Created">{dateRange("createdMin", "createdMax", "Created")}</FilterRow>
+          <FilterRow label="Expires">{dateRange("expiresMin", "expiresMax", "Expires")}</FilterRow>
           {rangeError ? (
             <p role="alert" className="font-sans text-[12px] text-[#FF6B6B]">{rangeError}</p>
           ) : null}

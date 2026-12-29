@@ -6,6 +6,7 @@ import {
   DashboardModal,
   DashboardToolbarButton,
   cn,
+  DashboardInput,
 } from "@dark-horse-safety/ui";
 import { hrApi, type HrEmployee } from "@/lib/hr-api";
 import { crmApi } from "@/lib/crm-api";
@@ -70,7 +71,7 @@ function TextInput({
   return (
     <label className="block min-w-0">
       <FieldLabel>{label}</FieldLabel>
-      <input
+      <DashboardInput
         type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -374,7 +375,6 @@ export function AssignTrainingModal({
           type="date"
           value={form.dueDate}
           onChange={(v) => setForm((f) => ({ ...f, dueDate: v }))}
-          placeholder="Select due date"
         />
 
         <div>
@@ -526,7 +526,6 @@ export function CertificateRecordModal({
           type="date"
           value={form.expiryAt}
           onChange={(v) => setForm((f) => ({ ...f, expiryAt: v }))}
-          placeholder="Select expiry date"
         />
 
         <div>

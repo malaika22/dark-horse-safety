@@ -14,6 +14,7 @@ import {
   DashboardToolbarButton,
   cn,
   type DashboardDataTableColumn,
+  DashboardDateInput,
 } from "@dark-horse-safety/ui";
 import {
   operationsApi,
@@ -503,9 +504,9 @@ export function DispatchCalendarPage() {
             >
               ›
             </button>
-            <input
-              type="date"
+            <DashboardDateInput
               aria-label="Go to date"
+              required
               value={from}
               onChange={(e) => jumpTo(e.target.value)}
               className="h-8 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7]"

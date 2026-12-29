@@ -828,6 +828,7 @@ export function PricingRuleFormPage({
                 <div className="space-y-1.5">
                   <DashboardTextField
                     label={isEdit && !hadEffectiveFrom ? "Effective From" : "Effective From *"}
+                    required={!isEdit || hadEffectiveFrom}
                     type="date"
                     value={effectiveFromCycle}
                     onChange={(e) => {

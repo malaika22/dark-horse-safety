@@ -963,18 +963,13 @@ function DocumentList({ customer, onChanged }: TabProps) {
   const setExpiry = async (doc: CrmCustomerDocument) => {
     const next = await askPrompt({
       title: "Set expiry date",
-      label: "Expiry date (YYYY-MM-DD)",
-      placeholder: "YYYY-MM-DD",
+      label: "Expiry date",
+      type: "date",
       defaultValue: doc.expiresAt?.slice(0, 10) ?? "",
       confirmLabel: "Save",
     });
     if (next == null) return;
-    const day = next.trim();
-    if (day && (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day)))) {
-      toastApiError(new Error("Enter the date as YYYY-MM-DD"));
-      return;
-    }
-    await change(() => crmApi.updateCustomerDocument(customer.id, doc.id, { expiresAt: day ? `${day}T00:00:00.000Z` : null }), "Expiry saved");
+    await change(() => crmApi.updateCustomerDocument(customer.id, doc.id, { expiresAt: next ? `${next}T00:00:00.000Z` : null }), "Expiry saved");
   };
   const remove = async (doc: CrmCustomerDocument) => {
     if (await askConfirm({ title: "Delete document", description: "Delete this document? This cannot be undone.", confirmLabel: "Delete", destructive: true }))

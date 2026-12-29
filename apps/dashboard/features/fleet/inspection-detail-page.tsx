@@ -13,6 +13,7 @@ import {
   DashboardToolbarButton,
   cn,
   useConfirm,
+  DashboardDateInput,
 } from "@dark-horse-safety/ui";
 import {
   fleetApi,
@@ -780,8 +781,8 @@ export function InspectionDetailPage() {
             <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
               Due *
             </span>
-            <input
-              type="date"
+            <DashboardDateInput
+              required
               value={dueAt}
               onChange={(e) => setDueAt(e.target.value)}
               className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] text-[#E4E4E7] outline-none"

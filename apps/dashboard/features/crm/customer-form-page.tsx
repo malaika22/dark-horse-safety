@@ -14,7 +14,7 @@ import {
 } from "@dark-horse-safety/ui";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { crmApi } from "@/lib/crm-api";
-import { EMPTY_ADDRESS, parseAddress, parseMoney, toIsoDate, type AddressParts } from "@/lib/crm-ui";
+import { EMPTY_ADDRESS, parseAddress, parseMoney, type AddressParts } from "@/lib/crm-ui";
 import { toastApiError, toastSuccess, toastValidationError } from "@/lib/toast";
 import { yardTodayYmd } from "@/lib/yard-time";
 import { CrmFormPageShell } from "./crm-form-page-shell";
@@ -93,23 +93,9 @@ function addressSummary(a: AddressParts) {
   return [line, city].filter(Boolean).join(" — ").toUpperCase() || "—";
 }
 
-/** A real calendar day: not 02/31. */
-const isDate = (value: string) => {
-  const iso = toIsoDate(value);
-  const time = iso ? Date.parse(iso) : NaN;
-  return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === iso;
-};
-
 /** A past date is worth a warning, never a reason to refuse the save. */
 const pastDateHint = (value: string) =>
-  isDate(value) && toIsoDate(value)! < yardTodayYmd() ? "This date has passed. You can still save." : undefined;
-
-function isoToDisplayDate(iso?: string | null) {
-  if (!iso) return "";
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso.slice(0, 10));
-  if (!m) return iso;
-  return `${m[2]}/${m[3]}/${m[1]}`;
-}
+  value && value < yardTodayYmd() ? "This date has passed. You can still save." : undefined;
 
 function initialsFromName(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -442,8 +428,8 @@ function CustomerForm({
         setIsnId(c.isnId ?? "");
         setVeriforceId(c.veriforceId ?? "");
         setMsaOnFile(Boolean(c.msaOnFile));
-        setMsaExpiry(isoToDisplayDate(c.msaExpiry));
-        setCoiExpiry(isoToDisplayDate(c.coiExpiry));
+        setMsaExpiry(c.msaExpiry?.slice(0, 10) ?? "");
+        setCoiExpiry(c.coiExpiry?.slice(0, 10) ?? "");
         setW9OnFile(Boolean(c.w9OnFile));
         setClockInRadius(c.clockInRadius ?? "");
         setRadiusOverride(Boolean(c.clockInRadius));
@@ -504,8 +490,6 @@ function CustomerForm({
     if (veriforceId.trim() && !VF_RE.test(veriforceId.trim())) {
       next.veriforceId = "Must match format VF-#######.";
     }
-    if (msaExpiry.trim() && !isDate(msaExpiry)) next.msaExpiry = "Enter a date as MM/DD/YYYY.";
-    if (coiExpiry.trim() && !isDate(coiExpiry)) next.coiExpiry = "Enter a date as MM/DD/YYYY.";
     return next;
   }
 
@@ -540,8 +524,8 @@ function CustomerForm({
       isnId: isnId.trim() || null,
       veriforceId: veriforceId.trim() || null,
       msaOnFile,
-      msaExpiry: toIsoDate(msaExpiry) ?? null,
-      coiExpiry: toIsoDate(coiExpiry) ?? null,
+      msaExpiry: msaExpiry || null,
+      coiExpiry: coiExpiry || null,
       w9OnFile: w9OnFile ? w9File?.name || "ON FILE" : null,
       // null = system default (clears an old override).
       clockInRadius: (radiusOverride && clockInRadius.trim()) || null,
@@ -585,7 +569,7 @@ function CustomerForm({
           kind: "MSA",
           mimeType: msaFile.mimeType,
           contentBase64: msaFile.contentBase64,
-          expiresAt: toIsoDate(msaExpiry) ?? undefined,
+          expiresAt: msaExpiry || undefined,
         }),
       );
     }
@@ -596,7 +580,7 @@ function CustomerForm({
           kind: "COI",
           mimeType: coiFile.mimeType,
           contentBase64: coiFile.contentBase64,
-          expiresAt: toIsoDate(coiExpiry) ?? undefined,
+          expiresAt: coiExpiry || undefined,
         }),
       );
     }
@@ -1298,14 +1282,10 @@ function CustomerForm({
               <div className="space-y-2">
                 <DashboardTextField
                   label="MSA Expiry"
+                  type="date"
                   value={msaExpiry}
-                  onChange={(e) => {
-                    setMsaExpiry(e.target.value);
-                    clearError("msaExpiry");
-                  }}
-                  error={errors.msaExpiry}
+                  onChange={(e) => setMsaExpiry(e.target.value)}
                   hint={pastDateHint(msaExpiry)}
-                  placeholder="MM/DD/YYYY"
                 />
                 <ComplianceFileRow
                   name={msaFile?.name || msaDoc?.name}
@@ -1337,14 +1317,10 @@ function CustomerForm({
               <div className="space-y-2">
                 <DashboardTextField
                   label="COI Expiry"
+                  type="date"
                   value={coiExpiry}
-                  onChange={(e) => {
-                    setCoiExpiry(e.target.value);
-                    clearError("coiExpiry");
-                  }}
-                  error={errors.coiExpiry}
+                  onChange={(e) => setCoiExpiry(e.target.value)}
                   hint={pastDateHint(coiExpiry)}
-                  placeholder="MM/DD/YYYY"
                 />
                 <ComplianceFileRow
                   name={coiFile?.name || coiDoc?.name}

@@ -8,6 +8,7 @@ import {
   DashboardDrawer,
   DashboardToolbarButton,
   cn,
+  DashboardDateRange,
 } from "@dark-horse-safety/ui";
 import {
   reportsApi,
@@ -136,20 +137,7 @@ function QuoteVarianceFiltersDrawer({
           <span className="shrink-0 pt-2 font-sans text-[12px] font-normal uppercase text-[#71717B]">
             Date Range
           </span>
-          <div className="flex w-full max-w-[220px] flex-col gap-2">
-            <input
-              type="date"
-              className={fieldClass}
-              value={draft.from}
-              onChange={(e) => onChange({ ...draft, from: e.target.value })}
-            />
-            <input
-              type="date"
-              className={fieldClass}
-              value={draft.to}
-              onChange={(e) => onChange({ ...draft, to: e.target.value })}
-            />
-          </div>
+          <DashboardDateRange label="Date" from={draft.from} to={draft.to} onChange={(range) => onChange({ ...draft, ...range })} />
         </div>
 
         <label className="flex items-center justify-between gap-3">
