@@ -267,13 +267,16 @@ const TRUCK_COLUMNS: RecordColumn<FleetPlaceCard>[] = [
 function Trucks({ data }: { data: FleetCockpit }) {
   if (!data.trucks.length) return null;
   const trucks = [...data.trucks].sort((a, b) => byUrgency(a, b) || a.name.localeCompare(b.name));
-  const ready = trucks.filter((card) => card.truck?.key === "READY").length;
+  const withStatus = (key: string) => trucks.filter((card) => card.truck?.key === key).length;
+  const ready = withStatus("READY");
+  const empty = withStatus("NO_EQUIPMENT");
   return (
     <section>
       <SectionHead title="Trucks · now" href={href("/fleet/trucks", { tab: "TRUCKS" })} action={`View all ${trucks.length}`} />
       <DashboardPanel className="p-4">
         <p className="mb-4 font-sans text-[13px] leading-5 text-[#A1A1AA]">
-          {ready ? <RecordLink href={href("/fleet/trucks", { tab: "TRUCKS", filters: "READY" })}>{`${ready} of ${trucks.length} trucks are ready`}</RecordLink> : "No truck is ready"}. The others have equipment to look at, most serious first.
+          {ready ? <RecordLink href={href("/fleet/trucks", { tab: "TRUCKS", filters: "READY" })}>{`${ready} of ${trucks.length} trucks are ready`}</RecordLink> : "No truck is ready"}
+          {empty ? <>, <RecordLink href={href("/fleet/trucks", { tab: "TRUCKS", filters: "NO_EQUIPMENT" })}>{empty} with no equipment listed</RecordLink></> : null}. The others have something to look at, most serious first.
         </p>
         <RecordTable label="Trucks" columns={TRUCK_COLUMNS} rows={trucks} getKey={(card) => card.id} rowHref={(card) => `/fleet/trucks/${card.id}`} />
       </DashboardPanel>

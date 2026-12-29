@@ -144,7 +144,9 @@ export function truckStatus(card: Pick<FleetPlaceCard, 'status' | 'inShop'>, ite
   if (count('MISSING')) return { key: 'MISSING', label: `${count('MISSING')} MISSING`, tone: 'error' };
   if (count('UNCONFIRMED')) return { key: 'NEED_REVIEW', label: `${count('UNCONFIRMED')} NOT CONFIRMED`, tone: 'warning' };
   const ready = card.status === 'READY' && items.every((item) => !item.exceptions.length);
-  return ready ? { key: 'READY', label: 'READY', tone: 'success' } : { key: 'NEED_REVIEW', label: 'NEED REVIEW', tone: 'warning' };
+  if (!ready) return { key: 'NEED_REVIEW', label: 'NEED REVIEW', tone: 'warning' };
+  // Nothing is wrong, but there is nothing on it to go out with either.
+  return items.length ? { key: 'READY', label: 'READY', tone: 'success' } : { key: 'NO_EQUIPMENT', label: 'NO EQUIPMENT LISTED', tone: 'neutral' };
 }
 
 type TruckRecord = {

@@ -101,7 +101,7 @@ export function TrucksPage() {
   const cards = data.cards.filter((card) => card.old === showOld);
   const oldCount = data.cards.filter((card) => card.old).length;
   const inTab = cards.filter((card) => tab === "ALL" || (card.kind === "TRUCK") === (tab === "TRUCKS"));
-  const statuses = [...new Map(cards.map((card) => [statusKey(card), statusOf(card).label] as const))].sort((a, b) => (TRUCK_STATUS_RANK[a[0]] ?? 3) - (TRUCK_STATUS_RANK[b[0]] ?? 3));
+  const statuses = [...new Map(cards.map((card) => [statusKey(card), statusOf(card).label] as const))].sort((a, b) => (TRUCK_STATUS_RANK[a[0]] ?? 5) - (TRUCK_STATUS_RANK[b[0]] ?? 5));
   const known = [...statuses.map(([id, label]) => ({ id, label })), ...PROBLEMS.map(({ key, label }) => ({ id: key, label })), { id: OLD, label: "Not on the vehicle list" }].filter((filter, index, all) => all.findIndex(({ id }) => id === filter.id) === index);
   const cellFilters = cells.flatMap(({ filterKey }) => (filterKey ? [filterKey] : []));
   const filters = params.filters.split(",").filter((id) => known.some((filter) => filter.id === id) || cellFilters.includes(id));
