@@ -15,6 +15,8 @@ function q(params?: Record<string, string | number | boolean | undefined | null>
   return s ? `?${s}` : "";
 }
 
+const assetPath = (code: string) => `/fleet/assets/${encodeURIComponent(code)}`;
+
 export type EquipmentRuleOverride = {
   customerId: string;
   customerName: string;
@@ -687,6 +689,19 @@ export const fleetApi = {
   getAsset: (code: string) =>
     api.get<ApiData<FleetAssetDetail>>(`/fleet/assets/${encodeURIComponent(code)}`),
 
+  // The asset page: header and Overview in one read, then one read per tab.
+  getAssetOverview: (code: string) => api.get<ApiData<FleetAssetOverview>>(`${assetPath(code)}/overview`),
+  getAssetNeighbors: (code: string) => api.get<ApiData<{ prev: string | null; next: string | null }>>(`${assetPath(code)}/neighbors`),
+  listAssetInspections: (code: string, params: { result?: string; page: number; pageSize: number }) =>
+    api.get<ApiList<FleetAssetInspection>>(`${assetPath(code)}/inspections${q(params)}`),
+  listAssetCalibrations: (code: string, params: { page: number; pageSize: number }) =>
+    api.get<ApiData<Paginated<FleetAssetCalibration> & { current: FleetAssetCurrentCalibration | null }>>(`${assetPath(code)}/calibrations${q(params)}`),
+  getAssetRepairs: (code: string) => api.get<ApiData<{ repairs: FleetAssetRepair[]; maintenance: FleetAssetMaintenance[] }>>(`${assetPath(code)}/repairs`),
+  listAssetMoves: (code: string, params: { page: number; pageSize: number }) => api.get<ApiList<FleetAssetMove>>(`${assetPath(code)}/moves${q(params)}`),
+  listAssetRentals: (code: string, params: { page: number; pageSize: number }) => api.get<ApiList<FleetAssetRental>>(`${assetPath(code)}/rentals${q(params)}`),
+  listAssetJobs: (code: string, params: { q?: string; page: number; pageSize: number }) => api.get<ApiList<FleetAssetJob>>(`${assetPath(code)}/jobs${q(params)}`),
+  listAssetPhotos: (code: string, params: { page: number; pageSize: number }) => api.get<ApiList<FleetAssetPhoto>>(`${assetPath(code)}/photos${q(params)}`),
+
   createAsset: (body: FleetAssetDraft & { assetCode?: string }) =>
     api.post<ApiData<FleetAssetDetail>>(`/fleet/assets`, body),
 
@@ -1303,33 +1318,181 @@ export type FleetAssetDetail = {
   from: FleetAssetPlace | null;
   places: FleetAssetPlace[];
   employees: Array<{ id: string; name: string }>;
-  peers: string[];
-  photos?: Array<{ url: string; kind: string | null; formName: string | null; columnName: string | null }>;
-  photoTotal?: number;
-  maintenance?: Array<{ date: string; description: string; cost: number | null; mileage: number | null; submittedBy: string; submission: string }>;
-  rentals?: Array<{ date: string; direction: string; customer: string; workOrder: string; condition: string; submission: string }>;
-  linkedWorkOrders?: Array<{ id: string; code: string; date: string; customer: string }>;
-  /** Client register / vehicle fields the other panels don't show. */
-  clientRecord?: Array<{ label: string; value: string }>;
-  record: {
-    readiness: number | null;
-    weighted: number | null;
-    readinessNote?: string | null;
-    health: Array<{ label: string; value: number }>;
-    history: Array<{ id: string; kind: string; code: string; label: string; date: string; result: string; href: string }>;
-    historyTotal?: number;
-    movements: Array<{ from: string; to: string; who: string; when: string; why: string }>;
-    incidents: Array<{ id: string; code: string; severity: string; summary: string | null; date: string; href: string; status?: string }>;
-    clocks: FleetAssetClock[];
-    bumpTestDate: string;
-    bumpResult: string;
-    calibrationDate: string;
-    nextCalibrationDue: string;
-    calibrationInterval: string;
-    documents: FleetAssetDocument[];
-    notes: Array<{ id: string; text: string; at: string }>;
+};
+
+/** A name from the client's forms; the id is there when it is one known record. */
+export type FleetNamedLink = { name: string; id: string | null };
+type FleetPlaceLink = { name: string; href: string };
+export type FleetCheckState = "pass" | "warn" | "fail" | "none";
+
+export type FleetAssetReason = {
+  key: string;
+  title: string;
+  found: string | null;
+  date: string | null;
+  person: FleetNamedLink | null;
+  source: string;
+  href: string | null;
+  effect: "block" | "warn";
+};
+
+export type FleetAssetCheck = {
+  key: string;
+  label: string;
+  state: FleetCheckState;
+  answer: string;
+  detail: string | null;
+  date: string | null;
+  person: FleetNamedLink | null;
+  source: string;
+  href: string | null;
+  tab?: string;
+};
+
+export type FleetAssetEvent = {
+  id: string;
+  kind: "REPAIR" | "MOVE" | "CHECKOUT" | "CALIBRATION" | "INSPECTION" | "JOB";
+  title: string;
+  detail: string | null;
+  date: string;
+  person: FleetNamedLink | null;
+  result: { label: string; state: FleetCheckState } | null;
+  href: string | null;
+};
+
+export type FleetAssetOverview = {
+  code: string;
+  name: string;
+  category: string;
+  serial: string | null;
+  model: string;
+  photoUrl: string | null;
+  imported: boolean;
+  status: { key: string; label: string; tone: string };
+  home: FleetPlaceLink | null;
+  /** Set for a vehicle: its own truck page. */
+  truckPage: string | null;
+  driver: { id: string; name: string } | null;
+  checkedOut: { person: FleetNamedLink | null; since: string; due: string; reference: string } | null;
+  /** Why check-out would be refused; null when it is open. */
+  checkoutOff: string | null;
+  openRepairId: string | null;
+  replacementValue: number | null;
+  lastInspection: { id: string; date: string | null; answer: string; state: FleetCheckState } | null;
+  /** Null when the asset is not something that gets calibrated. */
+  calibrationDue: { date: string | null; overdue: boolean; basis: string } | null;
+  reasons: FleetAssetReason[];
+  checks: FleetAssetCheck[];
+  events: FleetAssetEvent[];
+  details: Array<{ label: string; value: string; href: string | null }>;
+  notRecorded: string[];
+  documents: FleetAssetDocument[];
+  notes: Array<{ id: string; text: string; at: string }>;
+  inspectionResults: Record<string, number>;
+  counts: {
+    inspections: number;
+    calibrations: number;
+    repairs: number;
+    maintenance: number;
+    moves: number;
+    rentals: number;
+    jobs: number;
+    photos: number;
+    notes: number;
   };
 };
+
+export type FleetAssetInspection = {
+  id: string;
+  number: string;
+  form: string;
+  date: string | null;
+  answer: string;
+  state: FleetCheckState;
+  /** The client's own word for the result. */
+  marked: string | null;
+  finding: string | null;
+  person: FleetNamedLink | null;
+  truck: FleetPlaceLink | null;
+  job: { code: string; href: string | null; customer: string | null; customerHref: string | null } | null;
+};
+
+export type FleetAssetCalibration = {
+  id: string;
+  /** Null for an older line that has no calibration page of its own. */
+  code: string | null;
+  date: string;
+  result: string;
+  person: FleetNamedLink | null;
+  customer: FleetNamedLink | null;
+  form: string | null;
+  number: string | null;
+  job: { code: string; href: string } | null;
+};
+
+export type FleetAssetCurrentCalibration = {
+  code: string;
+  last: string | null;
+  due: string | null;
+  result: string;
+  frequencyDays: number | null;
+  status: string;
+  overdue: boolean;
+  basis: string;
+};
+
+export type FleetAssetRepair = {
+  id: string;
+  code: string;
+  issue: string;
+  status: string;
+  date: string;
+  vendor: string | null;
+  done: string | null;
+  cost: number | null;
+};
+
+export type FleetAssetMaintenance = {
+  date: string;
+  description: string;
+  cost: number | null;
+  mileage: number | null;
+  person: FleetNamedLink | null;
+  number: string;
+};
+
+export type FleetAssetMove = {
+  id: string;
+  source: "app" | "client";
+  from: FleetPlaceLink | null;
+  to: FleetPlaceLink | null;
+  date: string;
+  person: FleetNamedLink | null;
+  why: string | null;
+  number: string | null;
+  href: string | null;
+};
+
+export type FleetAssetRental = {
+  id: string;
+  title: string;
+  date: string;
+  condition: string;
+  number: string;
+  job: { code: string; href: string | null } | null;
+  customer: FleetNamedLink | null;
+};
+
+export type FleetAssetJob = {
+  id: string;
+  code: string;
+  status: string;
+  date: string | null;
+  customer: { id: string; name: string } | null;
+  location: { id: string; name: string } | null;
+};
+
+export type FleetAssetPhoto = { url: string; formName: string | null; columnName: string | null };
 
 export type FleetAssetMoveResult = {
   message: string;

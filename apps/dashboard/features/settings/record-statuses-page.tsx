@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { DashboardBadge, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
+import { DashboardSelect, DashboardBadge, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
 import { settingsApi, type RecordStatusMapping } from "@/lib/settings-api";
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
 import { AdminOnlyNote, fieldClass, LockedFields, settingsPageClass, SettingsPanel, useIsAdmin } from "./settings-frame";
@@ -135,7 +135,8 @@ export function RecordStatusesPage() {
                 return (
                   <tr key={r.id}>
                     <td className="py-1.5 pr-4">
-                      <select
+                      <DashboardSelect
+                        aria-label="Record type"
                         className={fieldClass}
                         value={r.recordType}
                         onChange={(e) => {
@@ -146,7 +147,7 @@ export function RecordStatusesPage() {
                         {RECORD_TYPES.map((t) => (
                           <option key={t}>{t}</option>
                         ))}
-                      </select>
+                      </DashboardSelect>
                     </td>
                     <td className="py-1.5 pr-4">
                       <input
@@ -159,7 +160,8 @@ export function RecordStatusesPage() {
                     </td>
                     <td className="py-1.5 pr-4">
                       <div className="flex items-center gap-2">
-                        <select
+                        <DashboardSelect
+                          aria-label="Status in the app"
                           className={fieldClass}
                           value={r.internalStatus}
                           onChange={(e) => {
@@ -170,7 +172,7 @@ export function RecordStatusesPage() {
                           {INTERNAL.map((i) => (
                             <option key={i.value}>{i.value}</option>
                           ))}
-                        </select>
+                        </DashboardSelect>
                         <DashboardBadge variant={tone} pill>
                           {r.internalStatus}
                         </DashboardBadge>

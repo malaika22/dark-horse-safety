@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
+  DashboardSelect,
   DashboardBadge,
   DashboardPanel,
   DashboardPanelTitle,
@@ -196,7 +197,7 @@ export function InspectionEditPage() {
                         <span className="mb-1 block font-sans text-[12px] uppercase text-[#71717B]">
                           Edit Result
                         </span>
-                        <select
+                        <DashboardSelect
                           value={edit.result}
                           onChange={(e) =>
                             setEdits((prev) => ({
@@ -211,7 +212,7 @@ export function InspectionEditPage() {
                         >
                           <option value="PASS">PASS</option>
                           <option value="FAIL">FAIL</option>
-                        </select>
+                        </DashboardSelect>
                       </label>
                       <label className="block">
                         <span className="mb-1 block font-sans text-[12px] uppercase text-[#71717B]">
@@ -271,7 +272,8 @@ export function InspectionEditPage() {
               {data.clientResult ? (
                 <span className="font-sans text-[12px] uppercase text-[#71717B]">Client: {data.clientResult}</span>
               ) : null}
-              <select
+              <DashboardSelect
+                aria-label="New result"
                 value={overrideResult}
                 onChange={(e) => setOverrideResult(e.target.value)}
                 className="h-10 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7]"
@@ -281,7 +283,7 @@ export function InspectionEditPage() {
                 <option value="FAILED">FAILED</option>
                 <option value="PASS_WITH_FINDINGS">PASS WITH FINDINGS</option>
                 <option value="NOT_DONE">NOT DONE</option>
-              </select>
+              </DashboardSelect>
             </div>
             <p className="mt-2 font-sans text-[12px] uppercase text-[#6B6B6D]">
               Overrides require the reason below for the audit log.
@@ -294,7 +296,7 @@ export function InspectionEditPage() {
               <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
                 Reason *
               </span>
-              <select
+              <DashboardSelect
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7]"
@@ -305,7 +307,7 @@ export function InspectionEditPage() {
                     {r}
                   </option>
                 ))}
-              </select>
+              </DashboardSelect>
             </label>
             <label className="mt-3 block">
               <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  DashboardSelect,
   DashboardDataTable,
   DashboardMenuPopover,
   DashboardModal,
@@ -882,24 +883,24 @@ export function PayrollReviewPage() {
             <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
               Status
             </span>
-            <select
+            <DashboardSelect
               value={draftFilters.status}
               onChange={(e) =>
                 setDraftFilters((f) => ({ ...f, status: e.target.value }))
               }
-              className="h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
+              className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
             >
               <option value="ANY">Any</option>
               <option value="READY">Ready</option>
               <option value="REVIEW">Review</option>
               <option value="BLOCK">Block</option>
-            </select>
+            </DashboardSelect>
           </label>
           <label className="block min-w-0">
             <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
               Exceptions
             </span>
-            <select
+            <DashboardSelect
               value={draftFilters.hasExceptions}
               onChange={(e) =>
                 setDraftFilters((f) => ({
@@ -907,12 +908,12 @@ export function PayrollReviewPage() {
                   hasExceptions: e.target.value,
                 }))
               }
-              className="h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
+              className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
             >
               <option value="ANY">Any</option>
               <option value="YES">Has Exceptions</option>
               <option value="NO">No Exceptions</option>
-            </select>
+            </DashboardSelect>
           </label>
         </div>
       </DashboardModal>

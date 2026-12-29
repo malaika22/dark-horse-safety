@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import {
+  DashboardSelect,
   DashboardModal,
   DashboardToolbarButton,
   cn,
@@ -196,10 +197,10 @@ function FieldSelect({
       <span className="mb-1.5 block font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
         {label}
       </span>
-      <select
+      <DashboardSelect
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 pr-9 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
+        className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
       >
         <option value="">{placeholder ?? "Select…"}</option>
         {options.map((o) => (
@@ -207,18 +208,7 @@ function FieldSelect({
             {o.label}
           </option>
         ))}
-      </select>
-      <span className="pointer-events-none absolute right-3 bottom-3 text-[#71717B]">
-        <svg width="10" height="6" viewBox="0 0 10 6" fill="none" aria-hidden>
-          <path
-            d="M1 1l4 4 4-4"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </span>
+      </DashboardSelect>
     </label>
   );
 }
@@ -503,7 +493,7 @@ export function PayCycleSettingsPage() {
             <label className="sr-only" htmlFor="pay-cycle-year">
               Year
             </label>
-            <select
+            <DashboardSelect
               id="pay-cycle-year"
               value={data.year}
               onChange={(e) => setUrl({ year: e.target.value })}
@@ -514,7 +504,7 @@ export function PayCycleSettingsPage() {
                   {y}
                 </option>
               ))}
-            </select>
+            </DashboardSelect>
             <DashboardToolbarButton onClick={() => setReveal((r) => !r)}>
               {reveal ? "Hide Pay" : "Show Pay"}
             </DashboardToolbarButton>

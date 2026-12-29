@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { DashboardPanel } from "@dark-horse-safety/ui";
+import { DashboardSelect, DashboardPanel } from "@dark-horse-safety/ui";
 import { crmApi } from "@/lib/crm-api";
 import { settingsApi } from "@/lib/settings-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
@@ -172,7 +172,7 @@ export function CalendarSettingsPage() {
             <Toggle on={s.includeFollowUps} onChange={(v) => set("includeFollowUps", v)} label="Include follow-ups" disabled={!loaded || !isAdmin} />
           </Row>
           <Row label="Default reminder" hint="Not used yet">
-            <select
+            <DashboardSelect
               aria-label="Default reminder"
               disabled={!loaded || !isAdmin}
               value={s.reminder}
@@ -182,7 +182,7 @@ export function CalendarSettingsPage() {
               {["5 min before", "15 min before", "30 min before", "1 hour before"].map((r) => (
                 <option key={r}>{r}</option>
               ))}
-            </select>
+            </DashboardSelect>
           </Row>
         </Card>
 

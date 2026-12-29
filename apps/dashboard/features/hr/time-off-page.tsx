@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  DashboardSelect,
   DashboardBadge,
   DashboardDataTable,
   DashboardDrawer,
@@ -707,7 +708,7 @@ export function TimeOffPage() {
               <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
                 {label}
               </span>
-              <select
+              <DashboardSelect
                 value={draftFilters[key]}
                 onChange={(e) =>
                   setDraftFilters((f) => ({ ...f, [key]: e.target.value }))
@@ -719,7 +720,7 @@ export function TimeOffPage() {
                     {timeOffStatusLabel(o)}
                   </option>
                 ))}
-              </select>
+              </DashboardSelect>
             </label>
           ))}
         </div>

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  DashboardSelect,
   DashboardBadge,
   DashboardBulkSelectBar,
   DashboardDataTable,
@@ -249,24 +250,19 @@ function QuotesFiltersDrawer({
   // Render functions, not components: a component declared here remounts on every key and the input loses focus.
   const selectEl = (fieldKey: keyof QuoteFilters, label: string, options: { value: string; label: string }[]) => (
     <div className="relative w-full">
-      <select
+      <DashboardSelect
         aria-label={label}
         value={value[fieldKey] as string}
         onChange={(e) => sel(fieldKey, e.target.value)}
         className={controlClass}
       >
-        <option value="" />
+        <option value="">Any</option>
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
           </option>
         ))}
-      </select>
-      <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[#E4E4E7]">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
-          <path d="M6 9l6 6 6-6" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </span>
+      </DashboardSelect>
     </div>
   );
 
