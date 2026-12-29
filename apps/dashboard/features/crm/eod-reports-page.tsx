@@ -27,6 +27,7 @@ import {
   type DashboardSortDirection,
   Dialog,
   SheetContent,
+  DashboardDateRange,
 } from "@dark-horse-safety/ui";
 import { crmApi, downloadCsv, downloadPdf, downloadXlsx } from "@/lib/crm-api";
 import { eodRepLabel, mapEodReportRow } from "@/lib/crm-mappers";
@@ -174,41 +175,19 @@ function FilterDateRangeRow({
   label,
   from,
   to,
-  onFromChange,
-  onToChange,
+  onChange,
 }: {
   label: string;
   from: string;
   to: string;
-  onFromChange: (v: string) => void;
-  onToChange: (v: string) => void;
+  onChange: (range: { from: string; to: string }) => void;
 }) {
-  const inputClass =
-    "h-8 min-w-0 flex-1 rounded-lg border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none [color-scheme:dark]";
   return (
     <div className="flex items-center justify-between gap-3">
       <p className="min-w-0 shrink truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
         {label}
       </p>
-      <div className="flex min-w-0 max-w-[200px] flex-1 items-center gap-1.5">
-        <input
-          type="date"
-          value={from}
-          onChange={(e) => onFromChange(e.target.value)}
-          className={inputClass}
-          aria-label="Date from"
-        />
-        <span className="shrink-0 font-sans text-[13px] text-[#E4E4E7]" aria-hidden>
-          –
-        </span>
-        <input
-          type="date"
-          value={to}
-          onChange={(e) => onToChange(e.target.value)}
-          className={inputClass}
-          aria-label="Date to"
-        />
-      </div>
+      <DashboardDateRange label={label} from={from} to={to} onChange={onChange} className="h-8 border-0 text-[12px]" />
     </div>
   );
 }
@@ -352,8 +331,7 @@ function EodFiltersDrawer({
             label="Date Range"
             from={value.dateFrom}
             to={value.dateTo}
-            onFromChange={(v) => patch({ dateFrom: v })}
-            onToChange={(v) => patch({ dateTo: v })}
+            onChange={({ from, to }) => patch({ dateFrom: from, dateTo: to })}
           />
           {badRange ? (
             <p role="alert" className="font-sans text-[12px] uppercase text-[#FF6B6B]">

@@ -25,6 +25,7 @@ import {
   DashboardToolbarIcons,
   type DashboardDataTableColumn,
   type DashboardSortDirection,
+  DashboardDateRange,
 } from "@dark-horse-safety/ui";
 import { crmApi, downloadCsv, downloadPdf, downloadXlsx } from "@/lib/crm-api";
 import { mapContactRow } from "@/lib/crm-mappers";
@@ -272,27 +273,17 @@ function ContactsFiltersDrawer({
           options={repOptions}
           onChange={(v) => patch({ assignedRep: v })}
         />
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+        <div className="flex flex-col gap-2">
           <p className="shrink-0 font-sans text-[12px] uppercase text-[#E4E4E7]">
             Last Activity
           </p>
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <input
-              type="date"
-              value={value.lastActivityFrom}
-              onChange={(e) => patch({ lastActivityFrom: e.target.value })}
-              className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none sm:w-[72px] sm:flex-none"
-            />
-            <span className="font-sans text-[12px] text-[#E4E4E7]" aria-hidden>
-              -
-            </span>
-            <input
-              type="date"
-              value={value.lastActivityTo}
-              onChange={(e) => patch({ lastActivityTo: e.target.value })}
-              className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none sm:w-[72px] sm:flex-none"
-            />
-          </div>
+          <DashboardDateRange
+            label="Last activity"
+            from={value.lastActivityFrom}
+            to={value.lastActivityTo}
+            onChange={({ from, to }) => patch({ lastActivityFrom: from, lastActivityTo: to })}
+            className="h-8 w-full rounded-md border-0 text-[12px]"
+          />
         </div>
       </div>
     </DashboardDrawer>

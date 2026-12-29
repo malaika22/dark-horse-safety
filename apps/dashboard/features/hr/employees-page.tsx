@@ -17,6 +17,7 @@ import {
   DashboardToolbarButton,
   cn,
   type DashboardDataTableColumn,
+  DashboardDateInput,
 } from "@dark-horse-safety/ui";
 import {
   downloadCsv,
@@ -1098,8 +1099,7 @@ export function EmployeesPage() {
             <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
               Available On A Date
             </span>
-            <input
-              type="date"
+            <DashboardDateInput
               value={draftFilters.availableOnDate}
               onChange={(e) =>
                 setDraftFilters((f) => ({

@@ -28,6 +28,7 @@ import {
   Dialog,
   DialogTitle,
   SheetContent,
+  DashboardDateRange,
 } from "@dark-horse-safety/ui";
 import {
   crmApi,
@@ -203,41 +204,18 @@ function FilterToggleRow({
 function FilterDateRangeRow({
   from,
   to,
-  onFromChange,
-  onToChange,
+  onChange,
 }: {
   from: string;
   to: string;
-  onFromChange: (v: string) => void;
-  onToChange: (v: string) => void;
+  onChange: (range: { from: string; to: string }) => void;
 }) {
-  const inputClass =
-    "h-8 w-full rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none";
   return (
     <div className="space-y-1.5">
       <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
         Date
       </p>
-      <div className="flex items-center gap-2">
-        <input
-          type="date"
-          value={from}
-          onChange={(e) => onFromChange(e.target.value)}
-          className={inputClass}
-          aria-label="Start date"
-        />
-        <span className="shrink-0 font-sans text-[13px] text-[#E4E4E7]" aria-hidden>
-          –
-        </span>
-        <input
-          type="date"
-          value={to}
-          onChange={(e) => onToChange(e.target.value)}
-          className={inputClass}
-          aria-label="End date"
-          min={from || undefined}
-        />
-      </div>
+      <DashboardDateRange label="Date" from={from} to={to} onChange={onChange} className="h-8 w-full rounded-md border-0 text-[12px]" />
       {from && to && from > to ? (
         <p role="alert" className="font-sans text-[12px] uppercase text-[#F97066]">
           Start date is after the end date: no activity can match.
@@ -375,8 +353,7 @@ function SalesFiltersDrawer({
           <FilterDateRangeRow
             from={value.from}
             to={value.to}
-            onFromChange={(v) => patch({ from: v })}
-            onToChange={(v) => patch({ to: v })}
+            onChange={patch}
           />
           <FilterToggleRow
             label="Has Linked Quote?"

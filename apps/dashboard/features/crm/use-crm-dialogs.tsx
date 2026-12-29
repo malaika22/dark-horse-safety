@@ -21,6 +21,8 @@ export type CrmPromptAskOptions = {
   label?: string;
   defaultValue?: string;
   placeholder?: string;
+  /** Input type, e.g. "date". */
+  type?: string;
   confirmLabel?: string;
 };
 
@@ -101,12 +103,14 @@ export function useCrmDialogs() {
         key: "value",
         label: promptState?.label ?? "Value",
         placeholder: promptState?.placeholder,
+        type: promptState?.type,
         defaultValue: promptState?.defaultValue ?? "",
       },
     ],
     [
       promptState?.label,
       promptState?.placeholder,
+      promptState?.type,
       promptState?.defaultValue,
     ],
   );

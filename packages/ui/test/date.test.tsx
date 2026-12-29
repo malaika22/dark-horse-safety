@@ -1,6 +1,7 @@
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { DashboardDateInput } from "../src/dashboard/date-input";
+import { DashboardDateInput, DashboardDateRange, DashboardInput, DashboardTimeInput } from "../src/dashboard/date-input";
+import { DashboardTextField } from "../src/dashboard/form-field";
 import { addDays, addMonths, inRange, monthDays, parseDate, parseTime, parseValue, showValue, weekday, yardNow } from "../src/dashboard/date-text";
 
 describe("typing a date", () => {
@@ -52,6 +53,20 @@ it("shows a stored value and reads the same value back", () => {
   expect(showValue("datetime-local", "2026-09-06")).toBe("");
 });
 
+it("never moves a day, whatever zone the computer is in", () => {
+  // 2020 (the oldest records) to 2030, over every clock change. CI runs in UTC; TZ=Pacific/Kiritimati passes too.
+  let day = "2020-01-01";
+  const seen: string[] = [];
+  while (day < "2031-01-01") {
+    if (parseDate(showValue("date", day)) !== day || addDays(addDays(day, 1), -1) !== day) seen.push(day);
+    const at = `${day}T23:59`;
+    if (parseValue("datetime-local", showValue("datetime-local", at)) !== at) seen.push(at);
+    day = addDays(day, 1);
+  }
+  expect(seen).toEqual([]);
+  expect(day).toBe("2031-01-01");
+});
+
 describe("the calendar", () => {
   it("moves over month ends, leap days and clock changes", () => {
     expect(addDays("2026-03-08", 1)).toBe("2026-03-09");
@@ -86,5 +101,41 @@ describe("the closed field", () => {
     expect(html).toContain('<input type="hidden" name="due" value="2026-09-06"/>');
     expect(html).toContain('aria-invalid="true"');
     expect(html).toContain("Must be 09/10/2026 or later");
+  });
+});
+
+describe("one field for every place", () => {
+  it("gives every date and time type the app's own field, and leaves the rest alone", () => {
+    for (const [type, value, shown] of [["date", "2020-03-04", "03/04/2020"], ["time", "14:30", "02:30 PM"], ["month", "2020-03", "March 2020"], ["datetime-local", "2020-03-04T14:30", "03/04/2020 02:30 PM"]]) {
+      const html = renderToStaticMarkup(<DashboardTextField label="When" type={type} value={value} onChange={() => {}} />);
+      expect(html).toContain(`value="${shown}"`);
+      expect(html).not.toContain(`type="${type}"`);
+    }
+    expect(renderToStaticMarkup(<DashboardInput type="number" min={0} value={4} onChange={() => {}} />)).toBe('<input type="number" min="0" value="4"/>');
+    expect(renderToStaticMarkup(<DashboardTimeInput value="09:05" />)).toMatch(/value="09:05 AM".*aria-label="Choose a time"/);
+  });
+  it("keeps the label, the error and the limits of a labelled field", () => {
+    const html = renderToStaticMarkup(<DashboardTextField id="due" label="Due" type="date" value="2026-09-06" max="2026-09-01" error="Pick a day" onChange={() => {}} />);
+    expect(html).toContain('for="due"');
+    expect(html).toMatch(/<input[^>]*id="due"[^>]*aria-invalid="true"[^>]*title="Must be 09\/01\/2026 or earlier"/);
+    expect(html).toContain("Pick a day");
+  });
+});
+
+describe("a range of dates", () => {
+  const range = (from: string, to: string) => renderToStaticMarkup(<DashboardDateRange label="Created" from={from} to={to} onChange={() => {}} />);
+  it("names both ends and allows either to stay empty", () => {
+    const html = range("2020-03-04", "");
+    expect(html).toContain('role="group" aria-label="Created"');
+    expect(html).toMatch(/aria-label="Created from"[^>]*value="03\/04\/2020"/);
+    expect(html).toMatch(/aria-label="Created to"[^>]*placeholder="To"[^>]*value=""/);
+    expect(html).not.toContain("aria-invalid");
+  });
+  it("accepts one day, and marks dates the wrong way round", () => {
+    expect(range("2020-03-04", "2020-03-04")).not.toContain("aria-invalid");
+    const html = range("2020-03-05", "2020-03-04");
+    expect(html).toContain("Must be 03/04/2020 or earlier");
+    expect(html).toContain("Must be 03/05/2020 or later");
+    expect(html).toContain("text-[#FF6467]");
   });
 });

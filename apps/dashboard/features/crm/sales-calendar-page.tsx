@@ -6,6 +6,7 @@ import {
   DashboardMenuPopover,
   DashboardToolbarButton,
   cn,
+  DashboardDateInput,
 } from "@dark-horse-safety/ui";
 import { crmApi, type CrmSalesActivity, type CrmTask } from "@/lib/crm-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
@@ -972,14 +973,14 @@ export function SalesCalendarPage() {
           <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
             {formatRange(rangeFrom, rangeTo)}
           </p>
-          <input
-            type="date"
+          <DashboardDateInput
             aria-label="Jump to date"
+            required
             value={anchor}
             onChange={(e) => {
               if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) setAnchor(anchorFor(view, e.target.value));
             }}
-            className="h-9 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] [color-scheme:dark]"
+            className="h-9 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7]"
           />
         </div>
 

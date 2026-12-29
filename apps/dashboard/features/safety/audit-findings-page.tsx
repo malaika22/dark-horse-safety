@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardSearchInput, DashboardSelectField, DashboardSortMenu, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardTextField, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardSortDirection } from "@dark-horse-safety/ui";
+import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardSearchInput, DashboardSelectField, DashboardSortMenu, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardTextField, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardSortDirection, DashboardDateRange, DashboardField } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
 import { safetyRecordsApi, type AuditRecord, type AuditSummary } from "@/lib/safety-records-api";
@@ -134,8 +134,9 @@ export function AuditFindingsPage() {
           <DashboardSelectField label="Type" value={draft.type} onChange={(event) => setDraft({ ...draft, type: event.target.value })} placeholder="ALL" hint="Internal · customer · regulatory · third party." options={["INTERNAL", "CUSTOMER", "REGULATORY", "THIRD PARTY"].map((value) => ({ value, label: value }))} />
           <DashboardSelectField label="Status" value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value })} placeholder="ALL" hint="Open · closed." options={["OPEN", "CLOSED"].map((value) => ({ value, label: value }))} />
           <DashboardSelectField label="Auditor" value={draft.auditor} onChange={(event) => setDraft({ ...draft, auditor: event.target.value })} placeholder="ALL" options={auditors.map((value) => ({ value, label: value }))} />
-          <DashboardTextField label="Audit date from" type="date" value={draft.from} onChange={(event) => setDraft({ ...draft, from: event.target.value })} />
-          <DashboardTextField label="Audit date to" type="date" value={draft.to} onChange={(event) => setDraft({ ...draft, to: event.target.value })} />
+          <DashboardField label="Audit date">
+            <DashboardDateRange label="Audit date" from={draft.from} to={draft.to} onChange={(range) => setDraft({ ...draft, ...range })} className="h-10 w-full" />
+          </DashboardField>
         </div>
       </DashboardDrawer>
     </div>

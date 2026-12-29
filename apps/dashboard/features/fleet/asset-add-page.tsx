@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { DashboardSelect, DashboardToolbarButton } from "@dark-horse-safety/ui";
+import { DashboardSelect, DashboardToolbarButton, DashboardDateInput } from "@dark-horse-safety/ui";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { fleetApi, type FleetAssetDraft, type FleetAssetKind, type FleetAssetPlace } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
@@ -257,7 +257,7 @@ export function AssetAddPage() {
           <div className="grid gap-3 md:grid-cols-3">
             <label className="flex flex-col gap-2">
               <span className="font-sans text-[12px] uppercase text-[#71717B]">Calibration date</span>
-              <input className={control} type="date" value={form.calibrationDate} onChange={(event) => set("calibrationDate", event.target.value)} />
+              <DashboardDateInput className={control} value={form.calibrationDate} onChange={(event) => set("calibrationDate", event.target.value)} />
             </label>
             <label className="flex flex-col gap-2">
               <span className="font-sans text-[12px] uppercase text-[#71717B]">Calibration interval</span>
@@ -265,7 +265,7 @@ export function AssetAddPage() {
             </label>
             <label className="flex flex-col gap-2">
               <span className="font-sans text-[12px] uppercase text-[#71717B]">Next calibration due</span>
-              <input className={`${control} ${errors.nextCalibrationDue ? "border-[#E5484D]" : ""}`} type="date" value={form.nextCalibrationDue} onChange={(event) => set("nextCalibrationDue", event.target.value)} />
+              <DashboardDateInput className={`${control} ${errors.nextCalibrationDue ? "border-[#E5484D]" : ""}`} value={form.nextCalibrationDue} onChange={(event) => set("nextCalibrationDue", event.target.value)} />
               {errors.nextCalibrationDue ? <span className="font-sans text-[12px] uppercase text-[#FF8A9A]">{errors.nextCalibrationDue}</span> : null}
             </label>
           </div>

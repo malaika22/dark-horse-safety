@@ -978,12 +978,14 @@ export function CreateQuotePage({
             </DashboardField>
             <DashboardTextField
               label="Quote Date*"
+              required
               type="date"
               value={quoteDate}
               onChange={(e) => setQuoteDate(e.target.value)}
             />
             <DashboardTextField
               label={isEdit ? "Valid Until" : "Valid Until*"}
+              required={!isEdit}
               type="date"
               value={validUntil}
               onChange={(e) => setValidUntil(e.target.value)}

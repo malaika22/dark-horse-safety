@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { DashboardSelect, DashboardModal, DashboardToolbarButton } from "@dark-horse-safety/ui";
+import { DashboardSelect, DashboardModal, DashboardToolbarButton, DashboardDateInput } from "@dark-horse-safety/ui";
 import { crmApi } from "@/lib/crm-api";
 import { fleetApi, type FleetAsset, type FleetPlaceCard } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
@@ -209,7 +209,7 @@ export function RepairCreatePage() {
           <Field label="Reported by">
             <input className={fieldClass} list="repair-create-people" value={returnedBy} onChange={(e) => setReturnedBy(e.target.value)} />
           </Field>
-          <Field label="Reported date"><input type="date" className={fieldClass} value={reportedDay} max={yardTodayYmd()} onChange={(e) => setReportedDay(e.target.value)} /></Field>
+          <Field label="Reported date"><DashboardDateInput className={fieldClass} value={reportedDay} max={yardTodayYmd()} onChange={(e) => setReportedDay(e.target.value)} /></Field>
         </div>
       </Section>
 
@@ -238,7 +238,7 @@ export function RepairCreatePage() {
           <Field label="Parts needed"><input className={fieldClass} value={partsNeeded} onChange={(e) => setPartsNeeded(e.target.value)} /></Field>
           <Field label="Expected downtime"><input className={fieldClass} value={expectedDowntime} onChange={(e) => setExpectedDowntime(e.target.value)} /></Field>
           <Field label="Vendor"><input className={fieldClass} value={vendorName} onChange={(e) => setVendorName(e.target.value)} /></Field>
-          <Field label="ETA"><input type="date" className={fieldClass} value={etaDay} onChange={(e) => setEtaDay(e.target.value)} /></Field>
+          <Field label="ETA"><DashboardDateInput className={fieldClass} value={etaDay} onChange={(e) => setEtaDay(e.target.value)} /></Field>
         </div>
         <label className="flex items-start gap-2 font-sans text-[13px] uppercase text-[#E4E4E7]">
           <input type="checkbox" checked={moveAsset} onChange={(e) => setMoveAsset(e.target.checked)} />

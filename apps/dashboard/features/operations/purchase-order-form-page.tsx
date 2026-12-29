@@ -271,6 +271,7 @@ export function PurchaseOrderFormPage() {
             />
             <DashboardTextField
               label="Order Date *"
+              required
               type="date"
               value={orderDate}
               onChange={(e) => setOrderDate(e.target.value)}

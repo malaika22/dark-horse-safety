@@ -22,6 +22,7 @@ import {
   useConfirm,
   type DashboardDataTableColumn,
   type DashboardSortDirection,
+  DashboardInput,
 } from "@dark-horse-safety/ui";
 import {
   fleetApi,
@@ -749,7 +750,7 @@ export function RepairRequestsPage() {
           </DashboardToolbarButton>
         }
       >
-        <input
+        <DashboardInput
           type={bulkKind === "eta" ? "date" : "text"}
           value={bulkValue}
           onChange={(event) => setBulkValue(event.target.value)}
@@ -780,7 +781,7 @@ export function RepairRequestsPage() {
           <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
             {modalTitle}
           </span>
-          <input
+          <DashboardInput
             type={modalKind === "eta" ? "date" : "text"}
             value={modalValue}
             onChange={(e) => setModalValue(e.target.value)}
