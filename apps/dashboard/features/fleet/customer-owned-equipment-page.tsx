@@ -578,7 +578,7 @@ export function CustomerOwnedEquipmentPage() {
                   ? `· ${detail.lastInspectionResult}`
                   : ""}
               </p>
-              <p className="text-[#C8C8C8]">Next due: {detail.dueLabel ?? "—"}</p>
+              <p className="text-[#C8C8C8]">{detail.dueLabel ?? "No due date"}</p>
               {detail.formName ? <p className="text-[#C8C8C8]">Form: {detail.formName}</p> : null}
               {detail.submissionNumber ? <p className="text-[#C8C8C8]">Submission no.: {detail.submissionNumber}</p> : null}
               {detail.notes ? <p className="text-[#C8C8C8]">{detail.notes}</p> : null}

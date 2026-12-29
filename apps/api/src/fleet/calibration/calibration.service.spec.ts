@@ -1,12 +1,13 @@
 /* eslint-disable @typescript-eslint/require-await -- the fake prisma methods stand in for async ones */
-import { CalibrationService } from './calibration.service';
+import { CalibrationService, sortCalibrations } from './calibration.service';
+import { nowAfter } from './calibration-now';
 import { calStatusOf, dueDateFor } from './calibration-status';
 
 /** In-memory stand-in for the few Prisma calls the edit path makes. */
-function fakePrisma() {
+function fakePrisma(code = 'CAL-0001') {
   const row = {
     id: 'cal-1',
-    code: 'CAL-H-abc',
+    code,
     assetCode: 'DHS-4000',
     assetLabel: 'Gas Monitor',
     model: 'BW MaxXT II',
@@ -44,6 +45,7 @@ function fakePrisma() {
     prisma: {
       fleetCalibration: {
         findFirst: jest.fn(async () => row),
+        findUniqueOrThrow: jest.fn(async () => row),
         findMany: jest.fn(async () => []),
         update: jest.fn(async ({ data }: { data: Record<string, unknown> }) =>
           Object.assign(row, data),
@@ -58,6 +60,12 @@ function fakePrisma() {
       $queryRaw: jest.fn(
         async (strings: TemplateStringsArray, ...values: unknown[]) => {
           const text = sql(strings);
+          if (text.includes("extra->'now' AS now"))
+            return (values[0] as string[]).flatMap((id) => {
+              const now = (extras.get(id) as { now?: unknown } | undefined)
+                ?.now;
+              return now ? [{ id, now }] : [];
+            });
           if (text.includes('"FleetCalibrationExtra"')) {
             const extra = extras.get(values[0] as string);
             return extra ? [{ extra }] : [];
@@ -78,7 +86,9 @@ function fakePrisma() {
       $executeRaw: jest.fn(
         async (strings: TemplateStringsArray, ...values: unknown[]) => {
           if (sql(strings).includes('INSERT INTO "FleetCalibrationExtra"')) {
-            extras.set(values[0] as string, JSON.parse(values[1] as string));
+            const id = values[0] as string;
+            const added = JSON.parse(values[1] as string) as object;
+            extras.set(id, { ...(extras.get(id) as object), ...added });
           }
           return 1;
         },
@@ -101,11 +111,11 @@ describe('CalibrationService edit keeps the client gas readings', () => {
   it('shows the readings after an edit that saves the technician and lot', async () => {
     const { prisma } = fakePrisma();
     const service = new CalibrationService(prisma as never);
-    const before = await service.getById('CAL-H-abc');
+    const before = await service.getById('CAL-0001');
     expectClientReadings(before.data.readings);
 
     const after = await service.update(
-      'CAL-H-abc',
+      'CAL-0001',
       {
         assetCode: 'DHS-4000',
         technician: 'Z.M.',
@@ -155,6 +165,112 @@ describe('CalibrationService edit keeps the client gas readings', () => {
     const after = await service.addNote('cal-1', 'checked bottle', 'B. SUP');
     expectClientReadings(after.data.readings);
     expect(after.data.edits[0].reason).toBe('NOTE - checked bottle');
+  });
+});
+
+describe('client calibrations are read-only', () => {
+  const client = 'CAL-H-0a1b2c3d4e5f';
+  it('refuses an edit and writes nothing', async () => {
+    const { prisma } = fakePrisma(client);
+    const service = new CalibrationService(prisma as never);
+    await expect(
+      service.update(
+        client,
+        { assetCode: 'DHS-4000', result: 'FAILED', reason: 'x' },
+        'A',
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'CLIENT_RECORD' },
+      status: 409,
+    });
+    expect(prisma.fleetCalibration.update).not.toHaveBeenCalled();
+    expect(prisma.$executeRaw).not.toHaveBeenCalled();
+  });
+
+  it('still takes a note, a new interval and out of service, all beside the row', async () => {
+    const { prisma, row, extras } = fakePrisma(client);
+    const before = structuredClone(row);
+    const service = new CalibrationService(prisma as never);
+    await service.addNote(client, 'checked bottle', 'A');
+    await service.adjustFrequency(client, { frequencyDays: 60 }, 'A');
+    await service.markOutOfService(client, 'A');
+    expect(row).toEqual(before);
+    expect(prisma.fleetCalibration.update).not.toHaveBeenCalled();
+    expect(extras.get('cal-1')).toMatchObject({
+      now: { of: '2026-06-01', status: 'OUT_OF_SERVICE', frequencyDays: 60 },
+    });
+    expect((extras.get('cal-1') as { edits: unknown[] }).edits).toHaveLength(3);
+    const shown = (await service.getById(client)).data;
+    expect(shown).toMatchObject({
+      result: 'PASS',
+      status: 'OUT_OF_SERVICE',
+      frequencyDays: 60,
+    });
+  });
+
+  it('an app-made calibration still takes the change in its own row', async () => {
+    const { prisma, row } = fakePrisma();
+    const service = new CalibrationService(prisma as never);
+    await service.adjustFrequency('CAL-0001', { frequencyDays: 60 }, 'A');
+    await service.markOutOfService('CAL-0001', 'A');
+    expect(row).toMatchObject({ status: 'OUT_OF_SERVICE', frequencyDays: 60 });
+  });
+});
+
+describe('nowAfter: what is kept beside a client calibration', () => {
+  const at = (ymd: string) => new Date(`${ymd}T00:00:00.000Z`);
+  const client = {
+    lastCalAt: at('2026-06-01'),
+    nextDueAt: null,
+    frequencyDays: null,
+    status: 'CURRENT' as const,
+  };
+  it('keeps only what differs, and drops a value put back to the one on the form', () => {
+    const now = nowAfter(
+      client,
+      {},
+      { lastCalAt: at('2026-06-03'), frequencyDays: 90 },
+    );
+    expect(now).toEqual({
+      of: '2026-06-01',
+      lastCalAt: '2026-06-03',
+      frequencyDays: 90,
+    });
+    expect(nowAfter(client, now, { lastCalAt: at('2026-06-01') })).toEqual({
+      of: '2026-06-01',
+      frequencyDays: 90,
+    });
+  });
+  it('does not keep overdue or due soon: they are worked out on every read', () => {
+    expect(nowAfter(client, {}, { status: 'OVERDUE' })).toEqual({
+      of: '2026-06-01',
+    });
+  });
+});
+
+describe('sortCalibrations', () => {
+  it('orders by due date with no date last, whichever way', () => {
+    const cal = (id: string, due: string | null) =>
+      ({
+        id,
+        assetCode: id,
+        nextDueAt: due ? new Date(`${due}T00:00:00.000Z`) : null,
+        lastCalAt: null,
+        status: 'CURRENT',
+        result: 'PASS',
+      }) as never;
+    const rows = [
+      cal('A', null),
+      cal('B', '2027-02-01'),
+      cal('C', '2026-01-01'),
+    ];
+    const ids = (dir: 'asc' | 'desc') =>
+      sortCalibrations(rows, 'due', dir, '2026-12-28').map(
+        (row: { id: string }) => row.id,
+      );
+    expect(ids('asc').at(-1)).toBe('A');
+    expect(ids('asc').slice(0, 2)).toEqual(['C', 'B']);
+    expect(ids('desc').at(-1)).toBe('A');
   });
 });
 
