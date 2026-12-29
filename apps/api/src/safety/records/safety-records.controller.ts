@@ -12,7 +12,7 @@ import { actorLabel } from './safety-input';
 import { JsaDetailsService } from './jsa-details';
 import { BbsDetailsService } from './bbs-details';
 import type { PermitRecord } from './permits.data';
-import { liveDashboard, oshaFacts } from './safety-live.sync';
+import { appPermits, liveDashboard, oshaFacts } from './safety-live.sync';
 
 @ApiTags('safety-records')
 @ApiBearerAuth()
@@ -86,8 +86,8 @@ export class SafetyRecordsController {
   }
 
   @Get('permits')
-  permits(@Query() query: Record<string, string | undefined>) {
-    return { data: this.ops.permitsList(query) };
+  async permits(@Query() query: Record<string, string | undefined>) {
+    return { data: this.ops.permitsList(query, await appPermits(this.prisma)) };
   }
 
   @UseGuards(ManagerGuard)
@@ -103,37 +103,37 @@ export class SafetyRecordsController {
 
   @Get('permits/:id')
   async permit(@Param('id') id: string) {
-    return { data: await this.shownPermit(this.ops.permit(id)) };
+    return { data: await this.shownPermit(this.ops.permit(id, await appPermits(this.prisma))) };
   }
 
   @UseGuards(ManagerGuard)
   @Post('permits/:id/approve')
   async approvePermit(@Param('id') id: string, @CurrentUser() user: AuthUser) {
-    return { data: await this.shownPermit(this.ops.approvePermit(id, await this.actor(user))) };
+    return { data: await this.shownPermit(this.ops.approvePermit(id, await this.actor(user), await appPermits(this.prisma))) };
   }
 
   @UseGuards(ManagerGuard)
   @Post('permits/:id/reject')
   async rejectPermit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { reason?: string }) {
-    return { data: await this.shownPermit(this.ops.rejectPermit(id, body.reason ?? '', await this.actor(user))) };
+    return { data: await this.shownPermit(this.ops.rejectPermit(id, body.reason ?? '', await this.actor(user), await appPermits(this.prisma))) };
   }
 
   @UseGuards(ManagerGuard)
   @Post('permits/:id/return')
   async returnPermit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { reason?: string }) {
-    return { data: await this.shownPermit(this.ops.returnPermit(id, body.reason ?? '', await this.actor(user))) };
+    return { data: await this.shownPermit(this.ops.returnPermit(id, body.reason ?? '', await this.actor(user), await appPermits(this.prisma))) };
   }
 
   @UseGuards(ManagerGuard)
   @Post('permits/:id/extend')
   async extendPermit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { expiry?: string; reason?: string }) {
-    return { data: await this.shownPermit(this.ops.extendPermit(id, body.expiry ?? '', body.reason ?? '', await this.actor(user))) };
+    return { data: await this.shownPermit(this.ops.extendPermit(id, body.expiry ?? '', body.reason ?? '', await this.actor(user), await appPermits(this.prisma))) };
   }
 
   @UseGuards(ManagerGuard)
   @Post('permits/:id/override')
   async overridePermit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { reason?: string }) {
-    return { data: await this.shownPermit(this.ops.overridePermit(id, body.reason ?? '', user.role, await this.actor(user))) };
+    return { data: await this.shownPermit(this.ops.overridePermit(id, body.reason ?? '', user.role, await this.actor(user), await appPermits(this.prisma))) };
   }
 
   @Get('report-catalogue')

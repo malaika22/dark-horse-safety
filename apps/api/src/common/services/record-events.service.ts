@@ -17,6 +17,8 @@ const READERS = {
   EMPLOYEE_ACCESS: ['ADMIN'],
   /** A login with no employee; the record id is the user's. */
   LOGIN: ['ADMIN'],
+  /** A form filed in the app without a job; the review of a job's form is in the job's history. */
+  FORM: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
 } satisfies Record<string, UserRole[]>;
 export type RecordType = keyof typeof READERS;
 

@@ -2254,11 +2254,38 @@ model SafetyFormSubmission {
   lockedAt         DateTime?
   createdAt        DateTime               @default(now())
   updatedAt        DateTime               @updatedAt
+  reviews          FormReview[]
 
   @@index([formId])
   @@index([status])
   @@index([submittedAt])
   @@index([workOrderId])
+}
+
+enum FormDecision {
+  APPROVED
+  RETURNED
+}
+
+/// One decision of the office on a form filed in the app, with the answers it was about. No row: nobody decided yet.
+model FormReview {
+  id            String               @id @default(uuid())
+  submissionId  String
+  submission    SafetyFormSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  /// 1 is the form as first filed; each time it is sent again is the next round.
+  round         Int
+  decision      FormDecision
+  reason        String?
+  /// The answers of that round, and the submission's meta (the form as it was, the signature).
+  values        Json
+  meta          Json?
+  decidedById   String?
+  decidedByName String
+  decidedAt     DateTime             @default(now())
+  /// Null while this decision stands. Set when a returned form is sent again, or approved after all.
+  endedAt       DateTime?
+
+  @@index([submissionId, endedAt])
 }
 
 enum FormCorrectionStatus {

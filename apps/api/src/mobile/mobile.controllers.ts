@@ -445,8 +445,18 @@ export class MobileFormsController {
     values: { hazard: 'H2S' },
     meta: { employee: 'Ada Lovelace', hasSignature: false, capturedAt: '2026-11-07T18:00:00.000Z', gps: { lat: 32.78, lng: -96.8 }, source: 'MOBILE' },
     submittedAt: '2026-11-07T18:00:00.000Z',
+    review: { state: 'RETURNED', round: 1, reason: 'Name the hazard', decidedAt: '2026-11-07T20:00:00.000Z' },
+    keptFiles: [],
   })
   sub(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.submission(u.id, id); }
+
+  @Post('forms/submissions/:id/resubmit')
+  @HttpCode(200)
+  @MobileOp('FM-8 Send a returned form again', {
+    submissionId: 'uuid', code: 'SFS-M-100', status: 'SUBMITTED', formVersion: 'V1.0',
+    review: { state: 'WAITING', round: 2, reason: null, decidedAt: null },
+  })
+  again(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: D.FormResubmitDto) { return this.s.sendAgain(u.id, id, d); }
 
   @Get('forms/templates/:id')
   @MobileOp('FM-2 alias. The canonical path is GET /mobile/v1/forms/{formId}/template.', {

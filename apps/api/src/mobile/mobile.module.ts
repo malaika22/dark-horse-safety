@@ -8,6 +8,7 @@ import { JobFlowModule } from '../crm/work-orders/job-flow.service';
 import { MailService } from '../auth/mail.service';
 import { FleetModule } from '../fleet/fleet.module';
 import { TimeOffModule } from '../hr/time-off/time-off.module';
+import { FormsModule } from '../forms/forms.module';
 import { MobileAuthController } from './mobile-auth.controller';
 import { MobileAuthService } from './mobile-auth.service';
 import { MobileClockService } from './mobile-clock.service';
@@ -30,7 +31,7 @@ import {
 /** Mobile app API. Fleet, time off, and time-edit flags go through the admin portal services. */
 @Module({
   imports: [
-    AuthModule, FleetModule, TimeOffModule, JobFlowModule,
+    AuthModule, FleetModule, TimeOffModule, JobFlowModule, FormsModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],

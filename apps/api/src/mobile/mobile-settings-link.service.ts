@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Employee } from '@prisma/client';
+import { returnedForm } from '../operations/common/filed-forms';
 import { PrismaService } from '../prisma/prisma.service';
 import { handoffCoverageForWorkOrder, handoffCoversForm } from '../settings/form-handoff.filings';
 
@@ -276,7 +277,7 @@ export class MobileSettingsLink {
       this.prisma.additionalFormRequest.findMany({ where: { workOrderId: { in: ids }, status: { in: ['FORM_ADDED', 'APPROVED'] } }, select: { workOrderId: true, formRequested: true } }),
       withMissing
         ? this.prisma.safetyFormSubmission.findMany({
-            where: { workOrderId: { in: ids }, status: { in: ['SUBMITTED', 'LOCKED'] } },
+            where: { workOrderId: { in: ids }, status: { in: ['SUBMITTED', 'LOCKED'] }, NOT: returnedForm },
             select: { workOrderId: true, form: { select: { title: true, code: true } } },
           })
         : ([] as { workOrderId: string | null; form: { title: string; code: string } }[]),
