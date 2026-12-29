@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { PayCycleStatus, TimeEntryStatus } from '@prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
@@ -171,4 +171,79 @@ export async function currentCycle(
       orderBy: { startDate: 'desc' },
     }))
   );
+}
+
+type CycleCounts = { id: string; jobs: number; time: number };
+
+// shortcut: fewer than 5 jobs or 5 time entries reads as a stray or test entry (the client's cycles have 43+ and 21+); lower it if real cycles get that small.
+const WORKED_CYCLE_MIN = 5;
+
+/**
+ * The dashboards' automatic cycle: the current one with anything in it, else the latest really worked one, else the
+ * latest with both jobs and time, else with either. `withData`: cycles up to the current one, newest first.
+ */
+export function latestCycleWithData(
+  currentId: string,
+  withData: CycleCounts[],
+) {
+  const pick =
+    withData.find((c) => c.id === currentId) ??
+    withData.find((c) => Math.min(c.jobs, c.time) >= WORKED_CYCLE_MIN) ??
+    withData.find((c) => c.jobs && c.time) ??
+    withData[0];
+  return pick?.id ?? currentId;
+}
+
+/**
+ * The cycle a dashboard reports on: the picked one, else the current one, else (nothing in it yet) the latest with
+ * data. Only for the main, HR and Operations dashboards: screens where pay is acted on use currentCycle().
+ */
+export async function dashboardCycle(
+  prisma: PrismaService,
+  now = new Date(),
+  cycleId?: string,
+) {
+  const today = yardTodayYmd(now);
+  const current = await currentCycle(prisma, today);
+  // Jobs and time entries as the dashboards count them: not archived, and no repeated timesheet rows.
+  const withData = current
+    ? await prisma.$queryRaw<CycleCounts[]>`
+      SELECT c.id, SUM(d.jobs)::int AS jobs, SUM(d."time")::int AS "time"
+      FROM "PayCycle" c
+      JOIN (
+        SELECT "serviceDate"::date AS day, COUNT(*) AS jobs, 0 AS "time" FROM "WorkOrder"
+        WHERE "archivedAt" IS NULL AND "serviceDate" IS NOT NULL GROUP BY 1
+        UNION ALL
+        SELECT "workDate", 0, COUNT(*) FROM "TimeEntry"
+        WHERE "archivedAt" IS NULL AND "duplicateOfId" IS NULL GROUP BY 1
+      ) d ON d.day BETWEEN c."startDate" AND c."endDate"
+      WHERE c."startDate" <= ${current.startDate}
+      GROUP BY c.id
+      ORDER BY c."startDate" DESC`
+    : [];
+  const latestId = current && latestCycleWithData(current.id, withData);
+  const id = cycleId ?? latestId;
+  const cycle =
+    id && id !== current?.id
+      ? await prisma.payCycle.findUnique({ where: { id } })
+      : current;
+  if (cycleId && !cycle) throw new NotFoundException('Pay cycle not found');
+  return {
+    cycle,
+    /** What the dashboards' heading needs. */
+    period: cycle &&
+      current && {
+        id: cycle.id,
+        startDate: cycle.startDate.toISOString(),
+        endDate: cycle.endDate.toISOString(),
+        state: cycleStatusLabel(cycleStatus(cycle, today)),
+        isCurrent: cycle.id === current.id,
+        latestId,
+        current: {
+          id: current.id,
+          startDate: current.startDate.toISOString(),
+          endDate: current.endDate.toISOString(),
+        },
+      },
+  };
 }

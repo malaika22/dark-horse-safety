@@ -19,6 +19,7 @@ import { workOrdersWithFiledForms } from '../common/filed-forms';
 import {
   cycleStatus,
   cycleStatusLabel,
+  dashboardCycle,
 } from '../../hr/pay-cycle/cycle-calendar';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
 
@@ -90,10 +91,11 @@ export class OpsCockpitService {
 
   async cockpit(cycleId?: string) {
     const now = new Date();
+    const shown = await dashboardCycle(this.prisma, now, cycleId);
     const { cycle, start, end, endExclusive, inCycle } = await opsPayCycle(
       this.prisma,
       now,
-      cycleId,
+      shown.cycle?.id,
     );
     const todayYmd = yardTodayYmd(now);
     // Work dates, on-call days and dispatch dates are date-only (UTC midnight of the yard day).
@@ -306,6 +308,7 @@ export class OpsCockpitService {
 
     return {
       data: {
+        period: shown.period,
         cycle: {
           label: cycle?.label ?? '—',
           cycleNumber: cycle?.cycleNumber ?? 0,
