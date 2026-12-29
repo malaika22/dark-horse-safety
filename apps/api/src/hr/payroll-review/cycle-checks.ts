@@ -109,6 +109,8 @@ export type CycleCheck = {
   employeeName: string;
   /** Regular + unclassified hours (recent exports put all hours in "unclassified"), as on the employee Pay checks tab. */
   regularHours: number;
+  /** The part of regularHours the export did not split into regular, overtime and PTO. */
+  unclassifiedHours: number;
   overtimeHours: number;
   ptoHours: number;
   otherHours: number;
@@ -140,6 +142,7 @@ export function toCycleCheck(
   return {
     employeeName: typeof p.employee_name === 'string' ? p.employee_name : '',
     regularHours: n(p.regular_hours) + n(p.unclassified_hours),
+    unclassifiedHours: n(p.unclassified_hours),
     overtimeHours: n(p.overtime_hours),
     ptoHours: n(p.pto_hours),
     otherHours: n(p.other_hours),

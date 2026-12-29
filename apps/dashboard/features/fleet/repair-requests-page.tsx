@@ -99,7 +99,7 @@ const FILTER_LABELS: Array<[keyof FleetFilterValues, string]> = [
 export function RepairRequestsPage() {
   const router = useRouter();
   const { user } = useSession();
-  // Edit, cancel, resolve and parts are for admins and supervisors (the API refuses others).
+  // New requests, edit, cancel, resolve and parts are for admins and supervisors (the API refuses others).
   const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const [loaded, setLoaded] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -577,9 +577,11 @@ export function RepairRequestsPage() {
         }
         actions={
           <>
-            <DashboardToolbarButton onClick={() => router.push("/fleet/repair-requests/new")}>
-              New request
-            </DashboardToolbarButton>
+            {canManage ? (
+              <DashboardToolbarButton onClick={() => router.push("/fleet/repair-requests/new")}>
+                New request
+              </DashboardToolbarButton>
+            ) : null}
             <DashboardToolbarButton
               onClick={() => setAppliedFilters(appliedFilters, !overdueOnly)}
             >

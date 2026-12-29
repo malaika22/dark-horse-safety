@@ -55,6 +55,7 @@ import {
 import { TaskDetailsDrawer } from "./task-details-drawer";
 import { useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate, formatYardTime, yardDateTimeToIso } from "@/lib/yard-time";
+import { useCanManage } from "@/features/app-shell/managers-only";
 
 type SalesFilters = {
   type: string;
@@ -464,6 +465,7 @@ function fileToBase64(file: File) {
 }
 
 export function SalesActivityPage() {
+  const canManage = useCanManage();
   const router = useRouter();
   const { askConfirm, dialogs } = useCrmDialogs();
   const [query, setQuery] = useUrlSearch();
@@ -1096,18 +1098,22 @@ export function SalesActivityPage() {
                     },
                   ]
                 : []),
-              {
-                id: "delete",
-                label: "Delete",
-                destructive: true,
-                onSelect: () => void handleDeleteActivity(row),
-              },
+              ...(canManage
+                ? [
+                    {
+                      id: "delete",
+                      label: "Delete",
+                      destructive: true,
+                      onSelect: () => void handleDeleteActivity(row),
+                    },
+                  ]
+                : []),
             ]}
           />
         ),
       },
     ],
-    [router],
+    [router, canManage],
   );
 
   return (

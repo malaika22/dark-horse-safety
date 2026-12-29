@@ -45,6 +45,7 @@ import {
 } from "./crm-constants";
 import type { CustomerRow } from "./crm-types";
 import { useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
+import { useCanManage } from "@/features/app-shell/managers-only";
 
 const CUSTOMERS_DEFAULT_FILTERS: DashboardListFiltersState = {
   ...DEFAULT_LIST_FILTERS,
@@ -128,6 +129,7 @@ function chipsFromFilters(
 }
 
 export function CustomersPage() {
+  const canManage = useCanManage();
   const router = useRouter();
   const { askConfirm, askPick, dialogs } = useCrmDialogs();
   const [query, setQuery] = useUrlSearch();
@@ -546,12 +548,12 @@ export function CustomersPage() {
                 destructive: true,
                 onSelect: () => void handleArchive(row.id, row.name),
               },
-            ]}
+            ].filter((item) => canManage || !["create-wo", "archive"].includes(item.id))}
           />
         ),
       },
     ],
-    [router, reload],
+    [router, reload, canManage],
   );
 
   return (
@@ -576,15 +578,19 @@ export function CustomersPage() {
           selectedCount={selectedIds.length}
           actions={
             <>
-              <DashboardToolbarButton
-                className="!border-[#4B212B] !bg-[#3D1F1F] !text-[#FFBBCA]"
-                onClick={() => void handleBulkArchive()}
-              >
-                Archive
-              </DashboardToolbarButton>
-              <DashboardToolbarButton onClick={() => void handleBulkSetStatus()}>
-                Set status
-              </DashboardToolbarButton>
+              {canManage ? (
+                <>
+                  <DashboardToolbarButton
+                    className="!border-[#4B212B] !bg-[#3D1F1F] !text-[#FFBBCA]"
+                    onClick={() => void handleBulkArchive()}
+                  >
+                    Archive
+                  </DashboardToolbarButton>
+                  <DashboardToolbarButton onClick={() => void handleBulkSetStatus()}>
+                    Set status
+                  </DashboardToolbarButton>
+                </>
+              ) : null}
               <DashboardExportMenu
                 triggerLabel="Export selected"
                 items={[
@@ -610,9 +616,11 @@ export function CustomersPage() {
                   },
                 ]}
               />
-              <DashboardToolbarButton onClick={() => void handleBulkAssignRep()}>
-                Assign rep
-              </DashboardToolbarButton>
+              {canManage ? (
+                <DashboardToolbarButton onClick={() => void handleBulkAssignRep()}>
+                  Assign rep
+                </DashboardToolbarButton>
+              ) : null}
             </>
           }
         />

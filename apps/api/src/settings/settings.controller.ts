@@ -42,6 +42,7 @@ export class SettingsController {
     return this.settings.companyProfile();
   }
 
+  @UseGuards(AdminGuard)
   @Put('company-profile')
   @ApiOperation({ summary: 'Save the company profile' })
   saveCompany(@Body() dto: CompanyProfileDto) {
@@ -54,6 +55,7 @@ export class SettingsController {
     return this.settings.businessRules(q, domain, status);
   }
 
+  @UseGuards(AdminGuard)
   @Patch('business-rules/:id')
   @ApiOperation({ summary: 'Update a business rule status or owner' })
   updateRule(@Param('id') id: string, @Body() dto: UpdateBusinessRuleDto) {
@@ -72,18 +74,21 @@ export class SettingsController {
     return this.settings.retention();
   }
 
+  @UseGuards(AdminGuard)
   @Patch('retention/:id')
   @ApiOperation({ summary: 'Edit one retention class' })
   updateRetention(@Param('id') id: string, @Body() dto: UpdateRetentionClassDto) {
     return this.settings.updateRetentionClass(id, dto);
   }
 
+  @UseGuards(AdminGuard)
   @Post('retention/preview')
   @ApiOperation({ summary: 'Preview how many record classes a policy change affects' })
   preview() {
     return this.settings.previewRetention();
   }
 
+  @UseGuards(AdminGuard)
   @Post('retention/publish')
   @ApiOperation({ summary: 'Publish the retention policy' })
   publish() {
@@ -96,6 +101,7 @@ export class SettingsController {
     return this.settings.globalDefaults();
   }
 
+  @UseGuards(AdminGuard)
   @Put('global-defaults')
   @ApiOperation({ summary: 'Save global defaults' })
   saveDefaults(@Body() dto: GlobalDefaultsDto) {
@@ -108,6 +114,7 @@ export class SettingsController {
     return this.settings.recipients();
   }
 
+  @UseGuards(AdminGuard)
   @Put('notification-recipients')
   @ApiOperation({ summary: 'Save notification recipient routes' })
   saveRecipients(@Body() dto: UpdateRecipientsDto) {
@@ -120,18 +127,21 @@ export class SettingsController {
     return this.settings.recordStatusMappings();
   }
 
+  @UseGuards(AdminGuard)
   @Post('record-statuses')
   @ApiOperation({ summary: 'Add a status mapping' })
   createRecordStatus(@Body() dto: RecordStatusMappingDto) {
     return this.settings.createRecordStatusMapping(dto);
   }
 
+  @UseGuards(AdminGuard)
   @Patch('record-statuses/:id')
   @ApiOperation({ summary: 'Update a status mapping' })
   updateRecordStatus(@Param('id') id: string, @Body() dto: RecordStatusMappingDto) {
     return this.settings.updateRecordStatusMapping(id, dto);
   }
 
+  @UseGuards(AdminGuard)
   @Delete('record-statuses/:id')
   @ApiOperation({ summary: 'Delete a status mapping' })
   deleteRecordStatus(@Param('id') id: string) {
@@ -144,6 +154,7 @@ export class SettingsController {
     return this.settings.calendarSettings();
   }
 
+  @UseGuards(AdminGuard)
   @Put('calendar')
   @ApiOperation({ summary: 'Save CRM connected calendar settings' })
   saveCalendar(@Body() dto: CalendarSettingsDto, @CurrentUser() user: AuthUser) {
@@ -156,24 +167,28 @@ export class SettingsController {
     return this.settings.timeCategories();
   }
 
+  @UseGuards(AdminGuard)
   @Post('time-categories')
   @ApiOperation({ summary: 'Add a time category' })
   createTimeCategory(@Body() dto: TimeCategoryDto) {
     return this.settings.createTimeCategory(dto);
   }
 
+  @UseGuards(AdminGuard)
   @Put('time-categories/order')
   @ApiOperation({ summary: 'Reorder time categories' })
   reorderTimeCategories(@Body() dto: ReorderIdsDto) {
     return this.settings.reorderTimeCategories(dto);
   }
 
+  @UseGuards(AdminGuard)
   @Patch('time-categories/:id')
   @ApiOperation({ summary: 'Update a time category' })
   updateTimeCategory(@Param('id') id: string, @Body() dto: TimeCategoryDto) {
     return this.settings.updateTimeCategory(id, dto);
   }
 
+  @UseGuards(AdminGuard)
   @Delete('time-categories/:id')
   @ApiOperation({ summary: 'Delete a time category that has no logged entries' })
   deleteTimeCategory(@Param('id') id: string) {
@@ -186,12 +201,14 @@ export class SettingsController {
     return this.settings.payrollRules();
   }
 
+  @UseGuards(AdminGuard)
   @Put('payroll-rules')
   @ApiOperation({ summary: 'Save payroll rules' })
   savePayrollRules(@Body() dto: PayrollRulesDto) {
     return this.settings.savePayrollRules(dto);
   }
 
+  @UseGuards(AdminGuard)
   @Post('payroll-rules/export')
   @ApiOperation({ summary: 'Record an ADP payroll export' })
   exportPayroll() {
@@ -218,36 +235,42 @@ export class SettingsController {
     return this.settings.syncIncident(code);
   }
 
+  @UseGuards(AdminGuard)
   @Patch('mobile-sync/errors/:code/steps/:stepId')
   @ApiOperation({ summary: 'Check or clear a resolution step' })
   setIncidentStep(@Param('code') code: string, @Param('stepId') stepId: string, @Body() dto: StepDoneDto, @CurrentUser() user: AuthUser) {
     return this.settings.setIncidentStep(code, stepId, dto.done, user);
   }
 
+  @UseGuards(AdminGuard)
   @Post('mobile-sync/errors/:code/retry')
   @ApiOperation({ summary: 'Retry the failed sync item' })
   retryIncident(@Param('code') code: string) {
     return this.settings.retryIncident(code);
   }
 
+  @UseGuards(AdminGuard)
   @Post('mobile-sync/errors/:code/discard')
   @ApiOperation({ summary: 'Discard a failed sync item' })
   discardIncident(@Param('code') code: string, @Body() dto: DiscardItemDto, @CurrentUser() user: AuthUser) {
     return this.settings.discardIncident(code, dto.reason, user);
   }
 
+  @UseGuards(AdminGuard)
   @Post('mobile-sync/force')
   @ApiOperation({ summary: 'Force sync devices that need attention' })
   forceSyncAll(@Body() dto: DeviceIdsDto) {
     return this.settings.forceSyncAll(dto.ids);
   }
 
+  @UseGuards(AdminGuard)
   @Post('mobile-sync/contact')
   @ApiOperation({ summary: 'Queue a message to the selected technicians' })
   contactTechnicians(@Body() dto: DeviceIdsDto) {
     return this.settings.contactTechnicians(dto.ids ?? []);
   }
 
+  @UseGuards(AdminGuard)
   @Post('mobile-sync/:id/force')
   @ApiOperation({ summary: 'Force sync one device' })
   forceSyncDevice(@Param('id') id: string) {
@@ -260,12 +283,14 @@ export class SettingsController {
     return this.settings.deviceHistory(id);
   }
 
+  @UseGuards(AdminGuard)
   @Post('mobile-sync/:id/reset')
   @ApiOperation({ summary: 'Reset a field device queue' })
   resetDevice(@Param('id') id: string, @Body() dto: ResetDeviceDto, @CurrentUser() user: AuthUser) {
     return this.settings.resetDevice(id, dto.reason, user);
   }
 
+  @UseGuards(AdminGuard)
   @Post('mobile-sync/:id/contact')
   @ApiOperation({ summary: 'Queue a message to the technician on a device' })
   contactTechnician(@Param('id') id: string) {
@@ -288,6 +313,7 @@ export class SettingsController {
     return this.settings.accessUsers(q, role, team, status, mfa, mobile, Number(page) || 1, sort, Number(pageSize) || 8);
   }
 
+  @UseGuards(AdminGuard)
   @Post('access/users')
   @ApiOperation({ summary: 'Invite a user' })
   createAccessUser(@Body() dto: AccessUserDto, @CurrentUser() user: AuthUser) {
@@ -300,37 +326,44 @@ export class SettingsController {
     return this.settings.accessUser(id);
   }
 
+  @UseGuards(AdminGuard)
   @Patch('access/users/:id')
   @ApiOperation({ summary: 'Update an access control user' })
   updateAccessUser(@Param('id') id: string, @Body() dto: AccessUserDto) {
     return this.settings.updateAccessUser(id, dto);
   }
 
+  @UseGuards(AdminGuard)
   @Post('access/users/:id/deactivate')
   deactivateAccessUser(@Param('id') id: string, @Body() dto: DeactivateUserDto, @CurrentUser() user: AuthUser) {
     return this.settings.deactivateAccessUser(id, dto.reason, user);
   }
 
+  @UseGuards(AdminGuard)
   @Post('access/users/:id/reactivate')
   reactivateAccessUser(@Param('id') id: string, @Body() dto: DeactivateUserDto, @CurrentUser() user: AuthUser) {
     return this.settings.reactivateAccessUser(id, dto.reason, user);
   }
 
+  @UseGuards(AdminGuard)
   @Delete('access/users/:id')
   deleteAccessUser(@Param('id') id: string) {
     return this.settings.deleteAccessUser(id);
   }
 
+  @UseGuards(AdminGuard)
   @Post('access/users/:id/reset-password')
   resetAccessPassword(@Param('id') id: string, @CurrentUser() user: AuthUser) {
     return this.settings.resetAccessPassword(id, user);
   }
 
+  @UseGuards(AdminGuard)
   @Post('access/users/:id/resend-invite')
   resendAccessInvite(@Param('id') id: string) {
     return this.settings.resendAccessInvite(id);
   }
 
+  @UseGuards(AdminGuard)
   @Post('access/users/:id/cancel-invite')
   cancelAccessInvite(@Param('id') id: string) {
     return this.settings.cancelAccessInvite(id);
@@ -349,6 +382,7 @@ export class SettingsController {
     return this.settings.accessTeams(q, region, access, owner, kind, sort);
   }
 
+  @UseGuards(AdminGuard)
   @Post('access/teams')
   @ApiOperation({ summary: 'Add a team' })
   createAccessTeam(@Body() dto: AccessTeamDto) {
@@ -361,24 +395,28 @@ export class SettingsController {
     return this.settings.accessRoles();
   }
 
+  @UseGuards(AdminGuard)
   @Post('access/roles')
   @ApiOperation({ summary: 'Create a custom role' })
   createAccessRole(@Body() dto: AccessRoleDto, @CurrentUser() user: AuthUser) {
     return this.settings.createAccessRole(dto, user);
   }
 
+  @UseGuards(AdminGuard)
   @Patch('access/roles/:code')
   @ApiOperation({ summary: 'Update a role' })
   saveAccessRole(@Param('code') code: string, @Body() dto: AccessRoleDto, @CurrentUser() user: AuthUser) {
     return this.settings.saveAccessRole(code, dto, user);
   }
 
+  @UseGuards(AdminGuard)
   @Patch('access/teams/:id')
   @ApiOperation({ summary: 'Update a team' })
   updateAccessTeam(@Param('id') id: string, @Body() dto: AccessTeamDto) {
     return this.settings.updateAccessTeam(id, dto);
   }
 
+  @UseGuards(AdminGuard)
   @Post('access/teams/:id/members')
   @ApiOperation({ summary: 'Add a team member' })
   addTeamMember(@Param('id') id: string, @Body() dto: AddTeamMemberDto) {
@@ -405,6 +443,7 @@ export class SettingsController {
     return this.settings.notificationPreferences();
   }
 
+  @UseGuards(AdminGuard)
   @Patch('notifications/:code')
   @ApiOperation({ summary: 'Update notification channels' })
   saveNotificationPreference(@Param('code') code: string, @Body() dto: NotificationChannelsDto) {
@@ -448,6 +487,7 @@ export class SettingsController {
     return this.settings.formDocument(id, user, reveal === '1' || reveal === 'true');
   }
 
+  @UseGuards(AdminGuard)
   @Post('forms/submissions/mark-reviewed')
   @ApiOperation({ summary: 'Mark pending submissions reviewed' })
   markSubmissionsReviewed() {
@@ -466,6 +506,7 @@ export class SettingsController {
     return this.settings.archivedCanvases(q, windows);
   }
 
+  @UseGuards(AdminGuard)
   @Post('forms/archived/:id/restore')
   @ApiOperation({ summary: 'Restore an archived GoCanvas form' })
   restoreArchivedCanvas(@Param('id') id: string) {
@@ -478,6 +519,7 @@ export class SettingsController {
     return this.settings.formDraft();
   }
 
+  @UseGuards(AdminGuard)
   @Post('forms/builder')
   @ApiOperation({ summary: 'Generate a form template from the builder' })
   saveFormDraft(@Body() dto: FormDraftDto) {

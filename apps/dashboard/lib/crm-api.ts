@@ -1015,6 +1015,9 @@ export const crmApi = {
   /** reveal: admins only (the API ignores it for others) show the contact phone and gross pay. */
   getWorkOrderPacket: (id: string, reveal = false) =>
     api.get<ApiData<CrmJobPacket>>(`/crm/work-orders/${id}/packet${reveal ? "?reveal=1" : ""}`),
+  /** Who changed the job, when and why, newest first. */
+  getWorkOrderHistory: (id: string) =>
+    api.get<ApiList<CrmRecordEvent>>(`/history/WORK_ORDER/${id}?pageSize=100`),
   getWorkOrderHoursByPayCycle: (id: string) =>
     api.get<ApiData<CrmHoursByPayCycle>>(
       `/crm/work-orders/${id}/hours-by-pay-cycle`,
@@ -1586,6 +1589,7 @@ export type CrmPricingRule = {
   status: string;
   customerId: string;
   customer?: { id: string; name: string } | null;
+  ownerId?: string | null;
   owner?: CrmUserRef | null;
   createdAt: string;
 };
@@ -2200,9 +2204,21 @@ export type CrmHoursByPayCycle = {
   boundaryLabel: string;
 };
 
+export type CrmRecordEvent = {
+  id: string;
+  action: string;
+  old: Record<string, unknown> | null;
+  new: Record<string, unknown> | null;
+  reason: string | null;
+  userName: string;
+  createdAt: string;
+};
+
 export type CrmJobPacket = {
   id: string;
   code: string;
+  /** From the client's handoff, not made in the app. */
+  imported?: boolean;
   title?: string | null;
   status: string;
   category?: string | null;

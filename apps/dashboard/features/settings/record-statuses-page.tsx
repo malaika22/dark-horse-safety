@@ -4,7 +4,7 @@ import * as React from "react";
 import { DashboardBadge, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
 import { settingsApi, type RecordStatusMapping } from "@/lib/settings-api";
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
-import { fieldClass, SettingsPanel, settingsPageClass } from "./settings-frame";
+import { AdminOnlyNote, fieldClass, LockedFields, settingsPageClass, SettingsPanel, useIsAdmin } from "./settings-frame";
 
 /**
  * Settings → Record statuses (Figma "Setting Status Mapping").
@@ -22,6 +22,7 @@ const INTERNAL: Array<{ value: string; variant: DashboardBadgeVariant }> = [
 ];
 
 export function RecordStatusesPage() {
+  const isAdmin = useIsAdmin();
   const [rows, setRows] = React.useState<RecordStatusMapping[]>([]);
   const [loaded, setLoaded] = React.useState(false);
 
@@ -91,6 +92,7 @@ export function RecordStatusesPage() {
 
   return (
     <div className={settingsPageClass}>
+      <AdminOnlyNote />
       <SettingsPanel>
         <div className="mb-5 flex items-center justify-between gap-3">
           <div>
@@ -99,16 +101,18 @@ export function RecordStatusesPage() {
               Map incoming mobile and source values to internal statuses.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => void add()}
-            className="btn-glass-surface h-8 rounded-[8px] px-3 font-sans text-[12px] uppercase"
-          >
-            + Add mapping
-          </button>
+          {isAdmin ? (
+            <button
+              type="button"
+              onClick={() => void add()}
+              className="btn-glass-surface h-8 rounded-[8px] px-3 font-sans text-[12px] uppercase"
+            >
+              + Add mapping
+            </button>
+          ) : null}
         </div>
 
-        <div className="overflow-x-auto">
+        <LockedFields locked={!isAdmin} className="overflow-x-auto">
         <table className="table-fixed border-collapse text-left" style={{ width: 848 }}>
           <colgroup>
             <col style={{ width: 240 }} />
@@ -173,21 +177,23 @@ export function RecordStatusesPage() {
                       </div>
                     </td>
                     <td className="py-1.5 text-right">
-                      <button
-                        type="button"
-                        aria-label="Remove mapping"
-                        onClick={() => void remove(r.id)}
-                        className="h-8 w-8 rounded-[8px] text-[#71717B] hover:bg-[#27272A] hover:text-[#E4E4E7]"
-                      >
-                        ×
-                      </button>
+                      {isAdmin ? (
+                        <button
+                          type="button"
+                          aria-label="Remove mapping"
+                          onClick={() => void remove(r.id)}
+                          className="h-8 w-8 rounded-[8px] text-[#71717B] hover:bg-[#27272A] hover:text-[#E4E4E7]"
+                        >
+                          ×
+                        </button>
+                      ) : null}
                     </td>
                   </tr>
                 );
               })}
           </tbody>
         </table>
-        </div>
+        </LockedFields>
       </SettingsPanel>
     </div>
   );

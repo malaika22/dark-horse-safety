@@ -251,6 +251,7 @@ export function mapPricingRuleRow(r: CrmPricingRule): PricingRuleRow {
     effective: fmtIsoDate(r.effectiveFrom),
     expires: fmtIsoDate(r.effectiveTo),
     owner: shortUserName(r.owner),
+    ownerId: r.ownerId ?? null,
     approvalStatus: r.approvalStatus ?? null,
   };
 }

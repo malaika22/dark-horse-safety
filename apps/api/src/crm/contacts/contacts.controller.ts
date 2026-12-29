@@ -9,8 +9,14 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ManagerGuard, refuseUnlessManager } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
+import {
+  CurrentUser,
+  type AuthUser,
+} from '../../common/decorators/current-user.decorator';
 import { ExportQueryDto } from '../../common/dto/list-query.dto';
+import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
 import { ContactsService } from './contacts.service';
 import {
   BulkContactIdsDto,
@@ -46,6 +52,7 @@ export class ContactsController {
   }
 
   @Post('bulk/archive')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Bulk archive contacts' })
   bulkArchive(@Body() dto: BulkContactIdsDto) {
     return this.contacts.bulkArchive(dto.ids);
@@ -100,11 +107,17 @@ export class ContactsController {
 
   @Patch(':id')
   @ApiOperation({ summary: 'Update contact' })
-  update(@Param('id') id: string, @Body() dto: UpdateContactDto) {
+  update(
+    @Param('id') id: string,
+    @Body() dto: UpdateContactDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    refuseUnlessManager(user, parseCrmRecordStatus(dto.status) === 'ARCHIVED');
     return this.contacts.update(id, dto);
   }
 
   @Post(':id/archive')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Archive contact' })
   archive(@Param('id') id: string) {
     return this.contacts.archive(id);

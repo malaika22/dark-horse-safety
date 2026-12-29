@@ -9,8 +9,14 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ManagerGuard, refuseUnlessManager } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
+import {
+  CurrentUser,
+  type AuthUser,
+} from '../../common/decorators/current-user.decorator';
 import { ExportQueryDto } from '../../common/dto/list-query.dto';
+import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
 import {
   BulkLocationIdsDto,
   CreateLocationDto,
@@ -51,6 +57,7 @@ export class LocationsController {
   }
 
   @Post('bulk/archive')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Bulk archive locations' })
   bulkArchive(@Body() dto: BulkLocationIdsDto) {
     return this.locations.bulkArchive(dto.ids);
@@ -70,11 +77,17 @@ export class LocationsController {
 
   @Patch(':id')
   @ApiOperation({ summary: 'Update location' })
-  update(@Param('id') id: string, @Body() dto: UpdateLocationDto) {
+  update(
+    @Param('id') id: string,
+    @Body() dto: UpdateLocationDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    refuseUnlessManager(user, parseCrmRecordStatus(dto.status) === 'ARCHIVED');
     return this.locations.update(id, dto);
   }
 
   @Post(':id/archive')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Archive location' })
   archive(@Param('id') id: string) {
     return this.locations.archive(id);

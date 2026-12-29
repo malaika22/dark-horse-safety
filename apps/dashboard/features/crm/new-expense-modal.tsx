@@ -13,8 +13,6 @@ import { crmApi, type CrmExpense } from "@/lib/crm-api";
 import { useCrmLookups, lookupOptions } from "@/lib/use-crm-lookups";
 import { toastApiError, toastSuccess, toastValidationError } from "@/lib/toast";
 
-export const EXPENSE_AUTO_APPROVAL_THRESHOLD = 50;
-
 type Attendee = { id: string; label: string; kind: "contact" | "user" };
 
 function parseAmount(raw: string) {
@@ -104,8 +102,12 @@ export function NewExpenseModal({
   const fileRef = React.useRef<HTMLInputElement>(null);
 
   const amountNum = parseAmount(amount);
+  // The server decides the status with this same limit.
+  const autoApprovalLimit = Number(
+    lookups.expenseAutoApprovalLimit?.[0]?.value ?? NaN,
+  );
   const overThreshold =
-    Number.isFinite(amountNum) && amountNum > EXPENSE_AUTO_APPROVAL_THRESHOLD;
+    Number.isFinite(amountNum) && amountNum > autoApprovalLimit;
   const reimbursable = !isCompanyCard(paymentMethod);
   const showAttendeeHint = needsAttendees(category);
 
@@ -295,16 +297,9 @@ export function NewExpenseModal({
       return;
     }
 
-    let status = "DRAFT";
-    if (!asDraft) {
-      if (noReceipt) status = "MISSING_RECEIPT";
-      else if (overThreshold) status = "PENDING";
-      else status = "APPROVED";
-    }
-
     setBusy(asDraft ? "draft" : "save");
     try {
-      const body = await buildPayload(status);
+      const body = await buildPayload(asDraft ? "DRAFT" : "PENDING");
       const res = await crmApi.createExpense(body);
       toastSuccess(asDraft ? "Draft saved" : "Expense saved");
       onCreated?.(res.data);
@@ -367,7 +362,7 @@ export function NewExpenseModal({
             {overThreshold ? (
               <p className="font-sans text-[12px] uppercase text-[#CAC897]">
                 Requires approval — over the $
-                {EXPENSE_AUTO_APPROVAL_THRESHOLD} auto-approval threshold.
+                {autoApprovalLimit} auto-approval threshold.
               </p>
             ) : null}
           </div>

@@ -6,6 +6,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ManagerGuard } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import {
   CurrentUser,
@@ -48,6 +49,7 @@ export class DashboardController {
   }
 
   @Post('sync')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Refresh CRM dashboard sync timestamp' })
   sync() {
     return this.dashboard.sync();

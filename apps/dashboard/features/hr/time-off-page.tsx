@@ -301,15 +301,17 @@ export function TimeOffPage() {
   }, [view, urlReady, calYear, calMonth, debouncedSearch, filters, reloadKey]);
 
   useSetHeaderActions(
-    <DashboardToolbarButton
-      variant="primary"
-      leftIcon={<ClipboardPlusIcon />}
-      className="h-8 shrink-0"
-      onClick={() => router.push("/hr/time-off/request")}
-    >
-      Request Time Off
-    </DashboardToolbarButton>,
-    [router],
+    canDecide ? (
+      <DashboardToolbarButton
+        variant="primary"
+        leftIcon={<ClipboardPlusIcon />}
+        className="h-8 shrink-0"
+        onClick={() => router.push("/hr/time-off/request")}
+      >
+        Request Time Off
+      </DashboardToolbarButton>
+    ) : null,
+    [router, canDecide],
   );
 
   /** Pending requests open the approve dialog for managers; everything else opens the read-only detail. */

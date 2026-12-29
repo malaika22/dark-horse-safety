@@ -4,7 +4,7 @@ import * as React from "react";
 import { cn, DashboardDataTable, DashboardMenuPopover, DashboardTablePrimaryCell, Dialog, DialogContent, SheetContent, type DashboardDataTableColumn, DashboardStatCell, DashboardStatGrid, DashboardStatRow, type StatIconName } from "@dark-horse-safety/ui";
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type AccessTeam, type AccessTeamInput, type AccessTeamsPage, type TeamProfile } from "@/lib/settings-api";
-import { AccessSectionLinks, fieldClass, SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
+import { AccessSectionLinks, AdminOnlyNote, fieldClass, settingsPageClass, SettingsPanel, SettingsStatusBadge, useIsAdmin } from "./settings-frame";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 const SORTS = [
@@ -40,6 +40,7 @@ const blankTeam = (): AccessTeamInput => ({
 });
 
 export function AccessTeamsPage() {
+  const isAdmin = useIsAdmin();
   const [query, setQuery] = useUrlSearch();
   const [filters, setFilters] = React.useState(emptyFilters);
   const [draft, setDraft] = React.useState(emptyFilters);
@@ -129,9 +130,10 @@ export function AccessTeamsPage() {
 
   return (
     <div className={settingsPageClass}>
+      <AdminOnlyNote />
       <div className="flex items-end justify-between gap-3">
         <AccessSectionLinks current="teams" />
-        <button type="button" onClick={() => setAdding(true)} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">Add team</button>
+        {isAdmin ? <button type="button" onClick={() => setAdding(true)} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">Add team</button> : null}
       </div>
 
       {summary ? (
@@ -273,6 +275,7 @@ function TeamDrawer({ team, memberName, memberRole, memberNote, onName, onRole, 
   onEdit: () => void;
   onClose: () => void;
 }) {
+  const isAdmin = useIsAdmin();
   const profile = parseProfile(team.profile);
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -308,15 +311,19 @@ function TeamDrawer({ team, memberName, memberRole, memberNote, onName, onRole, 
             {profile.custom.map((item) => <Detail key={item.label} label={item.label} value={item.detail} />)}
           </>
         ) : null}
-        <div className="mt-4 grid gap-2">
-          <input className={fieldClass} placeholder="Member name" value={memberName} onChange={(event) => onName(event.target.value)} />
-          <input className={fieldClass} placeholder="Role" value={memberRole} onChange={(event) => onRole(event.target.value)} />
-          <input className={fieldClass} placeholder="Note" value={memberNote} onChange={(event) => onNote(event.target.value)} />
-        </div>
-        <div className="mt-4 flex justify-end gap-2">
-          <button type="button" onClick={onAdd} className="rounded-lg bg-[#3A3A3C] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">Add member</button>
-          <button type="button" onClick={onEdit} className="rounded-lg bg-white px-3 py-2 font-sans text-[12px] uppercase text-black">Edit team</button>
-        </div>
+        {isAdmin ? (
+          <>
+            <div className="mt-4 grid gap-2">
+              <input className={fieldClass} placeholder="Member name" value={memberName} onChange={(event) => onName(event.target.value)} />
+              <input className={fieldClass} placeholder="Role" value={memberRole} onChange={(event) => onRole(event.target.value)} />
+              <input className={fieldClass} placeholder="Note" value={memberNote} onChange={(event) => onNote(event.target.value)} />
+            </div>
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" onClick={onAdd} className="rounded-lg bg-[#3A3A3C] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">Add member</button>
+              <button type="button" onClick={onEdit} className="rounded-lg bg-white px-3 py-2 font-sans text-[12px] uppercase text-black">Edit team</button>
+            </div>
+          </>
+        ) : null}
       </SheetContent>
     </Dialog>
   );

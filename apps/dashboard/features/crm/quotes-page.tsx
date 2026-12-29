@@ -59,6 +59,7 @@ import type {
 } from "@/lib/crm-api";
 import { useDebouncedValue, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
+import { useCanManage } from "@/features/app-shell/managers-only";
 
 function mergeJobTypeOptions(
   primary: { value: string; label: string }[],
@@ -361,6 +362,7 @@ function QuotesFiltersDrawer({
 /* ─── page ──────────────────────────────────────────────────── */
 
 export function QuotesPage() {
+  const canManage = useCanManage();
   const router = useRouter();
   const { askConfirm, dialogs } = useCrmDialogs();
   const [query, setQuery] = useUrlSearch();
@@ -979,12 +981,12 @@ export function QuotesPage() {
               ...(row.status.label === "Draft"
                 ? [{ id: "delete", label: "Delete Draft", destructive: true, onSelect: () => void handleArchive(row.id) }]
                 : []),
-            ]}
+            ].filter((item) => canManage || !["convert", "won", "lost", "delete"].includes(item.id))}
           />
         ),
       },
     ],
-    [router],
+    [router, canManage],
   );
 
   return (
@@ -1009,7 +1011,7 @@ export function QuotesPage() {
           selectedCount={selectedIds.length}
           actions={
             <>
-              {selectedAreDrafts ? (
+              {canManage && selectedAreDrafts ? (
                 <DashboardToolbarButton
                   className="!border-[#4B212B] !bg-[#3D1F1F] !text-[#FFBBCA]"
                   onClick={() => void handleBulkArchive()}

@@ -428,8 +428,8 @@ export class SettingsService implements OnModuleInit {
   }
 
   async saveCalendarSettings(dto: CalendarSettingsDto, user: AuthUser) {
-    if (user.role !== 'ADMIN' && user.role !== 'SUPERVISOR') {
-      throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Admin or supervisor role required' });
+    if (user.role !== 'ADMIN') {
+      throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Only admins can do this' });
     }
     const row = await this.prisma.calendarSettings.upsert({
       where: { id: 'default' },

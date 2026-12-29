@@ -1,6 +1,13 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { ExpenseStatus, Prisma } from '@prisma/client';
+import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { CodeGeneratorService } from '../../common/services/code-generator.service';
+import { UploadsService } from '../../common/services/uploads.service';
 import {
   containsCi,
   orderByFrom,
@@ -38,11 +45,18 @@ const INCLUDE = {
   },
 } satisfies Prisma.ExpenseInclude;
 
+/** Dollars. An expense at or under this, with a receipt, needs no manager. */
+export const EXPENSE_AUTO_APPROVAL_LIMIT = 50;
+
+const isManager = (user: AuthUser) =>
+  user.role === 'ADMIN' || user.role === 'SUPERVISOR';
+
 @Injectable()
 export class ExpensesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly codes: CodeGeneratorService,
+    private readonly uploads: UploadsService,
   ) {}
 
   private where(query: ExpenseListQueryDto): Prisma.ExpenseWhereInput {
@@ -148,7 +162,26 @@ export class ExpensesService {
     return { data: this.serialize(expense) };
   }
 
-  async create(dto: CreateExpenseDto, actorId?: string) {
+  /**
+   * The status of an expense that is handed in, decided here and never by the request. A receipt counts only when
+   * it is a file uploaded through the app.
+   */
+  private submittedStatus(expense: {
+    amount: Prisma.Decimal | number;
+    noReceipt?: boolean;
+    receiptUrl?: string | null;
+  }) {
+    if (expense.noReceipt) return ExpenseStatus.MISSING_RECEIPT;
+    const receipted = expense.receiptUrl
+      ?.trim()
+      .startsWith(this.uploads.urlFor('expenses/'));
+    return receipted && Number(expense.amount) <= EXPENSE_AUTO_APPROVAL_LIMIT
+      ? ExpenseStatus.APPROVED
+      : ExpenseStatus.PENDING;
+  }
+
+  /** The request may only ask for a draft. An operator adds expenses as their own. */
+  async create(dto: CreateExpenseDto, user: AuthUser) {
     const code = await this.codes.next('expense');
     const expense = await this.prisma.expense.create({
       data: {
@@ -158,7 +191,10 @@ export class ExpensesService {
         category: dto.category.trim(),
         paymentMethod: dto.paymentMethod?.trim() || null,
         amount: new Prisma.Decimal(dto.amount),
-        status: dto.status ?? ExpenseStatus.PENDING,
+        status:
+          dto.status === ExpenseStatus.DRAFT
+            ? ExpenseStatus.DRAFT
+            : this.submittedStatus(dto),
         reimbursable: Boolean(dto.reimbursable),
         attendees: dto.attendees
           ? (dto.attendees as unknown as Prisma.InputJsonValue)
@@ -180,7 +216,7 @@ export class ExpensesService {
         notes: dto.notes?.trim() || null,
         customerId: dto.customerId,
         locationId: dto.locationId || null,
-        repId: dto.repId || actorId || null,
+        repId: (isManager(user) && dto.repId) || user.id,
         salesActivityId: dto.salesActivityId || null,
       },
       include: INCLUDE,
@@ -188,10 +224,26 @@ export class ExpensesService {
     return { data: this.serialize(expense) };
   }
 
-  async update(id: string, dto: UpdateExpenseDto) {
-    await this.ensureExists(id);
-    const expense = await this.prisma.expense.update({
-      where: { id },
+  /** An operator edits only their own expense (repId) while it is a draft or pending; the one status change they make is handing in a draft. */
+  async update(id: string, dto: UpdateExpenseDto, user: AuthUser) {
+    const found = await this.ensureExists(id);
+    const manager = isManager(user);
+    if (!manager && found.repId !== user.id)
+      throw new ForbiddenException('You can only edit your own expenses');
+    if (
+      !manager &&
+      found.status !== ExpenseStatus.DRAFT &&
+      found.status !== ExpenseStatus.PENDING
+    )
+      throw new ForbiddenException(
+        'Only admins and supervisors can edit an expense that has been decided',
+      );
+    const submits =
+      found.status === ExpenseStatus.DRAFT &&
+      dto.status === ExpenseStatus.PENDING;
+    const update = this.prisma.expense.update({
+      // An operator's edit counts only if nobody changed or decided the expense since it was read above.
+      where: manager ? { id } : { id, updatedAt: found.updatedAt },
       data: {
         expenseDate: dto.expenseDate ? new Date(dto.expenseDate) : undefined,
         merchant: dto.merchant?.trim(),
@@ -204,7 +256,18 @@ export class ExpensesService {
           dto.amount === undefined
             ? undefined
             : new Prisma.Decimal(dto.amount),
-        status: dto.status,
+        status: submits
+          ? this.submittedStatus({
+              amount: dto.amount ?? found.amount,
+              noReceipt: dto.noReceipt ?? found.noReceipt,
+              receiptUrl:
+                dto.receiptUrl === undefined
+                  ? found.receiptUrl
+                  : dto.receiptUrl,
+            })
+          : manager
+            ? dto.status
+            : undefined,
         reimbursable:
           dto.reimbursable === undefined
             ? undefined
@@ -249,13 +312,21 @@ export class ExpensesService {
         customerId: dto.customerId,
         locationId:
           dto.locationId === undefined ? undefined : dto.locationId || null,
-        repId: dto.repId === undefined ? undefined : dto.repId || null,
+        repId:
+          !manager || dto.repId === undefined ? undefined : dto.repId || null,
         salesActivityId:
           dto.salesActivityId === undefined
             ? undefined
             : dto.salesActivityId || null,
       },
       include: INCLUDE,
+    });
+    const expense = await update.catch((error: unknown) => {
+      if ((error as { code?: string }).code !== 'P2025') throw error;
+      throw new ConflictException({
+        code: 'CONFLICT',
+        message: 'This expense was just changed or decided; reload it',
+      });
     });
     return { data: this.serialize(expense) };
   }
@@ -301,7 +372,14 @@ export class ExpensesService {
   private async ensureExists(id: string) {
     const found = await this.prisma.expense.findFirst({
       where: { id, archivedAt: null },
-      select: { id: true },
+      select: {
+        repId: true,
+        status: true,
+        amount: true,
+        noReceipt: true,
+        receiptUrl: true,
+        updatedAt: true,
+      },
     });
     if (!found) {
       throw new NotFoundException({
@@ -309,5 +387,6 @@ export class ExpensesService {
         message: 'Expense not found',
       });
     }
+    return found;
   }
 }

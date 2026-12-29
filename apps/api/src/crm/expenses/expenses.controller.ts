@@ -13,6 +13,7 @@ import {
   CurrentUser,
   type AuthUser,
 } from '../../common/decorators/current-user.decorator';
+import { ManagerGuard } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import {
   CreateExpenseDto,
@@ -37,7 +38,7 @@ export class ExpensesController {
   @Post()
   @ApiOperation({ summary: 'Create expense' })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateExpenseDto) {
-    return this.expenses.create(dto, user.id);
+    return this.expenses.create(dto, user);
   }
 
   @Get(':id')
@@ -48,22 +49,29 @@ export class ExpensesController {
 
   @Patch(':id')
   @ApiOperation({ summary: 'Update expense' })
-  update(@Param('id') id: string, @Body() dto: UpdateExpenseDto) {
-    return this.expenses.update(id, dto);
+  update(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: UpdateExpenseDto,
+  ) {
+    return this.expenses.update(id, dto, user);
   }
 
+  @UseGuards(ManagerGuard)
   @Post(':id/archive')
   @ApiOperation({ summary: 'Archive expense' })
   archive(@Param('id') id: string) {
     return this.expenses.archive(id);
   }
 
+  @UseGuards(ManagerGuard)
   @Post(':id/approve')
   @ApiOperation({ summary: 'Approve expense' })
   approve(@Param('id') id: string) {
     return this.expenses.approve(id);
   }
 
+  @UseGuards(ManagerGuard)
   @Post(':id/flag-for-review')
   @ApiOperation({ summary: 'Flag expense for manager review' })
   flagForReview(@Param('id') id: string) {

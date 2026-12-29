@@ -34,6 +34,7 @@ import {
   type SendReminderPayload,
 } from "./eod-flow-modals";
 import { repDayActivitiesHref } from "./eod-reports-page";
+import { useCanManage } from "@/features/app-shell/managers-only";
 
 type ThreadComment = {
   id: string;
@@ -352,6 +353,7 @@ function activityLine(a: CrmSalesActivity) {
 }
 
 export function EodReportDetailPage({ reportId }: { reportId: string }) {
+  const canManage = useCanManage();
   const router = useRouter();
   const { user } = useSession();
   const [detail, setDetail] = React.useState<CrmEodReport | null>(null);
@@ -743,22 +745,26 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
           Eod Report · {detail.reportCode}
         </h1>
         <div className="flex flex-wrap items-center gap-2">
-          <DashboardToolbarButton
-            onClick={() => setRequestDetailOpen(true)}
-            disabled={!detail.rep}
-            title={detail.rep ? undefined : "This rep has no login or email, so a request can't reach them"}
-          >
-            Request Detail
-          </DashboardToolbarButton>
-          <DashboardToolbarButton
-            ref={approveRef}
-            variant="primary"
-            leftIcon={<ClipboardCheckIcon className="shrink-0" />}
-            showChevron
-            onClick={() => setApproveOpen((o) => !o)}
-          >
-            {approved ? "Approved" : "Approve"}
-          </DashboardToolbarButton>
+          {canManage ? (
+            <>
+              <DashboardToolbarButton
+                onClick={() => setRequestDetailOpen(true)}
+                disabled={!detail.rep}
+                title={detail.rep ? undefined : "This rep has no login or email, so a request can't reach them"}
+              >
+                Request Detail
+              </DashboardToolbarButton>
+              <DashboardToolbarButton
+                ref={approveRef}
+                variant="primary"
+                leftIcon={<ClipboardCheckIcon className="shrink-0" />}
+                showChevron
+                onClick={() => setApproveOpen((o) => !o)}
+              >
+                {approved ? "Approved" : "Approve"}
+              </DashboardToolbarButton>
+            </>
+          ) : null}
           <DashboardMenuPopover
             open={approveOpen}
             onClose={() => setApproveOpen(false)}
@@ -801,7 +807,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
                 onSelect: () => router.push(activitiesHref),
               },
               // A reminder is for a report not in yet; acknowledging is once.
-              ...(missingReport
+              ...(canManage && missingReport
                 ? [
                     {
                       id: "reminder",
@@ -810,7 +816,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
                     },
                   ]
                 : []),
-              ...(parsed.ack
+              ...(!canManage || parsed.ack
                 ? []
                 : [
                     {
@@ -1135,7 +1141,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
           <Card title="Manager Acknowledgement">
             <DashboardToolbarButton
               className="h-11 w-full justify-center"
-              disabled={Boolean(parsed.ack)}
+              disabled={!canManage || Boolean(parsed.ack)}
               onClick={() => void handleAcknowledge()}
             >
               {parsed.ack ? "Acknowledged" : "Acknowledge Report"}

@@ -3,7 +3,8 @@
 import * as React from "react";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type OnCallRules } from "@/lib/settings-api";
-import { SettingsPanel, settingsPageClass } from "./settings-frame";
+import { useSession } from "@/features/app-shell/session-context";
+import { LockedFields, SettingsPanel, settingsPageClass } from "./settings-frame";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 
@@ -16,6 +17,8 @@ const RULES: { key: keyof OnCallRules; label: string }[] = [
 ];
 
 export function OnCallRulesPage() {
+  const { user } = useSession();
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const [form, setForm] = React.useState<OnCallRules | null>(null);
 
   React.useEffect(() => {
@@ -36,7 +39,8 @@ export function OnCallRulesPage() {
   if (!form) return null;
 
   return (
-    <div className={settingsPageClass}>
+    <LockedFields locked={!canManage} className={settingsPageClass}>
+      {canManage ? null : <p className="font-sans text-[12px] uppercase text-[#CAC897]">Read only · an admin or supervisor can change this page</p>}
       <div className="grid gap-3 sm:grid-cols-3">
         <NumberCard label="Max consecutive on-call days" unit="days" value={form.maxConsecutiveDays} onChange={(maxConsecutiveDays) => setForm({ ...form, maxConsecutiveDays })} />
         <NumberCard label="Min rest days between rotations" unit="days" value={form.minRestDays} onChange={(minRestDays) => setForm({ ...form, minRestDays })} />
@@ -60,10 +64,12 @@ export function OnCallRulesPage() {
           );
         })}
       </SettingsPanel>
-      <div className="flex justify-end">
-        <button type="button" onClick={() => void save()} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">Save changes</button>
-      </div>
-    </div>
+      {canManage ? (
+        <div className="flex justify-end">
+          <button type="button" onClick={() => void save()} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">Save changes</button>
+        </div>
+      ) : null}
+    </LockedFields>
   );
 }
 

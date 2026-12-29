@@ -5,7 +5,7 @@ import Link from "next/link";
 import { cn, DashboardBadge } from "@dark-horse-safety/ui";
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type PayrollRules, type TimeCategory, type TimeCategoryInput } from "@/lib/settings-api";
-import { fieldClass, SettingsPanel, settingsPageClass } from "./settings-frame";
+import { AdminOnlyNote, fieldClass, settingsPageClass, SettingsPanel, useIsAdmin } from "./settings-frame";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 
@@ -20,6 +20,7 @@ const emptyDraft = (): TimeCategoryInput => ({
 });
 
 export function TimeCategoriesPage() {
+  const isAdmin = useIsAdmin();
   const [items, setItems] = React.useState<TimeCategory[]>([]);
   const [rules, setRules] = React.useState<PayrollRules | null>(null);
   const [editingId, setEditingId] = React.useState<string | null>(null);
@@ -110,6 +111,7 @@ export function TimeCategoriesPage() {
 
   return (
     <div className={settingsPageClass}>
+      <AdminOnlyNote />
       {rules ? (
         <SettingsPanel className="flex items-center justify-between gap-4 px-5 py-4">
           <div>
@@ -122,7 +124,7 @@ export function TimeCategoriesPage() {
             </p>
           </div>
           <Link href="/settings/payroll-rules" className="shrink-0 rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 text-[12px] font-[590] uppercase text-[#E4E4E7]">
-            Edit →
+            {isAdmin ? "Edit →" : "View →"}
           </Link>
         </SettingsPanel>
       ) : null}
@@ -130,17 +132,19 @@ export function TimeCategoriesPage() {
       <SettingsPanel>
         <div className="flex items-center justify-between px-5 py-4">
           <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Time categories</h3>
-          <button
-            type="button"
-            onClick={() => {
-              setEditingId(null);
-              setAdding(true);
-              setDraft(emptyDraft());
-            }}
-            className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] font-[590] uppercase text-[#E4E4E7]"
-          >
-            + Add category
-          </button>
+          {isAdmin ? (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingId(null);
+                setAdding(true);
+                setDraft(emptyDraft());
+              }}
+              className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] font-[590] uppercase text-[#E4E4E7]"
+            >
+              + Add category
+            </button>
+          ) : null}
         </div>
         <div className="overflow-x-auto">
         <table className="dashboard-data-table table-fixed border-collapse text-left" style={{ width: 800 }}>
@@ -173,18 +177,18 @@ export function TimeCategoriesPage() {
             {items.map((row) => (
               <React.Fragment key={row.id}>
                 <tr
-                  draggable
+                  draggable={isAdmin}
                   onDragStart={() => {
                     dragId.current = row.id;
                   }}
                   onDragOver={(event) => event.preventDefault()}
                   onDrop={() => void dropOn(row.id)}
-                  onClick={() => beginEdit(row)}
-                  className="cursor-pointer hover:bg-white/[0.03]"
+                  onClick={isAdmin ? () => beginEdit(row) : undefined}
+                  className={isAdmin ? "cursor-pointer hover:bg-white/[0.03]" : undefined}
                 >
                   <td className="px-5 py-3">
                     <div className="flex items-center gap-3">
-                      <span className="text-[#6E6E73]">⋮⋮</span>
+                      {isAdmin ? <span className="text-[#6E6E73]">⋮⋮</span> : null}
                       <div className="min-w-0">
                         <p className="truncate font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">{row.name}</p>
                         <p className="font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">{row.entryCount} entries</p>
@@ -196,7 +200,7 @@ export function TimeCategoriesPage() {
                   <td className="px-2 py-3"><Dot on={row.countsToOt} /></td>
                   <td className="px-2 py-3"><DashboardBadge variant="offline">{row.payrollCode}</DashboardBadge></td>
                   <td className="px-5 py-3">
-                    <div className="relative flex justify-end gap-2" onClick={(event) => event.stopPropagation()}>
+                    {isAdmin ? <div className="relative flex justify-end gap-2" onClick={(event) => event.stopPropagation()}>
                       <button type="button" aria-label={`Edit ${row.name}`} onClick={() => beginEdit(row)} className="text-[#E4E4E7]">✎</button>
                       <button
                         type="button"
@@ -212,7 +216,7 @@ export function TimeCategoriesPage() {
                           Cannot delete — {row.entryCount} entries use this category
                         </span>
                       ) : null}
-                    </div>
+                    </div> : null}
                   </td>
                 </tr>
                 {editingId === row.id ? (
@@ -227,9 +231,9 @@ export function TimeCategoriesPage() {
           </tbody>
         </table>
         </div>
-        <p className="px-5 py-3 font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">
+        {isAdmin ? <p className="px-5 py-3 font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">
           Click a row to edit inline. Drag ⋮⋮ to reorder. A category with logged entries can’t be deleted.
-        </p>
+        </p> : null}
       </SettingsPanel>
     </div>
   );

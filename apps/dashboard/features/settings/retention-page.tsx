@@ -4,9 +4,10 @@ import * as React from "react";
 import { DashboardDataTable, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { settingsApi, type RetentionClass } from "@/lib/settings-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { fieldClass, SettingsFrame, SettingsPanel } from "./settings-frame";
+import { AdminOnlyNote, fieldClass, SettingsFrame, SettingsPanel, useIsAdmin } from "./settings-frame";
 
 export function RetentionPage() {
+  const isAdmin = useIsAdmin();
   const [note, setNote] = React.useState("");
   const [status, setStatus] = React.useState("DRAFT");
   const [items, setItems] = React.useState<RetentionClass[]>([]);
@@ -75,7 +76,7 @@ export function RetentionPage() {
       id: "edit",
       header: "Edit",
       width: "100px",
-      cell: (row) => row.locked ? <span className="text-[#CAC897]">Locked</span> : (
+      cell: (row) => row.locked ? <span className="text-[#CAC897]">Locked</span> : !isAdmin ? "—" : (
         <button type="button" className="uppercase text-[#E4E4E7]" onClick={() => setEditing(row)}>Edit</button>
       ),
     },
@@ -83,6 +84,7 @@ export function RetentionPage() {
 
   return (
     <SettingsFrame>
+      <AdminOnlyNote />
       <SettingsPanel className="p-5">
         <p className="font-sans text-[12px] font-normal uppercase tracking-[0.12em] text-[#E4E4E7]">Draft policy · All customers · {status}</p>
         <p className="mt-2 font-sans text-[13px] text-[#71717B]">{note}</p>
@@ -116,10 +118,12 @@ export function RetentionPage() {
           A policy change affects future expiry calculations. Records under legal hold remain locked until the hold is released. Changes require admin approval and create an audit event.
         </p>
         {preview ? <p className="mt-3 font-sans text-[13px] text-[#CAC897]">{preview}</p> : null}
-        <div className="mt-4 flex flex-wrap justify-between gap-3">
-          <button type="button" onClick={() => void previewImpact()} className="rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 text-[12px] uppercase text-[#E4E4E7]">Preview impact</button>
-          <button type="button" onClick={() => void publish()} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">Save policy</button>
-        </div>
+        {isAdmin ? (
+          <div className="mt-4 flex flex-wrap justify-between gap-3">
+            <button type="button" onClick={() => void previewImpact()} className="rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 text-[12px] uppercase text-[#E4E4E7]">Preview impact</button>
+            <button type="button" onClick={() => void publish()} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">Save policy</button>
+          </div>
+        ) : null}
       </SettingsPanel>
     </SettingsFrame>
   );

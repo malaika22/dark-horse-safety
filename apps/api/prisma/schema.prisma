@@ -77,6 +77,7 @@ model User {
   netsuiteItemMappingsOwned NetSuiteItemMapping[] @relation("NetSuiteItemMappingOwner")
   itemRateMappingsOwned     ItemRateMapping[]     @relation("ItemRateMappingOwner")
   employeeProfile           Employee?             @relation("EmployeeUser")
+  recordEvents              RecordEvent[]
 }
 
 model PasswordResetToken {
@@ -3201,6 +3202,25 @@ model AccessAuditEvent {
   @@index([type])
   @@index([result])
   @@index([actor])
+}
+
+/// Who did what to a record, when and why. No link to the record itself: the entry outlives it.
+/// Written only through RecordEventsService, which keeps restricted values out.
+model RecordEvent {
+  id         String   @id @default(uuid())
+  recordType String
+  recordId   String
+  action     String
+  old        Json?
+  new        Json?
+  reason     String?
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  /// The user's name at the time.
+  userName   String
+  createdAt  DateTime @default(now())
+
+  @@index([recordType, recordId, createdAt])
 }
 
 model OnCallRules {

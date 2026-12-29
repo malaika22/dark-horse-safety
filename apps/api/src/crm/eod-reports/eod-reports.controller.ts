@@ -9,6 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ManagerGuard } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
 import { ExportQueryDto } from '../../common/dto/list-query.dto';
@@ -55,11 +56,12 @@ export class EodReportsController {
 
   @Post()
   @ApiOperation({ summary: 'Create EOD report (minimal)' })
-  create(@Body() dto: CreateEodReportDto) {
-    return this.eodReports.create(dto);
+  create(@Body() dto: CreateEodReportDto, @CurrentUser() user: AuthUser) {
+    return this.eodReports.create(dto, user);
   }
 
   @Post('bulk/remind')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Bulk send EOD reminders' })
   bulkRemind(@Body() body: BulkRemindEodDto) {
     return this.eodReports.bulkRemind(body.ids ?? [], body);
@@ -73,23 +75,30 @@ export class EodReportsController {
 
   @Patch(':id')
   @ApiOperation({ summary: 'Update EOD report' })
-  update(@Param('id') id: string, @Body() dto: UpdateEodReportDto) {
-    return this.eodReports.update(id, dto);
+  update(
+    @Param('id') id: string,
+    @Body() dto: UpdateEodReportDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.eodReports.update(id, dto, user);
   }
 
   @Post(':id/remind')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Send EOD reminder to assigned rep' })
   remind(@Param('id') id: string, @Body() dto: RemindEodDto) {
     return this.eodReports.remind(id, dto);
   }
 
   @Post(':id/request-detail')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Request more detail from assigned rep' })
   requestDetail(@Param('id') id: string, @Body() dto: RequestEodDetailDto) {
     return this.eodReports.requestDetail(id, dto);
   }
 
   @Post(':id/acknowledge')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Manager acknowledge (or, with approve: true, approve) an EOD report as the signed-in user' })
   acknowledge(
     @Param('id') id: string,

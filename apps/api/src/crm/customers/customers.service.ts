@@ -6,6 +6,8 @@ import {
 } from '@nestjs/common';
 import { CrmRecordStatus, Prisma } from '@prisma/client';
 import { accountOwnerWhere } from '../common/rep.util';
+import { refuseUnlessManager } from '../../auth/guards/admin.guard';
+import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { CodeGeneratorService } from '../../common/services/code-generator.service';
 import {
   ExportService,
@@ -373,7 +375,9 @@ export class CustomersService {
     }
   }
 
-  async create(dto: CreateCustomerDto) {
+  async create(dto: CreateCustomerDto, user?: AuthUser) {
+    // Mapping to NetSuite is for managers, here as on the mapping page.
+    refuseUnlessManager(user, Boolean(dto.netsuiteId));
     this.assertCreateRequired(dto);
     await this.assertUniqueName(dto.name);
     this.assertExpiryNotPast('msaExpiry', dto.msaExpiry);
@@ -421,8 +425,14 @@ export class CustomersService {
     return { data: customer };
   }
 
-  async update(id: string, dto: UpdateCustomerDto) {
-    await this.ensureExists(id);
+  async update(id: string, dto: UpdateCustomerDto, user?: AuthUser) {
+    const found = await this.ensureExists(id);
+    // The edit form resends the number it loaded, so only a different one is refused.
+    refuseUnlessManager(
+      user,
+      dto.netsuiteId !== undefined &&
+        (dto.netsuiteId || null) !== (found.netsuiteId || null),
+    );
     if (dto.name?.trim()) await this.assertUniqueName(dto.name, id);
     this.assertExpiryNotPast('msaExpiry', dto.msaExpiry);
     this.assertExpiryNotPast('coiExpiry', dto.coiExpiry);
@@ -775,5 +785,6 @@ export class CustomersService {
         message: 'Customer not found',
       });
     }
+    return found;
   }
 }

@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -13,6 +14,7 @@ import {
   Prisma,
   SalesActivityType,
 } from '@prisma/client';
+import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { CodeGeneratorService } from '../../common/services/code-generator.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
@@ -684,7 +686,7 @@ export class CardReconciliationsService {
     return { data: this.serialize(await this.load(reconId)) };
   }
 
-  async finish(id: string, dto: FinishReconciliationDto) {
+  async finish(id: string, dto: FinishReconciliationDto, user: AuthUser) {
     const recon = await this.load(id);
     if (recon.status === CardReconStatus.FINISHED) {
       return { data: this.serialize(recon) };
@@ -699,6 +701,11 @@ export class CardReconciliationsService {
         unresolvedCount: unresolvedCharges.length,
       });
     }
+    // Finishing with open charges takes them out of the cardholder's bonus.
+    if (unresolvedCharges.length > 0 && user.role !== 'ADMIN')
+      throw new ForbiddenException(
+        'Only admins can turn open charges into a deduction',
+      );
 
     const deductionAmount = unresolvedCharges.reduce(
       (sum, e) => sum + money(e.amount),

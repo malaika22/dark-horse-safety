@@ -43,6 +43,7 @@ import { CrmPickModal } from "./crm-action-modals";
 import { FORM_RULES_KPI_SHELL, FORM_RULES_SORT_OPTIONS } from "./crm-constants";
 import type { FormRuleRow } from "./crm-types";
 import { useUrlParams, useUrlSearch } from "@/lib/use-url-search";
+import { useCanManage } from "@/features/app-shell/managers-only";
 
 type FormRuleFilters = {
   customer: string;
@@ -287,6 +288,7 @@ function FormRulesFiltersDrawer({
 }
 
 export function FormRulesPage() {
+  const canManage = useCanManage();
   const router = useRouter();
   const { askConfirm, dialogs } = useCrmDialogs();
   const [query, setQuery] = useUrlSearch();
@@ -720,12 +722,12 @@ export function FormRulesPage() {
                 destructive: true,
                 onSelect: () => void handleArchive(row.id),
               },
-            ]}
+            ].filter((item) => canManage || ["view-tpl", "test"].includes(item.id))}
           />
         ),
       },
     ],
-    [router],
+    [router, canManage],
   );
 
   return (
@@ -750,12 +752,14 @@ export function FormRulesPage() {
           selectedCount={selectedIds.length}
           actions={
             <>
-              <DashboardToolbarButton
-                className="!border-[#4B212B] !bg-[#3D1F1F] !text-[#FFBBCA]"
-                onClick={() => void handleBulkDelete()}
-              >
-                Delete
-              </DashboardToolbarButton>
+              {canManage ? (
+                <DashboardToolbarButton
+                  className="!border-[#4B212B] !bg-[#3D1F1F] !text-[#FFBBCA]"
+                  onClick={() => void handleBulkDelete()}
+                >
+                  Delete
+                </DashboardToolbarButton>
+              ) : null}
               <DashboardExportMenu
                 triggerLabel="Export selected"
                 items={[
@@ -839,15 +843,15 @@ export function FormRulesPage() {
         columns={columns}
         rows={rows}
         getRowId={(row) => row.id}
-        onRowClick={(row) => router.push(`/crm/form-rules/${row.id}/edit`)}
-        rowHref={(row) => `/crm/form-rules/${row.id}/edit`}
+        onRowClick={canManage ? (row) => router.push(`/crm/form-rules/${row.id}/edit`) : undefined}
+        rowHref={canManage ? (row) => `/crm/form-rules/${row.id}/edit` : undefined}
         emptyMessage={
           <CrmListEmptyState
             query={query}
             filtersActive={Boolean(filtersApplied)}
-            emptyDescription="Create your first form rule to get started."
-            createLabel="+ New Form Rule"
-            createHref="/crm/form-rules/new"
+            emptyDescription={canManage ? "Create your first form rule to get started." : undefined}
+            createLabel={canManage ? "+ New Form Rule" : undefined}
+            createHref={canManage ? "/crm/form-rules/new" : undefined}
             onClearFilters={() => {
               setDraftFilters(DEFAULT_FILTERS);
               setAppliedFilters(DEFAULT_FILTERS);
@@ -901,15 +905,17 @@ export function FormRulesPage() {
               ))
             )}
           </div>
-          <div className="mt-auto border-t-[0.5px] border-[#27272A] px-4 py-3.5 sm:px-5">
-            <button
-              type="button"
-              onClick={() => router.push("/crm/form-rules/new")}
-              className="inline-flex h-9 items-center justify-center rounded-lg bg-[#E4E4E7] px-4 font-sans text-[12px] font-normal uppercase text-[#09090B] transition-opacity hover:opacity-90"
-            >
-              + Add Form Rule
-            </button>
-          </div>
+          {canManage ? (
+            <div className="mt-auto border-t-[0.5px] border-[#27272A] px-4 py-3.5 sm:px-5">
+              <button
+                type="button"
+                onClick={() => router.push("/crm/form-rules/new")}
+                className="inline-flex h-9 items-center justify-center rounded-lg bg-[#E4E4E7] px-4 font-sans text-[12px] font-normal uppercase text-[#09090B] transition-opacity hover:opacity-90"
+              >
+                + Add Form Rule
+              </button>
+            </div>
+          ) : null}
         </DashboardPanel>
       </div>
 

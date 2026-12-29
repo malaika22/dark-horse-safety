@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { cn, DashboardDataTable, DashboardMenuPopover, DashboardRowActionMenu, DashboardTablePrimaryCell, Dialog, DialogContent, SheetContent, type DashboardDataTableColumn, type DashboardMenuItem, DashboardStatCell, DashboardStatGrid, DashboardStatRow } from "@dark-horse-safety/ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type AccessUser, type AccessUsersPage } from "@/lib/settings-api";
-import { AccessSectionLinks, fieldClass, labelClass, SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
+import { AccessSectionLinks, AdminOnlyNote, fieldClass, labelClass, settingsPageClass, SettingsPanel, SettingsStatusBadge, useIsAdmin } from "./settings-frame";
 import { useUrlSearch } from "@/lib/use-url-search";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
@@ -22,6 +22,7 @@ const SORTS = [
 const emptyFilters = { role: "ALL", team: "ALL", status: "ALL", mfa: "ALL", mobile: "ALL" };
 
 export function AccessUsersPage() {
+  const isAdmin = useIsAdmin();
   const router = useRouter();
   const [query, setQuery] = useUrlSearch();
   const [filters, setFilters] = React.useState(emptyFilters);
@@ -98,9 +99,10 @@ export function AccessUsersPage() {
 
   return (
     <div className={settingsPageClass}>
+      <AdminOnlyNote />
       <div className="flex items-end justify-between gap-3">
         <AccessSectionLinks current="users" />
-        <Link href="/settings/access-control/users/invite" className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">Invite user</Link>
+        {isAdmin ? <Link href="/settings/access-control/users/invite" className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">Invite user</Link> : null}
       </div>
 
       {summary ? (
@@ -326,7 +328,10 @@ function userColumns(actions: {
 
 function UserActions({ row, onReset, onDeactivate, onReactivate, onResend, onDelete }: { row: AccessUser; onReset: () => void; onDeactivate: () => void; onReactivate: () => void; onResend: () => void; onDelete: () => void }) {
   const router = useRouter();
-  const items: DashboardMenuItem[] = row.status === "SUSPENDED"
+  const isAdmin = useIsAdmin();
+  const items: DashboardMenuItem[] = !isAdmin
+    ? [{ id: "view", label: "View user", onSelect: () => router.push(`/settings/access-control/users/${row.id}`) }]
+    : row.status === "SUSPENDED"
     ? [
         { id: "view", label: "View user", onSelect: () => router.push(`/settings/access-control/users/${row.id}`) },
         { id: "reactivate", label: "Reactivate", onSelect: onReactivate },

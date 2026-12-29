@@ -73,6 +73,7 @@ export class InspectionsController {
   }
 
   @Post('records')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Create an inspection record' })
   createRecord(@Body() dto: CreateInspectionRecordDto) {
     return this.service.createRecord(dto);
@@ -136,6 +137,7 @@ export class InspectionsController {
   }
 
   @Post(':id/repair')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Create repair request from inspection' })
   createRepair(
     @Param('id') id: string,

@@ -16,6 +16,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { DashboardPanel, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
+import { AdminOnlyNote, useIsAdmin } from "./settings-frame";
 import { AMBER, Icon, Pill, RED, SectionHead, StatCard } from "@/features/dashboard/cockpit-ui";
 import {
   settingsApi,
@@ -62,6 +63,7 @@ function Row({ icon, label, value, tone }: { icon: typeof Clock01Icon; label: st
 }
 
 export function SettingsIndexPage() {
+  const isAdmin = useIsAdmin();
   const router = useRouter();
   const [data, setData] = React.useState<Overview>({});
   const [syncedAt] = React.useState(() => new Date());
@@ -90,12 +92,14 @@ export function SettingsIndexPage() {
       <span className="order-0 hidden whitespace-nowrap font-sans text-[13px] uppercase leading-5 text-[#E4E4E7] md:inline">
         Last synced {syncedAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
       </span>
-      <div className="order-2 flex gap-2">
-        <DashboardToolbarButton onClick={() => router.push("/settings/access-control/users/invite")}>Invite user</DashboardToolbarButton>
-        <DashboardToolbarButton variant="primary" onClick={() => router.push("/settings/company-profile")}>Finish setup</DashboardToolbarButton>
-      </div>
+      {isAdmin ? (
+        <div className="order-2 flex gap-2">
+          <DashboardToolbarButton onClick={() => router.push("/settings/access-control/users/invite")}>Invite user</DashboardToolbarButton>
+          <DashboardToolbarButton variant="primary" onClick={() => router.push("/settings/company-profile")}>Finish setup</DashboardToolbarButton>
+        </div>
+      ) : null}
     </>,
-    [router, syncedAt],
+    [router, syncedAt, isAdmin],
   );
 
   const { users, roles, audit, integrations, forms, payroll, categories } = data;
@@ -104,8 +108,9 @@ export function SettingsIndexPage() {
 
   return (
     <div className="space-y-5 bg-[#09090B] p-5">
+      <AdminOnlyNote />
       <section>
-        <SectionHead title="Configuration health" href="/settings/company-profile" action="Finish setup" />
+        <SectionHead title="Configuration health" href="/settings/company-profile" action={isAdmin ? "Finish setup" : "View"} />
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard icon={CheckmarkCircle02Icon} title="Form templates" value={forms?.activeTemplates ?? "—"} tone={(forms?.missingRequired ?? 0) > 0 ? AMBER : undefined} meta={forms?.missingRequired == null ? "Missing required + review: not tracked" : `${forms.missingRequired} missing required · ${forms.pendingReview ?? "—"} pending review`} />
           <StatCard icon={UserGroupIcon} title="Users" value={users?.total ?? "—"} meta={`${roles?.length ?? 0} roles · ${users?.invited ?? 0} invited`} />
@@ -117,7 +122,7 @@ export function SettingsIndexPage() {
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.6fr)]">
         <div className="space-y-5">
           <section>
-            <SectionHead title="Calculation rules · these change payroll and billing" href="/settings/payroll-rules" action="Edit rules" />
+            <SectionHead title="Calculation rules · these change payroll and billing" href="/settings/payroll-rules" action={isAdmin ? "Edit rules" : "View"} />
             <DashboardPanel className="divide-y-[0.5px] divide-[#27272A] px-4 py-2">
               <Row icon={Clock01Icon} label="Clock rounding" value={payroll?.roundClockEntries ?? "—"} />
               <Row icon={Calendar03Icon} label="Pay cycle" value={payroll?.payCycleLength ?? "—"} />
@@ -131,7 +136,7 @@ export function SettingsIndexPage() {
             </DashboardPanel>
           </section>
           <section>
-            <SectionHead title={`Time categories · ${categories?.length ?? 0} configured`} href="/settings/time-categories" action="Edit categories" />
+            <SectionHead title={`Time categories · ${categories?.length ?? 0} configured`} href="/settings/time-categories" action={isAdmin ? "Edit categories" : "View"} />
             <DashboardPanel className="divide-y-[0.5px] divide-[#27272A]">
               {(categories ?? []).slice(0, 5).map((c) => (
                 <div key={c.id} className="flex items-center justify-between gap-3 p-4">

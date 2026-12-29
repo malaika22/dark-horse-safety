@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Param,
   Post,
@@ -35,6 +36,17 @@ export class TimeOffController {
     private readonly prisma: PrismaService,
   ) {}
 
+  /** Managers file for anyone; everyone else only for the employee record tied to their own login. */
+  private async assertMayRequest(employeeId: string, manager: boolean, user: AuthUser) {
+    if (manager) return;
+    const own = await this.prisma.employee.findFirst({
+      where: { id: employeeId, userId: user.id },
+      select: { id: true },
+    });
+    if (!own)
+      throw new ForbiddenException('Only admins and supervisors can request time off for someone else');
+  }
+
   @Get('kpi')
   @ApiOperation({ summary: 'Time off KPIs' })
   kpi() {
@@ -64,14 +76,16 @@ export class TimeOffController {
 
   @Post('preview')
   @ApiOperation({ summary: 'Preview balance and coverage for a time-off request' })
-  preview(@Body() dto: PreviewTimeOffDto) {
+  async preview(@Body() dto: PreviewTimeOffDto, @CurrentUser() user: AuthUser) {
+    await this.assertMayRequest(dto.employeeId, await isManager(this.prisma, user.id), user);
     return this.service.preview(dto);
   }
 
   @Post()
-  @ApiOperation({ summary: 'Request time off' })
+  @ApiOperation({ summary: 'Request time off (for someone else: admins and supervisors)' })
   async create(@Body() dto: CreateTimeOffDto, @CurrentUser() user: AuthUser) {
     const manager = await isManager(this.prisma, user.id);
+    await this.assertMayRequest(dto.employeeId, manager, user);
     const { data } = await this.service.create(dto);
     return { data: requestFor(manager, data) };
   }

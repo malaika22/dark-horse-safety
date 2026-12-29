@@ -9,6 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ManagerGuard } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
@@ -53,6 +54,7 @@ export class PricingRulesController {
   }
 
   @Post('bulk/delete')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Bulk archive pricing rules' })
   bulkDelete(@Body() dto: BulkPricingRuleIdsDto) {
     return this.pricingRules.bulkDelete(dto.ids);
@@ -83,7 +85,7 @@ export class PricingRulesController {
   }
 
   @Post()
-  @ApiOperation({ summary: 'Create pricing rule' })
+  @ApiOperation({ summary: 'Create pricing rule (from an operator: waits for approval)' })
   create(
     @CurrentUser() user: AuthUser,
     @Body() dto: CreatePricingRuleDto,
@@ -104,7 +106,7 @@ export class PricingRulesController {
   }
 
   @Patch(':id')
-  @ApiOperation({ summary: 'Update pricing rule' })
+  @ApiOperation({ summary: 'Update pricing rule (operators: only their own, while it waits for approval)' })
   update(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
@@ -114,18 +116,21 @@ export class PricingRulesController {
   }
 
   @Post(':id/approve')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Approve a pending pricing rule' })
   approve(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.pricingRules.approve(id, user);
   }
 
   @Post(':id/archive')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Archive pricing rule' })
   archive(@Param('id') id: string) {
     return this.pricingRules.archive(id);
   }
 
   @Post(':id/duplicate')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Duplicate pricing rule' })
   duplicate(
     @Param('id') id: string,

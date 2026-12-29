@@ -15,6 +15,7 @@ import {
   formatCrmSyncLabel,
 } from "../crm/crm-constants";
 import { AddUserIcon } from "../crm/crm-list-page-shell";
+import { useCanManage } from "./managers-only";
 
 /** Shared Figma header CTA — primary toolbar button. */
 function AddHeaderButton({
@@ -43,6 +44,7 @@ function AddHeaderButton({
 
 /** Figma CRM dashboard header trailing — last synced + Run sync + add customer. */
 export function CrmDashboardHeaderActions() {
+  const canManage = useCanManage();
   const [syncLabel, setSyncLabel] = React.useState(CRM_SYNC_LABEL_FALLBACK);
   const [syncing, setSyncing] = React.useState(false);
 
@@ -84,17 +86,19 @@ export function CrmDashboardHeaderActions() {
       <p className="hidden shrink-0 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:block md:text-[13px]">
         {syncLabel}
       </p>
-      <DashboardToolbarButton
-        leftIcon={<SyncIcon className="shrink-0" />}
-        className="!px-2.5 sm:!px-3"
-        disabled={syncing}
-        onClick={() => void handleDashboardSync()}
-      >
-        <span className="hidden sm:inline">
-          {syncing ? "Syncing…" : "Run sync"}
-        </span>
-        <span className="sm:hidden">Sync</span>
-      </DashboardToolbarButton>
+      {canManage ? (
+        <DashboardToolbarButton
+          leftIcon={<SyncIcon className="shrink-0" />}
+          className="!px-2.5 sm:!px-3"
+          disabled={syncing}
+          onClick={() => void handleDashboardSync()}
+        >
+          <span className="hidden sm:inline">
+            {syncing ? "Syncing…" : "Run sync"}
+          </span>
+          <span className="sm:hidden">Sync</span>
+        </DashboardToolbarButton>
+      ) : null}
       <Link href="/crm/accounts/new" className="inline-flex shrink-0">
         <DashboardToolbarButton
           variant="primary"
@@ -150,6 +154,7 @@ export function AddPricingRuleHeaderButton() {
 }
 
 export function AddRequirementHeaderButton() {
+  if (!useCanManage()) return null;
   return (
     <AddHeaderButton
       href="/crm/requirements/new"
@@ -160,6 +165,7 @@ export function AddRequirementHeaderButton() {
 }
 
 export function AddFormRuleHeaderButton() {
+  if (!useCanManage()) return null;
   return (
     <AddHeaderButton
       href="/crm/form-rules/new"
@@ -170,6 +176,7 @@ export function AddFormRuleHeaderButton() {
 }
 
 export function AddRouteRuleHeaderButton() {
+  if (!useCanManage()) return null;
   return (
     <AddHeaderButton
       href="/crm/route-rules/new"
@@ -290,6 +297,7 @@ export function CreateWorkOrderHeaderButton() {
 
 /** Main /dashboard header row-2 — last synced + Run sync + Generate payroll. */
 export function DashboardHeaderActions() {
+  const canManage = useCanManage();
   const [syncLabel, setSyncLabel] = React.useState(CRM_SYNC_LABEL_FALLBACK);
   const [syncing, setSyncing] = React.useState(false);
 
@@ -331,17 +339,19 @@ export function DashboardHeaderActions() {
       <p className="hidden shrink-0 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:block md:text-[13px]">
         {syncLabel}
       </p>
-      <DashboardToolbarButton
-        leftIcon={<SyncIcon className="shrink-0" />}
-        className="!px-2.5 sm:!px-3"
-        disabled={syncing}
-        onClick={() => void handleRunSync()}
-      >
-        <span className="hidden sm:inline">
-          {syncing ? "Syncing…" : "Run sync"}
-        </span>
-        <span className="sm:hidden">Sync</span>
-      </DashboardToolbarButton>
+      {canManage ? (
+        <DashboardToolbarButton
+          leftIcon={<SyncIcon className="shrink-0" />}
+          className="!px-2.5 sm:!px-3"
+          disabled={syncing}
+          onClick={() => void handleRunSync()}
+        >
+          <span className="hidden sm:inline">
+            {syncing ? "Syncing…" : "Run sync"}
+          </span>
+          <span className="sm:hidden">Sync</span>
+        </DashboardToolbarButton>
+      ) : null}
       <Link href="/hr/payroll-export" className="inline-flex max-w-full shrink-0">
         <DashboardToolbarButton
           variant="primary"
@@ -370,7 +380,7 @@ export function LinkExistingContactHeaderButton() {
 }
 
 /** Listing-page header CTAs keyed by exact path (no trailing slash). */
-export const CRM_LIST_HEADER_ACTIONS: Record<string, () => ReactElement> = {
+export const CRM_LIST_HEADER_ACTIONS: Record<string, () => ReactElement | null> = {
   "/dashboard": DashboardHeaderActions,
   "/crm/accounts": AddCustomerHeaderButton,
   "/crm/contacts": AddContactHeaderButton,

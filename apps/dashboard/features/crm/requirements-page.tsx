@@ -42,6 +42,7 @@ import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { REQUIREMENTS_KPI_SHELL, REQUIREMENTS_SORT_OPTIONS } from "./crm-constants";
 import type { RequirementRow } from "./crm-types";
 import { useUrlParams, useUrlSearch } from "@/lib/use-url-search";
+import { useCanManage } from "@/features/app-shell/managers-only";
 
 type AffectedTech = {
   id: string;
@@ -360,6 +361,7 @@ function countTrailing(label: string) {
 }
 
 export function RequirementsPage() {
+  const canManage = useCanManage();
   const router = useRouter();
   const { askConfirm, askPick, askPrompt, dialogs } = useCrmDialogs();
 
@@ -877,7 +879,7 @@ export function RequirementsPage() {
         destructive: true,
         onSelect: () => void handleArchive(row.id),
       },
-    ];
+    ].filter((item) => canManage || !["edit", "level", "upload", "delete"].includes(item.id));
   }
 
   const columns: DashboardDataTableColumn<RequirementRow>[] = React.useMemo(
@@ -972,7 +974,7 @@ export function RequirementsPage() {
     ],
     // handlers close over latest state via component scope
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [router, rows],
+    [router, rows, canManage],
   );
 
   return (
@@ -997,15 +999,19 @@ export function RequirementsPage() {
           selectedCount={selectedIds.length}
           actions={
             <>
-              <DashboardToolbarButton
-                className="!border-[#4B212B] !bg-[#3D1F1F] !text-[#FFBBCA]"
-                onClick={() => void handleBulkDelete()}
-              >
-                Delete
-              </DashboardToolbarButton>
-              <DashboardToolbarButton onClick={() => void handleBulkSetStatus()}>
-                Set Status
-              </DashboardToolbarButton>
+              {canManage ? (
+                <>
+                  <DashboardToolbarButton
+                    className="!border-[#4B212B] !bg-[#3D1F1F] !text-[#FFBBCA]"
+                    onClick={() => void handleBulkDelete()}
+                  >
+                    Delete
+                  </DashboardToolbarButton>
+                  <DashboardToolbarButton onClick={() => void handleBulkSetStatus()}>
+                    Set Status
+                  </DashboardToolbarButton>
+                </>
+              ) : null}
               <DashboardExportMenu
                 triggerLabel="Export selected"
                 items={[
@@ -1121,9 +1127,9 @@ export function RequirementsPage() {
           <CrmListEmptyState
             query={query}
             filtersActive={Boolean(filtersApplied) || filterChips.length > 0}
-            emptyDescription="Create your first requirement to get started."
-            createLabel="+ New Requirement"
-            createHref="/crm/requirements/new"
+            emptyDescription={canManage ? "Create your first requirement to get started." : undefined}
+            createLabel={canManage ? "+ New Requirement" : undefined}
+            createHref={canManage ? "/crm/requirements/new" : undefined}
             onClearFilters={() => {
               setDraftFilters(DEFAULT_FILTERS);
               setAppliedFilters(DEFAULT_FILTERS);
@@ -1296,7 +1302,7 @@ export function RequirementsPage() {
                         onSelect: () => {
                           const row = rows.find((r) => r.id === item.id);
                           if (row) handleOpenRequirement(row);
-                          else
+                          else if (canManage)
                             router.push(`/crm/requirements/${item.id}/edit`);
                         },
                       },
@@ -1317,7 +1323,7 @@ export function RequirementsPage() {
                         destructive: true,
                         onSelect: () => void handleArchive(item.id),
                       },
-                    ]}
+                    ].filter((action) => canManage || (action.id === "open" && rows.some((r) => r.id === item.id)))}
                   />
                 </div>
               ))

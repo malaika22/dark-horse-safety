@@ -17,6 +17,7 @@ import {
 } from "@/features/app-shell/header-actions-context";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { SendInvoiceModal } from "@/features/operations/invoice-send-modals";
+import { useSession } from "@/features/app-shell/session-context";
 
 function money(n: number) {
   return n.toLocaleString("en-US", {
@@ -34,6 +35,8 @@ function badgeVariant(tone?: string): DashboardBadgeVariant {
 
 export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
   const router = useRouter();
+  const { user } = useSession();
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const [preview, setPreview] = React.useState<InvoicePreview | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -79,15 +82,17 @@ export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
         >
           ← Back
         </DashboardToolbarButton>
-        <DashboardToolbarButton
-          variant="primary"
-          onClick={() => setSendOpen(true)}
-        >
-          Mark as Sent
-        </DashboardToolbarButton>
+        {canManage ? (
+          <DashboardToolbarButton
+            variant="primary"
+            onClick={() => setSendOpen(true)}
+          >
+            Mark as Sent
+          </DashboardToolbarButton>
+        ) : null}
       </div>
     ) : null,
-    [preview?.ticketId],
+    [preview?.ticketId, canManage],
   );
 
   async function saveSide() {
@@ -360,6 +365,7 @@ export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
                   <textarea
                     className="min-h-[90px] w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] px-3 py-2 font-sans text-[13px] text-[#E4E4E7] outline-none"
                     value={notes}
+                    readOnly={!canManage}
                     onChange={(e) => setNotes(e.target.value)}
                   />
                 </label>
@@ -370,28 +376,35 @@ export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
                   <input
                     className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
                     value={nsRef}
+                    readOnly={!canManage}
                     onChange={(e) => setNsRef(e.target.value)}
                   />
                 </label>
-                <div className="mt-3 flex flex-col gap-2">
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void saveSide()}
-                    className="rounded-lg border-[0.5px] border-[#27272A] py-2.5 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#18181B]"
-                  >
-                    Save Notes
-                  </button>
-                  <button
-                    type="button"
-                    disabled
-                    title="NetSuite isn't connected yet"
-                    onClick={() => void sendToNetsuite()}
-                    className="rounded-lg bg-[#E4E4E7] py-2.5 font-sans text-[12px] font-[590] uppercase text-[#09090B] disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    Send to NetSuite
-                  </button>
-                </div>
+                {canManage ? (
+                  <div className="mt-3 flex flex-col gap-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void saveSide()}
+                      className="rounded-lg border-[0.5px] border-[#27272A] py-2.5 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#18181B]"
+                    >
+                      Save Notes
+                    </button>
+                    <button
+                      type="button"
+                      disabled
+                      title="NetSuite isn't connected yet"
+                      onClick={() => void sendToNetsuite()}
+                      className="rounded-lg bg-[#E4E4E7] py-2.5 font-sans text-[12px] font-[590] uppercase text-[#09090B] disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Send to NetSuite
+                    </button>
+                  </div>
+                ) : (
+                  <p className="mt-3 font-sans text-[12px] uppercase text-[#CAC897]">
+                    Only admins and supervisors can change an invoice.
+                  </p>
+                )}
               </section>
 
               <Link

@@ -67,3 +67,5 @@ For the live database, only the owner runs it: the steps are at the top of the s
 
 `__snapshots__/write-routes.spec.ts.snap` lists every POST, PUT, PATCH and DELETE route with its guards. When a route or guard
 changes, check the new line, then run `npx jest write-routes -u` and commit the file. It shows guards only, not role checks inside a service.
+
+`history.spec.ts` lists the write routes that must leave a history event (`EVENT_ROUTES`) and calls each one.

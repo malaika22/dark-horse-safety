@@ -1,4 +1,10 @@
-import { buildGateList, onTimeOff, parseDay } from './dispatch.service';
+import { DispatchAssignmentStatus } from '@prisma/client';
+import {
+  buildGateList,
+  DispatchService,
+  onTimeOff,
+  parseDay,
+} from './dispatch.service';
 
 describe('dispatch helpers', () => {
   it('reads a yard day as the UTC midnight @db.Date columns use', () => {
@@ -96,5 +102,83 @@ describe('dispatch helpers', () => {
       assetReadiness: 'WARNING',
       requiredForms: 'BLOCKED',
     });
+  });
+});
+
+describe('DispatchService override history', () => {
+  const user = {
+    id: 'u1',
+    email: 'qa@qa.invalid',
+    role: 'SUPERVISOR',
+    status: 'ACTIVE',
+  };
+  const make = (status: DispatchAssignmentStatus) => {
+    const row = {
+      id: 'd1',
+      workOrderId: 'w1',
+      status,
+      conflictLabel: 'OVERLAP',
+      scheduledDate: new Date('2026-09-14T00:00:00.000Z'),
+      employee: { id: 'e1', firstName: 'Qa', lastName: 'Tech' },
+      workOrder: { id: 'w1', code: 'QA-1', customer: { name: 'QA' } },
+    };
+    const tx = {
+      dispatchAssignment: {
+        findUnique: jest.fn().mockResolvedValue(row),
+        update: jest.fn(({ data }: { data: object }) =>
+          Promise.resolve({ ...row, ...data }),
+        ),
+      },
+      user: { findUnique: jest.fn().mockResolvedValue(null) },
+    };
+    const prisma = {
+      ...tx,
+      $transaction: (work: (client: typeof tx) => unknown) => work(tx),
+    };
+    const record = jest.fn();
+    return {
+      tx,
+      record,
+      service: new DispatchService(prisma as never, { record } as never),
+    };
+  };
+
+  it('leaves one event on the job, in the same transaction', async () => {
+    const { tx, record, service } = make(DispatchAssignmentStatus.CONFLICT);
+    await service.override('d1', { reason: ' CREW SHORT ' }, user);
+    expect(record.mock.calls).toEqual([
+      [
+        tx,
+        {
+          type: 'WORK_ORDER',
+          id: 'w1',
+          action: 'OVERRIDE',
+          old: { dispatchStatus: 'CONFLICT', conflict: 'OVERLAP' },
+          new: {
+            dispatchStatus: 'POSTED',
+            conflict: null,
+            assignmentId: 'd1',
+            technician: 'Q. TECH',
+          },
+          reason: 'CREW SHORT',
+          user,
+        },
+      ],
+    ]);
+  });
+
+  it('leaves none when it is refused', async () => {
+    const declined = make(DispatchAssignmentStatus.DECLINED);
+    await expect(
+      declined.service.override('d1', { reason: 'X' }, user),
+    ).rejects.toThrow();
+    const noReason = make(DispatchAssignmentStatus.CONFLICT);
+    await expect(
+      noReason.service.override('d1', { reason: ' ' }, user),
+    ).rejects.toThrow('Reason is required');
+    for (const { record, tx } of [declined, noReason]) {
+      expect(record).not.toHaveBeenCalled();
+      expect(tx.dispatchAssignment.update).not.toHaveBeenCalled();
+    }
   });
 });

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { containsCi } from '../../common/utils/pagination.util';
 import { PrismaService } from '../../prisma/prisma.service';
+import { EXPENSE_AUTO_APPROVAL_LIMIT } from '../expenses/expenses.service';
 
 const opt = (value: string, label: string) => ({ value, label });
 /** Free-text fields: value matches what we store / filter by. */
@@ -379,6 +380,13 @@ export class LookupsService {
           opt('UNMATCHED', 'Unmatched'),
           opt('MISSING_RECEIPT', 'Missing Receipt'),
           opt('NEEDS_REVIEW', 'Needs Review'),
+        ],
+        // For the hint on the New Expense form; the server applies it.
+        expenseAutoApprovalLimit: [
+          opt(
+            String(EXPENSE_AUTO_APPROVAL_LIMIT),
+            `$${EXPENSE_AUTO_APPROVAL_LIMIT}`,
+          ),
         ],
         expenseCategories: [
           labelOpt('Fuel'),

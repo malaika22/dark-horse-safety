@@ -137,10 +137,13 @@ export function CheckoutPage() {
     setReference("");
   }
 
-  const dragProps = (row: FleetAsset, to: "out" | "returned") => ({
-    onDragStart: () => setDrag({ row, to }),
-    onDragEnd: () => setDrag(null),
-  });
+  const dragProps = (row: FleetAsset, to: "out" | "returned") =>
+    canManage
+      ? {
+          onDragStart: () => setDrag({ row, to }),
+          onDragEnd: () => setDrag(null),
+        }
+      : {};
 
   function dropOn(to: "out" | "returned") {
     const current = drag;
@@ -226,18 +229,20 @@ export function CheckoutPage() {
         <h1 className="font-sans text-[18px] font-semibold uppercase tracking-wide text-[#E4E4E7]">
           Checkout & check-in
         </h1>
-        <DashboardToolbarButton
-          disabled={!available.length}
-          onClick={() => {
-            setPicking(true);
-            setTarget(null);
-            setTechnician("");
-            setDue("");
-            setReference("");
-          }}
-        >
-          Check out equipment
-        </DashboardToolbarButton>
+        {canManage ? (
+          <DashboardToolbarButton
+            disabled={!available.length}
+            onClick={() => {
+              setPicking(true);
+              setTarget(null);
+              setTechnician("");
+              setDue("");
+              setReference("");
+            }}
+          >
+            Check out equipment
+          </DashboardToolbarButton>
+        ) : null}
       </div>
 
       <DashboardStatGrid>
@@ -272,7 +277,9 @@ export function CheckoutPage() {
       />
 
       <p className="font-sans text-[12px] uppercase text-[#71717B]">
-        Drag an available asset onto Checked out, or a checked-out one onto Check-ins. The buttons do the same.
+        {canManage
+          ? "Drag an available asset onto Checked out, or a checked-out one onto Check-ins. The buttons do the same."
+          : "Read only · an admin or supervisor checks equipment out and in"}
       </p>
 
       {nothingFound ? (
@@ -294,9 +301,11 @@ export function CheckoutPage() {
           empty={blocked ? `None ready to issue. ${blocked} can't be issued until fixed.` : "No assets ready to issue."}
           items={available.map((row) => (
             <Card key={row.assetCode} row={row} {...dragProps(row, "out")}>
-              <DashboardToolbarButton disabled={busy === row.assetCode} onClick={() => openCheckout(row)}>
-                Check out
-              </DashboardToolbarButton>
+              {canManage ? (
+                <DashboardToolbarButton disabled={busy === row.assetCode} onClick={() => openCheckout(row)}>
+                  Check out
+                </DashboardToolbarButton>
+              ) : null}
             </Card>
           ))}
         />
@@ -309,24 +318,26 @@ export function CheckoutPage() {
           items={[
             ...out.map((row) => (
               <Card key={row.assetCode} row={row} {...dragProps(row, "returned")}>
-                <div className="flex gap-2">
-                  <DashboardToolbarButton disabled={busy === row.assetCode} onClick={() => void checkIn(row)}>
-                    Check in
-                  </DashboardToolbarButton>
-                  <button
-                    type="button"
-                    className="font-sans text-[12px] uppercase text-[#8EB4FF]"
-                    onClick={() => {
-                      setPicking(false);
-                      setTarget(row);
-                      setTechnician(row.holder ?? "");
-                      setDue(row.checkoutDue ?? "");
-                      setReference(row.checkoutRef ?? "");
-                    }}
-                  >
-                    Extend
-                  </button>
-                </div>
+                {canManage ? (
+                  <div className="flex gap-2">
+                    <DashboardToolbarButton disabled={busy === row.assetCode} onClick={() => void checkIn(row)}>
+                      Check in
+                    </DashboardToolbarButton>
+                    <button
+                      type="button"
+                      className="font-sans text-[12px] uppercase text-[#8EB4FF]"
+                      onClick={() => {
+                        setPicking(false);
+                        setTarget(row);
+                        setTechnician(row.holder ?? "");
+                        setDue(row.checkoutDue ?? "");
+                        setReference(row.checkoutRef ?? "");
+                      }}
+                    >
+                      Extend
+                    </button>
+                  </div>
+                ) : null}
               </Card>
             )),
             ...reportOut.map((report) => (
@@ -347,18 +358,20 @@ export function CheckoutPage() {
           items={overdue.map((row) => (
             <Card key={row.assetCode} row={row} late={lateDays(row.checkoutDue, today)} {...dragProps(row, "returned")}>
               <div className="flex gap-2">
-                <DashboardToolbarButton disabled={busy === row.assetCode} onClick={() => void checkIn(row)}>
-                  Check in
-                </DashboardToolbarButton>
                 {canManage ? (
-                  <button
-                    type="button"
-                    disabled={busy === row.assetCode}
-                    className="font-sans text-[12px] uppercase text-[#FF8A9A]"
-                    onClick={() => void markMissing(row)}
-                  >
-                    Mark missing
-                  </button>
+                  <>
+                    <DashboardToolbarButton disabled={busy === row.assetCode} onClick={() => void checkIn(row)}>
+                      Check in
+                    </DashboardToolbarButton>
+                    <button
+                      type="button"
+                      disabled={busy === row.assetCode}
+                      className="font-sans text-[12px] uppercase text-[#FF8A9A]"
+                      onClick={() => void markMissing(row)}
+                    >
+                      Mark missing
+                    </button>
+                  </>
                 ) : null}
               </div>
             </Card>
@@ -378,9 +391,9 @@ export function CheckoutPage() {
                     <span className="font-sans text-[12px] uppercase text-[#FF8A9A]">
                       Can&apos;t issue · {row.exceptionLabel ?? "blocking dispatch"}
                     </span>
-                  ) : (
+                  ) : canManage ? (
                     <DashboardToolbarButton onClick={() => openCheckout(row)}>Check out</DashboardToolbarButton>
-                  )}
+                  ) : null}
                   <button
                     type="button"
                     className="font-sans text-[12px] uppercase text-[#8EB4FF]"

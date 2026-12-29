@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation";
 import { cn, DashboardDataTable, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { formPrintPath, settingsApi, type FormSubmission, type FormSubmissionsPage } from "@/lib/settings-api";
-import { SettingsStatusBadge } from "./settings-frame";
+import { AdminOnlyNote, SettingsStatusBadge, useIsAdmin } from "./settings-frame";
 import { FormsShell } from "./forms-shell";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 export function FormSubmissionsPage() {
+  const isAdmin = useIsAdmin();
   const router = useRouter();
   const [query, setQuery] = useUrlSearch();
   const [review, setReview] = React.useState("ALL");
@@ -47,10 +48,11 @@ export function FormSubmissionsPage() {
 
   return (
     <FormsShell tab="submissions">
+      <AdminOnlyNote />
       <div className="flex flex-wrap items-center gap-2">
         <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search form, number or customer" className="h-8 w-full max-w-[258px] rounded-[8px] border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#71717B]" />
-        <button type="button" onClick={markReviewed} className="ml-auto btn-glass-surface h-8 rounded-[8px] px-3 font-sans text-[12px] uppercase">Marked reviewed</button>
-        <button type="button" onClick={exportCsv} className="btn-glass-surface h-8 rounded-[8px] px-3 font-sans text-[12px] uppercase">Export</button>
+        {isAdmin ? <button type="button" onClick={markReviewed} className="ml-auto btn-glass-surface h-8 rounded-[8px] px-3 font-sans text-[12px] uppercase">Marked reviewed</button> : null}
+        <button type="button" onClick={exportCsv} className={`${isAdmin ? "" : "ml-auto "}btn-glass-surface h-8 rounded-[8px] px-3 font-sans text-[12px] uppercase`}>Export</button>
       </div>
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={() => setReview("ALL")} className={cn("rounded-[8px] border-[0.5px] px-3 py-1 font-sans text-[12px] uppercase", review === "ALL" ? "border-white bg-white text-black" : "border-[#27272A] text-[#71717B]")}>All</button>

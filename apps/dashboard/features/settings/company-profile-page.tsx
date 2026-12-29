@@ -5,7 +5,7 @@ import { settingsApi, type CompanyProfile } from "@/lib/settings-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
-import { fieldClass, labelClass, SettingsPanel, settingsPageClass } from "./settings-frame";
+import { AdminOnlyNote, fieldClass, labelClass, LockedFields, settingsPageClass, SettingsPanel, useIsAdmin } from "./settings-frame";
 
 const NAICS = [
   "213112 - SUPPORT ACTIVITIES FOR OIL AND GAS OPERATIONS",
@@ -17,6 +17,7 @@ const SIC = [
 ];
 
 export function CompanyProfilePage() {
+  const isAdmin = useIsAdmin();
   const [form, setForm] = React.useState<CompanyProfile | null>(null);
 
   React.useEffect(() => {
@@ -43,15 +44,16 @@ export function CompanyProfilePage() {
 
   return (
     <div className={settingsPageClass}>
+      <AdminOnlyNote />
       <SettingsPanel className="p-5">
         <div className="mb-5 flex items-center justify-between gap-3">
           <div>
             <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Company profile</h3>
             <p className="mt-1 font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">Establishment · used on OSHA 300, compliance packets and report headers</p>
           </div>
-          <button type="button" onClick={() => void save()} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">Save profile</button>
+          {isAdmin ? <button type="button" onClick={() => void save()} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">Save profile</button> : null}
         </div>
-        <div className="grid gap-4 md:grid-cols-2">
+        <LockedFields locked={!isAdmin} className="grid gap-4 md:grid-cols-2">
           <label className={labelClass}>Company name<input className={fieldClass} value={form.companyName} onChange={(event) => set("companyName", event.target.value)} /></label>
           <label className={labelClass}>Establishment name<input className={fieldClass} value={form.establishmentName} onChange={(event) => set("establishmentName", event.target.value)} /></label>
           <label className={labelClass}>Street address<input className={fieldClass} value={form.streetAddress} onChange={(event) => set("streetAddress", event.target.value)} /></label>
@@ -74,7 +76,7 @@ export function CompanyProfilePage() {
           <label className={labelClass}>Total hours worked<input className={fieldClass} value={form.totalHoursWorked} onChange={(event) => set("totalHoursWorked", event.target.value)} /></label>
           <label className={labelClass}>Company executive (certifies 300A)<input className={fieldClass} value={form.companyExecutive} placeholder="NAME - TITLE" onChange={(event) => set("companyExecutive", event.target.value)} /></label>
           <label className={labelClass}>Recordkeeping contact<input className={fieldClass} value={form.recordkeepingContact} placeholder="NAME - TITLE" onChange={(event) => set("recordkeepingContact", event.target.value)} /></label>
-        </div>
+        </LockedFields>
         <p className="mt-4 font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">Changes apply to new reports. Posted and certified forms keep the values they were generated with.</p>
       </SettingsPanel>
     </div>

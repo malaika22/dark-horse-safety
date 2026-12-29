@@ -7,6 +7,7 @@ import { hrApi } from "@/lib/hr-api";
 import { settingsApi, type FormSection } from "@/lib/settings-api";
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
 import { useSetHeaderPageTitle } from "@/features/app-shell/header-actions-context";
+import { AdminOnlyNote, LockedFields, useIsAdmin } from "./settings-frame";
 
 type Condition = { fieldId: string; operator: string; value: string };
 type FieldSettings = {
@@ -180,6 +181,7 @@ function panelFor(kind: string) {
 }
 
 export function FormBuilderPage() {
+  const isAdmin = useIsAdmin();
   const router = useRouter();
   useSetHeaderPageTitle("FORMS");
   const [title, setTitle] = React.useState("FORM");
@@ -257,9 +259,11 @@ export function FormBuilderPage() {
       <div className="min-w-0 flex-1 space-y-4 p-4">
         <div className="flex items-center justify-between">
           <button type="button" onClick={() => router.push("/settings/forms")} className="rounded-[8px] bg-[#27272A] px-3 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]">← Cancel</button>
-          <button type="button" onClick={() => void generate()} className="rounded-[8px] bg-white px-4 py-1.5 font-sans text-[12px] font-[590] uppercase text-black">Generate</button>
+          {isAdmin ? <button type="button" onClick={() => void generate()} className="rounded-[8px] bg-white px-4 py-1.5 font-sans text-[12px] font-[590] uppercase text-black">Generate</button> : null}
         </div>
+        <AdminOnlyNote />
 
+        <LockedFields locked={!isAdmin} className="space-y-4">
         <section className="rounded-lg border-[0.5px] border-[#27272A] bg-[#1A1A1C] p-4">
           <div className="flex items-start gap-3">
             <LockIcon />
@@ -307,9 +311,10 @@ export function FormBuilderPage() {
         >
           + Add another section
         </button>
+        </LockedFields>
       </div>
 
-      <aside className="sticky top-0 flex h-[calc(100dvh-88px)] w-[300px] shrink-0 flex-col overflow-y-auto border-l-[0.5px] border-[#27272A] bg-[#121214]">
+      {isAdmin ? <aside className="sticky top-0 flex h-[calc(100dvh-88px)] w-[300px] shrink-0 flex-col overflow-y-auto border-l-[0.5px] border-[#27272A] bg-[#121214]">
         <div className="flex gap-1 border-b-[0.5px] border-[#27272A] px-2 py-2">
           {(["LIBRARY", "FIELD", "SCREEN"] as const).map((item) => (
             <button key={item} type="button" onClick={() => setTab(item)} className={cn("min-w-0 flex-1 truncate rounded-[8px] px-1.5 py-1 font-sans text-[12px] uppercase", tab === item ? "bg-white text-black" : "text-[#E4E4E7]")}>
@@ -324,7 +329,7 @@ export function FormBuilderPage() {
         {tab === "SCREEN" ? selectedSection
           ? <ScreenSetting section={selectedSection} fields={sections.flatMap((section) => section.fields)} onTitle={(value) => patchSection(selectedSection.id, { title: value })} onScreen={(patch) => patchScreen(selectedSection.id, patch)} />
           : <Empty note="Select a screen on the form" /> : null}
-      </aside>
+      </aside> : null}
     </div>
   );
 }
