@@ -55,6 +55,31 @@ export class TimeEntryQueryDto extends ListQueryDto {
   @IsOptional()
   @IsString()
   locked?: string;
+
+  @ApiPropertyOptional({ description: 'A pay cycle id, or "all"; left out: the cycle every screen opens on' })
+  @IsOptional()
+  @IsString()
+  cycle?: string;
+
+  @ApiPropertyOptional({ description: 'Customer name as on the entry' })
+  @IsOptional()
+  @IsString()
+  customer?: string;
+
+  @ApiPropertyOptional({ description: 'Job type as on the entry' })
+  @IsOptional()
+  @IsString()
+  jobType?: string;
+
+  @ApiPropertyOptional({ description: 'yes, no, or missing (regular time without a job)' })
+  @IsOptional()
+  @IsString()
+  wo?: string;
+
+  @ApiPropertyOptional({ description: 'repeated, week, number, several or unknown' })
+  @IsOptional()
+  @IsString()
+  flag?: string;
 }
 
 export class BulkApproveTimeEntriesDto {

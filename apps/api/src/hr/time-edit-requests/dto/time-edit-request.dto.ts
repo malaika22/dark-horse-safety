@@ -14,6 +14,19 @@ export class TimeEditRequestQueryDto extends ListQueryDto {
   type?: string;
 }
 
+/** The client's old correction forms. */
+export class CorrectionFormQueryDto extends ListQueryDto {
+  @ApiPropertyOptional({ description: 'Employee id, or "name:<name on the form>"' })
+  @IsOptional()
+  @IsString()
+  tech?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  year?: string;
+}
+
 export class RejectTimeEditRequestDto {
   @ApiPropertyOptional()
   @IsOptional()

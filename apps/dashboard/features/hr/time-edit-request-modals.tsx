@@ -4,35 +4,38 @@ import * as React from "react";
 import {
   DashboardModal,
   DashboardToolbarButton,
+  nameCase,
+  personCase,
+  sentenceCase,
 } from "@dark-horse-safety/ui";
 import type { HrTimeEditRequest } from "@/lib/hr-api";
 import { sessionDisplayName, useSession } from "@/features/app-shell/session-context";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
+import { clockRange, clockTime, hours } from "./time-words";
 
 function metaLine(req: HrTimeEditRequest, extra?: string) {
   return [
-    req.technician.name,
+    personCase(req.technician.name),
     req.workOrderCode,
     formatYardDate(req.workDate),
-    req.customerName,
-    extra ?? req.typeLabel,
+    req.customerName && nameCase(req.customerName),
+    sentenceCase(extra ?? req.typeLabel),
   ]
     .filter(Boolean)
     .join(" · ");
 }
 
 function formatRange(clockIn?: string | null, clockOut?: string | null) {
-  return `${clockIn ?? "—"} → ${clockOut ?? "—"}`;
+  return clockRange(clockIn, clockOut) || "Not given";
 }
 
 function hoursLabel(n?: number | null) {
-  if (n == null) return "—";
-  return `${Number(n).toFixed(1)}H`;
+  return n == null ? "Not given" : hours(Number(n));
 }
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
   return (
-    <p className="mb-1.5 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
+    <p className="mb-1.5 font-sans text-[12px] tracking-[-0.01em] text-[#A1A1AA]">
       {children}
     </p>
   );
@@ -56,11 +59,11 @@ function AlertBox({
   return (
     <div className={`rounded-lg border-[0.5px] px-3 py-3 ${styles}`}>
       {title ? (
-        <p className="mb-1.5 font-sans text-[12px] font-normal uppercase tracking-[-0.01em] opacity-80">
+        <p className="mb-1.5 font-sans text-[12px] font-normal tracking-[-0.01em] opacity-80">
           {title}
         </p>
       ) : null}
-      <p className="font-sans text-[12px] uppercase leading-relaxed">
+      <p className="font-sans text-[12px] leading-relaxed">
         {children}
       </p>
     </div>
@@ -73,12 +76,12 @@ function RequestContextAlerts({ request }: { request: HrTimeEditRequest }) {
   return (
     <div className="space-y-3">
       {locked && request.auditWarning ? (
-        <AlertBox tone="danger" title="Audit Warning">
+        <AlertBox tone="danger" title="Audit warning">
           {request.auditWarning}
         </AlertBox>
       ) : null}
       {!locked && request.gpsContext ? (
-        <AlertBox tone="info" title="GPS Context">
+        <AlertBox tone="info" title="Phone position">
           {request.gpsContext}
         </AlertBox>
       ) : null}
@@ -110,15 +113,15 @@ export function ClarifyRequestModal({
   const clockFocus =
     request.type === "CLOCK_OUT_CHANGE"
       ? {
-          original: request.originalClockOut ?? "—",
-          requested: request.requestedClockOut ?? "—",
-          originalHint: "Clock-Out",
+          original: request.originalClockOut ? clockTime(request.originalClockOut) : "Not given",
+          requested: request.requestedClockOut ? clockTime(request.requestedClockOut) : "Not given",
+          originalHint: "Clock-out",
           requestedHint: request.deltaLabel,
         }
       : {
-          original: request.originalClockIn ?? "—",
-          requested: request.requestedClockIn ?? "—",
-          originalHint: "Clock-In",
+          original: request.originalClockIn ? clockTime(request.originalClockIn) : "Not given",
+          requested: request.requestedClockIn ? clockTime(request.requestedClockIn) : "Not given",
+          originalHint: "Clock-in",
           requestedHint: request.deltaLabel,
         };
 
@@ -138,36 +141,36 @@ export function ClarifyRequestModal({
             disabled={busy || !question.trim()}
             onClick={() => onConfirm(question.trim())}
           >
-            Send Request
+            Send request
           </DashboardToolbarButton>
         </>
       }
     >
       <div className="space-y-5">
-        <p className="font-sans text-[12px] uppercase text-[#71717B]">
+        <p className="font-sans text-[12px] text-[#A1A1AA]">
           {metaLine(request)}
         </p>
 
         <div className="grid grid-cols-2 gap-6">
           <div>
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
+            <p className="font-sans text-[12px] text-[#A1A1AA]">
               Original
             </p>
-            <p className="mt-1.5 font-sans text-[20px] font-[590] uppercase tracking-[-0.03em] text-[#E4E4E7]">
+            <p className="mt-1.5 font-sans text-[20px] font-[590] tracking-[-0.03em] text-[#E4E4E7]">
               {clockFocus.original}
             </p>
-            <p className="mt-1 font-sans text-[12px] uppercase text-[#6B6B6B]">
+            <p className="mt-1 font-sans text-[12px] text-[#A1A1AA]">
               {clockFocus.originalHint}
             </p>
           </div>
           <div>
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
+            <p className="font-sans text-[12px] text-[#A1A1AA]">
               Requested
             </p>
-            <p className="mt-1.5 font-sans text-[20px] font-[590] uppercase tracking-[-0.03em] text-[#E4E4E7]">
+            <p className="mt-1.5 font-sans text-[20px] font-[590] tracking-[-0.03em] text-[#E4E4E7]">
               {clockFocus.requested}
             </p>
-            <p className="mt-1 font-sans text-[12px] uppercase text-[#6B6B6B]">
+            <p className="mt-1 font-sans text-[12px] text-[#A1A1AA]">
               {clockFocus.requestedHint}
             </p>
           </div>
@@ -176,13 +179,13 @@ export function ClarifyRequestModal({
         <RequestContextAlerts request={request} />
 
         <div>
-          <FieldLabel>Question for Technician (Required)</FieldLabel>
+          <FieldLabel>Question for the technician (required)</FieldLabel>
           <textarea
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             rows={4}
-            placeholder="E.G. CAN YOU CONFIRM WHAT TIME THE BBS FORM WAS COMPLETED?"
-            className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#6B6B6B]"
+            placeholder="For example: what time was the BBS form completed?"
+            className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[12px] text-[#E4E4E7] outline-none placeholder:text-[#A1A1AA]"
           />
         </div>
 
@@ -238,51 +241,51 @@ export function ApproveRequestModal({
       }
     >
       <div className="space-y-5">
-        <p className="font-sans text-[12px] uppercase text-[#71717B]">
+        <p className="font-sans text-[12px] text-[#A1A1AA]">
           {metaLine(request)}
         </p>
 
         <div className="grid grid-cols-3 gap-4">
           <div>
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
+            <p className="font-sans text-[12px] text-[#A1A1AA]">
               Original
             </p>
-            <p className="mt-1.5 font-sans text-[14px] font-normal uppercase text-[#E4E4E7]">
+            <p className="mt-1.5 font-sans text-[14px] font-normal text-[#E4E4E7]">
               {formatRange(request.originalClockIn, request.originalClockOut)}
             </p>
-            <p className="mt-1 font-sans text-[12px] uppercase text-[#6B6B6B]">
+            <p className="mt-1 font-sans text-[12px] text-[#A1A1AA]">
               {hoursLabel(request.originalHours)}
             </p>
           </div>
           <div>
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
+            <p className="font-sans text-[12px] text-[#A1A1AA]">
               Requested
             </p>
-            <p className="mt-1.5 font-sans text-[14px] font-normal uppercase text-[#E4E4E7]">
+            <p className="mt-1.5 font-sans text-[14px] font-normal text-[#E4E4E7]">
               {formatRange(request.requestedClockIn, request.requestedClockOut)}
             </p>
-            <p className="mt-1 font-sans text-[12px] uppercase text-[#6B6B6B]">
+            <p className="mt-1 font-sans text-[12px] text-[#A1A1AA]">
               {hoursLabel(request.requestedHours)} ({request.deltaLabel})
             </p>
           </div>
           <div>
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
+            <p className="font-sans text-[12px] text-[#A1A1AA]">
               Difference
             </p>
-            <p className="mt-1.5 font-sans text-[18px] font-[590] uppercase tracking-[-0.03em] text-[#E4E4E7]">
+            <p className="mt-1.5 font-sans text-[18px] font-[590] tracking-[-0.03em] text-[#E4E4E7]">
               {request.deltaLabel}
             </p>
-            <p className="mt-1 font-sans text-[12px] uppercase text-[#6B6B6B]">
-              {request.differenceKind}
+            <p className="mt-1 font-sans text-[12px] text-[#A1A1AA]">
+              {sentenceCase(request.differenceKind)}
             </p>
           </div>
         </div>
 
         {request.technicianReason ? (
           <div>
-            <FieldLabel>Reason from Technician</FieldLabel>
+            <FieldLabel>Reason from the technician</FieldLabel>
             <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-3">
-              <p className="font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]">
+              <p className="font-sans text-[12px] leading-relaxed text-[#E4E4E7]">
                 {request.technicianReason}
               </p>
             </div>
@@ -292,13 +295,13 @@ export function ApproveRequestModal({
         <RequestContextAlerts request={request} />
 
         <div>
-          <FieldLabel>Admin Note (Optional)</FieldLabel>
+          <FieldLabel>Office note (optional)</FieldLabel>
           <textarea
             value={note}
             onChange={(e) => setNote(e.target.value)}
             rows={3}
-            placeholder="INTERNAL NOTE FOR THIS APPROVAL..."
-            className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#6B6B6B]"
+            placeholder="Only the office sees this"
+            className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[12px] text-[#E4E4E7] outline-none placeholder:text-[#A1A1AA]"
           />
         </div>
 
@@ -347,38 +350,38 @@ export function RejectRequestModal({
             type="button"
             disabled={busy || !reason.trim()}
             onClick={() => onConfirm(reason.trim())}
-            className="inline-flex h-8 items-center justify-center rounded-lg bg-[#DC2626] px-4 font-sans text-[13px] font-normal uppercase leading-none text-white transition-opacity disabled:opacity-50"
+            className="inline-flex h-8 items-center justify-center rounded-lg bg-[#DC2626] px-4 font-sans text-[13px] font-normal leading-none text-white transition-opacity disabled:opacity-50"
           >
-            Reject Request
+            Reject request
           </button>
         </>
       }
     >
       <div className="space-y-5">
-        <p className="font-sans text-[12px] uppercase text-[#71717B]">
+        <p className="font-sans text-[12px] text-[#A1A1AA]">
           {metaLine(request)}
         </p>
 
         <div className="grid grid-cols-2 gap-6">
           <div>
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
+            <p className="font-sans text-[12px] text-[#A1A1AA]">
               Original
             </p>
-            <p className="mt-1.5 font-sans text-[14px] font-normal uppercase text-[#E4E4E7]">
+            <p className="mt-1.5 font-sans text-[14px] font-normal text-[#E4E4E7]">
               {formatRange(request.originalClockIn, request.originalClockOut)}
             </p>
-            <p className="mt-1 font-sans text-[12px] uppercase text-[#6B6B6B]">
+            <p className="mt-1 font-sans text-[12px] text-[#A1A1AA]">
               {hoursLabel(request.originalHours)}
             </p>
           </div>
           <div>
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
+            <p className="font-sans text-[12px] text-[#A1A1AA]">
               Requested
             </p>
-            <p className="mt-1.5 font-sans text-[14px] font-normal uppercase text-[#E4E4E7]">
+            <p className="mt-1.5 font-sans text-[14px] font-normal text-[#E4E4E7]">
               {formatRange(request.requestedClockIn, request.requestedClockOut)}
             </p>
-            <p className="mt-1 font-sans text-[12px] uppercase text-[#6B6B6B]">
+            <p className="mt-1 font-sans text-[12px] text-[#A1A1AA]">
               {hoursLabel(request.requestedHours)} ({request.deltaLabel})
             </p>
           </div>
@@ -387,13 +390,13 @@ export function RejectRequestModal({
         <RequestContextAlerts request={request} />
 
         <div>
-          <FieldLabel>Reason for Rejection (Required)</FieldLabel>
+          <FieldLabel>Reason for rejecting (required)</FieldLabel>
           <textarea
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             rows={4}
-            placeholder="EXPLAIN WHY THIS CORRECTION IS BEING REJECTED..."
-            className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#6B6B6B]"
+            placeholder="Why is it rejected?"
+            className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[12px] text-[#E4E4E7] outline-none placeholder:text-[#A1A1AA]"
           />
         </div>
 
@@ -440,20 +443,20 @@ export function OverrideConfirmModal({
             type="button"
             disabled={busy}
             onClick={onConfirm}
-            className="inline-flex h-8 items-center justify-center rounded-lg bg-[#DC2626] px-4 font-sans text-[13px] font-normal uppercase leading-none text-white transition-opacity disabled:opacity-50"
+            className="inline-flex h-8 items-center justify-center rounded-lg bg-[#DC2626] px-4 font-sans text-[13px] font-normal leading-none text-white transition-opacity disabled:opacity-50"
           >
-            Confirm Override
+            Confirm override
           </button>
         </>
       }
     >
       <div className="space-y-5">
-        <p className="font-sans text-[12px] uppercase text-[#71717B]">
+        <p className="font-sans text-[12px] text-[#A1A1AA]">
           {[
-            request.technician.name,
+            personCase(request.technician.name),
             request.workOrderCode,
             formatYardDate(request.workDate),
-            request.customerName,
+            request.customerName && nameCase(request.customerName),
             request.payrollCycleLabel
               ? `${request.payrollCycleLabel} (Closed)`
               : "Locked cycle",
@@ -469,41 +472,41 @@ export function OverrideConfirmModal({
 
         <div className="grid gap-4 sm:grid-cols-3">
           <div>
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
-              Original Hours
+            <p className="font-sans text-[12px] text-[#A1A1AA]">
+              Original hours
             </p>
-            <p className="mt-1 font-sans text-[14px] font-normal uppercase text-[#E4E4E7]">
+            <p className="mt-1 font-sans text-[14px] font-normal text-[#E4E4E7]">
               {hoursLabel(request.originalHours)}
             </p>
           </div>
           <div>
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
-              New Hours
+            <p className="font-sans text-[12px] text-[#A1A1AA]">
+              New hours
             </p>
-            <p className="mt-1 font-sans text-[14px] font-normal uppercase text-[#E4E4E7]">
+            <p className="mt-1 font-sans text-[14px] font-normal text-[#E4E4E7]">
               {hoursLabel(request.requestedHours)}
             </p>
           </div>
           {request.dollarDeltaLabel ? (
             <div>
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">Change in pay</p>
-              <p className="mt-1 font-sans text-[14px] font-normal uppercase text-[#E4E4E7]">{request.dollarDeltaLabel}</p>
+              <p className="font-sans text-[12px] text-[#A1A1AA]">Change in pay</p>
+              <p className="mt-1 font-sans text-[14px] font-normal text-[#E4E4E7]">{request.dollarDeltaLabel}</p>
             </div>
           ) : null}
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
-              Who Approved
+            <p className="font-sans text-[12px] text-[#A1A1AA]">
+              Approved by
             </p>
-            <p className="mt-1 font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
+            <p className="mt-1 font-sans text-[13px] font-normal text-[#E4E4E7]">
               {sessionDisplayName(user)}
             </p>
           </div>
           <div>
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
-              Timestamp
+            <p className="font-sans text-[12px] text-[#A1A1AA]">
+              Time
             </p>
             <p className="mt-1 font-sans text-[13px] font-normal text-[#E4E4E7]">
               {timestamp}
@@ -513,32 +516,25 @@ export function OverrideConfirmModal({
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
-              Off-Cycle Adjustment Run
+            <p className="font-sans text-[12px] text-[#A1A1AA]">
+              Off-cycle adjustment run
             </p>
-            <p className="mt-1 font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
+            <p className="mt-1 font-sans text-[13px] font-normal text-[#E4E4E7]">
               {request.offCycleRunLabel ?? "Off-cycle adjustment"}
             </p>
           </div>
           <div>
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
-              Audit Impact
+            <p className="font-sans text-[12px] text-[#A1A1AA]">
+              In the audit log
             </p>
-            <p className="mt-1 font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
-              Logged permanently · Flagged for payroll review
+            <p className="mt-1 font-sans text-[13px] font-normal text-[#E4E4E7]">
+              Kept permanently, flagged for payroll review
             </p>
           </div>
         </div>
       </div>
     </DashboardModal>
   );
-}
-
-export function typeBadgeClass(type: string) {
-  const t = type.toUpperCase();
-  if (t.includes("ADMIN"))
-    return "border-[0.5px] border-[#3B82F6] bg-transparent text-[#60A5FA]";
-  return "bg-[#3F2E14] text-[#F5C15B]";
 }
 
 export function isLockedOverride(req: HrTimeEditRequest) {
