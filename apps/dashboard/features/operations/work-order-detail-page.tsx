@@ -236,6 +236,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                       {index ? ", " : null}
                       <RecordLink href={truckHref(truck)}>{truck.name}</RecordLink>
                       {truck.old ? <span className="text-[#A1A1AA]"> ({NOT_LISTED.toLowerCase()})</span> : null}
+                      {truck.people?.length ? <span className="text-[#A1A1AA]"> ({truck.people.map(personCase).join(", ")})</span> : null}
                     </React.Fragment>
                   ))
                 : null,

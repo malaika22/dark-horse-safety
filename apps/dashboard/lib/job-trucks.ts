@@ -1,5 +1,5 @@
-/** A truck of a job. `old`: its number is not on the client's vehicle list, so it is shown, but not as a truck we can confirm. */
-export type JobTruck = { name: string; old: boolean };
+/** A truck of a job. `old`: its number is not on the client's vehicle list, so it is shown, but not as a truck we can confirm. `people`: who takes it, where a job has several. */
+export type JobTruck = { name: string; old: boolean; people?: string[] };
 
 /** The fleet page of a current truck. An old number may have none, so that one opens its asset record. */
 export const truckHref = (truck: JobTruck) => (truck.old ? `/fleet/assets/${encodeURIComponent(truck.name)}` : `/fleet/trucks/${encodeURIComponent(truck.name)}`);

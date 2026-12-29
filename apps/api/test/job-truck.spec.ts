@@ -113,7 +113,7 @@ describeWithDatabase('a truck on the job', () => {
     const id = await make({ technicianIds: [one.id, two.id], trucks: [{ technicianId: one.id, truck: first.toLowerCase() }, { technicianId: two.id, truck: second }] });
     expect([await truckOf(id, one.id), await truckOf(id, two.id)]).toEqual([first, second]);
     expect(await prisma.workOrderAsset.count({ where: { workOrderId: id } })).toBe(0);
-    expect(await packetTrucks(id)).toEqual([{ name: first, old: false }, { name: second, old: false }]);
+    expect(await packetTrucks(id)).toEqual([{ name: first, old: false, people: [expect.any(String)] }, { name: second, old: false, people: [expect.any(String)] }]);
     expect((await history(id)).sort()).toEqual([[null, first], [null, second]]);
     // The truck counts as equipment on the job.
     await ok(office('patch', `/crm/work-orders/${id}`, { equipmentAssigned: true }));

@@ -51,7 +51,8 @@ export function TruckSelect({
   const needs = chosen ? needsAttention(chosen) : null;
   const options = (trucks ?? []).map((truck) => ({
     value: truck.name,
-    label: [truck.name, truck.model, truck.driver && personCase(truck.driver), needsAttention(truck) && "needs attention"].filter(Boolean).join(" · "),
+    // Most trucks have something to look at, so the list marks only the ones in the shop; the rest shows once picked.
+    label: [truck.name, truck.model, truck.driver && personCase(truck.driver), truck.status.key === "IN_SHOP" && "in the shop"].filter(Boolean).join(" · "),
   }));
   // The truck it has now, when it has left the fleet since.
   if (value && !chosen) options.unshift({ value, label: trucks ? `${value} · ${NOT_LISTED.toLowerCase()}` : value });

@@ -183,6 +183,7 @@ const COLUMNS: RecordColumn<CrmOpsWorkOrderRow>[] = [
           <span key={truck.name} className="block">
             <RecordLink href={truckHref(truck)} className={plainLink}>{truck.name}</RecordLink>
             {truck.old ? <span className={cn("block", quiet)}>{NOT_LISTED}</span> : null}
+            {truck.people?.length ? <span className={cn("block", quiet)}>{truck.people.map(personCase).join(", ")}</span> : null}
           </span>
         ))
       ) : (

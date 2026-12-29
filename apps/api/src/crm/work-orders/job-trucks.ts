@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import type { RecordEventsService } from '../../common/services/record-events.service';
+import { shortName } from '../../fleet/common/fleet.util';
 import { isOldTruck, truckKey } from '../../fleet/trucks/trucks.snapshot';
 import { NOT_STAFF } from '../../hr/employees/staff';
 import type { PrismaService } from '../../prisma/prisma.service';
@@ -14,8 +15,11 @@ import { REAL_WORK_ORDER } from '../common/open-jobs.util';
  * has a truck.
  */
 
-/** `old`: the number is not on the client's vehicle list, so the job names a vehicle we can't confirm. */
-export type JobTruck = { name: string; old: boolean };
+/**
+ * `old`: the number is not on the client's vehicle list, so the job names a vehicle we can't confirm.
+ * `people`: who takes it, given only where the job has several trucks (it is clear with one).
+ */
+export type JobTruck = { name: string; old: boolean; people?: string[] };
 
 /** Still on the job: not cancelled, and not given to somebody else. */
 const LIVE = { status: { notIn: ['CANCELLED', 'REASSIGNED'] } } satisfies Prisma.DispatchAssignmentWhereInput;
@@ -56,7 +60,7 @@ async function loadTrucks(prisma: Db, ids?: string[]) {
   const jobs = ids ? { workOrderId: { in: ids } } : {};
   const { names, isOld } = await truckNames(prisma);
   const [assigned, linked] = await Promise.all([
-    prisma.dispatchAssignment.findMany({ where: { ...jobs, ...WITH_TRUCK }, select: { workOrderId: true, truckName: true } }),
+    prisma.dispatchAssignment.findMany({ where: { ...jobs, ...WITH_TRUCK }, select: { workOrderId: true, truckName: true, employee: { select: { firstName: true, lastName: true } } } }),
     prisma.workOrderAsset.findMany({ where: { ...jobs, assetCode: { in: [...names] } }, select: { workOrderId: true, assetCode: true } }),
   ]);
   const group = (rows: Array<{ job: string; name: string }>) => {
@@ -65,6 +69,11 @@ async function loadTrucks(prisma: Db, ids?: string[]) {
     return new Map([...found].map(([job, trucks]) => [job, [...trucks].sort().map((name): JobTruck => ({ name, old: isOld(name) }))] as const));
   };
   const given = group(assigned.map((row) => ({ job: row.workOrderId, name: row.truckName! })));
+  for (const row of assigned) {
+    const trucks = given.get(row.workOrderId)!;
+    const truck = trucks.find(({ name }) => name === row.truckName)!;
+    if (trucks.length > 1 && row.employee) (truck.people ??= []).push(shortName(row.employee.firstName, row.employee.lastName));
+  }
   const named = group(linked.filter((row) => !given.has(row.workOrderId)).map((row) => ({ job: row.workOrderId, name: row.assetCode })));
   return { given, named, isOld };
 }

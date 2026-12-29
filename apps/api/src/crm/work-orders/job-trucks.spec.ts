@@ -15,8 +15,8 @@ const db = (listed = true) =>
     dispatchAssignment: {
       findMany: () =>
         Promise.resolve([
-          { workOrderId: 'two', truckName: 'DHS-9002' },
-          { workOrderId: 'two', truckName: 'DHS-9001' },
+          { workOrderId: 'two', truckName: 'DHS-9002', employee: { firstName: 'Ann', lastName: 'One' } },
+          { workOrderId: 'two', truckName: 'DHS-9001', employee: { firstName: 'Bo', lastName: 'Two' } },
           { workOrderId: 'gone', truckName: 'DHS-9003' },
         ]),
     },
@@ -33,7 +33,8 @@ const db = (listed = true) =>
 describe('the trucks of a job', () => {
   it("are its technicians' trucks; the ones named on the job only where nobody has one", async () => {
     const trucks = await jobTrucks(db());
-    expect(trucks.get('two')).toEqual([{ name: 'DHS-9001', old: false }, { name: 'DHS-9002', old: false }]);
+    // With several, each says whose it is.
+    expect(trucks.get('two')).toEqual([{ name: 'DHS-9001', old: false, people: [expect.stringMatching(/two/i)] }, { name: 'DHS-9002', old: false, people: [expect.stringMatching(/one/i)] }]);
     expect(trucks.get('client')).toEqual([{ name: 'DHS-9001', old: false }, { name: 'DHS-9009', old: true }]);
     // A truck that has left the fleet stays on the job.
     expect(trucks.get('gone')).toEqual([{ name: 'DHS-9003', old: true }]);
