@@ -3,7 +3,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, SafetyFormStatus, type SafetyForm } from '@prisma/client';
+import {
+  CrmRecordStatus,
+  Prisma,
+  SafetyFormStatus,
+  type SafetyForm,
+} from '@prisma/client';
 import {
   storedSections,
   WOULD_EMPTY,
@@ -399,6 +404,8 @@ export class SafetyFormsService {
   async update(id: string, dto: UpdateSafetyFormDto, actor: string) {
     const form = await this.findForm(id);
     if (isClientForm(form.code)) throw new ConflictException(CLIENT_READ_ONLY);
+    if (dto.status && dto.status !== SafetyFormStatus.ACTIVE)
+      await this.refuseIfRequired(form);
 
     const sections =
       dto.sections ??
@@ -419,6 +426,31 @@ export class SafetyFormsService {
       },
     });
     return this.detail(updated);
+  }
+
+  /** A form that rules ask for can't be taken from technicians: their jobs would wait for something nobody can file. */
+  private async refuseIfRequired(form: SafetyForm) {
+    const rules = await this.prisma.formRule.findMany({
+      where: {
+        formId: form.id,
+        archivedAt: null,
+        status: CrmRecordStatus.ACTIVE,
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { jobType: true, customer: { select: { name: true } } },
+    });
+    if (!rules.length) return;
+    const who = rules
+      .slice(0, 3)
+      .map(
+        (rule) =>
+          `${rule.customer?.name ?? 'all customers'}, ${rule.jobType ?? 'all job types'}`,
+      )
+      .join('; ');
+    throw new ConflictException({
+      code: 'FORM_IN_USE',
+      message: `${rules.length === 1 ? 'A rule requires' : `${rules.length} rules require`} ${form.title} (${who}${rules.length > 3 ? '; …' : ''}). Turn ${rules.length === 1 ? 'it' : 'them'} off in CRM → Required Forms first.`,
+    });
   }
 
   /**

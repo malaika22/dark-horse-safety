@@ -237,7 +237,7 @@ export class MobileClockService {
       const wo = entry.workOrderCode
         ? await this.prisma.workOrder.findUnique({ where: { code: entry.workOrderCode } })
         : null;
-      const formsMissing = wo ? await this.link.missingFormNames(wo.id, wo.customerId) : [];
+      const formsMissing = wo ? await this.link.missingFormNames(wo.id) : [];
       await this.link.recordHeartbeat(e);
       return {
         data: {

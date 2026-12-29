@@ -9,6 +9,7 @@ import { AdditionalFormDto, AdditionalFormRespondDto, CorrectionResubmitDto, For
 import { assertNotClientRecord } from '../common/client-record';
 import { JobFlowService, technicianUser } from '../crm/work-orders/job-flow.service';
 import { phoneReview, reviewOf } from '../forms/form-review';
+import { isRequiredForm } from '../forms/required-forms';
 import { FormReviewService, notReturned } from '../forms/form-review.service';
 import { formDescription } from './form-descriptions';
 import { MobileContext, MobileActor, dateOnly } from './mobile-context.service';
@@ -45,7 +46,7 @@ export class MobileFormsService {
    */
   private async activeJob(employeeId: string, workOrderId?: string) {
     const mine = { some: { employeeId } };
-    const pick = { id: true, code: true, title: true, customerId: true, location: { select: { name: true } } } as const;
+    const pick = { id: true, code: true, title: true, location: { select: { name: true } } } as const;
     let wo = workOrderId ? await this.prisma.workOrder.findFirst({ where: { id: workOrderId, dispatchAssignments: mine }, select: pick }) : null;
     if (!workOrderId) {
       const open = await this.prisma.timeEntry.findFirst({
@@ -62,7 +63,7 @@ export class MobileFormsService {
     }
     if (!wo) return { activeJob: null, progress: null };
     const [forms, drafts] = await Promise.all([
-      this.link.formProgress([{ id: wo.id, customerId: wo.customerId }]),
+      this.link.formProgress([wo.id]),
       this.prisma.safetyFormSubmission.count({ where: { workOrderId: wo.id, submittedById: employeeId, status: 'DRAFT' } }),
     ]);
     const counts = forms.get(wo.id);
@@ -95,24 +96,9 @@ export class MobileFormsService {
         })
       : null;
     const handoff = owned ? await handoffCoverageForWorkOrder(this.prisma, owned.code) : { kinds: [] as string[], filings: [] as HandoffJobFiling[] };
-    const required = new Set<string>();
-    if (q.workOrderId) {
-      const wo = await this.prisma.workOrder.findUnique({ where: { id: q.workOrderId } });
-      if (wo) {
-        const names = await this.link.requiredFormNames(wo.id, wo.customerId);
-        for (const name of names) required.add(name.toLowerCase());
-      }
-    }
-    // Without a work order there is no customer, and every form rule belongs to one customer: nothing is required.
-    const isReq = (f: { title: string; code: string }) => {
-      const title = f.title.toLowerCase();
-      const code = f.code.toLowerCase();
-      if (required.has(title) || required.has(code)) return true;
-      for (const name of required) {
-        if (title.includes(name) || name.includes(title) || code.includes(name)) return true;
-      }
-      return false;
-    };
+    // A form is required by a job: without one, nothing is.
+    const needed = q.workOrderId ? await this.link.requiredForms(q.workOrderId) : [];
+    const isReq = (f: (typeof forms)[number]) => needed.some((need) => isRequiredForm(need, f));
     const onThisJob = (workOrderId: string | null) => Boolean(q.workOrderId) && workOrderId === q.workOrderId;
     const doneIds = new Set(subs.filter((s) => s.status !== 'DRAFT' && onThisJob(s.workOrderId)).map((s) => s.formId));
     const draftIds = new Set(subs.filter((s) => s.status === 'DRAFT' && onThisJob(s.workOrderId)).map((s) => s.formId));
@@ -141,7 +127,8 @@ export class MobileFormsService {
         : [];
       return { data: { ...job, items: [...mine, ...filed].filter(matches) } };
     }
-    const alreadyFiled = (item: (typeof forms)[number]) => handoff.kinds.length > 0 && (handoffCoversForm(item.title, handoff.kinds) || handoffCoversForm(item.code, handoff.kinds));
+    // A form a rule asks for is only done by filing that form, so it stays on the list until then.
+    const alreadyFiled = (item: (typeof forms)[number]) => handoff.kinds.length > 0 && !needed.some((need) => need.formId === item.id) && (handoffCoversForm(item.title, handoff.kinds) || handoffCoversForm(item.code, handoff.kinds));
     const pool = forms.filter((f) => !doneIds.has(f.id) && !draftIds.has(f.id) && !alreadyFiled(f));
     const items = pool.filter(found).filter((f) => (tab === 'REQUIRED' ? isReq(f) : !isReq(f))).map(form);
     return { data: { ...job, items } };

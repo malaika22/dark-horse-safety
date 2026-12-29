@@ -46,6 +46,7 @@ import { sealedAmount } from '../../hr/payroll-review/cycle-checks';
 import { currentStaffWhere } from '../../hr/employees/staff';
 import type { ConvertQuoteToWorkOrderDto } from '../quotes/dto/quote.dto';
 import { recordFormId, type RecordKind } from '../../forms/form-records';
+import { ruleAsks } from '../../forms/required-forms';
 import { assetForms, calibrationForms, jobCharges, openItems, uniqueForms, type FiledForm } from './work-order-detail';
 import { jobOverview } from './job-overview';
 import {
@@ -714,6 +715,7 @@ export class WorkOrdersService {
     const poDate = poDay(dto.poDate);
     const techIds = await this.checkTechnicians(dto.technicianIds, serviceDate);
     const truckOf = await this.checkTrucks(techIds, dto.trucks);
+    const extraForms = await this.extraForms(dto.requiredForms);
     const code = await this.codes.next('workOrder');
     const workOrder = await this.prisma.$transaction(async (tx) => {
       const wo = await tx.workOrder.create({
@@ -738,7 +740,7 @@ export class WorkOrdersService {
           contactId: dto.contactId,
           quoteId: dto.quoteId,
           assignedRepId: dto.assignedRepId,
-          requiredForms: { create: formNames(dto.requiredForms).map((formName) => ({ formName })) },
+          requiredForms: { create: extraForms },
         },
         include: {
           customer: { select: { id: true, name: true, code: true } },
@@ -764,11 +766,22 @@ export class WorkOrdersService {
   }
 
   /** The job's own extra forms that are not filed yet, by the same rule the phone and job-flow use for missing forms. */
-  private async ownFormsMissing(wo: { id: string; customerId: string }) {
-    const own = await this.prisma.workOrderRequiredForm.findMany({ where: { workOrderId: wo.id }, orderBy: { formName: 'asc' }, select: { formName: true } });
-    if (!own.length) return [];
-    const missing = await new MobileSettingsLink(this.prisma).missingFormNames(wo.id, wo.customerId);
-    return own.map((form) => form.formName).filter((name) => missing.includes(name));
+  private async ownFormsMissing(workOrderId: string) {
+    const forms = await new MobileSettingsLink(this.prisma).requiredForms(workOrderId);
+    return forms.filter((form) => form.own && !form.filed).map((form) => form.name);
+  }
+
+  /** The extra forms picked for one job, tied to the live form of that id, title or code. A name no form has is kept as text. */
+  private async extraForms(picked: string[] | undefined) {
+    const wanted = (picked ?? []).map((text) => text.trim()).filter(Boolean);
+    if (!wanted.length) return [];
+    const live = await this.prisma.safetyForm.findMany({ where: { status: 'ACTIVE' }, orderBy: { id: 'asc' }, select: { id: true, title: true, code: true } });
+    const forms = wanted.map((text) => {
+      const [name] = formNames([text]);
+      const form = live.find((item) => item.id === text) ?? live.find((item) => formNames([item.title, item.code]).includes(name));
+      return { formName: form ? formNames([form.title])[0] : name, formId: form?.id };
+    });
+    return [...new Map(forms.map((form) => [form.formName, form])).values()];
   }
 
   /** Distinct, existing technicians; a job day is needed to put them on the board. */
@@ -866,7 +879,7 @@ export class WorkOrdersService {
         message: `No forms are filed for ${existing.code} yet, so it can't be approved.`,
       });
     }
-    const stillMissing = completing || dto.formsCompleted === true ? await this.ownFormsMissing(existing) : [];
+    const stillMissing = completing || dto.formsCompleted === true ? await this.ownFormsMissing(id) : [];
     if (stillMissing.length) {
       throw new ConflictException({
         code: 'FORMS_NOT_FILED',
@@ -875,7 +888,7 @@ export class WorkOrdersService {
     }
     await this.checkOwnership(existing.customerId, dto.locationId, dto.contactId);
     const poDate = poDay(dto.poDate);
-    const moreForms = formNames(dto.requiredForms);
+    const moreForms = await this.extraForms(dto.requiredForms);
     const [crew, assets, trucks] = await Promise.all([
       this.prisma.dispatchAssignment.count({ where: { workOrderId: id, status: { not: DispatchAssignmentStatus.CANCELLED } } }),
       this.prisma.workOrderAsset.count({ where: { workOrderId: id } }),
@@ -928,7 +941,7 @@ export class WorkOrdersService {
         await this.refuseReturnedForms(tx, existing);
       }
       if (techIds.length) await this.addCrew(tx, existing, techIds, truckOf, user);
-      if (moreForms.length) await tx.workOrderRequiredForm.createMany({ data: moreForms.map((formName) => ({ workOrderId: id, formName })), skipDuplicates: true });
+      if (moreForms.length) await tx.workOrderRequiredForm.createMany({ data: moreForms.map((form) => ({ workOrderId: id, ...form })), skipDuplicates: true });
       if (move) {
         const old = Object.fromEntries(Object.keys(data).map((key) => [key, existing[key as keyof typeof existing]]));
         await this.flow.move(tx, id, move, { by: 'MANAGER', user, expectedStatus: dto.expectedStatus, old, new: data });
@@ -1350,7 +1363,7 @@ export class WorkOrdersService {
     const [formJobs, pricingItems] = await Promise.all([
       this.prisma.formRule.findMany({
         where: {
-          customerId,
+          OR: [{ customerId }, { customerId: null }],
           status: CrmRecordStatus.ACTIVE,
           archivedAt: null,
           jobType: { not: null },
@@ -1503,39 +1516,17 @@ export class WorkOrdersService {
       }
     }
 
-    const formWhere: Prisma.FormRuleWhereInput = {
-      customerId: quote.customerId,
-      status: CrmRecordStatus.ACTIVE,
-      archivedAt: null,
-    };
-    const formRuleCount = await this.prisma.formRule.count({
-      where: formWhere,
+    // What the rules will ask of this job. None is fine: no rule, nothing required.
+    const formRules = await this.prisma.formRule.findMany({
+      where: {
+        OR: [{ customerId: quote.customerId }, { customerId: null }],
+        status: CrmRecordStatus.ACTIVE,
+        archivedAt: null,
+      },
+      select: { customerId: true, jobType: true, form: { select: { title: true } } },
     });
-    let formOk = formRuleCount > 0;
-    let formDetail = formOk
-      ? 'Configured for this customer'
-      : 'No required-form rules configured';
-
-    if (formOk && jobType?.trim()) {
-      const jt = normalizeItem(jobType);
-      const matching = await this.prisma.formRule.count({
-        where: {
-          ...formWhere,
-          OR: [
-            { jobType: null },
-            { jobType: { equals: jobType, mode: 'insensitive' } },
-            { jobType: { equals: 'All Jobs', mode: 'insensitive' } },
-            { jobType: { contains: jt, mode: 'insensitive' } },
-          ],
-        },
-      });
-      if (matching === 0) {
-        formOk = false;
-        formDetail = `No required-form rules for job type ${jobType}`;
-      } else {
-        formDetail = `Configured for ${jobType}`;
-      }
-    }
+    const job = { customerId: quote.customerId, jobType: jobType?.trim() || null, category: null };
+    const formsAsked = [...new Set(formRules.flatMap((rule) => (rule.form && ruleAsks(rule, job) ? [rule.form.title] : [])))].sort();
 
     return [
       {
@@ -1563,8 +1554,8 @@ export class WorkOrdersService {
       {
         key: 'formRules',
         label: 'Required-Form Rules',
-        ok: formOk,
-        detail: formDetail,
+        ok: true,
+        detail: formsAsked.length ? formsAsked.join(', ') : 'No form is required for this job',
       },
     ];
   }
@@ -2271,7 +2262,7 @@ export class WorkOrdersService {
     const ticketNumbers = Array.isArray(handoff?.ticketNumbers) ? handoff.ticketNumbers.filter((n): n is string => typeof n === 'string') : [];
     const [ownMissing, invoiced] = await Promise.all([
       // The job's own extra forms that are not filed yet.
-      wo.requiredForms.length ? this.ownFormsMissing({ id: wo.id, customerId: wo.customer.id }) : ([] as string[]),
+      wo.requiredForms.length ? this.ownFormsMissing(wo.id) : ([] as string[]),
       // The client's own invoiced figure per ticket (R3).
       invoicedTotals(this.prisma, ticketNumbers),
     ]);

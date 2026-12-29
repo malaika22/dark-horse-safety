@@ -107,23 +107,6 @@ export type RequirementRow = {
   evidence: StatusBadge;
 };
 
-export type FormRuleRow = {
-  id: string;
-  customer: string;
-  customerId?: string;
-  code: string;
-  formTemplate: string;
-  jobType: string;
-  status: StatusBadge;
-  trigger: string;
-  enforcement: StatusBadge;
-  appliesTo: string;
-  version: string;
-  owner: string;
-  dueBy: string;
-  blocksPayroll: StatusBadge;
-};
-
 export type RouteRuleRow = {
   id: string;
   customer: string;

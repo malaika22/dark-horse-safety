@@ -3,12 +3,12 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { cn, DashboardBadge, DashboardDataTable, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
-import { formPrintPath, settingsApi, type FormRule, type FormTemplateDetail } from "@/lib/settings-api";
+import { formPrintPath, settingsApi, type FormTemplateDetail } from "@/lib/settings-api";
 import { toastApiError } from "@/lib/toast";
-import { fieldClass, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
+import { SettingsStatusBadge, settingsPageClass } from "./settings-frame";
 import { useSetHeaderBreadcrumb, useSetHeaderPageTitle } from "@/features/app-shell/header-actions-context";
 
-const TABS = ["OVERVIEW", "RULES", "SUBMISSIONS", "VERSION & PERMISSIONS"] as const;
+const TABS = ["OVERVIEW", "SUBMISSIONS", "VERSION & PERMISSIONS"] as const;
 
 export function FormTemplatePage({ id }: { id: string }) {
   const router = useRouter();
@@ -77,7 +77,6 @@ export function FormTemplatePage({ id }: { id: string }) {
       </section>
 
       {tab === "OVERVIEW" ? <Overview doc={doc} /> : null}
-      {tab === "RULES" ? <Rules doc={doc} /> : null}
       {tab === "SUBMISSIONS" ? <Submissions rows={doc.filings} note={doc.filingsNote} onOpen={(formNumber) => router.push(formPrintPath(formNumber))} /> : null}
       {tab === "VERSION & PERMISSIONS" ? <Version doc={doc} /> : null}
     </div>
@@ -121,76 +120,6 @@ function Overview({ doc }: { doc: FormTemplateDetail }) {
     </div>
   );
 }
-
-const WINDOWS = ["ACTIVE", "CURRENT", "FUTURE"];
-
-function Rules({ doc }: { doc: FormTemplateDetail }) {
-  const [query, setQuery] = React.useState("");
-  const [windows, setWindows] = React.useState(WINDOWS);
-  const needle = query.trim().toLowerCase();
-  const rows = doc.rules.filter((rule) => {
-    const windowOk = windows.some((chip) => chip === rule.window || (chip === "ACTIVE" && (rule.active === "ACTIVE" || rule.active === "DRAFT")));
-    const textOk = !needle || `${rule.name} ${rule.appliesTo} ${rule.forms}`.toLowerCase().includes(needle);
-    return windowOk && textOk;
-  });
-
-  function exportCsv() {
-    const header = "Rule,Applies to,Required forms,Payroll bloc,Billing,Active";
-    const lines = rows.map((row) => [row.name, row.appliesTo, row.forms, row.payrollBloc, row.billing, row.active].join(","));
-    const blob = new Blob([[header, ...lines].join("\n")], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${doc.id}-rules.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-  }
-
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search rules, applies to or forms" className={`${fieldClass} max-w-xs`} />
-        <span className="ml-auto font-sans text-[12px] uppercase text-[#71717B]">Sort: notice start (nearest)</span>
-        <button type="button" onClick={exportCsv} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">Export</button>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {WINDOWS.map((window) => (
-          <button key={window} type="button" onClick={() => setWindows((current) => current.includes(window) ? current.filter((item) => item !== window) : [...current, window])} className={cn("rounded-full border-[0.5px] px-3 py-1 font-sans text-[12px] uppercase", windows.includes(window) ? "border-white bg-white text-black" : "border-[#27272A] text-[#71717B]")}>
-            {window}{windows.includes(window) ? " ×" : ""}
-          </button>
-        ))}
-        <button type="button" onClick={() => { setWindows(WINDOWS); setQuery(""); }} className="font-sans text-[12px] uppercase text-[#71717B]">× Clear all</button>
-      </div>
-      <DashboardDataTable
-        packed
-        columns={ruleColumns}
-        rows={rows}
-        getRowId={(rule) => rule.id}
-        emptyMessage="No rules match these filters."
-      />
-    </div>
-  );
-}
-
-const ruleColumns: DashboardDataTableColumn<FormRule>[] = [
-  { id: "name", header: "Rule name", width: "200px", cell: (rule) => rule.name },
-  { id: "applies", header: "Applies to", width: "180px", cell: (rule) => rule.appliesTo },
-  {
-    id: "forms",
-    header: "Required forms",
-    width: "280px",
-    cell: (rule) => (
-      <div className="flex flex-nowrap gap-1">
-        {rule.forms.split(",").filter((form) => form.trim()).map((form) => (
-          <DashboardBadge key={form} variant="neutral">{form.trim()}</DashboardBadge>
-        ))}
-      </div>
-    ),
-  },
-  { id: "payroll", header: "Payroll bloc", width: "130px", cell: (rule) => <SettingsStatusBadge value={rule.payrollBloc} /> },
-  { id: "billing", header: "Billing", width: "110px", cell: (rule) => <SettingsStatusBadge value={rule.billing} /> },
-  { id: "active", header: "Active", width: "120px", cell: (rule) => <SettingsStatusBadge value={rule.active} /> },
-];
 
 const filingColumns: DashboardDataTableColumn<FormTemplateDetail["filings"][number]>[] = [
   { id: "submitted", header: "Submitted", width: "128px", cell: (row) => row.submittedLabel },

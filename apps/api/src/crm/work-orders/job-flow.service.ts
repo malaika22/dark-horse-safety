@@ -37,11 +37,11 @@ export type Moved = { id: string; code: string; from: JobStatus; to: JobStatus }
  * The forms test of a job, for the office's Approve and for completing by itself: a form is on file (or the closeout's
  * own list is all sent in, or the office ticked it), no form a rule asks for is missing, and none is back with the technician.
  */
-export async function jobFormsDone(db: Tx | PrismaService, job: { id: string; code: string; customerId: string; formsCompletedAt: Date | null }) {
+export async function jobFormsDone(db: Tx | PrismaService, job: { id: string; code: string; formsCompletedAt: Date | null }) {
   const [filed, closeout, missing, returned] = await Promise.all([
     filedFormCounts(db as PrismaService, [job]),
     db.closeoutReview.findUnique({ where: { workOrderId: job.id }, select: { forms: true } }),
-    new MobileSettingsLink(db as PrismaService).missingFormNames(job.id, job.customerId),
+    new MobileSettingsLink(db as PrismaService).missingFormNames(job.id),
     db.safetyFormSubmission.count({ where: { workOrderId: job.id, ...returnedForm } }),
   ]);
   const list = Array.isArray(closeout?.forms) ? (closeout.forms as Array<{ status?: string }>) : [];
@@ -84,7 +84,7 @@ export class JobFlowService {
     const job = await tx.workOrder.findUnique({
       where: { id: jobId },
       select: {
-        id: true, code: true, status: true, recordKind: true, customerId: true, formsCompletedAt: true,
+        id: true, code: true, status: true, recordKind: true, formsCompletedAt: true,
         closeoutReviews: { select: { status: true } },
         salesTickets: { where: { archivedAt: null, status: { not: 'CANCELLED' } }, select: { status: true } },
       },

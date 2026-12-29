@@ -41,7 +41,7 @@ export class MobileJobsService {
   /** Card extras that need other tables: form counts and the person to ask for. */
   private async cardExtras(rows: Row[]) {
     const [forms, contacts] = await Promise.all([
-      this.link.formProgress(rows.map((a) => ({ id: a.workOrderId, customerId: a.workOrder.customerId }))),
+      this.link.formProgress(rows.map((a) => a.workOrderId)),
       this.prisma.contact.findMany({
         where: { primaryCustomerId: { in: [...new Set(rows.map((a) => a.workOrder.customerId))] }, isPrimary: true, archivedAt: null },
         select: { primaryCustomerId: true, fullName: true },
@@ -281,7 +281,7 @@ export class MobileJobsService {
       this.labor(employee.id, a.workOrder.code),
       this.ticketFor(a.workOrderId, employee.id),
       this.prisma.closeoutReview.findUnique({ where: { workOrderId: a.workOrderId } }),
-      this.link.formProgress([{ id: a.workOrderId, customerId: a.workOrder.customerId }]),
+      this.link.formProgress([a.workOrderId]),
       handoffCoverageForWorkOrder(this.prisma, a.workOrder.code),
       this.vendorPos(a.workOrderId),
       this.formSignatures(a.workOrderId),

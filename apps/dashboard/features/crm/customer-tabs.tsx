@@ -35,6 +35,7 @@ import { RecordList, RecordLoad, RecordPager, RecordSearch, RecordSelect, useRec
 import { EmptyLine, Facts, RecordEmpty, RecordLink, RecordMissing, RecordPanel, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
 import { TicketLines } from "@/features/records/ticket-lines";
 import { CrmHistoryModal } from "./crm-action-modals";
+import { ruleFormName, ruleStage } from "./form-rules-page";
 import { useCrmDialogs } from "./use-crm-dialogs";
 
 type Customer = CrmCustomerOverview;
@@ -774,7 +775,10 @@ function RuleLists({ customerId, rules }: { customerId: string; rules: CrmCustom
             first={10}
             getKey={(rule) => rule.id}
             render={(rule) => (
-              <RelatedRow title={<RecordLink href={edit("form-rules", rule.id)}>{rule.formTemplate}</RecordLink>} meta={[rule.jobType ? sentenceCase(rule.jobType) : null, rule.due, rule.required ? "Required" : null, words(rule.status)]} />
+              <RelatedRow
+                title={<RecordLink href={canManage ? `/crm/form-rules?rule=${rule.id}` : null}>{ruleFormName(rule)}</RecordLink>}
+                meta={[rule.jobType ? sentenceCase(rule.jobType) : "All job types", ruleStage(rule.stage), rule.customer ? null : "All customers", rule.on ? "On" : "Off"]}
+              />
             )}
           />
           {all(`/crm/form-rules?customerId=${customerId}`, "Open in Required forms")}

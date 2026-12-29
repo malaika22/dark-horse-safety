@@ -603,14 +603,36 @@ model CustomerRequirement {
 
 // ─── Form Rule ───────────────────────────────────────────────────────────────
 
+/// When a required form has to be filed. BEFORE_WORK only warns until the phone can show a refusal.
+enum FormStage {
+  BEFORE_WORK
+  BEFORE_CLOSEOUT
+}
+
+/// One required-form rule (CRM → Required Forms), the only source of them: which form, for whose jobs, of which
+/// type, by when. On: status ACTIVE; off: INACTIVE; deleted: archivedAt.
 model FormRule {
-  id                    String          @id @default(uuid())
-  code                  String          @unique
-  jobType               String?
-  formTemplate          String
-  required              Boolean         @default(true)
-  hardGate              Boolean         @default(false)
-  blocksToggle          Boolean         @default(false)
+  id         String          @id @default(uuid())
+  code       String          @unique
+  /// Null: every customer.
+  customerId String?
+  customer   Customer?       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  /// One of the job types of a work order (WorkOrder.jobType holds several, split by ";"). Null: every type.
+  jobType    String?
+  /// Null only on a rule from before forms were tied by record that names no form there is; such a rule is off.
+  formId     String?
+  form       SafetyForm?     @relation(fields: [formId], references: [id], onDelete: Restrict)
+  stage      FormStage       @default(BEFORE_CLOSEOUT)
+  status     CrmRecordStatus @default(ACTIVE)
+  archivedAt DateTime?
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  /// Not read any more; kept so no saved rule loses data.
+  formTemplate          String?
+  required              Boolean   @default(true)
+  hardGate              Boolean   @default(false)
+  blocksToggle          Boolean   @default(false)
   due                   String?
   appliesFrom           DateTime?
   appliesToEnd          DateTime?
@@ -620,20 +642,15 @@ model FormRule {
   version               String?
   versionMode           String?
   overrideRoles         Json?
-  requireOverrideReason Boolean         @default(false)
+  requireOverrideReason Boolean   @default(false)
   rolloutMode           String?
-  status                CrmRecordStatus @default(ACTIVE)
-  archivedAt            DateTime?
-  customerId            String
-  customer              Customer        @relation(fields: [customerId], references: [id], onDelete: Cascade)
   ownerId               String?
-  owner                 User?           @relation("FormRuleOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  createdAt             DateTime        @default(now())
-  updatedAt             DateTime        @updatedAt
+  owner                 User?     @relation("FormRuleOwner", fields: [ownerId], references: [id], onDelete: SetNull)
 
   @@index([customerId])
   @@index([status])
   @@index([formTemplate])
+  @@index([formId])
 }
 
 // ─── Route / GPS Rule ────────────────────────────────────────────────────────
@@ -1217,8 +1234,11 @@ model WorkOrderRequiredForm {
   id          String    @id @default(uuid())
   workOrderId String
   workOrder   WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
-  /// The form's name as the rules write it (FormRule.formTemplate): matched against a filed form's title or code.
+  /// The form's title when it was chosen.
   formName    String
+  /// The form itself: only a filing of this one counts. Null on a row from before forms were tied by record.
+  formId      String?
+  form        SafetyForm? @relation(fields: [formId], references: [id], onDelete: SetNull)
   createdAt   DateTime  @default(now())
 
   @@unique([workOrderId, formName])
@@ -2262,6 +2282,9 @@ model SafetyForm {
   /// Who last saved the definition (the signed-in user, never the request body)
   updatedByName String?
   submissions SafetyFormSubmission[]
+  rules       FormRule[]
+  /// Jobs that need this form on top of what the rules say.
+  jobs        WorkOrderRequiredForm[]
 
   @@index([status])
   @@index([updatedAt])
@@ -3358,6 +3381,7 @@ model FormSubmission {
   sortOrder      Int    @default(0)
 }
 
+/// Demo rules of the old Settings page, archived. Nothing reads them: required forms come from FormRule alone.
 model SettingsFormRule {
   id           String @id @default(uuid())
   name         String

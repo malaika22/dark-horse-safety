@@ -8,17 +8,6 @@ const opt = (value: string, label: string) => ({ value, label });
 /** Free-text fields: value matches what we store / filter by. */
 const labelOpt = (label: string) => opt(label, label);
 
-const FORM_ACRONYMS = new Set(['JSA', 'LOTO', 'PTW', 'H2S', 'BBS', 'EOD']);
-/** "CONFINED_SPACE_PERMIT" / "Job Safety Analysis (GoCanvas)" → "Confined Space Permit" / "Job Safety Analysis". */
-export function formTemplateLabel(formName: string) {
-  return formName
-    .replace(/\s*\(GoCanvas\)\s*$/i, '')
-    .split(/[_\s]+/)
-    .filter(Boolean)
-    .map((w) => (FORM_ACRONYMS.has(w.toUpperCase()) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1).toLowerCase()))
-    .join(' ');
-}
-
 @Injectable()
 export class LookupsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -65,11 +54,6 @@ export class LookupsService {
           opt('EXPIRED', 'Expired'),
           opt('PENDING', 'Pending'),
           opt('COMPLETE', 'Complete'),
-        ],
-        formRuleStatuses: [
-          opt('ACTIVE', 'Active'),
-          opt('INACTIVE', 'Inactive'),
-          opt('DRAFT', 'Draft'),
         ],
         routeRuleStatuses: [
           opt('ACTIVE', 'Active'),
@@ -260,38 +244,6 @@ export class LookupsService {
           labelOpt('Quarterly'),
           labelOpt('Annually'),
         ],
-        formTriggers: [
-          opt('ON_DISPATCH', 'On Dispatch'),
-          opt('ON_START', 'On Start'),
-          opt('PER_SHIFT', 'Per Shift'),
-        ],
-        formDueOptions: [
-          opt('BEFORE_CLOCK_IN', 'Before Clock-In'),
-          opt('BEFORE_DISPATCH', 'Before Dispatch'),
-          opt('BEFORE_CLOSEOUT', 'Before Closeout'),
-          opt('BEFORE_JOB_START', 'Before Job Start'),
-        ],
-        formVersions: [
-          labelOpt('V1'),
-          labelOpt('V2'),
-          labelOpt('V3'),
-        ],
-        formScopes: [
-          opt('ALL_JOBS', 'All Jobs'),
-          opt('WELL_SITES', 'Well Sites'),
-          opt('FLEET_JOBS', 'Fleet Jobs'),
-          opt('H2S_SITES', 'H2S Sites'),
-        ],
-        formVersionModes: [
-          opt('ALWAYS_LATEST', 'Always use the latest'),
-          opt('PINNED', 'Pin to version'),
-        ],
-        formOverrideRoles: [
-          labelOpt('Operations'),
-          labelOpt('Safety'),
-          labelOpt('Admin'),
-          labelOpt('Supervisor'),
-        ],
         activitySubjects: [
           opt('quote', 'Quote'),
           opt('call', 'Call'),
@@ -323,8 +275,7 @@ export class LookupsService {
           opt('BLOCK_CLOCK_IN', 'Block Clock-In'),
           opt('PROCEED_WITH_FLAG', 'Proceed With Flag'),
         ],
-        // Filled in allLive() from the client's own forms (submitted safety forms) and work-order job types.
-        formTemplates: [] as { value: string; label: string }[],
+        // Filled in allLive() from the work orders' job types.
         jobTypes: [] as { value: string; label: string }[],
         contactRoles: [
           labelOpt('Operations Manager'),
@@ -436,9 +387,7 @@ export class LookupsService {
       itemRateMapDb,
       industriesDb,
       contactRolesDb,
-      formTemplatesDb,
       jobTypesDb,
-      formNamesDb,
       woJobTypesDb,
       coursesDb,
       requiredFormsDb,
@@ -515,22 +464,9 @@ export class LookupsService {
         take: 100,
       }),
       this.prisma.formRule.findMany({
-        where: { archivedAt: null },
-        select: { formTemplate: true },
-        distinct: ['formTemplate'],
-        take: 200,
-      }),
-      this.prisma.formRule.findMany({
         where: { archivedAt: null, jobType: { not: null } },
         select: { jobType: true },
         distinct: ['jobType'],
-        take: 100,
-      }),
-      this.prisma.safetyFormSubmission.groupBy({
-        by: ['formName'],
-        where: { formName: { not: null } },
-        _count: { _all: true },
-        orderBy: { _count: { formName: 'desc' } },
         take: 100,
       }),
       // Work orders store combined job types ("MAINTENANCE; HOT WORK"); offer each one once.
@@ -642,10 +578,6 @@ export class LookupsService {
         contactRoles: merge(
           base.contactRoles,
           contactRolesDb.map((r) => r.roleTitle),
-        ),
-        formTemplates: merge(
-          formNamesDb.map((r) => labelOpt(formTemplateLabel(r.formName ?? ''))),
-          formTemplatesDb.map((r) => r.formTemplate),
         ),
         jobTypes: merge(
           woJobTypesDb.map((r) => labelOpt(r.jobType)),

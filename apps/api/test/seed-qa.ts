@@ -1,5 +1,5 @@
 import { createHash } from 'crypto';
-import { Prisma, PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient, type FormStage } from '@prisma/client';
 import { yardTodayYmd } from '../src/common/utils/yard-time.util';
 import {
   assertSafeTestEnv,
@@ -103,7 +103,7 @@ export function qaRows() {
     price('RENTAL', 50, 'Per Day', 'Day'),
     price('EACH', 10, 'Per Unit', 'Unit'),
   ];
-  const form = (name: string, due: string) => ({
+  const form = (name: string, stage: FormStage) => ({
     form: {
       id: qaId(`form ${name}`),
       code: `QA-FORM-${name}`,
@@ -124,16 +124,13 @@ export function qaRows() {
     rule: {
       id: qaId(`form rule ${name}`),
       code: `QA-FR-${name}`,
-      formTemplate: `QA ${name}`,
-      required: true,
-      hardGate: true,
-      due,
-      appliesTo: 'ALL_JOBS',
+      formId: qaId(`form ${name}`),
+      stage,
       customerId,
     },
   });
   const forms = [
-    form('PRE JOB', 'BEFORE_CLOCK_IN'),
+    form('PRE JOB', 'BEFORE_WORK'),
     form('AT CLOSEOUT', 'BEFORE_CLOSEOUT'),
   ];
   const employee = (id: string, name: string) => ({

@@ -13,7 +13,6 @@ import { Icon } from "@/features/dashboard/cockpit-ui";
 const TABS = [
   { id: "library", href: "/settings/forms", label: "Form library" },
   { id: "submissions", href: "/settings/forms/submissions", label: "Submissions" },
-  { id: "rules", href: "/settings/forms/rules", label: "Required form rules" },
   { id: "archived", href: "/settings/forms/archived", label: "Archived GoCanvas" },
 ];
 

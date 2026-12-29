@@ -212,10 +212,7 @@ describe('who may use the CRM, fleet and request routes', () => {
     ['patch', '/crm/form-rules/x'],
     ...posts('/crm/form-rules', [
       '',
-      '/bulk/delete',
       '/x/archive',
-      '/x/duplicate',
-      '/x/copy-to-customer',
     ]),
     ['patch', '/crm/route-rules/x'],
     ...posts('/crm/route-rules', [
