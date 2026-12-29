@@ -8,8 +8,9 @@ import {
   TimeEntryStatus,
   TimeOffStatus,
 } from '@prisma/client';
+import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
-import { cycleChecks } from '../payroll-review/cycle-checks';
+import { auditPay, cycleChecks } from '../payroll-review/cycle-checks';
 import { cycleWorkOrderGaps } from '../../operations/common/cycle-work-orders';
 import { NOT_STAFF } from '../employees/staff';
 import { isAdmin } from '../../auth/guards/admin.guard';
@@ -42,9 +43,10 @@ const short = (f?: string | null, l?: string | null) =>
 export class HrCockpitService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Company gross payroll and bonus deduction amounts are pay data: only admins get them (null for others). */
-  async cockpit(userId?: string) {
-    const admin = await isAdmin(this.prisma, userId);
+  /** Company gross payroll and bonus deduction amounts are pay data: only admins who ask (`reveal`, logged) get them (null otherwise). */
+  async cockpit(user: AuthUser, reveal: boolean) {
+    const admin = await isAdmin(this.prisma, user.id);
+    const showPay = admin && reveal;
     const now = new Date();
     // Today, the quarter and the cycle day in yard (Texas) time, as @db.Date values (UTC midnight).
     const today = new Date(`${yardTodayYmd(now)}T00:00:00.000Z`);
@@ -134,10 +136,10 @@ export class HrCockpitService {
           select: { id: true, code: true, payRate: true, firstName: true, lastName: true },
         })
       : [];
-    // Pay maths is admin-only; rates live encrypted (plain column only until the v8 step moves it).
+    // Pay maths is for a reveal only; rates live encrypted (plain column only until the v8 step moves it).
     const codes = [...people.map((p) => p.code), ...ptoApproved.map((r) => r.employee.code)];
-    const sealed = admin ? await payRatesByCode(this.prisma, codes) : new Map<string, number>();
-    const rateFor = (e: { code: string; payRate: unknown }) => (admin ? (sealed.get(e.code) ?? num(e.payRate)) : 0);
+    const sealed = showPay ? await payRatesByCode(this.prisma, codes) : new Map<string, number>();
+    const rateFor = (e: { code: string; payRate: unknown }) => (showPay ? (sealed.get(e.code) ?? num(e.payRate)) : 0);
     const rateOf = new Map(people.map((row) => [row.id, rateFor(row)]));
     // ---- gross payroll
     let regH = 0, otH = 0, regV = 0, otV = 0;
@@ -246,6 +248,15 @@ export class HrCockpitService {
     const decisions = pendingEdits + timeOffPending + gpsPending + onboarding;
     const queues = [pendingEdits, timeOffPending, gpsPending, onboarding].filter((n) => n > 0).length;
 
+    if (showPay)
+      await auditPay(
+        this.prisma,
+        user,
+        'PAY AMOUNTS REVEALED',
+        `DASHBOARD GROSS PAYROLL AND BONUS DEDUCTIONS ${cycle?.code ?? ''}`.trim(),
+      );
+    const pay = (value: number) => (showPay ? value : null);
+
     return {
       data: {
         syncedAt: now.toISOString(),
@@ -268,12 +279,13 @@ export class HrCockpitService {
         },
         gross: admin
           ? {
-              total: regV + otV + ptoV, hours: regH + otH, techs: techCount,
+              payRevealed: showPay,
+              total: pay(regV + otV + ptoV), hours: regH + otH, techs: techCount,
               cycleCode: cycle?.code ?? null,
               // The client codes a cycle by the year it ends (2027-01 runs DEC 27 - JAN 9), so screens show its dates.
               cycleDates: cycle ? `${shortDay(cycle.startDate)} - ${shortDay(cycle.endDate)}` : null,
               source: checks.length ? 'PAY_CHECKS' : 'TIME_ENTRIES',
-              regular: { hours: regH, value: regV }, overtime: { hours: otH, value: otV }, pto: { hours: ptoH, value: ptoV },
+              regular: { hours: regH, value: pay(regV) }, overtime: { hours: otH, value: pay(otV) }, pto: { hours: ptoH, value: pay(ptoV) },
             }
           : null,
         timeEntry: { pct: pct(approved, total), approved, total, pending, gps, blocked },
@@ -286,7 +298,7 @@ export class HrCockpitService {
         bonus: {
           // No worked hours: there is nothing to divide by, so no billing percentage (not 0%).
           quarter, billingPct: workedH > 0 ? pct(billedH, workedH) : null, docPct: docsReq > 0 ? pct(docsSub, docsReq) : null,
-          deductionCount: deductions.length, deductionTotal: admin ? deductions.reduce((a, d) => a + num(d.amount), 0) : null,
+          deductionCount: deductions.length, deductionTotal: pay(deductions.reduce((a, d) => a + num(d.amount), 0)),
           bbsCards: bbsQuarter?.n ?? 0, bbsLatest: bbsQuarter?.latest ?? null,
         },
         certs: {

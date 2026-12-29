@@ -42,7 +42,7 @@ function hoursLabel(n: number) {
   return `${n.toFixed(1)}H`;
 }
 
-function moneyLabel(n: number) {
+export function moneyLabel(n: number) {
   return `$${n.toLocaleString('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -634,7 +634,7 @@ export class PayrollReviewService {
     };
   }
 
-  async kpi(cycleId?: string, reveal = false) {
+  async kpi(cycleId: string | undefined, reveal: boolean, actor: AuthUser) {
     const cycle = await this.resolveCycle(cycleId);
     const rows = await this.buildRows(cycle);
     const otMultiplier = await this.otMultiplier();
@@ -664,6 +664,13 @@ export class PayrollReviewService {
     }
 
     const anyPay = rows.length > unknownPay;
+    if (reveal && anyPay)
+      await auditPay(
+        this.prisma,
+        actor,
+        'PAY AMOUNTS REVEALED',
+        `PAYROLL REVIEW TOTALS ${cycle.code}`,
+      );
     const label = (n: number) => payLabel(anyPay ? money(n) : null, reveal);
     const totalHours = Math.round((rt + ot + leave) * 10) / 10;
     const hasChecks = rows.some((r) => r.pay);
@@ -1231,7 +1238,11 @@ export class PayrollReviewService {
     return { data: { message: 'GPS flag confirmed' } };
   }
 
-  async lockPreview(cycleId?: string, reveal = false) {
+  async lockPreview(
+    cycleId: string | undefined,
+    reveal: boolean,
+    actor: AuthUser,
+  ) {
     const cycle = await this.resolveCycle(cycleId);
     const rows = await this.buildRows(cycle);
     const missingCo = rows.filter((r) =>
@@ -1253,6 +1264,13 @@ export class PayrollReviewService {
     );
     const known = rows.filter((r) => r.gross != null);
     const gross = known.reduce((s, r) => s + (r.gross ?? 0), 0);
+    if (reveal && known.length)
+      await auditPay(
+        this.prisma,
+        actor,
+        'PAY AMOUNTS REVEALED',
+        `LOCK PREVIEW TOTAL ${cycle.code}`,
+      );
     return {
       data: {
         cycleId: cycle.id,
@@ -1363,7 +1381,7 @@ export class PayrollReviewService {
     });
   }
 
-  async offCycleKpi(reveal = false) {
+  async offCycleKpi(reveal: boolean, actor: AuthUser) {
     const rows = await this.prisma.timeEditRequest.findMany({
       where: {
         OR: [{ lockedCycle: true }, { offCycleRunLabel: { not: null } }],
@@ -1378,6 +1396,13 @@ export class PayrollReviewService {
       (r) => r.status === TimeEditRequestStatus.APPROVED,
     );
     const hasDollars = rows.some((r) => r.dollarDelta != null);
+    if (reveal && hasDollars)
+      await auditPay(
+        this.prisma,
+        actor,
+        'PAY AMOUNTS REVEALED',
+        'OFF-CYCLE RUN TOTAL',
+      );
     const deltaHours = rows.reduce((s, r) => s + dec(r.deltaHours), 0);
     const deltaDollars = rows.reduce((s, r) => s + dec(r.dollarDelta), 0);
     const approvedBy =
@@ -1427,7 +1452,8 @@ export class PayrollReviewService {
     };
   }
 
-  async offCycleList(query: PayrollReviewQueryDto) {
+  async offCycleList(query: PayrollReviewQueryDto, actor: AuthUser) {
+    const reveal = isReveal(query.reveal);
     const { page, pageSize, skip, take } = parsePage(
       query.page,
       query.pageSize,
@@ -1481,6 +1507,16 @@ export class PayrollReviewService {
         take,
       }),
     ]);
+    const shown = rows.filter(
+      (r) => r.dollarDelta != null || r.dollarDeltaLabel,
+    ).length;
+    if (reveal && shown)
+      await auditPay(
+        this.prisma,
+        actor,
+        'PAY AMOUNTS REVEALED',
+        `OFF-CYCLE RUN (${shown} ENTRIES)`,
+      );
 
     return {
       data: paginate(
@@ -1501,7 +1537,7 @@ export class PayrollReviewService {
           dollarImpact:
             r.dollarDelta == null && !r.dollarDeltaLabel
               ? '—'
-              : !isReveal(query.reveal)
+              : !reveal
                 ? MASKED
                 : r.dollarDeltaLabel || moneyLabel(dec(r.dollarDelta)),
           status:
@@ -1617,7 +1653,11 @@ export class PayrollReviewService {
     };
   }
 
-  async adpExportKpi(cycleId?: string, reveal = false) {
+  async adpExportKpi(
+    cycleId: string | undefined,
+    reveal: boolean,
+    actor: AuthUser,
+  ) {
     const { cycle, rows } = await this.adpRows(cycleId);
     const ready = rows.filter((r) => r.status === 'READY').length;
     const exported = rows.filter((r) => r.status === 'EXPORTED').length;
@@ -1625,6 +1665,13 @@ export class PayrollReviewService {
     const errors = rows.filter((r) => r.status === 'ERROR').length;
     const known = rows.filter((r) => r.gross != null);
     const gross = money(known.reduce((s, r) => s + (r.gross ?? 0), 0));
+    if (reveal && known.length)
+      await auditPay(
+        this.prisma,
+        actor,
+        'PAY AMOUNTS REVEALED',
+        `PAYROLL EXPORT TOTAL ${cycle.code}`,
+      );
     return {
       data: {
         cycleId: cycle.id,
@@ -1718,7 +1765,11 @@ export class PayrollReviewService {
     };
   }
 
-  async adpConfirmPreview(cycleId?: string, reveal = false) {
+  async adpConfirmPreview(
+    cycleId: string | undefined,
+    reveal: boolean,
+    actor: AuthUser,
+  ) {
     const { cycle, rows } = await this.adpRows(cycleId);
     const exportable = this.exportable(rows);
     const exceptions = rows.length - exportable.length;
@@ -1728,6 +1779,13 @@ export class PayrollReviewService {
     );
     const known = exportable.filter((r) => r.gross != null);
     const gross = money(known.reduce((s, r) => s + (r.gross ?? 0), 0));
+    if (reveal && known.length)
+      await auditPay(
+        this.prisma,
+        actor,
+        'PAY AMOUNTS REVEALED',
+        `EXPORT PREVIEW TOTAL ${cycle.code}`,
+      );
 
     return {
       data: {

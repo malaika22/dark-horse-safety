@@ -542,7 +542,7 @@ export class RestrictedService {
   async payCheckExtras(employeeId: string, actor: AuthUser, reveal: boolean) {
     const { employee, key, rows } = await this.load(employeeId);
     const extras = new Map<string, { payRates: string; payment: string }>();
-    if (!key) return extras;
+    // Logged before the key check: without a key the caller can still show gross from the plain payload.
     if (reveal)
       await this.audit(
         actor,
@@ -550,6 +550,7 @@ export class RestrictedService {
         employee.code,
         'PAY CHECKS',
       );
+    if (!key) return extras;
     const day = (value: unknown) => text(value).slice(0, 10);
     const entry = (date: string) => {
       let found = extras.get(date);

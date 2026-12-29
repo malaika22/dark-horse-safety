@@ -19,22 +19,29 @@ export class PayrollExportController {
 
   @Get('kpi')
   @ApiOperation({ summary: 'ADP payroll export KPIs' })
-  kpi(@Query('cycleId') cycleId?: string, @Query('reveal') reveal?: string) {
+  kpi(
+    @CurrentUser() user: AuthUser,
+    @Query('cycleId') cycleId?: string,
+    @Query('reveal') reveal?: string,
+  ) {
     return this.service.adpExportKpi(
       cycleId,
       reveal === '1' || reveal === 'true',
+      user,
     );
   }
 
   @Get('confirm')
   @ApiOperation({ summary: 'Confirm payroll export preview' })
   confirm(
+    @CurrentUser() user: AuthUser,
     @Query('cycleId') cycleId?: string,
     @Query('reveal') reveal?: string,
   ) {
     return this.service.adpConfirmPreview(
       cycleId,
       reveal === '1' || reveal === 'true',
+      user,
     );
   }
 

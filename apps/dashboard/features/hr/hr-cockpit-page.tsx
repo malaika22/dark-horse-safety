@@ -9,7 +9,7 @@ import { toastApiError } from "@/lib/toast";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { Calendar03Icon, Clock01Icon, FileValidationIcon, Location01Icon, LockIcon, Time04Icon, UserAdd01Icon, UserGroupIcon } from "@hugeicons/core-free-icons";
 import { PageLoader } from "@/features/loading/brand-loader";
-import { AMBER, BLUE, GREEN, GREY, Legend, Pill, RED, Row, SectionHead, SegBar, StatCard, money } from "@/features/dashboard/cockpit-ui";
+import { AMBER, BLUE, GREEN, GREY, Legend, Pill, RED, Row, SectionHead, SegBar, StatCard, payLabel } from "@/features/dashboard/cockpit-ui";
 import { formatYardTime } from "@/lib/yard-time";
 
 const hoursLabel = (h: number) => `${h.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}h`;
@@ -47,6 +47,7 @@ export function HrCockpitPage() {
   const [d, setD] = React.useState<HrCockpit | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [reload, setReload] = React.useState(0);
+  const [payBusy, setPayBusy] = React.useState(false);
 
   // When this page's data was read, in yard time.
   const synced = d ? `${formatYardTime(d.syncedAt)} CT` : "";
@@ -95,6 +96,17 @@ export function HrCockpitPage() {
     };
   }, [reload]);
 
+  const togglePay = async () => {
+    setPayBusy(true);
+    try {
+      setD((await hrApi.dashboardCockpit(!d?.gross?.payRevealed)).data);
+    } catch (e) {
+      toastApiError(e);
+    } finally {
+      setPayBusy(false);
+    }
+  };
+
   if (loading && !d) {
     return (
       <PageLoader label="Loading HR dashboard" />
@@ -142,18 +154,23 @@ export function HrCockpitPage() {
             <section>
               <SectionHead title={closed ? "Gross payroll · latest cycle" : "Gross payroll this cycle"} href="/hr/payroll-review" action="Open payroll review" />
               <DashboardPanel className="space-y-3 p-4">
+                <div className="flex justify-end">
+                  <DashboardToolbarButton disabled={payBusy} onClick={() => void togglePay()}>
+                    {d.gross.payRevealed ? "Hide Pay" : "Reveal Pay"}
+                  </DashboardToolbarButton>
+                </div>
                 <p className="flex flex-wrap items-baseline gap-x-2 font-sans text-[20px] leading-7 text-[#E4E4E7]">
-                  {money(d.gross.total)}
+                  {payLabel(d.gross.total)}
                   <span className="text-[12px] uppercase text-[#71717B]">
                     {hoursLabel(d.gross.hours)} · {d.gross.techs} techs
                     {d.gross.cycleCode ? ` · cycle ${d.gross.cycleDates ?? d.gross.cycleCode}${d.gross.source === "PAY_CHECKS" ? " pay checks (no timesheets)" : ""}` : ""}
                   </span>
                 </p>
-                <SegBar parts={[{ value: d.gross.regular.value, color: GREEN }, { value: d.gross.overtime.value, color: AMBER }, { value: d.gross.pto.value, color: BLUE }]} />
+                <SegBar parts={[{ value: d.gross.regular.value ?? 0, color: GREEN }, { value: d.gross.overtime.value ?? 0, color: AMBER }, { value: d.gross.pto.value ?? 0, color: BLUE }]} />
                 <div className="divide-y-[0.5px] divide-[#27272A]">
-                  <Row label={`● Regular time · ${hoursLabel(d.gross.regular.hours)}`} value={money(d.gross.regular.value)} />
-                  <Row label={`● Overtime · ${hoursLabel(d.gross.overtime.hours)}`} value={money(d.gross.overtime.value)} />
-                  <Row label={`● PTO · ${hoursLabel(d.gross.pto.hours)}`} value={money(d.gross.pto.value)} />
+                  <Row label={`● Regular time · ${hoursLabel(d.gross.regular.hours)}`} value={payLabel(d.gross.regular.value)} />
+                  <Row label={`● Overtime · ${hoursLabel(d.gross.overtime.hours)}`} value={payLabel(d.gross.overtime.value)} />
+                  <Row label={`● PTO · ${hoursLabel(d.gross.pto.hours)}`} value={payLabel(d.gross.pto.value)} />
                 </div>
               </DashboardPanel>
             </section>
@@ -260,7 +277,7 @@ export function HrCockpitPage() {
                 <Pill tone="grey">Manual entry</Pill>
               </div>
               <div className="mt-2 border-t-[0.5px] border-[#27272A] pt-2">
-                <Row label={`Deductions · ${d.bonus.deductionCount} this quarter`} value={d.bonus.deductionTotal == null ? "—" : money(d.bonus.deductionTotal)} />
+                <Row label={`Deductions · ${d.bonus.deductionCount} this quarter`} value={d.gross ? payLabel(d.bonus.deductionTotal) : "—"} />
               </div>
             </DashboardPanel>
           </section>
