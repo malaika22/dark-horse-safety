@@ -3,21 +3,17 @@ import {
   EmployeeStatus,
   HrGpsFlagDecision,
   TimeEditRequestStatus,
-  TimeEntryCategory,
   TimeEntryStatus,
-  TimeOffStatus,
 } from '@prisma/client';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
-import { cycleChecks } from '../payroll-review/cycle-checks';
-import { inPayBasis } from '../payroll-review/payroll-hours';
 import { workOrdersMissingForms } from '../../operations/common/cycle-work-orders';
 import { NOT_ON_JOB } from '../employees/employee-record.service';
 import { NOT_STAFF, currentStaffWhere } from '../employees/staff';
 import { WAITING_FOR_DECISION, coverNeededWhere } from '../time-off/time-off-status';
 import { certState, crewDocs, docsTrack } from './crew-compliance';
 import { isAdmin } from '../../auth/guards/admin.guard';
-import { payRates } from '../employees/restricted.service';
+import { grossPayroll } from './gross-payroll';
 import { cycleStatus, cycleStatusLabel, dashboardCycle } from '../pay-cycle/cycle-calendar';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
 
@@ -69,8 +65,8 @@ export class HrCockpitService {
     const [
       staff, needReview, leaving,
       entries, pendingEdits, editsClarify, timeOffPending, timeOffCoverage, gpsPending, gpsExplained, newHires,
-      ptoApproved, certs, certsWithExpiry, assignmentsDue, sseOpen, sseForms, deductions, ticketAgg,
-      jobs, missingForms, crewJobs, oncall,
+      certs, certsWithExpiry, assignmentsDue, sseOpen, sseForms, deductions, ticketAgg,
+      jobs, missingForms, crewJobs, oncall, gross,
     ] = await Promise.all([
       // Current staff, as the Employees page's Active tile counts them.
       currentStaffWhere(this.prisma).then((where) => this.prisma.employee.count({ where })),
@@ -89,10 +85,6 @@ export class HrCockpitService {
       this.prisma.hrGpsFlag.count({ where: { decision: { in: [HrGpsFlagDecision.PENDING, HrGpsFlagDecision.MORE_INFO] } } }),
       this.prisma.hrGpsFlag.count({ where: { explanation: { not: null }, decision: HrGpsFlagDecision.PENDING } }),
       this.prisma.employee.count({ where: { hireDate: { gte: monthAgo }, NOT: NOT_STAFF } }),
-      this.prisma.timeOffRequest.findMany({
-        where: { status: TimeOffStatus.APPROVED, startDate: { lt: endEx }, endDate: { gte: start } },
-        select: { hoursRequested: true, employee: { select: { code: true, payRate: true } } },
-      }),
       this.prisma.trainingCertificate.findMany({
         where: { expiryAt: { gte: today, lte: in60 } },
         orderBy: { expiryAt: 'asc' },
@@ -122,6 +114,7 @@ export class HrCockpitService {
         take: 40,
         select: { date: true, employee: { select: { firstName: true, lastName: true } } },
       }),
+      admin && cycle ? grossPayroll(this.prisma, cycle) : null,
     ]);
 
     const entryGroups = entries;
@@ -131,48 +124,9 @@ export class HrCockpitService {
     const people = employeeIds.length
       ? await this.prisma.employee.findMany({
           where: { id: { in: employeeIds } },
-          select: { id: true, code: true, payRate: true, firstName: true, lastName: true },
+          select: { id: true, firstName: true, lastName: true },
         })
       : [];
-    // Pay maths is for admins only; rates live encrypted (plain column only until the v8 step moves it).
-    const codes = [...people.map((p) => p.code), ...ptoApproved.map((r) => r.employee.code)];
-    const { rates: sealed, unreadable } = admin ? await payRates(this.prisma, codes) : { rates: new Map<string, number>(), unreadable: 0 };
-    const rateFor = (e: { code: string; payRate: unknown }) => (admin ? (sealed.get(e.code) ?? num(e.payRate)) : 0);
-    const rateOf = new Map(people.map((row) => [row.id, rateFor(row)]));
-    // ---- gross payroll
-    let regH = 0, otH = 0, regV = 0, otV = 0;
-    // The same hours Payroll Review works pay out from, so both give the same gross.
-    for (const e of entryGroups.filter(inPayBasis)) {
-      const h = num(e._sum.hours);
-      const rate = rateOf.get(e.employeeId) ?? 0;
-      if (e.category === TimeEntryCategory.OVERTIME) { otH += h; otV += h * rate * 1.5; }
-      else { regH += h; regV += h * rate; }
-    }
-    let ptoH = ptoApproved.reduce((a, r) => a + num(r.hoursRequested), 0);
-    let ptoV = ptoApproved.reduce((a, r) => a + num(r.hoursRequested) * rateFor(r.employee), 0);
-    let otherV = 0;
-    let otherH = 0;
-    /** False when the pay checks give hours without saying which are overtime or PTO, as the client's recent ones do. */
-    let split = true;
-    const techIds = new Set(entryGroups.map((e) => e.employeeId));
-    let techCount = techIds.size;
-    // The pay checks issued for the cycle are what was paid (Payroll Review's rule); hours × rate only without them.
-    const checks = admin && cycle ? await cycleChecks(this.prisma, cycle.code) : [];
-    if (checks.length) {
-      const sum = (f: (c: (typeof checks)[number]) => number) => checks.reduce((a, c) => a + f(c), 0);
-      regH = sum((c) => c.regularHours); regV = sum((c) => c.regularPay);
-      otH = sum((c) => c.overtimeHours); otV = sum((c) => c.overtimePay);
-      ptoH = sum((c) => c.ptoHours); ptoV = sum((c) => c.ptoPay);
-      otherV = sum((c) => c.otherPay);
-      otherH = sum((c) => c.otherHours);
-      split = !checks.some((c) => c.unclassifiedHours);
-      techCount = checks.length;
-    }
-    // Hours but no pay found (no rate on file, or no key to read it): not available, never $0. The same when only a
-    // part of the pay can be read (some of it sealed and no key on this server): a part is not the total.
-    const partial = checks.length ? checks.some((c) => !c.hasPay) : unreadable > 0;
-    const noPay = partial || (regV + otV + ptoV + otherV === 0 && regH + otH + ptoH > 0);
-    const pay = (value: number) => (noPay ? null : value);
     const countGroups = (rows: typeof entryGroups) => rows.reduce((sum, row) => sum + row._count._all, 0);
 
     // ---- time entry approval
@@ -281,16 +235,12 @@ export class HrCockpitService {
           docsPct: docsReq > 0 ? pct(docsSub, docsReq) : null, docsSubmitted: docsSub, docsRequired: docsReq,
           decisions, blocking: pending + blocked, blockingStatus,
         },
-        gross: admin
+        gross: gross && cycle
           ? {
-              total: pay(regV + otV + ptoV + otherV), split, other: pay(otherV),
-              // Every hour paid, as "Paid hours" on Payroll Review.
-              hours: regH + otH + ptoH + otherH, techs: techCount,
-              cycleCode: cycle?.code ?? null,
+              ...gross,
+              cycleCode: cycle.code,
               // The client codes a cycle by the year it ends (2027-01 runs DEC 27 - JAN 9), so screens show its dates.
-              cycleDates: cycle ? `${shortDay(cycle.startDate)} - ${shortDay(cycle.endDate)}` : null,
-              source: checks.length ? 'PAY_CHECKS' : 'TIME_ENTRIES',
-              regular: { hours: regH, value: pay(regV) }, overtime: { hours: otH, value: pay(otV) }, pto: { hours: ptoH, value: pay(ptoV) },
+              cycleDates: `${shortDay(cycle.startDate)} - ${shortDay(cycle.endDate)}`,
             }
           : null,
         timeEntry: { pct: pct(approved, total), approved, total, pending, gps, blocked },

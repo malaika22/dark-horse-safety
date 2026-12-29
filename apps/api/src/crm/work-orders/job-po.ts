@@ -1,5 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { isClientRecord } from '../../common/client-record';
+import type { PrismaService } from '../../prisma/prisma.service';
 
 /** The customer PO of a job, as its own fields keep it (they replaced the "[PO_...]" tags in Notes). */
 export type PoJob = {
@@ -33,6 +35,15 @@ export function poState(job: PoJob) {
   return { number, required, notRequired, received, missing, status };
 }
 export type PoState = ReturnType<typeof poState>;
+
+/** Ids of the jobs of `where` whose customer PO is missing, as their own page says. */
+export async function jobsMissingPo(prisma: PrismaService, where: Prisma.WorkOrderWhereInput) {
+  const jobs = await prisma.workOrder.findMany({
+    where: { AND: [where, { OR: [{ poRequired: true }, { poRequired: null, customer: { requiresPo: true } }] }] },
+    select: { id: true, recordKind: true, poRequired: true, poNumber: true, poRequestedAt: true, poReceivedAt: true, customer: { select: { requiresPo: true } }, quote: { select: { hasPo: true, poNumber: true } } },
+  });
+  return new Set(jobs.filter((job) => poState(job).missing).map((job) => job.id));
+}
 
 /** "PO: REQUIRED — MISSING", "PO: 4500012345", "PO: Not set": the line GET po-status has always answered with. */
 export function poStatusLabel(po: PoState) {

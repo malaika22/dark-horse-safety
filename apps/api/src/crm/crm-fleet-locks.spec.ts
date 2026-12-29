@@ -237,7 +237,6 @@ describe('who may use the CRM, fleet and request routes', () => {
     ['patch', '/crm/accountability/weekly/x/review'],
     ['patch', '/crm/accountability/monthly/x/review'],
     ['post', '/crm/accountability/remind'],
-    ['post', '/crm/dashboard/sync'],
     ...posts('/fleet', [
       '/assets/x/checkout',
       '/assets/x/check-in',

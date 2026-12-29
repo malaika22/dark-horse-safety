@@ -79,6 +79,36 @@ export function billedByDay(db: Db) {
     WHERE invoiced IS NOT NULL OR other <> 0 GROUP BY 1, 2`);
 }
 
+/** A sales ticket row can carry a sales ticket, another document (cash sale, field ticket, PO request), or both. */
+export type BilledKind = 'ticket' | 'other';
+const isKind = {
+  ticket: Prisma.sql`COALESCE(invoiced, 0) <> 0`,
+  other: Prisma.sql`other <> 0`,
+};
+const onDays = ({ from, to }: { from: string; to: string }) =>
+  Prisma.sql`${yardDaySql(Prisma.sql`at`)} BETWEEN ${from} AND ${to}`;
+
+export type BilledSplit = Record<BilledKind, { amount: number; rows: number }>;
+
+/** The billed total of these days of work (billedByDay) by kind of document, with how many rows make it up. */
+export async function billedByKind(db: Db, days: { from: string; to: string }): Promise<BilledSplit> {
+  const [row] = await db.$queryRaw<Array<{ ticket: number; tickets: number; other: number; others: number }>>(Prisma.sql`
+    SELECT COALESCE(sum(invoiced), 0)::float8 AS ticket, count(*) FILTER (WHERE ${isKind.ticket})::int AS tickets,
+      COALESCE(sum(other), 0)::float8 AS other, count(*) FILTER (WHERE ${isKind.other})::int AS others
+    FROM (${ticketAmounts(Prisma.sql`true`)}) a WHERE ${onDays(days)}`);
+  return {
+    ticket: { amount: row?.ticket ?? 0, rows: row?.tickets ?? 0 },
+    other: { amount: row?.other ?? 0, rows: row?.others ?? 0 },
+  };
+}
+
+/** The sales ticket rows behind a figure of billedByKind. */
+export async function billedRowIds(db: Db, days: { from: string; to: string }, kind: BilledKind) {
+  const rows = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+    SELECT id FROM (${ticketAmounts(Prisma.sql`true`)}) a WHERE ${onDays(days)} AND ${isKind[kind]}`);
+  return rows.map((row) => row.id);
+}
+
 /** The client's own invoiced total per sales ticket number (supplement R3). */
 export async function invoicedTotals(db: Db, ticketNumbers: string[]) {
   if (!ticketNumbers.length) return new Map<string, number>();

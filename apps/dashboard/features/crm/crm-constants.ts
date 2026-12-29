@@ -1,22 +1,5 @@
 import type { KpiCell, SortOption } from "./crm-types";
 
-/** Fallback until overview/sync API returns `syncedAt`. */
-export const CRM_SYNC_LABEL_FALLBACK = "Last synced —";
-
-/** Format API `syncedAt` like the main dashboard: `Last synced 2:13 PM CT`. */
-export function formatCrmSyncLabel(syncedAt?: string | null) {
-  if (!syncedAt) return CRM_SYNC_LABEL_FALLBACK;
-  const d = new Date(syncedAt);
-  if (Number.isNaN(d.getTime())) return CRM_SYNC_LABEL_FALLBACK;
-  const time = d.toLocaleTimeString("en-US", {
-    timeZone: "America/Chicago",
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  });
-  return `Last synced ${time} CT`;
-}
-
 /** KPI chrome only — values filled from API via `kpiCellsFromApi`. */
 export const CUSTOMERS_KPI_SHELL: KpiCell[] = [
   { title: "Active customers", value: "—", icon: "folder" },

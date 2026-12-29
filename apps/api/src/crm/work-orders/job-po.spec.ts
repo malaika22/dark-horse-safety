@@ -1,4 +1,4 @@
-import { formNames, poDay, poDayLabel, poState, poStatusLabel, type PoJob } from './job-po';
+import { formNames, jobsMissingPo, poDay, poDayLabel, poState, poStatusLabel, type PoJob } from './job-po';
 
 const job = (fields: Partial<PoJob> = {}): PoJob => ({
   recordKind: null,
@@ -66,4 +66,15 @@ describe('the customer PO of a job', () => {
     expect(formNames([' jsa ', 'JSA', 'Permit  to work', ''])).toEqual(['JSA', 'PERMIT TO WORK']);
     expect(formNames(undefined)).toEqual([]);
   });
+});
+
+it('lists the jobs whose PO is missing by the same rule', async () => {
+  const rows = [
+    { id: 'missing', ...job({ poRequired: true }) },
+    { id: 'numbered', ...job({ poRequired: true, poNumber: 'QA-PO-1' }) },
+    { id: 'client', ...job({ poRequired: true, recordKind: 'work_order' }) },
+    { id: 'customer', ...job({ customer: { requiresPo: true } }) },
+  ];
+  const prisma = { workOrder: { findMany: () => Promise.resolve(rows) } };
+  expect([...(await jobsMissingPo(prisma as never, {}))]).toEqual(['missing', 'customer']);
 });

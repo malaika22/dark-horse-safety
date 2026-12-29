@@ -1,12 +1,5 @@
-import {
-  Controller,
-  Get,
-  Post,
-  Query,
-  UseGuards,
-} from '@nestjs/common';
+import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { ManagerGuard } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { DashboardService } from './dashboard.service';
 
@@ -16,12 +9,6 @@ import { DashboardService } from './dashboard.service';
 @Controller('crm/dashboard')
 export class DashboardController {
   constructor(private readonly dashboard: DashboardService) {}
-
-  @Get()
-  @ApiOperation({ summary: 'CRM overview aggregates for dashboard widgets' })
-  overview() {
-    return this.dashboard.overview();
-  }
 
   @Get('summary')
   @ApiOperation({ summary: 'The CRM dashboard page for a period and, optionally, one rep' })
@@ -34,13 +21,6 @@ export class DashboardController {
     @Query('rep') rep?: string,
   ) {
     return this.dashboard.summary({ period, from, to, rep });
-  }
-
-  @Post('sync')
-  @UseGuards(ManagerGuard)
-  @ApiOperation({ summary: 'Refresh CRM dashboard sync timestamp' })
-  sync() {
-    return this.dashboard.sync();
   }
 
   @Get('notifications')

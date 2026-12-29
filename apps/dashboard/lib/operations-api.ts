@@ -227,100 +227,73 @@ export type DispatchDeliveryResult = {
   updated?: number;
 };
 
-export type OpsDashboardStat = {
-  value: number | string;
-  meta: string;
-  action: string;
-  href: string;
-  icon: string;
-};
-
-export type OpsDashboardReviewItem = {
-  id: string;
-  category: string;
-  categoryLabel: string;
-  title: string;
-  href: string;
-};
-
-export type OpsDashboardActivityItem = {
-  id: string;
-  type: string;
-  title: string;
-  subtitle: string;
-  status: string;
-  statusVariant: string;
-  href: string;
-  at: string;
-};
-
 /** The pay cycle a dashboard shows. latestId: the one it picks by itself (the current one, or the latest with data while that is empty). */
 export type DashboardPeriod = {
   id: string; startDate: string; endDate: string; state: string; isCurrent: boolean; latestId: string;
   current: { id: string; startDate: string; endDate: string };
 };
 
-export type OpsCockpit = {
-  period: DashboardPeriod | null;
-  cycle: {
-    label: string; cycleNumber: number; cycleCount: number; startDate: string; endDate: string;
-    lockAt: string | null; status: string; lockIn: string; day: number; totalDays: number;
-    approved: number; notReady: number; blocked: number; total: number;
-  };
-  unbilled: {
-    value: number; valueIsEstimate: boolean; unbilledHours: number; ticketsNeedCorrection: number;
-    workedHours: number; workedValue: number; billedHours: number; billedValue: number;
-    billedPct: number; unbilledPct: number;
-  };
-  blockers: {
-    missingSalesTicket: { count: number; workOrders: number };
-    missingRequiredDocs: { count: number };
-    poMissing: { count: number };
-    timeEditsPending: { count: number };
-  };
-  liveCrew: {
-    total: number; clockedIn: number; onCall: number; blocked: number; unsynced: number; standby: number;
-    blockedNames: string[]; unsyncedNames: string[];
-  };
-  techRequests: { additionalForms: number; formCorrections: number; gpsFlags: number };
-  ticketMatch: { matchedPct: number; matched: number; total: number; under: number; over: number; missing: number };
-  dispatch: { toDispatch: number; posted: number; declined: number; readyToStart: number };
-  netsuite: { value: number; tickets: number; approved: number; pending: number; returned: number; heldUntilCorrections: number };
-  mobileSync: { upToDate: number; failed: number; queued: number; offline: number; attentionMore: number; attention: Array<{ who: string; detail: string }> };
-};
-
 export type OpsCycleOption = { id: string; code: string; startDate: string; endDate: string; status: string };
 
-export type OpsDashboardOverview = {
-  lastSyncAt: string;
-  lastSyncLabel: string;
-  stats: {
-    openWorkOrders: OpsDashboardStat;
-    inProgress: OpsDashboardStat;
-    readyForReview: OpsDashboardStat;
-    dispatched: OpsDashboardStat;
-    awaitingAcceptance: OpsDashboardStat;
-    multiDayJobs: OpsDashboardStat;
-    missingStLink: OpsDashboardStat;
-    missingReqDocs: OpsDashboardStat;
-    payrollReadyWos: OpsDashboardStat;
+type DashboardDays = { from: string; to: string };
+/** Jobs that miss something: how many, and the first 5, newest first. */
+export type DashboardJobs = { total: number; rows: Array<{ id: string; code: string; day: string; customer: string }> };
+
+/** GET /operations/dashboard: what waits for the office, and the work of a pay cycle. Empty queues are left out. */
+export type OperationsDashboard = {
+  period: DashboardPeriod;
+  days: DashboardDays;
+  waiting: Array<{ id: "CLOSEOUTS" | "CLOSEOUTS_HELD" | "TICKETS" | "TICKETS_REVIEW" | "FORM_CORRECTIONS" | "EXTRA_FORMS" | "TIME_EDITS" | "GPS_FLAGS"; count: number }>;
+  dispatch: Array<{ id: "NEEDS_TECHNICIAN" | "DECLINED" | "NO_ANSWER" | "IN_PROGRESS" | "ON_HOLD"; count: number }>;
+  jobs: { total: number; byStatus: Array<{ id: string; n: number }> };
+  billed: Record<"ticket" | "other", { amount: number; rows: number }>;
+  hours: { total: number; people: number };
+  attention: { notBilled: DashboardJobs; noForms: DashboardJobs; noPo: DashboardJobs };
+  perDay: Array<{ id: string; n: number }>;
+  people: Array<{ id: string; name: string; hours: number; jobs: number }>;
+  types: Array<{ id: string; n: number }>;
+};
+
+/** GET /operations/dashboard/main: the business in a pay cycle. Null money is "not known", never $0. */
+export type MainDashboard = {
+  period: DashboardPeriod;
+  days: DashboardDays;
+  previous: DashboardDays | null;
+  tiles: {
+    billed: { value: number | null; before: number | null };
+    jobs: { value: number; before: number | null };
+    hours: { value: number; people: number; before: number | null };
+    owed: { amount: number; customers: number };
+    overdue: { amount: number; customers: number; oldestDays: number | null };
   };
-  needingReview: OpsDashboardReviewItem[];
-  activity: OpsDashboardActivityItem[];
-  reviewCategories: Array<{ id: string; label: string }>;
-  activityTypes: Array<{ id: string; label: string }>;
+  /** Only in the answer for admins. */
+  gross?: { value: number | null; before: number | null; source: "PAY_CHECKS" | "TIME_ENTRIES"; people: number };
+  /** Pay cycles up to the one shown, oldest first. */
+  chart: Array<{ id: string; from: string; to: string; jobs: number; billed: number | null }>;
+  attention: {
+    notBilled: DashboardJobs;
+    noForms: DashboardJobs;
+    overdue: { total: number; amount: number; rows: Array<{ id: string; name: string; overdue: number; days: number | null }> };
+    quotes: { total: number; amount: number; rows: Array<{ id: string; number: string; amount: number; day: string; customer: string }> };
+  };
+  customers: { total: number; rows: Array<{ id: string; name: string; jobs: number; billed: number | null; hours: number | null }> };
+};
+
+/** GET /operations/dashboard/now: equipment that cannot go out, and safety, whatever the cycle. */
+export type DashboardNow = {
+  fleet: { assets: number; issues: Array<{ id: string; words: string; assets: number; names: Array<{ code: string; name: string }> }> };
+  safety: {
+    recordable: { id: string; day: string; days: number } | null;
+    /** `text` is null when it is for admins only. */
+    actions: { total: number; overdue: number; rows: Array<{ id: string; text: string | null; from: string; day: string | null; overdueDays: number }> };
+  };
 };
 
 export const operationsApi = {
-  dashboardOverview: () =>
-    api.get<ApiData<OpsDashboardOverview>>(`/operations/dashboard`),
-  dashboardCockpit: (cycleId?: string) =>
-    api.get<ApiData<OpsCockpit>>(`/operations/dashboard/cockpit${q({ cycleId })}`),
+  dashboardOperations: (cycleId?: string) => api.get<ApiData<OperationsDashboard>>(`/operations/dashboard${q({ cycleId })}`),
+  dashboardMain: (cycleId?: string) => api.get<ApiData<MainDashboard>>(`/operations/dashboard/main${q({ cycleId })}`),
+  dashboardNow: () => api.get<ApiData<DashboardNow>>(`/operations/dashboard/now`),
   dashboardCycles: () => api.get<ApiData<OpsCycleOption[]>>(`/operations/dashboard/cycles`),
-  dashboardSync: () =>
-    api.post<ApiData<{ syncedAt: string; lastSyncLabel: string }>>(
-      `/operations/dashboard/sync`,
-    ),
 
   dispatchKpi: (params?: { from?: string; to?: string; crew?: string; customerId?: string; q?: string }) =>
     api.get<ApiData<DispatchKpi>>(`/operations/dispatch/kpi${q(params)}`),
@@ -715,6 +688,10 @@ export const operationsApi = {
     status?: string;
     customerId?: string;
     sort?: string;
+    /** Days of the job; with `billed`, the days the money counts in. */
+    from?: string;
+    to?: string;
+    billed?: string;
     /** "0" skips the queue KPIs (they don't change with the filters). */
     kpi?: string;
   }) =>

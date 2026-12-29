@@ -1,11 +1,13 @@
 import { Module } from '@nestjs/common';
+import { WorkOrdersModule } from '../../crm/work-orders/work-orders.module';
+import { AssetsModule } from '../../fleet/assets/assets.module';
+import { SafetyRecordsModule } from '../../safety/records/safety-records.module';
 import { OpsDashboardController } from './ops-dashboard.controller';
-import { OpsCockpitService } from './ops-cockpit.service';
 import { OpsDashboardService } from './ops-dashboard.service';
 
 @Module({
+  imports: [WorkOrdersModule, AssetsModule, SafetyRecordsModule],
   controllers: [OpsDashboardController],
-  providers: [OpsDashboardService, OpsCockpitService],
-  exports: [OpsDashboardService],
+  providers: [OpsDashboardService],
 })
 export class OpsDashboardModule {}

@@ -78,31 +78,6 @@ export function SegBar({ parts, height = 6 }: { parts: Array<{ value: number; co
   );
 }
 
-/** Figma payroll "Graph": a row of 4×16px ticks, one per work order, coloured by status. */
-export function TickBar({ parts, maxTicks = 99 }: { parts: Array<{ value: number; color: string }>; maxTicks?: number }) {
-  const total = parts.reduce((a, p) => a + p.value, 0);
-  const ticks: string[] = [];
-  if (total === 0) {
-    for (let i = 0; i < maxTicks; i++) ticks.push(GREY);
-  } else {
-    // Always fill the bar (Figma shows ~99 ticks); each status gets its share, at least one tick.
-    const live = parts.filter((p) => p.value > 0);
-    const counts = live.map((p) => Math.max(1, Math.round((p.value / total) * maxTicks)));
-    const largest = counts.indexOf(Math.max(...counts));
-    counts[largest]! += maxTicks - counts.reduce((a, n) => a + n, 0);
-    live.forEach((p, idx) => {
-      for (let i = 0; i < counts[idx]!; i++) ticks.push(p.color);
-    });
-  }
-  return (
-    <div className="flex h-4 w-full items-center justify-between gap-px overflow-hidden" aria-hidden>
-      {ticks.map((c, i) => (
-        <span key={i} className="h-full w-1 shrink-0 rounded-[1px]" style={{ background: c }} />
-      ))}
-    </div>
-  );
-}
-
 export function Row({
   label,
   value,
@@ -123,44 +98,6 @@ export function Row({
       <span className="shrink-0 font-sans text-[13px] uppercase leading-5" style={{ color: tone ?? "#E4E4E7" }}>
         {value}
       </span>
-    </div>
-  );
-}
-
-/** Figma bar row: 126px label column, solid 8px bar sized to the value, count on the right. */
-export function BarRow({
-  label,
-  value,
-  max,
-  icon,
-  danger,
-}: {
-  label: string;
-  value: number | string;
-  max: number;
-  icon?: IconSvgElement;
-  danger?: boolean;
-}) {
-  const color = danger ? RED : "#71717B";
-  // Capped at the track: billed can exceed worked, and a string value ("—") draws no bar.
-  const pct = typeof value === "number" && max ? Math.min(100, Math.max(value ? 3 : 0, (value / max) * 100)) : 0;
-  return (
-    <div className="flex items-center gap-6" style={{ color: danger ? RED : undefined }}>
-      <span
-        className="flex w-[126px] shrink-0 items-center gap-2 font-sans text-[13px] uppercase leading-5"
-        style={{ color: danger ? RED : "#71717B" }}
-      >
-        {icon ? <Icon icon={icon} /> : null}
-        <span className="truncate">{label}</span>
-      </span>
-      <div className="flex min-w-0 flex-1 items-center gap-6">
-        <div className="h-2 min-w-0 flex-1 overflow-hidden">
-          <div className="h-full rounded-[2px]" style={{ width: `${pct}%`, background: color }} />
-        </div>
-        <span className="w-14 shrink-0 text-right font-sans text-[13px] leading-5" style={{ color: danger ? RED : "#E4E4E7" }}>
-          {value}
-        </span>
-      </div>
     </div>
   );
 }
@@ -216,33 +153,5 @@ export function Pill({ children, tone }: { children: React.ReactNode; tone: "gre
     <span className={`inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 font-sans text-[12px] uppercase leading-4 ${map[tone]}`}>
       {children}
     </span>
-  );
-}
-
-/** Figma status badge: 40px zinc-950 circle, 0.5px coloured ring, 14px icon. */
-export function RingBadge({
-  icon,
-  color,
-  title,
-  caption,
-}: {
-  icon: IconSvgElement;
-  color: string;
-  title: React.ReactNode;
-  caption: string;
-}) {
-  return (
-    <div className="flex w-[73px] shrink-0 flex-col items-center gap-2">
-      <span
-        className="flex size-10 items-center justify-center rounded-full bg-[#09090B]"
-        style={{ boxShadow: `inset 0 0 0 0.5px ${color}` }}
-      >
-        <Icon icon={icon} color={color} />
-      </span>
-      <span className="flex flex-col items-center gap-1 text-center font-sans uppercase">
-        <span className="text-[13px] leading-5 text-[#E4E4E7]">{title}</span>
-        <span className="text-[12px] leading-4 text-[#71717B]">{caption}</span>
-      </span>
-    </div>
   );
 }

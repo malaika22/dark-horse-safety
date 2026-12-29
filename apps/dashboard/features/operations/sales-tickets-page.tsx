@@ -28,6 +28,8 @@ import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlSearch } fro
 import { fetchAllPages } from "@/lib/crm-api";
 import { downloadCsv } from "@/features/fleet/fleet-ui";
 import { formatYardDate } from "@/lib/yard-time";
+import { dayText, rangeText } from "@/features/dashboard/period-picker";
+import { FilterChip } from "@/features/records/record-list";
 import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
 
 const EMPTY_KPI: SalesTicketQueueKpi = {
@@ -89,7 +91,9 @@ const STATUS_LABELS: Record<string, string> = {
 
 const SORT_LABELS: Record<string, string> = { date: "Date", amount: "Amount", code: "Code" };
 
-const LIST_DEFAULTS = { status: "", sort: "date", page: "1", pageSize: "25" };
+const LIST_DEFAULTS = { status: "", from: "", to: "", billed: "", sort: "date", page: "1", pageSize: "25" };
+
+const BILLED_LABELS: Record<string, string> = { ticket: "billed on a sales ticket", other: "billed on another document" };
 
 /** "2026-09-19" → "Sep 19, 2026"; other stored labels as they are. */
 const jobDate = (v?: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? formatYardDate(v) : v || "—");
@@ -107,6 +111,11 @@ export function SalesTicketsPage() {
   const sort = SORT_LABELS[params.sort] ? params.sort : "date";
   const page = Math.max(1, Number(params.page) || 1);
   const pageSize = Number(params.pageSize) || 25;
+  const { from, to } = params;
+  const billed = BILLED_LABELS[params.billed] ? params.billed : "";
+  // From a dashboard link: the days, and which documents.
+  const linked = [billed ? BILLED_LABELS[billed] : "", from && to ? rangeText({ from, to }) : from ? `from ${dayText(from)}` : to ? `until ${dayText(to)}` : ""].filter(Boolean).join(", ");
+  const filters = { q: search || undefined, status: status || undefined, from: from || undefined, to: to || undefined, billed: billed || undefined };
   const [filterOpen, setFilterOpen] = React.useState(false);
   const filterRef = React.useRef<HTMLButtonElement>(null);
   const [rows, setRows] = React.useState<SalesTicket[]>([]);
@@ -128,11 +137,10 @@ export function SalesTicketsPage() {
     void (async () => {
       try {
         const listRes = await operationsApi.listSalesTickets({
-          q: search || undefined,
+          ...filters,
           page,
           pageSize,
           sort,
-          status: status || undefined,
           // The KPIs cover every ticket whatever the filters: ask for them once.
           kpi: hasKpi ? "0" : undefined,
         });
@@ -153,15 +161,15 @@ export function SalesTicketsPage() {
     return () => {
       cancelled = true;
     };
-    // hasKpi only decides whether to ask for the KPIs; it must not refetch by itself
+    // hasKpi only decides whether to ask for the KPIs; it must not refetch by itself. filters: its values are listed
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, page, pageSize, sort, status, reloadKey]);
+  }, [search, page, pageSize, sort, status, from, to, billed, reloadKey]);
 
   async function exportCsv() {
     setExporting(true);
     try {
       const all = await fetchAllPages((p, size) =>
-        operationsApi.listSalesTickets({ q: search || undefined, status: status || undefined, sort, page: p, pageSize: size, kpi: "0" }),
+        operationsApi.listSalesTickets({ ...filters, sort, page: p, pageSize: size, kpi: "0" }),
       );
       downloadCsv(
         "sales-tickets.csv",
@@ -366,9 +374,9 @@ export function SalesTicketsPage() {
     );
   }
   const k = kpi ?? EMPTY_KPI;
-  const filtered = Boolean(search || status);
+  const filtered = Boolean(search || status || linked);
   const emptyMessage = filtered
-    ? `No sales tickets match ${search ? `“${search}”` : ""}${search && status ? " with " : ""}${status ? `status ${STATUS_LABELS[status]}` : ""}.`
+    ? `No sales tickets match ${search ? `“${search}”` : ""}${search && status ? " with " : ""}${status ? `status ${STATUS_LABELS[status]}` : ""}${linked ? `${search || status ? ", " : ""}${linked}` : ""}.`
     : "No sales tickets yet.";
 
   return (
@@ -449,6 +457,14 @@ export function SalesTicketsPage() {
           {exporting ? "Exporting…" : "Export CSV"}
         </DashboardToolbarButton>
       </div>
+
+      {linked ? (
+        <div>
+          <FilterChip on onClick={() => setParams({ from: "", to: "", billed: "", page: "1" })}>
+            Only: {linked} ×
+          </FilterChip>
+        </div>
+      ) : null}
 
       {loadError ? (
         <OpsLoadFailedState description={loadError} onRetry={refresh} />

@@ -10,5 +10,6 @@ import { BbsDetailsService } from './bbs-details';
 @Module({
   controllers: [SafetyRecordsController],
   providers: [SafetyRecordsService, SafetyOpsService, ReportsHubService, SafetyLiveSync, JsaDetailsService, BbsDetailsService],
+  exports: [SafetyOpsService],
 })
 export class SafetyRecordsModule {}

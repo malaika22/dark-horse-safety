@@ -33,7 +33,7 @@ import { accountOwnerWhere } from '../common/rep.util';
 import { countJobs, formsOf, jobFacts, jobTypeWhere, NOBODY, paperwork } from './job-list';
 import { MOVE_TO, SHOWN_ONLY, judgeMove, nextStep, shownStatus, shownStatusWhere } from './job-flow';
 import { JobFlowService } from './job-flow.service';
-import { formNames, poDay, poDayLabel, poState, poStatusLabel } from './job-po';
+import { formNames, jobsMissingPo, poDay, poDayLabel, poState, poStatusLabel } from './job-po';
 import { MobileSettingsLink } from '../../mobile/mobile-settings-link.service';
 import { filedFormCounts, recordFormCounts, returnedForm } from '../../operations/common/filed-forms';
 import { poTotal } from '../../operations/common/po-total';
@@ -357,6 +357,12 @@ export class WorkOrdersService {
       if (exceptions.includes('UNDERBILLED')) exceptionOr.push({ salesTickets: { some: { archivedAt: null, status: SalesTicketStatus.UNDER_REVIEW } } });
       // Same source as the Assigned Tech column: no live dispatch.
       if (exceptions.includes('UNASSIGNED')) exceptionOr.push({ dispatchAssignments: { none: { status: { not: DispatchAssignmentStatus.CANCELLED } } } });
+      const askedOrOn = [DispatchAssignmentStatus.POSTED, DispatchAssignmentStatus.ACCEPTED];
+      if (exceptions.includes('DECLINED'))
+        exceptionOr.push({ dispatchAssignments: { some: { status: DispatchAssignmentStatus.DECLINED }, none: { status: { in: askedOrOn } } } });
+      if (exceptions.includes('NO ANSWER'))
+        exceptionOr.push({ dispatchAssignments: { some: { status: { in: [DispatchAssignmentStatus.POSTED, DispatchAssignmentStatus.NO_RESPONSE] } } } });
+      if (exceptions.includes('MISSING PO')) exceptionOr.push({ id: { in: [...(await jobsMissingPo(this.prisma, REAL_WORK_ORDER))] } });
       if (exceptions.includes('TIME PENDING')) exceptionOr.push({ closeoutReviews: { some: { status: CloseoutStatus.PENDING } } });
       if (exceptions.includes('WO MISMATCH')) exceptionOr.push({ formCorrectionRequests: { some: {} } });
       if (exceptionOr.length) and.push({ OR: exceptionOr });
@@ -388,6 +394,11 @@ export class WorkOrdersService {
       });
     }
     return { AND: and };
+  }
+
+  /** How many rows the list shows with these filters: for numbers elsewhere that open it. */
+  async count(query: WorkOrderListQueryDto) {
+    return this.prisma.workOrder.count({ where: await this.where(query) });
   }
 
   async kpi() {
