@@ -2043,6 +2043,8 @@ model DispatchAssignment {
   overrideByName   String?
   overriddenAt     DateTime?
   notifyTechnician Boolean                  @default(true)
+  /// The truck this technician takes: its fleet name ("DHS-1025"), as Employee.assignedTruck. No table of trucks exists yet.
+  truckName        String?
   onCallShifts     OnCallAssignment[]
   createdAt        DateTime                 @default(now())
   updatedAt        DateTime                 @updatedAt
@@ -2050,6 +2052,7 @@ model DispatchAssignment {
   @@index([scheduledDate])
   @@index([employeeId])
   @@index([workOrderId])
+  @@index([truckName])
   @@index([status])
 }
 

@@ -15,6 +15,7 @@ import { ensureUnaccountedTable } from '../unaccounted/ensure-unaccounted-table'
 import { isUnconfirmed } from '../unaccounted/unaccounted.service';
 import { yardYmd } from '../../common/utils/yard-time.util';
 import { nextCode } from '../../common/services/next-code';
+import { truckJobs } from '../../crm/work-orders/job-trucks';
 
 export { assetKey };
 
@@ -579,9 +580,9 @@ export class AssetsService {
         submission: typeof entry.submission_number === 'string' ? entry.submission_number : '',
       }))
       .sort((a, b) => b.date.localeCompare(a.date) || b.submission.localeCompare(a.submission));
-    // The work-order link table, not the profile's copied list: jobs linked in the app count too.
+    // The jobs' own links, not the profile's copied list: jobs made in the app count too.
     const linkedRows = await this.prisma.workOrder.findMany({
-      where: { archivedAt: null, assets: { some: { assetCode: key } } },
+      where: VEHICLE_TYPES.has(row?.equipmentType ?? '') ? truckJobs(key) : { archivedAt: null, assets: { some: { assetCode: key } } },
       select: { id: true, code: true, serviceDate: true, customer: { select: { name: true } } },
       orderBy: [{ serviceDate: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }],
     });

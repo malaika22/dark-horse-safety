@@ -23,6 +23,7 @@ import {
   type DispatchKpi,
   type DispatchOptions,
 } from "@/lib/operations-api";
+import { trucksText } from "@/lib/job-trucks";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
@@ -281,6 +282,15 @@ export function DispatchCalendarPage() {
         ),
       },
       {
+        id: "truck",
+        header: "Truck",
+        cell: (row) => (
+          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+            {trucksText(row.trucks) || "—"}
+          </span>
+        ),
+      },
+      {
         id: "posted",
         header: "Posted",
         cell: (row) => (
@@ -398,6 +408,11 @@ export function DispatchCalendarPage() {
         <p className="mt-0.5 truncate font-sans text-[12px] uppercase opacity-80">
           {card.conflictLabel || card.status.replace(/_/g, " ")}
         </p>
+        {card.trucks?.length ? (
+          <p className="mt-0.5 truncate font-sans text-[12px] uppercase opacity-80">
+            Truck {trucksText(card.trucks)}
+          </p>
+        ) : null}
       </button>
     ));
 
@@ -722,6 +737,12 @@ export function DispatchCalendarPage() {
         onReschedule={(card) => {
           setCardOpen(false);
           setRescheduleCard(card);
+        }}
+        onTruck={async (card, truck) => {
+          const { data } = await operationsApi.setDispatchTruck(card.id, truck);
+          toastSuccess(truck ? "Truck saved" : "Truck taken off");
+          setSelectedCard((shown) => (shown?.id === card.id ? { ...shown, truck: data.truck, trucks: data.trucks } : shown));
+          refresh();
         }}
         onCancel={async (card, reason) => {
           await operationsApi.cancelDispatch(card.id, { reason });

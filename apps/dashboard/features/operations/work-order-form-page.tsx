@@ -4,12 +4,10 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  DashboardBadge,
   DashboardFormGrid,
   DashboardSelectField,
   DashboardTextField,
   cn,
-  type DashboardBadgeVariant,
 } from "@dark-horse-safety/ui";
 import { CrmFormPageShell } from "@/features/crm/crm-form-page-shell";
 import { ApiError } from "@dark-horse-safety/api-client";
@@ -23,6 +21,7 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { useDebouncedValue } from "@/lib/use-url-search";
 import { addDaysYmd, formatYardDate } from "@/lib/yard-time";
 import { useSession } from "@/features/app-shell/session-context";
+import { TruckSelect, useTruckChoices } from "./truck-select";
 
 type PickerKind = "customer" | "location" | "contact" | "quote" | "technician";
 
@@ -55,13 +54,6 @@ function nextRunDays(startYmd: string, frequency: Frequency, count: number) {
     }
   }
   return out;
-}
-
-function assetTone(tone?: string): DashboardBadgeVariant {
-  if (tone === "success") return "success";
-  if (tone === "warning") return "warning";
-  if (tone === "review") return "review";
-  return "operations";
 }
 
 /** Server-searched options for one picker (no capped first page); the chosen value stays listed. */
@@ -120,8 +112,9 @@ export function WorkOrderFormPage() {
   const [subcategory, setSubcategory] = React.useState("");
   const [jobStart, setJobStart] = React.useState("");
   const [estimatedEnd, setEstimatedEnd] = React.useState("");
-  const [truck, setTruck] = React.useState("");
-  const [assetPackage, setAssetPackage] = React.useState("");
+  /** The truck of each chosen technician, by technician. */
+  const [truckOf, setTruckOf] = React.useState<Record<string, string>>({});
+  const truckChoices = useTruckChoices();
   const [forms, setForms] = React.useState<Record<string, boolean>>({});
   const [scope, setScope] = React.useState("");
   const [recurring, setRecurring] = React.useState(false);
@@ -186,11 +179,6 @@ export function WorkOrderFormPage() {
     };
   }, [customerIdParam, locationIdParam, quoteIdParam]);
 
-  const assetRows = React.useMemo(
-    () => (options?.assetItems ?? []).filter((a) => a.packageId === assetPackage),
-    [options, assetPackage],
-  );
-
   const startDay = jobStart.slice(0, 10);
   const nextRuns = React.useMemo(() => nextRunDays(startDay, frequency, Math.max(0, Number(endsAfter) - 1)), [startDay, frequency, endsAfter]);
 
@@ -229,12 +217,12 @@ export function WorkOrderFormPage() {
       const notesParts = [
         countyState ? `County/State: ${countyState}` : null,
         pricingRule ? `Pricing: ${pricingRule}` : null,
-        assetPackage ? `Asset package: ${assetPackage}` : null,
       ].filter(Boolean);
+      const trucks = techs.flatMap(({ value: technicianId }) => (truckOf[technicianId] ? [{ technicianId, truck: truckOf[technicianId] }] : []));
       const crew = {
         poNumber: poAfe.trim() || undefined,
         technicianIds: techs.length ? techs.map((t) => t.value) : undefined,
-        truck: truck || undefined,
+        trucks: trucks.length ? trucks : undefined,
       };
       // Contact, scope, extra forms and the PO answer are the job's own fields.
       const details = {
@@ -255,7 +243,7 @@ export function WorkOrderFormPage() {
           });
           woId = converted.data?.id;
           // The convert call takes only the job basics; the rest goes on right after.
-          if (woId && (crew.poNumber || crew.technicianIds || crew.truck || notesParts.length || hasDetails)) {
+          if (woId && (crew.poNumber || crew.technicianIds || notesParts.length || hasDetails)) {
             await crmApi.updateWorkOrder(woId, { ...crew, ...details, ...(notesParts.length ? { notes: notesParts.join("\n") } : {}) });
           }
         } catch (err) {
@@ -557,47 +545,6 @@ export function WorkOrderFormPage() {
           ),
         },
         {
-          title: "Fleet & Assets",
-          content: (
-            <div className="space-y-4">
-              <DashboardFormGrid className="gap-x-4 gap-y-5">
-                <DashboardSelectField
-                  label="Truck"
-                  value={truck}
-                  onChange={(e) => setTruck(e.target.value)}
-                  options={options?.trucks ?? []}
-                  placeholder="Select truck…"
-                  loading={!options}
-                  emptyMessage="No trucks on record"
-                  containerClassName="md:col-span-2"
-                />
-                {options?.assetPackages?.length ? (
-                  <DashboardSelectField
-                    label="Asset Package"
-                    value={assetPackage}
-                    onChange={(e) => setAssetPackage(e.target.value)}
-                    options={[{ value: "", label: "—" }, ...options.assetPackages]}
-                    containerClassName="md:col-span-2"
-                  />
-                ) : null}
-              </DashboardFormGrid>
-              <div hidden={!assetRows.length} className="space-y-2 rounded-lg border-[0.5px] border-[#18181B] bg-[#161616] p-3">
-                {assetRows.map((a) => (
-                  <div
-                    key={a.name}
-                    className="flex items-center justify-between gap-2 border-b-[0.5px] border-[#27272A] py-2 last:border-0"
-                  >
-                    <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{a.name}</span>
-                    <DashboardBadge variant={assetTone(a.tone)} pill>
-                      {a.status}
-                    </DashboardBadge>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ),
-        },
-        {
           title: "Crew & Required Documents",
           content: (
             <div className="space-y-5">
@@ -610,20 +557,28 @@ export function WorkOrderFormPage() {
                     <span className="font-sans text-[12px] uppercase text-[#71717B]">None chosen</span>
                   ) : null}
                   {techs.map((t) => (
-                    <span
-                      key={t.value}
-                      className="inline-flex items-center gap-1.5 rounded-full border-[0.5px] border-[#27272A] bg-[#18181B] px-2.5 py-1 font-sans text-[12px] uppercase text-[#E4E4E7]"
-                    >
-                      {t.label}
-                      <button
-                        type="button"
-                        aria-label={`Remove ${t.label}`}
-                        className="text-[#71717B] hover:text-[#E4E4E7]"
-                        onClick={() => toggleTech(t)}
-                      >
-                        ×
-                      </button>
-                    </span>
+                    <div key={t.value} className="grid w-full items-start gap-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-3 md:grid-cols-2">
+                      <span className="inline-flex items-center gap-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
+                        {t.label}
+                        <button
+                          type="button"
+                          aria-label={`Remove ${t.label}`}
+                          className="text-[#71717B] hover:text-[#E4E4E7]"
+                          onClick={() => {
+                            toggleTech(t);
+                            setTruckOf((prev) => ({ ...prev, [t.value]: "" }));
+                          }}
+                        >
+                          ×
+                        </button>
+                      </span>
+                      <TruckSelect
+                        label={`Truck for ${t.label}`}
+                        value={truckOf[t.value] ?? ""}
+                        onChange={(truck) => setTruckOf((prev) => ({ ...prev, [t.value]: truck }))}
+                        trucks={truckChoices}
+                      />
+                    </div>
                   ))}
                 </div>
                 <div className="mt-3 grid gap-3 md:grid-cols-2">

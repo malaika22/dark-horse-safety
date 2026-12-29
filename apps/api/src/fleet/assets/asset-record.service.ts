@@ -40,6 +40,7 @@ import {
   type AssetFacts,
 } from './asset-record';
 import { shownStatuses } from '../../crm/work-orders/job-shown';
+import { truckJobs, truckNames } from '../../crm/work-orders/job-trucks';
 import { AssetsService, assetKey, clientRecord, equipmentType, newestPhotos, openRentalCheckouts, VEHICLE_TYPES } from './assets.service';
 
 type PageQuery = { page?: number; pageSize?: number; q?: string };
@@ -241,8 +242,8 @@ export class AssetRecordService {
       this.assets.reportedHydro(key),
     ]);
     const lastInventory = missing?.lastTruck ? await this.lastInventory(missing.lastTruck) : null;
-    const jobWhere = this.jobWhere(key);
     const vehicle = VEHICLE_TYPES.has(row.equipmentType);
+    const jobWhere = this.jobWhere(key, vehicle);
     const calibrates = Boolean(calibration) || /DETECT|MONITOR/.test(`${row.equipmentType} ${row.assetLabel} ${stored.model.toUpperCase()}`);
     const [allInspections, latestInspections, jobDates, latestJobs, repairs, moves, photos, calibrations, purchases, permit] = await Promise.all([
       this.prisma.fleetInspection.findMany({ where: { assetCode: key, archivedAt: null }, orderBy: NEWEST_INSPECTION, select: { inspectedAt: true, result: true, inspectorName: true } }),
@@ -252,7 +253,7 @@ export class AssetRecordService {
         take: 5,
         select: { id: true, inspectedAt: true, formName: true, type: true, result: true, inspectorName: true, submissionNumber: true },
       }),
-      this.prisma.workOrderAsset.findMany({ where: jobWhere, select: { workOrder: { select: { serviceDate: true } } } }),
+      this.prisma.workOrder.findMany({ where: jobWhere, select: { serviceDate: true } }),
       this.latestJobs(jobWhere, 0, 5),
       this.prisma.fleetRepairRequest.findMany({
         where: { assetCode: key, archivedAt: null },
@@ -443,7 +444,7 @@ export class AssetRecordService {
           last: where.last && { date: where.last.date, form: where.last.form, href: seenOn.has(where.last.number) ? `/fleet/inspections/${seenOn.get(where.last.number)}` : null },
         },
         use: {
-          lastYear: jobDates.filter(({ workOrder }) => (iso(workOrder.serviceDate) ?? '').slice(0, 10) > yearAgo).length,
+          lastYear: jobDates.filter((job) => (iso(job.serviceDate) ?? '').slice(0, 10) > yearAgo).length,
           lastJob: latestJobs[0] ? { code: latestJobs[0].code, href: jobHref(latestJobs[0].id), date: latestJobs[0].date, customer: latestJobs[0].customer?.name ?? null } : null,
           people: inspected.people.map(named),
         },
@@ -722,37 +723,41 @@ export class AssetRecordService {
     };
   }
 
-  private jobWhere(code: string, q?: string): Prisma.WorkOrderAssetWhereInput {
+  /** A truck's jobs by the rule of the work order list and the truck page; other equipment's from the job's assets. */
+  private jobWhere(code: string, vehicle: boolean, q?: string): Prisma.WorkOrderWhereInput {
     const contains = containsCi(q);
     return {
-      assetCode: code,
-      workOrder: {
-        archivedAt: null,
-        ...(contains ? { OR: [{ code: contains }, { customer: { name: contains } }, { location: { name: contains } }] } : {}),
-      },
+      AND: [
+        vehicle ? truckJobs(code) : { archivedAt: null, assets: { some: { assetCode: code } } },
+        ...(contains ? [{ OR: [{ code: contains }, { customer: { name: contains } }, { location: { name: contains } }] }] : []),
+      ],
     };
   }
 
-  private async latestJobs(where: Prisma.WorkOrderAssetWhereInput, skip: number, take: number) {
-    const links = await this.prisma.workOrderAsset.findMany({
+  private async latestJobs(where: Prisma.WorkOrderWhereInput, skip: number, take: number) {
+    const jobs = await this.prisma.workOrder.findMany({
       where,
-      orderBy: [{ workOrder: { serviceDate: { sort: 'desc', nulls: 'last' } } }, { id: 'asc' }],
+      orderBy: [{ serviceDate: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }],
       skip,
       take,
-      select: {
-        workOrder: { select: { id: true, code: true, status: true, serviceDate: true, customer: { select: { id: true, name: true } }, location: { select: { id: true, name: true } } } },
-      },
+      select: { id: true, code: true, status: true, serviceDate: true, customer: { select: { id: true, name: true } }, location: { select: { id: true, name: true } } },
     });
-    const shown = await shownStatuses(this.prisma, links.map((link) => link.workOrder));
-    return links.map(({ workOrder }) => ({ id: workOrder.id, code: workOrder.code, status: workOrder.status, ...shown.get(workOrder.id), date: iso(workOrder.serviceDate), customer: workOrder.customer, location: workOrder.location }));
+    const shown = await shownStatuses(this.prisma, jobs);
+    return jobs.map((workOrder) => ({ id: workOrder.id, code: workOrder.code, status: workOrder.status, ...shown.get(workOrder.id), date: iso(workOrder.serviceDate), customer: workOrder.customer, location: workOrder.location }));
   }
 
-  /** The jobs that used the asset, from the work-order link table, newest first. */
+  /** The jobs that used the asset, newest first. `code` may be a truck that has no asset record of its own. */
   async jobs(code: string, query: PageQuery) {
     const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize);
-    const where = this.jobWhere(assetKey(code), query.q);
-    const [total, items] = await Promise.all([this.prisma.workOrderAsset.count({ where }), this.latestJobs(where, skip, take)]);
+    const key = assetKey(code);
+    const where = this.jobWhere(key, await this.isTruck(key), query.q);
+    const [total, items] = await Promise.all([this.prisma.workOrder.count({ where }), this.latestJobs(where, skip, take)]);
     return { data: paginate(items, total, page, pageSize) };
+  }
+
+  private async isTruck(code: string) {
+    if (await this.prisma.dispatchAssignment.count({ where: { truckName: code } })) return true;
+    return (await truckNames(this.prisma)).names.has(code);
   }
 
   private async photosOf(code: string) {

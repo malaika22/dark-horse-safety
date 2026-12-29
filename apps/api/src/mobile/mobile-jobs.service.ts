@@ -72,6 +72,8 @@ export class MobileJobsService {
       endTime: a.endTime,
       status: a.status,
       jobType: a.jobType,
+      // The truck the office gave this technician for this job; null when none was picked.
+      jobTruck: a.truckName,
       // The kind of work (jobType is the visit type: VISIT, CALL or TASK).
       serviceType: a.workOrder.jobType?.trim() || a.workOrder.category?.trim() || null,
       timeZone: YARD_TZ,
@@ -307,6 +309,8 @@ export class MobileJobsService {
         assignedTech: employeeName(employee),
         ...labor,
         truck: employee.assignedTruck,
+        // `truck` is the technician's usual one; this is the one of this job.
+        jobTruck: a.truckName,
         // Nothing records the miles driven or extra charges for a job yet, so these stay null rather than guessed.
         mileage: null,
         mileageUnit: 'MI',

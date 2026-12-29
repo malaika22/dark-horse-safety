@@ -615,7 +615,7 @@ export function MovementTab({ asset, version }: TabProps) {
 const JOB_URL = { jobSearch: "", jobPage: "1" };
 
 /** `title` where another list of jobs stands next to it. */
-export function JobsTab({ asset, version, title = "Jobs" }: TabProps & { title?: string }) {
+export function JobsTab({ asset, version, title = "Jobs" }: { asset: Pick<FleetAssetOverview, "code">; version: number; title?: string }) {
   const [url, setUrl] = useUrlParams(JOB_URL);
   return (
     <RecordList
