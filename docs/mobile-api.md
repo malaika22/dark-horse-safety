@@ -1055,6 +1055,15 @@ Idempotent. `422 CLOSEOUT_INCOMPLETE` with `details.items` equal to `flaggedItem
 { "data": { "id": "review-uuid", "status": "SUBMITTED" } }
 ```
 
+A job has one closeout. The answer is the same in each of these cases, and nothing a technician sends is refused or dropped because of another technician:
+
+- **Sent again after a return, by anyone on the job:** it replaces the returned one. The office still sees the earlier round, its notes and the reason it was returned.
+- **Sent by a second technician while the first one's is with the office:** the notes and signature are added to that closeout under the technician's name. The first technician's notes, signature and ticket stay. `id` is the id of that one closeout.
+- **Job on hold:** the closeout is kept and the job stays on hold.
+- `409 INVALID_STATE` only when the closeout is already accepted.
+
+The job completes by itself once its forms are filed, the closeout is accepted and every sales ticket on it is approved. The phone sends nothing for that. After it, the closeout status reads `APPROVED` and the tickets are read-only, as before.
+
 ### `GET /jobs/:id/closeout/status`
 
 ```json
@@ -1226,6 +1235,8 @@ Idempotent. Creates a draft or updates the existing draft for this employee + fo
 ### `POST /forms/:formId/submissions`
 
 Same body as save-draft. Same response, with `status: "SUBMITTED"`. If a draft exists for the same employee, form, and work order, that draft is promoted. It does not create a second row.
+
+A form sent for a work order can be the last thing the job was waiting for. The job then completes in the same call; the response does not change. A form for a job that is on hold, cancelled or finished is still saved.
 
 ### `GET /forms/submissions/:id`
 

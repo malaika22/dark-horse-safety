@@ -23,6 +23,8 @@ import {
 } from '../../common/utils/yard-time.util';
 import { NOT_STAFF } from '../../hr/employees/staff';
 import { actorName } from '../../hr/payroll-review/cycle-checks';
+import { NOT_CLIENT } from '../../common/client-record';
+import { dispatchRefusal } from '../../crm/work-orders/job-flow';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   AssignDispatchJobDto,
@@ -279,6 +281,9 @@ function appendNote(
   return notes ? `${notes}\n${line}` : line;
 }
 
+/** The statuses of a job that can still take people (job-flow: dispatchRefusal). */
+const DISPATCHABLE: CrmRecordStatus[] = [CrmRecordStatus.DRAFT, CrmRecordStatus.PENDING, CrmRecordStatus.OPEN, CrmRecordStatus.IN_PROGRESS];
+
 @Injectable()
 export class DispatchService {
   constructor(
@@ -295,6 +300,8 @@ export class DispatchService {
       workOrderId: wo.id,
       workOrderCode: wo.code,
       workOrderStatus: wo.status,
+      /** Why nobody can be assigned, moved or posted on this job (held, cancelled, finished, the client's); null when they can. */
+      dispatchBlocked: dispatchRefusal(wo),
       // The client's job type (job_type); wo_type when the job has none.
       workOrderType: wo.jobType ?? wo.category ?? null,
       customerName: wo.customer.name,
@@ -321,11 +328,15 @@ export class DispatchService {
     };
   }
 
-  /** Refuses writes on cancelled/reassigned rows and on completed jobs (client history is read-only). */
-  private assertActive(row: {
-    status: DispatchAssignmentStatus;
-    workOrder: { status: CrmRecordStatus };
-  }) {
+  /**
+   * Refuses writes on cancelled/reassigned rows and on completed jobs (client history is read-only).
+   * `assigning`: the write puts someone on the job or sends it to a phone, so a held or cancelled job refuses it too.
+   * Taking someone off a held job stays possible.
+   */
+  private assertActive(
+    row: { status: DispatchAssignmentStatus; workOrder: { code: string; status: CrmRecordStatus; recordKind: string | null } },
+    assigning = false,
+  ) {
     if (INACTIVE.includes(row.status as (typeof INACTIVE)[number])) {
       throw new ConflictException(
         `This assignment is already ${row.status.toLowerCase()}.`,
@@ -336,6 +347,8 @@ export class DispatchService {
         'This job is complete. Its dispatch history is read-only.',
       );
     }
+    const refusal = assigning ? dispatchRefusal(row.workOrder) : null;
+    if (refusal) throw new ConflictException({ code: 'JOB_NOT_OPEN', message: refusal });
   }
 
   private async findRow(id: string) {
@@ -502,6 +515,7 @@ export class DispatchService {
       workOrderId: wo.id,
       workOrderCode: wo.code,
       workOrderStatus: wo.status,
+      dispatchBlocked: dispatchRefusal(wo),
       customerName: wo.customer.name,
       locationName: wo.location?.name ?? wo.title ?? '—',
       banner:
@@ -819,6 +833,8 @@ export class DispatchService {
         'This job is complete. Its dispatch history is read-only.',
       );
     }
+    const refusal = dispatchRefusal(wo, dto.postToMobile ? 'posted' : 'assigned');
+    if (refusal) throw new ConflictException({ code: 'JOB_NOT_OPEN', message: refusal });
     const duplicate = await this.prisma.dispatchAssignment.count({
       where: {
         workOrderId: wo.id,
@@ -889,6 +905,8 @@ export class DispatchService {
         employeeId: { not: null },
         conflictKind: DispatchConflictKind.NONE,
         scheduledDate: day,
+        // A held, cancelled or finished job, or one of the client's, is not sent to a phone.
+        workOrder: { ...NOT_CLIENT.JOB, status: { in: DISPATCHABLE } },
       },
       include: {
         employee: { select: { id: true, firstName: true, lastName: true } },
@@ -935,6 +953,12 @@ export class DispatchService {
       ? dto.ids.filter((id) => preview.assignmentIds.includes(id))
       : preview.assignmentIds;
     if (!ids.length) {
+      // Asked for by name and left out: say why, in the job's own words.
+      const asked = dto?.ids?.length
+        ? await this.prisma.dispatchAssignment.findMany({ where: { id: { in: dto.ids } }, select: { workOrder: { select: { code: true, status: true, recordKind: true } } } })
+        : [];
+      const refusal = asked.map((row) => dispatchRefusal(row.workOrder, 'posted')).find(Boolean);
+      if (refusal) throw new ConflictException({ code: 'JOB_NOT_OPEN', message: refusal });
       throw new ConflictException(
         `No assigned jobs are waiting to post on ${preview.dateLabel}.`,
       );
@@ -979,7 +1003,7 @@ export class DispatchService {
 
   async reschedule(id: string, dto: RescheduleDispatchDto, user: AuthUser) {
     const row = await this.findRow(id);
-    this.assertActive(row);
+    this.assertActive(row, true);
 
     const nextEmpId = dto.employeeId ?? row.employeeId;
     const nextDate = parseDay(dto.scheduledDate) ?? row.scheduledDate;
@@ -1089,7 +1113,7 @@ export class DispatchService {
 
   async reassign(id: string, dto: ReassignDispatchDto) {
     const row = await this.findRow(id);
-    this.assertActive(row);
+    this.assertActive(row, true);
 
     const evalNew = await this.evaluateTech(
       dto.employeeId,
@@ -1153,7 +1177,7 @@ export class DispatchService {
     if (!justification)
       throw new BadRequestException('Justification is required');
     const row = await this.findRow(id);
-    this.assertActive(row);
+    this.assertActive(row, true);
 
     const tech = await this.evaluateTech(
       dto.employeeId,
@@ -1211,7 +1235,7 @@ export class DispatchService {
     const reason = dto.reason?.trim();
     if (!reason) throw new BadRequestException('Reason is required');
     const row = await this.findRow(id);
-    this.assertActive(row);
+    this.assertActive(row, true);
 
     // Waiting jobs are posted; posted or accepted jobs keep their status (the override is only recorded).
     const posts =
@@ -1304,11 +1328,12 @@ export class DispatchService {
         take: 500,
         select: { id: true, firstName: true, lastName: true, crew: true },
       }),
-      // Open jobs only: a completed job's dispatch history is read-only.
+      // Jobs still to be worked only: nobody is put on a held, cancelled, finished or client job.
       this.prisma.workOrder.findMany({
         where: {
           archivedAt: null,
-          status: { not: CrmRecordStatus.COMPLETE },
+          ...NOT_CLIENT.JOB,
+          status: { in: DISPATCHABLE },
           ...(like
             ? {
                 OR: [

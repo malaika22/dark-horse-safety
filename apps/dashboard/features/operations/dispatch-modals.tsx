@@ -80,9 +80,14 @@ export function dispatchStatusTone(status: string) {
   return "bg-[#27272A] text-[#A1A1AA]";
 }
 
-/** Writes are refused on completed jobs (client history is read-only) and on cancelled / reassigned rows. */
-export function isDispatchEditable(card: DispatchCard) {
+/** Someone can be taken off any unfinished job, also a held one. */
+export function isDispatchRemovable(card: DispatchCard) {
   return card.workOrderStatus !== "COMPLETE" && card.status !== "CANCELLED" && card.status !== "REASSIGNED";
+}
+
+/** Assigning and moving are refused on held, cancelled, finished and client jobs (the API says which and why). */
+export function isDispatchEditable(card: DispatchCard) {
+  return isDispatchRemovable(card) && !card.dispatchBlocked;
 }
 
 function ReasonField({
@@ -112,6 +117,7 @@ export function DispatchWorkOrderCardModal({
   open,
   card,
   canEdit,
+  canRemove,
   onClose,
   onOpenWorkOrder,
   onReassign,
@@ -122,6 +128,8 @@ export function DispatchWorkOrderCardModal({
   card: DispatchCard | null;
   /** Manager role, and the job is still open. */
   canEdit: boolean;
+  /** Manager role, and the job is not finished: also on a held job. */
+  canRemove: boolean;
   onClose: () => void;
   onOpenWorkOrder?: (workOrderId: string) => void;
   onReassign?: (card: DispatchCard) => void;
@@ -242,10 +250,12 @@ export function DispatchWorkOrderCardModal({
           <p className="font-sans text-[12px] uppercase text-[#71717B]">
             This job is complete. Its dispatch history is read-only.
           </p>
+        ) : card.dispatchBlocked ? (
+          <p className="font-sans text-[12px] text-[#FFB900]">{card.dispatchBlocked}</p>
         ) : null}
         {confirmCancel ? (
           <ReasonField label="Why cancel this assignment?" value={reason} onChange={setReason} />
-        ) : canEdit && onCancel ? (
+        ) : canRemove && onCancel ? (
           <GhostBtn onClick={() => setConfirmCancel(true)}>Cancel Assignment</GhostBtn>
         ) : null}
       </div>
@@ -295,6 +305,7 @@ export function EligibilityCheckModal({
   const overridable =
     canOverride &&
     data?.workOrderStatus !== "COMPLETE" &&
+    !data?.dispatchBlocked &&
     Boolean(data?.technicians.some((t) => !t.eligible && t.assignmentId));
 
   return (

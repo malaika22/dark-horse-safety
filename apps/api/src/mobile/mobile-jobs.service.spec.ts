@@ -90,7 +90,7 @@ function setup(ticket: Row | null, closeout: Row | null = null) {
     fileUrl: () => Promise.resolve(undefined),
   };
   // The job's step is checked against a real database in test/job-flow.spec.ts.
-  const flow = { run: (work: (tx: unknown) => unknown) => work(prisma), move: jest.fn(), tryMove: jest.fn() };
+  const flow = { run: (work: (tx: unknown) => unknown) => work(prisma), move: jest.fn(), tryMove: jest.fn(), lock: jest.fn(), note: jest.fn(), closeoutRounds: jest.fn().mockResolvedValue([]), completeIfDone: jest.fn() };
   const service = new MobileJobsService(ctx as never, prisma as never, {} as never, flow as never);
   jest
     .spyOn(service, 'closeout')
@@ -177,7 +177,7 @@ describe('mobile sales ticket', () => {
       const { service, db, prisma } = setup(null);
       await service.createTicket('u1', 'a1', { lineItems: lines });
       if (kind !== 'new') db.ticket!.detailPacket = { lines, notes: null };
-      const detail = await new SalesTicketsService(prisma as never).getOne('new');
+      const detail = await new SalesTicketsService(prisma as never, {} as never).getOne('new');
       expect(detail.data.detail).toMatchObject({
         documents: [
           {

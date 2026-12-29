@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { assertNotClientRecord } from '../common/client-record';
-import { JobFlowService, technicianUser } from '../crm/work-orders/job-flow.service';
+import { JobFlowService, roundNote, technicianUser } from '../crm/work-orders/job-flow.service';
 import { YARD_TZ } from '../common/utils/yard-time.util';
 import { linkedWorkOrderPhotos, linkedWorkOrderPhotosMap, notSignature, workOrderPhotoUrl } from '../common/r2-media';
 import { poTotal } from '../operations/common/po-total';
@@ -322,8 +322,8 @@ export class MobileJobsService {
     assertNotClientRecord('JOB', a.workOrder);
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
       const accepted = () => new ConflictException({ code: 'INVALID_STATE', message: 'This closeout is already accepted, so it can no longer be changed.' });
-      const current = await this.prisma.closeoutReview.findUnique({ where: { workOrderId: a.workOrderId }, select: { id: true, status: true } });
-      if (current?.status === 'ACCEPTED') throw accepted();
+      const before = await this.prisma.closeoutReview.findUnique({ where: { workOrderId: a.workOrderId }, select: { status: true } });
+      if (before?.status === 'ACCEPTED') throw accepted();
       const summary = (await this.closeout(userId, id)).data;
       if (!summary.canSubmit) {
         throw new UnprocessableEntityException({ code: 'CLOSEOUT_INCOMPLETE', message: 'Closeout has blocking items.', details: { items: summary.flaggedItems } });
@@ -341,18 +341,46 @@ export class MobileJobsService {
         decisionNote: null,
         salesTicketId: ticket?.id,
         salesTotal: ticket ? ticket.submittedValue : undefined,
-        photos: signatureUrl ? [{ label: 'Signature', locked: true, url: signatureUrl }] : undefined,
       };
-      // The closeout and the job's step are saved together. A held job keeps its closeout and stays held.
+      // The closeout, its round in the job's history and the job's step are saved together. Whoever else writes to
+      // this job's closeout (another technician, the office deciding) waits for the lock, so nothing is read stale.
       return this.flow.run(async (tx) => {
+        await this.flow.lock(tx, a.workOrderId);
+        const user = technicianUser(userId);
+        const current = await tx.closeoutReview.findUnique({ where: { workOrderId: a.workOrderId }, select: { id: true, status: true, submittedById: true, submissionNote: true, photos: true } });
+        if (current?.status === 'ACCEPTED') throw accepted();
+        const sent = (await this.flow.closeoutRounds(tx, a.workOrderId)).filter((step) => step.action === 'CLOSEOUT_SENT').length;
+        const signatures = Array.isArray(current?.photos) ? (current.photos as Array<{ label?: string }>) : [];
+        const name = employee.displayName ?? `${employee.firstName} ${employee.lastName}`;
+
+        // A second technician, while the first one's closeout is with the office: theirs is added, never put in its place.
+        if (current && current.status !== 'RETURNED' && current.submittedById && current.submittedById !== employee.id) {
+          await tx.closeoutReview.update({
+            where: { id: current.id },
+            data: {
+              submissionNote: dto.notes?.trim() ? [current.submissionNote, `${name}: ${dto.notes.trim()}`].filter(Boolean).join('\n\n') : undefined,
+              photos: signatureUrl ? ([...signatures, { label: `Signature, ${name}`, locked: true, url: signatureUrl }] as Prisma.InputJsonValue) : undefined,
+            },
+          });
+          await this.flow.note(tx, a.workOrderId, 'CLOSEOUT_ADDED', user, { new: { round: sent || 1, ...roundNote(dto.notes) } });
+          return { data: { id: current.id, status: 'SUBMITTED' } };
+        }
+
+        // Sent again after a return: the round before stays in the history with its note and the office's reason,
+        // and its signature stays with the closeout under the number of its round.
+        const kept = signatureUrl ? signatures.map((photo) => (photo.label === 'Signature' ? { ...photo, label: `Signature, round ${sent || 1}` } : photo)) : [];
+        const photos = signatureUrl ? ([...kept, { label: 'Signature', locked: true, url: signatureUrl }] as Prisma.InputJsonValue) : undefined;
         let closeoutId = current?.id;
-        if (!current) closeoutId = (await tx.closeoutReview.create({ data: { workOrderId: a.workOrderId, ...data } })).id;
+        if (!current) closeoutId = (await tx.closeoutReview.create({ data: { workOrderId: a.workOrderId, ...data, photos } })).id;
         else {
-          // The status check and the write are one query: the office may accept it meanwhile.
-          const { count } = await tx.closeoutReview.updateMany({ where: { id: current.id, status: { not: 'ACCEPTED' } }, data });
+          // The status check and the write are one query.
+          const { count } = await tx.closeoutReview.updateMany({ where: { id: current.id, status: { not: 'ACCEPTED' } }, data: { ...data, photos } });
           if (!count) throw accepted();
         }
-        await this.flow.tryMove(tx, a.workOrderId, 'CLOSEOUT_SENT', { by: 'TECHNICIAN', user: technicianUser(userId), new: { resent: Boolean(current) } });
+        const round = { round: sent + 1, ...roundNote(dto.notes) };
+        // A held job keeps its closeout and stays held; the round is written down all the same.
+        const moved = await this.flow.tryMove(tx, a.workOrderId, 'CLOSEOUT_SENT', { by: 'TECHNICIAN', user, new: round });
+        if (!moved) await this.flow.note(tx, a.workOrderId, 'CLOSEOUT_SENT', user, { new: round });
         return { data: { id: closeoutId!, status: 'SUBMITTED' } };
       });
     });

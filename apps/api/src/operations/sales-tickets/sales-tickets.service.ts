@@ -32,6 +32,7 @@ import {
   timeDataWindow,
   workedHoursOf,
 } from '../common/ticket-hours';
+import { JobFlowService } from '../../crm/work-orders/job-flow.service';
 import { ticketLines, withAudit } from '../common/ticket-packet';
 import {
   AdjustSalesTicketRateDto,
@@ -211,7 +212,10 @@ export function ticketVendorPos(rows: TicketPoRow[]) {
 
 @Injectable()
 export class SalesTicketsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly flow: JobFlowService,
+  ) {}
 
   private include = {
     customer: { select: { id: true, name: true } },
@@ -987,20 +991,27 @@ export class SalesTicketsService {
       await this.actorName(user),
     );
 
-    const updated = await this.prisma.salesTicket.update({
-      where: { id: row.id },
-      data: {
-        status: SalesTicketStatus.APPROVED,
-        approvalStatus: 'APPROVED',
-        workflowStep: 'APPROVED',
-        reconciliation:
-          row.reconciliation === 'UNDER_BILLED' ||
-          row.reconciliation === 'OVER_BILLED'
-            ? row.reconciliation
-            : 'BILLED',
-        detailPacket: packet as Prisma.InputJsonValue,
-      },
-      include: this.include,
+    // The approval and, if it was the last thing missing, the job completing: saved together.
+    const updated = await this.flow.run(async (tx) => {
+      if (row.workOrderId) await this.flow.lock(tx, row.workOrderId);
+      // Only if nobody decided it meanwhile.
+      const { count } = await tx.salesTicket.updateMany({
+        where: { id: row.id, status: row.status },
+        data: {
+          status: SalesTicketStatus.APPROVED,
+          approvalStatus: 'APPROVED',
+          workflowStep: 'APPROVED',
+          reconciliation:
+            row.reconciliation === 'UNDER_BILLED' ||
+            row.reconciliation === 'OVER_BILLED'
+              ? row.reconciliation
+              : 'BILLED',
+          detailPacket: packet as Prisma.InputJsonValue,
+        },
+      });
+      if (!count) throw new ConflictException('This ticket was just changed by someone else. Open it again.');
+      if (row.workOrderId) await this.flow.completeIfDone(tx, row.workOrderId, 'TICKET_APPROVED', user);
+      return tx.salesTicket.findUniqueOrThrow({ where: { id: row.id }, include: this.include });
     });
 
     return { data: await this.detailOf(updated) };

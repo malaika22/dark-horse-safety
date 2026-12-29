@@ -3,6 +3,7 @@
 import * as React from "react";
 import { DashboardBadge, DashboardRowActionMenu, DashboardToolbarButton, nameCase, personCase, sentenceCase, type DashboardMenuItem } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetAssetOverview, type FleetInventoryItem, type FleetTruckAsset, type FleetTruckDetail } from "@/lib/fleet-api";
+import { jobStatusBadge } from "@/lib/job-label";
 import { useUrlParams } from "@/lib/use-url-search";
 import { dueWords, formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 import { RecordList, RecordLoad, RecordSearch, RecordSelect, useRecordData } from "@/features/records/record-list";
@@ -474,7 +475,7 @@ export function TruckJobsTab({ truck, own, version }: TruckTabProps) {
               title={
                 <span className="flex flex-wrap items-center gap-2">
                   <RecordLink href={`/operations/work-orders/${job.id}`}>{job.code}</RecordLink>
-                  {job.status === "COMPLETE" ? null : <DashboardBadge variant="neutral">{words(job.status)}</DashboardBadge>}
+                  {!job.jobLabel && (job.shownStatus ?? job.status) === "COMPLETE" ? null : <DashboardBadge variant={jobStatusBadge(job).variant}>{jobStatusBadge(job).label}</DashboardBadge>}
                 </span>
               }
               meta={[

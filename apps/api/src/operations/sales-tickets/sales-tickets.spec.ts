@@ -184,7 +184,7 @@ describe('the sales ticket page', () => {
   );
 
   it('gives every phone and address in full, and writes nothing', async () => {
-    const { data } = await new SalesTicketsService(prisma as never).getOne('t1');
+    const { data } = await new SalesTicketsService(prisma as never, {} as never).getOne('t1');
     expect(data.detail.company).toMatchObject({
       phone: '432-555-0122',
       billingAddress: '1 Main St',
@@ -198,7 +198,7 @@ describe('the sales ticket page', () => {
   });
 
   it('groups the lines by ticket, with the unit the item names', async () => {
-    const { data } = await new SalesTicketsService(prisma as never).getOne('t1');
+    const { data } = await new SalesTicketsService(prisma as never, {} as never).getOne('t1');
     expect(
       data.detail.documents.map((d) => [d.number, d.total, d.lines[0].unit]),
     ).toEqual([

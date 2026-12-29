@@ -2,8 +2,7 @@ import { CrmRecordStatus, Prisma } from '@prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { workOrdersWithFiledForms } from '../../operations/common/filed-forms';
 import { billedByJob } from '../common/job-billing';
-import { jobLabels } from '../common/job-label';
-import { shownStatus } from './job-flow';
+import { shownStatuses } from './job-shown';
 
 /**
  * Where a job stands with billing: an amount is on it, an app ticket waits for the office, or it is finished with
@@ -133,10 +132,8 @@ type JobRow = { id: string; code: string; status: CrmRecordStatus };
 /** Label, billing and forms of the given jobs, by the same rules as their own pages. */
 export async function paperwork(prisma: PrismaService, jobs: JobRow[]) {
   const ids = jobs.map((job) => job.id);
-  // Only a job that is open or running can be Scheduled or Waiting for review; no client job is.
-  const moving = jobs.filter((job) => job.status === 'OPEN' || job.status === 'IN_PROGRESS').map((job) => job.id);
-  const [labels, billed, filed, waiting, assignments, closeouts] = await Promise.all([
-    jobLabels(prisma, ids),
+  const [shown, billed, filed, waiting] = await Promise.all([
+    shownStatuses(prisma, jobs),
     billedByJob(prisma, ids),
     workOrdersWithFiledForms(prisma, jobs),
     // An app ticket the office has not approved yet; the client's own tickets are all approved.
@@ -144,19 +141,11 @@ export async function paperwork(prisma: PrismaService, jobs: JobRow[]) {
       where: { workOrderId: { in: ids }, archivedAt: null, status: { notIn: ['APPROVED', 'ADJUSTED', 'CANCELLED'] } },
       select: { workOrderId: true },
     }),
-    prisma.dispatchAssignment.findMany({ where: { workOrderId: { in: moving }, status: { not: 'CANCELLED' } }, select: { workOrderId: true, status: true } }),
-    prisma.closeoutReview.findMany({ where: { workOrderId: { in: moving } }, select: { workOrderId: true, status: true } }),
   ]);
-  const closeoutOf = new Map(closeouts.map((row) => [row.workOrderId, row.status]));
   const waits = new Set(waiting.map((ticket) => ticket.workOrderId));
   return new Map(
     jobs.map((job) => {
-      const state = shownStatus({
-        status: job.status,
-        jobLabel: labels.get(job.id),
-        assignments: assignments.filter((row) => row.workOrderId === job.id).map((row) => row.status),
-        closeout: closeoutOf.get(job.id) ?? null,
-      });
+      const state = shown.get(job.id)!.shownStatus;
       const amount = billed.get(job.id) ?? null;
       return [job.id, { state, billed: amount, billing: billingOf({ state, billed: amount, waiting: waits.has(job.id) }), forms: filed.has(job.id) }] as const;
     }),
