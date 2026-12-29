@@ -252,7 +252,7 @@ export function TimeTab({ employeeId, entries }: { employeeId: string; entries: 
       {({ items, total, pageSize }) => (
         <>
           <p className="font-sans text-[12px] uppercase readable:normal-case leading-5 text-[#71717B] readable:text-[#A1A1AA]">
-            {count(entries, "time entry", "time entries")} in {count(total, "pay cycle")}, newest first · <RecordLink href={`/hr/time-entries?tech=${employeeId}`}>Open in Time Entries</RecordLink>
+            {count(entries, "time entry", "time entries")} in {count(total, "pay cycle")}, newest first · <RecordLink href={`/hr/time-entries?tech=${employeeId}&cycle=all`}>Open in Time Entries</RecordLink>
           </p>
           {items.map((cycle, index) => (
             <DashboardPanel key={cycle.label} className="min-w-0 overflow-hidden">
@@ -359,7 +359,7 @@ export function FormsTab({ employeeId }: { employeeId: string }) {
             getKey={(edit) => edit.id}
             render={(edit) => (
               <RelatedRow
-                title={<RecordLink href={`/hr/time-edit-requests?status=ALL&id=${edit.id}`}>{formatYardDate(edit.date)}</RecordLink>}
+                title={<RecordLink href={`/hr/time-edit-requests?status=${/^(APPROVED|REJECTED)$/.test(edit.status) ? "DECIDED" : "OPEN"}&id=${edit.id}`}>{formatYardDate(edit.date)}</RecordLink>}
                 meta={[sentenceCase(edit.type.replace(/_/g, " ").toUpperCase()), words(edit.status), edit.workOrderCode ? `Job ${edit.workOrderCode}` : null]}
               />
             )}

@@ -17,13 +17,31 @@ const base = {
   createdAt: new Date(), updatedAt: new Date(),
 };
 
-function service(row = base) {
+const gives = <T>(value: T) => jest.fn(() => Promise.resolve(value));
+function service(row: Omit<typeof base, 'importKey'> & { importKey: string | null } = base) {
+  const known = [{ id: 'wo1', code: '46006514' }];
   const prisma = {
-    timeEntry: { findFirst: jest.fn(async () => row) },
-    salesTicket: { findUnique: jest.fn() },
-    workOrder: { findMany: jest.fn(async ({ where }: { where: { code: { in: string[] } } }) => where.code.in.includes('46006514') ? [{ id: 'wo1', code: '46006514' }] : []) },
+    timeEntry: {
+      findFirst: gives(row),
+      findMany: gives([row]),
+      count: jest.fn((args: { where: { AND: object[] } }) => Promise.resolve(args.where.AND.length)),
+      update: gives(row),
+      updateMany: gives({ count: 0 }),
+    },
+    timeEntryPause: { findMany: gives([]) },
+    payCycle: { findFirst: gives(null) },
+    employee: { findMany: gives([]) },
+    user: { findUnique: gives({ firstName: 'Office', lastName: 'Person', email: 'o@example.test' }) },
+    salesTicket: { findUnique: jest.fn(), findMany: gives([]) },
+    workOrder: {
+      findMany: jest.fn(({ where }: { where: { code: { in: string[] } } }) => Promise.resolve(known.filter((job) => where.code.in.includes(job.code)))),
+      findUnique: gives({ ...known[0], jobType: null, customer: null, location: null }),
+    },
+    $queryRaw: gives([]),
+    $executeRaw: gives(1),
   };
-  return { svc: new TimeEntriesService(prisma as never), prisma };
+  const $transaction = (work: Promise<unknown>[] | ((tx: typeof prisma) => unknown)) => (Array.isArray(work) ? Promise.all(work) : work(prisma));
+  return { svc: new TimeEntriesService({ ...prisma, $transaction } as never), prisma };
 }
 
 describe('TimeEntriesService.getOne', () => {
@@ -44,6 +62,76 @@ describe('TimeEntriesService.getOne', () => {
   it('keeps a flagged label', async () => {
     const { data } = await service({ ...base, gpsFlagged: true, gpsLabel: 'FLAGGED' }).svc.getOne('t1');
     expect(data.gpsLabel).toBe('FLAGGED');
+  });
+});
+
+describe('TimeEntriesService on client rows', () => {
+  const writes: Array<[string, (svc: TimeEntriesService) => Promise<unknown>]> = [
+    ['approve', (svc) => svc.approve('t1', 'u1')],
+    ['bulk approve', (svc) => svc.bulkApprove({ ids: ['t1'] }, 'u1')],
+    ['reject', (svc) => svc.reject('t1', { reason: 'x' }, 'u1')],
+    ['edit', (svc) => svc.updateAdmin('t1', { hours: 1, correctionReason: 'x' }, 'u1')],
+    ['note', (svc) => svc.saveAdminNote('t1', { adminNote: 'x' }, 'u1')],
+    ['correction', (svc) => svc.requestCorrection('t1', { reason: 'x' }, 'u1')],
+    ['add note', (svc) => svc.addNote('t1', { text: 'x' }, 'u1')],
+  ];
+  it.each(writes)('refuses to %s with a 409 and writes nothing', async (_name, write) => {
+    const { svc, prisma } = service();
+    await expect(write(svc)).rejects.toMatchObject({ status: 409, response: { code: 'CLIENT_RECORD' } });
+    expect(prisma.timeEntry.update).not.toHaveBeenCalled();
+    expect(prisma.timeEntry.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('leaves them out of "approve all clean"', async () => {
+    const { svc, prisma } = service();
+    await svc.approveAllClean('u1');
+    const [[{ where }]] = prisma.timeEntry.findMany.mock.calls as unknown as [[{ where: object }]];
+    expect(where).toMatchObject({ importKey: null, source: { not: 'IMPORTED' } });
+  });
+
+  it('still changes an entry made in the app, with a reason and who did it', async () => {
+    const { svc, prisma } = service({ ...base, source: 'MOBILE', importKey: null });
+    await expect(svc.updateAdmin('t1', { hours: 7 }, 'u1')).rejects.toMatchObject({ status: 400 });
+    await expect(svc.reject('t1', {}, 'u1')).rejects.toMatchObject({ status: 400 });
+    await svc.updateAdmin('t1', { hours: 7, correctionReason: 'Left early' }, 'u1');
+    const [[{ data }]] = prisma.timeEntry.update.mock.calls as unknown as [[{ data: { editHistory: object[] } }]];
+    expect(data.editHistory[0]).toMatchObject({ detail: '8.5 to 7 hours: Left early', actor: 'Office Person' });
+  });
+});
+
+describe('TimeEntriesService.list filters', () => {
+  /** The conditions the list asks the database for. */
+  const asked = async (query: object) => {
+    const { svc, prisma } = service();
+    await svc.list({ cycle: 'all', ...query });
+    return prisma.timeEntry.count.mock.calls[0][0].where.AND;
+  };
+
+  it('takes dates over the pay cycle, and "all" for every day', async () => {
+    expect(await asked({ dateFrom: '2026-01-02', dateTo: '2026-01-03' })).toEqual([
+      { archivedAt: null },
+      { workDate: { gte: new Date('2026-01-02T00:00:00.000Z'), lte: new Date('2026-01-03T00:00:00.000Z') } },
+    ]);
+    expect(await asked({})).toEqual([{ archivedAt: null }]);
+  });
+
+  it('filters by person, customer, job type and check together', async () => {
+    expect(await asked({ technicianId: 'e1', customer: 'TESTER OIL', jobType: 'SWAB', flag: 'repeated' })).toEqual([
+      { archivedAt: null },
+      { employeeId: 'e1' },
+      { customerName: 'TESTER OIL' },
+      { jobType: 'SWAB' },
+      { duplicateOfId: { not: null } },
+    ]);
+  });
+
+  it('asks for regular time only when the job is missing', async () => {
+    const [, missing] = await asked({ wo: 'missing' });
+    expect(missing).toMatchObject({ AND: [{ category: { in: ['REGULAR', 'OVERTIME'] } }, { OR: [{ workOrderCode: null }, { workOrderCode: '' }, {}] }] });
+  });
+
+  it('ignores a value it does not know', async () => {
+    expect(await asked({ status: 'ANY', category: 'nothing', flag: 'constructor', wo: 'x' })).toEqual([{ archivedAt: null }]);
   });
 });
 

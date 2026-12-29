@@ -1,7 +1,7 @@
 import type { Paginated } from "@dark-horse-safety/types";
 import { ApiClient } from "@dark-horse-safety/api-client";
 import { api } from "@/lib/api";
-import { whole } from "@/lib/whole-answer";
+import { whole, type Blank } from "@/lib/whole-answer";
 import type { BillDocument, CrmRecordEvent } from "@/lib/crm-api";
 import type { DashboardPeriod } from "@/lib/operations-api";
 
@@ -356,6 +356,8 @@ export type HrTimeEntryHistory = {
   at: string;
   label: string;
   detail?: string;
+  /** Who did it; missing on older lines. */
+  actor?: string;
 };
 
 export type HrTimeEntry = {
@@ -417,28 +419,128 @@ export type HrTimeEntry = {
   importFlags?: string[];
   /** Set when this client row repeats another entry; it is not counted again. */
   duplicateOfId?: string | null;
+  /** From the client's timesheets: read-only. */
+  clientRecord?: boolean;
 };
 
+/** One entry with its job, crew, pay cycle and where it came from. */
+export type HrTimeEntryDetail = HrTimeEntry & {
+  job: {
+    id: string;
+    code: string;
+    jobType: string | null;
+    customer: { id: string; name: string } | null;
+    location: { id: string; name: string } | null;
+  } | null;
+  ticket: { id: string; number: string; total: number | null } | null;
+  /** Everybody else with time on the job, one line per person and day. */
+  crew: Array<{
+    id: string;
+    name: string;
+    sameDay: boolean;
+    date: string;
+    hours: number;
+    clockIn: string | null;
+    clockOut: string | null;
+    entryId: string;
+    entries: number;
+  }>;
+  /** This person's time in the pay cycle of the entry, this one included. */
+  period: {
+    cycle: { id: string; code: string; startDate: string; endDate: string } | null;
+    startDate: string;
+    endDate: string;
+    /** Without repeated rows. */
+    hours: number;
+    entries: Array<{
+      id: string;
+      date: string;
+      hours: number;
+      category: string;
+      nonBillableReason: string | null;
+      clockIn: string | null;
+      clockOut: string | null;
+      workOrderCode: string | null;
+      workOrderId: string | null;
+      customerName: string | null;
+      repeated: boolean;
+    }>;
+  };
+  /** The client's timesheet; null for an entry made in the app. */
+  sheet: {
+    kind: "WEEKLY" | "OFFICE" | "DAILY" | "CYCLE";
+    number: string | null;
+    date: string | null;
+    supervisor: { name: string; id: string | null } | null;
+    /** Found by person and day, not by the exact line. */
+    byDay: boolean;
+  } | null;
+  pauses: Array<{ id: string; reason: string | null; note: string | null; photoUrl: string | null; startedAt: string; endedAt: string | null }>;
+  original: { id: string; date: string; hours: number } | null;
+};
+
+const TIME_ENTRY: Blank<HrTimeEntryDetail> = { technician: {}, crew: [], period: { entries: [] }, pauses: [] };
+
+/** The figures of the shown days and filters; a repeated row counts only as repeated. */
 export type HrTimeEntryKpi = {
-  totalEntries: number;
-  techCount: number;
-  pending: number;
+  entries: number;
+  hours: number;
+  billableEntries: number;
+  billableHours: number;
+  people: number;
+  /** Sent from the phone and waiting for a decision. */
+  toApprove: number;
   missingClockOut: number;
-  approved: number;
-  approvedPct: number;
-  locked: number;
+  /** Regular time that names no job. */
+  jobMissing: number;
   gpsFlagged: number;
-  gpsFlaggedToday: number;
+  repeated: number;
   editRequests: number;
+  /** null when dates or all time are shown. */
+  period: DashboardPeriod | null;
 };
 
+type HrTimeChoice = { value: string; label: string; n: number };
 export type HrTimeEntryFilterOptions = {
-  statuses: Array<{ value: string; label: string }>;
-  categories: Array<{ value: string; label: string }>;
-  billable: Array<{ value: string; label: string }>;
-  locked: Array<{ value: string; label: string }>;
-  technicians: Array<{ value: string; label: string }>;
+  /** The pay cycles that hold time. */
+  cycles: Array<{ id: string; code: string; startDate: string; endDate: string }>;
+  technicians: HrTimeChoice[];
+  customers: HrTimeChoice[];
+  jobTypes: HrTimeChoice[];
+  categories: HrTimeChoice[];
+  billable: HrTimeChoice[];
+  workOrder: HrTimeChoice[];
+  flags: HrTimeChoice[];
+  statuses: HrTimeChoice[];
 };
+const TIME_CHOICES: Blank<HrTimeEntryFilterOptions> = { cycles: [], technicians: [], customers: [], jobTypes: [], categories: [], billable: [], workOrder: [], flags: [], statuses: [] };
+
+/** One of the client's old time correction forms, read-only. The file does not say what was decided. */
+export type HrCorrectionForm = {
+  id: string;
+  person: { id: string | null; name: string };
+  /** YYYY-MM-DD */
+  day: string | null;
+  clockIn: string | null;
+  clockOut: string | null;
+  reason: string | null;
+  number: string | null;
+  gps: { lat: number; lon: number } | null;
+};
+export type HrCorrectionFormList = Paginated<HrCorrectionForm> & {
+  all: number;
+  choices: { tech: HrTimeChoice[]; year: HrTimeChoice[] };
+};
+export type HrCorrectionFormDetail = HrCorrectionForm & {
+  /** The person's time entries of that day. */
+  entries: Array<{ id: string; clockIn: string | null; clockOut: string | null; hours: number; customerName: string | null; repeated: boolean }>;
+  /** The other days asked for on the same form. */
+  sameForm: HrCorrectionForm[];
+  /** How many forms this person sent in, this one included. */
+  personForms: number;
+};
+const CORRECTION_FORMS: Blank<HrCorrectionFormList> = { items: [], choices: { tech: [], year: [] } };
+const CORRECTION_FORM: Blank<HrCorrectionFormDetail> = { person: {}, entries: [], sameForm: [] };
 
 export type HrTimeEditRequest = {
   id: string;
@@ -1030,24 +1132,19 @@ export const hrApi = {
   terminateEmployee: (id: string) =>
     api.post<ApiData<HrEmployeeDetail>>(`/hr/employees/${id}/terminate`, {}),
 
-  timeEntriesKpi: () =>
-    api.get<ApiData<HrTimeEntryKpi>>("/hr/time-entries/kpi"),
+  timeEntriesKpi: (params?: HrListParams) =>
+    api.get<ApiData<HrTimeEntryKpi>>(`/hr/time-entries/kpi${q(params)}`),
   listTimeEntries: (params?: HrListParams) =>
     api.get<ApiList<HrTimeEntry>>(`/hr/time-entries${q(params)}`),
-  timeEntryFilterOptions: () =>
-    api.get<ApiData<HrTimeEntryFilterOptions>>(
-      "/hr/time-entries/filter-options",
-    ),
+  timeEntryFilterOptions: (params?: HrListParams) =>
+    api
+      .get<ApiData<HrTimeEntryFilterOptions>>(`/hr/time-entries/filter-options${q(params)}`)
+      .then(whole(TIME_CHOICES)),
   getTimeEntry: (id: string) =>
-    api.get<ApiData<HrTimeEntry>>(`/hr/time-entries/${id}`),
+    api.get<ApiData<HrTimeEntryDetail>>(`/hr/time-entries/${id}`).then(whole(TIME_ENTRY)),
   exportTimeEntries: (params?: HrListParams) =>
     api.get<ApiData<{ csv: string; filename: string; count: number }>>(
       `/hr/time-entries/export${q(params)}`,
-    ),
-  approveAllCleanTimeEntries: () =>
-    api.post<ApiData<{ updated: number; message: string }>>(
-      "/hr/time-entries/approve-all-clean",
-      {},
     ),
   bulkApproveTimeEntries: (ids: string[]) =>
     api.patch<ApiData<{ updated: number; message: string }>>(
@@ -1095,6 +1192,11 @@ export const hrApi = {
       nonBillableContext?: string;
     },
   ) => api.patch<ApiData<HrTimeEntry>>(`/hr/time-entries/${id}`, body),
+
+  correctionForms: (params?: HrListParams) =>
+    api.get<ApiData<HrCorrectionFormList>>(`/hr/time-edit-requests/forms${q(params)}`).then(whole(CORRECTION_FORMS)),
+  correctionForm: (id: string) =>
+    api.get<ApiData<HrCorrectionFormDetail>>(`/hr/time-edit-requests/forms/${id}`).then(whole(CORRECTION_FORM)),
 
   timeEditRequestsKpi: () =>
     api.get<ApiData<HrTimeEditRequestKpi>>("/hr/time-edit-requests/kpi"),
