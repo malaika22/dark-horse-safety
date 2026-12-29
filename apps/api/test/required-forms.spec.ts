@@ -132,6 +132,11 @@ describeWithDatabase('required forms', () => {
 
     const rule = await addRule({ jobType: type });
     expect([await needed(hot), await needed(hotWork), await needed(elsewhere)]).toEqual([[formId], [], []]);
+    // A job of several types: the rule counts, and the create form's list says so too.
+    const several = `QA FIRST; ${type}`;
+    expect(await needed(await job(several))).toEqual([formId]);
+    const listed = ok(await office('get', `/crm/form-rules?customerId=${customerId}&jobType=${encodeURIComponent(several)}&on=yes`)) as unknown as { items: Rule[] };
+    expect(listed.items.map((row) => row.id)).toEqual([rule.id]);
     ok(await office('patch', `/crm/form-rules/${rule.id}`, { customerId: null }));
     expect([await needed(hot), await needed(hotWork), await needed(elsewhere)]).toEqual([[formId], [], [formId]]);
     ok(await office('patch', `/crm/form-rules/${rule.id}`, { customerId, jobType: null }));

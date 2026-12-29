@@ -3,6 +3,7 @@ import { ApiClient } from "@dark-horse-safety/api-client";
 import { api } from "@/lib/api";
 import { whole } from "@/lib/whole-answer";
 import type { JobLabel } from "@/lib/job-label";
+import type { JobTruck } from "@/lib/job-trucks";
 import type { PeriodInfo } from "@/features/dashboard/period-picker";
 
 export type ApiData<T> = { data: T };
@@ -2331,6 +2332,8 @@ export type CrmOpsWorkOrderRow = {
   jobLabel?: JobLabel | null;
   /** The step the job is at, in the API's words: also SCHEDULED and WAITING_REVIEW, which are never stored. */
   shownStatus?: string;
+  /** Trucks given to its technicians, or the ones a client or older job names (list rows only). */
+  trucks?: JobTruck[];
   /** Timesheet hours booked to this work order (list rows only). */
   hoursWorked?: number | null;
   id: string;
@@ -2478,7 +2481,7 @@ export type CrmJobPacket = {
   crew: Array<{
     id: string | null;
     name: string;
-    dispatches: Array<{ date: string; start: string | null; end: string | null; status: string }>;
+    dispatches: Array<{ date: string; start: string | null; end: string | null; status: string; truck?: string | null }>;
     hours: number | null;
   }>;
   timeEntries: Array<{
@@ -2546,6 +2549,8 @@ export type CrmJobPacket = {
   complianceForms: Array<{ id: string; name: string; status: string; href?: string | null }>;
   revenueSource?: string | null;
   fleetAssets?: string[];
+  /** The job's trucks: the technicians' own, or the ones a client or older job names. */
+  trucks?: JobTruck[];
   submissionNumber?: string | null;
   /** For admins only: null for everyone else. */
   payrollSummary?: {
@@ -2668,16 +2673,8 @@ export type CrmWorkOrderPickerOption = {
 
 /** Customers, locations, quotes and technicians come from workOrderFormSearch, not this list. */
 export type CrmWorkOrderFormOptions = {
-  trucks: Array<{ value: string; label: string }>;
   jobTypes: Array<{ value: string; label: string }>;
   subcategories: Array<{ value: string; label: string }>;
-  assetPackages: Array<{ value: string; label: string }>;
-  assetItems?: Array<{
-    packageId: string;
-    name: string;
-    status: string;
-    tone: "success" | "warning" | "review" | string;
-  }>;
   pricingRules?: Array<{ value: string; label: string; customerId?: string | null }>;
   /** The published forms a technician can fill in on the phone. */
   requiredForms: Array<{ id: string; label: string }>;

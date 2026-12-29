@@ -33,6 +33,8 @@ import { accountOwnerWhere } from '../common/rep.util';
 import { countJobs, formsOf, jobFacts, jobTypeWhere, NOBODY, paperwork } from './job-list';
 import { MOVE_TO, SHOWN_ONLY, judgeMove, nextStep, shownStatus, shownStatusWhere } from './job-flow';
 import { JobFlowService } from './job-flow.service';
+import { jobTrucks, noteTruck, truckJobWhere } from './job-trucks';
+import { chosenTrucks } from '../../fleet/trucks/trucks.snapshot';
 import { formNames, jobsMissingPo, poDay, poDayLabel, poState, poStatusLabel } from './job-po';
 import { MobileSettingsLink, START_ALLOWED } from '../../mobile/mobile-settings-link.service';
 import { filedFormCounts, recordFormCounts, returnedForm } from '../../operations/common/filed-forms';
@@ -57,6 +59,7 @@ import {
   ReleaseWorkOrderDto,
   RequestDocumentDto,
   RequestPurchaseOrderDto,
+  TechnicianTruckDto,
   UpdateWorkOrderDto,
   WorkOrderListQueryDto,
 } from './dto/work-order.dto';
@@ -298,7 +301,7 @@ export class WorkOrdersService {
       const live = { status: { not: DispatchAssignmentStatus.CANCELLED } };
       and.push({ dispatchAssignments: query.tech === NOBODY ? { none: live } : { some: { ...live, employeeId: query.tech } } });
     }
-    if (query.truck) and.push({ assets: { some: { assetCode: query.truck } } });
+    if (query.truck) and.push(truckJobWhere(query.truck));
     if (query.billing || query.forms) {
       // shortcut: worked out for every job and passed as an IN list, like the job labels; move to a SQL view past ~30k jobs.
       const jobs = await this.prisma.workOrder.findMany({ where: { archivedAt: null, AND: [REAL_WORK_ORDER] }, select: { id: true, code: true, status: true } });
@@ -576,7 +579,8 @@ export class WorkOrdersService {
 
     const items = byBilled ? byBilled.flatMap((id) => found.filter((row) => row.id === id)) : found;
     const submissions = items.map((row) => row.submissionNumber).filter((v): v is string => !!v);
-    const [filed, papers, worked, clientRows] = await Promise.all([
+    const [trucks, filed, papers, worked, clientRows] = await Promise.all([
+      jobTrucks(this.prisma, items.map((row) => row.id)),
       filedFormCounts(this.prisma, items),
       paperwork(this.prisma, items),
       // Imported jobs have no scheduled start/end; their hours are on the timesheets.
@@ -626,6 +630,7 @@ export class WorkOrdersService {
           clientLocation: client?.location ?? null,
           clientTech: client?.tech ?? null,
         }),
+        trucks: trucks.get(row.id) ?? [],
         jobLabel: isJobLabel(paper.state) ? paper.state : null,
         /** The status in words people use: Scheduled and Waiting for review are worked out (job-flow). */
         shownStatus: paper.state,
@@ -697,7 +702,7 @@ export class WorkOrdersService {
     };
   }
 
-  async create(dto: CreateWorkOrderDto) {
+  async create(dto: CreateWorkOrderDto, user: AuthUser) {
     // Job days are date-only: stored at UTC midnight of the yard day the form sent.
     const dayOf = (value?: string) => (value ? new Date(`${value.slice(0, 10)}T00:00:00.000Z`) : undefined);
     const serviceDate = dayOf(dto.serviceDate);
@@ -710,6 +715,7 @@ export class WorkOrdersService {
     await this.checkOwnership(dto.customerId, dto.locationId, dto.contactId);
     const poDate = poDay(dto.poDate);
     const techIds = await this.checkTechnicians(dto.technicianIds, serviceDate);
+    const truckOf = await this.checkTrucks(techIds, dto.trucks);
     const extraForms = await this.extraForms(dto.requiredForms);
     const code = await this.codes.next('workOrder');
     const workOrder = await this.prisma.$transaction(async (tx) => {
@@ -742,7 +748,7 @@ export class WorkOrdersService {
           location: { select: { id: true, name: true, code: true } },
         },
       });
-      await this.addCrewAndTruck(tx, wo, techIds, dto.truck);
+      await this.addCrew(tx, wo, techIds, truckOf, user);
       return wo;
     });
     return { data: workOrder };
@@ -793,15 +799,25 @@ export class WorkOrdersService {
     return techIds;
   }
 
+  /** The truck of each technician, by technician. Only for people put on the board in the same call. */
+  private async checkTrucks(techIds: string[], trucks: TechnicianTruckDto[] = []) {
+    if (trucks.some(({ technicianId }) => !techIds.includes(technicianId))) {
+      throw new BadRequestException({ code: 'TRUCK_WITHOUT_TECHNICIAN', message: 'A truck goes with a technician. Pick who takes it.' });
+    }
+    const names = await chosenTrucks(this.prisma, trucks.map(({ truck }) => truck));
+    return new Map(trucks.map(({ technicianId }, index) => [technicianId, names[index]] as const));
+  }
+
   /**
-   * Chosen technicians go on the dispatch board as "to dispatch" (posting, and any notice, happens there); the
-   * truck is saved as a fleet asset on the job. Ones already on the job are skipped.
+   * Chosen technicians go on the dispatch board as "to dispatch" (posting, and any notice, happens there), each with
+   * their truck. Ones already on the job are skipped.
    */
-  private async addCrewAndTruck(
+  private async addCrew(
     tx: Prisma.TransactionClient,
     wo: { id: string; serviceDate: Date | null; scheduledStart: string | null; scheduledEnd: string | null },
     techIds: string[],
-    truckRaw?: string,
+    truckOf: Map<string, string | null>,
+    user: AuthUser,
   ) {
     const time = (v: string | null) => /T(\d{2}:\d{2})/.exec(v ?? '')?.[1] ?? null;
     if (techIds.length && wo.serviceDate) {
@@ -814,11 +830,15 @@ export class WorkOrdersService {
         scheduledDate: wo.serviceDate!,
         startTime: time(wo.scheduledStart),
         endTime: time(wo.scheduledEnd),
+        truckName: truckOf.get(employeeId) ?? null,
       }));
-      if (data.length) await tx.dispatchAssignment.createMany({ data });
+      const added = data.length
+        ? await tx.dispatchAssignment.createManyAndReturn({ data, select: { id: true, truckName: true, employee: { select: { firstName: true, lastName: true } } } })
+        : [];
+      for (const row of added) {
+        await noteTruck(this.events, tx, user, { workOrderId: wo.id, assignmentId: row.id, technician: shortEmployeeName(row.employee), from: null, to: row.truckName });
+      }
     }
-    const truck = truckRaw?.trim().toUpperCase();
-    if (truck) await tx.workOrderAsset.createMany({ data: [{ workOrderId: wo.id, assetCode: truck }], skipDuplicates: true });
   }
 
   /** Forms filed against a work order (JSA / permits / site records), or its close-out checklist all submitted. */
@@ -870,10 +890,12 @@ export class WorkOrdersService {
     await this.checkOwnership(existing.customerId, dto.locationId, dto.contactId);
     const poDate = poDay(dto.poDate);
     const moreForms = await this.extraForms(dto.requiredForms);
-    const [crew, equipment] = await Promise.all([
+    const [crew, assets, trucks] = await Promise.all([
       this.prisma.dispatchAssignment.count({ where: { workOrderId: id, status: { not: DispatchAssignmentStatus.CANCELLED } } }),
       this.prisma.workOrderAsset.count({ where: { workOrderId: id } }),
+      this.prisma.dispatchAssignment.count({ where: { workOrderId: id, status: { notIn: ['CANCELLED', 'REASSIGNED'] }, truckName: { not: null } } }),
     ]);
+    const equipment = assets + trucks;
     if (dto.crewAssigned === true && !crew) {
       throw new ConflictException({ code: 'NO_CREW', message: `No technicians are dispatched on ${existing.code}.` });
     }
@@ -881,6 +903,7 @@ export class WorkOrdersService {
       throw new ConflictException({ code: 'NO_EQUIPMENT', message: `No fleet assets are on ${existing.code}.` });
     }
     const techIds = await this.checkTechnicians(dto.technicianIds, existing.serviceDate);
+    const truckOf = await this.checkTrucks(techIds, dto.trucks);
     const data = {
       ...(dto.title !== undefined ? { title: dto.title } : {}),
       ...(dto.category !== undefined ? { category: dto.category } : {}),
@@ -918,7 +941,7 @@ export class WorkOrdersService {
         await this.flow.lock(tx, id);
         await this.refuseReturnedForms(tx, existing);
       }
-      if (techIds.length || dto.truck?.trim()) await this.addCrewAndTruck(tx, existing, techIds, dto.truck);
+      if (techIds.length) await this.addCrew(tx, existing, techIds, truckOf, user);
       if (moreForms.length) await tx.workOrderRequiredForm.createMany({ data: moreForms.map((form) => ({ workOrderId: id, ...form })), skipDuplicates: true });
       if (move) {
         const old = Object.fromEntries(Object.keys(data).map((key) => [key, existing[key as keyof typeof existing]]));
@@ -2200,7 +2223,7 @@ export class WorkOrdersService {
 
     const closeout = wo.closeoutReviews[0] ?? null;
     const flowFacts = { status: wo.status, assignments: wo.dispatchAssignments.map((d) => d.status), closeout: closeout?.status ?? null };
-    const [filedForms, linkedPhotos, entries, handoffRows, assetLinks, extrasRows, gpsRows, hoursByCycle, vendorPos, labels] = await Promise.all([
+    const [filedForms, linkedPhotos, entries, handoffRows, assetLinks, extrasRows, gpsRows, hoursByCycle, vendorPos, labels, trucks] = await Promise.all([
       this.filedDocuments(wo.id, wo.code),
       linkedWorkOrderPhotos(this.prisma, wo.code),
       this.timeEntries(wo.code),
@@ -2246,6 +2269,7 @@ export class WorkOrdersService {
       this.hoursByPayCycle(id),
       this.vendorPos(wo.id),
       jobLabels(this.prisma, [id]),
+      jobTrucks(this.prisma, [id]),
     ]);
     const handoff = handoffRows[0];
     const [gps] = gpsRows;
@@ -2405,7 +2429,7 @@ export class WorkOrdersService {
     // Everyone on the job: dispatched, or with time on it. Hours only for people who have entries.
     const crew = new Map<
       string,
-      { id: string | null; name: string; dispatches: Array<{ date: string; start: string | null; end: string | null; status: string }>; hours: number | null }
+      { id: string | null; name: string; dispatches: Array<{ date: string; start: string | null; end: string | null; status: string; truck: string | null }>; hours: number | null }
     >();
     const member = (e: { id: string; firstName: string; lastName: string }) => {
       const row = crew.get(e.id) ?? { id: e.id, name: shortEmployeeName(e), dispatches: [], hours: null };
@@ -2413,7 +2437,7 @@ export class WorkOrdersService {
       return row;
     };
     for (const d of wo.dispatchAssignments) {
-      if (d.employee) member(d.employee).dispatches.push({ date: d.scheduledDate.toISOString(), start: d.startTime, end: d.endTime, status: d.status });
+      if (d.employee) member(d.employee).dispatches.push({ date: d.scheduledDate.toISOString(), start: d.startTime, end: d.endTime, status: d.status, truck: d.status === 'REASSIGNED' ? null : d.truckName });
     }
     for (const e of entries) {
       const row = member(e.employee);
@@ -2636,6 +2660,8 @@ export class WorkOrdersService {
         revenueSource: wo.revenueSource?.trim() || null,
         submissionNumber: wo.submissionNumber,
         fleetAssets,
+        /** The job's trucks: the technicians' own, or the ones a client or older job names (`fleetAssets` has those too). */
+        trucks: trucks.get(id) ?? [],
         payrollSummary,
         timeCorrections,
         otherRevenue,
@@ -3111,13 +3137,7 @@ export class WorkOrdersService {
   }
 
   async formOptions() {
-    const [trucks, jobTypeRows, appJobTypeRows, pricingRules, forms] = await Promise.all([
-      this.prisma.employee.findMany({
-        where: { archivedAt: null, assignedTruck: { not: null } },
-        distinct: ['assignedTruck'],
-        select: { assignedTruck: true },
-        take: 50,
-      }),
+    const [jobTypeRows, appJobTypeRows, pricingRules, forms] = await Promise.all([
       this.prisma.workOrder.findMany({
         where: { archivedAt: null, jobType: { not: null } },
         distinct: ['jobType'],
@@ -3137,10 +3157,6 @@ export class WorkOrdersService {
       this.prisma.safetyForm.findMany({ where: { status: 'ACTIVE' }, orderBy: { title: 'asc' }, select: { id: true, title: true } }),
     ]);
 
-    const truckLabels = trucks
-      .map((t) => t.assignedTruck)
-      .filter(Boolean)
-      .map((t) => String(t));
     const jobTypes = [
       ...new Set(
         [...jobTypeRows.map((r) => r.jobType), ...appJobTypeRows.map((r) => r.category)]
@@ -3152,13 +3168,10 @@ export class WorkOrdersService {
     // Customers, locations, quotes and technicians are searched on the server (formSearch), not capped lists.
     return {
       data: {
-        // The form's select adds its own "Select…" placeholder.
-        trucks: truckLabels.map((t) => ({ value: t, label: t.toUpperCase() })),
+        // The form's select adds its own "Select…" placeholder. Its trucks come from GET /fleet/trucks/choices.
         jobTypes: jobTypes.map((v) => ({ value: v, label: v })),
-        // No subcategory or asset-package catalogue exists in the data yet.
+        // No subcategory catalogue exists in the data yet.
         subcategories: [] as { value: string; label: string }[],
-        assetPackages: [] as { value: string; label: string }[],
-        assetItems: [] as { packageId: string; name: string; status: string; tone: string }[],
         pricingRules: pricingRules.map((p) => {
           const label = `${p.serviceItem} - $${Number(p.rate).toLocaleString('en-US')}${p.unit ? ` / ${p.unit}` : ''}`.toUpperCase();
           return { value: label, label, customerId: p.customerId };

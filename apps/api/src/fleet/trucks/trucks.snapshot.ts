@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { yardDaySql } from '../../crm/common/job-billing';
@@ -37,6 +37,22 @@ export const isOldTruck = (vehicles: Map<string, unknown>, name: string, drivers
 
 /** The trucks the client has: on their vehicle list, or driven by somebody. Every screen that counts trucks counts these. */
 export const currentTrucks = <T extends { kind: string; old: boolean }>(cards: T[]) => cards.filter((card) => card.kind === 'TRUCK' && !card.old);
+
+/** A truck's name as every table keeps it: "DHS-1025". */
+export const truckKey = (name?: string | null) => asciiSafe(name ?? '').trim().toUpperCase() || null;
+
+/**
+ * The names chosen for a job, each a current truck of the fleet. One that is not on the list, or an old number, is
+ * refused; a truck that needs attention is not (that is for the dispatch checks to say).
+ */
+export async function chosenTrucks(prisma: PrismaService, names: Array<string | null | undefined>) {
+  const keys = names.map(truckKey);
+  if (!keys.some(Boolean)) return keys;
+  const known = new Set(currentTrucks((await loadFleetPlaces(prisma)).cards).map((card) => card.name));
+  const unknown = keys.find((key) => key && !known.has(key));
+  if (unknown) throw new BadRequestException({ code: 'TRUCK_NOT_FOUND', message: `${unknown} is not one of the fleet's current trucks. Pick a truck from the list.` });
+  return keys;
+}
 
 /** The inventory of what is on a truck, and the check of the truck itself (its older name and the app's own form too). */
 const INVENTORY_FORMS = ['TRUCK INVENTORY', 'TRUCK INVENTORY REPORT'];

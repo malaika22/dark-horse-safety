@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -11,9 +12,21 @@ import {
   IsUUID,
   Matches,
   MaxLength,
+  ValidateNested,
 } from 'class-validator';
 import { ListQueryDto } from '../../../common/dto/list-query.dto';
 import { JOB_STATUSES } from '../job-flow';
+
+export class TechnicianTruckDto {
+  @ApiProperty({ description: 'One of technicianIds' })
+  @IsUUID('all')
+  technicianId!: string;
+
+  @ApiProperty({ description: 'The truck this technician takes, by its fleet name (DHS-1012)' })
+  @IsString()
+  @MaxLength(80)
+  truck!: string;
+}
 
 export class WorkOrderListQueryDto extends ListQueryDto {
   @ApiPropertyOptional()
@@ -83,7 +96,7 @@ export class WorkOrderListQueryDto extends ListQueryDto {
   @MaxLength(40)
   tech?: string;
 
-  @ApiPropertyOptional({ description: 'Truck number named on the work order' })
+  @ApiPropertyOptional({ description: 'Truck of the job: given to a technician on it, or named on the work order' })
   @IsOptional()
   @IsString()
   @MaxLength(40)
@@ -371,14 +384,13 @@ export class CreateWorkOrderDto {
   @IsUUID('all', { each: true })
   technicianIds?: string[];
 
-  @ApiPropertyOptional({
-    description:
-      'Truck asset code (e.g. DHS-1012), saved as a fleet asset on the job',
-  })
+  @ApiPropertyOptional({ type: [TechnicianTruckDto], description: 'The truck of each technician put on the board here' })
   @IsOptional()
-  @IsString()
-  @MaxLength(40)
-  truck?: string;
+  @IsArray()
+  @ArrayMaxSize(30)
+  @ValidateNested({ each: true })
+  @Type(() => TechnicianTruckDto)
+  trucks?: TechnicianTruckDto[];
 }
 
 /** PATCH body: approve (complete) and small edits. Completed work orders are read-only (the service refuses). */
@@ -483,13 +495,13 @@ export class UpdateWorkOrderDto {
   @IsUUID('all', { each: true })
   technicianIds?: string[];
 
-  @ApiPropertyOptional({
-    description: 'Add a truck asset code as a fleet asset on the job',
-  })
+  @ApiPropertyOptional({ type: [TechnicianTruckDto], description: 'The truck of each technician put on the board here' })
   @IsOptional()
-  @IsString()
-  @MaxLength(40)
-  truck?: string;
+  @IsArray()
+  @ArrayMaxSize(30)
+  @ValidateNested({ each: true })
+  @Type(() => TechnicianTruckDto)
+  trucks?: TechnicianTruckDto[];
 
   @ApiPropertyOptional({
     description: 'Stamp crew assigned (needs a live dispatch)',

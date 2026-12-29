@@ -10,6 +10,7 @@ import {
   IsUUID,
   MaxLength,
   Min,
+  ValidateIf,
 } from 'class-validator';
 import { DispatchAssignmentStatus, DispatchJobType } from '@prisma/client';
 
@@ -79,6 +80,20 @@ export class AssignDispatchJobDto {
   @IsOptional()
   @IsBoolean()
   postToMobile?: boolean;
+
+  /** The truck this technician takes, by its fleet name. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  truck?: string | null;
+}
+
+export class AssignmentTruckDto {
+  /** Null takes the truck off. */
+  @ValidateIf((dto: AssignmentTruckDto) => dto.truck !== null)
+  @IsString()
+  @MaxLength(80)
+  truck!: string | null;
 }
 
 export class RescheduleDispatchDto {
@@ -119,6 +134,12 @@ export class ReassignDispatchDto {
   @IsString()
   @MaxLength(2000)
   note?: string;
+
+  /** Left out: the truck the assignment already has. Null: no truck. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  truck?: string | null;
 }
 
 export class RequestReassignOverrideDto {
