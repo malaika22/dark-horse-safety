@@ -51,6 +51,7 @@ import {
 } from "./quote-flow-modals";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { useCrmLookups, lookupOptions } from "@/lib/use-crm-lookups";
+import { useCanManage } from "@/features/app-shell/managers-only";
 
 function mergeJobTypeOptions(
   primary: { value: string; label: string }[],
@@ -373,6 +374,7 @@ function apiErrorMessage(err: unknown) {
 type LineRow = NonNullable<CrmQuote["lineItems"]>[number];
 
 export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
+  const canManage = useCanManage();
   const router = useRouter();
   const { user } = useSession();
   const { lookups } = useCrmLookups({ includeLocations: false });
@@ -1132,14 +1134,18 @@ ${ownerName !== "—" ? ownerName : sessionDisplayName(user)} · Dark Horse Safe
               ...(quote.status.toUpperCase() === "DRAFT"
                 ? [{ id: "delete", label: "Delete Draft", destructive: true, onSelect: () => void deleteDraft() }]
                 : []),
-            ]}
+            ].filter((item) => canManage || !["convert", "delete"].includes(item.id))}
           />
-          <GlassBtn onClick={() => void handleMarkDeclined()}>
-            Mark as Lost
-          </GlassBtn>
-          <GlassBtn onClick={() => setAcceptOpen(true)}>
-            Mark as Won
-          </GlassBtn>
+          {canManage ? (
+            <>
+              <GlassBtn onClick={() => void handleMarkDeclined()}>
+                Mark as Lost
+              </GlassBtn>
+              <GlassBtn onClick={() => setAcceptOpen(true)}>
+                Mark as Won
+              </GlassBtn>
+            </>
+          ) : null}
           <DashboardToolbarButton
             variant="primary"
             leftIcon={<QuoteGridIcon className="shrink-0" />}

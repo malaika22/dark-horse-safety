@@ -1,6 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { CrmRecordStatus, Prisma, SalesActivityType } from '@prisma/client';
+import { refuseUnlessManager } from '../../auth/guards/admin.guard';
 import { MailService } from '../../auth/mail.service';
+import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { CodeGeneratorService } from '../../common/services/code-generator.service';
 import {
   ExportService,
@@ -124,6 +126,17 @@ export function readAck(notes: string | null | undefined) {
   } catch {
     return null;
   }
+}
+
+/** True when a save would do a manager's part: change the status past handing it in, or touch the acknowledgement kept in the notes. */
+function carriesReview(
+  dto: { status?: string; notes?: string },
+  found: { status: string; notes: string | null } = { status: 'PENDING', notes: null },
+) {
+  const status = dto.status?.trim().toUpperCase() ?? found.status;
+  const handsIn = found.status === 'PENDING' && status === 'SUBMITTED';
+  const ack = (notes: string | null) => JSON.stringify(readAck(notes));
+  return (status !== found.status && !handsIn) || ack(dto.notes ?? found.notes) !== ack(found.notes);
 }
 
 @Injectable()
@@ -510,7 +523,8 @@ export class EodReportsService {
     });
   }
 
-  async create(dto: CreateEodReportDto) {
+  async create(dto: CreateEodReportDto, user?: AuthUser) {
+    refuseUnlessManager(user, carriesReview(dto));
     const reportCode = await this.codes.next('eodReport');
     const report = await this.prisma.eodReport.create({
       data: {
@@ -524,8 +538,9 @@ export class EodReportsService {
     return { data: report };
   }
 
-  async update(id: string, dto: UpdateEodReportDto) {
-    await this.ensureExists(id);
+  async update(id: string, dto: UpdateEodReportDto, user?: AuthUser) {
+    const found = await this.ensureExists(id);
+    refuseUnlessManager(user, carriesReview(dto, found));
     if (dto.status?.trim().toUpperCase() === CrmRecordStatus.COMPLETE) {
       throw new BadRequestException('Approve a report with POST /crm/eod-reports/:id/acknowledge { approve: true }, which records who approved it.');
     }
@@ -932,5 +947,6 @@ export class EodReportsService {
         message: 'EOD report not found',
       });
     }
+    return found;
   }
 }

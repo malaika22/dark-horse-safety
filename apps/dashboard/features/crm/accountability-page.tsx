@@ -31,6 +31,7 @@ import { useDebouncedValue, useUrlSearch } from "@/lib/use-url-search";
 import { yardTodayYmd } from "@/lib/yard-time";
 import { AttentionPanel, ClockIcon, EodReportsPage } from "./eod-reports-page";
 import { EodSendReminderModal, type SendReminderPayload } from "./eod-flow-modals";
+import { useCanManage } from "@/features/app-shell/managers-only";
 
 const TABS = ["overview", "daily", "weekly", "monthly"] as const;
 type Tab = (typeof TABS)[number];
@@ -98,6 +99,7 @@ const toCsv = (rows: Array<Record<string, string | number | null>>) =>
   rows.length ? [Object.keys(rows[0]), ...rows.map((row) => Object.values(row))].map((line) => line.map(csvCell).join(",")).join("\n") : "";
 
 function OverviewTab() {
+  const canManage = useCanManage();
   // The week is kept in the URL (?week=), so reload and Back stay on it.
   const [week, setWeek] = useUrlSearch("week");
   const [data, setData] = React.useState<AccountabilityOverview | null>(null);
@@ -132,7 +134,7 @@ function OverviewTab() {
               {lines.map((line) => <li key={line}>{line}</li>)}
             </ul>
           </div>
-          <DashboardToolbarButton variant="primary" onClick={() => reminders.open(data.attention)}>Send all reminders</DashboardToolbarButton>
+          {canManage ? <DashboardToolbarButton variant="primary" onClick={() => reminders.open(data.attention)}>Send all reminders</DashboardToolbarButton> : null}
         </div>
       ) : null}
 
@@ -233,6 +235,7 @@ function ReportsTab<T extends { id: string; rep: string; reviewed: boolean }>({
   /** What a row shows when opened; rows without it don't open. */
   detail?: (row: T) => React.ReactNode;
 }) {
+  const canManage = useCanManage();
   const [query, setQuery] = React.useState("");
   const [direction, setDirection] = React.useState<DashboardSortDirection>("desc");
   const [rows, setRows] = React.useState<T[]>([]);
@@ -269,10 +272,12 @@ function ReportsTab<T extends { id: string; rep: string; reviewed: boolean }>({
   }, [load, search, direction, version]);
   const reminders = useReminders(REMIND_MESSAGE[kind], refresh);
   useSetHeaderActions(
-    <DashboardToolbarButton variant="primary" leftIcon={<ClockIcon className="shrink-0" />} onClick={() => reminders.open(attention)}>
-      Send reminder
-    </DashboardToolbarButton>,
-    [attention],
+    canManage ? (
+      <DashboardToolbarButton variant="primary" leftIcon={<ClockIcon className="shrink-0" />} onClick={() => reminders.open(attention)}>
+        Send reminder
+      </DashboardToolbarButton>
+    ) : null,
+    [attention, canManage],
   );
   const shown = rows.filter(
     (row) =>
@@ -296,7 +301,8 @@ function ReportsTab<T extends { id: string; rep: string; reviewed: boolean }>({
   const openLate = (id: string) => {
     const reportId = attention.find((item) => attentionId(item) === id)?.reportId;
     const row = rows.find((item) => item.id === reportId);
-    if (row) setReviewing(row);
+    if (row && canManage) setReviewing(row);
+    else if (row && detail) setViewing(row);
   };
   const save = (note: string) => {
     if (!reviewing) return;
@@ -305,7 +311,7 @@ function ReportsTab<T extends { id: string; rep: string; reviewed: boolean }>({
   const withMenu: DashboardDataTableColumn<T>[] = [
     ...columns,
     // Imported (GoCanvas) entries are read-only.
-    { id: "menu", header: "", width: "4%", cell: (row) => (row.id.startsWith("import:") ? null : <DashboardRowActionMenu items={[{ id: "review", label: row.reviewed ? "Update review note" : "Mark reviewed", onSelect: () => setReviewing(row) }]} />) },
+    { id: "menu", header: "", width: "4%", cell: (row) => (!canManage || row.id.startsWith("import:") ? null : <DashboardRowActionMenu items={[{ id: "review", label: row.reviewed ? "Update review note" : "Mark reviewed", onSelect: () => setReviewing(row) }]} />) },
   ];
 
   return (
@@ -332,7 +338,7 @@ function ReportsTab<T extends { id: string; rep: string; reviewed: boolean }>({
           </>
         }
       />
-      <AttentionPanel items={panelItems(attention)} onRemind={(id) => reminders.open(attention.filter((item) => attentionId(item) === id))} onView={openLate} />
+      <AttentionPanel items={panelItems(attention)} onRemind={canManage ? (id) => reminders.open(attention.filter((item) => attentionId(item) === id)) : undefined} onView={canManage || detail ? openLate : undefined} />
       {/* Fixed columns at their set widths; below 760px the table scrolls inside its card. */}
       <DashboardDataTable fixedLayout className="[&_table]:min-w-[760px]" columns={withMenu} rows={shown} getRowId={(row) => row.id} onRowClick={detail ? setViewing : undefined} emptyMessage={!loaded ? "Loading…" : rows.length ? "No reports match this filter." : search ? "Nothing matches this search." : `No ${noun === "book club entry" ? "book club entries" : "weekly reports"} on file yet.`} />
       {detail ? (

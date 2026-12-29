@@ -99,6 +99,7 @@ export class UnaccountedController {
   }
 
   @Post('report')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Report a missing asset' })
   report(@Body() dto: ReportMissingDto) {
     return this.service.report(dto);

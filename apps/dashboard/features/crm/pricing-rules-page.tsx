@@ -44,6 +44,7 @@ import { PRICING_KPI_SHELL, PRICING_SORT_OPTIONS } from "./crm-constants";
 import type { PricingRuleRow } from "./crm-types";
 import { useDebouncedValue, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
+import { useCanEditPrice, useCanManage } from "@/features/app-shell/managers-only";
 
 type PricingFilters = {
   customer: string;
@@ -299,6 +300,8 @@ function PricingFiltersDrawer({
 }
 
 export function PricingRulesPage() {
+  const canManage = useCanManage();
+  const canEditPrice = useCanEditPrice();
   const router = useRouter();
   const { askConfirm, askPick, dialogs } = useCrmDialogs();
 
@@ -740,13 +743,13 @@ export function PricingRulesPage() {
                 destructive: true,
                 onSelect: () => void handleDelete(row.id),
               },
-            ]}
+            ].filter((item) => canManage || item.id === "history" || (canEditPrice(row) && ["edit", "dates"].includes(item.id)))}
           />
         ),
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps -- handlers close over stable routers/toasts
-    [router, customers],
+    [router, customers, canManage],
   );
 
   const bulkOpen = selectedIds.length > 0;
@@ -781,32 +784,36 @@ export function PricingRulesPage() {
           selectedCount={selectedIds.length}
           actions={
             <>
-              <DashboardToolbarButton
-                className="!border-[#4B212B] !bg-[#3D1F1F] !text-[#FFBBCA]"
-                onClick={() => void handleBulkDelete()}
-              >
-                Delete
-              </DashboardToolbarButton>
-              <DashboardToolbarButton
-                onClick={() => {
-                  void (async () => {
-                    try {
-                      await Promise.all(
-                        selectedIds.map((id) =>
-                          crmApi.updatePricingRule(id, { status: "ACTIVE" }),
-                        ),
-                      );
-                      toastSuccess("Status set to Active");
-                      setSelectedIds([]);
-                      reload();
-                    } catch (err) {
-                      toastApiError(err);
-                    }
-                  })();
-                }}
-              >
-                Set Status
-              </DashboardToolbarButton>
+              {canManage ? (
+                <>
+                  <DashboardToolbarButton
+                    className="!border-[#4B212B] !bg-[#3D1F1F] !text-[#FFBBCA]"
+                    onClick={() => void handleBulkDelete()}
+                  >
+                    Delete
+                  </DashboardToolbarButton>
+                  <DashboardToolbarButton
+                    onClick={() => {
+                      void (async () => {
+                        try {
+                          await Promise.all(
+                            selectedIds.map((id) =>
+                              crmApi.updatePricingRule(id, { status: "ACTIVE" }),
+                            ),
+                          );
+                          toastSuccess("Status set to Active");
+                          setSelectedIds([]);
+                          reload();
+                        } catch (err) {
+                          toastApiError(err);
+                        }
+                      })();
+                    }}
+                  >
+                    Set Status
+                  </DashboardToolbarButton>
+                </>
+              ) : null}
               <DashboardExportMenu
                 triggerLabel="Export selected"
                 items={[
@@ -901,8 +908,8 @@ export function PricingRulesPage() {
         columns={columns}
         rows={rows}
         getRowId={(row) => row.id}
-        onRowClick={(row) => router.push(`/crm/pricing-rules/${row.id}/edit`)}
-        rowHref={(row) => `/crm/pricing-rules/${row.id}/edit`}
+        onRowClick={canManage ? (row) => router.push(`/crm/pricing-rules/${row.id}/edit`) : undefined}
+        rowHref={canManage ? (row) => `/crm/pricing-rules/${row.id}/edit` : undefined}
         emptyMessage={
           <CrmListEmptyState
             query={query}
@@ -1033,22 +1040,24 @@ export function PricingRulesPage() {
                         .join(" · ")}
                     </p>
                   </div>
-                  <DashboardRowActionMenu
-                    items={[
-                      {
-                        id: "edit",
-                        label: "Edit",
-                        onSelect: () =>
-                          router.push(`/crm/pricing-rules/${item.id}/edit`),
-                      },
-                      {
-                        id: "delete",
-                        label: "Delete",
-                        destructive: true,
-                        onSelect: () => void handleDelete(item.id),
-                      },
-                    ]}
-                  />
+                  {canManage ? (
+                    <DashboardRowActionMenu
+                      items={[
+                        {
+                          id: "edit",
+                          label: "Edit",
+                          onSelect: () =>
+                            router.push(`/crm/pricing-rules/${item.id}/edit`),
+                        },
+                        {
+                          id: "delete",
+                          label: "Delete",
+                          destructive: true,
+                          onSelect: () => void handleDelete(item.id),
+                        },
+                      ]}
+                    />
+                  ) : null}
                 </div>
               ))
             )}

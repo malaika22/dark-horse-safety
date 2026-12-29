@@ -1,5 +1,6 @@
 import { Injectable, BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { CrmRecordStatus, Prisma, QuoteApprovalStatus } from '@prisma/client';
+import { refuseUnlessManager } from '../../auth/guards/admin.guard';
 import { MailService } from '../../auth/mail.service';
 import { CodeGeneratorService } from '../../common/services/code-generator.service';
 import {
@@ -461,8 +462,14 @@ export class QuotesService {
     return { data: quote };
   }
 
-  async update(id: string, dto: UpdateQuoteDto) {
+  async update(id: string, dto: UpdateQuoteDto, user?: AuthUser) {
     const existing = await this.ensureEditable(id);
+    // These statuses have their own managers-only routes; the edit form resends the one it loaded.
+    refuseUnlessManager(
+      user,
+      dto.status !== existing.status &&
+        ['WON', 'LOST', 'CONVERTED', 'ARCHIVED'].includes(dto.status ?? ''),
+    );
 
     // Saving the edit form resends every line; unchanged lines must keep the client's stored amounts and total.
     const merged =

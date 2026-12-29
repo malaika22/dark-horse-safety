@@ -1,5 +1,10 @@
+import { ManagersOnly } from "@/features/app-shell/managers-only";
 import { FormRuleFormPage } from "@/features/crm/form-rule-form-page";
 
 export default function Page() {
-  return <FormRuleFormPage mode="create" />;
+  return (
+    <ManagersOnly>
+      <FormRuleFormPage mode="create" />
+    </ManagersOnly>
+  );
 }

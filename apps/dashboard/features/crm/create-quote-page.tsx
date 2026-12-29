@@ -29,6 +29,7 @@ import {
 import { SendQuoteModal, type SendQuotePayload } from "./send-quote-modal";
 import { DocumentPlusIcon } from "./crm-list-page-shell";
 import { useCrmDialogs } from "./use-crm-dialogs";
+import { useCanManage } from "@/features/app-shell/managers-only";
 
 type LineKind = "standard" | "custom";
 
@@ -215,6 +216,7 @@ export function CreateQuotePage({
   mode?: "create" | "edit";
   quoteId?: string;
 }) {
+  const canManage = useCanManage();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { askConfirm, dialogs } = useCrmDialogs();
@@ -890,7 +892,7 @@ export function CreateQuotePage({
           </DashboardBadge>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {isEdit && badgeLabel === "DRAFT" ? (
+          {canManage && isEdit && badgeLabel === "DRAFT" ? (
             <DashboardToolbarButton
               disabled={submitting}
               onClick={() => void handleDeleteDraft()}

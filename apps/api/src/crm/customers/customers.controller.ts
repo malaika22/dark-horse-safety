@@ -14,7 +14,12 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
+import { ManagerGuard } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
+import {
+  CurrentUser,
+  type AuthUser,
+} from '../../common/decorators/current-user.decorator';
 import { ExportQueryDto } from '../../common/dto/list-query.dto';
 import { CustomersService } from './customers.service';
 import {
@@ -53,12 +58,14 @@ export class CustomersController {
   }
 
   @Post('bulk/archive')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Bulk archive customers' })
   bulkArchive(@Body() dto: BulkCustomerIdsDto) {
     return this.customers.bulkArchive(dto.ids);
   }
 
   @Post('bulk/update')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Bulk update customer status / assigned rep' })
   bulkUpdate(@Body() dto: BulkUpdateCustomersDto) {
     return this.customers.bulkUpdate(dto.ids, {
@@ -69,8 +76,8 @@ export class CustomersController {
 
   @Post()
   @ApiOperation({ summary: 'Create customer' })
-  create(@Body() dto: CreateCustomerDto) {
-    return this.customers.create(dto);
+  create(@Body() dto: CreateCustomerDto, @CurrentUser() user: AuthUser) {
+    return this.customers.create(dto, user);
   }
 
   @Get(':id')
@@ -81,11 +88,16 @@ export class CustomersController {
 
   @Patch(':id')
   @ApiOperation({ summary: 'Update customer' })
-  update(@Param('id') id: string, @Body() dto: UpdateCustomerDto) {
-    return this.customers.update(id, dto);
+  update(
+    @Param('id') id: string,
+    @Body() dto: UpdateCustomerDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.customers.update(id, dto, user);
   }
 
   @Post(':id/archive')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Archive customer' })
   archive(@Param('id') id: string) {
     return this.customers.archive(id);
@@ -117,6 +129,7 @@ export class CustomersController {
   }
 
   @Delete(':id/documents/:documentId')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Delete customer document' })
   deleteDocument(
     @Param('id') id: string,

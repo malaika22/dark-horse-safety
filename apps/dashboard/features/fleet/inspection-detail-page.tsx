@@ -41,7 +41,7 @@ export function InspectionDetailPage() {
   const id = params?.id ?? "";
   const router = useRouter();
   const { user } = useSession();
-  // Edit, review, corrective action and re-inspect are for admins and supervisors (the API refuses others).
+  // Edit, review, repair, corrective action and re-inspect are for admins and supervisors (the API refuses others).
   const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const [confirm, confirmDialog] = useConfirm();
   const [loading, setLoading] = React.useState(true);
@@ -239,7 +239,7 @@ export function InspectionDetailPage() {
             {menuOpen ? (
               <div className="absolute right-0 z-40 mt-2 w-64 rounded-lg border-[0.5px] border-[#18181B] bg-[#09090B] py-2 shadow-xl">
                 {[
-                  ...(canRaiseRepair
+                  ...(canManage && canRaiseRepair
                     ? [{ label: "Create Repair Request", onClick: () => void createRepair() }]
                     : []),
                   // Same rule as the list page: only failed inspections raise one.

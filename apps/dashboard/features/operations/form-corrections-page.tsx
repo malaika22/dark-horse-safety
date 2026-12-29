@@ -23,6 +23,7 @@ import {
 } from "@/lib/operations-api";
 import { toastApiError } from "@/lib/toast";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
+import { useCanManage } from "@/features/app-shell/managers-only";
 import {
   OpsLoadFailedState,
   OpsLoadingListState,
@@ -80,6 +81,7 @@ const SORT_KEYS: Record<string, (r: FormCorrectionItem) => string | number> = {
 };
 
 export function FormCorrectionsPage() {
+  const canManage = useCanManage();
   const router = useRouter();
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -123,9 +125,11 @@ export function FormCorrectionsPage() {
 
   useSetHeaderActions(
     <div className="flex flex-wrap gap-2">
-      <DashboardToolbarButton onClick={() => setCreateOpen(true)}>
-        Request Correction
-      </DashboardToolbarButton>
+      {canManage ? (
+        <DashboardToolbarButton onClick={() => setCreateOpen(true)}>
+          Request Correction
+        </DashboardToolbarButton>
+      ) : null}
       <DashboardToolbarButton
         disabled={items.length === 0}
         onClick={() => {
@@ -143,11 +147,11 @@ export function FormCorrectionsPage() {
         Export
       </DashboardToolbarButton>
     </div>,
-    [items],
+    [items, canManage],
   );
 
   const createModal =
-    createOpen || submissionId ? (
+    canManage && (createOpen || submissionId) ? (
       <CreateFormCorrectionModal
         open
         initialSubmissionId={submissionId || undefined}
@@ -318,7 +322,7 @@ export function FormCorrectionsPage() {
         {createModal}
         <OpsNoOpenRequestsState
           title="No Form Corrections Yet"
-          description="Use Request Correction to send a submitted form back to the technician who filed it."
+          description={canManage ? "Use Request Correction to send a submitted form back to the technician who filed it." : "An admin or supervisor sends a submitted form back to the technician who filed it."}
         />
       </div>
     );

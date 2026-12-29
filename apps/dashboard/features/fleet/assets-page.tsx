@@ -202,13 +202,17 @@ export function AssetsPage() {
                     { id: "move", label: "Move", onSelect: () => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}/move`) },
                   ]
                 : []),
-              ...(row.status === "READY" || row.status === "NEEDS_REVIEW"
+              ...(canManage && (row.status === "READY" || row.status === "NEEDS_REVIEW")
                 ? [{ id: "out", label: "Check out", onSelect: () => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}?action=checkout`) }]
                 : []),
-              { id: "cal", label: "Add calibration", onSelect: () => router.push(`/fleet/calibration/new?asset=${encodeURIComponent(row.assetCode)}`) },
-              { id: "insp", label: "Add inspection", onSelect: () => router.push(`/fleet/inspections/new?asset=${encodeURIComponent(row.assetCode)}`) },
-              { id: "repair", label: "Create repair request", onSelect: () => router.push(`/fleet/repair-requests/new?asset=${encodeURIComponent(row.assetCode)}`) },
-              { id: "missing", label: "Mark missing", destructive: true, onSelect: () => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}?action=missing`) },
+              ...(canManage
+                ? [
+                    { id: "cal", label: "Add calibration", onSelect: () => router.push(`/fleet/calibration/new?asset=${encodeURIComponent(row.assetCode)}`) },
+                    { id: "insp", label: "Add inspection", onSelect: () => router.push(`/fleet/inspections/new?asset=${encodeURIComponent(row.assetCode)}`) },
+                    { id: "repair", label: "Create repair request", onSelect: () => router.push(`/fleet/repair-requests/new?asset=${encodeURIComponent(row.assetCode)}`) },
+                    { id: "missing", label: "Mark missing", destructive: true, onSelect: () => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}?action=missing`) },
+                  ]
+                : []),
             ]}
           />
         ),

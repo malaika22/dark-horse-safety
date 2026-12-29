@@ -198,6 +198,8 @@ function hierarchyActionItems(
     destructive: true,
     onSelect: () => actions?.onDelete?.(item.id),
   });
+  // People who may only read the rules get no edit action.
+  if (!actions?.onEdit) return items.filter((action) => ["site", "customer", "test", "flags"].includes(action.id));
   return items;
 }
 
@@ -457,7 +459,7 @@ function MapPinPopover({
         ) : null}
       </div>
 
-      {systemRule ? (
+      {!onEditRule ? null : systemRule ? (
         <Link
           href={`/crm/route-rules/new?customerId=${site.customerId}&locationId=${site.locationId}`}
           className="mt-4 inline-flex items-center gap-1.5 font-sans text-[12px] font-normal uppercase text-[#4ADE80] hover:opacity-80"
@@ -680,13 +682,15 @@ export function RouteGpsFlagsSection({
               {insight.message}
             </p>
           </div>
-          <DashboardToolbarButton
-            variant="primary"
-            onClick={() => onAdjustRadius?.(insight.routeRuleId)}
-            className="shrink-0"
-          >
-            Adjust Radius
-          </DashboardToolbarButton>
+          {onAdjustRadius ? (
+            <DashboardToolbarButton
+              variant="primary"
+              onClick={() => onAdjustRadius(insight.routeRuleId)}
+              className="shrink-0"
+            >
+              Adjust Radius
+            </DashboardToolbarButton>
+          ) : null}
         </div>
       ) : null}
 

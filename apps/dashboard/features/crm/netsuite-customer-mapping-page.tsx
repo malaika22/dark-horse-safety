@@ -24,6 +24,7 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
 import { useCrmDialogs } from "./use-crm-dialogs";
 import { useDebouncedValue, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
+import { useCanManage } from "@/features/app-shell/managers-only";
 
 type StatusFilter = "" | "MAPPED" | "PENDING" | "UNMATCHED" | "FAILED" | "NEEDS_REVIEW";
 
@@ -135,6 +136,7 @@ function statusBadgeVariant(
 }
 
 export function NetSuiteCustomerMappingPage() {
+  const canManage = useCanManage();
   const router = useRouter();
   const { askConfirm, askPrompt, dialogs } = useCrmDialogs();
   const [loading, setLoading] = React.useState(true);
@@ -323,6 +325,8 @@ export function NetSuiteCustomerMappingPage() {
               <span className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
                 {row.netsuiteId}
               </span>
+            ) : !canManage ? (
+              "—"
             ) : (
               <button
                 type="button"
@@ -389,7 +393,7 @@ export function NetSuiteCustomerMappingPage() {
         },
       ],
       // eslint-disable-next-line react-hooks/exhaustive-deps
-      [],
+      [canManage],
     );
 
   const rowMenu = rows.find((r) => r.id === rowMenuId) ?? null;
@@ -499,9 +503,11 @@ export function NetSuiteCustomerMappingPage() {
               }))}
             />
           </div>
-          <DashboardToolbarButton disabled={busy} onClick={() => void handleAutoMatch()}>
-            Auto-Match by Name
-          </DashboardToolbarButton>
+          {canManage ? (
+            <DashboardToolbarButton disabled={busy} onClick={() => void handleAutoMatch()}>
+              Auto-Match by Name
+            </DashboardToolbarButton>
+          ) : null}
           <DashboardToolbarButton disabled title={NOT_CONNECTED}>
             Sync Now · Not set up
           </DashboardToolbarButton>
@@ -614,7 +620,7 @@ export function NetSuiteCustomerMappingPage() {
                       },
                     ]
                   : []),
-              ]
+              ].filter((item) => canManage || !["map", "accept", "push", "unmap"].includes(item.id))
             : []
         }
       />
