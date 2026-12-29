@@ -4,6 +4,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { yardYmd } from '../../common/utils/yard-time.util';
 import { previousPeriod } from '../../common/utils/period.util';
 import { loadBook } from '../common/customer-book';
+import { APP_REMINDER, followUpDue, REP_ACTIVITY } from '../common/rep-activity';
 import { yardDaySql } from '../common/job-billing';
 import { allReceivables } from '../customers/receivables';
 import { quotesToFollowUp } from '../quotes/quote-follow-up';
@@ -49,7 +50,7 @@ export class DashboardService {
           count(*) FILTER (WHERE inside AND type = 'CALL')::int AS calls,
           count(*) FILTER (WHERE inside AND type = 'VISIT')::int AS visits
         FROM (SELECT *, ${yardDaySql(Prisma.sql`"activityAt"`)} BETWEEN ${period.from} AND ${period.to} AS inside
-          FROM "SalesActivity" WHERE "archivedAt" IS NULL) a GROUP BY 1`),
+          FROM "SalesActivity" WHERE "archivedAt" IS NULL AND NOT "automatic") a GROUP BY 1`),
     ]);
     const owners = customers.map((c) => ({ id: c.id, name: c.name, archived: Boolean(c.archivedAt), rep: repKey(c.assignedRepId, c.accountOwnerName) }));
     const keyed = <T extends { rep: string | null }>(rows: T[]) => rows.map((r) => ({ ...r, rep: r.rep || NO_REP }));
@@ -106,7 +107,7 @@ export class DashboardService {
     const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);
 
-    const [pendingEod, followUps, expiringQuotes, eodPushFollowups, scheduledQuotes, helpCalls, safetyCalls] =
+    const [pendingEod, followUps, expiringQuotes, reminders, scheduledQuotes, helpCalls, safetyCalls] =
       await Promise.all([
       this.prisma.eodReport.count({
         where: {
@@ -117,8 +118,8 @@ export class DashboardService {
       }),
       this.prisma.salesActivity.count({
         where: {
-          archivedAt: null,
-          followUpAt: { not: null, lte: new Date(Date.now() + 24 * 60 * 60 * 1000) },
+          ...REP_ACTIVITY,
+          ...followUpDue(),
         },
       }),
       this.prisma.quote.count({
@@ -131,14 +132,7 @@ export class DashboardService {
           },
         },
       }),
-      this.prisma.salesActivity.count({
-        where: {
-          archivedAt: null,
-          subject: { startsWith: 'EOD' },
-          status: CrmRecordStatus.PENDING,
-          followUpAt: { not: null, lte: new Date() },
-        },
-      }),
+      this.prisma.salesActivity.count({ where: APP_REMINDER }),
       this.prisma.quote.count({
         where: {
           archivedAt: null,
@@ -165,18 +159,18 @@ export class DashboardService {
             href: '/crm/eod-reports',
           }
         : null,
-      eodPushFollowups > 0
+      reminders > 0
         ? {
-            id: 'eod-push',
-            title: `${eodPushFollowups} EOD in-app reminder(s)`,
-            href: '/crm/sales',
+            id: 'app-reminders',
+            title: `${reminders} in-app reminder(s) to reps still open`,
+            href: '/crm/sales?automatic=waiting&period=all',
           }
         : null,
       followUps > 0
         ? {
             id: 'sales-followups',
             title: `${followUps} follow-up(s) due soon`,
-            href: '/crm/sales',
+            href: '/crm/sales?followUpStatus=DUE&period=all',
           }
         : null,
       expiringQuotes > 0

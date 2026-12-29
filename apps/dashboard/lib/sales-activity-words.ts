@@ -1,15 +1,27 @@
 import { sentenceCase } from "@dark-horse-safety/ui";
+import type { CrmSalesWay } from "./crm-api";
 
-type Activity = { type: string; subject?: string | null; outcome?: string | null; sourceChannel?: string | null };
+type Activity = { type: string; automatic?: boolean; subject?: string | null; outcome?: string | null; sourceChannel?: string | null };
 
 const TYPES: Record<string, string> = { CALL: "Call", VISIT: "Visit", EMAIL: "Email", MEETING: "Meeting", OTHER: "Activity" };
 /** The client's own words for a contact that is no call, visit or email. */
 const CHANNELS: Record<string, string> = { TEXT: "Text message", LINKEDIN: "LinkedIn message" };
+/** The ways of contact as the API counts them, in the words of the figures and columns. */
+export const WAY_WORDS: Record<CrmSalesWay, string> = {
+  VISIT: "Visits",
+  MEETING: "Meetings",
+  CALL: "Calls",
+  EMAIL: "Emails",
+  LINKEDIN: "LinkedIn messages",
+  TEXT: "Text messages",
+  OTHER: "Other",
+};
 /** On the older call log the subject is the way of contact, which the kind already says. */
 const NOT_A_PURPOSE = new Set(["CALL", "EMAIL", "IN PERSON MEET", "IN-PERSON", "LINKEDIN", "OTHER", "TEXT"]);
 
 /** "Text message", "Visit": how the rep was in touch. */
-export function activityKind({ type, sourceChannel }: Pick<Activity, "type" | "sourceChannel">) {
+export function activityKind({ type, sourceChannel, automatic }: Pick<Activity, "type" | "sourceChannel" | "automatic">) {
+  if (automatic) return "Note by the app";
   const channel = type === "OTHER" ? CHANNELS[sourceChannel?.toUpperCase() ?? ""] : undefined;
   return channel ?? TYPES[type] ?? sentenceCase(type.replace(/_/g, " "));
 }

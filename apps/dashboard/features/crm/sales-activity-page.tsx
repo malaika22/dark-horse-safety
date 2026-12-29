@@ -6,122 +6,85 @@ import {
   DashboardSelect,
   DashboardBadge,
   DashboardBulkSelectBar,
-  DashboardDataTable,
   DashboardExportMenu,
   DashboardFilterChips,
-  DashboardListToolbar,
+  DashboardFilterTabs,
   DashboardPagination,
   DashboardRowActionMenu,
   DashboardSaveNewViewModal,
   DashboardSaveViewsModal,
   DashboardSearchInput,
-  DashboardSortMenu,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
   DashboardToolbarIcons,
-  type DashboardDataTableColumn,
-  type DashboardSortDirection,
   Dialog,
   DialogTitle,
   SheetContent,
+  cn,
   nameCase,
   personCase,
   plainText,
-  sentenceCase,
-  DashboardDateRange,
 } from "@dark-horse-safety/ui";
 import {
   crmApi,
   downloadCsv,
   downloadPdf,
   downloadXlsx,
-  type CrmSalesActivitySummary,
+  type CrmSalesFilters,
+  type CrmSalesShow,
   type CrmTask,
 } from "@/lib/crm-api";
 import { mapSalesActivityRow } from "@/lib/crm-mappers";
-import { activityResult } from "@/lib/sales-activity-words";
+import { WAY_WORDS } from "@/lib/sales-activity-words";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { kpiCellsFromApi } from "@/lib/crm-ui";
-import { useCrmList } from "@/lib/use-crm-list";
-import { useCrmLookups, lookupOptions, optionLabel } from "@/lib/use-crm-lookups";
+import { useCrmLookups, lookupOptions, optionLabel, type SelectOption } from "@/lib/use-crm-lookups";
 import { useCrmSavedViews } from "@/lib/use-crm-saved-views";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
-import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
 import { CrmListEmptyState } from "@/features/crm/crm-states";
-import { SALES_KPI_SHELL, SALES_SORT_OPTIONS } from "./crm-constants";
+import { count } from "@/features/dashboard/dashboard-parts";
+import { PeriodPicker, dayText, rangeText, type PeriodInfo } from "@/features/dashboard/period-picker";
+import { OpsDetailStateGate } from "@/features/operations/operations-states";
+import { FilterChoice, FilterFigures, RecordSelect, useRecordData } from "@/features/records/record-list";
+import { RecordEmpty, RecordLink } from "@/features/records/record-parts";
+import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import type { SalesActivityRow } from "./crm-types";
 import {
   CreateTaskModal,
   TaskCreatedSuccessModal,
   type CreateTaskFormPayload,
 } from "./create-task-modals";
-import { TaskDetailsDrawer } from "./task-details-drawer";
-import { useUrlSearch } from "@/lib/use-url-search";
-import { formatYardDate, formatYardTime, yardDateTimeToIso } from "@/lib/yard-time";
+import { SalesSummary, nextStepWords } from "./sales-summary";
+import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
+import { addDaysYmd, yardDateTimeToIso } from "@/lib/yard-time";
 import { useCanManage } from "@/features/app-shell/managers-only";
 
-type SalesFilters = {
-  type: string;
-  repId: string;
-  customerId: string;
-  contactId: string;
-  from: string;
-  to: string;
-  hasLinkedQuote: boolean;
-  outcome: string;
-  followUpStatus: string;
-  hasExpenseLogged: boolean;
-  locationId: string;
-};
+/** The figures on top set one of these; pressing one replaces the other. */
+const NO_FIGURE = { way: "", show: "" };
+/** What "More filters" sets. The client's logs hold no quote, expense, location or follow-up date, so these find what was logged here. */
+const NO_MORE = { customerId: "", locationId: "", outcome: "", followUpStatus: "", hasLinkedQuote: "", hasExpenseLogged: "" };
+const NO_FILTERS = { ...NO_FIGURE, ...NO_MORE, rep: "", nextAction: "", contactId: "", automatic: "" };
+/** Without dates the page opens on the latest 90 days that have activity; "all" is every date. */
+const OPENS_ON = "90d";
+const NO_DATES = { period: "", from: "", to: "" };
+/** Plain names, so other screens can link here (?rep=&from=&to=, ?period=all&customerId=). */
+const URL_DEFAULTS = { ...NO_FILTERS, ...NO_DATES, tab: "", sort: "activityAt", dir: "desc", page: "1", pageSize: "25" };
+export type SalesFilters = typeof NO_FILTERS;
+type MoreFilters = typeof NO_MORE;
+const FILTER_KEYS = Object.keys(NO_FILTERS) as (keyof SalesFilters)[];
+const DATE_KEYS = ["period", "from", "to"] as const;
 
-const DEFAULT_FILTERS: SalesFilters = {
-  type: "",
-  repId: "",
-  customerId: "",
-  contactId: "",
-  from: "",
-  to: "",
-  hasLinkedQuote: false,
-  outcome: "",
-  followUpStatus: "",
-  hasExpenseLogged: false,
-  locationId: "",
-};
+const SORTS = [
+  { value: "activityAt.desc", label: "Newest first" },
+  { value: "activityAt.asc", label: "Oldest first" },
+  { value: "customer.asc", label: "Company, A to Z" },
+  { value: "rep.asc", label: "Rep, A to Z" },
+  { value: "outcome.desc", label: "Highest potential first" },
+  { value: "followUpAt.asc", label: "Follow-up date" },
+];
 
-/** URL name of each filter: plain params, so other screens can link here (?rep=&from=&to=&customerId=...). */
-const urlKey = (k: keyof SalesFilters) => (k === "repId" ? "rep" : k);
-
-function subscribeUrl(onChange: () => void) {
-  window.addEventListener("popstate", onChange);
-  return () => window.removeEventListener("popstate", onChange);
-}
-
-function filtersFromUrl(): SalesFilters {
-  const u = new URLSearchParams(window.location.search);
-  const f = { ...DEFAULT_FILTERS } as Record<keyof SalesFilters, string | boolean>;
-  for (const k of Object.keys(DEFAULT_FILTERS) as (keyof SalesFilters)[]) {
-    const v = u.get(urlKey(k)) ?? "";
-    f[k] = typeof DEFAULT_FILTERS[k] === "boolean" ? v === "1" || v === "true" : v;
-  }
-  return f as SalesFilters;
-}
-
-function filtersAreActive(f: SalesFilters) {
-  return Boolean(
-    f.type ||
-      f.repId ||
-      f.customerId ||
-      f.contactId ||
-      f.from ||
-      f.to ||
-      f.hasLinkedQuote ||
-      f.outcome ||
-      f.followUpStatus ||
-      f.hasExpenseLogged ||
-      f.locationId,
-  );
+/** A saved view from before the filters moved: the rep and the type had other names, switches were a yes or no, and it covered every date. */
+function filtersFromView(saved: Record<string, unknown>) {
+  const known: Record<string, unknown> = { period: saved.from || saved.to ? "" : "all", ...saved, rep: saved.rep ?? saved.repId, way: saved.way ?? (saved.type === "OTHER" ? "" : saved.type) };
+  return Object.fromEntries([...FILTER_KEYS, ...DATE_KEYS].map((key) => [key, known[key] === true ? "true" : typeof known[key] === "string" ? known[key] : ""])) as SalesFilters & typeof NO_DATES;
 }
 
 function FilterSelectRow({
@@ -204,77 +167,6 @@ function FilterToggleRow({
   );
 }
 
-function FilterDateRangeRow({
-  from,
-  to,
-  onChange,
-}: {
-  from: string;
-  to: string;
-  onChange: (range: { from: string; to: string }) => void;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <p className="font-sans text-[12px] text-[#E4E4E7]">
-        Date
-      </p>
-      <DashboardDateRange label="Date" from={from} to={to} onChange={onChange} className="h-8 w-full rounded-md border-0 text-[12px]" />
-      {from && to && from > to ? (
-        <p role="alert" className="font-sans text-[12px] text-[#F97066]">
-          Start date is after the end date: no activity can match.
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-function chipsFromFilters(
-  f: SalesFilters,
-  opts: {
-    types: { value: string; label: string }[];
-    reps: { value: string; label: string }[];
-    customers: { value: string; label: string }[];
-    locations: { value: string; label: string }[];
-    outcomes: { value: string; label: string }[];
-    followUpStatuses: { value: string; label: string }[];
-  },
-) {
-  const chips: { id: string; label: string }[] = [];
-  if (f.type) chips.push({ id: "type", label: optionLabel(opts.types, f.type) });
-  if (f.repId) chips.push({ id: "rep", label: optionLabel(opts.reps, f.repId) });
-  if (f.customerId)
-    chips.push({
-      id: "customer",
-      label: optionLabel(opts.customers, f.customerId),
-    });
-  if (f.contactId) chips.push({ id: "contact", label: "One contact" });
-  if (f.from || f.to) {
-    chips.push({
-      id: "dates",
-      label: `${f.from || "…"} – ${f.to || "…"}`,
-    });
-  }
-  if (f.hasLinkedQuote) chips.push({ id: "hasLinkedQuote", label: "Has Linked Quote" });
-  if (f.outcome)
-    chips.push({
-      id: "outcome",
-      label: optionLabel(opts.outcomes, f.outcome),
-    });
-  if (f.followUpStatus)
-    chips.push({
-      id: "followUpStatus",
-      label: optionLabel(opts.followUpStatuses, f.followUpStatus),
-    });
-  if (f.hasExpenseLogged)
-    chips.push({ id: "hasExpenseLogged", label: "Has Expense Logged" });
-  if (f.locationId)
-    chips.push({
-      id: "location",
-      label: optionLabel(opts.locations, f.locationId),
-    });
-  return chips;
-}
-
 function SalesFiltersDrawer({
   open,
   onClose,
@@ -282,120 +174,46 @@ function SalesFiltersDrawer({
   onChange,
   onApply,
   onClearAll,
-  typeOptions,
-  repOptions,
-  customerOptions,
-  locationOptions,
-  outcomeOptions,
-  followUpStatusOptions,
+  customers,
+  locations,
+  outcomes,
+  followUps,
 }: {
   open: boolean;
   onClose: () => void;
-  value: SalesFilters;
-  onChange: (f: SalesFilters) => void;
+  value: MoreFilters;
+  onChange: (f: MoreFilters) => void;
   onApply: () => void;
   onClearAll: () => void;
-  typeOptions: { value: string; label: string }[];
-  repOptions: { value: string; label: string }[];
-  customerOptions: { value: string; label: string }[];
-  locationOptions: { value: string; label: string }[];
-  outcomeOptions: { value: string; label: string }[];
-  followUpStatusOptions: { value: string; label: string }[];
+  customers: SelectOption[];
+  locations: SelectOption[];
+  outcomes: SelectOption[];
+  followUps: SelectOption[];
 }) {
-  function patch(p: Partial<SalesFilters>) {
-    onChange({ ...value, ...p });
-  }
-
+  const patch = (p: Partial<MoreFilters>) => onChange({ ...value, ...p });
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <SheetContent className="max-w-[360px]">
         <div className="flex shrink-0 items-center justify-between gap-3 border-b-[0.5px] border-[#27272A] px-5 py-4">
-          <DialogTitle className="font-sans text-[13px] font-normal leading-none text-[#E4E4E7] md:text-[13px]">
-            Filters
-          </DialogTitle>
-          <button
-            type="button"
-            aria-label="Close"
-            onClick={onClose}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#E4E4E7] transition-colors hover:bg-[#27272A]"
-          >
+          <DialogTitle className="font-sans text-[14px] font-normal leading-none text-[#E4E4E7]">More filters</DialogTitle>
+          <button type="button" aria-label="Close" onClick={onClose} className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#E4E4E7] transition-colors hover:bg-[#27272A]">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
-              <path
-                d="M6 6l12 12M18 6L6 18"
-                stroke="currentColor"
-                strokeWidth="1.75"
-                strokeLinecap="round"
-              />
+              <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
             </svg>
           </button>
         </div>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5 scrollbar-hidden">
-          <FilterSelectRow
-            label="Type"
-            value={value.type}
-            options={typeOptions}
-            placeholder="All Types"
-            onChange={(v) => patch({ type: v })}
-          />
-          {repOptions.length > 0 ? (
-            <FilterSelectRow
-              label="Rep"
-              value={value.repId}
-              options={repOptions}
-              placeholder="All Reps"
-              onChange={(v) => patch({ repId: v })}
-            />
-          ) : null}
-          <FilterSelectRow
-            label="Customer"
-            value={value.customerId}
-            options={customerOptions}
-            placeholder="All Customers"
-            onChange={(v) => patch({ customerId: v, locationId: "" })}
-          />
-          <FilterDateRangeRow
-            from={value.from}
-            to={value.to}
-            onChange={patch}
-          />
-          <FilterToggleRow
-            label="Has Linked Quote?"
-            checked={value.hasLinkedQuote}
-            onCheckedChange={(v) => patch({ hasLinkedQuote: v })}
-          />
-          <FilterSelectRow
-            label="Outcome"
-            value={value.outcome}
-            options={outcomeOptions}
-            placeholder="Any Outcome"
-            onChange={(v) => patch({ outcome: v })}
-          />
-          <FilterSelectRow
-            label="Follow-up Status"
-            value={value.followUpStatus}
-            options={followUpStatusOptions}
-            placeholder="Any Status"
-            hint="Options: None · Open · Overdue · Done."
-            onChange={(v) => patch({ followUpStatus: v })}
-          />
-          <FilterToggleRow
-            label="Has Expense Logged?"
-            checked={value.hasExpenseLogged}
-            onCheckedChange={(v) => patch({ hasExpenseLogged: v })}
-          />
-          <FilterSelectRow
-            label="Location"
-            value={value.locationId}
-            options={locationOptions}
-            placeholder="All Locations"
-            hint="Populated from the selected customer's sites."
-            onChange={(v) => patch({ locationId: v })}
-          />
+          <FilterSelectRow label="Customer" value={value.customerId} options={customers} placeholder="All customers" onChange={(v) => patch({ customerId: v, locationId: "" })} />
+          {value.customerId ? <FilterSelectRow label="Location" value={value.locationId} options={locations} placeholder="All locations" onChange={(v) => patch({ locationId: v })} /> : null}
+          <FilterSelectRow label="Outcome" value={value.outcome} options={outcomes} placeholder="Any outcome" onChange={(v) => patch({ outcome: v })} />
+          <FilterSelectRow label="Follow-up" value={value.followUpStatus} options={followUps} placeholder="Any" onChange={(v) => patch({ followUpStatus: v })} />
+          <FilterToggleRow label="Has a linked quote" checked={Boolean(value.hasLinkedQuote)} onCheckedChange={(v) => patch({ hasLinkedQuote: v ? "true" : "" })} />
+          <FilterToggleRow label="Has an expense" checked={Boolean(value.hasExpenseLogged)} onCheckedChange={(v) => patch({ hasExpenseLogged: v ? "true" : "" })} />
         </div>
         <div className="flex shrink-0 items-center justify-between gap-3 border-t-[0.5px] border-[#27272A] px-5 py-4">
           <DashboardToolbarButton onClick={onClose}>Close</DashboardToolbarButton>
           <div className="flex items-center gap-2">
-            <DashboardToolbarButton onClick={onClearAll}>Clear All</DashboardToolbarButton>
+            <DashboardToolbarButton onClick={onClearAll}>Clear</DashboardToolbarButton>
             <DashboardToolbarButton
               variant="primary"
               onClick={() => {
@@ -413,6 +231,7 @@ function SalesFiltersDrawer({
 }
 
 const QUIET = "text-[#A1A1AA]";
+const plainLink = "no-underline hover:underline focus-visible:underline";
 
 function combineDueAt(date: string, time: string) {
   return yardDateTimeToIso(`${date}T${time || "10:00"}`);
@@ -431,383 +250,170 @@ function fileToBase64(file: File) {
   });
 }
 
+const SHOW_FIGURES: Array<{ show: CrmSalesShow; title: string; meta: string }> = [
+  { show: "companies", title: "Companies reached", meta: "The last contact with each" },
+  { show: "potential", title: "Potential 4 or 5", meta: "Out of 5, as the rep scored it" },
+  { show: "callBack", title: "Companies to call back", meta: "Potential 4 or 5, no quote or job since" },
+  { show: "open", title: "Next step still open", meta: "Nothing with them on file after it" },
+];
+
+/** Every figure is a filter, and shows the number of rows it gives. One with none is left out. */
+function Figures({ data, url, onPick }: { data: CrmSalesFilters; url: typeof NO_FIGURE; onPick: (patch: Partial<typeof NO_FIGURE>) => void }) {
+  const figure = (title: string, n: number, meta: string, patch: Partial<typeof NO_FIGURE>) => {
+    const wanted = { ...NO_FIGURE, ...patch };
+    const on = url.way === wanted.way && url.show === wanted.show;
+    return { title, value: n.toLocaleString("en-US"), meta, on, onPick: () => onPick(on ? {} : patch) };
+  };
+  const shows = SHOW_FIGURES.filter(({ show }) => data.shows[show] || url.show === show);
+  return (
+    <div className="space-y-2">
+      <FilterFigures
+        figures={[
+          figure("All activity", data.all, "Every way of contact", {}),
+          ...data.ways.map(({ way, n }) => figure(WAY_WORDS[way], n, `${Math.round((n / data.all) * 100)}% of all`, { way })),
+        ]}
+      />
+      {shows.length ? <FilterFigures parts figures={shows.map(({ show, title, meta }) => figure(title, data.shows[show], meta, { show }))} /> : null}
+    </div>
+  );
+}
+
+/** Which days the page shows, and the way to today's when it opened on earlier ones. */
+function Heading({ period, today, onCurrent, onLatest }: { period: PeriodInfo; today: { from: string; to: string }; onCurrent: () => void; onLatest: () => void }) {
+  const isCurrent = period.id === "custom" && period.from === today.from && period.to === today.to;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 font-sans">
+      <div>
+        <h1 className="text-[18px] font-[590] leading-6 text-[#E4E4E7]">{rangeText(period)}</h1>
+        <p className={cn("mt-1 text-[13px] leading-5", QUIET)}>
+          {isCurrent ? "Last 90 days" : period.label}
+          {period.dataEnds ? `. The last sales activity on file is from ${dayText(period.dataEnds)}` : null}
+        </p>
+      </div>
+      {period.dataEnds ? <DashboardToolbarButton onClick={isCurrent ? onLatest : onCurrent}>{isCurrent ? "Back to the latest activity" : "Show the last 90 days"}</DashboardToolbarButton> : null}
+    </div>
+  );
+}
+
 export function SalesActivityPage() {
+  useRememberListUrl();
+  // The first render may still read the previous page's URL: wait for this page's filters.
+  return useUrlReady() ? <SalesList /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+}
+
+function SalesList() {
   const canManage = useCanManage();
   const router = useRouter();
   const { askConfirm, dialogs } = useCrmDialogs();
   const [query, setQuery] = useUrlSearch();
-  const [tab, setTab] = React.useState<"activity" | "summary">("activity");
-  const [sortField, setSortField] = React.useState("activityAt");
-  const [sortDirection, setSortDirection] =
-    React.useState<DashboardSortDirection>("desc");
-  const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(25);
+  const q = useDebouncedValue(query.trim());
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
+  const sortDirection = url.dir === "asc" ? ("asc" as const) : ("desc" as const);
+  const page = Math.max(1, Number(url.page) || 1);
+  const pageSize = Number(url.pageSize) || 25;
+  /** Another filter starts at the first page. */
+  const filter = (patch: Partial<typeof URL_DEFAULTS>) => setUrl({ ...patch, page: "1" });
+  const clear = () => {
+    setQuery("");
+    filter(NO_FILTERS);
+  };
+
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
   const [filtersOpen, setFiltersOpen] = React.useState(false);
-  const [draftFilters, setDraftFilters] =
-    React.useState<SalesFilters>(filtersFromUrl);
-  const [appliedFilters, setAppliedFilters] =
-    React.useState<SalesFilters>(filtersFromUrl);
-  const [filtersApplied, setFiltersApplied] = React.useState(() =>
-    filtersAreActive(filtersFromUrl()),
-  );
-
-  // A link here or Back changes the URL: show its filters. (An in-app link first renders with the old URL.)
-  const search = React.useSyncExternalStore(
-    subscribeUrl,
-    () => window.location.search,
-    () => "",
-  );
-  React.useEffect(() => {
-    const f = filtersFromUrl();
-    setAppliedFilters((cur) => (JSON.stringify(cur) === JSON.stringify(f) ? cur : f));
-    setDraftFilters((cur) => (JSON.stringify(cur) === JSON.stringify(f) ? cur : f));
-    setFiltersApplied(filtersAreActive(f));
-  }, [search]);
-
-  // Applied filters stay in the URL, so Back, refresh and shared links keep them. Not on mount: the URL may not be ours yet.
-  const filtersWritten = React.useRef(false);
-  React.useEffect(() => {
-    if (!filtersWritten.current) {
-      filtersWritten.current = true;
-      return;
-    }
-    const url = new URL(window.location.href);
-    for (const k of Object.keys(DEFAULT_FILTERS) as (keyof SalesFilters)[]) {
-      const v = filtersApplied ? appliedFilters[k] : "";
-      if (v) url.searchParams.set(urlKey(k), v === true ? "1" : String(v));
-      else url.searchParams.delete(urlKey(k));
-    }
-    if (url.href !== window.location.href) window.history.replaceState(window.history.state, "", url);
-  }, [appliedFilters, filtersApplied]);
+  const [draft, setDraft] = React.useState<MoreFilters>(NO_MORE);
   const [savedViewsOpen, setSavedViewsOpen] = React.useState(false);
   const [saveNewViewOpen, setSaveNewViewOpen] = React.useState(false);
-  const [openTasks, setOpenTasks] = React.useState<CrmTask[]>([]);
-  const [taskTotal, setTaskTotal] = React.useState(0);
-  const [taskPage, setTaskPage] = React.useState(1);
-  const [taskPageSize, setTaskPageSize] = React.useState(25);
-  const [tasksLoading, setTasksLoading] = React.useState(false);
-  const [taskDrawerId, setTaskDrawerId] = React.useState<string | null>(null);
-  const [createTaskFor, setCreateTaskFor] =
-    React.useState<SalesActivityRow | null>(null);
+  const [createTaskFor, setCreateTaskFor] = React.useState<SalesActivityRow | null>(null);
   const [createTaskBusy, setCreateTaskBusy] = React.useState(false);
   const [createdTask, setCreatedTask] = React.useState<CrmTask | null>(null);
-  const [tasksReloadKey, setTasksReloadKey] = React.useState(0);
-  const {
-    savedViews,
-    activeViewId,
-    setActiveViewId,
-    createView,
-    deleteView,
-  } = useCrmSavedViews("SALES_ACTIVITIES");
+  const [tasksMade, setTasksMade] = React.useState(0);
+  const { savedViews, activeViewId, setActiveViewId, createView, deleteView } = useCrmSavedViews("SALES_ACTIVITIES");
 
-  const { lookups, reps, repFilters, customers, reloadEntities } = useCrmLookups({
-    includeLocations: false,
+  const { lookups, reps, customers } = useCrmLookups({ includeLocations: false });
+  const [locations, setLocations] = React.useState<SelectOption[]>([]);
+  const sitesOf = (filtersOpen ? draft.customerId : "") || url.customerId;
+  React.useEffect(() => {
+    if (!sitesOf) return;
+    let live = true;
+    crmApi
+      .lookupLocations(undefined, sitesOf)
+      .then((res) => live && setLocations((res.data ?? []).map((l) => ({ value: l.id, label: l.code ? `${l.name} (${l.code})` : l.name }))))
+      .catch(() => live && setLocations([]));
+    return () => {
+      live = false;
+    };
+  }, [sitesOf]);
+  const outcomes = lookupOptions(lookups, "activityOutcomes");
+  const followUps = lookupOptions(lookups, "followUpStatuses");
+
+  const { rep, ...rest } = Object.fromEntries(FILTER_KEYS.flatMap((key) => (url[key] ? [[key, url[key]]] : []))) as Partial<SalesFilters>;
+  const dates: Record<string, string> = url.period ? { period: url.period } : url.from || url.to ? { ...(url.from ? { from: url.from } : {}), ...(url.to ? { to: url.to } : {}) } : { period: OPENS_ON };
+  const extraParams = { ...rest, ...(rep ? { repId: rep } : {}), ...dates };
+  const asked = { ...extraParams, ...(q ? { q } : {}) };
+  const paging = { page, pageSize, sort: url.sort, direction: sortDirection };
+  const list = useRecordData(JSON.stringify([asked, paging]), () => crmApi.listSalesActivities({ ...asked, ...paging }));
+  const figures = useRecordData(JSON.stringify(asked), () => crmApi.salesActivityFilters(asked));
+  const reload = () => {
+    list.reload();
+    figures.reload();
+  };
+  const rows = (list.data?.items ?? []).map(mapSalesActivityRow);
+  const total = list.data?.total ?? 0;
+  const filtered = Boolean(q || rep || Object.keys(rest).length);
+
+  const chips = [
+    url.customerId ? { id: "customer", label: optionLabel(customers, url.customerId), reset: { customerId: "", locationId: "" } } : null,
+    url.locationId ? { id: "location", label: optionLabel(locations, url.locationId), reset: { locationId: "" } } : null,
+    url.contactId ? { id: "contact", label: "One contact", reset: { contactId: "" } } : null,
+    url.outcome ? { id: "outcome", label: `Outcome: ${optionLabel(outcomes, url.outcome)}`, reset: { outcome: "" } } : null,
+    url.followUpStatus ? { id: "followUp", label: `Follow-up: ${optionLabel(followUps, url.followUpStatus)}`, reset: { followUpStatus: "" } } : null,
+    url.hasLinkedQuote ? { id: "quote", label: "Has a linked quote", reset: { hasLinkedQuote: "" } } : null,
+    url.hasExpenseLogged ? { id: "expense", label: "Has an expense", reset: { hasExpenseLogged: "" } } : null,
+  ].flatMap((chip) => chip ?? []);
+
+  const currentView = () => ({
+    filters: Object.fromEntries([...FILTER_KEYS, ...DATE_KEYS].map((key) => [key, url[key]])),
+    sortField: url.sort,
+    sortDirection,
+    query,
   });
-  const [locationOptions, setLocationOptions] = React.useState<
-    { value: string; label: string }[]
-  >([]);
-  const typeOptions = lookupOptions(lookups, "salesActivityTypes");
-  const outcomeOptions = lookupOptions(lookups, "activityOutcomes");
-  const followUpStatusOptions = lookupOptions(lookups, "followUpStatuses");
-
-  React.useEffect(() => {
-    const customerId = draftFilters.customerId || appliedFilters.customerId;
-    if (!customerId) {
-      setLocationOptions([]);
-      return;
-    }
-    let cancelled = false;
-    void (async () => {
-      try {
-        await reloadEntities({ customerId });
-        const res = await crmApi.lookupLocations(undefined, customerId);
-        if (cancelled) return;
-        setLocationOptions(
-          (res.data ?? []).map((l) => ({
-            value: l.id,
-            label: l.code ? `${l.name} (${l.code})` : l.name,
-          })),
-        );
-      } catch {
-        if (!cancelled) setLocationOptions([]);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [draftFilters.customerId, appliedFilters.customerId, reloadEntities]);
-
-  const chips = React.useMemo(
-    () =>
-      filtersApplied
-        ? chipsFromFilters(appliedFilters, {
-            types: typeOptions,
-            reps: repFilters,
-            customers,
-            locations: locationOptions,
-            outcomes: outcomeOptions,
-            followUpStatuses: followUpStatusOptions,
-          })
-        : [],
-    [
-      appliedFilters,
-      filtersApplied,
-      repFilters,
-      typeOptions,
-      customers,
-      locationOptions,
-      outcomeOptions,
-      followUpStatusOptions,
-    ],
-  );
-
-  const extraParams = React.useMemo(() => {
-    if (!filtersApplied) return undefined;
-    const params: Record<string, string | boolean | undefined> = {};
-    if (appliedFilters.type) params.type = appliedFilters.type;
-    if (appliedFilters.repId) params.repId = appliedFilters.repId;
-    if (appliedFilters.customerId) params.customerId = appliedFilters.customerId;
-    if (appliedFilters.contactId) params.contactId = appliedFilters.contactId;
-    if (appliedFilters.from) params.from = appliedFilters.from;
-    if (appliedFilters.to) params.to = appliedFilters.to;
-    if (appliedFilters.outcome) params.outcome = appliedFilters.outcome;
-    if (appliedFilters.followUpStatus)
-      params.followUpStatus = appliedFilters.followUpStatus;
-    if (appliedFilters.locationId) params.locationId = appliedFilters.locationId;
-    if (appliedFilters.hasLinkedQuote) params.hasLinkedQuote = true;
-    if (appliedFilters.hasExpenseLogged) params.hasExpenseLogged = true;
-    return Object.keys(params).length ? params : undefined;
-  }, [appliedFilters, filtersApplied]);
-
-  const { rows, total, kpiData, loading, initialLoading, error, reload } = useCrmList({
-    list: (p) => crmApi.listSalesActivities(p),
-    mapRow: mapSalesActivityRow,
-    kpi: () => crmApi.salesActivitiesKpi(),
-    q: query,
-    page,
-    pageSize,
-    sort: sortField,
-    direction: sortDirection,
-    extraParams,
-  });
-
-  const kpiCells = React.useMemo(
-    // A week without activity (all of the client's history) leaves nothing to count.
-    () => kpiCellsFromApi(SALES_KPI_SHELL, kpiData).filter((cell) => Number(cell.value) > 0),
-    [kpiData],
-  );
-
-  const [summary, setSummary] = React.useState<CrmSalesActivitySummary | null>(
-    null,
-  );
-  const [summaryLoading, setSummaryLoading] = React.useState(false);
-
-  React.useEffect(() => {
-    if (tab !== "summary") return;
-    let cancelled = false;
-    (async () => {
-      setSummaryLoading(true);
-      try {
-        const res = await crmApi.salesActivitiesSummary();
-        if (!cancelled) setSummary(res.data);
-      } catch (err) {
-        toastApiError(err);
-        if (!cancelled) setSummary(null);
-      } finally {
-        if (!cancelled) setSummaryLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [tab, tasksReloadKey]);
-
-  React.useEffect(() => {
-    if (tab !== "activity") return;
-    let cancelled = false;
-    (async () => {
-      setTasksLoading(true);
-      try {
-        const res = await crmApi.listTasks({
-          page: taskPage,
-          pageSize: taskPageSize,
-          sort: "dueAt",
-          direction: "asc",
-          status: "OPEN",
-        });
-        if (cancelled) return;
-        setOpenTasks(res.data.items ?? []);
-        setTaskTotal(res.data.total ?? 0);
-      } catch {
-        if (!cancelled) {
-          setOpenTasks([]);
-          setTaskTotal(0);
-        }
-      } finally {
-        if (!cancelled) setTasksLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [tasksReloadKey, tab, taskPage, taskPageSize]);
-
-  const bulkOpen = selectedIds.length > 0;
-  const pageCount = Math.max(1, Math.ceil(total / pageSize));
-  const safePage = Math.min(page, pageCount);
-  const taskPageCount = Math.max(1, Math.ceil(taskTotal / taskPageSize) || 1);
-  const safeTaskPage = Math.min(taskPage, taskPageCount);
-  const activityTasks = summary?.tasks ?? [];
-
-  React.useEffect(() => {
-    setPage(1);
-  }, [query, sortField, sortDirection, pageSize, filtersApplied, appliedFilters]);
-
-  React.useEffect(() => {
-    setTaskPage(1);
-  }, [taskPageSize]);
-
-  function tomorrowIso() {
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    return d.toISOString();
-  }
-
-  function currentViewPayload() {
-    return {
-      filters: appliedFilters,
-      sortField,
-      sortDirection,
-      query,
-      filtersApplied,
-    };
-  }
-
-  function applySavedViewPayload(payload: unknown) {
+  const applyView = (payload: unknown) => {
     if (!payload || typeof payload !== "object") return;
-    const p = payload as {
-      filters?: SalesFilters;
-      sortField?: string;
-      sortDirection?: DashboardSortDirection;
-      query?: string;
-      filtersApplied?: boolean;
-    };
-    if (p.filters) {
-      const nextFilters = { ...DEFAULT_FILTERS, ...p.filters };
-      setAppliedFilters(nextFilters);
-      setDraftFilters(nextFilters);
-      setFiltersApplied(p.filtersApplied ?? filtersAreActive(nextFilters));
-    } else if (typeof p.filtersApplied === "boolean") {
-      setFiltersApplied(p.filtersApplied);
-    }
-    if (typeof p.sortField === "string") setSortField(p.sortField);
-    if (p.sortDirection === "asc" || p.sortDirection === "desc") {
-      setSortDirection(p.sortDirection);
-    }
-    if (typeof p.query === "string") setQuery(p.query);
-  }
+    const view = payload as { filters?: Record<string, unknown>; filtersApplied?: boolean; sortField?: string; sortDirection?: string; query?: string };
+    setUrl({
+      ...(view.filters ? filtersFromView(view.filtersApplied === false ? {} : view.filters) : {}),
+      ...(typeof view.sortField === "string" ? { sort: view.sortField } : {}),
+      ...(view.sortDirection === "asc" || view.sortDirection === "desc" ? { dir: view.sortDirection } : {}),
+      page: "1",
+    });
+    if (typeof view.query === "string") setQuery(view.query);
+  };
 
-  function clearChip(id: string) {
-    const next = { ...appliedFilters };
-    if (id === "type") next.type = "";
-    if (id === "rep") next.repId = "";
-    if (id === "customer") {
-      next.customerId = "";
-      next.locationId = "";
-    }
-    if (id === "contact") next.contactId = "";
-    if (id === "dates") {
-      next.from = "";
-      next.to = "";
-    }
-    if (id === "hasLinkedQuote") next.hasLinkedQuote = false;
-    if (id === "outcome") next.outcome = "";
-    if (id === "followUpStatus") next.followUpStatus = "";
-    if (id === "hasExpenseLogged") next.hasExpenseLogged = false;
-    if (id === "location") next.locationId = "";
-    setAppliedFilters(next);
-    setDraftFilters(next);
-    setFiltersApplied(filtersAreActive(next));
-  }
-
-  async function handleExport(opts?: { all?: boolean }) {
+  async function runExport({ format = "csv", selected, all }: { format?: "csv" | "pdf" | "xlsx"; selected?: boolean; all?: boolean } = {}) {
     try {
-      const res = await crmApi.exportSalesActivities({
-        q: opts?.all ? undefined : query || undefined,
-        sort: sortField,
+      const { data } = await crmApi.exportSalesActivities({
+        sort: url.sort,
         direction: sortDirection,
-        ids: opts?.all
-          ? undefined
-          : selectedIds.length
-            ? selectedIds.join(",")
-            : undefined,
-        ...(opts?.all ? {} : extraParams),
+        ...(format === "csv" ? {} : { format }),
+        ...(all ? {} : asked),
+        ...(selected ? { ids: selectedIds.join(",") } : {}),
       });
-      if (!res.data.csv) throw new Error("No CSV");
-      downloadCsv(res.data.csv, res.data.filename);
+      if (format === "pdf" && data.pdf) downloadPdf(data.pdf, data.filename);
+      else if (format === "xlsx" && data.xlsx) downloadXlsx(data.xlsx, data.filename);
+      else if (format === "csv" && data.csv) downloadCsv(data.csv, data.filename);
+      else throw new Error("The export came back empty");
       toastSuccess("Export downloaded");
     } catch (err) {
       toastApiError(err);
     }
   }
 
-  async function handleExportPdf(opts?: { all?: boolean }) {
-    try {
-      const res = await crmApi.exportSalesActivities({
-        q: opts?.all ? undefined : query || undefined,
-        sort: sortField,
-        direction: sortDirection,
-        format: "pdf",
-        ids: opts?.all
-          ? undefined
-          : selectedIds.length
-            ? selectedIds.join(",")
-            : undefined,
-        ...(opts?.all ? {} : extraParams),
-      });
-      if (!res.data.pdf) throw new Error("No PDF");
-      downloadPdf(res.data.pdf, res.data.filename);
-      toastSuccess("PDF downloaded");
-    } catch (err) {
-      toastApiError(err);
-    }
-  }
-
-  async function handleExportExcel(opts?: { all?: boolean }) {
-    try {
-      const res = await crmApi.exportSalesActivities({
-        q: opts?.all ? undefined : query || undefined,
-        sort: sortField,
-        direction: sortDirection,
-        format: "xlsx",
-        ids: opts?.all
-          ? undefined
-          : selectedIds.length
-            ? selectedIds.join(",")
-            : undefined,
-        ...(opts?.all ? {} : extraParams),
-      });
-      if (!res.data.xlsx) throw new Error("No Excel file");
-      downloadXlsx(res.data.xlsx, res.data.filename);
-      toastSuccess("Excel downloaded");
-    } catch (err) {
-      toastApiError(err);
-    }
-  }
-
   async function handleBulkFollowUp() {
-    const results = await Promise.allSettled(
-      selectedIds.map((id) =>
-        crmApi.followUpSalesActivity(id, { followUpAt: tomorrowIso() }),
-      ),
-    );
+    const followUpAt = new Date(Date.now() + 86_400_000).toISOString();
+    const results = await Promise.allSettled(selectedIds.map((id) => crmApi.followUpSalesActivity(id, { followUpAt })));
     const failed = results.filter((r) => r.status === "rejected").length;
-    if (failed > 0) {
-      toastApiError(new Error(`${failed} follow-up(s) failed`));
-    } else {
-      toastSuccess("Follow-ups logged");
-    }
+    if (failed > 0) toastApiError(new Error(`${failed} follow-up(s) failed`));
+    else toastSuccess("Follow-ups logged");
     setSelectedIds([]);
     reload();
   }
@@ -868,7 +474,7 @@ export function SalesActivityPage() {
       });
       setCreateTaskFor(null);
       setCreatedTask(res.data);
-      setTasksReloadKey((k) => k + 1);
+      setTasksMade((n) => n + 1);
       toastSuccess("Task created");
     } catch (err) {
       toastApiError(err);
@@ -877,603 +483,251 @@ export function SalesActivityPage() {
     }
   }
 
-  function formatTaskListDue(iso?: string | null) {
-    if (!iso) return "";
-    const date = formatYardDate(iso, { month: "short", day: "numeric" });
-    const time = formatYardTime(iso);
-    return time ? `Due ${date} ${time}` : `Due ${date}`;
-  }
+  const rowMenu = (row: SalesActivityRow) => [
+    { id: "open", label: "Open activity", onSelect: () => router.push(`/crm/sales/${row.id}`) },
+    // The client's own log stays as the rep wrote it, and the app's notes as it wrote them.
+    ...(row.clientRecord || row.byApp ? [] : [{ id: "edit", label: "Edit", onSelect: () => router.push(`/crm/sales/${row.id}/edit`) }]),
+    { id: "create-task", label: "Create follow-up task", onSelect: () => setCreateTaskFor(row) },
+    ...(row.linkedQuoteId ? [{ id: "quote", label: "Open linked quote", onSelect: () => router.push(`/crm/quotes/${row.linkedQuoteId}`) }] : []),
+    // Typed-name customers have no record to open.
+    ...(row.customerId ? [{ id: "customer", label: "Open customer", onSelect: () => router.push(`/crm/accounts/${row.customerId}`) }] : []),
+    ...(canManage && !row.clientRecord ? [{ id: "delete", label: "Delete", destructive: true, onSelect: () => void handleDeleteActivity(row) }] : []),
+  ];
 
-  function taskListLabel(t: CrmTask) {
-    const parts = [t.code, t.title];
-    const place =
-      t.customer?.name ||
-      t.salesActivity?.subject ||
-      (t.relatedLabel?.includes("·")
-        ? t.relatedLabel.split("·")[0]?.trim()
-        : null);
-    if (place) parts.push(place);
-    const due = formatTaskListDue(t.dueAt);
-    if (due) parts.push(due);
-    return parts.join(" · ");
-  }
-
-  function renderTasksList() {
-    return (
-      <div className="space-y-3">
-        <div className="rounded-lg border-[0.5px] border-divider bg-panel px-4 py-4 sm:px-5 sm:py-5">
-          <p className="mb-4 font-sans text-[13px] font-normal text-[#E4E4E7]">
-            Tasks List · {taskTotal}
-          </p>
-          {tasksLoading && openTasks.length === 0 ? (
-            <p className="font-sans text-[13px] text-[#A1A1AA]">
-              Loading tasks…
-            </p>
-          ) : openTasks.length === 0 ? (
-            <p className="font-sans text-[13px] text-[#A1A1AA]">
-              No open tasks
-            </p>
-          ) : (
-            <ul className="divide-y divide-divider">
-              {openTasks.map((t) => {
-                const st = (t.displayStatus ?? t.status).toUpperCase();
-                return (
-                  <li key={t.id}>
-                    <button
-                      type="button"
-                      onClick={() => setTaskDrawerId(t.id)}
-                      className="flex w-full items-center justify-between gap-4 py-3 text-left transition-opacity first:pt-0 last:pb-0 hover:opacity-80"
-                    >
-                      <span className="min-w-0 truncate font-sans text-[13px] text-[#E4E4E7] underline underline-offset-2 md:text-[13px]">
-                        {taskListLabel(t)}
-                      </span>
-                      <DashboardBadge
-                        variant={st === "OVERDUE" ? "error" : "neutral"}
-                        pill
-                        className="shrink-0"
-                      >
-                        {sentenceCase(st.replace(/_/g, " "))}
-                      </DashboardBadge>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-        {taskTotal ? (
-          <DashboardPagination
-            page={safeTaskPage}
-            pageSize={taskPageSize}
-            total={taskTotal}
-            onPageChange={setTaskPage}
-            onPageSizeChange={setTaskPageSize}
+  const columns: RecordColumn<SalesActivityRow>[] = [
+    {
+      id: "company",
+      header: "Company and contact",
+      className: "w-[230px]",
+      cell: (row) => (
+        <div className="flex items-start gap-3">
+          <input
+            type="checkbox"
+            aria-label={`Select ${row.activityId}`}
+            checked={selectedIds.includes(row.id)}
+            onChange={(event) => setSelectedIds((ids) => (event.target.checked ? [...ids, row.id] : ids.filter((id) => id !== row.id)))}
+            className="mt-0.5 size-4 shrink-0 cursor-pointer accent-[#E4E4E7]"
           />
-        ) : null}
-      </div>
+          <div className="min-w-0">
+            <RecordLink href={`/crm/sales/${row.id}`} className={plainLink}>
+              {row.byApp ?? (row.customer ? nameCase(row.customer) : row.contact ? personCase(row.contact) : <span className={QUIET}>No company named</span>)}
+            </RecordLink>
+            {row.byApp && row.customer ? <span className={cn("block", QUIET)}>{nameCase(row.customer)}</span> : null}
+            {row.customer && row.contact ? <span className={cn("block", QUIET)}>{personCase(row.contact)}</span> : null}
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: "date",
+      header: "Date",
+      className: "w-[120px]",
+      cell: (row) => (
+        <span title={row.activityId}>
+          {row.date}
+          {row.time ? <span className={cn("block", QUIET)}>{row.time}</span> : null}
+        </span>
+      ),
+    },
+    {
+      id: "kind",
+      header: "Type",
+      className: "w-[130px]",
+      cell: (row) => (
+        <>
+          {row.kind}
+          {row.purpose ? <span className={cn("block", QUIET)}>{row.purpose}</span> : null}
+        </>
+      ),
+    },
+    {
+      id: "notes",
+      header: url.automatic ? "Message" : "What the rep wrote",
+      cell: (row) => (row.notes ? <span className="line-clamp-2" title={plainText(row.notes)}>{plainText(row.notes)}</span> : <span className={QUIET}>No note</span>),
+    },
+    { id: "rep", header: "Rep", className: "w-[130px]", cell: (row) => (row.rep ? personCase(row.rep) : <span className={QUIET}>Not named</span>) },
+    // The columns below are there when a row on the page has something to say in them.
+    ...(rows.some((row) => row.result)
+      ? [{ id: "result", header: "Result", className: "w-[120px]", cell: (row: SalesActivityRow) => (row.result ? (row.result.label === "Potential" ? `Potential ${row.result.value}` : row.result.value) : <span className={QUIET}>Not given</span>) }]
+      : []),
+    ...(rows.some((row) => row.followUp)
+      ? [{ id: "followUp", header: "Follow up", className: "w-[130px]", cell: (row: SalesActivityRow) => (row.followUp ? <DashboardBadge variant={row.followUp.variant}>{row.followUp.label}</DashboardBadge> : <span className={QUIET}>None</span>) }]
+      : []),
+  ];
+
+  if (!list.data || !figures.data) {
+    const error = list.error ?? figures.error;
+    return (
+      <OpsDetailStateGate loading={!error} error={error ?? undefined} onRetry={reload}>
+        {null}
+      </OpsDetailStateGate>
     );
   }
-
-  const anyFollowUp = rows.some((row) => row.followUp);
-  const columns: DashboardDataTableColumn<SalesActivityRow>[] = React.useMemo(
-    () => [
-      {
-        id: "customer",
-        header: "Company and contact",
-        className: "min-w-[170px]",
-        wrap: true,
-        cell: (row) => (
-          <>
-            {row.customer ? nameCase(row.customer) : row.contact ? personCase(row.contact) : <span className={QUIET}>No company named</span>}
-            {row.customer && row.contact ? <span className={`mt-1 block ${QUIET}`}>{personCase(row.contact)}</span> : null}
-          </>
-        ),
-      },
-      {
-        id: "date",
-        header: "Date",
-        className: "min-w-[110px]",
-        cell: (row) => (
-          <div title={row.activityId}>
-            {row.date}
-            {row.time ? <span className={`mt-1 block ${QUIET}`}>{row.time}</span> : null}
-          </div>
-        ),
-      },
-      {
-        id: "kind",
-        header: "Type",
-        className: "min-w-[110px]",
-        cell: (row) => (
-          <>
-            {row.kind}
-            {row.purpose ? <span className={`mt-1 block ${QUIET}`}>{row.purpose}</span> : null}
-          </>
-        ),
-      },
-      {
-        id: "notes",
-        header: "What the rep wrote",
-        className: "min-w-[240px]",
-        wrap: true,
-        cell: (row) => (row.notes ? <span className="line-clamp-2 leading-5" title={plainText(row.notes)}>{plainText(row.notes)}</span> : <span className={QUIET}>No note</span>),
-      },
-      {
-        id: "rep",
-        header: "Rep",
-        className: "min-w-[110px]",
-        cell: (row) => (row.rep ? personCase(row.rep) : <span className={QUIET}>Not named</span>),
-      },
-      {
-        id: "result",
-        header: "Result",
-        className: "min-w-[110px]",
-        cell: (row) => (row.result ? (row.result.label === "Potential" ? `Potential ${row.result.value}` : row.result.value) : <span className={QUIET}>Not given</span>),
-      },
-      // The client's logs hold no follow-up dates: the column is there when a row on the page has one.
-      ...(anyFollowUp
-        ? [
-            {
-              id: "followUp",
-              header: "Follow up",
-              className: "min-w-[110px]",
-              cell: (row: SalesActivityRow) =>
-                row.followUp ? (
-                  <DashboardBadge variant={row.followUp.variant} pill className="max-w-full">
-                    {row.followUp.label}
-                  </DashboardBadge>
-                ) : (
-                  <span className={QUIET}>None</span>
-                ),
-            },
-          ]
-        : []),
-      {
-        id: "actions",
-        header: "",
-        className: "w-12",
-        cell: (row) => (
-          <DashboardRowActionMenu
-            items={[
-              {
-                id: "open",
-                label: "Open Activity",
-                onSelect: () => router.push(`/crm/sales/${row.id}`),
-              },
-              // The client's own log stays as the rep wrote it.
-              ...(row.clientRecord ? [] : [{ id: "edit", label: "Edit", onSelect: () => router.push(`/crm/sales/${row.id}/edit`) }]),
-              {
-                id: "create-task",
-                label: "Create Follow Up Task",
-                onSelect: () => setCreateTaskFor(row),
-              },
-              ...(row.linkedQuoteId
-                ? [
-                    {
-                      id: "quote",
-                      label: "Open Linked Quote",
-                      onSelect: () => router.push(`/crm/quotes/${row.linkedQuoteId}`),
-                    },
-                  ]
-                : []),
-              // Typed-name customers have no record to open.
-              ...(row.customerId
-                ? [
-                    {
-                      id: "customer",
-                      label: "Open Customer",
-                      onSelect: () => router.push(`/crm/accounts/${row.customerId}`),
-                    },
-                  ]
-                : []),
-              ...(canManage && !row.clientRecord
-                ? [
-                    {
-                      id: "delete",
-                      label: "Delete",
-                      destructive: true,
-                      onSelect: () => void handleDeleteActivity(row),
-                    },
-                  ]
-                : []),
-            ]}
-          />
-        ),
-      },
-    ],
-    [router, canManage, anyFollowUp],
-  );
+  const { choices, period, all } = figures.data;
+  const last90 = { from: addDaysYmd(period.today, -89), to: period.today };
+  // A name in another case is the same rep.
+  const repPicked = choices.repId.find((choice) => choice.value.toLowerCase() === url.rep.toLowerCase())?.value ?? url.rep;
+  const summary = url.tab === "summary" && !url.automatic;
 
   return (
-    <CrmListLoadGate
-      loading={loading}
-      hasData={!initialLoading}
-      error={error}
-      onRetry={reload}
-      kpiCount={5}
-    >
-    <div data-readable className="space-y-5 overflow-x-hidden bg-shell p-3 sm:p-5">
-      {kpiCells.length ? (
-        <DashboardStatGrid>
-          <DashboardStatRow columns={5}>
-            {kpiCells.map((cell) => (
-              <DashboardStatCell key={cell.title} {...cell} />
-            ))}
-          </DashboardStatRow>
-        </DashboardStatGrid>
-      ) : null}
-
-      <div className="flex items-center gap-2">
-        {(
-          [
-            { id: "activity", label: "Sales Activity" },
-            { id: "summary", label: "Summary" },
-          ] as const
-        ).map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setTab(t.id)}
-            className={`rounded-full px-3.5 py-1.5 font-sans text-[12px] font-normal transition-colors ${
-              tab === t.id
-                ? "bg-[#E4E4E7] text-[#0D0D0D]"
-                : "bg-transparent text-[#A1A1AA] hover:text-[#E4E4E7]"
-            }`}
+    <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
+      {url.automatic ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 font-sans">
+          <div>
+            <h1 className="text-[18px] font-[590] leading-6 text-[#E4E4E7]">Reminders to reps still open</h1>
+            <p className={cn("mt-1 text-[13px] leading-5", QUIET)}>The app sent these. They are not sales work, so no sales figure counts them.</p>
+          </div>
+          <DashboardToolbarButton
+            onClick={() => {
+              clear();
+              filter(NO_DATES);
+            }}
           >
-            {t.label}
-          </button>
-        ))}
-      </div>
+            Back to sales activity
+          </DashboardToolbarButton>
+        </div>
+      ) : (
+        <>
+          <Heading period={period} today={last90} onCurrent={() => filter({ ...NO_DATES, ...last90 })} onLatest={() => filter(NO_DATES)} />
+          {all ? <Figures data={figures.data} url={url} onPick={(patch) => filter({ ...NO_FIGURE, ...patch, tab: "" })} /> : null}
+          <DashboardFilterTabs
+            ariaLabel="Sales"
+            value={summary ? "summary" : "list"}
+            onChange={(id) => setUrl({ tab: id === "summary" ? "summary" : "" })}
+            tabs={[
+              { id: "list", label: "Activity" },
+              { id: "summary", label: "Summary" },
+            ]}
+          />
+        </>
+      )}
 
-      {tab === "activity" && bulkOpen ? (
+      {selectedIds.length && !summary ? (
         <DashboardBulkSelectBar
           selectedCount={selectedIds.length}
           actions={
             <>
               {/* A follow-up date is written on the activity itself, and the client's own log stays as it is. */}
-              {rows.some((row) => row.clientRecord && selectedIds.includes(row.id)) ? null : (
-                <DashboardToolbarButton onClick={() => void handleBulkFollowUp()}>
-                  Log Follow-up
-                </DashboardToolbarButton>
-              )}
+              {selectedIds.every((id) => rows.some((row) => row.id === id && !row.clientRecord && !row.byApp)) ? (
+                <DashboardToolbarButton onClick={() => void handleBulkFollowUp()}>Follow up tomorrow</DashboardToolbarButton>
+              ) : null}
               <DashboardExportMenu
                 triggerLabel="Export selected"
                 items={[
-                  { id: "selected-csv", label: "Export selected view • CSV", onSelect: () => void handleExport() },
-                  { id: "all-csv", label: "Export all • CSV", onSelect: () => void handleExport({ all: true }) },
-                  { id: "xlsx", label: "Export as Excel", onSelect: () => void handleExportExcel() },
-                  { id: "pdf", label: "Export as PDF", onSelect: () => void handleExportPdf() },
+                  { id: "csv", label: "Selected rows (CSV)", onSelect: () => void runExport({ selected: true }) },
+                  { id: "xlsx", label: "Selected rows (Excel)", onSelect: () => void runExport({ format: "xlsx", selected: true }) },
+                  { id: "pdf", label: "Selected rows (PDF)", onSelect: () => void runExport({ format: "pdf", selected: true }) },
                 ]}
               />
+              <DashboardToolbarButton onClick={() => setSelectedIds([])}>Clear selection</DashboardToolbarButton>
             </>
           }
         />
-      ) : tab === "activity" ? (
-        <DashboardListToolbar
-          search={
-            <DashboardSearchInput
-              placeholder="Search code, customer, contact, rep, notes"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          }
-          filters={
-            <DashboardToolbarButton
-              leftIcon={<DashboardToolbarIcons.Filter className="shrink-0" />}
-              onClick={() => {
-                setDraftFilters(appliedFilters);
-                setFiltersOpen(true);
-              }}
-            >
-              {chips.length > 0 ? `Filter (${chips.length})` : "Filter"}
-            </DashboardToolbarButton>
-          }
-          actions={
-            <>
-              <DashboardToolbarButton onClick={() => setSavedViewsOpen(true)}>
-                Saved Views
-              </DashboardToolbarButton>
-              <DashboardExportMenu
-                items={[
-                  { id: "view-csv", label: "Export current view • CSV", onSelect: () => void handleExport() },
-                  { id: "all-csv", label: "Export all • CSV", onSelect: () => void handleExport({ all: true }) },
-                  { id: "xlsx", label: "Export as Excel", onSelect: () => void handleExportExcel({ all: true }) },
-                  { id: "pdf", label: "Export as PDF", onSelect: () => void handleExportPdf({ all: true }) },
-                ]}
-              />
-              <DashboardSortMenu
-                options={SALES_SORT_OPTIONS}
-                directionFormat="long"
-                field={sortField}
-                direction={sortDirection}
-                onFieldChange={setSortField}
-                onDirectionChange={setSortDirection}
-              />
-            </>
-          }
-          chips={
-            chips.length > 0 ? (
-              <DashboardFilterChips
-                chips={chips}
-                onRemove={clearChip}
-                onClearAll={() => {
-                  setDraftFilters(DEFAULT_FILTERS);
-                  setAppliedFilters(DEFAULT_FILTERS);
-                  setFiltersApplied(false);
-                }}
-              />
-            ) : null
-          }
-        />
-      ) : null}
-
-      {tab === "activity" ? (
-        <>
-          <DashboardDataTable
-            columns={columns}
-            rows={rows}
-            getRowId={(row) => row.id}
-            emptyMessage={
-          <CrmListEmptyState
-            query={query}
-            filtersActive={Boolean(filtersApplied)}
-            emptyDescription="Log your first sales activity to get started."
-            createLabel="+ Log Activity"
-            createHref="/crm/sales/new"
-            onClearFilters={() => {
-              setFiltersApplied(false);
-              setDraftFilters(DEFAULT_FILTERS);
-              setAppliedFilters(DEFAULT_FILTERS);
-            }}
-            onClearSearch={() => setQuery("")}
-          />
-        }
-            selectable
-            selectedIds={selectedIds}
-            onSelectedIdsChange={setSelectedIds}
-            onRowClick={(row) => router.push(`/crm/sales/${row.id}`)} rowHref={(row) => `/crm/sales/${row.id}`}
-          />
-          <DashboardPagination
-            page={safePage}
-            pageSize={pageSize}
-            total={total}
-            onPageChange={setPage}
-            onPageSizeChange={setPageSize}
-          />
-          {renderTasksList()}
-        </>
       ) : (
-        <div className="space-y-4">
-          {summaryLoading && !summary ? (
-            <p className="font-sans text-[13px] text-[#A1A1AA]">
-              Loading summary…
-            </p>
-          ) : null}
-
-          <div className="rounded-lg border-[0.5px] border-divider bg-panel p-4 sm:p-5">
-            <p className="mb-4 font-sans text-[12px] font-normal text-[#A1A1AA] md:text-[13px]">
-              Activity by Rep & Type
-            </p>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[520px] border-collapse text-left">
-                <thead>
-                  <tr>
-                    {["Rep", "Calls", "Visits", "Emails", "Meetings", "Total"].map(
-                      (h) => (
-                        <th
-                          key={h}
-                          className="pb-3 pr-3 font-sans text-[12px] font-normal text-[#A1A1AA] first:pl-0"
-                        >
-                          {h}
-                        </th>
-                      ),
-                    )}
-                  </tr>
-                </thead>
-                <tbody>
-                  {(summary?.byRep ?? []).length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={6}
-                        className="py-4 font-sans text-[13px] text-[#A1A1AA]"
-                      >
-                        No activity this week
-                      </td>
-                    </tr>
-                  ) : (
-                    summary!.byRep.map((row) => (
-                      <tr key={row.repId ?? row.repName}>
-                        <td className="py-2.5 pr-3 font-sans text-[13px] text-[#E4E4E7]">
-                          {row.repName}
-                        </td>
-                        <td className="py-2.5 pr-3 font-sans text-[13px] tabular-nums text-[#E4E4E7]">
-                          {row.calls}
-                        </td>
-                        <td className="py-2.5 pr-3 font-sans text-[13px] tabular-nums text-[#E4E4E7]">
-                          {row.visits}
-                        </td>
-                        <td className="py-2.5 pr-3 font-sans text-[13px] tabular-nums text-[#E4E4E7]">
-                          {row.emails}
-                        </td>
-                        <td className="py-2.5 pr-3 font-sans text-[13px] tabular-nums text-[#E4E4E7]">
-                          {row.meetings}
-                        </td>
-                        <td className="py-2.5 font-sans text-[13px] font-normal tabular-nums text-[#E4E4E7]">
-                          {row.total}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <div className="rounded-lg border-[0.5px] border-divider bg-panel p-4 sm:p-5">
-            <p className="mb-4 font-sans text-[12px] font-normal text-[#A1A1AA] md:text-[13px]">
-              Outcome Distribution
-            </p>
-            {(summary?.outcomes ?? []).length === 0 ? (
-              <p className="font-sans text-[13px] text-[#A1A1AA]">
-                No outcomes logged this week
-              </p>
-            ) : (
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                {summary!.outcomes.slice(0, 3).map((o) => {
-                  const key = o.label.toUpperCase();
-                  const tone =
-                    key.includes("POSITIVE") || key.includes("WON")
-                      ? {
-                          box: "bg-[#3A1F1F]",
-                          label: "text-[#E8A0A0]",
-                        }
-                      : key.includes("NO ANSWER") || key.includes("CALLBACK")
-                        ? {
-                            box: "bg-[#1A2A22]",
-                            label: "text-[#9BC4A8]",
-                          }
-                        : {
-                            box: "bg-[#1F2E24]",
-                            label: "text-[#A8D4B5]",
-                          };
-                  return (
-                    <div
-                      key={o.label}
-                      className={`rounded-lg px-4 py-4 ${tone.box}`}
-                    >
-                      <p
-                        className={`font-sans text-[12px] ${tone.label}`}
-                      >
-                        {((result) => (result?.label === "Potential" ? `Potential ${result.value}` : result?.value))(activityResult(o.label))}
-                      </p>
-                      <p className="mt-2 font-sans text-[18px] font-normal text-[#E4E4E7] md:text-[20px]">
-                        {o.count} · {o.percent}%
-                      </p>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          <div className="rounded-lg border-[0.5px] border-divider bg-panel p-4 sm:p-5">
-            <div className="mb-2 flex flex-wrap items-center gap-2">
-              <p className="font-sans text-[12px] font-normal text-[#A1A1AA] md:text-[13px]">
-                Follow-up Compliance
-              </p>
-              {summary ? (
-                <span className="rounded-full bg-[#3A3218] px-2.5 py-1 font-sans text-[12px] text-[#E8C547]">
-                  {summary.followUpCompliance.total === 0 ? (
-                    "No follow-ups set"
-                  ) : (
-                    <>
-                      {summary.followUpCompliance.onTrack} of{" "}
-                      {summary.followUpCompliance.total} on track ·{" "}
-                      {summary.followUpCompliance.percent}%
-                    </>
-                  )}
-                </span>
-              ) : null}
-            </div>
-            <p className="mb-3 font-sans text-[12px] text-[#A1A1AA]">
-              {summary?.followUpCompliance.overdueCount
-                ? `${summary.followUpCompliance.overdueCount} overdue follow-ups`
-                : "No overdue follow-ups"}
-            </p>
-            <ul className="space-y-2">
-              {(summary?.followUpCompliance.overdueItems ?? []).map((item) => (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    onClick={() => router.push(`/crm/sales/${item.id}`)}
-                    className="flex w-full items-center justify-between gap-3 rounded-lg bg-[#161616] px-3 py-2.5 text-left transition-opacity hover:opacity-80"
-                  >
-                    <span className="min-w-0 truncate font-sans text-[12px] text-[#E4E4E7] md:text-[13px]">
-                      <span className="font-normal">{item.activityCode}</span>
-                      {item.customerName ? (
-                        <>
-                          {" "}
-                          <span className="text-[#A1A1AA]">
-                            {item.customerName}
-                          </span>
-                        </>
-                      ) : null}
-                      {item.subject ? (
-                        <>
-                          {" — "}
-                          <span className="text-[#A1A1AA]">{item.subject}</span>
-                        </>
-                      ) : null}
-                    </span>
-                    <DashboardBadge variant="error" pill className="shrink-0">
-                      {item.daysOverdue} day
-                      {item.daysOverdue === 1 ? "" : "s"} overdue
-                    </DashboardBadge>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="rounded-lg border-[0.5px] border-divider bg-panel p-4 sm:p-5">
-            <p className="mb-4 font-sans text-[12px] font-normal text-[#A1A1AA] md:text-[13px]">
-              Tasks List · {(summary?.tasks ?? activityTasks).length}
-            </p>
-            <ul className="divide-y divide-divider">
-              {(summary?.tasks ?? activityTasks).length === 0 ? (
-                <li className="font-sans text-[13px] text-[#A1A1AA]">
-                  No open tasks
-                </li>
-              ) : (
-                (summary?.tasks ?? activityTasks).map((t) => {
-                  const st = (t.displayStatus ?? t.status).toUpperCase();
-                  return (
-                    <li key={t.id}>
-                      <button
-                        type="button"
-                        onClick={() => setTaskDrawerId(t.id)}
-                        className="flex w-full items-center justify-between gap-3 py-3 text-left transition-opacity first:pt-0 last:pb-0 hover:opacity-80"
-                      >
-                        <span className="min-w-0 truncate font-sans text-[13px] text-[#E4E4E7] underline underline-offset-2">
-                          {taskListLabel(t)}
-                        </span>
-                        <DashboardBadge
-                          variant={st === "OVERDUE" ? "error" : "neutral"}
-                          pill
-                          className="shrink-0"
-                        >
-                          {sentenceCase(st.replace(/_/g, " "))}
-                        </DashboardBadge>
-                      </button>
-                    </li>
-                  );
-                })
-              )}
-            </ul>
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <DashboardSearchInput
+            containerClassName="w-full flex-none sm:w-[280px]"
+            aria-label="Search company, contact, rep or notes"
+            placeholder="Search company, contact, rep or notes"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              if (page !== 1) setUrl({ page: "1" });
+            }}
+          />
+          <PeriodPicker what="activities" period={period} onPick={(pick) => filter({ ...pick })} onAll={() => filter({ ...NO_DATES, period: "all" })} />
+          <FilterChoice label="Rep" all="All reps" value={repPicked} choices={choices.repId} words={(name) => (name === "unassigned" ? "No rep named" : personCase(name))} onChange={(next) => filter({ rep: next })} />
+          <FilterChoice label="Next step" all="Any next step" value={url.nextAction} choices={choices.nextAction} words={nextStepWords} onChange={(nextAction) => filter({ nextAction })} />
+          <DashboardToolbarButton
+            leftIcon={<DashboardToolbarIcons.Filter className="shrink-0" />}
+            onClick={() => {
+              setDraft(Object.fromEntries((Object.keys(NO_MORE) as (keyof MoreFilters)[]).map((key) => [key, url[key]])) as MoreFilters);
+              setFiltersOpen(true);
+            }}
+          >
+            More filters
+          </DashboardToolbarButton>
+          {summary ? null : (
+            <RecordSelect
+              label="Sort"
+              value={SORTS.some(({ value }) => value === `${url.sort}.${url.dir}`) ? `${url.sort}.${url.dir}` : "activityAt.desc"}
+              onChange={(next) => {
+                const [sort, dir] = next.split(".");
+                setUrl({ sort, dir, page: "1" });
+              }}
+              options={SORTS}
+            />
+          )}
+          <DashboardExportMenu
+            items={[
+              { id: "csv", label: "Export this list (CSV)", onSelect: () => void runExport() },
+              { id: "xlsx", label: "Export this list (Excel)", onSelect: () => void runExport({ format: "xlsx" }) },
+              { id: "pdf", label: "Export this list (PDF)", onSelect: () => void runExport({ format: "pdf" }) },
+              { id: "all", label: "Export every activity (CSV)", onSelect: () => void runExport({ all: true }) },
+            ]}
+          />
+          <DashboardToolbarButton onClick={() => setSavedViewsOpen(true)}>Saved views</DashboardToolbarButton>
         </div>
+      )}
+
+      {chips.length ? <DashboardFilterChips chips={chips} onRemove={(id) => filter(chips.find((chip) => chip.id === id)?.reset ?? {})} onClearAll={() => filter({ ...NO_MORE, contactId: "" })} /> : null}
+
+      {summary ? (
+        <SalesSummary params={asked} version={tasksMade} onPick={(patch) => filter({ ...NO_FIGURE, ...patch, tab: "" })} />
+      ) : (
+        <>
+          {filtered && !url.automatic ? (
+            <div className={cn("flex flex-wrap items-center gap-3 font-sans text-[13px] leading-5", QUIET)}>
+              <span>{count(total, "activity", "activities")}</span>
+              <DashboardToolbarButton onClick={clear}>Clear all filters</DashboardToolbarButton>
+            </div>
+          ) : null}
+          {rows.length ? (
+            <>
+              {/* Old rows stay readable but dimmed while the next page loads. */}
+              <div aria-busy={list.busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 transition-opacity", list.busy && "pointer-events-none opacity-50")}>
+                <RecordTable
+                  label="Sales activity"
+                  className="sm:min-w-[1040px]"
+                  columns={columns}
+                  rows={rows}
+                  getKey={(row) => row.id}
+                  rowHref={(row) => `/crm/sales/${row.id}`}
+                  menu={(row) => <DashboardRowActionMenu items={rowMenu(row)} />}
+                />
+              </div>
+              <DashboardPagination
+                page={page}
+                pageSize={pageSize}
+                total={total}
+                onPageChange={(next) => setUrl({ page: String(next) })}
+                onPageSizeChange={(size) => setUrl({ pageSize: String(size), page: "1" })}
+              />
+            </>
+          ) : total ? (
+            <DashboardToolbarButton onClick={() => setUrl({ page: "1" })}>Nothing on this page. Go to the first page</DashboardToolbarButton>
+          ) : filtered ? (
+            <CrmListEmptyState query={q} filtersActive={Boolean(rep || Object.keys(rest).length)} onClearFilters={() => filter(NO_FILTERS)} onClearSearch={() => setQuery("")} />
+          ) : (
+            <NothingLogged period={period} onLatest={() => filter(NO_DATES)} />
+          )}
+        </>
       )}
 
       <SalesFiltersDrawer
         open={filtersOpen}
         onClose={() => setFiltersOpen(false)}
-        value={draftFilters}
-        onChange={setDraftFilters}
-        onApply={() => {
-          setAppliedFilters(draftFilters);
-          setFiltersApplied(filtersAreActive(draftFilters));
-        }}
+        value={draft}
+        onChange={setDraft}
+        onApply={() => filter(draft)}
         onClearAll={() => {
-          setDraftFilters(DEFAULT_FILTERS);
-          setAppliedFilters(DEFAULT_FILTERS);
-          setFiltersApplied(false);
+          setDraft(NO_MORE);
+          filter(NO_MORE);
         }}
-        typeOptions={typeOptions}
-        repOptions={repFilters}
-        customerOptions={customers}
-        locationOptions={locationOptions}
-        outcomeOptions={outcomeOptions}
-        followUpStatusOptions={followUpStatusOptions}
+        customers={customers}
+        locations={locations}
+        outcomes={outcomes}
+        followUps={followUps}
       />
 
       <CreateTaskModal
@@ -1481,22 +735,13 @@ export function SalesActivityPage() {
         onClose={() => setCreateTaskFor(null)}
         busy={createTaskBusy}
         defaults={{
-          relatedTo: createTaskFor
-            ? [
-                createTaskFor.customer,
-                createTaskFor.activityId,
-                createTaskFor.linkedQuoteNumber,
-              ]
-                .filter(Boolean)
-                .join(" · ")
-            : "",
+          relatedTo: createTaskFor ? [createTaskFor.customer, createTaskFor.activityId, createTaskFor.linkedQuoteNumber].filter(Boolean).join(" · ") : "",
           assignedTo: createTaskFor?.repId ?? "",
           notes: "",
         }}
         reps={reps}
         onCreate={handleCreateTask}
       />
-
       <TaskCreatedSuccessModal
         open={Boolean(createdTask)}
         task={createdTask}
@@ -1507,14 +752,6 @@ export function SalesActivityPage() {
           if (row) setCreateTaskFor(row);
         }}
       />
-
-      <TaskDetailsDrawer
-        open={Boolean(taskDrawerId)}
-        taskId={taskDrawerId}
-        onClose={() => setTaskDrawerId(null)}
-        onCompleted={() => setTasksReloadKey((k) => k + 1)}
-      />
-
       {dialogs}
 
       <DashboardSaveViewsModal
@@ -1524,33 +761,38 @@ export function SalesActivityPage() {
         activeViewId={activeViewId}
         onSelectView={(viewId) => {
           setActiveViewId(viewId);
-          const view = savedViews.find((v) => v.id === viewId);
-          if (view?.payload != null) applySavedViewPayload(view.payload);
+          applyView(savedViews.find((v) => v.id === viewId)?.payload);
         }}
         onSaveNewView={() => setSaveNewViewOpen(true)}
         onViewAction={(viewId, action) => {
           if (action === "delete") void deleteView(viewId);
-          if (action === "duplicate") {
-            const source = savedViews.find((v) => v.id === viewId);
-            if (source) {
-              void createView(
-                `${source.label} copy`,
-                (source.payload as Record<string, unknown> | undefined) ??
-                  currentViewPayload(),
-              );
-            }
-          }
+          const source = savedViews.find((v) => v.id === viewId);
+          if (action === "duplicate" && source) void createView(`${source.label} copy`, (source.payload as Record<string, unknown> | undefined) ?? currentView());
         }}
       />
-
       <DashboardSaveNewViewModal
         open={saveNewViewOpen}
         onClose={() => setSaveNewViewOpen(false)}
         onConfirm={({ name }) => {
-          void createView(name, currentViewPayload());
+          void createView(name, currentView());
         }}
       />
     </div>
-    </CrmListLoadGate>
+  );
+}
+
+/** No filter is on, so these dates hold nothing: said with the way to the ones that do. */
+function NothingLogged({ period, onLatest }: { period: PeriodInfo; onLatest: () => void }) {
+  if (!period.months.length) {
+    return <RecordEmpty icon="activity" title="No sales activity yet" later="Calls, visits, emails and meetings the reps log show here." action={{ label: "Log activity", href: "/crm/sales/new" }} />;
+  }
+  return (
+    <RecordEmpty
+      icon="activity"
+      title="Nothing was logged in these dates"
+      why={period.dataEnds ? `The last sales activity on file is from ${dayText(period.dataEnds)}.` : null}
+      action={{ label: "Show the latest activity", onClick: onLatest }}
+      link={{ label: "Log activity", href: "/crm/sales/new" }}
+    />
   );
 }

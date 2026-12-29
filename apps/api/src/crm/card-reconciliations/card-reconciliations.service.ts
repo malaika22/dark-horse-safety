@@ -527,6 +527,7 @@ export class CardReconciliationsService {
           await this.prisma.salesActivity.create({
             data: {
               activityCode,
+              automatic: true,
               type: SalesActivityType.OTHER,
               subject: `Receipt requested · ${expense.code}`,
               notes: `Please upload a receipt for expense ${expense.code}.`,

@@ -43,6 +43,12 @@ describe('period choices', () => {
     expect(periodInfo(resolvePeriod({}, none), none)).toMatchObject({ from: '2026-01-01', to: '2026-12-29', previous: null });
   });
 
+  it('take a single record for news when asked to', () => {
+    const days = [...work('2026-03-01', 60), { day: '2026-12-28', n: 1 }];
+    expect(periodCalendar(days, '2026-12-29').anchor).toBe('2026-04-29');
+    expect(periodCalendar(days, '2026-12-29', 1).anchor).toBe('2026-12-29');
+  });
+
   it('say how much each month holds, so an empty one can be marked', () => {
     expect(stopped.months.at(-1)).toEqual({ id: '2026-10', n: 1 });
     expect(stopped.months.some((m) => m.id === '2026-11')).toBe(false);

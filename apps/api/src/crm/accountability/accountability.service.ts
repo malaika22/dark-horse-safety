@@ -159,7 +159,7 @@ export class AccountabilityService {
         OR: [
           { customersOwned: { some: {} } },
           { eodReports: { some: {} } },
-          { salesActivities: { some: {} } },
+          { salesActivities: { some: { automatic: false } } },
           { weeklyReports: { some: {} } },
           { bookClubEntries: { some: {} } },
         ],
@@ -179,7 +179,7 @@ export class AccountabilityService {
     if (!asked) {
       const [row] = await this.prisma.$queryRaw<{ at: Date | null }[]>`
         SELECT max(d) AS at FROM (SELECT max("reportDate") d FROM "EodReport"
-          UNION ALL SELECT max("activityAt") FROM "SalesActivity" WHERE "archivedAt" IS NULL) x`;
+          UNION ALL SELECT max("activityAt") FROM "SalesActivity" WHERE "archivedAt" IS NULL AND NOT "automatic") x`;
       const latest = row?.at ? storedDay(row.at) : null;
       if (latest && latest < workWeek(today)[0]) {
         day = latest;
@@ -198,7 +198,7 @@ export class AccountabilityService {
       SELECT DISTINCT upper(trim(name)) AS name FROM (
         SELECT "repName" AS name FROM "EodReport" WHERE "repId" IS NULL AND "reportDate" >= ${start} AND "reportDate" < ${end}
         UNION ALL SELECT "repName" FROM "SalesActivity"
-          WHERE "repId" IS NULL AND "archivedAt" IS NULL AND "activityAt" >= ${start} AND "activityAt" < ${end}) n
+          WHERE "repId" IS NULL AND "archivedAt" IS NULL AND NOT "automatic" AND "activityAt" >= ${start} AND "activityAt" < ${end}) n
       WHERE trim(name) <> '' ORDER BY 1`;
     const reps: Rep[] = [...users, ...names.map(({ name }) => ({ id: name, firstName: null, lastName: name, email: null, hasLogin: false }))];
     const [eods, weeklies, books, importedBooks] = await Promise.all([
@@ -429,6 +429,7 @@ export class AccountabilityService {
         await this.prisma.salesActivity.create({
           data: {
             activityCode: await this.codes.next('salesActivity'),
+            automatic: true,
             type: SalesActivityType.OTHER,
             subject: `Reminder · ${items.join(' · ')}`.slice(0, 190),
             notes: message,
