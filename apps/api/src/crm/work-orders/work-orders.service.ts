@@ -3073,7 +3073,7 @@ export class WorkOrdersService {
   }
 
   async formOptions() {
-    const [trucks, jobTypeRows, appJobTypeRows, pricingRules] = await Promise.all([
+    const [trucks, jobTypeRows, appJobTypeRows, pricingRules, forms] = await Promise.all([
       this.prisma.employee.findMany({
         where: { archivedAt: null, assignedTruck: { not: null } },
         distinct: ['assignedTruck'],
@@ -3096,6 +3096,7 @@ export class WorkOrdersService {
         orderBy: [{ serviceItem: 'asc' }],
         select: { id: true, serviceItem: true, rate: true, unit: true, customerId: true },
       }),
+      this.prisma.safetyForm.findMany({ where: { status: 'ACTIVE' }, orderBy: { title: 'asc' }, select: { id: true, title: true } }),
     ]);
 
     const truckLabels = trucks
@@ -3124,27 +3125,8 @@ export class WorkOrdersService {
           const label = `${p.serviceItem} - $${Number(p.rate).toLocaleString('en-US')}${p.unit ? ` / ${p.unit}` : ''}`.toUpperCase();
           return { value: label, label, customerId: p.customerId };
         }),
-        // Fixed catalogue: the app's three required-form types and their gates; none is ticked for the user.
-        requiredForms: [
-          {
-            id: 'jsa',
-            label: 'JSA',
-            gate: 'HARD GATE · BEFORE CLOCK-IN',
-            defaultChecked: false,
-          },
-          {
-            id: 'ptw',
-            label: 'PERMIT TO WORK',
-            gate: 'HARD GATE · BEFORE CLOCK-IN',
-            defaultChecked: false,
-          },
-          {
-            id: 'aqt',
-            label: 'AIR QUALITY TESTING',
-            gate: 'REQUIRED · BEFORE CLOSEOUT',
-            defaultChecked: false,
-          },
-        ],
+        // The forms the phone can open: any other name could never be filed, so the job would never complete.
+        requiredForms: forms.map((form) => ({ id: form.id, label: form.title })),
       },
     };
   }

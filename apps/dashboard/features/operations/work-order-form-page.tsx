@@ -209,7 +209,7 @@ export function WorkOrderFormPage() {
     setSubmitting(true);
     try {
       const serviceDate = startDay || undefined;
-      const requiredForms = (options?.requiredForms ?? []).filter((f) => forms[f.id] ?? f.defaultChecked).map((f) => f.label);
+      const requiredForms = (options?.requiredForms ?? []).filter((f) => forms[f.id] ?? false).map((f) => f.label);
       // Fields with no column of their own are kept as text on the work order.
       const notesParts = [
         countyState ? `County/State: ${countyState}` : null,
@@ -650,15 +650,17 @@ export function WorkOrderFormPage() {
                         <input
                           type="checkbox"
                           className="h-4 w-4 accent-[#E4E4E7]"
-                          checked={forms[f.id] ?? f.defaultChecked}
+                          checked={forms[f.id] ?? false}
                           onChange={(e) => setForms((prev) => ({ ...prev, [f.id]: e.target.checked }))}
                         />
                         <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{f.label}</span>
                       </label>
-                      <span className="font-sans text-[12px] uppercase text-[#71717B]">{f.gate}</span>
                     </li>
                   ))}
                 </ul>
+                {options && !options.requiredForms.length ? (
+                  <p className="font-sans text-[13px] text-[#A1A1AA]">No form is published yet. Publish one in Safety → Form Builder to require it here.</p>
+                ) : null}
               </div>
 
               <div>

@@ -1,4 +1,4 @@
-type Contact = { id: string; customerId: string | null; name: string };
+type Contact = { id: string; customerId: string | null; name: string; email?: string | null; mobile?: string | null; officePhone?: string | null };
 type Picked = { id: string } | { why: 'NO_NAME' | 'TWICE' | 'NONE' };
 type PoFacts = { required: boolean | null; number: string | null; placeholder: boolean };
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -30,6 +30,17 @@ describe('data step job-contacts: the contact named on a client work order', () 
     expect(pickContact(index, 'c1', 'Rory Vale')).toEqual({ why: 'TWICE' });
     // The same name at another customer is that customer's own contact.
     expect(pickContact(index, 'c2', 'Rory Vale')).toEqual({ id: 'k4' });
+  });
+
+  it('takes the same person loaded twice for one, and two people who only share a name for two', () => {
+    const person = { customerId: 'c5', name: 'Jamie Poe', email: 'Jamie@qa.test', mobile: '(555) 010-2000' };
+    const one = contactIndex([{ id: 'main', ...person }, { id: 'copy', ...person, email: 'jamie@qa.test ', mobile: '555-010-2000' }]);
+    expect(pickContact(one, 'c5', 'Jamie Poe')).toEqual({ id: 'main' });
+    const other = contactIndex([{ id: 'main', ...person }, { id: 'other', ...person, mobile: '555-010-3000' }]);
+    expect(pickContact(other, 'c5', 'Jamie Poe')).toEqual({ why: 'TWICE' });
+    // Nothing to compare: nobody is guessed to be the same.
+    const bare = contactIndex([{ id: 'a', customerId: 'c5', name: 'Kit Orr' }, { id: 'b', customerId: 'c5', name: 'Kit Orr' }]);
+    expect(pickContact(bare, 'c5', 'Kit Orr')).toEqual({ why: 'TWICE' });
   });
 
   it('never links across customers, or without a name', () => {

@@ -2720,12 +2720,8 @@ export type CrmWorkOrderFormOptions = {
     tone: "success" | "warning" | "review" | string;
   }>;
   pricingRules?: Array<{ value: string; label: string; customerId?: string | null }>;
-  requiredForms: Array<{
-    id: string;
-    label: string;
-    gate: string;
-    defaultChecked: boolean;
-  }>;
+  /** The published forms a technician can fill in on the phone. */
+  requiredForms: Array<{ id: string; label: string }>;
 };
 
 export type CrmQuoteConvertEligibilityCheck = {

@@ -5,7 +5,9 @@
  * WorkOrder.contactId, a column the client's row never had a value in:
  *  - the contact must be one of the job's customer (its primary customer, or tied to it), and not archived;
  *  - the names are compared without regard to case and repeated spaces;
- *  - a name that two contacts of that customer carry gets no link: the step never chooses between two people.
+ *  - a name that two contacts of that customer carry gets no link: the step never chooses between two people. The same
+ *    person loaded twice (same name, email and phone numbers, at least one of them filled in) is one person; the link
+ *    goes to the main contact, else to the one loaded first.
  * Only empty links are filled, 500 jobs at a time, so a second run changes nothing. The row's other columns,
  * updatedAt included, are not touched. `run(prisma)` returns counts.
  *
@@ -17,14 +19,22 @@ const TWICE = Symbol('twice');
 const nameKey = (name) => String(name ?? '').trim().replace(/\s+/g, ' ').toUpperCase();
 const key = (customerId, name) => `${customerId}|${nameKey(name)}`;
 
-/** [{ id, customerId, name }] -> Map "customer|NAME" -> contact id, or TWICE when two contacts share the name. */
+const digits = (phone) => String(phone ?? '').replace(/\D/g, '');
+/** How a person is reached. Null when nothing is on file: then two contacts can't be told to be the same person. */
+function reach({ email, mobile, officePhone }) {
+  const parts = [String(email ?? '').trim().toLowerCase(), digits(mobile), digits(officePhone)];
+  return parts.some(Boolean) ? parts.join('|') : null;
+}
+
+/** Contacts, main and oldest first -> Map "customer|NAME" -> contact id, or TWICE when two people share the name. */
 function contactIndex(contacts) {
   const index = new Map();
-  for (const { id, customerId, name } of contacts) {
-    if (!customerId || !nameKey(name)) continue;
-    const k = key(customerId, name);
+  for (const contact of contacts) {
+    if (!contact.customerId || !nameKey(contact.name)) continue;
+    const k = key(contact.customerId, contact.name);
     const have = index.get(k);
-    index.set(k, have === undefined || have === id ? id : TWICE);
+    if (have === undefined) index.set(k, contact);
+    else if (have !== TWICE && have.id !== contact.id && !(reach(have) && reach(have) === reach(contact))) index.set(k, TWICE);
   }
   return index;
 }
@@ -34,18 +44,18 @@ function pickContact(index, customerId, name) {
   if (!nameKey(name)) return { why: 'NO_NAME' };
   const found = index.get(key(customerId, name));
   if (found === undefined) return { why: 'NONE' };
-  return found === TWICE ? { why: 'TWICE' } : { id: found };
+  return found === TWICE ? { why: 'TWICE' } : { id: found.id };
 }
 
 async function run(prisma) {
   const index = contactIndex(await prisma.$queryRawUnsafe(`
-    SELECT c.id, c."fullName" AS name, x."customerId"
+    SELECT c.id, c."fullName" AS name, x."customerId", c.email, c.mobile, c."officePhone"
     FROM "Contact" c
     JOIN LATERAL (
       SELECT c."primaryCustomerId" AS "customerId"
       UNION SELECT l."customerId" FROM "ContactCustomer" l WHERE l."contactId" = c.id
     ) x ON x."customerId" IS NOT NULL
-    WHERE c."archivedAt" IS NULL`));
+    WHERE c."archivedAt" IS NULL ORDER BY c."isPrimary" DESC, c."createdAt", c.id`));
   const counts = { clientJobs: 0, named: 0, linked: 0, linkedNow: 0, sameNameTwice: 0, noSuchContact: 0, noName: 0 };
   for (let after = ''; ; ) {
     const jobs = await prisma.$queryRawUnsafe(
