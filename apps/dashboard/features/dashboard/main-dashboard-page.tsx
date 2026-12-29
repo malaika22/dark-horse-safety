@@ -232,7 +232,7 @@ export function MainDashboardPage() {
             title="Approved billing"
             icon={CheckmarkCircle02Icon}
             value={ops ? money(ops.netsuite.value) : "—"}
-            meta={ops ? `${ops.unbilled.billedHours.toFixed(0)}h • ${ops.ticketMatch.matchedPct}% of WOs have a ticket` : undefined}
+            meta={ops ? `${ops.unbilled.billedHours.toFixed(0)}h • ${ops.ticketMatch.total - ops.blockers.missingSalesTicket.count} of ${ops.ticketMatch.total} jobs have a ticket` : undefined}
           />
           <StatCard
             title="Gross payroll"
