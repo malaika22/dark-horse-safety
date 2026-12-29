@@ -99,10 +99,31 @@
       "ts"
     ],
     "rootDir": "src",
+    "roots": [
+      "<rootDir>",
+      "<rootDir>/../test"
+    ],
+    "globalSetup": "<rootDir>/../test/global-setup.ts",
     "testRegex": ".*\\.spec\\.ts$",
     "transform": {
+      "/node_modules/.+\\.js$": [
+        "ts-jest",
+        {
+          "tsconfig": {
+            "allowJs": true,
+            "module": "commonjs",
+            "moduleResolution": "node10",
+            "target": "ES2023",
+            "isolatedModules": true
+          },
+          "diagnostics": false
+        }
+      ],
       "^.+\\.(t|j)s$": "ts-jest"
     },
+    "transformIgnorePatterns": [
+      "/node_modules/(?!@nestjs/(schedule|mapped-types)/)"
+    ],
     "collectCoverageFrom": [
       "**/*.(t|j)s"
     ],

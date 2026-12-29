@@ -1,14 +1,12 @@
 import { spawn } from 'child_process';
 import { existsSync } from 'fs';
 import { join } from 'path';
-import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
-import { ApiExceptionFilter } from './common/filters/api-exception.filter';
+import { applyAppSetup } from './common/app-setup';
 import { UploadsService } from './common/services/uploads.service';
-import { formatValidationErrors } from './common/validators/validation.util';
 
 function runHandoffScript(fileName: string) {
   return new Promise<void>((resolve) => {
@@ -54,40 +52,7 @@ async function bootstrap() {
   await runHandoffScript('load-handoff-v8.cjs');
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
-  // Mobile requests can carry a photo or signature inline as base64.
-  app.useBodyParser('json', { limit: '12mb' });
-  app.useBodyParser('urlencoded', { limit: '12mb', extended: true });
-
-  app.enableCors({
-    // Echo the browser's Origin. A fixed allow-list was leaving
-    // Access-Control-Allow-Origin off the response, so every dashboard call
-    // failed in the browser before login could run.
-    origin: true,
-    credentials: true,
-    methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'Accept'],
-  });
-
-  const uploads = app.get(UploadsService);
-  app.useStaticAssets(uploads.root(), {
-    prefix: '/uploads/',
-  });
-
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-      stopAtFirstError: false,
-      exceptionFactory: (errors) =>
-        new BadRequestException({
-          code: 'VALIDATION_ERROR',
-          message: 'Validation failed',
-          details: formatValidationErrors(errors),
-        }),
-    }),
-  );
-  app.useGlobalFilters(new ApiExceptionFilter());
+  applyAppSetup(app);
 
   const swaggerConfig = new DocumentBuilder()
     .setTitle('Dark Horse Safety API')
@@ -133,6 +98,7 @@ async function bootstrap() {
     customSiteTitle: 'Dark Horse Safety API Docs',
   });
 
+  const uploads = app.get(UploadsService);
   const port = Number(process.env.PORT ?? 3002);
   await app.listen(port, '0.0.0.0');
   console.log(`API running on http://0.0.0.0:${port}`);
