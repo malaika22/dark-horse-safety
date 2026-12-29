@@ -15,14 +15,14 @@ import { JobOutcome } from "./quote-tabs";
 
 // A customer's quotes, read on the customer page: the list beside the open quote, like the forms of a job.
 
-const PANE = "customer-quote-title";
+const PANE = "customer-quote";
 function openQuote(id: string) {
   pushUrl({ tab: "quotes", quote: id });
-  // Keyboard and screen reader follow to the quote. After the paint: on a phone its title is hidden until then.
+  // Keyboard and screen reader follow to the quote. After the paint: on a phone it is hidden until then.
   window.setTimeout(() => {
-    const title = document.getElementById(PANE);
-    title?.focus({ preventScroll: true });
-    title?.scrollIntoView({ block: "nearest" });
+    const pane = document.getElementById(PANE);
+    pane?.focus({ preventScroll: true });
+    pane?.scrollIntoView({ block: window.matchMedia("(min-width: 1024px)").matches ? "nearest" : "start" });
   });
 }
 function closeQuote(id: string) {
@@ -104,7 +104,7 @@ export function QuotesTab({ customer }: { customer: { id: string } }) {
             </div>
           </DashboardPanel>
         </nav>
-        <div className={cn("@container/quote min-w-0 space-y-4", !picked && "@max-3xl/quotes:hidden")}>
+        <section id={PANE} tabIndex={-1} aria-label="The open quote" className={cn("@container/quote min-w-0 scroll-mt-4 space-y-4 outline-none", !picked && "@max-3xl/quotes:hidden")}>
           {picked ? (
             <button
               type="button"
@@ -124,7 +124,7 @@ export function QuotesTab({ customer }: { customer: { id: string } }) {
           ) : (
             <RecordEmpty icon="document" title={total ? "Nothing on this page" : "No quotes"} action={total ? { label: "First page", onClick: () => setUrl({ quotePage: "1" }) } : null} />
           )}
-        </div>
+        </section>
       </div>
     </div>
   );
@@ -150,7 +150,7 @@ function QuotePane({ id, customerId, neighbors }: { id: string; customerId: stri
   const contact = quote.contact?.fullName ?? quote.sourceContact?.name;
   const day = quote.sentAt ?? quote.createdAt;
   return (
-    <article aria-labelledby={PANE} className="space-y-4">
+    <article className="space-y-4">
       <DashboardPanel className="p-4">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0 font-sans">
@@ -158,7 +158,7 @@ function QuotePane({ id, customerId, neighbors }: { id: string; customerId: stri
               Quote {quote.quoteNumber}
               <QuoteStatusBadge status={quote.status} />
             </p>
-            <h2 id={PANE} tabIndex={-1} className="scroll-mt-4 break-words text-[18px] font-[590] leading-6 text-[#E4E4E7] outline-offset-4">
+            <h2 className="break-words text-[18px] font-[590] leading-6 text-[#E4E4E7]">
               {quote.subject ? plainSubject(quote.subject) : "No items listed"}
             </h2>
           </div>
