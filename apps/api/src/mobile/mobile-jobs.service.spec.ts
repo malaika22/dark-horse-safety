@@ -134,7 +134,7 @@ describe('mobile sales ticket', () => {
   ])('still corrects a ticket that is %s', async (_n, over) => {
     const { service, db } = setup(existing(over));
     const res = await service.correctTicket('u1', 'a1', { lineItems: lines });
-    expect(res.data).toEqual({ id: 't1', code: 'ST-M-1', status: 'SUBMITTED', amount: 810 });
+    expect(res.data).toEqual({ id: 't1', code: 'ST-M-1', status: 'SUBMITTED', amount: 810, verifiedBy: 'T. TECH', verifiedAt: expect.any(String) as string });
     expect(db.ticket).toMatchObject({ status: 'SUBMITTED', submittedValue: 810 });
   });
 

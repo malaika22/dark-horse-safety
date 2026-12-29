@@ -22,6 +22,7 @@ import {
   TrainingVerification,
   UserRole,
 } from '@prisma/client';
+import { yardTodayYmd } from '../src/common/utils/yard-time.util';
 
 /**
  * Extra records for mobile development, on top of seedMobileFixture:
@@ -74,9 +75,9 @@ export const BBS_DEFINITION = [
   ]),
 ];
 
+/** The Texas calendar day, which is the day GET /home and the jobs tabs use. */
 function utcDay(offset: number) {
-  const d = new Date();
-  d.setUTCHours(0, 0, 0, 0);
+  const d = new Date(`${yardTodayYmd()}T00:00:00.000Z`);
   d.setUTCDate(d.getUTCDate() + offset);
   return d;
 }

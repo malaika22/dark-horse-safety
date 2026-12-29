@@ -1,20 +1,58 @@
 import { BadRequestException, ConflictException, Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { linkedWorkOrderPhotos, linkedWorkOrderPhotosMap } from '../common/r2-media';
-import { fieldLine, linesTotal, withAudit } from '../operations/common/ticket-packet';
+import { YARD_TZ } from '../common/utils/yard-time.util';
+import { linkedWorkOrderPhotos, linkedWorkOrderPhotosMap, notSignature, workOrderPhotoUrl } from '../common/r2-media';
+import { poTotal } from '../operations/common/po-total';
+import { fieldLine, linesTotal, packetOf, withAudit } from '../operations/common/ticket-packet';
 import { fieldLockReason } from '../operations/sales-tickets/sales-tickets.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { handoffCoverageForWorkOrder } from '../settings/form-handoff.filings';
-import { CloseoutDto, DeclineDto, JobsQuery, NoteDto, SalesTicketDto } from './dto/mobile.dto';
-import { MobileContext, dateOnly, haversineMeters, isoDate, num } from './mobile-context.service';
+import { CloseoutDto, DeclineDto, FileInput, JobPhotoDto, JobsQuery, RequestHelpDto, SalesTicketDto } from './dto/mobile.dto';
+import { MobileContext, dateOnly, employeeName, haversineMeters, isoDate, num } from './mobile-context.service';
 import { MobileSettingsLink } from './mobile-settings-link.service';
+import { normalizeDefinition } from './mobile-form-schema';
+import { shiftInstants } from './shift-instants';
 
-const include = { workOrder: { include: { customer: true, location: true } } } satisfies Prisma.DispatchAssignmentInclude;
+const PHOTO_TYPES: Record<string, string> = {
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif', gif: 'image/gif',
+};
+
+/** The photo with a safe image name and type, or a 400: the stored file is public, so nothing but a picture is taken. */
+function imageFile(file: FileInput) {
+  const declared = (/^data:([^;,]+)[;,]/.exec(file.contentBase64)?.[1] ?? file.mimeType ?? '').trim().toLowerCase().replace('image/jpg', 'image/jpeg');
+  const named = /\.([a-z0-9]+)$/i.exec(file.fileName)?.[1].toLowerCase() ?? '';
+  const ext = declared ? Object.keys(PHOTO_TYPES).find((key) => PHOTO_TYPES[key] === declared) : named;
+  if (!ext || !PHOTO_TYPES[ext] || (named && !PHOTO_TYPES[named])) {
+    throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'Send a JPEG, PNG, WebP, HEIC or GIF photo.', details: { photo: 'Not a supported image type.' } });
+  }
+  return { fileName: `${file.fileName.replace(/\.[a-z0-9]+$/i, '').slice(0, 150) || 'photo'}.${ext}`, contentBase64: file.contentBase64, mimeType: PHOTO_TYPES[ext] };
+}
+
+const include = { workOrder: { include: { customer: true, location: { include: { siteContactRef: { select: { fullName: true } } } } } } } satisfies Prisma.DispatchAssignmentInclude;
 type Row = Prisma.DispatchAssignmentGetPayload<{ include: typeof include }>;
 
 @Injectable()
 export class MobileJobsService {
   constructor(private readonly ctx: MobileContext, private readonly prisma: PrismaService, private readonly link: MobileSettingsLink) {}
+
+  /** Card extras that need other tables: form counts and the person to ask for. */
+  private async cardExtras(rows: Row[]) {
+    const [forms, contacts] = await Promise.all([
+      this.link.formProgress(rows.map((a) => ({ id: a.workOrderId, customerId: a.workOrder.customerId }))),
+      this.prisma.contact.findMany({
+        where: { primaryCustomerId: { in: [...new Set(rows.map((a) => a.workOrder.customerId))] }, isPrimary: true, archivedAt: null },
+        select: { primaryCustomerId: true, fullName: true },
+        orderBy: { createdAt: 'asc' },
+      }),
+    ]);
+    return (a: Row) => ({
+      contactName: a.workOrder.location?.siteContactRef?.fullName
+        ?? contacts.find((c) => c.primaryCustomerId === a.workOrder.customerId)?.fullName
+        ?? null,
+      formsRequired: forms.get(a.workOrderId)?.required ?? 0,
+      formsSubmitted: forms.get(a.workOrderId)?.submitted ?? 0,
+    });
+  }
 
   private card(a: Row) {
     return {
@@ -29,6 +67,9 @@ export class MobileJobsService {
       endTime: a.endTime,
       status: a.status,
       jobType: a.jobType,
+      // The kind of work (jobType is the visit type: VISIT, CALL or TASK).
+      serviceType: a.workOrder.jobType?.trim() || a.workOrder.category?.trim() || null,
+      timeZone: YARD_TZ,
     };
   }
 
@@ -39,21 +80,25 @@ export class MobileJobsService {
     const week = new Date(today.getTime() - 7 * 86_400_000);
     const tab = q.tab ?? 'ASSIGNED';
     const base: Prisma.DispatchAssignmentWhereInput = { employeeId: e.id };
-    const where: Prisma.DispatchAssignmentWhereInput =
+    const tabWhere: Prisma.DispatchAssignmentWhereInput =
       tab === 'ASSIGNED' ? { ...base, status: 'POSTED' }
       : tab === 'ACCEPTED' ? { ...base, status: 'ACCEPTED', scheduledDate: { gte: today } }
       : tab === 'RECENT' ? { ...base, scheduledDate: { gte: week, lte: today }, status: { in: ['ACCEPTED', 'DECLINED', 'REASSIGNED', 'CANCELLED'] } }
       : { ...base, status: 'ACCEPTED', workOrder: { closeoutReviews: { some: {} } } };
+    const text = q.q?.trim() ? { contains: q.q.trim(), mode: 'insensitive' as const } : null;
+    const where: Prisma.DispatchAssignmentWhereInput = text
+      ? { AND: [tabWhere, { workOrder: { OR: [{ code: text }, { title: text }, { customer: { name: text } }, { location: { name: text } }] } }] }
+      : tabWhere;
     const page = q.page ?? 1;
     const pageSize = q.pageSize ?? 25;
     const [rows, total] = await Promise.all([
       this.prisma.dispatchAssignment.findMany({ where, include, orderBy: { scheduledDate: tab === 'ASSIGNED' || tab === 'ACCEPTED' ? 'asc' : 'desc' }, skip: (page - 1) * pageSize, take: pageSize }),
       this.prisma.dispatchAssignment.count({ where }),
     ]);
-    const photos = await linkedWorkOrderPhotosMap(this.prisma, rows.map((row) => row.workOrder.code));
+    const [photos, extras] = await Promise.all([linkedWorkOrderPhotosMap(this.prisma, rows.map((row) => row.workOrder.code)), this.cardExtras(rows)]);
     return {
       data: {
-        items: rows.map((row) => ({ ...this.card(row), photos: photos.get(row.workOrder.code) ?? [] })),
+        items: rows.map((row) => ({ ...this.card(row), ...extras(row), photos: photos.get(row.workOrder.code) ?? [] })),
         page,
         pageSize,
         total,
@@ -80,10 +125,11 @@ export class MobileJobsService {
     const parsedRadius = parseFloat(loc?.geofenceRadius ?? '');
     const geoFt = Number.isFinite(parsedRadius) && parsedRadius > 0 ? parsedRadius : 500;
     const expired = a.status === 'POSTED' && a.scheduledDate < dateOnly(new Date());
-    const photos = await linkedWorkOrderPhotos(this.prisma, a.workOrder.code);
+    const [photos, extras] = await Promise.all([linkedWorkOrderPhotos(this.prisma, a.workOrder.code), this.cardExtras([a])]);
     return {
       data: {
         ...this.card(a),
+        ...extras(a),
         photos,
         outcome: expired ? 'EXPIRED' : a.status === 'ACCEPTED' ? 'ACCEPTED' : a.status === 'DECLINED' ? 'DECLINED' : a.status === 'REASSIGNED' ? 'REASSIGNED' : null,
         notes: a.notes ?? a.workOrder.notes,
@@ -126,13 +172,33 @@ export class MobileJobsService {
   }
 
   /** JB-7 */
-  async requestHelp(userId: string, id: string, dto: NoteDto) {
+  async requestHelp(userId: string, id: string, dto: RequestHelpDto) {
     const { employee, a } = await this.own(userId, id);
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
       const row = await this.prisma.supervisorMessage.create({
-        data: { userId, employeeId: employee.id, supervisorId: employee.supervisorId, kind: 'JOB_HELP', subject: a.workOrder.code, body: dto.note ?? 'Help requested', workOrderId: a.workOrderId },
+        data: { userId, employeeId: employee.id, supervisorId: employee.supervisorId, kind: 'JOB_HELP', issueType: dto.issueType, subject: a.workOrder.code, body: dto.note ?? 'Help requested', workOrderId: a.workOrderId },
       });
-      return { data: { id: row.id, sentAt: row.createdAt } };
+      return { data: { id: row.id, issueType: dto.issueType, sentAt: row.createdAt } };
+    });
+  }
+
+  /** JB-8. The photo joins the job's photos[] everywhere: jobs, closeout and the office's work order. */
+  async addPhoto(userId: string, id: string, dto: JobPhotoDto) {
+    const { employee, a } = await this.own(userId, id);
+    return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
+      if (a.status !== 'ACCEPTED') throw new ConflictException({ code: 'INVALID_STATE', message: 'Accept the job before adding photos to it.' });
+      if ((dto.lat == null) !== (dto.lng == null)) {
+        throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'Send lat and lng together.', details: { [dto.lat == null ? 'lat' : 'lng']: 'Required' } });
+      }
+      const saved = await this.ctx.saveFile('jobs', imageFile(dto.photo));
+      const row = await this.prisma.workOrderPhoto.create({
+        data: {
+          workOrderId: a.workOrderId, storageKey: `uploads/${saved.storagePath}`, kind: 'photo',
+          formName: dto.formName?.trim() || null, columnName: dto.columnName?.trim() || null,
+          capturedAt: dto.capturedAt ? new Date(dto.capturedAt) : new Date(), lat: dto.lat, lng: dto.lng, takenById: employee.id,
+        },
+      });
+      return { data: { id: row.id, url: workOrderPhotoUrl(row.storageKey), kind: row.kind, formName: row.formName, columnName: row.columnName, capturedAt: row.capturedAt, lat: row.lat, lng: row.lng } };
     });
   }
 
@@ -141,24 +207,73 @@ export class MobileJobsService {
     return this.prisma.salesTicket.findFirst({ where: { workOrderId, employeeId }, orderBy: { createdAt: 'desc' } });
   }
 
-  private requiredFormsMissing(workOrderId: string, customerId: string) {
-    return this.link.missingFormNames(workOrderId, customerId);
+  /** Vendor POs on the job. One PO can be several item rows; its total is counted the way the office counts it. */
+  private async vendorPos(workOrderId: string) {
+    const rows = await this.prisma.purchaseOrder.findMany({ where: { workOrderId }, orderBy: [{ poDate: 'asc' }, { code: 'asc' }] });
+    const byPo = new Map<string, typeof rows>();
+    for (const row of rows) {
+      const code = row.poNumber?.trim() || row.submissionNumber?.trim() || row.code;
+      byPo.set(code, [...(byPo.get(code) ?? []), row]);
+    }
+    return [...byPo].map(([code, lines]) => ({
+      code,
+      amount: lines.some((l) => l.lineTotal != null || (l.quantity != null && l.unitPrice != null)) ? poTotal(lines) : null,
+    }));
+  }
+
+  /** Signatures on the job's submitted forms: the sign-off, plus every answered signature field. */
+  private async formSignatures(workOrderId: string) {
+    const subs = await this.prisma.safetyFormSubmission.findMany({
+      where: { workOrderId, status: { in: ['SUBMITTED', 'LOCKED'] } },
+      select: { values: true, meta: true, form: { select: { definition: true } } },
+    });
+    return subs.reduce((count, s) => {
+      const meta = (s.meta ?? {}) as { signatureUrl?: unknown; definition?: { sections?: { fields?: { key?: string; type?: string }[] }[] } };
+      const sections = meta.definition?.sections ?? normalizeDefinition(s.form.definition).sections;
+      const values = (s.values ?? {}) as Record<string, unknown>;
+      const fields = sections.flatMap((x) => x.fields ?? []).filter((f) => f.type === 'SIGNATURE' && f.key && values[f.key]);
+      return count + fields.length + (meta.signatureUrl ? 1 : 0);
+    }, 0);
+  }
+
+  /** Clocked minutes on the job. Pauses count as clocked, non-billable time; an open shift counts once it is closed. */
+  private async labor(employeeId: string, workOrderCode: string) {
+    const entries = await this.prisma.timeEntry.findMany({ where: { employeeId, workOrderCode, archivedAt: null, duplicateOfId: null } });
+    const pauses = await this.prisma.timeEntryPause.findMany({ where: { timeEntryId: { in: entries.map((t) => t.id) }, endedAt: { not: null } } });
+    let worked = 0;
+    let billable = 0;
+    for (const t of entries) {
+      const hours = num(t.hours);
+      worked += hours;
+      billable += Math.min(hours, num(t.billableHours ?? (t.billable ? hours - num(t.nonBillableHours) : 0)));
+    }
+    const closed = new Set(entries.filter((t) => shiftInstants(t).clockOutAt).map((t) => t.id));
+    const paused = pauses.filter((p) => closed.has(p.timeEntryId)).reduce((s, p) => s + (p.endedAt!.getTime() - p.startedAt.getTime()) / 60000, 0);
+    const totalMinutes = Math.round(worked * 60 + paused);
+    const billableMinutes = Math.round(Math.max(0, billable) * 60);
+    return { hoursWorked: +worked.toFixed(2), totalMinutes, billableMinutes, nonBillableMinutes: totalMinutes - billableMinutes };
   }
 
   /** CO-1 */
   async closeout(userId: string, id: string) {
     const { employee, a } = await this.own(userId, id);
-    const [entries, ticket, review, missing, coverage] = await Promise.all([
-      this.prisma.timeEntry.findMany({ where: { employeeId: employee.id, workOrderCode: a.workOrder.code } }),
+    const [labor, ticket, review, progress, coverage, purchaseOrders, formSignatures, photos] = await Promise.all([
+      this.labor(employee.id, a.workOrder.code),
       this.ticketFor(a.workOrderId, employee.id),
       this.prisma.closeoutReview.findUnique({ where: { workOrderId: a.workOrderId } }),
-      this.requiredFormsMissing(a.workOrderId, a.workOrder.customerId),
+      this.link.formProgress([{ id: a.workOrderId, customerId: a.workOrder.customerId }]),
       handoffCoverageForWorkOrder(this.prisma, a.workOrder.code),
+      this.vendorPos(a.workOrderId),
+      this.formSignatures(a.workOrderId),
+      linkedWorkOrderPhotos(this.prisma, a.workOrder.code),
     ]);
+    const forms = progress.get(a.workOrderId) ?? { required: 0, submitted: 0, missing: [] };
+    const { missing } = forms;
+    const packet = ticket ? packetOf(ticket) : {};
     const salesTicket = ticket
-      ? { id: ticket.id, code: ticket.code, status: ticket.status, amount: num(ticket.submittedValue) }
+      ? { id: ticket.id, code: ticket.code, status: ticket.status, amount: num(ticket.submittedValue), verifiedBy: packet.verifiedBy ?? null, verifiedAt: packet.verifiedAt ?? null }
       : coverage.salesTicket
-        ? { id: coverage.salesTicket.code, code: coverage.salesTicket.code, status: 'SUBMITTED', amount: null }
+        ? { id: coverage.salesTicket.code, code: coverage.salesTicket.code, status: 'SUBMITTED', amount: null, verifiedBy: null, verifiedAt: null }
         : null;
     const flagged = [
       ...missing.map((m) => ({ code: 'FORM_MISSING', message: `${m} not submitted` })),
@@ -168,12 +283,27 @@ export class MobileJobsService {
       data: {
         workOrderCode: a.workOrder.code,
         status: review ? review.status : 'NOT_SUBMITTED',
-        hoursWorked: entries.reduce((s, t) => s + num(t.hours), 0),
+        customer: a.workOrder.customer.name,
+        location: a.workOrder.location?.name ?? null,
+        jobDate: isoDate(a.scheduledDate),
+        assignedTech: employeeName(employee),
+        ...labor,
+        truck: employee.assignedTruck,
+        // Nothing records the miles driven or extra charges for a job yet, so these stay null rather than guessed.
+        mileage: null,
+        mileageUnit: 'MI',
+        extraCosts: null,
+        purchaseOrder: purchaseOrders[0] ?? null,
+        purchaseOrders,
         salesTicket,
+        formsRequired: forms.required,
+        formsSubmitted: forms.submitted,
         formsMissing: missing,
+        photoCount: photos.filter(notSignature).length,
+        signatureCount: formSignatures + photos.filter((p) => !notSignature(p)).length,
         flaggedItems: flagged,
         canSubmit: flagged.length === 0,
-        photos: await linkedWorkOrderPhotos(this.prisma, a.workOrder.code),
+        photos,
       },
     };
   }
@@ -242,12 +372,14 @@ export class MobileJobsService {
         submittedHours: +hours.toFixed(1),
         submittedValue: value,
       };
-      const detail = { lineItems, notes: dto.notes ?? null };
+      const verifiedBy = employeeName(employee);
+      const verifiedAt = new Date().toISOString();
+      const detail = { lineItems, notes: dto.notes ?? null, verifiedBy, verifiedAt };
       let t: { id: string; code: string; status: string };
       if (existing) {
         // The office's packet (audit notes, corrections, POs) stays; only the technician's lines and notes are replaced.
         const audit = [
-          employee.displayName ?? `${employee.firstName} ${employee.lastName}`,
+          verifiedBy,
           `$${num(existing.submittedValue).toFixed(2)} -> $${value.toFixed(2)}`,
           existing.returnNote && `Returned for: ${existing.returnNote}`,
         ].filter(Boolean).join(' - ');
@@ -266,7 +398,7 @@ export class MobileJobsService {
         });
       }
       await this.prisma.mobileNotification.updateMany({ where: { userId, type: 'SALES_TICKET_NEEDS_CORRECTION', dedupeKey: { startsWith: `st:${t.id}` } }, data: { resolved: true } });
-      return { data: { id: t.id, code: t.code, status: t.status, amount: value } };
+      return { data: { id: t.id, code: t.code, status: t.status, amount: value, verifiedBy, verifiedAt } };
     });
   }
 

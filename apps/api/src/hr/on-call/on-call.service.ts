@@ -261,6 +261,10 @@ export class OnCallService {
     zone: OnCallZone | null;
     status: OnCallStatus;
     notes: string | null;
+    startTime: string | null;
+    endTime: string | null;
+    responseMinutes: number | null;
+    dispatchAssignmentId: string | null;
     published: boolean;
     employeeId: string | null;
     backupId: string | null;
@@ -287,6 +291,10 @@ export class OnCallService {
       zone: a.zone,
       status: a.status,
       notes: a.notes,
+      startTime: a.startTime,
+      endTime: a.endTime,
+      responseMinutes: a.responseMinutes,
+      dispatchAssignmentId: a.dispatchAssignmentId,
       published: a.published,
       unassigned: a.status === OnCallStatus.UNASSIGNED || !a.employeeId,
     };
@@ -313,6 +321,13 @@ export class OnCallService {
       where: { id },
     });
     if (!existing) throw new NotFoundException('Assignment not found');
+    if (dto.dispatchAssignmentId) {
+      const job = await this.prisma.dispatchAssignment.findUnique({
+        where: { id: dto.dispatchAssignmentId },
+        select: { id: true },
+      });
+      if (!job) throw new BadRequestException('That job assignment does not exist');
+    }
 
     const updated = await this.prisma.onCallAssignment.update({
       where: { id },
@@ -327,6 +342,13 @@ export class OnCallService {
         status: dto.status,
         notes:
           dto.notes === undefined ? undefined : dto.notes?.trim() || null,
+        startTime: dto.startTime,
+        endTime: dto.endTime,
+        responseMinutes: dto.responseMinutes,
+        dispatchAssignmentId:
+          dto.dispatchAssignmentId === undefined
+            ? undefined
+            : dto.dispatchAssignmentId || null,
       },
       include: {
         employee: {
