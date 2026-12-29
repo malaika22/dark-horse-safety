@@ -858,7 +858,7 @@ Bearer required. `:id` on these routes is the **assignment id** (`assignmentId`)
 }
 ```
 
-`jobType` is the visit type: `VISIT` | `CALL` | `TASK`. `serviceType` is the kind of work as the office typed it (for example `FALL PROTECTION`); show that one on the card. `contactName` is the site contact, else the customer’s main contact. `location`, `serviceType` and `contactName` may be `null`.
+`jobType` is the visit type: `VISIT` | `CALL` | `TASK`. `serviceType` is the kind of work as the office typed it (for example `FALL PROTECTION`); show that one on the card. `contactName` is the contact chosen for this job, else the site contact, else the customer’s main contact. `location`, `serviceType` and `contactName` may be `null`.
 
 ### `GET /jobs/:id`
 
@@ -885,6 +885,7 @@ Card fields above, plus:
     "formsSubmitted": 3,
     "outcome": null,
     "notes": "Gate code 1234",
+    "scope": "Purge and test the line",
     "site": {
       "name": "Well 4",
       "county": "Midland",
@@ -917,7 +918,7 @@ Card fields above, plus:
 
 `outcome`: `null` while the job is still open and not past its date. Otherwise `EXPIRED` (still `POSTED` but the scheduled date is before today), `ACCEPTED`, `DECLINED`, or `REASSIGNED`.
 
-`h2sRequired` is true when the work-order title, the work-order notes, or the assignment notes contain “h2s”. `certificationWarning` is a string when dispatch flagged a cert conflict, otherwise `null`. `respondBy` is the scheduled date while status is `POSTED`, otherwise `null`. `site` and `supervisor` may be `null`.
+`h2sRequired` is true when the work-order title, scope or notes, or the assignment notes contain “h2s”. `scope` is what the office wrote about the work, or `null`; when the assignment has no notes of its own, `notes` starts with it too, for older app versions. `formsRequired` counts the extra forms chosen for this one job. `certificationWarning` is a string when dispatch flagged a cert conflict, otherwise `null`. `respondBy` is the scheduled date while status is `POSTED`, otherwise `null`. `site` and `supervisor` may be `null`.
 
 `photos` is the same list on the job list, job detail, and closeout. Each `url` is a standard file in the `dhs-gocanvas-media` bucket, or a photo added with `POST /jobs/:id/photos`. A `url` that starts with `/` is on the API’s own host. `id`, `capturedAt`, `lat` and `lng` are missing or `null` on photos imported from GoCanvas. Restricted files are not included. A job with no indexed photos returns `photos: []`. A form submission returns only the photos whose form name matches that form.
 
