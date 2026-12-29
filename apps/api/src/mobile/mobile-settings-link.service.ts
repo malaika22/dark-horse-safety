@@ -1,9 +1,12 @@
-import { Injectable } from '@nestjs/common';
-import { Employee } from '@prisma/client';
-import { requiredFormsOf } from '../forms/required-forms';
+import { ConflictException, Injectable } from '@nestjs/common';
+import { Employee, FormStage } from '@prisma/client';
+import { requiredFormsOf, type RequiredForm } from '../forms/required-forms';
 import { PrismaService } from '../prisma/prisma.service';
 
 const SYNC_FAILED = 'MOBILE SYNC FAILED';
+/** In the job's history: a manager let the work start without its before-work forms. */
+export const START_ALLOWED = 'START_ALLOWED';
+type MissingBeforeWork = Pick<RequiredForm, 'formId' | 'name' | 'state' | 'submissionId'>;
 
 /** Dashboard settings the field app reads, and the device row the Mobile Sync screen lists. */
 @Injectable()
@@ -271,6 +274,40 @@ export class MobileSettingsLink {
 
   async missingFormNames(workOrderId: string) {
     return (await this.requiredForms(workOrderId)).filter((form) => !form.filed).map((form) => form.name);
+  }
+
+  /** The forms due before the work starts that are not in, as the phone gets them. */
+  async missingBeforeWork(workOrderId: string): Promise<MissingBeforeWork[]> {
+    return (await this.requiredForms(workOrderId))
+      .filter((form) => form.stage === FormStage.BEFORE_WORK && !form.filed)
+      .map(({ formId, name, state, submissionId }) => ({ formId, name, state, submissionId }));
+  }
+
+  /** The setting is on, and no manager let this job start without its forms. */
+  private async refusing(workOrderId: string) {
+    const settings = await this.prisma.globalDefaults.findUnique({ where: { id: 'default' }, select: { startNeedsForms: true } });
+    if (!settings?.startNeedsForms) return false;
+    return !(await this.prisma.recordEvent.count({ where: { recordType: 'WORK_ORDER', recordId: workOrderId, action: START_ALLOWED } }));
+  }
+
+  /** Whether the phone would be refused to start this job now, for the job page. */
+  async startRefused(workOrderId: string) {
+    return (await this.refusing(workOrderId)) && (await this.missingBeforeWork(workOrderId)).length > 0;
+  }
+
+  /**
+   * The same list, for a step that starts the work. It only warns, unless an admin turned the refusal on (CRM →
+   * Required Forms); a manager can still let this one job start, with a reason (work-orders allowStart).
+   */
+  async checkBeforeWork(job: { id: string; code: string }) {
+    const missing = await this.missingBeforeWork(job.id);
+    if (!missing.length || !(await this.refusing(job.id))) return missing;
+    const names = new Intl.ListFormat('en').format(missing.map((form) => form.name));
+    throw new ConflictException({
+      code: 'FORMS_MISSING_BEFORE_WORK',
+      message: `Send ${names} first. Work on ${job.code} can't start without ${missing.length > 1 ? 'these forms' : 'this form'}.`,
+      details: { formsMissingBeforeWork: missing },
+    });
   }
 
   /** Required and submitted form counts per work order, with the names still missing. */

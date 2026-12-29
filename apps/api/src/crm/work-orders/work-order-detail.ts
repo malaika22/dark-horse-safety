@@ -261,16 +261,10 @@ export function openItems(job: {
   ) => items.push({ key, label, blocks, href });
   if (!job.crew) add('crew', 'No technicians assigned');
   if (!job.formsDone) {
-    add(
-      'forms',
-      job.missingForms.length
-        ? `Missing forms: ${job.missingForms.join(', ')}`
-        : job.returnedForms.length
-          ? `Returned to the technician: ${job.returnedForms.join(', ')}`
-          : 'No JSA, permit or site form filed yet',
-      null,
-      true,
-    );
+    const { missingForms, returnedForms } = job;
+    if (missingForms.length) add('forms', `Missing forms: ${missingForms.join(', ')}`, null, true);
+    if (returnedForms.length) add('forms', `Returned to the technician: ${returnedForms.join(', ')}`, null, true);
+    if (!missingForms.length && !returnedForms.length) add('forms', 'No JSA, permit or site form filed yet', null, true);
   }
   if (job.closeout && job.closeout.status !== 'ACCEPTED') {
     const state: Record<string, string> = {

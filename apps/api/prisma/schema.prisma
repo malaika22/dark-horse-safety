@@ -3031,6 +3031,8 @@ model GlobalDefaults {
   geofenceOwner         String
   msaEnforcement        String
   msaOwner              String
+  /// Work can't start while a before-work form is missing (CRM → Required Forms). Off: it only warns.
+  startNeedsForms       Boolean  @default(false)
   updatedAt             DateTime @updatedAt
 }
 

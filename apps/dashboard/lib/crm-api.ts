@@ -403,6 +403,12 @@ export const crmApi = {
     api.post<ApiData<CrmFormRule>>("/crm/form-rules", body),
   updateFormRule: (id: string, body: Partial<CrmFormRuleBody>) =>
     api.patch<ApiData<CrmFormRule>>(`/crm/form-rules/${id}`, body),
+  /** Which forms a job would be asked for: a real one by its number, or a customer and job type. */
+  testFormRules: (params: { customerId?: string; jobType?: string; workOrder?: string }) =>
+    api.get<ApiData<CrmFormRuleTest>>(`/crm/form-rules/test${q(params)}`),
+  /** On: work is refused while a before-work form is missing. */
+  formStartCheck: () => api.get<ApiData<{ on: boolean }>>("/crm/form-rules/start-check"),
+  setFormStartCheck: (on: boolean) => api.patch<ApiData<{ on: boolean }>>("/crm/form-rules/start-check", { on }),
   archiveFormRule: (id: string) =>
     api.post<ApiData<CrmFormRule>>(`/crm/form-rules/${id}/archive`),
 
@@ -978,7 +984,7 @@ export const crmApi = {
   getWorkOrderPacket: (id: string) =>
     api.get<ApiData<CrmJobPacket>>(`/crm/work-orders/${id}/packet`).then(
       whole<CrmJobPacket>({
-        po: {}, crew: [], timeEntries: [], forms: [], missingForms: [], charges: { documents: [] }, vendorPos: [], openItems: [], customer: {}, lifecycle: [], tags: [],
+        po: {}, crew: [], timeEntries: [], forms: [], formsNeeded: [], missingForms: [], charges: { documents: [] }, vendorPos: [], openItems: [], customer: {}, lifecycle: [], tags: [],
         jobInfo: {}, complianceForms: [], photos: {}, signatures: {}, gpsTrail: {}, timeSummary: { rows: [] }, salesTickets: [], technicians: [], billing: {},
         hoursByPayCycle: { cycles: [] }, audit: [],
       }),
@@ -998,6 +1004,8 @@ export const crmApi = {
   /** A held job goes back to the step it was at. `expectedStatus`: refused if someone changed the job meanwhile. */
   releaseWorkOrder: (id: string, body: { note?: string; expectedStatus?: string } = {}) =>
     api.post<ApiData<{ ok: boolean; id: string; code: string; status: string }>>(`/crm/work-orders/${id}/release`, body),
+  /** Lets this one job start without its before-work forms. */
+  allowWorkOrderStart: (id: string, reason: string) => api.post<ApiData<{ ok: boolean }>>(`/crm/work-orders/${id}/allow-start`, { reason }),
   holdWorkOrder: (
     id: string,
     body: { reason: string; note?: string; expectedStatus?: string },
@@ -1658,6 +1666,18 @@ export type CrmFormRule = {
   updatedAt: string;
 };
 export type CrmFormRuleBody = { customerId: string | null; jobType: string | null; formId: string; stage: CrmFormRule["stage"]; on: boolean };
+/** A form a job needs. `submissionId` opens the filing; null when there is none in the app. */
+export type CrmRequiredForm = {
+  formId: string | null;
+  name: string;
+  stage: CrmFormRule["stage"];
+  state: "NOT_FILED" | "FILED" | "RETURNED" | "APPROVED";
+  submissionId: string | null;
+};
+export type CrmFormRuleTest = {
+  job: { id: string; code: string; customer: string; jobType: string | null; /** The client's own job: no rule asks anything of it. */ imported: boolean } | null;
+  forms: Array<CrmRequiredForm & { rules: Array<{ id: string; customer: string | null; jobType: string | null }> }>;
+};
 export type CrmFormRuleOptions = { forms: Array<{ id: string; title: string }>; jobTypes: string[] };
 
 export type CrmRouteRule = {
@@ -2478,7 +2498,11 @@ export type CrmJobPacket = {
   }>;
   /** Every form filed on the job, newest first. */
   forms: FiledForm[];
-  /** Forms the closeout lists as missing, while nothing is filed. */
+  /** Every form the job needs, by a rule or chosen for this job, and where it stands. */
+  formsNeeded: CrmRequiredForm[];
+  /** The phone can't start the job until its before-work forms are in, or a manager allows it. */
+  startRefused: boolean;
+  /** Required forms nobody sent yet, then what else the closeout lists as missing while nothing is filed. */
   missingForms: string[];
   charges: { documents: BillDocument[]; billed: number | null; waiting: number | null; quoted: number | null };
   vendorPos: Array<{ code: string; vendor: string | null; total: number | null; billedBack: string | null }>;

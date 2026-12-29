@@ -52,7 +52,7 @@ Every success body is:
 | 403 | `EMPLOYEE_NOT_LINKED` | User has no employee record. Do not retry |
 | 403 | `MOBILE_ACCESS_DISABLED` | HR turned mobile access off |
 | 404 | `NOT_FOUND` | Id is unknown or belongs to another employee |
-| 409 | `CONFLICT`, `ALREADY_CLOCKED_IN`, `NOT_CLOCKED_IN`, `ALREADY_PAUSED`, `NOT_PAUSED`, `ALREADY_EXISTS`, `HOME_LOCATION_EXISTS`, `EDIT_ALREADY_PENDING`, `INVALID_STATE`, `INVALID_MOVE`, `JOB_ON_HOLD`, `CLIENT_RECORD` (imported from the client, read-only) | Show the `message`. Do not blindly retry |
+| 409 | `CONFLICT`, `ALREADY_CLOCKED_IN`, `NOT_CLOCKED_IN`, `ALREADY_PAUSED`, `NOT_PAUSED`, `ALREADY_EXISTS`, `HOME_LOCATION_EXISTS`, `EDIT_ALREADY_PENDING`, `INVALID_STATE`, `INVALID_MOVE`, `JOB_ON_HOLD`, `FORMS_MISSING_BEFORE_WORK` (only when the office turned this on; `details.formsMissingBeforeWork` lists the forms), `CLIENT_RECORD` (imported from the client, read-only) | Show the `message`. Do not blindly retry |
 | 422 | `CLOSEOUT_INCOMPLETE` | `details.items` lists blockers |
 | 422 | `INSUFFICIENT_BALANCE` | Time-off request exceeds the balance |
 | 423 | `ENTRY_LOCKED` | Pay period is closed. Time cannot be edited |
@@ -560,7 +560,11 @@ Call this before clock-in if you want to warn the user. Clock-in itself is not b
 
 Idempotent. `409 ALREADY_CLOCKED_IN` if a shift is already open. `409 JOB_ON_HOLD` if the office put the job on hold: show the `message`, no time is recorded.
 
-The first clock-in by a technician on the job starts it (the office sees "In progress").
+The first clock-in by a technician on the job starts it (the office sees "In progress"). To start the job without a clock-in, see `POST /jobs/:id/start`.
+
+`formsMissingBeforeWork` in the answer lists the forms that are due before the work and are not sent yet: warn the technician and link to each form. It is `[]` when nothing is missing or the clock-in has no job. See `POST /jobs/:id/start` for its fields.
+
+The office can choose to refuse work without those forms. It is off by default. When it is on, the clock-in returns `409 FORMS_MISSING_BEFORE_WORK` and no time is recorded: show the `message`, and offer the forms in `details.formsMissingBeforeWork`. An event sent through `POST /clock/sync` is never refused for this.
 
 ```json
 {
@@ -592,7 +596,10 @@ All of those fields are optional except: `nonBillableReason` is required when `c
     "customerName": "Acme",
     "category": "REGULAR",
     "pause": null,
-    "gpsFlag": { "raised": false }
+    "gpsFlag": { "raised": false },
+    "formsMissingBeforeWork": [
+      { "formId": "uuid", "name": "Job Safety Analysis", "state": "NOT_FILED", "submissionId": null }
+    ]
   }
 }
 ```
@@ -955,6 +962,34 @@ Idempotent. Only when status is `POSTED`.
 ```json
 { "data": { "assignmentId": "uuid", "status": "DECLINED", "declinedAt": "2026-11-07T14:22:00.000Z" } }
 ```
+
+### `POST /jobs/:id/start`
+
+Starts the job without a clock-in: the office sees "In progress", and no time is recorded. The first clock-in on the job still does the same by itself, so the app may use either. No body. Safe to send again: a job that is already in progress stays as it is, and the list is always the current one.
+
+```json
+{
+  "data": {
+    "assignmentId": "uuid",
+    "workOrderId": "uuid",
+    "workOrderCode": "WO-100",
+    "jobStatus": "IN_PROGRESS",
+    "formsMissingBeforeWork": [
+      { "formId": "uuid", "name": "Job Safety Analysis", "state": "NOT_FILED", "submissionId": null }
+    ]
+  }
+}
+```
+
+`formsMissingBeforeWork` lists the forms that are due before the work and still have to be sent. `state` is `NOT_FILED`, or `RETURNED` when the office sent it back; then `submissionId` is the form to correct.
+
+| Answer | When |
+|---|---|
+| `409 FORMS_MISSING_BEFORE_WORK` | Only when the office turned the refusal on. The job is not started. `details.formsMissingBeforeWork` has the same list |
+| `409 JOB_ON_HOLD` | The office put the job on hold |
+| `409 INVALID_STATE` | The technician declined the job or was taken off it |
+| `409 INVALID_MOVE` | The job is cancelled or finished |
+| `409 CLIENT_RECORD` | Imported from the client, read-only |
 
 ### `POST /jobs/:id/request-help`
 

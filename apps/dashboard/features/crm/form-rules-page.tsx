@@ -8,18 +8,21 @@ import {
   DashboardPagination,
   DashboardSearchInput,
   DashboardSelectField,
+  DashboardTextField,
   DashboardToggle,
   DashboardToolbarButton,
   nameCase,
   sentenceCase,
   type DashboardDataTableColumn,
 } from "@dark-horse-safety/ui";
-import { crmApi, type CrmFormRule, type CrmFormRuleBody, type CrmFormRuleOptions } from "@/lib/crm-api";
+import { crmApi, type CrmFormRule, type CrmFormRuleBody, type CrmFormRuleOptions, type CrmFormRuleTest } from "@/lib/crm-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { useCrmList } from "@/lib/use-crm-list";
 import { pushUrl, useDebouncedValue, useUrlParams, useUrlReady, useUrlSearch, useUrlValue } from "@/lib/use-url-search";
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { RecordSelect } from "@/features/records/record-list";
+import { RecordLink } from "@/features/records/record-parts";
+import { useIsAdmin } from "@/features/settings/settings-frame";
 import { CrmListLoadGate } from "./crm-list-skeleton";
 import { CrmEmptyListState, CrmListEmptyState } from "./crm-states";
 import { useCrmDialogs } from "./use-crm-dialogs";
@@ -30,7 +33,7 @@ const URL_DEFAULTS = { customerId: "", jobType: "", on: "", page: "1", pageSize:
 const ALL = "ALL";
 
 const STAGES = [
-  { value: "BEFORE_WORK", label: "Before work (warns only for now)" },
+  { value: "BEFORE_WORK", label: "Before work" },
   { value: "BEFORE_CLOSEOUT", label: "Before closeout" },
 ] as const;
 
@@ -52,6 +55,7 @@ export function FormRulesPage() {
   const pageSize = Number(url.pageSize) || 25;
   const [saving, setSaving] = React.useState<string | null>(null);
   const [options, setOptions] = React.useState<CrmFormRuleOptions | null>(null);
+  const [testing, setTesting] = React.useState(false);
   const { options: allCustomers } = useCustomerOptions();
   const customers = React.useMemo(() => withoutPlaceholderCustomer(allCustomers), [allCustomers]);
 
@@ -138,7 +142,7 @@ export function FormRulesPage() {
         <div className="max-w-3xl space-y-1 font-sans text-[13px] text-[#A1A1AA]">
           <p>A job a rule applies to does not complete by itself until the form is filed. The client&apos;s imported jobs are left as they are.</p>
           <p>
-            <span className="text-[#E4E4E7]">Before work:</span> the form is due before the technician starts. Warns only for now: the job can still start without it.
+            <span className="text-[#E4E4E7]">Before work:</span> the form is due before the technician starts. <StartCheck />
           </p>
           <p>
             <span className="text-[#E4E4E7]">Before closeout:</span> the form is due before the closeout is sent.
@@ -177,6 +181,7 @@ export function FormRulesPage() {
               />
             </>
           }
+          actions={<DashboardToolbarButton onClick={() => setTesting(true)}>Test it</DashboardToolbarButton>}
         />
 
         <DashboardDataTable
@@ -208,6 +213,7 @@ export function FormRulesPage() {
           onPageSizeChange={(size) => filter({ pageSize: String(size) })}
         />
 
+        {testing ? <TestPanel customers={customers} jobTypes={options?.jobTypes ?? []} onClose={() => setTesting(false)} /> : null}
         {open && canManage ? (
           <RulePanel
             key={open}
@@ -224,6 +230,145 @@ export function FormRulesPage() {
         ) : null}
       </div>
     </CrmListLoadGate>
+  );
+}
+
+/** What a missing before-work form does on the phone; an admin decides. */
+function StartCheck() {
+  const isAdmin = useIsAdmin();
+  const { askConfirm, dialogs } = useCrmDialogs();
+  const [on, setOn] = React.useState<boolean | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  React.useEffect(() => {
+    let alive = true;
+    crmApi
+      .formStartCheck()
+      .then((res) => alive && setOn(res.data.on))
+      .catch((err) => alive && toastApiError(err));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  async function change() {
+    const next = !on;
+    const sure =
+      !next ||
+      (await askConfirm({
+        title: "Refuse to start without these forms?",
+        description: "Technicians can't start a job, or clock in on it, until its before-work forms are sent. A clock-in made without signal is still kept.",
+        confirmLabel: "Refuse to start",
+      }));
+    if (!sure) return;
+    setBusy(true);
+    try {
+      setOn((await crmApi.setFormStartCheck(next)).data.on);
+      toastSuccess(next ? "Work can't start without these forms" : "A missing form only warns");
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (on === null) return null;
+  return (
+    <>
+      {on ? "Without it the technician can't start the job or clock in on it." : "The phone warns, and the job can still start without it."}
+      {isAdmin ? (
+        <>
+          {" "}
+          <button type="button" disabled={busy} onClick={() => void change()} className="text-[#E4E4E7] underline underline-offset-2">
+            {on ? "Only warn" : "Refuse to start instead"}
+          </button>
+        </>
+      ) : null}
+      {dialogs}
+    </>
+  );
+}
+
+/** "Test it": the API answers with the same rules the phone gets. */
+function TestPanel({ customers, jobTypes, onClose }: { customers: Array<{ value: string; label: string }>; jobTypes: string[]; onClose: () => void }) {
+  const canManage = useCanManage();
+  const [customerId, setCustomerId] = React.useState("");
+  const [jobType, setJobType] = React.useState("");
+  const [workOrder, setWorkOrder] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const [result, setResult] = React.useState<CrmFormRuleTest | null>(null);
+  const byNumber = Boolean(workOrder.trim());
+
+  async function test(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setResult(null);
+    try {
+      setResult((await crmApi.testFormRules(byNumber ? { workOrder: workOrder.trim() } : { customerId: customerId || undefined, jobType: jobType || undefined })).data);
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const change = (set: (value: string) => void) => (event: { target: { value: string } }) => {
+    set(event.target.value);
+    setResult(null);
+  };
+
+  return (
+    <DashboardDrawer open onClose={onClose} title="Test the rules">
+      <form onSubmit={(event) => void test(event)} className="space-y-4">
+        <DashboardSelectField
+          label="Customer"
+          value={customerId}
+          disabled={byNumber}
+          options={[{ value: "", label: "Any other customer" }, ...customers]}
+          onChange={change(setCustomerId)}
+        />
+        <DashboardSelectField
+          label="Job type"
+          value={jobType}
+          disabled={byNumber}
+          options={[{ value: "", label: "Any other job type" }, ...jobTypes.map((type) => ({ value: type, label: sentenceCase(type) }))]}
+          onChange={change(setJobType)}
+        />
+        <DashboardTextField label="Or a work order number" value={workOrder} onChange={change(setWorkOrder)} />
+        <DashboardToolbarButton type="submit" variant="primary" disabled={busy}>
+          {busy ? "Checking…" : "Show the forms"}
+        </DashboardToolbarButton>
+      </form>
+      {result ? (
+        <div role="status" className="mt-5 space-y-3 font-sans text-[14px] leading-5 text-[#E4E4E7]">
+          {result.job ? (
+            <p className="text-[13px] text-[#A1A1AA]">
+              <RecordLink href={`/operations/work-orders/${result.job.id}?tab=forms`}>{result.job.code}</RecordLink> · {nameCase(result.job.customer)}
+              {result.job.jobType ? ` · ${sentenceCase(result.job.jobType)}` : null}
+            </p>
+          ) : null}
+          {result.forms.length ? (
+            <ul className="space-y-3">
+              {result.forms.map((form) => (
+                <li key={form.formId ?? form.name}>
+                  {sentenceCase(form.name)}
+                  <span className="block text-[13px] text-[#A1A1AA]">{ruleStage(form.stage)}</span>
+                  {form.rules.map((rule) => (
+                    <span key={rule.id} className="block text-[13px] text-[#A1A1AA]">
+                      Rule:{" "}
+                      <RecordLink href={canManage ? `/crm/form-rules?rule=${rule.id}` : null} onClick={onClose}>
+                        {rule.customer ? nameCase(rule.customer) : "All customers"}, {rule.jobType ? sentenceCase(rule.jobType) : "all job types"}
+                      </RecordLink>
+                    </span>
+                  ))}
+                  {form.rules.length ? null : <span className="block text-[13px] text-[#A1A1AA]">Added to this job only</span>}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>{result.job?.imported ? "This is one of the client's imported jobs. No rule asks for a form on it." : "No form is required."}</p>
+          )}
+        </div>
+      ) : null}
+    </DashboardDrawer>
   );
 }
 

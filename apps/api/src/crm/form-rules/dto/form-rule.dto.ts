@@ -60,4 +60,29 @@ export class CreateFormRuleDto {
   on?: boolean;
 }
 
+export class TestFormRulesDto {
+  @ApiPropertyOptional({ description: 'Left out: a customer no rule names' })
+  @IsOptional()
+  @IsUUID()
+  customerId?: string;
+
+  @ApiPropertyOptional({ description: 'As on the work order: several types are separated by ";"' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  jobType?: string;
+
+  @ApiPropertyOptional({ description: 'A work order number. That job is tested, and the other two are not read' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  workOrder?: string;
+}
+
+export class StartCheckDto {
+  @ApiProperty({ description: 'True: work is refused while a before-work form is missing. False: it only warns' })
+  @IsBoolean()
+  on!: boolean;
+}
+
 export class UpdateFormRuleDto extends PartialType(CreateFormRuleDto) {}

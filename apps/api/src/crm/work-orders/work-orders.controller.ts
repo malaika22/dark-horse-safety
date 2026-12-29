@@ -15,6 +15,7 @@ import {
   CancelWorkOrderDto,
   CreateWorkOrderDto,
   ExportJobPacketDto,
+  AllowStartDto,
   HoldCancelWorkOrderDto,
   ReleaseWorkOrderDto,
   RequestDocumentDto,
@@ -133,6 +134,13 @@ export class WorkOrdersController {
     @CurrentUser() user: AuthUser,
   ) {
     return this.workOrders.hold(id, dto, user);
+  }
+
+  @Post(':id/allow-start')
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: 'Let the work start without its before-work forms (requires reason)' })
+  allowStart(@Param('id') id: string, @Body() dto: AllowStartDto, @CurrentUser() user: AuthUser) {
+    return this.workOrders.allowStart(id, dto, user);
   }
 
   @Post(':id/release')

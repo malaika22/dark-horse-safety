@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { assertNotClientRecord } from '../common/client-record';
-import { JobFlowService, roundNote, technicianUser } from '../crm/work-orders/job-flow.service';
+import { JobFlowService, jobOnHold, roundNote, technicianUser } from '../crm/work-orders/job-flow.service';
 import { YARD_TZ } from '../common/utils/yard-time.util';
 import { linkedWorkOrderPhotos, linkedWorkOrderPhotosMap, notSignature, workOrderPhotoUrl } from '../common/r2-media';
 import { poTotal } from '../operations/common/po-total';
@@ -188,6 +188,27 @@ export class MobileJobsService {
       });
       return { data: { assignmentId: id, status: updated.status, declinedAt: updated.declinedAt } };
     });
+  }
+
+  /**
+   * JB-9. Starts the job, as the first clock-in on it does; no time is recorded. On a job that is in progress it changes
+   * nothing, so it needs no saved answer to be sent twice: the list of missing forms is always today's.
+   */
+  async start(userId: string, id: string) {
+    const { a } = await this.own(userId, id);
+    const job = a.workOrder;
+    assertNotClientRecord('JOB', job);
+    if (['CANCELLED', 'DECLINED', 'REASSIGNED'].includes(a.status)) {
+      throw new ConflictException({ code: 'INVALID_STATE', message: `You are not on ${job.code} any more.` });
+    }
+    if (job.status === 'ON_HOLD') throw jobOnHold(job.code, (await this.flow.lastHold(this.prisma, job.id))?.reason);
+    const formsMissingBeforeWork = await this.link.checkBeforeWork(job);
+    await this.flow.run(async (tx) => {
+      await this.flow.lock(tx, job.id);
+      const { status } = await tx.workOrder.findUniqueOrThrow({ where: { id: job.id }, select: { status: true } });
+      if (status !== 'IN_PROGRESS') await this.flow.move(tx, job.id, 'START', { by: 'TECHNICIAN', user: technicianUser(userId) });
+    });
+    return { data: { assignmentId: id, workOrderId: job.id, workOrderCode: job.code, jobStatus: 'IN_PROGRESS', formsMissingBeforeWork } };
   }
 
   /** JB-7 */

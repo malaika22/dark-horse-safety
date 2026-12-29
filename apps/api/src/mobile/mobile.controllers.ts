@@ -43,6 +43,7 @@ const clock = {
   pause: null,
 };
 
+const missingForm = { formId: 'uuid', name: 'Job Safety Analysis', state: 'NOT_FILED', submissionId: null };
 const photo = { id: 'uuid', url: 'https://…/uploads/mobile/jobs/uuid-site.jpg', kind: 'photo', formName: 'Job Safety Analysis', columnName: 'Site photos', capturedAt: '2026-11-07T18:00:00.000Z', lat: 32.78, lng: -96.8 };
 
 const shiftWindow = {
@@ -242,7 +243,7 @@ export class MobileClockController {
 
   @Post('clock/in')
   @HttpCode(200)
-  @MobileOp('CL-2 Clock in', { ...clock, gpsFlag: { raised: false } })
+  @MobileOp('CL-2 Clock in', { ...clock, gpsFlag: { raised: false }, formsMissingBeforeWork: [missingForm] })
   in(@CurrentUser() u: AuthUser, @Body() d: D.ClockInDto) { return this.s.clockIn(u.id, d); }
 
   @Post('clock/out')
@@ -355,6 +356,13 @@ export class MobileJobsController {
   @HttpCode(200)
   @MobileOp('JB-4 Decline', { assignmentId: 'uuid', status: 'DECLINED', declinedAt: '2026-11-07T14:22:00.000Z' })
   dec(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: D.DeclineDto) { return this.s.decline(u.id, id, d); }
+
+  @Post(':id/start')
+  @HttpCode(200)
+  @MobileOp('JB-9 Start the job, before or without a clock-in. Safe to send twice.', {
+    assignmentId: 'uuid', workOrderId: 'uuid', workOrderCode: 'WO-100', jobStatus: 'IN_PROGRESS', formsMissingBeforeWork: [missingForm],
+  })
+  start(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.start(u.id, id); }
 
   @Post(':id/request-help')
   @MobileOp('JB-7 Request help or report an issue', { id: 'uuid', issueType: 'SAFETY_ISSUE', sentAt: '2026-11-07T14:22:00.000Z' })

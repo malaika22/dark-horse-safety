@@ -1,12 +1,14 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { CrmRecordStatus, FormStage, Prisma, SafetyFormStatus } from '@prisma/client';
+import { isClientRecord } from '../../common/client-record';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { CodeGeneratorService } from '../../common/services/code-generator.service';
 import { RecordEventsService } from '../../common/services/record-events.service';
 import { containsCi, paginate, parsePage } from '../../common/utils/pagination.util';
-import { jobTypeNames } from '../../forms/required-forms';
+import { formsForNewJob, jobTypeNames, requiredFormsOf } from '../../forms/required-forms';
 import { PrismaService } from '../../prisma/prisma.service';
-import { CreateFormRuleDto, FormRuleListQueryDto, UpdateFormRuleDto } from './dto/form-rule.dto';
+import { GLOBAL_DEFAULTS } from '../../settings/settings.defaults';
+import { CreateFormRuleDto, FormRuleListQueryDto, TestFormRulesDto, UpdateFormRuleDto } from './dto/form-rule.dto';
 
 const RULE = {
   id: true,
@@ -32,6 +34,9 @@ const shown = ({ status, form, formTemplate, ...rule }: Rule) => ({
 
 /** The rules that ask something of a customer's jobs: its own, and those for all customers. */
 export const rulesFor = (customerId: string): Prisma.FormRuleWhereInput => ({ archivedAt: null, OR: [{ customerId }, { customerId: null }] });
+
+/** The record id of this setting's history: GET /history/FORM_RULE/start-check. */
+const START_CHECK = 'start-check';
 
 const ORDER = [{ customer: { name: 'asc' } }, { form: { title: 'asc' } }, { id: 'asc' }] satisfies Prisma.FormRuleOrderByWithRelationInput[];
 
@@ -88,6 +93,41 @@ export class FormRulesService {
     ]);
     const jobTypes = [...typed.map((row) => row.jobType), ...made.map((row) => row.category), ...rules.map((row) => row.jobType)].flatMap(jobTypeNames);
     return { data: { forms, jobTypes: [...new Set(jobTypes)].sort() } };
+  }
+
+  /** "Test it": the forms of one real job, or of a new one for this customer and job type. */
+  async test({ workOrder, customerId, jobType }: TestFormRulesDto) {
+    const code = workOrder?.trim();
+    if (!code) return { data: { job: null, forms: await formsForNewJob(this.prisma, customerId ?? null, jobType?.trim() || null) } };
+    const job = await this.prisma.workOrder.findFirst({
+      where: { code: { equals: code, mode: 'insensitive' } },
+      select: { id: true, code: true, recordKind: true, jobType: true, category: true, customer: { select: { name: true } } },
+    });
+    if (!job) throw new NotFoundException({ code: 'NOT_FOUND', message: `There is no work order ${code}.` });
+    return {
+      data: {
+        job: { id: job.id, code: job.code, customer: job.customer.name, jobType: job.jobType || job.category, imported: isClientRecord('JOB', job) },
+        forms: (await requiredFormsOf(this.prisma, [job.id])).get(job.id) ?? [],
+      },
+    };
+  }
+
+  /** On: no work starts while a before-work form is missing. The settings row may not be there yet: off. */
+  async startCheck() {
+    const row = await this.prisma.globalDefaults.findUnique({ where: { id: 'default' }, select: { startNeedsForms: true } });
+    return { data: { on: row?.startNeedsForms ?? false } };
+  }
+
+  async setStartCheck(on: boolean, user: AuthUser) {
+    const before = (await this.startCheck()).data.on;
+    if (on !== before) {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.globalDefaults.upsert({ where: { id: 'default' }, update: { startNeedsForms: on }, create: { ...GLOBAL_DEFAULTS, startNeedsForms: on } });
+        const said = (value: boolean) => ({ missingBeforeWork: value ? 'Work is refused' : 'Only a warning' });
+        await this.events.record(tx, { type: 'FORM_RULE', id: START_CHECK, action: 'CHANGED', old: said(before), new: said(on), user });
+      });
+    }
+    return { data: { on } };
   }
 
   async getById(id: string) {

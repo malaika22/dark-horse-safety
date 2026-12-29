@@ -1,9 +1,9 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { ManagerGuard } from '../../auth/guards/admin.guard';
+import { AdminGuard, ManagerGuard } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
-import { CreateFormRuleDto, FormRuleListQueryDto, UpdateFormRuleDto } from './dto/form-rule.dto';
+import { CreateFormRuleDto, FormRuleListQueryDto, StartCheckDto, TestFormRulesDto, UpdateFormRuleDto } from './dto/form-rule.dto';
 import { FormRulesService } from './form-rules.service';
 
 @ApiTags('crm-form-rules')
@@ -23,6 +23,25 @@ export class FormRulesController {
   @ApiOperation({ summary: 'The forms and job types a rule can name' })
   options() {
     return this.formRules.options();
+  }
+
+  @Get('test')
+  @ApiOperation({ summary: 'Which forms a job would be asked for, and by which rule' })
+  test(@Query() query: TestFormRulesDto) {
+    return this.formRules.test(query);
+  }
+
+  @Get('start-check')
+  @ApiOperation({ summary: 'Whether work is refused while a before-work form is missing' })
+  startCheck() {
+    return this.formRules.startCheck();
+  }
+
+  @Patch('start-check')
+  @UseGuards(AdminGuard)
+  @ApiOperation({ summary: 'Refuse to start work while a before-work form is missing, or only warn' })
+  setStartCheck(@Body() dto: StartCheckDto, @CurrentUser() user: AuthUser) {
+    return this.formRules.setStartCheck(dto.on, user);
   }
 
   @Get(':id')

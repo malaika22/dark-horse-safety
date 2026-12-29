@@ -42,19 +42,31 @@ describe('the forms of a job', () => {
     } as unknown as PrismaService;
     return (await requiredFormsOf(prisma, ['j1'])).get('j1');
   };
-  const rule = (form: object, stage = 'BEFORE_CLOSEOUT') => ({ customerId: null, jobType: null, stage, form });
-  const filing = (form: object) => ({ workOrderId: 'j1', form });
+  const rule = (form: object, stage = 'BEFORE_CLOSEOUT') => ({ id: `${stage}-rule`, customerId: null, customer: null, jobType: null, stage, form });
+  const filing = (form: object, decision?: 'APPROVED' | 'RETURNED', id = 's1') => ({ id, workOrderId: 'j1', form, reviews: decision ? [{ decision }] : [] });
 
   it('is filed only by that form, not by one with a similar title', async () => {
-    expect(await forms({ rules: [rule(JSA)], filings: [filing(JSA_RIG)] })).toEqual([{ formId: 'f1', name: 'QA JSA', stage: 'BEFORE_CLOSEOUT', own: false, filed: false }]);
-    expect(await forms({ rules: [rule(JSA)], filings: [filing(JSA)] })).toMatchObject([{ filed: true }]);
+    expect(await forms({ rules: [rule(JSA)], filings: [filing(JSA_RIG)] })).toMatchObject([{ formId: 'f1', name: 'QA JSA', stage: 'BEFORE_CLOSEOUT', own: false, state: 'NOT_FILED', submissionId: null, filed: false }]);
+    expect(await forms({ rules: [rule(JSA)], filings: [filing(JSA)] })).toMatchObject([{ filed: true, state: 'FILED', submissionId: 's1' }]);
   });
 
   it('asks once for a form two rules and the job itself name, at the earlier moment', async () => {
     const own = [{ workOrderId: 'j1', formName: 'QA JSA', form: JSA }];
     expect(await forms({ rules: [rule(JSA), rule(JSA, 'BEFORE_WORK')], own })).toEqual([
-      { formId: 'f1', name: 'QA JSA', stage: 'BEFORE_WORK', own: true, filed: false },
+      {
+        formId: 'f1', name: 'QA JSA', stage: 'BEFORE_WORK', own: true, state: 'NOT_FILED', submissionId: null, filed: false,
+        rules: [{ id: 'BEFORE_CLOSEOUT-rule', customer: null, jobType: null }, { id: 'BEFORE_WORK-rule', customer: null, jobType: null }],
+      },
     ]);
+  });
+
+  it('says where the form stands: a returned one is not filed, and of several filings the one furthest along counts', async () => {
+    const state = async (...filings: object[]) => (await forms({ rules: [rule(JSA)], filings }))!.map((form) => [form.state, form.submissionId, form.filed])[0];
+    expect(await state(filing(JSA, 'APPROVED'))).toEqual(['APPROVED', 's1', true]);
+    expect(await state(filing(JSA, 'RETURNED'))).toEqual(['RETURNED', 's1', false]);
+    expect(await state(filing(JSA, 'RETURNED', 's2'), filing(JSA))).toEqual(['FILED', 's1', true]);
+    expect(await state(filing(JSA, undefined, 's2'), filing(JSA, 'APPROVED'))).toEqual(['APPROVED', 's1', true]);
+    expect(await state(filing(JSA_RIG, 'APPROVED'))).toEqual(['NOT_FILED', null, false]);
   });
 
   it("asks nothing of the client's own jobs by rule", async () => {
