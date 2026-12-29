@@ -189,7 +189,8 @@ describeWithDatabase('sales activity', () => {
     const job = (day: string, quoteId?: string) => prisma.workOrder.create({ data: { code: `${tag}-W${(n += 1)}`, customerId, quoteId, status: 'OPEN', serviceDate: at(day) } });
     const [made, other] = [await job('2026-01-10', linked.id), await job('2026-03-10')];
     const { id } = await activity({ customerId, linkedQuoteId: linked.id, activityAt: at('2026-02-01') });
-    const { after } = await get<{ after: { linkedJobs: string[]; quotes: { id: string }[]; jobs: { total: number; first: { id: string }[] } } }>(`/crm/sales-activities/${id}/overview`);
+    const { after, account } = await get<{ account: Data; after: { linkedJobs: string[]; quotes: { id: string }[]; jobs: { total: number; first: { id: string }[] } } }>(`/crm/sales-activities/${id}/overview`);
+    expect(account).toMatchObject({ lastJobBefore: null, quotesBefore: 0 });
     expect(after.linkedJobs).toEqual([made.id]);
     expect(after.quotes.map((row) => row.id)).toEqual([linked.id, later.id]);
     expect(after.jobs.total).toBe(2);

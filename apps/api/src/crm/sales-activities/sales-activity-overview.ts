@@ -117,7 +117,8 @@ async function linkedQuoteOf(prisma: PrismaService, quoteId: string | null) {
 }
 
 /** The customer's figures, and its quotes and jobs from the day of the activity on. Dates only: nothing says one led to the other. */
-async function accountOf(prisma: PrismaService, customer: { id: string; name: string; netsuiteId: string | null }, day: string) {
+/** `linked`: ids of the linked quote and its jobs. Those came of this activity whatever their dates say, so they are not "before". */
+async function accountOf(prisma: PrismaService, customer: { id: string; name: string; netsuiteId: string | null }, day: string, linked: Set<string>) {
   const customerId = customer.id;
   const [jobs, quotes, billed, receivable] = await Promise.all([
     prisma.workOrder.findMany({
@@ -143,10 +144,10 @@ async function accountOf(prisma: PrismaService, customer: { id: string; name: st
     name: customer.name,
     jobs: jobs.length,
     lastJob: jobRef(dated.findLast((j) => j.day <= today)),
-    lastJobBefore: jobRef(dated.findLast((j) => j.day < day)),
+    lastJobBefore: jobRef(dated.findLast((j) => j.day < day && !linked.has(j.job.id))),
     billed: billed.length ? billed.reduce((sum, year) => sum + year.billed, 0) : null,
     receivable,
-    quotesBefore: quotes.filter((q) => yardYmd(q.createdAt) < day).length,
+    quotesBefore: quotes.filter((q) => yardYmd(q.createdAt) < day && !linked.has(q.id)).length,
     jobsAfter: { total: from.length, until: from.at(-1)?.day ?? null },
   };
   return { account, quotes: quotes.filter((q) => yardYmd(q.createdAt) >= day), jobs: from.map((j) => j.job) };
@@ -171,7 +172,7 @@ export async function activityOverview(prisma: PrismaService, activity: Stored) 
   const named = activity.customerId ? customers : customersNamed(self?.company, customers);
   const customer = named.length === 1 ? named[0] : null;
   const company = self ? sameCompany(self, customer?.id ?? null, lines) : [];
-  const own = customer ? await accountOf(prisma, customer, yardYmd(activity.activityAt)) : null;
+  const own = customer ? await accountOf(prisma, customer, yardYmd(activity.activityAt), new Set([...linked.quotes, ...linked.jobs].map(({ id }) => id))) : null;
   const jobs = linkedFirst(linked.jobs, own?.jobs ?? []);
   const shown = jobs.slice(0, Math.max(JOBS, linked.jobs.length));
   const amounts = await billedByJob(prisma, shown.map((job) => job.id));
