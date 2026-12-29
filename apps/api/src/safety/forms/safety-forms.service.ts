@@ -7,9 +7,6 @@ import { Prisma, SafetyFormStatus, type SafetyForm } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { linkedWorkOrderPhotos } from '../../common/r2-media';
 import { yardDayRangeWhere, yardYmd } from '../../common/utils/yard-time.util';
-import { maskAnswer, maskFormAnswers } from '../../common/utils/mask-phones';
-import type { AuthUser } from '../../common/decorators/current-user.decorator';
-import { auditPhones } from '../../hr/payroll-review/cycle-checks';
 import { jsaDetail } from '../records/jsa-details';
 import {
   SafetyFormListQueryDto,
@@ -320,18 +317,6 @@ function appDetail(
   };
 }
 
-function masked(detail: SubmissionDetail): SubmissionDetail {
-  return {
-    ...maskFormAnswers(detail),
-    tables: detail.tables.map((t) => ({
-      ...t,
-      rows: t.rows.map((row) =>
-        row.map((cell, i) => maskAnswer(t.columns[i], cell)),
-      ),
-    })),
-  };
-}
-
 @Injectable()
 export class SafetyFormsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -596,13 +581,7 @@ export class SafetyFormsService {
     return detail;
   }
 
-  /** `revealTo`: the admin who asked to see the phone numbers on the form, logged (else last 4 only). */
-  async preview(
-    id: string,
-    submissionId?: string,
-    revealTo: AuthUser | null = null,
-    canReveal = false,
-  ) {
+  async preview(id: string, submissionId?: string) {
     const form = await this.findForm(id);
 
     const submission = submissionId
@@ -620,15 +599,7 @@ export class SafetyFormsService {
     if (!submission) throw new NotFoundException('Submission not found');
 
     const values = (submission.values ?? {}) as Record<string, unknown>;
-    const full = await this.submissionDetail(form, submission);
-    const shown = masked(full);
-    const detail = revealTo ? full : shown;
-    if (revealTo && JSON.stringify(shown) !== JSON.stringify(full))
-      await auditPhones(
-        this.prisma,
-        revealTo,
-        `FORM ${submission.submissionNumber ?? submission.code}`,
-      );
+    const detail = await this.submissionDetail(form, submission);
     const photos =
       detail.mediaIds.size && submission.workOrderCode
         ? (await linkedWorkOrderPhotos(this.prisma, submission.workOrderCode))
@@ -679,8 +650,6 @@ export class SafetyFormsService {
           photos,
           gps: detail.gps,
         },
-        masked: !revealTo,
-        canReveal,
         printTitle: `${form.title} · PRINT PREVIEW`,
         previewDate: formatPreviewDate(
           submission.submittedAt ?? submission.createdAt,

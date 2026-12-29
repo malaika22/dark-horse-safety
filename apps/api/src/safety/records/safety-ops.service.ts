@@ -7,13 +7,12 @@ import {
   type SafetyDashboard,
   type ToolboxTalk,
 } from './safety-ops.data';
-import { maskPhones } from '../../common/utils/mask-phones';
-import { maskPermit, permitDay, permitExpiresAt, permitWindow, yardStamp, type PermitRecord } from './permits.data';
+import { permitDay, permitExpiresAt, permitWindow, yardStamp, type PermitRecord } from './permits.data';
 import type { IncidentRecord } from './safety-records.data';
 import { CLIENT_INCIDENT } from './safety-records.service';
 import { handoffPermits } from './handoff-safety.loader';
 import { full, registerArray, registerMap, whole } from './safety-store';
-import { addDays, dayLabel, isoDate, nextId, required, stamp, stampWithYear, today } from './safety-input';
+import { ADMIN_ONLY, addDays, dayLabel, isoDate, nextId, required, stamp, stampWithYear, today } from './safety-input';
 
 let actions: CorrectiveAction[] = [];
 let permits = handoffPermits();
@@ -72,9 +71,9 @@ function notClient(row: { client?: boolean }, what: string) {
   if (row.client) throw new ConflictException(`${what} comes from the client's records and is read-only.`);
 }
 
-/** Injury/medical text is masked unless an admin asked to reveal it. */
-function masked(row: CorrectiveAction, reveal: boolean): CorrectiveAction {
-  return row.restricted && !reveal ? { ...row, description: 'RESTRICTED', summary: 'RESTRICTED' } : row;
+/** Injury/medical text is for admins only; everyone else reads ADMIN_ONLY there. */
+function shownTo(admin: boolean, row: CorrectiveAction): CorrectiveAction {
+  return row.restricted && !admin ? { ...row, description: ADMIN_ONLY, summary: ADMIN_ONLY } : row;
 }
 
 /** -1 for direction=desc, else 1. */
@@ -130,8 +129,8 @@ export class SafetyOpsService {
     };
   }
 
-  /** `reveal`: an admin asked to see restricted (injury/medical) text. */
-  actions(query: Record<string, string | undefined>, reveal = false) {
+  /** `admin`: gets the injury/medical text. */
+  actions(query: Record<string, string | undefined>, admin = false) {
     const q = text(query.q);
     const sort = query.sort ?? 'overdue';
     // Overdue and due-this-week move with the calendar, so work them out on every read.
@@ -157,8 +156,8 @@ export class SafetyOpsService {
       if (query.due === 'week' && !row.dueThisWeek) return false;
       if (query.verify === 'yes' && row.verification !== 'PENDING') return false;
       if (!q) return true;
-      // Masked text isn't searched either, or a search would reveal it.
-      return [row.id, row.restricted && !reveal ? '' : row.description, row.owner, row.source, row.sourceRef].some((part) => text(part).includes(q));
+      // Text the reader may not see isn't searched either, or a search would give it away.
+      return [row.id, row.restricted && !admin ? '' : row.description, row.owner, row.source, row.sourceRef].some((part) => text(part).includes(q));
     });
     const by = (a: CorrectiveAction, b: CorrectiveAction) => {
       if (sort === 'due') return a.dueOn.localeCompare(b.dueOn);
@@ -185,7 +184,7 @@ export class SafetyOpsService {
         all: actions.length,
         bbs: open.filter((row) => row.source === 'BBS').length,
       },
-      items: items.map((row) => masked(row, reveal)),
+      items: items.map((row) => shownTo(admin, row)),
       total: items.length,
       owners: distinct(actions.map((row) => row.owner)),
     };
@@ -198,8 +197,8 @@ export class SafetyOpsService {
     return row;
   }
 
-  action(id: string, reveal = false) {
-    return masked(this.stored(id), reveal);
+  action(id: string, admin = false) {
+    return shownTo(admin, this.stored(id));
   }
 
   /** An open action of the app's own (not the client's), for a change. */
@@ -639,8 +638,7 @@ export class SafetyOpsService {
     if (query.reviewer) items = items.filter((row) => row.reviewer === query.reviewer);
     if (q) {
       items = items.filter((row) =>
-        // Masked phone numbers aren't searched either, or a search would reveal them.
-        text([row.id, row.wo, row.customer, ...[row.submittedBy, row.technician, row.location, row.reviewer, row.job].map(maskPhones), row.type].join(' ')).includes(q),
+        text([row.id, row.wo, row.customer, row.submittedBy, row.technician, row.location, row.reviewer, row.job, row.type].join(' ')).includes(q),
       );
     }
     // A real field per sort (the yard day for "date"), then the id so equal rows keep one order.
@@ -657,7 +655,7 @@ export class SafetyOpsService {
     const total = items.length;
     const pageSize = Math.min(100, Math.max(1, Number(query.pageSize) || 25));
     const page = Math.max(1, Number(query.page) || 1);
-    const rows = items.slice((page - 1) * pageSize, page * pageSize).map((row) => ({ ...maskPermit(row), ...timing(row) }));
+    const rows = items.slice((page - 1) * pageSize, page * pageSize).map((row) => ({ ...row, ...timing(row) }));
     const count = (test: (row: PermitRecord) => boolean) => permits.filter(test).length;
     const summary = {
       pending: count(pending),
@@ -700,7 +698,7 @@ export class SafetyOpsService {
       queueIndex: index >= 0 ? index + 1 : 0,
       queueTotal: queue.length,
       nextId: next?.id ?? null,
-      nextTechnician: next ? maskPhones(next.technician) : null,
+      nextTechnician: next?.technician ?? null,
       readOnly,
       canReview: !readOnly && PERMIT_PENDING.includes(row.status),
       canExtend: !readOnly && row.type === 'PTW' && ['APPROVED', 'EXTEND'].includes(row.status),

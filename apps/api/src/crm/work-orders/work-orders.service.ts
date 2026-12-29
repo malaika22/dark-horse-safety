@@ -33,7 +33,7 @@ import { pickTicketPo } from '../../operations/common/ticket-hours';
 import { poTotal } from '../../operations/common/po-total';
 import { MailService } from '../../auth/mail.service';
 import { yardDayRangeWhere, yardDayStart, yardTodayYmd } from '../../common/utils/yard-time.util';
-import { auditPay, revealedAmount } from '../../hr/payroll-review/cycle-checks';
+import { sealedAmount } from '../../hr/payroll-review/cycle-checks';
 import { currentStaffWhere } from '../../hr/employees/staff';
 import type { ConvertQuoteToWorkOrderDto } from '../quotes/dto/quote.dto';
 import { assetForms, calibrationForms, jobCharges, openItems, type FiledForm } from './work-order-detail';
@@ -148,13 +148,6 @@ function fmtShortDate(d?: Date | null) {
 /** UTC midnight of the yard day `plus` days from today (job days are stored date-only, at UTC midnight). */
 function yardDayAt(plus = 0) {
   return new Date(Date.parse(`${yardTodayYmd()}T00:00:00.000Z`) + plus * 86_400_000);
-}
-
-/** "•••• 1234": restricted values show their last 4 until an admin reveals them (same as the HR screens). */
-export function maskLast4(value: string | null | undefined) {
-  const digits = (value ?? '').replace(/\D/g, '');
-  if (!value?.trim()) return null;
-  return digits.length >= 4 ? `•••• ${digits.slice(-4)}` : '••••••';
 }
 
 /** Job range in days from its date-only start and end ("YYYY-MM-DD" compare as text). */
@@ -2202,11 +2195,9 @@ export class WorkOrdersService {
   }
 
   /**
-   * `reveal` (admins only, set by the controller) shows the contact phone and gross pay; otherwise the phone shows
-   * its last 4 and gross pay is hidden, for every role.
+   * `admin` (set by the controller) adds the pay summary: pay is for admins only.
    */
-  async jobPacket(id: string, opts: { canReveal?: boolean; reveal?: boolean; actor?: AuthUser } = {}) {
-    const reveal = Boolean(opts.reveal && opts.canReveal);
+  async jobPacket(id: string, admin = false) {
     const wo = await this.prisma.workOrder.findUnique({
       where: { id },
       include: {
@@ -2396,12 +2387,12 @@ export class WorkOrdersService {
       { po: field('PO / AFE / COST CODE'), required: field('IS THERE A PO, AFE OR COST CODE REQUIRED?') },
     ]);
     const fleetAssets = assetLinks.map((link) => link.assetCode);
-    const payrollRaw = (handoff?.payroll ?? null) as Record<string, unknown> | null;
+    const payrollRaw = (admin ? (handoff?.payroll ?? null) : null) as Record<string, unknown> | null;
     const num = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
-    // Gross pay is sealed (scripts/seal-pay.cjs) and read only on reveal; the plain key is there until that step has run.
+    // Gross pay is sealed (scripts/seal-pay.cjs); the plain key is there until that step has run.
     const grossPay =
-      reveal && payrollRaw?.matched && wo.submissionNumber
-        ? await revealedAmount(this.prisma, 'work_order', wo.submissionNumber, 'gross_pay', payrollRaw.gross_pay)
+      payrollRaw?.matched && wo.submissionNumber
+        ? await sealedAmount(this.prisma, 'work_order', wo.submissionNumber, 'gross_pay', payrollRaw.gross_pay)
         : undefined;
     // The handoff warns these totals are not additive: one paycheck can fall inside several jobs' date windows.
     const payrollSummary = payrollRaw?.matched
@@ -2417,10 +2408,8 @@ export class WorkOrdersService {
           jobHours: [...entries.reduce((sums, e) => sums.set(e.category, (sums.get(e.category) ?? 0) + Number(e.hours)), new Map<string, number>())]
             .map(([type, hours]) => ({ type: type.replace(/_/g, ' '), hours: Math.round(hours * 10) / 10 }))
             .filter((g) => g.hours > 0),
-          // Restricted pay: hidden unless an admin reveals it.
+          // Null when it is not on file or this server cannot read it: shown as not available, never $0.
           grossPay: grossPay ?? null,
-          // Revealed, but this server cannot read it (sealed, and the key is not set): not available, never $0.
-          grossPayUnavailable: reveal && grossPay === undefined,
           viaAlias: Boolean(payrollRaw.matched_via_alias),
         }
       : null;
@@ -2539,9 +2528,6 @@ export class WorkOrdersService {
       lifecycleIndex = 2;
     else if (wo.serviceDate) lifecycleIndex = 1;
 
-    // Pay reveals are logged, as on the HR screens (what and where, never the value).
-    if (reveal && payrollSummary && opts.actor) await auditPay(this.prisma, opts.actor, 'REVEAL', `Work order ${wo.code} gross pay`);
-
     const audit: Array<{
       id: string;
       at: string;
@@ -2635,8 +2621,7 @@ export class WorkOrdersService {
         scheduledEnd: scheduleEnd,
         notes: wo.notes,
         amount: wo.amount != null ? Number(wo.amount) : null,
-        // Restricted: the phone is masked here too, as in jobInfo.
-        customer: { ...wo.customer, phone: reveal ? wo.customer.phone : maskLast4(wo.customer.phone) },
+        customer: wo.customer,
         location: wo.location,
         locationLabel: wo.location ? locationLabelOf(wo.location) : null,
         quote: wo.quote,
@@ -2650,8 +2635,6 @@ export class WorkOrdersService {
         lifecycleIndex,
         lifecycleReached,
         lifecycleCurrent: lifecycle[lifecycleIndex],
-        canReveal: Boolean(opts.canReveal),
-        revealed: reveal,
         tags: [
           ...(wo.status === CrmRecordStatus.NEEDS_REVIEW
             ? ['HOURS REVIEW']
@@ -2671,9 +2654,7 @@ export class WorkOrdersService {
           end: scheduleEnd,
           poAfe,
           contact: handoff?.name?.trim() || '—',
-          // Restricted: last 4 unless an admin reveals it.
-          phone: reveal ? handoff?.phone?.trim() || wo.customer.phone || null : maskLast4(handoff?.phone || wo.customer.phone),
-          phoneMasked: !reveal && Boolean((handoff?.phone || wo.customer.phone)?.trim()),
+          phone: handoff?.phone?.trim() || wo.customer.phone || null,
         },
         complianceForms: forms.map((f, i) => ({
           id: `form-${i}`,

@@ -20,13 +20,14 @@ import {
   type CrmTask,
   type CrmWorkOrder,
 } from "@/lib/crm-api";
-import { formatAddress, formatPhone } from "@/lib/crm-ui";
+import { formatAddress } from "@/lib/crm-ui";
 import { formsApi } from "@/lib/forms-api";
 import { fleetApi, type FleetCustomerOwned } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { useUrlParams } from "@/lib/use-url-search";
 import { formatYardDate, formatYardDateTime, yardTodayYmd } from "@/lib/yard-time";
 import { useCanEditPrice, useCanManage } from "@/features/app-shell/managers-only";
+import { EmailLink, PhoneLink } from "@/features/records/contact-links";
 import { RecordList, RecordLoad, RecordPager, RecordSearch, RecordSelect, useRecordData } from "@/features/records/record-list";
 import { EmptyLine, Facts, RecordLink, RecordPanel, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
 import { TicketLines } from "@/features/records/ticket-lines";
@@ -45,22 +46,6 @@ const pageOf = (value: string) => Math.max(1, Number(value) || 1);
 
 /** "$1,200.00" owed, or "$50.00 credit". */
 export const balanceText = (balance: number) => (balance < 0 ? `${money(-balance)} credit` : money(balance));
-
-function PhoneLink({ phone }: { phone?: string | null }) {
-  return phone ? (
-    <a href={`tel:${phone.replace(/[^\d+]/g, "")}`} className="underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
-      {formatPhone(phone)}
-    </a>
-  ) : null;
-}
-
-function EmailLink({ email }: { email?: string | null }) {
-  return email ? (
-    <a href={`mailto:${email}`} className="break-all underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
-      {email}
-    </a>
-  ) : null;
-}
 
 function TextButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
   return (

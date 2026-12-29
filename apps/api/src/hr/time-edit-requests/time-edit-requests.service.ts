@@ -11,10 +11,7 @@ import {
 } from '@prisma/client';
 import { orderByFrom, paginate, parsePage } from '../../common/utils/pagination.util';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
-import { isAdmin } from '../../auth/guards/admin.guard';
-import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
-import { MASKED, auditPay } from '../payroll-review/cycle-checks';
 import { moneyLabel } from '../payroll-review/payroll-review.service';
 import {
   AddTimeEditNoteDto,
@@ -75,9 +72,6 @@ export function hideDollarDelta(value: unknown): unknown {
   );
 }
 
-const hasPayEffect = (row: Row) =>
-  row.dollarDelta != null || Boolean(row.dollarDeltaLabel);
-
 function techName(row: Row) {
   return (
     row.employee.displayName ||
@@ -89,8 +83,8 @@ function techName(row: Row) {
 export class TimeEditRequestsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** The pay effect is masked unless `reveal` (only `getOne` reveals it, to an admin, and logs it). */
-  private mapRow(row: Row, reveal = false) {
+  /** Includes the pay effect; the controller's interceptor removes it for anyone but an admin. */
+  private mapRow(row: Row) {
     return {
       id: row.id,
       employeeId: row.employeeId,
@@ -126,14 +120,10 @@ export class TimeEditRequestsService {
       lockedCycle: row.lockedCycle,
       payrollCycleLabel: row.payrollCycleLabel,
       cycleClosedLabel: row.cycleClosedLabel,
-      dollarDelta:
-        reveal && row.dollarDelta != null ? dec(row.dollarDelta) : null,
-      dollarDeltaLabel: !hasPayEffect(row)
-        ? null
-        : reveal
-          ? row.dollarDeltaLabel || moneyLabel(dec(row.dollarDelta))
-          : MASKED,
-      payRevealed: reveal,
+      dollarDelta: row.dollarDelta != null ? dec(row.dollarDelta) : null,
+      dollarDeltaLabel:
+        row.dollarDeltaLabel ||
+        (row.dollarDelta != null ? moneyLabel(dec(row.dollarDelta)) : null),
       auditWarning: row.auditWarning,
       offCycleRunLabel: row.offCycleRunLabel,
       overrideByName: row.overrideByName,
@@ -267,18 +257,8 @@ export class TimeEditRequestsService {
     };
   }
 
-  async getOne(id: string, reveal: boolean, actor: AuthUser) {
-    const row = await this.load(id);
-    const shown =
-      reveal && hasPayEffect(row) && (await isAdmin(this.prisma, actor.id));
-    if (shown)
-      await auditPay(
-        this.prisma,
-        actor,
-        'PAY AMOUNTS REVEALED',
-        `TIME EDIT ${row.employee.code} ${row.workDate.toISOString().slice(0, 10)}`,
-      );
-    return { data: this.mapRow(row, shown) };
+  async getOne(id: string) {
+    return { data: this.mapRow(await this.load(id)) };
   }
 
   async approve(id: string, adminNote?: string) {

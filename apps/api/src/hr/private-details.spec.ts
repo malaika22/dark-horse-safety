@@ -346,63 +346,50 @@ describe('private details', () => {
     asked.length = 0;
   });
 
-  // Each response that carries form answers, and what its reveal is logged as.
-  const forms: Array<[path: string, target: string]> = [
-    [`/safety/permits/${ptw.id}`, `PTW ${ptw.id}`],
-    [`/safety/permits/${jsa.id}`, `JSA ${jsa.id}`],
-    ['/safety/forms/f1/preview', 'FORM 2099 60000217-CSP'],
-    ['/settings/forms/documents/SUB-1', 'FORM SUB-1'],
-    ['/operations/form-corrections/c1', 'FORM CORRECTION FCR-1'],
+  // Each response that carries form answers.
+  const forms = [
+    `/safety/permits/${ptw.id}`,
+    `/safety/permits/${jsa.id}`,
+    '/safety/forms/f1/preview',
+    '/settings/forms/documents/SUB-1',
+    '/operations/form-corrections/c1',
   ];
 
-  it.each(forms)('%s: phones masked for every role', async (path) => {
+  it.each(forms)('%s: every role sees the phones, and nothing is logged', async (path) => {
     for (const role of ROLES) {
       const res = await get(path, role).expect(200);
-      expect(res.text).toContain('•••• 01');
-      expect(res.text).not.toMatch(PHONE);
-      expect(res.text).toContain(`"canReveal":${role === 'ADMIN'}`);
+      expect(res.text).toMatch(PHONE);
+      expect(res.text).not.toMatch(/•|canReveal|masked/i);
     }
     expect(audits).toEqual([]);
   });
 
-  it.each(forms)('%s: an admin reveal is logged once', async (path, target) => {
-    const res = await get(`${path}?reveal=1`, 'ADMIN').expect(200);
-    expect(res.text).toMatch(PHONE);
-    expect(res.text).not.toContain('••••');
-    expect(audits).toHaveLength(1);
-    expect(audits[0]).toMatchObject({ action: 'FORM PHONES REVEALED', target });
-    // Without the time, whose milliseconds can be any 3 digits.
-    expect(
-      JSON.stringify({ ...audits[0], occurredAt: null }),
-    ).not.toMatch(/555|•/);
-  });
-
-  it.each(forms)('%s: the flag does nothing for others', async (path) => {
-    for (const role of ['SUPERVISOR', 'OPERATOR']) {
-      const res = await get(`${path}?reveal=1`, role).expect(200);
-      expect(res.text).not.toMatch(PHONE);
-    }
-    expect(audits).toEqual([]);
-  });
-
-  it('keeps every other answer as it is, and logs nothing without a phone', async () => {
+  it('keeps every other answer as it is', async () => {
     const res = await get(`/safety/permits/${ptw.id}`, 'OPERATOR');
     const { data } = res.body as { data: PermitRecord };
     expect(data).toMatchObject({ id: ptw.id, wo: ptw.wo, sections: ptw.sections });
-    expect(data.fields.slice(1)).toEqual(ptw.fields.slice(1));
+    expect(data.fields).toEqual(ptw.fields);
     const form = await get(`/safety/permits/${jsa.id}`, 'OPERATOR');
     expect(form.text).toContain('{"label":"EMS","value":"911"}');
-    await get(`/safety/permits/${plain.id}?reveal=1`, 'ADMIN').expect(200);
-    expect(audits).toEqual([]);
   });
 
-  it('masks the review list, and its search', async () => {
+  it('shows phones in the review list, and finds them', async () => {
     const list = await get('/safety/permits', 'ADMIN').expect(200);
-    expect(list.text).toContain('CALL •••• 0101');
-    expect(list.text).not.toMatch(PHONE);
+    expect(list.text).toContain('CALL 432-555-0101');
     const search = await get('/safety/permits?q=432-555-0101', 'OPERATOR');
-    expect((search.body as { data: { total: number } }).data.total).toBe(0);
+    expect((search.body as { data: { total: number } }).data.total).toBe(1);
   });
+
+  it.each(['/hr/employees/e1/restricted', '/hr/employees/e1/pay-checks'])(
+    '%s: admins only, without a parameter and without an audit entry',
+    async (path) => {
+      for (const role of ['SUPERVISOR', 'OPERATOR'])
+        await get(path, role).expect(403);
+      const res = await get(path, 'ADMIN').expect(200);
+      expect(res.text).not.toMatch(/•|canReveal|revealed|masked/i);
+      expect(audits).toEqual([]);
+    },
+  );
 
   const timeOff = [
     '/hr/time-off?type=SICK&sort=type&q=sick',

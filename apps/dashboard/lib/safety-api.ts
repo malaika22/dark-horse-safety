@@ -101,7 +101,7 @@ export type SafetyFormSubmissionQuery = {
   pageSize?: number;
 };
 
-/** One submission with its own answers, read per record. Phones show their last 4 unless an admin reveals them. */
+/** One submission with its own answers, read per record. */
 export type SafetyFormPreview = {
   form: { id: string; code: string; title: string; version: string | null };
   submission: {
@@ -128,8 +128,6 @@ export type SafetyFormPreview = {
     photos: Array<{ url: string; kind: string; columnName: string }>;
     gps: string | null;
   };
-  masked: boolean;
-  canReveal: boolean;
   printTitle: string;
   previewDate: string;
 };
@@ -160,9 +158,9 @@ export const safetyApi = {
     return api.patch<ApiData<SafetyFormDetail>>(`/safety/forms/${id}`, body);
   },
 
-  previewForm(id: string, submissionId?: string, reveal = false) {
+  previewForm(id: string, submissionId?: string) {
     return api.get<ApiData<SafetyFormPreview>>(
-      `/safety/forms/${id}/preview${q({ submissionId, reveal: reveal ? 1 : undefined })}`,
+      `/safety/forms/${id}/preview${q({ submissionId })}`,
     );
   },
 

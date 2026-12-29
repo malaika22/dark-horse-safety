@@ -484,14 +484,12 @@ export function OverrideConfirmModal({
               {hoursLabel(request.requestedHours)}
             </p>
           </div>
-          <div>
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
-              Dollar Delta
-            </p>
-            <p className="mt-1 font-sans text-[14px] font-normal uppercase text-[#E4E4E7]">
-              {request.dollarDeltaLabel ?? "—"}
-            </p>
-          </div>
+          {request.dollarDeltaLabel ? (
+            <div>
+              <p className="font-sans text-[12px] uppercase text-[#71717B]">Change in pay</p>
+              <p className="mt-1 font-sans text-[14px] font-normal uppercase text-[#E4E4E7]">{request.dollarDeltaLabel}</p>
+            </div>
+          ) : null}
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">

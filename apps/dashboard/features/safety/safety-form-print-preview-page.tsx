@@ -46,7 +46,6 @@ export function SafetyFormPrintPreviewPage({ formId }: { formId: string }) {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [notFound, setNotFound] = React.useState(false);
-  const [reveal, setReveal] = React.useState(false);
   const [preview, setPreview] = React.useState<SafetyFormPreview | null>(null);
 
   useSetHeaderBreadcrumb(
@@ -62,7 +61,7 @@ export function SafetyFormPrintPreviewPage({ formId }: { formId: string }) {
     setError(null);
     setNotFound(false);
     try {
-      const res = await safetyApi.previewForm(formId, submissionId || undefined, reveal);
+      const res = await safetyApi.previewForm(formId, submissionId || undefined);
       setPreview(res.data);
     } catch (err) {
       setNotFound(err instanceof ApiError && err.status === 404);
@@ -70,7 +69,7 @@ export function SafetyFormPrintPreviewPage({ formId }: { formId: string }) {
     } finally {
       setLoading(false);
     }
-  }, [formId, submissionId, reveal]);
+  }, [formId, submissionId]);
 
   React.useEffect(() => {
     void load();
@@ -112,15 +111,6 @@ export function SafetyFormPrintPreviewPage({ formId }: { formId: string }) {
               </p>
             </div>
             <div className="flex items-center gap-2">
-              {preview.canReveal ? (
-                <button
-                  type="button"
-                  onClick={() => setReveal((v) => !v)}
-                  className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#18181B]"
-                >
-                  {reveal ? "Hide Phones" : "Reveal Phones"}
-                </button>
-              ) : null}
               <button
                 type="button"
                 onClick={() => window.print()}
@@ -165,13 +155,6 @@ export function SafetyFormPrintPreviewPage({ formId }: { formId: string }) {
               <MetaCell label="Client Status" value={sub.clientStatus ?? "Not recorded"} />
               <MetaCell label="GPS" value={answers.gps ?? "Not recorded"} />
             </div>
-
-            {preview.masked ? (
-              <p className="font-sans text-[12px] uppercase text-[#71717B] print:hidden">
-                Phone numbers show their last 4
-                {preview.canReveal ? " · Reveal Phones shows them" : " · only admins can reveal them"}
-              </p>
-            ) : null}
 
             {empty ? (
               <p className="font-sans text-[13px] uppercase text-[#71717B]">

@@ -8,7 +8,7 @@ import { EmptyLine, Facts, RecordPanel, RelatedList, RelatedRow, money } from "@
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { formatYardDate } from "@/lib/yard-time";
 
-/** Pay and private details, for admins only. Read when the tab opens, masked until revealed; the API logs each reveal. */
+/** Pay and private details, for admins only. Read when the tab opens; the API logs each edit. */
 export function PayTab({ employeeId }: { employeeId: string }) {
   const loadPrivate = React.useCallback(() => hrApi.employeeRestricted(employeeId), [employeeId]);
   const loadChecks = React.useCallback(() => hrApi.employeePayChecks(employeeId), [employeeId]);
@@ -18,7 +18,7 @@ export function PayTab({ employeeId }: { employeeId: string }) {
         {(fields) => <PrivateDetails employeeId={employeeId} loaded={fields} />}
       </Loaded>
       <Loaded load={loadChecks} what="Pay checks">
-        {(checks) => <PayChecks employeeId={employeeId} loaded={checks} />}
+        {(checks) => <PayChecks checks={checks} />}
       </Loaded>
     </div>
   );
@@ -30,8 +30,6 @@ function PrivateDetails({ employeeId, loaded }: { employeeId: string; loaded: Hr
   // What an admin is typing; null when not editing.
   const [draft, setDraft] = React.useState<Record<string, string> | null>(null);
   const editable = state.fields.filter((field) => field.key);
-  // Masked or empty values start blank; an untouched field is not sent.
-  const startValue = (field: HrRestrictedFields["fields"][number]) => (field.masked || field.value === "—" ? "" : field.value);
 
   const run = async (work: () => Promise<{ data: HrRestrictedFields }>, saved?: string) => {
     setBusy(true);
@@ -47,7 +45,8 @@ function PrivateDetails({ employeeId, loaded }: { employeeId: string; loaded: Hr
   };
   const save = () => {
     const changes: Record<string, string> = {};
-    for (const field of editable) if (draft![field.key!] !== startValue(field)) changes[field.key!] = draft![field.key!]!.trim();
+    // An untouched field is not sent, so the client's value is never copied into the edits.
+    for (const field of editable) if (draft![field.key!] !== field.value) changes[field.key!] = draft![field.key!]!.trim();
     if (!Object.keys(changes).length) return setDraft(null);
     void run(() => hrApi.updateEmployeeRestricted(employeeId, changes), "Private details saved");
   };
@@ -59,9 +58,9 @@ function PrivateDetails({ employeeId, loaded }: { employeeId: string; loaded: Hr
       </RecordPanel>
     );
   }
-  const filled = state.fields.filter((field) => field.value !== "—");
+  const filled = state.fields.filter((field) => field.value);
   return (
-    <RecordPanel title={`Private details · ${state.revealed ? "revealed" : "masked"}`} icon="document">
+    <RecordPanel title="Private details" icon="document">
       {draft ? (
         <form
           className="space-y-4"
@@ -77,8 +76,8 @@ function PrivateDetails({ employeeId, loaded }: { employeeId: string; loaded: Hr
                 <input
                   value={draft[field.key!] ?? ""}
                   autoComplete="off"
-                  placeholder={field.key === "ssn_last4" ? "Last 4 digits" : "Empty = the client's value"}
-                  maxLength={field.key === "ssn_last4" ? 4 : 200}
+                  placeholder={field.key?.endsWith("last4") ? "Last 4 digits" : "Empty = the client's value"}
+                  maxLength={field.key?.endsWith("last4") ? 4 : 200}
                   onChange={(e) => setDraft({ ...draft, [field.key!]: e.target.value })}
                   className="h-10 w-full rounded-lg border-[0.5px] border-[#3F3F46] bg-[#18181B] px-3 font-sans text-[13px] text-[#E4E4E7] outline-none focus:border-[#71717B]"
                 />
@@ -106,72 +105,45 @@ function PrivateDetails({ employeeId, loaded }: { employeeId: string; loaded: Hr
           ) : (
             <EmptyLine>No private details on file</EmptyLine>
           )}
-          <div className="mt-4 flex flex-wrap gap-2" data-print-hide>
-            <DashboardToolbarButton disabled={busy} onClick={() => void run(() => hrApi.employeeRestricted(employeeId, !state.revealed))}>
-              {state.revealed ? "Hide" : "Reveal"}
-            </DashboardToolbarButton>
-            {state.revealed && editable.length ? (
-              <DashboardToolbarButton disabled={busy} onClick={() => setDraft(Object.fromEntries(editable.map((field) => [field.key!, startValue(field)])))}>
+          {editable.length ? (
+            <div className="mt-4" data-print-hide>
+              <DashboardToolbarButton disabled={busy} onClick={() => setDraft(Object.fromEntries(editable.map((field) => [field.key!, field.value])))}>
                 Edit
               </DashboardToolbarButton>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
         </>
       )}
       <p className="mt-3 font-sans text-[12px] leading-5 text-[#71717B]">
-        {state.reason ? `${state.reason}. ` : ""}Admins only. Each reveal and edit is logged.
+        {state.reason ? `${state.reason}. ` : ""}Admins only. Each edit is logged.
       </p>
     </RecordPanel>
   );
 }
 
-function PayChecks({ employeeId, loaded }: { employeeId: string; loaded: HrPayCheck[] }) {
-  const [checks, setChecks] = React.useState(loaded);
-  const [revealed, setRevealed] = React.useState(false);
-  const [busy, setBusy] = React.useState(false);
-  const toggle = async () => {
-    setBusy(true);
-    try {
-      const res = await hrApi.employeePayChecks(employeeId, !revealed);
-      setChecks(res.data);
-      setRevealed(res.revealed);
-    } catch (err) {
-      toastApiError(err);
-    } finally {
-      setBusy(false);
-    }
-  };
+function PayChecks({ checks }: { checks: HrPayCheck[] }) {
   const h = (n: number, label: string) => (n ? `${n.toFixed(1)} h ${label}` : null);
   return (
-    <div className="min-w-0 space-y-4">
-      <RelatedList
-        title="Pay checks"
-        icon="document"
-        items={checks}
-        first={12}
-        getKey={(check) => check.id}
-        empty="No pay checks on file"
-        render={(check) => (
-          <RelatedRow
-            title={formatYardDate(check.checkDate)}
-            meta={[
-              h(check.regularHours, "regular"),
-              h(check.overtimeHours, "overtime"),
-              h(check.ptoHours, "PTO"),
-              check.payRates ? `Rate ${check.payRates}` : null,
-              check.payment ? `Paid ${check.payment}` : null,
-            ]}
-            trailing={check.gross == null ? (revealed ? "Not available" : "••••••") : money(check.gross)}
-          />
-        )}
-      />
-      {checks.length ? (
-        <div data-print-hide>
-          <DashboardToolbarButton disabled={busy} onClick={() => void toggle()}>
-            {revealed ? "Hide pay" : "Reveal pay, rate and payment"}
-          </DashboardToolbarButton>
-        </div>
-      ) : null}
-    </div>
+    <RelatedList
+      title="Pay checks"
+      icon="document"
+      items={checks}
+      first={12}
+      getKey={(check) => check.id}
+      empty="No pay checks on file"
+      render={(check) => (
+        <RelatedRow
+          title={formatYardDate(check.checkDate)}
+          meta={[
+            h(check.regularHours, "regular"),
+            h(check.overtimeHours, "overtime"),
+            h(check.ptoHours, "PTO"),
+            check.payRates ? `Rate ${check.payRates}` : null,
+            check.payment ? `Paid ${check.payment}` : null,
+          ]}
+          trailing={check.gross == null ? "Not available" : money(check.gross)}
+        />
+      )}
+    />
   );
 }

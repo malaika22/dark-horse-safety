@@ -1,4 +1,3 @@
-import { maskPhones } from '../../common/utils/mask-phones';
 import {
   formatPreviewDate,
   gridDetail,
@@ -14,15 +13,6 @@ describe('safety forms preview', () => {
     expect(formatPreviewDate(new Date('2026-09-25T02:00:00.000Z'))).toBe(
       'SEP 24, 2026',
     );
-  });
-
-  it('masks phone numbers to their last 4 and leaves other numbers alone', () => {
-    expect(maskPhones('4323542512')).toBe('•••• 2512');
-    expect(maskPhones('Joe (432) 354-2512 / 911')).toBe('Joe •••• 2512 / 911');
-    expect(maskPhones('Ma218-915860 Bw gas alert')).toBe(
-      'Ma218-915860 Bw gas alert',
-    );
-    expect(maskPhones('08:28 AM')).toBe('08:28 AM');
   });
 
   it("turns a permit's values into answers, lists, signatures and GPS", () => {

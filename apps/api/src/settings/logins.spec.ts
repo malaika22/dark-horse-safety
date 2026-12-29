@@ -352,11 +352,11 @@ describe('Settings → Users: the real logins', () => {
         expect((await call('get', `/settings/logins?${bad}`)).status).toBe(400);
     });
 
-    it('hides the address of a sign-up nobody checked', async () => {
+    it('shows the address of a sign-up nobody approved', async () => {
       const seen = async () => (await show('waiting')).signInName;
-      expect(await seen()).toBe('w***@example.com');
+      expect(await seen()).toBe('waiting@example.com');
       await change('waiting', 'refuse');
-      expect(await seen()).toBe('w***@example.com');
+      expect(await seen()).toBe('waiting@example.com');
     });
   });
 

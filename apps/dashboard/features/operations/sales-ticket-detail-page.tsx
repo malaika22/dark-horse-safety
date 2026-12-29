@@ -3,13 +3,12 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { cn, DashboardToolbarButton } from "@dark-horse-safety/ui";
+import { DashboardBadge, DashboardPanel, DashboardToolbarButton, cn, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
 import {
   operationsApi,
   type SalesTicketCorrectionField,
   type SalesTicketDetail,
 } from "@/lib/operations-api";
-import { formatAddress } from "@/lib/crm-ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import {
   useSetHeaderActions,
@@ -27,107 +26,273 @@ import { PinsMap } from "@/features/maps/site-maps";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 import { listBackHref } from "@/lib/use-url-search";
 import { ApiError } from "@dark-horse-safety/api-client";
+import { EmailLink, PhoneLink } from "@/features/records/contact-links";
+import { Facts, RecordHeader, RecordLink, RecordPanel, RecordRows, RelatedRow, money } from "@/features/records/record-parts";
+import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
+import { TicketLines } from "@/features/records/ticket-lines";
 
+type Packet = SalesTicketDetail["detail"];
 
-/** No linked time = worked hours unknown, shown as a dash rather than 0. */
-const hoursLabel = (h?: number | null) => (h == null ? "—" : `${h.toFixed(1)}H`);
-const signedHours = (h?: number | null) => (h == null ? "—" : `${h > 0 ? "+" : ""}${h.toFixed(1)}H`);
+/** Our own codes in words: "NEEDS_REVIEW" to "Needs review". */
+const words = (code: string) => code.charAt(0).toUpperCase() + code.slice(1).toLowerCase().replace(/_/g, " ").replace(/netsuite/g, "NetSuite");
+const hours = (n: number) => `${n.toLocaleString("en-US", { maximumFractionDigits: 2 })} h`;
 /** "2026-09-19" or an ISO time, in yard time; any other stored text as it is. */
-const whenLabel = (v?: string | null) => {
-  if (!v) return "—";
-  const shown = formatYardDateTime(v);
-  return shown === "—" ? v : shown;
+const whenLabel = (value: string) => {
+  const shown = formatYardDateTime(value);
+  return shown === "—" ? value : shown;
 };
-/** Reconciliation tone, the same colours as the list. */
-function reconTone(v?: string | null) {
-  const s = (v ?? "").toUpperCase();
-  if (s.includes("UNDER")) return "bg-[#3A3218] text-[#E8C547]";
-  if (s.includes("OVER") || s.includes("MISSING") || s.includes("NOT BILL")) return "bg-[#3A1C1C] text-[#E86A6A]";
-  if (s.includes("BILLED") || s.includes("MATCHED")) return "bg-[#1C3A2A] text-[#5ECF8E]";
-  return "bg-[#27272A] text-[#A1A1AA]";
-}
-function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="font-sans text-[12px] uppercase text-[#71717B]">{children}</p>;
-}
-function money(n: number | undefined | null) {
-  return (n ?? 0).toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+/** The API sends a dash where it knows no name. */
+const known = (value?: string | null) => (value && !/^[-–—\s]*$/.test(value) ? value : null);
+
+/** Reconciliation tone, the same meaning as in the list. */
+function reconTone(label: string): DashboardBadgeVariant {
+  if (/OVER|MISSING|NOT BILL/i.test(label)) return "error";
+  if (/UNDER/i.test(label)) return "warning";
+  return /MATCHED|BILLED/i.test(label) ? "success" : "neutral";
 }
 
-function Card({
-  title,
-  children,
-  right,
-  className,
-}: {
-  title?: string;
-  children: React.ReactNode;
-  right?: React.ReactNode;
-  className?: string;
-}) {
+/** Where the ticket stands with billing. Nothing is sent to NetSuite yet. */
+function billingState(ticket: SalesTicketDetail) {
+  if (ticket.billingFlag) return words(ticket.billingFlag);
+  const label = ticket.netsuiteLabel ?? "NOT SENT";
+  return label === "PRE-PLATFORM" ? "Client history" : `NetSuite: ${label.toLowerCase().replace(/_/g, " ")}`;
+}
+
+/** A tab with nothing in it, said so that it reads as finished. */
+function RecordEmpty({ title, why, later }: { title: string; why?: string; later?: string }) {
   return (
-    <section
-      className={cn(
-        "rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4",
-        className,
-      )}
-    >
-      {title ? (
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]">
-            <span className="flex size-6 items-center justify-center rounded-md bg-[#27272A] text-[#E4E4E7]">
-              <Icon icon={FlashIcon} size={14} />
-            </span>
-            {title}
-          </h2>
-          {right}
-        </div>
-      ) : null}
-      {children}
-    </section>
+    <DashboardPanel>
+      <div className="flex flex-col items-center px-4 py-10 text-center font-sans">
+        <h2 className="text-[16px] font-[510] leading-6 text-[#E4E4E7]">{title}</h2>
+        {why ? <p className="mt-1 max-w-[52ch] text-[14px] leading-5 text-[#A1A1AA]">{why}</p> : null}
+        {later ? <p className="mt-1 max-w-[52ch] text-[14px] leading-5 text-[#A1A1AA]">{later}</p> : null}
+      </div>
+    </DashboardPanel>
   );
 }
 
-function Field({ label, value, boxed = false }: { label: string; value: React.ReactNode; boxed?: boolean }) {
-  return (
-    <div className="min-w-0">
-      <p className="font-sans text-[12px] uppercase tracking-[0.04em] text-[#71717B]">
-        {label}
-      </p>
-      <p className={cn("font-sans uppercase text-[#E4E4E7]", boxed ? "mt-1.5 truncate rounded-md bg-[#27272A] px-2.5 py-1.5 text-[12px]" : "mt-1 text-[13px]")}>
-        {value ?? "—"}
-      </p>
-    </div>
-  );
-}
-
+/** The steps of a ticket that is still being worked on. */
 function Stepper({ steps, current }: { steps: string[]; current?: string | null }) {
   // An unknown step highlights nothing rather than the first one.
-  const idx = steps.findIndex((s) => s === (current ?? "").toUpperCase());
+  const at = steps.indexOf((current ?? "").toUpperCase());
   return (
-    <div className="flex flex-wrap gap-1 overflow-x-auto pb-1">
-      {steps.map((step, i) => {
-        const active = i === idx;
-        const done = i < idx;
-        return (
-          <div key={step} className="flex items-center gap-1">
-            <span
-              className={cn(
-                "px-1.5 font-sans text-[11px] uppercase",
-                active ? "text-[#E4E4E7]" : done ? "text-[#A1A1AA]" : "text-[#52525C]",
-              )}
-            >
-              {step.replace(/_/g, " ")}
-            </span>
-            {i < steps.length - 1 ? (
-              <span className="text-[#52525C]">›</span>
-            ) : null}
-          </div>
-        );
-      })}
+    <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 font-sans text-[13px] leading-5">
+      {steps.map((step, i) => (
+        <li key={step} aria-current={i === at ? "step" : undefined} className={cn(i === at ? "font-[590] text-[#E4E4E7]" : "text-[#A1A1AA]")}>
+          {words(step)}
+          {i < steps.length - 1 ? <span aria-hidden className="pl-2 font-normal">›</span> : null}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function LinesTab({ ticket, correction }: { ticket: SalesTicketDetail; correction: React.ReactNode }) {
+  const { documents, total, notes } = ticket.detail;
+  return (
+    <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
+      <div className="min-w-0 space-y-4">
+        {documents.length ? null : <RecordEmpty title="No lines on this ticket" why={ticket.readOnly ? "The client's records name no item or amount for it." : undefined} />}
+        {documents.map((doc, index) => (
+          // On its own page the ticket does not link to itself.
+          <TicketLines key={`${doc.number}-${index}`} doc={{ ...doc, ticketId: null }} />
+        ))}
+        {documents.length > 1 ? (
+          <DashboardPanel className="flex items-baseline justify-between gap-6 p-4 font-sans text-[16px] font-[590] text-white">
+            <span>Total of {documents.length} documents</span>
+            <span className="tabular-nums">{money(total)}</span>
+          </DashboardPanel>
+        ) : null}
+        {notes?.trim() ? (
+          <RecordPanel title="Technician's notes" icon="document">
+            <p className="whitespace-pre-line break-words font-sans text-[14px] leading-6 text-[#E4E4E7]">{notes}</p>
+          </RecordPanel>
+        ) : null}
+        {correction}
+      </div>
+      <Contacts ticket={ticket} />
     </div>
+  );
+}
+
+function Contacts({ ticket }: { ticket: SalesTicketDetail }) {
+  const { company, site, approvedBy, poNumber, clientNumbers, documents } = ticket.detail;
+  const shownNumbers = new Set(documents.map((doc) => doc.number));
+  return (
+    <div className="min-w-0 space-y-4">
+      <RecordPanel title="Customer" icon="activity">
+        <Facts
+          items={[
+            { label: "Name", value: <RecordLink href={`/crm/accounts/${ticket.customerId}`}>{company.name ?? ticket.customerName}</RecordLink> },
+            { label: "Phone", value: company.phone ? <PhoneLink phone={company.phone} /> : null },
+            { label: "Email", value: company.email ? <EmailLink email={company.email} /> : null },
+            { label: "Billing address", value: company.billingAddress },
+            { label: "Payment terms", value: company.paymentTerms },
+            { label: "Account owner", value: company.accountOwner },
+            { label: "Industry", value: company.industry },
+            { label: "Customer since", value: company.customerSince ? formatYardDate(company.customerSince) : null },
+          ]}
+        />
+      </RecordPanel>
+      <RecordPanel title="Site and job" icon="cycle">
+        <Facts
+          items={[
+            { label: "Site", value: site.name ? <RecordLink href={site.id ? `/crm/locations/${site.id}` : null}>{site.name}</RecordLink> : null },
+            { label: "Area", value: site.area },
+            { label: "Site contact", value: site.contact },
+            { label: "Contact phone", value: site.contactPhone ? <PhoneLink phone={site.contactPhone} /> : null },
+            { label: "Rig number", value: site.rigNumber },
+            { label: "Service", value: known(ticket.serviceItem) },
+            { label: "PO number", value: poNumber },
+            { label: "Approved by", value: approvedBy },
+            // Only a number the lines above don't show already.
+            { label: "Client's number", value: clientNumbers.filter((n) => !shownNumbers.has(n)).join(", ") },
+          ]}
+        />
+        {site.gps ? (
+          <div className="mt-4 space-y-2">
+            <PinsMap
+              pins={[{ id: ticket.id, lat: site.gps.lat, lng: site.gps.lng, label: site.name ?? ticket.code, color: "#6EA8FE" }]}
+              className="h-44 w-full rounded-lg"
+            />
+            <a
+              href={`https://www.google.com/maps?q=${site.gps.lat},${site.gps.lng}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-block font-sans text-[13px] text-[#D4D4D8] underline underline-offset-2"
+            >
+              {site.gps.from === "form" ? "Where the form was filled in" : "Where the site is"}: open map
+            </a>
+          </div>
+        ) : null}
+      </RecordPanel>
+    </div>
+  );
+}
+
+/** A signature is black ink on a see-through picture, so it gets white paper behind it. */
+function Picture({ photo }: { photo: Packet["photos"][number] }) {
+  const [missing, setMissing] = React.useState(false);
+  const signature = /sign/i.test(photo.kind ?? "") || /signature/i.test(photo.columnName ?? "");
+  const what = photo.columnName ? words(photo.columnName.trim()) : signature ? "Signature" : "Picture";
+  const caption = (
+    <span className="mt-2 block font-sans text-[13px] leading-5 text-[#E4E4E7]">
+      {what}
+      {photo.formName ? <span className="block text-[#A1A1AA]">From the form: {words(photo.formName)}</span> : null}
+    </span>
+  );
+  if (missing) {
+    return (
+      <div>
+        <div className="flex h-44 items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#3F3F46] px-3 text-center font-sans text-[13px] text-[#A1A1AA]">Picture not on file</div>
+        {caption}
+      </div>
+    );
+  }
+  return (
+    <a href={photo.url} target="_blank" rel="noreferrer" className="block">
+      {/* eslint-disable-next-line @next/next/no-img-element -- R2 photos, not optimised by next/image */}
+      <img
+        src={photo.url}
+        alt={what}
+        loading="lazy"
+        onError={() => setMissing(true)}
+        className={cn("h-44 w-full rounded-lg border-[0.5px] border-[#27272A]", signature ? "bg-white object-contain p-2" : "bg-[#09090B] object-cover")}
+      />
+      {caption}
+    </a>
+  );
+}
+
+function PicturesTab({ photos }: { photos: Packet["photos"] }) {
+  return (
+    <DashboardPanel className="p-4">
+      <ul className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {photos.map((photo) => (
+          <li key={photo.url} className="min-w-0">
+            <Picture photo={photo} />
+          </li>
+        ))}
+      </ul>
+    </DashboardPanel>
+  );
+}
+
+/** "HH:MM" compares as text; an earlier clock-out is the next morning. */
+const clock = (from: string | null, to: string | null) => {
+  if (!from || !to) return from ? `In ${from}` : to ? `Out ${to}` : null;
+  const next = [from, to].every((t) => /^\d{1,2}:\d{2}/.test(t)) && to.padStart(5, "0") < from.padStart(5, "0");
+  return `${from} to ${to}${next ? " (+1 day)" : ""}`;
+};
+
+function TimeTab({ ticket }: { ticket: SalesTicketDetail }) {
+  const { techTime } = ticket.detail;
+  const worked = ticket.hours;
+  const billed = ticket.billedHours;
+  const delta = ticket.deltaHours;
+  return (
+    <>
+      {worked != null ? (
+        <RecordPanel
+          title="Hours worked and billed"
+          icon="chart"
+          trailing={ticket.reconciliationLabel ? <DashboardBadge variant={reconTone(ticket.reconciliationLabel)}>{words(ticket.reconciliationLabel)}</DashboardBadge> : undefined}
+        >
+          <Facts
+            className="sm:grid-cols-3"
+            items={[
+              { label: "Worked", value: hours(worked) },
+              { label: "Billed", value: billed == null ? null : hours(billed) },
+              { label: "Difference", value: delta == null ? null : delta === 0 ? "None" : `${hours(Math.abs(delta))} ${delta > 0 ? "over" : "under"}` },
+            ]}
+          />
+        </RecordPanel>
+      ) : null}
+      {techTime.length ? (
+        <RecordPanel title="Technician time" icon="activity">
+          <RecordRows
+            items={techTime}
+            getKey={(entry) => entry.id}
+            render={(entry) => (
+              <RelatedRow
+                title={<RecordLink href={`/hr/employees/${entry.employeeId}`}>{entry.name}</RecordLink>}
+                meta={[formatYardDate(entry.date), clock(entry.clockIn, entry.clockOut), words(entry.status)]}
+                trailing={hours(entry.hours)}
+              />
+            )}
+          />
+        </RecordPanel>
+      ) : (
+        <RecordEmpty
+          title="No technician time linked to this ticket"
+          why={billed ? `${hours(billed)} billed, but no worked hours to compare them with.` : undefined}
+          later="Worked hours show here once a time entry is linked to the ticket."
+        />
+      )}
+    </>
+  );
+}
+
+function VendorTab({ vendorPos }: { vendorPos: Packet["vendorPos"] }) {
+  return (
+    <RecordPanel title="Vendor POs to bill back" icon="document">
+      {vendorPos.items.length ? (
+        <RecordRows items={vendorPos.items} getKey={(po, index) => `${po.code}-${index}`} render={(po) => <RelatedRow title={po.code} meta={[known(po.status)]} />} />
+      ) : null}
+      {vendorPos.alert ? <p className="mt-3 rounded-lg bg-[#FFB900]/10 px-3 py-2 font-sans text-[14px] leading-5 text-[#FFB900]">{vendorPos.alert}</p> : null}
+    </RecordPanel>
+  );
+}
+
+function HistoryTab({ notes }: { notes: NonNullable<Packet["auditNotes"]> }) {
+  return (
+    <RecordPanel title="Changes in this app" icon="activity">
+      <RecordRows
+        items={notes}
+        getKey={(note, index) => `${note.title}-${index}`}
+        render={(note) => <RelatedRow title={note.title} meta={[known(note.when) ? whenLabel(note.when) : null, known(note.detail)]} />}
+      />
+    </RecordPanel>
   );
 }
 
@@ -140,8 +305,7 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [notFound, setNotFound] = React.useState(false);
-  const isAdminUser = user?.role?.toUpperCase() === "ADMIN";
-  const [reveal, setReveal] = React.useState(false);
+  const [tab, setTab] = useRecordTab();
   const [busy, setBusy] = React.useState(false);
   const [nsReason, setNsReason] = React.useState("");
   const [nsRef, setNsRef] = React.useState("");
@@ -161,7 +325,7 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
     setNotFound(false);
     try {
       const [res, fieldsRes] = await Promise.all([
-        operationsApi.getSalesTicket(ticketId, reveal),
+        operationsApi.getSalesTicket(ticketId),
         operationsApi.salesTicketCorrectionFields(),
       ]);
       setDetail(res.data);
@@ -179,7 +343,7 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
     } finally {
       setLoading(false);
     }
-  }, [ticketId, reveal]);
+  }, [ticketId]);
 
   React.useEffect(() => {
     void reload();
@@ -200,7 +364,7 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
         >
           Invoice Preview
         </DashboardToolbarButton>
-        {canManage ? (
+        {canManage && !locked ? (
           <>
             <DashboardToolbarButton
               disabled={busy || locked}
@@ -270,16 +434,35 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
   );
 
   const d = detail?.detail;
-  const stepper = d?.stepper ?? [
-    "DRAFT",
-    "SUBMITTED",
-    "NEEDS_REVIEW",
-    "APPROVED",
-    "READY_FOR_NETSUITE",
-    "SENT_TO_NETSUITE",
-    "CORRECTION_NEEDED",
-    "CLOSED",
-  ];
+  const correction = d?.netsuiteCorrection;
+  const input = "w-full rounded-lg border-[0.5px] border-[#3F3F46] bg-[#09090B] px-3 font-sans text-[14px] text-[#E4E4E7] outline-none focus:border-[#A1A1AA] disabled:opacity-60";
+  // Only for a ticket that can still change, or that holds a correction.
+  const correctionPanel =
+    detail && (!locked || correction?.status || correction?.reason || correction?.reference) ? (
+      <RecordPanel
+        title="NetSuite correction"
+        icon="sync"
+        trailing={correction?.status ? <DashboardBadge variant="error">{[words(correction.status), correction.valueLabel].filter(Boolean).join(" · ")}</DashboardBadge> : undefined}
+      >
+        <div className="space-y-4 font-sans text-[13px] text-[#A1A1AA]">
+          <label className="block space-y-1.5">
+            <span>Reason for the correction</span>
+            <textarea className={cn(input, "min-h-[88px] py-2")} disabled={locked || !canManage} value={nsReason} onChange={(e) => setNsReason(e.target.value)} />
+          </label>
+          <label className="block space-y-1.5">
+            <span>NetSuite reference</span>
+            <input className={cn(input, "h-10")} disabled={locked || !canManage} value={nsRef} onChange={(e) => setNsRef(e.target.value)} />
+          </label>
+          {/* No NetSuite connection: nothing can be confirmed as updated there (the API refuses it too). */}
+          <div className="flex flex-wrap items-center gap-3">
+            <DashboardToolbarButton disabled title="NetSuite isn't connected yet.">
+              Mark Updated in NetSuite
+            </DashboardToolbarButton>
+            <span>NetSuite isn&apos;t connected yet.</span>
+          </div>
+        </div>
+      </RecordPanel>
+    ) : null;
 
   if (notFound) {
     return (
@@ -289,7 +472,7 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
           title="Sales ticket not found"
           description={`No sales ticket ${ticketId} exists, or it was archived.`}
           actions={
-            <Link href={listBackHref("/operations/sales-tickets")} className="font-sans text-[12px] uppercase text-[#A1A1AA] underline">
+            <Link href={listBackHref("/operations/sales-tickets")} className="font-sans text-[13px] text-[#A1A1AA] underline">
               Back to Sales Tickets
             </Link>
           }
@@ -304,447 +487,85 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
       error={error}
       onRetry={() => void reload()}
     >
-      {detail ? (
-        <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-3 sm:p-5">
-          <div>
-            <h1 className="font-sans text-[22px] uppercase leading-7 text-[#E4E4E7]">
-              Sales Ticket Detail
-            </h1>
-            <Link
-              href={listBackHref("/operations/sales-tickets")}
-              className="mt-2 inline-block font-sans text-[12px] uppercase text-[#71717B] hover:text-[#E4E4E7]"
-            >
-              ← Sales Tickets
-            </Link>
-          </div>
-
-          <section className="space-y-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-5">
-            <Stepper steps={stepper} current={detail.workflowStep} />
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="font-sans text-[20px] uppercase leading-7 text-[#E4E4E7]">
-                {d?.summary?.ticketId ?? detail.code}
-              </p>
-              {detail.billingFlag ? (
-                <span className="rounded-full bg-[#460809] px-2 py-0.5 font-sans text-[12px] uppercase text-[#FF6467]">
-                  {detail.billingFlag}
-                </span>
-              ) : null}
-            </div>
-            <p className="font-sans text-[13px] uppercase text-[#71717B]">
-              {[
-                d?.summary?.customer ?? detail.customerName,
-                d?.summary?.location ?? detail.locationLabel,
-                (d?.summary?.date ?? detail.jobDateLabel) && formatYardDate(d?.summary?.date ?? detail.jobDateLabel),
-              ].filter((x) => x && String(x).trim() && x !== "-" && x !== "—").join(" · ")}
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full border-[0.5px] border-[#3D8B6E] px-2.5 py-1 font-sans text-[12px] uppercase text-[#5ECF8E]">
-                {detail.approvalLabel ?? detail.status}
-              </span>
-              <span className="rounded-md bg-[#27272A] px-2 py-1 font-sans text-[12px] uppercase text-[#A1A1AA]">
-                NetSuite: {detail.netsuiteLabel ?? "Not sent"}
-              </span>
-            </div>
-            <div className="grid gap-4 border-t-[0.5px] border-[#27272A] pt-3 sm:grid-cols-3">
-              <Field label="Technicians" value={d?.technicians?.length ? d.technicians.join(", ") : detail.techName} />
-              <Field label="Approved By" value={d?.summary?.approvedBy} />
-              <Field label="Service Item" value={detail.serviceItem} />
-            </div>
-            {detail.readOnlyReason ? (
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">{detail.readOnlyReason}</p>
-            ) : null}
-          </section>
-
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-            <div className="min-w-0 space-y-4">
-              <Card
-                title="Company Details"
-                right={
-                  isAdminUser && (d?.company?.masked || reveal) ? (
-                    <DashboardToolbarButton onClick={() => setReveal((r) => !r)}>
-                      {reveal ? "Hide" : "Reveal"}
-                    </DashboardToolbarButton>
-                  ) : undefined
-                }
-              >
-                <div className="grid gap-4 border-t-[0.5px] border-[#27272A] pt-4 sm:grid-cols-3">
-                  <Field boxed label="Company Name" value={d?.company?.name} />
-                  <Field
-                    label="Account Owner"
-                    value={d?.company?.accountOwner}
-                  />
-                  <Field boxed label="Status" value={d?.company?.status} />
-                  <Field boxed label="Phone" value={d?.company?.phone} />
-                  <Field boxed label="Email" value={d?.company?.email} />
-                  <Field boxed label="Industry" value={d?.company?.industry} />
-                  <Field
-                    label="Billing Address"
-                    value={formatAddress(d?.company?.billingAddress)}
-                  />
-                  <Field
-                    label="Site Contact"
-                    value={d?.company?.primaryContact}
-                  />
-                  <Field
-                    label="Customer Since"
-                    value={d?.company?.customerSince}
-                  />
-                </div>
-              </Card>
-
-              <Card
-                title="Line Items"
-                right={
-                  <span className="font-sans text-[12px] uppercase text-[#71717B]">
-                    {d?.summary?.paymentTerms ? `${d.summary.paymentTerms} — ` : ""}$
-                    {money(d?.summary?.subtotal ?? detail.amount)} Subtotal
-                  </span>
-                }
-              >
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[480px] text-left">
-                    <thead>
-                      <tr className="border-b-[0.5px] border-[#18181B]">
-                        {["Item", "Qty", "Rate", "Amount", "Sales Ticket"].map(
-                          (h) => (
-                            <th
-                              key={h}
-                              className="pb-2 font-sans text-[12px] font-normal uppercase text-[#71717B]"
-                            >
-                              {h}
-                            </th>
-                          ),
-                        )}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(d?.lineItems ?? []).map((line, i) => (
-                        <tr
-                          key={`${line.item}-${i}`}
-                          className="border-b-[0.5px] border-[#27272A]"
-                        >
-                          <td className="py-2.5 font-sans text-[13px] uppercase text-[#E4E4E7]">
-                            {line.item}
-                          </td>
-                          <td className="py-2.5 font-sans text-[13px] uppercase text-[#E4E4E7]">
-                            {line.qty.toLocaleString("en-US", { maximumFractionDigits: 2 })}
-                            {line.qtyDelta ? (
-                              <span className="ml-1 text-[#E86A6A]">
-                                ({line.qtyDelta > 0 ? "+" : ""}
-                                {line.qtyDelta.toFixed(1)})
-                              </span>
-                            ) : null}
-                          </td>
-                          <td className="py-2.5 font-sans text-[13px] uppercase text-[#C8C8C8]">
-                            {line.rateLabel ??
-                              (line.rate != null
-                                ? `$${money(line.rate)}`
-                                : "—")}
-                          </td>
-                          <td className="py-2.5 font-sans text-[13px] uppercase text-[#E4E4E7]">
-                            ${money(line.amount)}
-                          </td>
-                          <td className="py-2.5 font-sans text-[12px] uppercase text-[#A1A1AA]">
-                            {line.salesTicket ?? "—"}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  {d?.lineItems?.length ? null : <Empty>No line items in the client data.</Empty>}
-                </div>
-                <div className="mt-3 flex justify-end">
-                  <div className="space-y-1 text-right">
-                    <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                      Subtotal · ${money(d?.totals?.subtotal)}
-                    </p>
-                    <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                      Tax ({d?.totals?.taxPct ?? 0}%) · $
-                      {money(d?.totals?.tax)}
-                    </p>
-                    <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
-                      Total · ${money(d?.totals?.total ?? detail.amount)}
-                    </p>
-                  </div>
-                </div>
-              </Card>
-
-              <Card
-                title="Under Billed or Over Billed"
-                right={
-                  <span className={cn("rounded-md px-2 py-1 font-sans text-[12px] uppercase", reconTone(detail.reconciliationLabel))}>
-                    {d?.variance?.deltaLabel ?? detail.reconciliationLabel ?? "—"}
-                  </span>
-                }
-              >
-                <div className="grid grid-cols-3 gap-3">
-                  <div>
-                    <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                      Worked Hours
-                    </p>
-                    <p className="mt-1 font-sans text-[20px] font-[590] uppercase text-[#E4E4E7]">
-                      {hoursLabel(d?.variance?.workedHours ?? detail.hours)}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                      Billed Hours
-                    </p>
-                    <p className="mt-1 font-sans text-[20px] font-[590] uppercase text-[#E4E4E7]">
-                      {hoursLabel(d?.variance?.billedHours ?? detail.billedHours)}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                      Variance
-                    </p>
-                    <p
-                      className={cn(
-                        "mt-1 font-sans text-[20px] font-[590] uppercase",
-                        (d?.variance?.varianceHours ?? detail.deltaHours) ? "text-[#E86A6A]" : "text-[#E4E4E7]",
-                      )}
-                    >
-                      {signedHours(d?.variance?.varianceHours ?? detail.deltaHours)}
-                    </p>
-                    <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                      {d?.variance?.unbilledLabel}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="mt-4 overflow-x-auto">
-                  <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
-                    Linked Technician Time
-                  </p>
-                  <table className="w-full min-w-[480px]">
-                    <thead>
-                      <tr className="border-b-[0.5px] border-[#18181B]">
-                        {["Date", "Tech", "In", "Out", "Hours", "Status"].map((h) => (
-                          <th
-                            key={h}
-                            className="pb-2 text-left font-sans text-[12px] font-normal uppercase text-[#71717B]"
-                          >
-                            {h}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(d?.techTime ?? []).map((t, i) => (
-                        <tr key={t.id ?? `${t.name}-${i}`} className="border-b-[0.5px] border-[#27272A]">
-                          <td className="py-2 font-sans text-[13px] uppercase text-[#C8C8C8]">
-                            {t.date ? formatYardDate(t.date) : "—"}
-                          </td>
-                          <td className="py-2 font-sans text-[13px] uppercase text-[#E4E4E7]">
-                            {t.name}
-                          </td>
-                          <td className="py-2 font-sans text-[13px] text-[#C8C8C8]">
-                            {t.clockIn}
-                          </td>
-                          <td className="py-2 font-sans text-[13px] text-[#C8C8C8]">
-                            {t.clockOut}
-                            {/* "HH:MM" compares as text; an earlier clock-out is the next morning */}
-                            {/^\d{1,2}:\d{2}/.test(t.clockOut) && /^\d{1,2}:\d{2}/.test(t.clockIn) && t.clockOut.padStart(5, "0") < t.clockIn.padStart(5, "0") ? (
-                              <span className="text-[#71717B]"> (+1 day)</span>
-                            ) : null}
-                          </td>
-                          <td className="py-2 font-sans text-[13px] text-[#E4E4E7]">
-                            {t.hours.toFixed(2)}
-                          </td>
-                          <td className="py-2">
-                            <span
-                              className={cn(
-                                "rounded-md px-2 py-0.5 font-sans text-[12px] uppercase",
-                                t.status === "APPROVED"
-                                  ? "bg-[#1C3A2A] text-[#5ECF8E]"
-                                  : "bg-[#3A3218] text-[#E8C547]",
-                              )}
-                            >
-                              {t.status.replace(/_/g, " ")}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  {d?.techTime?.length ? null : <Empty>No technician time is linked to this ticket.</Empty>}
-                </div>
-              </Card>
-
-              <Card title="Customer Route / Mileage Check">
-                <div className="space-y-2">
-                  {d?.routeCheck?.length ? null : <Empty>No mileage lines on this ticket.</Empty>}
-                  {(d?.routeCheck ?? []).map((r) => (
-                    <div
-                      key={r.label}
-                      className="flex flex-wrap items-center justify-between gap-2 border-b-[0.5px] border-[#27272A] py-2 last:border-0"
-                    >
-                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                        {r.label}
-                      </p>
-                      <span
-                        className={cn(
-                          "font-sans text-[12px] uppercase",
-                          r.tone === "success"
-                            ? "text-[#5ECF8E]"
-                            : r.tone === "warning"
-                              ? "text-[#E8C547]"
-                              : "text-[#E4E4E7]",
-                          r.action ? "cursor-pointer underline" : "",
-                        )}
-                      >
-                        {r.value}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </Card>
-
-              <Card title="Vendor PO / Bill-Back Check">
-                <div className="space-y-2">
-                  {d?.vendorPos?.items?.length ? null : <Empty>No vendor POs on this ticket or its work order.</Empty>}
-                  {(d?.vendorPos?.items ?? []).map((po) => (
-                    <div
-                      key={`${po.code}-${po.status}`}
-                      className="flex flex-wrap items-center justify-between gap-2 border-b-[0.5px] border-[#27272A] py-2 last:border-0"
-                    >
-                      <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
-                        {po.code}
-                      </span>
-                      <span className="min-w-0 font-sans text-[12px] uppercase text-[#71717B]">
-                        {po.status}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-                {d?.vendorPos?.alert ? (
-                  <div className="mt-3 rounded-lg border-[0.5px] border-[#3A3218] bg-[#2A2410] px-3 py-2 font-sans text-[12px] leading-relaxed text-[#E8C547]">
-                    {d.vendorPos.alert}
-                  </div>
-                ) : null}
-              </Card>
-            </div>
-
-            <div className="min-w-0 space-y-4">
-              <Card title="Customer & Location">
-                <div className="space-y-3">
-                  <Field
-                    label="Location"
-                    value={d?.locationCard?.location ?? d?.locationCard?.address}
-                  />
-                  <Field
-                    label="Service Date"
-                    value={d?.locationCard?.serviceDate ? formatYardDate(d.locationCard.serviceDate) : undefined}
-                  />
-                  <Field label="Rig Number" value={d?.locationCard?.rigNumber} />
-                  <Field
-                    label="WO Number"
-                    value={d?.locationCard?.woNumber}
-                  />
-                  <Field label="Source" value={d?.locationCard?.source} />
-                  <Field
-                    label="PO Number"
-                    value={d?.locationCard?.poNumber}
-                  />
-                  {d?.locationCard?.lat != null && d.locationCard.lng != null ? (
-                    <div className="space-y-1.5 pt-1">
-                      <PinsMap
-                        pins={[{ id: detail.id, lat: d.locationCard.lat, lng: d.locationCard.lng, label: d.locationCard.location ?? detail.code, color: "#6EA8FE" }]}
-                        className="h-44 w-full rounded-lg"
-                      />
-                      <a
-                        href={`https://www.google.com/maps?q=${d.locationCard.lat},${d.locationCard.lng}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="font-sans text-[12px] text-[#A1A1AA] underline"
-                      >
-                        {d.locationCard.lat.toFixed(5)}, {d.locationCard.lng.toFixed(5)}
-                      </a>
-                    </div>
+      {detail && d ? (
+        <div data-readable className="space-y-4 overflow-x-hidden bg-shell p-3 sm:p-5">
+          <RecordHeader
+            title={`Sales ticket ${detail.code.replace(/^ST-/, "")}`}
+            status={{ label: words(detail.approvalLabel ?? detail.status), variant: detail.status === "APPROVED" ? "success" : "warning" }}
+            clientRecord={detail.netsuiteLabel === "PRE-PLATFORM"}
+            facts={[
+              { label: "Customer", value: <RecordLink href={`/crm/accounts/${detail.customerId}`}>{detail.customerName}</RecordLink> },
+              { label: "Job", value: detail.workOrderCode && d.hasJobPage ? <RecordLink href={`/operations/work-orders/${detail.workOrderId}`}>{detail.workOrderCode}</RecordLink> : null },
+              { label: "Date", value: d.jobDate ? formatYardDate(d.jobDate) : known(detail.jobDateLabel) },
+              {
+                label: d.crew.length > 1 ? "Technicians" : "Technician",
+                value: d.crew.length
+                  ? d.crew.map((person, index) => (
+                      <React.Fragment key={person.id ?? person.name}>
+                        {index ? ", " : null}
+                        <RecordLink href={person.id ? `/hr/employees/${person.id}` : null}>{person.name}</RecordLink>
+                      </React.Fragment>
+                    ))
+                  : known(detail.techName),
+              },
+              { label: "Total", value: <strong className="font-[590] tabular-nums">{money(d.total)}</strong> },
+              { label: "Billing", value: billingState(detail) },
+            ]}
+          />
+          {detail.readOnlyReason ? <p className="font-sans text-[13px] leading-5 text-[#A1A1AA]">{detail.readOnlyReason}</p> : null}
+          {locked ? null : (
+            <Stepper
+              steps={d.stepper ?? ["DRAFT", "SUBMITTED", "NEEDS_REVIEW", "APPROVED", "READY_FOR_NETSUITE", "SENT_TO_NETSUITE", "CORRECTION_NEEDED", "CLOSED"]}
+              current={detail.workflowStep}
+            />
+          )}
+          <RecordTabs
+            label="Sales ticket"
+            value={tab}
+            onChange={setTab}
+            tabs={[
+              {
+                id: "lines",
+                label: "Lines",
+                count: d.documents.reduce((n, doc) => n + doc.lines.length, 0),
+                render: () => <LinesTab ticket={detail} correction={correctionPanel} />,
+              },
+              {
+                id: "pictures",
+                label: "Signatures and pictures",
+                count: d.photos.length,
+                render: () =>
+                  d.photos.length ? (
+                    <PicturesTab photos={d.photos} />
                   ) : (
-                    <Field label="Map" value="No GPS in the client data" />
-                  )}
-                  {d?.photos?.length ? (
-                    <div className="grid grid-cols-2 gap-2 pt-1">
-                      {d.photos.map((photo) => (
-                        <a key={photo.url} href={photo.url} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#141414]">
-                          {/* eslint-disable-next-line @next/next/no-img-element -- R2 photos, not optimised by next/image */}
-                          <img src={photo.url} alt={[photo.formName, photo.columnName].filter(Boolean).join(" · ") || "Ticket photo"} loading="lazy" className="h-20 w-full object-cover" />
-                          <span className="block truncate px-2 py-1 font-sans text-[11px] uppercase text-[#71717B]">{photo.columnName ?? photo.kind ?? "Photo"}</span>
-                        </a>
-                      ))}
-                    </div>
+                    <RecordEmpty title="No signatures or pictures with this ticket" why={locked ? "None came with the client's form for it." : undefined} />
+                  ),
+              },
+              { id: "time", label: "Time", count: d.techTime.length, render: () => <TimeTab ticket={detail} /> },
+              {
+                id: "vendor-pos",
+                label: "Vendor POs",
+                count: d.vendorPos.items.length,
+                render: () =>
+                  d.vendorPos.items.length || d.vendorPos.alert ? (
+                    <VendorTab vendorPos={d.vendorPos} />
                   ) : (
-                    <Empty>No ticket photos.</Empty>
-                  )}
-                </div>
-              </Card>
-
-              <Card
-                title="NetSuite Correction"
-                right={
-                  d?.netsuiteCorrection?.status ? (
-                    <span className="rounded-md bg-[#3A1C1C] px-2 py-1 font-sans text-[12px] uppercase text-[#E86A6A]">
-                      {d.netsuiteCorrection.status}
-                      {d.netsuiteCorrection.valueLabel ? ` · ${d.netsuiteCorrection.valueLabel}` : ""}
-                    </span>
-                  ) : undefined
-                }
-              >
-                <label className="block space-y-1.5">
-                  <span className="font-sans text-[12px] uppercase text-[#71717B]">
-                    Correction Reason
-                  </span>
-                  <textarea
-                    className="min-h-[88px] w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] px-3 py-2 font-sans text-[13px] text-[#E4E4E7] outline-none disabled:opacity-60"
-                    disabled={locked || !canManage}
-                    value={nsReason}
-                    onChange={(e) => setNsReason(e.target.value)}
-                  />
-                </label>
-                <label className="mt-3 block space-y-1.5">
-                  <span className="font-sans text-[12px] uppercase text-[#71717B]">
-                    NetSuite Reference
-                  </span>
-                  <input
-                    className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none disabled:opacity-60"
-                    disabled={locked || !canManage}
-                    value={nsRef}
-                    onChange={(e) => setNsRef(e.target.value)}
-                  />
-                </label>
-                {/* No NetSuite connection: nothing can be confirmed as updated there (the API refuses it too). */}
-                <button
-                  type="button"
-                  disabled
-                  title="NetSuite isn't connected yet."
-                  className="mt-3 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] py-2.5 font-sans text-[12px] uppercase text-[#71717B] opacity-60"
-                >
-                  Mark Updated in NetSuite
-                </button>
-                <p className="mt-1.5 font-sans text-[12px] uppercase text-[#71717B]">NetSuite isn&apos;t connected yet.</p>
-              </Card>
-
-              <Card title="Audit Notes">
-                <div className="space-y-3">
-                  {(d?.auditNotes ?? []).map((n, i) => (
-                    <div
-                      key={`${n.title}-${i}`}
-                      className="border-l-2 border-[#27272A] pl-3"
-                    >
-                      <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
-                        {n.title}
-                      </p>
-                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                        {whenLabel(n.when)}
-                        {n.detail ? ` · ${n.detail}` : ""}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </Card>
-            </div>
-          </div>
+                    <RecordEmpty title="No vendor POs for this ticket" why="No purchase order names this ticket or its job, so there is nothing to bill back." />
+                  ),
+              },
+              {
+                id: "history",
+                label: "History",
+                count: d.auditNotes?.length ?? 0,
+                render: () =>
+                  d.auditNotes?.length ? (
+                    <HistoryTab notes={d.auditNotes} />
+                  ) : (
+                    <RecordEmpty title="No changes made in this app" why={detail.readOnlyReason ?? undefined} later={locked ? undefined : "Each edit, return and approval shows here."} />
+                  ),
+              },
+            ]}
+          />
 
           <AdjustRateModal
             open={adjustOpen}

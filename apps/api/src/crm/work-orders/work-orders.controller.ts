@@ -87,20 +87,10 @@ export class WorkOrdersController {
 
   @Get(':id/packet')
   @ApiOperation({
-    summary:
-      'Job packet detail aggregate; contact phone and gross pay masked, ?reveal=1 shows them to admins only',
+    summary: 'Job packet detail aggregate; the pay summary for admins only',
   })
-  async jobPacket(
-    @Param('id') id: string,
-    @CurrentUser() user: AuthUser,
-    @Query('reveal') reveal?: string,
-  ) {
-    const admin = await isAdmin(this.prisma, user.id);
-    return this.workOrders.jobPacket(id, {
-      canReveal: admin,
-      reveal: admin && (reveal === '1' || reveal === 'true'),
-      actor: user,
-    });
+  async jobPacket(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.workOrders.jobPacket(id, await isAdmin(this.prisma, user.id));
   }
 
   @Get(':id/hours-by-pay-cycle')

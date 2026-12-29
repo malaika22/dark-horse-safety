@@ -46,8 +46,8 @@ export function PermitDetailPage() {
   const [expiry, setExpiry] = React.useState("");
   const [more, setMore] = React.useState(false);
 
-  const load = React.useCallback((reveal = false) => {
-    safetyRecordsApi.permit(params.id, reveal).then((res) => setRow(res.data)).catch((err) => {
+  const load = React.useCallback(() => {
+    safetyRecordsApi.permit(params.id).then((res) => setRow(res.data)).catch((err) => {
       if (err instanceof ApiError && err.status === 404) setError("This JSA or PTW doesn't exist.");
       else { setError("The review couldn't be loaded."); toastApiError(err); }
     });
@@ -158,9 +158,7 @@ export function PermitDetailPage() {
           <DashboardPanel className="space-y-3 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               {panelTitle(row.type === "PTW" ? "Submitted permit · read-only" : "Submitted form · read-only")}
-              {row.canReveal ? <DashboardToolbarButton onClick={() => load(row.phonesMasked)}>{row.phonesMasked ? "Reveal phones" : "Hide phones"}</DashboardToolbarButton> : null}
             </div>
-            {row.phonesMasked ? <p className="text-[12px] uppercase text-[#71717B]">Phone numbers show their last 4{row.canReveal ? " · Reveal phones shows them" : " · only admins can reveal them"}</p> : null}
             {row.fields.map((item) => (
               <div key={item.label} className="border-b-[0.5px] border-[#18181B] py-2">
                 {item.label === "JSA DOCUMENT #" ? (

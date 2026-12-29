@@ -209,18 +209,6 @@ export function TimeEditRequestsPage() {
     [busy, selected, onAddNote, onExport],
   );
 
-  async function togglePayEffect(req: HrTimeEditRequest) {
-    setBusy(true);
-    try {
-      const res = await hrApi.getTimeEditRequest(req.id, !req.payRevealed);
-      setRows((all) => all.map((r) => (r.id === req.id ? res.data : r)));
-    } catch (err) {
-      toastApiError(err);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function persistNoteIfNeeded(req: HrTimeEditRequest) {
     if (adminNote === (req.adminNote ?? "")) return;
     await hrApi.saveTimeEditAdminNote(req.id, adminNote);
@@ -437,17 +425,8 @@ export function TimeEditRequestsPage() {
                       <p className="mt-1.5 font-sans text-[22px] font-[590] uppercase tracking-[-0.03em] text-[#E4E4E7]">
                         {selected.deltaLabel}
                       </p>
-                      <p className="mt-1 font-sans text-[12px] uppercase text-[#6B6B6B]">
-                        {selected.dollarDeltaLabel ?? "—"}
-                      </p>
-                      {isAdmin && selected.dollarDeltaLabel ? (
-                        <DashboardToolbarButton
-                          disabled={busy}
-                          onClick={() => void togglePayEffect(selected)}
-                          className="mt-2"
-                        >
-                          {selected.payRevealed ? "Hide Pay" : "Reveal Pay"}
-                        </DashboardToolbarButton>
+                      {selected.dollarDeltaLabel ? (
+                        <p className="mt-1 font-sans text-[12px] text-[#A1A1AA]">{selected.dollarDeltaLabel}</p>
                       ) : null}
                     </div>
                   </div>
