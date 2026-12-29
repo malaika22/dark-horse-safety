@@ -6,6 +6,7 @@ import {
 import { CloseoutStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
+import { JobFlowService } from '../../crm/work-orders/job-flow.service';
 import { MobileSettingsLink } from '../../mobile/mobile-settings-link.service';
 import { CloseoutDecisionDto, CloseoutListQueryDto } from './dto/closeout.dto';
 import {
@@ -113,6 +114,7 @@ export class CloseoutsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly link: MobileSettingsLink,
+    private readonly flow: JobFlowService,
   ) {}
 
   private include = {
@@ -426,7 +428,8 @@ export class CloseoutsService {
       include: this.include,
     });
     if (!row) throw new NotFoundException('Closeout not found');
-    return { data: this.mapDetail(row) };
+    // Every time it was sent and every answer, with the reason: a corrected closeout keeps what was returned and why.
+    return { data: { ...this.mapDetail(row), rounds: await this.flow.closeoutRounds(this.prisma, row.workOrderId) } };
   }
 
   async refreshFlags() {
@@ -517,16 +520,25 @@ export class CloseoutsService {
       select: { firstName: true, lastName: true, email: true },
     });
 
-    // Pending and held closeouts can be decided; the status check and the write are one query.
-    const { count } = await this.prisma.closeoutReview.updateMany({
-      where: { id, status: { in: [CloseoutStatus.PENDING, CloseoutStatus.HELD] } },
-      data: {
-        status,
-        decisionNote: note,
-        decidedAt: new Date(),
-        decidedById: user.id,
-        decidedByName: actor ? displayUser(actor) : user.email,
-      },
+    // The decision, its line in the job's history and, if it was the last thing missing, the job completing: saved together.
+    const count = await this.flow.run(async (tx) => {
+      await this.flow.lock(tx, row.workOrderId);
+      // Pending and held closeouts can be decided; the status check and the write are one query.
+      const decided = await tx.closeoutReview.updateMany({
+        where: { id, status: { in: [CloseoutStatus.PENDING, CloseoutStatus.HELD] } },
+        data: {
+          status,
+          decisionNote: note,
+          decidedAt: new Date(),
+          decidedById: user.id,
+          decidedByName: actor ? displayUser(actor) : user.email,
+        },
+      });
+      if (!decided.count) return 0;
+      const sent = (await this.flow.closeoutRounds(tx, row.workOrderId)).filter((step) => step.action === 'CLOSEOUT_SENT').length;
+      await this.flow.note(tx, row.workOrderId, `CLOSEOUT_${status}`, user, { reason: note, new: { round: sent || 1 } });
+      if (status === CloseoutStatus.ACCEPTED) await this.flow.completeIfDone(tx, row.workOrderId, 'CLOSEOUT_ACCEPTED', user);
+      return decided.count;
     });
     if (!count) {
       const now = await this.prisma.closeoutReview.findUnique({ where: { id } });

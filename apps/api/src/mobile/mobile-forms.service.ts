@@ -6,6 +6,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { handoffCoverageForWorkOrder, handoffCoversForm, handoffFilingById, woMatchKeys, type HandoffJobFiling } from '../settings/form-handoff.filings';
 import { MOBILE_FIELD_TYPES, fileFieldKeys, normalizeDefinition, validateValues } from './mobile-form-schema';
 import { AdditionalFormDto, AdditionalFormRespondDto, CorrectionResubmitDto, FormSubmitDto, FormsQuery } from './dto/mobile.dto';
+import { JobFlowService, technicianUser } from '../crm/work-orders/job-flow.service';
 import { formDescription } from './form-descriptions';
 import { MobileContext, MobileActor, dateOnly } from './mobile-context.service';
 import { MobileSettingsLink } from './mobile-settings-link.service';
@@ -33,7 +34,7 @@ export async function correctionsOf(prisma: PrismaService, employee: Pick<Employ
 
 @Injectable()
 export class MobileFormsService {
-  constructor(private readonly ctx: MobileContext, private readonly prisma: PrismaService, private readonly link: MobileSettingsLink) {}
+  constructor(private readonly ctx: MobileContext, private readonly prisma: PrismaService, private readonly link: MobileSettingsLink, private readonly flow: JobFlowService) {}
 
   /**
    * The job behind the forms screen: the one asked for, else the one clocked in to, else today's accepted job.
@@ -199,9 +200,16 @@ export class MobileFormsService {
       submittedAt: status === 'SUBMITTED' ? new Date() : null,
     };
     const draft = await this.prisma.safetyFormSubmission.findFirst({ where: { formId: f.id, submittedById: actor.employee.id, workOrderId: wo?.id ?? null, status: 'DRAFT' } });
-    const row = draft
-      ? await this.prisma.safetyFormSubmission.update({ where: { id: draft.id }, data: base })
-      : await this.prisma.safetyFormSubmission.create({ data: { code: `SFS-M-${Date.now().toString(36).toUpperCase()}`, formId: f.id, ...base } });
+    // A form sent in for a job may be the last thing it was waiting for: then the job completes in the same step.
+    const row = await this.flow.run(async (tx) => {
+      const filing = status === 'SUBMITTED' && wo ? wo.id : null;
+      if (filing) await this.flow.lock(tx, filing);
+      const saved = draft
+        ? await tx.safetyFormSubmission.update({ where: { id: draft.id }, data: base })
+        : await tx.safetyFormSubmission.create({ data: { code: `SFS-M-${Date.now().toString(36).toUpperCase()}`, formId: f.id, ...base } });
+      if (filing) await this.flow.completeIfDone(tx, filing, 'FORM_FILED', technicianUser(actor.userId));
+      return saved;
+    });
     return { data: { submissionId: row.id, code: row.code, status: row.status, formVersion: f.version } };
   }
 

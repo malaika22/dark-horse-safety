@@ -39,10 +39,10 @@ export function FleetFilteredEmptyState({
       )}
     >
       <CheckIcon />
-      <h3 className="mt-5 font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">
+      <h3 className="mt-5 font-sans text-[14px] font-[590] uppercase readable:normal-case text-[#E4E4E7]">
         {title}
       </h3>
-      <p className="mt-2 max-w-lg font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
+      <p className="mt-2 max-w-lg font-sans text-[12px] uppercase readable:normal-case leading-relaxed text-[#71717B]">
         {subtitle}
       </p>
       <DashboardToolbarButton className="mt-6" onClick={onAction}>

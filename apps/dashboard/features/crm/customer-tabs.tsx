@@ -26,7 +26,7 @@ import {
 import { formatAddress } from "@/lib/crm-ui";
 import { formsApi } from "@/lib/forms-api";
 import { fleetApi, type FleetCustomerOwned } from "@/lib/fleet-api";
-import { jobLabelBadge } from "@/lib/job-label";
+import { jobStatusBadge } from "@/lib/job-label";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { useUrlParams } from "@/lib/use-url-search";
 import { formatYardDate, formatYardDateTime, yardTodayYmd } from "@/lib/yard-time";
@@ -89,13 +89,15 @@ const StatusBadge = ({ status }: { status: string }) => <DashboardBadge variant=
 function JobRow({ job }: { job: CrmWorkOrder }) {
   const site = job.location?.name ?? (job.locationName === "—" ? null : job.locationName);
   const technicians = job.technicians ?? [];
-  const label = jobLabelBadge(job);
+  // A plain "Complete" is not said on every row; anything else is, in the words of the job's own page.
+  const badge = job.status ? jobStatusBadge(job) : null;
+  const label = badge && (job.jobLabel || (job.shownStatus ?? job.status) !== "COMPLETE") ? badge : null;
   return (
     <RelatedRow
       title={
         <span className="flex flex-wrap items-center gap-2">
           <RecordLink href={`/operations/work-orders/${job.id}`}>{job.code ?? "Work order"}</RecordLink>
-          {label ? <DashboardBadge variant={label.variant}>{label.label}</DashboardBadge> : job.status && job.status !== "COMPLETE" ? <StatusBadge status={job.status} /> : null}
+          {label ? <DashboardBadge variant={label.variant}>{label.label}</DashboardBadge> : null}
         </span>
       }
       meta={[

@@ -320,7 +320,7 @@ describe('AssetRecordService', () => {
       { workOrder: { id: 'wo-1', code: '900', status: 'COMPLETE', serviceDate: new Date('2026-06-01T00:00:00Z'), customer: { id: 'c1', name: 'TEST CO' }, location: null } },
     ]);
     const count = jest.fn().mockResolvedValue(61);
-    const service = new AssetRecordService({ workOrderAsset: { findMany, count } } as unknown as PrismaService, {} as AssetsService);
+    const service = new AssetRecordService({ workOrderAsset: { findMany, count }, $queryRaw: () => Promise.resolve([]) } as unknown as PrismaService, {} as AssetsService);
     const { data } = await service.jobs(' tst-1 ', { page: 3, pageSize: 25, q: 'test' });
     expect(data).toMatchObject({ total: 61, page: 3, pageSize: 25, items: [{ id: 'wo-1', date: '2026-06-01T00:00:00.000Z', customer: { name: 'TEST CO' } }] });
     const [args] = findMany.mock.calls[0] as [{ skip: number; take: number; where: { assetCode: string; workOrder: { archivedAt: null; OR: unknown[] } }; orderBy: unknown[] }];

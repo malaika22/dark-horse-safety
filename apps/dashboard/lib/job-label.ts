@@ -27,8 +27,8 @@ const STEPS: Record<string, Badge> = {
 };
 
 /** The one status of a job, as a word and a colour: its client label, else the step it is at. */
-export function jobStatusBadge(job: { jobLabel?: JobLabel | null; shownStatus?: string | null; status: string }): Badge {
-  const step = job.shownStatus ?? job.status;
+export function jobStatusBadge(job: { jobLabel?: JobLabel | null; shownStatus?: string | null; status?: string | null }): Badge {
+  const step = job.shownStatus ?? job.status ?? "";
   const words = step.replace(/_/g, " ").toLowerCase();
   return jobLabelBadge(job) ?? STEPS[step] ?? { label: words.charAt(0).toUpperCase() + words.slice(1), variant: "warning" };
 }

@@ -1597,6 +1597,8 @@ export type CrmLocation = {
     serviceDate?: string | null;
     createdAt?: string;
     status?: string;
+    shownStatus?: string | null;
+    jobLabel?: JobLabel | null;
   }[];
   routeRules?: {
     id: string;
@@ -2191,6 +2193,9 @@ export type CrmQuoteJob = {
   id: string;
   code: string;
   status: string;
+  /** The status as the job's own page words it (Scheduled and Waiting for review are worked out), and a client job's label. */
+  shownStatus?: string | null;
+  jobLabel?: JobLabel | null;
   serviceDate: string | null;
   jobType: string | null;
   location: { id: string; name: string } | null;
@@ -2240,6 +2245,8 @@ export type CrmQuoteOverview = Omit<CrmQuote, "workOrders"> & {
 export type CrmWorkOrder = {
   /** Shown instead of the status (lib/job-label). */
   jobLabel?: JobLabel | null;
+  /** The status as the job's own page words it: also SCHEDULED and WAITING_REVIEW, which are never stored. */
+  shownStatus?: string | null;
   /** List rows only: what the job was billed (null: not billed) and how many forms were filed on it. */
   billed?: number | null;
   formsFiled?: number;
@@ -2521,7 +2528,7 @@ export type CrmJobPacket = {
   /** The step the job is at: the stored status, or SCHEDULED / WAITING_REVIEW worked out by the API. */
   shownStatus?: string;
   /** Who does what next; null when the job is finished, cancelled or the client's. */
-  nextStep?: { by: "OFFICE" | "TECHNICIAN"; text: string; href: string | null } | null;
+  nextStep?: { by: "OFFICE" | "TECHNICIAN"; text: string; href: string | null; /** What it still waits for before it completes by itself. */ completesOnce?: string[] } | null;
   category?: string | null;
   serviceDate?: string | null;
   scheduledStart?: string | null;

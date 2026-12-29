@@ -290,8 +290,8 @@ function EntryList() {
       <div className="flex flex-wrap items-center gap-2">
         <DashboardSearchInput
           containerClassName="w-full flex-none sm:w-[300px]"
-          aria-label="Search person, work order, customer or site"
-          placeholder="Search person, work order, customer or site"
+          aria-label="Search person, job, customer or site"
+          placeholder="Search person, job, customer or site"
           value={typed}
           onChange={(event) => {
             setTyped(event.target.value);

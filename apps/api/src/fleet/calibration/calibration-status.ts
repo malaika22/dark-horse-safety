@@ -1,13 +1,5 @@
-import {
-  FleetCalibrationResult,
-  FleetCalibrationStatus,
-  Prisma,
-} from '@prisma/client';
-import {
-  yardDayRangeWhere,
-  yardTodayYmd,
-  yardYmd,
-} from '../../common/utils/yard-time.util';
+import { FleetCalibrationResult, FleetCalibrationStatus } from '@prisma/client';
+import { yardTodayYmd, yardYmd } from '../../common/utils/yard-time.util';
 
 /**
  * The status a calibration shows, worked out from Texas today on every read (the stored column only keeps
@@ -44,27 +36,6 @@ export function calStatusOf(
   if (due < today) return 'OVERDUE';
   if (due <= addDays(today, 30)) return 'DUE_SOON';
   return 'CURRENT';
-}
-
-/** The same rule as a Prisma where, for the list filter and the KPI counts. */
-export function calStatusWhere(
-  status: CalStatus,
-  today = yardTodayYmd(),
-): Prisma.FleetCalibrationWhereInput {
-  if (status === 'OUT_OF_SERVICE')
-    return { OR: [{ status: 'OUT_OF_SERVICE' }, { result: 'FAILED' }] };
-  const live: Prisma.FleetCalibrationWhereInput = {
-    status: { not: 'OUT_OF_SERVICE' },
-    result: { not: 'FAILED' },
-  };
-  if (status === 'NO_INTERVAL') return { ...live, nextDueAt: null };
-  const [from, to] =
-    status === 'OVERDUE'
-      ? ['1900-01-01', addDays(today, -1)]
-      : status === 'DUE_SOON'
-        ? [today, addDays(today, 30)]
-        : [addDays(today, 31), '2999-12-31'];
-  return { AND: [live, yardDayRangeWhere('nextDueAt', from, to)] };
 }
 
 /** Stored column on a write (other Fleet screens still read it). These screens use calStatusOf. */

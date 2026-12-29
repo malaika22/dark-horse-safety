@@ -12,6 +12,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { loadSseForms, type SseForm } from '../training/sse-forms';
 import { requestDays } from '../time-off/time-off.service';
 import { shownStatus } from '../time-off/time-off-status';
+import { shownStatuses } from '../../crm/work-orders/job-shown';
 
 type Page = { page?: number; pageSize?: number };
 
@@ -158,6 +159,7 @@ export class EmployeeRecordService {
       }),
     ]);
     const siteOf = new Map(sites.map((s) => [s.key, s.site]));
+    const shownOf = await shownStatuses(this.prisma, rows);
     const hoursOf = new Map(
       entries.map((e) => [e.workOrderCode, Number(e._sum.hours ?? 0)]),
     );
@@ -167,6 +169,8 @@ export class EmployeeRecordService {
           id: job.id,
           code: job.code,
           status: job.status,
+          // The status as the job's own page words it.
+          ...shownOf.get(job.id),
           jobType: job.jobType,
           date: ymd(job.serviceDate),
           endDate: ymd(job.serviceEndDate),

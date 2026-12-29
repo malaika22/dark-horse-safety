@@ -30,6 +30,7 @@ import { draftNotes, formLineDetails, notesBeyondForm, readQuoteForm, type Quote
 import { byLikelihood, daysBetween, matchContacts, mayHaveComeFrom, sameItems } from './quote-jobs.util';
 import { quoteSubject } from './quote-subject.util';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
+import { shownStatuses } from '../work-orders/job-shown';
 import { WorkOrdersService } from '../work-orders/work-orders.service';
 import {
   AddQuoteAttachmentDto,
@@ -505,7 +506,9 @@ export class QuotesService {
       billedByJob(this.prisma, (possible.length ? possible : quote.workOrders).map((job) => job.id)),
       this.forms(others.map((q) => q.quoteNumber)),
     ]);
-    const withBilled = <T extends { id: string }>(job: T) => ({ ...job, billed: billed.get(job.id) ?? null });
+    // The status as the job's own page words it.
+    const shown = await shownStatuses(this.prisma, [...quote.workOrders, ...possible]);
+    const withBilled = <T extends { id: string }>(job: T) => ({ ...job, ...shown.get(job.id), billed: billed.get(job.id) ?? null });
     return {
       data: {
         ...quote,

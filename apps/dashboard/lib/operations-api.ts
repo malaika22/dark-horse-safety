@@ -34,6 +34,8 @@ export type DispatchCard = {
   workOrderId: string | null;
   workOrderCode: string | null;
   workOrderStatus?: string | null;
+  /** Why nobody can be assigned, moved or posted on this job (on hold, cancelled, finished, a client record); null when they can. */
+  dispatchBlocked?: string | null;
   /** The client's job type (job_type), else wo_type. */
   workOrderType?: string | null;
   customerName: string | null;
@@ -105,6 +107,7 @@ export type DispatchEligibility = {
   workOrderId: string;
   workOrderCode: string;
   workOrderStatus?: string;
+  dispatchBlocked?: string | null;
   customerName: string;
   locationName: string;
   banner: string;
@@ -1601,6 +1604,8 @@ export type RecurringSeriesOccurrence = {
   serviceDateLabel: string | null;
   crewLabel: string;
   status: string;
+  /** The linked job's status as its own page words it; null while the occurrence has no job. */
+  shownStatus?: string | null;
 };
 
 export type RecurringWorkOrderSeries = {

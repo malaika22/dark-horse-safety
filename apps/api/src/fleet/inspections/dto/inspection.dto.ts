@@ -17,11 +17,18 @@ import {
 } from '@prisma/client';
 import { ListQueryDto } from '../../../common/dto/list-query.dto';
 
+/** The stored statuses, and what happened after a client's inspection that did not simply pass. */
+export const INSPECTION_LIST_STATUSES = [
+  ...Object.values(FleetInspectionStatus),
+  'NO_NEWER_PASS',
+  'PASSED_SINCE',
+] as const;
+
 export class InspectionListQueryDto extends ListQueryDto {
-  @ApiPropertyOptional({ enum: FleetInspectionStatus })
+  @ApiPropertyOptional({ enum: INSPECTION_LIST_STATUSES })
   @IsOptional()
-  @IsEnum(FleetInspectionStatus)
-  status?: FleetInspectionStatus;
+  @IsIn(INSPECTION_LIST_STATUSES)
+  status?: (typeof INSPECTION_LIST_STATUSES)[number];
 
   @ApiPropertyOptional({ enum: FleetInspectionResult })
   @IsOptional()

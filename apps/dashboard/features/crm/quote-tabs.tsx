@@ -5,6 +5,7 @@ import Link from "next/link";
 import { DashboardToolbarButton, cn, nameCase, personCase, sentenceCase } from "@dark-horse-safety/ui";
 import type { CrmPossibleJob, CrmQuoteJob, CrmQuoteOverview } from "@/lib/crm-api";
 import { formatAddress } from "@/lib/crm-ui";
+import { jobStatusBadge } from "@/lib/job-label";
 import { formatYardDate, formatYardDateTime, yardTodayYmd, yardYmd } from "@/lib/yard-time";
 import { RecordEmpty, RecordLink, RecordPanel, money } from "@/features/records/record-parts";
 import { splitQuoteNotes } from "./quote-flow-modals";
@@ -60,7 +61,7 @@ function LinkedJobRow({ job }: { job: CrmQuoteJob }) {
           {job.serviceDate ? <span className={MUTED}>{formatYardDate(job.serviceDate)}</span> : null}
         </>
       }
-      lines={[jobPlace(job), sentenceCase(job.status.replace(/_/g, " "))]}
+      lines={[jobPlace(job), jobStatusBadge(job).label]}
       trailing={billedText(job)}
     />
   );

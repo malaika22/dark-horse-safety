@@ -85,9 +85,15 @@ label:has(> :is(input, textarea):focus) {
   border-color: #8a8a8e;
 }
 
-/* Pressed feedback; no transition so it is instant. */
-:where(button, [role="button"], a[href]):active:not(:disabled, [aria-disabled="true"]) {
+/*
+ * Pressed feedback; no transition so it is instant. Links use opacity: a filter would shrink a card-wide link
+ * (after:absolute after:inset-0) to its own text while pressed, and the click would be lost.
+ */
+:where(button, [role="button"]):active:not(:disabled, [aria-disabled="true"]) {
   filter: brightness(0.85);
+}
+:where(a[href]):not([role="button"]):active {
+  opacity: 0.85;
 }
 
 /* react-toastify — align with dark shell */
@@ -148,6 +154,8 @@ label:has(> :is(input, textarea):focus) {
     height: auto !important;
     overflow: visible !important;
     background: #fff !important;
+    /* The dark theme would paint the paper's margins black. */
+    color-scheme: light !important;
     color: #111 !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;

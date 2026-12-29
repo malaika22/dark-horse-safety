@@ -54,7 +54,7 @@ describe('equipment on a truck', () => {
     const job = { id: 'w1', code: '1001', status: 'COMPLETE', serviceDate: new Date('2026-08-03T00:00:00Z'), customer: null, location: null, assets: [{ assetCode: 'DHS-9101' }] };
     const findMany = jest.fn().mockResolvedValue([job]);
     const count = jest.fn().mockResolvedValue(1);
-    const service = new TrucksService({ workOrder: { findMany, count } } as unknown as PrismaService, { catalog: () => Promise.resolve(catalog) } as unknown as AssetsService);
+    const service = new TrucksService({ workOrder: { findMany, count }, $queryRaw: () => Promise.resolve([]) } as unknown as PrismaService, { catalog: () => Promise.resolve(catalog) } as unknown as AssetsService);
     jest.spyOn(service as unknown as { placeName: () => Promise<string> }, 'placeName').mockResolvedValue('DHS-9001');
     const { data } = await service.equipmentJobs('dhs-9001', {});
     expect(data).toMatchObject({ total: 1, items: [{ code: '1001', date: '2026-08-03T00:00:00.000Z', assets: ['DHS-9101'] }] });
