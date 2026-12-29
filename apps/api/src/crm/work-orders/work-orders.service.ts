@@ -15,6 +15,7 @@ import {
 } from '@prisma/client';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { CodeGeneratorService } from '../../common/services/code-generator.service';
+import { RecordEventsService } from '../../common/services/record-events.service';
 import {
   containsCi,
   orderByFrom,
@@ -207,6 +208,7 @@ export class WorkOrdersService {
     private readonly prisma: PrismaService,
     private readonly codes: CodeGeneratorService,
     private readonly mail: MailService,
+    private readonly events: RecordEventsService,
   ) {}
 
   /**
@@ -729,7 +731,7 @@ export class WorkOrdersService {
     return (filed.get(wo.code) ?? 0) > 0 || (forms.length > 0 && forms.every((f) => String(f.status ?? '').toUpperCase().includes('SUBMIT')));
   }
 
-  async update(id: string, dto: UpdateWorkOrderDto) {
+  async update(id: string, dto: UpdateWorkOrderDto, user: AuthUser) {
     const existing = await this.ensureExists(id);
     assertWritable(existing, 'changed');
     const now = new Date();
@@ -752,56 +754,62 @@ export class WorkOrdersService {
       throw new ConflictException({ code: 'NO_EQUIPMENT', message: `No fleet assets are on ${existing.code}.` });
     }
     const techIds = await this.checkTechnicians(dto.technicianIds, existing.serviceDate);
-    if (techIds.length || dto.truck?.trim()) {
-      await this.prisma.$transaction((tx) => this.addCrewAndTruck(tx, existing, techIds, dto.truck));
-    }
-    const workOrder = await this.prisma.workOrder.update({
-      where: { id },
-      data: {
-        ...(dto.title !== undefined ? { title: dto.title } : {}),
-        ...(dto.category !== undefined ? { category: dto.category } : {}),
-        ...(dto.status !== undefined ? { status: dto.status } : {}),
-        ...(dto.poNumber !== undefined ? { poNumber: dto.poNumber.trim() || null } : {}),
-        ...(dto.serviceDate !== undefined
-          ? { serviceDate: dto.serviceDate ? new Date(dto.serviceDate) : null }
-          : {}),
-        ...(dto.scheduledStart !== undefined
-          ? { scheduledStart: dto.scheduledStart }
-          : {}),
-        ...(dto.scheduledEnd !== undefined
-          ? { scheduledEnd: dto.scheduledEnd }
-          : {}),
-        ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
-        ...(dto.locationId !== undefined ? { locationId: dto.locationId } : {}),
-        ...(dto.assignedRepId !== undefined
-          ? { assignedRepId: dto.assignedRepId }
-          : {}),
-        ...(dto.crewAssigned === true || (completing && crew && !existing.crewAssignedAt) ? { crewAssignedAt: now } : {}),
-        ...(dto.equipmentAssigned === true || (completing && equipment && !existing.equipmentAssignedAt)
-          ? { equipmentAssignedAt: now }
-          : {}),
-        ...((dto.formsCompleted === true || completing) && !existing.formsCompletedAt ? { formsCompletedAt: now } : {}),
-        ...(dto.eligibilityVerified === true
-          ? { eligibilityVerifiedAt: now }
-          : {}),
-      },
-      include: {
-        customer: { select: { id: true, name: true, code: true } },
-        location: {
-      select: {
-        id: true,
-            name: true,
-            code: true,
-            city: true,
-            state: true,
-            county: true,
+    const data = {
+      ...(dto.title !== undefined ? { title: dto.title } : {}),
+      ...(dto.category !== undefined ? { category: dto.category } : {}),
+      ...(dto.status !== undefined ? { status: dto.status } : {}),
+      ...(dto.poNumber !== undefined ? { poNumber: dto.poNumber.trim() || null } : {}),
+      ...(dto.serviceDate !== undefined
+        ? { serviceDate: dto.serviceDate ? new Date(dto.serviceDate) : null }
+        : {}),
+      ...(dto.scheduledStart !== undefined
+        ? { scheduledStart: dto.scheduledStart }
+        : {}),
+      ...(dto.scheduledEnd !== undefined
+        ? { scheduledEnd: dto.scheduledEnd }
+        : {}),
+      ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
+      ...(dto.locationId !== undefined ? { locationId: dto.locationId } : {}),
+      ...(dto.assignedRepId !== undefined
+        ? { assignedRepId: dto.assignedRepId }
+        : {}),
+      ...(dto.crewAssigned === true || (completing && crew && !existing.crewAssignedAt) ? { crewAssignedAt: now } : {}),
+      ...(dto.equipmentAssigned === true || (completing && equipment && !existing.equipmentAssignedAt)
+        ? { equipmentAssignedAt: now }
+        : {}),
+      ...((dto.formsCompleted === true || completing) && !existing.formsCompletedAt ? { formsCompletedAt: now } : {}),
+      ...(dto.eligibilityVerified === true
+        ? { eligibilityVerifiedAt: now }
+        : {}),
+    };
+    const workOrder = await this.prisma.$transaction(async (tx) => {
+      if (techIds.length || dto.truck?.trim()) await this.addCrewAndTruck(tx, existing, techIds, dto.truck);
+      const saved = await tx.workOrder.update({
+        where: { id },
+        data,
+        include: {
+          customer: { select: { id: true, name: true, code: true } },
+          location: {
+        select: {
+          id: true,
+              name: true,
+              code: true,
+              city: true,
+              state: true,
+              county: true,
+            },
+          },
+          quote: { select: { id: true, quoteNumber: true, amount: true } },
+          assignedRep: {
+            select: { id: true, firstName: true, lastName: true, email: true },
           },
         },
-        quote: { select: { id: true, quoteNumber: true, amount: true } },
-        assignedRep: {
-          select: { id: true, firstName: true, lastName: true, email: true },
-        },
-      },
+      });
+      if (completing || (dto.status !== undefined && dto.status !== existing.status)) {
+        const old = Object.fromEntries(Object.keys(data).map((key) => [key, existing[key as keyof typeof existing]]));
+        await this.events.record(tx, { type: 'WORK_ORDER', id, action: completing ? 'COMPLETE' : 'STATUS', old, new: data, user });
+      }
+      return saved;
     });
     return {
       data: {
@@ -1616,7 +1624,7 @@ export class WorkOrdersService {
     };
   }
 
-  async hold(id: string, dto: HoldCancelWorkOrderDto) {
+  async hold(id: string, dto: HoldCancelWorkOrderDto, user: AuthUser) {
     const reason = dto.reason?.trim();
     if (!reason) {
       throw new BadRequestException({
@@ -1637,12 +1645,24 @@ export class WorkOrdersService {
       noteParts.push(`[HOLD NOTE] ${dto.note.trim()}`);
     }
     const note = noteParts.join('\n');
-    const updated = await this.prisma.workOrder.update({
-      where: { id },
-      data: {
-        status: CrmRecordStatus.ON_HOLD,
-        notes: existing.notes ? `${existing.notes}\n${note}` : note,
-      },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.workOrder.update({
+        where: { id },
+        data: {
+          status: CrmRecordStatus.ON_HOLD,
+          notes: existing.notes ? `${existing.notes}\n${note}` : note,
+        },
+      });
+      await this.events.record(tx, {
+        type: 'WORK_ORDER',
+        id,
+        action: 'HOLD',
+        old: { status: existing.status },
+        new: { status: saved.status },
+        reason,
+        user,
+      });
+      return saved;
     });
     return {
       data: {
@@ -1658,7 +1678,7 @@ export class WorkOrdersService {
     };
   }
 
-  async cancel(id: string, dto: CancelWorkOrderDto) {
+  async cancel(id: string, dto: CancelWorkOrderDto, user: AuthUser) {
     const reason = dto.reason?.trim();
     if (!reason) {
       throw new BadRequestException({
@@ -1692,16 +1712,6 @@ export class WorkOrdersService {
     const hoursLabel = preview.data.hoursLabel;
     const pos = preview.data.purchaseOrders;
 
-    if (notify && techCount > 0) {
-      await this.prisma.dispatchAssignment.updateMany({
-        where: {
-          workOrderId: id,
-          status: { not: DispatchAssignmentStatus.CANCELLED },
-        },
-        data: { status: DispatchAssignmentStatus.CANCELLED },
-      });
-    }
-
     const noteParts = [
       `[CANCEL ${new Date().toISOString().slice(0, 10)}] ${reason}`,
       `[CANCEL TIME] ${timeHandling}`,
@@ -1712,13 +1722,34 @@ export class WorkOrdersService {
       noteParts.push(`[CANCEL NOTE] ${dto.note.trim()}`);
     }
     const note = noteParts.join('\n');
-    const updated = await this.prisma.workOrder.update({
-      where: { id },
-      data: {
-        status: CrmRecordStatus.ARCHIVED,
-        archivedAt: new Date(),
-        notes: existing.notes ? `${existing.notes}\n${note}` : note,
-      },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (notify && techCount > 0) {
+        await tx.dispatchAssignment.updateMany({
+          where: {
+            workOrderId: id,
+            status: { not: DispatchAssignmentStatus.CANCELLED },
+          },
+          data: { status: DispatchAssignmentStatus.CANCELLED },
+        });
+      }
+      const saved = await tx.workOrder.update({
+        where: { id },
+        data: {
+          status: CrmRecordStatus.ARCHIVED,
+          archivedAt: new Date(),
+          notes: existing.notes ? `${existing.notes}\n${note}` : note,
+        },
+      });
+      await this.events.record(tx, {
+        type: 'WORK_ORDER',
+        id,
+        action: 'CANCEL',
+        old: { status: existing.status },
+        new: { status: saved.status, ...(notify && techCount > 0 ? { techniciansUnassigned: techCount } : {}) },
+        reason,
+        user,
+      });
+      return saved;
     });
 
     // Cancelling changes no timesheet or PO: the choices are recorded on the work order for whoever settles them.
@@ -2430,6 +2461,8 @@ export class WorkOrdersService {
       data: {
         id: wo.id,
         code: wo.code,
+        // From the client's handoff (recordKind is set only by the loader), not made in the app.
+        imported: wo.recordKind != null,
         title: wo.title,
         status: wo.status,
         category: wo.category,
