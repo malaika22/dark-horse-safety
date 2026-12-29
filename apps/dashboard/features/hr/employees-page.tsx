@@ -387,6 +387,7 @@ export function EmployeesPage() {
   const [kpi, setKpi] = React.useState({
     active: 0,
     activeDelta: 0,
+    period: null as DashboardPeriod | null,
     hoursThisCycle: 0,
     hoursAvg: 0,
     pendingRequests: 0,
@@ -423,6 +424,7 @@ export function EmployeesPage() {
         setKpi({
           active: res.data.active ?? 0,
           activeDelta: res.data.activeDelta ?? 0,
+          period: res.data.period ?? null,
           hoursThisCycle: res.data.hoursThisCycle ?? 0,
           hoursAvg: res.data.hoursAvg ?? 0,
           pendingRequests: res.data.pendingRequests ?? 0,
@@ -720,11 +722,11 @@ export function EmployeesPage() {
       },
       {
         id: "hours",
-        header: "Hours This Cycle",
+        header: hoursLabel,
         className: "min-w-[90px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
-            {row.hoursThisCycle.toFixed(1)} Hrs
+            {row.hoursThisCycle ? `${row.hoursThisCycle.toFixed(1)} Hrs` : "None"}
           </span>
         ),
       },
@@ -794,7 +796,7 @@ export function EmployeesPage() {
             icon="document"
           />
           <DashboardStatCell
-            title="Hours This Cycle"
+            title={hoursLabel}
             value={kpi.hoursThisCycle.toFixed(1)}
             meta={`Per Tech Avg ${kpi.hoursAvg.toFixed(1)}H`}
             icon="time"
@@ -905,7 +907,7 @@ export function EmployeesPage() {
                 },
                 {
                   id: "hours",
-                  label: "Hours This Cycle",
+                  label: hoursLabel,
                   onSelect: () => setSort("hours", "desc"),
                 },
                 {
