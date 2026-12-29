@@ -13,6 +13,7 @@ import { useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-cont
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { EmptyLine, RecordHeader, RecordLink, RecordMenu, RecordNeighbors, money } from "@/features/records/record-parts";
+import { MissingParts } from "@/features/records/missing-parts";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
 import {
   ActivityTab,
@@ -223,6 +224,7 @@ function CustomerPage({ customerId }: { customerId: string }) {
         {archived ? <EmptyLine>Archived: this customer is off the active lists</EmptyLine> : null}
         <AttentionPanel customer={customer} openTab={setTab} />
 
+        <MissingParts of={customer} onRetry={reload} />
         <RecordTabs
           label={`Customer ${customer.name}`}
           value={tab}

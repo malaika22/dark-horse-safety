@@ -11,6 +11,7 @@ import type { BbsRecord, ComplianceDoc, IncidentRecord } from './safety-records.
 import { gasReading, permitDay, permitExpiresAt, yardStamp, type PermitRecord } from './permits.data';
 import { yardYmd } from '../../common/utils/yard-time.util';
 import { exclusive, full, pack, restoreSaved } from './safety-store';
+import { dashboardCycle } from '../../hr/pay-cycle/cycle-calendar';
 import { cycleWorkOrderGaps, opsPayCycle } from '../../operations/common/cycle-work-orders';
 
 /** Waits between boot sync attempts; the last one repeats until a sync gets through. */
@@ -514,10 +515,8 @@ export async function dashboardCounts(prisma: PrismaService, now = new Date()): 
   const [time] = await prisma.$queryRaw<Array<{ rolling: number }>>`
     SELECT COALESCE(SUM(hours), 0)::float AS rolling FROM "TimeEntry"
     WHERE "workDate" > ${yearBefore(day)}::date AND "workDate" <= ${day}::date AND "duplicateOfId" IS NULL`;
-  // The cycle the HR screens use (the open pay cycle, else the latest) and the payroll staff (NOT_STAFF in hr/employees/staff.ts).
-  const pay =
-    (await prisma.payCycle.findFirst({ where: { status: 'OPEN' }, orderBy: { startDate: 'desc' } })) ??
-    (await prisma.payCycle.findFirst({ orderBy: { startDate: 'desc' } }));
+  // The cycle every screen opens on, and the payroll staff (NOT_STAFF in hr/employees/staff.ts).
+  const { cycle: pay } = await dashboardCycle(prisma, now);
   const start = pay ? pay.startDate.toISOString().slice(0, 10) : addDays(day, -13);
   const end = pay ? pay.endDate.toISOString().slice(0, 10) : day;
   const [cycle] = await prisma.$queryRaw<Array<{ staff: number; bbs: number; done: number; due: number; trained: number }>>`
@@ -591,7 +590,7 @@ export async function oshaFacts(prisma: PrismaService, year: number): Promise<Os
   };
 }
 
-/** The safety dashboard from the records as they are now; "this cycle" is the HR pay cycle (the open one, else the latest). */
+/** The safety dashboard from the records as they are now; "this cycle" is the pay cycle every screen opens on (dashboardCycle()). */
 export function dashboardFigures(
   incidents: IncidentRecord[],
   observations: BbsRecord[],
