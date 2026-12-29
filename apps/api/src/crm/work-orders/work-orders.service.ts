@@ -2459,7 +2459,7 @@ export class WorkOrdersService {
     }> = [
       {
         id: 'created',
-        // Imported jobs: when the work order form was filled in, not when it was imported.
+        // Imported jobs: when the office wrote the work order, not when it was imported.
         // wo_date is the yard's wall-clock time ("2024-09-25T13:57:06").
         at: handoff?.woDate && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(handoff.woDate)
           ? new Date(
@@ -2467,7 +2467,7 @@ export class WorkOrdersService {
                 (Number(handoff.woDate.slice(11, 13)) * 3600 + Number(handoff.woDate.slice(14, 16)) * 60 + (Number(handoff.woDate.slice(17, 19)) || 0)) * 1000,
             ).toISOString()
           : wo.createdAt.toISOString(),
-        label: handoff?.woDate ? `Work order ${wo.code} form submitted` : `Work order ${wo.code} created`,
+        label: `Work order ${wo.code} created`,
       },
     ];
     if (wo.crewAssignedAt) {
