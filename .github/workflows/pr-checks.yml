@@ -1,0 +1,70 @@
+name: PR checks
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Type check, lint, tests, migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17 # postgresMajorVersion in render.yaml
+        env:
+          POSTGRES_PASSWORD: postgres # throwaway, lives only for this run
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "20" # NODE_VERSION in render.yaml
+          cache: npm
+
+      - name: Install (also generates the Prisma client)
+        run: npm ci
+
+      - name: Generate the reports file (git-ignored)
+        run: node apps/api/scripts/build-reports-handoff.cjs
+
+      - name: Generate the Next.js route types (git-ignored)
+        run: npx next typegen
+        working-directory: apps/dashboard
+
+      - name: Type check
+        run: npm run typecheck
+
+      # The checks below run even if an earlier one failed, so one run shows every problem.
+      - name: API tests
+        if: ${{ !cancelled() }}
+        run: npm test -w @dark-horse-safety/api
+
+      - name: Lint, no worse than the ceiling
+        if: ${{ !cancelled() }}
+        run: node scripts/lint-ceiling.cjs
+
+      - name: Migrations apply to an empty database
+        if: ${{ !cancelled() }}
+        run: npm run prisma:deploy -w @dark-horse-safety/api
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci
+          DIRECT_URL: postgresql://postgres:postgres@localhost:5432/ci
