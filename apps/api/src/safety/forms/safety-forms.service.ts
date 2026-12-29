@@ -8,6 +8,9 @@ import { Prisma, SafetyFormStatus, type SafetyForm } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { linkedWorkOrderPhotos } from '../../common/r2-media';
 import { yardDayRangeWhere, yardYmd } from '../../common/utils/yard-time.util';
+import { maskAnswer, maskFormAnswers } from '../../common/utils/mask-phones';
+import type { AuthUser } from '../../common/decorators/current-user.decorator';
+import { auditPhones } from '../../hr/payroll-review/cycle-checks';
 import { jsaDetail } from '../records/jsa-details';
 import {
   SafetyFormListQueryDto,
@@ -322,32 +325,15 @@ function appDetail(
   };
 }
 
-const PHONE =
-  /(?<!\d)(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}(?!\d)/g;
-/** Restricted: phone numbers in free text show their last 4 ("•••• 2512") unless an admin reveals them. */
-export function maskPhones(value: string) {
-  return value.replace(PHONE, (m) => `•••• ${m.replace(/\D/g, '').slice(-4)}`);
-}
-
 function masked(detail: SubmissionDetail): SubmissionDetail {
   return {
-    ...detail,
-    fields: detail.fields.map((f) =>
-      f.label === 'GPS' ? f : { ...f, value: maskPhones(f.value) },
-    ),
-    sections: detail.sections.map((s) => ({
-      ...s,
-      items: s.items.map((i) => ({
-        ...i,
-        title: maskPhones(i.title),
-        note: maskPhones(i.note),
-      })),
-    })),
+    ...maskFormAnswers(detail),
     tables: detail.tables.map((t) => ({
       ...t,
-      rows: t.rows.map((row) => row.map(maskPhones)),
+      rows: t.rows.map((row) =>
+        row.map((cell, i) => maskAnswer(t.columns[i], cell)),
+      ),
     })),
-    signoffs: detail.signoffs.map((p) => ({ ...p, meta: maskPhones(p.meta) })),
   };
 }
 
@@ -636,11 +622,11 @@ export class SafetyFormsService implements OnModuleInit {
     return detail;
   }
 
-  /** `reveal`: an admin asked to see the phone numbers on the form (else last 4 only). */
+  /** `revealTo`: the admin who asked to see the phone numbers on the form, logged (else last 4 only). */
   async preview(
     id: string,
     submissionId?: string,
-    reveal = false,
+    revealTo: AuthUser | null = null,
     canReveal = false,
   ) {
     const form = await this.findForm(id);
@@ -661,7 +647,14 @@ export class SafetyFormsService implements OnModuleInit {
 
     const values = (submission.values ?? {}) as Record<string, unknown>;
     const full = await this.submissionDetail(form, submission);
-    const detail = reveal ? full : masked(full);
+    const shown = masked(full);
+    const detail = revealTo ? full : shown;
+    if (revealTo && JSON.stringify(shown) !== JSON.stringify(full))
+      await auditPhones(
+        this.prisma,
+        revealTo,
+        `FORM ${submission.submissionNumber ?? submission.code}`,
+      );
     const photos =
       detail.mediaIds.size && submission.workOrderCode
         ? (await linkedWorkOrderPhotos(this.prisma, submission.workOrderCode))
@@ -712,7 +705,7 @@ export class SafetyFormsService implements OnModuleInit {
           photos,
           gps: detail.gps,
         },
-        masked: !reveal,
+        masked: !revealTo,
         canReveal,
         printTitle: `${form.title} · PRINT PREVIEW`,
         previewDate: formatPreviewDate(

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { ApiError } from "@dark-horse-safety/api-client";
 import {
   DashboardStatCell,
   DashboardStatGrid,
@@ -271,6 +272,7 @@ export function GpsFlagReviewPage() {
   const [rejectOpen, setRejectOpen] = React.useState(false);
   const [infoOpen, setInfoOpen] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
+  const [managerOnly, setManagerOnly] = React.useState(false);
   const { askConfirm, dialogs } = useCrmDialogs();
 
   useSetHeaderBreadcrumb("Employees & HR / GPS Flag Review");
@@ -280,10 +282,12 @@ export function GpsFlagReviewPage() {
   }, []);
 
   useSetHeaderActions(
-    <DashboardToolbarButton leftIcon={<RefreshIcon />} onClick={refresh}>
-      Refresh Flags
-    </DashboardToolbarButton>,
-    [refresh],
+    managerOnly ? null : (
+      <DashboardToolbarButton leftIcon={<RefreshIcon />} onClick={refresh}>
+        Refresh Flags
+      </DashboardToolbarButton>
+    ),
+    [refresh, managerOnly],
   );
 
   React.useEffect(() => {
@@ -299,7 +303,8 @@ export function GpsFlagReviewPage() {
           return res.data.flags[0]?.id ?? null;
         });
       } catch (err) {
-        toastApiError(err);
+        if (err instanceof ApiError && err.status === 403) setManagerOnly(true);
+        else toastApiError(err);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -357,6 +362,15 @@ export function GpsFlagReviewPage() {
       <PageLoader />
     );
   }
+
+  if (managerOnly)
+    return (
+      <div className="p-5">
+        <div className="rounded-lg border-[0.5px] border-divider bg-panel px-4 py-6 text-center">
+          <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">Only admins and supervisors can review GPS flags.</p>
+        </div>
+      </div>
+    );
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">

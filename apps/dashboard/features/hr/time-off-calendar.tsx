@@ -7,7 +7,7 @@ import { yardTodayYmd } from "@/lib/yard-time";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-function typeTone(type: string) {
+function typeTone(type = "") {
   const t = type.toUpperCase();
   if (t === "SICK") return "border-[#F59E0B]/60 bg-[#3F2E14] text-[#FBBF24]";
   if (t === "UNPAID") return "border-[#6B6B6B] bg-[#18181B] text-[#C4C4C4]";
@@ -49,6 +49,7 @@ export function TimeOffCalendarView({
   month,
   monthLabel,
   events,
+  showTypes,
   onEventClick,
   onPrev,
   onNext,
@@ -57,6 +58,8 @@ export function TimeOffCalendarView({
   month: number;
   monthLabel: string;
   events: HrTimeOffCalendarEvent[];
+  /** The colour key; the API sends the leave type to admins and supervisors only. */
+  showTypes: boolean;
   onEventClick?: (id: string) => void;
   onPrev: () => void;
   onNext: () => void;
@@ -95,7 +98,7 @@ export function TimeOffCalendarView({
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          {[
+          {showTypes && [
             ["PTO", "PTO"],
             ["SICK", "Sick"],
             ["UNPAID", "Unpaid"],
@@ -158,7 +161,7 @@ export function TimeOffCalendarView({
                           "block w-full truncate rounded border-[0.5px] px-1.5 py-0.5 text-left font-sans text-[12px] font-normal uppercase tracking-[-0.01em]",
                           typeTone(ev.type),
                         )}
-                        title={`${ev.employeeName} · ${ev.type}`}
+                        title={ev.type ? `${ev.employeeName} · ${ev.type}` : ev.employeeName}
                       >
                         {ev.employeeName}
                       </button>

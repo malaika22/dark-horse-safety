@@ -138,8 +138,13 @@ export type SseRow = { id: string; label: string; status: string; action: string
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const quoted = (f: SseForm) => (f.comments ? `“${f.comments}”` : null);
 
-/** The SSE programme screen from the client's rating forms. */
-export function sseProgrammeFromForms(forms: SseForm[], weekStart: string) {
+/** Ratings and comments about a person are for admins and supervisors only: the forms without them. */
+export const withoutRatings = (forms: SseForm[]) =>
+  forms.map((f): SseForm => ({ ...f, comments: '', sseRating: null, mentorRating: null }));
+
+/** The SSE programme screen from the client's rating forms; `manager` false leaves out ratings and comments. */
+export function sseProgrammeFromForms(allForms: SseForm[], weekStart: string, manager = true) {
+  const forms = manager ? allForms : withoutRatings(allForms);
   const mentorKeyOf = keyByShortName(forms, (f) => [f.mentor, f.mentorKey]);
   const sseKeyOf = keyByShortName(forms, (f) => [f.sse, f.sseKey]);
   const pairs = new Map<string, SseForm[]>();
@@ -200,7 +205,7 @@ export function sseProgrammeFromForms(forms: SseForm[], weekStart: string) {
         return {
           id: list[0].id,
           label: `${name} · ${plural(list.length, 'form')}`,
-          status: parts.join(' · ') || 'No overall rating (onboarding forms only)',
+          status: manager ? parts.join(' · ') || 'No overall rating (onboarding forms only)' : '',
           action: '',
           employeeId: list.find((f) => f.mentorEmployeeId)?.mentorEmployeeId ?? null,
         };

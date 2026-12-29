@@ -7,7 +7,8 @@ import {
   type SafetyDashboard,
   type ToolboxTalk,
 } from './safety-ops.data';
-import { permitDay, permitExpiresAt, permitWindow, yardStamp, type PermitRecord } from './permits.data';
+import { maskPhones } from '../../common/utils/mask-phones';
+import { maskPermit, permitDay, permitExpiresAt, permitWindow, yardStamp, type PermitRecord } from './permits.data';
 import type { IncidentRecord } from './safety-records.data';
 import { CLIENT_INCIDENT } from './safety-records.service';
 import { handoffPermits } from './handoff-safety.loader';
@@ -638,7 +639,8 @@ export class SafetyOpsService {
     if (query.reviewer) items = items.filter((row) => row.reviewer === query.reviewer);
     if (q) {
       items = items.filter((row) =>
-        text([row.id, row.wo, row.customer, row.submittedBy, row.technician, row.location, row.reviewer, row.job, row.type].join(' ')).includes(q),
+        // Masked phone numbers aren't searched either, or a search would reveal them.
+        text([row.id, row.wo, row.customer, ...[row.submittedBy, row.technician, row.location, row.reviewer, row.job].map(maskPhones), row.type].join(' ')).includes(q),
       );
     }
     // A real field per sort (the yard day for "date"), then the id so equal rows keep one order.
@@ -655,7 +657,7 @@ export class SafetyOpsService {
     const total = items.length;
     const pageSize = Math.min(100, Math.max(1, Number(query.pageSize) || 25));
     const page = Math.max(1, Number(query.page) || 1);
-    const rows = items.slice((page - 1) * pageSize, page * pageSize).map((row) => ({ ...row, ...timing(row) }));
+    const rows = items.slice((page - 1) * pageSize, page * pageSize).map((row) => ({ ...maskPermit(row), ...timing(row) }));
     const count = (test: (row: PermitRecord) => boolean) => permits.filter(test).length;
     const summary = {
       pending: count(pending),
@@ -698,7 +700,7 @@ export class SafetyOpsService {
       queueIndex: index >= 0 ? index + 1 : 0,
       queueTotal: queue.length,
       nextId: next?.id ?? null,
-      nextTechnician: next?.technician ?? null,
+      nextTechnician: next ? maskPhones(next.technician) : null,
       readOnly,
       canReview: !readOnly && PERMIT_PENDING.includes(row.status),
       canExtend: !readOnly && row.type === 'PTW' && ['APPROVED', 'EXTEND'].includes(row.status),

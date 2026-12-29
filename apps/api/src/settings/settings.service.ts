@@ -1,6 +1,9 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { type AuthUser } from '../common/decorators/current-user.decorator';
+import { isAdmin } from '../auth/guards/admin.guard';
+import { maskAnswer } from '../common/utils/mask-phones';
+import { auditPhones } from '../hr/payroll-review/cycle-checks';
 import { actorLabel } from '../safety/records/safety-input';
 import { PrismaService } from '../prisma/prisma.service';
 import { ACCESS_ROLE_DEFS } from './access.defaults';
@@ -16,7 +19,7 @@ import {
   SAMPLE_ARCHIVED_CANVASES,
   STALE_NETSUITE_SUMMARY,
 } from './forms.defaults';
-import { type FormDocument, documentFromSubmission, emptyFormDocument, scalarFields } from './form-documents.data';
+import { type FormDocument, type FormField, documentFromSubmission, emptyFormDocument, scalarFields } from './form-documents.data';
 import { handoffFilingByNumber, handoffFilingsFor, handoffTemplateCounts, recentHandoffFilings } from './form-handoff.filings';
 import { FORM_TEMPLATE_PROFILES, TEMPLATE_PERMISSIONS, formTemplateById, ruleMatchesTemplate } from './form-templates.data';
 import {
@@ -1498,7 +1501,23 @@ export class SettingsService implements OnModuleInit {
   }
 
   /** A filed submission by its form number (or mobile id). Never a sample: unknown numbers get an empty "not on file" page. */
-  async formDocument(id: string) {
+  // Phone numbers in the form's answers show their last 4; `reveal` shows them to admins only, and logs it.
+  async formDocument(id: string, user: AuthUser, reveal = false) {
+    const admin = await isAdmin(this.prisma, user.id);
+    let hasPhones = false;
+    const answers = (source: unknown) => {
+      const full = scalarFields(source);
+      const masked = full.map((f) => ({ ...f, value: maskAnswer(f.label, f.value) }));
+      if (masked.every((f, i) => f.value === full[i].value)) return full;
+      hasPhones = true;
+      return reveal && admin ? full : masked;
+    };
+    const { data } = await this.filedDocument(id, answers);
+    if (hasPhones && reveal && admin) await auditPhones(this.prisma, user, `FORM ${data.id.toUpperCase()}`);
+    return { data: { ...data, canReveal: hasPhones && admin } };
+  }
+
+  private async filedDocument(id: string, answers: (source: unknown) => FormField[]) {
     await this.ensure();
     const submission = await this.prisma.formSubmission.findFirst({
       where: { formNumber: { equals: id, mode: 'insensitive' } },
@@ -1510,8 +1529,8 @@ export class SettingsService implements OnModuleInit {
     });
     if (mobile) {
       const extra = [
-        ...scalarFields(mobile.meta),
-        ...scalarFields(mobile.values),
+        ...answers(mobile.meta),
+        ...answers(mobile.values),
         ...(mobile.workOrderCode ? [{ label: 'WORK ORDER', value: mobile.workOrderCode }] : []),
         ...(mobile.locationLabel ? [{ label: 'LOCATION', value: mobile.locationLabel }] : []),
       ];
@@ -1546,7 +1565,7 @@ export class SettingsService implements OnModuleInit {
           [
             ...(filing.workOrder !== '—' ? [{ label: 'WORK ORDER', value: filing.workOrder }] : []),
             { label: 'SOURCE', value: filing.source },
-            ...scalarFields(payload),
+            ...answers(payload),
           ],
         ), filing.workOrder, formType),
       };

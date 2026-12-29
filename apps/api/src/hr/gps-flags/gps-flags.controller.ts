@@ -7,7 +7,8 @@ import { GpsFlagsService } from './gps-flags.service';
 
 @ApiTags('hr-gps-flags')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+// The whole page is the review of where people clocked in: admins and supervisors only, as Time Entries is.
+@UseGuards(JwtAuthGuard, ManagerGuard)
 @Controller('hr/gps-flags')
 export class GpsFlagsController {
   constructor(private readonly service: GpsFlagsService) {}
@@ -25,7 +26,6 @@ export class GpsFlagsController {
   }
 
   @Post(':id/decision')
-  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Accept, reject, or request more info' })
   decide(@Param('id') id: string, @Body() dto: GpsFlagDecisionDto) {
     return this.service.decide(id, dto);

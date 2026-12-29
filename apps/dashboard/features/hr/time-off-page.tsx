@@ -194,7 +194,7 @@ function statusVariant(status: string) {
 export function TimeOffPage() {
   const router = useRouter();
   const { user } = useSession();
-  // The API refuses approve/deny to other roles; don't offer it either.
+  // The API refuses approve/deny to other roles and leaves out the leave type and reason; don't offer them either.
   const canDecide = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const urlReady = useUrlReady();
   const [loading, setLoading] = React.useState(true);
@@ -330,15 +330,15 @@ export function TimeOffPage() {
           </span>
         ),
       },
-      {
+      ...(canDecide ? [{
         id: "type",
         header: "Type",
-        cell: (row) => (
+        cell: (row: HrTimeOffRequest) => (
           <span className="font-sans text-[12px] uppercase text-[#71717B]">
             {row.type}
           </span>
         ),
-      },
+      }] : []),
       {
         id: "from",
         header: "From",
@@ -364,15 +364,15 @@ export function TimeOffPage() {
           </div>
         ),
       },
-      {
+      ...(canDecide ? [{
         id: "balance",
         header: "Balance After",
-        cell: (row) => (
+        cell: (row: HrTimeOffRequest) => (
           <span className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
             {row.balanceAfter != null ? Number(row.balanceAfter).toFixed(1) : "—"}
           </span>
         ),
-      },
+      }] : []),
       {
         id: "coverage",
         header: "Coverage",
@@ -410,7 +410,7 @@ export function TimeOffPage() {
         ),
       },
     ],
-    [],
+    [canDecide],
   );
 
   const sortLabel =
@@ -526,7 +526,7 @@ export function TimeOffPage() {
                     setSearch(e.target.value);
                     setPage(1);
                   }}
-                  placeholder="Search name, code, date, reason"
+                  placeholder={canDecide ? "Search name, code, date, reason" : "Search name, code, date"}
                   aria-label="Search time off"
                   className="h-8 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] pr-3 pl-9 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]"
                 />
@@ -636,6 +636,7 @@ export function TimeOffPage() {
               month={calendar?.month ?? calMonth}
               monthLabel={calendar?.monthLabel ?? "—"}
               events={calendar?.events ?? []}
+              showTypes={canDecide}
               onPrev={() => (calMonth === 1 ? setCalMonth(calYear - 1, 12) : setCalMonth(calYear, calMonth - 1))}
               onNext={() => (calMonth === 12 ? setCalMonth(calYear + 1, 1) : setCalMonth(calYear, calMonth + 1))}
               onEventClick={(id) => openRequest(id, calendar?.events.find((e) => e.id === id)?.status)}
@@ -698,7 +699,7 @@ export function TimeOffPage() {
               ],
               ["coverage", "Coverage", ["ANY", "COVERED", "NEEDED"]],
             ] as const
-          ).map(([key, label, options]) => (
+          ).filter(([key]) => canDecide || key !== "type").map(([key, label, options]) => (
             <label key={key} className="block">
               <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
                 {label}

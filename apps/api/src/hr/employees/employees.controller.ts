@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
-import { AdminGuard, ManagerGuard } from '../../auth/guards/admin.guard';
+import { AdminGuard, ManagerGuard, isManager } from '../../auth/guards/admin.guard';
 import { HidePayInterceptor } from './hide-pay.interceptor';
 import {
   AddNoteDto,
@@ -23,6 +23,7 @@ import {
   UpdateEmployeeDto,
   UpdateOffboardingDto,
 } from './dto/employee.dto';
+import { PrismaService } from '../../prisma/prisma.service';
 import { EmployeesService } from './employees.service';
 import { RestrictedService } from './restricted.service';
 import {
@@ -40,6 +41,7 @@ export class EmployeesController {
   constructor(
     private readonly service: EmployeesService,
     private readonly restricted: RestrictedService,
+    private readonly prisma: PrismaService,
   ) {}
 
   @Get('kpi')
@@ -67,9 +69,9 @@ export class EmployeesController {
   }
 
   @Get(':id')
-  @ApiOperation({ summary: 'Employee detail' })
-  getOne(@Param('id') id: string) {
-    return this.service.getOne(id);
+  @ApiOperation({ summary: 'Employee detail; leave types for admins and supervisors only' })
+  async getOne(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.service.getOne(id, await isManager(this.prisma, user.id));
   }
 
   @Post()
@@ -184,8 +186,8 @@ export class EmployeesController {
 
   @Get(':id/sse')
   @ApiOperation({ summary: 'SSE / mentor rating forms this person is the SSE or the mentor on' })
-  sse(@Param('id') id: string) {
-    return this.service.sseForms(id);
+  async sse(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.service.sseForms(id, await isManager(this.prisma, user.id));
   }
 
   @Get(':id/expenses')

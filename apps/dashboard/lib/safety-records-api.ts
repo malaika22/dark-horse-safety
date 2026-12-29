@@ -469,8 +469,9 @@ export const safetyRecordsApi = {
   permits(params?: Record<string, string | undefined>) {
     return api.get<ApiData<{ summary: PermitSummary; items: PermitRecord[]; total: number; page: number; pageSize: number; customers: string[]; reviewers: string[]; statuses: string[] }>>(`/safety/permits${q(params)}`);
   },
-  permit(id: string) {
-    return api.get<ApiData<PermitDetail>>(`/safety/permits/${id}`);
+  /** `reveal` (admins only, logged): the full phone numbers instead of the last 4. */
+  permit(id: string, reveal = false) {
+    return api.get<ApiData<PermitDetail>>(`/safety/permits/${id}${reveal ? "?reveal=1" : ""}`);
   },
   createPermit(type: "JSA" | "PTW") {
     return api.post<ApiData<PermitDetail>>("/safety/permits", { type });
@@ -552,6 +553,9 @@ export type PermitDetail = PermitRecord & {
   canExtend: boolean;
   canOverride: boolean;
   denied?: boolean;
+  /** Phone numbers on the form show their last 4 (admins can reveal them). */
+  phonesMasked?: boolean;
+  canReveal?: boolean;
 };
 
 export type PolicySummary = {

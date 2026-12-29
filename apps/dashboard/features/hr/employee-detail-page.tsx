@@ -693,8 +693,8 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
               </div>
             </div>
 
-            {/* Leave KPIs */}
-            <DashboardStatGrid>
+            {/* Leave KPIs: the API sends them to admins and supervisors only */}
+            {d.leave ? <DashboardStatGrid>
               <DashboardStatRow>
                 <DashboardStatCell
                   title="PTO Balance"
@@ -715,7 +715,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                   icon="lightning"
                 />
               </DashboardStatRow>
-            </DashboardStatGrid>
+            </DashboardStatGrid> : null}
 
             <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
               {/* Left column */}
@@ -899,7 +899,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                       {d.timeOff.map((t) => (
                         <li key={t.id} className="flex items-center gap-3 py-3 first:pt-1 last:pb-1">
                           <span className="min-w-0 flex-1 truncate font-sans text-[13px] uppercase text-[#C8C8C8]">
-                            {t.type.replaceAll("_", " ")} · {dayLabel(t.startLabel)}{t.endLabel && t.endLabel !== t.startLabel ? ` – ${dayLabel(t.endLabel)}` : ""} · {t.dayCount} {t.dayCount === 1 ? "day" : "days"}
+                            {t.type ? `${t.type.replaceAll("_", " ")} · ` : ""}{dayLabel(t.startLabel)}{t.endLabel && t.endLabel !== t.startLabel ? ` – ${dayLabel(t.endLabel)}` : ""} · {t.dayCount} {t.dayCount === 1 ? "day" : "days"}
                           </span>
                           <StatusPill status={t.status} />
                         </li>

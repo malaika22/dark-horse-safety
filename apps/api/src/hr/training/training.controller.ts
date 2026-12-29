@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
-import { ManagerGuard } from '../../auth/guards/admin.guard';
+import { ManagerGuard, isManager } from '../../auth/guards/admin.guard';
 import {
   AssignTrainingDto,
   CreateCertificateDto,
@@ -9,6 +9,8 @@ import {
   CreateTrainingRecordDto,
   TrainingQueryDto,
 } from './dto/training.dto';
+import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
+import { PrismaService } from '../../prisma/prisma.service';
 import { TrainingService } from './training.service';
 
 @ApiTags('hr-training')
@@ -17,7 +19,10 @@ import { TrainingService } from './training.service';
 // Writes: admins and supervisors (who else may add training data is a client question); reads stay open.
 @Controller('hr/training')
 export class TrainingController {
-  constructor(private readonly service: TrainingService) {}
+  constructor(
+    private readonly service: TrainingService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   @Get('dashboard')
   @ApiOperation({ summary: 'Training dashboard KPIs, records, widgets' })
@@ -27,14 +32,14 @@ export class TrainingController {
 
   @Get('records')
   @ApiOperation({ summary: 'List training records' })
-  listRecords(@Query() query: TrainingQueryDto) {
-    return this.service.listRecords(query);
+  async listRecords(@Query() query: TrainingQueryDto, @CurrentUser() user: AuthUser) {
+    return this.service.listRecords(query, await isManager(this.prisma, user.id));
   }
 
   @Get('records/export')
   @ApiOperation({ summary: 'Every training record matching the list filters, as CSV' })
-  exportRecords(@Query() query: TrainingQueryDto) {
-    return this.service.exportRecords(query);
+  async exportRecords(@Query() query: TrainingQueryDto, @CurrentUser() user: AuthUser) {
+    return this.service.exportRecords(query, await isManager(this.prisma, user.id));
   }
 
   @Get('courses')
@@ -65,9 +70,9 @@ export class TrainingController {
   }
 
   @Get('sse')
-  @ApiOperation({ summary: 'SSE programme dashboard' })
-  sseDashboard() {
-    return this.service.getSseDashboard();
+  @ApiOperation({ summary: 'SSE programme dashboard; ratings and comments for admins and supervisors only' })
+  async sseDashboard(@CurrentUser() user: AuthUser) {
+    return this.service.getSseDashboard(await isManager(this.prisma, user.id));
   }
 
   @Post('sse')

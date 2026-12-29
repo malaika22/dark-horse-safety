@@ -215,7 +215,8 @@ export const settingsApi = {
   formLibrary: (category?: string) => api.get<{ data: FormLibraryPage }>(`/settings/forms/library${query({ category })}`),
   formTemplate: (id: string) => api.get<{ data: FormTemplateDetail }>(`/settings/forms/templates/${encodeURIComponent(id)}`),
   formSubmissions: (params: { q?: string; review?: string }) => api.get<{ data: FormSubmissionsPage }>(`/settings/forms/submissions${query(params)}`),
-  formDocument: (id: string) => api.get<{ data: FormDocument }>(`/settings/forms/documents/${encodeURIComponent(id)}`),
+  /** `reveal` (admins only, logged): the full phone numbers instead of the last 4. */
+  formDocument: (id: string, reveal = false) => api.get<{ data: FormDocument }>(`/settings/forms/documents/${encodeURIComponent(id)}${reveal ? "?reveal=1" : ""}`),
   markSubmissionsReviewed: () => api.post<{ data: FormSubmissionsPage }>("/settings/forms/submissions/mark-reviewed", {}),
   formRules: (params: { q?: string; windows?: string }) => api.get<{ data: { items: FormRule[] } }>(`/settings/forms/rules${query(params)}`),
   archivedForms: (params: { q?: string; windows?: string }) => api.get<{ data: { items: ArchivedForm[] } }>(`/settings/forms/archived${query(params)}`),
@@ -549,7 +550,7 @@ export type FormDocumentSection =
   | { kind: "signature"; name: string; role: string; extra?: FormDocumentField[] }
   | { kind: "checks"; title: string; columns: Array<{ title: string; status?: string; items: string[] }> }
   | { kind: "note"; label: string; value: string };
-export type FormDocument = { id: string; title: string; kicker: string; sections: FormDocumentSection[] };
+export type FormDocument = { id: string; title: string; kicker: string; sections: FormDocumentSection[]; canReveal?: boolean };
 
 const FORM_PRINTS: Record<string, string> = {
   "JOB SAFETY ANALYSIS": "job-safety-analysis",

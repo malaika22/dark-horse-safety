@@ -54,7 +54,7 @@ export class SafetyFormsController {
   @Get(':id/preview')
   @ApiOperation({
     summary:
-      'Print preview of one submission with its own answers; phones masked, ?reveal=1 shows them to admins only',
+      'Print preview of one submission with its own answers; phones masked, ?reveal=1 shows them to admins only (logged)',
   })
   async preview(
     @Param('id') id: string,
@@ -66,7 +66,7 @@ export class SafetyFormsController {
     return this.service.preview(
       id,
       submissionId,
-      admin && (reveal === '1' || reveal === 'true'),
+      admin && (reveal === '1' || reveal === 'true') ? user : null,
       admin,
     );
   }

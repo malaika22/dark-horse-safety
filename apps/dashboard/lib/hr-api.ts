@@ -67,7 +67,7 @@ export type HrPayCheck = {
 };
 
 /** An SSE / mentor rating form the employee is on. */
-export type HrEmployeeSseForm = { id: string; date: string; role: "SSE" | "MENTOR"; with: string; submitter: string; rating: number | null };
+export type HrEmployeeSseForm = { id: string; date: string; role: "SSE" | "MENTOR"; with: string; submitter: string; /** Admins and supervisors only. */ rating?: number | null };
 
 export type HrEmployeeExpense = { id: string; code: string; expenseDate: string; merchant: string; category: string; amount: number; status: string };
 
@@ -124,7 +124,8 @@ export type HrEmployeeDetail = HrEmployee & {
     by?: string;
     label: string;
   }>;
-  leave: {
+  /** Admins and supervisors only. */
+  leave?: {
     pto: { balance: number; annual: number; used: number; scheduled: number };
     sick: { balance: number; annual: number; used: number };
     holiday: { balance: number; observed: number; taken: number };
@@ -168,7 +169,7 @@ export type HrEmployeeDetail = HrEmployee & {
   }>;
   notes: Array<{ id: string; text: string; createdAt: string }>;
   /** Latest time off requests (detail only). */
-  timeOff?: Array<{ id: string; type: string; status: string; startLabel: string; endLabel: string; dayCount: number }>;
+  timeOff?: Array<{ id: string; /** Admins and supervisors only. */ type?: string; status: string; startLabel: string; endLabel: string; dayCount: number }>;
 };
 
 export type HrOffboardingTask = {
@@ -398,7 +399,8 @@ export type HrTimeOffRequest = {
   id: string;
   employeeId: string;
   employee: { id: string; code: string; name: string; crew?: string | null };
-  type: string;
+  /** Leave type, reason, notes, files and balance: absent for anyone but admins and supervisors. */
+  type?: string;
   status: string;
   startDate: string;
   endDate: string;
@@ -425,11 +427,11 @@ export type HrTimeOffRequest = {
   imported: boolean;
   submissionNumber: string | null;
   returnDate: string | null;
-  partDayDetail: string | null;
-  formType: string | null;
+  partDayDetail?: string | null;
+  formType?: string | null;
   formStatus: string | null;
   formFlags: string[];
-  decisionNote: string | null;
+  decisionNote?: string | null;
   decidedAt: string | null;
   onCallDates?: string[];
   assignedJobs?: Array<{ code: string; date: string; label?: string }>;
@@ -483,7 +485,8 @@ export type HrTimeOffReview = {
 export type HrTimeOffCalendarEvent = {
   id: string;
   employeeName: string;
-  type: string;
+  /** Admins and supervisors only. */
+  type?: string;
   status: string;
   startDate: string;
   endDate: string;
