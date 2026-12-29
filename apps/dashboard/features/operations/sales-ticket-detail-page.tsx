@@ -364,7 +364,7 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
         >
           Invoice Preview
         </DashboardToolbarButton>
-        {canManage ? (
+        {canManage && !locked ? (
           <>
             <DashboardToolbarButton
               disabled={busy || locked}
@@ -489,9 +489,6 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
     >
       {detail && d ? (
         <div data-readable className="space-y-4 overflow-x-hidden bg-shell p-3 sm:p-5">
-          <Link href={listBackHref("/operations/sales-tickets")} className="inline-block font-sans text-[13px] text-[#A1A1AA] hover:text-[#E4E4E7]">
-            ← Sales tickets
-          </Link>
           <RecordHeader
             title={`Sales ticket ${detail.code.replace(/^ST-/, "")}`}
             status={{ label: words(detail.approvalLabel ?? detail.status), variant: detail.status === "APPROVED" ? "success" : "warning" }}
