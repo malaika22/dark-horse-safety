@@ -1,5 +1,5 @@
 import { Injectable, BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
-import { CrmRecordStatus, Prisma, QuoteApprovalStatus } from '@prisma/client';
+import { CrmRecordStatus, Prisma } from '@prisma/client';
 import { refuseUnlessManager } from '../../auth/guards/admin.guard';
 import { MailService } from '../../auth/mail.service';
 import { CodeGeneratorService } from '../../common/services/code-generator.service';
@@ -16,12 +16,14 @@ import {
   parsePage,
 } from '../../common/utils/pagination.util';
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
+import { periodCalendar, periodInfo, resolvePeriod } from '../../common/utils/period.util';
 import { yardDayRangeWhere, yardYmd } from '../../common/utils/yard-time.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { REAL_WORK_ORDER } from '../common/open-jobs.util';
 import { quoteOwnerWhere } from '../common/rep.util';
-import { loadBook } from '../common/customer-book';
+import { loadBook, type Book } from '../common/customer-book';
 import { quotesToFollowUp } from './quote-follow-up';
+import { countQuotes, quoteFacts } from './quote-list';
 import { billedByJob } from '../common/job-billing';
 import { jobCharges, lineUnit, type ClientBilling } from '../work-orders/work-order-detail';
 import { draftNotes, formLineDetails, notesBeyondForm, readQuoteForm, type QuoteForm, type QuoteFormRow } from './quote-form.util';
@@ -158,7 +160,10 @@ export class QuotesService {
       });
     }
     // Yard (Texas) days; valid-until is date-only and keeps its UTC day.
-    if (query.createdMin || query.createdMax) {
+    if (query.period) {
+      const { from, to } = resolvePeriod({ period: query.period }, await this.calendar(await loadBook(this.prisma)));
+      and.push(yardDayRangeWhere('createdAt', from, to));
+    } else if (query.createdMin || query.createdMax) {
       and.push(yardDayRangeWhere('createdAt', query.createdMin?.slice(0, 10) || '1900-01-01', query.createdMax?.slice(0, 10) || '2999-12-31'));
     }
     if (query.expiresMin || query.expiresMax) {
@@ -172,10 +177,28 @@ export class QuotesService {
           { notes: containsCi(q) },
           { terms: containsCi(q) },
           { customer: { name: containsCi(q) } },
+          { ownerName: containsCi(q) },
+          { owner: { OR: [{ firstName: containsCi(q) }, { lastName: containsCi(q) }] } },
         ],
       });
     }
+    if (query.after) {
+      const quotes = await this.facts({ AND: [...and] });
+      and.push({ id: { in: quotes.filter((quote) => quote.after === query.after).map((quote) => quote.id) } });
+    }
     return { AND: and };
+  }
+
+  private facts(where: Prisma.QuoteWhereInput) {
+    return quoteFacts(this.prisma, where, (jobIds) => this.chargedOn(jobIds));
+  }
+
+  /** The list's period choices: they count back from the last day with regular jobs, as on the CRM dashboard; the months are those with quotes. */
+  private async calendar(book: Pick<Book, 'calendar'>) {
+    const quotes = await this.prisma.quote.findMany({ where: { archivedAt: null }, select: { createdAt: true } });
+    const days = quotes.map(({ createdAt }) => ({ day: yardYmd(createdAt), n: 1 }));
+    const { firstDay, months } = periodCalendar(days, book.calendar.today);
+    return { ...book.calendar, firstDay, months };
   }
 
   private buildSnapshot(quote: {
@@ -307,13 +330,18 @@ export class QuotesService {
         },
       }),
     ]);
-    const forms = await this.forms(items.map((q) => q.quoteNumber));
+    const [forms, facts] = await Promise.all([
+      this.forms(items.map((q) => q.quoteNumber)),
+      this.facts({ id: { in: items.map((q) => q.id) } }),
+    ]);
+    const after = new Map(facts.map(({ id, after, possibleJobs, nextJobDay }) => [id, { after, possibleJobs, nextJobDay }]));
     return {
       data: paginate(
         items.map(({ lineItems, ...q }) => {
           const form = forms.get(q.quoteNumber);
           return {
             ...q,
+            ...after.get(q.id),
             sourceContact: q.contact ? null : typedContact(form),
             subject: quoteSubject(form?.jobInformation, lineItems.map((l) => l.item)),
           };
@@ -325,52 +353,21 @@ export class QuotesService {
     };
   }
 
-  /** KPI strip for the list's current search and filters. */
-  async kpi(query: QuoteListQueryDto = {} as QuoteListQueryDto) {
-    const base = await this.where(query);
-    const w = (extra: Prisma.QuoteWhereInput): Prisma.QuoteWhereInput => ({ AND: [base, extra] });
-    const openStatuses = [
-      CrmRecordStatus.DRAFT,
-      CrmRecordStatus.SENT,
-      CrmRecordStatus.OPEN,
-    ];
-    const [draft, sent, approved, expired, converted, openAgg] =
-      await Promise.all([
-        this.prisma.quote.count({
-          where: w({ status: CrmRecordStatus.DRAFT }),
-        }),
-        this.prisma.quote.count({
-          where: w({ status: CrmRecordStatus.SENT }),
-        }),
-        this.prisma.quote.count({
-          where: w({
-            OR: [
-              { status: CrmRecordStatus.OPEN },
-              { approvalStatus: QuoteApprovalStatus.APPROVED },
-            ],
-          }),
-        }),
-        this.prisma.quote.count({
-          where: w({ status: CrmRecordStatus.EXPIRED }),
-        }),
-        this.prisma.quote.count({
-          where: w({ status: CrmRecordStatus.WON }),
-        }),
-        this.prisma.quote.aggregate({
-          where: w({ status: { in: openStatuses } }),
-          _sum: { amount: true },
-          _count: true,
-        }),
-      ]);
+  /** The figures and the filter choices of the list. Every number is the number of quotes that choice gives. */
+  async filters(query: QuoteListQueryDto) {
+    const { status, after, followUp, customerId, ownerId, ...rest } = query;
+    const [quotes, { calendar, followUps }] = await Promise.all([
+      this.where(rest).then((where) => this.facts(where)),
+      loadBook(this.prisma).then(async (book) => ({ calendar: await this.calendar(book), followUps: await quotesToFollowUp(this.prisma, book) })),
+    ]);
+    const picked = Boolean(query.period || query.createdMin || query.createdMax);
+    const period = picked
+      ? resolvePeriod({ period: query.period, from: query.createdMin?.slice(0, 10), to: query.createdMax?.slice(0, 10) }, calendar)
+      : { id: 'all', label: 'All dates', from: calendar.firstDay ?? calendar.today, to: calendar.months.length ? calendar.anchor : calendar.today };
     return {
       data: {
-        draft,
-        sent,
-        approved,
-        expired,
-        converted,
-        openCount: openAgg._count,
-        openAmount: Number(openAgg._sum.amount ?? 0),
+        ...countQuotes(quotes, { status, after, followUp, customerId, ownerId }, new Set(followUps.map((quote) => quote.id))),
+        period: periodInfo(period, calendar),
       },
     };
   }

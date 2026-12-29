@@ -9,9 +9,11 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  MaxLength,
   ValidateNested,
 } from 'class-validator';
 import { ListQueryDto } from '../../../common/dto/list-query.dto';
+import { AFTER_QUOTE, type AfterQuote } from '../quote-list';
 
 export class QuoteListQueryDto extends ListQueryDto {
   @ApiPropertyOptional()
@@ -68,6 +70,17 @@ export class QuoteListQueryDto extends ListQueryDto {
   @IsOptional()
   @IsIn(['yes'])
   followUp?: string;
+
+  @ApiPropertyOptional({ enum: AFTER_QUOTE, description: "What the customer's jobs say after the quote" })
+  @IsOptional()
+  @IsIn(AFTER_QUOTE)
+  after?: AfterQuote;
+
+  @ApiPropertyOptional({ description: 'Quote dates by name: 30d, 12m, 2026, 2026-Q3, 2026-07 (instead of createdMin / createdMax)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  period?: string;
 }
 
 export class QuoteLineItemInputDto {

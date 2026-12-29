@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import {
   DashboardSelect,
   DashboardBadge,
-  DashboardTableTruncatedText,
   DashboardBulkSelectBar,
   DashboardDataTable,
   DashboardExportMenu,
@@ -20,7 +19,6 @@ import {
   DashboardStatCell,
   DashboardStatGrid,
   DashboardStatRow,
-  DashboardTablePrimaryCell,
   DashboardToolbarButton,
   DashboardToolbarIcons,
   type DashboardDataTableColumn,
@@ -28,6 +26,9 @@ import {
   Dialog,
   DialogTitle,
   SheetContent,
+  nameCase,
+  personCase,
+  sentenceCase,
 } from "@dark-horse-safety/ui";
 import {
   crmApi,
@@ -37,7 +38,8 @@ import {
   type CrmSalesActivitySummary,
   type CrmTask,
 } from "@/lib/crm-api";
-import { activityOutcomeLabel, mapSalesActivityRow } from "@/lib/crm-mappers";
+import { mapSalesActivityRow } from "@/lib/crm-mappers";
+import { activityResult } from "@/lib/sales-activity-words";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { kpiCellsFromApi } from "@/lib/crm-ui";
 import { useCrmList } from "@/lib/use-crm-list";
@@ -138,7 +140,7 @@ function FilterSelectRow({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-3">
-        <p className="min-w-0 shrink truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
+        <p className="min-w-0 shrink truncate font-sans text-[12px] text-[#E4E4E7]">
           {label}
         </p>
         <div className="relative min-w-0 max-w-[200px] flex-1">
@@ -146,7 +148,7 @@ function FilterSelectRow({
             aria-label={label}
             value={value}
             onChange={(e) => onChange(e.target.value)}
-            className="h-8 w-full rounded-md border-0 bg-[#18181B] px-2.5 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
+            className="h-8 w-full rounded-md border-0 bg-[#18181B] px-2.5 font-sans text-[12px] text-[#E4E4E7] outline-none"
           >
             <option value="">{placeholder || "Any"}</option>
             {options.map((o) => (
@@ -158,7 +160,7 @@ function FilterSelectRow({
         </div>
       </div>
       {hint ? (
-        <p className="font-sans text-[12px] uppercase text-[#71717B]">
+        <p className="font-sans text-[12px] text-[#A1A1AA]">
           {hint}
         </p>
       ) : null}
@@ -177,7 +179,7 @@ function FilterToggleRow({
 }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <p className="min-w-0 shrink truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
+      <p className="min-w-0 shrink truncate font-sans text-[12px] text-[#E4E4E7]">
         {label}
       </p>
       <button
@@ -212,10 +214,10 @@ function FilterDateRangeRow({
   onToChange: (v: string) => void;
 }) {
   const inputClass =
-    "h-8 w-full rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none";
+    "h-8 w-full rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] text-[#E4E4E7] outline-none";
   return (
     <div className="space-y-1.5">
-      <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
+      <p className="font-sans text-[12px] text-[#E4E4E7]">
         Date
       </p>
       <div className="flex items-center gap-2">
@@ -239,7 +241,7 @@ function FilterDateRangeRow({
         />
       </div>
       {from && to && from > to ? (
-        <p role="alert" className="font-sans text-[12px] uppercase text-[#F97066]">
+        <p role="alert" className="font-sans text-[12px] text-[#F97066]">
           Start date is after the end date: no activity can match.
         </p>
       ) : null}
@@ -329,7 +331,7 @@ function SalesFiltersDrawer({
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <SheetContent className="max-w-[360px]">
         <div className="flex shrink-0 items-center justify-between gap-3 border-b-[0.5px] border-[#27272A] px-5 py-4">
-          <DialogTitle className="font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] md:text-[13px]">
+          <DialogTitle className="font-sans text-[13px] font-normal leading-none text-[#E4E4E7] md:text-[13px]">
             Filters
           </DialogTitle>
           <button
@@ -431,6 +433,8 @@ function SalesFiltersDrawer({
     </Dialog>
   );
 }
+
+const QUIET = "text-[#A1A1AA]";
 
 function combineDueAt(date: string, time: string) {
   return yardDateTimeToIso(`${date}T${time || "10:00"}`);
@@ -611,7 +615,8 @@ export function SalesActivityPage() {
   });
 
   const kpiCells = React.useMemo(
-    () => kpiCellsFromApi(SALES_KPI_SHELL, kpiData),
+    // A week without activity (all of the client's history) leaves nothing to count.
+    () => kpiCellsFromApi(SALES_KPI_SHELL, kpiData).filter((cell) => Number(cell.value) > 0),
     [kpiData],
   );
 
@@ -864,7 +869,7 @@ export function SalesActivityPage() {
         attachmentFileName = uploaded.data.fileName;
       }
       const relatedParts = [
-        createTaskFor.customer !== "—" ? createTaskFor.customer : null,
+        createTaskFor.customer,
         createTaskFor.activityId,
         createTaskFor.linkedQuoteNumber,
       ].filter(Boolean);
@@ -896,7 +901,7 @@ export function SalesActivityPage() {
 
   function formatTaskListDue(iso?: string | null) {
     if (!iso) return "";
-    const date = formatYardDate(iso, { month: "short", day: "numeric" }).toUpperCase();
+    const date = formatYardDate(iso, { month: "short", day: "numeric" });
     const time = formatYardTime(iso);
     return time ? `Due ${date} ${time}` : `Due ${date}`;
   }
@@ -919,15 +924,15 @@ export function SalesActivityPage() {
     return (
       <div className="space-y-3">
         <div className="rounded-lg border-[0.5px] border-divider bg-panel px-4 py-4 sm:px-5 sm:py-5">
-          <p className="mb-4 font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
+          <p className="mb-4 font-sans text-[13px] font-normal text-[#E4E4E7]">
             Tasks List · {taskTotal}
           </p>
           {tasksLoading && openTasks.length === 0 ? (
-            <p className="font-sans text-[13px] uppercase text-[#71717B]">
+            <p className="font-sans text-[13px] text-[#A1A1AA]">
               Loading tasks…
             </p>
           ) : openTasks.length === 0 ? (
-            <p className="font-sans text-[13px] uppercase text-[#71717B]">
+            <p className="font-sans text-[13px] text-[#A1A1AA]">
               No open tasks
             </p>
           ) : (
@@ -941,7 +946,7 @@ export function SalesActivityPage() {
                       onClick={() => setTaskDrawerId(t.id)}
                       className="flex w-full items-center justify-between gap-4 py-3 text-left transition-opacity first:pt-0 last:pb-0 hover:opacity-80"
                     >
-                      <span className="min-w-0 truncate font-sans text-[13px] uppercase text-[#E4E4E7] underline underline-offset-2 md:text-[13px]">
+                      <span className="min-w-0 truncate font-sans text-[13px] text-[#E4E4E7] underline underline-offset-2 md:text-[13px]">
                         {taskListLabel(t)}
                       </span>
                       <DashboardBadge
@@ -949,7 +954,7 @@ export function SalesActivityPage() {
                         pill
                         className="shrink-0"
                       >
-                        {st}
+                        {sentenceCase(st.replace(/_/g, " "))}
                       </DashboardBadge>
                     </button>
                   </li>
@@ -958,90 +963,93 @@ export function SalesActivityPage() {
             </ul>
           )}
         </div>
-        <DashboardPagination
-          page={safeTaskPage}
-          pageSize={taskPageSize}
-          total={taskTotal}
-          onPageChange={setTaskPage}
-          onPageSizeChange={setTaskPageSize}
-        />
+        {taskTotal ? (
+          <DashboardPagination
+            page={safeTaskPage}
+            pageSize={taskPageSize}
+            total={taskTotal}
+            onPageChange={setTaskPage}
+            onPageSizeChange={setTaskPageSize}
+          />
+        ) : null}
       </div>
     );
   }
 
+  const anyFollowUp = rows.some((row) => row.followUp);
   const columns: DashboardDataTableColumn<SalesActivityRow>[] = React.useMemo(
     () => [
       {
-        id: "activityId",
-        header: "Activity ID",
-        className: "min-w-[100px] max-w-[130px]",
-        // The codes share a long prefix (SA-2021-21000078-SCL-1015): show the unique tail, full code on hover.
+        id: "customer",
+        header: "Company and contact",
+        className: "min-w-[170px]",
+        wrap: true,
         cell: (row) => (
-          <div title={row.activityId}>
-            <DashboardTablePrimaryCell
-              title={row.activityId.match(/[A-Z]+-\d+$/)?.[0] ?? row.activityId}
-              subtitle={row.time}
-              underline
-            />
-          </div>
+          <>
+            {row.customer ? nameCase(row.customer) : row.contact ? personCase(row.contact) : <span className={QUIET}>No company named</span>}
+            {row.customer && row.contact ? <span className={`mt-1 block ${QUIET}`}>{personCase(row.contact)}</span> : null}
+          </>
         ),
       },
       {
         id: "date",
         header: "Date",
-        className: "min-w-[80px]",
-        cell: (row) => row.date,
+        className: "min-w-[110px]",
+        cell: (row) => (
+          <div title={row.activityId}>
+            {row.date}
+            {row.time ? <span className={`mt-1 block ${QUIET}`}>{row.time}</span> : null}
+          </div>
+        ),
       },
       {
-        id: "type",
+        id: "kind",
         header: "Type",
-        className: "min-w-[80px]",
-        cell: (row) => row.type,
+        className: "min-w-[110px]",
+        cell: (row) => (
+          <>
+            {row.kind}
+            {row.purpose ? <span className={`mt-1 block ${QUIET}`}>{row.purpose}</span> : null}
+          </>
+        ),
       },
       {
-        id: "customer",
-        header: "Customer",
-        className: "min-w-[110px] max-w-[130px]",
-        cell: (row) => row.customer,
-      },
-      {
-        id: "contact",
-        header: "Contact",
-        // Contact and Subject show from 1536 px so the table fits 1280 px without scrolling sideways.
-        className: "min-w-[90px] max-w-[130px] hidden 2xl:table-cell",
-        cell: (row) => row.contact,
+        id: "notes",
+        header: "What the rep wrote",
+        className: "min-w-[240px]",
+        wrap: true,
+        cell: (row) => (row.notes ? <span className="line-clamp-2 leading-5" title={row.notes}>{row.notes}</span> : <span className={QUIET}>No note</span>),
       },
       {
         id: "rep",
         header: "Rep",
-        className: "min-w-[90px] max-w-[100px] hidden lg:table-cell",
-        cell: (row) => row.rep,
+        className: "min-w-[110px]",
+        cell: (row) => (row.rep ? personCase(row.rep) : <span className={QUIET}>Not named</span>),
       },
       {
-        id: "subject",
-        header: "Subject",
-        className: "min-w-[90px] max-w-[140px] hidden 2xl:table-cell",
-        cell: (row) => row.subject,
+        id: "result",
+        header: "Result",
+        className: "min-w-[110px]",
+        cell: (row) => (row.result ? (row.result.label === "Potential" ? `Potential ${row.result.value}` : row.result.value) : <span className={QUIET}>Not given</span>),
       },
-      {
-        id: "outcome",
-        header: "Outcome",
-        className: "min-w-[90px] max-w-[130px]",
-        // Figma shows outcome as plain text; status carries the chip.
-        cell: (row) => (
-          <DashboardTableTruncatedText className="min-w-0">{row.outcome.label}</DashboardTableTruncatedText>
-        ),
-      },
-      {
-        id: "status",
-        header: "Status",
-        className: "min-w-[90px] max-w-[130px]",
-        cell: (row) => (
-          <DashboardBadge variant={row.status.variant} pill className="max-w-full">
-            {row.status.label}
-          </DashboardBadge>
-        ),
-      },
+      // The client's logs hold no follow-up dates: the column is there when a row on the page has one.
+      ...(anyFollowUp
+        ? [
+            {
+              id: "followUp",
+              header: "Follow up",
+              className: "min-w-[110px]",
+              cell: (row: SalesActivityRow) =>
+                row.followUp ? (
+                  <DashboardBadge variant={row.followUp.variant} pill className="max-w-full">
+                    {row.followUp.label}
+                  </DashboardBadge>
+                ) : (
+                  <span className={QUIET}>None</span>
+                ),
+            },
+          ]
+        : []),
       {
         id: "actions",
         header: "",
@@ -1054,11 +1062,8 @@ export function SalesActivityPage() {
                 label: "Open Activity",
                 onSelect: () => router.push(`/crm/sales/${row.id}`),
               },
-              {
-                id: "edit",
-                label: "Edit",
-                onSelect: () => router.push(`/crm/sales/${row.id}/edit`),
-              },
+              // The client's own log stays as the rep wrote it.
+              ...(row.clientRecord ? [] : [{ id: "edit", label: "Edit", onSelect: () => router.push(`/crm/sales/${row.id}/edit`) }]),
               {
                 id: "create-task",
                 label: "Create Follow Up Task",
@@ -1083,7 +1088,7 @@ export function SalesActivityPage() {
                     },
                   ]
                 : []),
-              ...(canManage
+              ...(canManage && !row.clientRecord
                 ? [
                     {
                       id: "delete",
@@ -1098,7 +1103,7 @@ export function SalesActivityPage() {
         ),
       },
     ],
-    [router, canManage],
+    [router, canManage, anyFollowUp],
   );
 
   return (
@@ -1109,14 +1114,16 @@ export function SalesActivityPage() {
       onRetry={reload}
       kpiCount={5}
     >
-    <div className="space-y-5 overflow-x-hidden bg-shell p-5">
-      <DashboardStatGrid>
-        <DashboardStatRow columns={5}>
-          {kpiCells.map((cell) => (
-            <DashboardStatCell key={cell.title} {...cell} />
-          ))}
-        </DashboardStatRow>
-      </DashboardStatGrid>
+    <div data-readable className="space-y-5 overflow-x-hidden bg-shell p-3 sm:p-5">
+      {kpiCells.length ? (
+        <DashboardStatGrid>
+          <DashboardStatRow columns={5}>
+            {kpiCells.map((cell) => (
+              <DashboardStatCell key={cell.title} {...cell} />
+            ))}
+          </DashboardStatRow>
+        </DashboardStatGrid>
+      ) : null}
 
       <div className="flex items-center gap-2">
         {(
@@ -1129,10 +1136,10 @@ export function SalesActivityPage() {
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={`rounded-full px-3.5 py-1.5 font-sans text-[12px] font-normal uppercase transition-colors ${
+            className={`rounded-full px-3.5 py-1.5 font-sans text-[12px] font-normal transition-colors ${
               tab === t.id
                 ? "bg-[#E4E4E7] text-[#0D0D0D]"
-                : "bg-transparent text-[#71717B] hover:text-[#E4E4E7]"
+                : "bg-transparent text-[#A1A1AA] hover:text-[#E4E4E7]"
             }`}
           >
             {t.label}
@@ -1145,9 +1152,12 @@ export function SalesActivityPage() {
           selectedCount={selectedIds.length}
           actions={
             <>
-              <DashboardToolbarButton onClick={() => void handleBulkFollowUp()}>
-                Log Follow-up
-              </DashboardToolbarButton>
+              {/* A follow-up date is written on the activity itself, and the client's own log stays as it is. */}
+              {rows.some((row) => row.clientRecord && selectedIds.includes(row.id)) ? null : (
+                <DashboardToolbarButton onClick={() => void handleBulkFollowUp()}>
+                  Log Follow-up
+                </DashboardToolbarButton>
+              )}
               <DashboardExportMenu
                 triggerLabel="Export selected"
                 items={[
@@ -1256,13 +1266,13 @@ export function SalesActivityPage() {
       ) : (
         <div className="space-y-4">
           {summaryLoading && !summary ? (
-            <p className="font-sans text-[13px] uppercase text-[#71717B]">
+            <p className="font-sans text-[13px] text-[#A1A1AA]">
               Loading summary…
             </p>
           ) : null}
 
           <div className="rounded-lg border-[0.5px] border-divider bg-panel p-4 sm:p-5">
-            <p className="mb-4 font-sans text-[12px] font-normal uppercase text-[#71717B] md:text-[13px]">
+            <p className="mb-4 font-sans text-[12px] font-normal text-[#A1A1AA] md:text-[13px]">
               Activity by Rep & Type
             </p>
             <div className="overflow-x-auto">
@@ -1273,7 +1283,7 @@ export function SalesActivityPage() {
                       (h) => (
                         <th
                           key={h}
-                          className="pb-3 pr-3 font-sans text-[12px] font-normal uppercase text-[#71717B] first:pl-0"
+                          className="pb-3 pr-3 font-sans text-[12px] font-normal text-[#A1A1AA] first:pl-0"
                         >
                           {h}
                         </th>
@@ -1286,7 +1296,7 @@ export function SalesActivityPage() {
                     <tr>
                       <td
                         colSpan={6}
-                        className="py-4 font-sans text-[13px] uppercase text-[#71717B]"
+                        className="py-4 font-sans text-[13px] text-[#A1A1AA]"
                       >
                         No activity this week
                       </td>
@@ -1294,22 +1304,22 @@ export function SalesActivityPage() {
                   ) : (
                     summary!.byRep.map((row) => (
                       <tr key={row.repId ?? row.repName}>
-                        <td className="py-2.5 pr-3 font-sans text-[13px] uppercase text-[#E4E4E7]">
+                        <td className="py-2.5 pr-3 font-sans text-[13px] text-[#E4E4E7]">
                           {row.repName}
                         </td>
-                        <td className="py-2.5 pr-3 font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
+                        <td className="py-2.5 pr-3 font-sans text-[13px] tabular-nums text-[#E4E4E7]">
                           {row.calls}
                         </td>
-                        <td className="py-2.5 pr-3 font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
+                        <td className="py-2.5 pr-3 font-sans text-[13px] tabular-nums text-[#E4E4E7]">
                           {row.visits}
                         </td>
-                        <td className="py-2.5 pr-3 font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
+                        <td className="py-2.5 pr-3 font-sans text-[13px] tabular-nums text-[#E4E4E7]">
                           {row.emails}
                         </td>
-                        <td className="py-2.5 pr-3 font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
+                        <td className="py-2.5 pr-3 font-sans text-[13px] tabular-nums text-[#E4E4E7]">
                           {row.meetings}
                         </td>
-                        <td className="py-2.5 font-sans text-[13px] font-normal uppercase tabular-nums text-[#E4E4E7]">
+                        <td className="py-2.5 font-sans text-[13px] font-normal tabular-nums text-[#E4E4E7]">
                           {row.total}
                         </td>
                       </tr>
@@ -1321,11 +1331,11 @@ export function SalesActivityPage() {
           </div>
 
           <div className="rounded-lg border-[0.5px] border-divider bg-panel p-4 sm:p-5">
-            <p className="mb-4 font-sans text-[12px] font-normal uppercase text-[#71717B] md:text-[13px]">
+            <p className="mb-4 font-sans text-[12px] font-normal text-[#A1A1AA] md:text-[13px]">
               Outcome Distribution
             </p>
             {(summary?.outcomes ?? []).length === 0 ? (
-              <p className="font-sans text-[13px] uppercase text-[#71717B]">
+              <p className="font-sans text-[13px] text-[#A1A1AA]">
                 No outcomes logged this week
               </p>
             ) : (
@@ -1353,11 +1363,11 @@ export function SalesActivityPage() {
                       className={`rounded-lg px-4 py-4 ${tone.box}`}
                     >
                       <p
-                        className={`font-sans text-[12px] uppercase ${tone.label}`}
+                        className={`font-sans text-[12px] ${tone.label}`}
                       >
-                        {activityOutcomeLabel(o.label)}
+                        {((result) => (result?.label === "Potential" ? `Potential ${result.value}` : result?.value))(activityResult(o.label))}
                       </p>
-                      <p className="mt-2 font-sans text-[18px] font-normal uppercase text-[#E4E4E7] md:text-[20px]">
+                      <p className="mt-2 font-sans text-[18px] font-normal text-[#E4E4E7] md:text-[20px]">
                         {o.count} · {o.percent}%
                       </p>
                     </div>
@@ -1369,11 +1379,11 @@ export function SalesActivityPage() {
 
           <div className="rounded-lg border-[0.5px] border-divider bg-panel p-4 sm:p-5">
             <div className="mb-2 flex flex-wrap items-center gap-2">
-              <p className="font-sans text-[12px] font-normal uppercase text-[#71717B] md:text-[13px]">
+              <p className="font-sans text-[12px] font-normal text-[#A1A1AA] md:text-[13px]">
                 Follow-up Compliance
               </p>
               {summary ? (
-                <span className="rounded-full bg-[#3A3218] px-2.5 py-1 font-sans text-[12px] uppercase text-[#E8C547]">
+                <span className="rounded-full bg-[#3A3218] px-2.5 py-1 font-sans text-[12px] text-[#E8C547]">
                   {summary.followUpCompliance.total === 0 ? (
                     "No follow-ups set"
                   ) : (
@@ -1386,7 +1396,7 @@ export function SalesActivityPage() {
                 </span>
               ) : null}
             </div>
-            <p className="mb-3 font-sans text-[12px] uppercase text-[#71717B]">
+            <p className="mb-3 font-sans text-[12px] text-[#A1A1AA]">
               {summary?.followUpCompliance.overdueCount
                 ? `${summary.followUpCompliance.overdueCount} overdue follow-ups`
                 : "No overdue follow-ups"}
@@ -1399,12 +1409,12 @@ export function SalesActivityPage() {
                     onClick={() => router.push(`/crm/sales/${item.id}`)}
                     className="flex w-full items-center justify-between gap-3 rounded-lg bg-[#161616] px-3 py-2.5 text-left transition-opacity hover:opacity-80"
                   >
-                    <span className="min-w-0 truncate font-sans text-[12px] uppercase text-[#E4E4E7] md:text-[13px]">
+                    <span className="min-w-0 truncate font-sans text-[12px] text-[#E4E4E7] md:text-[13px]">
                       <span className="font-normal">{item.activityCode}</span>
                       {item.customerName ? (
                         <>
                           {" "}
-                          <span className="text-[#71717B]">
+                          <span className="text-[#A1A1AA]">
                             {item.customerName}
                           </span>
                         </>
@@ -1412,7 +1422,7 @@ export function SalesActivityPage() {
                       {item.subject ? (
                         <>
                           {" — "}
-                          <span className="text-[#71717B]">{item.subject}</span>
+                          <span className="text-[#A1A1AA]">{item.subject}</span>
                         </>
                       ) : null}
                     </span>
@@ -1427,12 +1437,12 @@ export function SalesActivityPage() {
           </div>
 
           <div className="rounded-lg border-[0.5px] border-divider bg-panel p-4 sm:p-5">
-            <p className="mb-4 font-sans text-[12px] font-normal uppercase text-[#71717B] md:text-[13px]">
+            <p className="mb-4 font-sans text-[12px] font-normal text-[#A1A1AA] md:text-[13px]">
               Tasks List · {(summary?.tasks ?? activityTasks).length}
             </p>
             <ul className="divide-y divide-divider">
               {(summary?.tasks ?? activityTasks).length === 0 ? (
-                <li className="font-sans text-[13px] uppercase text-[#71717B]">
+                <li className="font-sans text-[13px] text-[#A1A1AA]">
                   No open tasks
                 </li>
               ) : (
@@ -1445,7 +1455,7 @@ export function SalesActivityPage() {
                         onClick={() => setTaskDrawerId(t.id)}
                         className="flex w-full items-center justify-between gap-3 py-3 text-left transition-opacity first:pt-0 last:pb-0 hover:opacity-80"
                       >
-                        <span className="min-w-0 truncate font-sans text-[13px] uppercase text-[#E4E4E7] underline underline-offset-2">
+                        <span className="min-w-0 truncate font-sans text-[13px] text-[#E4E4E7] underline underline-offset-2">
                           {taskListLabel(t)}
                         </span>
                         <DashboardBadge
@@ -1453,7 +1463,7 @@ export function SalesActivityPage() {
                           pill
                           className="shrink-0"
                         >
-                          {st}
+                          {sentenceCase(st.replace(/_/g, " "))}
                         </DashboardBadge>
                       </button>
                     </li>
@@ -1494,7 +1504,7 @@ export function SalesActivityPage() {
         defaults={{
           relatedTo: createTaskFor
             ? [
-                createTaskFor.customer !== "—" ? createTaskFor.customer : null,
+                createTaskFor.customer,
                 createTaskFor.activityId,
                 createTaskFor.linkedQuoteNumber,
               ]

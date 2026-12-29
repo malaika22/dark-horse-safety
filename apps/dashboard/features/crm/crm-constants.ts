@@ -89,14 +89,6 @@ export const SALES_KPI_SHELL: KpiCell[] = [
   { title: "Follow-Ups", value: "—", icon: "customers" },
 ];
 
-export const QUOTES_KPI_SHELL: KpiCell[] = [
-  { title: "Draft", value: "—", meta: "Open Drafts", icon: "lightning" },
-  { title: "Sent", value: "—", meta: "Awaiting Response", icon: "document" },
-  { title: "Approved", value: "—", meta: "Ready to Convert", icon: "folder" },
-  { title: "Expired", value: "—", meta: "Need Renewal", icon: "document" },
-  { title: "Converted", value: "—", meta: "Won", icon: "document" },
-];
-
 export const CUSTOMERS_SORT_OPTIONS: SortOption[] = [
   { id: "name", label: "Customer name" },
   { id: "code", label: "Customer ID" },
@@ -167,18 +159,8 @@ export const SALES_SORT_OPTIONS: SortOption[] = [
   { id: "rep", label: "Rep" },
   { id: "customer", label: "Customer" },
   { id: "type", label: "Type" },
-  { id: "outcome", label: "Outcome" },
+  { id: "outcome", label: "Potential" },
   { id: "followUpAt", label: "Follow Up Date" },
-];
-
-export const QUOTES_SORT_OPTIONS: SortOption[] = [
-  { id: "quoteNumber", label: "Quote #" },
-  { id: "customer", label: "Customer" },
-  { id: "amount", label: "Value" },
-  { id: "status", label: "Status" },
-  { id: "createdAt", label: "Created" },
-  { id: "expiresAt", label: "Expires" },
-  { id: "owner", label: "Rep" },
 ];
 
 export const CONTACT_DETAIL_TABS = [
