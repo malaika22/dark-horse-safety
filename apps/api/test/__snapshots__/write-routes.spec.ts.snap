@@ -45,7 +45,7 @@ exports[`write routes has the recorded guard on every write route 1`] = `
   "PATCH /fleet/trucks/locations/:id | manager | office only | JwtAuthGuard+ManagerGuard | TrucksModule.TrucksController.updateLocation",
   "PATCH /hr/employees/:id | manager | office only | JwtAuthGuard+ManagerGuard | EmployeesModule.EmployeesController.update",
   "PATCH /hr/employees/:id/offboarding | manager | office only | JwtAuthGuard+ManagerGuard | EmployeesModule.EmployeesController.updateOffboarding",
-  "PATCH /hr/employees/:id/restricted | signed-in | office only | JwtAuthGuard | EmployeesModule.EmployeesController.updateRestricted",
+  "PATCH /hr/employees/:id/restricted | admin | office only | JwtAuthGuard+AdminGuard | EmployeesModule.EmployeesController.updateRestricted",
   "PATCH /hr/employees/bulk-assign | manager | office only | JwtAuthGuard+ManagerGuard | EmployeesModule.EmployeesController.bulkAssign",
   "PATCH /hr/on-call/:id | manager | office only | JwtAuthGuard+ManagerGuard | OnCallModule.OnCallController.update",
   "PATCH /hr/pay-cycle/holidays/:id | admin | office only | JwtAuthGuard+AdminGuard | PayCycleModule.PayCycleController.updateHoliday",

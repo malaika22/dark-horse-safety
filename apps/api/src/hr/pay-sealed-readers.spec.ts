@@ -107,13 +107,14 @@ describe('pay readers in the plain, sealed and half-way states', () => {
       const restrictedRecord = restricted(rows);
       const prisma = {
         employee: {
-          findFirst: () => Promise.resolve({ code: 'PAY-T', displayName: 'T' }),
+          findUnique: () => Promise.resolve({ code: 'PAY-T', displayName: 'T' }),
         },
         handoffRecord: { findMany: () => Promise.resolve(handoff) },
         restrictedRecord,
       };
       const service = new EmployeesService(
         prisma as never,
+        null as never,
         null as never,
         null as never,
         null as never,
