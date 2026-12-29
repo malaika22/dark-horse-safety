@@ -3194,16 +3194,25 @@ export class WorkOrdersService {
       const rows = await this.prisma.quote.findMany({
         where: {
           archivedAt: null,
-          status: { in: CONVERTIBLE_QUOTE_STATUSES },
+          // One asked for by a link comes in any status: the form says why it can't be used as it is.
+          ...(id ? {} : { status: { in: CONVERTIBLE_QUOTE_STATUSES } }),
           ...(params.customerId ? { customerId: params.customerId } : {}),
           ...(id ? { id } : q ? { quoteNumber: containsCi(q) } : {}),
         },
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         take,
-        select: { id: true, quoteNumber: true, status: true, customerId: true, amount: true },
+        select: { id: true, quoteNumber: true, status: true, customerId: true, amount: true, contactId: true, hasPo: true, poNumber: true },
       });
       return {
-        data: rows.map((r) => ({ value: r.id, label: r.quoteNumber, customerId: r.customerId, status: r.status, amount: r.amount != null ? Number(r.amount) : null })),
+        data: rows.map((r) => ({
+          value: r.id,
+          label: r.quoteNumber,
+          customerId: r.customerId,
+          status: r.status,
+          amount: r.amount != null ? Number(r.amount) : null,
+          contactId: r.contactId,
+          poNumber: r.hasPo ? r.poNumber : null,
+        })),
       };
     }
     if (params.kind === 'technician') {

@@ -245,13 +245,25 @@ export function WorkOrderFormPage() {
       id ? ((await crmApi.workOrderFormSearch({ kind, id })).data?.[0] ?? null) : null;
     void (async () => {
       try {
-        const [loc, q] = await Promise.all([one("location", locationIdParam), one("quote", quoteIdParam)]);
-        const cust = await one("customer", customerIdParam || loc?.customerId || q?.customerId || "");
+        const [loc, q, words] = await Promise.all([
+          one("location", locationIdParam),
+          one("quote", quoteIdParam),
+          // What the client wrote the quote for, in their own words; the job can be made without it.
+          quoteIdParam ? crmApi.getQuote(quoteIdParam).then((res) => res.data.clientForm?.jobInformation?.trim() ?? "", () => "") : "",
+        ]);
+        const [cust, person] = await Promise.all([one("customer", customerIdParam || loc?.customerId || q?.customerId || ""), one("contact", q?.contactId ?? "")]);
         if (cancelled) return;
         if (cust) setCustomer(cust);
         if (loc && (!cust || loc.customerId === cust.value)) setLocation(loc);
         else if (cust) void fillOnlySite(cust.value);
-        if (q) setQuote(q);
+        if (quoteIdParam && (!q || q.status === "CONVERTED")) {
+          toastApiError(new Error(q ? `Quote ${q.label} already became a work order. This job will be made without a quote.` : "That quote is no longer on file. This job will be made without a quote."));
+        } else if (q && q.customerId === cust?.value) {
+          setQuote(q);
+          setContact(person);
+          setPoAfe(q.poNumber ?? "");
+          setScope(/^(n\/a|none)\b/i.test(words) ? "" : words);
+        }
       } catch (err) {
         toastApiError(err);
       }
@@ -403,6 +415,11 @@ export function WorkOrderFormPage() {
                     {copiedFrom ? `Filled in from ${copiedFrom}. Check the dates, change what is different, then create. Its quote and PO number are not copied.` : "Filling in from the other work order…"}
                   </p>
                 ) : null}
+                {quote && quote.value === quoteIdParam ? (
+                  <p className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[13px] text-[#A1A1AA]">
+                    {`Filled in from quote ${quote.label}. Say when the job starts, change what is different, then create. The quote's items and prices go with it.`}
+                  </p>
+                ) : null}
                 <DashboardFormGrid className="gap-x-4 gap-y-5">
                   <DashboardSelectField
                     label="Customer *"
@@ -533,7 +550,7 @@ export function WorkOrderFormPage() {
                 {quoteStopped ? <p className="rounded-lg border-[0.5px] border-[#7F1D1D] bg-[#3B2020] px-3 py-2.5 font-sans text-[13px] text-[#E8A0A0]">{quoteAnswer?.blockerMessage ?? "This quote can't become a job."}</p> : null}
                 {quoteWarnings.length ? (
                   <p className="rounded-lg border-[0.5px] border-[#CAC897]/40 bg-[#2A2618] px-3 py-2.5 font-sans text-[13px] text-[#CAC897]">
-                    About this quote: {quoteWarnings.map((check) => `${check.label}: ${sentenceCase(check.detail)}`).join(". ")}. You can still go ahead.
+                    About this quote: {quoteWarnings.map((check) => `${check.label}: ${sentenceCase(check.detail.replace(/_/g, " "))}`).join(". ")}. You can still go ahead.
                   </p>
                 ) : null}
               </div>
