@@ -195,8 +195,8 @@ export function latestCycleWithData(
 }
 
 /**
- * The cycle a dashboard reports on: the picked one, else the current one, else (nothing in it yet) the latest with
- * data. Only for the main, HR and Operations dashboards: screens where pay is acted on use currentCycle().
+ * The cycle every screen opens on: the picked one, else the current one, else (nothing in it yet) the latest with
+ * data. Actions that change a cycle must be told which one: they never use this default.
  */
 export async function dashboardCycle(
   prisma: PrismaService,
