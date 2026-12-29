@@ -98,6 +98,10 @@ export type BbsRecord = {
   technician: string;
   truck: string;
   observer: string;
+  /** On client cards: the full name, customer and site as the card has them. */
+  observerName?: string;
+  customer?: string;
+  site?: string;
   date: string;
   /** YYYY-MM-DD the card was filled in. */
   dateOn?: string;
@@ -126,6 +130,7 @@ export type BbsRecord = {
   };
   linked: Array<{ label: string; meta: string; badge: string }>;
   photos: Array<{ name: string; meta: string; url?: string }>;
+  signatures?: Array<{ name: string; meta: string; url?: string }>;
   gps: string;
   comment: string;
 };

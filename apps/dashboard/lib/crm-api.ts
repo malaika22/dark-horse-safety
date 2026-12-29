@@ -1045,9 +1045,12 @@ export const crmApi = {
     ),
   updateWorkOrder: (id: string, body: Record<string, unknown>) =>
     api.patch<ApiData<CrmWorkOrder>>(`/crm/work-orders/${id}`, body),
+  /** A held job goes back to the step it was at. `expectedStatus`: refused if someone changed the job meanwhile. */
+  releaseWorkOrder: (id: string, body: { note?: string; expectedStatus?: string } = {}) =>
+    api.post<ApiData<{ ok: boolean; id: string; code: string; status: string }>>(`/crm/work-orders/${id}/release`, body),
   holdWorkOrder: (
     id: string,
-    body: { reason: string; note?: string },
+    body: { reason: string; note?: string; expectedStatus?: string },
   ) =>
     api.post<
       ApiData<{
@@ -2359,6 +2362,8 @@ export type CrmWorkOrderFilters = {
 export type CrmOpsWorkOrderRow = {
   /** Shown instead of the status (lib/job-label). */
   jobLabel?: JobLabel | null;
+  /** The step the job is at, in the API's words: also SCHEDULED and WAITING_REVIEW, which are never stored. */
+  shownStatus?: string;
   /** Timesheet hours booked to this work order (list rows only). */
   hoursWorked?: number | null;
   id: string;
@@ -2513,6 +2518,10 @@ export type CrmJobPacket = {
   imported?: boolean;
   title?: string | null;
   status: string;
+  /** The step the job is at: the stored status, or SCHEDULED / WAITING_REVIEW worked out by the API. */
+  shownStatus?: string;
+  /** Who does what next; null when the job is finished, cancelled or the client's. */
+  nextStep?: { by: "OFFICE" | "TECHNICIAN"; text: string; href: string | null } | null;
   category?: string | null;
   serviceDate?: string | null;
   scheduledStart?: string | null;

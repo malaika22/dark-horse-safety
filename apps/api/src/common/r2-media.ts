@@ -8,6 +8,11 @@ export type LinkedPhoto = {
   kind: string | null;
   formName: string | null;
   columnName: string | null;
+  /** Set for photos indexed on a work order; when and where are known only for photos taken in the mobile app. */
+  id?: string;
+  capturedAt?: Date | null;
+  lat?: number | null;
+  lng?: number | null;
 };
 
 function publicBase() {
@@ -26,6 +31,20 @@ export function r2ObjectUrl(storageKey: string | null | undefined): string | nul
   if (key.includes('..') || key.includes('\\') || key.includes('?')) return null;
   const path = key.split('/').map((part) => encodeURIComponent(part)).join('/');
   return `${publicBase()}/${path}`;
+}
+
+/** Photos the mobile app adds to a job are stored by UploadsService under this folder. */
+export const JOB_PHOTO_PREFIX = 'uploads/mobile/jobs/';
+
+const r2Uploads = () =>
+  ['R2_ACCOUNT_ID', 'R2_BUCKET', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY'].every((name) => process.env[name]?.trim());
+
+/** URL of a WorkOrderPhoto: an indexed media/ key, or a photo the mobile app uploaded. */
+export function workOrderPhotoUrl(storageKey: string): string | null {
+  if (!storageKey.startsWith(JOB_PHOTO_PREFIX)) return r2ObjectUrl(storageKey);
+  if (storageKey.includes('..') || storageKey.includes('\\') || storageKey.includes('?')) return null;
+  const path = storageKey.split('/').map(encodeURIComponent).join('/');
+  return r2Uploads() ? `${publicBase()}/${path}` : `/${path}`;
 }
 
 function text(value: unknown): string | null {
@@ -83,23 +102,26 @@ export async function linkedWorkOrderPhotosMap(
   if (!keys.length) return map;
   const linked = await prisma.workOrderPhoto.findMany({
     where: { workOrder: { code: { in: keys } } },
-    select: { storageKey: true, kind: true, formName: true, columnName: true, workOrder: { select: { code: true } } },
+    select: { id: true, storageKey: true, kind: true, formName: true, columnName: true, capturedAt: true, lat: true, lng: true, workOrder: { select: { code: true } } },
     orderBy: { storageKey: 'asc' },
   });
+  const indexed = new Set<string>();
   for (const row of linked) {
-    const url = r2ObjectUrl(row.storageKey);
+    const url = workOrderPhotoUrl(row.storageKey);
     if (!url) continue;
+    if (!row.storageKey.startsWith(JOB_PHOTO_PREFIX)) indexed.add(row.workOrder.code);
     const list = map.get(row.workOrder.code) ?? [];
-    list.push({ url, kind: row.kind, formName: row.formName, columnName: row.columnName });
+    list.push({ id: row.id, url, kind: row.kind, formName: row.formName, columnName: row.columnName, capturedAt: row.capturedAt, lat: row.lat, lng: row.lng });
     map.set(row.workOrder.code, list);
   }
   // Until the startup loader has filled WorkOrderPhoto, read the handoff index directly.
-  const missing = keys.filter((key) => !map.has(key));
+  const missing = keys.filter((key) => !indexed.has(key));
   if (!missing.length) return map;
   const rows = await prisma.handoffRecord.findMany({
     where: { dataset: 'media_wo', recordKey: { in: missing } },
   });
-  for (const row of rows) map.set(row.recordKey, photosFromPayload(row.payload));
+  // A photo added from the mobile app must not hide the job's own files.
+  for (const row of rows) map.set(row.recordKey, [...photosFromPayload(row.payload), ...(map.get(row.recordKey) ?? [])]);
   return map;
 }
 

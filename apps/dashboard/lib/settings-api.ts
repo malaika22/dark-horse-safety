@@ -461,7 +461,16 @@ export type OnCallRules = {
   requireBackup: boolean;
   sameZoneSwaps: boolean;
   notifyBeforeShift: boolean;
+  /** Default shift window, "HH:mm" Texas time. */
+  shiftStart: string | null;
+  shiftEnd: string | null;
+  responseMinutes: number | null;
+  /** Where the technician checks in, per zone. */
+  zoneAreas: OnCallZoneAreas | null;
 };
+
+export type OnCallZoneName = "NORTH" | "SOUTH" | "CENTRAL";
+export type OnCallZoneAreas = Partial<Record<OnCallZoneName, { lat: number; lng: number; radiusFt: number } | null>>;
 
 export type FormDocumentField = { label: string; value: string };
 export type FormDocumentSection =

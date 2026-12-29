@@ -89,7 +89,9 @@ function setup(ticket: Row | null, closeout: Row | null = null) {
     mustFind: (p: unknown) => p,
     fileUrl: () => Promise.resolve(undefined),
   };
-  const service = new MobileJobsService(ctx as never, prisma as never, {} as never);
+  // The job's step is checked against a real database in test/job-flow.spec.ts.
+  const flow = { run: (work: (tx: unknown) => unknown) => work(prisma), move: jest.fn(), tryMove: jest.fn() };
+  const service = new MobileJobsService(ctx as never, prisma as never, {} as never, flow as never);
   jest
     .spyOn(service, 'closeout')
     .mockResolvedValue({ data: { canSubmit: true } } as never);
@@ -134,7 +136,7 @@ describe('mobile sales ticket', () => {
   ])('still corrects a ticket that is %s', async (_n, over) => {
     const { service, db } = setup(existing(over));
     const res = await service.correctTicket('u1', 'a1', { lineItems: lines });
-    expect(res.data).toEqual({ id: 't1', code: 'ST-M-1', status: 'SUBMITTED', amount: 810 });
+    expect(res.data).toEqual({ id: 't1', code: 'ST-M-1', status: 'SUBMITTED', amount: 810, verifiedBy: 'T. TECH', verifiedAt: expect.any(String) as string });
     expect(db.ticket).toMatchObject({ status: 'SUBMITTED', submittedValue: 810 });
   });
 

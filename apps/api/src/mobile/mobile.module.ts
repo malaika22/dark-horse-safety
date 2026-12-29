@@ -4,6 +4,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { AuthModule } from '../auth/auth.module';
+import { JobFlowModule } from '../crm/work-orders/job-flow.service';
 import { MailService } from '../auth/mail.service';
 import { FleetModule } from '../fleet/fleet.module';
 import { TimeOffModule } from '../hr/time-off/time-off.module';
@@ -14,6 +15,7 @@ import { MobileContext } from './mobile-context.service';
 import { MobileSettingsLink } from './mobile-settings-link.service';
 import { MobileFleetController } from './mobile-fleet.controller';
 import { MobileFleetService } from './mobile-fleet.service';
+import { MobileGeoService } from './mobile-geo.service';
 import { MobileFormsService } from './mobile-forms.service';
 import { MobileJobsService } from './mobile-jobs.service';
 import { MobileNotificationsService } from './mobile-notifications.service';
@@ -21,14 +23,14 @@ import { MobileProfileService } from './mobile-profile.service';
 import { MobileRoleGuard } from './mobile-role.guard';
 import { MobileTimeService } from './mobile-time.service';
 import {
-  MobileClockController, MobileFormsController, MobileJobsController,
+  MobileClockController, MobileFormsController, MobileGeoController, MobileJobsController,
   MobileNotificationsController, MobileProfileController, MobileTimeController,
 } from './mobile.controllers';
 
 /** Mobile app API. Fleet, time off, and time-edit flags go through the admin portal services. */
 @Module({
   imports: [
-    AuthModule, FleetModule, TimeOffModule,
+    AuthModule, FleetModule, TimeOffModule, JobFlowModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
@@ -36,14 +38,14 @@ import {
     }),
   ],
   controllers: [
-    MobileAuthController, MobileProfileController, MobileClockController,
+    MobileAuthController, MobileProfileController, MobileGeoController, MobileClockController,
     MobileJobsController, MobileFormsController, MobileTimeController, MobileNotificationsController,
     MobileFleetController,
   ],
   providers: [
     MailService, MobileSettingsLink, MobileContext, MobileAuthService, MobileProfileService, MobileClockService,
     MobileJobsService, MobileFormsService, MobileTimeService, MobileNotificationsService,
-    MobileFleetService, RestrictedService,
+    MobileFleetService, MobileGeoService, RestrictedService,
     // Technician tokens may only call /mobile/v1 (and sign-in, health, docs, uploads).
     { provide: APP_GUARD, useClass: MobileRoleGuard },
   ],

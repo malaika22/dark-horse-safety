@@ -12,6 +12,7 @@ import {
   IsObject,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -115,6 +116,11 @@ export class NoteDto extends Idem {
   @ApiPropertyOptional({ example: 'Need a hand with the vessel entry' })
   @IsOptional() @IsString() @MaxLength(500) note?: string;
 }
+export const HELP_ISSUE_TYPES = ['SAFETY_ISSUE', 'EQUIPMENT_ISSUE', 'CUSTOMER_ISSUE', 'SCHEDULE_ISSUE', 'FORM_DOCUMENT_ISSUE', 'OTHER'] as const;
+export class RequestHelpDto extends NoteDto {
+  @ApiProperty({ enum: HELP_ISSUE_TYPES, example: 'SAFETY_ISSUE' })
+  @IsIn(HELP_ISSUE_TYPES) issueType!: (typeof HELP_ISSUE_TYPES)[number];
+}
 export class SupervisorMessageDto extends Idem {
   @ApiPropertyOptional({ example: 'Gate code' })
   @IsOptional() @IsString() @MaxLength(150) subject?: string;
@@ -144,6 +150,10 @@ export class ClockInDto extends GeoDto {
   @ApiPropertyOptional({ example: 'Waiting on customer', description: 'Required when category is NON_BILLABLE.' })
   @IsOptional() @IsString() @MaxLength(200) nonBillableReason?: string;
   @ApiPropertyOptional({ example: 'Arrived at north gate' })
+  @IsOptional() @IsString() @MaxLength(500) note?: string;
+}
+export class ClockOutDto extends GeoDto {
+  @ApiPropertyOptional({ example: 'Site handover done, gate locked.' })
   @IsOptional() @IsString() @MaxLength(500) note?: string;
 }
 export class PauseDto extends Idem {
@@ -190,6 +200,22 @@ export class GpsExplanationDto extends Idem {
 export class JobsQuery extends PageQuery {
   @ApiPropertyOptional({ enum: ['ASSIGNED', 'ACCEPTED', 'RECENT', 'COMPLETED'], example: 'ASSIGNED' })
   @IsOptional() @IsIn(['ASSIGNED', 'ACCEPTED', 'RECENT', 'COMPLETED']) tab?: string;
+  @ApiPropertyOptional({ example: 'wolfcamp', description: 'Matches the work order code, title, customer and location.' })
+  @IsOptional() @IsString() @MaxLength(100) q?: string;
+}
+export class JobPhotoDto extends Idem {
+  @ApiProperty({ type: () => FileInput, description: 'JPEG, PNG, WebP, HEIC or GIF, sent inline.' })
+  @IsNotEmpty() @ValidateNested() @Type(() => FileInput) photo!: FileInput;
+  @ApiPropertyOptional({ example: 'Job Safety Analysis' })
+  @IsOptional() @IsString() @MaxLength(200) formName?: string;
+  @ApiPropertyOptional({ example: 'Site photos' })
+  @IsOptional() @IsString() @MaxLength(200) columnName?: string;
+  @ApiPropertyOptional({ example: 32.78 })
+  @IsOptional() @IsNumber() @Min(-90) @Max(90) lat?: number;
+  @ApiPropertyOptional({ example: -96.8 })
+  @IsOptional() @IsNumber() @Min(-180) @Max(180) lng?: number;
+  @ApiPropertyOptional({ example: '2026-11-07T18:00:00.000Z' })
+  @IsOptional() @IsDateString() capturedAt?: string;
 }
 export class DeclineDto extends Idem {
   @ApiProperty({
@@ -225,6 +251,8 @@ export class SalesTicketDto extends Idem {
 export class FormsQuery {
   @ApiPropertyOptional({ enum: ['REQUIRED', 'DRAFT', 'OPTIONAL', 'SUBMITTED'], example: 'REQUIRED' })
   @IsOptional() @IsIn(['REQUIRED', 'DRAFT', 'OPTIONAL', 'SUBMITTED']) tab?: string;
+  @ApiPropertyOptional({ example: 'jsa', description: 'Matches the form title and code.' })
+  @IsOptional() @IsString() @MaxLength(100) q?: string;
   @ApiPropertyOptional({ example: 'work-order-uuid' })
   @IsOptional() @IsString() workOrderId?: string;
 }
@@ -251,8 +279,10 @@ export class CorrectionResubmitDto extends Idem {
 export class AdditionalFormDto extends Idem {
   @ApiProperty({ example: 'work-order-uuid' })
   @IsString() @IsNotEmpty() workOrderId!: string;
-  @ApiProperty({ example: 'Confined space' })
-  @IsString() @IsNotEmpty() @MaxLength(150) formType!: string;
+  @ApiPropertyOptional({ example: 'SF-MOBILE-JSA', description: 'The form id or form code from GET /forms. Send this or formType.' })
+  @IsOptional() @IsString() @IsNotEmpty() @MaxLength(100) formId?: string;
+  @ApiPropertyOptional({ example: 'Confined space', description: 'Free text, for a form that is not in the list. Ignored when formId is sent.' })
+  @IsOptional() @IsString() @IsNotEmpty() @MaxLength(150) formType?: string;
   @ApiProperty({ example: 'Customer added a vessel' })
   @IsString() @IsNotEmpty() @MaxLength(300) reason!: string;
   @ApiProperty({ example: 'Entry into the new vessel was not on the original scope.' })
@@ -298,6 +328,11 @@ export class EditRespondDto extends Idem {
 export class EntryNotesDto {
   @ApiProperty({ example: 'Waited on crane', description: 'Send an empty string to clear the note.' })
   @IsString() @MaxLength(500) notes!: string;
+}
+
+export class EntryNoteDto extends Idem {
+  @ApiProperty({ example: 'Waited on crane' })
+  @IsString() @Matches(/\S/, { message: 'text should not be empty' }) @MaxLength(500) text!: string;
 }
 
 export class TimeOffPreviewDto {

@@ -99,6 +99,7 @@
       "ts"
     ],
     "rootDir": "src",
+    "testTimeout": 30000,
     "roots": [
       "<rootDir>",
       "<rootDir>/../test"

@@ -5,9 +5,10 @@ import { SafetyOpsService } from './safety-ops.service';
 import { ReportsHubService } from './reports-hub.service';
 import { SafetyLiveSync } from './safety-live.sync';
 import { JsaDetailsService } from './jsa-details';
+import { BbsDetailsService } from './bbs-details';
 
 @Module({
   controllers: [SafetyRecordsController],
-  providers: [SafetyRecordsService, SafetyOpsService, ReportsHubService, SafetyLiveSync, JsaDetailsService],
+  providers: [SafetyRecordsService, SafetyOpsService, ReportsHubService, SafetyLiveSync, JsaDetailsService, BbsDetailsService],
 })
 export class SafetyRecordsModule {}

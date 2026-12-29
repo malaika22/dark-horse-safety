@@ -123,6 +123,10 @@ services:
       - key: SMTP_SECURE
         value: "true"
 
+      # Address search and pin lookup in the mobile app: Places API (New) + Geocoding API.
+      - key: GOOGLE_MAPS_API_KEY
+        sync: false
+
       # --- Misc -------------------------------------------------------------
       - key: ADMIN_EMAIL
         sync: false

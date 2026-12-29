@@ -1,38 +1,43 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  DashboardBadge,
   DashboardExportMenu,
   DashboardMenuPopover,
   DashboardPagination,
   DashboardSearchInput,
   DashboardSortMenu,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
+  nameCase,
+  personCase,
+  sentenceCase,
   type DashboardSortDirection,
 } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type BbsRecord, type BbsSummary } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
+import { formatYardDate } from "@/lib/yard-time";
+import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
+import { FilterFigures } from "@/features/records/record-list";
+import { EmptyLine } from "@/features/records/record-parts";
+import { ResultBadge, bbsSite } from "@/features/safety/bbs-detail-page";
 import { SafetyFormModal, type SafetyFormField } from "@/features/safety/safety-form-modal";
 import { useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 
 const SORTS = [
   { id: "date", label: "Date" },
-  { id: "at-risk", label: "At-risk first" },
+  { id: "at-risk", label: "At risk first" },
   { id: "observer", label: "By observer" },
-  { id: "behavior", label: "By behaviour category" },
+  { id: "behavior", label: "By type" },
 ];
 
 const VIEWS = [
   { id: "", label: "All observations" },
   { id: "follow-ups", label: "Open follow-ups" },
-  { id: "at-risk", label: "At-risk this month" },
-  { id: "retrains", label: "Retrains outstanding" },
+  { id: "at-risk", label: "At risk this month" },
+  { id: "retrains", label: "Retraining outstanding" },
 ];
 
 const URL_DEFAULTS = { sort: "date", dir: "desc", chip: "", view: "", page: "1", pageSize: "24" };
@@ -61,6 +66,8 @@ export function BbsPage() {
   const [rows, setRows] = React.useState<BbsRecord[]>([]);
   const [total, setTotal] = React.useState(0);
   const [loaded, setLoaded] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const [version, setVersion] = React.useState(0);
   const [summary, setSummary] = React.useState<BbsSummary>(EMPTY_SUMMARY);
   const latest = React.useRef(0);
 
@@ -95,11 +102,14 @@ export function BbsPage() {
         setTotal(res.data.total);
         setSummary(res.data.summary);
         setLoaded(true);
+        setError(null);
       })
-      .catch((error) => {
-        if (request === latest.current) toastApiError(error);
+      .catch((err: unknown) => {
+        if (request !== latest.current) return;
+        toastApiError(err);
+        setError(err instanceof Error ? err.message : "Couldn't load the cards");
       });
-  }, [paramsKey, page, pageSize]);
+  }, [paramsKey, page, pageSize, version]);
 
   function exportCsv() {
     safetyRecordsApi
@@ -114,76 +124,87 @@ export function BbsPage() {
       .catch((error) => toastApiError(error));
   }
 
-  const chips = [
-    { id: "safe", label: `SAFE · ${summary.safe}` },
-    { id: "at-risk", label: `AT-RISK · ${summary.atRisk}` },
-    { id: "follow-up", label: `OPEN FOLLOW-UP · ${summary.followUp}` },
-    { id: "retrain", label: `RETRAIN · ${summary.retrains}` },
-    { id: "closed", label: `CLOSED · ${summary.closed}` },
-  ];
+  const all = summary.safe + summary.atRisk;
+  // Each figure filters the list. One that is 0 is left out, unless its filter is on.
+  const figures = [
+    { chip: "", title: "All cards", n: all, meta: summary.thisWeek ? `${summary.thisWeek} this week` : personCase(summary.thisWeekMeta) },
+    { chip: "at-risk", title: "At risk", n: summary.atRisk, meta: all ? `${Math.round((summary.atRisk / all) * 100)}% of all cards` : "" },
+    { chip: "safe", title: "Safe", n: summary.safe, meta: "Nothing at risk" },
+    { chip: "follow-up", title: "Open follow-up", n: summary.followUp, meta: "At risk, not closed" },
+    { chip: "retrain", title: "Retraining", n: summary.retrains, meta: "Assigned in the app" },
+    { chip: "closed", title: "Closed", n: summary.closed, meta: "No follow-up needed" },
+  ].filter((item) => !item.chip || item.n || url.chip === item.chip);
   const activeView = VIEWS.find((item) => item.id && item.id === url.view);
   const filtered = Boolean(query || url.chip || url.view);
 
   return (
-    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
-      <div>
-        <p className="font-sans text-[13px] uppercase text-[#71717B]">BBS · safe {summary.safe} · at-risk {summary.atRisk} · {summary.retrains} retrains outstanding</p>
-      </div>
-      <DashboardStatGrid>
-        <DashboardStatRow columns={5}>
-          <DashboardStatCell icon="document" title="THIS WEEK" value={String(summary.thisWeek)} meta={summary.thisWeekMeta} />
-          <DashboardStatCell icon="time" title="SAFE" value={String(summary.safe)} meta={summary.safeMeta} />
-          <DashboardStatCell icon="alert" title="AT-RISK" value={String(summary.atRisk)} meta={summary.atRiskMeta} />
-          <DashboardStatCell icon="folder" title="RETRAINS OPEN" value={String(summary.retrains)} meta={summary.retrainsMeta} />
-          <DashboardStatCell icon="lightning" title="CLOSED" value={String(summary.closed)} meta={summary.closedMeta} />
-        </DashboardStatRow>
-      </DashboardStatGrid>
-      <div className="flex flex-wrap items-center gap-2">
-        <DashboardSearchInput value={query} onChange={(event) => { setQuery(event.target.value); update({ page: "1" }); }} placeholder="Search card #, observer, location, type..." className="min-w-0 flex-1 sm:min-w-[240px]" />
-        <DashboardSortMenu options={SORTS} field={url.sort} direction={url.dir as DashboardSortDirection} onFieldChange={(sort) => update({ sort, page: "1" })} onDirectionChange={(dir) => update({ dir, page: "1" })} showDirectionInTrigger={false} />
-        <DashboardToolbarButton ref={viewRef} onClick={() => setViewsOpen((value) => !value)}>{activeView ? `View · ${activeView.label}` : "Saved views"}</DashboardToolbarButton>
-        <DashboardMenuPopover open={viewsOpen} onClose={() => setViewsOpen(false)} anchorRef={viewRef} items={VIEWS.map((item) => ({ id: item.id || "all", label: item.id === url.view ? `✓ ${item.label}` : item.label, onSelect: () => update({ view: item.id, page: "1" }) }))} />
-        <DashboardExportMenu items={[{ id: "csv", label: `Export current view • CSV (${total})`, onSelect: exportCsv }]} />
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {chips.map((item) => (
-          <button key={item.id} type="button" onClick={() => update({ chip: url.chip === item.id ? "" : item.id, page: "1" })} className={`rounded-md border-[0.5px] px-3 py-1 text-[12px] uppercase tracking-wide ${url.chip === item.id ? "border-white bg-white text-black" : "border-[#27272A] text-[#E4E4E7]"}`}>
-            {item.label}
-          </button>
-        ))}
-      </div>
-      {loaded && rows.length === 0 ? (
-        <p className="text-sm text-[#71717B]">{filtered ? "No cards match this search or filter." : "No observations yet."}</p>
-      ) : null}
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {rows.map((row) => (
-          <button key={row.id} type="button" onClick={() => router.push("/safety/bbs/" + encodeURIComponent(row.id))} className="min-w-0 rounded-lg border-[0.5px] border-[#18181B] bg-[#1C1C1C] p-4 text-left">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-white">{row.id}</p>
-                <p className="text-xs text-[#71717B]">Observer {row.observer} · {row.date}</p>
-                <p className="truncate text-xs uppercase text-[#C8C8C8]">{row.well}</p>
-              </div>
-              <DashboardBadge pill variant={row.atRisk ? "warning" : "success"}>{row.status}</DashboardBadge>
-            </div>
-            <div className="mt-4 grid grid-cols-3 gap-2 text-[12px] uppercase">
-              <div><p className="text-[#71717B]">Type</p><p className="text-white">{row.behavior}</p></div>
-              <div><p className="text-[#71717B]">Follow-up</p><p className="text-white">{row.followUp}</p></div>
-              <div><p className="text-[#71717B]">At-risk items</p><p className="text-white">{row.items ? `${row.atRiskCount} of ${row.items}` : row.atRiskCount}</p></div>
-            </div>
-          </button>
-        ))}
-      </div>
-      {total > 0 ? (
-        <DashboardPagination
-          page={page}
-          pageSize={pageSize}
-          total={total}
-          pageSizeOptions={[24, 48, 96]}
-          onPageChange={(next) => update({ page: String(next) })}
-          onPageSizeChange={(size) => update({ pageSize: String(size), page: "1" })}
+    <CrmListLoadGate
+      loading={!loaded && !error}
+      hasData={loaded}
+      error={error}
+      onRetry={() => {
+        setError(null);
+        setVersion((v) => v + 1);
+      }}
+    >
+      <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
+        <FilterFigures
+          figures={figures.map(({ chip, title, n, meta }) => ({
+            title,
+            value: n.toLocaleString("en-US"),
+            meta,
+            on: url.chip === chip,
+            onPick: () => update({ chip: url.chip === chip ? "" : chip, page: "1" }),
+          }))}
         />
-      ) : null}
-    </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <DashboardSearchInput value={query} onChange={(event) => { setQuery(event.target.value); update({ page: "1" }); }} aria-label="Search card number, observer, customer, site or type" placeholder="Search card number, observer, customer, site or type" className="min-w-0 basis-full sm:min-w-[240px] sm:flex-1 sm:basis-0" />
+          <DashboardSortMenu options={SORTS} field={url.sort} direction={url.dir as DashboardSortDirection} onFieldChange={(sort) => update({ sort, page: "1" })} onDirectionChange={(dir) => update({ dir, page: "1" })} showDirectionInTrigger={false} />
+          <DashboardToolbarButton ref={viewRef} onClick={() => setViewsOpen((value) => !value)}>{activeView ? `View: ${activeView.label}` : "Saved views"}</DashboardToolbarButton>
+          <DashboardMenuPopover open={viewsOpen} onClose={() => setViewsOpen(false)} anchorRef={viewRef} items={VIEWS.map((item) => ({ id: item.id || "all", label: item.id === url.view ? `✓ ${item.label}` : item.label, onSelect: () => update({ view: item.id, page: "1" }) }))} />
+          <DashboardExportMenu items={[{ id: "csv", label: `Export current view • CSV (${total})`, onSelect: exportCsv }]} />
+        </div>
+        {rows.length === 0 ? <EmptyLine>{filtered ? "No cards match this search or filter." : "No observations yet."}</EmptyLine> : null}
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {rows.map((row) => (
+            <CardTile key={row.id} row={row} />
+          ))}
+        </div>
+        {total > 0 ? (
+          <DashboardPagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            pageSizeOptions={[24, 48, 96]}
+            onPageChange={(next) => update({ page: String(next) })}
+            onPageSizeChange={(size) => update({ pageSize: String(size), page: "1" })}
+          />
+        ) : null}
+      </div>
+    </CrmListLoadGate>
+  );
+}
+
+function CardTile({ row }: { row: BbsRecord }) {
+  const site = bbsSite(row);
+  const words = [
+    sentenceCase(row.behavior),
+    // Client cards have no follow-up on file.
+    row.readOnlyReason || row.follow.type === "NONE" ? null : `Follow-up: ${sentenceCase(row.follow.type).toLowerCase()}`,
+  ].filter(Boolean);
+  return (
+    <Link href={`/safety/bbs/${encodeURIComponent(row.id)}`} className="block min-w-0 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4 font-sans text-[13px] leading-5 text-[#A1A1AA] hover:bg-white/[0.06]">
+      <div className="flex items-start justify-between gap-2">
+        <p className="min-w-0 truncate text-[14px] font-[510] text-[#E4E4E7]">{row.id}</p>
+        <ResultBadge atRisk={row.atRisk} />
+      </div>
+      <p className="truncate">{[personCase(row.observerName ?? row.observer), row.dateOn ? formatYardDate(row.dateOn) : null].filter(Boolean).join(" · ")}</p>
+      {site ? <p className="mt-2 truncate text-[14px] text-[#E4E4E7]">{nameCase(site)}</p> : null}
+      {row.customer ? <p className="truncate">{nameCase(row.customer)}</p> : null}
+      <div className="mt-3 flex items-start justify-between gap-3">
+        <p className="line-clamp-2 min-w-0 break-words">{words.join(" · ")}</p>
+        {row.items ? <p className="shrink-0">{row.atRiskCount ? `${row.atRiskCount} of ${row.items} at risk` : `All ${row.items} safe`}</p> : null}
+      </div>
+    </Link>
   );
 }
