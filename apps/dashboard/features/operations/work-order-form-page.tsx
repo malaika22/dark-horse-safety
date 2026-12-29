@@ -19,10 +19,12 @@ import {
   type CrmWorkOrderFormOptions,
   type CrmWorkOrderPickerOption,
 } from "@/lib/crm-api";
+import { copiedCrew, copiedJobTypes, copiedTimes } from "@/lib/copy-job";
+import { fleetApi } from "@/lib/fleet-api";
 import { operationsApi } from "@/lib/operations-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { useDebouncedValue } from "@/lib/use-url-search";
-import { addDaysYmd, formatYardDate } from "@/lib/yard-time";
+import { addDaysYmd, formatYardDate, yardTodayYmd } from "@/lib/yard-time";
 import { useSession } from "@/features/app-shell/session-context";
 import { isBlocked, notAboutJob } from "@/lib/dispatch-checks";
 import { DispatchChecks, OverrideReason, readDispatchChecks, useDispatchChecks } from "./dispatch-checks";
@@ -93,6 +95,10 @@ export function WorkOrderFormPage() {
   const customerIdParam = searchParams.get("customerId") ?? "";
   const quoteIdParam = searchParams.get("quoteId") ?? "";
   const locationIdParam = searchParams.get("locationId") ?? "";
+  /** The work order this one is made like ("Create another like this" on its page). */
+  const fromParam = searchParams.get("from") ?? "";
+  /** Its number, once the form is filled in from it. */
+  const [copiedFrom, setCopiedFrom] = React.useState("");
 
   const [options, setOptions] = React.useState<CrmWorkOrderFormOptions | null>(null);
   const [customer, setCustomer] = React.useState<CrmWorkOrderPickerOption | null>(null);
@@ -158,8 +164,55 @@ export function WorkOrderFormPage() {
     };
   }, []);
 
+  // Another job's details to start from, all of them to be changed. What belongs to that one job stays there: its quote
+  // (used once), PO number, filed forms and booked time. A person, site or customer no longer on the lists is left out by the search.
+  React.useEffect(() => {
+    if (!fromParam) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const [{ data: job }, { data: packet }, { data: known }, trucks] = await Promise.all([
+          crmApi.getWorkOrder(fromParam),
+          crmApi.getWorkOrderPacket(fromParam),
+          crmApi.workOrderFormOptions(),
+          fleetApi.truckChoices(),
+        ]);
+        const crew = copiedCrew(packet.crew);
+        const one = async (kind: PickerKind, id?: string | null, of?: string) =>
+          id ? ((await crmApi.workOrderFormSearch({ kind, id, customerId: of })).data?.[0] ?? null) : null;
+        const [cust, loc, person, people] = await Promise.all([
+          one("customer", packet.customer.id),
+          one("location", packet.location?.id, packet.customer.id),
+          one("contact", packet.contactId, packet.customer.id),
+          Promise.all(crew.map((member) => one("technician", member.id))),
+        ]);
+        if (cancelled) return;
+        const times = copiedTimes(job, yardTodayYmd());
+        const current = new Set(trucks.data.items.map((truck) => truck.name));
+        setCustomer(cust);
+        setLocation(cust && loc);
+        setContact(cust && person);
+        if (!packet.imported && packet.po.required !== Boolean(cust?.requiresPo)) setPoRequired(packet.po.required);
+        setJobTypes(copiedJobTypes(packet.jobInfo.jobType, known.jobTypes.map((type) => type.value)));
+        setScope(packet.scope ?? "");
+        setJobStart(times.start);
+        setEstimatedEnd(times.end);
+        setTechs(people.flatMap((found) => found ?? []));
+        setTruckOf(Object.fromEntries(crew.map(({ id, truck }) => [id, current.has(truck) ? truck : ""])));
+        setForms(Object.fromEntries(known.requiredForms.filter((form) => packet.requiredForms?.includes(form.label)).map((form) => [form.id, true])));
+        setCopiedFrom(packet.code);
+      } catch (err) {
+        if (!cancelled) toastApiError(err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [fromParam]);
+
   // Links from a customer, location or quote page pre-select that record (and a location's customer).
   React.useEffect(() => {
+    if (fromParam) return;
     let cancelled = false;
     const one = async (kind: PickerKind, id: string) =>
       id ? ((await crmApi.workOrderFormSearch({ kind, id })).data?.[0] ?? null) : null;
@@ -178,7 +231,7 @@ export function WorkOrderFormPage() {
     return () => {
       cancelled = true;
     };
-  }, [customerIdParam, locationIdParam, quoteIdParam]);
+  }, [customerIdParam, locationIdParam, quoteIdParam, fromParam]);
 
   const quoteId = quote?.value;
   React.useEffect(() => {
@@ -306,7 +359,7 @@ export function WorkOrderFormPage() {
   return (
     <div data-readable>
       <CrmFormPageShell
-        cancelHref="/operations/work-orders"
+        cancelHref={fromParam ? `/operations/work-orders/${encodeURIComponent(fromParam)}` : "/operations/work-orders"}
         showTopCancel={false}
         submitLabel="Create Work Order"
         submitting={submitting}
@@ -317,6 +370,11 @@ export function WorkOrderFormPage() {
             content: (
               <div className="space-y-5">
                 {!canManage ? <p className="font-sans text-[13px] text-[#FF6467]">Only admins and supervisors can create work orders.</p> : null}
+                {fromParam ? (
+                  <p className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[13px] text-[#A1A1AA]">
+                    {copiedFrom ? `Filled in from ${copiedFrom}. Check the dates, change what is different, then create. Its quote and PO number are not copied.` : "Filling in from the other work order…"}
+                  </p>
+                ) : null}
                 <DashboardFormGrid className="gap-x-4 gap-y-5">
                   <DashboardSelectField
                     label="Customer *"

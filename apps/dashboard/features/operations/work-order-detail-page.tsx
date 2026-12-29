@@ -166,6 +166,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
     ...(canWrite && packet.canApprove && !onHold && !draft ? [approveAction] : []),
     ...(canWrite && !onHold ? [assignAction] : []),
     ...(canAddPo ? [{ id: "po", label: packet.po.number ? "Change PO" : "Add PO", onSelect: addPo }] : []),
+    ...(canManage ? [{ id: "copy", label: "Create another like this", onSelect: () => router.push(`/operations/work-orders/new?from=${packet.id}`) }] : []),
     exportAction,
     { id: "refresh", label: "Refresh", onSelect: reload },
     ...(canWrite && !onHold ? [{ id: "hold", label: "Put on hold", onSelect: () => setModal("hold") }] : []),
