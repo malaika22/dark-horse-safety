@@ -131,6 +131,8 @@ function StatusPill({ status }: { status: string }) {
       ? "bg-[#C9A227] text-[#111111]"
       : s === "UPCOMING"
         ? "bg-[#203B2C] text-[#ACEBCE]"
+        : s.startsWith("PAID")
+          ? "bg-[#032E15] text-[#05DF72]"
         : s === "LOCKED"
           ? "bg-[#3B2A55] text-[#D4C4F0]"
           : s.startsWith("ENDED")
