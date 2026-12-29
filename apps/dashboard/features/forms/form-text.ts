@@ -69,5 +69,12 @@ export function plainForm(form: FiledForm): FiledForm {
       notHeld: section.notHeld.map(text),
     })),
     unused: form.unused.map(text),
+    changes: form.changes?.map((change) => ({
+      ...change,
+      section: text(change.section),
+      question: text(change.question),
+      before: answer(change.before, change.question),
+      after: answer(change.after, change.question),
+    })) ?? null,
   };
 }

@@ -302,6 +302,7 @@ export async function appPermits(prisma: PrismaService): Promise<PermitRecord[]>
       form: { code: { notIn: ['SF-HANDOFF-JSA', 'SF-HANDOFF-PTW'] } },
       OR: [
         { form: { title: { contains: 'JSA', mode: 'insensitive' } } },
+        { form: { title: { contains: 'JOB SAFETY', mode: 'insensitive' } } },
         { form: { title: { contains: 'PERMIT', mode: 'insensitive' } } },
         { form: { title: { contains: 'PTW', mode: 'insensitive' } } },
         { form: { code: { contains: 'JSA', mode: 'insensitive' } } },
@@ -330,6 +331,7 @@ export async function appPermits(prisma: PrismaService): Promise<PermitRecord[]>
       // Without a decision: SUBMITTED waits for review; LOCKED is locked on the mobile side, not an approval.
       status: standing ? state : waits ? 'PENDING' : 'LOCKED',
       version: `V${round}`,
+      round,
       reviewer: standing?.decidedByName ?? '—',
       reviewerMeta: standing ? yardStamp(standing.decidedAt.toISOString()) : waits ? 'IN QUEUE' : '',
       date: permitDay(when),

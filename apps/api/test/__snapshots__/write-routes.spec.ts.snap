@@ -200,6 +200,7 @@ exports[`write routes has the recorded guard on every write route 1`] = `
   "POST /fleet/equipment-rules/:id/overrides | manager | office only | JwtAuthGuard+ManagerGuard | EquipmentRulesModule.EquipmentRulesController.addOverride",
   "POST /fleet/equipment-rules/:id/test | signed-in | office only | JwtAuthGuard | EquipmentRulesModule.EquipmentRulesController.test",
   "POST /fleet/inspections | signed-in | office only | JwtAuthGuard | InspectionsModule.InspectionsController.listPost",
+  "POST /fleet/inspections/:id/approve | manager | office only | JwtAuthGuard+ManagerGuard | InspectionsModule.InspectionsController.approve",
   "POST /fleet/inspections/:id/corrective-action | manager | office only | JwtAuthGuard+ManagerGuard | InspectionsModule.InspectionsController.createCorrectiveAction",
   "POST /fleet/inspections/:id/notes | signed-in | office only | JwtAuthGuard | InspectionsModule.InspectionsController.addNote",
   "POST /fleet/inspections/:id/reinspect | manager | office only | JwtAuthGuard+ManagerGuard | InspectionsModule.InspectionsController.reinspect",

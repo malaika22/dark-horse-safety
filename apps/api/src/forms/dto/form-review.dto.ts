@@ -1,14 +1,22 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 
-export class ApproveFormDto {
+class OnRoundDto {
+  @ApiPropertyOptional({ description: 'The round the reviewer has on the screen (`review.round`). 409 when the form was sent again since. Left out, only the state is compared' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  round?: number;
+}
+
+export class ApproveFormDto extends OnRoundDto {
   @ApiPropertyOptional({ enum: ['RETURNED'], description: 'Send RETURNED to approve a form after all that is still with the technician; without it such a form is refused with 409' })
   @IsOptional()
   @IsIn(['RETURNED'])
   expectedState?: 'RETURNED';
 }
 
-export class ReturnFormDto {
+export class ReturnFormDto extends OnRoundDto {
   @ApiProperty({ description: 'What has to be corrected. The technician reads it on the phone', maxLength: 1000 })
   @IsOptional()
   @IsString()

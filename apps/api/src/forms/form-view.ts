@@ -1,4 +1,4 @@
-import type { MobileDefinition } from '../mobile/mobile-form-schema';
+import type { MobileDefinition, MobileField } from '../mobile/mobile-form-schema';
 import type {
   FormLayout,
   LayoutQuestion,
@@ -224,16 +224,49 @@ const APP_KINDS: Record<string, QuestionKind> = {
   SINGLE_CHOICE: 'choice', MULTIPLE_CHOICES: 'choice', GPS: 'gps', PHOTO: 'photo', DRAWING: 'photo', SIGNATURE: 'signature',
 };
 
+/** An answer from the phone app in words; a file as its address. */
+function show(value: unknown): string {
+  if (Array.isArray(value)) return value.map(show).filter(Boolean).join('\n');
+  if (typeof value === 'boolean') return value ? 'YES' : 'NO';
+  if (value && typeof value === 'object')
+    return Object.entries(value).map(([key, item]) => [key, show(item)]).filter(([, item]) => item).map((pair) => pair.join(': ')).join('\n');
+  return text(value);
+}
+const appAnswer = (field: Pick<MobileField, 'collectsFile'>, answer: string): FormAnswer =>
+  field.collectsFile && answer
+    ? { text: null, photos: answer.split('\n').map((url) => ({ url })) }
+    : { text: answer || null, photos: [] };
+
+/** One round of a form filed in the app: the form as it was, the answers and the signature. */
+export type AppRound = { definition: MobileDefinition; values: Record<string, unknown>; signatureUrl?: string | null };
+export type FormChange = { section: string; question: string; kind: QuestionKind; before: FormAnswer; after: FormAnswer };
+
+/** The answers that are not the same in the two rounds, in the order of the form. */
+export function formChanges(before: AppRound, after: AppRound): FormChange[] {
+  const asked = new Map<string, { section: string; question: string; type: string; collectsFile: boolean }>();
+  const ask = (key: string, field: { section: string; question: string; type: string; collectsFile: boolean }) => {
+    if (!asked.has(key)) asked.set(key, field);
+  };
+  for (const { definition } of [after, before])
+    for (const part of definition.sections)
+      for (const { key, label, type, collectsFile, displayOnly } of part.fields)
+        if (!displayOnly) ask(key, { section: part.title || 'Details', question: label || key, type, collectsFile });
+  for (const { values } of [after, before])
+    for (const key of Object.keys(values)) ask(key, { section: 'Other answers', question: key, type: 'TEXT', collectsFile: false });
+  const changes: FormChange[] = [];
+  const compare = (field: { section: string; question: string; type: string; collectsFile: boolean }, old: string, now: string) => {
+    if (old === now) return;
+    const { section, question, type } = field;
+    changes.push({ section, question, kind: APP_KINDS[type] ?? 'text', before: appAnswer(field, old), after: appAnswer(field, now) });
+  };
+  for (const [key, field] of asked) compare(field, show(before.values[key]), show(after.values[key]));
+  compare({ section: 'Signature', question: 'Signature', type: 'SIGNATURE', collectsFile: true }, before.signatureUrl ?? '', after.signatureUrl ?? '');
+  return changes;
+}
+
 /** A form filed in the phone app, read by the version of the form it was filled in on. */
 export function appFormBody(definition: MobileDefinition, values: Record<string, unknown>, signer: string | null): FormBody {
   const known = new Set<string>();
-  const show = (value: unknown): string => {
-    if (Array.isArray(value)) return value.map(show).filter(Boolean).join('\n');
-    if (typeof value === 'boolean') return value ? 'YES' : 'NO';
-    if (value && typeof value === 'object')
-      return Object.entries(value).map(([key, item]) => [key, show(item)]).filter(([, item]) => item).map((pair) => pair.join(': ')).join('\n');
-    return text(value);
-  };
   const sections = definition.sections.map((part) => {
     const section: FormSection = { title: part.title || 'Details', items: [], blank: [], notHeld: [] };
     for (const field of part.fields) {
@@ -252,9 +285,7 @@ export function appFormBody(definition: MobileDefinition, values: Record<string,
       section.items.push({
         question: field.label || field.key,
         kind,
-        ...(field.collectsFile && answer
-          ? { text: null, photos: answer.split('\n').map((url) => ({ url })) }
-          : { text: answer || null, photos: [] }),
+        ...appAnswer(field, answer),
         ...(kind === 'signature' ? { signer } : {}),
       });
     }

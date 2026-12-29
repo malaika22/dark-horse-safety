@@ -119,6 +119,8 @@ export type PermitRecord = {
   source?: string;
   /** A form filed in the app: its id, what POST /forms/:id/approve and /return are called with. */
   submissionId?: string;
+  /** The round of that form, sent back with a decision on it. */
+  round?: number;
   /** When the permit's time on the form runs out (ISO instant), '' when the form gives none. */
   expiresAt?: string;
 };

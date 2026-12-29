@@ -50,8 +50,8 @@ function Choose({ forms }: { forms: FormLine[] }) {
 }
 
 /**
- * /safety/permits/<number>: the client's JSAs and permits open in the form viewer. What still needs a decision (forms from
- * the phone app, reviews started here) stays on the review page, given as children.
+ * /safety/permits/<number>: the client's JSAs and permits open in the form viewer. Reviews started here and, for
+ * extending a permit and its older history, forms filed in the app stay on the review page, given as children.
  */
 export function ClientPermitRedirect({ children }: { children: React.ReactNode }) {
   const { id } = useParams<{ id: string }>();

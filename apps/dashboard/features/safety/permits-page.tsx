@@ -73,7 +73,7 @@ export function PermitsPage() {
     safetyRecordsApi.createPermit(kind).then((res) => router.push(`/safety/permits/${encodeURIComponent(res.data.id)}`)).catch((error) => toastApiError(error));
   };
   // A form from the app is reviewed with the form itself, so the technician and the job hear of it.
-  const approve = (row: PermitRecord) => (row.submissionId ? formsApi.approve(row.submissionId) : safetyRecordsApi.approvePermit(row.id)).then(() => load()).catch((error) => toastApiError(error));
+  const approve = (row: PermitRecord) => (row.submissionId && row.round ? formsApi.approve(row.submissionId, row.round) : safetyRecordsApi.approvePermit(row.id)).catch((error) => toastApiError(error)).then(() => load());
 
   useSetHeaderActions(
     canManage ? (
@@ -90,7 +90,8 @@ export function PermitsPage() {
     [menu, canManage],
   );
 
-  const open = (row: PermitRecord) => "/safety/permits/" + encodeURIComponent(row.id);
+  // A form filed in the app is read, approved and returned in the form viewer.
+  const open = (row: PermitRecord) => (row.submissionId ? `/forms/${row.submissionId}` : "/safety/permits/" + encodeURIComponent(row.id));
   const columns: DashboardDataTableColumn<PermitRecord>[] = [
     { id: "id", className: "min-w-[150px]", wrap: true, header: "Doc ID", cell: (row) => <span className="text-white">{row.id}</span> },
     { id: "type", header: "Type", cell: (row) => row.type },
@@ -108,7 +109,7 @@ export function PermitsPage() {
     { id: "status", header: "Status", cell: (row) => canManage && PENDING.includes(row.status) ? (
       <span className="flex gap-2">
         <button type="button" className="rounded-md bg-white px-2 py-1 text-[12px] uppercase text-black" onClick={(event) => { event.stopPropagation(); void approve(row); }}>Approve</button>
-        <button type="button" className="rounded-md border-[0.5px] border-[#6B3030] px-2 py-1 text-[12px] uppercase text-[#F3C7C7]" onClick={(event) => { event.stopPropagation(); router.push(open(row) + (row.submissionId ? "?return=1" : "?reject=1")); }}>{row.submissionId ? "Return" : "Reject"}</button>
+        <button type="button" className={`rounded-md border-[0.5px] px-2 py-1 text-[12px] uppercase ${row.submissionId ? "border-[#3F3F46] text-[#E4E4E7]" : "border-[#6B3030] text-[#F3C7C7]"}`} onClick={(event) => { event.stopPropagation(); router.push(open(row) + (row.submissionId ? "" : "?reject=1")); }}>{row.submissionId ? "Read" : "Reject"}</button>
       </span>
     ) : <DashboardBadge pill variant={permitStatusVariant(row.status)}>{row.status}</DashboardBadge> },
     { id: "more", header: "", cell: (row) => (
@@ -116,9 +117,7 @@ export function PermitsPage() {
         { id: "open", label: "Open", onSelect: () => router.push(open(row)) },
         ...(canManage && PENDING.includes(row.status) ? [
           { id: "approve", label: "Approve", onSelect: () => void approve(row) },
-          row.submissionId
-            ? { id: "return", label: "Return", onSelect: () => router.push(open(row) + "?return=1") }
-            : { id: "reject", label: "Reject", onSelect: () => router.push(open(row) + "?reject=1") },
+          ...(row.submissionId ? [] : [{ id: "reject", label: "Reject", onSelect: () => router.push(open(row) + "?reject=1") }]),
         ] : []),
         ...(row.wo && row.wo !== "—" ? [{ id: "wo", label: "View work order", onSelect: () => router.push(`/operations/work-orders?q=${encodeURIComponent(row.wo)}`) }] : []),
       ]} />
@@ -126,7 +125,7 @@ export function PermitsPage() {
   ];
 
   const chips = [
-    ["pending", `In review · ${summary?.pending ?? 0}`],
+    ["pending", `Waiting for review · ${summary?.pending ?? 0}`],
     ["not-completed", `Not completed · ${summary?.notCompleted ?? 0}`],
     ["active", `Active · ${summary?.active ?? 0}`],
     ["expiring", `Expiring · ${summary?.expiring ?? 0}`],
@@ -141,7 +140,7 @@ export function PermitsPage() {
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>
-          <DashboardStatCell icon="document" title="In review" value={String(summary?.pending ?? 0)} meta={`${summary?.approved ?? 0} approved · ${summary?.rejected ?? 0} rejected here`} />
+          <DashboardStatCell icon="document" title="Waiting for review" value={String(summary?.pending ?? 0)} meta={`${summary?.approved ?? 0} approved · ${summary?.rejected ?? 0} rejected here`} />
           <DashboardStatCell icon="alert" title="Not completed" value={String(summary?.notCompleted ?? 0)} meta="JSA · client's GoCanvas status" />
           <DashboardStatCell icon="time" title="Completed" value={String(summary?.completed ?? 0)} meta={`JSA · ${summary?.notApplicable ?? 0} not applicable`} />
           <DashboardStatCell icon="folder" title="PTW submitted" value={String(summary?.submitted ?? 0)} meta="No approval recorded in the data" />
