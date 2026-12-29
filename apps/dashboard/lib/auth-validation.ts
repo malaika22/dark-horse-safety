@@ -38,7 +38,8 @@ export function mapApiValidationError(err: unknown): {
 } {
   if (err instanceof ApiError) {
     const hasFieldDetails =
-      !!err.details && Object.keys(err.details).length > 0;
+      // A refusal (409) says why in its message; its details are not form fields.
+      err.status !== 409 && !!err.details && Object.keys(err.details).length > 0;
     const isValidation =
       err.code === "VALIDATION_ERROR" ||
       hasFieldDetails ||
@@ -53,7 +54,7 @@ export function mapApiValidationError(err: unknown): {
 
     return {
       message:
-        firstApiValidationError(err.details) ??
+        (err.status === 409 ? null : firstApiValidationError(err.details)) ??
         err.message ??
         "Something went wrong. Try again.",
       details: err.details,

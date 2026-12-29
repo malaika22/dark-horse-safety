@@ -1103,9 +1103,10 @@ export class DispatchService {
         truck: row.truckName,
         originally,
         currentBanner: `CURRENTLY: ${originally.toUpperCase()} · ${row.status.replace(/_/g, ' ')}`,
-        declineReason: (
-          row.declineReason || 'NO REASON PROVIDED'
-        ).toUpperCase(),
+        declineReason:
+          row.status === 'DECLINED'
+            ? (row.declineReason || 'No reason given').toUpperCase()
+            : null,
         eligibleCount: eligible.length,
         blockedCount: candidates.length - eligible.length,
         candidates,

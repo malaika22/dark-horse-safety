@@ -126,8 +126,18 @@ function certificates(person: PersonFacts, day: string): Check[] {
 
 export const personChecks = (person: PersonFacts, day: string): Check[] => [employment(person), ...timeOff(person, day), ...otherJobs(person), ...certificates(person, day)];
 
-/** The job itself. `id` is null while it is still being written on the create form. */
-export function jobChecks(job: { id: string | null; po: PoState }): Check[] {
+/** Forms due before the work starts. Never a block: the technician files them on site, after being sent there. */
+function formsBeforeWork(forms: Array<{ name: string; filed: boolean }> | null): [Outcome, string] {
+  if (!forms) return ['NOT_CHECKED', 'Forms due before work are checked once the job is saved.'];
+  if (!forms.length) return ['NOT_CHECKED', 'No form is set up as due before work for this job.'];
+  const missing = forms.filter((form) => !form.filed).map((form) => form.name);
+  return missing.length
+    ? ['WARNING', `Still to be sent in before work starts: ${new Intl.ListFormat('en').format(missing)}.`]
+    : ['OK', 'The forms due before work are in.'];
+}
+
+/** The job itself. While it is still being written on the create form, `id` and `beforeWork` (forms/required-forms) are null. */
+export function jobChecks(job: { id: string | null; po: PoState; beforeWork: Array<{ name: string; filed: boolean }> | null }): Check[] {
   const ref = job.id ?? 'NEW';
   const href = job.id ? `/operations/work-orders/${job.id}` : null;
   const check = (key: string, outcome: Outcome, text: string): Check => ({ key, ref, about: 'JOB', outcome, text, href });
@@ -136,10 +146,10 @@ export function jobChecks(job: { id: string | null; po: PoState }): Check[] {
     po.missing
       ? check('CUSTOMER_PO', 'WARNING', 'The customer needs a PO for this job and none is on it yet.')
       : check('CUSTOMER_PO', 'OK', po.number ? `The customer PO is ${po.number}.` : po.received ? 'The customer PO was received.' : 'No customer PO is asked for on this job.'),
-    // Nothing says yet what a job needs, so these are never "met".
+    // Nothing says yet which of these a job needs, so they are never "met".
     check('CERTIFICATES_NEEDED', 'NOT_CHECKED', 'Which certificates this job needs is not set up yet.'),
     check('EQUIPMENT_NEEDED', 'NOT_CHECKED', 'Which equipment this job needs is not set up yet.'),
-    check('FORMS_BEFORE_WORK', 'NOT_CHECKED', 'Forms due before work are not checked here.'),
+    check('FORMS_BEFORE_WORK', ...formsBeforeWork(job.beforeWork)),
   ];
 }
 

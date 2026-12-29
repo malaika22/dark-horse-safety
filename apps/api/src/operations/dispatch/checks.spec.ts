@@ -52,9 +52,19 @@ describe('dispatch checks of a person', () => {
 describe('dispatch checks of a job', () => {
   const po = { number: null, required: true, notRequired: false, received: false, missing: true, status: 'MISSING' as const };
   it('warns about a missing PO and never says "met" for what is not set up', () => {
-    const outcomes = (state: typeof po) => jobChecks({ id: 'w1', po: state }).map((check) => check.outcome);
+    const outcomes = (state: typeof po) => jobChecks({ id: 'w1', po: state, beforeWork: null }).map((check) => check.outcome);
     expect(outcomes(po)).toEqual(['WARNING', 'NOT_CHECKED', 'NOT_CHECKED', 'NOT_CHECKED']);
     expect(outcomes({ ...po, missing: false })).toEqual(['OK', 'NOT_CHECKED', 'NOT_CHECKED', 'NOT_CHECKED']);
+  });
+
+  it('only warns about forms due before work, and is not checked where none is asked for', () => {
+    const forms = (beforeWork: Array<{ name: string; filed: boolean }>) => {
+      const { outcome, text } = jobChecks({ id: 'w1', po, beforeWork }).find((check) => check.key === 'FORMS_BEFORE_WORK')!;
+      return [outcome, text];
+    };
+    expect(forms([])[0]).toBe('NOT_CHECKED');
+    expect(forms([{ name: 'QA JSA', filed: false }, { name: 'QA PERMIT', filed: true }, { name: 'QA LIFT', filed: false }])).toEqual(['WARNING', 'Still to be sent in before work starts: QA JSA and QA LIFT.']);
+    expect(forms([{ name: 'QA JSA', filed: true }])[0]).toBe('OK');
   });
 });
 

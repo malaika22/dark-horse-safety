@@ -15,14 +15,18 @@ import {
   type DispatchDeliveryPreview,
   type DispatchDeliveryResult,
   type DispatchEligibility,
+  type DispatchLeftOut,
   type DispatchOptions,
   type DispatchReassignData,
 } from "@/lib/operations-api";
+import { isBlocked, notAboutJob, type DispatchCheck } from "@/lib/dispatch-checks";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { formatYardDate } from "@/lib/yard-time";
 import { useDebouncedValue } from "@/lib/use-url-search";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
+import { RecordLink } from "@/features/records/record-parts";
 import { trucksText } from "@/lib/job-trucks";
+import { DispatchChecks, OverrideReason, useDispatchChecks } from "./dispatch-checks";
 import { TruckSelect, useTruckChoices } from "./truck-select";
 
 const fieldClass =
@@ -63,14 +67,6 @@ function SecondaryBtn({
       {children}
     </DashboardToolbarButton>
   );
-}
-
-function gateTone(status: string) {
-  const s = status.toUpperCase();
-  if (s === "MET") return "text-[#ACEBCE]";
-  if (s === "WARNING") return "text-[#CAC897]";
-  if (s === "NOT_CHECKED") return "text-[#71717B]";
-  return "text-[#E8A0A0]";
 }
 
 /** Pill colours by dispatch status: accepted green, posted amber, declined / no response / conflict red. */
@@ -124,6 +120,7 @@ export function DispatchWorkOrderCardModal({
   onOpenWorkOrder,
   onReassign,
   onReschedule,
+  onChecks,
   onTruck,
   onCancel,
 }: {
@@ -137,14 +134,17 @@ export function DispatchWorkOrderCardModal({
   onOpenWorkOrder?: (workOrderId: string) => void;
   onReassign?: (card: DispatchCard) => void;
   onReschedule?: (card: DispatchCard) => void;
+  /** The checks of the whole job, where a blocked person can be overridden. */
+  onChecks?: (card: DispatchCard) => void;
   /** Null takes the truck off. */
-  onTruck?: (card: DispatchCard, truck: string | null) => Promise<void>;
+  onTruck?: (card: DispatchCard, truck: string | null, overrideReason?: string) => Promise<void>;
   onCancel?: (card: DispatchCard, reason: string) => Promise<void>;
 }) {
   const [confirmCancel, setConfirmCancel] = React.useState(false);
   const [reason, setReason] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [truck, setTruck] = React.useState("");
+  const [truckReason, setTruckReason] = React.useState("");
   const truckChoices = useTruckChoices(open && canEdit);
   // Reset the confirm step for each card shown (state adjusted during render, not in an effect).
   const shownFor = open ? card?.id : undefined;
@@ -154,7 +154,12 @@ export function DispatchWorkOrderCardModal({
     setConfirmCancel(false);
     setReason("");
     setTruck(card?.truck ?? "");
+    setTruckReason("");
   }
+  const changed = truck !== (card?.truck ?? "");
+  const { ready, results } = useDispatchChecks(open && canEdit && card?.workOrderId && truck ? [{ workOrderId: card.workOrderId, truck }] : []);
+  const truckChecks = notAboutJob(results[0] ?? []);
+  const truckBlocked = changed && isBlocked(truckChecks);
 
   if (!card) return null;
   const schedule = [
@@ -173,8 +178,9 @@ export function DispatchWorkOrderCardModal({
     if (!card || !onTruck) return;
     setBusy(true);
     try {
-      await onTruck(card, next);
+      await onTruck(card, next, truckReason.trim() || undefined);
       setTruck(next ?? "");
+      setTruckReason("");
     } catch (err) {
       toastApiError(err);
     } finally {
@@ -229,6 +235,7 @@ export function DispatchWorkOrderCardModal({
             ) : null}
             {canEdit ? (
               <>
+                <SecondaryBtn onClick={() => onChecks?.(card)}>Checks</SecondaryBtn>
                 <SecondaryBtn onClick={() => onReassign?.(card)}>Reassign</SecondaryBtn>
                 <PayrollPrimaryButton onClick={() => onReschedule?.(card)}>
                   Reschedule
@@ -268,9 +275,11 @@ export function DispatchWorkOrderCardModal({
             {!card.truck && card.trucks?.length ? (
               <p className="font-sans text-[12px] text-[#A1A1AA]">The job itself names {trucksText(card.trucks)}.</p>
             ) : null}
-            {truck !== (card.truck ?? "") ? (
-              <SecondaryBtn disabled={busy} onClick={() => void saveTruck(truck || null)}>
-                Save Truck
+            <DispatchChecks checks={truckChecks} ready={ready} />
+            {truckBlocked ? <OverrideReason value={truckReason} onChange={setTruckReason} /> : null}
+            {changed ? (
+              <SecondaryBtn disabled={busy || !ready || (truckBlocked && !truckReason.trim())} onClick={() => void saveTruck(truck || null)}>
+                {truckBlocked ? "Save Truck Anyway" : "Save Truck"}
               </SecondaryBtn>
             ) : null}
           </div>
@@ -306,6 +315,7 @@ export function DispatchWorkOrderCardModal({
   );
 }
 
+/** The checks of a job and of everybody on it, as they are now. */
 export function EligibilityCheckModal({
   open,
   workOrderId,
@@ -316,11 +326,11 @@ export function EligibilityCheckModal({
 }: {
   open: boolean;
   workOrderId: string | null;
-  /** Manager role; the override is offered only on an open job with a blocked tech. */
+  /** Manager role; the override is offered only on an open job, next to somebody who is blocked. */
   canOverride: boolean;
   onClose: () => void;
   onResolve?: (data: DispatchEligibility) => void;
-  onDispatchAnyway?: (data: DispatchEligibility) => void;
+  onDispatchAnyway?: (person: DispatchEligibility["technicians"][number]) => void;
 }) {
   const [data, setData] = React.useState<DispatchEligibility | null>(null);
   const [loading, setLoading] = React.useState(false);
@@ -345,26 +355,18 @@ export function EligibilityCheckModal({
     };
   }, [open, workOrderId]);
 
-  const overridable =
-    canOverride &&
-    data?.workOrderStatus !== "COMPLETE" &&
-    !data?.dispatchBlocked &&
-    Boolean(data?.technicians.some((t) => !t.eligible && t.assignmentId));
+  // A row saved with a conflict, before the checks refused one, also waits for an override.
+  const stopped = (person: DispatchEligibility["technicians"][number]) => person.blocked || person.assignmentStatus === "CONFLICT";
 
   return (
     <DashboardModal
       open={open}
       onClose={onClose}
-      title="Eligibility Check"
+      title="Checks"
       widthClassName="max-w-xl"
       footer={
         <div className="flex flex-wrap justify-end gap-2">
           <SecondaryBtn onClick={onClose}>Close</SecondaryBtn>
-          {overridable ? (
-            <SecondaryBtn onClick={() => data && onDispatchAnyway?.(data)}>
-              Dispatch Anyway
-            </SecondaryBtn>
-          ) : null}
           <PayrollPrimaryButton
             disabled={!data}
             onClick={() => data && onResolve?.(data)}
@@ -383,56 +385,27 @@ export function EligibilityCheckModal({
           <p className="font-sans text-[12px] uppercase text-[#71717B]">
             {data.workOrderCode} · {data.customerName} · {data.locationName}
           </p>
-          <div className="rounded-lg bg-[#18181B] px-3 py-2.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
-            {data.banner}
-          </div>
-          <div>
-            <p className="mb-2 font-sans text-[12px] font-normal uppercase text-[#71717B]">
-              Gates
-            </p>
-            <ul className="space-y-2">
-              {data.gates.map((g) => (
-                <li
-                  key={g.key}
-                  className="flex items-center justify-between gap-3 font-sans text-[13px] uppercase"
-                >
-                  <span className="text-[#C8C8C8]">{g.label}</span>
-                  <span className={cn("font-normal", gateTone(g.status))}>
-                    {g.detail}
-                  </span>
-                </li>
+          {data.dispatchBlocked ? (
+            <p className="font-sans text-[13px] text-[#CAC897]">{data.dispatchBlocked}</p>
+          ) : data.workOrderStatus === "COMPLETE" ? (
+            <p className="font-sans text-[13px] text-[#A1A1AA]">This job is complete, so nothing is checked any more.</p>
+          ) : (
+            <>
+              <DispatchChecks checks={data.checks} />
+              {data.technicians.map((person) => (
+                <section key={person.assignmentId} className="space-y-2 border-t-[0.5px] border-[#18181B] pt-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-sans text-[13px] text-[#E4E4E7]">
+                      {[person.name, formatYardDate(person.scheduledDate), person.truck].filter(Boolean).join(" · ")}
+                    </h3>
+                    {canOverride && stopped(person) ? <SecondaryBtn onClick={() => onDispatchAnyway?.(person)}>Dispatch Anyway</SecondaryBtn> : null}
+                  </div>
+                  <DispatchChecks checks={person.checks} />
+                </section>
               ))}
-            </ul>
-          </div>
-          <div>
-            <p className="mb-2 font-sans text-[12px] font-normal uppercase text-[#71717B]">
-              Technician Eligibility
-            </p>
-            <ul className="space-y-2">
-              {data.technicians.length === 0 ? (
-                <li className="font-sans text-[13px] uppercase text-[#71717B]">
-                  No technicians assigned
-                </li>
-              ) : (
-                data.technicians.map((t) => (
-                  <li
-                    key={t.employeeId}
-                    className="flex items-center justify-between gap-3 font-sans text-[13px] uppercase"
-                  >
-                    <span className="text-[#E4E4E7]">{t.name}</span>
-                    <span
-                      className={cn(
-                        "font-normal",
-                        !t.eligible ? "text-[#E8A0A0]" : t.status === "WARNING" ? "text-[#CAC897]" : "text-[#ACEBCE]",
-                      )}
-                    >
-                      {!t.eligible ? `Blocked · ${t.detail}` : t.status === "WARNING" ? `Eligible · ${t.detail}` : "Eligible"}
-                    </span>
-                  </li>
-                ))
-              )}
-            </ul>
-          </div>
+              {data.technicians.length ? null : <p className="font-sans text-[13px] text-[#A1A1AA]">No technician is on this job yet.</p>}
+            </>
+          )}
         </div>
       )}
     </DashboardModal>
@@ -479,7 +452,7 @@ export function HardGateOverrideModal({
     <DashboardModal
       open={open}
       onClose={onClose}
-      title="Hard Gate Override"
+      title="Dispatch Anyway"
       widthClassName="max-w-md"
       footer={
         <div className="flex flex-wrap justify-end gap-2">
@@ -496,10 +469,11 @@ export function HardGateOverrideModal({
       }
     >
       <div className="space-y-4">
-        <div className="rounded-lg border-[0.5px] border-[#7F1D1D] bg-[#3B2020] px-3 py-3 font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]">
-          Overriding dispatches <strong>{techName}</strong> without the{" "}
-          <strong>{requirement}</strong>. This override is recorded against
-          your name with your reason.
+        <div className="rounded-lg border-[0.5px] border-[#7F1D1D] bg-[#3B2020] px-3 py-3 font-sans text-[13px] leading-relaxed text-[#E4E4E7]">
+          <p>{requirement}</p>
+          <p className="mt-2">
+            You can still dispatch {techName}. It is kept in the job&apos;s history with your name and your reason.
+          </p>
         </div>
         <label className="flex flex-col gap-2">
           <span className="font-sans text-[12px] uppercase text-[#71717B]">
@@ -518,7 +492,7 @@ export function HardGateOverrideModal({
   );
 }
 
-/** Pick the new day (and tech), see any conflict, give a reason, then confirm. Nothing is written before Confirm. */
+/** Pick the new day (and tech), see its checks, give a reason, then confirm. Nothing is written before Confirm. */
 export function ConfirmRescheduleModal({
   card,
   technicians,
@@ -537,9 +511,9 @@ export function ConfirmRescheduleModal({
     jobLabel?: string;
     fromLabel?: string;
     toLabel?: string;
-    conflict?: { message: string } | null;
-    warning?: string | null;
+    checks?: DispatchCheck[];
   } | null>(null);
+  const blocked = isBlocked(preview?.checks ?? []);
   const [busy, setBusy] = React.useState(false);
   // Prefill from the card each time one opens (state adjusted during render, not in an effect).
   const [stateFor, setStateFor] = React.useState<DispatchCard | null>(null);
@@ -578,6 +552,8 @@ export function ConfirmRescheduleModal({
         employeeId: employeeId || undefined,
         force: true,
         reason: reason.trim(),
+        // One reason says both why it moves and why it moves in spite of what stops it.
+        overrideReason: blocked ? reason.trim() : undefined,
       });
       toastSuccess("Reschedule confirmed");
       onDone();
@@ -599,7 +575,7 @@ export function ConfirmRescheduleModal({
         <div className="flex flex-wrap justify-end gap-2">
           <SecondaryBtn onClick={onClose}>Cancel</SecondaryBtn>
           <PayrollPrimaryButton disabled={busy || !date || unchanged} onClick={() => void confirm()}>
-            Confirm Reschedule
+            {blocked ? "Reschedule Anyway" : "Confirm Reschedule"}
           </PayrollPrimaryButton>
         </div>
       }
@@ -634,16 +610,8 @@ export function ConfirmRescheduleModal({
             ))}
           </DashboardSelect>
         </label>
-        {preview?.conflict?.message ? (
-          <div className="rounded-lg border-[0.5px] border-[#7F1D1D]/50 bg-[#3B2020] px-3 py-2.5 font-sans text-[12px] uppercase text-[#E8A0A0]">
-            {preview.conflict.message}
-          </div>
-        ) : preview?.warning ? (
-          <div className="rounded-lg border-[0.5px] border-[#CAC897]/40 bg-[#2A2618] px-3 py-2.5 font-sans text-[12px] uppercase text-[#CAC897]">
-            {preview.warning}
-          </div>
-        ) : null}
-        <ReasonField label="Reason" value={reason} onChange={setReason} />
+        <DispatchChecks checks={preview?.checks} />
+        <ReasonField label={blocked ? "Why move it anyway?" : "Reason"} value={reason} onChange={setReason} />
       </div>
     </DashboardModal>
   );
@@ -675,10 +643,17 @@ export function AssignJobModal({
   const [notes, setNotes] = React.useState("");
   const [truck, setTruck] = React.useState("");
   const truckChoices = useTruckChoices(open);
+  const [overrideReason, setOverrideReason] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  // Checked as soon as there is a job; the person and the truck join in as they are picked.
+  const { ready, results } = useDispatchChecks(
+    open && workOrderId ? [{ workOrderId, employeeId: employeeId || undefined, date: scheduledDate || undefined, truck: truck || undefined }] : [],
+  );
+  const blocked = isBlocked(results[0] ?? []);
 
   React.useEffect(() => {
     if (!open) return;
+    setOverrideReason("");
     setTruck("");
     setEmployeeId(defaults?.employeeId ?? "");
     setScheduledDate(defaults?.scheduledDate ?? "");
@@ -715,6 +690,7 @@ export function AssignJobModal({
         jobType,
         notes: notes.trim() || undefined,
         truck: truck || undefined,
+        overrideReason: blocked ? overrideReason.trim() : undefined,
       });
       toastSuccess("Job assigned");
       onAssigned();
@@ -738,10 +714,10 @@ export function AssignJobModal({
         <div className="flex flex-wrap justify-end gap-2">
           <SecondaryBtn onClick={onClose}>Cancel</SecondaryBtn>
           <PayrollPrimaryButton
-            disabled={busy || !employeeId || !workOrderId || !scheduledDate}
+            disabled={busy || !employeeId || !workOrderId || !scheduledDate || !ready || (blocked && !overrideReason.trim())}
             onClick={() => void submit()}
           >
-            Assign Job
+            {blocked ? "Assign Anyway" : "Assign Job"}
           </PayrollPrimaryButton>
         </div>
       }
@@ -836,12 +812,43 @@ export function AssignJobModal({
             placeholder="Optional notes"
           />
         </label>
+        <DispatchChecks checks={results[0]} ready={ready} />
+        {blocked ? <OverrideReason value={overrideReason} onChange={setOverrideReason} /> : null}
       </div>
     </DashboardModal>
   );
 }
 
-export function ReassignAfterDeclineModal({
+function CandidateList({ title, people, selected, onSelect }: { title: string; people: DispatchReassignData["candidates"]; selected: string; onSelect: (employeeId: string) => void }) {
+  if (!people.length) return null;
+  return (
+    <fieldset>
+      <legend className="mb-2 font-sans text-[12px] uppercase text-[#A1A1AA]">{title}</legend>
+      <ul className="space-y-1">
+        {people.map((person) => (
+          <li key={person.employeeId}>
+            <label className={cn("flex cursor-pointer items-start gap-3 rounded-lg px-3 py-2.5", selected === person.employeeId ? "bg-[#27272A]" : "bg-[#161616] hover:bg-[#18181B]")}>
+              <input
+                type="radio"
+                name="reassign-to"
+                className="mt-0.5 accent-[#E4E4E7]"
+                checked={selected === person.employeeId}
+                onChange={() => onSelect(person.employeeId)}
+              />
+              <span className="font-sans text-[13px]">
+                <span className="block text-[#E4E4E7]">{person.name}</span>
+                <span className={cn("mt-0.5 block text-[12px]", person.eligible ? "text-[#A1A1AA]" : "text-[#E8A0A0]")}>{person.detail}</span>
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </fieldset>
+  );
+}
+
+/** Gives the job to somebody else. Somebody who is blocked can be picked too, with a written reason. */
+export function ReassignModal({
   open,
   assignmentId,
   onClose,
@@ -853,76 +860,45 @@ export function ReassignAfterDeclineModal({
   onDone: () => void;
 }) {
   const router = useRouter();
-  type Phase =
-    | "form"
-    | "noEligible"
-    | "override"
-    | "overrideRequested"
-    | "success"
-    | "failed";
-
-  const [phase, setPhase] = React.useState<Phase>("form");
   const [data, setData] = React.useState<DispatchReassignData | null>(null);
   const [selected, setSelected] = React.useState("");
   const [notifyNew, setNotifyNew] = React.useState(true);
   const [note, setNote] = React.useState("");
   const [truck, setTruck] = React.useState("");
   const truckChoices = useTruckChoices(open);
-  const [overrideTechId, setOverrideTechId] = React.useState("");
-  const [justification, setJustification] = React.useState("");
+  const [reason, setReason] = React.useState("");
   const [busy, setBusy] = React.useState(false);
-  const [loading, setLoading] = React.useState(false);
-  const [result, setResult] = React.useState<{
-    message: string;
-    banner: string;
-    workOrderId?: string;
-    workOrderCode?: string;
-  } | null>(null);
-
-  const load = React.useCallback(async () => {
-    if (!assignmentId) return;
-    setLoading(true);
-    try {
-      const res = await operationsApi.reassignCandidates(assignmentId);
-      setData(res.data);
-      setTruck(res.data.truck ?? "");
-      const first = res.data.candidates.find((c) => c.eligible);
-      setSelected(first?.employeeId ?? "");
-      setOverrideTechId(res.data.candidates.find((c) => !c.eligible)?.employeeId ?? "");
-      setPhase((res.data.eligibleCount ?? 0) === 0 ? "noEligible" : "form");
-    } catch (err) {
-      toastApiError(err);
-    } finally {
-      setLoading(false);
-    }
-  }, [assignmentId]);
+  const [result, setResult] = React.useState<{ message: string; banner: string } | null>(null);
 
   React.useEffect(() => {
     if (!open || !assignmentId) return;
+    let cancelled = false;
+    setData(null);
+    setSelected("");
     setNote("");
     setNotifyNew(true);
-    setJustification("");
+    setReason("");
     setResult(null);
-    void load();
-  }, [open, assignmentId, load]);
+    void operationsApi
+      .reassignCandidates(assignmentId)
+      .then((res) => {
+        if (cancelled) return;
+        setData(res.data);
+        setTruck(res.data.truck ?? "");
+      })
+      .catch((err) => !cancelled && toastApiError(err));
+    return () => {
+      cancelled = true;
+    };
+  }, [open, assignmentId]);
 
-  function handleClose() {
-    setPhase("form");
-    setResult(null);
-    onClose();
-  }
-
-  function viewWo() {
-    const id = result?.workOrderId ?? data?.workOrderId;
-    if (id) router.push(`/operations/work-orders/${id}`);
-    handleClose();
-  }
+  const { ready, results } = useDispatchChecks(
+    open && data && selected ? [{ workOrderId: data.workOrderId, employeeId: selected, date: data.scheduledDate, truck: truck || undefined, assignmentId: data.assignmentId }] : [],
+  );
+  const blocked = isBlocked(results[0] ?? []);
 
   async function reassign() {
-    if (!assignmentId || !selected) {
-      toastApiError(new Error("Select an eligible technician"));
-      return;
-    }
+    if (!assignmentId) return;
     setBusy(true);
     try {
       const res = await operationsApi.reassignDispatch(assignmentId, {
@@ -930,55 +906,9 @@ export function ReassignAfterDeclineModal({
         notifyTechnician: notifyNew,
         note: note.trim() || undefined,
         truck: truck || null,
+        overrideReason: blocked ? reason.trim() : undefined,
       });
-      setResult({
-        message: res.data.message,
-        banner: res.data.banner,
-        workOrderId: res.data.workOrderId,
-        workOrderCode: res.data.workOrderCode,
-      });
-      if (res.data.ok === false) {
-        setPhase("failed");
-      } else {
-        setPhase("success");
-        onDone();
-      }
-    } catch (err) {
-      toastApiError(err);
-      setResult({
-        message: "NO TECHNICIAN WAS REASSIGNED.",
-        banner: "RECHECK CANDIDATES",
-        workOrderId: data?.workOrderId,
-        workOrderCode: data?.workOrderCode,
-      });
-      setPhase("failed");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function submitOverride() {
-    if (!assignmentId || !overrideTechId) {
-      toastApiError(new Error("Select a blocked technician"));
-      return;
-    }
-    if (!justification.trim()) {
-      toastApiError(new Error("Justification is required"));
-      return;
-    }
-    setBusy(true);
-    try {
-      const res = await operationsApi.requestDispatchOverride(assignmentId, {
-        employeeId: overrideTechId,
-        justification: justification.trim(),
-      });
-      setResult({
-        message: res.data.message,
-        banner: res.data.banner,
-        workOrderId: res.data.workOrderId,
-        workOrderCode: res.data.workOrderCode,
-      });
-      setPhase("overrideRequested");
+      setResult(res.data);
       onDone();
     } catch (err) {
       toastApiError(err);
@@ -987,266 +917,32 @@ export function ReassignAfterDeclineModal({
     }
   }
 
-  const eligible = data?.candidates.filter((c) => c.eligible) ?? [];
-  const blocked = data?.candidates.filter((c) => !c.eligible) ?? [];
-  const countsLabel = `${data?.eligibleCount ?? eligible.length} ELIGIBLE · ${data?.blockedCount ?? blocked.length} BLOCKED`;
-
-  if (phase === "success" && result) {
+  if (result) {
     return (
       <DashboardModal
         open={open}
-        onClose={handleClose}
+        onClose={onClose}
         title="Technician Reassigned"
         titleLeading={<span className="text-[#5ECF8E]">✓</span>}
         widthClassName="max-w-[480px]"
         footer={
           <div className="flex w-full flex-wrap items-center justify-end gap-2">
-            <SecondaryBtn onClick={viewWo}>View Work Order</SecondaryBtn>
-            <PayrollPrimaryButton onClick={handleClose}>Done</PayrollPrimaryButton>
+            <SecondaryBtn
+              onClick={() => {
+                if (data) router.push(`/operations/work-orders/${data.workOrderId}`);
+                onClose();
+              }}
+            >
+              View Work Order
+            </SecondaryBtn>
+            <PayrollPrimaryButton onClick={onClose}>Done</PayrollPrimaryButton>
           </div>
         }
       >
-        <p className="font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">
-          {result.message}
-        </p>
+        <p className="font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">{result.message}</p>
         <div className="mt-4 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] px-4 py-3 text-center">
-          <p className="font-sans text-[12px] uppercase text-[#5ECF8E]">
-            {result.banner}
-          </p>
+          <p className="font-sans text-[12px] uppercase text-[#5ECF8E]">{result.banner}</p>
         </div>
-      </DashboardModal>
-    );
-  }
-
-  if (phase === "failed" && result) {
-    return (
-      <DashboardModal
-        open={open}
-        onClose={handleClose}
-        title="Reassignment Failed"
-        titleLeading={<span className="text-[#E86A6A]">✕</span>}
-        widthClassName="max-w-[480px]"
-        footer={
-          <div className="flex w-full flex-wrap items-center justify-between gap-2">
-            <GhostBtn onClick={handleClose}>Cancel</GhostBtn>
-            <div className="flex flex-wrap gap-2">
-              <SecondaryBtn onClick={viewWo}>View Work Order</SecondaryBtn>
-              <PayrollPrimaryButton
-                disabled={busy}
-                onClick={() => {
-                  setPhase(
-                    (data?.eligibleCount ?? 0) === 0 ? "noEligible" : "form",
-                  );
-                }}
-              >
-                Retry
-              </PayrollPrimaryButton>
-            </div>
-          </div>
-        }
-      >
-        <p className="font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">
-          {result.message}
-        </p>
-        <div className="mt-4 rounded-lg border-[0.5px] border-[#3A1C1C] bg-[#18181B] px-4 py-3 text-center">
-          <p className="font-sans text-[12px] uppercase text-[#E86A6A]">
-            {result.banner}
-          </p>
-        </div>
-      </DashboardModal>
-    );
-  }
-
-  if (phase === "overrideRequested" && result) {
-    return (
-      <DashboardModal
-        open={open}
-        onClose={handleClose}
-        title="Override Requested"
-        titleLeading={<span className="text-[#E8C547]">!</span>}
-        widthClassName="max-w-[480px]"
-        footer={
-          <div className="flex w-full flex-wrap items-center justify-end gap-2">
-            <SecondaryBtn onClick={viewWo}>View Work Order</SecondaryBtn>
-            <PayrollPrimaryButton onClick={handleClose}>Done</PayrollPrimaryButton>
-          </div>
-        }
-      >
-        <p className="font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">
-          {result.message}
-        </p>
-        <div className="mt-4 rounded-lg border-[0.5px] border-[#5A4A1A] bg-[#2A2410] px-4 py-3 text-center">
-          <p className="font-sans text-[12px] uppercase text-[#E8C547]">
-            {result.banner}
-          </p>
-        </div>
-      </DashboardModal>
-    );
-  }
-
-  if (phase === "override") {
-    return (
-      <DashboardModal
-        open={open}
-        onClose={handleClose}
-        title="Eligibility Override"
-        widthClassName="max-w-[480px]"
-        footer={
-          <div className="flex w-full flex-wrap items-center justify-between gap-2">
-            <GhostBtn
-              disabled={busy}
-              onClick={() =>
-                setPhase(
-                  (data?.eligibleCount ?? 0) === 0 ? "noEligible" : "form",
-                )
-              }
-            >
-              Cancel
-            </GhostBtn>
-            <PayrollPrimaryButton
-              disabled={busy}
-              onClick={() => void submitOverride()}
-            >
-              Request Override
-            </PayrollPrimaryButton>
-          </div>
-        }
-      >
-        <p className="mb-4 font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">
-          Admin or supervisor only. Select a blocked technician and document the
-          exception for approval.
-        </p>
-        <div className="space-y-3">
-          <label className="block space-y-1.5">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">
-              Technician
-            </span>
-            <DashboardSelect
-              className={fieldClass}
-              value={overrideTechId}
-              onChange={(e) => setOverrideTechId(e.target.value)}
-            >
-              <option value="">Select blocked technician</option>
-              {blocked.map((c) => (
-                <option key={c.employeeId} value={c.employeeId}>
-                  {c.name.toUpperCase()} — {c.detail}
-                </option>
-              ))}
-            </DashboardSelect>
-          </label>
-          <label className="block space-y-1.5">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">
-              Justification <span className="text-[#E86A6A]">*</span>
-            </span>
-            <textarea
-              rows={3}
-              className={cn(fieldClass, "h-auto min-h-[80px] py-2")}
-              placeholder="Document override reason"
-              value={justification}
-              onChange={(e) => setJustification(e.target.value)}
-            />
-          </label>
-          <p className="font-sans text-[12px] uppercase text-[#E8C547]">
-            No assignment changes until override is approved.
-          </p>
-        </div>
-      </DashboardModal>
-    );
-  }
-
-  if (phase === "noEligible") {
-    return (
-      <DashboardModal
-        open={open}
-        onClose={handleClose}
-        title="Reassign Technician"
-        widthClassName="max-w-[560px]"
-        footer={
-          <div className="flex w-full flex-wrap items-center justify-between gap-2">
-            <GhostBtn onClick={handleClose}>Cancel</GhostBtn>
-            <button
-              type="button"
-              disabled={busy || loading}
-              onClick={() => setPhase("override")}
-              className="inline-flex h-8 items-center justify-center rounded-lg border-[0.5px] border-[#CAC897] px-3 font-sans text-[12px] font-normal uppercase text-[#CAC897] disabled:opacity-50"
-            >
-              Override · Admin
-            </button>
-          </div>
-        }
-      >
-        {loading || !data ? (
-          <p className="font-sans text-[13px] uppercase text-[#71717B]">
-            Loading…
-          </p>
-        ) : (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
-                  {data.summaryLine}
-                </p>
-                <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
-                  {data.scheduleLine}
-                </p>
-              </div>
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                {countsLabel}
-              </p>
-            </div>
-
-            <div className="rounded-lg border-[0.5px] border-[#7F1D1D]/40 bg-[#3B2020] px-3 py-2.5">
-              <p className="font-sans text-[12px] uppercase text-[#E8A0A0]">
-                {data.currentBanner}
-              </p>
-              <p className="mt-1 font-sans text-[12px] uppercase text-[#E8A0A0]/80">
-                Reason: &apos;{data.declineReason}&apos;
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                Eligibility Result
-              </p>
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                Recheck Or Request Override
-              </p>
-            </div>
-            <div className="rounded-lg border-[0.5px] border-[#5A4A1A] bg-[#2A2410] px-3 py-3">
-              <p className="font-sans text-[12px] uppercase text-[#E8C547]">
-                No technician meets the requirements for this job.
-              </p>
-              <p className="mt-1 font-sans text-[12px] uppercase text-[#CAC897]">
-                Review blocking reasons below. Override requires admin
-                permission.
-              </p>
-            </div>
-
-            <div>
-              <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
-                Not Eligible · Shown With Blocking Reason
-              </p>
-              <ul className="space-y-1">
-                {blocked.map((c) => (
-                  <li
-                    key={c.employeeId}
-                    className="flex items-start gap-2 rounded-lg bg-[#161616] px-3 py-2.5"
-                  >
-                    <span className="text-[#E86A6A]">✕</span>
-                    <div>
-                      <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
-                        {c.name}
-                      </p>
-                      <p className="mt-0.5 font-sans text-[12px] uppercase text-[#E86A6A]">
-                        {c.meta ?? c.detail}
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        )}
       </DashboardModal>
     );
   }
@@ -1254,170 +950,74 @@ export function ReassignAfterDeclineModal({
   return (
     <DashboardModal
       open={open}
-      onClose={handleClose}
+      onClose={onClose}
       title="Reassign Technician"
       widthClassName="max-w-[560px]"
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
-          <GhostBtn onClick={handleClose}>Cancel</GhostBtn>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={busy || loading}
-              onClick={() => setPhase("override")}
-              className="inline-flex h-8 items-center justify-center rounded-lg border-[0.5px] border-[#CAC897] px-3 font-sans text-[12px] font-normal uppercase text-[#CAC897] disabled:opacity-50"
-            >
-              Override · Admin
-            </button>
-            <PayrollPrimaryButton
-              disabled={busy || !selected}
-              onClick={() => void reassign()}
-            >
-              Reassign
-            </PayrollPrimaryButton>
-          </div>
+          <GhostBtn onClick={onClose}>Cancel</GhostBtn>
+          <PayrollPrimaryButton disabled={busy || !selected || !ready || (blocked && !reason.trim())} onClick={() => void reassign()}>
+            {blocked ? "Reassign Anyway" : "Reassign"}
+          </PayrollPrimaryButton>
         </div>
       }
     >
-      {loading || !data ? (
-        <p className="font-sans text-[13px] uppercase text-[#71717B]">
-          Loading…
-        </p>
+      {!data ? (
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">Loading…</p>
       ) : (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
-                {data.summaryLine}
-              </p>
-              <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
-                {data.scheduleLine}
-              </p>
-            </div>
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
-              {countsLabel}
-            </p>
-          </div>
-
-          <div className="rounded-lg border-[0.5px] border-[#7F1D1D]/40 bg-[#3B2020] px-3 py-2.5">
-            <p className="font-sans text-[12px] uppercase text-[#E8A0A0]">
-              {data.currentBanner}
-            </p>
-            <p className="mt-1 font-sans text-[12px] uppercase text-[#E8A0A0]/80">
-              Reason: &apos;{data.declineReason}&apos;
-            </p>
-          </div>
-
           <div>
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                Eligible
-              </p>
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                Certified · Available
-              </p>
-            </div>
-            <ul className="space-y-1">
-              {eligible.map((c) => {
-                const active = selected === c.employeeId;
-                return (
-                  <li key={c.employeeId}>
-                    <button
-                      type="button"
-                      onClick={() => setSelected(c.employeeId)}
-                      className={cn(
-                        "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors",
-                        active
-                          ? "bg-[#1C3A2A]"
-                          : "bg-[#161616] hover:bg-[#18181B]",
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          "inline-flex h-4 w-4 items-center justify-center rounded-full border-[0.5px]",
-                          active
-                            ? "border-[#5ECF8E] bg-[#5ECF8E]"
-                            : "border-[#71717B]",
-                        )}
-                      >
-                        {active ? (
-                          <span className="h-1.5 w-1.5 rounded-full bg-[#111]" />
-                        ) : null}
-                      </span>
-                      <div>
-                        <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
-                          {c.name}
-                        </p>
-                        <p
-                          className={cn(
-                            "mt-0.5 font-sans text-[12px] uppercase",
-                            active ? "text-[#5ECF8E]" : "text-[#71717B]",
-                          )}
-                        >
-                          {c.meta ?? c.detail}
-                        </p>
-                      </div>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{data.summaryLine}</p>
+            <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">{data.scheduleLine}</p>
+            <p className="mt-1 font-sans text-[12px] uppercase text-[#C8C8C8]">{data.currentBanner}</p>
+            {data.declineReason ? <p className="mt-1 font-sans text-[12px] text-[#E8A0A0]">Declined: {data.declineReason}</p> : null}
           </div>
-
-          <div>
-            <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
-              Not Eligible · Shown With Blocking Reason
-            </p>
-            <ul className="space-y-1">
-              {blocked.map((c) => (
-                <li
-                  key={c.employeeId}
-                  className="flex items-start gap-2 rounded-lg bg-[#161616] px-3 py-2.5 opacity-80"
-                >
-                  <span className="text-[#E86A6A]">✕</span>
-                  <div>
-                    <p className="font-sans text-[13px] uppercase text-[#71717B]">
-                      {c.name}
-                    </p>
-                    <p className="mt-0.5 font-sans text-[12px] uppercase text-[#E86A6A]">
-                      {c.meta ?? c.detail}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ul>
+          <div className="max-h-72 space-y-4 overflow-y-auto">
+            <CandidateList title="Free that day" people={data.candidates.filter((person) => person.eligible)} selected={selected} onSelect={setSelected} />
+            <CandidateList title="Blocked · needs a reason" people={data.candidates.filter((person) => !person.eligible)} selected={selected} onSelect={setSelected} />
+            {data.candidates.length ? null : <p className="font-sans text-[13px] text-[#A1A1AA]">There is no other active technician.</p>}
           </div>
 
           <TruckSelect value={truck} onChange={setTruck} trucks={truckChoices} />
 
-          <div className="flex flex-wrap gap-4">
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={notifyNew}
-                onChange={(e) => setNotifyNew(e.target.checked)}
-                className="accent-[#5ECF8E]"
-              />
-              <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
-                Post To The New Technician&apos;s Mobile App
-              </span>
-            </label>
-          </div>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={notifyNew} onChange={(e) => setNotifyNew(e.target.checked)} className="accent-[#5ECF8E]" />
+            <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">Post To The New Technician&apos;s Mobile App</span>
+          </label>
 
           <label className="block space-y-1.5">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">
-              Note To New Technician
-            </span>
-            <input
-              className={fieldClass}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Add note..."
-            />
+            <span className="font-sans text-[12px] uppercase text-[#71717B]">Note To New Technician</span>
+            <input className={fieldClass} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add note..." />
           </label>
+          <DispatchChecks checks={results[0]} ready={ready} />
+          {blocked ? <OverrideReason value={reason} onChange={setReason} /> : null}
         </div>
       )}
     </DashboardModal>
+  );
+}
+
+/** The jobs of the day that stay behind, and why. */
+function LeftOutList({ rows }: { rows: DispatchLeftOut[] }) {
+  if (!rows.length) return null;
+  return (
+    <section className="mt-4">
+      <h3 className="font-sans text-[13px] text-[#E8A0A0]">{rows.length === 1 ? "1 job is not posted" : `${rows.length} jobs are not posted`}</h3>
+      <ul className="mt-1 max-h-60 divide-y divide-[#18181B] overflow-y-auto">
+        {rows.map((row) => (
+          <li key={row.assignmentId} className="py-2.5 font-sans text-[13px] text-[#C8C8C8]">
+            <p className="text-[#E4E4E7]">
+              <RecordLink href={`/operations/work-orders/${row.workOrderId}`}>{row.workOrderCode}</RecordLink> · {row.technician}
+            </p>
+            {row.reasons.map((reason) => (
+              <p key={reason.text}>
+                <RecordLink href={reason.href}>{reason.text}</RecordLink>
+              </p>
+            ))}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -1509,6 +1109,7 @@ export function PostScheduleModal({
         <div className="mt-3">
           <PostedTechList technicians={result.technicians} />
         </div>
+        <LeftOutList rows={result.leftOut} />
       </DashboardModal>
     );
   }
@@ -1543,9 +1144,10 @@ export function PostScheduleModal({
       </label>
       <div className="mt-4 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] px-4 py-3 text-center">
         <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
-          {current ? (current.jobs ? current.summaryLine : `No assigned jobs waiting to post on ${current.dateLabel}`) : "Loading…"}
+          {current ? (current.jobs ? current.summaryLine : current.leftOut.length ? `Nothing can be posted on ${current.dateLabel}` : `No assigned jobs waiting to post on ${current.dateLabel}`) : "Loading…"}
         </p>
       </div>
+      <LeftOutList rows={current?.leftOut ?? []} />
     </DashboardModal>
   );
 }

@@ -21,6 +21,8 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { useDebouncedValue } from "@/lib/use-url-search";
 import { addDaysYmd, formatYardDate } from "@/lib/yard-time";
 import { useSession } from "@/features/app-shell/session-context";
+import { isBlocked, notAboutJob } from "@/lib/dispatch-checks";
+import { DispatchChecks, OverrideReason, readDispatchChecks, useDispatchChecks } from "./dispatch-checks";
 import { TruckSelect, useTruckChoices } from "./truck-select";
 
 type PickerKind = "customer" | "location" | "contact" | "quote" | "technician";
@@ -182,6 +184,22 @@ export function WorkOrderFormPage() {
   const startDay = jobStart.slice(0, 10);
   const nextRuns = React.useMemo(() => nextRunDays(startDay, frequency, Math.max(0, Number(endsAfter) - 1)), [startDay, frequency, endsAfter]);
 
+  // First the job on its own, then each chosen person with their truck, in the order they are listed.
+  const [overrideReason, setOverrideReason] = React.useState("");
+  const asked = customer
+    ? [{ employeeId: undefined, truck: undefined }, ...techs.map((t) => ({ employeeId: t.value, truck: truckOf[t.value] || undefined }))].map((one) => ({
+        ...one,
+        customerId: customer.value,
+        poRequired: poRequired === null ? undefined : poRequired ? ("true" as const) : ("false" as const),
+        poNumber: poAfe.trim() || undefined,
+        date: startDay || undefined,
+        startTime: jobStart.slice(11, 16) || undefined,
+        endTime: estimatedEnd.slice(11, 16) || undefined,
+      }))
+    : [];
+  const checked = useDispatchChecks(asked);
+  const blocked = checked.results.some(isBlocked);
+
   function toggleTech(option: CrmWorkOrderPickerOption) {
     setTechs((prev) =>
       prev.some((t) => t.value === option.value) ? prev.filter((t) => t.value !== option.value) : [...prev, option],
@@ -211,6 +229,12 @@ export function WorkOrderFormPage() {
     }
     setSubmitting(true);
     try {
+      // A quote becomes a job before its people go on it, so they are checked before anything is saved.
+      const stopped = techs.length > 0 && (await readDispatchChecks(asked)).some(isBlocked);
+      if (stopped && !overrideReason.trim()) {
+        toastApiError(new Error("Someone on this job is blocked. Choose somebody else, or write a reason to go ahead anyway."));
+        return;
+      }
       const serviceDate = startDay || undefined;
       const requiredForms = (options?.requiredForms ?? []).filter((f) => (forms[f.id] ?? false) && !ruleForms.includes(f.id)).map((f) => f.id);
       // Fields with no column of their own are kept as text on the work order.
@@ -223,6 +247,7 @@ export function WorkOrderFormPage() {
         poNumber: poAfe.trim() || undefined,
         technicianIds: techs.length ? techs.map((t) => t.value) : undefined,
         trucks: trucks.length ? trucks : undefined,
+        overrideReason: stopped ? overrideReason.trim() : undefined,
       };
       // Contact, scope, extra forms and the PO answer are the job's own fields.
       const details = {
@@ -556,7 +581,7 @@ export function WorkOrderFormPage() {
                   {techs.length === 0 ? (
                     <span className="font-sans text-[12px] uppercase text-[#71717B]">None chosen</span>
                   ) : null}
-                  {techs.map((t) => (
+                  {techs.map((t, index) => (
                     <div key={t.value} className="grid w-full items-start gap-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-3 md:grid-cols-2">
                       <span className="inline-flex items-center gap-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
                         {t.label}
@@ -578,9 +603,19 @@ export function WorkOrderFormPage() {
                         onChange={(truck) => setTruckOf((prev) => ({ ...prev, [t.value]: truck }))}
                         trucks={truckChoices}
                       />
+                      <div className="md:col-span-2">
+                        <DispatchChecks checks={notAboutJob(checked.results[index + 1] ?? [])} ready={!customer || checked.ready} />
+                      </div>
                     </div>
                   ))}
                 </div>
+                {customer ? (
+                  <div className="mt-3 space-y-3">
+                    <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">Checks of the job</p>
+                    <DispatchChecks checks={checked.results[0]} ready={checked.ready} />
+                    {blocked ? <OverrideReason value={overrideReason} onChange={setOverrideReason} /> : null}
+                  </div>
+                ) : null}
                 <div className="mt-3 grid gap-3 md:grid-cols-2">
                   <DashboardTextField
                     label="Find Technician"

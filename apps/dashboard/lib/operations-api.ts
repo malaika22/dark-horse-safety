@@ -2,6 +2,7 @@ import { ApiClient } from "@dark-horse-safety/api-client";
 import { api } from "@/lib/api";
 import { whole } from "@/lib/whole-answer";
 import type { BillDocument } from "@/lib/crm-api";
+import type { DispatchCheck } from "@/lib/dispatch-checks";
 import type { JobTruck } from "@/lib/job-trucks";
 
 type ApiData<T> = { data: T };
@@ -108,30 +109,42 @@ export type DispatchBoard = {
   unassigned: DispatchCard[];
 };
 
+/** A choice to check before it is saved: a saved job, or the customer and the PO answers of one still being written. */
+export type DispatchChecksAsked = {
+  workOrderId?: string;
+  customerId?: string;
+  poRequired?: "true" | "false";
+  poNumber?: string;
+  employeeId?: string;
+  date?: string;
+  startTime?: string;
+  endTime?: string;
+  truck?: string;
+  /** The assignment that is moved: it is not another job of its own. */
+  assignmentId?: string;
+};
+
 export type DispatchEligibility = {
   workOrderId: string;
   workOrderCode: string;
   workOrderStatus?: string;
+  /** Why this job can't be dispatched at all; then nothing is checked. */
   dispatchBlocked?: string | null;
   customerName: string;
   locationName: string;
-  banner: string;
   blocked: boolean;
   issueCount: number;
-  gates: Array<{
-    key: string;
-    label: string;
-    status: "MET" | "BLOCKED" | "WARNING" | "NOT_CHECKED" | string;
-    detail: string;
-  }>;
+  /** About the job itself. */
+  checks: DispatchCheck[];
   technicians: Array<{
     employeeId: string;
     name: string;
-    eligible: boolean;
-    status: string;
-    detail: string;
-    assignmentId?: string;
-    assignmentStatus?: string;
+    assignmentId: string;
+    assignmentStatus: DispatchStatus;
+    scheduledDate: string;
+    truck: string | null;
+    blocked: boolean;
+    checks: DispatchCheck[];
   }>;
 };
 
@@ -150,24 +163,22 @@ export type DispatchReassignData = {
   truck?: string | null;
   originally: string;
   currentBanner?: string;
-  declineReason: string;
+  /** Null when the technician did not decline it. */
+  declineReason: string | null;
   eligibleCount?: number;
   blockedCount?: number;
+  /** Checked for that day. The truck is picked in the dialog, so nothing here is about a truck. */
   candidates: Array<{
     employeeId: string;
     name: string;
+    truck: string | null;
     eligible: boolean;
-    status: string;
     detail: string;
-    meta?: string;
-    truck?: string | null;
-    distanceMi: number | null;
-    jobsThatDay: number;
+    checks: DispatchCheck[];
   }>;
 };
 
 export type DispatchReassignResult = {
-  ok: boolean;
   workOrderId: string;
   workOrderCode: string;
   message: string;
@@ -176,15 +187,6 @@ export type DispatchReassignResult = {
   oldTechnicianName?: string;
   technicianName?: string;
   notifiedNew?: boolean;
-};
-
-export type DispatchOverrideRequestResult = {
-  ok: boolean;
-  workOrderId: string;
-  workOrderCode: string;
-  technicianName: string;
-  message: string;
-  banner: string;
 };
 
 export type DispatchOptions = {
@@ -196,6 +198,15 @@ export type DispatchOptions = {
   }>;
   crews: Array<{ value: string; label: string }>;
   customers: Array<{ value: string; label: string }>;
+};
+
+/** A job of the day that is not posted, and why. */
+export type DispatchLeftOut = {
+  assignmentId: string;
+  workOrderId: string;
+  workOrderCode: string;
+  technician: string;
+  reasons: Array<{ text: string; href: string | null }>;
 };
 
 export type DispatchDeliveryPreview = {
@@ -211,6 +222,7 @@ export type DispatchDeliveryPreview = {
     assignmentIds: string[];
   }>;
   assignmentIds: string[];
+  leftOut: DispatchLeftOut[];
 };
 
 /** Posting writes POSTED (the mobile app lists those jobs); no push or text is sent. */
@@ -225,6 +237,7 @@ export type DispatchDeliveryResult = {
   banner: string;
   title?: string;
   summaryLine?: string;
+  leftOut: DispatchLeftOut[];
   technicians: Array<{
     employeeId: string;
     name: string;
@@ -338,6 +351,10 @@ export const operationsApi = {
       `/operations/dispatch/eligibility/${workOrderId}`,
     ),
 
+  /** Every check of one choice, before it is saved. `refusal`: the job itself can't be dispatched. */
+  dispatchChecks: (asked: DispatchChecksAsked) =>
+    api.get<ApiData<{ refusal: string | null; checks: DispatchCheck[] }>>(`/operations/dispatch/checks${q(asked)}`),
+
   getDispatchAssignment: (id: string) =>
     api.get<ApiData<DispatchCard>>(`/operations/dispatch/${id}`),
 
@@ -351,12 +368,13 @@ export const operationsApi = {
     notes?: string;
     postToMobile?: boolean;
     truck?: string;
+    overrideReason?: string;
   }) =>
     api.post<ApiData<DispatchCard>>(`/operations/dispatch/assign`, body),
 
   /** Null takes the truck off. */
-  setDispatchTruck: (id: string, truck: string | null) =>
-    api.patch<ApiData<DispatchCard>>(`/operations/dispatch/${id}/truck`, { truck }),
+  setDispatchTruck: (id: string, truck: string | null, overrideReason?: string) =>
+    api.patch<ApiData<DispatchCard>>(`/operations/dispatch/${id}/truck`, { truck, overrideReason }),
 
   postDispatchPreview: (date?: string) =>
     api.get<ApiData<DispatchDeliveryPreview>>(
@@ -376,6 +394,7 @@ export const operationsApi = {
       scheduledDate?: string;
       force?: boolean;
       reason?: string;
+      overrideReason?: string;
     },
   ) =>
     api.post<
@@ -384,8 +403,7 @@ export const operationsApi = {
         jobLabel?: string;
         fromLabel?: string;
         toLabel?: string;
-        conflict?: { message: string; detail: string } | null;
-        warning?: string | null;
+        checks?: DispatchCheck[];
         assignment?: DispatchCard;
       }>
     >(`/operations/dispatch/${id}/reschedule`, body),
@@ -403,22 +421,11 @@ export const operationsApi = {
       note?: string;
       /** Left out: the truck the assignment has. Null: no truck. */
       truck?: string | null;
+      overrideReason?: string;
     },
   ) =>
     api.post<ApiData<DispatchReassignResult>>(
       `/operations/dispatch/${id}/reassign`,
-      body,
-    ),
-
-  requestDispatchOverride: (
-    id: string,
-    body: {
-      employeeId: string;
-      justification: string;
-    },
-  ) =>
-    api.post<ApiData<DispatchOverrideRequestResult>>(
-      `/operations/dispatch/${id}/request-override`,
       body,
     ),
 

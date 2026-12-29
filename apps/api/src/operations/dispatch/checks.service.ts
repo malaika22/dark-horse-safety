@@ -9,6 +9,7 @@ import { dispatchRefusal } from '../../crm/work-orders/job-flow';
 import { poState, type PoJob } from '../../crm/work-orders/job-po';
 import { ReadinessModule } from '../../fleet/readiness/readiness.module';
 import { ReadinessService } from '../../fleet/readiness/readiness.service';
+import { requiredFormsOf } from '../../forms/required-forms';
 import { truckKey } from '../../fleet/trucks/trucks.snapshot';
 import { PrismaService } from '../../prisma/prisma.service';
 import { blocksOf, byOutcome, checkId, jobChecks, noTruck, onTimeOff, personChecks, personName, sentences, type CertificateFact, type Check, type PersonFacts } from './checks';
@@ -57,7 +58,11 @@ export class DispatchChecks {
   /** The checks of each choice, what stops first. One batched read, however many choices there are. */
   async check(asked: Asked[]): Promise<Check[][]> {
     if (!asked.length) return [];
-    const [people, trucks] = await Promise.all([this.people(asked), this.readiness.trucks(asked.map((one) => one.truck))]);
+    const [people, trucks, forms] = await Promise.all([
+      this.people(asked),
+      this.readiness.trucks(asked.map((one) => one.truck)),
+      requiredFormsOf(this.prisma, asked.flatMap((one) => one.job.id ?? [])),
+    ]);
     return asked.map((one) => {
       const person = one.employeeId && one.day ? people.get(one.employeeId) : undefined;
       const facts = person && {
@@ -68,7 +73,7 @@ export class DispatchChecks {
       return byOutcome([
         ...(facts ? personChecks(facts, one.day!) : []),
         ...(truck ? trucks.get(truck)!.checks : [noTruck]),
-        ...jobChecks({ id: one.job.id, po: poState(one.job) }),
+        ...jobChecks({ id: one.job.id, po: poState(one.job), beforeWork: forms.get(one.job.id ?? '')?.filter((form) => form.stage === 'BEFORE_WORK') ?? null }),
       ]);
     });
   }

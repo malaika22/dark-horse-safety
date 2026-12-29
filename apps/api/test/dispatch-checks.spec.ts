@@ -112,6 +112,14 @@ describeWithDatabase('the dispatch checks', () => {
     });
     // One line for all of the truck's equipment. An overdue calibration warns, also on a gas monitor.
     expect(checks[0].text).toBe(`Equipment on ${good}: 1 failed inspection, 1 calibration overdue.`);
+    // A form due before work that is not in: the technician sends it from the site, so it warns and stops nobody.
+    const form = await prisma.safetyForm.create({ data: { code: tag, title: `${tag} FORM`, status: 'ACTIVE', definition: [] } });
+    const rule = await ok(office('post', '/crm/form-rules', { customerId, jobType: null, formId: form.id, stage: 'BEFORE_WORK' }));
+    const said = (await check({ workOrderId: id, employeeId: who.free, date: day })).checks.find((item: any) => item.key === 'FORMS_BEFORE_WORK');
+    expect(said).toMatchObject({ outcome: 'WARNING', text: `Still to be sent in before work starts: ${tag} FORM.` });
+    await ok(assign(id, who.free));
+    await prisma.formRule.delete({ where: { id: rule.id } });
+    await prisma.safetyForm.delete({ where: { id: form.id } });
     // A job that is not saved yet, for a customer who needs a PO.
     expect(outcomes((await check({ customerId: poCustomerId })).checks).CUSTOMER_PO).toBe('WARNING');
     expect(outcomes((await check({ customerId: poCustomerId, poNumber: 'QA-1' })).checks).CUSTOMER_PO).toBe('OK');
@@ -192,7 +200,8 @@ describeWithDatabase('the dispatch checks', () => {
     await ok(move({ scheduledDate: freeDay, force: true, reason: 'QA BACK' }));
     expect((await rows(id))[0]).toMatchObject({ overrideReason: null, overriddenAt: null });
 
-    const { candidates } = await ok(office('get', `/operations/dispatch/${row.id}/reassign-candidates`));
+    const { candidates, declineReason } = await ok(office('get', `/operations/dispatch/${row.id}/reassign-candidates`));
+    expect(declineReason).toBeNull();
     const of = (employeeId: string) => candidates.find((item: any) => item.employeeId === employeeId);
     expect(of(who.gone)).toBeUndefined();
     expect([of(who.expired).eligible, of(who.expired).detail]).toEqual([false, 'Q. Expired\'s certificate "QA H2S" expired on Jan 1, 2021.']);

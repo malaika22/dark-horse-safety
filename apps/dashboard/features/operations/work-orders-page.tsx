@@ -16,6 +16,8 @@ import {
 import { crmApi, type CrmOpsWorkOrderRow, type CrmWorkOrderChoice, type CrmWorkOrderFilters } from "@/lib/crm-api";
 import { jobStatusBadge } from "@/lib/job-label";
 import { NOT_LISTED, truckHref, trucksText } from "@/lib/job-trucks";
+import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
+import { releaseJob } from "./release-job";
 import { toastApiError } from "@/lib/toast";
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 import { useCanManage } from "@/features/app-shell/managers-only";
@@ -236,6 +238,7 @@ export function WorkOrdersPage() {
 
 function JobList() {
   const router = useRouter();
+  const { askPrompt, dialogs } = useCrmDialogs();
   const canManage = useCanManage();
   const [url, setUrl] = useUrlParams(URL_DEFAULTS);
   const [typed, setTyped] = useUrlSearch();
@@ -389,7 +392,7 @@ function JobList() {
                     ...(canManage && row.status !== "COMPLETE" && row.status !== "ARCHIVED"
                       ? [
                           row.status === "ON_HOLD"
-                            ? { id: "release", label: "Release from hold", onSelect: () => void crmApi.releaseWorkOrder(row.id, { expectedStatus: row.status }).then(refresh, toastApiError) }
+                            ? { id: "release", label: "Release from hold", onSelect: () => void releaseJob(row, askPrompt).then(refresh, toastApiError) }
                             : { id: "hold", label: "Put on hold…", onSelect: () => setCloseId(row.id) },
                           { id: "cancel", label: "Cancel job…", onSelect: () => setCancelId(row.id) },
                         ]
@@ -415,6 +418,7 @@ function JobList() {
 
       <CloseRuleModal open={Boolean(closeId)} workOrderId={closeId} onClose={() => setCloseId(null)} onDone={refresh} />
       <CancelWorkOrderModal open={Boolean(cancelId)} workOrderId={cancelId} onClose={() => setCancelId(null)} onDone={refresh} />
+      {dialogs}
     </div>
   );
 }

@@ -50,9 +50,9 @@ describeWithDatabase('the forms of one job', () => {
     ruleIds.push(rule.id);
     return rule.id;
   };
-  /** A job made in the office and posted to the technician's phone. */
+  /** A job made in the office and posted to the technician's phone. The same person has several today: that needs a reason. */
   const makeJob = async () => {
-    const { id } = ok(await office('post', '/crm/work-orders', { customerId, status: 'OPEN', serviceDate: today, technicianIds: [tech.id] })) as { id: string };
+    const { id } = ok(await office('post', '/crm/work-orders', { customerId, status: 'OPEN', serviceDate: today, technicianIds: [tech.id], overrideReason: 'QA several jobs a day' })) as { id: string };
     jobIds.push(id);
     const { id: assignmentId } = await prisma.dispatchAssignment.findFirstOrThrow({ where: { workOrderId: id } });
     ok(await office('post', '/operations/dispatch/post-to-mobile', { ids: [assignmentId], date: today }));

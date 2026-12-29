@@ -1002,7 +1002,7 @@ export const crmApi = {
   updateWorkOrder: (id: string, body: Record<string, unknown>) =>
     api.patch<ApiData<CrmWorkOrder>>(`/crm/work-orders/${id}`, body),
   /** A held job goes back to the step it was at. `expectedStatus`: refused if someone changed the job meanwhile. */
-  releaseWorkOrder: (id: string, body: { note?: string; expectedStatus?: string } = {}) =>
+  releaseWorkOrder: (id: string, body: { note?: string; expectedStatus?: string; overrideReason?: string } = {}) =>
     api.post<ApiData<{ ok: boolean; id: string; code: string; status: string }>>(`/crm/work-orders/${id}/release`, body),
   /** Lets this one job start without its before-work forms. */
   allowWorkOrderStart: (id: string, reason: string) => api.post<ApiData<{ ok: boolean }>>(`/crm/work-orders/${id}/allow-start`, { reason }),

@@ -20,7 +20,8 @@ export const VALIDATION_TOAST_MESSAGE =
 export function isValidationApiError(err: unknown): boolean {
   if (!(err instanceof ApiError)) return false;
   if (err.code === "VALIDATION_ERROR") return true;
-  if (err.details && Object.keys(err.details).length > 0) return true;
+  // A refusal (409) says why in its message; its details are not form fields.
+  if (err.status !== 409 && err.details && Object.keys(err.details).length > 0) return true;
   if (
     err.status === 400 &&
     /validat|required|missing/i.test(err.message ?? "")
