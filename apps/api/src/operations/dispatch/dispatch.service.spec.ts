@@ -79,6 +79,8 @@ describe('DispatchService override history', () => {
     const record = jest.fn();
     const checks = new DispatchChecks(prisma as never, { record } as never, {} as never);
     const block: Check = { key: 'TIME_OFF', ref: 't1', about: 'PERSON', outcome: 'BLOCK', text: 'Q. Tech has approved time off.', href: null };
+    // The lock and the second look are tried in test/dispatch-rules.spec.ts.
+    jest.spyOn(checks, 'lockPeople').mockResolvedValue();
     jest.spyOn(checks, 'check').mockResolvedValue([[block, { ...block, key: 'TRUCK', outcome: 'WARNING' }]]);
     return {
       tx,

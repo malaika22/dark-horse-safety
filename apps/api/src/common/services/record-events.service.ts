@@ -29,6 +29,8 @@ const READERS = {
   HOME_ADDRESS_REQUEST: ['ADMIN'],
   /** A pay cycle: locked and unlocked. */
   PAY_CYCLE: ['ADMIN'],
+  /** A setting of the office; the record id names the page's part ("dispatch-checks"). */
+  SETTING: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
 } satisfies Record<string, UserRole[]>;
 export type RecordType = keyof typeof READERS;
 

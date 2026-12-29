@@ -31,10 +31,11 @@ describe('readiness of a truck', () => {
     expect(outcomes(truckReadinessOf(truck({ own: undefined, inShop: true })))).toEqual({ OPEN_REPAIR: 'BLOCK', INSPECTION: 'NOT_CHECKED', TRUCK_EQUIPMENT: 'OK' });
   });
 
-  it('warns in one line about everything on it', () => {
+  it('warns in one line about everything on it, and in one about overdue calibrations', () => {
     const answer = truckReadinessOf(truck({ equipment: [{ exceptions: ['OUT_OF_SERVICE', 'FAILED_INSPECTION'] }, { exceptions: ['CALIBRATION_EXPIRED'] }, { exceptions: ['CALIBRATION_EXPIRED'] }], shortStock: 1 }));
     expect(answer.outcome).toBe('WARNING');
-    expect(answer.checks.filter((check) => check.outcome === 'WARNING')).toMatchObject([{ text: 'Equipment on QT-1: 1 out of service, 2 calibrations overdue, 1 supply short.', href: '/fleet/trucks/QT-1' }]);
+    expect(answer.checks.filter((check) => check.outcome === 'WARNING')).toMatchObject([{ text: 'Equipment on QT-1: 1 out of service, 1 supply short.', href: '/fleet/trucks/QT-1' }, { key: 'TRUCK_CALIBRATION', text: 'The calibration of 2 items on QT-1 is overdue.' }]);
+    expect(truckReadinessOf(truck({ equipment: [{ exceptions: ['CALIBRATION_EXPIRED'] }] })).checks.map((check) => check.text)).toEqual(['The calibration of 1 item on QT-1 is overdue.', 'QT-1 did not fail its last inspection.', 'Nothing else is wrong with the equipment on QT-1.']);
   });
 
   it('is not checked with nothing listed, or when it is no truck of the fleet', () => {
