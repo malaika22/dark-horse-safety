@@ -22,6 +22,7 @@ import {
   AddTimeEditNoteDto,
   AdminOverrideTimeEditDto,
   ClarifyTimeEditRequestDto,
+  CorrectionFormQueryDto,
   RejectTimeEditRequestDto,
   SaveTimeEditAdminNoteDto,
   TimeEditRequestQueryDto,
@@ -72,6 +73,18 @@ export class TimeEditRequestsController {
   @ApiOperation({ summary: 'Add a note to a request' })
   addNote(@Body() dto: AddTimeEditNoteDto) {
     return this.service.addNote(dto);
+  }
+
+  @Get('forms')
+  @ApiOperation({ summary: "The client's old time correction forms, read-only" })
+  forms(@Query() query: CorrectionFormQueryDto) {
+    return this.service.forms(query);
+  }
+
+  @Get('forms/:id')
+  @ApiOperation({ summary: "One old correction form, with the person's time of that day" })
+  form(@Param('id') id: string) {
+    return this.service.form(id);
   }
 
   @Get(':id')

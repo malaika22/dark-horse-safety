@@ -15,8 +15,10 @@ import {
   paginate,
   parsePage,
 } from '../../common/utils/pagination.util';
-import { yardDayStart, yardTodayYmd } from '../../common/utils/yard-time.util';
 import { PrismaService } from '../../prisma/prisma.service';
+import { dashboardCycle } from '../pay-cycle/cycle-calendar';
+import { APP_ENTRY, isClientRow, refuseClientRow } from './client-rows';
+import { sheetKind, sheetOf, type SheetRow } from './timesheet-origin';
 import {
   AddTimeEntryNoteDto,
   BulkApproveTimeEntriesDto,
@@ -47,6 +49,8 @@ type HistoryRow = {
   at: string;
   label: string;
   detail?: string;
+  /** Who did it; missing on entries from before names were kept. */
+  actor?: string;
 };
 /** The mobile app writes `{ at, what }`; the portal writes `{ id, at, label, detail }`. */
 type StoredHistoryRow = Partial<HistoryRow> & { what?: string };
@@ -70,11 +74,71 @@ function asHistory(value: unknown): HistoryRow[] {
     at: h.at ?? '',
     label: h.label ?? h.what ?? '',
     ...(h.detail ? { detail: h.detail } : {}),
+    ...(h.actor ? { actor: h.actor } : {}),
   }));
 }
 
 /** "2026 46006514-WO" / "202646006514-WO" typed in the WO field: the WO is 46006514 (same rule as the v8 time entry links). */
 const TYPED_WO = /^20[0-9]{2} ?([0-9]{8})-WO$/;
+const codeOf = (typed: string) => TYPED_WO.exec(typed)?.[1] ?? typed;
+
+const NO_NUMBER = 'WO field holds no WO number';
+/** The client's own checks on a timesheet row, by the short name the address uses. */
+const FLAGS: Record<string, Prisma.TimeEntryWhereInput> = {
+  repeated: { duplicateOfId: { not: null } },
+  week: { importFlags: { has: 'work date outside its pay week' } },
+  number: { importFlags: { has: NO_NUMBER } },
+  several: { importFlags: { has: 'several WO numbers typed' } },
+  unknown: { importFlags: { has: 'WO number not in dhs_seed' } },
+};
+
+/** Nothing typed for the job, or words such as "Office" instead of a number. */
+const NO_JOB: Prisma.TimeEntryWhereInput = {
+  OR: [
+    { workOrderCode: null },
+    { workOrderCode: '' },
+    // Some odd texts still name a job; the entry then has its customer.
+    { importFlags: { has: NO_NUMBER }, customerName: null },
+  ],
+};
+/** Time that should name a job and does not. */
+const JOB_MISSING: Prisma.TimeEntryWhereInput = {
+  AND: [
+    {
+      category: { in: [TimeEntryCategory.REGULAR, TimeEntryCategory.OVERTIME] },
+    },
+    NO_JOB,
+  ],
+};
+const yes = (value?: string) => value === 'true' || value === '1';
+const utcDay = (day: string) => new Date(`${day}T00:00:00.000Z`);
+const ymd = (day: Date) => day.toISOString().slice(0, 10);
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+type Range = Prisma.DateTimeFilter | undefined;
+/** The filters by name, so a figure or a choice can be counted without its own one. */
+type FilterName =
+  | 'q'
+  | 'status'
+  | 'technicianId'
+  | 'customer'
+  | 'jobType'
+  | 'category'
+  | 'billable'
+  | 'wo'
+  | 'flag'
+  | 'gpsFlagged'
+  | 'missingClockOut'
+  | 'locked';
+/** The filters the figures on top of the list set. */
+const FIGURE_FILTERS: FilterName[] = [
+  'status',
+  'billable',
+  'wo',
+  'flag',
+  'missingClockOut',
+  'gpsFlagged',
+];
 
 const employeeInclude = {
   employee: {
@@ -95,11 +159,20 @@ type TimeEntryWithEmployee = Prisma.TimeEntryGetPayload<{
 /** "JAN 7, 2026": entries span more than one year. */
 function fmtDateLabel(d: Date) {
   return d
-    .toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+    .toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC',
+    })
     .toUpperCase();
 }
 
-function shortTechName(firstName: string, lastName: string, displayName?: string | null) {
+function shortTechName(
+  firstName: string,
+  lastName: string,
+  displayName?: string | null,
+) {
   if (displayName?.trim()) return displayName.trim();
   const f = firstName?.trim() ?? '';
   const l = lastName?.trim() ?? '';
@@ -121,92 +194,133 @@ export const MISSING_CLOCK_OUT: Prisma.TimeEntryWhereInput = {
   ],
 };
 
+/** Sent from the phone and waiting for a decision. */
+const TO_APPROVE: Prisma.TimeEntryWhereInput = {
+  ...APP_ENTRY,
+  status: { in: [TimeEntryStatus.PENDING, TimeEntryStatus.MISSING_CO] },
+};
+
 @Injectable()
 export class TimeEntriesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private where(query: TimeEntryQueryDto): Prisma.TimeEntryWhereInput {
-    const and: Prisma.TimeEntryWhereInput[] = [{ archivedAt: null }];
-
-    if (query.q?.trim()) {
-      const q = query.q.trim();
-      and.push({
-        OR: [
-          { workOrderShort: containsCi(q) },
-          { workOrderCode: containsCi(q) },
-          { cycleLabel: containsCi(q) },
-          { customerName: containsCi(q) },
-          { jobLocation: containsCi(q) },
-          { employee: { firstName: containsCi(q) } },
-          { employee: { lastName: containsCi(q) } },
-          { employee: { displayName: containsCi(q) } },
-          { employee: { code: containsCi(q) } },
-        ],
-      });
-    }
-
-    if (query.status && query.status !== 'ANY') {
-      const s = query.status.toUpperCase().replace(/\s+/g, '_').replace(/\./g, '');
-      const map: Record<string, TimeEntryStatus> = {
-        APPROVED: TimeEntryStatus.APPROVED,
-        PENDING: TimeEntryStatus.PENDING,
-        REJECTED: TimeEntryStatus.REJECTED,
-        MISSING_CO: TimeEntryStatus.MISSING_CO,
-        'MISSING_C_O': TimeEntryStatus.MISSING_CO,
-        MISSINGCO: TimeEntryStatus.MISSING_CO,
-        LOCKED: TimeEntryStatus.LOCKED,
-      };
-      // Missing C.O means the same as the Missing Clock-Out toggle: imported entries stay APPROVED with no clock-out.
-      if (map[s] === TimeEntryStatus.MISSING_CO) and.push(MISSING_CLOCK_OUT);
-      else if (map[s]) and.push({ status: map[s] });
-    }
-
-    if (query.technicianId && query.technicianId !== 'ANY') {
-      and.push({ employeeId: query.technicianId });
-    }
-
-    if (query.category && query.category !== 'ANY') {
-      const c = query.category.toUpperCase().replace(/[-\s]+/g, '_');
-      const map: Record<string, TimeEntryCategory> = {
-        REGULAR: TimeEntryCategory.REGULAR,
-        OVERTIME: TimeEntryCategory.OVERTIME,
-        NON_BILLABLE: TimeEntryCategory.NON_BILLABLE,
-        ON_JOB_TRAINING: TimeEntryCategory.ON_JOB_TRAINING,
-      };
-      if (map[c]) and.push({ category: map[c] });
-    }
-
+  /**
+   * The days the list covers: the dates asked for, every day (cycle "all"), else the asked pay cycle or the one every
+   * screen opens on. `period` names the cycle for the screen.
+   */
+  private async days(query: TimeEntryQueryDto) {
     if (query.dateFrom || query.dateTo) {
-      const workDate: Prisma.DateTimeFilter = {};
-      if (query.dateFrom) workDate.gte = new Date(`${query.dateFrom}T00:00:00.000Z`);
-      if (query.dateTo) workDate.lte = new Date(`${query.dateTo}T23:59:59.999Z`);
-      and.push({ workDate });
+      const range: Range = {
+        ...(query.dateFrom ? { gte: utcDay(query.dateFrom) } : {}),
+        ...(query.dateTo ? { lte: utcDay(query.dateTo) } : {}),
+      };
+      return { range, period: null };
     }
-
-    if (query.gpsFlagged === 'true' || query.gpsFlagged === '1') {
-      and.push({ gpsFlagged: true });
-    }
-
-    if (query.missingClockOut === 'true' || query.missingClockOut === '1') {
-      and.push(MISSING_CLOCK_OUT);
-    }
-
-    if (query.billable === 'BILLABLE') and.push({ billable: true });
-    if (query.billable === 'NON_BILLABLE' || query.billable === 'NON-BILLABLE') {
-      and.push({ billable: false });
-    }
-
-    if (query.locked === 'LOCKED' || query.locked === 'true') {
-      and.push({ locked: true });
-    }
-    if (query.locked === 'UNLOCKED' || query.locked === 'false') {
-      and.push({ locked: false });
-    }
-
-    return { AND: and };
+    if (query.cycle === 'all') return { range: undefined, period: null };
+    const { cycle, period } = await dashboardCycle(
+      this.prisma,
+      new Date(),
+      query.cycle || undefined,
+    );
+    const range: Range = cycle
+      ? { gte: cycle.startDate, lte: cycle.endDate }
+      : undefined;
+    return { range, period };
   }
 
-  private mapRow(row: TimeEntryWithEmployee, workOrderId: string | null = null) {
+  private filters(
+    query: TimeEntryQueryDto,
+  ): Partial<Record<FilterName, Prisma.TimeEntryWhereInput>> {
+    const picked = (value?: string) => (value && value !== 'ANY' ? value : '');
+    const word = (value?: string) =>
+      picked(value)
+        .toUpperCase()
+        .replace(/\./g, '')
+        .replace(/[-\s]+/g, '_');
+    const q = containsCi(query.q);
+    const status = word(query.status);
+    const category = word(query.category);
+    const billable = word(query.billable);
+    const locked = word(query.locked);
+    return {
+      ...(q
+        ? {
+            q: {
+              OR: [
+                { workOrderShort: q },
+                { workOrderCode: q },
+                { cycleLabel: q },
+                { customerName: q },
+                { jobLocation: q },
+                { employee: { firstName: q } },
+                { employee: { lastName: q } },
+                { employee: { displayName: q } },
+                { employee: { code: q } },
+              ],
+            },
+          }
+        : {}),
+      // Missing C.O means the same as the missing clock-out filter: imported entries stay APPROVED with no clock-out.
+      ...(['MISSING_CO', 'MISSING_C_O', 'MISSINGCO'].includes(status)
+        ? { status: MISSING_CLOCK_OUT }
+        : status in TimeEntryStatus
+          ? { status: { status: status as TimeEntryStatus } }
+          : status === 'TO_APPROVE'
+            ? { status: TO_APPROVE }
+            : {}),
+      ...(picked(query.technicianId)
+        ? { technicianId: { employeeId: query.technicianId } }
+        : {}),
+      ...(picked(query.customer)
+        ? { customer: { customerName: query.customer } }
+        : {}),
+      ...(picked(query.jobType) ? { jobType: { jobType: query.jobType } } : {}),
+      ...(category in TimeEntryCategory
+        ? { category: { category: category as TimeEntryCategory } }
+        : {}),
+      ...(billable === 'BILLABLE' || billable === 'NON_BILLABLE'
+        ? { billable: { billable: billable === 'BILLABLE' } }
+        : {}),
+      ...(query.wo === 'yes'
+        ? { wo: { NOT: NO_JOB } }
+        : query.wo === 'no'
+          ? { wo: NO_JOB }
+          : query.wo === 'missing'
+            ? { wo: JOB_MISSING }
+            : {}),
+      ...(query.flag && Object.hasOwn(FLAGS, query.flag)
+        ? { flag: FLAGS[query.flag] }
+        : {}),
+      ...(yes(query.gpsFlagged) ? { gpsFlagged: { gpsFlagged: true } } : {}),
+      ...(yes(query.missingClockOut)
+        ? { missingClockOut: MISSING_CLOCK_OUT }
+        : {}),
+      ...(['LOCKED', 'TRUE', 'UNLOCKED', 'FALSE'].includes(locked)
+        ? { locked: { locked: locked === 'LOCKED' || locked === 'TRUE' } }
+        : {}),
+    };
+  }
+
+  private where(
+    query: TimeEntryQueryDto,
+    range: Range,
+    leaveOut: FilterName[] = [],
+  ): Prisma.TimeEntryWhereInput {
+    const filters = this.filters(query);
+    for (const name of leaveOut) delete filters[name];
+    return {
+      AND: [
+        { archivedAt: null },
+        ...(range ? [{ workDate: range }] : []),
+        ...Object.values(filters),
+      ],
+    };
+  }
+
+  private mapRow(
+    row: TimeEntryWithEmployee,
+    workOrderId: string | null = null,
+  ) {
     const requiredDocuments = asDocs(row.requiredDocuments);
     const docsSubmitted =
       row.docsSubmitted ||
@@ -239,7 +353,10 @@ export class TimeEntriesService {
       billable: row.billable,
       gpsFlagged: row.gpsFlagged,
       // No clock-in position was recorded (legacy timesheets): nothing was checked, so not "CLEAR".
-      gpsLabel: !row.gpsFlagged && row.clockInLat == null && row.gpsLabel === 'CLEAR' ? 'N/A' : row.gpsLabel,
+      gpsLabel:
+        !row.gpsFlagged && row.clockInLat == null && row.gpsLabel === 'CLEAR'
+          ? 'N/A'
+          : row.gpsLabel,
       status: row.status,
       locked: row.locked,
       correctionRequested: row.correctionRequested,
@@ -287,24 +404,37 @@ export class TimeEntriesService {
       gpsTrail: Array.isArray(row.gpsTrail) ? row.gpsTrail : [],
       importFlags: row.importFlags ?? [],
       duplicateOfId: row.duplicateOfId,
+      /** From the client's timesheets: read-only. */
+      clientRecord: isClientRow(row),
     };
   }
 
   /** Work order ids for the typed WO codes on these rows (TimeEntry keeps the code, not a relation). */
   private async workOrderIdsFor(rows: { workOrderCode: string | null }[]) {
-    const codeOf = (typed: string) => TYPED_WO.exec(typed)?.[1] ?? typed;
-    const codes = [...new Set(rows.map((r) => r.workOrderCode).filter((c): c is string => !!c).map(codeOf))];
+    const codes = [
+      ...new Set(
+        rows
+          .map((r) => r.workOrderCode)
+          .filter((c): c is string => !!c)
+          .map(codeOf),
+      ),
+    ];
     const found = codes.length
-      ? await this.prisma.workOrder.findMany({ where: { code: { in: codes } }, select: { id: true, code: true } })
+      ? await this.prisma.workOrder.findMany({
+          where: { code: { in: codes } },
+          select: { id: true, code: true },
+        })
       : [];
     const byCode = new Map(found.map((w) => [w.code, w.id]));
-    return (typed: string | null) => (typed ? byCode.get(codeOf(typed)) ?? null : null);
+    return (typed: string | null) =>
+      typed ? (byCode.get(codeOf(typed)) ?? null) : null;
   }
 
   private pushHistory(
     existing: unknown,
     label: string,
     detail?: string,
+    actor?: string,
   ): HistoryRow[] {
     const history = asHistory(existing);
     history.unshift({
@@ -312,8 +442,39 @@ export class TimeEntriesService {
       at: new Date().toISOString(),
       label,
       detail,
+      ...(actor ? { actor } : {}),
     });
     return history;
+  }
+
+  private async actorName(userId?: string) {
+    if (!userId) return undefined;
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { firstName: true, lastName: true, email: true },
+    });
+    const name = [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim();
+    return name || user?.email?.split('@')[0] || undefined;
+  }
+
+  /** Approve every matching entry and record who did it, newest first like pushHistory. */
+  private async approveMany(where: Prisma.TimeEntryWhereInput, data: Prisma.TimeEntryUpdateManyMutationInput, userId?: string) {
+    const actor = await this.actorName(userId);
+    return this.prisma.$transaction(async (tx) => {
+      const ids = (await tx.timeEntry.findMany({ where, select: { id: true } })).map((r) => r.id);
+      const now = new Date();
+      const event = JSON.stringify([{ id: `h-${now.getTime()}`, at: now.toISOString(), label: 'Approved by admin', ...(actor ? { actor } : {}) }]);
+      let count = 0;
+      for (let i = 0; i < ids.length; i += 5000) {
+        const batch = ids.slice(i, i + 5000);
+        count += (await tx.timeEntry.updateMany({ where: { AND: [where, { id: { in: batch } }] }, data })).count;
+        await tx.$executeRaw`
+          UPDATE "TimeEntry"
+          SET "editHistory" = ${event}::jsonb || CASE WHEN jsonb_typeof("editHistory") = 'array' THEN "editHistory" ELSE '[]'::jsonb END
+          WHERE id = ANY(${batch})`;
+      }
+      return { count };
+    }, { timeout: 60_000 });
   }
 
   /** One entry with its sales ticket's code: salesTicketId is a plain id, not a relation. */
@@ -325,7 +486,10 @@ export class TimeEntriesService {
         })
       : null;
     const woId = await this.workOrderIdsFor([row]);
-    return { ...this.mapRow(row, woId(row.workOrderCode)), salesTicketCode: ticket?.code ?? null };
+    return {
+      ...this.mapRow(row, woId(row.workOrderCode)),
+      salesTicketCode: ticket?.code ?? null,
+    };
   }
 
   private async loadRow(id: string) {
@@ -337,135 +501,202 @@ export class TimeEntriesService {
     return row;
   }
 
-  async kpi() {
-    const base = { archivedAt: null as null };
-    const todayStart = yardDayStart(yardTodayYmd());
+  /** First in every write: rows from the client's timesheets are read-only. */
+  private async refuseClientRows(ids: string[]) {
+    const rows = await this.prisma.timeEntry.findMany({
+      where: { id: { in: ids } },
+      select: { source: true, importKey: true },
+    });
+    rows.forEach(refuseClientRow);
+  }
 
+  /**
+   * The figures on top of the list, for the shown days and filters. A repeated client row is counted only as repeated,
+   * never in the hours.
+   */
+  async kpi(query: TimeEntryQueryDto = {}) {
+    const { range, period } = await this.days(query);
+    const all = this.where(query, range, FIGURE_FILTERS);
+    const counted: Prisma.TimeEntryWhereInput = {
+      AND: [all, { duplicateOfId: null }],
+    };
+    const count = (extra: Prisma.TimeEntryWhereInput) =>
+      this.prisma.timeEntry.count({ where: { AND: [all, extra] } });
     const [
-      totalEntries,
-      distinctTechs,
-      pending,
-      missingCo,
-      approved,
-      locked,
+      byBillable,
+      people,
+      toApprove,
+      missingClockOut,
+      jobMissing,
       gpsFlagged,
-      gpsToday,
+      repeated,
       editRequests,
-    ] = await this.prisma.$transaction([
-      this.prisma.timeEntry.count({ where: base }),
-      this.prisma.timeEntry.findMany({
-        where: base,
-        distinct: ['employeeId'],
-        select: { employeeId: true },
+    ] = await Promise.all([
+      this.prisma.timeEntry.groupBy({
+        by: ['billable'],
+        where: counted,
+        _sum: { hours: true },
+        _count: { _all: true },
       }),
-      this.prisma.timeEntry.count({
-        where: { ...base, status: TimeEntryStatus.PENDING },
-      }),
-      this.prisma.timeEntry.count({
-        where: { ...base, ...MISSING_CLOCK_OUT },
-      }),
-      this.prisma.timeEntry.count({
-        where: { ...base, status: TimeEntryStatus.APPROVED },
-      }),
-      this.prisma.timeEntry.count({
-        where: {
-          ...base,
-          OR: [{ locked: true }, { status: TimeEntryStatus.LOCKED }],
-        },
-      }),
-      this.prisma.timeEntry.count({
-        where: { ...base, gpsFlagged: true },
-      }),
-      this.prisma.timeEntry.count({
-        where: {
-          ...base,
-          gpsFlagged: true,
-          updatedAt: { gte: todayStart },
-        },
-      }),
+      this.prisma.timeEntry.groupBy({ by: ['employeeId'], where: counted }),
+      count(TO_APPROVE),
+      count(MISSING_CLOCK_OUT),
+      count(JOB_MISSING),
+      count({ gpsFlagged: true }),
+      count(FLAGS.repeated),
       this.prisma.timeEditRequest.count({
-        where: {
-          status: {
-            in: ['PENDING', 'NEEDS_CLARIFICATION'],
-          },
-        },
+        where: { status: { in: ['PENDING', 'NEEDS_CLARIFICATION'] } },
       }),
     ]);
-
-    const pct =
-      totalEntries > 0 ? Math.round((approved / totalEntries) * 100) : 0;
-
+    const sum = (rows: typeof byBillable) =>
+      round2(rows.reduce((total, row) => total + dec(row._sum.hours), 0));
+    const billable = byBillable.filter((row) => row.billable);
     return {
       data: {
-        totalEntries,
-        techCount: distinctTechs.length,
-        pending,
-        missingClockOut: missingCo,
-        approved,
-        approvedPct: pct,
-        locked,
+        entries: byBillable.reduce((n, row) => n + row._count._all, 0),
+        hours: sum(byBillable),
+        billableEntries: billable.reduce((n, row) => n + row._count._all, 0),
+        billableHours: sum(billable),
+        people: people.length,
+        toApprove,
+        missingClockOut,
+        jobMissing,
         gpsFlagged,
-        gpsFlaggedToday: gpsToday,
+        repeated,
         editRequests,
+        period,
       },
     };
   }
 
-  async filterOptions() {
-    // Everyone with a live entry, and nobody else, so every row's technician can be picked.
-    const techs = await this.prisma.employee.findMany({
-      where: { archivedAt: null, timeEntryRecords: { some: { archivedAt: null } } },
-      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
-      select: {
-        id: true,
-        code: true,
-        firstName: true,
-        lastName: true,
-        displayName: true,
-      },
+  /** What each filter can be set to for the shown days, with how many entries it gives next to the other filters. */
+  async filterOptions(query: TimeEntryQueryDto = {}) {
+    const { range } = await this.days(query);
+    const without = (name: FilterName) => this.where(query, range, [name]);
+    const _count = { _all: true } as const;
+    const flags = Object.entries(FLAGS);
+    const [
+      cycles,
+      people,
+      customers,
+      jobTypes,
+      categories,
+      billable,
+      withJob,
+      noJob,
+      checks,
+      statuses,
+    ] = await Promise.all([
+      this.prisma.$queryRaw<
+        Array<{ id: string; code: string; startDate: Date; endDate: Date }>
+      >`
+          SELECT c.id, c.code, c."startDate", c."endDate" FROM "PayCycle" c
+          WHERE EXISTS (SELECT 1 FROM "TimeEntry" t WHERE t."archivedAt" IS NULL AND t."workDate" BETWEEN c."startDate" AND c."endDate")
+          ORDER BY c."startDate" DESC`,
+      this.prisma.timeEntry.groupBy({
+        by: ['employeeId'],
+        where: without('technicianId'),
+        _count,
+      }),
+      this.prisma.timeEntry.groupBy({
+        by: ['customerName'],
+        where: without('customer'),
+        _count,
+      }),
+      this.prisma.timeEntry.groupBy({
+        by: ['jobType'],
+        where: without('jobType'),
+        _count,
+      }),
+      this.prisma.timeEntry.groupBy({
+        by: ['category'],
+        where: without('category'),
+        _count,
+      }),
+      this.prisma.timeEntry.groupBy({
+        by: ['billable'],
+        where: without('billable'),
+        _count,
+      }),
+      this.prisma.timeEntry.count({
+        where: { AND: [without('wo'), { NOT: NO_JOB }] },
+      }),
+      this.prisma.timeEntry.count({ where: { AND: [without('wo'), NO_JOB] } }),
+      Promise.all(
+        flags.map(([, flag]) =>
+          this.prisma.timeEntry.count({
+            where: { AND: [without('flag'), flag] },
+          }),
+        ),
+      ),
+      // Every client row is approved, so a status only tells app entries apart.
+      this.prisma.timeEntry.groupBy({
+        by: ['status'],
+        where: { AND: [without('status'), APP_ENTRY] },
+        _count,
+      }),
+    ]);
+    const names = await this.prisma.employee.findMany({
+      where: { id: { in: people.map((p) => p.employeeId) } },
+      select: { id: true, firstName: true, lastName: true, displayName: true },
     });
-
+    const nameOf = new Map(
+      names.map((p) => [
+        p.id,
+        shortTechName(p.firstName, p.lastName, p.displayName),
+      ]),
+    );
+    const byLabel = (a: { label: string }, b: { label: string }) =>
+      a.label.localeCompare(b.label);
+    const words = (value: string | null, n: number) =>
+      value ? [{ value, label: value, n }] : [];
     return {
       data: {
-        statuses: [
-          { value: 'ANY', label: 'Any' },
-          { value: 'APPROVED', label: 'Approved' },
-          { value: 'PENDING', label: 'Pending' },
-          { value: 'MISSING_CO', label: 'Missing C.O' },
-          { value: 'REJECTED', label: 'Rejected' },
-          { value: 'LOCKED', label: 'Locked' },
-        ],
-        categories: [
-          { value: 'ANY', label: 'Any' },
-          { value: 'REGULAR', label: 'Regular' },
-          { value: 'OVERTIME', label: 'Overtime' },
-          { value: 'NON_BILLABLE', label: 'Non-Billable' },
-          { value: 'ON_JOB_TRAINING', label: 'On-Job Training' },
-        ],
-        billable: [
-          { value: 'ANY', label: 'Any' },
-          { value: 'BILLABLE', label: 'Billable' },
-          { value: 'NON_BILLABLE', label: 'Non-Billable' },
-        ],
-        locked: [
-          { value: 'ANY', label: 'Any' },
-          { value: 'LOCKED', label: 'Locked' },
-          { value: 'UNLOCKED', label: 'Unlocked' },
-        ],
-        technicians: [
-          { value: 'ANY', label: 'Any' },
-          ...techs.map((t) => ({
-            value: t.id,
-            label: `${shortTechName(t.firstName, t.lastName, t.displayName)} · ${t.code}`,
-          })),
-        ],
+        cycles: cycles.map((c) => ({
+          id: c.id,
+          code: c.code,
+          startDate: c.startDate.toISOString(),
+          endDate: c.endDate.toISOString(),
+        })),
+        technicians: people
+          .map((p) => ({
+            value: p.employeeId,
+            label: nameOf.get(p.employeeId) ?? p.employeeId,
+            n: p._count._all,
+          }))
+          .sort(byLabel),
+        customers: customers
+          .flatMap((c) => words(c.customerName, c._count._all))
+          .sort(byLabel),
+        jobTypes: jobTypes
+          .flatMap((j) => words(j.jobType, j._count._all))
+          .sort(byLabel),
+        categories: categories
+          .flatMap((c) => words(c.category, c._count._all))
+          .sort((a, b) => b.n - a.n),
+        billable: billable.map((b) => {
+          const value = b.billable ? 'BILLABLE' : 'NON_BILLABLE';
+          return { value, label: value, n: b._count._all };
+        }),
+        workOrder: [
+          { value: 'yes', label: 'yes', n: withJob },
+          { value: 'no', label: 'no', n: noJob },
+        ].filter((choice) => choice.n),
+        flags: flags
+          .map(([value], index) => ({ value, label: value, n: checks[index] }))
+          .filter((choice) => choice.n),
+        statuses: statuses.flatMap((s) => words(s.status, s._count._all)),
       },
     };
   }
 
   async list(query: TimeEntryQueryDto) {
-    const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize);
-    const where = this.where(query);
+    const { page, pageSize, skip, take } = parsePage(
+      query.page,
+      query.pageSize,
+    );
+    const { range } = await this.days(query);
+    const where = this.where(query, range);
     const [total, rows] = await this.prisma.$transaction([
       this.prisma.timeEntry.count({ where }),
       this.prisma.timeEntry.findMany({
@@ -476,11 +707,17 @@ export class TimeEntriesService {
         include: employeeInclude,
       }),
     ]);
-    const woId = await this.workOrderIdsFor(rows);
+    const [woId, tickets] = await Promise.all([
+      this.workOrderIdsFor(rows),
+      this.ticketCodes(rows),
+    ]);
 
     return {
       data: paginate(
-        rows.map((r) => this.mapRow(r, woId(r.workOrderCode))),
+        rows.map((r) => ({
+          ...this.mapRow(r, woId(r.workOrderCode)),
+          salesTicketCode: tickets.get(r.salesTicketId ?? '') ?? null,
+        })),
         total,
         page,
         pageSize,
@@ -488,56 +725,386 @@ export class TimeEntriesService {
     };
   }
 
+  /** Ticket number (else its code) by ticket id: salesTicketId is a plain id, not a relation. */
+  private async ticketCodes(rows: { salesTicketId: string | null }[]) {
+    const ids = [...new Set(rows.flatMap((r) => r.salesTicketId ?? []))];
+    const found = ids.length
+      ? await this.prisma.salesTicket.findMany({
+          where: { id: { in: ids } },
+          select: { id: true, code: true, submissionNumber: true },
+        })
+      : [];
+    return new Map(found.map((t) => [t.id, t.submissionNumber ?? t.code]));
+  }
+
   /** Same-day entries in clock-in order, so a day reads as it was worked. */
   private orderBy(query: TimeEntryQueryDto) {
-    const [primary, byId] = orderByFrom(query.sort, query.direction, SORT_MAP, { workDate: 'desc' });
+    const [primary, byId] = orderByFrom(query.sort, query.direction, SORT_MAP, {
+      workDate: 'desc',
+    });
+    if (query.sort === 'person') {
+      const dir =
+        query.direction === 'desc' ? ('desc' as const) : ('asc' as const);
+      return [
+        { employee: { displayName: dir } },
+        { employee: { lastName: dir } },
+        { workDate: 'desc' as const },
+        { clockIn: 'asc' as const },
+        byId,
+      ];
+    }
     return [primary, { clockIn: 'asc' as const }, byId];
   }
 
   /** CSV of every entry matching the list filters, read in pages. */
   async exportCsv(query: TimeEntryQueryDto) {
-    const where = this.where(query);
-    const header = ['Date', 'Cycle', 'Technician', 'Code', 'Work Order', 'Category', 'Clock In', 'Clock Out', 'Source', 'Hours', 'Billable', 'GPS', 'Status'];
+    const { range } = await this.days(query);
+    const where = this.where(query, range);
+    const header = [
+      'Date',
+      'Cycle',
+      'Person',
+      'Code',
+      'Work order',
+      'Customer',
+      'Site',
+      'Job type',
+      'Sales ticket',
+      'Category',
+      'Reason',
+      'Clock in',
+      'Clock out',
+      'Hours',
+      'Billable',
+      'Status',
+      'Repeated row',
+    ];
     const lines = [header.join(',')];
     for (let skip = 0; ; skip += 500) {
-      const rows = await this.prisma.timeEntry.findMany({ where, orderBy: this.orderBy(query), skip, take: 500, include: employeeInclude });
+      const rows = await this.prisma.timeEntry.findMany({
+        where,
+        orderBy: this.orderBy(query),
+        skip,
+        take: 500,
+        include: employeeInclude,
+      });
+      const tickets = await this.ticketCodes(rows);
       for (const r of rows.map((row) => this.mapRow(row))) {
         lines.push(
-          [r.date, r.cycleLabel, r.technician.name, r.technician.code, r.workOrderCode ?? r.workOrderShort ?? '', r.category, r.clockIn ?? '', r.clockOut ?? '', r.source, r.hours, r.billable ? 'BILLABLE' : 'NON-BILLABLE', r.gpsLabel, r.status]
+          [
+            r.date,
+            r.cycleLabel,
+            r.technician.name,
+            r.technician.code,
+            r.workOrderCode ?? r.workOrderShort ?? '',
+            r.customerName ?? '',
+            r.jobLocation ?? '',
+            r.jobType ?? '',
+            tickets.get(r.salesTicketId ?? '') ?? '',
+            r.category,
+            r.nonBillableReason ?? '',
+            r.clockIn ?? '',
+            r.clockOut ?? '',
+            r.hours,
+            r.billable ? 'Yes' : 'No',
+            r.clientRecord ? 'Client timesheet' : r.status,
+            r.duplicateOfId ? 'Yes, not counted' : '',
+          ]
             .map((v) => `"${String(v).replace(/"/g, '""')}"`)
             .join(','),
         );
       }
       if (rows.length < 500) break;
     }
-    return { data: { csv: lines.join('\n'), filename: 'time-entries.csv', count: lines.length - 1 } };
+    return {
+      data: {
+        csv: lines.join('\n'),
+        filename: 'time-entries.csv',
+        count: lines.length - 1,
+      },
+    };
   }
 
+  /** One entry with its job, who else was on it, the person's other time of the cycle, and the sheet it came from. */
   async getOne(id: string) {
-    return { data: await this.mapOne(await this.loadRow(id)) };
+    const row = await this.loadRow(id);
+    const entry = await this.mapOne(row);
+    const [job, ticket, cycle, sheet, pauses, original] = await Promise.all([
+      entry.workOrderId
+        ? this.prisma.workOrder.findUnique({
+            where: { id: entry.workOrderId },
+            select: {
+              id: true,
+              code: true,
+              jobType: true,
+              customer: { select: { id: true, name: true } },
+              location: { select: { id: true, name: true } },
+            },
+          })
+        : null,
+      row.salesTicketId
+        ? this.prisma.salesTicket.findUnique({
+            where: { id: row.salesTicketId },
+            select: {
+              id: true,
+              code: true,
+              submissionNumber: true,
+              invoicedTotal: true,
+              amount: true,
+              adjustedValue: true,
+              submittedValue: true,
+            },
+          })
+        : null,
+      this.prisma.payCycle.findFirst({
+        where: {
+          startDate: { lte: row.workDate },
+          endDate: { gte: row.workDate },
+        },
+        select: { id: true, code: true, startDate: true, endDate: true },
+      }),
+      this.sheet(row),
+      this.prisma.timeEntryPause.findMany({
+        where: { timeEntryId: id },
+        orderBy: { startedAt: 'asc' },
+        select: {
+          id: true,
+          reason: true,
+          note: true,
+          photoUrl: true,
+          startedAt: true,
+          endedAt: true,
+        },
+      }),
+      row.duplicateOfId
+        ? this.prisma.timeEntry.findUnique({
+            where: { id: row.duplicateOfId },
+            select: { id: true, workDate: true, hours: true },
+          })
+        : null,
+    ]);
+    const [crew, period] = await Promise.all([
+      job ? this.crewOf(row, job.code) : [],
+      this.periodOf(row, cycle),
+    ]);
+    const total =
+      ticket &&
+      (ticket.invoicedTotal ??
+        ticket.amount ??
+        ticket.adjustedValue ??
+        ticket.submittedValue);
+    return {
+      data: {
+        ...entry,
+        job,
+        ticket: ticket && {
+          id: ticket.id,
+          number: ticket.submissionNumber ?? ticket.code,
+          total: total == null ? null : dec(total),
+        },
+        crew,
+        period: {
+          cycle: cycle && {
+            id: cycle.id,
+            code: cycle.code,
+            startDate: cycle.startDate.toISOString(),
+            endDate: cycle.endDate.toISOString(),
+          },
+          ...period,
+        },
+        sheet,
+        pauses: pauses.map((p) => ({
+          ...p,
+          startedAt: p.startedAt.toISOString(),
+          endedAt: p.endedAt?.toISOString() ?? null,
+        })),
+        original: original && {
+          id: original.id,
+          date: ymd(original.workDate),
+          hours: dec(original.hours),
+        },
+      },
+    };
   }
 
-  async bulkApprove(dto: BulkApproveTimeEntriesDto) {
+  /** Everybody else with time on the job, person by person: that day first, then the job's other days. */
+  private async crewOf(row: TimeEntryWithEmployee, code: string) {
+    const found = await this.prisma.timeEntry.findMany({
+      where: {
+        archivedAt: null,
+        // A repeated row would double the person's hours.
+        duplicateOfId: null,
+        employeeId: { not: row.employeeId },
+        // The job's number, also typed as "2026 46006514-WO".
+        OR: [
+          { workOrderCode: code },
+          { workOrderCode: { endsWith: `${code}-WO` } },
+        ],
+      },
+      orderBy: [{ workDate: 'asc' }, { clockIn: 'asc' }],
+      include: employeeInclude,
+    });
+    const day = ymd(row.workDate);
+    const people = new Map<
+      string,
+      {
+        id: string;
+        name: string;
+        sameDay: boolean;
+        date: string;
+        hours: number;
+        clockIn: string | null;
+        clockOut: string | null;
+        entryId: string;
+        entries: number;
+      }
+    >();
+    for (const entry of found) {
+      const date = ymd(entry.workDate);
+      const key = `${entry.employeeId}|${date}`;
+      const known = people.get(key);
+      if (known) {
+        known.hours = round2(known.hours + dec(entry.hours));
+        known.clockOut = entry.clockOut ?? known.clockOut;
+        known.entries += 1;
+        continue;
+      }
+      people.set(key, {
+        id: entry.employeeId,
+        name: shortTechName(
+          entry.employee.firstName,
+          entry.employee.lastName,
+          entry.employee.displayName,
+        ),
+        sameDay: date === day,
+        date,
+        hours: dec(entry.hours),
+        clockIn: entry.clockIn,
+        clockOut: entry.clockOut,
+        entryId: entry.id,
+        entries: 1,
+      });
+    }
+    return [...people.values()].sort(
+      (a, b) => Number(b.sameDay) - Number(a.sameDay),
+    );
+  }
+
+  /** The person's time in the pay cycle of this entry (its Sunday to Saturday week when no cycle covers the day). */
+  private async periodOf(
+    row: TimeEntryWithEmployee,
+    cycle: { startDate: Date; endDate: Date } | null,
+  ) {
+    const sunday = new Date(
+      row.workDate.getTime() - row.workDate.getUTCDay() * 86_400_000,
+    );
+    const from = cycle?.startDate ?? sunday;
+    const to = cycle?.endDate ?? new Date(sunday.getTime() + 6 * 86_400_000);
+    const rows = await this.prisma.timeEntry.findMany({
+      where: {
+        archivedAt: null,
+        employeeId: row.employeeId,
+        workDate: { gte: from, lte: to },
+      },
+      orderBy: [{ workDate: 'asc' }, { clockIn: 'asc' }, { id: 'asc' }],
+      include: employeeInclude,
+    });
+    const woId = await this.workOrderIdsFor(rows);
+    return {
+      startDate: ymd(from),
+      endDate: ymd(to),
+      hours: round2(
+        rows.reduce((sum, r) => sum + (r.duplicateOfId ? 0 : dec(r.hours)), 0),
+      ),
+      entries: rows.map((r) => ({
+        id: r.id,
+        date: ymd(r.workDate),
+        hours: dec(r.hours),
+        category: r.category,
+        nonBillableReason: r.nonBillableReason,
+        clockIn: r.clockIn,
+        clockOut: r.clockOut,
+        workOrderCode: r.workOrderCode,
+        workOrderId: woId(r.workOrderCode),
+        customerName: r.customerName,
+        repeated: Boolean(r.duplicateOfId),
+      })),
+    };
+  }
+
+  /** The timesheet a client row came from, and the form it was sent in on with its supervisor, as far as known. */
+  private async sheet(row: TimeEntryWithEmployee) {
+    if (!isClientRow(row)) return null;
+    const unknown = {
+      kind: sheetKind(row.importKey),
+      number: null,
+      date: null,
+      supervisor: null,
+      byDay: false,
+    };
+    const person = row.employee.displayName;
+    if (!person) return unknown;
+    const rows = await this.prisma.$queryRaw<SheetRow[]>`
+      SELECT payload->>'source_file' file, payload->>'source_row' "row", payload->>'person_key' person, payload->>'work_date' "day",
+             payload->>'submission_number' number, payload->>'submission_date' date, payload->>'supervisor_name' supervisor,
+             payload->>'supervisor_person_key' "supervisorKey"
+      FROM "HandoffRecord"
+      WHERE dataset = 'supp_supervisor_by_timesheet_row' AND upper(payload->>'person_key') = ${person.trim().toUpperCase()}
+      ORDER BY "recordKey"`;
+    const found = sheetOf(
+      { importKey: row.importKey, person, day: ymd(row.workDate) },
+      rows,
+    );
+    if (!found) return unknown;
+    const { line, byDay } = found;
+    const supervisor = line.supervisorKey
+      ? await this.prisma.employee.findMany({
+          where: { displayName: line.supervisorKey, archivedAt: null },
+          select: { id: true },
+          take: 2,
+        })
+      : [];
+    return {
+      ...unknown,
+      byDay,
+      number: line.number,
+      date: line.date,
+      supervisor: line.supervisor?.trim()
+        ? {
+            name: line.supervisor.trim(),
+            id: supervisor.length === 1 ? supervisor[0].id : null,
+          }
+        : null,
+    };
+  }
+
+  async bulkApprove(dto: BulkApproveTimeEntriesDto, userId?: string) {
     if (!dto.ids?.length) {
       throw new BadRequestException('Select at least one entry');
     }
-    const result = await this.prisma.timeEntry.updateMany({
-      where: {
+    await this.refuseClientRows(dto.ids);
+    const result = await this.approveMany(
+      {
         id: { in: dto.ids },
         archivedAt: null,
         locked: false,
         status: { not: TimeEntryStatus.LOCKED },
       },
-      data: { status: TimeEntryStatus.APPROVED, correctionRequested: false },
-    });
+      { status: TimeEntryStatus.APPROVED, correctionRequested: false },
+      userId,
+    );
     return {
-      data: { updated: result.count, message: `Approved ${result.count} entries` },
+      data: {
+        updated: result.count,
+        message: `Approved ${result.count} entries`,
+      },
     };
   }
 
-  async approveAllClean() {
-    const result = await this.prisma.timeEntry.updateMany({
-      where: {
+  async approveAllClean(userId?: string) {
+    const result = await this.approveMany(
+      {
+        ...APP_ENTRY,
         archivedAt: null,
         locked: false,
         gpsFlagged: false,
@@ -546,8 +1113,9 @@ export class TimeEntriesService {
         clockOut: { not: null },
         NOT: { clockOut: '' },
       },
-      data: { status: TimeEntryStatus.APPROVED },
-    });
+      { status: TimeEntryStatus.APPROVED },
+      userId,
+    );
     return {
       data: {
         updated: result.count,
@@ -556,7 +1124,8 @@ export class TimeEntriesService {
     };
   }
 
-  async approve(id: string) {
+  async approve(id: string, userId?: string) {
+    await this.refuseClientRows([id]);
     const row = await this.loadRow(id);
     if (row.locked || row.status === TimeEntryStatus.LOCKED) {
       throw new BadRequestException('Locked entries cannot be approved');
@@ -566,19 +1135,27 @@ export class TimeEntriesService {
       data: {
         status: TimeEntryStatus.APPROVED,
         correctionRequested: false,
-        editHistory: this.pushHistory(row.editHistory, 'Approved by admin'),
+        editHistory: this.pushHistory(
+          row.editHistory,
+          'Approved by admin',
+          undefined,
+          await this.actorName(userId),
+        ),
       },
       include: employeeInclude,
     });
     return { data: await this.mapOne(updated) };
   }
 
-  async reject(id: string, dto: RejectTimeEntryDto) {
+  async reject(id: string, dto: RejectTimeEntryDto, userId?: string) {
+    await this.refuseClientRows([id]);
     const row = await this.loadRow(id);
     if (row.locked || row.status === TimeEntryStatus.LOCKED) {
       throw new BadRequestException('Locked entries cannot be rejected');
     }
     const reason = dto.reason?.trim();
+    if (!reason)
+      throw new BadRequestException('Give the reason for rejecting this entry');
     const updated = await this.prisma.timeEntry.update({
       where: { id },
       data: {
@@ -587,6 +1164,7 @@ export class TimeEntriesService {
           row.editHistory,
           'Rejected by admin',
           reason,
+          await this.actorName(userId),
         ),
       },
       include: employeeInclude,
@@ -594,11 +1172,20 @@ export class TimeEntriesService {
     return { data: await this.mapOne(updated) };
   }
 
-  async updateAdmin(id: string, dto: UpdateTimeEntryAdminDto) {
+  async updateAdmin(id: string, dto: UpdateTimeEntryAdminDto, userId?: string) {
+    await this.refuseClientRows([id]);
     const row = await this.loadRow(id);
     if (row.locked || row.status === TimeEntryStatus.LOCKED) {
       throw new BadRequestException('Locked entries cannot be edited');
     }
+    const reason = dto.correctionReason?.trim();
+    if (!reason)
+      throw new BadRequestException('Give the reason for this change');
+    // The old value stays readable in the history.
+    const change =
+      dto.hours != null && dto.hours !== dec(row.hours)
+        ? `${dec(row.hours)} to ${dto.hours} hours: ${reason}`
+        : reason;
     const updated = await this.prisma.timeEntry.update({
       where: { id },
       data: {
@@ -606,7 +1193,7 @@ export class TimeEntriesService {
         payrollHours: dto.payrollHours ?? undefined,
         billableHours: dto.billableHours ?? undefined,
         correctionApplied: dto.correctionApplied ?? undefined,
-        correctionReason: dto.correctionReason ?? undefined,
+        correctionReason: reason,
         clockIn: dto.clockIn ?? undefined,
         clockOut: dto.clockOut ?? undefined,
         adminNote: dto.adminNote ?? undefined,
@@ -617,7 +1204,8 @@ export class TimeEntriesService {
         editHistory: this.pushHistory(
           row.editHistory,
           'Edited as admin',
-          dto.correctionReason ?? undefined,
+          change,
+          await this.actorName(userId),
         ),
       },
       include: employeeInclude,
@@ -625,20 +1213,31 @@ export class TimeEntriesService {
     return { data: await this.mapOne(updated) };
   }
 
-  async saveAdminNote(id: string, dto: SaveAdminNoteDto) {
+  async saveAdminNote(id: string, dto: SaveAdminNoteDto, userId?: string) {
+    await this.refuseClientRows([id]);
     const row = await this.loadRow(id);
     const updated = await this.prisma.timeEntry.update({
       where: { id },
       data: {
         adminNote: dto.adminNote.trim(),
-        editHistory: this.pushHistory(row.editHistory, 'Admin note saved'),
+        editHistory: this.pushHistory(
+          row.editHistory,
+          'Admin note saved',
+          undefined,
+          await this.actorName(userId),
+        ),
       },
       include: employeeInclude,
     });
     return { data: await this.mapOne(updated) };
   }
 
-  async requestCorrection(id: string, dto: RequestCorrectionDto) {
+  async requestCorrection(
+    id: string,
+    dto: RequestCorrectionDto,
+    userId?: string,
+  ) {
+    await this.refuseClientRows([id]);
     const row = await this.loadRow(id);
     if (row.locked || row.status === TimeEntryStatus.LOCKED) {
       throw new BadRequestException('Locked entries cannot be corrected');
@@ -673,6 +1272,7 @@ export class TimeEntriesService {
           row.editHistory,
           'Correction requested',
           reason,
+          await this.actorName(userId),
         ),
       },
       include: employeeInclude,
@@ -686,7 +1286,8 @@ export class TimeEntriesService {
     return { data: await this.mapOne(updated) };
   }
 
-  async addNote(id: string, dto: AddTimeEntryNoteDto) {
+  async addNote(id: string, dto: AddTimeEntryNoteDto, userId?: string) {
+    await this.refuseClientRows([id]);
     const text = dto.text?.trim();
     if (!text) throw new BadRequestException('Note text is required');
 
@@ -702,7 +1303,12 @@ export class TimeEntriesService {
       where: { id },
       data: {
         notes,
-        editHistory: this.pushHistory(row.editHistory, 'Note added', text),
+        editHistory: this.pushHistory(
+          row.editHistory,
+          'Note added',
+          text,
+          await this.actorName(userId),
+        ),
       },
       include: employeeInclude,
     });

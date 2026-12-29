@@ -12,11 +12,14 @@ import {
 import { orderByFrom, paginate, parsePage } from '../../common/utils/pagination.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { dashboardCycle } from '../pay-cycle/cycle-calendar';
+import { APP_ENTRY, refuseClientRow } from '../time-entries/client-rows';
+import { filterForms, formChoices, loadForms, personValue } from './correction-forms';
 import { moneyLabel } from '../payroll-review/payroll-review.service';
 import {
   AddTimeEditNoteDto,
   AdminOverrideTimeEditDto,
   ClarifyTimeEditRequestDto,
+  CorrectionFormQueryDto,
   RejectTimeEditRequestDto,
   SaveTimeEditAdminNoteDto,
   TimeEditRequestQueryDto,
@@ -60,6 +63,7 @@ export function ageLabel(createdAt: Date, now = Date.now()) {
 }
 
 const OPEN = [TimeEditRequestStatus.PENDING, TimeEditRequestStatus.NEEDS_CLARIFICATION];
+const DECIDED = [TimeEditRequestStatus.APPROVED, TimeEditRequestStatus.REJECTED];
 
 /** Pay amounts are admin-only: anyone else gets the request without its dollar delta. */
 export function hideDollarDelta(value: unknown): unknown {
@@ -150,7 +154,9 @@ export class TimeEditRequestsService {
   async kpi() {
     const { cycle } = await dashboardCycle(this.prisma);
     // No cycle at all: nothing counts as "this cycle".
-    const inCycle: Prisma.TimeEditRequestWhereInput = cycle ? { cycleLabel: cycle.code } : { id: { in: [] } };
+    const inCycle: Prisma.TimeEditRequestWhereInput = cycle
+      ? { cycleLabel: cycle.code }
+      : { id: { in: [] } };
 
     const [pending, needsClarification, approved, rejected, approvedRows] =
       await Promise.all([
@@ -191,7 +197,8 @@ export class TimeEditRequestsService {
         avgTurnaroundHours,
         rejectedCycle: rejected,
         lockedCycle: cycle
-          ? cycle.status === 'CLOSED' || (cycle.lockAt != null && cycle.lockAt <= new Date())
+          ? cycle.status === 'CLOSED' ||
+            (cycle.lockAt != null && cycle.lockAt <= new Date())
           : null,
         cycleLabel: cycle?.code ?? null,
       },
@@ -199,11 +206,16 @@ export class TimeEditRequestsService {
   }
 
   async list(query: TimeEditRequestQueryDto) {
-    const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize);
+    const { page, pageSize, skip, take } = parsePage(
+      query.page,
+      query.pageSize,
+    );
     const and: Prisma.TimeEditRequestWhereInput[] = [];
 
     if (query.status === 'ALL') {
       // every status
+    } else if (query.status === 'DECIDED') {
+      and.push({ status: { in: DECIDED } });
     } else if (query.status && query.status !== 'ANY') {
       and.push({ status: query.status as TimeEditRequestStatus });
     } else {
@@ -253,6 +265,80 @@ export class TimeEditRequestsService {
     };
   }
 
+  /** The client's old correction forms: what was asked for. The file does not say what became of them. */
+  async forms(query: CorrectionFormQueryDto) {
+    const { page, pageSize, skip, take } = parsePage(
+      query.page,
+      query.pageSize,
+    );
+    const all = await loadForms(this.prisma);
+    const found = filterForms(all, query);
+    return {
+      data: {
+        ...paginate(
+          found.slice(skip, skip + take),
+          found.length,
+          page,
+          pageSize,
+        ),
+        all: all.length,
+        choices: formChoices(all, query),
+      },
+    };
+  }
+
+  async form(id: string) {
+    const all = await loadForms(this.prisma);
+    const form = all.find((f) => f.id === id);
+    if (!form) throw new NotFoundException('Correction form not found');
+    const { person, day, number } = form;
+    const entries =
+      person.id && day
+        ? await this.prisma.timeEntry.findMany({
+            where: {
+              employeeId: person.id,
+              archivedAt: null,
+              workDate: new Date(`${day.slice(0, 10)}T00:00:00.000Z`),
+            },
+            orderBy: [{ clockIn: 'asc' }, { id: 'asc' }],
+            select: {
+              id: true,
+              clockIn: true,
+              clockOut: true,
+              hours: true,
+              customerName: true,
+              duplicateOfId: true,
+            },
+          })
+        : [];
+    return {
+      data: {
+        ...form,
+        entries: entries.map(({ duplicateOfId, ...entry }) => ({
+          ...entry,
+          hours: dec(entry.hours),
+          repeated: Boolean(duplicateOfId),
+        })),
+        // One form can ask for several days.
+        sameForm: number
+          ? all.filter((f) => f.number === number && f.id !== id)
+          : [],
+        personForms: filterForms(all, { tech: personValue(form) }).length,
+      },
+    };
+  }
+
+  /** A client row is read-only, whatever a request asks for. */
+  private async refuseClientEntry(timeEntryId: string | null) {
+    const entry = timeEntryId
+      ? await this.prisma.timeEntry.findUnique({
+          where: { id: timeEntryId },
+          select: { source: true, importKey: true },
+        })
+      : null;
+    if (entry) refuseClientRow(entry);
+  }
+
   async getOne(id: string) {
     return { data: this.mapRow(await this.load(id)) };
   }
@@ -271,6 +357,7 @@ export class TimeEditRequestsService {
       );
     }
 
+    await this.refuseClientEntry(row.timeEntryId);
     if (row.timeEntryId) {
       await this.prisma.timeEntry.updateMany({
         where: { id: row.timeEntryId },
@@ -302,7 +389,11 @@ export class TimeEditRequestsService {
     return { data: this.mapRow(updated) };
   }
 
-  async adminOverride(id: string, dto: AdminOverrideTimeEditDto, userId: string) {
+  async adminOverride(
+    id: string,
+    dto: AdminOverrideTimeEditDto,
+    userId: string,
+  ) {
     const row = await this.load(id);
     if (
       row.status === TimeEditRequestStatus.APPROVED ||
@@ -317,6 +408,7 @@ export class TimeEditRequestsService {
     }
 
     const now = new Date();
+    await this.refuseClientEntry(row.timeEntryId);
     if (row.timeEntryId) {
       await this.prisma.timeEntry.updateMany({
         where: { id: row.timeEntryId },
@@ -363,7 +455,7 @@ export class TimeEditRequestsService {
 
     if (row.timeEntryId) {
       await this.prisma.timeEntry.updateMany({
-        where: { id: row.timeEntryId },
+        where: { id: row.timeEntryId, ...APP_ENTRY },
         data: { correctionRequested: false },
       });
     }
@@ -441,7 +533,10 @@ export class TimeEditRequestsService {
       where: { id: userId },
       select: { firstName: true, lastName: true, email: true },
     });
-    const name = [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim();
+    const name = [user?.firstName, user?.lastName]
+      .filter(Boolean)
+      .join(' ')
+      .trim();
     return name || user?.email || userId;
   }
 

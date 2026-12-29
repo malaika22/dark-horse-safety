@@ -24,6 +24,7 @@ import {
   cycleChecks,
 } from './cycle-checks';
 import { NOT_STAFF } from '../employees/staff';
+import { APP_ENTRY, refuseClientRow } from '../time-entries/client-rows';
 import { payRatesByCode } from '../employees/restricted.service';
 import {
   canLock,
@@ -1141,6 +1142,7 @@ export class PayrollReviewService {
       where: { id: entryId },
     });
     if (!entry) throw new NotFoundException('Time entry not found');
+    refuseClientRow(entry);
     const value = clockOut?.trim();
     if (!value) {
       throw new BadRequestException('Clock-out time is required');
@@ -1169,6 +1171,7 @@ export class PayrollReviewService {
       where: { id: targetId },
     });
     if (entry) {
+      refuseClientRow(entry);
       await this.prisma.timeEntry.update({
         where: { id: targetId },
         data: {
@@ -1200,7 +1203,7 @@ export class PayrollReviewService {
 
   async resolveDocs(employeeId: string) {
     await this.prisma.timeEntry.updateMany({
-      where: { employeeId, missingDocs: true },
+      where: { employeeId, missingDocs: true, ...APP_ENTRY },
       data: { missingDocs: false, payrollBlockCount: 0 },
     });
     return { data: { message: 'Documents marked resolved' } };
@@ -1211,6 +1214,7 @@ export class PayrollReviewService {
       where: { id: entryId },
     });
     if (!entry) throw new NotFoundException('Time entry not found');
+    refuseClientRow(entry);
     await this.prisma.timeEntry.update({
       where: { id: entryId },
       data: {
@@ -1227,6 +1231,7 @@ export class PayrollReviewService {
       where: { id: entryId },
     });
     if (!entry) throw new NotFoundException('Time entry not found');
+    refuseClientRow(entry);
     if (action === 'error') {
       await this.prisma.timeEntry.update({
         where: { id: entryId },

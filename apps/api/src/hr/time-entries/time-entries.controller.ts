@@ -14,6 +14,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { ManagerGuard } from '../../auth/guards/admin.guard';
+import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import {
   AddTimeEntryNoteDto,
@@ -35,15 +36,15 @@ export class TimeEntriesController {
   constructor(private readonly service: TimeEntriesService) {}
 
   @Get('kpi')
-  @ApiOperation({ summary: 'Time entry list KPIs' })
-  kpi() {
-    return this.service.kpi();
+  @ApiOperation({ summary: 'The figures on top of the list, and the pay cycle it shows' })
+  kpi(@Query() query: TimeEntryQueryDto) {
+    return this.service.kpi(query);
   }
 
   @Get('filter-options')
-  @ApiOperation({ summary: 'Filter dropdown options for time entries' })
-  filterOptions() {
-    return this.service.filterOptions();
+  @ApiOperation({ summary: 'What each filter can be set to, with counts' })
+  filterOptions(@Query() query: TimeEntryQueryDto) {
+    return this.service.filterOptions(query);
   }
 
   @Get()
@@ -60,14 +61,14 @@ export class TimeEntriesController {
 
   @Post('approve-all-clean')
   @ApiOperation({ summary: 'Approve all clean pending entries' })
-  approveAllClean() {
-    return this.service.approveAllClean();
+  approveAllClean(@CurrentUser() user: AuthUser) {
+    return this.service.approveAllClean(user.id);
   }
 
   @Patch('bulk-approve')
   @ApiOperation({ summary: 'Approve selected time entries' })
-  bulkApprove(@Body() dto: BulkApproveTimeEntriesDto) {
-    return this.service.bulkApprove(dto);
+  bulkApprove(@Body() dto: BulkApproveTimeEntriesDto, @CurrentUser() user: AuthUser) {
+    return this.service.bulkApprove(dto, user.id);
   }
 
   @Get(':id')
@@ -78,26 +79,26 @@ export class TimeEntriesController {
 
   @Patch(':id')
   @ApiOperation({ summary: 'Admin edit time entry' })
-  updateAdmin(@Param('id') id: string, @Body() dto: UpdateTimeEntryAdminDto) {
-    return this.service.updateAdmin(id, dto);
+  updateAdmin(@Param('id') id: string, @Body() dto: UpdateTimeEntryAdminDto, @CurrentUser() user: AuthUser) {
+    return this.service.updateAdmin(id, dto, user.id);
   }
 
   @Post(':id/approve')
   @ApiOperation({ summary: 'Approve time entry' })
-  approve(@Param('id') id: string) {
-    return this.service.approve(id);
+  approve(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.service.approve(id, user.id);
   }
 
   @Post(':id/reject')
   @ApiOperation({ summary: 'Reject time entry' })
-  reject(@Param('id') id: string, @Body() dto: RejectTimeEntryDto) {
-    return this.service.reject(id, dto);
+  reject(@Param('id') id: string, @Body() dto: RejectTimeEntryDto, @CurrentUser() user: AuthUser) {
+    return this.service.reject(id, dto, user.id);
   }
 
   @Post(':id/admin-note')
   @ApiOperation({ summary: 'Save admin note' })
-  saveAdminNote(@Param('id') id: string, @Body() dto: SaveAdminNoteDto) {
-    return this.service.saveAdminNote(id, dto);
+  saveAdminNote(@Param('id') id: string, @Body() dto: SaveAdminNoteDto, @CurrentUser() user: AuthUser) {
+    return this.service.saveAdminNote(id, dto, user.id);
   }
 
   @Post(':id/request-correction')
@@ -105,13 +106,14 @@ export class TimeEntriesController {
   requestCorrection(
     @Param('id') id: string,
     @Body() dto: RequestCorrectionDto,
+    @CurrentUser() user: AuthUser,
   ) {
-    return this.service.requestCorrection(id, dto);
+    return this.service.requestCorrection(id, dto, user.id);
   }
 
   @Post(':id/notes')
   @ApiOperation({ summary: 'Add note to a time entry' })
-  addNote(@Param('id') id: string, @Body() dto: AddTimeEntryNoteDto) {
-    return this.service.addNote(id, dto);
+  addNote(@Param('id') id: string, @Body() dto: AddTimeEntryNoteDto, @CurrentUser() user: AuthUser) {
+    return this.service.addNote(id, dto, user.id);
   }
 }
