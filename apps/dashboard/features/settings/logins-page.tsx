@@ -11,6 +11,7 @@ import {
   DashboardTablePrimaryCell,
   DashboardToolbarButton,
   type DashboardDataTableColumn,
+  DashboardSelect,
 } from "@dark-horse-safety/ui";
 import {
   FormDialog,
@@ -358,18 +359,18 @@ function Logins() {
           placeholder="Search name, employee, email or phone"
           containerClassName="min-w-64 max-w-sm"
         />
-        <select aria-label="Role" value={url.role} onChange={(e) => filter({ role: e.target.value })} className={INPUT} style={{ width: "auto", height: 32, paddingBlock: 0 }}>
+        <DashboardSelect aria-label="Role" value={url.role} onChange={(e) => filter({ role: e.target.value })} className={INPUT} style={{ width: "auto", height: 32, paddingBlock: 0 }}>
           <option value="">Any role</option>
           {ROLES.map((role) => (
             <option key={role.value} value={role.value}>{role.label}</option>
           ))}
-        </select>
-        <select aria-label="Status" value={url.state} onChange={(e) => filter({ state: e.target.value })} className={INPUT} style={{ width: "auto", height: 32, paddingBlock: 0 }}>
+        </DashboardSelect>
+        <DashboardSelect aria-label="Status" value={url.state} onChange={(e) => filter({ state: e.target.value })} className={INPUT} style={{ width: "auto", height: 32, paddingBlock: 0 }}>
           <option value="">Any status</option>
           {STATES.map((state) => (
             <option key={state.value} value={state.value}>{state.label}</option>
           ))}
-        </select>
+        </DashboardSelect>
         <label className="flex items-center gap-2 font-sans text-[13px] text-[#E4E4E7]">
           <input type="checkbox" checked={url.employee === "none"} onChange={(e) => filter({ employee: e.target.checked ? "none" : "" })} />
           Only without an employee
