@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { cn, DashboardBadge } from "@dark-horse-safety/ui";
+import { DashboardSelect, cn, DashboardBadge } from "@dark-horse-safety/ui";
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type PayrollRules, type TimeCategory, type TimeCategoryInput } from "@/lib/settings-api";
 import { AdminOnlyNote, fieldClass, settingsPageClass, SettingsPanel, useIsAdmin } from "./settings-frame";
@@ -266,11 +266,11 @@ function Editor({
         <Switch label="Counts to OT" on={draft.countsToOt} onClick={() => setDraft({ ...draft, countsToOt: !draft.countsToOt })} />
         <label className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">
           ADP code
-          <select className={`${fieldClass} mt-1`} value={draft.payrollCode} onChange={(event) => setDraft({ ...draft, payrollCode: event.target.value })}>
+          <DashboardSelect className={`${fieldClass} mt-1`} value={draft.payrollCode} onChange={(event) => setDraft({ ...draft, payrollCode: event.target.value })}>
             {(CODES.includes(draft.payrollCode) ? CODES : [draft.payrollCode, ...CODES]).map((code) => (
               <option key={code} value={code}>{code.replace("ADP: ", "")}</option>
             ))}
-          </select>
+          </DashboardSelect>
         </label>
       </div>
       <p className="mt-3 font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">Changes apply to new time entries. Existing entries keep their category.</p>

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { DashboardToolbarButton } from "@dark-horse-safety/ui";
+import { DashboardSelect, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetAssetDetail, type FleetAssetMoveResult } from "@/lib/fleet-api";
 import { PageLoader } from "@/features/loading/brand-loader";
 import { sessionDisplayName, useSession } from "@/features/app-shell/session-context";
@@ -119,12 +119,12 @@ export function AssetMovePage({ code }: { code: string }) {
           <div className="hidden items-center text-[#71717B] md:flex">→</div>
           <label className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4">
             <div className="font-sans text-[12px] uppercase text-[#71717B]">To · new location</div>
-            <select className={`${control} mt-3`} value={to} onChange={(event) => setTo(event.target.value)}>
+            <DashboardSelect className={`${control} mt-3`} value={to} onChange={(event) => setTo(event.target.value)}>
               <option value="">Select a truck or location</option>
               {detail.places.filter((place) => place.name !== from?.name).map((place) => (
                 <option key={place.id} value={place.name}>{place.name}</option>
               ))}
-            </select>
+            </DashboardSelect>
             <div className="mt-2 font-sans text-[12px] uppercase text-[#C8C8C8]">
               {destination ? `${destination.assets} assets${destination.driver ? ` · ${destination.driver}` : ""}` : "Select a location"}
             </div>
@@ -144,22 +144,22 @@ export function AssetMovePage({ code }: { code: string }) {
           <h2 className="mb-3 font-sans text-[13px] uppercase text-[#E4E4E7]">Move details</h2>
           <div className="grid gap-3 md:grid-cols-3">
             <Field label="Reason *">
-              <select className={control} value={reason} onChange={(event) => setReason(event.target.value)}>
+              <DashboardSelect className={control} value={reason} onChange={(event) => setReason(event.target.value)}>
                 <option value="">Select a reason</option>
                 {REASONS.map((item) => <option key={item}>{item}</option>)}
-              </select>
+              </DashboardSelect>
             </Field>
             <Field label="New parent truck">
-              <select className={control} value={parent} onChange={(event) => setParent(event.target.value)}>
+              <DashboardSelect className={control} value={parent} onChange={(event) => setParent(event.target.value)}>
                 <option value="N/A">N/A (yard/repair)</option>
                 {trucks.map((place) => <option key={place.id} value={place.name}>{place.name}</option>)}
-              </select>
+              </DashboardSelect>
             </Field>
             <Field label="Checked out to">
-              <select className={control} value={checkedOutTo} onChange={(event) => setCheckedOutTo(event.target.value)}>
+              <DashboardSelect className={control} value={checkedOutTo} onChange={(event) => setCheckedOutTo(event.target.value)}>
                 <option value="">Leave blank for a permanent move</option>
                 {detail.employees.map((employee) => <option key={employee.id} value={employee.name}>{employee.name}</option>)}
-              </select>
+              </DashboardSelect>
             </Field>
             <Field label="Date / time">
               <input className={control} value={when} readOnly />

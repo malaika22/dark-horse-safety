@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  DashboardSelect,
   DashboardBadge,
   DashboardModal,
   DashboardRowActionMenu,
@@ -819,7 +820,7 @@ export function TruckDetailPage({ id }: { id: string }) {
         <p className="mb-3 font-sans text-[12px] uppercase text-[#71717B]">
           The new driver replaces anyone now on {card.name}.
         </p>
-        <select
+        <DashboardSelect
           aria-label="Driver"
           value={employeeId}
           onChange={(event) => setEmployeeId(event.target.value)}
@@ -831,7 +832,7 @@ export function TruckDetailPage({ id }: { id: string }) {
               {employee.name}{employee.assignedTruck ? ` · ${employee.assignedTruck}` : ""}
             </option>
           ))}
-        </select>
+        </DashboardSelect>
       </DashboardModal>
       <InventoryActionModal
         truckId={id}

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { DashboardModal, DashboardToolbarButton } from "@dark-horse-safety/ui";
+import { DashboardSelect, DashboardModal, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetInspection } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 
@@ -140,7 +140,7 @@ export function CorrectiveActionModal({
               <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
                 Priority
               </span>
-              <select
+              <DashboardSelect
                 value={priority}
                 onChange={(e) => setPriority(e.target.value)}
                 className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
@@ -150,7 +150,7 @@ export function CorrectiveActionModal({
                     {p}
                   </option>
                 ))}
-              </select>
+              </DashboardSelect>
             </label>
           </div>
         </div>

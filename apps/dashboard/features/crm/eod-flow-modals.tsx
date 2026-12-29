@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import {
+  DashboardSelect,
   DashboardBadge,
   DashboardModal,
   DashboardToolbarButton,
@@ -375,20 +376,18 @@ export function EodRequestDetailModal({
             Due Back By
           </p>
           <div className="relative">
-            <select
+            <DashboardSelect
+              aria-label="Due back by"
               value={dueKey}
               onChange={(e) => setDueKey(e.target.value)}
-              className="h-10 w-full appearance-none rounded-lg border-0 bg-[#18181B] px-3 pr-8 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
+              className="h-10 w-full rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
             >
               {dueOptions.map((o) => (
                 <option key={o.value} value={o.value}>
                   {o.label}
                 </option>
               ))}
-            </select>
-            <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[#E4E4E7]">
-              ▾
-            </span>
+            </DashboardSelect>
           </div>
         </div>
 

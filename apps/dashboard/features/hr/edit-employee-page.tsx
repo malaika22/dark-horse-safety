@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  DashboardSelect,
   DashboardBadge,
   DashboardToolbarButton,
   cn,
@@ -140,10 +141,10 @@ function SelectInput({
   return (
     <label className={cn("block min-w-0", className)}>
       <FieldLabel>{label}</FieldLabel>
-      <select
+      <DashboardSelect
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
+        className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
       >
         {placeholder ? <option value="">{placeholder}</option> : null}
         {value && !options.some((o) => o.value === value) ? (
@@ -154,7 +155,7 @@ function SelectInput({
             {o.label}
           </option>
         ))}
-      </select>
+      </DashboardSelect>
     </label>
   );
 }
@@ -225,14 +226,15 @@ function TagMultiSelect({
             </span>
           </button>
         ))}
-        <select
+        <DashboardSelect
+          aria-label={`Add to ${label}`}
           value=""
           onChange={(e) => {
             const next = e.target.value;
             if (!next || values.includes(next)) return;
             onChange([...values, next]);
           }}
-          className="h-7 min-w-[120px] flex-1 appearance-none border-0 bg-transparent font-sans text-[12px] uppercase text-[#71717B] outline-none"
+          className="h-7 min-w-[120px] flex-1 border-0 bg-transparent font-sans text-[12px] uppercase text-[#71717B] outline-none"
         >
           <option value="">Add…</option>
           {options
@@ -242,7 +244,7 @@ function TagMultiSelect({
                 {o}
               </option>
             ))}
-        </select>
+        </DashboardSelect>
       </div>
     </div>
   );

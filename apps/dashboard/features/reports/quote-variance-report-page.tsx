@@ -4,6 +4,7 @@ import * as React from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
+  DashboardSelect,
   DashboardDrawer,
   DashboardToolbarButton,
   cn,
@@ -99,7 +100,7 @@ function QuoteVarianceFiltersDrawer({
           <span className="shrink-0 font-sans text-[12px] font-normal uppercase text-[#71717B]">
             Customer
           </span>
-          <select
+          <DashboardSelect
             className={cn(fieldClass, "max-w-[220px]")}
             value={draft.customerId}
             onChange={(e) =>
@@ -111,14 +112,14 @@ function QuoteVarianceFiltersDrawer({
                 {o.label}
               </option>
             ))}
-          </select>
+          </DashboardSelect>
         </label>
 
         <label className="flex items-center justify-between gap-3">
           <span className="shrink-0 font-sans text-[12px] font-normal uppercase text-[#71717B]">
             Rep
           </span>
-          <select
+          <DashboardSelect
             className={cn(fieldClass, "max-w-[220px]")}
             value={draft.repId}
             onChange={(e) => onChange({ ...draft, repId: e.target.value })}
@@ -128,7 +129,7 @@ function QuoteVarianceFiltersDrawer({
                 {o.label}
               </option>
             ))}
-          </select>
+          </DashboardSelect>
         </label>
 
         <div className="flex items-start justify-between gap-3">
@@ -155,7 +156,7 @@ function QuoteVarianceFiltersDrawer({
           <span className="max-w-[120px] shrink-0 font-sans text-[12px] font-normal uppercase leading-snug text-[#71717B]">
             Variance Above Threshold
           </span>
-          <select
+          <DashboardSelect
             className={cn(fieldClass, "max-w-[220px]")}
             value={draft.varianceThreshold}
             onChange={(e) =>
@@ -169,7 +170,7 @@ function QuoteVarianceFiltersDrawer({
                 {o.label}
               </option>
             ))}
-          </select>
+          </DashboardSelect>
         </label>
       </div>
     </DashboardDrawer>

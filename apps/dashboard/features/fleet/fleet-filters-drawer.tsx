@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import {
+  DashboardSelect,
   DashboardDrawer,
   DashboardToolbarButton,
 } from "@dark-horse-safety/ui";
@@ -110,7 +111,7 @@ export function FleetFiltersDrawer({
         {show("status") ? (
           <label className="block">
             <span className={labelClass}>Status</span>
-            <select
+            <DashboardSelect
               value={draft.status}
               onChange={(e) =>
                 onDraftChange({ ...draft, status: e.target.value })
@@ -123,14 +124,14 @@ export function FleetFiltersDrawer({
                   {o.replace(/_/g, " ")}
                 </option>
               ))}
-            </select>
+            </DashboardSelect>
           </label>
         ) : null}
 
         {show("result") ? (
           <label className="block">
             <span className={labelClass}>Result</span>
-            <select
+            <DashboardSelect
               value={draft.result}
               onChange={(e) =>
                 onDraftChange({ ...draft, result: e.target.value })
@@ -143,14 +144,14 @@ export function FleetFiltersDrawer({
                   {o.replace(/_/g, " ")}
                 </option>
               ))}
-            </select>
+            </DashboardSelect>
           </label>
         ) : null}
 
         {show("priority") ? (
           <label className="block">
             <span className={labelClass}>Priority</span>
-            <select
+            <DashboardSelect
               value={draft.priority}
               onChange={(e) =>
                 onDraftChange({ ...draft, priority: e.target.value })
@@ -163,14 +164,14 @@ export function FleetFiltersDrawer({
                   {o}
                 </option>
               ))}
-            </select>
+            </DashboardSelect>
           </label>
         ) : null}
 
         {show("type") ? (
           <label className="block">
             <span className={labelClass}>Type</span>
-            <select
+            <DashboardSelect
               value={draft.type}
               onChange={(e) =>
                 onDraftChange({ ...draft, type: e.target.value })
@@ -183,7 +184,7 @@ export function FleetFiltersDrawer({
                   {o}
                 </option>
               ))}
-            </select>
+            </DashboardSelect>
           </label>
         ) : null}
 

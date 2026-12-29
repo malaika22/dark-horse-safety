@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  DashboardSelect,
   DashboardBulkSelectBar,
   DashboardDataTable,
   DashboardDrawer,
@@ -936,12 +937,13 @@ export function TimeEntriesPage() {
       >
         <div className="space-y-4 px-1 py-2">
           <FilterRow label="Status">
-            <select
+            <DashboardSelect
+              aria-label="Status"
               value={draftFilters.status}
               onChange={(e) =>
                 setDraftFilters((p) => ({ ...p, status: e.target.value }))
               }
-              className="h-9 w-full appearance-none rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
+              className="h-9 w-full rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
             >
               {(options?.statuses ?? [{ value: "ANY", label: "Any" }]).map(
                 (o) => (
@@ -950,10 +952,11 @@ export function TimeEntriesPage() {
                   </option>
                 ),
               )}
-            </select>
+            </DashboardSelect>
           </FilterRow>
           <FilterRow label="Technician">
-            <select
+            <DashboardSelect
+              aria-label="Technician"
               value={draftFilters.technicianId}
               onChange={(e) =>
                 setDraftFilters((p) => ({
@@ -961,7 +964,7 @@ export function TimeEntriesPage() {
                   technicianId: e.target.value,
                 }))
               }
-              className="h-9 w-full appearance-none rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
+              className="h-9 w-full rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
             >
               {(options?.technicians ?? [{ value: "ANY", label: "Any" }]).map(
                 (o) => (
@@ -970,7 +973,7 @@ export function TimeEntriesPage() {
                   </option>
                 ),
               )}
-            </select>
+            </DashboardSelect>
           </FilterRow>
           <FilterRow label="Date Range">
             <div className="flex gap-2">
@@ -993,12 +996,13 @@ export function TimeEntriesPage() {
             </div>
           </FilterRow>
           <FilterRow label="Category">
-            <select
+            <DashboardSelect
+              aria-label="Category"
               value={draftFilters.category}
               onChange={(e) =>
                 setDraftFilters((p) => ({ ...p, category: e.target.value }))
               }
-              className="h-9 w-full appearance-none rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
+              className="h-9 w-full rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
             >
               {(options?.categories ?? [{ value: "ANY", label: "Any" }]).map(
                 (o) => (
@@ -1007,7 +1011,7 @@ export function TimeEntriesPage() {
                   </option>
                 ),
               )}
-            </select>
+            </DashboardSelect>
           </FilterRow>
           <FilterRow label="GPS Flagged">
             <div className="flex justify-end">
@@ -1030,12 +1034,13 @@ export function TimeEntriesPage() {
             </div>
           </FilterRow>
           <FilterRow label="Billable / Non-Billable">
-            <select
+            <DashboardSelect
+              aria-label="Billable or not"
               value={draftFilters.billable}
               onChange={(e) =>
                 setDraftFilters((p) => ({ ...p, billable: e.target.value }))
               }
-              className="h-9 w-full appearance-none rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
+              className="h-9 w-full rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
             >
               {(options?.billable ?? [{ value: "ANY", label: "Any" }]).map(
                 (o) => (
@@ -1044,15 +1049,16 @@ export function TimeEntriesPage() {
                   </option>
                 ),
               )}
-            </select>
+            </DashboardSelect>
           </FilterRow>
           <FilterRow label="Locked">
-            <select
+            <DashboardSelect
+              aria-label="Locked"
               value={draftFilters.locked}
               onChange={(e) =>
                 setDraftFilters((p) => ({ ...p, locked: e.target.value }))
               }
-              className="h-9 w-full appearance-none rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
+              className="h-9 w-full rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
             >
               {(options?.locked ?? [{ value: "ANY", label: "Any" }]).map(
                 (o) => (
@@ -1061,7 +1067,7 @@ export function TimeEntriesPage() {
                   </option>
                 ),
               )}
-            </select>
+            </DashboardSelect>
           </FilterRow>
         </div>
       </DashboardDrawer>

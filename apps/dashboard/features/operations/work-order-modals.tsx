@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  DashboardSelect,
   DashboardModal,
   DashboardToolbarButton,
   cn,
@@ -541,7 +542,7 @@ export function CancelWorkOrderModal({
           <span className={labelClass}>
             Reason <span className="text-[#E86A6A]">*</span>
           </span>
-          <select
+          <DashboardSelect
             className={fieldClass}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
@@ -552,7 +553,7 @@ export function CancelWorkOrderModal({
                 {opt}
               </option>
             ))}
-          </select>
+          </DashboardSelect>
         </label>
 
         <label className="block space-y-1.5">

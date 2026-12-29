@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { cn } from "@dark-horse-safety/ui";
+import { DashboardSelect, cn } from "@dark-horse-safety/ui";
 import { hrApi } from "@/lib/hr-api";
 import { settingsApi, type FormSection } from "@/lib/settings-api";
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
@@ -393,10 +393,10 @@ function FieldPreview({ field, employees, onRemoveChoice }: { field: BuilderFiel
   if (field.kind === "DROPDOWNS" || field.kind === "DROPDOWN") {
     const options = employeeList && employees.length ? employees : field.settings.choices;
     return (
-      <select className={box} defaultValue="">
+      <DashboardSelect aria-label={field.label} className={box} defaultValue="">
         <option value="">{field.placeholder || field.label}</option>
         {options.map((option) => <option key={option}>{option}</option>)}
-      </select>
+      </DashboardSelect>
     );
   }
   if (field.kind === "RATING") {
@@ -459,9 +459,9 @@ function FieldSetting({ field, fields, onLabel, onKind, onSettings }: {
       <Group title="Standard">
         <Row label="Label"><input className={railInput} value={field.label} onChange={(event) => onLabel(event.target.value.toUpperCase())} /></Row>
         <Row label="Type">
-          <select className={railInput} value={field.kind} onChange={(event) => onKind(event.target.value)}>
+          <DashboardSelect className={railInput} value={field.kind} onChange={(event) => onKind(event.target.value)}>
             {LIBRARY.flatMap((group) => group.items).map((kind) => <option key={kind}>{kind}</option>)}
-          </select>
+          </DashboardSelect>
         </Row>
         {panel === "choice" ? <Row label="Style"><Select value={field.settings.style} options={["RADIO", "BUTTONS"]} onChange={(style) => onSettings({ style })} /></Row> : null}
         {panel === "text" ? (
@@ -633,13 +633,13 @@ function ConditionGroup({ label, conditions, fields, onChange }: { label: string
       <p className="font-sans text-[12px] uppercase text-[#8E8E93]">{label}</p>
       {conditions.map((condition, index) => (
         <div key={`${condition.fieldId}-${index}`} className="flex items-center gap-1">
-          <select className={railInput} value={condition.fieldId} onChange={(event) => onChange(conditions.map((item, itemIndex) => itemIndex === index ? { ...item, fieldId: event.target.value } : item))}>
+          <DashboardSelect aria-label="Field" className={railInput} value={condition.fieldId} onChange={(event) => onChange(conditions.map((item, itemIndex) => itemIndex === index ? { ...item, fieldId: event.target.value } : item))}>
             <option value="">Field</option>
             {names.map((name) => <option key={name}>{name}</option>)}
-          </select>
-          <select className={railInput} value={condition.operator} onChange={(event) => onChange(conditions.map((item, itemIndex) => itemIndex === index ? { ...item, operator: event.target.value } : item))}>
+          </DashboardSelect>
+          <DashboardSelect aria-label="Rule" className={railInput} value={condition.operator} onChange={(event) => onChange(conditions.map((item, itemIndex) => itemIndex === index ? { ...item, operator: event.target.value } : item))}>
             {OPERATORS.map((operator) => <option key={operator}>{operator}</option>)}
-          </select>
+          </DashboardSelect>
           <input className={railInput} placeholder="Value" value={condition.value} onChange={(event) => onChange(conditions.map((item, itemIndex) => itemIndex === index ? { ...item, value: event.target.value.toUpperCase() } : item))} />
           <button type="button" onClick={() => onChange(conditions.filter((_, itemIndex) => itemIndex !== index))} className="text-[#8E8E93]" aria-label="Remove condition"><Trash /></button>
         </div>
@@ -672,9 +672,9 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 
 function Select({ value, options, onChange }: { value: string; options: string[]; onChange: (value: string) => void }) {
   return (
-    <select className={railInput} value={options.includes(value) ? value : options[0]} onChange={(event) => onChange(event.target.value)}>
+    <DashboardSelect className={railInput} value={options.includes(value) ? value : options[0]} onChange={(event) => onChange(event.target.value)}>
       {options.map((option) => <option key={option}>{option}</option>)}
-    </select>
+    </DashboardSelect>
   );
 }
 

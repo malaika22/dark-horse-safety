@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { DashboardToolbarButton, Dialog, DialogContent, DialogTitle } from "@dark-horse-safety/ui";
+import { DashboardSelect, DashboardToolbarButton, Dialog, DialogContent, DialogTitle } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetLocationRecord } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { ApiError } from "@dark-horse-safety/api-client";
@@ -158,11 +158,11 @@ export function LocationFormPage({ id }: { id?: string }) {
         <div className="grid gap-3 md:grid-cols-3">
           <Field label="Location name *"><input className={field} value={form.name} onChange={(e) => set("name", e.target.value)} /></Field>
           <Field label="Type *">
-            <select className={field} value={form.type} onChange={(e) => set("type", e.target.value)}>
+            <DashboardSelect className={field} value={form.type} onChange={(e) => set("type", e.target.value)}>
               <option value="YARD">Yard</option>
               <option value="REPAIR_BAY">Repair bay</option>
               <option value="STORAGE">Storage</option>
-            </select>
+            </DashboardSelect>
           </Field>
           <Field label="Responsible person"><input className={field} value={form.responsibleName} onChange={(e) => set("responsibleName", e.target.value)} /></Field>
           <Field label="Address"><input className={field} value={form.address} onChange={(e) => set("address", e.target.value)} /></Field>
@@ -178,10 +178,10 @@ export function LocationFormPage({ id }: { id?: string }) {
           <Field label="Access hours"><input className={field} value={form.accessHours} onChange={(e) => set("accessHours", e.target.value)} /></Field>
           <Field label="Emergency contact"><input className={field} value={form.emergencyContact} onChange={(e) => set("emergencyContact", e.target.value)} /></Field>
           <Field label="Status">
-            <select className={field} value={form.status} onChange={(e) => set("status", e.target.value)}>
+            <DashboardSelect className={field} value={form.status} onChange={(e) => set("status", e.target.value)}>
               <option value="ACTIVE">Active</option>
               <option value="INACTIVE">Inactive</option>
-            </select>
+            </DashboardSelect>
           </Field>
         </div>
       </section>

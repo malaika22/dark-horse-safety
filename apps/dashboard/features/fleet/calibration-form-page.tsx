@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { DashboardToolbarButton } from "@dark-horse-safety/ui";
+import { DashboardSelect, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { crmApi } from "@/lib/crm-api";
 import {
   fleetApi,
@@ -335,12 +335,12 @@ export function CalibrationFormPage() {
       <Section title="Asset & truck">
         <div className="grid gap-3 md:grid-cols-3">
           <Field label="Asset">
-            <select className={fieldClass} value={assetCode} onChange={(e) => setAssetCode(e.target.value)}>
+            <DashboardSelect className={fieldClass} value={assetCode} onChange={(e) => setAssetCode(e.target.value)}>
               <option value="">Select an asset</option>
               {assets.map((item) => (
                 <option key={item.assetCode} value={item.assetCode}>{item.assetLabel} · {item.assetCode}</option>
               ))}
-            </select>
+            </DashboardSelect>
           </Field>
           <Field label="Serial · auto">
             <input className={fieldClass} value={detail?.asset.serial || ""} readOnly placeholder="Fills from the asset" />
@@ -349,10 +349,10 @@ export function CalibrationFormPage() {
             <input className={fieldClass} value={detail?.asset.model || ""} readOnly placeholder="Fills from the asset" />
           </Field>
           <Field label="Parent truck / location · auto">
-            <select className={fieldClass} value={parentTruck} onChange={(e) => setParentTruck(e.target.value)}>
+            <DashboardSelect className={fieldClass} value={parentTruck} onChange={(e) => setParentTruck(e.target.value)}>
               <option value="">{detail ? "No home on the asset" : "Select an asset first"}</option>
               {places.map((place) => <option key={place.id} value={place.name}>{place.name}</option>)}
-            </select>
+            </DashboardSelect>
           </Field>
           <Field label="Calibrated by">
             <input className={fieldClass} list="cal-people" value={technician} onChange={(e) => setTechnician(e.target.value)} />
@@ -372,11 +372,11 @@ export function CalibrationFormPage() {
       <Section title="Calibration details">
         <div className="grid gap-3 md:grid-cols-3">
           <Field label="Calibration type">
-            <select className={fieldClass} value={calType} onChange={(e) => setCalType(e.target.value)}>
+            <DashboardSelect className={fieldClass} value={calType} onChange={(e) => setCalType(e.target.value)}>
               <option>FULL CALIBRATION</option>
               <option>BUMP TEST</option>
               <option>FIELD VERIFICATION</option>
-            </select>
+            </DashboardSelect>
           </Field>
           <Field label={bump ? "Cal gas lot number" : "Cal gas lot number"}>
             <input className={fieldClass} value={lot} onChange={(e) => setLot(e.target.value)} />
@@ -410,11 +410,11 @@ export function CalibrationFormPage() {
         </label>
         {override ? (
           <div className="grid gap-3 md:grid-cols-2">
-            <select className={fieldClass} value={overrideResult} onChange={(e) => setOverrideResult(e.target.value)}>
+            <DashboardSelect aria-label="Result" className={fieldClass} value={overrideResult} onChange={(e) => setOverrideResult(e.target.value)}>
               <option value="PASS">PASS</option>
               <option value="PASS_WITH_ADJUSTMENT">PASS WITH ADJUSTMENT</option>
               <option value="FAILED">FAIL</option>
-            </select>
+            </DashboardSelect>
             <input className={fieldClass} value={overrideReason} onChange={(e) => setOverrideReason(e.target.value)} placeholder="Reason" />
           </div>
         ) : null}

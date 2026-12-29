@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import {
+  DashboardSelect,
   DashboardModal,
   DashboardToolbarButton,
   cn,
@@ -96,7 +97,7 @@ function SelectInput({
   return (
     <label className="block min-w-0">
       <FieldLabel>{label}</FieldLabel>
-      <select
+      <DashboardSelect
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className={cn(
@@ -110,7 +111,7 @@ function SelectInput({
             {o.label}
           </option>
         ))}
-      </select>
+      </DashboardSelect>
     </label>
   );
 }

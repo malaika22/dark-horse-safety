@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  DashboardSelect,
   DashboardExportMenu,
   DashboardMenuPopover,
   DashboardSearchInput,
@@ -438,7 +439,7 @@ export function TrucksPage() {
             </p>
             <label className="mt-4 block">
               <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Truck</span>
-              <select
+              <DashboardSelect
                 value={truckName}
                 onChange={(e) => setTruckName(e.target.value)}
                 className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
@@ -449,11 +450,11 @@ export function TrucksPage() {
                     {name}
                   </option>
                 ))}
-              </select>
+              </DashboardSelect>
             </label>
             <label className="mt-3 block">
               <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Driver</span>
-              <select
+              <DashboardSelect
                 value={employeeId}
                 onChange={(e) => setEmployeeId(e.target.value)}
                 className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
@@ -465,7 +466,7 @@ export function TrucksPage() {
                     {employee.assignedTruck ? ` · ${employee.assignedTruck}` : ""}
                   </option>
                 ))}
-              </select>
+              </DashboardSelect>
             </label>
             <div className="mt-5 flex justify-end gap-2">
               <DashboardToolbarButton onClick={() => setAssignOpen(false)}>Cancel</DashboardToolbarButton>

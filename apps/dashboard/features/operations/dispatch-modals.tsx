@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  DashboardSelect,
   DashboardModal,
   DashboardToolbarButton,
   cn,
@@ -567,7 +568,7 @@ export function ConfirmRescheduleModal({
         </label>
         <label className="flex flex-col gap-2">
           <span className="font-sans text-[12px] uppercase text-[#71717B]">Technician</span>
-          <select className={fieldClass} value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
+          <DashboardSelect className={fieldClass} value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
             {card?.employeeId && !technicians.some((t) => t.value === card.employeeId) ? (
               <option value={card.employeeId}>{card.employeeName}</option>
             ) : null}
@@ -576,7 +577,7 @@ export function ConfirmRescheduleModal({
                 {t.label}
               </option>
             ))}
-          </select>
+          </DashboardSelect>
         </label>
         {preview?.conflict?.message ? (
           <div className="rounded-lg border-[0.5px] border-[#7F1D1D]/50 bg-[#3B2020] px-3 py-2.5 font-sans text-[12px] uppercase text-[#E8A0A0]">
@@ -691,7 +692,7 @@ export function AssignJobModal({
           <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Technician
           </span>
-          <select
+          <DashboardSelect
             className={fieldClass}
             value={employeeId}
             onChange={(e) => setEmployeeId(e.target.value)}
@@ -702,7 +703,7 @@ export function AssignJobModal({
                 {t.label}
               </option>
             ))}
-          </select>
+          </DashboardSelect>
         </label>
         <label className="flex flex-col gap-2">
           <span className="font-sans text-[12px] uppercase text-[#71717B]">
@@ -748,7 +749,8 @@ export function AssignJobModal({
             placeholder="Search WO #, customer, location"
             aria-label="Search work orders"
           />
-          <select
+          <DashboardSelect
+            aria-label="Work order"
             className={fieldClass}
             value={workOrderId}
             onChange={(e) => setWorkOrderId(e.target.value)}
@@ -761,7 +763,7 @@ export function AssignJobModal({
                 {w.label}
               </option>
             ))}
-          </select>
+          </DashboardSelect>
         </label>
         <label className="flex flex-col gap-2">
           <span className="font-sans text-[12px] uppercase text-[#71717B]">
@@ -1056,7 +1058,7 @@ export function ReassignAfterDeclineModal({
             <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Technician
             </span>
-            <select
+            <DashboardSelect
               className={fieldClass}
               value={overrideTechId}
               onChange={(e) => setOverrideTechId(e.target.value)}
@@ -1067,7 +1069,7 @@ export function ReassignAfterDeclineModal({
                   {c.name.toUpperCase()} — {c.detail}
                 </option>
               ))}
-            </select>
+            </DashboardSelect>
           </label>
           <label className="block space-y-1.5">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">

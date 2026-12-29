@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  DashboardSelect,
   DashboardBadge,
   DashboardModal,
   DashboardRowActionMenu,
@@ -512,8 +513,8 @@ function EditModal({
       <div className="grid gap-3">
         <label className="font-sans text-[12px] uppercase text-[#71717B]">Issue<textarea className={fieldClass} rows={3} value={issue} onChange={(e) => setIssue(e.target.value)} /></label>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="font-sans text-[12px] uppercase text-[#71717B]">Priority<select className={fieldClass} value={priority} onChange={(e) => setPriority(e.target.value)}>{unsetPriority ? <option value="">Not set</option> : null}{["URGENT", "HIGH", "MEDIUM", "LOW"].map((item) => <option key={item}>{item}</option>)}</select></label>
-          <label className="font-sans text-[12px] uppercase text-[#71717B]">Status<select className={fieldClass} value={status} onChange={(e) => setStatus(e.target.value)}>{["OPEN", "IN_REPAIR", "AWAITING_PARTS"].map((item) => <option key={item} value={item}>{STATUS_LABELS[item]}</option>)}</select></label>
+          <label className="font-sans text-[12px] uppercase text-[#71717B]">Priority<DashboardSelect className={fieldClass} value={priority} onChange={(e) => setPriority(e.target.value)}>{unsetPriority ? <option value="">Not set</option> : null}{["URGENT", "HIGH", "MEDIUM", "LOW"].map((item) => <option key={item}>{item}</option>)}</DashboardSelect></label>
+          <label className="font-sans text-[12px] uppercase text-[#71717B]">Status<DashboardSelect className={fieldClass} value={status} onChange={(e) => setStatus(e.target.value)}>{["OPEN", "IN_REPAIR", "AWAITING_PARTS"].map((item) => <option key={item} value={item}>{STATUS_LABELS[item]}</option>)}</DashboardSelect></label>
           <label className="font-sans text-[12px] uppercase text-[#71717B]">Vendor<input className={fieldClass} value={vendor} onChange={(e) => setVendor(e.target.value)} /></label>
           <label className="font-sans text-[12px] uppercase text-[#71717B]">ETA<input type="date" className={fieldClass} value={eta} onChange={(e) => setEta(e.target.value)} /></label>
           <label className="font-sans text-[12px] uppercase text-[#71717B]">Assigned<input className={fieldClass} value={assigned} onChange={(e) => setAssigned(e.target.value)} /></label>
@@ -667,9 +668,9 @@ function ResolveModal({
       <p className="mb-4 font-sans text-[12px] uppercase text-[#71717B]">Confirm the repair outcome and return location.</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="font-sans text-[12px] uppercase text-[#71717B]">Outcome
-          <select className={fieldClass} value={resolution} onChange={(e) => setResolution(e.target.value)}>
+          <DashboardSelect className={fieldClass} value={resolution} onChange={(e) => setResolution(e.target.value)}>
             {["REPAIRED", "REPLACED", "NO FAULT FOUND", "WRITTEN OFF"].map((item) => <option key={item}>{item}</option>)}
-          </select>
+          </DashboardSelect>
         </label>
         <label className="font-sans text-[12px] uppercase text-[#71717B]">Resolved by
           <input className={fieldClass} list="resolve-people" value={resolvedBy} onChange={(e) => setResolvedBy(e.target.value)} />
@@ -682,11 +683,11 @@ function ResolveModal({
           <input className={fieldClass} value={partsUsed} onChange={(e) => setPartsUsed(e.target.value)} />
         </label>
         <label className="font-sans text-[12px] uppercase text-[#71717B] sm:col-span-2">Return asset to
-          <select className={fieldClass} value={returnTo} onChange={(e) => setReturnTo(e.target.value)}>
+          <DashboardSelect className={fieldClass} value={returnTo} onChange={(e) => setReturnTo(e.target.value)}>
             <option value="">Select a truck or location</option>
             {trucks.map((place) => <option key={place.id} value={place.name}>{place.name}</option>)}
             {places.filter((place) => place.kind === "LOCATION").map((place) => <option key={place.id} value={place.name}>{place.name}</option>)}
-          </select>
+          </DashboardSelect>
         </label>
       </div>
       <label className="mt-3 flex items-center gap-2 font-sans text-[13px] uppercase text-[#E4E4E7]">
