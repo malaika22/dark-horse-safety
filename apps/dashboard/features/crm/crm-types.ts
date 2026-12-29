@@ -211,22 +211,25 @@ export type QuoteRow = {
   id: string;
   customerId: string | null;
   quoteNumber: string;
-  version: string;
+  /** Only from the second version on. */
+  version: string | null;
+  /** What it is for: the job information, else its first items. */
+  subject: string | null;
+  jobs: { id: string; code?: string | null }[];
   createdAt: string;
   createdDate: string;
   customer: string;
-  contact: string;
+  contact: string | null;
+  contactDetail: string | null;
   amount: string;
   amountValue: number;
   created: string;
   createdDetail: string;
-  expires: string;
-  expiresDetail: string;
-  expiresExpired: boolean;
+  validUntil: string | null;
+  expired: boolean;
   owner: string;
   status: StatusBadge;
-  approval: string;
-  approvedOn: string;
+  approval: string | null;
 };
 
 export type KpiCell = {

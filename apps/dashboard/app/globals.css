@@ -163,8 +163,12 @@ label:has(> :is(input, textarea):focus) {
     display: none !important;
   }
 
+  [data-app-root],
+  [data-app-root] > div:has(> main),
   [data-scroll-lock-root],
   main {
+    /* The shell is one screen high and clips; on paper the page runs on. */
+    display: block !important;
     overflow: visible !important;
     height: auto !important;
     max-height: none !important;
@@ -181,6 +185,11 @@ label:has(> :is(input, textarea):focus) {
     border-color: #ccc !important;
     background: transparent !important;
     box-shadow: none !important;
+  }
+
+  [data-print-root] tr,
+  [data-print-root] [data-print-keep] {
+    break-inside: avoid;
   }
 
   [data-print-root] input,

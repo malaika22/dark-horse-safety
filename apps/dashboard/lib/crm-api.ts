@@ -858,6 +858,7 @@ export const crmApi = {
     api.get<ApiList<CrmQuote>>(`/crm/quotes${q(params)}`),
   quotesKpi: (params?: CrmListParams) => api.get<ApiData<Record<string, number>>>(`/crm/quotes/kpi${q(params)}`),
   getQuote: (id: string) => api.get<ApiData<CrmQuote>>(`/crm/quotes/${id}`),
+  getQuoteOverview: (id: string) => api.get<ApiData<CrmQuoteOverview>>(`/crm/quotes/${id}/overview`),
   createQuote: (body: Record<string, unknown>) =>
     api.post<ApiData<CrmQuote>>("/crm/quotes", body),
   updateQuote: (id: string, body: Record<string, unknown>) =>
@@ -872,6 +873,8 @@ export const crmApi = {
       scheduledAt?: string;
       attachmentIds?: string[];
       attachPdf?: boolean;
+      /** For the office: the quote is not marked sent. */
+      copyOnly?: boolean;
     },
   ) => api.post<ApiData<CrmQuote>>(`/crm/quotes/${id}/send`, body ?? {}),
   sendDueQuotes: () =>
@@ -2063,7 +2066,19 @@ export type CrmQuote = {
     quantity: string | number;
     rate: string | number;
     amount: string | number;
+    unit?: "HOUR" | "DAY" | "MILE" | null;
+    /** Typed next to this line on the client's form. */
+    note?: string | null;
+    /** False when the client's form left it blank (stored as 1 and $0). */
+    quantityTyped?: boolean;
+    priceTyped?: boolean;
   }[];
+  /** What it is for in one line: the form's job information, else its first items. */
+  subject?: string | null;
+  /** Detail only: the client's own quote form; null for a quote made in the app. */
+  clientForm?: CrmQuoteForm | null;
+  /** Detail only: the notes without the form's answers the import copied into them. */
+  ownNotes?: string | null;
   versions?: {
     id: string;
     revision: number;
@@ -2075,6 +2090,65 @@ export type CrmQuote = {
   workOrders?: { id: string; code?: string | null; status?: string }[];
   createdAt: string;
   updatedAt?: string;
+};
+
+export type CrmQuoteForm = {
+  answers: { label: string; value: string }[];
+  contact: { typed: string | null; name: string | null; phone: string | null; email: string | null };
+  salesperson: string | null;
+  jobInformation: string | null;
+  comments: string | null;
+  lines: { item: string; quantity: string | null; price: string | null; total: string | null; information: string | null }[];
+};
+
+export type CrmQuoteJob = {
+  id: string;
+  code: string;
+  status: string;
+  serviceDate: string | null;
+  jobType: string | null;
+  location: { id: string; name: string } | null;
+  /** Null when nothing was billed for it. */
+  billed: number | null;
+};
+
+type CrmJobRef = { id: string; code: string; serviceDate: string | null };
+
+export type CrmPossibleJob = CrmQuoteJob & {
+  /** Days after the quote. */
+  days: number;
+  /** Items of the quote also charged on the job; everyday ones (mileage, technician time) say little. */
+  same: { item: string; samePrice: boolean; everyday: boolean }[];
+};
+
+export type CrmQuoteOverview = Omit<CrmQuote, "workOrders"> & {
+  workOrders: CrmQuoteJob[];
+  possibleJobs: CrmPossibleJob[];
+  /** Every job of the customer; `next` is the first one from the quote's day on. */
+  customerJobs: { total: number; next: CrmJobRef | null; last: CrmJobRef | null };
+  otherQuotes: {
+    id: string;
+    quoteNumber: string;
+    amount: string | number;
+    status: string;
+    sentAt: string | null;
+    createdAt: string;
+    subject: string | null;
+    workOrders: { id: string; code: string }[];
+    possibleJobs: number;
+  }[];
+  contactMatches: {
+    id: string;
+    fullName: string;
+    roleTitle: string | null;
+    email: string | null;
+    mobile: string | null;
+    officePhone: string | null;
+    by: ("email" | "phone")[];
+  }[];
+  activities: { id: string; type: string; subject: string | null; activityAt: string; followUpAt: string | null; repName: string | null; rep: { firstName: string | null; lastName: string | null } | null }[];
+  tasks: { id: string; title: string; status: string; dueAt: string | null }[];
+  attachments: { id: string; fileName: string; sizeBytes: number | null; createdAt: string }[];
 };
 
 export type CrmWorkOrder = {

@@ -16,13 +16,17 @@ import {
   parsePage,
 } from '../../common/utils/pagination.util';
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
-import { yardDayRangeWhere } from '../../common/utils/yard-time.util';
+import { yardDayRangeWhere, yardYmd } from '../../common/utils/yard-time.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { REAL_WORK_ORDER } from '../common/open-jobs.util';
 import { quoteOwnerWhere } from '../common/rep.util';
 import { loadBook } from '../common/customer-book';
 import { quotesToFollowUp } from './quote-follow-up';
-import { splitQuoteContact } from './quote-contact.util';
+import { billedByJob } from '../common/job-billing';
+import { jobCharges, lineUnit, type ClientBilling } from '../work-orders/work-order-detail';
+import { draftNotes, formLineDetails, notesBeyondForm, readQuoteForm, type QuoteForm, type QuoteFormRow } from './quote-form.util';
+import { byLikelihood, daysBetween, matchContacts, mayHaveComeFrom, sameItems } from './quote-jobs.util';
+import { quoteSubject } from './quote-subject.util';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { WorkOrdersService } from '../work-orders/work-orders.service';
 import {
@@ -59,6 +63,25 @@ export function quoteTaxRate(notes?: string | null) {
   const pct = Number(notes?.match(/Tax:\s*([\d.]+)%/i)?.[1]);
   return Number.isFinite(pct) ? pct / 100 : 0;
 }
+
+const JOB_SELECT = {
+  id: true,
+  code: true,
+  status: true,
+  serviceDate: true,
+  jobType: true,
+  location: { select: { id: true, name: true } },
+} satisfies Prisma.WorkOrderSelect;
+
+const jobRef = (job?: { id: string; code: string; serviceDate: Date | null }) =>
+  job ? { id: job.id, code: job.code, serviceDate: job.serviceDate } : null;
+
+/** The contact as typed on the client's form, when it holds anything. */
+const typedContact = (form?: QuoteForm | null) => {
+  if (!form) return null;
+  const { name, phone, email } = form.contact;
+  return name || phone || email ? { name, phone, email } : null;
+};
 
 type StoredQuoteLine = { item: string; quantity: unknown; rate: unknown; amount: unknown };
 const lineKey = (item: string, quantity: unknown, rate: unknown) =>
@@ -279,14 +302,22 @@ export class QuotesService {
             orderBy: [{ serviceDate: 'desc' }, { id: 'asc' }],
             select: { id: true, code: true },
           },
+          lineItems: { orderBy: { sortOrder: 'asc' }, select: { item: true } },
           _count: { select: { lineItems: true } },
         },
       }),
     ]);
-    const typed = await this.sourceContacts(items.filter((q) => !q.contact).map((q) => q.quoteNumber));
+    const forms = await this.forms(items.map((q) => q.quoteNumber));
     return {
       data: paginate(
-        items.map((q) => ({ ...q, sourceContact: typed.get(q.quoteNumber) ?? null })),
+        items.map(({ lineItems, ...q }) => {
+          const form = forms.get(q.quoteNumber);
+          return {
+            ...q,
+            sourceContact: q.contact ? null : typedContact(form),
+            subject: quoteSubject(form?.jobInformation, lineItems.map((l) => l.item)),
+          };
+        }),
         total,
         page,
         pageSize,
@@ -376,10 +407,9 @@ export class QuotesService {
           select: { id: true, firstName: true, lastName: true, email: true },
         },
         workOrders: {
-          where: { archivedAt: null },
-          take: 1,
-          orderBy: { createdAt: 'desc' },
-          select: { id: true, code: true, status: true },
+          where: { AND: [{ archivedAt: null }, REAL_WORK_ORDER] },
+          orderBy: [{ serviceDate: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }],
+          select: JOB_SELECT,
         },
         versions: {
           orderBy: { revision: 'desc' },
@@ -408,38 +438,151 @@ export class QuotesService {
       orderBy: { createdAt: 'asc' },
       select: { name: true, address: true, city: true, state: true },
     });
+    const form = (await this.forms([quote.quoteNumber])).get(quote.quoteNumber) ?? null;
+    const details = formLineDetails(quote.lineItems, form);
     return {
       data: {
         ...quote,
+        lineItems: quote.lineItems.map((line, i) => ({ ...line, unit: lineUnit(line.item), ...details[i] })),
         companyYard: yard,
-        sourceContact: quote.contact ? null : (await this.sourceContacts([quote.quoteNumber])).get(quote.quoteNumber) ?? null,
+        /** The client's own quote form; null for a quote made in the app. */
+        clientForm: form,
+        /** Written in the app: the import also put the form's answers into the notes. */
+        ownNotes: notesBeyondForm(quote.notes, form),
+        subject: quoteSubject(form?.jobInformation, quote.lineItems.map((l) => l.item)),
+        sourceContact: quote.contact ? null : typedContact(form),
         currentRevision,
         convertedWorkOrder: quote.workOrders[0] ?? null,
       },
     };
   }
 
-  /** Handoff quotes have no contact record, only the form's typed contact (supp_customer_quotes, one row per line). */
-  private async sourceContacts(quoteNumbers: string[]) {
-    const found = new Map<string, { name: string | null; phone: string | null; email: string | null }>();
-    if (!quoteNumbers.length) return found;
-    const all = await this.prisma.$queryRaw<{ quote: string; contact: string | null; email: string | null }[]>`
-      SELECT payload->>'submission_number' AS quote, payload->'fields'->>'CONTACT NAME & PHONE NUMBER' AS contact,
-        payload->'fields'->>'EMAIL ADDRESS' AS email
-      FROM "HandoffRecord" WHERE dataset = 'supp_customer_quotes' AND payload->>'submission_number' IN (${Prisma.join(quoteNumbers)})`;
-    for (const quoteNumber of new Set(quoteNumbers)) {
-      const rows = all.filter((r) => r.quote === quoteNumber);
-      const typed = rows.map((r) => splitQuoteContact(r.contact));
-      const name = typed.find((t) => t.name)?.name ?? null;
-      const phone = typed.find((t) => t.phone)?.phone ?? null;
-      const email =
-        rows.map((r) => r.email?.trim()).find((e) => e && e.includes('@')) ?? typed.find((t) => t.email)?.email ?? null;
-      if (name || phone || email) found.set(quoteNumber, { name, phone, email });
-    }
-    return found;
+  /**
+   * The quote page: the quote with its jobs, what each was billed, the customer's other quotes and, when no job is
+   * linked, the jobs that may have come from it. Suggestions are only shown, never saved.
+   */
+  async overview(id: string) {
+    const { data: quote } = await this.getById(id);
+    const { customerId } = quote;
+    // The day it was written: sending a quote again moves sentAt.
+    const day = yardYmd(quote.createdAt);
+    const typed = quote.sourceContact;
+    const [customerJobs, others, contacts, activities, tasks] = await Promise.all([
+      this.prisma.workOrder.findMany({
+        where: { AND: [{ customerId, archivedAt: null }, REAL_WORK_ORDER] },
+        orderBy: [{ serviceDate: 'asc' }, { id: 'asc' }],
+        select: { ...JOB_SELECT, quoteId: true },
+      }),
+      this.prisma.quote.findMany({
+        where: { customerId, archivedAt: null, id: { not: id } },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        select: {
+          id: true, quoteNumber: true, amount: true, status: true, sentAt: true, createdAt: true,
+          lineItems: { orderBy: { sortOrder: 'asc' }, select: { item: true } },
+          workOrders: { where: { AND: [{ archivedAt: null }, REAL_WORK_ORDER] }, select: { id: true, code: true } },
+        },
+      }),
+      typed?.email || typed?.phone
+        ? this.prisma.contact.findMany({
+            where: { archivedAt: null, OR: [{ primaryCustomerId: customerId }, { customers: { some: { customerId } } }] },
+            select: { id: true, fullName: true, roleTitle: true, email: true, mobile: true, officePhone: true },
+          })
+        : [],
+      this.prisma.salesActivity.findMany({
+        where: { linkedQuoteId: id, archivedAt: null },
+        orderBy: { activityAt: 'desc' },
+        select: { id: true, type: true, subject: true, activityAt: true, followUpAt: true, repName: true, rep: { select: { firstName: true, lastName: true } } },
+      }),
+      this.prisma.crmTask.findMany({
+        where: { quoteId: id, archivedAt: null },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, title: true, status: true, dueAt: true },
+      }),
+    ]);
+    const dated = customerJobs.map(({ quoteId, ...job }) => ({ ...job, quoteId, day: job.serviceDate ? yardYmd(job.serviceDate) : null }));
+    const free = dated.filter((job) => !job.quoteId);
+    const suggest = !quote.workOrders.length && quote.status !== CrmRecordStatus.DRAFT;
+    const possible = suggest ? free.filter((job) => mayHaveComeFrom(day, job.day)) : [];
+    const [charged, billed, forms] = await Promise.all([
+      this.chargedOn(possible.map((job) => job.id)),
+      billedByJob(this.prisma, (possible.length ? possible : quote.workOrders).map((job) => job.id)),
+      this.forms(others.map((q) => q.quoteNumber)),
+    ]);
+    const withBilled = <T extends { id: string }>(job: T) => ({ ...job, billed: billed.get(job.id) ?? null });
+    return {
+      data: {
+        ...quote,
+        workOrders: quote.workOrders.map(withBilled),
+        possibleJobs: possible
+          .map(({ day: jobDay, ...job }) => ({
+            ...withBilled(job),
+            days: daysBetween(day, jobDay!),
+            same: sameItems(quote.lineItems, charged.get(job.id) ?? []),
+          }))
+          .sort(byLikelihood),
+        customerJobs: {
+          total: dated.length,
+          next: jobRef(dated.find((job) => job.day && job.day >= day)),
+          last: jobRef(dated.findLast((job) => job.day && job.day < day)),
+        },
+        otherQuotes: others.map(({ lineItems, ...q }) => ({
+          ...q,
+          subject: quoteSubject(forms.get(q.quoteNumber)?.jobInformation, lineItems.map((l) => l.item)),
+          possibleJobs:
+            q.workOrders.length || q.status === CrmRecordStatus.DRAFT
+              ? 0
+              : free.filter((job) => mayHaveComeFrom(yardYmd(q.createdAt), job.day)).length,
+        })),
+        contactMatches: typed ? matchContacts(contacts, typed).map(({ contact, by }) => ({ ...contact, by })) : [],
+        activities,
+        tasks,
+      },
+    };
   }
 
-  async create(dto: CreateQuoteDto) {
+  /** Every document charged on each job, with its lines: the client's tickets and the app's. */
+  private async chargedOn(jobIds: string[]) {
+    if (!jobIds.length) return new Map<string, ReturnType<typeof jobCharges>['documents']>();
+    const jobs = await this.prisma.workOrder.findMany({
+      where: { id: { in: jobIds } },
+      select: {
+        id: true, submissionNumber: true,
+        salesTickets: {
+          where: { archivedAt: null },
+          select: { id: true, code: true, status: true, submissionNumber: true, submittedValue: true, adjustedValue: true, detailPacket: true, createdAt: true },
+        },
+      },
+    });
+    const submissions = jobs.flatMap((job) => job.submissionNumber ?? []);
+    const rows = submissions.length
+      ? await this.prisma.$queryRaw<Array<ClientBilling & { sn: string }>>`
+          SELECT "recordKey" AS sn, payload->'sales_ticket_numbers' AS "ticketNumbers", payload->'sales_ticket_totals' AS "ticketTotals",
+                 payload->'sales_line_items' AS lines, payload->'other_revenue_documents' AS "otherDocuments",
+                 payload->'other_revenue_line_items' AS "otherLines"
+          FROM "HandoffRecord" WHERE dataset = 'work_order' AND "recordKey" = ANY(${submissions})`
+      : [];
+    const client = new Map(rows.map((row) => [row.sn, row]));
+    return new Map(
+      jobs.map((job) => [
+        job.id,
+        jobCharges({ client: client.get(job.submissionNumber ?? '') ?? null, invoiced: new Map(), tickets: job.salesTickets, quoteAmount: null, loadedAmount: null }).documents,
+      ]),
+    );
+  }
+
+  /** The client's own quote form per quote number (supp_customer_quotes, one row per line); app quotes have none. */
+  private async forms(quoteNumbers: string[]) {
+    if (!quoteNumbers.length) return new Map<string, QuoteForm>();
+    const rows = await this.prisma.$queryRaw<(QuoteFormRow & { quote: string })[]>`
+      SELECT payload->>'submission_number' AS quote, payload->'fields' AS fields FROM "HandoffRecord"
+      WHERE dataset = 'supp_customer_quotes' AND payload->>'submission_number' IN (${Prisma.join(quoteNumbers)})
+      ORDER BY (payload->>'source_row')::int`;
+    const byQuote = new Map<string, QuoteFormRow[]>();
+    for (const row of rows) byQuote.set(row.quote, [...(byQuote.get(row.quote) ?? []), row]);
+    return new Map([...byQuote].map(([quote, own]) => [quote, readQuoteForm(own)!]));
+  }
+
+  async create(dto: CreateQuoteDto, user?: AuthUser) {
     const quoteNumber = await this.codes.next('quote');
     const lineItems = (dto.lineItems ?? []).map((line, index) => {
       const quantity = line.quantity ?? 1;
@@ -458,7 +601,7 @@ export class QuotesService {
         quoteNumber,
         customerId: dto.customerId,
         contactId: dto.contactId,
-        ownerId: dto.ownerId,
+        ownerId: dto.ownerId ?? user?.id,
         expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : undefined,
         terms: dto.terms,
         notes: dto.notes,
@@ -494,6 +637,7 @@ export class QuotesService {
           );
     const hasLines = merged?.changed ?? false;
     const lineItems = merged?.lines ?? [];
+    if (hasLines) await this.refuseClientLines(existing.quoteNumber);
 
     const quote = await this.prisma.$transaction(async (tx) => {
       if (hasLines) {
@@ -520,6 +664,8 @@ export class QuotesService {
             : {}),
           ...(dto.terms !== undefined ? { terms: dto.terms } : {}),
           ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
+          ...(dto.hasPo !== undefined ? { hasPo: dto.hasPo } : {}),
+          ...(dto.poNumber !== undefined ? { poNumber: dto.poNumber } : {}),
           ...(dto.status !== undefined
             ? { status: dto.status as CrmRecordStatus }
             : {}),
@@ -957,7 +1103,7 @@ export class QuotesService {
         })
       : String(existing.amount);
     const messageHtml = dto?.message?.trim()
-      ? `<p style="margin:0 0 16px;color:#d1d5db">${dto.message.trim()}</p>`
+      ? `<p style="margin:0 0 16px;color:#d1d5db">${dto.message.trim().replace(/\r?\n/g, '<br>')}</p>`
       : '';
 
     await this.mail.sendCrmEmail({
@@ -972,6 +1118,9 @@ export class QuotesService {
       kind: 'crm-quote-send',
       attachments: mailAttachments.length ? mailAttachments : undefined,
     });
+
+    // A copy for the office is not the customer's: the quote's own "sent" date and address stay.
+    if (dto?.copyOnly) return { data: existing };
 
     const quote = await this.prisma.quote.update({
       where: { id },
@@ -1036,15 +1185,17 @@ export class QuotesService {
       });
     }
     const quoteNumber = await this.codes.next('quote');
+    const form = (await this.forms([existing.quoteNumber])).get(existing.quoteNumber);
     const copy = await this.prisma.quote.create({
       data: {
         quoteNumber,
         customerId: existing.customerId,
         contactId: existing.contactId,
         ownerId: existing.ownerId,
+        ownerName: existing.ownerName,
         expiresAt: existing.expiresAt,
         terms: existing.terms,
-        notes: existing.notes,
+        notes: form ? draftNotes(form, notesBeyondForm(existing.notes, form)) : existing.notes,
         amount: existing.amount,
         status: CrmRecordStatus.DRAFT,
         lineItems: {
@@ -1111,7 +1262,7 @@ export class QuotesService {
   }
 
   async addLineItem(id: string, dto: QuoteLineItemInputDto) {
-    await this.ensureEditable(id);
+    await this.refuseClientLines((await this.ensureEditable(id)).quoteNumber);
     const count = await this.prisma.quoteLineItem.count({
       where: { quoteId: id },
     });
@@ -1136,7 +1287,7 @@ export class QuotesService {
     lineId: string,
     dto: UpdateQuoteLineItemDto,
   ) {
-    await this.ensureEditable(id);
+    await this.refuseClientLines((await this.ensureEditable(id)).quoteNumber);
     const line = await this.prisma.quoteLineItem.findFirst({
       where: { id: lineId, quoteId: id },
     });
@@ -1168,7 +1319,7 @@ export class QuotesService {
   }
 
   async deleteLineItem(id: string, lineId: string) {
-    await this.ensureEditable(id);
+    await this.refuseClientLines((await this.ensureEditable(id)).quoteNumber);
     const line = await this.prisma.quoteLineItem.findFirst({
       where: { id: lineId, quoteId: id },
     });
@@ -1274,6 +1425,16 @@ export class QuotesService {
       });
     }
     return found;
+  }
+
+  /** What the client quoted is history: its items and prices stay as they wrote them. */
+  private async refuseClientLines(quoteNumber: string) {
+    if ((await this.forms([quoteNumber])).size) {
+      throw new ConflictException({
+        code: 'CLIENT_RECORD',
+        message: "The items of a client's own quote can't be changed. Duplicate it to quote again.",
+      });
+    }
   }
 
   private async ensureEditable(id: string) {

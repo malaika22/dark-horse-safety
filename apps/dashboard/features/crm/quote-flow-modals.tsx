@@ -15,6 +15,7 @@ import {
   type DashboardSelectOption,
 } from "@dark-horse-safety/ui";
 import type {
+  CrmQuote,
   CrmQuoteConvertEligibility,
   CrmQuoteConvertEligibilityCheck,
   CrmQuoteConvertResult,
@@ -45,13 +46,38 @@ export function quoteTaxRate(notes?: string | null) {
   return Number.isFinite(pct) ? pct / 100 : 0;
 }
 
-/** Notes meant for the customer: everything before the form's "[INTERNAL]" part. */
+/** Notes meant for the customer: without the form's "[INTERNAL]" part and the office's own "[ACCEPTED]" lines. */
 export function splitQuoteNotes(notes?: string | null) {
-  const text = notes?.trim() ?? "";
+  const lines = notes?.split("\n") ?? [];
+  const accepted = lines.filter((line) => /^\s*\[ACCEPTED\]/i.test(line)).map((line) => line.replace(/^\s*\[ACCEPTED\]\s*/i, "Accepted: "));
+  const text = lines.filter((line) => !/^\s*\[ACCEPTED\]/i.test(line)).join("\n").trim();
   const at = text.search(/\[INTERNAL\]/i);
-  return at < 0
-    ? { customer: text, internal: "" }
-    : { customer: text.slice(0, at).trim(), internal: text.slice(at).replace(/^\[INTERNAL\]\s*/i, "").trim() };
+  const internal = at < 0 ? "" : text.slice(at).replace(/^\[INTERNAL\]\s*/i, "").trim();
+  return { customer: (at < 0 ? text : text.slice(0, at)).trim(), internal: [internal, ...accepted].filter(Boolean).join("\n") };
+}
+
+/** The customer's copy of a quote: nothing the office wrote for itself, no suggestions, no dashes. */
+export function previewOf(quote: Omit<CrmQuote, "workOrders">) {
+  const form = quote.clientForm;
+  // The create form's date and tax lines have their own place on the copy.
+  const own = splitQuoteNotes((form ? quote.ownNotes : quote.notes)?.replace(/^(Quote date|Tax):.*(\n|$)/gim, "")).customer;
+  const yard = quote.companyYard;
+  return {
+    quoteNumber: quote.quoteNumber,
+    createdAt: quote.createdAt,
+    expiresAt: quote.expiresAt,
+    terms: quote.terms || quote.customer?.paymentTerms,
+    amount: quote.amount,
+    customerName: quote.customer?.name,
+    contactName: quote.contact?.fullName ?? quote.sourceContact?.name,
+    contactRole: quote.contact?.roleTitle,
+    billingAddress: quote.customer?.billingAddress,
+    companyAddress: yard ? [yard.address, yard.city, yard.state].filter(Boolean).join(", ") : "",
+    // The client's form answers were copied into the notes; the copy shows them in their own places.
+    notes: form ? [form.jobInformation, form.comments, own].filter(Boolean).join("\n") : own,
+    taxRate: quoteTaxRate(quote.notes),
+    lineItems: quote.lineItems ?? [],
+  };
 }
 
 function fmtConvertedOn(iso?: string | Date | null) {
@@ -1279,6 +1305,7 @@ export function QuotePreviewOverlay({
   companyAddress = "",
   companyPhone = "",
   notes,
+  taxRate,
   lineItems,
   onPrint,
   onDownload,
@@ -1296,14 +1323,10 @@ export function QuotePreviewOverlay({
   billingAddress?: string | null;
   companyAddress?: string;
   companyPhone?: string;
+  /** Only what the customer may read. */
   notes?: string | null;
-  lineItems: {
-    id: string;
-    item: string;
-    quantity: string | number;
-    rate: string | number;
-    amount: string | number;
-  }[];
+  taxRate: number;
+  lineItems: NonNullable<CrmQuote["lineItems"]>;
   onPrint?: () => void;
   onDownload?: () => void;
 }) {
@@ -1316,13 +1339,11 @@ export function QuotePreviewOverlay({
   if (!open || typeof document === "undefined") return null;
 
   const subtotal = lineItems.reduce((s, l) => s + Number(l.amount || 0), 0);
-  const taxRate = quoteTaxRate(notes);
   const tax = subtotal * taxRate;
   // amount is the saved total before tax.
   const total = (Number(amount) || subtotal) + tax;
   // 5 client quotes have a saved total above their lines; show the gap as its own line, never silently.
   const otherCharges = Math.round(((Number(amount) || subtotal) - subtotal) * 100) / 100;
-  const customerNotes = splitQuoteNotes(notes).customer;
   const previewTitle = `Quote-${quoteNumber.replace(/^Q-?/i, "")} · Preview`;
   const billAddress = formatAddress(billingAddress);
   // Only real terms: no boilerplate validity text or default "Net 30".
@@ -1330,7 +1351,7 @@ export function QuotePreviewOverlay({
     terms?.trim() && !/^net\s*\d+/i.test(terms.trim()) ? terms.trim() : null;
   const termsLabel = /^net\s*\d+/i.test(terms?.trim() ?? "")
     ? terms!.trim().toUpperCase()
-    : "—";
+    : null;
 
   const moneyFmt = (v: string | number | null | undefined) => {
     const n = typeof v === "number" ? v : Number(v);
@@ -1471,9 +1492,11 @@ export function QuotePreviewOverlay({
             <p className="mt-2 font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
               {customerName ?? "—"}
             </p>
-            <p className="mt-1.5 font-sans text-[12px] uppercase text-[#C8C8C8]">
-              {[contactName, contactRole].filter(Boolean).join(" · ") || "—"}
-            </p>
+            {contactName ? (
+              <p className="mt-1.5 font-sans text-[12px] uppercase text-[#C8C8C8]">
+                {[contactName, contactRole].filter(Boolean).join(" · ")}
+              </p>
+            ) : null}
             {billAddress !== "—" ? (
               <p className="mt-1 whitespace-pre-line font-sans text-[12px] uppercase text-[#71717B]">
                 {billAddress}
@@ -1485,9 +1508,9 @@ export function QuotePreviewOverlay({
             {[
               ["Quote #", quoteNumber],
               ["Date", fmtShort(createdAt)],
-              ["Valid Until", fmtShort(expiresAt)],
+              ["Valid Until", expiresAt ? fmtShort(expiresAt) : null],
               ["Terms", termsLabel],
-            ].map(([label, value]) => (
+            ].filter(([, value]) => value).map(([label, value]) => (
               <div key={label} className="min-w-0">
                 <p className="font-sans text-[12px] uppercase text-[#71717B]">
                   {label}
@@ -1534,12 +1557,13 @@ export function QuotePreviewOverlay({
                   >
                     <td className="py-3 pr-3 font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
                       {cleanItem(line.item) || line.item}
+                      {line.note ? <span className="mt-1 block whitespace-pre-line text-[12px] normal-case text-[#A1A1AA]">{line.note}</span> : null}
                     </td>
                     <td className="px-2 py-3 text-center font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
-                      {line.quantity}
+                      {line.quantityTyped === false ? null : Number(line.quantity).toLocaleString("en-US")}
                     </td>
                     <td className="py-3 pl-2 text-right font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
-                      {moneyFmt(line.rate)}
+                      {line.priceTyped === false ? null : moneyFmt(line.rate)}
                     </td>
                     <td className="py-3 pl-2 text-right font-sans text-[13px] font-normal uppercase tabular-nums text-[#E4E4E7]">
                       {moneyFmt(line.amount)}
@@ -1564,10 +1588,12 @@ export function QuotePreviewOverlay({
                   <span className="tabular-nums text-[#E4E4E7]">{moneyFmt(otherCharges)}</span>
                 </div>
               ) : null}
-              <div className="flex items-center justify-between gap-8 font-sans text-[12px] uppercase">
-                <span className="text-[#71717B]">Tax ({+(taxRate * 100).toFixed(3)}%)</span>
-                <span className="tabular-nums text-[#E4E4E7]">{moneyFmt(tax)}</span>
-              </div>
+              {tax ? (
+                <div className="flex items-center justify-between gap-8 font-sans text-[12px] uppercase">
+                  <span className="text-[#71717B]">Tax ({+(taxRate * 100).toFixed(3)}%)</span>
+                  <span className="tabular-nums text-[#E4E4E7]">{moneyFmt(tax)}</span>
+                </div>
+              ) : null}
               <div className="flex items-center justify-between gap-8 font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
                 <span>Total</span>
                 <span className="tabular-nums">{moneyFmt(total)}</span>
@@ -1576,13 +1602,13 @@ export function QuotePreviewOverlay({
           </div>
 
           <div className="mt-10 border-t-[0.5px] border-[#27272A] pt-5">
-            {customerNotes ? (
+            {notes ? (
               <div className="mb-6">
                 <p className="font-sans text-[12px] font-normal uppercase text-[#71717B]">
                   Notes
                 </p>
                 <p className="mt-2.5 max-w-xl whitespace-pre-line break-words font-sans text-[12px] leading-relaxed text-[#C8C8C8]">
-                  {customerNotes}
+                  {notes}
                 </p>
               </div>
             ) : null}

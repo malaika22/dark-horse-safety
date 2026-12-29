@@ -24,6 +24,7 @@ import {
   type CrmWorkOrder,
 } from "@/lib/crm-api";
 import { formatAddress, formatPhone } from "@/lib/crm-ui";
+import { formsApi } from "@/lib/forms-api";
 import { fleetApi, type FleetCustomerOwned } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { useUrlParams } from "@/lib/use-url-search";
@@ -322,6 +323,40 @@ export function JobsTab({ customer }: { customer: Customer }) {
             .map(([value, { label }]) => ({ value, label })),
         ]}
       />
+    </RecordList>
+  );
+}
+
+const FORM_URL = { formSearch: "", formPage: "1" };
+
+export function FormsTab({ customer }: { customer: Customer }) {
+  const [url, setUrl] = useUrlParams(FORM_URL);
+  return (
+    <RecordList
+      title="Job safety analyses and permits"
+      icon="document"
+      what="forms"
+      listKey={`${customer.id}|${url.formSearch}`}
+      load={(paging) => formsApi.list({ customerId: customer.id, q: url.formSearch || undefined, ...paging })}
+      page={pageOf(url.formPage)}
+      onPage={(page) => setUrl({ formPage: String(page) })}
+      getKey={(form) => form.id}
+      render={(form) => (
+        <RelatedRow
+          title={<RecordLink href={`/forms/${form.id}`}>{form.name}</RecordLink>}
+          meta={[form.filedAt ? formatYardDate(form.filedAt) : null, form.filedBy, form.number]}
+          trailing={
+            form.workOrderCode ? (
+              <RecordLink href={form.workOrderId ? `/operations/work-orders/${form.workOrderId}` : null}>Job {form.workOrderCode}</RecordLink>
+            ) : null
+          }
+        />
+      )}
+      empty="No forms filed"
+      filtered={Boolean(url.formSearch)}
+      onClear={() => setUrl(FORM_URL)}
+    >
+      <RecordSearch label="Search number, job or person" value={url.formSearch} onSearch={(formSearch) => setUrl({ formSearch, formPage: "1" })} />
     </RecordList>
   );
 }
