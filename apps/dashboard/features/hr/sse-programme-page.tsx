@@ -269,10 +269,10 @@ export function SseProgrammePage() {
     })();
   }, []);
 
-  // Every section as one sheet for auditors, with the forms' ratings and comments.
+  // Every section as one sheet for auditors, with the forms' ratings and comments (admins and supervisors only).
   const exportCompliance = React.useCallback(() => {
     const w = dash.widgets;
-    downloadCsv("sse-compliance.csv", ["Section", "Item", "Status", "Detail"], [
+    const rows = [
       ...w.pairings.map((r) => ["Pairing", r.label, r.status, r.detail]),
       ...w.evaluationsDue.rows.map((r) => ["Mentor rating of SSE", r.label, r.status, r.detail]),
       ...w.mentorScorecard.map((r) => ["Mentor scorecard", r.label, r.status, r.detail]),
@@ -280,8 +280,10 @@ export function SseProgrammePage() {
       ...w.onboarding.map((r) => ["Onboarding form", r.label, r.status, r.detail]),
       ...w.graduation.map((r) => ["Graduation", r.name, r.label, ""]),
       ...w.decisions.map((r) => ["Graduation decision", r.label, r.detail, ""]),
-    ]);
-  }, [dash]);
+    ];
+    const columns = ["Section", "Item", "Status", "Detail"].slice(0, canWrite ? 4 : 3);
+    downloadCsv("sse-compliance.csv", columns, rows.map((r) => r.slice(0, columns.length)));
+  }, [dash, canWrite]);
 
   useSetHeaderActions(
     <div className="flex flex-wrap items-center gap-2">
@@ -373,7 +375,7 @@ export function SseProgrammePage() {
 
       <div className="sm:max-w-md">
         <DashboardSearchInput
-          placeholder="Search name, date or comment"
+          placeholder={canWrite ? "Search name, date or comment" : "Search name or date"}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -383,11 +385,14 @@ export function SseProgrammePage() {
         <div className="flex min-w-0 flex-col gap-4">
           <PagedCard title="SSE / Mentor Pairings" urlKey="pairsPage" search={search} rows={widgets.pairings.map(plain)} />
           <PagedCard title="Mentor Scorecard" urlKey="scorecardPage" search={search} rows={widgets.mentorScorecard.map(plain)} />
-          <PagedCard
-            title="Supervisor Graduation Decision" urlKey="decisionsPage"
-            search={search}
-            rows={widgets.decisions.map((r) => ({ id: r.id, title: r.label, subtitle: r.detail }))}
-          />
+          {/* The API sends decisions about a person to admins and supervisors only. */}
+          {canWrite ? (
+            <PagedCard
+              title="Supervisor Graduation Decision" urlKey="decisionsPage"
+              search={search}
+              rows={widgets.decisions.map((r) => ({ id: r.id, title: r.label, subtitle: r.detail }))}
+            />
+          ) : null}
           <PagedCard title="SSE Onboarding Forms" urlKey="onboardingPage" search={search} rows={widgets.onboarding.map(plain)} />
         </div>
 

@@ -38,10 +38,12 @@ function Fact({ label, value }: { label: string; value?: React.ReactNode }) {
 /** What the request (or the client's form) says: shown on every request, pending or not. */
 export function TimeOffRequestFacts({ req }: { req: HrTimeOffRequest }) {
   const files = (req.attachments ?? []).filter((a) => a.url || a.name);
+  // Leave type, notes and reason come back for admins and supervisors only.
+  const full = req.type !== undefined;
   return (
     <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
       <Fact label="Employee" value={`${req.employee.name} (${req.employee.code})`} />
-      <Fact label="Type" value={req.formType && req.formType !== req.type ? `${req.type} (form: ${req.formType})` : req.type} />
+      {full ? <Fact label="Type" value={req.formType && req.formType !== req.type ? `${req.type} (form: ${req.formType})` : req.type} /> : null}
       <Fact label="Status" value={req.formStatus && req.imported ? `${req.status} (form: ${req.formStatus})` : req.status} />
       <Fact label="From" value={formatDay(req.startDate)} />
       <Fact label="To" value={formatDay(req.endDate)} />
@@ -58,12 +60,14 @@ export function TimeOffRequestFacts({ req }: { req: HrTimeOffRequest }) {
         }
       />
       {/* Some all-day forms still carry part-day notes, so they show whatever the mode. */}
-      <Fact label="Part-Day Notes" value={req.partDayDetail} />
+      {full ? <Fact label="Part-Day Notes" value={req.partDayDetail} /> : null}
       <Fact label="Coverage" value={req.coveragePersonName || (req.coverage === "NEEDED" ? "Needed" : null)} />
       <Fact label="Form Flags" value={req.formFlags.length ? req.formFlags.join(", ").replace(/_/g, " ") : null} />
-      <div className="col-span-2 sm:col-span-3">
-        <Fact label="Comments / Reason" value={req.reason} />
-      </div>
+      {full ? (
+        <div className="col-span-2 sm:col-span-3">
+          <Fact label="Comments / Reason" value={req.reason} />
+        </div>
+      ) : null}
       {req.decidedAt || req.decisionNote ? (
         <div className="col-span-2 sm:col-span-3">
           <Fact

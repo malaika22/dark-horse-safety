@@ -328,11 +328,11 @@ export class MobileFleetService {
     );
   }
 
-  note(userId: string, code: string, dto: MobileAssetNoteDto) {
-    return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
-      await this.ctx.actor(userId);
-      return this.assets.addNote(code, dto.text);
-    });
+  async note(userId: string, code: string, dto: MobileAssetNoteDto) {
+    await this.ctx.actor(userId);
+    return this.ctx.idempotent(userId, dto.clientRequestId, () =>
+      this.assets.addNote(code, dto.text),
+    );
   }
 
   async repairsFor(userId: string) {

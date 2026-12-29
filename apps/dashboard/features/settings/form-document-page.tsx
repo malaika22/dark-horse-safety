@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { settingsApi, type FormDocument } from "@/lib/settings-api";
 import { toastApiError } from "@/lib/toast";
 import { useSetHeaderBreadcrumb, useSetHeaderPageTitle } from "@/features/app-shell/header-actions-context";
@@ -9,12 +10,13 @@ import { useSetHeaderBreadcrumb, useSetHeaderPageTitle } from "@/features/app-sh
 export function FormDocumentPage({ id }: { id: string }) {
   const router = useRouter();
   const [doc, setDoc] = React.useState<FormDocument | null>(null);
+  const [reveal, setReveal] = React.useState(false);
   useSetHeaderBreadcrumb(doc ? `Settings / Form Builder / ${doc.title}` : "Settings / Form Builder");
   useSetHeaderPageTitle(doc?.title ?? "Form");
 
   React.useEffect(() => {
-    settingsApi.formDocument(id).then((res) => setDoc(res.data)).catch((error) => toastApiError(error));
-  }, [id]);
+    settingsApi.formDocument(id, reveal).then((res) => setDoc(res.data)).catch((error) => toastApiError(error));
+  }, [id, reveal]);
 
   if (!doc) {
     return (
@@ -26,9 +28,14 @@ export function FormDocumentPage({ id }: { id: string }) {
 
   return (
     <div className="overflow-x-hidden bg-[#09090B] p-5">
-      <button type="button" onClick={() => router.back()} className="mb-4 rounded-md bg-[#18181B] px-3 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
-        ← Back
-      </button>
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <button type="button" onClick={() => router.back()} className="rounded-md bg-[#18181B] px-3 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
+          ← Back
+        </button>
+        {doc.canReveal ? (
+          <DashboardToolbarButton onClick={() => setReveal((r) => !r)}>{reveal ? "Hide Phones" : "Reveal Phones"}</DashboardToolbarButton>
+        ) : null}
+      </div>
       <article className="rounded-lg border-[0.5px] border-[#18181B] bg-[#141416] p-5 sm:p-8">
         <div className="mb-4 flex items-center gap-2">
           <span className="inline-flex h-7 w-7 items-center justify-center rounded bg-[#8B1E1E] font-sans text-[12px] font-[590] text-white">DH</span>

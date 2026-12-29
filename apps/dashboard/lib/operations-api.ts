@@ -600,9 +600,10 @@ export const operationsApi = {
       }>
     >(`/operations/form-corrections`),
 
-  getFormCorrection: (id: string) =>
+  /** `reveal` (admins only, logged): the full phone numbers in the answers instead of the last 4. */
+  getFormCorrection: (id: string, reveal = false) =>
     api.get<ApiData<FormCorrectionDetail>>(
-      `/operations/form-corrections/${id}`,
+      `/operations/form-corrections/${id}${reveal ? "?reveal=1" : ""}`,
     ),
 
   listFormCorrectionSources: (params: { q?: string; id?: string }) =>
@@ -1217,6 +1218,8 @@ export type FormCorrectionDetail = {
   } | null;
   /** The latest corrected version next to the original. Read-only for the office. */
   answers: FormCorrectionAnswer[];
+  /** An admin is looking and the answers hold phone numbers. */
+  canReveal?: boolean;
   /** Every request, resubmission and review decision, oldest first. */
   history: Array<{
     type: string;

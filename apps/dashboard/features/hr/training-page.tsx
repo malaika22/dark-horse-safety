@@ -453,15 +453,16 @@ export function TrainingPage() {
           </span>
         ),
       },
-      {
+      // SSE scores are ratings of a person: the API sends them to admins and supervisors only.
+      ...(canWrite || kind !== "SSE" ? [{
         id: "score",
         header: "Score",
-        cell: (row) => (
+        cell: (row: HrTrainingRecord) => (
           <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
             {row.score || "—"}
           </span>
         ),
-      },
+      }] : []),
       {
         id: "verification",
         header: "Verification",
@@ -480,7 +481,7 @@ export function TrainingPage() {
         ),
       },
     ],
-    [],
+    [canWrite, kind],
   );
 
   if (loading && !loaded) {
@@ -549,7 +550,7 @@ export function TrainingPage() {
             />
           </div>
           <DashboardSortMenu
-            options={SORT_OPTIONS}
+            options={canWrite ? SORT_OPTIONS : SORT_OPTIONS.filter((o) => o.id !== "score")}
             field={url.sort}
             direction={sortDirection}
             onFieldChange={(sort) => setUrl({ sort, page: "1" })}

@@ -108,6 +108,7 @@ export class MobileNotificationsService {
 
   /** NT-3 */
   async markRead(userId: string, id: string) {
+    await this.ctx.actor(userId);
     const n = await this.ctx.mustFind(this.prisma.mobileNotification.findFirst({ where: { id, userId } }), 'Notification');
     await this.prisma.mobileNotification.update({ where: { id }, data: { readAt: n.readAt ?? new Date() } });
     return { data: { id, read: true } };
@@ -115,6 +116,7 @@ export class MobileNotificationsService {
 
   /** NT-4 */
   async markAllRead(userId: string) {
+    await this.ctx.actor(userId);
     const r = await this.prisma.mobileNotification.updateMany({ where: { userId, readAt: null }, data: { readAt: new Date() } });
     return { data: { updated: r.count } };
   }

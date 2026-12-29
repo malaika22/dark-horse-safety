@@ -907,7 +907,7 @@ export class EmployeesService {
   }
 
   /** SSE / mentor rating forms the person is on (matched by payroll name), newest first. */
-  async sseForms(id: string) {
+  async sseForms(id: string, manager: boolean) {
     const employee = await this.prisma.employee.findFirst({ where: { id, archivedAt: null }, select: { displayName: true } });
     if (!employee) throw new NotFoundException('Employee not found');
     if (!employee.displayName) return { data: [] };
@@ -915,7 +915,7 @@ export class EmployeesService {
     return {
       data: forms.map((f) => {
         const asSse = f.sseKey === employee.displayName;
-        return { id: f.id, date: f.date, role: asSse ? 'SSE' : 'MENTOR', with: asSse ? f.mentor : f.sse, submitter: f.submitter, rating: f.submitter === 'SSE' ? f.mentorRating : f.sseRating };
+        return { id: f.id, date: f.date, role: asSse ? 'SSE' : 'MENTOR', with: asSse ? f.mentor : f.sse, submitter: f.submitter, ...(manager ? { rating: f.submitter === 'SSE' ? f.mentorRating : f.sseRating } : {}) };
       }),
     };
   }
@@ -999,7 +999,8 @@ export class EmployeesService {
     return { data };
   }
 
-  async getOne(id: string) {
+  /** `manager` false leaves out what kind of leave the person took (type per request, sick / PTO totals). */
+  async getOne(id: string, manager = true) {
     const row = await this.prisma.employee.findFirst({
       where: { id, archivedAt: null },
       include: {
@@ -1090,9 +1091,9 @@ export class EmployeesService {
         ...masked,
         otherNames,
         payrollProfile: profile,
-        leave: { ...detail.leave, paid },
+        leave: manager ? { ...detail.leave, paid } : undefined,
         timeCorrections,
-        timeOff: timeOff.map(({ startDate, endDate, ...t }) => ({ ...t, dayCount: requestDays(startDate, endDate, t.dayCount) })),
+        timeOff: timeOff.map(({ startDate, endDate, type, ...t }) => ({ ...t, ...(manager ? { type } : {}), dayCount: requestDays(startDate, endDate, t.dayCount) })),
         // Real totals: the lists above hold only the latest rows.
         totals: {
           timeEntries: timeEntriesTotal,

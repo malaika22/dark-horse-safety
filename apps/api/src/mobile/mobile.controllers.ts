@@ -385,7 +385,7 @@ export class MobileFormsController {
     fieldTypes: ['TEXT', 'NUMBER', 'DATE', 'TIME', 'CHECKBOX', 'SINGLE_CHOICE', 'MULTIPLE_CHOICES', 'DROPDOWN', 'GPS', 'PHOTO', 'SIGNATURE'],
     definition: { schemaVersion: 1, sections: [{ id: 'job', title: 'Job details', fields: [{ key: 'site', type: 'TEXT', label: 'Site', required: true }] }] },
   })
-  tplAlias(@Param('id') id: string) { return this.s.template(id); }
+  tplAlias(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.template(u.id, id); }
 
   @Get('forms/:formId/template')
   @MobileOp('FM-2 Form template. formId may be the id or the form code.', {
@@ -396,7 +396,7 @@ export class MobileFormsController {
     fieldTypes: ['TEXT', 'NUMBER', 'DATE', 'TIME', 'CHECKBOX', 'SINGLE_CHOICE', 'MULTIPLE_CHOICES', 'DROPDOWN', 'GPS', 'PHOTO', 'SIGNATURE'],
     definition: { schemaVersion: 1, sections: [{ id: 'job', title: 'Job details', fields: [{ key: 'site', type: 'TEXT', label: 'Site', required: true }] }] },
   })
-  tpl(@Param('formId') id: string) { return this.s.template(id); }
+  tpl(@CurrentUser() u: AuthUser, @Param('formId') id: string) { return this.s.template(u.id, id); }
 
   @Put('forms/:formId/draft')
   @MobileOp('FM-3 Save draft', { submissionId: 'uuid', code: 'SFS-M-100', status: 'DRAFT' })
@@ -469,7 +469,7 @@ export class MobileTimeController {
       { code: 'OTHER', label: 'Other' },
     ],
   })
-  er(@CurrentUser() u: AuthUser) { void u; return this.s.editReasons(); }
+  er(@CurrentUser() u: AuthUser) { return this.s.editReasons(u.id); }
 
   @Get('timesheet/entries/:id')
   @MobileOp('TS-3 Entry detail', {

@@ -1,7 +1,7 @@
+import { maskContact } from '../../common/utils/mask-phones';
 import { expiryDate, formExpiry } from './safety-live.sync';
 import {
   applyLiveSafetyRecords,
-  maskPhones,
   SafetyRecordsService,
 } from './safety-records.service';
 import type { ComplianceDoc } from './safety-records.data';
@@ -47,13 +47,13 @@ describe('expiryDate', () => {
   });
 });
 
-describe('maskPhones', () => {
+describe('maskContact', () => {
   it('keeps the last 4 of each phone number and leaves short numbers alone', () => {
-    expect(maskPhones('J. DOE 432-555-0100')).toBe('J. DOE •••• 0100');
-    expect(maskPhones('A (903) 555-0199 / B 9185550123')).toBe(
+    expect(maskContact('J. DOE 432-555-0100')).toBe('J. DOE •••• 0100');
+    expect(maskContact('A (903) 555-0199 / B 9185550123')).toBe(
       'A •••• 0199 / B •••• 0123',
     );
-    expect(maskPhones('RIG 234')).toBe('RIG 234');
+    expect(maskContact('RIG 234')).toBe('RIG 234');
   });
 });
 

@@ -14,6 +14,8 @@ export const BLUE = "#2B7FFF";
 export const GREY = "#3F3F46";
 
 export const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
+/** Pay amounts come back null until an admin reveals them. */
+export const payLabel = (n: number | null) => (n == null ? "••••••" : money(n));
 
 /** Figma uses the Hugeicons stroke-rounded set at 14px. */
 export function Icon({

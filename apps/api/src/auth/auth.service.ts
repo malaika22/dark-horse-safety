@@ -14,6 +14,7 @@ import { OAuth2Client } from 'google-auth-library';
 import { PrismaService } from '../prisma/prisma.service';
 import { generateToken, hashToken } from '../common/utils/token.util';
 import { MailService } from './mail.service';
+import { forgetUser } from './session-user';
 import { isActiveAdmin } from './guards/admin.guard';
 import { TokenService } from './token.service';
 import {
@@ -29,6 +30,7 @@ import {
 import {
   canResetPassword,
   findUserByLoginIdentifier,
+  liftExpiredLock,
 } from '../common/utils/user-lookup.util';
 import { normalizePhone } from '../common/utils/phone.util';
 
@@ -156,6 +158,8 @@ export class AuthService {
   }
 
   private authResponse(user: User) {
+    // Every sign-in goes through here, after the write that may have changed the role or status.
+    forgetUser(this.prisma, user.id);
     const token = this.tokens.signAccessToken(user);
     return {
       data: {
@@ -308,35 +312,11 @@ export class AuthService {
     };
   }
 
-  /**
-   * After the 15-minute lock window ends, clear lock state so the user can
-   * sign in again with a fresh attempt counter.
-   */
   private async resumeIfLockExpired(user: User): Promise<User> {
-    const lockExpired =
-      Boolean(user.lockedUntil) && user.lockedUntil! <= new Date();
-    const staleLockStatus =
-      user.status === AccountStatus.LOCKED &&
-      (!user.lockedUntil || user.lockedUntil <= new Date());
-
-    if (!lockExpired && !staleLockStatus) {
-      return user;
-    }
-
-    this.clearIdentifierFailures(user.email ?? user.phone ?? user.id);
-
-    return this.prisma.user.update({
-      where: { id: user.id },
-      data: {
-        failedLoginAttempts: 0,
-        lockedUntil: null,
-        // The end of a lock must not open a waiting or disabled account.
-        status:
-          user.status === AccountStatus.LOCKED
-            ? AccountStatus.ACTIVE
-            : user.status,
-      },
-    });
+    const resumed = await liftExpiredLock(this.prisma, user);
+    if (resumed !== user)
+      this.clearIdentifierFailures(user.email ?? user.phone ?? user.id);
+    return resumed;
   }
 
   private assertStillLocked(user: User) {
@@ -374,6 +354,7 @@ export class AuthService {
               : user.status,
         },
       });
+      forgetUser(this.prisma, user.id);
       this.identifierFailures.set(this.normalizeIdentifier(identifier), {
         attempts,
         lockedUntil: lockedUntil.getTime(),
@@ -636,6 +617,7 @@ export class AuthService {
       }),
     ]);
 
+    forgetUser(this.prisma, record.userId);
     // Clear in-memory lock tracking so login works immediately after reset
     if (user.email) this.clearIdentifierFailures(user.email);
     if (user.phone) this.clearIdentifierFailures(user.phone);
@@ -880,6 +862,7 @@ export class AuthService {
         update: { status: AccountStatus.INVITED },
       });
     }
+    if (existing) forgetUser(this.prisma, existing.id);
 
     const inviteUrl = `${this.frontendUrl()}/invite/accept?token=${raw}&email=${encodeURIComponent(email)}`;
     await this.mail.sendInvite(

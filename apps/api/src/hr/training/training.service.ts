@@ -321,7 +321,8 @@ export class TrainingService {
     return rows.sort((a, b) => at.get(a.id)! - at.get(b.id)!);
   }
 
-  private mapRecord(r: RecordRow) {
+  /** SSE scores are ratings of a person: null unless `manager`. */
+  private mapRecord(r: RecordRow, manager: boolean) {
     return {
       id: r.id,
       employee: shortName(r.employee.firstName, r.employee.lastName),
@@ -336,7 +337,7 @@ export class TrainingService {
       expiry: r.expiryAt ? yardYmd(r.expiryAt) : null,
       // Imported certificates name the course instructor, not a mentor.
       mentor: r.mentorName ?? r.instructor ?? null,
-      score: r.score,
+      score: manager || r.kind !== TrainingTopicKind.SSE ? r.score : null,
       verification: r.status === TrainingRecordStatus.EXPIRED ? 'EXPIRED' : r.verification,
       status: r.status,
       kind: r.kind,
@@ -368,33 +369,35 @@ export class TrainingService {
     return result ? { AND: [where, result] } : where;
   }
 
-  private recordsOrder(query: TrainingQueryDto): RecordOrder[] {
-    const sort = RECORD_SORT[query.sort ?? ''] ?? RECORD_SORT.date;
-    const dir: Prisma.SortOrder = RECORD_SORT[query.sort ?? ''] && query.direction === 'asc' ? 'asc' : 'desc';
+  private recordsOrder(query: TrainingQueryDto, manager: boolean): RecordOrder[] {
+    // Sorting by score would rank the people whose SSE ratings are left out.
+    const by = query.sort === 'score' && !manager ? '' : (query.sort ?? '');
+    const sort = RECORD_SORT[by] ?? RECORD_SORT.date;
+    const dir: Prisma.SortOrder = RECORD_SORT[by] && query.direction === 'asc' ? 'asc' : 'desc';
     // The id tiebreak keeps pages stable: hundreds of records share a date.
     return [...[sort(dir)].flat(), { id: 'asc' }];
   }
 
-  async listRecords(query: TrainingQueryDto) {
+  async listRecords(query: TrainingQueryDto, manager: boolean) {
     const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize ?? 20);
     const where = this.recordsWhere(query);
     const [total, rows] = await Promise.all([
       this.prisma.trainingRecord.count({ where }),
-      this.prisma.trainingRecord.findMany({ where, skip, take, orderBy: this.recordsOrder(query), include: RECORD_INCLUDE }),
+      this.prisma.trainingRecord.findMany({ where, skip, take, orderBy: this.recordsOrder(query, manager), include: RECORD_INCLUDE }),
     ]);
-    return { data: paginate(rows.map((r) => this.mapRecord(r)), total, page, pageSize) };
+    return { data: paginate(rows.map((r) => this.mapRecord(r, manager)), total, page, pageSize) };
   }
 
   /** Every record matching the list's filters as CSV, read in pages so the whole table is never loaded at once. */
-  async exportRecords(query: TrainingQueryDto) {
+  async exportRecords(query: TrainingQueryDto, manager: boolean) {
     const where = this.recordsWhere(query);
-    const orderBy = this.recordsOrder(query);
+    const orderBy = this.recordsOrder(query, manager);
     const lines = [
       ['Employee', 'Employee code', 'Type', 'Topic', 'Submission', 'Date', 'Instructor', 'Score', 'Verification', 'Status', 'Source form'].join(','),
     ];
     for (let skip = 0; ; skip += 2000) {
       const rows = await this.prisma.trainingRecord.findMany({ where, orderBy, skip, take: 2000, include: RECORD_INCLUDE });
-      for (const r of rows.map((row) => this.mapRecord(row))) {
+      for (const r of rows.map((row) => this.mapRecord(row, manager))) {
         lines.push(
           [r.employee, r.employeeCode, r.type, r.topic, r.reference, r.dateRaw, r.mentor, r.score, r.verification, r.status, r.source]
             .map(csvCell)
@@ -465,7 +468,7 @@ export class TrainingService {
       include: RECORD_INCLUDE,
     });
 
-    return { data: this.mapRecord(created) };
+    return { data: this.mapRecord(created, true) };
   }
 
   async assign(dto: AssignTrainingDto) {
@@ -528,7 +531,7 @@ export class TrainingService {
   }
 
   /** The client's SSE / mentor rating forms, plus any pairings set up in the app (these never hide the forms). */
-  async getSseDashboard() {
+  async getSseDashboard(manager: boolean) {
     const [forms, pairings] = await Promise.all([
       loadSseForms(this.prisma),
       this.prisma.ssePairing.findMany({
@@ -539,7 +542,7 @@ export class TrainingService {
         },
       }),
     ]);
-    const view = sseProgrammeFromForms(forms, weekStart(today()));
+    const view = sseProgrammeFromForms(forms, weekStart(today()), manager);
     if (!pairings.length) return { data: view };
 
     const { kpis, widgets } = view;
@@ -576,7 +579,7 @@ export class TrainingService {
     );
     widgets.decisions.push(
       ...pairings
-        .filter((p) => p.decisionLabel)
+        .filter((p) => manager && p.decisionLabel)
         .map((p) => ({ id: p.id, label: p.decisionLabel!, detail: `Updated ${yardYmd(p.updatedAt)}`, action: '' })),
     );
     return { data: view };

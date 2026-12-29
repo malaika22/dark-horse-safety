@@ -56,18 +56,43 @@ export async function actorName(prisma: PrismaService, actor: AuthUser) {
 }
 
 /** Logs that an admin revealed or exported pay amounts (what and where, never the values). */
-export async function auditPay(
+export function auditPay(
   prisma: PrismaService,
   actor: AuthUser,
   action: string,
   target: string,
+) {
+  return auditReveal(prisma, actor, action, target, 'PAY AMOUNTS');
+}
+
+/** Logs that an admin revealed the phone numbers typed on a form (which form, never the numbers). */
+export function auditPhones(
+  prisma: PrismaService,
+  actor: AuthUser,
+  form: string,
+) {
+  return auditReveal(
+    prisma,
+    actor,
+    'FORM PHONES REVEALED',
+    form,
+    'PHONE NUMBERS',
+  );
+}
+
+async function auditReveal(
+  prisma: PrismaService,
+  actor: AuthUser,
+  action: string,
+  target: string,
+  detail: string,
 ) {
   await prisma.accessAuditEvent.create({
     data: {
       actor: await actorName(prisma, actor),
       action,
       target,
-      detail: 'PAY AMOUNTS',
+      detail,
       occurredAt: new Date(),
       timeLabel: 'NOW',
       ip: '—',
