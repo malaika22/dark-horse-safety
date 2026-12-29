@@ -9,6 +9,7 @@ import {
   HrGpsRejectReason,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { APP_ENTRY } from '../time-entries/client-rows';
 import { GpsFlagDecisionDto } from './dto/gps-flags.dto';
 
 function shortName(first: string, last: string) {
@@ -211,7 +212,7 @@ export class GpsFlagsService {
       existing.timeEntryId && dto.decision !== HrGpsFlagDecision.MORE_INFO
         ? [
             this.prisma.timeEntry.updateMany({
-              where: { id: existing.timeEntryId },
+              where: { id: existing.timeEntryId, ...APP_ENTRY },
               data: {
                 gpsFlagged: false,
                 gpsLabel: dto.decision === HrGpsFlagDecision.ACCEPTED ? 'ACCEPTED' : 'REJECTED',

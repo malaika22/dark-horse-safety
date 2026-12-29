@@ -36,15 +36,15 @@ export class TimeEntriesController {
   constructor(private readonly service: TimeEntriesService) {}
 
   @Get('kpi')
-  @ApiOperation({ summary: 'Time entry list KPIs' })
-  kpi() {
-    return this.service.kpi();
+  @ApiOperation({ summary: 'The figures on top of the list, and the pay cycle it shows' })
+  kpi(@Query() query: TimeEntryQueryDto) {
+    return this.service.kpi(query);
   }
 
   @Get('filter-options')
-  @ApiOperation({ summary: 'Filter dropdown options for time entries' })
-  filterOptions() {
-    return this.service.filterOptions();
+  @ApiOperation({ summary: 'What each filter can be set to, with counts' })
+  filterOptions(@Query() query: TimeEntryQueryDto) {
+    return this.service.filterOptions(query);
   }
 
   @Get()

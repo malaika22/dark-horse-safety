@@ -176,12 +176,12 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   {
     path: "/hr/time-edit-requests",
     breadcrumb: "Employees & HR / Timesheets / Time Corrections",
-    pageTitle: "Time Edit Requests",
+    pageTitle: null,
   },
   {
     path: "/hr/time-entries",
     breadcrumb: "Employees & HR",
-    pageTitle: "Time Entries",
+    pageTitle: null,
   },
   {
     path: "/hr/time-off/request",
