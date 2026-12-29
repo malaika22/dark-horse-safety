@@ -25,7 +25,8 @@ export const isFinished = (packet: CrmJobPacket) => packet.status === "COMPLETE"
 export function poLabel(po: CrmJobPacket["po"]) {
   if (po.number) return po.number;
   if (po.missing) return <span className="text-[#FFB900]">Required, none on file</span>;
-  if (po.required) return "Received, number not recorded";
+  // A client job that needed a PO and has no number: a fact of the record, nothing to chase.
+  if (po.required) return po.received ? "Received, number not recorded" : "Required, no number on record";
   return po.notRequired ? "Not required" : null;
 }
 

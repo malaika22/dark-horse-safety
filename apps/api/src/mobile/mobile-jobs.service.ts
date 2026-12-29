@@ -30,7 +30,7 @@ function imageFile(file: FileInput) {
   return { fileName: `${file.fileName.replace(/\.[a-z0-9]+$/i, '').slice(0, 150) || 'photo'}.${ext}`, contentBase64: file.contentBase64, mimeType: PHOTO_TYPES[ext] };
 }
 
-const include = { workOrder: { include: { customer: true, location: { include: { siteContactRef: { select: { fullName: true } } } } } } } satisfies Prisma.DispatchAssignmentInclude;
+const include = { workOrder: { include: { customer: true, contact: { select: { fullName: true } }, location: { include: { siteContactRef: { select: { fullName: true } } } } } } } satisfies Prisma.DispatchAssignmentInclude;
 type Row = Prisma.DispatchAssignmentGetPayload<{ include: typeof include }>;
 
 @Injectable()
@@ -48,7 +48,9 @@ export class MobileJobsService {
       }),
     ]);
     return (a: Row) => ({
-      contactName: a.workOrder.location?.siteContactRef?.fullName
+      // The contact chosen for this job, then the site's, then the customer's primary one.
+      contactName: a.workOrder.contact?.fullName
+        ?? a.workOrder.location?.siteContactRef?.fullName
         ?? contacts.find((c) => c.primaryCustomerId === a.workOrder.customerId)?.fullName
         ?? null,
       formsRequired: forms.get(a.workOrderId)?.required ?? 0,
@@ -134,9 +136,11 @@ export class MobileJobsService {
         ...extras(a),
         photos,
         outcome: expired ? 'EXPIRED' : a.status === 'ACCEPTED' ? 'ACCEPTED' : a.status === 'DECLINED' ? 'DECLINED' : a.status === 'REASSIGNED' ? 'REASSIGNED' : null,
-        notes: a.notes ?? a.workOrder.notes,
+        // The scope was typed into the work order's notes until it got its own field: the phone still reads it here.
+        notes: a.notes ?? ([a.workOrder.scope, a.workOrder.notes].filter(Boolean).join('\n') || null),
+        scope: a.workOrder.scope,
         site: loc ? { name: loc.name, county: loc.county, state: loc.state, lat: loc.latitude, lng: loc.longitude, geofenceRadiusFeet: geoFt, geofenceRadiusMeters: Math.round(geoFt / 3.28084), gpsRequired: loc.gpsRequired, accessNotes: loc.accessNotes, musterPoint: loc.musterPoint, siteContact: loc.siteContact } : null,
-        h2sRequired: /h2s/i.test(`${a.workOrder.title ?? ''} ${a.workOrder.notes ?? ''} ${a.notes ?? ''}`),
+        h2sRequired: /h2s/i.test(`${a.workOrder.title ?? ''} ${a.workOrder.scope ?? ''} ${a.workOrder.notes ?? ''} ${a.notes ?? ''}`),
         certificationWarning: a.conflictKind === 'CERT' ? a.conflictLabel : null,
         distanceFromHomeMeters: dist,
         supervisor: supervisor ? { name: `${supervisor.firstName} ${supervisor.lastName}`, phone: supervisor.user?.phone ?? null } : null,
