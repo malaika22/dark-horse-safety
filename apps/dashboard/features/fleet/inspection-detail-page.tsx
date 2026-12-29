@@ -12,6 +12,7 @@ import { dueWords, formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 import { useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { FormBody, Picture } from "@/features/forms/form-parts";
+import { ReviewPanel } from "@/features/forms/form-review";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { EmptyLine, Facts, RecordHeader, RecordLink, RecordMenu, RecordNeighbors, RecordPanel, RecordRows, RelatedList, RelatedRow } from "@/features/records/record-parts";
 import { dueText, splitAssetForm, itemName, type ItemOnForm } from "./asset-form";
@@ -108,6 +109,20 @@ function Inspection({ data, reload }: { data: FleetInspectionDetail; reload: () 
     }
   }
 
+  // After a refusal the page is read again too: someone reviewed it first, or changed it.
+  async function review() {
+    setBusy(true);
+    try {
+      await fleetApi.approveInspection(data.id, data.version ?? 1);
+      toastSuccess("Inspection reviewed");
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setBusy(false);
+      reload();
+    }
+  }
+
   const { name, kind } = itemName(data.assetLabel, data.assetCode);
   const nav = data.nav;
   const notes = data.notes ?? [];
@@ -164,6 +179,19 @@ function Inspection({ data, reload }: { data: FleetInspectionDetail; reload: () 
           { label: "Mileage", value: data.mileage?.toLocaleString("en-US") },
         ]}
       />
+      {!data.clientRecord && data.status === "NEEDS_REVIEW" ? (
+        <ReviewPanel
+          title="Waiting for review"
+          lines={["Reviewed means a manager has read it. The result and the asset stay as they are."]}
+          actions={
+            canManage ? (
+              <DashboardToolbarButton variant="primary" disabled={busy} onClick={() => void review()}>
+                Mark as reviewed
+              </DashboardToolbarButton>
+            ) : null
+          }
+        />
+      ) : null}
       <ThisItem data={data} form={filed.form} finding={finding} others={split?.others.length ?? 0} />
       <Followed data={data} canManage={canManage} busy={busy} onRepair={() => void raiseRepair()} onDialog={setDialog} />
       <OtherItems items={split?.others ?? []} />

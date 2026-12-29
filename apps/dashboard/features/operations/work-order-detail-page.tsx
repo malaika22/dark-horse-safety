@@ -307,7 +307,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                     ? { label: "Other jobs at this site", href: `/operations/work-orders?locationId=${packet.location.id}` }
                     : { label: `Other jobs for ${nameCase(packet.customer.name)}`, href: `/crm/accounts/${packet.customer.id}?tab=jobs` },
                 },
-              render: () => <JobFormsTab packet={packet} problems={formProblems} onRequest={canWrite ? setRequested : undefined} />,
+              render: () => <JobFormsTab packet={packet} problems={formProblems} onRequest={canWrite ? setRequested : undefined} onDecided={reload} />,
             },
             {
               id: "billing",

@@ -1,13 +1,15 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
   IsEnum,
   IsIn,
+  IsInt,
   IsOptional,
   IsString,
   MaxLength,
+  Min,
   ValidateNested,
 } from 'class-validator';
 import {
@@ -89,6 +91,13 @@ export class BulkReviewDto {
   @IsString()
   @MaxLength(120)
   reviewedBy?: string;
+}
+
+export class ApproveInspectionDto {
+  @ApiProperty({ description: 'The `version` the reviewer has on the screen. 409 when the inspection was changed since' })
+  @IsInt()
+  @Min(1)
+  version!: number;
 }
 
 export class CreateCorrectiveActionDto {

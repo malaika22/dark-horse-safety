@@ -566,6 +566,8 @@ export type PermitDetail = PermitRecord & {
   queueTotal: number;
   nextId: string | null;
   nextTechnician: string | null;
+  /** Set when the next one is a form filed in the app: it opens in the form viewer. */
+  nextFormId: string | null;
   /** Why the record can't be changed here (client records), else "". */
   readOnly: string;
   canReview: boolean;

@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -604,6 +605,29 @@ export class InspectionsService {
     };
   }
 
+  /**
+   * A manager has read an inspection made in the app that did not simply pass. `version`: the one on the screen; an edit
+   * makes a new one. There is no return: an inspection keeps only its inspector's name, so nobody could be asked to correct it.
+   */
+  async approve(id: string, version: number, reviewer: string) {
+    const row = await this.findInspection(id);
+    assertNotClientRecord('INSPECTION', row);
+    // Asked again in the write, so of two people at once only one is saved.
+    const { count } = await this.prisma.fleetInspection.updateMany({
+      where: { id: row.id, version, status: 'NEEDS_REVIEW' },
+      data: { status: 'REVIEWED', reviewedAt: new Date(), reviewedBy: reviewer },
+    });
+    const now = await this.findInspection(row.id);
+    if (!count) {
+      throw now.status === 'REVIEWED'
+        ? new ConflictException({ code: 'ALREADY_ACTIONED', message: `${now.reviewedBy ?? 'Someone'} already reviewed this inspection.` })
+        : now.status !== 'NEEDS_REVIEW'
+          ? new ConflictException({ code: 'INVALID_STATE', message: 'This inspection is not waiting for a review.' })
+          : new ConflictException({ code: 'ALREADY_ACTIONED', message: 'This inspection was changed while you had it open. Check it again before you decide.' });
+    }
+    return { data: this.mapRow(now) };
+  }
+
   async createCorrectiveAction(id: string, dto: CreateCorrectiveActionDto) {
     const inspection = await this.prisma.fleetInspection.findFirst({
       where: {
@@ -1010,6 +1034,10 @@ export class InspectionsService {
             }
           : {}),
         version: (row.version ?? 1) + 1,
+        // Nobody has read the changed one yet.
+        ...(row.status === 'REVIEWED' || (row.status === 'COMPLETE' && nextResult !== 'PASS')
+          ? { status: 'NEEDS_REVIEW', reviewedAt: null, reviewedBy: null }
+          : {}),
         editReason: asciiSafe(dto.reason.trim().toUpperCase()),
         editDetails: asciiSafe(dto.details.trim()),
         editedBy: editor,

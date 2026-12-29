@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardPagination, DashboardRowActionMenu, DashboardSearchInput, DashboardSelectField, DashboardSortMenu, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardSortDirection } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
-import { formsApi } from "@/lib/forms-api";
 import { safetyRecordsApi, type PermitRecord, type PermitSummary } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
 import { useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
@@ -72,8 +71,7 @@ export function PermitsPage() {
     setMenu(false);
     safetyRecordsApi.createPermit(kind).then((res) => router.push(`/safety/permits/${encodeURIComponent(res.data.id)}`)).catch((error) => toastApiError(error));
   };
-  // A form from the app is reviewed with the form itself, so the technician and the job hear of it.
-  const approve = (row: PermitRecord) => (row.submissionId ? formsApi.approve(row.submissionId) : safetyRecordsApi.approvePermit(row.id)).then(() => load()).catch((error) => toastApiError(error));
+  const approve = (row: PermitRecord) => safetyRecordsApi.approvePermit(row.id).catch((error) => toastApiError(error)).then(() => load());
 
   useSetHeaderActions(
     canManage ? (
@@ -90,7 +88,8 @@ export function PermitsPage() {
     [menu, canManage],
   );
 
-  const open = (row: PermitRecord) => "/safety/permits/" + encodeURIComponent(row.id);
+  // A form filed in the app is read, approved and returned in the form viewer.
+  const open = (row: PermitRecord) => (row.submissionId ? `/forms/${row.submissionId}` : "/safety/permits/" + encodeURIComponent(row.id));
   const columns: DashboardDataTableColumn<PermitRecord>[] = [
     { id: "id", className: "min-w-[150px]", wrap: true, header: "Doc ID", cell: (row) => <span className="text-white">{row.id}</span> },
     { id: "type", header: "Type", cell: (row) => row.type },
@@ -107,18 +106,23 @@ export function PermitsPage() {
     { id: "hazards", header: "Hazards", cell: (row) => row.hazards ? <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#3A1C1C] text-xs text-[#F3C7C7]">{row.hazards}</span> : <span className="text-[#71717B]">—</span> },
     { id: "status", header: "Status", cell: (row) => canManage && PENDING.includes(row.status) ? (
       <span className="flex gap-2">
-        <button type="button" className="rounded-md bg-white px-2 py-1 text-[12px] uppercase text-black" onClick={(event) => { event.stopPropagation(); void approve(row); }}>Approve</button>
-        <button type="button" className="rounded-md border-[0.5px] border-[#6B3030] px-2 py-1 text-[12px] uppercase text-[#F3C7C7]" onClick={(event) => { event.stopPropagation(); router.push(open(row) + (row.submissionId ? "?return=1" : "?reject=1")); }}>{row.submissionId ? "Return" : "Reject"}</button>
+        {/* Approving a form filed in the app is final, so it is done where its answers are. */}
+        {row.submissionId ? (
+          <button type="button" className="rounded-md bg-white px-2 py-1 text-[12px] uppercase text-black" onClick={(event) => { event.stopPropagation(); router.push(open(row)); }}>Review</button>
+        ) : (
+          <>
+            <button type="button" className="rounded-md bg-white px-2 py-1 text-[12px] uppercase text-black" onClick={(event) => { event.stopPropagation(); void approve(row); }}>Approve</button>
+            <button type="button" className="rounded-md border-[0.5px] border-[#6B3030] px-2 py-1 text-[12px] uppercase text-[#F3C7C7]" onClick={(event) => { event.stopPropagation(); router.push(open(row) + "?reject=1"); }}>Reject</button>
+          </>
+        )}
       </span>
     ) : <DashboardBadge pill variant={permitStatusVariant(row.status)}>{row.status}</DashboardBadge> },
     { id: "more", header: "", cell: (row) => (
       <DashboardRowActionMenu items={[
         { id: "open", label: "Open", onSelect: () => router.push(open(row)) },
-        ...(canManage && PENDING.includes(row.status) ? [
+        ...(canManage && PENDING.includes(row.status) && !row.submissionId ? [
           { id: "approve", label: "Approve", onSelect: () => void approve(row) },
-          row.submissionId
-            ? { id: "return", label: "Return", onSelect: () => router.push(open(row) + "?return=1") }
-            : { id: "reject", label: "Reject", onSelect: () => router.push(open(row) + "?reject=1") },
+          { id: "reject", label: "Reject", onSelect: () => router.push(open(row) + "?reject=1") },
         ] : []),
         ...(row.wo && row.wo !== "—" ? [{ id: "wo", label: "View work order", onSelect: () => router.push(`/operations/work-orders?q=${encodeURIComponent(row.wo)}`) }] : []),
       ]} />
@@ -126,7 +130,7 @@ export function PermitsPage() {
   ];
 
   const chips = [
-    ["pending", `In review · ${summary?.pending ?? 0}`],
+    ["pending", `Waiting for review · ${summary?.pending ?? 0}`],
     ["not-completed", `Not completed · ${summary?.notCompleted ?? 0}`],
     ["active", `Active · ${summary?.active ?? 0}`],
     ["expiring", `Expiring · ${summary?.expiring ?? 0}`],
@@ -141,7 +145,7 @@ export function PermitsPage() {
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>
-          <DashboardStatCell icon="document" title="In review" value={String(summary?.pending ?? 0)} meta={`${summary?.approved ?? 0} approved · ${summary?.rejected ?? 0} rejected here`} />
+          <DashboardStatCell icon="document" title="Waiting for review" value={String(summary?.pending ?? 0)} meta={`${summary?.approved ?? 0} approved · ${summary?.rejected ?? 0} rejected here`} />
           <DashboardStatCell icon="alert" title="Not completed" value={String(summary?.notCompleted ?? 0)} meta="JSA · client's GoCanvas status" />
           <DashboardStatCell icon="time" title="Completed" value={String(summary?.completed ?? 0)} meta={`JSA · ${summary?.notApplicable ?? 0} not applicable`} />
           <DashboardStatCell icon="folder" title="PTW submitted" value={String(summary?.submitted ?? 0)} meta="No approval recorded in the data" />

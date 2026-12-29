@@ -138,6 +138,20 @@ describe('InspectionsService.edit keeps the recorded result', () => {
   });
 });
 
+describe('the review of an inspection made in the app', () => {
+  const edit = { reason: 'OTHER', details: 'x' };
+  it.each([
+    ['REVIEWED', 'FAILED', undefined, 'NEEDS_REVIEW'],
+    ['COMPLETE', 'PASS', 'FAILED', 'NEEDS_REVIEW'],
+    ['COMPLETE', 'PASS', undefined, undefined],
+    ['REPAIR_RAISED', 'FAILED', undefined, undefined],
+  ])('an edit of a %s, %s one (result now %s) sets the status to %s', async (status, result, picked, next) => {
+    const { svc, update } = service({ ...appMade, status, result });
+    await svc.edit('i1', { ...edit, result: picked }, 'A');
+    expect((sent(update) as { status?: string }).status).toBe(next);
+  });
+});
+
 describe('client inspections are read-only', () => {
   const refused = { response: { code: 'CLIENT_RECORD' }, status: 409 };
   it('refuses an edit and writes nothing', async () => {
@@ -146,6 +160,10 @@ describe('client inspections are read-only', () => {
       svc.edit('i1', { reason: 'OTHER', details: 'x', result: 'PASS' }, 'A'),
     ).rejects.toMatchObject(refused);
     expect(update).not.toHaveBeenCalled();
+  });
+
+  it('refuses a review', async () => {
+    await expect(service(handoff).svc.approve('i1', 1, 'A')).rejects.toMatchObject(refused);
   });
 
   it('refuses mark reviewed when one of the picked rows is a client record', async () => {
