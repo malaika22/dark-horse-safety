@@ -125,7 +125,9 @@ describe('ended means ended', () => {
       .useMocker(() => ({}))
       .compile();
     app = module.createNestApplication({ logger: false });
-    await app.init();
+    // One listening port for the whole file. Without it each request opens its own, and under a busy
+    // test run a request can land on another worker's app.
+    await app.listen(0, '127.0.0.1');
     tokens = module.get(TokenService);
   });
   afterAll(() => app.close());

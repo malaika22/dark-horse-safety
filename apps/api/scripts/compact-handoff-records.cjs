@@ -66,7 +66,7 @@ function retrying(connect, { wait = (attempt) => 2000 * attempt, stallMs = 120_0
         return await Promise.race([run(client), stalled]);
       } catch (error) {
         if (attempt >= RETRIES || !(DROPPED_CODES.has(error.code) || DROPPED.test(String(error.message)))) throw error;
-        console.log(`  Connection lost (${error.code || String(error.message).trim().split('\n').pop()}); reconnecting, try ${attempt + 1} of ${RETRIES}`);
+        console.log(`  Connection lost (${error.code || String(error.message).trim().split('\n').pop().replace(/`[^`]*`/g, 'its address')}); reconnecting, try ${attempt + 1} of ${RETRIES}`);
         // A new client, so a new pool; the old one isn't waited on, as a stalled socket may never close.
         const old = client;
         client = connect();
