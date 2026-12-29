@@ -14,6 +14,7 @@ import {
   TrainingRecordStatus,
 } from '@prisma/client';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
+import { RecordEventsService } from '../../common/services/record-events.service';
 import { paginate, parsePage } from '../../common/utils/pagination.util';
 import {
   YARD_TZ,
@@ -280,7 +281,10 @@ function appendNote(
 
 @Injectable()
 export class DispatchService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly events: RecordEventsService,
+  ) {}
 
   private mapCard(row: AssignmentRow) {
     const emp = row.employee;
@@ -1223,19 +1227,40 @@ export class DispatchService {
       );
     }
 
-    const updated = await this.prisma.dispatchAssignment.update({
-      where: { id },
-      data: {
-        conflictKind: DispatchConflictKind.NONE,
-        conflictLabel: null,
-        overrideReason: reason,
-        overrideByName: await actorName(this.prisma, user),
-        overriddenAt: new Date(),
-        ...(posts
-          ? { status: DispatchAssignmentStatus.POSTED, postedAt: new Date() }
-          : {}),
-      },
-      include: CARD_INCLUDE,
+    const overrideByName = await actorName(this.prisma, user);
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.dispatchAssignment.update({
+        where: { id },
+        data: {
+          conflictKind: DispatchConflictKind.NONE,
+          conflictLabel: null,
+          overrideReason: reason,
+          overrideByName,
+          overriddenAt: new Date(),
+          ...(posts
+            ? { status: DispatchAssignmentStatus.POSTED, postedAt: new Date() }
+            : {}),
+        },
+        include: CARD_INCLUDE,
+      });
+      // On the job's history: an assignment has no page of its own. assignmentId says which one.
+      await this.events.record(tx, {
+        type: 'WORK_ORDER',
+        id: row.workOrderId,
+        action: 'OVERRIDE',
+        old: { dispatchStatus: row.status, conflict: row.conflictLabel },
+        new: {
+          dispatchStatus: saved.status,
+          conflict: saved.conflictLabel,
+          assignmentId: id,
+          technician: row.employee
+            ? shortName(row.employee.firstName, row.employee.lastName)
+            : null,
+        },
+        reason,
+        user,
+      });
+      return saved;
     });
 
     return {

@@ -130,15 +130,23 @@ export class WorkOrdersController {
   @Post(':id/hold')
   @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Hold work order (requires reason)' })
-  hold(@Param('id') id: string, @Body() dto: HoldCancelWorkOrderDto) {
-    return this.workOrders.hold(id, dto);
+  hold(
+    @Param('id') id: string,
+    @Body() dto: HoldCancelWorkOrderDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.workOrders.hold(id, dto, user);
   }
 
   @Post(':id/cancel')
   @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Cancel work order (requires reason)' })
-  cancel(@Param('id') id: string, @Body() dto: CancelWorkOrderDto) {
-    return this.workOrders.cancel(id, dto);
+  cancel(
+    @Param('id') id: string,
+    @Body() dto: CancelWorkOrderDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.workOrders.cancel(id, dto, user);
   }
 
   @Post(':id/request-po')
@@ -181,7 +189,11 @@ export class WorkOrdersController {
     summary:
       'Update work order (complete / dispatch readiness); completed work orders are read-only',
   })
-  update(@Param('id') id: string, @Body() dto: UpdateWorkOrderDto) {
-    return this.workOrders.update(id, dto);
+  update(
+    @Param('id') id: string,
+    @Body() dto: UpdateWorkOrderDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.workOrders.update(id, dto, user);
   }
 }
