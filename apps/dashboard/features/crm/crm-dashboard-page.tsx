@@ -278,7 +278,7 @@ function TopCustomers({ data }: { data: Summary }) {
       ? [
           {
             id: "change",
-            header: "Than before",
+            header: "Change",
             align: "right" as const,
             cell: (c: Summary["top"][number]) =>
               c.isNew ? "New customer" : c.before ? <Change now={c.billed} before={c.before} short /> : <span className="text-[#71717B]">Nothing before</span>,
