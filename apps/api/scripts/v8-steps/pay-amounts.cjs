@@ -13,7 +13,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
-const { PAY_FIELDS } = require('../handoff-trim.cjs');
+const { PAY_FIELDS, PAY_INSIDE } = require('../handoff-trim.cjs');
 const handoff = require('../load-handoff.cjs');
 const { recordKeys } = require('../load-supplement.cjs');
 
@@ -28,35 +28,45 @@ function canonical(value) {
 
 const pick = (row, fields) => Object.fromEntries(fields.filter((f) => Object.prototype.hasOwnProperty.call(row, f)).map((f) => [f, row[f]]));
 
-function seal(key, recordKey, value) {
+/** `dataset` is part of what is sealed: a row opens only under the dataset and record key it was sealed for. */
+function seal(key, recordKey, value, dataset = DATASET) {
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
-  cipher.setAAD(Buffer.from(`${DATASET}|${recordKey}`));
+  cipher.setAAD(Buffer.from(`${dataset}|${recordKey}`));
   const data = Buffer.concat([cipher.update(JSON.stringify(value), 'utf8'), cipher.final()]);
   return { iv, tag: cipher.getAuthTag(), data };
 }
 
-function open(key, row) {
+function open(key, row, dataset = DATASET) {
   const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(row.iv));
-  decipher.setAAD(Buffer.from(`${DATASET}|${row.recordKey}`));
+  decipher.setAAD(Buffer.from(`${dataset}|${row.recordKey}`));
   decipher.setAuthTag(Buffer.from(row.tag));
   return JSON.parse(Buffer.concat([decipher.update(Buffer.from(row.data)), decipher.final()]).toString('utf8'));
 }
 
-/** [{ dataset, key, personKey, code, value }] from the repo files, keyed as the loaders key the HandoffRecord rows. */
-function sources() {
+/**
+ * [{ dataset, key, personKey, code, value }] from the repo files, keyed as the loaders key the HandoffRecord rows.
+ * `datasets` says which files are read: the work order file is large and only seal-pay.cjs asks for it.
+ */
+function sources(datasets = Object.keys(PAY_FIELDS)) {
   const out = [];
   const root = handoff.handoffDir();
-  if (root) {
+  if (root && datasets.includes('payroll_check')) {
     const checks = handoff.RAW.payroll_check.rows(handoff.readJson(root, handoff.RAW.payroll_check.file));
     for (const { recordKey, payload } of checks) {
       out.push({ dataset: 'payroll_check', key: recordKey, personKey: payload.employee_name || null, value: pick(payload, PAY_FIELDS.payroll_check) });
     }
   }
+  for (const [dataset, { object, fields }] of Object.entries(PAY_INSIDE)) {
+    if (!root || !datasets.includes(dataset)) continue;
+    for (const { recordKey, payload } of handoff.RAW[dataset].rows(handoff.readJson(root, handoff.RAW[dataset].file))) {
+      out.push({ dataset, key: recordKey, personKey: null, value: pick(payload[object] || {}, fields) });
+    }
+  }
   for (const table of ['pay_cycles', 'off_cycle_runs']) {
-    const file = path.join(SUPPLEMENT, `${table}.json.gz`);
-    if (!fs.existsSync(file)) continue;
     const dataset = `supp_${table}`;
+    const file = path.join(SUPPLEMENT, `${table}.json.gz`);
+    if (!datasets.includes(dataset) || !fs.existsSync(file)) continue;
     const { rows } = JSON.parse(zlib.gunzipSync(fs.readFileSync(file)).toString('utf8'));
     recordKeys(rows).forEach((key, i) => {
       out.push({ dataset, key, personKey: null, code: rows[i].code, value: pick(rows[i], PAY_FIELDS[dataset]) });
@@ -146,4 +156,4 @@ async function run(prisma, env = process.env) {
   return counts;
 }
 
-module.exports = { run, DATASET };
+module.exports = { run, DATASET, seal, open, canonical, sources };

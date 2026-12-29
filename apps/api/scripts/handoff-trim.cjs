@@ -73,13 +73,17 @@ const DROP = {
 };
 
 // Pay amounts are restricted: they live only in encrypted RestrictedRecord rows (dataset app.pay_amounts, written by
-// v8-steps/pay-amounts.cjs from the repo files), never in plain HandoffRecord rows.
+// v8-steps/pay-amounts.cjs and seal-pay.cjs), never in plain HandoffRecord rows.
 const PAY_FIELDS = {
   payroll_check: ['gross_pay', 'regular_pay', 'overtime_pay', 'pto_pay', 'unclassified_pay', 'other_pay'],
   supp_pay_cycles: ['totalAmount'],
   supp_off_cycle_runs: ['amount'],
 };
 for (const [dataset, top] of Object.entries(PAY_FIELDS)) DROP[dataset] = { top };
+// The same six amounts inside each work order's payroll_summary (what the people on the job were paid). The hours
+// and the match flags beside them are not pay and stay. seal-pay.cjs seals these from the rows, or from the repo
+// file where a load has already left them out.
+const PAY_INSIDE = { work_order: { object: 'payroll_summary', fields: PAY_FIELDS.payroll_check } };
 
 const pick = (object, keys) => {
   const out = {};
@@ -90,10 +94,16 @@ const pick = (object, keys) => {
 /** The payload as stored: the same object when nothing is dropped. */
 function trimPayload(dataset, payload) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return payload;
-  if (dataset === 'work_order' && payload.payroll_summary?.warning !== undefined) {
-    // work-orders.service.ts reads the hour and pay totals of payroll_summary, never its warning text
-    const { warning, ...summary } = payload.payroll_summary;
-    return { ...payload, payroll_summary: summary };
+  const inside = PAY_INSIDE[dataset];
+  const summary = inside && payload[inside.object];
+  if (summary && typeof summary === 'object' && !Array.isArray(summary)) {
+    // work-orders.service.ts reads the hours and match flags of payroll_summary: never its warning text, and the pay
+    // amounts only from their encrypted copy
+    const dropped = ['warning', ...inside.fields].filter((key) => summary[key] !== undefined);
+    if (!dropped.length) return payload;
+    const kept = { ...summary };
+    for (const key of dropped) delete kept[key];
+    return { ...payload, [inside.object]: kept };
   }
   const keep = KEEP[dataset];
   if (keep) {
@@ -113,4 +123,4 @@ function trimPayload(dataset, payload) {
   return payload;
 }
 
-module.exports = { DROP_DATASETS, PAY_FIELDS, trimPayload };
+module.exports = { DROP_DATASETS, PAY_FIELDS, PAY_INSIDE, trimPayload };
