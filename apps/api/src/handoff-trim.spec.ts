@@ -17,9 +17,11 @@ describe('handoff-trim (what HandoffRecord keeps)', () => {
     });
   });
 
-  it('drops the payroll warning and leaves other datasets as they are', () => {
-    const order = { wo_number: 'W', payroll_summary: { matched: true, gross_pay: 5, warning: 'w' } };
-    expect(trimPayload('work_order', order)).toEqual({ wo_number: 'W', payroll_summary: { matched: true, gross_pay: 5 } });
+  it('drops the payroll warning and the pay amounts of a work order, and leaves other datasets as they are', () => {
+    const summary = { matched: true, checks_matched: 1, regular_hours: 8, matched_via_alias: false };
+    const pay = { gross_pay: 5, regular_pay: 5, overtime_pay: 0, pto_pay: 0, unclassified_pay: 0, other_pay: 0 };
+    const order = { wo_number: 'W', payroll_summary: { ...summary, ...pay, warning: 'w' } };
+    expect(trimPayload('work_order', order)).toEqual({ wo_number: 'W', payroll_summary: summary });
     const incident = { incident_id: 1, anything: 'kept' };
     expect(trimPayload('incident', incident)).toBe(incident);
     expect(DROP_DATASETS.has('supp_extra_forms')).toBe(true);

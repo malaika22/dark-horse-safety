@@ -23,17 +23,18 @@ import {
   parsePage,
 } from '../../common/utils/pagination.util';
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
-import { linkedWorkOrderPhotos } from '../../common/r2-media';
+import { linkedWorkOrderPhotos, notSignature } from '../../common/r2-media';
 import { PrismaService } from '../../prisma/prisma.service';
 import { openWorkOrderWhere, REAL_WORK_ORDER } from '../common/open-jobs.util';
 import { cycleWorkOrderGaps, opsPayCycle } from '../../operations/common/cycle-work-orders';
 import { pickTicketPo } from '../../operations/common/ticket-hours';
-import { poTotal, type PoLine } from '../../operations/common/po-total';
+import { poTotal } from '../../operations/common/po-total';
 import { MailService } from '../../auth/mail.service';
 import { yardDayRangeWhere, yardDayStart, yardTodayYmd } from '../../common/utils/yard-time.util';
-import { auditPay } from '../../hr/payroll-review/cycle-checks';
+import { auditPay, revealedAmount } from '../../hr/payroll-review/cycle-checks';
 import { currentStaffWhere } from '../../hr/employees/staff';
 import type { ConvertQuoteToWorkOrderDto } from '../quotes/dto/quote.dto';
+import { assetForms, calibrationForms, jobCharges, openItems, type FiledForm } from './work-order-detail';
 import {
   AttachPurchaseOrderDto,
   CancelWorkOrderDto,
@@ -197,9 +198,37 @@ function locationLabelOf(loc: {
   return loc.name;
 }
 
-/** Handoff job type; app-made orders keep it in category. Never the title (often the submission number). */
-function woJobType(wo: { jobType: string | null; category: string | null; submissionNumber: string | null }) {
-  return (wo.jobType || (wo.submissionNumber ? null : wo.category) || '—').toUpperCase();
+/**
+ * Handoff job type; app-made orders keep it in category. Never the title (often the submission number).
+ * The client's rig work order form has no job type question, so those jobs read "RIG" (their category).
+ */
+export function woJobType(wo: { jobType: string | null; category: string | null; submissionNumber: string | null }) {
+  return (wo.jobType || (wo.submissionNumber && wo.category !== 'RIG' ? null : wo.category) || '—').toUpperCase();
+}
+
+/** The API's rule for approving: one safety or site form filed, or every form on the closeout's list submitted. */
+function formsDone(filed: number, closeoutForms: unknown) {
+  const forms = Array.isArray(closeoutForms) ? (closeoutForms as Array<{ status?: string }>) : [];
+  return filed > 0 || (forms.length > 0 && forms.every((f) => String(f.status ?? '').toUpperCase().includes('SUBMIT')));
+}
+
+const FORM_KIND_LABEL: Partial<Record<FiledForm['kind'], string>> = { AIR: 'Air Quality Report', SITE: 'Site Equipment Inspection' };
+
+/** Clocked hours per technician from the time entries on a work order. */
+function timesheetRows(
+  entries: Array<{ hours: Prisma.Decimal; billable: boolean; employee: { firstName: string; lastName: string } }>,
+) {
+  const rows = new Map<string, { technician: string; clocked: number; billable: number; nonBillable: number }>();
+  for (const e of entries) {
+    const technician = shortEmployeeName(e.employee);
+    const row = rows.get(technician) ?? { technician, clocked: 0, billable: 0, nonBillable: 0 };
+    const hours = Number(e.hours);
+    row.clocked += hours;
+    if (e.billable) row.billable += hours;
+    else row.nonBillable += hours;
+    rows.set(technician, row);
+  }
+  return [...rows.values()];
 }
 
 @Injectable()
@@ -727,8 +756,7 @@ export class WorkOrdersService {
       this.filedCounts([wo]),
       this.prisma.closeoutReview.findFirst({ where: { workOrderId: wo.id }, orderBy: { submittedAt: 'desc' }, select: { forms: true } }),
     ]);
-    const forms = Array.isArray(closeout?.forms) ? (closeout.forms as Array<{ status?: string }>) : [];
-    return (filed.get(wo.code) ?? 0) > 0 || (forms.length > 0 && forms.every((f) => String(f.status ?? '').toUpperCase().includes('SUBMIT')));
+    return formsDone(filed.get(wo.code) ?? 0, closeout?.forms);
   }
 
   async update(id: string, dto: UpdateWorkOrderDto, user: AuthUser) {
@@ -1819,34 +1847,17 @@ export class WorkOrdersService {
     // Same source as the job packet: the closeout's time rows, else the timesheet entries for this job.
     const timeRows: Array<{ clocked?: number; billable?: number }> = Array.isArray(closeout?.timeRows)
       ? (closeout.timeRows as Array<{ clocked?: number; billable?: number }>)
-      : await this.timesheetRows(wo.code);
+      : timesheetRows(await this.timeEntries(wo.code));
     const hoursValue = Math.round(timeRows.reduce((s, r) => s + Number(r.clocked ?? r.billable ?? 0), 0) * 10) / 10;
     const hoursLabel = `${hoursValue.toFixed(1)} H`;
     const loggedBy = timeRows.filter((r) => Number(r.clocked ?? r.billable ?? 0) > 0).length;
 
     const poMeta = this.parsePoMeta(wo.notes);
     // Real POs on this work order; else the PO number noted on it, with nothing invented for vendor or amount.
-    const poRows = await this.prisma.purchaseOrder.findMany({
-      where: { workOrderId: id },
-      orderBy: { code: 'asc' },
-      select: { code: true, poNumber: true, submissionNumber: true, vendorName: true, quantity: true, unitPrice: true, lineTotal: true },
-    });
+    const vendorPos = await this.vendorPos(id);
     const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    // One PO is several item rows (same key as the Purchase Orders screen); its money comes from poTotal, which counts
-    // a total repeated on every row once.
-    const byPo = new Map<string, { code: string; vendor: string; lines: PoLine[] }>();
-    for (const po of poRows) {
-      const code = po.poNumber?.trim() || po.submissionNumber?.trim() || po.code;
-      const row = byPo.get(code) ?? { code, vendor: '—', lines: [] };
-      if (row.vendor === '—' && po.vendorName?.trim()) row.vendor = po.vendorName.trim();
-      row.lines.push(po);
-      byPo.set(code, row);
-    }
-    const purchaseOrders = byPo.size
-      ? [...byPo.values()].map((po) => {
-          const priced = po.lines.some((l) => l.lineTotal != null || (l.quantity != null && l.unitPrice != null));
-          return { code: po.code, vendor: po.vendor, amountLabel: priced ? money(poTotal(po.lines)) : '—' };
-        })
+    const purchaseOrders = vendorPos.length
+      ? vendorPos.map((po) => ({ code: po.code, vendor: po.vendor ?? '—', amountLabel: po.total == null ? '—' : money(po.total) }))
       : poMeta.poNumber
         ? [{ code: poMeta.poNumber, vendor: '—', amountLabel: '—' }]
         : [];
@@ -1897,6 +1908,50 @@ export class WorkOrdersService {
           'CANCELLATION IS BLOCKED AFTER A SALES TICKET IS SUBMITTED.',
       },
     };
+  }
+
+  /**
+   * Vendor POs of a job. One PO is several item rows (same key as the Purchase Orders screen); its money comes from
+   * poTotal, which counts a total repeated on every row once.
+   */
+  private async vendorPos(workOrderId: string) {
+    const rows = await this.prisma.purchaseOrder.findMany({
+      where: { workOrderId },
+      orderBy: { code: 'asc' },
+      select: { code: true, poNumber: true, submissionNumber: true, vendorName: true, billedBackToCustomer: true, quantity: true, unitPrice: true, lineTotal: true },
+    });
+    const byPo = new Map<string, typeof rows>();
+    for (const row of rows) {
+      const code = row.poNumber?.trim() || row.submissionNumber?.trim() || row.code;
+      byPo.set(code, [...(byPo.get(code) ?? []), row]);
+    }
+    return [...byPo].map(([code, lines]) => {
+      const priced = lines.some((l) => l.lineTotal != null || (l.quantity != null && l.unitPrice != null));
+      return {
+        code,
+        vendor: lines.map((l) => l.vendorName?.trim()).find(Boolean) ?? null,
+        total: priced ? poTotal(lines) : null,
+        billedBack: lines.map((l) => l.billedBackToCustomer?.trim().toUpperCase()).find(Boolean) ?? null,
+      };
+    });
+  }
+
+  /** The customer PO rule: required when the customer is flagged or the client's form said so; nothing is assumed otherwise. */
+  private poState(
+    wo: { notes: string | null; poNumber: string | null; customer: { requiresPo: boolean }; quote: { hasPo: boolean; poNumber: string | null } | null },
+    extras: { po: string | null; required: string | null } | undefined,
+  ) {
+    const meta = this.parsePoMeta(wo.notes);
+    const clientPo = extras ? pickTicketPo([extras]) : null;
+    const clientAnswer = (extras?.required ?? '').trim().toUpperCase();
+    const poNumber =
+      wo.poNumber?.trim() ||
+      meta.poNumber ||
+      (wo.quote?.hasPo ? wo.quote.poNumber?.trim() : null) ||
+      (clientPo && clientPo !== 'NOT REQUIRED' ? clientPo : null) ||
+      null;
+    const required = wo.customer.requiresPo || clientAnswer === 'YES';
+    return { meta, clientAnswer, poNumber, required, missing: required && !poNumber && !meta.received };
   }
 
   private parsePoMeta(notes: string | null | undefined) {
@@ -1972,7 +2027,6 @@ export class WorkOrdersService {
       });
     }
 
-    const meta = this.parsePoMeta(wo.notes);
     // The client's own work order form: "IS THERE A PO, AFE OR COST CODE REQUIRED?" and the PO / AFE it gave.
     const [extras] = wo.submissionNumber
       ? await this.prisma.$queryRaw<Array<{ po: string | null; required: string | null }>>`
@@ -1980,16 +2034,7 @@ export class WorkOrdersService {
           FROM "HandoffRecord" WHERE dataset = 'supp_work_order_extras' AND payload->>'submission_number' = ${wo.submissionNumber}
           LIMIT 1`
       : [];
-    const clientPo = extras ? pickTicketPo([extras]) : null;
-    const clientAnswer = (extras?.required ?? '').trim().toUpperCase();
-    const poNumber =
-      wo.poNumber?.trim() ||
-      meta.poNumber ||
-      (wo.quote?.hasPo ? wo.quote.poNumber?.trim() : null) ||
-      (clientPo && clientPo !== 'NOT REQUIRED' ? clientPo : null);
-    // Required when the customer is flagged or the client's form said so; nothing is assumed otherwise.
-    const required = wo.customer.requiresPo || clientAnswer === 'YES';
-    const missing = required && !poNumber && !meta.received;
+    const { meta, clientAnswer, poNumber, required, missing } = this.poState(wo, extras);
     const status = poNumber
       ? 'ATTACHED'
       : meta.received
@@ -2155,6 +2200,7 @@ export class WorkOrdersService {
             name: true,
             code: true,
             phone: true,
+            requiresPo: true,
           },
         },
         location: {
@@ -2168,7 +2214,7 @@ export class WorkOrdersService {
           },
         },
         quote: {
-          select: { id: true, quoteNumber: true, amount: true, status: true },
+          select: { id: true, quoteNumber: true, amount: true, status: true, hasPo: true, poNumber: true },
         },
         assignedRep: {
           select: { id: true, firstName: true, lastName: true, email: true },
@@ -2209,7 +2255,90 @@ export class WorkOrdersService {
     }
 
     const closeout = wo.closeoutReviews[0] ?? null;
-    const filed = await this.filedDocuments(wo.id, wo.code);
+    const [filedForms, linkedPhotos, entries, handoffRows, assetLinks, extrasRows, gpsRows, hoursByCycle, vendorPos] = await Promise.all([
+      this.filedDocuments(wo.id, wo.code),
+      linkedWorkOrderPhotos(this.prisma, wo.code),
+      this.timeEntries(wo.code),
+      // The client's own row: its record key is the work order's submission number (unique index).
+      wo.submissionNumber
+        ? this.prisma.$queryRaw<
+            Array<{
+              name: string | null; phone: string | null; otherRevenue: unknown; payroll: unknown; corrections: unknown;
+              jobDate: string | null; woDate: string | null; netsuite: string | null; derived: string | null; approvedBy: string | null;
+              tech: string | null; site: string | null; rig: string | null; services: unknown;
+              ticketNumbers: unknown; ticketTotals: unknown; lines: unknown; otherLines: unknown;
+            }>
+          >`
+            SELECT payload->>'contact_name' AS name, payload->>'contact_phone' AS phone, payload->>'approved_by' AS "approvedBy",
+                   NULLIF(trim(payload->>'tech_name'), '') AS tech, NULLIF(trim(payload->>'location_name'), '') AS site,
+                   NULLIF(trim(payload->>'rig_number'), '') AS rig, payload->'customer_equipment_services' AS services,
+                   payload->'sales_ticket_numbers' AS "ticketNumbers", payload->'sales_ticket_totals' AS "ticketTotals",
+                   payload->'sales_line_items' AS lines, payload->'other_revenue_line_items' AS "otherLines",
+                   payload->'other_revenue_documents' AS "otherRevenue",
+                   payload->'payroll_summary' AS payroll, payload->'time_corrections' AS corrections,
+                   payload->>'job_date' AS "jobDate", payload->>'wo_date' AS "woDate",
+                   payload->>'netsuite_status_derived' AS netsuite, payload->>'status_derived' AS derived
+            FROM "HandoffRecord"
+            WHERE dataset = 'work_order' AND "recordKey" = ${wo.submissionNumber}`
+        : [],
+      this.prisma.workOrderAsset.findMany({ where: { workOrderId: wo.id }, select: { assetCode: true }, orderBy: { assetCode: 'asc' } }),
+      // The client's work order form: schedule, PO / AFE and subcategory (supplement work_order_extras).
+      wo.submissionNumber
+        ? this.prisma.$queryRaw<Array<{ f: Record<string, string | null> }>>`
+            SELECT payload->'fields' f FROM "HandoffRecord"
+            WHERE dataset = 'supp_work_order_extras' AND payload->>'submission_number' = ${wo.submissionNumber}
+            LIMIT 1`
+        : [],
+      // Where the work order form was filled in (supplement v7.11 form GPS).
+      wo.submissionNumber
+        ? this.prisma.$queryRaw<Array<{ lat: string; lng: string; date: string; time: string }>>`
+            SELECT payload->>'latitude' lat, payload->>'longitude' lng, payload->>'submission_date' date, payload->>'submission_time' "time"
+            FROM "HandoffRecord"
+            WHERE dataset = 'supp_form_gps' AND payload->>'form_name' = 'WORK ORDER'
+              AND payload->>'submission_number' = ${wo.submissionNumber} AND payload->>'parsed' = 'true'
+            LIMIT 1`
+        : [],
+      this.hoursByPayCycle(id),
+      this.vendorPos(wo.id),
+    ]);
+    const handoff = handoffRows[0];
+    const [gps] = gpsRows;
+    const ticketNumbers = Array.isArray(handoff?.ticketNumbers) ? handoff.ticketNumbers.filter((n): n is string => typeof n === 'string') : [];
+    const [contactId, invoicedRows] = await Promise.all([
+      this.contactIdOf(wo.customer.id, handoff?.name),
+      // The client's own invoiced figure per ticket (R3).
+      ticketNumbers.length
+        ? this.prisma.$queryRaw<Array<{ ticket: string; total: number | null }>>`
+            SELECT payload->>'sales_ticket' ticket, (payload->>'invoiced_total_derived')::float8 total FROM "HandoffRecord"
+            WHERE dataset = 'supp_sales_ticket_derived' AND payload->>'sales_ticket' = ANY(${ticketNumbers})`
+        : ([] as Array<{ ticket: string; total: number | null }>),
+    ]);
+    const invoiced = new Map<string, number>();
+    for (const r of invoicedRows) if (r.total != null) invoiced.set(r.ticket, r.total);
+    const charges = jobCharges({
+      client: handoff
+        ? {
+            ticketNumbers: handoff.ticketNumbers,
+            ticketTotals: handoff.ticketTotals,
+            lines: handoff.lines,
+            otherDocuments: handoff.otherRevenue,
+            otherLines: handoff.otherLines,
+          }
+        : null,
+      invoiced,
+      tickets: wo.salesTickets,
+      quoteAmount: wo.quote ? Number(wo.quote.amount) : null,
+      loadedAmount: wo.amount == null ? null : Number(wo.amount),
+    });
+    // The kinds the approval rule counts, in the order the packet has always listed them.
+    const filed = filedForms
+      .filter((f) => ['JSA', 'PERMIT', 'OTHER', 'AIR', 'SITE'].includes(f.kind))
+      .map((f) => ({
+        name: `${FORM_KIND_LABEL[f.kind] ?? f.name} · ${f.date ? fmtShortDate(new Date(f.date)) : '—'}`,
+        status: f.draft ? 'DRAFT' : 'SUBMITTED',
+        href: f.href,
+      }));
+    const formsFiled = Boolean(wo.formsCompletedAt) || formsDone(filed.filter((f) => f.status !== 'DRAFT').length, closeout?.forms);
     const forms = filed.length
       ? filed
       : Array.isArray(closeout?.forms)
@@ -2220,11 +2349,13 @@ export class WorkOrdersService {
       : // No filed forms and no closeout: show none rather than a made-up checklist.
         [];
 
+    // The closeout's own list, while nothing is filed (as complianceForms below).
+    const missingForms = filed.length ? [] : forms.filter((f) => !String(f.status ?? '').toUpperCase().includes('SUBMIT'));
+
     const closeoutPhotos = Array.isArray(closeout?.photos)
       ? (closeout.photos as Array<{ label?: string; url?: string }>)
       : [];
-    const linkedPhotos = await linkedWorkOrderPhotos(this.prisma, wo.code);
-    const photos = [
+    const allPhotos = [
       ...linkedPhotos,
       ...closeoutPhotos.flatMap((photo) => {
         const url = typeof photo.url === 'string' ? photo.url : '';
@@ -2232,6 +2363,8 @@ export class WorkOrdersService {
         return [{ url, kind: null, formName: photo.label ?? null, columnName: null }];
       }),
     ];
+    // Signatures are the signers' sign-offs, not pictures of the job.
+    const photos = allPhotos.filter((photo) => notSignature(photo) && !/signature/i.test(photo.formName ?? ''));
     const timeRows = Array.isArray(closeout?.timeRows)
       ? (closeout.timeRows as Array<{
           technician?: string;
@@ -2239,40 +2372,7 @@ export class WorkOrdersService {
           billable?: number;
           nonBillable?: number;
         }>)
-      : await this.timesheetRows(wo.code);
-    const [contact, assetLinks, jobHoursByType, extrasRows] = await Promise.all([
-      this.prisma.$queryRaw<
-        Array<{
-          name: string | null; phone: string | null; otherRevenue: unknown; payroll: unknown; corrections: unknown;
-          jobDate: string | null; woDate: string | null; netsuite: string | null; derived: string | null; approvedBy: string | null;
-          tech: string | null;
-        }>
-      >`
-        SELECT payload->>'contact_name' AS name, payload->>'contact_phone' AS phone, payload->>'approved_by' AS "approvedBy",
-               NULLIF(trim(payload->>'tech_name'), '') AS tech,
-               payload->'other_revenue_documents' AS "otherRevenue",
-               payload->'payroll_summary' AS payroll, payload->'time_corrections' AS corrections,
-               payload->>'job_date' AS "jobDate", payload->>'wo_date' AS "woDate",
-               payload->>'netsuite_status_derived' AS netsuite, payload->>'status_derived' AS derived
-        FROM "HandoffRecord"
-        WHERE dataset = 'work_order'
-          AND (payload->>'wo_number' = ${wo.code} OR payload->>'submission_number' = ${wo.submissionNumber ?? ''})
-        LIMIT 1`,
-      this.prisma.workOrderAsset.findMany({ where: { workOrderId: wo.id }, select: { assetCode: true }, orderBy: { assetCode: 'asc' } }),
-      this.prisma.timeEntry.groupBy({
-        by: ['category'],
-        where: { workOrderCode: wo.code, archivedAt: null, duplicateOfId: null },
-        _sum: { hours: true },
-      }),
-      // The client's work order form: schedule, PO / AFE and subcategory (supplement work_order_extras).
-      wo.submissionNumber
-        ? this.prisma.$queryRaw<Array<{ f: Record<string, string | null> }>>`
-            SELECT payload->'fields' f FROM "HandoffRecord"
-            WHERE dataset = 'supp_work_order_extras' AND payload->>'submission_number' = ${wo.submissionNumber}
-            LIMIT 1`
-        : [],
-    ]);
-    const handoff = contact[0];
+      : timesheetRows(entries);
     const extras = extrasRows[0]?.f ?? {};
     const field = (key: string) => (extras[key] ?? '').replace(/\s*\r?\n\s*/g, ' · ').trim() || null;
     const jobDay = handoff?.jobDate?.slice(0, 10) ?? wo.serviceDate?.toISOString().slice(0, 10) ?? null;
@@ -2280,6 +2380,7 @@ export class WorkOrdersService {
     const endDay = wo.serviceEndDate?.toISOString().slice(0, 10) ?? field('ESTIMATED END DATE')?.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, '$3-$1-$2') ?? null;
     const scheduleStart = fmtSchedule(wo.scheduledStart ?? ([jobDay, field('BE ON LOCATION BY')].filter(Boolean).join(' ') || null));
     const scheduleEnd = fmtSchedule(wo.scheduledEnd ?? ([endDay, field('ESTIMATED END TIME')].filter(Boolean).join(' ') || null));
+    const po = this.poState(wo, { po: field('PO / AFE / COST CODE'), required: field('IS THERE A PO, AFE OR COST CODE REQUIRED?') });
     // A PO typed in the app first, then the client's work order form.
     const poAfe = wo.poNumber?.trim() || pickTicketPo([
       { po: field('PO / AFE / COST CODE'), required: field('IS THERE A PO, AFE OR COST CODE REQUIRED?') },
@@ -2287,6 +2388,11 @@ export class WorkOrdersService {
     const fleetAssets = assetLinks.map((link) => link.assetCode);
     const payrollRaw = (handoff?.payroll ?? null) as Record<string, unknown> | null;
     const num = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
+    // Gross pay is sealed (scripts/seal-pay.cjs) and read only on reveal; the plain key is there until that step has run.
+    const grossPay =
+      reveal && payrollRaw?.matched && wo.submissionNumber
+        ? await revealedAmount(this.prisma, 'work_order', wo.submissionNumber, 'gross_pay', payrollRaw.gross_pay)
+        : undefined;
     // The handoff warns these totals are not additive: one paycheck can fall inside several jobs' date windows.
     const payrollSummary = payrollRaw?.matched
       ? {
@@ -2298,11 +2404,13 @@ export class WorkOrdersService {
           // Check hours the payroll file does not split into regular / OT / PTO.
           unclassifiedHours: num(payrollRaw.unclassified_hours),
           // This job's own timesheet hours by time type (REGULAR, NON BILLABLE, ON JOB TRAINING).
-          jobHours: jobHoursByType
-            .map((g) => ({ type: g.category.replace(/_/g, ' '), hours: Math.round(Number(g._sum.hours ?? 0) * 10) / 10 }))
+          jobHours: [...entries.reduce((sums, e) => sums.set(e.category, (sums.get(e.category) ?? 0) + Number(e.hours)), new Map<string, number>())]
+            .map(([type, hours]) => ({ type: type.replace(/_/g, ' '), hours: Math.round(hours * 10) / 10 }))
             .filter((g) => g.hours > 0),
           // Restricted pay: hidden unless an admin reveals it.
-          grossPay: reveal ? num(payrollRaw.gross_pay) : null,
+          grossPay: grossPay ?? null,
+          // Revealed, but this server cannot read it (sealed, and the key is not set): not available, never $0.
+          grossPayUnavailable: reveal && grossPay === undefined,
           viaAlias: Boolean(payrollRaw.matched_via_alias),
         }
       : null;
@@ -2350,6 +2458,28 @@ export class WorkOrdersService {
         status: 'NAME_NOT_CONFIRMED',
         crew: null,
       });
+    }
+
+    // Everyone on the job: dispatched, or with time on it. Hours only for people who have entries.
+    const crew = new Map<
+      string,
+      { id: string | null; name: string; dispatches: Array<{ date: string; start: string | null; end: string | null; status: string }>; hours: number | null }
+    >();
+    const member = (e: { id: string; firstName: string; lastName: string }) => {
+      const row = crew.get(e.id) ?? { id: e.id, name: shortEmployeeName(e), dispatches: [], hours: null };
+      crew.set(e.id, row);
+      return row;
+    };
+    for (const d of wo.dispatchAssignments) {
+      if (d.employee) member(d.employee).dispatches.push({ date: d.scheduledDate.toISOString(), start: d.startTime, end: d.endTime, status: d.status });
+    }
+    for (const e of entries) {
+      const row = member(e.employee);
+      row.hours = (row.hours ?? 0) + Number(e.hours);
+    }
+    // The client's own tech name, when it matched no employee.
+    if (!wo.dispatchAssignments.some((d) => d.employee) && handoff?.tech) {
+      crew.set('client-tech', { id: null, name: clientTechName(handoff.tech), dispatches: [], hours: null });
     }
 
     const totalHours = timeRows.reduce(
@@ -2401,16 +2531,6 @@ export class WorkOrdersService {
 
     // Pay reveals are logged, as on the HR screens (what and where, never the value).
     if (reveal && payrollSummary && opts.actor) await auditPay(this.prisma, opts.actor, 'REVEAL', `Work order ${wo.code} gross pay`);
-    const hoursByCycle = await this.hoursByPayCycle(id);
-    // Where the work order form was filled in (supplement v7.11 form GPS).
-    const [gps] = wo.submissionNumber
-      ? await this.prisma.$queryRaw<Array<{ lat: string; lng: string; date: string; time: string }>>`
-          SELECT payload->>'latitude' lat, payload->>'longitude' lng, payload->>'submission_date' date, payload->>'submission_time' "time"
-          FROM "HandoffRecord"
-          WHERE dataset = 'supp_form_gps' AND payload->>'form_name' = 'WORK ORDER'
-            AND payload->>'submission_number' = ${wo.submissionNumber} AND payload->>'parsed' = 'true'
-          LIMIT 1`
-      : [];
 
     const audit: Array<{
       id: string;
@@ -2463,6 +2583,40 @@ export class WorkOrdersService {
         code: wo.code,
         // From the client's handoff (recordKind is set only by the loader), not made in the app.
         imported: wo.recordKind != null,
+        /** First to last day of the job, as on the work order list. */
+        jobDays: jobRange([wo.serviceDate, wo.serviceEndDate, ...wo.dispatchAssignments.map((d) => d.scheduledDate), ...entries.map((e) => e.workDate)]),
+        rigNumber: handoff?.rig ?? null,
+        // The client's site text, for a job that matched no site in the list.
+        siteText: wo.location ? null : (handoff?.site ?? null),
+        contactId,
+        po: { number: po.poNumber, required: po.required, notRequired: po.clientAnswer === 'NO', missing: po.missing },
+        formLocation: gps ? { lat: Number(gps.lat), lng: Number(gps.lng) } : null,
+        crew: [...crew.values()].map((c) => ({ ...c, hours: c.hours == null ? null : Math.round(c.hours * 100) / 100 })),
+        timeEntries: entries.map((e) => ({
+          id: e.id,
+          employeeId: e.employee.id,
+          name: shortEmployeeName(e.employee),
+          date: e.workDate.toISOString(),
+          clockIn: e.clockIn,
+          clockOut: e.clockOut,
+          hours: Number(e.hours),
+          billable: e.billable,
+        })),
+        // Newest first; calibration reports sit on the client's own row.
+        forms: [...filedForms, ...calibrationForms(handoff?.services)].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')),
+        charges,
+        vendorPos,
+        canApprove: formsFiled,
+        openItems: openItems({
+          status: wo.status,
+          crew: wo.dispatchAssignments.length,
+          formsDone: formsFiled,
+          missingForms: missingForms.map((f) => f.name ?? 'Form'),
+          closeout,
+          tickets: wo.salesTickets,
+          poMissing: po.missing,
+        }),
+        missingForms: missingForms.map((f) => f.name ?? 'Form'),
         title: wo.title,
         status: wo.status,
         category: wo.category,
@@ -2471,7 +2625,8 @@ export class WorkOrdersService {
         scheduledEnd: scheduleEnd,
         notes: wo.notes,
         amount: wo.amount != null ? Number(wo.amount) : null,
-        customer: wo.customer,
+        // Restricted: the phone is masked here too, as in jobInfo.
+        customer: { ...wo.customer, phone: reveal ? wo.customer.phone : maskLast4(wo.customer.phone) },
         location: wo.location,
         locationLabel: wo.location ? locationLabelOf(wo.location) : null,
         quote: wo.quote,
@@ -2505,10 +2660,10 @@ export class WorkOrdersService {
           start: wo.serviceDate?.toISOString() ?? null,
           end: scheduleEnd,
           poAfe,
-          contact: contact[0]?.name?.trim() || '—',
+          contact: handoff?.name?.trim() || '—',
           // Restricted: last 4 unless an admin reveals it.
-          phone: reveal ? contact[0]?.phone?.trim() || wo.customer.phone || null : maskLast4(contact[0]?.phone || wo.customer.phone),
-          phoneMasked: !reveal && Boolean((contact[0]?.phone || wo.customer.phone)?.trim()),
+          phone: reveal ? handoff?.phone?.trim() || wo.customer.phone || null : maskLast4(handoff?.phone || wo.customer.phone),
+          phoneMasked: !reveal && Boolean((handoff?.phone || wo.customer.phone)?.trim()),
         },
         complianceForms: forms.map((f, i) => ({
           id: `form-${i}`,
@@ -2532,7 +2687,7 @@ export class WorkOrdersService {
         signatures: {
           technician: uniqueTechs[0]?.name ?? '—',
           customer: wo.customer.name,
-          captured: Boolean(wo.formsCompletedAt) || photos.some((photo) => photo.kind === 'signature'),
+          captured: Boolean(wo.formsCompletedAt) || allPhotos.some((photo) => photo.kind === 'signature'),
         },
         gpsTrail: {
           entered: gps ? `Work order form at ${gps.lat}, ${gps.lng} (${gps.date} ${gps.time})` : 'No GPS on the work order form',
@@ -2641,8 +2796,7 @@ export class WorkOrdersService {
     };
   }
 
-  /** JSAs, permits and site records filed against this work order. */
-  /** Forms filed per work order (same sources as filedDocuments), for the list's Docs column. */
+  /** JSAs, permits, mobile forms and site records filed per work order: the list's Docs column and the approval rule. */
   private async filedCounts(rows: Array<{ id: string; code: string }>) {
     const counts = new Map<string, number>();
     if (!rows.length) return counts;
@@ -2667,66 +2821,112 @@ export class WorkOrdersService {
     return counts;
   }
 
-  private async filedDocuments(workOrderId: string, code: string) {
-    const [submissions, siteRecords] = await Promise.all([
+  /**
+   * Every form filed on a job that the app has linked to it: JSAs, permits and mobile forms, air reports, site
+   * equipment inspections, asset inspections, documentation submittals and audits. Calibration reports are on the
+   * client's own row (calibrationForms).
+   */
+  private async filedDocuments(workOrderId: string, code: string): Promise<FiledForm[]> {
+    const [submissions, siteRecords, inspections] = await Promise.all([
       this.prisma.safetyFormSubmission.findMany({
         where: { workOrderId },
         orderBy: { submittedAt: 'asc' },
-        select: { code: true, status: true, submittedAt: true, meta: true, values: true, form: { select: { title: true, code: true } } },
+        select: { code: true, status: true, submittedAt: true, submittedByName: true, meta: true, values: true, form: { select: { title: true, code: true } } },
       }),
-      this.prisma.$queryRaw<Array<{ dataset: string; at: string | null; ref: string | null }>>`
+      // A submittal is opened by its number, "-2", "-3" ... for the later rows of one paper form (safety-live.sync mapSubmittal).
+      this.prisma.$queryRaw<Array<{ dataset: string; at: string | null; ref: string | null; type: string | null; by: string | null }>>`
         SELECT dataset, payload->>'date' AS at,
-               COALESCE(payload->>'report_id', payload->>'inspection_id', payload->>'id') AS ref
+               COALESCE(payload->>'report_id', payload->>'inspection_id', payload->>'audit_id', payload->>'id') AS ref,
+               COALESCE(payload->>'monitoring_type', payload->>'inspection_category', payload->>'source_form') AS type,
+               COALESCE(payload->>'technician', payload->>'auditor') AS by
         FROM "HandoffRecord"
-        WHERE dataset IN ('air_report', 'equipment_inspection') AND payload->>'wo_number' = ${code}`,
+        WHERE dataset IN ('air_report', 'equipment_inspection', 'audit') AND payload->>'wo_number' = ${code}
+        UNION ALL
+        SELECT 'submittal', at, CASE WHEN paper THEN 'PDS ' ELSE '' END || number || CASE WHEN n > 1 THEN '-' || n ELSE '' END, type, by
+        FROM (
+          SELECT payload->>'wo_number' AS wo, payload->>'submission_date' AS at, trim(payload->>'submission_number') AS number,
+                 payload->>'form_name' ILIKE 'PAPER%' AS paper, NULLIF(trim(payload->'fields'->>'DOCUMENTATION TYPE'), '') AS type, payload->>'employee_name' AS by,
+                 row_number() OVER (PARTITION BY payload->>'form_name' ILIKE 'PAPER%', trim(payload->>'submission_number')
+                   ORDER BY payload->>'submission_date' DESC, payload->>'form_name', (payload->>'source_row')::int) AS n
+          FROM "HandoffRecord" WHERE dataset = 'supp_document_submittals'
+        ) s WHERE wo = ${code}`,
+      this.prisma.fleetInspection.findMany({
+        where: { workOrderId, archivedAt: null },
+        orderBy: { assetCode: 'asc' },
+        select: { id: true, assetCode: true, result: true, formName: true, type: true, submissionNumber: true, inspectorName: true, inspectedAt: true },
+      }),
     ]);
-    const docs = submissions.map((s) => {
+    const by = (name: string | null) => (name?.trim() ? clientTechName(name) : null);
+    const forms = submissions.map((s): FiledForm => {
       const meta = (s.meta ?? {}) as { kind?: string; permitType?: string | null };
-      const name =
-        meta.kind === 'JSA'
-          ? 'Job Safety Analysis'
-          : meta.kind === 'PERMIT'
-            ? `Permit · ${(meta.permitType ?? 'Work permit').replace(/_/g, ' ')}`
-            : s.form.title;
       // The JSA / PTW review screen keys handoff forms by their GoCanvas number and mobile forms by code.
       const handoffNumber = (s.values as { submission_number?: unknown } | null)?.submission_number;
       const isPermit = /JSA|PERMIT|PTW/i.test(`${s.form.title} ${s.form.code}`) || meta.kind === 'JSA' || meta.kind === 'PERMIT';
       const permitId = typeof handoffNumber === 'string' && handoffNumber ? handoffNumber : isPermit && s.status !== 'DRAFT' ? s.code : null;
       return {
-        name: `${name} · ${fmtShortDate(s.submittedAt)}`,
-        status: s.status === 'DRAFT' ? 'DRAFT' : 'SUBMITTED',
+        kind: meta.kind === 'JSA' || meta.kind === 'PERMIT' ? meta.kind : 'OTHER',
+        name:
+          meta.kind === 'JSA'
+            ? 'Job Safety Analysis'
+            : meta.kind === 'PERMIT'
+              ? `Permit · ${(meta.permitType ?? 'Work permit').replace(/_/g, ' ')}`
+              : s.form.title,
+        number: permitId ?? s.code,
+        date: s.submittedAt?.toISOString() ?? null,
+        by: by(s.submittedByName),
+        draft: s.status === 'DRAFT',
         href: permitId ? `/safety/permits/${encodeURIComponent(permitId)}` : null,
       };
     });
+    const kinds: Record<string, { kind: FiledForm['kind']; page: string }> = {
+      air_report: { kind: 'AIR', page: '/safety/compliance-documents' },
+      equipment_inspection: { kind: 'SITE', page: '/safety/compliance-documents' },
+      submittal: { kind: 'SUBMITTAL', page: '/safety/compliance-documents' },
+      audit: { kind: 'AUDIT', page: '/safety/audits' },
+    };
     for (const r of siteRecords) {
-      const label = r.dataset === 'air_report' ? 'Air Quality Report' : 'Site Equipment Inspection';
-      const at = r.at ? new Date(r.at) : null;
-      docs.push({
-        name: `${label} · ${at && !Number.isNaN(at.getTime()) ? fmtShortDate(at) : '—'}`,
-        status: 'SUBMITTED',
-        href: r.ref ? `/safety/compliance-documents/${encodeURIComponent(r.ref)}` : null,
+      const { kind, page } = kinds[r.dataset];
+      forms.push({
+        kind,
+        name: r.type?.replace(/_/g, ' ') ?? FORM_KIND_LABEL[kind] ?? 'Document',
+        number: r.ref,
+        date: r.at && !Number.isNaN(Date.parse(r.at)) ? r.at : null,
+        by: by(r.by),
+        draft: false,
+        href: r.ref ? `${page}/${encodeURIComponent(r.ref)}` : null,
       });
     }
-    return docs;
+    return [...forms, ...assetForms(inspections.map((i) => ({ ...i, inspectorName: clientTechName(i.inspectorName) })))];
   }
 
-  /** Clocked hours per technician from the timesheet entries on this work order. */
-  private async timesheetRows(code: string) {
-    const entries = await this.prisma.timeEntry.findMany({
-      where: { workOrderCode: code, archivedAt: null, duplicateOfId: null },
-      select: { hours: true, billable: true, employee: { select: { firstName: true, lastName: true } } },
+  /**
+   * The contact page of the name on the client's work order. Several contacts of one customer can share a name: the
+   * primary one wins, then the lowest id, the same one whose page lists this job (contacts.service ownedCustomerIds).
+   */
+  private async contactIdOf(customerId: string, name: string | null | undefined) {
+    if (!name?.trim()) return null;
+    const matches = await this.prisma.contact.findMany({
+      where: {
+        archivedAt: null,
+        fullName: { equals: name.trim(), mode: 'insensitive' },
+        OR: [{ primaryCustomerId: customerId }, { customers: { some: { customerId } } }],
+      },
+      orderBy: { id: 'asc' },
+      select: { id: true, isPrimary: true, primaryCustomerId: true },
     });
-    const rows = new Map<string, { technician: string; clocked: number; billable: number; nonBillable: number }>();
-    for (const e of entries) {
-      const technician = shortEmployeeName(e.employee);
-      const row = rows.get(technician) ?? { technician, clocked: 0, billable: 0, nonBillable: 0 };
-      const hours = Number(e.hours);
-      row.clocked += hours;
-      if (e.billable) row.billable += hours;
-      else row.nonBillable += hours;
-      rows.set(technician, row);
-    }
-    return [...rows.values()];
+    return (matches.find((c) => c.isPrimary && c.primaryCustomerId === customerId) ?? matches[0])?.id ?? null;
+  }
+
+  /** The time on this work order, oldest first. */
+  private timeEntries(code: string) {
+    return this.prisma.timeEntry.findMany({
+      where: { workOrderCode: code, archivedAt: null, duplicateOfId: null },
+      orderBy: [{ workDate: 'asc' }, { clockIn: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true, workDate: true, clockIn: true, clockOut: true, hours: true, billable: true, category: true,
+        employee: { select: { id: true, firstName: true, lastName: true } },
+      },
+    });
   }
 
   async exportPacket(id: string, dto: ExportJobPacketDto) {

@@ -6,5 +6,6 @@ export default async function Page({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  return <WorkOrderDetailPage workOrderId={id} />;
+  // The key gives each work order its own page state (open tab, revealed values).
+  return <WorkOrderDetailPage key={id} workOrderId={id} />;
 }

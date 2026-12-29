@@ -2214,9 +2214,88 @@ export type CrmRecordEvent = {
   createdAt: string;
 };
 
+/** One line of a sales ticket or other billing document. */
+export type BillLine = {
+  item: string;
+  quantity: number | null;
+  /** Read from the item's name; null when the name states none. */
+  unit: "HOUR" | "DAY" | "MILE" | null;
+  unitPrice: number | null;
+  total: number | null;
+};
+
+/** A sales ticket, or a cash sale / field ticket / PO request (OTHER), with its lines and totals. */
+export type BillDocument = {
+  kind: "TICKET" | "OTHER";
+  name: string;
+  number: string | null;
+  date: string | null;
+  ticketId: string | null;
+  /** Tickets made in the app only. */
+  status: string | null;
+  lines: BillLine[];
+  linesTotal: number | null;
+  /** Before any discount. */
+  ticketTotal: number | null;
+  /** The headline figure: invoiced, else the ticket total, else its lines. */
+  total: number | null;
+  linesDiffer: boolean;
+};
+
+export type FiledForm = {
+  kind: "JSA" | "PERMIT" | "AIR" | "SITE" | "ASSET" | "SUBMITTAL" | "CALIBRATION" | "AUDIT" | "OTHER";
+  name: string;
+  number: string | null;
+  date: string | null;
+  by: string | null;
+  draft: boolean;
+  /** Null when the app has no page for this form. */
+  href: string | null;
+  /** Asset inspections: one page per asset on the form. */
+  assets?: Array<{ code: string; result: string; href: string }>;
+  devices?: number;
+};
+
 export type CrmJobPacket = {
   id: string;
   code: string;
+  /** First to last day of the job. */
+  jobDays: { start: string; end: string; span: number } | null;
+  rigNumber: string | null;
+  /** The client's site text, for a job that matched no site in the list. */
+  siteText: string | null;
+  contactId: string | null;
+  /** `notRequired`: the client's form said no PO is needed. */
+  po: { number: string | null; required: boolean; notRequired: boolean; missing: boolean };
+  /** Where the work order form was filled in. */
+  formLocation: { lat: number; lng: number } | null;
+  /** `id` is null for the client's own name text that matched no employee. */
+  crew: Array<{
+    id: string | null;
+    name: string;
+    dispatches: Array<{ date: string; start: string | null; end: string | null; status: string }>;
+    hours: number | null;
+  }>;
+  timeEntries: Array<{
+    id: string;
+    employeeId: string;
+    name: string;
+    date: string;
+    clockIn: string | null;
+    clockOut: string | null;
+    hours: number;
+    billable: boolean;
+  }>;
+  /** Every form filed on the job, newest first. */
+  forms: FiledForm[];
+  /** Forms the closeout lists as missing, while nothing is filed. */
+  missingForms: string[];
+  charges: { documents: BillDocument[]; billed: number | null; waiting: number | null; quoted: number | null };
+  vendorPos: Array<{ code: string; vendor: string | null; total: number | null; billedBack: string | null }>;
+  /** The API would accept an approval now (forms are filed). */
+  canApprove: boolean;
+  /** What an unfinished job still needs. */
+  openItems: Array<{ key: "crew" | "forms" | "closeout" | "ticket" | "po"; label: string; blocks: boolean; href: string | null }>;
   /** From the client's handoff, not made in the app. */
   imported?: boolean;
   title?: string | null;
@@ -2272,6 +2351,8 @@ export type CrmJobPacket = {
     jobHours?: Array<{ type: string; hours: number }>;
     /** Null unless an admin revealed it. */
     grossPay: number | null;
+    /** Revealed, but the server could not read it. */
+    grossPayUnavailable?: boolean;
     viaAlias: boolean;
   } | null;
   timeCorrections?: Array<{ submission: string | null; date: string | null; clockIn: string | null; clockOut: string | null; reason: string | null }>;

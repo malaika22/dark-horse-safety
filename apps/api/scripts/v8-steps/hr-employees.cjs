@@ -163,4 +163,4 @@ async function run(prisma, env = process.env) {
   return counts;
 }
 
-module.exports = { run, plainValues };
+module.exports = { run, plainValues, DATASET, hasAmounts };
