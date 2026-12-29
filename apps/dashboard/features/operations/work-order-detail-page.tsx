@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import {
   DashboardPanel,
   DashboardToolbarButton,
+  nameCase,
+  personCase,
+  sentenceCase,
   useConfirm,
   type DashboardBadgeVariant,
   type DashboardMenuItem,
@@ -15,6 +18,7 @@ import { jobLabelBadge } from "@/lib/job-label";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { listBackHref } from "@/lib/use-url-search";
 import { useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
+import { formText } from "@/features/forms/form-text";
 import { JobFormsTab, useJobFormProblems } from "@/features/forms/job-forms";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { useSession } from "@/features/app-shell/session-context";
@@ -161,22 +165,22 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
       <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
         <RecordHeader
           title={packet.code}
-          status={jobLabelBadge(packet) ?? STATUS[packet.status] ?? { label: packet.status.replace(/_/g, " "), variant: "warning" }}
+          status={jobLabelBadge(packet) ?? STATUS[packet.status] ?? { label: sentenceCase(packet.status.replace(/_/g, " ")), variant: "warning" }}
           code="Work order"
           clientRecord={packet.imported}
           problem={onHold ? { tone: "warning", text: `On hold${reasonFor("HOLD") ? `: ${reasonFor("HOLD")}` : ". No reason was written down"}` } : null}
           facts={[
-            { label: "Customer", value: <RecordLink href={`/crm/accounts/${packet.customer.id}`}>{packet.customer.name}</RecordLink> },
+            { label: "Customer", value: <RecordLink href={`/crm/accounts/${packet.customer.id}`}>{nameCase(packet.customer.name)}</RecordLink> },
             {
               label: "Site",
               value: packet.location ? (
-                <RecordLink href={`/crm/locations/${packet.location.id}`}>{packet.locationLabel ?? packet.location.name}</RecordLink>
+                <RecordLink href={`/crm/locations/${packet.location.id}`}>{nameCase(packet.locationLabel ?? packet.location.name)}</RecordLink>
               ) : (
-                packet.siteText
+                packet.siteText && nameCase(packet.siteText)
               ),
             },
             { label: packet.jobDays && packet.jobDays.span > 1 ? "Dates" : "Date", value: jobDays(packet.jobDays) },
-            { label: "Job type", value: packet.jobInfo.jobType === "—" ? null : packet.jobInfo.jobType },
+            { label: "Job type", value: packet.jobInfo.jobType === "—" ? null : sentenceCase(packet.jobInfo.jobType) },
             {
               label: packet.crew.length > 1 ? "Technicians" : "Technician",
               value: people.length ? (
@@ -184,7 +188,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                   {people.map((person, index) => (
                     <React.Fragment key={person.id ?? person.name}>
                       {index ? ", " : null}
-                      <RecordLink href={person.id ? `/hr/employees/${person.id}` : null}>{person.name}</RecordLink>
+                      <RecordLink href={person.id ? `/hr/employees/${person.id}` : null}>{personCase(person.name)}</RecordLink>
                     </React.Fragment>
                   ))}
                   {packet.crew.length > people.length ? ` +${packet.crew.length - people.length}` : null}
@@ -214,7 +218,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                     {item.blocks ? "✕" : "!"}
                   </span>
                   <span className="min-w-0 break-words">
-                    <RecordLink href={item.href}>{item.label}</RecordLink>
+                    <RecordLink href={item.href}>{packet.missingForms.reduce((label, name) => label.replace(name, () => formText(name)), item.label)}</RecordLink>
                     {item.blocks ? <span className="text-[#A1A1AA]"> · needed before the job can be approved</span> : null}
                   </span>
                 </li>
@@ -254,7 +258,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                   action: canWrite && { label: "Request a form", onClick: () => setRequested("Job safety analysis (JSA)") },
                   link: packet.location
                     ? { label: "Other jobs at this site", href: `/operations/work-orders?locationId=${packet.location.id}` }
-                    : { label: `Other jobs for ${packet.customer.name}`, href: `/crm/accounts/${packet.customer.id}?tab=jobs` },
+                    : { label: `Other jobs for ${nameCase(packet.customer.name)}`, href: `/crm/accounts/${packet.customer.id}?tab=jobs` },
                 },
               render: () => <JobFormsTab packet={packet} problems={formProblems} onRequest={canWrite ? setRequested : undefined} />,
             },

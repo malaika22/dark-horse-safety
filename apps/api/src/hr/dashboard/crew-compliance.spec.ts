@@ -77,7 +77,7 @@ describe('HR dashboard', () => {
       timeEntry: { groupBy: [hours('a', 10), hours('b', 20)] },
       workOrder: { count: 3, findMany: [{ id: '2', code: 'WO-2' }, { id: '3', code: 'WO-3' }] },
       // A form was filed on job 3, so only job 2 is missing one.
-      safetyFormSubmission: { groupBy: [{ workOrderId: '3' }] },
+      safetyFormSubmission: { groupBy: [{ workOrderId: '3', _count: { _all: 1 } }] },
       dispatchAssignment: { findMany: [on('a', '1'), on('a', '2'), on('c', '3')] },
     });
     expect(d.kpis).toMatchObject({ docsSubmitted: 2, docsRequired: 3, docsPct: 67 });

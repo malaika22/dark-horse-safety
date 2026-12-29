@@ -5,6 +5,7 @@ import { badItem, foldsNo, formProblems, formSummary, gasLimit, gasReading, mark
 import type { FormLayout } from './form-layouts';
 import { airBody, assetBody, calibrationBody, parseRecordId, recordFormId, siteBody } from './form-records';
 import type { FormAnswer, FormSection } from './form-view';
+import { badNo, isSorted, NO_IS_BAD, NO_IS_FINE, NO_IS_UNCLEAR } from './safety-questions';
 
 // Invented answers throughout.
 const cell = (text: string | null, photos: FormAnswer['photos'] = []): FormAnswer => ({ text, photos });
@@ -112,6 +113,51 @@ describe('the No answers that fold into one line', () => {
     expect(foldsNo('Hot work on or near', 'TANK TOPS', 'YES')).toBe(false);
     expect(foldsNo('Hot work on or near', 'HAVE YOU POSITIONED A FIRE EXTINGUISHER?', 'NO')).toBe(false);
     expect(foldsNo('Checks before work', 'TANK TOPS', 'NO')).toBe(false);
+  });
+});
+
+describe('a No that is a problem', () => {
+  const read = JSON.parse(gunzipSync(readFileSync(join(__dirname, '..', '..', 'data', 'form-layouts.json.gz'))).toString('utf8')) as Record<string, FormLayout>;
+  const questions = Object.entries(read)
+    .filter(([name]) => /SAFETY ANALYSIS|PERMIT|RESCUE/i.test(name))
+    .flatMap(([, form]) => form.sections.flatMap(({ title, questions }) => questions.map(({ kind, label }) => ({ title, kind, label: label.replace(/\s+/g, ' ').trim() }))));
+  // Worded like a yes/no question or a statement to agree with, though they ask for something else.
+  const NOT_YES_NO = [/^RESCUE TECH #/, /^(?:WHAT|HOW) /];
+
+  it('is sorted by a person for every yes/no question of the JSAs, permits and rescue plans', () => {
+    expect(questions.length).toBeGreaterThan(300);
+    const asked = questions.filter(({ kind, label }) => kind === 'yesno' || label.includes('?') || /^(?:HAVE|HAS|IS|ARE|WAS|WERE|DO|DOES|DID|CAN|WILL|I|PLEASE CHECK)\b/i.test(label));
+    const unsorted = asked.filter(({ title, label }) => !isSorted(label) && !foldsNo(title, label, 'NO') && !NOT_YES_NO.some((other) => other.test(label)));
+    // A question listed here is new: decide whether No means something is wrong and add it to a list in safety-questions.ts.
+    expect([...new Set(unsorted.map(({ label }) => label))]).toEqual([]);
+  });
+
+  it('has each question in one list only, and only questions that are on a form', () => {
+    const lists = [...Object.keys(NO_IS_BAD), ...NO_IS_FINE, ...NO_IS_UNCLEAR];
+    expect(new Set(lists).size).toBe(lists.length);
+    const labels = questions.map(({ label }) => label);
+    expect(lists.filter((one) => !(one.endsWith('…') ? labels.some((label) => label.startsWith(one.slice(0, -1).trim())) : labels.includes(one)))).toEqual([]);
+    expect(isSorted('IS THE NEW QUESTION SORTED?')).toBe(false);
+  });
+
+  it('is said in plain words with its places; Yes, N/A, a blank and a neutral No are not problems', () => {
+    const crew = table(['NAME', 'IS TRAINING VALID?'], [[cell('Pat Example'), cell('NO')], [cell('Sam Example'), cell('YES')], [cell('Kim Example'), cell('N/A')], [cell('Lou Example'), cell(null)], [cell('Max Example'), cell('No')]]);
+    const item = (question: string, text: string | null) => ({ question, kind: 'yesno' as const, ...cell(text) });
+    const sections = [
+      section('Checks before work', {
+        items: [item('ARE YOU WORKING AROUND LIVE SYSTEMS?', 'NO'), item('HAVE ELECTRICAL HAZARDS BEEN IDENTIFIED?', 'NO'), item('HAVE YOU WALKED YOUR WORK AREA?', null), item('I HAVE COMMUNICATED WITH THE CREW AND THEY UNDERSTAND ALL PROCEDURES', 'False')],
+      }),
+      section('Crew sign-off', { table: crew }),
+    ];
+    const problems = formProblems(sections);
+    expect(problems).toEqual([
+      { kind: 'NO', text: 'Procedures not confirmed with the crew: answered No', places: [{ section: 0, item: 3, label: 'See the question' }] },
+      { kind: 'NO', text: 'Training not valid: answered No for 2 people', places: [{ section: 1, row: 0, column: 1, label: 'Pat Example' }, { section: 1, row: 4, column: 1, label: 'Max Example' }] },
+    ]);
+    markForm(sections, problems);
+    expect([sections[0].items[3].problem, sections[1].table!.rows[0][1].problem, sections[0].items[0].problem]).toEqual([true, true, undefined]);
+    expect(formSummary(sections, false)).toContainEqual({ label: 'Safety questions', value: '2 answered No' });
+    expect(badNo('is training  valid?')).toBe('Training not valid');
   });
 });
 

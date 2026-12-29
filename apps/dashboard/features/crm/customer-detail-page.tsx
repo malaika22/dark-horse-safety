@@ -242,7 +242,6 @@ function CustomerPage({ customerId }: { customerId: string }) {
               },
               render: () => <JobsTab customer={customer} />,
             },
-            { id: "forms", label: "Forms", render: () => <FormsTab customer={customer} /> },
             {
               id: "forms",
               label: "Forms",

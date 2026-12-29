@@ -35,7 +35,9 @@ function JumpLink({ to, className, children }: { to: string; className?: string;
   );
 }
 /** Below the sticky row of sections. */
-const JUMP_TARGET = "scroll-mt-28 outline-offset-4";
+const JUMP_TARGET = "scroll-mt-28 outline-offset-4 @4xl/form:scroll-mt-36";
+/** A statement this long is hard to read in a narrow column: it gets the full width, with its answer under it. */
+const LONG = 110;
 
 /** One picture or signature: click to enlarge. One we don't have is named, never an empty box. */
 function Picture({ photo, label, signature }: { photo: FormPhoto; label: string; signature: boolean }) {
@@ -100,9 +102,9 @@ export function QuestionList({ items, section }: { items: FormItem[]; section: n
           id={placeId({ section, item: index })}
           tabIndex={-1}
           data-print-keep
-          className={cn("grid grid-cols-1 gap-x-6 gap-y-1 py-2.5 first:pt-0 last:pb-0 @lg/form:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]", JUMP_TARGET)}
+          className={cn("grid grid-cols-1 gap-x-6 gap-y-1 py-2.5 first:pt-0 last:pb-0", item.question.length <= LONG && "@lg/form:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]", JUMP_TARGET)}
         >
-          <dt className="whitespace-pre-line break-words text-[13px] text-[#A1A1AA]">{item.question}</dt>
+          <dt className={cn("whitespace-pre-line break-words text-[#A1A1AA]", item.question.length <= LONG && "text-[13px]")}>{item.question}</dt>
           <dd className="min-w-0 break-words text-[#E4E4E7]">
             {isBlank(item) ? <span className={AMBER}>Not answered</span> : <Answer answer={item} kind={item.kind} label={item.question} />}
             {item.kind === "signature" && !isBlank(item) ? (
@@ -233,13 +235,16 @@ export function FormProblems({ problems }: { problems: FormProblem[] }) {
   );
 }
 
-/** Links to the sections. They stay at the top while the form scrolls: one row that moves sideways, more than one where there is room. */
+/** More sections than this (one audit form) would fill the screen with rows of links. */
+const WRAP = 14;
+
+/** Links to the sections. They stay at the top while the form scrolls: one row that moves sideways, or as many as they need where the form is wide. */
 function SectionLinks({ sections, problems }: { sections: FormSection[]; problems: FormProblem[] }) {
   if (sections.length < 3) return null;
   const wrong = new Set(problems.flatMap((problem) => problem.places.map((place) => place.section)));
   return (
     <nav aria-label="Sections of this form" data-print-hide className="sticky top-0 z-10 bg-shell py-2">
-      <ul className="flex gap-2 overflow-x-auto p-0.5 font-sans text-[13px] leading-5 @xl/form:max-h-[72px] @xl/form:flex-wrap @xl/form:overflow-y-auto">
+      <ul className={cn("flex gap-2 overflow-x-auto p-0.5 font-sans text-[13px] leading-5", sections.length <= WRAP && "@4xl/form:flex-wrap")}>
         {sections.map((section, index) => (
           <li key={index} className="shrink-0">
             <JumpLink

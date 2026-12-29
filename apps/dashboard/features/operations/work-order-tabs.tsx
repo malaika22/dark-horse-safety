@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { DashboardPanel, DashboardToolbarButton, cn } from "@dark-horse-safety/ui";
+import { DashboardPanel, DashboardToolbarButton, cn, nameCase, personCase, plainText, sentenceCase } from "@dark-horse-safety/ui";
 import type { CrmJobPacket } from "@/lib/crm-api";
+import { formText } from "@/features/forms/form-text";
 import { JobFormsSummary, type JobFormProblems } from "@/features/forms/job-forms";
 import { PhoneLink } from "@/features/records/contact-links";
 import { Facts, RecordEmpty, RecordLink, RecordMissing, RecordPanel, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
@@ -11,6 +12,7 @@ import { formatYardDate } from "@/lib/yard-time";
 
 /** The API's "—" for "nothing on file" reads as empty here, so the fact is left out. */
 const known = (value?: string | null) => (value && value !== "—" ? value : null);
+const named = (value?: string | null) => (known(value) ? personCase(value!) : null);
 const words = (value: string) => value.replace(/_/g, " ").toLowerCase();
 const hours = (n: number) => `${Math.round(n * 100) / 100} h`;
 const employeeHref = (id?: string | null) => (id ? `/hr/employees/${id}` : null);
@@ -51,16 +53,17 @@ function QuoteFacts({ packet }: { packet: CrmJobPacket }) {
 
 export function OverviewTab({ packet, formProblems, openTab }: { packet: CrmJobPacket; formProblems: JobFormProblems; openTab: (id: string) => void }) {
   const { jobInfo, charges } = packet;
-  const contact = known(jobInfo.contact);
+  const contact = named(jobInfo.contact);
+  const subcategory = known(jobInfo.subcategory);
   // The create form keeps some answers as text; lines starting with "[" are the app's own markers (hold, cancel, PO).
   const notes = packet.imported ? "" : (packet.notes ?? "").split("\n").filter((line) => line.trim() && !line.startsWith("[")).join("\n");
   const billed = charges.billed != null || charges.waiting != null;
   const facts = [
-            { label: "Subcategory", value: known(jobInfo.subcategory) },
+            { label: "Subcategory", value: subcategory && sentenceCase(subcategory) },
             // A client job keeps only its first day here; the header has all its dates.
             { label: "Start", value: packet.imported ? null : packet.scheduledStart },
             { label: "End", value: packet.imported ? null : packet.scheduledEnd },
-            { label: "Rig number", value: packet.rigNumber },
+            { label: "Rig number", value: packet.rigNumber && nameCase(packet.rigNumber) },
             { label: "PO / AFE", value: poLabel(packet.po) },
             {
               label: "Contact",
@@ -71,8 +74,8 @@ export function OverviewTab({ packet, formProblems, openTab }: { packet: CrmJobP
                 </>
               ) : null,
             },
-            { label: "Approved by", value: known(packet.approvedBy) },
-            { label: "Office owner", value: known(packet.assignedRep?.name) },
+            { label: "Approved by", value: named(packet.approvedBy) },
+            { label: "Office owner", value: named(packet.assignedRep?.name) },
             { label: "Form number", value: packet.submissionNumber },
             {
               label: "Form filled in at",
@@ -170,7 +173,7 @@ export function CrewTab({ packet }: { packet: CrmJobPacket }) {
           getKey={(person) => person.id ?? person.name}
           render={(person) => (
             <RelatedRow
-              title={<RecordLink href={employeeHref(person.id)}>{person.name}</RecordLink>}
+              title={<RecordLink href={employeeHref(person.id)}>{personCase(person.name)}</RecordLink>}
               meta={[
                 person.id ? null : "Name from the client's record, not matched to an employee",
                 ...person.dispatches.map((d) =>
@@ -218,7 +221,7 @@ export function CrewTab({ packet }: { packet: CrmJobPacket }) {
           getKey={(entry) => entry.id}
           render={(entry) => (
             <RelatedRow
-              title={<RecordLink href={employeeHref(entry.employeeId)}>{entry.name}</RecordLink>}
+              title={<RecordLink href={employeeHref(entry.employeeId)}>{personCase(entry.name)}</RecordLink>}
               meta={[
                 formatYardDate(entry.date),
                 entry.clockIn ? [entry.clockIn, entry.clockOut].filter(Boolean).join(" – ") : null,
@@ -233,7 +236,7 @@ export function CrewTab({ packet }: { packet: CrmJobPacket }) {
           icon="cycle"
           items={closeoutRows}
           getKey={(row, index) => `${String(row.technician)}-${index}`}
-          render={(row) => <RelatedRow title={String(row.technician ?? "Technician")} trailing={hours(Number(row.clocked))} />}
+          render={(row) => <RelatedRow title={personCase(String(row.technician ?? "Technician"))} trailing={hours(Number(row.clocked))} />}
         />
         <RelatedList
           title={cycles.length > 1 ? "Hours by pay cycle: this job spans more than one" : "Hours by pay cycle"}
@@ -250,7 +253,7 @@ export function CrewTab({ packet }: { packet: CrmJobPacket }) {
           render={(row) => (
             <RelatedRow
               title={row.date ? formatYardDate(row.date) : "No date on the form"}
-              meta={[row.clockIn || row.clockOut ? `${row.clockIn ?? "?"} – ${row.clockOut ?? "?"}` : null, row.submission, row.reason]}
+              meta={[row.clockIn || row.clockOut ? `${row.clockIn ?? "?"} – ${row.clockOut ?? "?"}` : null, row.submission, row.reason && plainText(row.reason)]}
             />
           )}
         />
@@ -272,7 +275,7 @@ export function BillingTab({ packet }: { packet: CrmJobPacket }) {
           title={isFinished(packet) ? "Not billed" : "Nothing billed yet"}
           why={packet.imported ? "The client's records have no sales ticket, invoice or purchase order with this job number." : null}
           later={packet.po.missing ? "This customer needs a PO, and none is on file." : isFinished(packet) ? null : "Sales tickets, invoices and vendor purchases for this job show here."}
-          link={{ label: `Billing for ${packet.customer.name}`, href: `/crm/accounts/${packet.customer.id}?tab=billing` }}
+          link={{ label: `Billing for ${nameCase(packet.customer.name)}`, href: `/crm/accounts/${packet.customer.id}?tab=billing` }}
         />
       ) : null}
       {showTop ? (
@@ -301,7 +304,7 @@ export function BillingTab({ packet }: { packet: CrmJobPacket }) {
         render={(po) => (
           <RelatedRow
             title={<RecordLink href={`/operations/purchase-orders?q=${encodeURIComponent(packet.code)}`}>PO {po.code}</RecordLink>}
-            meta={[po.vendor, po.billedBack === "YES" ? "Billed back to the customer" : po.billedBack === "NO" ? "Not billed back" : null]}
+            meta={[po.vendor && nameCase(po.vendor), po.billedBack === "YES" ? "Billed back to the customer" : po.billedBack === "NO" ? "Not billed back" : null]}
             trailing={po.total == null ? null : money(po.total)}
           />
         )}
@@ -362,16 +365,16 @@ export function PhotosTab({ packet }: { packet: CrmJobPacket }) {
   return (
     <>
       {[...groups].map(([form, items]) => (
-        <RecordPanel key={form} title={`${form || "No form named"} · ${totals.get(form)}`} icon="document">
+        <RecordPanel key={form} title={`${formText(form) || "No form named"} · ${totals.get(form)}`} icon="document">
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
             {items.map((photo, index) => {
-              const caption = photo.columnName?.replace(/_/g, " ").trim();
+              const caption = formText(photo.columnName?.replace(/_/g, " ").trim() ?? "");
               return (
                 <li key={`${photo.url}-${index}`} className="min-w-0">
-                  <a href={photo.url} target="_blank" rel="noreferrer" className="block font-sans text-[12px] uppercase leading-4 text-[#A1A1AA] hover:text-[#E4E4E7]">
+                  <a href={photo.url} target="_blank" rel="noreferrer" className="block font-sans text-[13px] leading-[18px] text-[#A1A1AA] hover:text-[#E4E4E7]">
                     <img
                       src={photo.url}
-                      alt={caption || form || "Job photo"}
+                      alt={caption || formText(form) || "Job photo"}
                       loading="lazy"
                       className="aspect-square w-full rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] object-cover"
                     />
