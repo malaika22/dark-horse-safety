@@ -4,13 +4,15 @@ import * as React from "react";
 import { cn, nameCase, personCase, sentenceCase } from "@dark-horse-safety/ui";
 import { crmApi, type CrmJobOverview, type CrmJobPacket } from "@/lib/crm-api";
 import { formatYardDate } from "@/lib/yard-time";
+import { formText } from "@/features/forms/form-text";
 import { JobFormsSummary, type JobFormProblems } from "@/features/forms/job-forms";
 import { EmailLink, PhoneLink } from "@/features/records/contact-links";
 import { useRecordData } from "@/features/records/record-list";
 import { Facts, RecordLink, RecordMissing, RecordPanel, RecordRows, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
 import { quantityLabel, splitItem } from "@/features/records/ticket-lines";
 import { billedLines, jobAssets, jobDates, newestPhotos } from "./job-overview";
-import { QuoteFacts, crewRows, isFinished, poLabel } from "./work-order-tabs";
+import { CustomerPo } from "./work-order-po";
+import { QuoteFacts, crewRows, isFinished } from "./work-order-tabs";
 
 const FIRST_LINES = 5;
 const FIRST_PHOTOS = 6;
@@ -35,13 +37,13 @@ function OutLink({ href, children }: { href: string; children: React.ReactNode }
   );
 }
 
-type Props = { packet: CrmJobPacket; formProblems: JobFormProblems; openTab: (id: string) => void };
+type Props = { packet: CrmJobPacket; formProblems: JobFormProblems; openTab: (id: string) => void; /** Opens "Add PO", for people who may change the job's PO. */ onAddPo?: (() => void) | null | false };
 
 /**
  * The job at a glance, in the order the office asks: what was done and what was billed, who was there, anything wrong,
  * then where it was and what surrounds it. A block with nothing in it is left out; the last line names what is missing.
  */
-export function WorkOrderOverview({ packet, formProblems, openTab }: Props) {
+export function WorkOrderOverview({ packet, formProblems, openTab, onAddPo }: Props) {
   // Read again with the page (a new packet), so the two always tell the same.
   const { data: more, error, reload } = useRecordData(`${packet.id}@${packet.generatedAt}`, () => crmApi.getWorkOrderOverview(packet.id));
   const billed = packet.charges.billed != null || packet.charges.waiting != null;
@@ -56,6 +58,9 @@ export function WorkOrderOverview({ packet, formProblems, openTab }: Props) {
           </div>
           <div className="order-3 empty:hidden">
             <Billed packet={packet} openTab={openTab} />
+          </div>
+          <div className="order-3 empty:hidden">
+            <CustomerPo packet={packet} onAdd={onAddPo} />
           </div>
           <div className="order-4 space-y-4 empty:hidden">
             <JobFormsSummary packet={packet} problems={formProblems} />
@@ -132,13 +137,14 @@ function WorkDone({ packet, more }: { packet: CrmJobPacket; more: CrmJobOverview
   // The create form keeps some answers as text; lines starting with "[" are the app's own markers (hold, cancel, PO).
   const typed = packet.imported ? [] : (packet.notes ?? "").split("\n").filter((line) => line.trim() && !line.startsWith("["));
   const notes = [...typed, ...(more?.closeoutNote ? [more.closeoutNote] : []), ...(more?.notes ?? []).map((note) => sentenceCase(note.text))];
+  const scope = packet.scope?.trim();
   const facts = [
     { label: "Subcategory", value: subcategory && sentenceCase(subcategory) },
+    { label: "Extra forms for this job", value: packet.requiredForms?.length ? packet.requiredForms.map((name) => formText(name)).join(", ") : null },
     // A client job keeps only its first day here; the header has all its dates.
     { label: "Start", value: packet.imported ? null : packet.scheduledStart },
     { label: "End", value: packet.imported ? null : packet.scheduledEnd },
     { label: "Rig number", value: packet.rigNumber },
-    { label: "PO / AFE", value: poLabel(packet.po) },
     { label: "Approved by", value: known(packet.approvedBy) && personCase(packet.approvedBy) },
     { label: "Office owner", value: known(packet.assignedRep?.name) },
     { label: "Form number", value: packet.submissionNumber },
@@ -147,7 +153,7 @@ function WorkDone({ packet, more }: { packet: CrmJobPacket; more: CrmJobOverview
       value: packet.formLocation ? <OutLink href={mapUrl(packet.formLocation.lat, packet.formLocation.lng)}>Open map</OutLink> : null,
     },
   ];
-  const texts = work.length > 0 || notes.length > 0;
+  const texts = work.length > 0 || notes.length > 0 || Boolean(scope);
   if (!texts && !facts.some((fact) => fact.value)) return null;
   return (
     <RecordPanel title={work.length ? "Work done" : "Job"} icon="lightning">
@@ -168,6 +174,12 @@ function WorkDone({ packet, more }: { packet: CrmJobPacket; more: CrmJobOverview
             <button type="button" aria-expanded={all} onClick={() => setAll((v) => !v)} className={cn("text-[13px] text-[#A1A1AA] hover:text-[#E4E4E7]", LINK)}>
               {all ? "Show fewer" : `Show all ${work.length} descriptions`}
             </button>
+          ) : null}
+          {scope ? (
+            <div>
+              <p className="text-[13px] leading-5 text-[#A1A1AA]">Scope</p>
+              <p className="whitespace-pre-line break-words text-[14px]">{sentenceCase(scope)}</p>
+            </div>
           ) : null}
           {notes.length ? (
             <div>

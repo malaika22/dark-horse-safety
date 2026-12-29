@@ -160,22 +160,22 @@ export class WorkOrdersController {
   @Post(':id/request-po')
   @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Request purchase order from customer' })
-  requestPo(@Param('id') id: string, @Body() dto: RequestPurchaseOrderDto) {
-    return this.workOrders.requestPurchaseOrder(id, dto);
+  requestPo(@Param('id') id: string, @Body() dto: RequestPurchaseOrderDto, @CurrentUser() user: AuthUser) {
+    return this.workOrders.requestPurchaseOrder(id, dto, user);
   }
 
   @Post(':id/mark-po-received')
   @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Mark purchase order received' })
-  markPoReceived(@Param('id') id: string) {
-    return this.workOrders.markPoReceived(id);
+  markPoReceived(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.workOrders.markPoReceived(id, user);
   }
 
   @Post(':id/attach-po')
   @UseGuards(ManagerGuard)
-  @ApiOperation({ summary: 'Attach purchase order to work order' })
-  attachPo(@Param('id') id: string, @Body() dto: AttachPurchaseOrderDto) {
-    return this.workOrders.attachPurchaseOrder(id, dto);
+  @ApiOperation({ summary: 'Add the customer PO to the work order: number, and its date and file when given' })
+  attachPo(@Param('id') id: string, @Body() dto: AttachPurchaseOrderDto, @CurrentUser() user: AuthUser) {
+    return this.workOrders.attachPurchaseOrder(id, dto, user);
   }
 
   @Post(':id/request-document')

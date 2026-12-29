@@ -28,11 +28,11 @@ export function workNotes(rows: FormText[]): WorkNote[] {
  * What surrounds a job and is not in its packet: what the forms say was done, its people's roles, its equipment by name,
  * how to reach the contact and the site, the jobs before and after it there, and the customer's jobs and balance.
  */
-export async function jobOverview(prisma: PrismaService, id: string, contactIdOf: (customerId: string, name?: string | null) => Promise<string | null>) {
+export async function jobOverview(prisma: PrismaService, id: string) {
   const job = await prisma.workOrder.findUnique({
     where: { id },
     select: {
-      code: true, serviceDate: true, locationId: true, customerId: true, submissionNumber: true,
+      code: true, serviceDate: true, locationId: true, customerId: true, submissionNumber: true, contactId: true,
       customer: { select: { id: true, netsuiteId: true, email: true, phone: true } },
       location: { select: { county: true, city: true, state: true, latitude: true, longitude: true, siteContact: true, accessNotes: true } },
       assets: { select: { assetCode: true } },
@@ -56,7 +56,7 @@ export async function jobOverview(prisma: PrismaService, id: string, contactIdOf
 
   const [work, contact, people, assets, siteJobs, earlier, later, customerJobs, receivable] = await Promise.all([
     formTexts(prisma, id, code),
-    clientContact(prisma, job, contactIdOf),
+    jobContact(prisma, job),
     prisma.employee.findMany({
       where: { OR: [{ id: { in: job.dispatchAssignments.map((d) => d.employeeId!) } }, { timeEntryRecords: { some: { workOrderCode: code, archivedAt: null } } }] },
       select: { id: true, roleTitle: true },
@@ -97,14 +97,14 @@ export async function jobOverview(prisma: PrismaService, id: string, contactIdOf
 }
 export type JobOverview = Awaited<ReturnType<typeof jobOverview>>['data'];
 
-/** The contact on the client's form, by their own record when the name matches one, else the form's customer address. */
-async function clientContact(prisma: PrismaService, job: { customerId: string; submissionNumber: string | null; customer: { email: string | null; phone: string | null } }, contactIdOf: (customerId: string, name?: string | null) => Promise<string | null>) {
+/** How to reach the job's contact: the client's form first, then the contact the job is linked to, then the customer. */
+async function jobContact(prisma: PrismaService, job: { contactId: string | null; submissionNumber: string | null; customer: { email: string | null; phone: string | null } }) {
   const row = job.submissionNumber
     ? await prisma.handoffRecord.findUnique({ where: { dataset_recordKey: { dataset: 'work_order', recordKey: job.submissionNumber } }, select: { payload: true } })
     : null;
   const form = (row?.payload ?? {}) as Record<string, unknown>;
   const known = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : null);
-  const id = await contactIdOf(job.customerId, known(form.contact_name));
+  const id = job.contactId;
   const person = id ? await prisma.contact.findUnique({ where: { id }, select: { mobile: true, officePhone: true, email: true, roleTitle: true } }) : null;
   // Some forms repeat the technician's own address as the customer's.
   const formEmail = known(form.customer_email);
