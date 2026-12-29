@@ -12,7 +12,7 @@ import {
 function Bone({ className }: { className?: string }) {
   return (
     <div
-      className={cn("animate-pulse rounded-md bg-[#18181B]", className)}
+      className={cn("animate-pulse rounded-md bg-[#27272A]", className)}
       aria-hidden
     />
   );
@@ -22,10 +22,8 @@ function Bone({ className }: { className?: string }) {
 export function CrmKpiSkeleton({ count = 4 }: { count?: number }) {
   return (
     <div
-      className="grid gap-px overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A]"
-      style={{
-        gridTemplateColumns: `repeat(${Math.min(count, 5)}, minmax(0, 1fr))`,
-      }}
+      className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] sm:[grid-template-columns:var(--tiles)]"
+      style={{ "--tiles": `repeat(${Math.min(count, 5)}, minmax(0, 1fr))` } as React.CSSProperties}
     >
       {Array.from({ length: count }).map((_, i) => (
         <div key={i} className="bg-[#09090B] p-4">
@@ -89,7 +87,7 @@ export function CrmListSkeleton({
       aria-busy
       aria-label="Loading list"
     >
-      <CrmKpiSkeleton count={kpiCount} />
+      {kpiCount > 0 ? <CrmKpiSkeleton count={kpiCount} /> : null}
       <div className="flex flex-wrap items-center gap-2">
         <Bone className="h-9 w-full max-w-sm rounded-lg" />
         <Bone className="h-9 w-28 rounded-lg" />

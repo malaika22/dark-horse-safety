@@ -30,6 +30,8 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
+import { rangeText } from "@/features/dashboard/period-picker";
+import type { DashboardPeriod } from "@/lib/operations-api";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import {
   OffboardingChecklistModal,
@@ -632,6 +634,8 @@ export function EmployeesPage() {
     [saved.savedViews],
   );
 
+  // While the current pay cycle is empty, the hours are those of the latest worked one: say which.
+  const hoursLabel = !kpi.period || kpi.period.isCurrent ? "Hours This Cycle" : `Hours ${rangeText({ from: kpi.period.startDate.slice(0, 10), to: kpi.period.endDate.slice(0, 10) })}`;
   const columns = React.useMemo<DashboardDataTableColumn<HrEmployee>[]>(
     () => [
       {
@@ -780,7 +784,7 @@ export function EmployeesPage() {
         ),
       },
     ],
-    [rows, selected, router],
+    [rows, selected, router, hoursLabel],
   );
 
   const rowMenu = rows.find((r) => r.id === rowMenuId) ?? null;

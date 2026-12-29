@@ -28,12 +28,12 @@ import { useSetHeaderActions } from "@/features/app-shell/header-actions-context
 import { useSession } from "@/features/app-shell/session-context";
 import {
   OpsLoadFailedState,
-  OpsLoadingListState,
   OpsNoPurchaseOrdersState,
 } from "@/features/operations/operations-states";
 import { downloadCsv } from "@/features/fleet/fleet-ui";
 import { useDebouncedValue, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
+import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
 
 function statusTone(v?: string | null) {
   const s = (v ?? "").toUpperCase();
@@ -209,9 +209,9 @@ export function PurchaseOrdersPage() {
     [],
   );
 
-  if (!loaded) return <OpsLoadingListState />;
+  if (!loaded) return <CrmListSkeleton kpiCount={5} />;
   if (error && !kpi)
-    return <OpsLoadFailedState description={error} onRetry={() => setVersion((v) => v + 1)} />;
+    return <OpsLoadFailedState className="m-5" description={error} onRetry={() => setVersion((v) => v + 1)} />;
 
   const searching = Boolean(query || params.status);
 
