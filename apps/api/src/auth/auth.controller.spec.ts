@@ -143,16 +143,26 @@ describe('account creation routes', () => {
 
   it('lets an admin create an admin', async () => {
     await post({ role: 'admin' }, tokenOf('admin1', 'ADMIN')).expect(201);
-    expect(create.mock.calls[0][0].data).toMatchObject({ role: 'ADMIN' });
+    expect(create.mock.calls[0][0].data).toMatchObject({
+      role: 'ADMIN',
+      status: 'ACTIVE',
+    });
   });
 
   it.each([undefined, 'expired-or-bad-token'])(
-    'keeps technician sign-up open (token: %s)',
+    'technician sign-up makes an account that waits for the office (token: %s)',
     async (token) => {
-      await post({ role: 'technician' }, token).expect(201);
+      const res = await post({ role: 'technician' }, token).expect(201);
       expect(create.mock.calls[0][0].data).toMatchObject({
         role: 'TECHNICIAN',
-        status: 'ACTIVE',
+        status: 'INVITED',
+      });
+      expect(res.body).toMatchObject({
+        data: {
+          message:
+            'Account created. The office must approve it before you can sign in.',
+          user: { role: 'technician', status: 'invited' },
+        },
       });
     },
   );

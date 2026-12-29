@@ -18,12 +18,12 @@ export function InviteResentView({
   return (
     <AuthShell>
       <AuthCard
-        title="Invite resent"
+        title="Request received"
         description={
           <>
-            A new invite was sent to{" "}
-            <span className="auth-description-emphasis">{email}</span>. It
-            expires in 7 days.
+            If <span className="auth-description-emphasis">{email}</span> has an
+            invite, it was sent again and expires in 7 days. If not, the office
+            was asked for one.
           </>
         }
         icon={<StatusIcon variant="success" />}

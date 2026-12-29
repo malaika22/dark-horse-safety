@@ -25,7 +25,7 @@ import { Match } from './match.decorator';
 
 export class LoginDto {
   @ApiProperty({
-    example: 'admin@darkhorseops.com',
+    example: 'name@example.com',
     description: 'Email address or mobile number',
   })
   @IsString()
@@ -36,7 +36,7 @@ export class LoginDto {
   @IsLoginIdentifier()
   email!: string;
 
-  @ApiProperty({ example: 'Password123!' })
+  @ApiProperty({ example: 'YourPassword1!' })
   @IsString()
   @IsNotEmpty({ message: VALIDATION_MESSAGES.required })
   @MaxLength(AUTH_LIMITS.passwordMaxLength, {
@@ -86,7 +86,7 @@ export class RegisterDto {
   @MaxLength(80)
   lastName?: string;
 
-  @ApiProperty({ example: 'Password123!', minLength: 7 })
+  @ApiProperty({ example: 'YourPassword1!', minLength: 7 })
   @IsString()
   @IsNotEmpty({ message: VALIDATION_MESSAGES.required })
   @MinLength(AUTH_LIMITS.passwordMinLength, {
@@ -98,7 +98,7 @@ export class RegisterDto {
   @IsStrongPassword()
   password!: string;
 
-  @ApiProperty({ example: 'Password123!', minLength: 7 })
+  @ApiProperty({ example: 'YourPassword1!', minLength: 7 })
   @IsString()
   @IsNotEmpty({ message: VALIDATION_MESSAGES.required })
   @Match('password', { message: VALIDATION_MESSAGES.passwordMismatch })
@@ -128,7 +128,7 @@ export class GoogleTokenDto {
 }
 
 export class ForgotPasswordDto {
-  @ApiProperty({ example: 'admin@darkhorseops.com' })
+  @ApiProperty({ example: 'name@example.com' })
   @NormalizeEmail()
   @IsNotEmpty({ message: VALIDATION_MESSAGES.required })
   @IsEmail({}, { message: VALIDATION_MESSAGES.emailInvalid })
@@ -151,7 +151,7 @@ export class ResetPasswordDto {
   @Matches(TOKEN_REGEX, { message: VALIDATION_MESSAGES.tokenInvalid })
   token!: string;
 
-  @ApiProperty({ example: 'NewPassword123!', minLength: 7 })
+  @ApiProperty({ example: 'NewYourPassword1!', minLength: 7 })
   @IsString()
   @IsNotEmpty({ message: VALIDATION_MESSAGES.required })
   @MinLength(AUTH_LIMITS.passwordMinLength, {
@@ -163,7 +163,7 @@ export class ResetPasswordDto {
   @IsStrongPassword()
   password!: string;
 
-  @ApiProperty({ example: 'NewPassword123!', minLength: 7 })
+  @ApiProperty({ example: 'NewYourPassword1!', minLength: 7 })
   @IsString()
   @IsNotEmpty({ message: VALIDATION_MESSAGES.required })
   @Match('password', { message: VALIDATION_MESSAGES.passwordMismatch })
@@ -183,7 +183,7 @@ export class AcceptInviteDto {
   @Matches(TOKEN_REGEX, { message: VALIDATION_MESSAGES.tokenInvalid })
   inviteToken!: string;
 
-  @ApiProperty({ example: 'Password123!', minLength: 7 })
+  @ApiProperty({ example: 'YourPassword1!', minLength: 7 })
   @IsString()
   @IsNotEmpty({ message: VALIDATION_MESSAGES.required })
   @MinLength(AUTH_LIMITS.passwordMinLength, {
@@ -195,7 +195,7 @@ export class AcceptInviteDto {
   @IsStrongPassword()
   password!: string;
 
-  @ApiProperty({ example: 'Password123!', minLength: 7 })
+  @ApiProperty({ example: 'YourPassword1!', minLength: 7 })
   @IsString()
   @IsNotEmpty({ message: VALIDATION_MESSAGES.required })
   @Match('password', { message: VALIDATION_MESSAGES.passwordMismatch })

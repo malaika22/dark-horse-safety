@@ -5,6 +5,10 @@ import type { Transporter } from 'nodemailer';
 import { Resend } from 'resend';
 import { requireEnv } from '../common/utils/env.util';
 
+/** `j***@example.com`: for logs. Also covers addresses inside a provider's error text. */
+export const maskEmails = (text: string) =>
+  text.replace(/([^\s<>"'(),:;@])[^\s<>"'(),:;@]*@/g, '$1***@');
+
 type EmailAttachment = {
   filename: string;
   content: Buffer;
@@ -84,7 +88,7 @@ export class MailService implements OnModuleInit {
 
     if (this.smtp) {
       this.logger.log(
-        `Mail primary=SMTP from=${this.smtpFrom ?? this.from}`,
+        `Mail primary=SMTP from=${maskEmails(this.smtpFrom ?? this.from)}`,
       );
       return;
     }
@@ -101,7 +105,7 @@ export class MailService implements OnModuleInit {
       ? 'Reminder: reset your Dark Horse password'
       : 'Reset your Dark Horse password';
 
-    this.logger.log(`[password-reset] recipient=${email} url=${resetUrl}`);
+    this.logger.log(`[password-reset] recipient=${maskEmails(email)}`);
 
     await this.deliver({
       to: email,
@@ -126,7 +130,7 @@ export class MailService implements OnModuleInit {
       ? 'Reminder: your Dark Horse Force invite'
       : 'You are invited to Dark Horse Force';
 
-    this.logger.log(`[invite] recipient=${email} url=${inviteUrl}`);
+    this.logger.log(`[invite] recipient=${maskEmails(email)}`);
 
     await this.deliver({
       to: email,
@@ -144,7 +148,7 @@ export class MailService implements OnModuleInit {
     const subject = `Invite request from ${requesterEmail}`;
 
     this.logger.log(
-      `[invite-request] requester=${requesterEmail} admin=${this.adminEmail}`,
+      `[invite-request] requester=${maskEmails(requesterEmail)}`,
     );
 
     await this.deliver({
@@ -165,7 +169,7 @@ export class MailService implements OnModuleInit {
     kind: string;
     attachments?: EmailAttachment[];
   }) {
-    this.logger.log(`[${opts.kind}] recipient=${opts.to} subject=${opts.subject}`);
+    this.logger.log(`[${opts.kind}] recipient=${maskEmails(opts.to)}`);
     await this.deliver({
       to: opts.to,
       subject: opts.subject,
@@ -182,10 +186,7 @@ export class MailService implements OnModuleInit {
 
     if (!this.resend && !this.smtp) {
       this.logger.warn(
-        `[${payload.kind}] no mail provider — logged only. to=${payload.to}`,
-      );
-      this.logger.log(
-        `[${payload.kind}] to=${payload.to} subject=${payload.subject}`,
+        `[${payload.kind}] no mail provider — not sent. to=${maskEmails(payload.to)}`,
       );
       return;
     }
@@ -201,14 +202,14 @@ export class MailService implements OnModuleInit {
 
     if (primary.ok) {
       this.logger.log(
-        `[${payload.kind}] delivered via ${primary.provider} to=${payload.to}`,
+        `[${payload.kind}] delivered via ${primary.provider} to=${maskEmails(payload.to)}`,
       );
       return;
     }
 
     if (recipient.toLowerCase() === this.adminEmail.toLowerCase()) {
       this.logger.error(
-        `[${payload.kind}] failed to deliver to admin ${this.adminEmail}: ${primary.error ?? 'unknown'}`,
+        `[${payload.kind}] failed to deliver to admin: ${maskEmails(primary.error ?? 'unknown')}`,
       );
       return;
     }
@@ -219,7 +220,7 @@ export class MailService implements OnModuleInit {
 
     if (sandboxBlocked || (!this.smtp && primary.error)) {
       this.logger.warn(
-        `[${payload.kind}] relaying to admin=${this.adminEmail} (intended recipient=${recipient})`,
+        `[${payload.kind}] relaying to admin (intended recipient=${maskEmails(recipient)})`,
       );
 
       const relayHtml = this.layout(
@@ -253,7 +254,7 @@ export class MailService implements OnModuleInit {
       }
       if (this.resend) {
         this.logger.warn(
-          `SMTP failed (${smtpResult.error}) — trying Resend`,
+          `SMTP failed (${maskEmails(smtpResult.error ?? 'unknown')}) — trying Resend`,
         );
         return this.tryResend(options);
       }
@@ -289,17 +290,17 @@ export class MailService implements OnModuleInit {
       });
 
       if (error) {
-        this.logger.error(`Resend error to=${options.to}: ${error.message}`);
+        this.logger.error(`Resend error to=${maskEmails(options.to)}: ${maskEmails(error.message)}`);
         return { ok: false, error: error.message };
       }
 
       this.logger.log(
-        `Resend sent id=${data?.id ?? 'unknown'} to=${options.to}`,
+        `Resend sent id=${data?.id ?? 'unknown'} to=${maskEmails(options.to)}`,
       );
       return { ok: true, provider: 'resend' };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      this.logger.error(`Resend threw to=${options.to}: ${message}`);
+      this.logger.error(`Resend threw to=${maskEmails(options.to)}: ${maskEmails(message)}`);
       return { ok: false, error: message };
     }
   }
@@ -328,11 +329,11 @@ export class MailService implements OnModuleInit {
           contentType: a.contentType,
         })),
       });
-      this.logger.log(`SMTP sent to=${options.to}`);
+      this.logger.log(`SMTP sent to=${maskEmails(options.to)}`);
       return { ok: true, provider: 'smtp' };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      this.logger.error(`SMTP error to=${options.to}: ${message}`);
+      this.logger.error(`SMTP error to=${maskEmails(options.to)}: ${maskEmails(message)}`);
       return { ok: false, error: message };
     }
   }

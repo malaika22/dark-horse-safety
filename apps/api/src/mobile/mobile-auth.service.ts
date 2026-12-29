@@ -9,10 +9,10 @@ import {
 import { AccountStatus } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { createHash, randomBytes, randomInt } from 'crypto';
-import { MailService } from '../auth/mail.service';
+import { MailService, maskEmails } from '../auth/mail.service';
 import { TokenService } from '../auth/token.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { findUserByLoginIdentifier, parseLoginIdentifier } from '../common/utils/user-lookup.util';
+import { canResetPassword, findUserByLoginIdentifier, parseLoginIdentifier } from '../common/utils/user-lookup.util';
 import { OtpRequestDto, OtpVerifyDto, ResetPasswordDto } from './dto/mobile.dto';
 
 const CODE_LENGTH = 5;
@@ -58,7 +58,7 @@ export class MobileAuthService {
     }
 
     const user = await findUserByLoginIdentifier(this.prisma, dto.identifier);
-    if (user) {
+    if (user && (dto.purpose === 'LOGIN' || canResetPassword(user.status))) {
       const code = String(randomInt(0, 10 ** CODE_LENGTH)).padStart(CODE_LENGTH, '0');
       await this.prisma.mobileOtpCode.create({
         data: {
@@ -68,7 +68,7 @@ export class MobileAuthService {
           expiresAt: new Date(Date.now() + CODE_TTL_MIN * 60_000),
         },
       });
-      await this.deliver(user.email, identifier, code);
+      await this.deliver(user.email, code);
     }
     return {
       data: {
@@ -80,7 +80,7 @@ export class MobileAuthService {
     };
   }
 
-  private async deliver(email: string | null, identifier: string, code: string) {
+  private async deliver(email: string | null, code: string) {
     if (email) {
       try {
         await this.mail.sendCrmEmail({
@@ -92,13 +92,11 @@ export class MobileAuthService {
         });
         return;
       } catch (e) {
-        this.log.warn(`OTP email failed: ${(e as Error).message}`);
+        this.log.warn(`OTP email failed: ${maskEmails((e as Error).message)}`);
       }
     }
     // No SMS provider is configured yet (see integration guide, open question).
-    if (process.env.NODE_ENV !== 'production') {
-      this.log.log(`[dev] OTP for ${identifier}: ${code}`);
-    }
+    this.log.warn('OTP not delivered: the account has no email, or sending failed');
   }
 
   /** AU-2. LOGIN returns a session; RESET_PASSWORD returns a one-time resetToken. */
@@ -139,6 +137,7 @@ export class MobileAuthService {
       this.assertActive(user.status);
       return { data: this.session(user) };
     }
+    if (!canResetPassword(user.status)) throw invalid();
     const resetToken = randomBytes(32).toString('hex');
     await this.prisma.mobileOtpCode.create({
       data: {
@@ -161,7 +160,8 @@ export class MobileAuthService {
         expiresAt: { gt: new Date() },
       },
     });
-    if (!row) {
+    const user = row && (await this.prisma.user.findUnique({ where: { id: row.identifier } }));
+    if (!row || !user || !canResetPassword(user.status)) {
       throw new BadRequestException({
         code: 'INVALID_TOKEN',
         message: 'The reset link has expired. Start again.',

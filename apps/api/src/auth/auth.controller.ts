@@ -53,7 +53,7 @@ export class AuthController {
   @ApiOperation({
     summary: 'Register a new user (Swagger / internal)',
     description:
-      'Technician sign-up is open. Creating an admin needs the access token of an active admin (403 otherwise). Provide email, phone, or both (at least one required). Seed admin login remains available separately.',
+      'Technician sign-up is open, but the account waits for the office and cannot sign in yet. Creating an admin needs the access token of an active admin (403 otherwise). Provide email, phone, or both (at least one required). Seed admin login remains available separately.',
   })
   @ApiBearerAuth('access-token')
   @UseGuards(OptionalJwtAuthGuard)
