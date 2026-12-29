@@ -4,6 +4,7 @@ import {
   IsArray,
   IsBoolean,
   IsEnum,
+  IsIn,
   IsNumber,
   IsOptional,
   IsString,
@@ -13,10 +14,11 @@ import { FleetRepairPriority, FleetRepairStatus } from '@prisma/client';
 import { ListQueryDto } from '../../../common/dto/list-query.dto';
 
 export class RepairListQueryDto extends ListQueryDto {
-  @ApiPropertyOptional({ enum: FleetRepairStatus })
+  /** NOT_CLOSED: open, in repair or awaiting parts. */
+  @ApiPropertyOptional({ enum: [...Object.values(FleetRepairStatus), 'NOT_CLOSED'] })
   @IsOptional()
-  @IsEnum(FleetRepairStatus)
-  status?: FleetRepairStatus;
+  @IsIn([...Object.values(FleetRepairStatus), 'NOT_CLOSED'])
+  status?: FleetRepairStatus | 'NOT_CLOSED';
 
   @ApiPropertyOptional({ enum: FleetRepairPriority })
   @IsOptional()

@@ -29,3 +29,7 @@ export function downloadCsv(filename: string, header: string[], rows: Array<Arra
   link.click();
   URL.revokeObjectURL(url);
 }
+
+const MONTH_YEAR = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+/** "2026-09" as "September 2026". */
+export const monthName = (month: string) => MONTH_YEAR.format(new Date(`${month}-01T00:00:00Z`));

@@ -33,8 +33,9 @@ import { accountOwnerWhere } from '../common/rep.util';
 import { countJobs, formsOf, jobFacts, jobTypeWhere, NOBODY, paperwork } from './job-list';
 import { MOVE_TO, SHOWN_ONLY, judgeMove, nextStep, shownStatus, shownStatusWhere } from './job-flow';
 import { JobFlowService } from './job-flow.service';
-import { filedFormCounts, recordFormCounts } from '../../operations/common/filed-forms';
-import { pickTicketPo } from '../../operations/common/ticket-hours';
+import { formNames, jobsMissingPo, poDay, poDayLabel, poState, poStatusLabel } from './job-po';
+import { MobileSettingsLink } from '../../mobile/mobile-settings-link.service';
+import { filedFormCounts, recordFormCounts, returnedForm } from '../../operations/common/filed-forms';
 import { poTotal } from '../../operations/common/po-total';
 import { MailService } from '../../auth/mail.service';
 import { yardDayRangeWhere, yardDayStart, yardTodayYmd, yardYmd } from '../../common/utils/yard-time.util';
@@ -45,7 +46,6 @@ import type { ConvertQuoteToWorkOrderDto } from '../quotes/dto/quote.dto';
 import { recordFormId, type RecordKind } from '../../forms/form-records';
 import { assetForms, calibrationForms, jobCharges, openItems, uniqueForms, type FiledForm } from './work-order-detail';
 import { jobOverview } from './job-overview';
-import { jobsMissingPo, parsePoMeta, poState } from './customer-po';
 import {
   AttachPurchaseOrderDto,
   CancelWorkOrderDto,
@@ -170,6 +170,14 @@ function assertWritable(wo: { code: string; status: CrmRecordStatus; recordKind:
       code: 'WORK_ORDER_READ_ONLY',
       message: `${wo.code} is ${wo.status === CrmRecordStatus.COMPLETE ? 'complete' : 'cancelled'}, so it can't be ${action}.`,
     });
+  }
+}
+
+/** A customer PO can still come in after the job is complete: billing waits for it. Never on a client or cancelled job. */
+function assertPoWritable(wo: { code: string; status: CrmRecordStatus; recordKind: string | null }) {
+  assertNotClientRecord('JOB', wo);
+  if (wo.status === CrmRecordStatus.ARCHIVED) {
+    throw new ConflictException({ code: 'WORK_ORDER_READ_ONLY', message: `${wo.code} is cancelled, so its PO can't be changed.` });
   }
 }
 
@@ -659,6 +667,8 @@ export class WorkOrdersService {
         assignedRep: {
           select: { id: true, firstName: true, lastName: true, email: true },
         },
+        contact: { select: { id: true, fullName: true } },
+        requiredForms: { select: { formName: true }, orderBy: { formName: 'asc' } },
       },
     });
     if (!workOrder) {
@@ -693,6 +703,10 @@ export class WorkOrdersService {
     if (endDay && serviceDate && endDay < serviceDate) {
       throw new BadRequestException({ code: 'END_BEFORE_START', message: 'The estimated end is before the job start.' });
     }
+    const customer = await this.prisma.customer.findUnique({ where: { id: dto.customerId }, select: { requiresPo: true } });
+    if (!customer) throw new BadRequestException({ code: 'CUSTOMER_NOT_FOUND', message: 'The customer was not found.' });
+    await this.checkOwnership(dto.customerId, dto.locationId, dto.contactId);
+    const poDate = poDay(dto.poDate);
     const techIds = await this.checkTechnicians(dto.technicianIds, serviceDate);
     const code = await this.codes.next('workOrder');
     const workOrder = await this.prisma.$transaction(async (tx) => {
@@ -707,12 +721,18 @@ export class WorkOrdersService {
           // only a later day makes it a multi-day job
           serviceEndDate: endDay && serviceDate && endDay > serviceDate ? endDay : undefined,
           poNumber: dto.poNumber?.trim() || undefined,
+          // The customer's setting is only the default: the job keeps its own answer.
+          poRequired: dto.poRequired ?? customer.requiresPo,
+          poDate,
           scheduledStart: dto.scheduledStart,
           scheduledEnd: dto.scheduledEnd,
           notes: dto.notes,
+          scope: dto.scope?.trim() || undefined,
           locationId: dto.locationId,
+          contactId: dto.contactId,
           quoteId: dto.quoteId,
           assignedRepId: dto.assignedRepId,
+          requiredForms: { create: formNames(dto.requiredForms).map((formName) => ({ formName })) },
         },
         include: {
           customer: { select: { id: true, name: true, code: true } },
@@ -723,6 +743,26 @@ export class WorkOrdersService {
       return wo;
     });
     return { data: workOrder };
+  }
+
+  /** The site and the contact of a job are the customer's own. */
+  private async checkOwnership(customerId: string, locationId?: string | null, contactId?: string | null) {
+    const [site, contact] = await Promise.all([
+      locationId ? this.prisma.location.count({ where: { id: locationId, customerId } }) : 1,
+      contactId
+        ? this.prisma.contact.count({ where: { id: contactId, archivedAt: null, OR: [{ primaryCustomerId: customerId }, { customers: { some: { customerId } } }] } })
+        : 1,
+    ]);
+    if (!site) throw new BadRequestException({ code: 'SITE_OF_OTHER_CUSTOMER', message: "Pick one of this customer's sites." });
+    if (!contact) throw new BadRequestException({ code: 'CONTACT_OF_OTHER_CUSTOMER', message: "Pick one of this customer's contacts." });
+  }
+
+  /** The job's own extra forms that are not filed yet, by the same rule the phone and job-flow use for missing forms. */
+  private async ownFormsMissing(wo: { id: string; customerId: string }) {
+    const own = await this.prisma.workOrderRequiredForm.findMany({ where: { workOrderId: wo.id }, orderBy: { formName: 'asc' }, select: { formName: true } });
+    if (!own.length) return [];
+    const missing = await new MobileSettingsLink(this.prisma).missingFormNames(wo.id, wo.customerId);
+    return own.map((form) => form.formName).filter((name) => missing.includes(name));
   }
 
   /** Distinct, existing technicians; a job day is needed to put them on the board. */
@@ -776,6 +816,14 @@ export class WorkOrdersService {
     return formsDone(filed.get(wo.id) ?? 0, closeout?.forms);
   }
 
+  private async refuseReturnedForms(db: Prisma.TransactionClient, wo: { id: string; code: string }) {
+    if (!(await db.safetyFormSubmission.count({ where: { workOrderId: wo.id, ...returnedForm } }))) return;
+    throw new ConflictException({
+      code: 'FORMS_RETURNED',
+      message: `A form of ${wo.code} was returned to the technician. It has to be sent again, or approved, first.`,
+    });
+  }
+
   async update(id: string, dto: UpdateWorkOrderDto, user: AuthUser) {
     const existing = await this.ensureExists(id);
     assertWritable(existing, 'changed');
@@ -792,11 +840,22 @@ export class WorkOrdersService {
     // Approving (completing) checks the job really has its forms, crew and equipment; it never just stamps them.
     const completing = dto.status === 'COMPLETE';
     if ((completing || dto.formsCompleted === true) && !existing.formsCompletedAt && !(await this.formsFiled(existing))) {
+      await this.refuseReturnedForms(this.prisma, existing);
       throw new ConflictException({
         code: 'FORMS_NOT_FILED',
         message: `No forms are filed for ${existing.code} yet, so it can't be approved.`,
       });
     }
+    const stillMissing = completing || dto.formsCompleted === true ? await this.ownFormsMissing(existing) : [];
+    if (stillMissing.length) {
+      throw new ConflictException({
+        code: 'FORMS_NOT_FILED',
+        message: `${existing.code} still needs ${new Intl.ListFormat('en').format(stillMissing)}, so it can't be approved.`,
+      });
+    }
+    await this.checkOwnership(existing.customerId, dto.locationId, dto.contactId);
+    const poDate = poDay(dto.poDate);
+    const moreForms = formNames(dto.requiredForms);
     const [crew, equipment] = await Promise.all([
       this.prisma.dispatchAssignment.count({ where: { workOrderId: id, status: { not: DispatchAssignmentStatus.CANCELLED } } }),
       this.prisma.workOrderAsset.count({ where: { workOrderId: id } }),
@@ -812,6 +871,10 @@ export class WorkOrdersService {
       ...(dto.title !== undefined ? { title: dto.title } : {}),
       ...(dto.category !== undefined ? { category: dto.category } : {}),
       ...(dto.poNumber !== undefined ? { poNumber: dto.poNumber.trim() || null } : {}),
+      ...(dto.poRequired !== undefined ? { poRequired: dto.poRequired } : {}),
+      ...(poDate ? { poDate } : {}),
+      ...(dto.contactId !== undefined ? { contactId: dto.contactId } : {}),
+      ...(dto.scope !== undefined ? { scope: dto.scope.trim() || null } : {}),
       ...(dto.serviceDate !== undefined
         ? { serviceDate: dto.serviceDate ? new Date(dto.serviceDate) : null }
         : {}),
@@ -836,7 +899,13 @@ export class WorkOrdersService {
         : {}),
     };
     const workOrder = await this.prisma.$transaction(async (tx) => {
+      if (completing || dto.formsCompleted === true) {
+        // Under the job's lock, so a form can't be returned while the job is approved.
+        await this.flow.lock(tx, id);
+        await this.refuseReturnedForms(tx, existing);
+      }
       if (techIds.length || dto.truck?.trim()) await this.addCrewAndTruck(tx, existing, techIds, dto.truck);
+      if (moreForms.length) await tx.workOrderRequiredForm.createMany({ data: moreForms.map((formName) => ({ workOrderId: id, formName })), skipDuplicates: true });
       if (move) {
         const old = Object.fromEntries(Object.keys(data).map((key) => [key, existing[key as keyof typeof existing]]));
         await this.flow.move(tx, id, move, { by: 'MANAGER', user, expectedStatus: dto.expectedStatus, old, new: data });
@@ -1793,14 +1862,14 @@ export class WorkOrdersService {
     const hoursLabel = `${hoursValue.toFixed(1)} H`;
     const loggedBy = timeRows.filter((r) => Number(r.clocked ?? r.billable ?? 0) > 0).length;
 
-    const poMeta = parsePoMeta(wo.notes);
+    const customerPo = wo.poNumber?.trim();
     // Real POs on this work order; else the PO number noted on it, with nothing invented for vendor or amount.
     const vendorPos = await this.vendorPos(id);
     const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const purchaseOrders = vendorPos.length
       ? vendorPos.map((po) => ({ code: po.code, vendor: po.vendor ?? '—', amountLabel: po.total == null ? '—' : money(po.total) }))
-      : poMeta.poNumber
-        ? [{ code: poMeta.poNumber, vendor: '—', amountLabel: '—' }]
+      : customerPo
+        ? [{ code: customerPo, vendor: '—', amountLabel: '—' }]
         : [];
 
     // Completed / cancelled jobs (all client history) are read-only; else a submitted or approved ticket blocks it.
@@ -1877,29 +1946,7 @@ export class WorkOrdersService {
     });
   }
 
-  private writePoMeta(
-    notes: string | null | undefined,
-    patch: {
-      status: string;
-      poNumber?: string | null;
-      requestedLabel?: string | null;
-      reminderLabel?: string | null;
-    },
-  ) {
-    let next = notes ?? '';
-    const upsert = (key: string, value: string) => {
-      const re = new RegExp(`\\[${key}\\][^\\n]*`, 'i');
-      const line = `[${key}] ${value}`;
-      if (re.test(next)) next = next.replace(re, line);
-      else next = next ? `${next}\n${line}` : line;
-    };
-    upsert('PO_STATUS', patch.status);
-    if (patch.poNumber) upsert('PO_NUMBER', patch.poNumber);
-    if (patch.requestedLabel) upsert('PO_REQUESTED', patch.requestedLabel);
-    if (patch.reminderLabel) upsert('PO_REMINDER', patch.reminderLabel);
-    return next;
-  }
-
+  /** The customer PO of a job, from its own fields (job-po). The address and the answer are as they have always been. */
   async poStatus(id: string) {
     const wo = await this.prisma.workOrder.findUnique({
       where: { id },
@@ -1923,6 +1970,8 @@ export class WorkOrdersService {
             },
           },
         },
+        // The job's own contact is asked first; else the customer's primary one.
+        contact: { select: { fullName: true, email: true } },
         quote: { select: { amount: true, hasPo: true, poNumber: true } },
       },
     });
@@ -1933,37 +1982,15 @@ export class WorkOrdersService {
       });
     }
 
-    // The client's own work order form: "IS THERE A PO, AFE OR COST CODE REQUIRED?" and the PO / AFE it gave.
-    const [extras] = wo.submissionNumber
-      ? await this.prisma.$queryRaw<Array<{ po: string | null; required: string | null }>>`
-          SELECT payload->'fields'->>'PO / AFE / COST CODE' po, payload->'fields'->>'IS THERE A PO, AFE OR COST CODE REQUIRED?' required
-          FROM "HandoffRecord" WHERE dataset = 'supp_work_order_extras' AND payload->>'submission_number' = ${wo.submissionNumber}
-          LIMIT 1`
-      : [];
-    const { meta, clientAnswer, poNumber, required, missing } = poState(wo, extras);
-    const status = poNumber
-      ? 'ATTACHED'
-      : meta.received
-        ? 'RECEIVED'
-        : meta.status === 'REQUESTED'
-          ? 'REQUESTED'
-          : missing
-            ? 'MISSING'
-            : clientAnswer === 'NO'
-              ? 'NOT_REQUIRED'
-              : 'NOT_SET';
-    const statusLabel = missing
-      ? `PO: REQUIRED — ${status === 'REQUESTED' ? 'REQUESTED' : 'MISSING'}`
-      : poNumber
-        ? `PO: ${poNumber}`
-        : `PO: ${status === 'NOT_SET' ? 'Not set' : status.replace(/_/g, ' ')}`;
+    const po = poState(wo);
+    const statusLabel = poStatusLabel(po);
     const amountRaw = wo.amount ?? wo.quote?.amount ?? null;
     const amount = amountRaw == null ? null : Number(amountRaw);
     const amountLabel =
       amount == null ? '—' : `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-    // The customer's primary contact, if it has an email; nothing is made up when it has none.
-    const contact = wo.customer.contacts[0];
+    // Nothing is made up when the contact has no email.
+    const contact = wo.contact?.email?.trim() ? wo.contact : wo.customer.contacts[0];
     const rep = wo.customer.assignedRep;
     const subject = `PO needed: ${wo.code}${amount == null ? '' : ` · ${amountLabel}`}`;
     const message = `${contact?.fullName ? `Hi ${contact.fullName},` : 'Hello,'}\n\nPlease send the purchase order for work order ${wo.code}${amount == null ? '' : ` (${amountLabel})`} so we can complete invoicing.\n\nThank you,\nDark Horse Safety`;
@@ -1973,12 +2000,12 @@ export class WorkOrdersService {
         id: wo.id,
         code: wo.code,
         customerName: wo.customer.name.toUpperCase(),
-        required,
-        missing,
-        status,
+        required: po.required,
+        missing: po.missing,
+        status: po.status,
         statusLabel,
         summaryLine: `${wo.code} · ${wo.customer.name.toUpperCase()} · ${statusLabel}`,
-        poNumber: poNumber ?? null,
+        poNumber: po.number,
         amount,
         amountLabel,
         compose: {
@@ -1988,14 +2015,21 @@ export class WorkOrdersService {
           message,
           neededBy: '',
         },
-        requestedLabel: meta.requestedLabel,
-        reminderLabel: meta.reminderLabel,
+        requestedLabel: poDayLabel(wo.poRequestedAt),
+        // No reminder service exists, so none is promised.
+        reminderLabel: null,
+        // New with the PO fields; the ones above are unchanged.
+        poDate: wo.poDate?.toISOString().slice(0, 10) ?? null,
+        fileName: wo.poFileName,
+        fileUrl: wo.poFileUrl,
+        receivedAt: wo.poReceivedAt?.toISOString() ?? null,
       },
     };
   }
 
-  async requestPurchaseOrder(id: string, dto: RequestPurchaseOrderDto) {
+  async requestPurchaseOrder(id: string, dto: RequestPurchaseOrderDto, user: AuthUser) {
     const wo = await this.ensureExists(id);
+    assertPoWritable(wo);
     const to = dto.to.trim();
     const cc = dto.cc?.trim() || null;
     const isEmail = (v: string) => /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(v);
@@ -2018,21 +2052,12 @@ export class WorkOrdersService {
         kind: 'crm-po-request',
       });
     }
-    // Yard day; no chase reminder is scheduled (there is no reminder service), so none is promised.
-    const requestedLabel = new Date()
-      .toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago' })
-      .toUpperCase();
-    const reminderLabel = null;
-
-    const notes = this.writePoMeta(wo.notes, {
-      status: 'REQUESTED',
-      requestedLabel,
+    const requestedAt = new Date();
+    await this.flow.run(async (tx) => {
+      await tx.workOrder.update({ where: { id }, data: { poRequestedAt: requestedAt } });
+      await this.flow.note(tx, id, 'PO_REQUESTED', user, { new: { to, ...(cc ? { cc } : {}) } });
     });
-    const audit = `[PO REQUEST ${yardTodayYmd()}] TO ${to}${cc ? ` CC ${cc}` : ''}`;
-    await this.prisma.workOrder.update({
-      where: { id },
-      data: { notes: notes ? `${notes}\n${audit}` : audit },
-    });
+    const requestedLabel = poDayLabel(requestedAt)!;
 
     return {
       data: {
@@ -2044,48 +2069,56 @@ export class WorkOrdersService {
         subject: dto.subject.trim(),
         neededBy: dto.neededBy?.trim() || null,
         requestedLabel,
-        reminderLabel,
+        reminderLabel: null,
         banner: `${wo.code} · PO REQUESTED ${requestedLabel}`,
         message: `EMAILED TO ${to}${cc ? ` (CC ${cc})` : ''}.`,
       },
     };
   }
 
-  async markPoReceived(id: string) {
+  async markPoReceived(id: string, user: AuthUser) {
     const wo = await this.ensureExists(id);
-    assertWritable(wo, 'changed');
-    const notes = this.writePoMeta(wo.notes, { status: 'RECEIVED' });
-    await this.prisma.workOrder.update({
-      where: { id },
-      data: { notes },
-    });
+    assertPoWritable(wo);
+    if (!wo.poReceivedAt) {
+      await this.flow.run(async (tx) => {
+        await tx.workOrder.update({ where: { id }, data: { poReceivedAt: new Date() } });
+        await this.flow.note(tx, id, 'PO_RECEIVED', user);
+      });
+    }
     return this.poStatus(id);
   }
 
-  async attachPurchaseOrder(id: string, dto: AttachPurchaseOrderDto) {
+  /** "Add PO": the number, and the date and the file when the office has them. */
+  async attachPurchaseOrder(id: string, dto: AttachPurchaseOrderDto, user: AuthUser) {
     const wo = await this.ensureExists(id);
-    assertWritable(wo, 'changed');
+    assertPoWritable(wo);
     // The PO number is the customer's: never made up.
     const poNumber = dto.poNumber?.trim();
     if (!poNumber) {
       throw new BadRequestException({ code: 'PO_NUMBER_REQUIRED', message: 'Enter the PO number' });
     }
     const fileName = dto.fileName?.trim() || null;
-    const notes = this.writePoMeta(wo.notes, {
-      status: 'ATTACHED',
-      poNumber,
-    });
-    const audit = `[PO ATTACH ${yardTodayYmd()}] ${poNumber}${fileName ? ` · ${fileName}` : ''}`;
-    await this.prisma.workOrder.update({
-      where: { id },
-      data: { poNumber, notes: notes ? `${notes}\n${audit}` : audit },
+    const fileUrl = dto.fileUrl?.trim() || null;
+    const poDate = poDay(dto.poDate);
+    await this.flow.run(async (tx) => {
+      await tx.workOrder.update({
+        where: { id },
+        data: {
+          poNumber,
+          poReceivedAt: wo.poReceivedAt ?? new Date(),
+          ...(poDate ? { poDate } : {}),
+          // A new file replaces the old one; a call without one keeps it.
+          ...(fileName || fileUrl ? { poFileName: fileName, poFileUrl: fileUrl } : {}),
+        },
+      });
+      await this.flow.note(tx, id, 'PO_ATTACHED', user, { new: { poNumber, ...(fileName ? { fileName } : {}) } });
     });
     const status = await this.poStatus(id);
     return {
       data: {
         ...status.data,
         attached: true,
-        fileName,
+        fileName: fileName ?? status.data.fileName,
         message: `PO ${poNumber} attached`,
       },
     };
@@ -2123,6 +2156,7 @@ export class WorkOrdersService {
         assignedRep: {
           select: { id: true, firstName: true, lastName: true, email: true },
         },
+        contact: { select: { fullName: true, mobile: true, officePhone: true } },
         dispatchAssignments: {
           where: { status: { not: DispatchAssignmentStatus.CANCELLED } },
           orderBy: { scheduledDate: 'asc' },
@@ -2149,6 +2183,7 @@ export class WorkOrdersService {
           orderBy: { submittedAt: 'desc' },
           take: 1,
         },
+        requiredForms: { select: { formName: true }, orderBy: { formName: 'asc' } },
       },
     });
     if (!wo) {
@@ -2210,8 +2245,9 @@ export class WorkOrdersService {
     const handoff = handoffRows[0];
     const [gps] = gpsRows;
     const ticketNumbers = Array.isArray(handoff?.ticketNumbers) ? handoff.ticketNumbers.filter((n): n is string => typeof n === 'string') : [];
-    const [contactId, invoiced] = await Promise.all([
-      this.contactIdOf(wo.customer.id, handoff?.name),
+    const [ownMissing, invoiced] = await Promise.all([
+      // The job's own extra forms that are not filed yet.
+      wo.requiredForms.length ? this.ownFormsMissing({ id: wo.id, customerId: wo.customer.id }) : ([] as string[]),
       // The client's own invoiced figure per ticket (R3).
       invoicedTotals(this.prisma, ticketNumbers),
     ]);
@@ -2235,10 +2271,11 @@ export class WorkOrdersService {
       .filter((f) => ['JSA', 'PERMIT', 'OTHER', 'AIR', 'SITE'].includes(f.kind))
       .map((f) => ({
         name: `${FORM_KIND_LABEL[f.kind] ?? f.name} · ${f.date ? fmtShortDate(new Date(f.date)) : '—'}`,
-        status: f.draft ? 'DRAFT' : 'SUBMITTED',
+        status: f.draft ? 'DRAFT' : f.returned ? 'RETURNED' : 'SUBMITTED',
         href: f.href,
       }));
-    const formsFiled = Boolean(wo.formsCompletedAt) || formsDone(filed.filter((f) => f.status !== 'DRAFT').length, closeout?.forms);
+    const returnedForms = filedForms.filter((f) => f.returned).map((f) => f.name);
+    const formsFiled = !ownMissing.length && !returnedForms.length && (Boolean(wo.formsCompletedAt) || formsDone(filed.filter((f) => f.status !== 'DRAFT').length, closeout?.forms));
     const forms = filed.length
       ? filed
       : Array.isArray(closeout?.forms)
@@ -2249,8 +2286,9 @@ export class WorkOrdersService {
       : // No filed forms and no closeout: show none rather than a made-up checklist.
         [];
 
-    // The closeout's own list, while nothing is filed (as complianceForms below).
-    const missingForms = filed.length ? [] : forms.filter((f) => !String(f.status ?? '').toUpperCase().includes('SUBMIT'));
+    // The job's own extra forms, then the closeout's own list while nothing is filed (as complianceForms below).
+    const missingForms: Array<{ name?: string }> = ownMissing.map((name) => ({ name }));
+    if (!filed.length) missingForms.push(...forms.filter((f) => !String(f.status ?? '').toUpperCase().includes('SUBMIT')));
 
     const closeoutPhotos = Array.isArray(closeout?.photos)
       ? (closeout.photos as Array<{ label?: string; url?: string }>)
@@ -2280,11 +2318,9 @@ export class WorkOrdersService {
     const endDay = wo.serviceEndDate?.toISOString().slice(0, 10) ?? field('ESTIMATED END DATE')?.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, '$3-$1-$2') ?? null;
     const scheduleStart = fmtSchedule(wo.scheduledStart ?? ([jobDay, field('BE ON LOCATION BY')].filter(Boolean).join(' ') || null));
     const scheduleEnd = fmtSchedule(wo.scheduledEnd ?? ([endDay, field('ESTIMATED END TIME')].filter(Boolean).join(' ') || null));
-    const po = poState(wo, { po: field('PO / AFE / COST CODE'), required: field('IS THERE A PO, AFE OR COST CODE REQUIRED?') });
-    // A PO typed in the app first, then the client's work order form.
-    const poAfe = wo.poNumber?.trim() || pickTicketPo([
-      { po: field('PO / AFE / COST CODE'), required: field('IS THERE A PO, AFE OR COST CODE REQUIRED?') },
-    ]);
+    // The job's own PO fields; on a client job the data step job-po filled them from the client's work order form.
+    const po = poState(wo);
+    const poAfe = po.number ?? (po.notRequired ? 'NOT REQUIRED' : null);
     const fleetAssets = assetLinks.map((link) => link.assetCode);
     const payrollRaw = (admin ? (handoff?.payroll ?? null) : null) as Record<string, unknown> | null;
     const num = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
@@ -2434,7 +2470,7 @@ export class WorkOrdersService {
     }> = [
       {
         id: 'created',
-        // Imported jobs: when the work order form was filled in, not when it was imported.
+        // Imported jobs: when the office wrote the work order, not when it was imported.
         // wo_date is the yard's wall-clock time ("2024-09-25T13:57:06").
         at: handoff?.woDate && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(handoff.woDate)
           ? new Date(
@@ -2442,7 +2478,7 @@ export class WorkOrdersService {
                 (Number(handoff.woDate.slice(11, 13)) * 3600 + Number(handoff.woDate.slice(14, 16)) * 60 + (Number(handoff.woDate.slice(17, 19)) || 0)) * 1000,
             ).toISOString()
           : wo.createdAt.toISOString(),
-        label: handoff?.woDate ? `Work order ${wo.code} form submitted` : `Work order ${wo.code} created`,
+        label: `Work order ${wo.code} created`,
       },
     ];
     if (wo.crewAssignedAt) {
@@ -2483,8 +2519,22 @@ export class WorkOrdersService {
         rigNumber: handoff?.rig ?? null,
         // The client's site text, for a job that matched no site in the list.
         siteText: wo.location ? null : (handoff?.site ?? null),
-        contactId,
-        po: { number: po.poNumber, required: po.required, notRequired: po.clientAnswer === 'NO', missing: po.missing },
+        /** The job's contact: chosen on the create form, or linked by name for a client job (data step job-contacts). */
+        contactId: wo.contactId,
+        scope: wo.scope,
+        /** The forms this one job needs besides the rules' forms. */
+        requiredForms: wo.requiredForms.map((form) => form.formName),
+        po: {
+          number: po.number,
+          required: po.required,
+          notRequired: po.notRequired,
+          missing: po.missing,
+          received: po.received,
+          date: wo.poDate?.toISOString().slice(0, 10) ?? null,
+          fileName: wo.poFileName,
+          fileUrl: wo.poFileUrl,
+          requestedAt: wo.poRequestedAt?.toISOString() ?? null,
+        },
         formLocation: gps ? { lat: Number(gps.lat), lng: Number(gps.lng) } : null,
         crew: [...crew.values()].map((c) => ({ ...c, hours: c.hours == null ? null : Math.round(c.hours * 100) / 100 })),
         timeEntries: entries.map((e) => ({
@@ -2507,6 +2557,7 @@ export class WorkOrdersService {
           crew: wo.dispatchAssignments.length,
           formsDone: formsFiled,
           missingForms: missingForms.map((f) => f.name ?? 'Form'),
+          returnedForms,
           closeout,
           tickets: wo.salesTickets,
           poMissing: po.missing,
@@ -2563,8 +2614,8 @@ export class WorkOrdersService {
           start: wo.serviceDate?.toISOString() ?? null,
           end: scheduleEnd,
           poAfe,
-          contact: handoff?.name?.trim() || '—',
-          phone: handoff?.phone?.trim() || wo.customer.phone || null,
+          contact: handoff?.name?.trim() || wo.contact?.fullName.trim() || '—',
+          phone: handoff?.phone?.trim() || wo.contact?.mobile?.trim() || wo.contact?.officePhone?.trim() || wo.customer.phone || null,
         },
         complianceForms: forms.map((f, i) => ({
           id: `form-${i}`,
@@ -2707,7 +2758,7 @@ export class WorkOrdersService {
       this.prisma.safetyFormSubmission.findMany({
         where: { workOrderId },
         orderBy: { submittedAt: 'asc' },
-        select: { id: true, code: true, status: true, submittedAt: true, submittedByName: true, meta: true, values: true, form: { select: { title: true, code: true } } },
+        select: { id: true, code: true, status: true, submittedAt: true, submittedByName: true, meta: true, values: true, form: { select: { title: true, code: true } }, reviews: { where: { decision: 'RETURNED', endedAt: null }, select: { id: true } } },
       }),
       // A submittal is opened by its number, "-2", "-3" ... for the later rows of one paper form (safety-live.sync mapSubmittal).
       this.prisma.$queryRaw<Array<{ dataset: string; at: string | null; ref: string | null; type: string | null; by: string | null }>>`
@@ -2758,6 +2809,7 @@ export class WorkOrdersService {
         date: s.submittedAt?.toISOString() ?? null,
         by: by(s.submittedByName),
         draft: s.status === 'DRAFT',
+        returned: s.reviews.length > 0,
         href: permitId ? `/forms/${s.id}` : null,
       };
     });
@@ -2790,25 +2842,7 @@ export class WorkOrdersService {
 
   /** What the job page's Overview shows besides the packet. */
   overview(id: string) {
-    return jobOverview(this.prisma, id, (customerId, name) => this.contactIdOf(customerId, name));
-  }
-
-  /**
-   * The contact page of the name on the client's work order. Several contacts of one customer can share a name: the
-   * primary one wins, then the lowest id, the same one whose page lists this job (contacts.service ownedCustomerIds).
-   */
-  private async contactIdOf(customerId: string, name: string | null | undefined) {
-    if (!name?.trim()) return null;
-    const matches = await this.prisma.contact.findMany({
-      where: {
-        archivedAt: null,
-        fullName: { equals: name.trim(), mode: 'insensitive' },
-        OR: [{ primaryCustomerId: customerId }, { customers: { some: { customerId } } }],
-      },
-      orderBy: { id: 'asc' },
-      select: { id: true, isPrimary: true, primaryCustomerId: true },
-    });
-    return (matches.find((c) => c.isPrimary && c.primaryCustomerId === customerId) ?? matches[0])?.id ?? null;
+    return jobOverview(this.prisma, id);
   }
 
   /** The time on this work order, oldest first. */
@@ -2984,7 +3018,7 @@ export class WorkOrdersService {
   }
 
   /**
-   * Create form pickers, searched on the server (customers, locations, quotes, technicians): up to 25 matches for
+   * Create form pickers, searched on the server (customers, locations, contacts, quotes, technicians): up to 25 matches for
    * `q`, or the one record `id` (a link's ?customerId= / ?locationId=). Technicians are current staff only
    * (no EXT- / TRN- training contacts), as on the HR screens.
    */
@@ -2997,9 +3031,24 @@ export class WorkOrdersService {
         where: { archivedAt: null, ...(id ? { id } : q ? { OR: [{ name: containsCi(q) }, { code: containsCi(q) }] } : {}) },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
         take,
-        select: { id: true, name: true },
+        select: { id: true, name: true, requiresPo: true },
       });
-      return { data: rows.map((c) => ({ value: c.id, label: c.name.toUpperCase() })) };
+      return { data: rows.map((c) => ({ value: c.id, label: c.name.toUpperCase(), requiresPo: c.requiresPo })) };
+    }
+    if (params.kind === 'contact') {
+      // Only the chosen customer's own contacts: the job's contact must be one of them.
+      if (!params.customerId && !id) return { data: [] };
+      const rows = await this.prisma.contact.findMany({
+        where: {
+          archivedAt: null,
+          ...(params.customerId ? { OR: [{ primaryCustomerId: params.customerId }, { customers: { some: { customerId: params.customerId } } }] } : {}),
+          ...(id ? { id } : q ? { fullName: containsCi(q) } : {}),
+        },
+        orderBy: [{ isPrimary: 'desc' }, { fullName: 'asc' }, { id: 'asc' }],
+        take,
+        select: { id: true, fullName: true, roleTitle: true, primaryCustomerId: true },
+      });
+      return { data: rows.map((c) => ({ value: c.id, label: c.fullName, customerId: c.primaryCustomerId, role: c.roleTitle })) };
     }
     if (params.kind === 'location') {
       const rows = await this.prisma.location.findMany({
@@ -3048,11 +3097,11 @@ export class WorkOrdersService {
       });
       return { data: rows.map((e) => ({ value: e.id, label: shortEmployeeName(e), role: e.roleTitle })) };
     }
-    throw new BadRequestException({ code: 'BAD_KIND', message: 'kind must be customer, location, quote or technician' });
+    throw new BadRequestException({ code: 'BAD_KIND', message: 'kind must be customer, location, contact, quote or technician' });
   }
 
   async formOptions() {
-    const [trucks, jobTypeRows, appJobTypeRows, pricingRules] = await Promise.all([
+    const [trucks, jobTypeRows, appJobTypeRows, pricingRules, forms] = await Promise.all([
       this.prisma.employee.findMany({
         where: { archivedAt: null, assignedTruck: { not: null } },
         distinct: ['assignedTruck'],
@@ -3075,6 +3124,7 @@ export class WorkOrdersService {
         orderBy: [{ serviceItem: 'asc' }],
         select: { id: true, serviceItem: true, rate: true, unit: true, customerId: true },
       }),
+      this.prisma.safetyForm.findMany({ where: { status: 'ACTIVE' }, orderBy: { title: 'asc' }, select: { id: true, title: true } }),
     ]);
 
     const truckLabels = trucks
@@ -3103,27 +3153,8 @@ export class WorkOrdersService {
           const label = `${p.serviceItem} - $${Number(p.rate).toLocaleString('en-US')}${p.unit ? ` / ${p.unit}` : ''}`.toUpperCase();
           return { value: label, label, customerId: p.customerId };
         }),
-        // Fixed catalogue: the app's three required-form types and their gates; none is ticked for the user.
-        requiredForms: [
-          {
-            id: 'jsa',
-            label: 'JSA',
-            gate: 'HARD GATE · BEFORE CLOCK-IN',
-            defaultChecked: false,
-          },
-          {
-            id: 'ptw',
-            label: 'PERMIT TO WORK',
-            gate: 'HARD GATE · BEFORE CLOCK-IN',
-            defaultChecked: false,
-          },
-          {
-            id: 'aqt',
-            label: 'AIR QUALITY TESTING',
-            gate: 'REQUIRED · BEFORE CLOSEOUT',
-            defaultChecked: false,
-          },
-        ],
+        // The forms the phone can open: any other name could never be filed, so the job would never complete.
+        requiredForms: forms.map((form) => ({ id: form.id, label: form.title })),
       },
     };
   }

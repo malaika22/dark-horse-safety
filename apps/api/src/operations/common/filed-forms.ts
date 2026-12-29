@@ -3,6 +3,10 @@ import type { PrismaService } from '../../prisma/prisma.service';
 
 type Rows = Array<{ id: string; code: string }>;
 
+/** A form the office sent back that was not sent again yet (forms/form-review). It counts as not filed. */
+export const returnedForm = { reviews: { some: { decision: 'RETURNED', endedAt: null } } } satisfies Prisma.SafetyFormSubmissionWhereInput;
+export const filedForm = { status: { not: 'DRAFT' }, NOT: returnedForm } satisfies Prisma.SafetyFormSubmissionWhereInput;
+
 /**
  * How many of the client's own forms each job has, by work order code: air reports, site inspections, audits, submittals,
  * calibration reports, and equipment forms, one per form number. The same forms as the job page's Forms tab
@@ -30,13 +34,13 @@ export async function recordFormCounts(prisma: PrismaService, codes?: string[]):
   return new Map(rows.map((row) => [row.code, row.n]));
 }
 
-/** Forms filed per job, by work order id: what its Forms tab lists, drafts left out. */
+/** Forms filed per job, by work order id: what its Forms tab lists, drafts and returned forms left out. */
 export async function filedFormCounts(prisma: PrismaService, rows: Rows): Promise<Map<string, number>> {
   if (!rows.length) return new Map();
   const [submissions, records] = await Promise.all([
     prisma.safetyFormSubmission.groupBy({
       by: ['workOrderId'],
-      where: { workOrderId: { in: rows.map((r) => r.id) }, NOT: { status: 'DRAFT' } },
+      where: { workOrderId: { in: rows.map((r) => r.id) }, ...filedForm },
       _count: { _all: true },
     }),
     recordFormCounts(prisma, rows.map((r) => r.code)),
@@ -57,7 +61,7 @@ export async function filedForms(prisma: PrismaService, workOrderId: string, cod
     prisma.safetyFormSubmission.findMany({
       where: { workOrderId },
       orderBy: { submittedAt: 'asc' },
-      select: { status: true, meta: true, form: { select: { title: true } } },
+      select: { status: true, meta: true, form: { select: { title: true } }, reviews: { where: { decision: 'RETURNED', endedAt: null }, select: { id: true } } },
     }),
     prisma.$queryRaw<Array<{ dataset: string }>>`
       SELECT dataset FROM "HandoffRecord"
@@ -72,7 +76,7 @@ export async function filedForms(prisma: PrismaService, workOrderId: string, cod
           : meta.kind === 'PERMIT'
             ? `Permit · ${(meta.permitType ?? 'Work permit').replace(/_/g, ' ')}`
             : s.form.title;
-      return { name: name.toUpperCase(), status: s.status === 'DRAFT' ? 'DRAFT' : 'SUBMITTED' };
+      return { name: name.toUpperCase(), status: s.status === 'DRAFT' ? 'DRAFT' : s.reviews.length ? 'RETURNED' : 'SUBMITTED' };
     }),
     ...siteRecords.map((r) => ({
       name: r.dataset === 'air_report' ? 'AIR QUALITY REPORT' : 'SITE EQUIPMENT INSPECTION',

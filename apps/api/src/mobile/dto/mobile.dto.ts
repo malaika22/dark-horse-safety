@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -270,6 +270,7 @@ export class FormSubmitDto extends Idem {
   @ApiPropertyOptional({ example: -96.8 })
   @IsOptional() @IsNumber() lng?: number;
 }
+export class FormResubmitDto extends OmitType(FormSubmitDto, ['workOrderId'] as const) {}
 export class CorrectionResubmitDto extends Idem {
   @ApiProperty({ example: { hazard: 'H2S' } })
   @IsObject() values!: Record<string, unknown>;

@@ -21,6 +21,7 @@ import { PeriodPicker, dayText, rangeText, type PeriodPick } from "@/features/da
 import { RecordLoad, useRecordData } from "@/features/records/record-list";
 import { EmptyLine, RecordLink, RecordRows, RelatedRow } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { ShortList } from "@/features/records/short-list";
 
 type Summary = CrmDashboardSummary;
 

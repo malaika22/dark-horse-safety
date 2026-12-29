@@ -12,6 +12,11 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { AdminGuard } from '../../auth/guards/admin.guard';
 import {
+  type AuthUser,
+  CurrentUser,
+} from '../../common/decorators/current-user.decorator';
+import { UnlockCycleDto } from '../payroll-review/dto/payroll-review.dto';
+import {
   AddHolidayDto,
   AddPayCycleNoteDto,
   UpdateCadenceDto,
@@ -75,14 +80,18 @@ export class PayCycleController {
   }
 
   @Post(':id/close')
-  @ApiOperation({ summary: 'Lock a pay cycle and its time entries' })
-  close(@Param('id') id: string) {
-    return this.service.closeCycle(id);
+  @ApiOperation({ summary: 'Lock a pay cycle and its approved app time' })
+  close(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.service.closeCycle(id, user);
   }
 
   @Post(':id/reopen')
   @ApiOperation({ summary: 'Unlock a locked pay cycle' })
-  reopen(@Param('id') id: string) {
-    return this.service.reopenCycle(id);
+  reopen(
+    @Param('id') id: string,
+    @Body() dto: UnlockCycleDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.reopenCycle(id, dto.reason, user);
   }
 }

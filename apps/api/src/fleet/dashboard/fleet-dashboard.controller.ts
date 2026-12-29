@@ -1,4 +1,4 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { FleetDashboardService } from './fleet-dashboard.service';
@@ -17,8 +17,8 @@ export class FleetDashboardController {
   }
 
   @Get('cockpit')
-  @ApiOperation({ summary: 'Fleet dashboard cockpit (Figma layout)' })
-  cockpit() {
-    return this.service.cockpit();
+  @ApiOperation({ summary: 'Fleet dashboard: what needs action now, and the inspections of one month (YYYY-MM)' })
+  cockpit(@Query('month') month?: string) {
+    return this.service.cockpit(month);
   }
 }

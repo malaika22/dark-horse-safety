@@ -427,7 +427,7 @@ function QuotePage({ quoteId }: { quoteId: string }) {
             { id: "jobs", label: quote.workOrders.length || !jobs ? "Jobs" : "Possible jobs", count: jobs, render: () => <JobsTab quote={quote} taxRate={taxRate} /> },
             { id: "quotes", label: "Other quotes", count: quote.otherQuotes.length, render: () => <OtherQuotesTab quote={quote} /> },
             { id: "activity", label: "Activity & files", count: activity, render: () => <ActivityTab quote={quote} /> },
-            { id: "form", label: "Original form", count: quote.clientForm ? 1 : 0, render: () => <FormTab quote={quote} /> },
+            { id: "form", label: "Client's quote form", count: quote.clientForm ? 1 : 0, render: () => <FormTab quote={quote} /> },
           ]}
         />
       </div>

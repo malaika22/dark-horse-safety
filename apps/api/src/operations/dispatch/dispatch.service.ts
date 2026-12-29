@@ -27,6 +27,7 @@ import { NOT_CLIENT } from '../../common/client-record';
 import { dispatchRefusal } from '../../crm/work-orders/job-flow';
 import { assignmentChanged, jobPosted } from '../../mobile/notices';
 import { PrismaService } from '../../prisma/prisma.service';
+import { filedForm } from '../common/filed-forms';
 import {
   AssignDispatchJobDto,
   CancelDispatchDto,
@@ -509,7 +510,7 @@ export class DispatchService {
     if (!wo) throw new NotFoundException('Work order not found');
 
     const formsFiled = await this.prisma.safetyFormSubmission.count({
-      where: { workOrderId: wo.id, status: { not: 'DRAFT' } },
+      where: { workOrderId: wo.id, ...filedForm },
     });
     const certBlocked = wo.dispatchAssignments.filter(
       (a) =>

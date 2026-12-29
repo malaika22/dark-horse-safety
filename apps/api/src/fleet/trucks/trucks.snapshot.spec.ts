@@ -1,6 +1,6 @@
 import type { PrismaService } from '../../prisma/prisma.service';
 import type { AssetsService, FleetAssetRow } from '../assets/assets.service';
-import { calibrationExpired, equipmentOn, inventoryShort, inventoryStatus, truckProblems, truckStatus } from './trucks.snapshot';
+import { calibrationExpired, currentTrucks, equipmentOn, inventoryShort, inventoryStatus, isOldTruck, truckProblems, truckStatus, withoutForm } from './trucks.snapshot';
 import { lastOilChange, TrucksService } from './trucks.service';
 
 const asset = (assetCode: string, parentTruck: string | null, exceptions: string[] = [], location: string | null = null) => ({ assetCode, parentTruck, location, exceptions }) as unknown as FleetAssetRow;
@@ -25,6 +25,29 @@ describe('truckStatus', () => {
 
   it('counts each problem once: a failed form that put the item out of service is one', () => {
     expect(truckProblems([{ exceptions: ['OUT_OF_SERVICE', 'FAILED_INSPECTION'] }, { exceptions: ['FAILED_INSPECTION', 'UNCONFIRMED'] }, { exceptions: [] }])).toEqual({ OUT_OF_SERVICE: 1, FAILED_INSPECTION: 1, UNCONFIRMED: 1 });
+  });
+});
+
+describe('which trucks count', () => {
+  const vehicles = new Map([['DHS-9001', {}]]);
+
+  it('are those on the vehicle list and those somebody drives', () => {
+    expect(isOldTruck(vehicles, 'DHS-9001', 0)).toBe(false);
+    expect(isOldTruck(vehicles, 'DHS-9002', 1)).toBe(false);
+    expect(isOldTruck(vehicles, 'DHS-9003', 0)).toBe(true);
+    expect(isOldTruck(new Map(), 'DHS-9003', 0)).toBe(false);
+  });
+
+  it('leaves out old numbers and locations', () => {
+    const cards = [{ kind: 'TRUCK', old: false }, { kind: 'TRUCK', old: true }, { kind: 'LOCATION', old: false }];
+    expect(currentTrucks(cards)).toEqual([cards[0]]);
+  });
+
+  it('miss a truck form only in months they were in use', () => {
+    const forms = [{ truck: 'DHS-9001', month: '2026-08', day: '2026-08-04', id: 'f1' }];
+    expect(withoutForm(forms, '2026-08', null)).toBe(false);
+    expect(withoutForm(forms, '2026-09', '2026-09-30')).toBe(true);
+    expect(withoutForm(forms, '2026-07', '2026-08-01')).toBe(false);
   });
 });
 

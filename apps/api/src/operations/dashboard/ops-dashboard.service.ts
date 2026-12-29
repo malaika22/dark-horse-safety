@@ -16,7 +16,7 @@ import { billedByKind } from '../../crm/common/job-billing';
 import { allReceivables, owedFigures } from '../../crm/customers/receivables';
 import { SHORT, totalOf } from '../../crm/dashboard/crm-summary';
 import { quotesToFollowUp } from '../../crm/quotes/quote-follow-up';
-import { jobsMissingPo } from '../../crm/work-orders/customer-po';
+import { jobsMissingPo } from '../../crm/work-orders/job-po';
 import { WorkOrdersService } from '../../crm/work-orders/work-orders.service';
 import { AssetsService, checkoutBlocks } from '../../fleet/assets/assets.service';
 import { grossPayroll } from '../../hr/dashboard/gross-payroll';

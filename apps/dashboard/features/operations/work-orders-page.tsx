@@ -174,7 +174,7 @@ const COLUMNS: RecordColumn<CrmOpsWorkOrderRow>[] = [
   },
   {
     id: "forms",
-    header: "Forms",
+    header: "Safety forms",
     className: "w-[75px]",
     cell: (row) => {
       const { text, act: waits } = formsWord(row);
@@ -273,7 +273,7 @@ function JobList() {
               onSelect: () =>
                 downloadCsv(
                   "work-orders.csv",
-                  ["Job", "Status", "Customer", "Site", "Job type", "Date", "Crew", "Forms", "Billed", "Sales ticket"],
+                  ["Job", "Status", "Customer", "Site", "Job type", "Date", "Crew", "Safety forms", "Billed", "Sales ticket"],
                   items.map((row) => [
                     row.code, statusWord(stateOf(row)), nameCase(row.customerName), row.locationName === "—" ? "" : nameCase(row.locationName), row.jobType === "—" ? "" : typeWords(row.jobType),
                     row.jobDateLabel === "—" ? "" : dateWords(row), (row.technicians ?? []).map((person) => personCase(person.name)).join("; "), formsWord(row).text, billedWord(row).text, row.salesTicketNumber ?? row.salesTicketCode,
@@ -412,7 +412,7 @@ function Figures({ data, url, onPick }: { data: CrmWorkOrderFilters; url: typeof
     { title: "Billed", n: n(billing, "BILLED"), value: `$${Math.round(data.billed).toLocaleString("en-US")}`, meta: `On ${plural(n(billing, "BILLED"), "job")}`, patch: { billing: "BILLED" } },
     { title: "Waiting for approval", n: n(billing, "WAITING"), meta: "Tickets to approve", patch: { billing: "WAITING" } },
     { title: "Not billed", n: n(billing, "NOT_BILLED"), meta: "Work on file, no bill", patch: { billing: "NOT_BILLED" } },
-    { title: "No forms", n: n(forms, "NONE"), meta: "Finished without a form", patch: { forms: "NONE" } },
+    { title: "No safety forms", n: n(forms, "NONE"), meta: "Finished without one", patch: { forms: "NONE" } },
     ...(["NO_PAPERWORK", "SCHEDULED", "ARCHIVED"] as const).map((state) => ({
       title: statusWord(state),
       n: n(status, state),

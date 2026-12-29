@@ -67,12 +67,26 @@ export type FormLine = {
   customerName: string | null;
 };
 
+export type FormDecision = {
+  id: string;
+  code: string;
+  state: "APPROVED" | "RETURNED";
+  round: number;
+  reason: string | null;
+  decidedBy: string;
+  decidedAt: string;
+};
+
 export const formsApi = {
   get: (id: string) => api.get<ApiData<FiledForm>>(`/forms/${encodeURIComponent(id)}`),
   /** What is wrong on a job's forms, by form id; forms without a problem are left out. */
   problems: (workOrderId: string) => api.get<ApiData<Record<string, string[]>>>(`/forms/problems${ApiClient.query({ workOrderId })}`),
   /** By number, code or id; or the newest one filed of a form. */
   find: (by: { number: string } | { form: string }) => api.get<ApiData<FormLine[]>>(`/forms/find${ApiClient.query(by)}`),
+  /** `state`: RETURNED approves a form after all that is still with the technician. */
+  approve: (id: string, state?: "RETURNED") => api.post<ApiData<FormDecision>>(`/forms/${encodeURIComponent(id)}/approve`, { expectedState: state }),
+  /** Back to the technician, who is told why and sends it again. */
+  returnForm: (id: string, reason: string) => api.post<ApiData<FormDecision>>(`/forms/${encodeURIComponent(id)}/return`, { reason }),
   list: (params: { customerId?: string; q?: string; page?: number; pageSize?: number }) =>
     api.get<ApiList<FormLine>>(`/forms${ApiClient.query(params)}`),
 };

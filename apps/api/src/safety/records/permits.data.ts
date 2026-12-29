@@ -117,6 +117,8 @@ export type PermitRecord = {
   priorOverrides: Array<{ title: string; meta: string }>;
   photos: Array<{ url: string; kind: string; columnName: string; name?: string }>;
   source?: string;
+  /** A form filed in the app: its id, what POST /forms/:id/approve and /return are called with. */
+  submissionId?: string;
   /** When the permit's time on the form runs out (ISO instant), '' when the form gives none. */
   expiresAt?: string;
 };

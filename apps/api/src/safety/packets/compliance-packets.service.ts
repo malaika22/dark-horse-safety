@@ -276,12 +276,13 @@ export class CompliancePacketsService {
       submittedAt: Date | null;
     };
     const [forms, site] = await Promise.all([
-      // meta can hold signatures: read only the two keys used here.
+      // meta can hold signatures: read only the two keys used here. A form back with the technician is left out.
       this.prisma.$queryRaw<FormRow[]>`
         SELECT s."workOrderId", s.code, s."submissionNumber", f.title, s.meta->>'kind' AS kind,
           s.meta->>'permitType' AS "permitType", s."submittedAt"
         FROM "SafetyFormSubmission" s JOIN "SafetyForm" f ON f.id = s."formId"
         WHERE s."workOrderId" = ANY(${orders.map((o) => o.id)}) AND s.status <> 'DRAFT'
+          AND NOT EXISTS (SELECT 1 FROM "FormReview" r WHERE r."submissionId" = s.id AND r.decision = 'RETURNED' AND r."endedAt" IS NULL)
         ORDER BY s."submittedAt" ASC NULLS LAST, s.code ASC`,
       this.prisma.$queryRaw<
         Array<{

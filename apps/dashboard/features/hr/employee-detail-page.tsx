@@ -269,11 +269,11 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
             },
             {
               id: "forms",
-              label: "Forms",
+              label: "Submitted forms",
               count: counts.forms,
               empty: !counts.forms && {
                 icon: "clipboard",
-                title: "No forms from this person",
+                title: "No forms submitted by this person",
                 later: "Forms they send from the phone app, their closeouts and time corrections show here.",
               },
               render: () => <FormsTab employeeId={employeeId} />,

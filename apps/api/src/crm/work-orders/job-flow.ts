@@ -76,7 +76,7 @@ export const JOB_MOVES: Record<JobMove, Rule> = {
   },
   COMPLETE_BY_ITSELF: {
     from: ['OPEN', 'IN_PROGRESS'], to: 'COMPLETE', by: ['SYSTEM'],
-    trigger: 'the last of: closeout accepted, sales ticket approved, form filed from the phone; or the release of a held job',
+    trigger: 'the last of: closeout accepted, sales ticket approved, form filed (or sent again) from the phone, returned form approved after all; or the release of a held job',
     condition: 'nothing is missing (whatIsMissing): forms filed, closeout accepted, every ticket approved', reasonRequired: false, history: 'COMPLETED_BY_ITSELF', refused: 'completed',
   },
 };
@@ -167,7 +167,7 @@ export type CompletionFacts = {
 };
 export type Missing = 'FORMS' | 'CLOSEOUT' | 'TICKET';
 /** The step that came last: it goes into the history entry. */
-export type FinishedBy = 'FORM_FILED' | 'CLOSEOUT_ACCEPTED' | 'TICKET_APPROVED' | 'RELEASED';
+export type FinishedBy = 'FORM_FILED' | 'FORM_APPROVED' | 'CLOSEOUT_ACCEPTED' | 'TICKET_APPROVED' | 'RELEASED';
 
 /** What still stands between the job and completing by itself; empty when it completes. */
 export function whatIsMissing(job: CompletionFacts): Missing[] {
@@ -231,7 +231,7 @@ export function nextStep(
       if (returned) return technician('The technician corrects the returned sales ticket');
       const open = job.tickets.find((ticket) => ticket.status === 'SUBMITTED' || ticket.status === 'UNDER_REVIEW');
       if (open) return office('Approve the sales ticket', `/operations/sales-tickets/${open.id}`);
-      if (!job.formsDone) return technician('The technician files the missing forms');
+      if (!job.formsDone) return technician('The technician sends the missing forms, or corrects a returned one');
       // Only a job that got here before the rule existed, or one with no ticket at all.
       return office(job.tickets.length ? 'Approve the job' : 'No sales ticket was sent: approve the job if there is nothing to bill');
     }

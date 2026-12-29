@@ -101,7 +101,7 @@ export function OverviewTab({ person, openTab }: { person: HrEmployeeDetail; ope
     !outside && !counts.jobs && { text: "No jobs", tab: "work" },
     !outside && !counts.tickets && { text: "No tickets", tab: "tickets" },
     !counts.training && { text: "No training on file", tab: "training" },
-    !counts.forms && { text: "No forms", tab: "forms" },
+    !counts.forms && { text: "No submitted forms", tab: "forms" },
     !outside && !counts.equipment && { text: "No truck or equipment", tab: "equipment" },
   ];
   const about = [
@@ -307,7 +307,7 @@ export function TimeTab({ employeeId, entries }: { employeeId: string; entries: 
 export function FormsTab({ employeeId }: { employeeId: string }) {
   const load = React.useCallback(() => hrApi.employeeForms(employeeId), [employeeId]);
   return (
-    <Loaded load={load} what="Forms">
+    <Loaded load={load} what="Submitted forms">
       {(forms) => (
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
           <RelatedList

@@ -152,54 +152,38 @@ export type FleetDashboardOverview = {
   }>;
 };
 
-/** Figma fleet cockpit (GET /fleet/dashboard/cockpit). */
+/** An asset as the Fleet dashboard names it; `truck` is the truck or location it is kept on. */
+type NamedAsset = { code: string; name: string; truck: string | null };
+type InspectionMonth = { id: string; n: number; failed: number; findings: number; noResult: number };
+
+/** GET /fleet/dashboard/cockpit. Only the inspections and `noForm` of the trucks follow the month. */
 export type FleetCockpit = {
-  syncedAt: string;
-  health: {
-    trucksReady: number;
-    trucksTotal: number;
-    trucksInShop: number;
-    accountedPct: number;
-    accountedValue: number;
-    accountedTrucks: number;
-    calibrated: number;
-    calibrationsTotal: number;
-    calNoInterval?: number;
-    calOverdue: number;
-    calDue14: number;
-    /** Null when no unaccounted item has a value on file. */
-    unaccountedValue: number | null;
-    /** Reported missing by somebody. */
-    unaccountedCount: number;
-    /** Only the client's register says so: not on the truck's last inventory. */
-    unconfirmedCount: number;
-    unaccountedOverdue?: number;
+  /** Null when there is no inspection at all. */
+  month: (InspectionMonth & { from: string; to: string }) | null;
+  latestMonth: { id: string; lastDay: string | null } | null;
+  months: Array<{ id: string; n: number }>;
+  chart: InspectionMonth[];
+  didNotPass: Array<{ id: string; code: string; name: string | null; truck: string | null; day: string | null; inspector: string | null; failed: boolean }>;
+  unusable: { total: number; counts: Record<"OUT_OF_SERVICE" | "FAILED_INSPECTION" | "CALIBRATION_FAILED", number>; rows: Array<NamedAsset & { problems: string[] }> };
+  repairs: { total: number; rows: Array<NamedAsset & { id: string; number: string; issue: string | null; day: string }> };
+  unplaced: { total: number; missing: number; rows: Array<NamedAsset & { id: string; missing: boolean; day: string }> };
+  trucks: FleetPlaceCard[];
+  calibration: {
+    total: number;
+    counts: Record<"OVERDUE" | "DUE_SOON" | "CURRENT" | "NO_INTERVAL" | "OUT_OF_SERVICE", number>;
+    /** Every calibration with a due date is past it. */
+    allPast: boolean;
+    lastDone: string | null;
+    overdue: Array<NamedAsset & { id: string; number: string; due: string }>;
   };
-  trucks: Array<{
-    id?: string;
-    truck: string;
-    assignedTo: string | null;
-    manifest: string;
-    manifestTone: string;
-    lastAudit: string;
-    auditStale: boolean;
-    value: number;
-    status: string;
-    statusTone: string;
-  }>;
-  trucksShown: number;
-  averageTruckValue: number;
-  categories: Array<{ name: string; ready: number; total: number }>;
-  expiry: { overdue: number; overdueFirst: string | null; due7: number; due30: number; current: number; noInterval?: number };
-  audit: { audited: number; total: number };
-  unaccounted: Array<{ id: string; assetCode?: string; label: string; meta: string; value: number | null; unconfirmed: boolean }>;
+  equipment: { total: number; ready: number; types: Array<{ name: string; ready: number; total: number }> };
 };
 
 export const fleetApi = {
   dashboardOverview: () =>
     api.get<ApiData<FleetDashboardOverview>>(`/fleet/dashboard`),
-  dashboardCockpit: () =>
-    api.get<ApiData<FleetCockpit>>(`/fleet/dashboard/cockpit`),
+  dashboardCockpit: (month?: string) =>
+    api.get<ApiData<FleetCockpit>>(`/fleet/dashboard/cockpit${month ? `?month=${encodeURIComponent(month)}` : ""}`),
 
   listEquipmentRules: (params?: {
     page?: number;
@@ -606,14 +590,14 @@ export const fleetApi = {
       { ids, reviewedBy },
     ),
 
-  trucksOverview: () =>
+  trucksOverview: (noFormIn?: string) =>
     api.get<
       ApiData<{
         cells: FleetKpiCell[];
         cards: FleetPlaceCard[];
         employees: Array<{ id: string; name: string; assignedTruck: string | null }>;
       }>
-    >(`/fleet/trucks`),
+    >(`/fleet/trucks${noFormIn ? `?noFormIn=${noFormIn}` : ""}`),
 
   assignTruck: (employeeId: string, truckName: string) =>
     api.post<ApiData<{ id: string; truck: string; message: string }>>(
@@ -1725,8 +1709,22 @@ export type FleetPlaceCard = {
   lastAudit: string | null;
   status: string;
   statusLabel: string;
+  /** A truck number only old forms use: not counted, but its page still opens. */
+  old: boolean;
   /** Trucks list: the status the truck page shows, and the problems of the equipment on it with how many pieces have each. */
-  truck?: { key: string; label: string; tone: string; ready: number; problems: Record<string, number>; shortStock: number } | null;
+  truck?: {
+    key: string;
+    label: string;
+    tone: string;
+    ready: number;
+    total: number;
+    problems: Record<string, number>;
+    shortStock: number;
+    /** The latest inventory or inspection of the truck itself. */
+    lastForm: { id: string; day: string } | null;
+    /** No truck form in the month asked for. */
+    noForm: boolean;
+  } | null;
   /** Latest front picture from the client's truck inspections. */
   photoUrl?: string | null;
 };

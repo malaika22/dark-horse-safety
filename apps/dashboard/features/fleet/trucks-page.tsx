@@ -22,17 +22,20 @@ import {
 } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetKpiCell, type FleetPlaceCard } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { useUrlParams, useUrlSearch } from "@/lib/use-url-search";
+import { useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { RecordSelect } from "@/features/records/record-list";
 import { Facts, RecordEmpty, RecordLink } from "@/features/records/record-parts";
-import { downloadCsv, fleetBadgeTone } from "./fleet-ui";
-import { PROBLEMS, problemWords, shortStockWords, truckStatusBadge } from "./truck-tabs";
+import { downloadCsv, fleetBadgeTone, monthName } from "./fleet-ui";
+import { PROBLEMS, TRUCK_STATUS_RANK, byUrgency, reasonsOf, truckStatusBadge } from "./truck-tabs";
 
 // Tab, filters (comma list) and sort live in the URL, so refresh and Back from a truck keep the view.
-const LIST_DEFAULTS = { tab: "ALL", filters: "", sort: "ATTENTION" };
+// `noForm` is a month (2026-09): only the trucks that filed no truck form then.
+const LIST_DEFAULTS = { tab: "ALL", filters: "", sort: "ATTENTION", noForm: "" };
+/** Shows the truck numbers that are not on the vehicle list and have no driver; they are left out otherwise. */
+const OLD = "OLD";
 const SORTS = [
   { value: "ATTENTION", label: "Needs attention first" },
   { value: "NAME", label: "Truck number" },
@@ -45,19 +48,6 @@ const statusOf = (card: FleetPlaceCard) =>
   card.truck ? truckStatusBadge(card.truck) : { label: sentenceCase(card.statusLabel), variant: fleetBadgeTone(card.status === "IN_REPAIR" ? "error" : card.status === "AT_CAPACITY" ? "warning" : "neutral") };
 const statusKey = (card: FleetPlaceCard) => card.truck?.key ?? card.status;
 const modelOf = (card: FleetPlaceCard) => (card.unit && card.unit !== "—" ? nameCase(card.unit) : null);
-/** What to look at, in the truck page's words. */
-const reasonsOf = (card: FleetPlaceCard) => (card.truck ? [...problemWords(card.truck.problems).map(({ title }) => title), ...(card.truck.shortStock ? [shortStockWords(card.truck.shortStock)] : [])] : []);
-
-const STATUS_RANK: Record<string, number> = { IN_SHOP: 0, MISSING: 1, NEED_REVIEW: 2 };
-const urgency = (card: FleetPlaceCard) => {
-  const problems = card.truck?.problems ?? {};
-  const count = (tone: string) => PROBLEMS.reduce((sum, problem) => sum + (problem.tone === tone ? (problems[problem.key] ?? 0) : 0), 0);
-  return [STATUS_RANK[statusKey(card)] ?? 3, -count("error"), -count("warning")] as const;
-};
-const byUrgency = (a: FleetPlaceCard, b: FleetPlaceCard) => {
-  const [left, right] = [urgency(a), urgency(b)];
-  return left[0] - right[0] || left[1] - right[1] || left[2] - right[2];
-};
 
 const matches = (card: FleetPlaceCard, filter: string) => statusKey(card) === filter || Boolean(card.truck?.problems[filter]);
 
@@ -66,6 +56,8 @@ export function TrucksPage() {
   const canManage = useCanManage();
   const { askConfirm, dialogs } = useCrmDialogs();
   const [params, setParams] = useUrlParams(LIST_DEFAULTS);
+  const urlReady = useUrlReady();
+  const noForm = /^\d{4}-(0[1-9]|1[0-2])$/.test(params.noForm) ? params.noForm : "";
   const [q, setQ] = useUrlSearch();
   const [data, setData] = React.useState<Overview | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -80,9 +72,10 @@ export function TrucksPage() {
     setVersion((v) => v + 1);
   };
   React.useEffect(() => {
+    if (!urlReady) return;
     let live = true;
     fleetApi
-      .trucksOverview()
+      .trucksOverview(noForm || undefined)
       .then((res) => live && setData(res.data))
       .catch((err: unknown) => {
         if (!live) return;
@@ -92,7 +85,7 @@ export function TrucksPage() {
     return () => {
       live = false;
     };
-  }, [version]);
+  }, [version, noForm, urlReady]);
 
   if (!data) {
     return (
@@ -102,11 +95,14 @@ export function TrucksPage() {
     );
   }
 
-  const { cards, cells, employees } = data;
+  const { cells, employees } = data;
   const tab = ["TRUCKS", "LOCATIONS"].includes(params.tab) ? params.tab : "ALL";
+  const showOld = params.filters.split(",").includes(OLD);
+  const cards = data.cards.filter((card) => card.old === showOld);
+  const oldCount = data.cards.filter((card) => card.old).length;
   const inTab = cards.filter((card) => tab === "ALL" || (card.kind === "TRUCK") === (tab === "TRUCKS"));
-  const statuses = [...new Map(cards.map((card) => [statusKey(card), statusOf(card).label] as const))].sort((a, b) => (STATUS_RANK[a[0]] ?? 3) - (STATUS_RANK[b[0]] ?? 3));
-  const known = [...statuses.map(([id, label]) => ({ id, label })), ...PROBLEMS.map(({ key, label }) => ({ id: key, label }))].filter((filter, index, all) => all.findIndex(({ id }) => id === filter.id) === index);
+  const statuses = [...new Map(cards.map((card) => [statusKey(card), statusOf(card).label] as const))].sort((a, b) => (TRUCK_STATUS_RANK[a[0]] ?? 3) - (TRUCK_STATUS_RANK[b[0]] ?? 3));
+  const known = [...statuses.map(([id, label]) => ({ id, label })), ...PROBLEMS.map(({ key, label }) => ({ id: key, label })), { id: OLD, label: "Not on the vehicle list" }].filter((filter, index, all) => all.findIndex(({ id }) => id === filter.id) === index);
   const cellFilters = cells.flatMap(({ filterKey }) => (filterKey ? [filterKey] : []));
   const filters = params.filters.split(",").filter((id) => known.some((filter) => filter.id === id) || cellFilters.includes(id));
   const isStatus = (id: string) => !PROBLEMS.some(({ key }) => key === id);
@@ -114,11 +110,12 @@ export function TrucksPage() {
   const toggle = (id: string) => (filters.includes(id) ? filters.filter((item) => item !== id) : [...filters.filter((item) => !(isStatus(id) && isStatus(item))), id]).join(",");
   const query = q.trim().toLowerCase();
   const visible = inTab
-    .filter((card) => filters.every((filter) => matches(card, filter)))
+    .filter((card) => filters.every((filter) => filter === OLD || matches(card, filter)))
+    .filter((card) => !noForm || card.truck?.noForm)
     .filter((card) => !query || [card.name, card.driver ?? (card.kind === "TRUCK" ? "Nobody assigned" : null), card.unit, card.site].some((value) => value?.toLowerCase().includes(query)))
     .sort((a, b) => (params.sort === "NAME" ? 0 : params.sort === "DRIVER" ? Number(!a.driver) - Number(!b.driver) || (a.driver ?? "").localeCompare(b.driver ?? "") : byUrgency(a, b)) || a.name.localeCompare(b.name));
-  const chips = known.map(({ id, label }) => ({ id, label, n: inTab.filter((card) => matches(card, id)).length })).filter(({ id, n }) => n || filters.includes(id));
-  const truckNames = cards.filter((card) => card.kind === "TRUCK").map((card) => card.name);
+  const chips = known.map(({ id, label }) => ({ id, label, n: id === OLD ? oldCount : inTab.filter((card) => matches(card, id)).length })).filter(({ id, n }) => n || filters.includes(id));
+  const truckNames = data.cards.filter((card) => card.kind === "TRUCK" && !card.old).map((card) => card.name);
   const count = (kind: FleetPlaceCard["kind"]) => cards.filter((card) => card.kind === kind).length;
 
   async function importCsv(text: string) {
@@ -240,7 +237,12 @@ export function TrucksPage() {
             </button>
           );
         })}
-        {filters.length ? <DashboardToolbarButton onClick={() => setParams({ filters: "" })}>Clear filters</DashboardToolbarButton> : null}
+        {noForm ? (
+          <button type="button" aria-pressed onClick={() => setParams({ noForm: "" })} className="rounded-full border-[0.5px] border-[#E4E4E7] bg-[#27272A] px-3 py-1 font-sans text-[13px] leading-5 text-[#E4E4E7]">
+            No truck form in {monthName(noForm)} <span className="tabular-nums">({inTab.filter((card) => card.truck?.noForm).length})</span>
+          </button>
+        ) : null}
+        {filters.length || noForm ? <DashboardToolbarButton onClick={() => setParams({ filters: "", noForm: "" })}>Clear filters</DashboardToolbarButton> : null}
       </div>
 
       {visible.length ? (
@@ -256,8 +258,8 @@ export function TrucksPage() {
         <RecordEmpty
           icon="clipboard"
           title="Nothing matches"
-          why={query ? `No truck or location matches “${q.trim()}”${filters.length ? " with these filters" : ""}.` : "No truck or location matches these filters."}
-          action={{ label: "Show all", onClick: () => { setQ(""); setParams({ filters: "" }); } }}
+          why={query ? `No truck or location matches “${q.trim()}”${filters.length || noForm ? " with these filters" : ""}.` : "No truck or location matches these filters."}
+          action={{ label: "Show all", onClick: () => { setQ(""); setParams({ filters: "", noForm: "" }); } }}
         />
       )}
 

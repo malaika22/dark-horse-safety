@@ -101,7 +101,8 @@ function fake({
                 : [],
             );
         if (model === '$transaction')
-          return (all: unknown[]) => Promise.all(all);
+          return (work: unknown[] | ((tx: unknown) => unknown)) =>
+            Array.isArray(work) ? Promise.all(work) : work(prisma);
         return new Proxy(known[model] ?? {}, {
           get: (target, method: string) =>
             target[method] ??
@@ -169,12 +170,14 @@ describe('a cycle the client has paid', () => {
     const cycles = new PayCycleService(prisma);
     for (const act of [
       () => review.approve(admin, 'c1'),
-      () => review.lock('c1'),
+      () => review.lock(admin, 'c1'),
       () => review.lockPreview('c1'),
       () => exports.confirm('c1'),
       () => exports.exportNow('c1', admin),
-      () => service.requestUnlock('c1', 'Wrong hours'),
-      () => cycles.closeCycle('c1'),
+      () => review.unlockPreview('c1'),
+      () => service.unlockCycle('c1', 'Wrong hours', admin),
+      () => cycles.closeCycle('c1', admin),
+      () => cycles.reopenCycle('c1', 'Wrong hours', admin),
     ]) {
       const error = await act().then(
         () => null,

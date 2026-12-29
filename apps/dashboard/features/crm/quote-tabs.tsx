@@ -429,7 +429,7 @@ export function FormTab({ quote }: { quote: Quote }) {
   ];
   return (
     <>
-      <RecordPanel title="Answers as typed on the form" icon="document">
+      <RecordPanel title="Answers as typed on the quote form" icon="document">
         <Pairs className="sm:grid-cols-2 lg:grid-cols-3" items={form.answers} />
       </RecordPanel>
       <RecordPanel title={`Lines as typed · ${form.lines.length}`} icon="clipboard">

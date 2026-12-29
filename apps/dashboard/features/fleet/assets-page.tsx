@@ -20,7 +20,7 @@ import { fleetApi, type FleetAsset, type FleetKpiCell } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
 import { fleetBadgeTone } from "./fleet-ui";
-import { AssetFiltersDrawer, type AssetFilterState } from "./asset-filters";
+import { AssetFiltersDrawer, NO_TYPE, UNUSABLE, type AssetFilterState } from "./asset-filters";
 import { useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { useSession } from "@/features/app-shell/session-context";
 
@@ -63,10 +63,10 @@ function download(rows: FleetAsset[]) {
 function matches(row: FleetAsset, filters: AssetFilterState, query: string) {
   const below = Number(filters.readinessBelow);
   if (filters.readinessBelow && (row.readiness == null || row.readiness >= below)) return false;
-  if (filters.issue && !(row.exceptions ?? []).includes(filters.issue) && row.exception !== filters.issue) return false;
+  if (filters.issue === "UNUSABLE" ? !row.exceptions?.some((key) => UNUSABLE.includes(key)) : filters.issue && !(row.exceptions ?? []).includes(filters.issue) && row.exception !== filters.issue) return false;
   if (filters.parent && row.parentTruck !== filters.parent) return false;
   if (filters.location && row.location !== filters.location) return false;
-  if (filters.type && row.equipmentType !== filters.type) return false;
+  if (filters.type && row.equipmentType !== (filters.type === NO_TYPE ? "" : filters.type)) return false;
   if (!query) return true;
   return [row.assetLabel, row.assetCode, row.equipmentType, row.serial, row.model, row.parentTruck, row.location]
     .filter(Boolean)
